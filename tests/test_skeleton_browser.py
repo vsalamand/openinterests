@@ -177,7 +177,7 @@ def test_the_decision_panel_waits_as_a_skeleton_until_the_desk_answers(tmp_path)
         site.shot("3a-status-skeleton", ".v6 .dh")
         site.release()
         p.wait_for_function("!document.querySelector('.v6 .tb .oi-sk, #oistatus.oi-sk')")
-        assert p.inner_text("#oistatus") == "Takeable" and p.inner_text("[data-lev]") == "5× isolated"
+        assert p.inner_text("#oistatus") == "" and p.inner_text("[data-lev]") == "5× isolated"
         assert p.inner_text("#oidecide button") == "Approve trade"
         site.shot("4-decision-filled", ".v6 .dside")
         site.shot("4a-status-filled", ".v6 .dh")

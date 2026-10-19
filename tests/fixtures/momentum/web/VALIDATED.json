@@ -205,10 +205,10 @@
  "states": {
   "journal": "ae9ed8cc5422ab8407695e74f9c799b4e0e781d1ed48fc4e5b9478fcc8ac73c8",
   "performance": "339c410c60aaddf07419b03b3643db453a34dd20ac1976531055cc6c02525eaa",
-  "plan-after-the-fill": "a537af788228f4de1bb1dda69edc02d689aa0ee1f94f1af1c1e92a66d068205f",
-  "plan-before-the-trade": "fca0a958dff0c11c8e28132c78a347a092679054364742e9d83df77de75cb2cf",
-  "plan-valid-again": "da995a3648316b7dc6e7cc5d022db62bd1254296ad1944dc23cf8a7b317051a9",
-  "position-sui": "669c4dc43b50c1d7d1e5bef95431f3b8c5187aaa9305972bb75bc216c082ec98",
+  "plan-after-the-fill": "44e94845f2b89d6d80ec39b92b115dbf0105ff24f18361bf65a33d5ae2b3351f",
+  "plan-before-the-trade": "2ff6773cbd8ed942c7e57c92a4c018c113a66cebd6e7ddb9892cd695b44df358",
+  "plan-valid-again": "19474514b413e60b68159ca4efcd273ddd39cd2b25f385fec1b7e8d3faae0972",
+  "position-sui": "91ccb970145428b34d508be6495a2cb1d08e143d8186345458c6a900135edd40",
   "positions": "b3fce9274b7a5c1812d75318f062918b505f9c64cc8500be30dd64a7ef404145",
   "profile-capital-above": "a4de1c47f31f73191cf4182cd0ae9fc7ec84d993d238a50ea1e9a3cb12f86f80",
   "profile-capital-not-set": "30cfeac1190125c3833f861ad6aa68088b2941bd97538f176950ac347419d19c",
@@ -278,6 +278,19 @@
    "words": "validations Vincent 2026-10-16 de #986 et de #987 (« ok valid »)",
    "why": "combinaison de changements déjà validés le 2026-10-16 : bloc position et script de décision (#986) avec titres hors des blocs, graphique sur surface, refus sous Approve, page Market retirée (#987) ; le script de décision, après le fill, écrit « Open · #n » dans la ligne d'en-tête et retire la ligne de refus sous Approve (4 lignes du script inliné)",
    "from": "Delivery integration 2026-10-16 (#986 + #987): each page carries both validated changes",
+   "states": [
+    "plan-after-the-fill",
+    "plan-before-the-trade",
+    "plan-valid-again",
+    "position-sui"
+   ]
+  },
+  {
+   "at": "2026-10-19",
+   "by": "Vincent",
+   "words": "« à quoi ça sert d'afficher une petite phrase pour expliquer ce que le bouton du dessus fait ? Je veux que tu imprimes comme règle de ne pas ajouter de petite phrase, sauf si vraiment tu as un argument fort. » (Vincent, 2026-10-19, comment on the Mainnet screens under « Confirm trade »)",
+   "why": "décision Vincent 2026-10-19 : aucune petite phrase sous un bouton qui dit ce qu'il fait — « Takeable » sous Approve et « Approved · confirm to send » sous Confirm retirés ; « New figures · confirm again » et les raisons « Not takeable · … » restent (argument fort : ce qui a été approuvé a changé, ou pourquoi le bouton est désactivé). Only the inlined decision script changes (6 lines, checked)",
+   "from": "PR fix/no-phrase-under-buttons",
    "states": [
     "plan-after-the-fill",
     "plan-before-the-trade",

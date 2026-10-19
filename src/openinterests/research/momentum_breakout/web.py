@@ -292,10 +292,10 @@ DECIDE_JS = r"""
   }
   //: THE DECISION HEADER'S STATUS (v6, Vincent 2026-10-13): the first blocking reason, in order — not a
   //: recommendation · not listed on Testnet · the page's own (window passed, stale data) · the desk's (margin…) —
-  //: else « Takeable »; the trade card's leverage from the margin rule. A page without it keeps its line.
+  //: else nothing (Vincent, 2026-10-19); the trade card's leverage from the margin rule. A page without it keeps its line.
   //: ALWAYS THE DESK'S ANSWER (Vincent, 2026-10-14): closed, not proposed, not executed and an unreachable desk
   //: say their reason in the desk's words — the page's own never over a close the desk announces — and the three
-  //: labels he validated: « Declined », « Approved · confirm to send », « New figures · confirm again », « Sending… »,
+  //: labels he validated: « Declined », « New figures · confirm again », « Sending… »,
   //: « New proposal · waiting ».
   var st = document.getElementById("oistatus"), fresh = null;
   function said(t) {
@@ -326,9 +326,11 @@ DECIDE_JS = r"""
     else if (s.panel === "recommendation") why = "not listed on Testnet";
     else if (s.block) why = s.block;
     if (why) { line("Not takeable · " + why); return true; }
+    //: NO PHRASE UNDER A BUTTON THAT SAYS WHAT IT DOES (Vincent, 2026-10-19): Approve and Confirm stand alone; only new
+    //: figures at Confirm are said — what was approved changed
     if (s.panel === "confirming") {
-      line(fresh && s.quote && s.quote.id === fresh ? "New figures · confirm again" : "Approved · confirm to send", true);
-    } else if (s.panel === "to_decide") { line("Takeable", true); }
+      line(fresh && s.quote && s.quote.id === fresh ? "New figures · confirm again" : "", true);
+    } else if (s.panel === "to_decide") { line("", true); }
     //: Vincent, 2026-10-14 (« oui c'est tout bon »): the order being sent after Confirm, a new proposal in progress
     else if (s.panel === "approved") { line("Sending…", true); }
     else if (s.panel === "reopening") { line("New proposal · waiting", true); }
