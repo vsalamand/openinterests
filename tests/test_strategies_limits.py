@@ -13,9 +13,10 @@ from openinterests.research.strategies import limits, momentum
 
 def test_the_limits_are_the_code_s():
     assert {k: str(v[0]) for k, v in limits.EXECUTION.items()} == {
-        "risk_per_plan": "0.01", "stop_max": "0.10",
+        "stop_max": "0.10",
         "exposure.per_instrument": "0.015", "exposure.book": "0.03"}
-    assert limits.EXECUTION["risk_per_plan"][0] is plans.RISK_FRACTION_V3 == testnet.RISK_FRACTION
+    #: no risk per plan (M1b): the strategy's own fraction, capped by the Profile's max
+    assert "risk_per_plan" not in limits.EXECUTION and not hasattr(testnet, "RISK_FRACTION")
     assert limits.EXECUTION["stop_max"][0] == plans.MAX_STOP_DISTANCE
     #: no cap on plans per detection since 2026-10-08 (Vincent): neither a limit nor a constant
     assert "plans_per_detection" not in limits.EXECUTION and not hasattr(scan, "PLANS_PER_SCAN")
@@ -27,5 +28,5 @@ def test_a_draft_value_above_a_limit_is_named_never_refused():
     assert limits.beyond(v4["risk"]) == {}                              # Momentum runs within them
     r = dict(v4["risk"], risk_per_plan="0.045", stop_max="0.10", plans_per_detection=7,
              exposure=dict(v4["risk"]["exposure"], book="0.05", per_instrument="0.015"))
-    assert limits.beyond(r) == {"risk_per_plan": D("0.01"), "exposure.book": D("0.03")}   # an old 7 limits nothing
+    assert limits.beyond(r) == {"exposure.book": D("0.03")}   # an old 7 limits nothing; 4.5 % is the Profile's to cap
     assert doc.validate({**v4, "risk": r}) == []

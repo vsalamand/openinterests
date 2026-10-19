@@ -15,6 +15,7 @@ from openinterests.research.strategies import document as doc
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import engine, momentum, pages, store
 from tests.momentum_register import in_service
+from tests.profile_scene import allocated_at as _allocated_at
 
 T = "2026-10-09T15:00:00.000Z"
 
@@ -54,7 +55,7 @@ def test_archived_momentum_the_builder_and_another_strategy_still_work(tmp_path)
     from tests.test_strategies_preview import NOW, contexts, oi_at, read
     store.seed(tmp_path)
     in_service(tmp_path)                                              # its v6, as production's register begins
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     archive_momentum(tmp_path)
     store.seed(tmp_path)                                               # a restart
     #: the Builder creates and saves a new strategy with a structure plan

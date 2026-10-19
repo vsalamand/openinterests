@@ -21,3 +21,12 @@ def budgeted(plan: dict) -> dict:
     root = tempfile.mkdtemp()
     set_profile(root, plan["reference_capital_usd"])
     return profile.attach(root, plan)
+
+
+def allocated_at(root, amount, set_at=None, *, at_ms=None) -> None:
+    """THE ONE CAPITAL A SCENE SIZES ON (Mainnet readiness plan, M1b): the Profile's allocated capital, dated — the
+    admin's reference capital (`capital.json`) is retired. The max risk already set is kept."""
+    from datetime import datetime
+    when = (at_ms if at_ms is not None else AT_MS if set_at is None
+            else int(datetime.fromisoformat(set_at.replace("Z", "+00:00")).timestamp() * 1000))
+    profile.write_profile(root, str(amount), at_ms=when)

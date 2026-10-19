@@ -24,6 +24,7 @@ import pytest
 from openinterests.research.strategies import catalogue, composer, document as doc, engine
 from openinterests.research.strategies import evaluate as ev, momentum, store, words
 from tests.test_strategies_builder_v4 import page  # noqa: F401 — the Builder served, as its own tests serve it
+from tests.profile_scene import allocated_at as _allocated_at
 
 FIXTURE = json.loads(gzip.open(Path(__file__).parent / "fixtures" / "strategies" / "swing_failure.json.gz").read())
 H4 = ev.H4
@@ -140,7 +141,7 @@ def at_(cs, i):
 
 @pytest.fixture
 def root(tmp_path):
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     _activate(tmp_path, "sfp", T0)                                      # activated before every scene's candle
     return tmp_path
 
@@ -192,7 +193,7 @@ def test_a_new_rejection_of_the_same_level_is_a_new_signal_unless_the_level_is_s
     put(cs, B + 30, h="110.8", l="103.5", c=104)  # a second rejection of the swing high 110
     for name in ("again", "once"):
         (root / name).mkdir()
-        (root / name / "capital.json").write_text((root / "capital.json").read_text())
+        (root / name / "profile.json").write_text((root / "profile.json").read_text())
         _activate(root / name, "sfp", T0)
     got = passes(root / "again", composed([sweep(again="yes")]), cs, [B + 20, B + 30])
     assert [x[1] for x in got if x[2]] == [key(cs, B + 20), key(cs, B + 30)]
@@ -393,7 +394,7 @@ def test_a_newer_rejection_carries_the_combined_signal(root):
 def test_without_a_readable_activation_no_rejection_is_issued(tmp_path, at):
     """Vincent, 2026-10-12: the activation filter must not be skipped when its date is absent or unreadable —
     a newly activated strategy never issues an old rejection."""
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     if at is not None:
         from openinterests.research import activations
         p = Path(tmp_path) / activations.PATH

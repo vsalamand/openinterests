@@ -13,6 +13,7 @@ from openinterests.research.momentum_breakout import capture
 from openinterests.research.strategies import engine, preview, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import CTX, NOW, contexts, read
+from tests.profile_scene import allocated_at as _allocated_at
 
 STEP, DAY = 300_000, 86_400_000
 
@@ -30,7 +31,7 @@ def _captures(root):
 def _root(tmp_path):
     store.seed(tmp_path)
     in_service(tmp_path)                    # Momentum's v6, as production's register begins (timeframe mandate §5, lot 6)
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     _captures(tmp_path)
     return tmp_path
 

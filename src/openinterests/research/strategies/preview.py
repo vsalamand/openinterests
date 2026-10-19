@@ -28,7 +28,7 @@ D = Decimal
 MAX_INSTRUMENTS = 10
 #: Hyperliquid's minimum order, a read-only fact (mandate §6): shown, never reached by raising a size.
 MIN_NOTIONAL = D(10)
-BASES = {"reference": "the reference amount", "hyperliquid_account_value": "the Testnet account value"}
+BASES = {"reference": "the allocated capital", "hyperliquid_account_value": "the Testnet account value"}
 ORDER_RULE = "An order's capital is re-read at Confirm; the order rule stays the code's until decided. Nothing is sent."
 DAY, H4, HOUR = ev.DAY, ev.H4, 3_600_000
 #: Daily candles read per instrument: the previous calendar year for the level matrix.
@@ -242,7 +242,7 @@ def _bases(capital: dict) -> dict:
     the account's value with its read instant."""
     out, ref, acct = {}, capital.get("reference"), capital.get("account")
     if ref:
-        out["reference"] = (D(ref["amount"]), f"of ${D(ref['amount']).normalize():f} reference, set {_day(ref['at'])}")
+        out["reference"] = (D(ref["amount"]), f"of ${D(ref['amount']).normalize():f} allocated capital, set {_day(ref['at'])}")
     if acct:
         out["hyperliquid_account_value"] = (D(acct["value"]), f"of {D(acct['value']).quantize(D('0.01')):f} USDC, "
                                             f"{acct['network']} account at {_clock(acct['at_ms'])}")
@@ -295,7 +295,7 @@ def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) 
             rows += [["Size", f"{size:f}", f"{coin} · {_usd(notional)}{lev}{under} · at the maximum buy price"],
                      ["Loss at the stop", _money(risk), f"{share:f} % {how} · at the maximum buy price"]]
         else:
-            rows.append(["On the account" if base == "hyperliquid_account_value" else "On the reference",
+            rows.append(["On the account" if base == "hyperliquid_account_value" else "On the allocated capital",
                          _money(risk), f"{share:f} % {how} · {size:f} {coin} · {_usd(notional)}{under}"])
     if acct and notional_used is not None:
         w = D(acct["withdrawable"])

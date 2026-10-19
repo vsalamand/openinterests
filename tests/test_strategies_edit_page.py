@@ -103,7 +103,7 @@ def test_the_risk_rules_take_any_positive_value(tmp_path):
             p.wait_for_selector(".erow[data-r='risk_per_plan']")
             row = lambda f: p.text_content(f".erow[data-r='{f}'] .rule")          # noqa: E731
             assert (row("capital_base"), row("risk_per_plan"), row("stop_max"), row("validity_hours")) == (
-                "Reference amount ›", "1 % ›", "10 % ›", "48 h ›")
+                "Allocated capital ›", "1 % ›", "10 % ›", "48 h ›")
             assert "Minimum order" in p.inner_text("#oiresult") and "$10 notional · read-only" in p.inner_text("#oiresult")
 
             def put(field, value):

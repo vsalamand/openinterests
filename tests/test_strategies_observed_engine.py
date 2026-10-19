@@ -16,6 +16,7 @@ from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import engine, momentum, store
 from tests.test_strategies_engine import T, copy_of_momentum, root, run  # noqa: F401 — the engine's scene
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
+from tests.profile_scene import allocated_at as _allocated_at
 
 H4 = engine.H4
 PACKAGE = Path(campaign.__file__).resolve().parents[2]
@@ -78,7 +79,7 @@ def test_an_observed_version_alone_issues_no_recommendation_no_card_no_markets_r
 
 def test_a_rejection_before_the_observation_is_missed_never_recorded_late(tmp_path):
     from tests.test_strategies_swing_failure import B, at, composed, scene, sweep
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     cs, d = scene(), composed([sweep()])
 
     def observe_at(i):

@@ -348,11 +348,11 @@ def _set(root, allocated="400", risk=("pct", "1")):
 
 
 @pytest.mark.parametrize("allocated, risk, fraction, usd, source, basis", [
-    ("400", ("usd", "5"), None, "4.00", "strategy", "1 % of $400"),           # strategy 1 % = $4 < max $5
-    ("400", ("usd", "3"), None, "3.00", "max", "max $3"),                     # max $3 < strategy $4
+    ("400", ("usd", "5"), "0.01", "4.00", "strategy", "1 % of $400"),         # strategy 1 % = $4 < max $5
+    ("400", ("usd", "3"), "0.01", "3.00", "max", "max $3"),                   # max $3 < strategy $4
     ("400", ("pct", "1"), "0.02", "4.00", "max", "max 1 % of $400"),         # strategy 2 % = $8 > max 1 % = $4
     ("400", ("pct", "3"), "0.02", "8.00", "strategy", "2 % of $400"),         # strategy 2 % = $8 < max 3 % = $12
-    ("81.03", ("usd", "5"), None, "0.81", "strategy", "1 % of $81.03"),
+    ("81.03", ("usd", "5"), "0.01", "0.81", "strategy", "1 % of $81.03"),
 ])
 def test_the_risk_is_the_smaller_of_the_strategy_and_the_max(tmp_path, allocated, risk, fraction, usd, source, basis):
     _set(tmp_path, allocated, risk)
@@ -372,12 +372,25 @@ def test_no_allocated_capital_or_no_max_is_no_figure_never_a_default(tmp_path, a
     assert tn.size_at(plan, "100", 2) == (None, why)
 
 
+def test_a_plan_without_its_strategy_s_fraction_has_no_size_never_a_default(tmp_path):
+    """Mainnet readiness plan, M1b: no default 1 %. A recommendation carries its strategy's fraction, a Momentum plan
+    fiche Momentum's own rule; a plan with neither has no figure."""
+    from openinterests.research.momentum_breakout import testnet as tn
+    _set(tmp_path, "400", ("usd", "50"))
+    assert profile.budget(tmp_path, None) == (None, profile.NO_FRACTION)
+    plan = profile.attach(tmp_path, {"initial_stop": "90", "reference_capital_usd": "500"})
+    assert plan["risk_unset"] == profile.NO_FRACTION and tn.size_at(plan, "100", 2) == (None, profile.NO_FRACTION)
+    #: a strategy above 1 % is taken as it is, capped by the Profile's max only (no « the trader applies 1 % »)
+    b, _ = profile.budget(tmp_path, "0.03")
+    assert (b["usd"], b["source"]) == ("12.00", "strategy")
+
+
 def test_an_unreadable_profile_is_no_figure(tmp_path):
     (tmp_path / "profile.json").write_text("{not json")
     assert profile.budget(tmp_path, None) == (None, "Allocated capital not set")
 
 
-def _plan(root, *, short=False, stop="95", capital="500", fraction=None):
+def _plan(root, *, short=False, stop="95", capital="500", fraction="0.01"):
     p = {"initial_stop": stop, "reference_capital_usd": capital, **({"risk_fraction": fraction} if fraction else {}),
          **({"direction": "short"} if short else {})}
     return profile.attach(root, p)
@@ -502,8 +515,9 @@ def test_a_short_is_sized_on_the_profile_max_and_sends_exactly_the_quote_shown(t
     50 / (3.70 − 3.4431) = 194.63 → 194 (without the max: 389)."""
     from decimal import Decimal as D
     from tests.test_recommendations_trader import ShortTN
+    from tests.profile_scene import set_profile
     s = ShortTN(tmp_path)
-    _set(s.tn.sc.root, "10000", ("usd", "50"))
+    set_profile(s.tn.sc.root, "10000", ("usd", "50"))       # dated before the scene's send, as any Profile set
     s.confirm()
     s.tn.cycle(dt=2)
     [entry] = s.tn.orders(buy=False)

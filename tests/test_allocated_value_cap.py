@@ -41,7 +41,7 @@ def test_the_value_is_capped_at_the_allocated_capital(tmp_path, short, stop):
 def test_an_allocated_capital_above_500_lets_a_position_exceed_500(tmp_path, short, stop):
     """$10,000 allocated, max $100: $100 over a $1 stop is 100 units ($10,000) — under the $10,000 cap."""
     set_profile(tmp_path, "10000", ("usd", "100"))
-    size, why = tn.size_at(_plan(tmp_path, short=short, stop=stop, fraction=None), "100", 2)
+    size, why = tn.size_at(_plan(tmp_path, short=short, stop=stop, fraction="0.01"), "100", 2)
     assert why == "" and size == D("100") and size * 100 > D(REFERENCE)
 
 

@@ -88,13 +88,13 @@ def test_the_lowest_low_of_n_daily_candles_and_a_fixed_share():
     assert D(wide["size_ref"]) > 0 and D(wide["loss"]) > 0                     # numbers, never hidden
 
 
-def test_a_risk_above_one_percent_is_simulated_and_named_and_an_old_plans_cap_never_is():
+def test_a_risk_above_one_percent_is_simulated_never_named_and_an_old_plans_cap_never_is():
     r = reading("AVAX")
     got = composer.plan(doc(comp(), risk_per_plan="0.02", plans_per_detection=8), r, sz=SZ, capital_usd=CAPITAL,
                         daily_full=r.daily)
     #: Vincent, 2026-10-08: no cap on plans per detection — an old value is no reason
-    assert got["status"]["reasons"] == ["risk 2 % per plan — the trader applies 1 %",
-                                        "this composition is not the one in service"]
+    #: Mainnet readiness plan, M1b: the trader takes the strategy's fraction, capped by the Profile's max — no « 1 % »
+    assert got["status"]["reasons"] == ["this composition is not the one in service"]
     assert D(got["loss"]) == D(got["size_ref"]) * (D(got["worst_entry"]) - D(got["initial_stop"]))
 
 
@@ -151,4 +151,4 @@ def test_an_unread_capital_base_sizes_no_composed_plan(tmp_path):
     out = preview.run(composed, ["AVAX"], root=tmp_path, now_ms=NOW, capital={"reference": None, "account": None},
                       read=read, contexts=contexts, oi_at=oi_at)
     row = out["instruments"][0]
-    assert not row["selected"] or row["plan_rows"] == [["No plan", "", "the reference amount not read: no size"]]
+    assert not row["selected"] or row["plan_rows"] == [["No plan", "", "the allocated capital not read: no size"]]

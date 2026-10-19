@@ -63,7 +63,7 @@ def test_avax_selected_with_the_plan_the_engine_issued_sui_and_doge_not(tmp_path
         ["Stop", "10.933", "one step under C"], ["Target", "12.019", "previous month high · 29 Sep"],
         ["Risk-reward", "2.0 R", "at the maximum buy price"],
         ["Size", "13.81", "AVAX · $156 · at the maximum buy price"],
-        ["Loss at the stop", "$5.00", "1 % of $500 reference, set 2 Oct · at the maximum buy price"]]
+        ["Loss at the stop", "$5.00", "1 % of $500 allocated capital, set 2 Oct · at the maximum buy price"]]
     assert "plan_rows" not in rows["SUI"] and rows["SUI"]["plan"] is None
 
 
@@ -77,7 +77,7 @@ def test_a_plan_the_template_refuses_reads_as_its_reason():
     assert preview.plan_rows(plan, {"reference": {"amount": "333.5", "at": "2026-10-05T08:00:00.000Z"}}, "SUI", doc, 1)[3:] == [
         ["Target", "3", "all-time high"], ["Risk-reward", "2.0 R", "at the maximum buy price"],
         ["Size", "20.0", "SUI · $50.0 · at the maximum buy price"],
-        ["Loss at the stop", "$5.00", "1.5 % of $333.5 reference, set 5 Oct · at the maximum buy price"]]
+        ["Loss at the stop", "$5.00", "1.5 % of $333.5 allocated capital, set 5 Oct · at the maximum buy price"]]
 
 
 def test_more_than_ten_instruments_are_refused_before_any_read(tmp_path):
@@ -116,10 +116,10 @@ def test_avax_under_both_bases_the_mandate_s_figures(tmp_path):
     out, avax = _avax(tmp_path, momentum.version(4), {"reference": REFERENCE, "account": ACCOUNT})
     assert avax["plan_rows"][6:] == [
         ["Size", "13.81", "AVAX · $156 · 1.72× the account · at the maximum buy price"],
-        ["Loss at the stop", "$5.00", "1 % of $500 reference, set 2 Oct · at the maximum buy price"],
+        ["Loss at the stop", "$5.00", "1 % of $500 allocated capital, set 2 Oct · at the maximum buy price"],
         ["On the account", "$0.91", "1 % of 90.60 USDC, Testnet account at 14:00:09 · 2.50 AVAX · $28.2"],
         ["Withdrawable", "90.60 USDC", "a capacity, not a base · this notional needs 1.72× leverage"]]
-    assert out["capital_line"].startswith("Preview capital: the reference amount, $500, set 2 Oct. An order's capital")
+    assert out["capital_line"].startswith("Preview capital: the allocated capital, $500, set 2 Oct. An order's capital")
     doc = momentum.version(4)
     doc["risk"] = dict(doc["risk"], capital_base="hyperliquid_account_value")
     out, avax = _avax(tmp_path, doc, {"reference": REFERENCE, "account": ACCOUNT})
@@ -127,7 +127,7 @@ def test_avax_under_both_bases_the_mandate_s_figures(tmp_path):
     assert avax["plan_rows"][6:] == [
         ["Size", "2.50", "AVAX · $28.2 · 0.31× the account · at the maximum buy price"],
         ["Loss at the stop", "$0.91", "1 % of 90.60 USDC, Testnet account at 14:00:09 · at the maximum buy price"],
-        ["On the reference", "$5.00", "1 % of $500 reference, set 2 Oct · 13.81 AVAX · $156"],
+        ["On the allocated capital", "$5.00", "1 % of $500 allocated capital, set 2 Oct · 13.81 AVAX · $156"],
         ["Withdrawable", "90.60 USDC", "a capacity, not a base · covers this notional without leverage"]]
     assert out["capital_line"] == ("Preview capital: the Testnet account value, 90.60 USDC, read at 14:00:09 Paris. "
                                    + preview.ORDER_RULE)
@@ -140,7 +140,7 @@ def test_an_unread_base_sizes_nothing(tmp_path):
     assert avax["plan_rows"] == [["No plan", "", "the Testnet account value not read: no size"]] and avax["plan"] is None
     assert out["capital_line"].startswith("Preview capital: the Testnet account value, not read — no size.")
     out, avax = _avax(tmp_path, momentum.version(4), {"reference": None, "account": None})
-    assert avax["plan_rows"] == [["No plan", "", "the reference amount not read: no size"]]
+    assert avax["plan_rows"] == [["No plan", "", "the allocated capital not read: no size"]]
 
 
 def test_under_the_ten_dollar_minimum_once_the_stop_is_past_9_06_percent_never_raised():

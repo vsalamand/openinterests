@@ -105,11 +105,10 @@ def stop_price(level, sz_decimals: int, *, short: bool = False) -> "float | None
 
 #: THE SIZE RULE (Vincent, 2026-10-04, review 1dda0be): the size is computed
 #: at the IOC limit really sent — the Testnet ask read when the order leaves,
-#: to the tick, never above the buy limit — 1 % of the reference capital
+#: to the tick, never above the buy limit — the profile's risk (`size_at`)
 #: between that limit and the stop, rounded down; at most the ALLOCATED
-#: capital in value (Vincent, 2026-10-13: no longer the reference capital). The risk is then 1 % at most: exactly 1 % only for a
-#: fill at the limit. Risk and RR are recomputed on the fill.
-RISK_FRACTION = D("0.01")
+#: capital in value (Vincent, 2026-10-13). No default fraction (M1b): the
+#: strategy's own, capped by the Profile's max. Risk and RR are recomputed on the fill.
 
 
 def order_limit(ask, sz_decimals: int) -> "float | None":

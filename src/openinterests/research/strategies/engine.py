@@ -132,14 +132,17 @@ def universe(d: dict, ctx: dict) -> list:
 
 
 def _capital(root, d: dict):
-    """(amount, base record) or (None, why): the base read and dated, never a default."""
+    """(amount, base record) or (None, why): the base read and dated, never a default. The reference base is the
+    Profile's allocated capital (Vincent, 2026-10-19: the economic parameters are the Profile's; the admin's
+    reference capital is retired — Mainnet readiness plan, M1b)."""
     if d["risk"]["capital_base"] != "reference":
         return None, "the account value is not read for Mainnet recommendations yet"
-    cap = rec.read_capital(root)
+    from ..momentum_breakout import profile
+    cap = profile.allocated(root)
     if not cap:
-        return None, "the reference amount is not entered"
-    return D(str(cap["reference_usd"])), {"base": "reference", "base_amount": str(cap["reference_usd"]),
-                                          "base_set_at": cap["set_at"], "estimate": True}
+        return None, profile.NOT_ALLOCATED
+    return D(cap["amount"]), {"base": "allocated", "base_amount": cap["amount"], "base_set_at": cap["set_at"],
+                              "estimate": True}
 
 
 def signal_key(coin: str, comp: dict, plan: dict) -> str:

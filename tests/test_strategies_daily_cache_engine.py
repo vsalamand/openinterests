@@ -15,6 +15,7 @@ from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.strategies import daily_cache, engine, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import CTX, INPUTS, NOW, _k, oi_at
+from tests.profile_scene import allocated_at as _allocated_at
 
 REPO = Path(__file__).resolve().parents[1]
 H4, DAY = engine.H4, engine.DAY
@@ -53,7 +54,7 @@ def _root(path):
     sys.path.insert(0, str(REPO / "scripts" / "machine"))
     import seed_strategy_drafts
     path.mkdir(parents=True)
-    (path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-09-02T10:00:00.000Z"}))
+    _allocated_at(path, "500", "2026-09-02T10:00:00.000Z")
     #: Momentum's versions and its v6 in service, the register's first line (timeframe mandate §5, lot 6)
     store.seed(path)
     in_service(path)

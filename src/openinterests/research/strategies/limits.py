@@ -7,23 +7,22 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.research.momentum_breakout import plans, risk, scan, testnet
+from openinterests.research.momentum_breakout import plans, risk, scan
 
 D = Decimal
-#: field → (the limit executed today, how it applies). The Testnet trader and the plans share
-#: the 1 % (`testnet.RISK_FRACTION`, `plans.RISK_FRACTION_V3`); the exposure caps only alert.
+#: field → (the limit executed today, how it applies); the exposure caps only alert. NO RISK PER PLAN HERE
+#: (Mainnet readiness plan, M1b): the trader takes the strategy's own fraction of the allocated capital, capped by the
+#: Profile's max risk — the economic parameters are the Profile's (Vincent, 2026-10-19).
 EXECUTION = {
-    "risk_per_plan": (plans.RISK_FRACTION_V3, "per plan, at the maximum buy price"),
     "stop_max": (plans.MAX_STOP_DISTANCE, "the widest stop below the maximum buy price"),
     "exposure.per_instrument": (risk.INSTRUMENT_ALERT / 100, "alert only"),
     "exposure.book": (risk.PORTFOLIO_ALERT / 100, "alert only"),
 }
-assert testnet.RISK_FRACTION == plans.RISK_FRACTION_V3, "the trader and the plans size alike"
 
 
 #: WHAT EACH LIMIT IS TODAY (Builder v3 §8.6): applied by the trader when it sizes or refuses
 #: an order, applied by the detection in service, or a threshold that only alerts.
-KIND = {"risk_per_plan": "trader", "stop_max": "trader", "exposure.per_instrument": "alert", "exposure.book": "alert"}
+KIND = {"stop_max": "trader", "exposure.per_instrument": "alert", "exposure.book": "alert"}
 
 
 def _value(r: dict, field: str):

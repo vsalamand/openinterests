@@ -697,7 +697,7 @@ SCRIPT = r"""
     if (m === "target") return {key_level: "Key level", r_multiple: t.r + " R", level: t.period + " " + (K.names[t.level] || t.level)}[t.kind];
     if (m === "validity") return v.kind === "hours" ? v.hours + " h" : v.n + " candles";
     if (m === "after_fill") return exitVal(comp);
-    return pctOf(S.doc.risk.risk_per_plan) + " % · " + (S.doc.risk.capital_base === "reference" ? "reference" : "account"); }
+    return pctOf(S.doc.risk.risk_per_plan) + " % · " + (S.doc.risk.capital_base === "reference" ? "allocated capital" : "account"); }
   //: THE RULE AFTER THE FILL (lot 6b): « Stop · Target », « 12 × 4h », « 4h close < C »
   function exitTf(comp) { if (comp.configuration) return U[comp.configuration.timeframe];
     return comp.entry.kind === "structure" ? "4h" : (comp.entry.timeframe || "4h"); }

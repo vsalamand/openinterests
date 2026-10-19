@@ -105,8 +105,11 @@ def test_the_strategy_s_own_risk_sizes_the_order_momentum_s_unchanged(tmp_path):
     plan = attach(recs.as_plan(SOL))
     one, _ = tn.size_at(plan, 110.93, 2)
     half, _ = tn.size_at(attach({**plan, "risk_fraction": "0.005"}), 110.93, 2)
-    momentum, _ = tn.size_at(attach({k: v for k, v in plan.items() if k != "risk_fraction"}), 110.93, 2)
+    bare = {k: v for k, v in plan.items() if k != "risk_fraction"}
+    #: a Momentum plan fiche (`scan_at`) takes Momentum's own 1 %; a plan with no fraction at all has no size (M1b)
+    momentum, _ = tn.size_at(attach({**bare, "scan_at": "2026-10-01T00:00:00.000Z"}), 110.93, 2)
     assert half == (one / 2).quantize(D("0.01"), rounding="ROUND_DOWN") and momentum == one
+    assert tn.size_at(attach(bare), 110.93, 2) == (None, profile.NO_FRACTION)
 
 
 def test_the_plan_view_and_its_execution_events(tmp_path):

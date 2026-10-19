@@ -23,6 +23,7 @@ from openinterests.research.paper.model import utc
 from tests.test_momentum_notify import CHAT, JETON
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.profile_scene import allocated_at as _allocated_at
 
 
 def a_rec(t_s, **over):
@@ -45,7 +46,7 @@ class RecTN:
         self.tn = TN(tmp_path, **kw)
         sc = self.tn.sc
         if capital:
-            (sc.root / "capital.json").write_text(json.dumps({"reference_usd": capital, "set_at": "2026-09-01T08:00:00Z"}))
+            _allocated_at(sc.root, capital, "2026-09-01T08:00:00Z")
             set_profile(sc.root, capital)
         self.r = a_rec(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
@@ -93,10 +94,21 @@ def test_a_confirmed_recommendation_is_sent_once_at_the_strategy_s_risk_on_the_b
 def test_without_a_base_no_order(tmp_path, sdk_types):
     s = RecTN(tmp_path)
     s.confirm()
-    (s.tn.sc.root / "capital.json").unlink(missing_ok=True)       # gone between Confirm and the send
+    (s.tn.sc.root / "profile.json").unlink(missing_ok=True)       # gone between Confirm and the send
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == []
-    assert [l["why"] for l in s.tn.log("no_trade")] == ["the reference amount is not entered"]
+    assert [l["why"] for l in s.tn.log("no_trade")] == ["Allocated capital not set"]
+
+
+def test_the_admin_s_reference_capital_changes_nothing(tmp_path, sdk_types):
+    """Mainnet readiness plan, M1b: the Profile's allocated capital is the one capital — an old `capital.json`, whatever
+    its value, neither adds a base nor changes the size: the order is the Profile's."""
+    s = RecTN(tmp_path)
+    (s.tn.sc.root / "capital.json").write_text(json.dumps({"reference_usd": "1", "set_at": "2026-09-01T08:00:00Z"}))
+    s.confirm()
+    s.tn.cycle(dt=2)
+    [entry] = s.tn.orders(buy=True)
+    assert entry["sz"] == 180.0
 
 
 def test_a_short_strategy_active_closes_the_campaign_and_cannot_be_activated_while_open(tmp_path, sdk_types, monkeypatch):
@@ -339,7 +351,7 @@ class ShortTN(RecTN):
     def __init__(self, tmp_path, **kw):
         self.tn = TN(tmp_path, **kw)
         sc = self.tn.sc
-        (sc.root / "capital.json").write_text(json.dumps({"reference_usd": "10000", "set_at": "2026-09-01T08:00:00Z"}))
+        _allocated_at(sc.root, "10000", "2026-09-01T08:00:00Z")
         set_profile(sc.root, "10000")
         self.r = a_short(sc.t)
         (sc.root / "recommendations").mkdir(parents=True, exist_ok=True)
@@ -502,14 +514,15 @@ def test_an_absent_or_unreadable_momentum_document_closes_the_campaign_like_any(
     assert s.tn.orders(buy=True) == [] and "unreadable" in s.tn.trader.why_closed
 
 
-@pytest.mark.parametrize("set_at, why", [(None, "the reference amount is undated"),
-                                         ("yesterday", "the reference amount is undated"),
-                                         ("2099-01-01T00:00:00Z", "the reference amount is dated in the future")])
+@pytest.mark.parametrize("set_at, why", [(None, "the allocated capital is undated"),
+                                         ("yesterday", "the allocated capital is undated"),
+                                         ("2099-01-01T00:00:00Z", "the allocated capital is dated in the future")])
 def test_an_undated_base_or_one_dated_ahead_gives_no_order(tmp_path, sdk_types, set_at, why):
     s = RecTN(tmp_path)
     s.confirm()
-    cap = {"reference_usd": "10000", **({"set_at": set_at} if set_at else {})}
-    (s.tn.sc.root / "capital.json").write_text(json.dumps(cap))   # changed between Confirm and the send
+    path = s.tn.sc.root / "profile.json"
+    doc = {k: v for k, v in json.loads(path.read_text()).items() if k != "set_at"}
+    path.write_text(json.dumps({**doc, **({"set_at": set_at} if set_at else {})}))   # changed between Confirm and the send
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and [l["why"] for l in s.tn.log("no_trade")] == [why]
 
@@ -686,11 +699,11 @@ def test_without_confirmed_figures_nothing_is_sent(tmp_path, sdk_types):
 
 def test_approve_without_a_base_is_refused_with_its_reason(tmp_path, sdk_types):
     s = RecTN(tmp_path, capital=None)
-    (s.tn.sc.root / "capital.json").unlink(missing_ok=True)
+    (s.tn.sc.root / "profile.json").unlink(missing_ok=True)
     s.tap("o", s.proposal()["message_id"])
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     out = s.tap("a", card)
-    assert out["verdict"] == "refusé" and out["reponse"] == "the reference amount is not entered"
+    assert out["verdict"] == "refusé" and out["reponse"] == "Allocated capital not set"
     assert _quotes(s, "shown") == []
 
 
@@ -736,3 +749,38 @@ def test_the_trade_page_follows_its_close_and_never_stops_reading():
     assert "later(10000)" in closing and "once()" in closing
     assert "polls++ <" not in js[js.index("function later"):js.index("function once")]
     assert "quote_at: shownAt" in js
+
+
+# -- THE PROFILE, ONE SOURCE OF THE ECONOMIC PARAMETERS (Mainnet readiness plan, M1b; review 2026-10-19) -----------
+
+def test_a_profile_changed_after_confirm_never_silently_changes_the_confirmed_order(tmp_path, sdk_types):
+    """Confirmed on $10,000 (180 COINA); the allocated capital halved before the send: the order is not sent with
+    other figures — it is refused with its reason (confirm again), and nothing is sent."""
+    s = RecTN(tmp_path)
+    s.confirm()
+    set_profile(s.tn.sc.root, "5000")
+    s.tn.cycle(dt=2)
+    assert s.tn.orders(buy=True) == []
+    [why] = [l["why"] for l in s.tn.log("no_trade")]
+    assert why == "the size at the limit is now 90, not 180 — confirm again"
+
+
+def test_the_next_order_takes_the_profile_as_it_is_set(tmp_path, sdk_types):
+    """The allocated capital halved before Approve: the figures shown, confirmed and sent are the halved ones."""
+    s = RecTN(tmp_path)
+    set_profile(s.tn.sc.root, "5000")
+    s.confirm()
+    s.tn.cycle(dt=2)
+    [entry] = s.tn.orders(buy=True)
+    assert entry["sz"] == 90.0
+
+
+def test_a_recorded_recommendation_keeps_its_figures_whatever_the_profile(tmp_path, sdk_types):
+    """Historical figures stay: a recommendation's reference base is frozen at its issue; a Profile changed since
+    changes the next order's size, never the record."""
+    s = RecTN(tmp_path)
+    path = s.tn.sc.root / "recommendations" / f"{s.r['id']}.json"
+    before = path.read_bytes()
+    set_profile(s.tn.sc.root, "123")
+    assert recs.as_plan(json.loads(path.read_text()))["reference_capital_usd"] == s.r["risk"]["base_amount"]
+    assert path.read_bytes() == before

@@ -31,6 +31,7 @@ from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import edit_page, momentum, store, words
 from tests.test_strategies_builder_v4 import page  # noqa: F401 — the Builder in a browser
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.profile_scene import allocated_at as _allocated_at
 
 T = "2026-10-16T10:00:00.000Z"
 
@@ -192,7 +193,7 @@ def test_the_plan_view_and_the_page_carry_it_and_none_when_absent():
 def test_the_engine_writes_the_version_s_minimum_on_its_recommendation(tmp_path):
     from tests.test_strategies_engine import copy_of_momentum, run
     store.seed(tmp_path)
-    (tmp_path / "capital.json").write_text(json.dumps({"reference_usd": "500", "set_at": "2026-10-02T10:00:00.000Z"}))
+    _allocated_at(tmp_path, "500", "2026-10-02T10:00:00.000Z")
     copy_of_momentum(tmp_path, "with", mutate=lambda r: r["risk"].update(min_rr_at_entry="1.5"))
     copy_of_momentum(tmp_path, "without")
     run(tmp_path)

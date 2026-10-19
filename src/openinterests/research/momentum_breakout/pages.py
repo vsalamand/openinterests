@@ -476,10 +476,8 @@ def _rules(title, rows, *, open_=False, note="") -> str:
     return _fold(h(title), "", inner, open_=open_)
 
 
-def page_strategy(rendered_ms, capital=None) -> str:
+def page_strategy(rendered_ms) -> str:
     s = sessions.SESSIONS
-    cap = (f'{usd(capital["reference_usd"])} · set {at(capital["set_at"])}' if capital
-           else "not entered: no priced plan")
     body = [
         UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
@@ -523,8 +521,7 @@ def page_strategy(rendered_ms, capital=None) -> str:
                          "lowered"),
             ("Exit", "the stop, or 14 days · no target")]),
         _rules("Risk", [
-            ("At the stop", "0.75 % of reference capital · 1R"),
-            ("Reference capital", cap)],
+            ("At the stop", "0.75 % of reference capital · 1R")],
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),
         _rules("Sources", [
@@ -535,11 +532,10 @@ def page_strategy(rendered_ms, capital=None) -> str:
     return shell("Strategy", "".join(body), rendered_ms)
 
 
-def page_strategy_v3(rendered_ms, capital=None) -> str:
+def page_strategy_v3(rendered_ms) -> str:
     """The rules in force once rules v3 run (Vincent, 2026-10-01), with what
-    changed from v2 said plainly."""
-    cap = (f'{usd(capital["reference_usd"])} · set {at(capital["set_at"])}' if capital
-           else "not entered: no priced plan")
+    changed from v2 said plainly. No reference capital (Mainnet readiness plan, M1b): the Profile's allocated
+    capital is the one capital."""
     body = [
         UI, '<a class="back sec" href="screener.html">‹ Markets</a>',
         '<div class="hero" style="padding-bottom:6px"><h1>Momentum Breakout Swing</h1></div>',
@@ -585,8 +581,8 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
                    "price) / (price − stop), to a tenth, from the detection price — or from "
                    "the buy limit when the detection price was above it; once filled, from "
                    "the fill"),
-            ("Size", "1 % of the reference capital at risk at the buy limit; a fill lower "
-                     "risks less"),
+            ("Size", "1 % of the allocated capital at risk at the buy limit, at most the max risk; "
+                     "a fill lower risks less"),
             ("Reference", "the plan's reference outcome enters at the first price at or under "
                           "the buy limit, as an order at Confirm would"),
             ("Closed for good", "at the stop, at the Target reached once, or when the signal "
@@ -609,8 +605,7 @@ def page_strategy_v3(rendered_ms, capital=None) -> str:
         _rules("Risk", [
             ("At the stop", "1 % of allocated capital, at most the max risk · 1R, after the size is rounded down"),
             ("Mainnet risk alerts", "1.5 % per instrument, 3 % overall — benchmarks, never a "
-                                    "refusal; positions and plans waiting shown apart"),
-            ("Reference capital", cap)],
+                                    "refusal; positions and plans waiting shown apart")],
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),
         _rules("No longer in v3", [
@@ -653,14 +648,14 @@ def still_open(fiches, record) -> list:
 SCREENER_OF_TODAY = ui.redirect("/")
 
 
-def render(scans: list, *, rendered_ms: int, fiches=(), capital=None, root=None,
+def render(scans: list, *, rendered_ms: int, fiches=(), root=None,
            marks=None) -> dict:
     scans = sorted(scans, key=lambda r: r["decision_ms"], reverse=True)
     plans = _plans_of(fiches)
     by_id = {f["plan_id"]: f for f in fiches}
-    files = {"strategy.html": (page_strategy_v3(rendered_ms, capital)
+    files = {"strategy.html": (page_strategy_v3(rendered_ms)
                                if rules_in_force(scans) == 3
-                               else page_strategy(rendered_ms, capital)),
+                               else page_strategy(rendered_ms)),
              "scans.html": page_scans(scans, rendered_ms)}
     for r in scans:
         if r.get("rules_version") == 3:
@@ -718,10 +713,9 @@ def with_testnet(root, fiches=None) -> list:
 def write(root, site_dir, *, rendered_ms: int, marks=None) -> list:
     """Render every page from the kept scans and the issued plans into the
     dashboard's site; the scan pages of scans that rolled out are removed."""
-    from . import record
     fiches = with_testnet(root)
     files = render(load_scans(root), rendered_ms=rendered_ms, fiches=fiches,
-                   capital=record.read_capital(root), root=root, marks=marks)
+                   root=root, marks=marks)
     dashboard.write_site(files, site_dir)
     for old in Path(site_dir).glob("scan-*.html"):
         if old.name not in files:

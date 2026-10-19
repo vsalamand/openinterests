@@ -27,7 +27,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
-from openinterests.research.momentum_breakout import record as rec  # noqa: E402
 from openinterests.research.strategies import document as sdoc  # noqa: E402
 from openinterests.research.strategies import editor as ed  # noqa: E402
 from openinterests.research.strategies import preview as pv  # noqa: E402
@@ -95,9 +94,11 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
             base = None if m is None else next((v for v in versions if v["version"] == int(m)), None)
             if m is not None and base is None:
                 raise ed.Refused(f"{ident} has no version {m}")
-        cap = rec.read_capital(root)
+        #: THE PROFILE'S ALLOCATED CAPITAL, the one capital (Mainnet readiness plan, M1b)
+        from openinterests.research.momentum_breakout import profile
+        cap = profile.allocated(root)
         plans = doc["result"]["kind"].startswith("plan:")
-        capital = {"reference": None if cap is None else {"amount": cap["reference_usd"], "at": cap["set_at"]},
+        capital = {"reference": None if cap is None else {"amount": cap["amount"], "at": cap["set_at"]},
                    "account": ((acct or (lambda: account(root, pacer=pacer, clock=clock)))() if plans else None)}
         if not lock.acquire(blocking=False):
             raise ed.Refused("a preview is already running — try again in a moment")
