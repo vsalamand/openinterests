@@ -484,7 +484,8 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
             #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
             + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
                    if hl and hl.get("leverage") else "—"))
-    return (f'<div class="tb" data-net="test" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
+    from .market import net_tag
+    return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
             f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}"'
             + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
 

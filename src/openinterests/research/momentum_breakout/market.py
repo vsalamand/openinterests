@@ -23,6 +23,19 @@ from .record import ms
 D = Decimal
 h, price_text, volume_text, paris = ui.h, ui.price_text, ui.volume_text, ui.paris
 TESTNET_INFO = "https://api.hyperliquid-testnet.xyz/info"
+
+
+def net_tag() -> str:
+    """THE PAGE'S LIVE STREAM OF THE CIRCUIT'S PRICES (`ui.py`): « test » on Testnet, « main » on Mainnet (M1)."""
+    from . import network
+    return "test" if network.current() == network.TESTNET else "main"
+
+
+def circuit_info() -> str:
+    """THE CIRCUIT'S NETWORK'S PUBLIC `info` (Mainnet readiness plan, M1): the account, its book and its marks are
+    read there — Testnet's or Mainnet's, as the units declare."""
+    from . import network
+    return network.info_url(network.current())
 BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg>'
 CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"></path></svg>'
 
@@ -300,7 +313,7 @@ def account_state(address: "str | None", *, timeout=5) -> "dict | None":
     if not address:
         return None
     try:
-        req = urllib.request.Request(TESTNET_INFO, data=json.dumps(
+        req = urllib.request.Request(circuit_info(), data=json.dumps(
             {"type": "clearinghouseState", "user": address}).encode(),
             headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -622,9 +635,11 @@ def history_rows(fiches, coin, *, summary, closes, now_ms) -> list:
 # -- the pages ---------------------------------------------------------------------------
 
 def _price_now(coin, capture, marks):
-    """(price, network) shown: Testnet's when it lists the contract, else Mainnet's."""
+    """(price, network) shown: the circuit's when it lists the contract (« test » on Testnet, « main » on Mainnet —
+    the page's live stream), else Mainnet's."""
+    from . import network
     if ":" not in coin and coin in marks:
-        return D(str(marks[coin])), "test"
+        return D(str(marks[coin])), "test" if network.current() == network.TESTNET else "main"
     values = (capture or {}).get("ctx", {}).get(coin)
     return (D(values[1]), "main") if values else (None, "main")
 
@@ -873,7 +888,7 @@ def position_block(f, pos, hl, orders, *, coin) -> str:
             + _row("Funding", h(money(hl["funding"])) if hl else "—"))
     loss = pnl is not None and pnl < 0
     lev = {"value": hl["leverage"], "cross": hl["cross"]} if hl else None
-    return (f'<div class="held{" loss" if loss else ""}" data-net="test" data-coin="{h(coin)}" data-kind="held" '
+    return (f'<div class="held{" loss" if loss else ""}" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" '
             f'data-entry="{entry}" data-size="{abs(size) * pos.get("sign", 1)}" data-risk="{pos["risk"]}">'
             f'<div class="ph">{_tag(f, _side(lev, f))}'
             f'<div class="pr"><b data-pnl>{h(money(pnl)) if pnl is not None else "—"}</b>'
@@ -974,7 +989,7 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
     pos = web.position(f, mark)
     p = chart.payload(f, candles, mode="post") if candles else None
     if p:
-        p = dict(p, held=held_lines(pos, orders, f), net="test")
+        p = dict(p, held=held_lines(pos, orders, f), net=net_tag())
     if top is not None and f.get("rec_signal") is not None:
         #: A POSITION'S PAGE, v6 (Vincent, 2026-10-13): its status, its card with Close position, then WHY — the
         #: conditions read again for information, never an exit — and CONTEXT
@@ -989,12 +1004,12 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
                                         perps=perps(values, before=(oi_24h or {}).get(coin)),
                                         net=provisional_net(pos, hl, orders, known), facts=facts)
-        return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
+        return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, net_tag()), tabs=False)
     body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
             + "</div></div>" + criteria(f, now=now))
-    return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, "test"), tabs=False)
+    return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, net_tag()), tabs=False)
 
 
 def provisional_net(pos, hl, orders, known) -> "dict | None":

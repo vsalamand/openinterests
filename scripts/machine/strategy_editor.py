@@ -39,7 +39,7 @@ def _testnet(body: dict) -> dict:
     import json
     import urllib.request
     from openinterests.research.momentum_breakout import market
-    req = urllib.request.Request(market.TESTNET_INFO, data=json.dumps(body).encode(),
+    req = urllib.request.Request(market.circuit_info(), data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=5) as r:
         return json.loads(r.read())
