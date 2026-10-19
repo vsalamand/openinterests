@@ -105,3 +105,11 @@ def test_on_mainnet_the_desk_offers_the_plan_with_no_price_match(tmp_path, sdk_t
     s.propose()
     st = s.desk().state(r["id"])
     assert st["panel"] == "to_decide" and not st.get("refusal"), st
+
+
+def test_the_decision_script_says_no_network_of_its_own():
+    """The page's decision script names the circuit's network from its panel (`data-net`), never « Testnet » in its
+    own words: « not listed on Testnet » stayed on Mainnet (review of the Mainnet screens, 2026-10-19)."""
+    import re
+    said = re.findall(r'"[^"\n]*Testnet[^"\n]*"', web.DECIDE_JS)
+    assert said == ['"Testnet"'], said                                 # the fallback when the panel names none

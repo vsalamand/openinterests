@@ -173,7 +173,7 @@ CSS = """<style>
 .decide{margin:14px 20px 6px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#111114}
 .decide h3{margin:0 0 6px;font-size:16px;font-weight:600}.decide p{margin:6px 0;font-size:14.5px;color:#C8C8C4}
 .decide .why{color:#F0A93B}.decide .ok{color:#4ADE80}.decide .muted{color:#8C8C88;font-size:13px}
-.decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
+.decide .row2{display:flex;gap:10px;margin-top:12px}.decide[data-net] .row2 button{flex:1 1 auto;white-space:nowrap}.decide button{flex:1;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
 .decide .go{background:#F2F2F0;color:#0A0A0B}.decide .no{background:#1B1B1F;color:#F2F2F0;border:1px solid rgba(255,255,255,.14)}
 .decide button:disabled{opacity:.35}.decide.busy{pointer-events:none}.decide button.doing:disabled{opacity:1}
 .decide .lines{padding:6px 0 0;font-size:15px}
@@ -239,6 +239,9 @@ DECIDE_JS = r"""
 (function () {
   var el = document.getElementById("oidecide"); if (!el) return;
   var plan = el.dataset.plan, polls = 0;
+  //: THE NETWORK AT THE CONFIRM (review of the Mainnet screens, 2026-10-19): on Mainnet each confirm button names it,
+  //: the selector being off the phone's screen there; Testnet's validated words stay
+  var net = el.dataset.net || "", onNet = net ? " \u00b7 " + net : "", listedOn = "Not listed on " + (net || "Testnet");
   function esc(t) { var d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
   function buttons(a, b) {
     return '<div class="row2">' + (a ? '<button class="go" data-g="' + a[0] + '"' + (a[2] ? " disabled" : "") + '>' + a[1] + '</button>' : "")
@@ -321,9 +324,9 @@ DECIDE_JS = r"""
     if (s.panel === "closed" || s.panel === "not_executed") why = said(s.say);
     else if (s.panel === "not_proposed") why = "not proposed yet";
     else if (s.panel === "rejected") { line("Declined"); return true; }
-    else if (s.panel === "recommendation" && s.short && s.short !== "Not listed on Testnet") why = s.short.charAt(0).toLowerCase() + s.short.slice(1);
+    else if (s.panel === "recommendation" && s.short && s.short !== listedOn) why = s.short.charAt(0).toLowerCase() + s.short.slice(1);
     else if (own) why = own;
-    else if (s.panel === "recommendation") why = "not listed on Testnet";
+    else if (s.panel === "recommendation") why = listedOn.charAt(0).toLowerCase() + listedOn.slice(1);
     else if (s.block) why = s.block;
     if (why) { line("Not takeable · " + why); return true; }
     if (s.panel === "confirming") {
@@ -355,7 +358,7 @@ DECIDE_JS = r"""
       //: a plan not confirmed sends nothing.
       var off = status(s) || !!s.refusal;
       html = (s.refusal && !st ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
+        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade" + onNet, off]));
       later(5000);
     } else if (s.panel === "approved") {
       rows(s); html = steps(s.steps); later(1500);
@@ -396,7 +399,7 @@ DECIDE_JS = r"""
   }
   function sheet(m) {
     return hrs(m.rows) + (m.refused ? '<p class="why">' + esc(m.refused) + "</p>" : "")
-      + '<div class="row2"><button class="go" data-g="move_confirm"' + (m.refused ? " disabled" : "") + '>Confirm</button>'
+      + '<div class="row2"><button class="go" data-g="move_confirm"' + (m.refused ? " disabled" : "") + '>Confirm' + onNet + '</button>'
       + '<button class="no" data-g="move_keep">Keep</button></div>';
   }
   function ask(kind, s) {
@@ -424,7 +427,7 @@ DECIDE_JS = r"""
     if (c === "confirming") {
       //: WHAT IS CLOSED, THEN ITS EXPLICIT CONFIRM — no sentence (Vincent, 2026-10-18)
       return hrs(s.close_rows || [["Close", "Size not read", "amb"]])
-        + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close</button><button class="no" data-g="close_keep">Keep</button></div>';
+        + '<div class="row2"><button class="cl" data-g="close_confirm">Confirm close' + onNet + '</button><button class="no" data-g="close_keep">Keep</button></div>';
     }
     if (c === "closed") { once(); return "<h3" + (s.say === "Closed · by you" ? ' class="ok"' : "") + ">" + esc(s.say) + "</h3>"; }
     later(3000);
@@ -467,9 +470,11 @@ DECIDE_JS = r"""
 
 def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
-    return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
+    net = _said()
+    return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}"'
+            + (f' data-net="{h(net)}">' if net != "Testnet" else ">")
             #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
-            f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{DECIDE_JS}</script>')
+            + f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{DECIDE_JS}</script>')
 
 
 def pair_page(rendered_ms: int) -> str:

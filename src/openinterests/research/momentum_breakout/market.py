@@ -127,6 +127,9 @@ details.fold summary .chev{transform:rotate(90deg);transition:transform .15s}det
 .bact .decide .mvin{display:flex;gap:8px;margin-bottom:8px}.bact .decide .mvin input{flex:1;min-width:0;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid #2A2A2F;background:#0B0B0D;color:#F2F2F0;font:500 16px 'IBM Plex Sans',system-ui,sans-serif}
 .bact .decide .mvs{margin:0 0 10px}.bact .decide .mvs .hr{border:0;padding:5px 0}.bact .decide .mvs b.amb{color:#F0A93B}
 .bact .decide button:disabled{opacity:.35;cursor:default}.bact .decide button.doing:disabled{opacity:1}
+/* THE NETWORK AT THE CONFIRM (review of the Mainnet screens, 2026-10-19): « Confirm close · Mainnet » on one line, Keep
+   narrower; Testnet's buttons keep their equal halves */
+.bact .decide[data-net] .row2 button,.dock .decide[data-net] .row2 button{flex:1 1 auto;white-space:nowrap}
 .bact .decide.busy{pointer-events:none}
 .crit2{grid-template-columns:18px minmax(0,1fr) auto auto;column-gap:12px}
 .crit2 .ch{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#6E6E6A}.crit2 .ch.r{text-align:right}
