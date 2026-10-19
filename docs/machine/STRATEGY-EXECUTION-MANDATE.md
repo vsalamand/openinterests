@@ -8,6 +8,12 @@ fact below was verified on `main` 78a7470d on 2026-10-10. Authority for delivery
 `docs/LIVRAISON.md`; for capital: `docs/CONTRAT-CAPITAL.md`; steering:
 `docs/PILOTAGE.md`.*
 
+> **Note, 2026-10-19 (Mainnet readiness plan, revision 3, M3 — the prepared entry, pending ratification).** §3.3
+> « One limit order, immediately executable (IOC); what is not filled at once is cancelled » stays the rule for an
+> entry **at the confirmation**. For the « Limit » and « Trigger » entries Vincent authorises, the rule is M3's
+> (`docs/machine/MAINNET-READINESS-PLAN.md` §3): a GTC limit at the sealed price, or a send at the trigger within the
+> sealed ceilings. §3.4's attempts rule is unchanged: a new attempt only after a terminal outcome with zero fill.
+
 ## 0 · Vincent's decision (2026-10-10, verbatim)
 
 > Vincent corrige la ratification du mandat d'activation (#851) : une stratégie **Active**
