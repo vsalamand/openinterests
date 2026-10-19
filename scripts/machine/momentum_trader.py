@@ -8,8 +8,9 @@
 
 THE NETWORK IS THE UNIT'S (Mainnet readiness plan, M1; ratified by Vincent 2026-10-19): `OI_NETWORK`, testnet or
 mainnet, without a default (`network.current`). The Mainnet unit, ratified by Vincent, is the consent the transport
-requires (`i_know_this_is_real`); only a GO naming Mainnet opens orders there. The trader does not start while the
-other network still holds an open trade (`trader.open_elsewhere`). The agent key is read by the frozen transport only, never here,
+requires (`i_know_this_is_real`); only a GO naming Mainnet opens orders there. The trader opens no new entry while the
+other network holds an open trade, or one it cannot read (`Trader._elsewhere`): its admitted positions stay managed.
+The agent key is read by the frozen transport only, never here,
 never logged. The process opens the campaign only on Vincent's GO for this
 code and the operator's disarming (`campaign.py`); without them it still
 manages an open trade's protection, reduce-only, and sends no new order.
@@ -62,10 +63,6 @@ def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
     """The trader, wired on the unit's network; `signer`/`http` are the tests' seams."""
     root = environ["OI_MOMENTUM_DIR"]
     net = network.current(environ)
-    left = T.open_elsewhere(root, net)
-    if left:
-        raise ExecutionRefusal(f"{len(left)} trade(s) still open on {network.other(net)} ({', '.join(left)}): "
-                               f"a position is managed on its own network — nothing is started on {net}")
     wiring = Wiring(network=net, account_address=environ["HL_ACCOUNT_ADDRESS"],
                     signer=signer, http=http, withdrawal_amount=GATE_WITHDRAWAL_USDC,
                     i_know_this_is_real=net == network.MAINNET,
