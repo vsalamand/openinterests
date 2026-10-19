@@ -247,6 +247,78 @@ CARRIED = [
     "tests/test_momentum_margin.py",
 ]
 
+#: THE ORDER PATH OF TODAY (Mainnet readiness plan, M2; ratified by Vincent 2026-10-19): the trader, its sizing on the
+#: Profile, its gestures, its exits, the quote's way into an order and the circuit's network are mutated WITH THE
+#: SCENES THAT JUDGE THEM. The whole package is carried — a closure listed by hand forgot a module three times (the
+#: CARRIED class: a file mutated without its suite survives with no test running) —, with these suites, the test
+#: helpers they import, the suite-wide guards (`tests/conftest.py`: the network sealed, the circuit's network) and
+#: the fixtures.
+ORDER_PATH_SUITES = [
+    "tests/test_momentum_testnet_trader.py",
+    "tests/test_recommendations_trader.py",
+    "tests/test_momentum_profile.py",
+    "tests/test_allocated_value_cap.py",
+    "tests/test_swing_move_stop.py",
+    "tests/test_swing_target_reduce.py",
+    "tests/test_momentum_close_position.py",
+    "tests/test_close_position_short.py",
+    "tests/test_close_bound.py",
+    "tests/test_network_circuit.py",
+    "tests/test_network_readers.py",
+    "tests/test_network_labels.py",
+    "tests/test_after_fill_trader.py",
+    "tests/test_swing_trader_reliability.py",
+    "tests/test_momentum_isolated_margin.py",
+    "tests/test_swing_thesis_message.py",
+    "tests/test_momentum_web_decide.py",
+    "tests/test_after_fill_engine.py",
+    "tests/test_after_fill_visible.py",
+    "tests/test_swing_thesis_and_signal.py",
+    #: the guards no scene pinned — the survivors of the first measure (2026-10-19), each now killed
+    "tests/test_order_path_guards.py",
+    "tests/test_swing_gesture_sheets.py",
+]
+
+
+def _files_under(relative: str) -> list:
+    """Every file under `relative`, bytecode aside, in a stable order."""
+    base = REPO / relative
+    return sorted(str(p.relative_to(REPO)) for p in base.rglob("*")
+                  if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
+
+
+def _tests_closure(suites) -> list:
+    """The suites and every `tests.…` module they import, at any depth, imports inside functions included."""
+    import ast
+    seen, todo = [], list(suites)
+    while todo:
+        relative = todo.pop()
+        if relative in seen or not (REPO / relative).exists():
+            continue
+        seen.append(relative)
+        for node in ast.walk(ast.parse((REPO / relative).read_text())):
+            names = ([a.name for a in node.names] if isinstance(node, ast.Import)
+                     #: `from tests import x` names the module `tests.x`
+                     else [f"tests.{a.name}" for a in node.names] if isinstance(node, ast.ImportFrom)
+                     and node.module == "tests" and not node.level
+                     else [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else [])
+            for name in names:
+                if name.startswith("tests."):
+                    todo.append(name.replace(".", "/") + ".py")
+    return sorted(seen)
+
+
+#: THE SUITES EACH MUTATION RUNS, BY ITS SCOPE: a mutation of the machine runs the suites it always ran — the
+#: carried ones of the canary's campaign —; a mutation of the order path (`"scope": "order_path"`) runs the order
+#: path's scenes and what they import. One clean run per scope: both green before anything is mutated.
+MACHINE_TESTS = [c for c in CARRIED if c.startswith("tests/test_")]
+ORDER_PATH_TESTS = [c for c in _tests_closure(ORDER_PATH_SUITES) if Path(c).name.startswith("test_")]
+SCOPES = ("machine", "order_path")
+
+CARRIED = list(dict.fromkeys(CARRIED + ["tests/conftest.py"] + _files_under("src/openinterests")
+                             + _files_under("scripts/machine") + _files_under("deploy")
+                             + _tests_closure(ORDER_PATH_SUITES) + _files_under("tests/fixtures")))
+
 E = f"{MODULE}/execution.py"
 T = f"{MODULE}/hl_transport.py"
 F = f"{MODULE}/safety.py"
@@ -5533,6 +5605,185 @@ def _departures(tree) -> list:"""},
 ]
 
 
+#: THE ORDER PATH OF TODAY, MUTATED (Mainnet readiness plan, M2; ratified by Vincent 2026-10-19): each mutation puts back
+#: a defect the order path could have — sizing off the Profile, a protection that does not fit, a gesture beyond its
+#: rule, an exit rule read wrong, a send that is not the confirmed quote, the circuit's network lost — and the carried
+#: scenes (`ORDER_PATH_SUITES`) must fall.
+MB = "src/openinterests/research/momentum_breakout"
+TN, PF, QT, TR = f"{MB}/testnet.py", f"{MB}/profile.py", f"{MB}/quotes.py", f"{MB}/trader.py"
+MV, NET, GOF, RR = f"{MB}/moves.py", f"{MB}/network.py", f"{MB}/campaign.py", f"{MB}/entry_rr.py"
+XR = "src/openinterests/research/exit_rules.py"
+LAUNCH = "scripts/machine/momentum_trader.py"
+
+ORDER_PATH_MUTATIONS = [
+    # -- the size, on the Profile ------------------------------------------------------------------------------
+    {"property": "M2-taille", "file": TN, "what": "the position's value is no longer capped at the allocated capital",
+     "old": """    size = min(floor_size(risk / abs(limit - stop), sz_decimals),
+               floor_size(capital / limit, sz_decimals))""",
+     "new": """    size = floor_size(risk / abs(limit - stop), sz_decimals)"""},
+    {"property": "M2-taille", "file": TN, "what": "a size under Hyperliquid's minimum value is sent",
+     "old": """    if size * limit < MIN_NOTIONAL_USD:""", "new": """    if False:"""},
+    {"property": "M2-taille", "file": TN, "what": "no risk read from the Profile sizes on a default figure",
+     "old": """    if not budget:
+        return None, plan.get("risk_unset") or "Allocated capital not set\"""",
+     "new": """    if not budget:
+        budget = {"usd": "5", "allocated_usd": "500\"}"""},
+    {"property": "M2-taille", "file": TN, "what": "the risk divides by a signed distance (a short sizes wrong)",
+     "old": """    size = min(floor_size(risk / abs(limit - stop), sz_decimals),""",
+     "new": """    size = min(floor_size(risk / (limit - stop), sz_decimals),"""},
+    {"property": "M2-profil", "file": PF, "what": "the Profile's max risk is ignored",
+     "old": """    by_max = cap < strategy""", "new": """    by_max = False"""},
+    {"property": "M2-profil", "file": PF, "what": "a max risk in percent is read as dollars, off the allocated capital",
+     "old": """    return D(risk["value"]) if risk["mode"] == "usd" else D(risk["value"]) / 100 * D(str(allocated))""",
+     "new": """    return D(risk["value"])"""},
+    {"property": "M2-profil", "file": PF, "what": "a plan without its strategy's fraction is sized at a default 1 %",
+     "old": """    if not fraction:
+        return None, NO_FRACTION""", "new": """    if not fraction:
+        fraction = "0.01\""""},
+    {"property": "M2-profil", "file": PF, "what": "no allocated capital falls back on an old reference amount",
+     "old": """    return {"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": p.get("set_at")} if p else None""",
+     "new": """    return ({"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": p.get("set_at")} if p
+            else {"amount": "500", "set_at": "2026-09-01T00:00:00.000Z"})"""},
+    {"property": "M2-profil", "file": TR, "what": "an allocated capital dated ahead of now sizes an order",
+     "old": """        if set_ms > now_ms:
+            raise BaseUnread("the allocated capital is dated in the future")""",
+     "new": """        if False:
+            raise BaseUnread("the allocated capital is dated in the future")"""},
+    # -- the send is the confirmed quote -----------------------------------------------------------------------
+    {"property": "M2-envoi", "file": QT, "what": "a size changed since Confirm is sent without asking again",
+     "old": """    if D(str(size)) != D(q["qty"]):""", "new": """    if False:"""},
+    {"property": "M2-envoi", "file": QT, "what": "a leverage changed since Confirm is sent without asking again",
+     "old": """    if lev != q.get("leverage"):""", "new": """    if False:"""},
+    {"property": "M2-envoi", "file": TR, "what": "the figures moved since Confirm are sent anyway",
+     "old": """        if moved:
+            return self._no_trade(prop, f"{moved} — confirm again", out)""",
+     "new": """        if False:
+            return self._no_trade(prop, f"{moved} — confirm again", out)"""},
+    {"property": "M2-envoi", "file": TR, "what": "the order sent is not the quantity confirmed",
+     "old": """        limit, size = float(q["limit_px"]), Decimal(q["qty"])""",
+     "new": """        limit, size = float(q["limit_px"]), Decimal(q["qty"]) * 2"""},
+    {"property": "M2-envoi", "file": TR, "what": "a confirmed limit beyond the plan's is sent",
+     "old": """        if (limit < float(prop["limit_px"])) if short else (limit > float(prop["limit_px"])):""",
+     "new": """        if False:"""},
+    {"property": "M2-envoi", "file": RR, "what": "an RR under the strategy's minimum at the limit is quoted",
+     "old": """    if rr is None or rr >= D(str(minimum)):""", "new": """    if True:"""},
+    # -- the protection ----------------------------------------------------------------------------------------
+    {"property": "M2-protection", "file": TR, "what": "a stop that protects less is taken as fitting",
+     "old": """                     (o["trigger_px"] <= want if short else o["trigger_px"] >= want))]""",
+     "new": """                     (o["trigger_px"] >= want if short else o["trigger_px"] <= want))]"""},
+    {"property": "M2-protection", "file": TR, "what": "a stop for another quantity is taken as fitting",
+     "old": """        fits = [o for o in live if abs(o["qty"] - abs(net)) <= _EPS and o["trigger_px"] is not None""",
+     "new": """        fits = [o for o in live if o["trigger_px"] is not None"""},
+    {"property": "M2-marge", "file": TR, "what": "a margin that could not be read counts as holding",
+     "old": """                                               stop=str(level), holds=None, why=NOT_READ))
+                return False""",
+     "new": """                                               stop=str(level), holds=None, why=NOT_READ))
+                return True"""},
+    {"property": "M2-marge", "file": TR, "what": "a margin found at fault, then read again, is taken as holding",
+     "old": """        if checked and checked[-1]["holds"]:""", "new": """        if checked:"""},
+    # -- the gestures ------------------------------------------------------------------------------------------
+    {"property": "M2-gestes", "file": MV, "what": "a stop on the wrong side of the price is accepted",
+     "old": """    if mark is not None and ((new <= D(str(mark))) if short else (new >= D(str(mark)))):
+        #: A REFUSAL'S REASON, SHORT""",
+     "new": """    if mark is not None and ((new >= D(str(mark))) if short else (new <= D(str(mark)))):
+        #: A REFUSAL'S REASON, SHORT"""},
+    {"property": "M2-gestes", "file": MV, "what": "a stop moved beyond the risk per trade is accepted",
+     "old": """    if loss > D(str(max_loss)):""", "new": """    if loss > D(str(max_loss)) * 3:"""},
+    {"property": "M2-gestes", "file": MV, "what": "a stop protecting a gain is bounded as a loss",
+     "old": """    loss = max(D(0), -_side(short) * qty * (new - entry))""", "new": """    loss = qty * abs(new - entry)"""},
+    {"property": "M2-gestes", "file": MV, "what": "a Target on the wrong side of the price is accepted",
+     "old": """    if mark is not None and ((new >= D(str(mark))) if short else (new <= D(str(mark)))):
+        return f"wrong side of the price {D(str(mark))}"
+    return None
+
+
+def this_trade""",
+     "new": """    if mark is not None and ((new <= D(str(mark))) if short else (new >= D(str(mark)))):
+        return f"wrong side of the price {D(str(mark))}"
+    return None
+
+
+def this_trade"""},
+    {"property": "M2-gestes", "file": TR, "what": "a reduce of any fraction is sent",
+     "old": """        if str(r.get("fraction")) not in mv.FRACTIONS:""", "new": """        if False:"""},
+    {"property": "M2-gestes", "file": TR, "what": "a close is tried one time more than the bound",
+     "old": """        if not in_flight and len(tries) < MAX_CLOSE_ATTEMPTS:""",
+     "new": """        if not in_flight and len(tries) <= MAX_CLOSE_ATTEMPTS:"""},
+    # -- the exit rule -----------------------------------------------------------------------------------------
+    {"property": "M2-thèse", "file": XR, "what": "a close AT the level breaks the thesis",
+     "old": """    return c < level if rule["side"] == "below" else c > level""",
+     "new": """    return c <= level if rule["side"] == "below" else c >= level"""},
+    {"property": "M2-thèse", "file": XR, "what": "a close before the fill breaks the thesis",
+     "old": """        if int(fill_ms) < k["t"] + step <= int(now_ms) and beyond(rule, k["c"]):""",
+     "new": """        if k["t"] + step <= int(now_ms) and beyond(rule, k["c"]):"""},
+    # -- the circuit's network ---------------------------------------------------------------------------------
+    {"property": "M2-réseau", "file": NET, "what": "an undeclared network is taken as Testnet",
+     "old": """    if got not in NETWORKS:""", "new": """    if got not in NETWORKS and got:"""},
+    {"property": "M2-réseau", "file": GOF, "what": "a GO naming another network opens the campaign",
+     "old": """    if go["network"] != network.current():""", "new": """    if go["network"] not in network.NETWORKS:"""},
+    {"property": "M2-réseau", "file": TR, "what": "an unreadable log on the other network reads as no trade open",
+     "old": """    except (OSError, ValueError) as exc:
+        raise ElsewhereUnread(""", "new": """    except (OSError, ValueError) as exc:
+        return []
+        raise ElsewhereUnread("""},
+    {"property": "M2-réseau", "file": TR, "what": "a trade open on the other network leaves new entries open here",
+     "old": """        why = self._elsewhere()
+        if why:
+            return self._close_campaign(why)""", "new": """        why = None
+        if why:
+            return self._close_campaign(why)"""},
+    {"property": "M2-réseau", "file": TN, "what": "a former Momentum plan is an order on Mainnet",
+     "old": """    return isinstance(proposee, dict) and proposee.get("network") == network.TESTNET == _network() \\""",
+     "new": """    return isinstance(proposee, dict) and proposee.get("network") == network.TESTNET \\"""},
+    {"property": "M2-réseau", "file": LAUNCH, "what": "the Mainnet transport is built without its consent",
+     "old": """                    i_know_this_is_real=net == network.MAINNET,""",
+     "new": """                    i_know_this_is_real=False,"""},
+    {"property": "M2-réseau", "file": TR, "what": "the drift alert runs on Mainnet too",
+     "old": """        if _said() != "Testnet":
+            return
+        main = self._mainnet_mid(t["coin"])""", "new": """        main = self._mainnet_mid(t["coin"])"""},
+    # -- the proof of Close ------------------------------------------------------------------------------------
+    {"property": "M2-close", "file": f"{MODULE}/hl_transport.py", "what": "the exit's mid read is not the one sent",
+     "old": """                    order["coin"], buys, order["qty"], mid, _SLIPPAGE,""",
+     "new": """                    order["coin"], buys, order["qty"], None, _SLIPPAGE,"""},
+    {"property": "M2-close", "file": f"{MODULE}/execution.py", "what": "the journal no longer names the exit's mid",
+     "old": """                             "oid": oid, "candidate": self.candidate, **bound})""",
+     "new": """                             "oid": oid, "candidate": self.candidate})"""},
+    # -- the second measure (2026-10-19): the decisions the first left unmutated ------------------------------
+    {"property": "M2-protection", "file": TN, "what": "a short's stop is rounded to the side that protects less",
+     "old": """    return representable_price(float(level), side=BUY if short else SELL, sz_decimals=sz_decimals,""",
+     "new": """    return representable_price(float(level), side=SELL if short else BUY, sz_decimals=sz_decimals,"""},
+    {"property": "M2-protection", "file": TN, "what": "the Target sells half the position",
+     "old": """    share = floor_size(D(filled) * TARGET_SHARE, sz_decimals)""",
+     "new": """    share = floor_size(D(filled) * TARGET_SHARE / 2, sz_decimals)"""},
+    {"property": "M2-taille", "file": TN, "what": "a short's sealed quantity cap is taken at its stop",
+     "old": """    basis = D(plan["entry_window"]["max_price"]) if is_short(plan) else D(plan["initial_stop"])""",
+     "new": """    basis = D(plan["initial_stop"])"""},
+    {"property": "M2-taille", "file": QT, "what": "a size above the sealed fiche's quantity is quoted",
+     "old": """    if sealed_qty is None or D(str(size)) <= D(str(sealed_qty)):""", "new": """    if True:"""},
+    {"property": "M2-gestes", "file": f"{MODULE}/execution.py", "what": "a reduce sells the whole position",
+     "old": """        qty = float((Decimal(str(abs(net))) * Decimal(str(fraction))).quantize(step, rounding=ROUND_FLOOR))""",
+     "new": """        qty = float((Decimal(str(abs(net))) * Decimal("1")).quantize(step, rounding=ROUND_FLOOR))"""},
+    {"property": "M2-gestes", "file": f"{MB}/web_decide.py", "what": "a gesture confirmed long after its figures is sent",
+     "old": """            if first is None or now - first[0] > CLOSE_CONFIRM_S:""", "new": """            if first is None:"""},
+    {"property": "M2-gestes", "file": f"{MB}/web_decide.py", "what": "a close confirmed long after its first press is sent",
+     "old": """            if first is None or now - first > CLOSE_CONFIRM_S:""", "new": """            if first is None:"""},
+    {"property": "M2-thèse", "file": TR, "what": "the rule after the fill is never acted on",
+     "old": """        if not plan or entry is None or not plan.get("exit_rule"):""", "new": """        if True:"""},
+    {"property": "M2-service", "file": TR, "what": "a version out of service is sent",
+     "old": """        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)""",
+     "new": """        why = recs.setup_refusal(plan)"""},
+    {"property": "M2-service", "file": TR, "what": "a withdrawal the agent could make opens the campaign",
+     "old": """        if issue["outcome"] != REFUSED_PERMISSION:""", "new": """        if False:"""},
+    {"property": "M2-service", "file": TR, "what": "a key that is not the account's agent opens the campaign",
+     "old": """        if role.get("role") != "agent" or user.lower() != self.account.lower():""", "new": """        if False:"""},
+]
+for _m in ORDER_PATH_MUTATIONS:
+    _m["scope"] = "order_path"
+MUTATIONS += ORDER_PATH_MUTATIONS
+
+
+
 def check_anchors(repo: Path = REPO) -> list:
     """Ce qui empêche la campagne publiée de parler DE CE CODE. Vide = elle
     en parle encore.
@@ -5896,17 +6147,19 @@ def _moissonner(process, grace: float = GRACE) -> None:
         process.wait()          # tubes déjà fermés par un premier drainage
 
 
-def _commande() -> list:
+def _commande(scope: str = "machine") -> list:
     """L'ARGV DE LA SUITE, sans l'interpréteur. UNE définition : `_suite()`
     la lance, `identite()` la reconnaît — une copie pour chacun laisserait
-    reprendre une campagne dont la commande a changé."""
-    return ["-B", "-m", "pytest", "tests", "-q", "--tb=no",
+    reprendre une campagne dont la commande a changé. LES SUITES SONT CELLES
+    DE LA PORTÉE DE LA MUTATION (`SCOPES`)."""
+    tests = ORDER_PATH_TESTS if scope == "order_path" else MACHINE_TESTS
+    return ["-B", "-m", "pytest", *tests, "-q", "--tb=no",
             "-rfE", "--color=no", "-p", "no:cacheprovider",
             "-m", "not sdk_contract",
             *[arg for name in _NOT_IN_CAMPAIGN for arg in ("--deselect", name)]]
 
 
-def _suite(root: Path, timeout: float = DELAI_SUITE) -> dict:
+def _suite(root: Path, timeout: float = DELAI_SUITE, scope: str = "machine") -> dict:
     # `-B` ET LA VARIABLE D'ENVIRONNEMENT : AUCUN BYTECODE ÉCRIT.
     #
     # L'en-tête d'un `.pyc` ne date la source qu'À LA SECONDE, et il la
@@ -5948,7 +6201,7 @@ def _suite(root: Path, timeout: float = DELAI_SUITE) -> dict:
     # OBLIGATOIRES partout ailleurs : un `importorskip` les aurait
     # rendus facultatifs, y compris là où ils doivent mordre.
     sortie, secondes = _borne(
-        [sys.executable, *_commande()],
+        [sys.executable, *_commande(scope)],
         cwd=root, timeout=timeout,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     fallen = sorted({_node_id(line) for line in sortie.splitlines()
@@ -6170,7 +6423,7 @@ def _mesurer(mutation: dict, root: Path, timeout: float,
             raise CampagneIndeterminee(
                 "le fichier muté sur le disque n'est pas celui que la clé "
                 "de reprise identifie")
-        out = _suite(root, timeout=timeout)
+        out = _suite(root, timeout=timeout, scope=mutation.get("scope", "machine"))
     except CampagneIndeterminee as exc:
         #: ON S'ARRÊTE, ET ON NE RANGE RIEN. Cette mutation n'entre dans
         #: `results` ni comme tuée ni comme survivante : on ne sait pas.
@@ -6347,7 +6600,7 @@ def identite(racines: list, au_programme: list, timeout: float,
     familles = {
         "arbre": _empreinte(contenu),
         "catalogue": _empreinte(au_programme),
-        "commande": _empreinte([sys.executable, *_commande()]),
+        "commande": _empreinte([[sys.executable, *_commande(scope)] for scope in SCOPES]),
         "harnais": _sha(HARNAIS.read_bytes()),
         "configuration": _empreinte({"timeout": timeout,
                                      "echantillon": echantillon,
@@ -6481,6 +6734,11 @@ def run(timeout: float = DELAI_SUITE, echantillon: int = 0,
         clean = None
         for numero, root in enumerate(racines):
             try:
+                #: UN SOCLE PAR PORTÉE : la suite d'une mutation du chemin d'ordre est verte avant elle, elle aussi
+                clean = _suite(root, timeout=timeout, scope="order_path")
+                if clean["fallen"]:
+                    raise SystemExit(f"l'arbre {numero} n'est pas vert AVANT mutation (chemin d'ordre) : "
+                                     f"{clean['fallen']}")
                 clean = _suite(root, timeout=timeout)
             except CampagneIndeterminee as exc:
                 #: LE SOCLE, PAS UNE MUTATION. Dire « la mutation n'est ni
