@@ -86,6 +86,12 @@ PAPIERS = (PAPIER, DEMO)
 TESTNET = "testnet"
 
 
+def _circuit() -> str:
+    """THE CIRCUIT'S NETWORK (Mainnet readiness plan, M1): an order is one on the network the units declare."""
+    from ...momentum_breakout import network
+    return network.current()
+
+
 def est_papier(proposee) -> bool:
     """Une fiche sans ordre derrière elle : paper, ou démonstration."""
     return isinstance(proposee, dict) and proposee.get("network") in PAPIERS
@@ -106,12 +112,15 @@ def carte_recommandation(proposee) -> bool:
     « tous les parcours de Momentum sont standardisés pour toutes les stratégies »)."""
     from ... import recommendations_telegram as rt
     return rt.is_recommendation(proposee) and isinstance(proposee, dict) \
-        and proposee.get("network") in (*PAPIERS, TESTNET)
+        and proposee.get("network") in (*PAPIERS, TESTNET, "mainnet")
 
 
 def est_testnet(proposee) -> bool:
-    """A Testnet order: a Momentum plan's, or a recommendation's (execution mandate lot 3)."""
-    return (carte_momentum(proposee) or carte_recommandation(proposee)) and proposee.get("network") == TESTNET
+    """AN ORDER ON THE CIRCUIT'S NETWORK: a Momentum plan's (Testnet only), or a recommendation's (execution mandate
+    lot 3; Mainnet readiness plan, M1 — the network the units declare, Testnet or Mainnet)."""
+    if not isinstance(proposee, dict) or proposee.get("network") in PAPIERS:
+        return False
+    return (carte_momentum(proposee) or carte_recommandation(proposee)) and proposee.get("network") == _circuit()
 
 
 def recommandation_seule(proposee) -> bool:

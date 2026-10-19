@@ -39,8 +39,13 @@ from . import record as rec
 from . import telegram as tg
 
 D = Decimal
-NETWORK = "testnet"
-VENUE = rec.EXECUTION_VENUE
+
+
+def venue() -> str:
+    """WHERE AN EXECUTION TAKES PLACE, frozen on its declaration (Vincent, 2026-09-30): the circuit's network
+    (Mainnet readiness plan, M1) — « Hyperliquid Testnet » or « Hyperliquid Mainnet », both in `record.VENUES`."""
+    from . import network
+    return f"Hyperliquid {network.label(network.current())}"
 #: HYPERLIQUID'S MINIMUM ORDER VALUE (documented, class A): an order worth
 #: less is rejected, so a fiche or a Target sale under it is never built.
 MIN_NOTIONAL_USD = D(10)
@@ -221,7 +226,7 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
     fiche = dict(base, hash="")
     t = plan.get("target")
     fiche.update({
-        "account": account, "network": NETWORK,
+        "account": account, "network": _network(),
         #: THE FICHE SEALS CAPS (2026-10-04): the order is sent within them,
         #: at the Testnet ask read when it leaves (`dans_les_plafonds`).
         "order_type": "limit IOC 0.2 % over the Testnet ask read when the order leaves, at "
@@ -241,8 +246,16 @@ def fiche_for(plan: dict, number: int, now_ts: int, *, account: str, sz_decimals
     return sealed(fiche), ""
 
 
+def _network() -> str:
+    from . import network
+    return network.current()
+
+
 def is_testnet(proposee) -> bool:
-    return isinstance(proposee, dict) and proposee.get("network") == NETWORK \
+    """A Momentum plan's order on the circuit's network. A former Momentum plan executes on Testnet only (Mainnet
+    readiness plan, M1: only a recommendation is an order on Mainnet)."""
+    from . import network
+    return isinstance(proposee, dict) and proposee.get("network") == network.TESTNET == _network() \
         and tg.is_momentum(proposee)
 
 

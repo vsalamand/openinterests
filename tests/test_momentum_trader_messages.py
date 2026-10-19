@@ -100,7 +100,7 @@ def test_the_process_hands_the_trader_both_verbs(tmp_path, sdk_types):
     book = Book()
     tg = TelegramDouble(jeton="t", chat=1)
     env = {"OI_MOMENTUM_DIR": str(tmp_path / "m"), "OI_APPROVAL_DIR": str(tmp_path / "a"),
-           "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1", "HL_ACCOUNT_ADDRESS": ACCOUNT}
+           "OI_TG_TOKEN_AGENT": "t", "OI_TG_CHAT_AGENT": "1", "HL_ACCOUNT_ADDRESS": ACCOUNT, "OI_NETWORK": "testnet"}
     trader = script.build(env, telegram=tg, signer=_CloidSigner(book.signer), http=book.http)
     try:
         mid = trader.send("<b>x</b>")

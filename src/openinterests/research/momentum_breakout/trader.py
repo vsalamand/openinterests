@@ -119,10 +119,27 @@ SEND_DIVERGENCE, ALERT_DIVERGENCE = Decimal("0.01"), Decimal("0.02")
 REPEAT = "(sent again after a restart — it may repeat an earlier message) "
 
 
-def paths(root) -> dict:
-    base = Path(root) / TESTNET_DIR
+def paths(root, net: "str | None" = None) -> dict:
+    """The circuit's files, apart per network (Mainnet readiness plan, M1): `testnet/` (`TESTNET_DIR`) or
+    `mainnet/` — the GO, the journal, the trades log and the state of that network only."""
+    from . import network
+    base = Path(root) / (net or network.current())
     return {"dir": base, "journal": base / JOURNAL, "trades": base / TRADES,
             "state": base / STATE, "go": base / GO}
+
+
+def open_elsewhere(root, net: str) -> list:
+    """THE TRADES STILL OPEN ON THE OTHER NETWORK (Mainnet readiness plan, M1): filled and never closed in that
+    network's trades log. A position is managed on the network it was opened on — never on the other: while one is
+    open there, this network's trader does not start."""
+    from . import network
+    path = paths(root, network.other(net))["trades"]
+    try:
+        lines = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+    except OSError:
+        return []
+    closed = {l.get("intention_id") for l in lines if l.get("event") == "closed"}
+    return sorted({l["intention_id"] for l in lines if l.get("event") == "entry" and l["intention_id"] not in closed})
 
 
 def read_state(root, now_ms: int) -> "dict | None":
@@ -141,9 +158,9 @@ def read_state(root, now_ms: int) -> "dict | None":
 class Trader:
     def __init__(self, *, root, approval_dir, executor, send, clock=time.time,
                  runner_factory=None, gate=None, mainnet_post=None, pacer=None,
-                 agent_address=None, edit=None):
+                 agent_address=None, edit=None, network=None):
         self.root, self.approval = Path(root), Path(approval_dir)
-        self.p = paths(root)
+        self.p = paths(root, network)
         self.p["dir"].mkdir(parents=True, exist_ok=True)
         self.ex = executor
         self.tx = executor.transport
@@ -1320,7 +1337,7 @@ class Trader:
             recs.note(self.root, t["plan_id"], {"kind": "filled", "intention_id": t["ident"], "at_ms": at_ms,
                                                 "entry_price": str(avg.quantize(D("0.00000001")).normalize()),
                                                 "size": tn.qty_text(size), "risk_taken_usd": str(risk),
-                                                "venue": tn.VENUE})
+                                                "venue": tn.venue()})
             return
         #: AT CONFIRM, NO CROSSING OF THE ENTRY LEVEL IS REQUIRED (Vincent,
         #: 2026-10-02), and the approval exists by construction: neither is
@@ -1328,7 +1345,7 @@ class Trader:
         off = [w for w in admin.off_plan(plan, avg, at_ms)
                if w not in (rec.OFF_PLAN[3], rec.OFF_PLAN[4])]
         values = {"at_ms": at_ms, "entry_price": str(avg.quantize(D("0.00000001")).normalize()),
-                  "size": tn.qty_text(size), "venue": tn.VENUE, "off_plan": off,
+                  "size": tn.qty_text(size), "venue": tn.venue(), "off_plan": off,
                   "risk_taken_usd": str(risk),
                   #: A SHARE OF THE ALLOCATED CAPITAL the order was sized on (Vincent, 2026-10-13); an order sent
                   #: before the profile carried none: its own reference capital, as it was sized then
@@ -1450,7 +1467,8 @@ class BaseUnread(Exception):
 
 def _is_order(proposee) -> bool:
     """A Testnet order of the common circuit: a Momentum plan's, or a recommendation's."""
-    return tn.is_testnet(proposee) or (rt.is_recommendation(proposee) and proposee.get("network") == tn.NETWORK)
+    from . import network
+    return tn.is_testnet(proposee) or (rt.is_recommendation(proposee) and proposee.get("network") == network.current())
 
 
 def journal_for(root) -> Journal:

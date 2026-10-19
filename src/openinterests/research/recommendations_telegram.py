@@ -41,6 +41,12 @@ log = logging.getLogger(__name__)
 KEY = "rec:"
 PREFIX = "paper-rec"
 NETWORK = "paper"
+
+
+def _circuit() -> str:
+    """The circuit's network (Mainnet readiness plan, M1): the network a recommendation's order goes to."""
+    from openinterests.research.momentum_breakout import network
+    return network.current()
 LISTS = "telegram/lists.json"
 #: THE LIST AFTER ITS CARDS' PICTURES (Vincent, 2026-10-16: a card opened right after its list waited up to ~45 s for
 #: the pictures, drawn beside it): a new list's recommendations each with its picture, or seen by a pictures' run that
@@ -518,7 +524,7 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     risk = D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
     fiche = dict(base, hash="")
     fiche.update({
-        "account": account, "network": tn.NETWORK,
+        "account": account, "network": _circuit(),
         "order_type": ((f"limit IOC 0.2 % under the Testnet bid read when the order leaves, at least the sell "
                         if r["direction"] == "short" else
                         f"limit IOC 0.2 % over the Testnet ask read when the order leaves, at most the buy ")
@@ -947,7 +953,7 @@ class Notifier:
         for r in rs:
             price = None
             try:
-                if built[r["id"]].get("network") == tn.NETWORK:
+                if built[r["id"]].get("network") == _circuit():
                     if test is None:
                         meta, ctxs = self._testnet_info({"type": "metaAndAssetCtxs"})
                         test = {a["name"]: c.get("markPx") for a, c in zip(meta["universe"], ctxs)}

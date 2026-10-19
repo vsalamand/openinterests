@@ -46,3 +46,11 @@ def _the_network_is_sealed(monkeypatch):
 @pytest.fixture(autouse=True)
 def _journals_are_scratch(tmp_path, monkeypatch):
     monkeypatch.setenv("OI_METRICS_PATH", str(tmp_path / "metrics.jsonl"))
+
+
+@pytest.fixture(autouse=True)
+def _the_circuit_is_testnet(monkeypatch):
+    """THE SCENES TRADE ON TESTNET (Mainnet readiness plan, M1): production declares `OI_NETWORK` in each unit, without
+    a default (`tests/test_units_declare_the_network.py`, with the `deploy/` change); the scenes are Testnet's. A test of
+    Mainnet or of an unset network sets or removes it itself."""
+    monkeypatch.setenv("OI_NETWORK", "testnet")
