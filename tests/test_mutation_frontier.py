@@ -166,7 +166,10 @@ class _SuiteQuiExpire:
         self.a_lappel = a_lappel
         self.appels = 0
 
-    def __call__(self, root, timeout=None):
+    def __call__(self, root, timeout=None, scope="machine"):
+        #: LE SOCLE DU CHEMIN D'ORDRE (M2) précède celui de la machine : vert, et hors du compte des appels
+        if scope == "order_path" and self.appels == 0:
+            return dict(VERT)
         self.appels += 1
         if self.appels == self.a_lappel:
             raise M.CampagneIndeterminee("délai dépassé (double)")
