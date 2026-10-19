@@ -178,7 +178,10 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    premier geste réel (il faut une position ouverte) ; le bilan de la campagne close à 18:00 UTC, livré à part.
 5. **Le Mainnet** : une décision distincte de Vincent, jamais une bascule — après le bilan, avec les
    preuves du contrat de capital (`docs/CONTRAT-CAPITAL.md`, `docs/LIVRAISON.md` : campagne complète
-   de mutations sur le SHA candidat, revue indépendante, GO explicite).
+   de mutations sur le SHA candidat, revue indépendante, GO explicite). Revue du bilan (2026-10-19) : clôture
+   favorable, Mainnet non autorisé sur le code actuel. **Plan borné proposé**
+   (`docs/machine/MAINNET-READINESS-PLAN.md`) : validation Testnet ciblée, puis dossier de capital ;
+   *Vincent* : décisions D1 – D5 avant toute construction.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
