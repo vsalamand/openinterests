@@ -1272,10 +1272,10 @@ MUTATIONS = [
     {"property": "L3", "file": W,
      "what": "le sens d'une mise à plat est inversé",
      "old": """        agressif = signataire._slippage_price(name, is_buy, slippage, px)
-        return signataire.order(
+        answer = signataire.order(
             name, is_buy, sz, agressif,""",
      "new": """        agressif = signataire._slippage_price(name, is_buy, slippage, px)
-        return signataire.order(
+        answer = signataire.order(
             name, not is_buy, sz, agressif,"""},
 
     {"property": "L3", "file": W,
@@ -1317,10 +1317,10 @@ MUTATIONS = [
     {"property": "L3", "file": W,
      "what": "la mise à plat délègue le sens à `market_close`",
      "old": """        agressif = signataire._slippage_price(name, is_buy, slippage, px)
-        return signataire.order(""",
+        answer = signataire.order(""",
      "new": """        signataire.market_close(name, sz, px, slippage, cloid=_cloid(cloid))
         agressif = signataire._slippage_price(name, is_buy, slippage, px)
-        return signataire.order("""},
+        answer = signataire.order("""},
 
     {"property": "L3", "file": W,
      "what": "la conversion accepte ce qui n'est pas une chaîne",

@@ -1367,13 +1367,17 @@ class Executor:
         answer = self.transport.place(order)
 
         outcome = _outcome(answer)
+        #: UNE SORTIE AU MARCHÉ NOMME SON PRIX MÉDIAN DE RÉFÉRENCE ET SA LIMITE (Mainnet readiness plan, M1) ; un prix
+        #: médian non lu est écrit `null` — la limite de la preuve, dite, jamais un prix supposé
+        bound = {k: answer[k] for k in ("reference_mid", "limit_px")
+                 if isinstance(answer, dict) and k in answer}
         if outcome == REJECTED:
             #: LA RAISON DE L'EXCHANGE EST GARDÉE : « non exécuté à son prix »
             #: et « refusé » ne se disent pas de la même façon à l'humain.
             self.journal.append({"event": "closed", "cloid": cloid,
                                  "coin": coin, "reason": "rejected",
                                  "why": str(answer.get("why") or "")[:300],
-                                 "candidate": self.candidate})
+                                 "candidate": self.candidate, **bound})
             return {"outcome": REJECTED, "cloid": cloid}
         if outcome != ACCEPTED:
             # L'ÉCHEC RÉSEAU NE DIT RIEN SUR L'ORDRE. Il peut être arrivé,
@@ -1402,7 +1406,7 @@ class Executor:
                 outcome=UNKNOWN)
 
         self.journal.append({"event": "ack", "cloid": cloid, "coin": coin,
-                             "oid": oid, "candidate": self.candidate})
+                             "oid": oid, "candidate": self.candidate, **bound})
         if kind == STOP:
             self.journal.append({"event": "stop", "cloid": cloid,
                                  "coin": coin, "trigger_px": trigger_px,
