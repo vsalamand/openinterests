@@ -1,6 +1,6 @@
 # Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
-*Révision 2, 2026-10-19. Elle consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
+*Révision 2.1, 2026-10-19 (contrat de capital et conservation des preuves précisés après la troisième revue). La révision 2 consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
 aux deux chantiers : le choix du réseau sur le parcours commun et l'extension du catalogue de mutations.
 **Une fois ratifié par Vincent, ce plan est l'autorité unique de cette finalisation** (Vincent, 2026-10-19 : sans
 nouvelle fonctionnalité, sans nouveau cycle de cadrage, sans mandat supplémentaire). Il ne rouvre aucun chantier
@@ -53,8 +53,8 @@ d'ailleurs montré à ses dépens. Mais aucun test ne fixe explicitement cet inv
 
 | # | Arbitrage | Recommandation | Si autrement |
 |---|---|---|---|
-| A1 | **Le contrat de capital, révision R5** (Annexe A) : capital financé, Profil, marge isolée, sans plafond codé | **Adopter R5 tel que proposé** : `B0` = 250 $, capital alloué 250 $, risque maximum par trade 2 % = 5 $, soit le risque par trade exercé sur Testnet | Un autre `B0` ou un autre risque change la taille des positions, pas le plan |
-| A2 | **Un arrêt automatique des entrées** sous un plancher du compte | **Non** : la perte se borne par le dépôt de `B0`, le risque par trade et le disjoncteur de Vincent, conformément à « sans limite codée en dur » (Vincent, 2026-10-13). Le résiduel est nommé (Annexe A §4) | Oui : environ 50 lignes et un seuil codé, contraire à la décision du 2026-10-13, à décider explicitement |
+| A1 | **Le contrat de capital R5** (Annexe A, texte complet qui remplace tout `docs/CONTRAT-CAPITAL.md`) | **Adopter R5 tel que proposé.** **250 $ de capital total exposé sur le compte Mainnet, solde préexistant compris** : 35,39 USDC lus le 2026-10-19 à 10:40 UTC, donc un apport d'environ 214,61 $, calculé sur le solde relu au moment du dépôt. Capital alloué 250 $. Risque **maximum** par trade 2 %, soit 5 $ au stop | **Un apport de 250 $ en plus du solde** porterait l'exposition à environ 285 $, au-delà du plafond de 250 $ hérité de R4 : il faudrait le relever explicitement. Un autre risque maximum change les tailles, pas le plan |
+| A2 | **L'ancien arrêt automatique est remplacé par le disjoncteur manuel.** R4 arrêtait automatiquement à 25 % de perte sur `C_micro`. R5 le retire : seul le disjoncteur de Vincent arrête les nouvelles entrées | **Oui, le remplacer.** La perte reste bornée par le capital exposé (250 $), le risque maximum par trade et la marge isolée, conformément à « sans limite codée en dur » (Vincent, 2026-10-13). Le résiduel est nommé (Annexe A §4) | Garder un arrêt automatique : un plancher de valeur du compte sous lequel les nouvelles entrées sont refusées, environ 50 lignes, un seuil codé à fixer (par exemple 75 % du capital exposé) |
 | A3 | **Les stratégies du premier usage**, nommées | Celles que Vincent activera, une à la fois. V5 n'est obligatoire que si l'une d'elles a une règle de sortie, V6 que si l'une entre en 1H | Un parcours non exercé à la fin de la fenêtre : prolonger, le retirer du premier usage en n'activant pas la stratégie qui l'exige, ou l'accepter sur la preuve des tests |
 
 **Ce qui n'est plus un arbitrage :**
@@ -180,15 +180,26 @@ Deux objets, jamais confondus :
 - **`F`, la tête finale** : le SHA mesuré par la campagne complète de mutations et revu. Il contient au moins, en
   plus de `E`, le catalogue M2 et la révision du contrat.
 
-**La règle de report.** Une preuve obtenue sur `E` vaut pour `F` si l'empreinte du chemin d'ordre est identique
-entre les deux. Cette empreinte est celle de `campaign.modules_digest()` : la clôture des imports du chemin
-d'ordre. M2, les tests et les documents ne la touchent pas.
-- Si l'empreinte diffère, par exemple à cause d'un correctif issu de M2, `F` est déployé par un nouveau
-  checkpoint. Seuls les scénarios dont un module du chemin a changé sont rejoués.
+**La règle de report.** Une preuve obtenue sur `E` vaut pour `F` si **ses composants pertinents sont inchangés**
+entre les deux. Chaque scénario du §5 et chaque preuve du dossier nomme ses composants pertinents : les modules
+qu'il exerce, ses pages et ses lecteurs.
+- **Dans l'empreinte du chemin d'ordre** (`campaign.modules_digest()`, 185 fichiers : la clôture des imports du
+  chemin d'ordre et les unités `deploy/`), chaque fichier a déjà son sha256. La comparaison se fait fichier par
+  fichier entre les empreintes de `E` et de `F`.
+- **Hors de l'empreinte**, une comparaison ciblée `git diff E F -- <fichiers>` suffit. Ce chantier touche les
+  fichiers suivants hors empreinte :
+  - `momentum_breakout/market.py`, `web.py`, `trades.py`, `order_funding.py`, `pages.py`, `watch.py`,
+    `profile_page.py` ;
+  - `strategies/edit_page.py` ;
+  - les scripts `paper.py`, `momentum_trader_watch.py`, `recommendations_notify.py`, `approval.py`,
+    `strategy_editor.py`.
+- Si un composant pertinent a changé, par exemple à cause d'un correctif issu de M2, `F` est déployé par un nouveau
+  checkpoint et seuls les scénarios qui l'exercent sont rejoués. Aucun nouvel outillage, aucun rejeu général.
 - **Chaque preuve garde le SHA sur lequel elle a été obtenue.** Le dossier ne réécrit jamais une provenance.
 
-**Les preuves de la campagne close** gardent leurs propres commits (bilan, §4). Elles ne sont pas reportées sur
-`F` : depuis, le code des lots 1a à 5 du chantier swing a changé `trader.py`. Les positions ouvertes pour V1 à V4
+**Les preuves de la campagne close** gardent leurs propres commits (bilan, §4). Par la même règle, elles ne se
+reportent pas sur `F` : leur composant pertinent, `trader.py`, a changé depuis avec les lots 1a à 5 du chantier
+swing. Les positions ouvertes pour V1 à V4
 exercent de toute façon, sur `E`, l'entrée, la protection et le suivi. La campagne reste la preuve que ces
 parcours ont tenu huit fois sur leur code d'alors.
 
@@ -254,7 +265,7 @@ Dans l'ordre, chaque pièce nommant son SHA :
    - l'agent autorisé et sa validité (`0x7f13…d941` lu le 2026-09-22, valide jusqu'en 2027-03) ;
    - la preuve que la clé d'exécution n'est pas la clé maître ;
 5. **la revue indépendante** de `F` et du dossier ;
-6. **le GO de capital de Vincent**, puis `/checkpoint` Mainnet : le dépôt de `B0` par Vincent, puis le premier
+6. **le GO de capital de Vincent**, puis `/checkpoint` Mainnet : l'apport de Vincent jusqu'aux 250 $ de capital exposé, relu, puis le premier
    geste réel.
 
 Le format est celui du dossier du 2026-09-22 (`docs/machine/GATE-CAPITAL-2026-09-22.md`).
@@ -286,50 +297,81 @@ ratification de ce plan, A1 – A3 (Vincent)
 
 ---
 
-## Annexe A — Contrat de capital, révision R5 proposée (texte soumis à Vincent)
+## Annexe A — Contrat de capital, révision R5 proposée : texte complet soumis à Vincent
 
-*Remplacerait le §2bis (R4) de `docs/CONTRAT-CAPITAL.md`. R4 cadrait le micro-live d'un candidat de la machine de
-recherche V5.2 : stage S4, `C_micro` dérivé d'un recensement de signaux, marge croisée au levier le plus bas, kill
-à 25 % de `C_micro`. Cette machine est close (PILOTAGE §1, 2026-09-24). R4 reste lisible par git ; son hash reste
-dans l'historique de `FREEZE.json`. R5 est une nouvelle version hashée (invariant 10/19).*
+*Si Vincent l'adopte, ce texte remplace `docs/CONTRAT-CAPITAL.md` en entier, invariants introductifs compris, et
+son sha256 remplace l'ancien dans `docs/v5/FREEZE.json`. Il ne garde aucune clause de R4 qui le contredise :*
+- *le plafond `B_acc ≤ 50 $`, encore inscrit parmi les invariants introductifs de R4 ;*
+- *le micro-live d'un candidat V5.2, le stage S4 et le capital de référence `C_micro` dérivé d'un recensement de
+  signaux ;*
+- *la condition d'exécutabilité et la marge croisée au levier le plus bas ;*
+- *l'arrêt automatique à 25 % de `C_micro` ;*
+- *le « compte maître neuf ».*
 
-**§1 · Les invariants, inchangés.**
-1. La clé d'exécution est une clé d'agent, jamais la clé maître. Le refus du retrait par l'agent est prouvé à
-   chaque démarrage par la porte de retrait (`refused_permission`), jamais supposé.
-2. Le Mainnet exige un consentement explicite dans le code (`i_know_this_is_real`). Le réseau est déclaré dans le
-   GO et lu avant le premier ordre.
-3. Chaque ordre d'entrée est approuvé puis confirmé par Vincent. Une stratégie recommande, elle n'envoie jamais.
+*La machine de recherche que R4 cadrait est close (PILOTAGE §1, 2026-09-24). R4 reste lisible par git
+(invariant 10/19 : une nouvelle version hashée, jamais une retouche).*
 
-**§2 · Le capital financé, `B0`.**
-1. `B0` est la seule somme déposée sur le compte d'exécution Mainnet. Elle est entièrement perdable : c'est la
-   perte que Vincent décide de pouvoir supporter. **`B0` = 250 $**, le plafond de R4, ni relevé ni abaissé.
-2. Le compte est `0x2e50…6ba7`, dédié, sans autre activité ; le solde préexistant de 5,6 USDC a été retenu par
-   Vincent le 2026-09-21. Aucun transfert, hors le dépôt de `B0` et les retraits de Vincent par la clé maître.
-3. `B0` n'augmente que par une nouvelle révision hashée.
-4. Le plafond `B_acc ≤ 50 $` est retiré (Vincent, 2026-10-13 : « Retire le plafond Mainnet fixe de 50 $ ») ;
-   `B0` et le Profil le remplacent.
+---
 
-**§3 · La taille et la marge, telles qu'en service.**
-1. Profil › Capital and risk : **capital alloué 250 $ (≤ `B0`), risque maximum par trade 2 % = 5 $**.
-2. La taille est le risque divisé par la distance au stop. La valeur de la position est plafonnée au capital
-   alloué, et elle est contrôlée au Confirm contre le solde du compte et la marge utilisable sur le DEX.
-3. La marge est isolée par position, au levier le plus haut, au plus 10× et au plus le maximum du contrat, dont
-   la liquidation est au-delà du stop. Elle est relue après le fill, et la position est fermée sinon. Cela
-   remplace la marge croisée au levier le plus bas de R4. Aucune limite de capital, de notionnel ou de position
-   n'est codée en dur.
-
-**§4 · L'arrêt, et ce qui reste.**
-1. Aucun arrêt automatique sur le compte (A2). Le disjoncteur reste celui de Vincent : il arrête les nouvelles
-   entrées, les positions restent protégées et gérées.
-2. Quatre bornes, jamais confondues :
-   - **le dépôt** : `B0` est ce que la machine engage ;
-   - **le risque par trade** : 5 $ au stop, sans compter le glissement ; la campagne a mesuré −1,02 à −1,31R sur
-     quatre trades ;
-   - **la marge isolée** : une position ne consomme que sa marge ;
-   - **le résiduel**, non borné par la machine : saut de prix, liquidation, auto-deleveraging, arrêt de
-     l'exchange, oracle, pont, compromission de la clé maître. La documentation de Hyperliquid ne dit nulle part
-     qu'un utilisateur ne peut pas perdre plus que son collatéral. R5 ne l'affirme pas non plus, comme R4
-     (§2bis.1.2).
+> # Contrat de capital — gelé par hash (révision R5)
+>
+> *Le contrat du produit swing sur Hyperliquid Mainnet. Épinglé par sha256 dans `docs/v5/FREEZE.json` : toute
+> modification est une révision hashée décidée par Vincent. R4 (micro-live V5.2) est remplacée en entier ; elle se
+> lit par git.*
+>
+> ## Les trois invariants
+>
+> 1. **La clé d'exécution est une clé d'agent, jamais la clé maître.** Le refus du retrait par l'agent est
+>    prouvé à chaque démarrage du négociant par la porte de retrait (`refused_permission`), jamais supposé.
+> 2. **Le Mainnet exige un consentement explicite dans le code** (`i_know_this_is_real`, `machine/hl_transport.py`).
+>    Le réseau est déclaré dans le GO et lu avant le premier ordre.
+> 3. **Chaque ordre d'entrée est approuvé puis confirmé par Vincent.** Une stratégie recommande ; elle n'envoie
+>    jamais.
+>
+> ## §1 · Le capital exposé
+>
+> 1. **Le capital exposé est tout ce que porte le compte d'exécution Mainnet, solde préexistant compris. Il est
+>    de 250 $.** Il est entièrement perdable : c'est la perte que Vincent décide de pouvoir supporter.
+>    L'apport de Vincent est donc 250 $ moins le solde relu au moment du dépôt (35,39 USDC le 2026-10-19).
+> 2. Le compte est `0x2e50…6ba7`, dédié, sans autre activité. Aucun transfert n'a lieu hors l'apport et les
+>    retraits de Vincent par la clé maître.
+> 3. Le capital exposé n'augmente que par une nouvelle révision hashée.
+>
+> ## §2 · La taille et la marge, telles qu'en service
+>
+> 1. **Le risque d'un ordre** est le plus petit de deux montants : le risque de la stratégie, c'est-à-dire sa
+>    fraction de risque du capital alloué, et le **risque maximum par trade** du Profil. Ce maximum est un
+>    plafond, pas le risque de chaque trade. Profil › Capital and risk : **capital alloué 250 $, risque maximum
+>    par trade 2 %, soit 5 $ au stop.** Sans ces réglages, pas de chiffres et pas d'ordre.
+> 2. **La taille** est ce risque divisé par la distance au stop. La valeur de la position est plafonnée au
+>    capital alloué, et elle est contrôlée au Confirm contre le solde du compte et la marge utilisable sur le DEX.
+> 3. **La marge** est isolée par position, au levier le plus haut, au plus 10× et au plus le maximum du contrat,
+>    dont la liquidation est au-delà du stop. Elle est relue après le fill, une fois la position protégée :
+>    - **conforme** : la position est gardée ;
+>    - **illisible** : elle reste inconnue, jamais « conforme », et elle est relue au cycle suivant ; le stop
+>      protège déjà ;
+>    - **non conforme constatée** : seule cette lecture déclenche la fermeture, avec une alerte.
+> 4. Aucune limite de capital, de notionnel ou de position n'est codée en dur.
+>
+> ## §3 · L'arrêt
+>
+> 1. **Aucun arrêt automatique sur le compte.** Le disjoncteur de Vincent arrête les nouvelles entrées ; les
+>    positions ouvertes restent protégées, suivies, gérables par leurs gestes et fermables.
+> 2. Un GO expiré ou modifié n'empêche jamais la protection, le suivi ou la fermeture d'une position admise. Il
+>    empêche seulement une nouvelle entrée.
+>
+> ## §4 · Ce que ces bornes ne bornent pas
+>
+> Quatre objets, jamais confondus :
+> 1. **le capital exposé**, 250 $ : ce que la machine engage ;
+> 2. **le risque maximum par trade** : 5 $ au stop, hors glissement ; la campagne Testnet a mesuré de −1,02 à
+>    −1,31R sur quatre de ses huit trades ;
+> 3. **la marge isolée** : une position ne consomme que sa marge ;
+> 4. **le résiduel**, que la machine ne borne pas : saut de prix, liquidation, auto-deleveraging, arrêt de
+>    l'exchange, oracle, pont, compromission de la clé maître.
+>
+> La documentation de Hyperliquid ne dit nulle part qu'un utilisateur ne peut pas perdre plus que son
+> collatéral, et ce contrat ne l'affirme pas.
 
 ## Annexe B — Le raccordement au réseau, relevé dans le code (2026-10-19)
 
