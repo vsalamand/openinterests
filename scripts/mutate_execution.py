@@ -5742,6 +5742,26 @@ def this_trade"""},
      "old": """        if _said() != "Testnet":
             return
         main = self._mainnet_mid(t["coin"])""", "new": """        main = self._mainnet_mid(t["coin"])"""},
+    {"property": "M2-réseau", "file": TR, "what": "the two networks' price match refuses every Mainnet send",
+     "old": """                              divergence=SEND_DIVERGENCE if on_testnet else None,""",
+     "new": """                              divergence=SEND_DIVERGENCE,"""},
+    {"property": "M2-réseau", "file": f"{MB}/web_decide.py", "what": "the desk refuses every Mainnet plan",
+     "old": '''            return f"{f['instrument']} is not listed on {_said()}"
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
+        on_testnet = _said() == "Testnet"
+        mainnet = self._mainnet(f) if on_testnet else None
+        return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
+                               undetermined=False, in_flight=[], listed=True,
+                               mainnet=None if mainnet is None else mainnet[0],
+                               divergence=DIVERGENCE if on_testnet else None)''',
+     "new": '''            return f"{f['instrument']} is not listed on {_said()}"
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
+        on_testnet = _said() == "Testnet"
+        mainnet = self._mainnet(f) if on_testnet else None
+        return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
+                               undetermined=False, in_flight=[], listed=True,
+                               mainnet=None if mainnet is None else mainnet[0],
+                               divergence=DIVERGENCE)'''},
     # -- the proof of Close ------------------------------------------------------------------------------------
     {"property": "M2-close", "file": f"{MODULE}/hl_transport.py", "what": "the exit's mid read is not the one sent",
      "old": """                    order["coin"], buys, order["qty"], mid, _SLIPPAGE,""",
