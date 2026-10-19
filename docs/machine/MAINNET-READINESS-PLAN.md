@@ -1,8 +1,9 @@
 # Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
 *Révision 3, 2026-10-19 (un chantier M3 — l'entrée préparée — ajouté sur le brief de Vincent du même jour, restitution
-`openinterests-reviews/35-prepared-entry/` révision 2 : protection pendant une panne comme choix de risque, sortie et
-reliquat sans attente, plafonds tenus ensemble ; la révision 3 attend sa ratification sur sa tête exacte ; tout le
+`openinterests-reviews/35-prepared-entry/` révision 4 : configurer une fois vs parcours quotidien, branches exécution et
+annulation, simplification portée aux vrais écrans, B entrée immédiate bornée sans limite persistante, stop attaché à
+éprouver sans repli automatique, mesures avec et sans remplissage ; aucun arbitrage matériel restant ; la révision 3 attend sa ratification sur sa tête exacte ; tout le
 reste est le texte ratifié). Révision 2.2, 2026-10-19 (aucun montant fixe : les paramètres économiques sont ceux du Profil, Vincent ; la révision 2.1 avait précisé le contrat et la conservation des preuves). La révision 2 consolide la révision 1 (#1045) avec la revue indépendante du même jour, favorable
 aux deux chantiers : le choix du réseau sur le parcours commun et l'extension du catalogue de mutations.
 **Une fois ratifié par Vincent, ce plan est l'autorité unique de cette finalisation** (Vincent, 2026-10-19 : sans
@@ -259,8 +260,16 @@ exécute sans second clic, protège la position et le tient informé. Deux inten
 - **B, un envoi après un déclencheur encore attendu** : une version à déclencheur (chantier unité de temps) s'autorise
   pendant l'attente, depuis la page Trade de sa configuration armée (état « Waiting » ; Watching reste la liste) ;
   Approve → Confirm scelle des **plafonds** ; à la clôture déclenchante, le moteur juge comme aujourd'hui et le
-  négociant envoie dans les plafonds, sans second Approve/Confirm. **Rien n'est posé sur Hyperliquid avant** : une
-  limite d'achat au-dessus du prix remplirait.
+  négociant envoie **une entrée immédiate bornée (IOC)** dans les plafonds, sans second Approve/Confirm. **Rien n'est
+  posé sur Hyperliquid avant** (une limite d'achat au-dessus du prix remplirait) **et rien ne reste au carnet après** :
+  B ne pose pas de limite persistante au déclencheur ; un troisième parcours (déclencheur, puis limite qui repose)
+  n'est pas dans M3 et ne s'y ajoute pas de lui-même.
+
+  *Configurer la stratégie* (le type d'entrée de la version, Limit ou Trigger, puis Apply) se fait une fois dans le
+  Builder ; *le parcours quotidien* est : ouvrir → ajuster Entry, si on veut → Approve → Confirm. Deux branches
+  ensuite, sans aucune touche : attente → exécution (A : ordre au carnet → fill → position protégée ; B : la clôture →
+  envoi borné → fill → position) ; attente → annulation (le geste, l'échéance, une invalidation, une version retirée,
+  un GO clos, un Profil incompatible).
 
 *Le contrat de l'autorisation* (la fiche scellée et hashée de `intentions.jsonl`, deux champs de plus : `send_after`,
 `tif` ; absents = parcours immédiat, inchangé octet pour octet) : réseau, compte, marché, sens ; version et
@@ -295,28 +304,34 @@ une autorisation B comptent dans « un trade par marché » et dans les contrôl
 négociant (la règle « confirmed while the trader was not running » ne s'applique qu'au parcours immédiat) ;
 `modify` et le dead man's switch de Hyperliquid (il annule les stops) ne sont pas utilisés.
 
-*Panne : un choix de risque (D5).* Fermer l'application ne change rien. Service arrêté : l'ordre A reste au carnet
-(GTC, sans expiration côté exchange) et le stop est posé par le service ; un reboot du VPS ne redémarre pas le
-négociant (unité jamais activée, clé en mémoire). **Mécanisme minimal retenu, option 1** : l'ordre A part avec un
-stop attaché au parent (`bulk_orders`, `grouping: normalTpsl`, déclencheur marché au niveau du stop, taille fixe = celle
-du parent, `cloid` à nous, journalisé `stop` sur l'accusé), posé par Hyperliquid au fill complet, que `_protect` lit
-comme un stop qui convient ou remplace nouveau-d'abord. Limites démontrées : rien au fill partiel ; annulé avec un
-parent partiel annulé ; marché à 10 % de glissement ; le statut de l'enfant avant le fill n'est pas documenté et un
-statut inconnu rend le marché indéterminé → deux faits à établir sur Testnet au lot P1 (D6) avant de s'y fier, sinon
-option 0 (protection à la reprise seule), dite. Résiduel, à la décision de Vincent : option 1, un fill partiel
-pendant un arrêt ; option 0, tout fill pendant un arrêt. Une échéance passée pendant l'arrêt est annulée à la
-reprise ; B n'envoie rien sur une clôture passée. Reprise : réconciliation, aucun doublon, stops lus jamais annulés
-en bloc ; pas de dead man's switch.
+*Panne : un choix de risque (D5, décidé par Vincent le 2026-10-19).* Fermer l'application ne change rien. Service
+arrêté : l'ordre A reste au carnet (GTC, sans expiration côté exchange) et le stop est posé par le service ; un reboot
+du VPS ne redémarre pas le négociant (unité jamais activée, clé en mémoire). **L'option à éprouver : le stop attaché
+au parent** — l'ordre A part avec un enfant SL (`bulk_orders`, `grouping: normalTpsl`, déclencheur marché au niveau du
+stop, taille fixe = celle du parent, `cloid` à nous, journalisé `stop` sur l'accusé), posé par Hyperliquid au fill
+complet ou quand un parent partiel est annulé pour marge insuffisante (doc), que `_protect` lit comme un stop qui
+convient ou remplace nouveau-d'abord. Limites démontrées : rien au fill partiel tant que le parent vit ; annulé
+quand **nous** annulons un parent partiel — donc notre stop repose pour la quantité remplie avant que le reliquat
+soit annulé ; marché à 10 % de glissement ; le statut de l'enfant avant le fill n'est pas documenté et un statut
+inconnu rend le marché indéterminé. L'épreuve : au lot P1 sans remplissage (`oid` et statut de l'enfant, son sort à
+l'annulation du parent), en V8 – V9 avec remplissage (pose au fill complet, délai). **Si l'épreuve échoue, aucun
+repli automatique** vers la protection à la reprise seule : le lot s'arrête sur un rapport — le résultat et le
+changement de risque — et Vincent décide. Résiduel de l'option : un fill partiel pendant un arrêt. Une échéance
+passée pendant l'arrêt est annulée à la reprise ; B n'envoie rien sur une clôture passée. Reprise :
+réconciliation, aucun doublon, stops lus jamais annulés en bloc ; pas de dead man's switch.
 
 *Les lots et leurs preuves* (tests qui tombent sans le changement, mutations ciblées tuées, niveau « testnet » de
 `docs/LIVRAISON.md`) :
 - **P1 contrat et port** — champs scellés, `tif`, fin d'entrée au journal du négociant, stop attaché au parent, et
-  les trois mesures Testnet **sous leur GO** (D6 : un GO de mesure minimal et distinct — un ordre GTC loin du prix avec
-  son enfant, relu puis annulé, aucune position —, ou tout dans V8 – V9 ; aucun ordre réel avant) : marge réservée par
-  un ordre au carnet, `oid` et statut de l'enfant avant le fill, délai fill → stop ; preuves : fiche A/B validée et
-  hashée ; GTC pour A, IOC inchangé pour l'immédiat ; `expires_after` toujours remis à `None` ; scène « repose · fills
-  successifs · annulation croisant un fill · annulation sans réponse pendant Close » ; les trois bornes tenues
-  ensemble, Long et Short ;
+  les mesures **sans remplissage** sous un **GO de mesure** minimal et distinct (`/checkpoint` sur le code de P1 : un
+  ordre GTC loin du prix avec son enfant, relu puis annulé, une journée ; un tel ordre peut quand même remplir, le
+  négociant tourne, un fill serait une position admise et protégée) : marge réservée par un ordre au carnet, `oid`
+  et statut de l'enfant avant le fill, son sort quand le parent est annulé. Les mesures **avec remplissage** (délai
+  fill → stop, pose de l'enfant au fill complet, protection au fill partiel) ne se lisent qu'en V8 – V9 ; un ordre
+  loin du prix ne permet pas de les revendiquer. Aucun ordre réel avant l'un de ces GO. Preuves : fiche A/B validée
+  et hashée ; GTC pour A, IOC inchangé pour l'immédiat et pour B ; `expires_after` toujours remis à `None` ; scène
+  « repose · fills successifs · annulation croisant un fill · annulation sans réponse pendant Close » ; les trois
+  bornes tenues ensemble, Long et Short ;
 - **P2 vie de l'ordre A** — états, expiration, invalidation, retrait, GO, Profil, reliquat annulé avant toute sortie,
   Target par accroissement, R à la fin, reprise, messages ; mutations « sortie sans annuler le reliquat », « R figé au
   premier fill », « annulation crue sans lecture » tuées ;
@@ -325,10 +340,11 @@ en bloc ; pas de dead man's switch.
   sur les autorisations ; Long et Short ; mutations « plafond ignoré », « envoi sur une clôture passée » tuées ;
 - **P4 surfaces** — feuille Entry sur la page Trade, Positions › Orders (groupe, pas de page), Telegram (le message
   du trade édité), choix « Limit » dans la feuille Entry du Builder (une version existante ne change pas sans Apply),
-  la simplification décidée par Vincent le 2026-10-19 (revue product designer indépendante 3/5 : aucune phrase
-  explicative ni répétition ; la condition dans Why, le prix dans Entry ; position et reliquat distincts dans le bloc
-  existant ; Cancel seul ; le comptage des positions sans stop gardé dans le résumé de Positions), fixtures et
-  références après UX-P, auto-revue de product designer ;
+  la simplification décidée par Vincent le 2026-10-19, portée sur les vrais écrans, aucun champ supplémentaire (la
+  ligne Entry avec un chevron ; la condition dans Why, le prix dans Entry ; aucune phrase explicative ni répétition ;
+  position et reliquat distincts dans le bloc existant ; des états qui distinguent l'autorisation en attente de l'ordre
+  réellement au carnet ; Cancel seul ; le comptage des positions sans stop gardé dans le résumé de Positions), fixtures
+  et références après UX-P, auto-revue de product designer ;
 - **P5 preuves de bout en bout** — catalogue de mutations réancré (M2 d'abord), scénarios V8 – V12 (§5), dossier.
 
 *Fichiers et propriétaire.* `machine/l4/intention.py`, `proposal.py`, `approved_order.py`, `service.py`, `reponse.py` ;
@@ -356,8 +372,10 @@ de retour par lot ni par test.
 *Arbitrages* (restitution §11). Décidés par Vincent le 2026-10-19 : D1 fills successifs jusqu'à la fin de l'entrée
 (repli « fin au premier fill » si V9 révèle une repose de Target fragile) ; D2 la feuille Entry sur la page Trade dès
 la première livraison, bornée au plan ; D3 M3 fait partie du premier usage Mainnet, donc de `F` ; D4 M3 après M1 et
-M2, avant la campagne de mutations sur `F`. Portés par la ratification de cette révision : **D5** le résiduel de
-protection pendant une panne (option 1 recommandée) ; **D6** le GO des mesures du lot P1 (GO de mesure recommandé).
+M2, avant la campagne de mutations sur `F` ; D5 le stop attaché au parent, à éprouver, sans repli automatique.
+**Aucun arbitrage matériel ne reste.** Les actes de Vincent : la ratification de cette révision sur sa tête ; le GO
+de mesure sans remplissage ; le GO Testnet de V8 – V12 ; sa décision sur le changement de risque si l'épreuve de
+l'option 1 échoue.
 
 ## 4 · La provenance des preuves : le code exécuté et la tête finale
 
@@ -432,10 +450,12 @@ Vincent fait chaque Approve, chaque Confirm et chaque geste. Claude relit chaque
 - **V7 est utile, pas exigé.** La Target est un ordre déclencheur côté exchange, comme le stop exercé sept fois.
   Son absence est une limite dite au dossier.
 - **V8 à V12 se jouent après M3**, sous un GO de campagne distinct ou le même prolongé, avec les Approve, Confirm et
-  Cancel de Vincent ; aucun trade forcé ; V10 dépend du marché et n'est jamais forcé. **Les mesures du lot P1** (marge réservée par
-  un ordre au carnet, statut de l'enfant attaché avant le fill, délai fill → stop) exigent un ordre réel : un **GO de
-  mesure** minimal et distinct (un ordre GTC loin du prix avec son enfant, relu puis annulé, aucune position, une
-  journée) ou V8 – V9 ; aucune campagne n'est ouverte, aucun ordre réel avant l'un de ces GO (D6). Le parcours immédiat est rejoué
+  Cancel de Vincent ; aucun trade forcé ; V10 dépend du marché et n'est jamais forcé. **Les mesures du lot P1** : sans remplissage (marge réservée par un ordre au carnet,
+  `oid` et statut de l'enfant attaché, son sort à l'annulation du parent) sous un **GO de mesure** minimal et distinct — un
+  ordre GTC loin du prix avec son enfant, relu puis annulé, une journée ; un tel ordre peut quand même remplir, le
+  négociant tourne, un fill serait une position admise et protégée ; avec remplissage (délai fill → stop, pose de
+  l'enfant au fill complet, protection au fill partiel) en V8 – V9 seulement. Aucune campagne n'est ouverte, aucun
+  ordre réel avant l'un de ces GO. Le parcours immédiat est rejoué
   tel quel, références inchangées.
 
 ## 6 · La campagne complète de mutations, sur la machine éphémère existante

@@ -188,9 +188,11 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    repose (GTC au prix scellé) ou un envoi après le déclencheur dans des plafonds scellés, fills successifs protégés
    jusqu'à la fin de l'entrée, reliquat annulé avant toute sortie ; restitution `openinterests-reviews/35-prepared-entry/`
    (onze planches, auto-revue) ; 2 350 – 3 400 lignes, 14 – 20 PR, 10 – 15 jours, ligne d'arrêt au jour 20 ;
-   démarre après le merge de M1 et M2, avant la campagne de mutations sur `F`. *Vincent* : D1 – D4 favorables le
-   2026-10-19 sans ratifier le contrat ; restitution révisée (panne = choix de risque D5, sortie sans attente,
-   plafonds tenus ensemble, GO de mesure D6) ; ratification de la révision 3 sur sa tête, UX-P, GO Testnet V8 – V12.
+   démarre après le merge de M1 et M2, avant la campagne de mutations sur `F`. *Vincent* : D1 – D5 décidés le
+   2026-10-19 sans ratifier le contrat (fills successifs, feuille Entry, M3 dans `F`, avant la campagne de mutations,
+   stop attaché à éprouver sans repli automatique) ; restitution révision 4 (deux parcours continus en quatre blocs,
+   B = entrée immédiate bornée, mesures avec et sans remplissage) ; aucun arbitrage matériel restant ; ratification de
+   la révision 3 sur sa tête, GO de mesure, UX-P, GO Testnet V8 – V12.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
