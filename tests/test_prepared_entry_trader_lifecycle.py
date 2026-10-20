@@ -333,3 +333,40 @@ def test_a_cancel_decided_goes_on_to_the_terminal_state_even_if_its_reason_goes(
         s.tn.cycle(dt=61)
     assert not any(o["cloid"] == entry for o in s.tn.book.resting.values()) and s.tn.log("closed")
     assert len([c for c in s.tn.book.calls if c["verb"] in ("bulk", "order") and not c["reduce_only"]]) == 1
+
+
+# -- the restart (M3, lot P2): an authorisation survives it; nothing doubled; an end passed meanwhile, ended ------------
+
+def test_a_prepared_limit_confirmed_while_the_trader_was_stopped_is_sent_at_its_restart(tmp_path, sdk_types,
+                                                                                         monkeypatch):
+    """« Confirmed while the trader was not running » is the immediate path's rule: its price is gone. A prepared
+    limit's price IS the order: still valid, it leaves at the restart, every check of the send applied."""
+    s = _prepared(tmp_path, monkeypatch)
+    s.tn.trader.close()
+    s.confirm()
+    s.tn.sc.t += 600
+    s.tn.trader = s.tn.new_trader()
+    s.tn.trader.open_campaign()
+    s.tn.trader.cycle()
+    assert [c["verb"] for c in s.tn.book.calls if c["verb"] in ("bulk", "order")] == ["bulk"]
+    assert not s.tn.log("no_trade")
+
+
+def test_a_restart_with_an_order_resting_doubles_nothing_and_ends_what_expired_meanwhile(tmp_path, sdk_types,
+                                                                                          monkeypatch):
+    from openinterests.research.machine.l4.approved_order import millisecondes
+    s = _resting(tmp_path, monkeypatch)
+    entry = s.proposal()["cloid"]
+    s.tn.restart()
+    for _ in range(3):
+        s.tn.cycle()
+    assert len([c for c in s.tn.book.calls if c["verb"] in ("bulk", "order") and not c["reduce_only"]]) == 1
+    assert any(o["cloid"] == entry for o in s.tn.book.resting.values())          # still resting, read as it is
+    s.tn.trader.close()
+    s.tn.sc.t = millisecondes(s.proposal()["not_after"]) // 1000 + 3600           # its validity ends while stopped
+    s.tn.trader = s.tn.new_trader()
+    s.tn.trader.open_campaign()
+    for _ in range(4):
+        s.tn.cycle()
+    assert "validity ended" in s.tn.log("entry_cancel")[0]["why"]
+    assert not any(o["cloid"] == entry for o in s.tn.book.resting.values()) and s.tn.log("closed")

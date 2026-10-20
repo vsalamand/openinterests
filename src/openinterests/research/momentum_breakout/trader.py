@@ -539,7 +539,9 @@ class Trader:
             if not juger(intentions, decisions, ident, utc(int(self.clock())))["consommable"]:
                 continue
             number = signal_number(ident)
-            if stale:
+            #: THE IMMEDIATE PATH'S RULE ONLY (Mainnet readiness plan, M3): its price is gone after a stop; a prepared
+            #: limit's price IS its order — the authorisation survives the restart, every check of the send applied
+            if stale and prop.get("tif") != "Gtc":
                 self._no_trade(prop, f"it was confirmed while the {_pre()}trader was not "
                                      "running; confirm a new card", out)
                 continue
