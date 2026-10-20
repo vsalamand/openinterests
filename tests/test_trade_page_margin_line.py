@@ -56,5 +56,5 @@ def test_the_decision_header_s_status_words_and_leverage(tmp_path, sdk_types):
     st = s.desk().state(r["id"])
     assert re.fullmatch(r"free margin \$5\.37, \$\d+\.\d\d needed", st["block"]) and st["lev"] == 7
     js = web.DECIDE_JS
-    assert 'getElementById("oistatus")' in js and '"Not takeable · " + why' in js and '"Takeable"' in js
+    assert 'getElementById("oistatus")' in js and '"Not takeable · " + why' in js
     assert "s.refusal && !st" in js                                       # no second message beside the button

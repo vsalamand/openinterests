@@ -165,7 +165,7 @@ def test_production_scene_takeable_and_approve_enabled(tmp_path, sdk_types, monk
         r = s.recs[which]
         state = s.desk().state(r["id"])
         assert state["panel"] == "to_decide" and state["refusal"] is None and state["block"] is None, state
-        assert _shown(_page_of(s, files, r), state) == {"status": "Takeable", "approve": True}
+        assert _shown(_page_of(s, files, r), state) == {"status": "", "approve": True}
 
 
 @pytest.mark.render

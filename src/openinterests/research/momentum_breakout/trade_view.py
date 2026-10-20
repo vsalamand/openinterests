@@ -2,7 +2,7 @@
 with his three retouches): the answer first, the proofs after, one skeleton for three states.
 
 1. The decision header: the market, the side's pill, the strategy; under it the STATUS the product's rules give —
-   to decide: « Not takeable · <the first blocking reason> » or « Takeable », with the signal's age and the time
+   to decide: « Not takeable · <the first blocking reason> », or nothing (Vincent, 2026-10-19), with the signal's age and the time
    left; in position: « Open · #n · open 7 h · 10× isolated »; closed: « Closed · #n · <reason> · time · held N h ».
 2. The trade card, the only button: to decide Entry · Stop · Target · RR (live, once) · Risk · Size; in position
    P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, Close position; closed Net · Entry · Exit ·
