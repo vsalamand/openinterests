@@ -298,8 +298,25 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
                if conf.get("structure") else {}),
             **({"candle": {k: (int(v) if k == "t" else str(v)) for k, v in conf["candle"].items()}}
                if conf.get("candle") else {}))
+        #: A · THE LIMIT OF AN ENTRY AT THE CONFIRMATION (Mainnet readiness plan, M3): its price by the version's rule,
+        #: known when the recommendation is issued — sealed and confirmed as it is. A trigger's limit (C) needs its
+        #: authorisation before the trigger: not here
+        order = cf.read(d)["entry"].get("order")
+        if order is not None and cf.read(d)["entry"]["kind"] == "confirmation":
+            got["order"] = {"kind": "limit", "price": _limit_price(order, got)}
         out.append(got)
     return out, why
+
+
+def _limit_price(order: dict, record: dict) -> str:
+    """The limit's price by its rule: at B (the structure's B), or N % beyond the confirmation close — under it for a
+    Long, above it for a Short. Never a level the version does not name."""
+    if order["price"] == "at_b":
+        px = D(record["configuration"]["structure"]["entry"])
+    else:
+        ref, pct = D(record["entry"]["reference_price"]), D(order["pct"])
+        px = ref * (1 + pct if record["direction"] == "short" else 1 - pct)
+    return format(px.normalize(), "f")
 
 
 def _record(d: dict, *, root, coin: str, plan: dict, verdicts, reading, rule, key: str, close_ms: int, issued_at: str,

@@ -279,6 +279,7 @@ ORDER_PATH_SUITES = [
     "tests/test_swing_gesture_sheets.py",
     #: the prepared entry (Mainnet readiness plan, M3)
     "tests/test_prepared_entry_trader_lifecycle.py",
+    "tests/test_prepared_entry_version.py",
 ]
 
 
@@ -5618,6 +5619,15 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": "an entry at the confirmation's limit is issued without its price",
+     "old": '        if order is not None and cf.read(d)["entry"]["kind"] == "confirmation":',
+     "new": '        if False:'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": 'a limit N % beyond the close is on the wrong side',
+     "old": '        px = ref * (1 + pct if record["direction"] == "short" else 1 - pct)',
+     "new": '        px = ref * (1 - pct if record["direction"] == "short" else 1 + pct)'},
     # -- the ends of a resting order (M3, lot P2) ---------------------------------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": "a prepared limit confirmed during a stop is refused at the restart",
