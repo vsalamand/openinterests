@@ -576,7 +576,11 @@ class Trader:
         q = quotes.last(self.approval, prop["intention_id"], quotes.CONFIRMED)
         if q is None or int(trig["close_ms"]) <= int(q["at_ms"]):
             return "the trigger close came before its authorisation"
-        if self._now_ms() - int(trig["close_ms"]) >= cf.STEP[prop["send_after"]["timeframe"]]:
+        #: A CLOSE THAT HAPPENED AND IS STILL CURRENT (review of #1083): 0 ≤ age < one entry unit
+        age = self._now_ms() - int(trig["close_ms"])
+        if age < 0:
+            return "the trigger close is in the future"
+        if age >= cf.STEP[prop["send_after"]["timeframe"]]:
             return "the trigger close has passed"
         return None
 
@@ -658,6 +662,12 @@ class Trader:
                 return self._no_trade(prop, f"the {_pre()}{'bid' if short else 'ask'} {tn._px(ask)} is beyond the "
                                             f"cap {tn._px(prop['limit_px'])}", out)
             entry = (tn.short_entry_limit if short else tn.entry_limit)(ask, szd, prop["limit_px"])
+            #: THE STRATEGY'S MINIMUM RR AT THE LIMIT ACTUALLY SENT (Vincent, 2026-10-16; review of #1083): never on the
+            #: mark — under a fixed Target it only rises from the cap Confirm checked, and the check holds it whatever
+            from . import entry_rr
+            why = entry_rr.rr_refusal(plan, entry)
+            if why:
+                return self._no_trade(prop, why, out)
             at, why = tn.size_at(plan, entry, szd)
             if at is None:
                 return self._no_trade(prop, why, out)

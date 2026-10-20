@@ -5625,6 +5625,14 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a trigger close in the future sends',
+     "old": '        if age < 0:\n            return "the trigger close is in the future"',
+     "new": '        if False:\n            return "the trigger close is in the future"'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": "B's RR is not checked at the exact limit sent",
+     "old": '            why = entry_rr.rr_refusal(plan, entry)\n            if why:\n                return self._no_trade(prop, why, out)',
+     "new": '            why = None\n            if why:\n                return self._no_trade(prop, why, out)'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": "a wait's authorisation is sent before its trigger",
      "old": '                if why is WAIT:\n                    continue',
      "new": '                if False:\n                    continue'},
@@ -5634,7 +5642,7 @@ ORDER_PATH_MUTATIONS = [
      "new": '        if q is None or int(trig["close_ms"]) < int(q["at_ms"]):'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a trigger close that has passed sends',
-     "old": '        if self._now_ms() - int(trig["close_ms"]) >= cf.STEP[prop["send_after"]["timeframe"]]:',
+     "old": '        if age >= cf.STEP[prop["send_after"]["timeframe"]]:',
      "new": '        if False:'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'B confirmed while the trader was stopped is refused',

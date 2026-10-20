@@ -123,5 +123,56 @@ def test_b_beyond_its_cap_at_the_trigger_is_refused_said(tmp_path, sdk_types):
     at = s.authorise()
     s.tn.tick("3.60", main="3.60")                                                  # the ask past the cap 3.5333
     s.trigger(at + 1000)
-    s.tn.cycle(dt=0)
+    s.tn.cycle(dt=2)                                                          # the close, passed
     assert s.entries() == [] and "beyond the cap" in s.tn.log("no_trade")[0]["why"]
+
+
+# -- independent review of #1083 (2026-10-20) ---------------------------------------------------------------------------
+
+def test_b_s_rr_is_checked_at_the_exact_limit_sent(tmp_path, sdk_types):
+    """Objection 1: the RR minimum at the limit ACTUALLY SENT. Its record changed since Confirm (a minimum raised),
+    the order at the book's limit is refused at that exact price — never on the mark."""
+    import json
+    s = WaitTN(tmp_path)
+    at = s.authorise()
+    path = recs.path_of(s.tn.sc.root, s.w["id"])
+    w = json.loads(path.read_text())
+    w["risk"]["min_rr_at_entry"] = "0.61"                                       # 0.63 at the mark 3.45, 0.59 at 3.4569
+    path.write_text(json.dumps(w))
+    s.trigger(at + 1000)
+    s.tn.cycle(dt=2)                                                          # the close, passed
+    assert s.entries() == [] and s.tn.log("no_trade")[0]["why"].startswith("RR 0.58")
+
+
+def test_b_s_rr_at_any_limit_under_its_cap_is_at_least_its_rr_at_the_cap():
+    """Why Confirm's check at the cap already holds at the limit sent, with a Target that does not move: the RR only
+    rises as the limit moves from the cap towards the market — a Long under its cap, a Short above its floor."""
+    from openinterests.research.momentum_breakout import entry_rr
+    long_ = {"direction": "long", "initial_stop": "3.18", "target": {"price": "3.62"}}
+    short = {"direction": "short", "initial_stop": "3.80", "target": {"price": "3.20"}}
+    for plan, cap, better in ((long_, "3.5333", ("3.50", "3.4569", "3.30")), (short, "3.40", ("3.45", "3.55", "3.70"))):
+        at_cap = entry_rr.rr_at(plan, D(cap))
+        assert all(entry_rr.rr_at(plan, D(p)) >= at_cap for p in better)
+
+
+def test_a_trigger_close_in_the_future_sends_nothing(tmp_path, sdk_types):
+    """Objection 2: an event dated after now is no close that happened."""
+    s = WaitTN(tmp_path)
+    at = s.authorise()
+    s.trigger(s.tn.sc.t * 1000 + 60_000)
+    s.tn.cycle(dt=0)
+    assert s.entries() == [] and s.tn.log("no_trade")[0]["why"] == "the trigger close is in the future"
+    assert s.tn.sc.t * 1000 + 60_000 > at
+
+
+def test_the_unit_s_exact_bound_one_millisecond_inside_is_sent_at_the_unit_is_passed(tmp_path, sdk_types):
+    for age, sent in ((HOUR - 1000, True), (HOUR, False)):
+        s = WaitTN(tmp_path / str(age))
+        at = s.authorise()
+        close = s.tn.sc.t * 1000 - age
+        if close <= at:                                                            # keep it after the authorisation
+            s.tn.sc.t += (at - close) // 1000 + 2
+            close = s.tn.sc.t * 1000 - age
+        s.trigger(close)
+        s.tn.cycle(dt=0)
+        assert bool(s.entries()) is sent, (age, s.tn.log("no_trade"))
