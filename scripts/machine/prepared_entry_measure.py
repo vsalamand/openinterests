@@ -9,16 +9,23 @@ It establishes what the documentation does not say, on Testnet, before any prepa
 resting order reserves (`withdrawable` before and after the placing), the attached child's `oid` and status before a
 fill (`orderStatus(cloid)`, raw), and the child's fate when WE cancel the parent. One limit Gtc FAR from the price,
 sent exactly as the port sends a prepared limit (`approved_order._grouped`, `normalTpsl`), read, then cancelled, read
-again. Every reading is written RAW to an append-only journal: the measurement is the readings, never a summary.
+again. Every reading is written RAW to an append-only journal: the measurement is the readings.
 
-What it refuses: any network but Testnet; a price that is not far (at least `FAR` from the mid read now, on the side
-that does not fill: under it for a buy, above it for a sell); a stop on the wrong side of the price. A far order CAN
-still fill (a gap suffices): the GO says it, the trader runs, and a fill would be a position — this script does not
-manage it, it says it and stops. While the order rests, the trader sees an order it did not place on that market and
-holds it undetermined (no new entry there) until the cancel is read: choose a market no plan is on.
+THE TRADER DOES NOT OWN THIS ORDER, and nothing here relies on it (independent review, 2026-10-20): an order it did not
+journal is, for its executor, an unattributable `oid` — the market is held UNDETERMINED (no new entry there), never
+protected. So THIS SCRIPT owns its order to the end. A fill, partial or complete, even one that crosses the cancel, is
+seen at each re-read (any position on that market is ours: the market must be empty of positions and orders before the
+placing); what may still rest is cancelled by its cloid — parent and child — and the position is closed reduce-only,
+sized on the fresh read, never kept. A lost answer or an unreadable read after the placing never abandons the order:
+the cancel still leaves by cloid, and the end state is read again until it is verified or the tries run out.
 
-It is not a trading path: no sheet, no approval, no Telegram. Its cloids are derived from its own name, never a
-strategy's. Exit 0 measured, 2 refused before any order, 3 an outcome to look at (unknown, filled, cancel unread).
+THE VERDICT IS THE RE-READ END STATE, never the calls' answers: 0 — verified flat, nothing of ours resting, no fill,
+the placing answered; 3 — verified flat and nothing resting, but something to look at (a fill closed, an unknown or
+refused placing); 4 — NOT verified: a position or an order of ours may remain, act by hand on Hyperliquid now.
+2 — refused before any order: any network but Testnet; a price that is not far (at least `FAR` from the mid, on the
+side that does not fill); a stop on the wrong side; a market that already holds a position or an order.
+
+It is not a trading path: no sheet, no approval, no Telegram. Its cloids are derived from its own name.
 """
 from __future__ import annotations
 
@@ -41,6 +48,12 @@ NAME = "prepared-entry-measure"
 #: FAR FROM THE PRICE: at least 20 % from the mid read before the placing — a margin against a fill, not a guarantee
 FAR = 0.20
 WAIT_S = 60
+POLL_S = 10
+SETTLE_TRIES = 6
+SETTLE_S = 5
+#: AN ORDER OF OURS STILL ALIVE by its status: resting, or a child waiting for its parent's fill or its trigger
+LIVE = ("open", "waitingForFill", "waitingForTrigger")
+FLAT, LOOK, LEFT, REFUSED = 0, 3, 4, 2
 
 
 class Refused(Exception):
@@ -58,9 +71,35 @@ def _check(side_buy: bool, price: float, stop: float, mid: float) -> None:
         raise Refused(f"stop {stop} on the wrong side of the price {price}")
 
 
+def _position(state, coin) -> "float | None":
+    try:
+        rows = [p["position"] for p in state["assetPositions"]]
+        return sum(float(p["szi"]) for p in rows if p["coin"] == coin)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _ours_open(rows, coin, cloids) -> "list | None":
+    if not isinstance(rows, list):
+        return None
+    try:
+        return sorted({r["cloid"] for r in rows if r["coin"] == coin and r.get("cloid") in cloids})
+    except (KeyError, TypeError):
+        return None
+
+
+def _status(raw) -> "str | None":
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("status") == "unknownOid":
+        return "unknownOid"
+    got = (raw.get("order") or {}).get("status") if raw.get("status") == "order" else None
+    return got if isinstance(got, str) else None
+
+
 def measure(transport, *, coin, side_buy, price, size, stop, out: Path, clock=time.time, sleep=time.sleep,
             wait_s=WAIT_S) -> int:
-    """Place, read, cancel, read — every reading appended raw to `out`."""
+    """Pre-check, place, follow, cancel, close what filled, verify — every reading appended raw to `out`."""
     account = transport.account_address
     out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -68,43 +107,82 @@ def measure(transport, *, coin, side_buy, price, size, stop, out: Path, clock=ti
         with out.open("a", encoding="utf-8") as f:
             f.write(json.dumps({"step": step, "at_ms": int(clock() * 1000), **data}, default=str) + "\n")
 
-    def reads(step, *cloids):
-        note(step, clearinghouse=transport._info({"type": "clearinghouseState", "user": account}),
-             open_orders=transport._info({"type": "frontendOpenOrders", "user": account}),
-             statuses={c: transport._info({"type": "orderStatus", "user": account, "oid": c}) for c in cloids})
+    def info(body):
+        try:
+            return transport._info(body), None
+        except Exception as exc:                                        # noqa: BLE001
+            return None, f"{type(exc).__name__}: {exc}"[:200]
 
-    mids = transport._info({"type": "allMids"})
+    def read(step, cloids):
+        """One re-read of everything that decides, raw in the journal; `None` where a read failed."""
+        state, e1 = info({"type": "clearinghouseState", "user": account})
+        rows, e2 = info({"type": "frontendOpenOrders", "user": account})
+        statuses = {c: info({"type": "orderStatus", "user": account, "oid": c}) for c in cloids}
+        note(step, clearinghouse=state, open_orders=rows, statuses={c: s for c, (s, _) in statuses.items()},
+             errors=[e for e in (e1, e2, *(e for _, e in statuses.values())) if e])
+        return {"position": None if e1 else _position(state, coin),
+                "open": None if e2 else _ours_open(rows, coin, cloids),
+                "status": {c: None if e else _status(s) for c, (s, e) in statuses.items()}}
+
+    mids, _ = info({"type": "allMids"})
     mid = float(mids.get(coin, 0)) if isinstance(mids, dict) else 0.0
     _check(side_buy, price, stop, mid)
+    state, e1 = info({"type": "clearinghouseState", "user": account})
+    rows, _ = info({"type": "frontendOpenOrders", "user": account})
+    held = None if e1 else _position(state, coin)
+    if held is None or held != 0 or not isinstance(rows, list) or any(r.get("coin") == coin for r in rows):
+        raise Refused(f"{coin} must hold no position and no order before the measurement (position {held!r}, "
+                      f"orders read: {isinstance(rows, list)})")
     boundary = int(clock())
     parent = client_id(NAME, coin, boundary, "open")
     child = client_id(NAME, coin, boundary, "attached_stop")
+    ours = (parent, child)
     ordre = {"cloid": parent, "coin": coin, "side": 1 if side_buy else -1, "qty": size, "limit_px": price,
              "tif": GTC}
     note("intent", network=transport.network, coin=coin, mid=mid, price=price, size=size, stop=stop,
-         parent=parent, child=child, far=FAR)
-    reads("before", parent, child)
+         parent=parent, child=child, far=FAR, before={"clearinghouse": state, "open_orders": rows})
     signer = transport._signing()
     signer.set_expires_after(None)
     try:
         raw = signer.bulk_orders(_grouped(ordre, {"cloid": child, "trigger_px": stop}), None, GROUPING)
+        answer = _grouped_answer(raw, child)
     except Exception as exc:                                            # noqa: BLE001
-        note("placed", outcome="unknown", why=f"{type(exc).__name__}")
-        reads("after_unknown", parent, child)
-        return 3
-    answer = _grouped_answer(raw, child)
+        raw, answer = None, {"outcome": "unknown", "why": f"{type(exc).__name__}"}
     note("placed", raw=raw, answer=answer)
-    reads("resting", parent, child)
-    sleep(wait_s)
-    reads("resting_later", parent, child)
-    filled = any(isinstance(s, dict) and "filled" in s
-                 for s in ((raw.get("response") or {}).get("data") or {}).get("statuses", [])) \
-        if isinstance(raw, dict) else False
-    cancel = transport.cancel(parent, coin)
-    note("cancel", answer=cancel)
-    sleep(5)
-    reads("after_cancel", parent, child)
-    return 3 if answer.get("outcome") != "accepted" or filled or cancel.get("outcome") != "accepted" else 0
+    placed_clean = answer.get("outcome") == "accepted" and not (answer.get("attached_stop") or {}).get("refused")
+
+    filled = False
+    waited = 0
+    while waited < wait_s:
+        sleep(POLL_S)
+        waited += POLL_S
+        seen = read("resting", ours)
+        if seen["position"] or seen["status"].get(parent) == "filled":
+            filled = True
+            break
+
+    verified = False
+    for attempt in range(SETTLE_TRIES):
+        seen = read(f"settle-{attempt}", ours)
+        if seen["position"] or seen["status"].get(parent) == "filled":
+            filled = True
+        known = seen["position"] is not None and seen["open"] is not None and None not in seen["status"].values()
+        #: UNREAD IS NOT GONE: when a read failed, both of ours are cancelled by cloid — harmless on a terminal order
+        live = set(seen["open"] or ()) | {c for c, s in seen["status"].items() if s in LIVE} if known else set(ours)
+        for cloid in sorted(live):
+            note("cancel", cloid=cloid, answer=transport.cancel(cloid, coin))
+        if seen["position"]:
+            close = {"cloid": client_id(NAME, coin, boundary, f"close-{attempt}"), "coin": coin,
+                     "side": -1 if seen["position"] > 0 else 1, "qty": abs(seen["position"]), "reduce_only": True}
+            note("close", order=close, answer=transport.place(close))
+        if known and not live and seen["position"] == 0:
+            verified = True
+            break
+        sleep(SETTLE_S)
+    note("verdict", verified=verified, filled=filled, placed_clean=placed_clean)
+    if not verified:
+        return LEFT
+    return FLAT if placed_clean and not filled else LOOK
 
 
 def main(argv=None, environ=None) -> int:
@@ -125,8 +203,10 @@ def main(argv=None, environ=None) -> int:
                        out=a.out)
     except (Refused, ExecutionRefusal, TransportUnavailable, network.NetworkUnset) as exc:
         print(f"refused: {exc}", file=sys.stderr)
-        return 2
-    print(f"measured ({'look at the journal' if code else 'ok'}): {a.out}")
+        return REFUSED
+    said = {FLAT: "measured, verified flat", LOOK: "measured, verified flat — something to look at in the journal",
+            LEFT: "NOT VERIFIED — a position or an order may remain: act by hand on Hyperliquid now"}[code]
+    print(f"{said}: {a.out}")
     return code
 
 
