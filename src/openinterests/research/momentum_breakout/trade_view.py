@@ -154,6 +154,10 @@ def _sep(*parts) -> str:
     return "".join(f'<span class="sg">{p}<i>·</i></span>' for p in kept[:-1]) + (kept[-1] if kept else "")
 
 
+def ms_of(iso: str) -> int:
+    return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() * 1000)
+
+
 def until_text(until: int, now_ms: int) -> str:
     """« 06:00 » on the day it is read, « 7 Oct 06:00 » otherwise, in Paris."""
     at, day = (datetime.fromtimestamp(x / 1000, timezone.utc).astimezone(ui.PARIS) for x in (until, now_ms))
@@ -231,14 +235,19 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
     #: its limit being 0.004059): the plan's, then the quote's while one is in progress — ALL ITS FIGURES TOGETHER
     #: (`quote_figures`, written by `web.DECIDE_JS` in the rows marked `data-q`)
     wait, rule = f.get("wait"), target_words(f)
-    entry = wait_entry(f, n["limit"]) if wait else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}"
+    entry = (wait_entry(f, n["limit"]) if wait
+             #: A (M3, lot P4): its exact price, a limit — the moment is Confirm's, said by its button
+             else f"{price_text(D(str(f['limit_order']['price'])))} · limit" if f.get("limit_order")
+             else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}")
     rows = (_row("Entry", h(entry), attrs=' data-q="entry"')
-            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(rule or price_text(target)))
+            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"')
+            + _row("Target", h(rule or price_text(target)), attrs=' data-q="target"')
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(rule_said(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
             #: A WAIT'S RR: C's at its limit, fixed — not the price now's; B's is its Target's rule
-            + ("" if rule else _row("RR", h(ui.rr_now(f, basis) or "—"), attrs=' data-q="rr"') if wait else
+            + ("" if rule else _row("RR", h(ui.rr_now(f, basis) or "—"), attrs=' data-q="rr"')
+               if wait or f.get("limit_order") else
                _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare")))
     #: THE BOOK AFTER THIS TRADE (swing trader experience mandate, D1): one line, signed, read with the quote — under
     #: this trade's own risk
@@ -254,6 +263,11 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
                         f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
                         attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
+    if f.get("wait") or f.get("limit_order"):
+        #: A PREPARED ENTRY'S ORDER (M3, lot P4): a row only once it is authorised — Prepared, resting, partly filled,
+        #: cancelled —, written by the desk (`web_decide.Desk._prepared_view`)
+        rows += '<div class="hr" style="display:none"><span>Order</span><b data-q="order"></b></div>'
+
     if funding:
         rows += _row("Funding", h(funding))
     #: THE REASON BEFORE THE PANEL IN THE PAGE — the panel's script finds it when it runs —, SHOWN UNDER THE BUTTON
@@ -268,7 +282,8 @@ def quote_figures(f, q) -> dict:
     lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
     stop = D(str(q.get("stop") or f["initial_stop"]))
     cap = bool(target_words(f))
-    return {"entry": wait_entry(f, lim) if f.get("wait") else f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}",
+    return {"entry": wait_entry(f, lim) if f.get("wait") else f"{price_text(lim)} · limit" if f.get("limit_order")
+            else f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}",
             "stop": price_text(stop), "risk": f"${_q(qty * abs(lim - stop)):,}" + (" at most" if cap else ""),
             "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}
 

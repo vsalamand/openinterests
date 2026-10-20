@@ -335,6 +335,8 @@ DECIDE_JS = r"""
     //: FILLED, NOTHING TO DECIDE (2026-10-16): no reason of the page's own nor of the desk's — the position's status
     //: line comes with its card (`swap`)
     if (s.panel === "filled") return false;
+    //: A PREPARED ENTRY (M3, lot P4): its state is the header's, nothing under its button
+    if (s.panel === "prepared") { line("", true); return false; }
     var why = null, own = st.dataset.block || "";
     if (s.panel === "closed" || s.panel === "not_executed") why = said(s.say);
     else if (s.panel === "not_proposed") why = "not proposed yet";
@@ -379,6 +381,13 @@ DECIDE_JS = r"""
       later(5000);
     } else if (s.panel === "approved") {
       rows(s); html = steps(s.steps); later(1500);
+    } else if (s.panel === "prepared") {
+      //: PREPARED · ORDER RESTING · PARTLY FILLED · CANCELLED (M3, lot P4): the header's state, the card's Order, Stop
+      //: and Target as they stand, one button when it can be cancelled — « Cancel », alone
+      rows(s);
+      var hb = document.querySelector(".dh .st"); if (hb && s.head && hb.innerHTML !== s.head) hb.innerHTML = s.head;
+      html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
+      later(5000);
     } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram.</p>" + again(s); }
     else if (s.panel === "not_executed") { html = "<h3>Not executed</h3><p>" + esc(s.say) + "</p>" + again(s); }
     else if (s.panel === "reopening") {

@@ -320,6 +320,8 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         "thesis_events": [e for e in r.get("events") or () if e.get("kind") in ("thesis_checked", "thesis_invalid")],
         **_min_rr(r),
         **({"wait": wait_view(r)} if r.get("waiting") else {}),
+        #: A · A LIMIT RESTING FROM CONFIRM (M3, lot P4): its exact price, for its page
+        **({"limit_order": r["order"]} if r.get("order") and not r.get("waiting") else {}),
     }
 
 

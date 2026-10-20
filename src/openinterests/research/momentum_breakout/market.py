@@ -821,9 +821,9 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
     coin = f["instrument"]
     price, net = _price_now(coin, capture, marks)
     n = tg.numbers(f, price=None if price is None else (price, now_ms))
-    if f.get("wait"):
-        #: A WAIT'S FIGURES (M3, lot P4): B's at its cap, C's at its exact limit — never at the price now
-        o = f["wait"].get("order")
+    if f.get("wait") or f.get("limit_order"):
+        #: A WAIT'S FIGURES (M3, lot P4): B's at its cap, C's and A's at their exact limit — never at the price now
+        o = (f.get("wait") or {}).get("order") or f.get("limit_order")
         n = tg.numbers(f, price=None if o is None else (Decimal(str(o["price"])), now_ms))
     grey = not ui.executable(f, marks)
     p = chart.payload(f, candles, mode="pre", until_ms=now_ms) if candles else None

@@ -5625,6 +5625,10 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
+     "what": "Cancel on the page revokes nothing",
+     "old": '            recs.revoke(self.service._momentum, f["plan_id"], at_ms=int(self.clock() * 1000))',
+     "new": '            pass'},
     {"property": "M3-vie", "file": 'src/openinterests/research/recommendations_telegram.py',
      "what": "a wait's proposal whose figures moved is decided as it was",
      "old": '    return fiche is not None and all(fiche.get(k) == line.get(k) for k in keys)',

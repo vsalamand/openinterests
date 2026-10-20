@@ -104,7 +104,7 @@ def test_approve_proposes_the_wait_its_one_message_its_card_confirm_authorises_n
     [card] = [l for l in registry.read(approval / "cartes.jsonl")["lines"] if l.get("intention_id") == line["intention_id"]]
     assert card["message_id"] == mid                                                 # the card a press is judged on
     out = d.press(s.w["id"], "confirm", quote_at=d.state(s.w["id"])["quote"]["id"])
-    assert out["ok"] and out["state"]["panel"] == "approved"
+    assert out["ok"] and out["state"]["panel"] == "prepared"
     assert recs.authorised(root, approval, s.w) == line["intention_id"]
     assert len(double.envoyes) == before + 1                                         # still the one card
     s.tn.cycle()
@@ -136,3 +136,82 @@ def test_a_wait_when_the_campaign_is_closed_says_why_and_proposes_nothing(tmp_pa
     out = d.press(s.w["id"], "approve")
     assert not out["ok"] and "campaign is not open" in out["say"]
     assert not [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
+
+
+# -- after Confirm (lot P4b): Prepared · Order resting · Partly filled · Cancelled, and Cancel -----------------------------
+
+def authorised(s):
+    d = desk(s)
+    assert d.press(s.w["id"], "approve")["ok"]
+    out = d.press(s.w["id"], "confirm", quote_at=d.state(s.w["id"])["quote"]["id"])
+    assert out["ok"], out
+    return d, out["state"]
+
+
+def test_b_authorised_reads_prepared_nothing_placed_its_levels_at_the_fill(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d, st = authorised(s)
+    assert st["panel"] == "prepared" and st["cancel"] == "Cancel"
+    assert "Prepared · #" in st["head"].replace("</b>", "") and "until" in st["head"]
+    assert st["card"] == {"order": "prepared · nothing placed yet", "stop": "$3.1800 · at the fill",
+                          "target": "2R from the fill"}
+
+
+def test_cancel_before_the_trigger_revokes_said_cancelled_nothing_sent(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d, _ = authorised(s)
+    out = d.press(s.w["id"], "cancel")
+    assert out["ok"] and out["state"]["panel"] == "prepared" and out["state"]["cancel"] is None
+    assert "Cancelled" in out["state"]["head"]
+    assert out["state"]["card"]["order"] == "cancelled by you · nothing was on Testnet"
+    s.trigger(s.tn.sc.t * 1000 - 1000)
+    s.tn.cycle(dt=2)
+    assert s.entries() == []
+    assert not d.press(s.w["id"], "cancel")["ok"]                                      # nothing left to cancel
+
+
+def placed_c(s):
+    d, _ = authorised(s)
+    s.trigger(s.tn.sc.t * 1000 + 1000)
+    s.tn.cycle(dt=2)
+    [line] = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
+    return d, line
+
+
+def test_c_placed_reads_order_resting_then_cancel_reads_cancelled_nothing_filled(tmp_path, sdk_types):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
+    d, line = placed_c(s)
+    st = d.state(s.w["id"])
+    assert st["panel"] == "prepared" and "Order resting · #" in st["head"].replace("</b>", "")
+    assert st["card"]["order"] == f"resting ✓ · {D(str(line['quantity'])).normalize():f} COINA at $3.3000"
+    assert st["card"]["stop"] == "$3.1800 · at the fill" and st["cancel"] == "Cancel"
+    assert d.press(s.w["id"], "cancel")["ok"]
+    for _ in range(3):
+        s.tn.cycle()
+    st = d.state(s.w["id"])
+    assert "Cancelled" in st["head"] and st["card"]["order"] == "cancelled by you · nothing filled"
+    assert not s.tn.book.resting
+
+
+def test_c_partly_filled_reads_the_fill_and_the_rest_cancel_the_rest(tmp_path, sdk_types):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
+    d, line = placed_c(s)
+    s.tn.book.fill_part(line["cloid"], 4)
+    s.tn.cycle()
+    st = d.state(s.w["id"])
+    q = D(str(line["quantity"]))
+    assert st["panel"] == "prepared" and "Partly filled" in st["head"]
+    assert st["card"]["order"] == f"4 of {q.normalize():f} filled · {(q - 4).normalize():f} resting"
+    assert st["cancel"] == "Cancel the rest"
+
+
+def test_a_s_card_says_its_exact_limit(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import profile
+    from openinterests.research.momentum_breakout import telegram as tg
+    s = a_wait(tmp_path)
+    w = {k: v for k, v in s.w.items() if k not in ("waiting",)}
+    f = profile.attach(s.tn.sc.root, recs.as_fiche(dict(w, status="open", order={"kind": "limit", "price": "3.30"}),
+                                                    now_ms=s.tn.sc.t * 1000))
+    n = tg.numbers(f, price=(D("3.30"), s.tn.sc.t * 1000))
+    html = trade_view.decide_card(f, n, base=None)
+    assert "$3.3000 · limit" in html and "after the" not in html and 'data-q="order"' in html
