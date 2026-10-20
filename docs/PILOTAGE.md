@@ -195,8 +195,9 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    ligne) et validé par lui. **La campagne complète de mutations et la machine éphémère
    attendent le candidat stabilisé** : l'entrée confirmée à l'avance puis exécutée sans second appui (cadrage
    Fable, session Stratégie) modifiera le même chemin d'ordre ; sa construction attend la ratification de son
-   périmètre et de son budget. *Vincent* : la validation des écrans Mainnet, A1 (adopter le texte R5), A2
-   (stratégies du premier usage), le périmètre de l'entrée préparée, puis chaque GO nommé au §8 du plan.
+   périmètre et de son budget. *Vincent* : A1 (adopter le texte R5), puis chaque GO nommé au §8 du plan. Aucune liste de stratégies du premier
+   usage (Vincent, 2026-10-20) : A2 retiré, la sortie par la thèse et l'entrée 1H validées sur des configurations
+   représentatives (révision 3.1 du plan, à ratifier).
    **M3, l'entrée préparée — révision 3 du plan RATIFIÉE par Vincent le 2026-10-19 sur la tête d90815f7 de la PR
    #1053** (revue indépendante favorable), budget et ligne d'arrêt au jour 22 compris : quand envoyer (à la
    confirmation, ou après le déclencheur de la version) × comment entrer (à l'instant borné, ou une limite

@@ -1,6 +1,10 @@
 # Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
-*Révision 3, 2026-10-19 (un chantier M3 — l'entrée préparée — ajouté sur le brief de Vincent du même jour, restitution
+*Révision 3.1, 2026-10-20 (consigne de Vincent : aucune liste de stratégies figée pour le premier usage, il choisit et
+modifie ses stratégies dans le Builder ; l'arbitrage A2 est retiré ; la sortie par la thèse et l'entrée sur une unité
+1H entrent dans le périmètre de la validation Testnet, sur des configurations représentatives ; les scénarios sont
+nommés par leur fonction avant leur numéro ; la révision 3.1 attend la ratification de Vincent sur sa tête exacte).
+Révision 3, 2026-10-19 (un chantier M3 — l'entrée préparée — ajouté sur le brief de Vincent du même jour, restitution
 `openinterests-reviews/35-prepared-entry/` révision 5 : le modèle corrigé par Vincent — quand envoyer × comment entrer —, « cassure puis
 retest » (la limite persistante posée après le déclencheur) dans le besoin principal, une feuille Entry du Builder en
 deux décisions, une limite unique ; révision 6 : prix connu et confirmé à Confirm, garanties par état pour A, B et C,
@@ -70,9 +74,12 @@ d'ailleurs montré à ses dépens. Mais aucun test ne fixe explicitement cet inv
 | # | Arbitrage | Recommandation | Si autrement |
 |---|---|---|---|
 | A1 | **Le contrat de capital R5** (Annexe A) : il remplace tout `docs/CONTRAT-CAPITAL.md`. Il décrit les règles et les responsabilités, sans aucun montant | **L'adopter.** Les paramètres économiques sont ceux du Profil : capital alloué et risque maximum par trade. Tu en choisis les valeurs initiales dans le produit avant le premier usage Mainnet ; les changer est un geste ordinaire, sans révision hashée. Le dépôt reste ton geste | — |
-| A2 | **Les stratégies du premier usage**, nommées | Celles que Vincent activera, une à la fois. V5 n'est obligatoire que si l'une d'elles a une règle de sortie, V6 que si l'une entre en 1H | Un parcours non exercé à la fin de la fenêtre : prolonger, le retirer du premier usage en n'activant pas la stratégie qui l'exige, ou l'accepter sur la preuve des tests |
 
 **Ce qui n'est plus un arbitrage :**
+- **Aucune liste de stratégies du premier usage** (Vincent, 2026-10-20 : « Je choisis et modifie mes stratégies dans
+  le Builder »). La validation porte sur les capacités du produit configurable, pas sur des stratégies : ni
+  homologation économique, ni autorisation individuelle par stratégie. Les Apply ordinaires restent des gestes du
+  produit, sans nouvelle campagne par stratégie : l'empreinte du GO porte le code (§4), pas les configurations.
 - **Aucun montant fixe** (Vincent, 2026-10-19). Ni 250 $, ni 5 $, ni seuil de perte de 25 % : ni dans le contrat,
   ni dans le code.
 - **Aucun arrêt automatique.** L'arrêt automatique de R4 (25 % de perte sur `C_micro`) est remplacé par le
@@ -479,29 +486,35 @@ S'y ajoute **un geste dont l'état relu sur Testnet diffère de sa confirmation*
 Vincent fait chaque Approve, chaque Confirm et chaque geste. Claude relit chaque état sur Testnet
 (`clearinghouseState`, `frontendOpenOrders`, fills, statut d'ordre).
 
-| # | Scénario | Constaté quand, relu sur Testnet |
+| Scénario | # | Constaté quand, relu sur Testnet |
 |---|---|---|
-| V1 | Move stop, resserré | Un seul stop repose, au nouveau prix, sur toute la quantité ; l'ancien est annulé |
-| V2 | Move Target | Une seule Target, au nouveau prix, sur toute la quantité |
-| V3 | Reduce 25 % | Pour chaque envoi : le journal donne le prix médian de référence et la limite à 1 % de ce prix, l'exchange un fill reduce-only à la limite ou mieux, de la quantité confirmée. Stop et Target sont ramenés au reste |
-| V4 | Close | Pour chaque envoi : la même preuve de limite et de fill. La position est à plat, plus aucun ordre ouvert |
-| V5 | Sortie par la thèse *(si A2)* | Clôture vérifiée sous la règle → alerte « Thesis invalid » → position à plat → « Closed · Thesis exit » |
-| V6 | Entrée 1H *(si A2)* | Une recommandation à entrée 1H approuvée, confirmée, envoyée, protégée |
-| V7 | Sortie à la Target | La Target remplie en entier, la position à plat |
-| V8 *(M3)* | Limite qui repose, Long et Short | L'ordre lu dans `frontendOpenOrders` au prix et à la quantité confirmés ; aucun fill avant qu'il soit touché |
-| V9 *(M3)* | Fill d'un ordre au carnet, partiel ou complet | Chaque quantité remplie protégée, délai fill → stop mesuré ; Target posée pour la quantité tenue ; puis expiration ou Cancel du reste, vérifié ; R figé à la fin de l'entrée |
-| V10 *(M3, dépend du marché)* | Entrée après le déclencheur | Confirmée pendant l'attente ; rien sur Testnet avant la clôture ; envoyée après, dans les plafonds, sans second clic |
-| V11 *(M3)* | Close ou stop avec un reliquat vivant | Le reliquat annulé d'abord ; aucune réouverture ; position à plat, plus aucun ordre |
-| V12 *(M3)* | Redémarrage du négociant avec un ordre au carnet | État exact relu ; aucun doublon ; stops conservés |
-| V13 *(M3, dépend du marché)* | Cassure puis retest : la limite posée après le déclencheur | Confirmée pendant l'attente ; rien sur Testnet avant la clôture ; la limite posée après, lue au carnet au prix confirmé alors que le marché est au-delà ; remplie au retour du prix, protégée — ou annulée ; Long et Short |
+| Move stop, resserré | V1 | Un seul stop repose, au nouveau prix, sur toute la quantité ; l'ancien est annulé |
+| Move Target | V2 | Une seule Target, au nouveau prix, sur toute la quantité |
+| Reduce 25 % | V3 | Pour chaque envoi : le journal donne le prix médian de référence et la limite à 1 % de ce prix, l'exchange un fill reduce-only à la limite ou mieux, de la quantité confirmée. Stop et Target sont ramenés au reste |
+| Close | V4 | Pour chaque envoi : la même preuve de limite et de fill. La position est à plat, plus aucun ordre ouvert |
+| Sortie par l'invalidation de la thèse, sur une configuration représentative | V5 | Clôture vérifiée sous la règle → alerte « Thesis invalid » → position à plat → « Closed · Thesis exit » |
+| Entrée sur une unité 1H, sur une configuration représentative | V6 | Une recommandation à entrée 1H approuvée, confirmée, envoyée, protégée |
+| Sortie à la Target | V7 | La Target remplie en entier, la position à plat |
+| Limite qui repose, Long et Short | V8 *(M3)* | L'ordre lu dans `frontendOpenOrders` au prix et à la quantité confirmés ; aucun fill avant qu'il soit touché |
+| Fill d'un ordre au carnet, partiel ou complet | V9 *(M3)* | Chaque quantité remplie protégée, délai fill → stop mesuré ; Target posée pour la quantité tenue ; puis expiration ou Cancel du reste, vérifié ; R figé à la fin de l'entrée |
+| Entrée après le déclencheur | V10 *(M3, dépend du marché)* | Confirmée pendant l'attente ; rien sur Testnet avant la clôture ; envoyée après, dans les plafonds, sans second clic |
+| Close ou stop avec un reliquat vivant | V11 *(M3)* | Le reliquat annulé d'abord ; aucune réouverture ; position à plat, plus aucun ordre |
+| Redémarrage du négociant avec un ordre au carnet | V12 *(M3)* | État exact relu ; aucun doublon ; stops conservés |
+| Cassure puis retest : la limite posée après le déclencheur | V13 *(M3, dépend du marché)* | Confirmée pendant l'attente ; rien sur Testnet avant la clôture ; la limite posée après, lue au carnet au prix confirmé alors que le marché est au-delà ; remplie au retour du prix, protégée — ou annulée ; Long et Short |
 
-- **V1 à V4 se jouent sur une ou deux positions.** C'est Vincent qui fait le geste ; ils ne dépendent pas du
-  marché. Chacune de ces positions exerce aussi, sur `E`, l'entrée, la protection et le suivi.
-- **V5, V6 et V7 dépendent du marché.** Un scénario non obtenu dans la fenêtre n'est jamais forcé : il est
-  rapporté comme non exercé, et Vincent tranche (A2).
-- **V7 est utile, pas exigé.** La Target est un ordre déclencheur côté exchange, comme le stop exercé sept fois.
+- **Le resserrement du stop, le déplacement de la Target, la réduction et la fermeture (V1 à V4) se jouent sur une
+  ou deux positions.** C'est Vincent qui fait le geste ; ils ne dépendent pas du marché. Chacune de ces positions exerce aussi, sur `E`, l'entrée, la protection et le suivi.
+- **Les configurations représentatives** de la sortie par la thèse et de l'entrée 1H sont celles que Vincent a
+  actives dans le Builder pendant la fenêtre : il suffit qu'une porte une règle de sortie par la thèse, une autre
+  (ou la même) une entrée sur une unité 1H. Si aucune ne les porte, le scénario est rapporté non exercé ; Vincent
+  peut en régler une par un Apply ordinaire, sans nouvelle campagne. Aucune homologation économique, aucune
+  autorisation par stratégie.
+- **La sortie par la thèse, l'entrée 1H et la sortie à la Target (V5, V6, V7) dépendent du marché.** Aucun trade
+  n'est forcé. Un événement qui ne survient pas dans la fenêtre est rapporté comme non exercé, au bilan comme au
+  dossier, avec ses tests automatiques ; cette limite n'est jamais masquée.
+- **La sortie à la Target (V7) est utile, pas exigée.** La Target est un ordre déclencheur côté exchange, comme le stop exercé sept fois.
   Son absence est une limite dite au dossier.
-- **V8 à V13 se jouent après M3**, sous un GO de campagne distinct ou le même prolongé, avec les Approve, Confirm et
+- **Les scénarios de l'entrée préparée (V8 à V13) se jouent après M3**, sous un GO de campagne distinct ou le même prolongé, avec les Approve, Confirm et
   Cancel de Vincent ; aucun trade forcé ; V10 et V13 dépendent du marché et ne sont jamais forcés. **Les mesures du lot P1** : sans remplissage (marge réservée par un ordre au carnet,
   `oid` et statut de l'enfant attaché, son sort à l'annulation du parent) sous un **GO de mesure** minimal et distinct — un
   ordre GTC loin du prix avec son enfant, relu puis annulé, une journée ; un tel ordre peut quand même remplir, le
@@ -543,11 +556,11 @@ Le format est celui du dossier du 2026-09-22 (`docs/machine/GATE-CAPITAL-2026-09
 ## 8 · Ordre, autorisations, budget, ligne d'arrêt
 
 ```
-ratification de ce plan, A1 et A2 (Vincent)
+ratification de ce plan et A1 (Vincent)
   → M1 et M1b (construction autorisée par la ratification) → /checkpoint Testnet sur E (GO de Vincent)
-       ├→ V1 – V7, sept jours au plus (GO de campagne de Vincent)
+       ├→ gestes et sorties, V1 – V7, sept jours au plus (GO de campagne de Vincent)
        └→ M2, hors ligne
-  → M3 (après le merge de M1 et M2) → GO de mesure (Vincent) → UX-P (Vincent) → /checkpoint Testnet, V8 – V13 (GO de Vincent)
+  → M3 (après le merge de M1 et M2) → GO de mesure (Vincent) → UX-P (Vincent) → /checkpoint Testnet, entrée préparée V8 – V13 (GO de Vincent)
   → campagne de mutations sur F, M3 compris (GO de Vincent pour la machine éphémère)
   → dossier → revue indépendante → GO de capital (Vincent) → /checkpoint Mainnet
 ```
@@ -558,8 +571,8 @@ ratification de ce plan, A1 et A2 (Vincent)
 | Construire M3 (lots P1 – P5), merger sous `docs/LIVRAISON.md` | la ratification de la révision 3 |
 | Figer une référence visible de M3 | la validation UX-P de Vincent sur les écrans réels |
 | Les mesures sans remplissage du lot P1 (un ordre GTC loin du prix, relu puis annulé) | le GO de mesure de Vincent par `/checkpoint` |
-| Déployer M3 sur Testnet, ouvrir V8 – V13 | le GO de Vincent par `/checkpoint` |
-| Déployer `E` sur Testnet, ouvrir la campagne V1 – V7 | le GO de Vincent par `/checkpoint` |
+| Déployer M3 sur Testnet, ouvrir les scénarios de l'entrée préparée (V8 – V13) | le GO de Vincent par `/checkpoint` |
+| Déployer `E` sur Testnet, ouvrir la campagne des gestes et sorties (V1 – V7) | le GO de Vincent par `/checkpoint` |
 | Créer la machine éphémère | le GO de Vincent |
 | Une PR `deploy/` (unités, clé par réseau) | la ratification de Vincent, PR par PR |
 | Les écrans Mainnet (libellés du réseau) | la validation de Vincent sur captures, avant le dossier |
