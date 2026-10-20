@@ -26,3 +26,45 @@ def test_at_the_exit_the_entry_remainder_still_resting_is_cancelled(tmp_path, sd
     tn.cycle()
     assert [c for c in tn.book.calls if c["verb"] == "cancel" and c["cloid"] == entry]
     assert not any(o["cloid"] == entry for o in tn.book.resting.values())                   # nothing re-opens
+
+
+def _resting_partly_filled(tmp_path):
+    tn = TN(tmp_path)
+    tn.book.ioc_fraction, tn.book.rest_remainder = D("0.5"), True
+    tn.notify()
+    tn.confirm()
+    tn.cycle(dt=2)
+    entry = tn.trader._trades()[0]["prop"]["cloid"]
+    assert tn.held() == 180 and any(o["cloid"] == entry for o in tn.book.resting.values())
+    return tn, entry
+
+
+def _same_cycle(tn, entry, exit_call):
+    """The cycle where the exit leaves also cancels the remainder — the exit never waits for it."""
+    n = len(tn.book.calls)
+    tn.cycle()
+    calls = tn.book.calls[n:]
+    cancel = [i for i, c in enumerate(calls) if c["verb"] == "cancel" and c["cloid"] == entry]
+    out = [i for i, c in enumerate(calls) if exit_call(c)]
+    return cancel, out
+
+
+def test_a_close_cancels_the_entry_remainder_in_the_same_cycle(tmp_path, sdk_types):
+    from tests.test_momentum_close_position import ask_close
+    tn, entry = _resting_partly_filled(tmp_path)
+    assert ask_close(tn)["ok"]
+    cancel, out = _same_cycle(tn, entry, lambda c: c["verb"] == "order" and c["reduce_only"]
+                              and c["type"] == {"limit": {"tif": "Ioc"}})
+    assert cancel and out                                                    # both leave in this one cycle
+    assert not any(o["cloid"] == entry for o in tn.book.resting.values())
+
+
+def test_a_reduce_cancels_the_entry_remainder_in_the_same_cycle(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import moves as mv
+    from tests.test_swing_target_reduce import ask
+    tn, entry = _resting_partly_filled(tmp_path)
+    ask(tn, mv.REDUCE, fraction="0.5")
+    cancel, out = _same_cycle(tn, entry, lambda c: c["verb"] == "order" and c["reduce_only"]
+                              and c["type"] == {"limit": {"tif": "Ioc"}})
+    assert cancel and out
+    assert not any(o["cloid"] == entry for o in tn.book.resting.values())
