@@ -51,6 +51,8 @@ class Book:
         #: A REMAINDER THAT RESTS (Mainnet readiness plan, M3): the part of an entry not filled stays on the book under
         #: its oid and cloid, as a Gtc limit's does, instead of an Ioc's cancellation
         self.rest_remainder = False
+        #: A CANCEL WITHOUT EFFECT: answered « success », the order still resting (an answer proves nothing)
+        self.cancel_noop: set = set()
         self.triggered_reads = 0
         self.reject_next = None              # an error text for the next order
         self.candles = candles or {}
@@ -197,6 +199,8 @@ class Book:
 
     def cancel(self, name, cloid):
         self.calls.append({"verb": "cancel", "coin": name, "cloid": cloid})
+        if cloid in self.cancel_noop:
+            return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": ["success"]}}}
         for oid, o in list(self.resting.items()):
             if o["cloid"] == cloid:
                 del self.resting[oid]
