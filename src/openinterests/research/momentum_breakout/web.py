@@ -507,6 +507,11 @@ _PREPARED_JS = (
       rows(s);
       var hb = document.querySelector(".dh .st"); if (hb && s.head && hb.innerHTML !== s.head) hb.innerHTML = s.head;
       chevron(false);
+      //: ENDED, SAID IN THE PAST AT ONCE (independent review, 2026-10-20): its condition no longer awaited, nothing
+      //: left to invalidate — the minute's render says the same
+      if (/>(Cancelled|Not sent)/.test(s.head || "")) document.querySelectorAll(".ev.two .what").forEach(function (w) {
+        if (w.textContent === "Waits for") w.textContent = "Condition";
+        else if (w.textContent === "Invalid") { if (w.nextElementSibling) w.nextElementSibling.remove(); w.remove(); } });
       html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
       later(5000);
 """),
