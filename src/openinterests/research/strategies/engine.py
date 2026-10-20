@@ -354,7 +354,11 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
                  "breakout_level": lambda: level["level"],
                  "under_close": lambda: D(got["entry"]["reference_price"]) * (
                      1 + D(order["pct"]) if got["direction"] == "short" else 1 - D(order["pct"]))}[order["price"]]()
-        got["order"] = {"kind": "limit", "price": format(price.normalize(), "f")}
+        #: ITS REST, the version's validity counted FROM THE PLACING (M3): hours, or candles of the entry's unit
+        v = composition.read(d)["validity"]
+        rests = int(v["hours"]) * 3_600_000 if v["kind"] == "hours" else \
+            int(v["n"]) * cf.STEP[cf.read(d)["entry"]["timeframe"]]
+        got["order"] = {"kind": "limit", "price": format(price.normalize(), "f"), "rests_ms": rests}
     return got
 
 

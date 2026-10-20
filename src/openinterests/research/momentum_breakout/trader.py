@@ -656,6 +656,11 @@ class Trader:
         #: THE FREE MARGIN, read once: the quote's leverage is checked on it, then set on it (2026-10-13)
         try:
             free = self._free_margin(coin)
+            #: THE AUTHORISATIONS NOTHING HOLDS YET (M3): their margin is not free; unread, nothing sent
+            engaged = quotes.engaged_margin(self.approval, root=self.root, exclude=ident)
+            if engaged is None:
+                return self._no_trade(prop, "the authorisations prepared could not be read", out)
+            free -= engaged
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the free margin could not be read ({type(exc).__name__})", out)
         if prop.get("send_after") and prop.get("tif") == "Ioc":
@@ -997,6 +1002,15 @@ class Trader:
             if why:
                 return why                              # Cancel: the order resting is cancelled, verified
         end = millisecondes(prop.get("not_after"))
+        if prop.get("send_after"):
+            #: C RESTS FOR ITS VERSION'S VALIDITY COUNTED FROM THE PLACING (M3), not from the wait's end
+            try:
+                rests = int(json.loads(recs.path_of(self.root, rt.rec_id_of(prop)).read_text())["order"]["rests_ms"])
+                placed = next(int(l["at_ms"]) for l in self._lines() if l["event"] == "sent"
+                              and l.get("intention_id") == prop["intention_id"])
+                end = placed + rests
+            except (OSError, ValueError, KeyError, StopIteration, TypeError):
+                end = None                              # unread: the other ends still hold; never a guessed end
         if end is not None and self._now_ms() >= end:
             return "the order's validity ended"
         try:
