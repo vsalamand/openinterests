@@ -171,6 +171,44 @@ def state(doc: dict, r: ev.Reading) -> dict:
     return dict(out, state=ENTRY)
 
 
+#: THE ENTRY CRITERIA WHOSE NEXT CLOSE PASSES A LEVEL READ NOW (Mainnet readiness plan, M3, lot P3): the N-candle high
+#: (a Long's breakout), the N-candle low (a Short's breakdown), an EMA. Another trigger names no level: no cap.
+LEVELS = ("m.breakout_high", "m.breakdown_low", "m.close_vs_ema")
+
+
+def trigger_level(doc: dict, r: ev.Reading) -> "dict | str":
+    """THE TRIGGER'S LEVEL, read at `r.closed_at_ms` from the entry unit's closed candles — what the next close must
+    pass: `{"level", "element", "at_ms"}`, or why not. What a Confirm before the trigger seals B's cap on, and C's
+    « the trigger's level frozen at Confirm »."""
+    e = cf.read(doc)["entry"]
+    if e["kind"] != "trigger":
+        return "only a trigger entry has a trigger's level"
+    long = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
+    estep = cf.STEP[e["timeframe"]]
+    at = r.closed_at_ms // estep * estep
+    got = ev._Facts(_at(r, at), True).candles(WINDOW[e["timeframe"]])
+    if isinstance(got, str):
+        return got
+    cs = got[0]
+    for c in doc["selection"]["criteria"]:
+        el = c["element"]
+        if c.get("enabled") is False or c.get("role") != "entry" or el not in LEVELS:
+            continue
+        n = int(c["params"].get("n", "20"))
+        if len(cs) < n:
+            return f"history too short: {n} closed {cf.WORDS[e['timeframe']]} candles needed, {len(cs)} available"
+        if el == "m.breakout_high" and long:
+            level = max(D(str(k["h"])) for k in cs[-n:])
+        elif el == "m.breakdown_low" and not long:
+            level = min(D(str(k["l"])) for k in cs[-n:])
+        elif el == "m.close_vs_ema":
+            level = D(str(indicators.ema_last(cs, n)))
+        else:
+            continue
+        return {"level": level, "element": el, "at_ms": at}
+    return "the trigger names no level: a cap needs the N-candle high or low, or an EMA, as an Entry criterion"
+
+
 def verdicts(doc: dict, a: dict) -> list:
     """One verdict per criterion of `doc`, in its order, where its role reads it: a Setup criterion passed at the
     confirmation (or not, with the state's reason), an Entry criterion at the entry's close (not computed before the
