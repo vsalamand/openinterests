@@ -1033,6 +1033,8 @@ class Trader:
             return
         sales = [o for o in orders.values() if o.get("kind") == "take_profit"]
         if sales:
+            if t["prop"].get("tif") == "Gtc":
+                self._target_grow(t, sales, filled, plan, szd)
             return self._target_again(t, sales, plan, szd)
         share, why = tn.target_share(D(str(filled)), plan, szd)
         if share is None:
@@ -1053,6 +1055,21 @@ class Trader:
             f"the planned sale at the Target {price} was NOT placed "
             f"({res.get('why') or res['outcome']}); the stop still covers the whole "
             f"position")), alert=True)
+
+    def _target_grow(self, t, sales, filled, plan, szd) -> None:
+        """THE TARGET FOLLOWS A PREPARED ENTRY'S GROWTH (Mainnet readiness plan, M3, lot P2): when the quantity filled
+        calls for a larger sale than the one resting, the one resting is cancelled and `_target_again` places the new
+        one for the quantity held once none is read resting — never two Targets, as a Move Target; a growth is said
+        on the trade's message, never as an alert. A sale executed, even in part, is never replaced."""
+        live = [o for o in sales if not o["closed"] and o["phase"] != RECONCILED and o["oid"] is not None]
+        if not live or any(o["filled"] > _EPS for o in sales):
+            return
+        want, _why = tn.target_share(D(str(filled)), self._target_plan(t, plan), szd)
+        if want is None or D(str(want)) <= max(D(str(o["qty"])) for o in live):
+            return
+        t["log"].append(self._note("target_grow", intention_id=t["ident"], qty=str(want)))
+        for o in live:
+            self._cancel(o["cloid"])
 
     def _target_again(self, t, sales, plan, szd) -> None:
         """THE TARGET RECONCILED WITH HYPERLIQUID (swing trader experience mandate, lot 1a): placed again when no sale of
@@ -1088,7 +1105,7 @@ class Trader:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
             #: A SALE CANCELLED BY A GESTURE (Move Target, Reduce) IS PLACED AGAIN AS ASKED: no alert; one gone otherwise
-            asked = sum(1 for l in t["log"] if l["event"] in ("target_level", "reduce_sent"))
+            asked = sum(1 for l in t["log"] if l["event"] in ("target_level", "reduce_sent", "target_grow"))
             again = sum(1 for l in t["log"] if l["event"] == "target_sale_again")
             t["log"].append(self._note("target_sale_again", intention_id=ident, qty=str(share), px=str(price)))
             if again < asked:                               # a gesture's: the trade's one message edited
