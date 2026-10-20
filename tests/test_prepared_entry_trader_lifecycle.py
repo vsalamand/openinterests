@@ -148,3 +148,40 @@ def test_a_prepared_quote_is_the_sealed_price_and_size_exactly_or_none(tmp_path,
     assert quotes.sendable(dict(q or {}, limit_px="3.3", qty=str(p["quantity"] + 1), tif="Gtc", leverage=None),
                            plan, book=D("3.45"), sz_decimals=0, free=D("1000"), max_leverage=10,
                            sealed_qty=p["quantity"]) != ""
+
+
+# -- successive fills until the end of the entry; R frozen at the end (M3, lot P2, D1) --------------------------------
+
+def test_successive_fills_are_each_protected_and_r_is_frozen_at_the_end_of_the_entry(tmp_path, sdk_types, monkeypatch):
+    from openinterests.research import recommendations as recs
+    s = _prepared(tmp_path, monkeypatch)
+    p = s.proposal()
+    qty = D(str(p["quantity"]))
+    s.confirm()
+    s.tn.cycle(dt=2)
+    entry = p["cloid"]
+
+    def stop_sizes():
+        return sorted(o["sz"] for o in s.tn.book.resting.values() if o["trigger"] is not None and o.get("parent") is None)
+
+    def declared():
+        return [e for e in recs.events_of(s.tn.sc.root, s.r["id"]) if e.get("kind") == "filled"]
+    s.tn.book.fill_part(entry, 100, px="3.30")
+    s.tn.cycle()
+    s.tn.cycle()
+    assert s.tn.held() == 100 and stop_sizes() == [100]                       # each quantity filled, protected
+    assert declared() == [] and not s.tn.log("entry_end")                     # the entry goes on: R not frozen
+    s.tn.book.fill_part(entry, 150, px="3.25")
+    s.tn.cycle()
+    s.tn.cycle()
+    assert s.tn.held() == 250 and stop_sizes() == [250]
+    assert declared() == [] and D(s.tn.log("entry")[-1]["filled"]) == 250            # each growth noted
+    s.tn.book.fill_part(entry, qty - 250, px="3.30")                          # the last part: the entry ends
+    for _ in range(3):
+        s.tn.cycle()
+    [end] = s.tn.log("entry_end")
+    assert D(end["filled"]) == qty
+    avg = (D(100) * D("3.30") + D(150) * D("3.25") + (qty - 250) * D("3.30")) / qty
+    [filled] = declared()                                                     # declared ONCE, at the end
+    assert D(filled["size"]) == qty and D(filled["entry_price"]) == avg.quantize(D("0.00000001")).normalize()
+    assert D(filled["risk_taken_usd"]) == (abs(avg - D("3.180")) * qty).quantize(D("0.01"))

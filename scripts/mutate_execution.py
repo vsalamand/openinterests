@@ -5618,6 +5618,19 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the prepared entry's successive fills (M3, lot P2, D1) -------------------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'R is frozen at the first fill of a prepared entry',
+     "old": '        if ended:\n            self._once(',
+     "new": '        if True:\n            self._once('},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a growth of a prepared entry is not noted',
+     "old": '        if not known or D(known[-1]["filled"]) != size:',
+     "new": '        if not known:'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a prepared entry is read as an immediate one',
+     "old": '        if t["prop"].get("tif") == "Gtc":\n            return self._entry_resting',
+     "new": '        if False:\n            return self._entry_resting'},
     # -- the prepared entry sent at Confirm (M3, lot P2: A) -----------------------------------------------------
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
      "what": 'a prepared limit is quoted at the book, not at its sealed price',
