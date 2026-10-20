@@ -164,6 +164,17 @@ class Book:
         self.status[cloid] = ["open", oid, 0]
         return _ok({"resting": {"oid": oid}})
 
+    def fill_part(self, cloid, qty, px=None):
+        """A PART OF A RESTING ORDER FILLED (Mainnet readiness plan, M3): the rest stays resting under its oid."""
+        oid, o = next((k, v) for k, v in self.resting.items() if v["cloid"] == cloid)
+        qty = D(str(qty))
+        self._fill(o["coin"], oid, o["side"], qty, D(str(px)) if px is not None else o["limit"])
+        if qty >= o["sz"]:
+            del self.resting[oid]
+            self.status[cloid] = ["filled", oid, 0]
+        else:
+            o["sz"] -= qty
+
     def bulk(self, requests, grouping):
         """A PREPARED ENTRY (Mainnet readiness plan, M3): the parent, a limit Gtc, and its attached stop — the child
         LISTED and `open` from the placing, as measured on Testnet (2026-10-20), cancelled with a parent cancelled."""

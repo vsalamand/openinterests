@@ -879,6 +879,8 @@ class Trader:
     def _entry(self, t, entry, plan) -> "tuple | None":
         """`(avg, filled, at_ms)` once the entry's fills are read; said and
         recorded in the plan's fiche once."""
+        if t["prop"].get("tif") == "Gtc":
+            return self._entry_resting(t, entry, plan)
         known = [l for l in t["log"] if l["event"] == "entry"]
         if known:
             e = known[-1]
@@ -896,6 +898,30 @@ class Trader:
         self._cycle(t["ident"], t["number"], t["coin"], "filled", avg=avg, filled=size,
                     fill_ms=at_ms)
         self._once(f"{t['ident']}:declared", lambda: self._declare(t, plan, avg, size, at_ms))
+        return avg, size, at_ms
+
+    def _entry_resting(self, t, entry, plan) -> "tuple | None":
+        """A PREPARED ENTRY'S SUCCESSIVE FILLS (Mainnet readiness plan, M3, lot P2, D1): its fills are read again at each
+        cycle and each growth is noted and said; THE END OF THE ENTRY — the order read terminal at the exchange (filled
+        complete, cancelled, expired) — is written once, and only then is the entry declared: R and the initial risk
+        frozen on the final average and quantity, never on the first fill."""
+        fills = [f for f in self._fills() if f.get("oid") == entry["oid"]]
+        if not fills:
+            return None
+        size = sum(D(f["sz"]) for f in fills)
+        avg = sum(D(f["px"]) * D(f["sz"]) for f in fills) / size
+        at_ms = min(int(f["time"]) for f in fills)
+        known = [l for l in t["log"] if l["event"] == "entry"]
+        if not known or D(known[-1]["filled"]) != size:
+            self._note("entry", intention_id=t["ident"], avg=str(avg), filled=str(size), fill_ms=at_ms)
+            t["log"].append({"event": "entry", "avg": str(avg), "filled": str(size), "fill_ms": at_ms})
+            self._cycle(t["ident"], t["number"], t["coin"], "filled", avg=avg, filled=size, fill_ms=at_ms)
+        ended = entry["phase"] == RECONCILED or entry["closed"] is not None
+        if ended and not any(l["event"] == "entry_end" for l in t["log"]):
+            t["log"].append(self._note("entry_end", intention_id=t["ident"], avg=str(avg), filled=str(size),
+                                       fill_ms=at_ms))
+        if ended:
+            self._once(f"{t['ident']}:declared", lambda: self._declare(t, plan, avg, size, at_ms))
         return avg, size, at_ms
 
     def _level(self, t, plan) -> D:
