@@ -19,6 +19,10 @@ câblage L3, avec `expires_after = not_after` posé avant l'appel signé et
 remis à `None` dans un `finally`. Il ne refuse jamais pour une raison de
 fenêtre : après `target`, un refus orphelinerait l'intention.
 
+THE PREPARED ENTRY (Mainnet readiness plan, M3, lot P1): a sheet sealed `limit · Gtc` leaves as one grouped call —
+the limit at the sheet's exact price and quantity, and its stop attached (`normalTpsl`), under a cloid derived like
+every other. The immediate path is unchanged: one `Ioc` limit, no stop.
+
 L'EXPIRATION SE POSE PAR LA MÉTHODE DU SDK : l'enveloppe du câblage
 (`wiring._CloidSigner`) ne délègue que la LECTURE d'attributs. Et le
 signataire étant partagé, toute sortie, tout stop et toute annulation
@@ -40,7 +44,7 @@ from types import MappingProxyType
 
 from ..execution import (ExecutionRefusal, Executor, Journal, UNKNOWN,
                          client_id, read_quantity)
-from ..hl_transport import ORDER, read_order_answer
+from ..hl_transport import ORDER, _redact, read_order_answer
 from . import registry
 from .consumable import _fiche, juger
 from .consumption import Consumer
@@ -55,6 +59,12 @@ SENS = MappingProxyType({BUY: 1, SELL: -1})
 
 #: Le type d'ordre que la fiche lie (§2quinquies.2) : limite, `Ioc`.
 IOC = MappingProxyType({"limit": {"tif": "Ioc"}})
+
+#: THE PREPARED ENTRY'S LIMIT (Mainnet readiness plan, M3): a limit that rests, `Gtc`, sent with its stop attached in
+#: one grouped call — Hyperliquid places the child at the parent's complete fill (D5, the option to prove).
+GTC = "Gtc"
+GROUPING = "normalTpsl"
+ATTACHED = "attached_stop"
 
 #: LA NATURE d'une issue qui recopie le journal d'exécution, jamais
 #: confondue avec une issue locale (§2quinquies.4).
@@ -103,7 +113,7 @@ def _ordre_de_la_fiche(fiche) -> dict:
             f"prix {prix!r}, expiration {fiche.get('not_after')!r}")
     return {"cloid": fiche["cloid"], "coin": fiche["coin"], "side": sens,
             "qty": quantite, "reduce_only": False, "limit_px": prix,
-            "expires_after": expire}
+            "expires_after": expire, "tif": fiche.get("tif") or IOC["limit"]["tif"]}
 
 
 def dans_les_plafonds(ordre: dict, within) -> dict:
@@ -115,6 +125,11 @@ def dans_les_plafonds(ordre: dict, within) -> dict:
     taille se calcule à la limite IOC réellement envoyée — le prix lu au
     carnet Testnet à l'envoi — et la fiche approuvée en porte les bornes."""
     if within is None:
+        return ordre
+    if ordre["tif"] == GTC:
+        if (read_quantity(within.get("qty")), within.get("limit_px")) != (ordre["qty"], ordre["limit_px"]):
+            raise ExecutionRefusal(f"ordre {within!r} : a limit leaves at the confirmed price and quantity, exactly "
+                                   f"({ordre['limit_px']}, {ordre['qty']}) — aucun ordre")
         return ordre
     quantite = read_quantity(within.get("qty"))
     prix = within.get("limit_px")
@@ -130,12 +145,63 @@ def dans_les_plafonds(ordre: dict, within) -> dict:
     return dict(ordre, qty=quantite, limit_px=prix)
 
 
+def _attached_stop(ordre, stop, child_cloid) -> "dict | None":
+    """THE STOP ATTACHED TO A LIMIT (Mainnet readiness plan, M3, D5): required with a limit, refused with the
+    immediate path; a readable price on the closing side of the limit — under it for a Long, above it for a Short."""
+    if ordre["tif"] != GTC:
+        if stop is not None or child_cloid is not None:
+            raise ExecutionRefusal(f"{ordre['cloid']} : the immediate path takes no attached stop — aucun ordre")
+        return None
+    if stop is None or not isinstance(child_cloid, str) or not child_cloid:
+        raise ExecutionRefusal(f"{ordre['cloid']} : a limit leaves with its attached stop (price and cloid) "
+                               f"— aucun ordre")
+    if isinstance(stop, bool) or not isinstance(stop, (int, float)) or not math.isfinite(stop) or stop <= 0:
+        raise ExecutionRefusal(f"attached stop {stop!r} unreadable — aucun ordre")
+    if ordre["side"] > 0 and not stop < ordre["limit_px"]:
+        raise ExecutionRefusal(f"attached stop {stop} not under the limit {ordre['limit_px']} of a Long — aucun ordre")
+    if ordre["side"] < 0 and not stop > ordre["limit_px"]:
+        raise ExecutionRefusal(f"attached stop {stop} not above the limit {ordre['limit_px']} of a Short "
+                               f"— aucun ordre")
+    return {"cloid": child_cloid, "trigger_px": stop}
+
+
+def _grouped(ordre, stop) -> list:
+    """The parent, a limit Gtc at the sheet's price and quantity, and its child: a stop-loss trigger at market, the
+    same size, the other side, reduce-only, under our own cloid."""
+    buys = ordre["side"] > 0
+    return [
+        {"coin": ordre["coin"], "is_buy": buys, "sz": ordre["qty"], "limit_px": ordre["limit_px"],
+         "order_type": {"limit": {"tif": GTC}}, "reduce_only": False, "cloid": ordre["cloid"]},
+        {"coin": ordre["coin"], "is_buy": not buys, "sz": ordre["qty"], "limit_px": stop["trigger_px"],
+         "order_type": {"trigger": {"triggerPx": stop["trigger_px"], "isMarket": True, "tpsl": "sl"}},
+         "reduce_only": True, "cloid": stop["cloid"]}]
+
+
+def _grouped_answer(brut, child_cloid) -> dict:
+    """The parent's answer read ALONE, as every order answer is (`read_order_answer`: one verb, one order, one
+    status); the child's status reported as given, never judged beyond a refusal — before the fill it is not
+    documented, and the P1 measurement establishes it. Not exactly two statuses: UNKNOWN, never a guess."""
+    data = (brut.get("response") or {}).get("data") if isinstance(brut, dict) else None
+    statuses = data.get("statuses") if isinstance(data, dict) else None
+    if not isinstance(statuses, list) or len(statuses) != 2:
+        if isinstance(brut, dict) and str(brut.get("status")) != "ok":
+            return read_order_answer(brut, verb=ORDER)
+        return {"outcome": UNKNOWN,
+                "why": _redact(f"grouped answer without its two statuses : {statuses!r}")[:300]}
+    parent = read_order_answer({**brut, "response": {**brut["response"], "data": {**data, "statuses": statuses[:1]}}},
+                               verb=ORDER)
+    child = statuses[1]
+    return {**parent, ATTACHED: {"cloid": child_cloid, "status": _redact(str(child))[:300],
+                                 "refused": isinstance(child, dict) and bool(child.get("error"))}}
+
+
 class ApprovedOrderPort:
     """Le port injecté dans l'`Executor` gelé, lié à UNE fiche consommée."""
 
-    def __init__(self, transport, fiche, within=None):
+    def __init__(self, transport, fiche, within=None, *, stop=None, child_cloid=None):
         self._transport = transport
         self._ordre = MappingProxyType(dans_les_plafonds(_ordre_de_la_fiche(fiche), within))
+        self._stop = _attached_stop(self._ordre, stop, child_cloid)
         #: UN ACCORD, UN APPEL SIGNÉ AU PLUS. Le port ne relance pas, et il
         #: n'attend pas que L1 le lui interdise.
         self._emis = False
@@ -170,10 +236,13 @@ class ApprovedOrderPort:
         try:
             try:
                 signataire.set_expires_after(ordre["expires_after"])
-                brut = signataire.order(
-                    ordre["coin"], ordre["side"] > 0, ordre["qty"],
-                    ordre["limit_px"], {"limit": dict(IOC["limit"])},
-                    reduce_only=False, cloid=ordre["cloid"])
+                if self._stop is not None:
+                    brut = signataire.bulk_orders(_grouped(ordre, self._stop), None, GROUPING)
+                else:
+                    brut = signataire.order(
+                        ordre["coin"], ordre["side"] > 0, ordre["qty"],
+                        ordre["limit_px"], {"limit": dict(IOC["limit"])},
+                        reduce_only=False, cloid=ordre["cloid"])
             except Exception as exc:            # noqa: BLE001
                 # Après l'appel, une exception ne distingue plus « rien
                 # n'est parti » de « parti, réponse perdue » : inconnu.
@@ -181,6 +250,8 @@ class ApprovedOrderPort:
                         "why": f"{type(exc).__name__} sur l'ordre approuvé"}
         finally:
             signataire.set_expires_after(None)
+        if self._stop is not None:
+            return _grouped_answer(brut, self._stop["cloid"])
         return read_order_answer(brut, verb=ORDER)
 
     def cancel(self, cloid: str, coin: str) -> dict:
@@ -224,7 +295,7 @@ class ApprovedOrderRunner(Consumer):
                          journal_path=journal_path, now=now)
         self._transport = transport
 
-    def envoyer(self, intention_id: str, *, boundary: int, within=None) -> dict:
+    def envoyer(self, intention_id: str, *, boundary: int, within=None, stop=None) -> dict:
         """Consomme l'accord, remet l'ordre de la fiche au port, et rend la
         ligne d'issue. Tout refus d'accord précède toute écriture. `within`
         ({qty, limit_px}) : un ordre dans les plafonds de la fiche
@@ -253,7 +324,8 @@ class ApprovedOrderRunner(Consumer):
                 f"accord {intention_id} lié à {fiche['network']} "
                 f"{fiche['account']}, transport sur "
                 f"{self._transport.network} — aucun ordre")
-        port = ApprovedOrderPort(self._transport, fiche, within)
+        child = client_id(strategie, fiche["coin"], boundary, ATTACHED) if fiche.get("tif") == GTC else None
+        port = ApprovedOrderPort(self._transport, fiche, within, stop=stop, child_cloid=child)
         self._transport._signing()
         self.consume(intention_id)
         if not dans_la_fenetre(fiche, self._now()):
