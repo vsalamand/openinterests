@@ -215,3 +215,47 @@ def test_a_s_card_says_its_exact_limit(tmp_path, sdk_types):
     n = tg.numbers(f, price=(D("3.30"), s.tn.sc.t * 1000))
     html = trade_view.decide_card(f, n, base=None)
     assert "$3.3000 · limit" in html and "after the" not in html and 'data-q="order"' in html
+
+
+# -- Positions › Orders (lot P4c) ---------------------------------------------------------------------------------------
+
+def positions_of(s, *, book=True):
+    from openinterests.research.momentum_breakout import prepared, trades
+    root, approval, now = s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000
+    fiches = pages.wait_fiches(root, approval, now)
+    orders = prepared.orders(root, approval, fiches)
+    b = {"dexes": {"": {"read": True, "usable": D("900"), "at_ms": now}}, "positions": {}, "stops": {}, "now_ms": now}
+    return orders, trades.positions_body(fiches, marks={}, capture={"t_ms": now}, book=b if book else None,
+                                         orders=orders, now_ms=now)
+
+
+def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_margin(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import trades
+    s = a_wait(tmp_path)
+    authorised(s)
+    orders, html = positions_of(s)
+    [o] = orders
+    assert o["state"] == "prepared" and o["margin"] > 0
+    assert "Orders · 1" in html and "Prepared · after 1H close &gt; 6-candle high $3.4500 · until" in html
+    risk = trades.orders_at_stops(orders)
+    assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # a long's stop under its price
+    assert f"orders {trades.money(risk)} if filled" in html and "In orders" in html
+    assert f'href="{ui.wait_href(s.w["id"])}"' in html
+
+
+def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp_path, sdk_types):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 2 * 3_600_000})
+    _, line = placed_c(s)
+    orders, html = positions_of(s)
+    [o] = orders
+    assert o["state"] == "resting"
+    assert f"Resting · {D(str(line['quantity'])).normalize():f} COINA at $3.3000 · " in html and " held · until" in html
+
+
+def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    assert positions_of(s)[0] == []
+    d, _ = authorised(s)
+    d.press(s.w["id"], "cancel")
+    orders, html = positions_of(s)
+    assert orders == [] and "Orders ·" not in html

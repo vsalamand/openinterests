@@ -241,7 +241,9 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
              else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}")
     rows = (_row("Entry", h(entry), attrs=' data-q="entry"')
             + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"')
-            + _row("Target", h(rule or price_text(target)), attrs=' data-q="target"')
+            #: a prepared entry's Target is said « at the fill » after Confirm (M3, lot P4): only its row is written to
+            + _row("Target", h(rule or price_text(target)),
+                   attrs=' data-q="target"' if wait or f.get("limit_order") else "")
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(rule_said(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")

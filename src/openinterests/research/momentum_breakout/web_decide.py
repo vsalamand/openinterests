@@ -565,67 +565,40 @@ class Desk:
         return line, ""
 
     def _prepared_view(self, f, proposition) -> "dict | None":
-        """A PREPARED ENTRY'S STATE (M3, lot P4; restitution 35 §3, Vincent's simplification of 2026-10-19), each from
-        a fact read: PREPARED — authorised, nothing placed (B, C before their trigger); ORDER RESTING — the exchange's
-        acknowledgement read (A, C after the placing); PARTLY FILLED — fills read, the rest resting; CANCELLED —
-        revoked before anything was sent, or the order read ended without a fill. Stop and Target are the levels
-        planned « at the fill » until it, never shown as protections. A fill read declared: the position's own view.
-        None: nothing the immediate path does not say."""
-        from openinterests.research import recommendations as recs
-        from openinterests.research import recommendations_telegram as rt
-        from . import market, trade_view, trader
-        root, ident = Path(self.service._momentum), proposition["intention_id"]
+        """A PREPARED ENTRY'S STATE ON ITS PAGE (M3, lot P4; Vincent's simplification of 2026-10-19), read by
+        `prepared.state` — the reading Positions › Orders shows too: Prepared, Order resting, Partly filled,
+        Cancelled in the header; the Order row; Stop and Target the levels planned « at the fill » until it, never
+        shown as protections; one Cancel when it can be. Sending, or a fill declared: the immediate path's views."""
+        from . import prepared, trade_view
+        s = prepared.state(self.service._momentum, self.service._approval_dir, f, proposition)
+        if s is None or s["state"] == prepared.SENDING:
+            return None
         n = (f.get("approval") or {}).get("number")
-        log = [l for l in market.read_lines(trader.paths(root)["trades"]) if l.get("intention_id") == ident]
-        kinds = lambda k: [l for l in log if l.get("event") == k]              # noqa: E731
-        sent, fills, ends = kinds("sent"), kinds("entry"), kinds("entry_cancel") + kinds("closed")
-        revoked = recs.revoked(root, rt.rec_id_of(proposition)) if rt.is_recommendation(proposition) else None
-        coin, short = ui_short(f["instrument"]), f.get("direction") == "short"
-        qty = Decimal(str(proposition["quantity"]))
-        px = trade_view.price_text(Decimal(str(proposition["limit_px"])))
         number = f" · #{n}" if n else ""
-        until = trade_view.until_text(trade_view.ms_of(f["signal_expires_at"]), int(self.clock() * 1000))
-        at_fill = {"stop": f"{trade_view.price_text(Decimal(str(f['initial_stop'])))} · at the fill",
-                   "target": (trade_view.target_words(f) or trade_view.price_text(Decimal(str(f["target"]["price"]))))
-                   + (" · at the fill" if not trade_view.target_words(f) else "")}
-        if not sent:
-            if revoked or kinds("no_trade"):
-                why = revoked or kinds("no_trade")[-1]["why"]
-                return {"panel": "prepared", "head": f'<b class="no">Cancelled{number}</b>',
-                        "card": {"order": f"{why} · nothing was on {_where()}"}, "cancel": None}
-            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Prepared{number}</b>',
-                                                                  f"<span>until {until}</span>"),
-                    "card": {"order": "prepared · nothing placed yet", **at_fill}, "cancel": "Cancel"}
-        filled = Decimal(fills[-1]["filled"]) if fills else Decimal(0)
-        if ends and filled == 0:
-            why = (kinds("entry_cancel") or [{}])[-1].get("why") or "not filled"
+        until = ([f"<span>until {trade_view.until_text(s['until_ms'], int(self.clock() * 1000))}</span>"]
+                 if s["until_ms"] else [])
+        stop = trade_view.price_text(Decimal(str(f["initial_stop"])))
+        rule = trade_view.target_words(f)
+        at_fill = {"stop": f"{stop} · at the fill",
+                   "target": rule or f"{trade_view.price_text(Decimal(str(f['target']['price'])))} · at the fill"}
+        q = lambda x: f"{x.normalize():f}"                                          # noqa: E731
+        if s["state"] == prepared.CANCELLED:
+            tail = "nothing filled" if s["placed"] else f"nothing was on {_where()}"
             return {"panel": "prepared", "head": f'<b class="no">Cancelled{number}</b>',
-                    "card": {"order": f"{why} · nothing filled"}, "cancel": None}
-        if f["execution"]["state"] == "declared":
-            return None                                 # the entry ended filled: the position's own view
-        acked = self._entry_acked(proposition)
-        if not acked and filled == 0:
-            return None                                 # sent, its acknowledgement not read yet: « Sending… »
-        cancelling = bool(revoked or kinds("entry_cancel"))
-        if filled > 0:
-            rest = qty - filled
-            return {"panel": "prepared", "head": f'<b class="ok">Partly filled{number}</b>',
-                    "card": {"order": f"{filled.normalize():f} of {qty.normalize():f} filled · "
-                                      f"{rest.normalize():f} resting" + (" · cancelling" if cancelling else ""),
-                             "stop": f"{trade_view.price_text(Decimal(str(f['initial_stop'])))} · for "
-                                     f"{filled.normalize():f}"},
-                    "cancel": None if cancelling else "Cancel the rest"}
-        return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>',
-                                                              f"<span>until {until}</span>"),
-                "card": {"order": f"resting ✓ · {qty.normalize():f} {coin} at {px}"
-                                  + (" · cancelling" if cancelling else ""), **at_fill},
-                "cancel": None if cancelling else "Cancel"}
-
-    def _entry_acked(self, proposition) -> bool:
-        """The entry's acknowledgement by the exchange, read in the executor's journal — an order resting there."""
-        from . import market, trader
-        journal = market.read_lines(trader.paths(Path(self.service._momentum))["journal"])
-        return any(l.get("event") == "ack" and l.get("cloid") == proposition["cloid"] for l in journal)
+                    "card": {"order": f"{s['why']} · {tail}"}, "cancel": None}
+        if s["state"] == prepared.PREPARED:
+            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Prepared{number}</b>', *until),
+                    "card": {"order": "prepared · nothing placed yet", **at_fill}, "cancel": "Cancel"}
+        busy = " · cancelling" if s["cancelling"] else ""
+        if s["state"] == prepared.PARTLY:
+            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Partly filled{number}</b>', *until),
+                    "card": {"order": f"{q(s['filled'])} of {q(s['qty'])} filled · {q(s['qty'] - s['filled'])} resting"
+                                      + busy, "stop": f"{stop} · for {q(s['filled'])}"},
+                    "cancel": None if s["cancelling"] else "Cancel the rest"}
+        return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *until),
+                "card": {"order": f"resting ✓ · {q(s['qty'])} {ui_short(f['instrument'])} at "
+                                  f"{trade_view.price_text(s['px'])}" + busy, **at_fill},
+                "cancel": None if s["cancelling"] else "Cancel"}
 
     def cancel(self, plan_id) -> dict:
         """CANCEL, ONE PRESS (M3, lot P4): a prepared entry's authorisation revoked — written once beside the

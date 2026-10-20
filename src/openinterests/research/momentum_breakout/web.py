@@ -335,8 +335,6 @@ DECIDE_JS = r"""
     //: FILLED, NOTHING TO DECIDE (2026-10-16): no reason of the page's own nor of the desk's — the position's status
     //: line comes with its card (`swap`)
     if (s.panel === "filled") return false;
-    //: A PREPARED ENTRY (M3, lot P4): its state is the header's, nothing under its button
-    if (s.panel === "prepared") { line("", true); return false; }
     var why = null, own = st.dataset.block || "";
     if (s.panel === "closed" || s.panel === "not_executed") why = said(s.say);
     else if (s.panel === "not_proposed") why = "not proposed yet";
@@ -381,13 +379,6 @@ DECIDE_JS = r"""
       later(5000);
     } else if (s.panel === "approved") {
       rows(s); html = steps(s.steps); later(1500);
-    } else if (s.panel === "prepared") {
-      //: PREPARED · ORDER RESTING · PARTLY FILLED · CANCELLED (M3, lot P4): the header's state, the card's Order, Stop
-      //: and Target as they stand, one button when it can be cancelled — « Cancel », alone
-      rows(s);
-      var hb = document.querySelector(".dh .st"); if (hb && s.head && hb.innerHTML !== s.head) hb.innerHTML = s.head;
-      html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
-      later(5000);
     } else if (s.panel === "rejected") { html = "<h3>Rejected</h3><p>No order. Decided here or on Telegram.</p>" + again(s); }
     else if (s.panel === "not_executed") { html = "<h3>Not executed</h3><p>" + esc(s.say) + "</p>" + again(s); }
     else if (s.panel === "reopening") {
@@ -502,9 +493,33 @@ _OFF_TESTNET = (('s.short !== "Not listed on Testnet"', 's.short !== "Not listed
                 ('why = "not listed on Testnet";', 'why = "not listed on {where}";'))
 
 
-def decide_js(where: str) -> str:
-    """The decision script as the circuit's network says it: Testnet's as validated, otherwise with `where`."""
+#: A PREPARED ENTRY'S PANEL (Mainnet readiness plan, M3, lot P4): inserted into the decision script of a prepared
+#: entry's page only — every other page's script stays as validated, byte for byte
+_PREPARED_JS = (
+    ("""    if (s.panel === "filled") return false;
+""", """    //: A PREPARED ENTRY (M3, lot P4): its state is the header's, nothing under its button
+    if (s.panel === "prepared") { line("", true); return false; }
+"""),
+    ("""      rows(s); html = steps(s.steps); later(1500);
+""", """    } else if (s.panel === "prepared") {
+      //: PREPARED · ORDER RESTING · PARTLY FILLED · CANCELLED (M3, lot P4): the header's state, the card's Order, Stop
+      //: and Target as they stand, one button when it can be cancelled — « Cancel », alone
+      rows(s);
+      var hb = document.querySelector(".dh .st"); if (hb && s.head && hb.innerHTML !== s.head) hb.innerHTML = s.head;
+      html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
+      later(5000);
+"""),
+)
+
+
+def decide_js(where: str, prepared: bool = False) -> str:
+    """The decision script as the circuit's network says it: Testnet's as validated, otherwise with `where`; a
+    prepared entry's page with its panel (`_PREPARED_JS`)."""
     js = DECIDE_JS
+    if prepared:
+        for at, add in _PREPARED_JS:
+            assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
+            js = js.replace(at, at + add)
     if where != "Testnet":
         for old, new in _OFF_TESTNET:
             assert js.count(old) == 1, old                  # a wording moved: the rewrite would silently miss it
@@ -516,7 +531,8 @@ def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
     return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
             #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
-            f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{decide_js(_where())}</script>')
+            f'<div class="oi-sk blk btn" aria-busy="true"></div></div>'
+            f'<script>{decide_js(_where(), prepared=bool(f.get("wait") or f.get("limit_order")))}</script>')
 
 
 

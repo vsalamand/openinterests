@@ -253,7 +253,43 @@ def _when(at_ms: int, now_ms: "int | None") -> str:
     return at.strftime("%H:%M" if same else "%a %H:%M")
 
 
-def _risk_cards(held, b, marks=None) -> str:
+def orders_at_stops(orders) -> D:
+    """« AT THE STOPS » OF THE ORDERS IF FILLED (M3, lot P4): side × the quantity still to fill × (stop − its price) —
+    an order not filled yet risks this once filled, its stop placed at the fill."""
+    total = D(0)
+    for o in orders:
+        side = D(-1) if o["fiche"].get("direction") == "short" else D(1)
+        total += side * (o["qty"] - o["filled"]) * (D(str(o["fiche"]["initial_stop"])) - o["px"])
+    return total
+
+
+def orders_section(orders, now_ms: int) -> str:
+    """POSITIONS › ORDERS (M3, lot P4; restitution 35 §3): under the positions, one row per prepared entry authorised
+    and not ended — facts only: its state, its size and price, the margin it holds, its one deadline —, each opening
+    its trade's page; nothing when there is none."""
+    from . import prepared, trade_view
+    if not orders:
+        return ""
+    q = lambda x: f"{x.normalize():f}"                                              # noqa: E731
+    rows = []
+    for o in orders:
+        f = o["fiche"]
+        coin, w = f["instrument"], f.get("wait") or {}
+        held = f" · {money(o['margin']).lstrip('+')} held" if o.get("margin") is not None else ""
+        what = {prepared.PREPARED: f"Prepared · after {w.get('words') or 'the trigger'}"
+                                   + (f" {price_text(D(str(w['level'])))}" if w.get("level") else ""),
+                prepared.SENDING: "Sending",
+                prepared.RESTING: f"Resting · {q(o['qty'])} {ui.short(coin)} at {price_text(o['px'])}{held}",
+                prepared.PARTLY: f"Partly filled · {q(o['filled'])} of {q(o['qty'])}{held}"}[o["state"]]
+        until = f" · until {trade_view.until_text(o['until_ms'], now_ms)}" if o["until_ms"] else ""
+        href = ui.page_href(f)
+        rows.append(f'<a class="row" href="{h(href)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid">'
+                    f'<div class="name">{h(ui.short(coin))}{ui.side_pill(f)}</div>'
+                    f'<div class="sub">{h(what + until)}</div></div></a>')
+    return f'<div class="lh"><span>Orders · {len(orders)}</span><span></span></div>' + "".join(rows)
+
+
+def _risk_cards(held, b, marks=None, orders=()) -> str:
     """« At the stops » — the signed sum over the positions whose stop rests, those without one counted apart, those
     unread said —, the exposure Long and Short; and « Usable », ONE LINE PER DEX, each amount named by its DEX: a read
     failed says « Last read » with its value and its hour — never an amount read as today's —, none ever read says it
@@ -278,6 +314,8 @@ def _risk_cards(held, b, marks=None) -> str:
     tail += [_amber(f"{without} without a stop")] if without else []
     tail += [_amber(f"{partly} partly protected")] if partly else []
     tail += [_amber(f"{unread} not read")] if unread else []
+    #: THE ORDERS IF FILLED (M3, lot P4): apart from what rests at the stops now
+    tail += [h(f"orders {money(orders_at_stops(orders))} if filled")] if orders else []
     value = (f'<b class="{"neg" if total < 0 else "pos" if total > 0 else ""}">{h(money(total))}</b>' if counted
              else f'<b class="{"amb" if unread or without else ""}">{"—" if unread or without else h(money(D(0)))}</b>')
     sides = ('<div class="sides"><span class="amb">Long and Short not read</span></div>' if unread else
@@ -296,16 +334,20 @@ def _risk_cards(held, b, marks=None) -> str:
             amount = '<b class="amb">Not available</b>'
         return f'<div class="dexl{" main" if not d else ""}"><span>{h(word)}</span>{amount}</div>'
     lines = "".join(dex_line(d, x) for d, x in sorted(b["dexes"].items()))
+    #: THE MARGIN THE ORDERS HOLD OR ENGAGE (M3, lot P4), from their confirmed figures — not usable
+    held_m = sum((o["margin"] for o in orders if o.get("margin") is not None), D(0))
+    lines += (f'<div class="dexl"><span>In orders</span><b>{h(money(held_m).lstrip("+"))}</b></div>'
+              if orders else "")
     return risk + f'<div class="acct usable"><i>Usable</i>{lines}</div>'
 
 
-def positions_body(fiches, *, marks, capture, book=None) -> str:
+def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None) -> str:
     """POSITIONS. Given `book` (`book()`, swing trader experience mandate, lot 2): « At the stops » and « Usable » first,
     each row its « to the stop » — « no stop resting » in amber —, and on a desktop Stop, At the stop and To the
     stop; without, as before."""
     ctx = (capture or {}).get("ctx", {})
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
-    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book, marks) if book is not None else "")
+    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book, marks, orders) if book is not None else "")
     body += f'<div class="lh{" m" if book is not None else ""}"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
     if book is not None:
         body += ('<div class="lh d"><span class="grow">Asset</span><span class="col">24h vol</span>'
@@ -340,6 +382,7 @@ def positions_body(fiches, *, marks, capture, book=None) -> str:
                         grey=False, href=ui.page_href(f), net=market.net_tag(), extra_cols=extra, sub_html=sub)
     if not held:
         body += '<div class="empty">No position open.</div>'
+    body += orders_section(orders, now_ms if now_ms is not None else ms_now())
     #: EIGHT COLUMNS ON A DESKTOP (lot 2): narrower, the status left to the row's own « Open »
     return f'<div class="posx">{body}</div>' if book is not None else body
 
@@ -802,7 +845,7 @@ def ms_now() -> int:
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
-          journal=None, tops=None, read_funding=None, read_book=None) -> dict:
+          journal=None, tops=None, read_funding=None, read_book=None, orders=()) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -836,7 +879,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
         if address and read_book is not None else None
     files = {"positions.html": ui.shell("Positions", "Positions",
-                                        positions_body(positions, marks=marks, capture=capture, book=b)),
+                                        positions_body(positions, marks=marks, capture=capture, book=b,
+                                                       orders=orders, now_ms=(capture or {}).get("t_ms"))),
              "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes,
                                                                          nets=nets)),
              "performance.html": ui.shell("Performance", "Performance", performance_body(

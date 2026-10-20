@@ -1036,9 +1036,18 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: A RECOMMENDATION NUMBERED AS AN EARLIER MOMENTUM CARD keeps its own address (`rec_href`) everywhere
     ended = [dict(f, href=rec_href(f, taken)) if f["approval"]["number"] in taken else f for f in ended]
     held_waits = [f for f in waits if ui.is_open(f)]
+    #: POSITIONS › ORDERS (M3, lot P4): the prepared entries authorised and not ended, read as their pages read them
+    import os
+    from . import prepared
+    try:
+        orders = prepared.orders(root, approval_dir or os.environ.get("OI_APPROVAL_DIR"), recos + waits)
+    except Exception:                                   # noqa: BLE001 — Positions never depends on it
+        import logging
+        logging.getLogger(__name__).exception("orders not read")
+        orders = []
     files.update(trades.pages(fiches + recos + held_waits, root=root, capture=latest, marks=marks or {},
                               account=account, address=state.get("account"), positions=fiches + recos + held_waits,
-                              journal=fiches + recos + held_waits + ended, read_book=read_book))
+                              journal=fiches + recos + held_waits + ended, read_book=read_book, orders=orders))
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,
