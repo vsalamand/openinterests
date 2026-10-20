@@ -60,6 +60,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 log = logging.getLogger(__name__)
 D = Decimal
 
@@ -307,9 +325,9 @@ class Desk:
         try:
             got = s._prix_testnet(f["instrument"])
         except Exception:                                   # noqa: BLE001
-            return f"{_said()} could not be read"
+            return f"{_where()} could not be read"
         if got is None:
-            return f"{f['instrument']} is not listed on {_said()}"
+            return f"{f['instrument']} is not listed on {_where()}"
         #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
         on_testnet = _said() == "Testnet"
         mainnet = self._mainnet(f) if on_testnet else None
@@ -330,7 +348,7 @@ class Desk:
         except Exception:                                   # noqa: BLE001
             listed = True
         if not listed:
-            return f"{f['instrument']} is not listed on {_said()}"
+            return f"{f['instrument']} is not listed on {_where()}"
         return s._testnet_busy(proposition) or tg.no_order_reason(proposition)
 
     def _testnet_price_refusal(self, f) -> "str | None":
@@ -416,12 +434,12 @@ class Desk:
             #: THE REASON NOW, not the one written when it was proposed (BRENTOIL,
             #: proposed while the campaign was closed, 2026-10-04).
             if ":" in f["instrument"]:
-                now = (f"builder-deployed markets (« xyz: ») are not executed on {_said()} yet; "
+                now = (f"builder-deployed markets (« xyz: ») are not executed on {_where()} yet; "
                        "the plan stays a recommendation")
             else:
                 now = self._recommendation_reason(f, proposition)
             #: ONE SHORT LINE BESIDE THE DISABLED APPROVE (Vincent, 2026-10-13)
-            short = (f"Not listed on {_said()}" if ":" in f["instrument"] or f"not listed on {_said()}" in now
+            short = (f"Not listed on {_where()}" if ":" in f["instrument"] or f"not listed on {_where()}" in now
                      else now[:1].upper() + now[1:])
             return {**out, "panel": "recommendation", "short": short,
                     "say": f"Recommendation only — no order can be sent: {now}.",
@@ -432,7 +450,7 @@ class Desk:
         #: THE STRATEGY'S MINIMUM RR AT ENTRY IN ITS OWN WORDS (Vincent, 2026-10-16): « RR 1.7 under this strategy's
         #: minimum 2 », at Testnet's price here, at the quote's exact limit below
         refusal = (testnet if entry_rr.is_rr_refusal(testnet)
-                   else f"{_said()} refuses this order now: {testnet}." if testnet
+                   else f"{_where()} refuses this order now: {testnet}." if testnet
                    else refus_d_entree(proposition, prix=prix, fenetre=fenetre))
         pending = (proposition["nonce"], s._approbateur) in s.repondeur._premiers
         #: SHOWN = SENT (Vincent, 2026-10-12): before Approve, the order the size rule gives now (« peek »);
@@ -595,10 +613,10 @@ class Desk:
         why = notify.again_refusal(f, decided=decided, trades=trades, now_ms=now_ms)
         if why is None:
             state = T.read_state(root, now_ms)
-            why = (f"{_said()} orders are off" if not state else
-                   None if state.get("open") else f"the {_said()} campaign is not open")
+            why = (f"{_pre()}orders are off" if not state else
+                   None if state.get("open") else f"the {_pre()}campaign is not open")
         if why is None and ":" in f["instrument"]:
-            why = f"builder-deployed markets are not executed on {_said()} yet"
+            why = f"builder-deployed markets are not executed on {_where()} yet"
         last = handled.get(asked[-1]["request_id"]) if asked else None
         return {**view, "again": why is None, "again_why": why,
                 **({"again_said": last[0].upper() + last[1:] + "."}
