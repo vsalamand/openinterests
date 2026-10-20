@@ -542,6 +542,13 @@ def rr_line(fiche: dict, n: dict) -> str:
     return f"RR {_b(esc(str(rr)) if rr is not None else '—')}" + where
 
 
+def _names_mainnet() -> bool:
+    """A Testnet circuit may name Mainnet — its prices are Mainnet's —; a Mainnet one never names itself (Vincent,
+    2026-10-19)."""
+    from . import network as net
+    return net.shown() is not None
+
+
 def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = False) -> list:
     """The slots, in their order. `network` names the price's source when the
     header does not already say it. `live_rr`: the RR at the price shown (`rr_line`), every strategy's on the
@@ -550,7 +557,9 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = 
     out = []
     if "price" in n:
         out.append(f"Price {_b(px(n['price']))} "
-                   + esc(f"· {local_time(n['at_ms'] // 1000)}" + (f" · {network}" if network else "")))
+                   #: the price's source named on Testnet only: Mainnet is never named on Mainnet (Vincent, 2026-10-19)
+                   + esc(f"· {local_time(n['at_ms'] // 1000)}" + (f" · {network}" if network and _names_mainnet()
+                                                                    else "")))
     else:
         out.append(esc("Price unavailable"))
     entry = "≤ " + px(n["limit"])
@@ -630,7 +639,8 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
     x = fiche.get("exposure_at_press")
     if x and x["over"]:
         #: THE MAINNET BENCHMARKS ALERT, NEVER REFUSE — shown only when gone over.
-        lines.append(_b("⚠️ Mainnet risk alert: " + esc(" · ".join(x["over"]))))
+        lines.append(_b(("⚠️ Mainnet risk alert: " if _names_mainnet() else "⚠️ Risk alert: ")
+                        + esc(" · ".join(x["over"]))))
     if page_url:
         lines += ["", f'<a href="{esc(page_url)}">Plan ›</a>']
     return "\n".join(lines)

@@ -45,6 +45,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 D = Decimal
 
 
@@ -293,7 +311,7 @@ def why_no_trade(*, plan: dict, mark, positions: list, open_orders: list,
         return (f"an order on {coin} has an outcome not confirmed yet: nothing is sent "
                 f"until it is")
     if not listed:
-        return f"{coin} is not listed on {_said()}"
+        return f"{coin} is not listed on {_where()}"
     if mark is None:
         return "no price could be read"
     m = D(str(mark))
@@ -409,7 +427,7 @@ def _px(x) -> str:
 
 
 def _head(number: int, coin: str, what: str) -> str:
-    return _b(f"{label(number)} {coin} · {what}") + esc(f" · {_said()}")
+    return _b(f"{label(number)} {coin} · {what}") + esc(f" · {_shown()}" if _shown() else "")
 
 
 #: ONE MESSAGE AFTER CONFIRM, edited as the trade goes (Vincent, 2026-10-04:
@@ -515,7 +533,7 @@ def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
 
 
 def alert(number: int, coin: str, what: str) -> str:
-    return "⚠️ " + _b(f"{label(number)} {coin} · {what}") + esc(f" · {_said()}")
+    return "⚠️ " + _b(f"{label(number)} {coin} · {what}") + esc(f" · {_shown()}" if _shown() else "")
 
 
 # -- the dashboard: what Testnet did, per plan ---------------------------------------------
@@ -578,7 +596,7 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     and buy at it at most."""
     from .targets import rr as rr_of
     coin = fiche["instrument"]
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_said()} order"), "",
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "",
              esc(tg.side_word(fiche, quote))]
     n = tg.numbers(fiche, price=price)
     if quote is not None:
@@ -623,6 +641,6 @@ def decided(proposee: dict, number: int, *, approved: bool) -> str:
     never a fill — the outcome follows in its own messages."""
     coin = proposee["coin"]
     if approved:
-        return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_said()}"),
+        return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_shown()}" if _shown() else ""),
                           esc("The order is being sent; its outcome follows here.")])
     return _b(f"{label(number)} {coin} · rejected") + esc(" · no order")
