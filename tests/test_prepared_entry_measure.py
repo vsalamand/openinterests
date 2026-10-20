@@ -42,8 +42,8 @@ class SimHL:
     def __init__(self, mid=2000.0):
         self.mid, self.position, self.orders = mid, 0.0, {}
         self.events, self.sleeps, self.fail, self.cancel_works = {}, 0, set(), True
-        self.placing_raises = self.close_raises = False
-        self.cancels, self.closes, self.expires = [], [], "unset"
+        self.placing_raises = self.close_raises = self.stop_raises = False
+        self.cancels, self.closes, self.expires, self.log, self.next_oid = [], [], "unset", [], 10
 
     def sleep(self, _s):
         self.sleeps += 1
@@ -72,8 +72,19 @@ class SimHL:
             raise TimeoutError("answer lost")
         return ok({"resting": {"oid": 1}}, "waitingForFill")
 
+    def order(self, name, is_buy, sz, limit_px, order_type, reduce_only=False, cloid=None, builder=None):
+        """A stop of ours (the transport's verb for a protection): a reduce-only trigger that rests."""
+        assert reduce_only and "trigger" in order_type
+        self.log.append(("protect", cloid))
+        if self.stop_raises:
+            raise ConnectionError("cut")
+        self.next_oid += 1
+        self.orders[cloid] = {"oid": self.next_oid, "status": "open", "sz": sz, "filled": 0.0, "buy": is_buy}
+        return ok({"resting": {"oid": self.next_oid}})
+
     def cancel_by_cloid(self, coin, cloid):
         self.cancels.append(cloid)
+        self.log.append(("cancel", cloid))
         o = self.orders.get(cloid)
         if o is None or o["status"] not in M.LIVE:
             return ok({"error": "Order was never placed, already canceled, or filled."}, kind="cancel")
@@ -88,6 +99,7 @@ class SimHL:
     def market_open(self, coin, is_buy, sz, px=None, slippage=None, cloid=None, builder=None, reduce_only=False):
         assert reduce_only
         self.closes.append((is_buy, sz))
+        self.log.append(("close", None))
         if self.close_raises:
             raise ConnectionError("cut")
         self.position += sz if is_buy else -sz
@@ -122,6 +134,11 @@ def _run(tmp_path, sim, **kw):
 
 def _left(sim):
     return sim.position, sorted(c for c, o in sim.orders.items() if o["status"] in M.LIVE)
+
+
+def _protecting(sim):
+    """The quantity our resting stops cover now — what protects the position, read at the exchange."""
+    return sum(o["sz"] for c, o in sim.orders.items() if c != PARENT and o["status"] == "open")
 
 
 def test_a_clean_measurement_is_verified_flat_from_the_re_reads(tmp_path):
@@ -166,19 +183,19 @@ def test_a_lost_placing_answer_never_abandons_the_order(tmp_path):
     assert next(l for l in lines if l["step"] == "placed")["answer"]["outcome"] == "unknown"
 
 
-def test_failed_reads_after_the_placing_cancel_both_by_cloid_and_conclude_only_when_read(tmp_path):
+def test_failed_reads_after_the_placing_cancel_the_remainder_and_conclude_only_when_read(tmp_path):
     sim = SimHL()
     sim.events[1] = [lambda s: s.fail.update({"clearinghouseState", "frontendOpenOrders"})]
     sim.events[4] = [lambda s: s.fail.clear()]                                  # the reads come back at settle
     code, _ = _run(tmp_path, sim)
-    assert code == M.FLAT and _left(sim) == (0.0, []) and {PARENT, CHILD} <= set(sim.cancels)
+    assert code == M.FLAT and _left(sim) == (0.0, []) and PARENT in sim.cancels
 
 
 def test_reads_that_never_come_back_are_never_a_success(tmp_path):
     sim = SimHL()
     sim.events[1] = [lambda s: s.fail.add("clearinghouseState")]
     code, lines = _run(tmp_path, sim)
-    assert code == M.LEFT and {PARENT, CHILD} <= set(sim.cancels) and lines[-1]["verified"] is False
+    assert code == M.LEFT and PARENT in sim.cancels and lines[-1]["verified"] is False
 
 
 def test_a_cancel_that_does_not_take_is_never_a_success(tmp_path):
@@ -238,3 +255,59 @@ def test_the_traders_executor_does_not_own_an_order_it_did_not_journal(tmp_path)
     e.reconcile()
     assert COIN in X._derive(e.journal.read())["undetermined_coins"] and COIN not in e.protected()
     assert x.placed == []
+
+
+def test_after_a_complete_fill_a_failed_close_leaves_the_child_stop_protecting(tmp_path):
+    """The review's case: the child, placed at the complete fill, is never cancelled while a position is read."""
+    sim = SimHL()
+    sim.events[2] = [lambda s: s.fill(0.01)]
+    sim.close_raises = True
+    code, _ = _run(tmp_path, sim)
+    assert code == M.LEFT and sim.position == 0.01
+    assert sim.orders[CHILD]["status"] == "open" and _protecting(sim) >= 0.01 and CHILD not in sim.cancels
+
+
+def test_after_a_partial_fill_a_stop_rests_for_the_filled_quantity_before_the_remainder_is_cancelled(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fill(0.004)]
+    sim.close_raises = True
+    code, _ = _run(tmp_path, sim)
+    assert code == M.LEFT and sim.position == 0.004
+    assert _protecting(sim) == pytest.approx(0.004)                             # the filled quantity, protected
+    first_protect = next(i for i, e in enumerate(sim.log) if e[0] == "protect")
+    assert first_protect < sim.log.index(("cancel", PARENT))                    # before the parent's cancel
+    assert sim.orders[PARENT]["status"] == "canceled" and sim.orders[CHILD]["status"] == "canceled"
+
+
+def test_an_uncertain_read_never_removes_a_stop(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fill(0.004)]
+    sim.close_raises = True
+    sim.events[4] = [lambda s: s.fail.add("clearinghouseState")]               # the position unread from then on
+    code, _ = _run(tmp_path, sim)
+    assert code == M.LEFT and _protecting(sim) == pytest.approx(0.004)
+    assert not any(e == ("cancel", c) for e in sim.log for c in sim.orders if c not in (PARENT, CHILD))
+
+
+def test_the_close_leaves_even_when_the_stop_could_not_be_placed(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fill(0.004)]
+    sim.stop_raises = True
+    code, _ = _run(tmp_path, sim)
+    assert ("close", None) in sim.log and sim.position == 0.0 and code == M.LOOK
+
+
+def test_once_read_flat_no_stop_of_ours_is_left_behind(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fill(0.004)]
+    code, _ = _run(tmp_path, sim)
+    assert code == M.LOOK and _left(sim) == (0.0, []) and _protecting(sim) == 0
+
+
+def test_flat_is_never_concluded_on_an_incomplete_read(tmp_path):
+    """The position reads flat, but our orders cannot be read and the parent still rests: never verified."""
+    sim = SimHL()
+    sim.cancel_works = False
+    sim.events[1] = [lambda s: s.fail.update({"frontendOpenOrders", "orderStatus"})]
+    code, lines = _run(tmp_path, sim)
+    assert code == M.LEFT and lines[-1]["verified"] is False and sim.orders[PARENT]["status"] == "open"
