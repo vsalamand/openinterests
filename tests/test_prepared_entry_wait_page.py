@@ -431,3 +431,23 @@ def test_at_the_stops_counts_a_part_filled_as_a_position_its_rest_as_an_order(tm
     html = trades.positions_body(fiches, marks={}, capture={"t_ms": now}, book=b, orders=orders, now_ms=now)
     assert "1 position" in html and "without a stop" not in html
     assert "-$0.48" in html or "−$0.48" in html                                         # 4 × (3.18 − 3.30)
+
+
+def test_b_filled_says_its_target_2r_from_the_fill_on_its_page_and_its_message(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    authorised(s)
+    s.trigger(s.tn.sc.t * 1000 + 1000)
+    for _ in range(4):
+        s.tn.cycle(dt=2)
+    [f] = pages.wait_fiches(s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000)
+    assert f["target"]["price"] == "3.99"                                              # 3.45 + 2 × (3.45 − 3.18)
+    assert any("Target <b>3.99</b>" in m for m in s.tn.sent), s.tn.sent
+
+
+def test_a_part_filled_reads_partly_filled_on_its_one_message_until_its_entry_ends(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import testnet as tnm
+    base = {"ask": "3.45", "limit": "3.30", "qty": "416", "tif": "Gtc", "stop_plan": "3.18", "target": "3.62",
+            "capital": "10000", "page": None, "avg": "3.30", "filled": "4", "fill_ms": 1_800_000_000_000,
+            "stop": "3.18", "target_px": "3.62", "target_qty": "4"}
+    assert "Partly filled" in tnm.cycle(7, "COINA", dict(base, stage="protected"))
+    assert "Position open" in tnm.cycle(7, "COINA", dict(base, stage="protected", filled="416"))

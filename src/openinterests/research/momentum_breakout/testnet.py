@@ -472,7 +472,8 @@ def cycle(number: int, coin: str, facts: dict) -> str:
     gtc = facts.get("tif") == "Gtc"
     if gtc and stage == "sent":
         head = "Order resting"
-    elif gtc and stage.split(":")[0] == "filled" and D(str(facts["filled"])) < D(str(facts["qty"])):
+    elif gtc and stage.split(":")[0] in ("filled", "protected", "target_sale") \
+            and D(str(facts["filled"])) < D(str(facts["qty"])):
         head = "Partly filled"
     elif gtc and stage in ("not_filled", "rejected"):
         head = "Cancelled"

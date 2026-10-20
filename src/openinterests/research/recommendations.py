@@ -289,6 +289,12 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
     r = priced(r, events)
     p = as_plan(r, now_ms, events, attempt)
     fill = p["execution"]["declared"]
+    #: B'S TARGET ONCE FILLED (M3, lot P4): its R multiple from the fill, as the trader places it — never its cap's
+    rule = re.fullmatch(r"(\d+(?:\.\d+)?) R", str(r["target"].get("kind", "")))
+    if fill is not None and r.get("waiting") and not r.get("order") and rule:
+        avg, stop, k = D(str(fill["entry_price"])), D(str(r["stop"])), D(rule.group(1))
+        px = avg + k * (avg - stop) if r["direction"] != "short" else avg - k * (stop - avg)
+        r = dict(r, target=dict(r["target"], price=format(px.normalize(), "f")))
     ref = r["entry"].get("reference_price") or r["entry"]["worst_entry"]
     word = label or (lambda e: e)
     #: A TRADE RUNNING KEEPS ITS PAGE (2026-10-12, WLD #56: once its validity passed, the position's page led to

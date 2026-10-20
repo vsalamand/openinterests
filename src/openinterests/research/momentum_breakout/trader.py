@@ -1198,7 +1198,9 @@ class Trader:
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._cycle(ident, number, coin, "target_sale", target_qty=share, target_px=price)
+            #: B'S TARGET IS ITS PRICE FROM THE FILL (M3): said as it rests, not the plan's at its cap
+            self._cycle(ident, number, coin, "target_sale", target_qty=share, target_px=price,
+                        **({"target": price} if t["prop"].get("send_after") else {}))
             return
         self._note("target_sale_skipped", intention_id=ident, why=res.get("why") or "")
         self._say(f"{ident}:target_sale", tn.alert(number, coin, (
