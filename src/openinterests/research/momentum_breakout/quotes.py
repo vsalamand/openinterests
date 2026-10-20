@@ -169,6 +169,40 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
     return ""
 
 
+def engaged_margin(approval_dir, *, root=None, exclude=None) -> "D | None":
+    """THE MARGIN OF THE AUTHORISATIONS NOTHING HOLDS ON THE EXCHANGE YET (Mainnet readiness plan, M3): a wait's
+    authorisation (B or C) approved, not sent, not revoked, rests nowhere before its trigger — Hyperliquid reserves
+    nothing for it, so its confirmed figures' margin (value ÷ leverage) is taken from the free margin read at any
+    other Confirm and send. An order resting (A) is not counted: the exchange already holds its margin (measured,
+    P1). `exclude`: the authorisation being quoted. None when the registers cannot be read — never assumed zero."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research import recommendations_telegram as rt
+    from ..machine.l4 import registry
+    from ..machine.l4.lifecycle import VIVANTE, fin_locale
+    try:
+        lines = registry.read(Path(approval_dir) / "intentions.jsonl")
+        decisions = registry.read(Path(approval_dir) / "decisions.jsonl")
+        if lines["verdict"] not in (registry.INTACT, registry.ABSENT) or \
+                decisions["verdict"] not in (registry.INTACT, registry.ABSENT):
+            return None
+        approved = {d.get("intention_id") for d in decisions.get("lines") or () if d.get("event") == "approuvée"}
+        total = D(0)
+        for p in lines.get("lines") or ():
+            ident = p.get("intention_id")
+            if p.get("event") != "proposée" or not p.get("send_after") or ident == exclude or ident not in approved:
+                continue
+            if fin_locale(lines, ident)["fin"] != VIVANTE:
+                continue                                # sent, expired or invalidated: nothing engaged here
+            if root is not None and rt.is_recommendation(p) and recs.revoked(root, rt.rec_id_of(p)):
+                continue
+            q = last(approval_dir, ident, CONFIRMED)
+            if q and q.get("leverage"):
+                total += D(str(q["notional_usd"])) / D(str(q["leverage"]))
+        return total
+    except Exception:                                   # noqa: BLE001 — unread: unknown, never zero
+        return None
+
+
 def record(approval_dir, ident: str, q: dict, event: str, *, via: str, now_ms=None) -> dict:
     """Appends one quote line, under an exclusive lock (the service's presses are serialized too)."""
     assert event in (SHOWN, CONFIRMED)

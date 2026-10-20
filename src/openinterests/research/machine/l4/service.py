@@ -402,6 +402,12 @@ class Service:
             #: ON THE ORDER'S DEX (swing trader experience mandate, lot 1b), as the trader reads it (`margin.state_query`)
             from ...momentum_breakout import margin as mb_margin
             free = D(str(read(mb_margin.state_query(account, coin))["withdrawable"]))
+            #: THE AUTHORISATIONS NOTHING HOLDS YET (M3): their margin taken from the free margin; unread, no figures
+            engaged = quotes.engaged_margin(self._approval_dir, root=self._momentum,
+                                            exclude=proposition["intention_id"])
+            if engaged is None:
+                return {"ok": False, "quote": None, "why": "the authorisations prepared could not be read"}
+            free -= engaged
         except mb_trader.BaseUnread as exc:                 # the reference amount, said as the trader says it
             return {"ok": False, "quote": None, "why": str(exc)}
         except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm

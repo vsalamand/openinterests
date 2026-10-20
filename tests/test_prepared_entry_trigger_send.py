@@ -216,3 +216,76 @@ def test_c_revoked_after_its_placing_is_cancelled_verified(tmp_path, sdk_types):
         s.tn.cycle()
     assert "cancelled by you" in s.tn.log("entry_cancel")[0]["why"]
     assert not s.tn.book.resting and s.tn.log("closed")                                # its child with it
+
+
+# -- the margin of the authorisations nothing holds yet; C's rest from its placing (M3, lot P3) --------------------------
+
+def test_an_authorisation_engages_its_margin_until_sent_or_revoked(tmp_path, sdk_types):
+    s = WaitTN(tmp_path)
+    s.authorise()
+    root, approval = s.tn.sc.root, s.tn.sc.approval
+    q = quotes.last(approval, s.line["intention_id"], quotes.CONFIRMED)
+    assert quotes.engaged_margin(approval, root=root) == D(q["notional_usd"]) / D(str(q["leverage"])) > 0
+    assert quotes.engaged_margin(approval, root=root, exclude=s.line["intention_id"]) == 0
+    recs.revoke(root, s.w["id"], at_ms=s.tn.sc.t * 1000)
+    assert quotes.engaged_margin(approval, root=root) == 0
+
+
+def _second_wait(s):
+    """A second wait, on COINB, proposed; the book knows COINB."""
+    root, approval, book = s.tn.sc.root, s.tn.sc.approval, s.tn.book
+    book.marks["COINB"], book.szd["COINB"], book.max_leverage["COINB"] = D("3.45"), 0, 10
+    s.tn.main.mids["COINB"] = "3.45"
+    w2 = dict(s.w, id="fade--COINB-cfg2-w", instrument="COINB", configuration=dict(s.w["configuration"], id="cfg2"))
+    recs.write_waiting(root, w2)
+    return w2, rt.propose_wait(root, approval, w2, account=ACCOUNT, sz_decimals=0, now_ms=s.tn.sc.t * 1000)
+
+
+def test_a_second_confirm_counts_the_first_authorisation_s_margin(tmp_path, sdk_types):
+    s = WaitTN(tmp_path)
+    s.authorise()
+    engaged = quotes.engaged_margin(s.tn.sc.approval, root=s.tn.sc.root)
+    w2, line2 = _second_wait(s)
+    svc = s.tn.sc.service
+    first = svc.coter(line2, "show")
+    assert first["ok"]                                                              # 1,000 free: room for both
+    need = D(first["quote"]["notional_usd"]) / D(str(first["quote"]["leverage"]))
+    s.tn.book.withdrawable = engaged + need / 2                                     # enough without the first, not with
+    got = svc.coter(line2, "show")
+    assert not got["ok"] and got["quote"] is None
+
+
+def test_a_send_counts_the_other_authorisations_margin(tmp_path, sdk_types):
+    from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
+    s = WaitTN(tmp_path)
+    s.authorise()
+    engaged = quotes.engaged_margin(s.tn.sc.approval, root=s.tn.sc.root)
+    w2, line2 = _second_wait(s)
+    svc = s.tn.sc.service
+    shown = svc.coter(line2, "show")
+    svc._decideur.enregistrer({"verdict": DECISION_APPROUVEE, "proposition": line2})
+    assert svc.coter(line2, "confirm")["ok"]
+    need = D(shown["quote"]["notional_usd"]) / D(str(shown["quote"]["leverage"]))
+    s.tn.book.withdrawable = engaged + need / 2
+    [w] = [x for x in recs.waiting(s.tn.sc.root) if x["id"] == w2["id"]]
+    w["events"].append({"at": "t", "kind": "triggered", "close_ms": s.tn.sc.t * 1000 + 1000})
+    recs.write_waiting(s.tn.sc.root, w)
+    s.tn.cycle(dt=2)
+    assert not [c for c in s.tn.book.calls if c["verb"] in ("order", "bulk") and c.get("coin") == "COINB"
+                and not c["reduce_only"]]
+    assert s.tn.log("no_trade")
+
+
+def test_c_rests_for_its_version_s_validity_from_its_placing(tmp_path, sdk_types):
+    s = WaitTN(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 2 * HOUR})
+    at = s.authorise()
+    s.trigger(at + 1000)
+    s.tn.cycle()
+    entry = s.line["cloid"]
+    s.tn.sc.t += 7100                                                               # 1 h 58 after the placing
+    s.tn.cycle(dt=0)
+    assert any(o["cloid"] == entry for o in s.tn.book.resting.values()) and not s.tn.log("entry_cancel")
+    s.tn.sc.t += 200                                                                # past 2 h
+    for _ in range(3):
+        s.tn.cycle()
+    assert "validity ended" in s.tn.log("entry_cancel")[0]["why"]

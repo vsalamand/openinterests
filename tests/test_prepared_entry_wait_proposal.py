@@ -54,6 +54,7 @@ def test_c_is_sealed_a_limit_at_its_exact_price(root, tmp_path_factory):
     line = _propose(root, approval, w)
     plan = profile.attach(root, recs.as_plan(w))
     assert (line["order"], line["tif"], line["limit_px"]) == ("limit", "Gtc", 11.1)    # the trigger's level, frozen
+    assert w["order"]["rests_ms"] == 6 * 3_600_000                                     # the validity: 6 candles of 1h
     assert D(str(line["quantity"])) == tn.size_at(plan, 11.1, 2)[0]
     assert line["send_after"]["configuration"] == w["configuration"]["id"]
 
