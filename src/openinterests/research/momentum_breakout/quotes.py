@@ -34,6 +34,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 FILE = "quotes.jsonl"
 SHOWN, CONFIRMED = "shown", "confirmed"
 
@@ -65,12 +83,12 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
     if short:
         first = tn.short_order_limit(book, sz_decimals)
         if first is None or first < float(limit_px):
-            return None, f"the {_said()} bid {tn._px(book)} is under the sell limit {tn._px(limit_px)}"
+            return None, f"the {_pre()}bid {tn._px(book)} is under the sell limit {tn._px(limit_px)}"
         limit = tn.short_entry_limit(book, sz_decimals, limit_px)
     else:
         first = tn.order_limit(book, sz_decimals)
         if first is None or first > float(limit_px):
-            return None, f"the {_said()} ask {tn._px(book)} is above the buy limit {tn._px(limit_px)}"
+            return None, f"the {_pre()}ask {tn._px(book)} is above the buy limit {tn._px(limit_px)}"
         limit = tn.entry_limit(book, sz_decimals, limit_px)
     if limit is None:
         return None, "the limit is not representable on this contract"
@@ -115,9 +133,9 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
     lim = float(q["limit_px"])
     if q.get("side") == "short":
         if float(book) < lim:
-            return f"the {_said()} bid {tn._px(book)} is under the confirmed limit {tn._px(lim)}"
+            return f"the {_pre()}bid {tn._px(book)} is under the confirmed limit {tn._px(lim)}"
     elif float(book) > lim:
-        return f"the {_said()} ask {tn._px(book)} is above the confirmed limit {tn._px(lim)}"
+        return f"the {_pre()}ask {tn._px(book)} is above the confirmed limit {tn._px(lim)}"
     size, why = tn.size_at(plan, lim, sz_decimals)
     if size is None:
         return why
