@@ -543,6 +543,9 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     limit, cap = tn.max_price(plan, sz_decimals), tn.quantity_cap(plan, sz_decimals)
     if limit is None:
         return None, f"the {'sell' if r['direction'] == 'short' else 'buy'} limit is not representable on this contract"
+    prepared = _prepared_limit(r, plan, limit, sz_decimals)
+    if prepared is not None and prepared[0] is None:
+        return None, prepared[1]
     base = proposal(r, number, now_s, off="", url=url)
     pct = (D(r["risk"]["per_plan"]) * 100).normalize()
     #: THE RISK ON THE ALLOCATED CAPITAL the profile gives (swing product mandate, lot 4), as `size_for` sized it
@@ -570,7 +573,44 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         "unbounded_residual": ("Testnet funds — no real capital" if _said() == "Testnet"
                                else "real capital — a gap past the stop is not bounded"),
     })
+    if prepared is not None:
+        px, qty = prepared
+        side = "sell" if r["direction"] == "short" else "buy"
+        fiche.update({
+            "order": "limit", "tif": "Gtc", "limit_px": px, "quantity": float(qty),
+            "order_type": (f"limit Gtc to {side} at {px}, resting on {_where()} until filled, cancelled or the "
+                           f"recommendation's validity; sized {pct:f} % at risk at that price; the stop attached"),
+            "exposure_after": f"{qty} {r['instrument']} {r['direction']} once filled, on {_where()}",
+        })
     return sealed(fiche), ""
+
+
+def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int) -> "tuple | None":
+    """A · A LIMIT RESTING FROM CONFIRM (Mainnet readiness plan, M3): the recommendation's entry `order`
+    `{"kind": "limit", "price"}` gives the exact price, known and confirmed at Confirm — `(price, quantity)` at
+    that price by the size rule, or `(None, why)`; None for today's immediate entry. The three bounds held together:
+    Long, the price at most the plan's buy limit and above the stop; Short, at least the sell limit and under it."""
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    from openinterests.research.momentum_breakout import testnet as tn
+    order = r.get("order")
+    if order is None:
+        return None
+    if not isinstance(order, dict) or order.get("kind") != "limit" or order.get("send_after"):
+        return None, f"the entry order {order!r} is not delivered yet"
+    short = r["direction"] == "short"
+    try:
+        px = representable_price(float(D(str(order["price"]))), side=SELL if short else BUY,
+                                 sz_decimals=sz_decimals, ecart=D(0))
+    except (KeyError, ArithmeticError, TypeError, ValueError):
+        px = None
+    if px is None:
+        return None, "the limit price is not representable on this contract"
+    if (px < cap_px) if short else (px > cap_px):
+        where = "under the plan's sell" if short else "above the plan's buy"
+        return None, f"the limit {px} is {where} limit {cap_px}"
+    #: THE STOP'S SIDE AND THE SIZE AT THAT PRICE: the size rule's own (`size_at` refuses a price not beyond the stop)
+    qty, why = tn.size_at(plan, px, sz_decimals)
+    return (px, qty) if qty is not None else (None, why)
 
 
 #: WHY A RECOMMENDATION WAS ONLY THAT, while it lasted: once the circuit can take it, it is proposed

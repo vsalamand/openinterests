@@ -164,12 +164,36 @@ class Book:
         self.status[cloid] = ["open", oid, 0]
         return _ok({"resting": {"oid": oid}})
 
+    def bulk(self, requests, grouping):
+        """A PREPARED ENTRY (Mainnet readiness plan, M3): the parent, a limit Gtc, and its attached stop — the child
+        LISTED and `open` from the placing, as measured on Testnet (2026-10-20), cancelled with a parent cancelled."""
+        assert grouping == "normalTpsl" and len(requests) == 2, (grouping, requests)
+        parent, child = requests
+        answer = self.order(parent["coin"], parent["is_buy"], parent["sz"], parent["limit_px"], parent["order_type"],
+                            parent["reduce_only"], parent["cloid"].to_raw())
+        self.calls[-1]["verb"] = "bulk"
+        self.calls[-1]["child"] = {**child, "cloid": child["cloid"].to_raw()}
+        status = answer["response"]["data"]["statuses"][0]
+        if "error" in status:
+            return answer
+        poid = (status.get("resting") or status.get("filled"))["oid"]
+        oid = self._oid()
+        self.resting[oid] = {"coin": child["coin"], "side": "B" if child["is_buy"] else "A", "sz": D(str(child["sz"])),
+                             "limit": D(str(child["limit_px"])), "trigger": D(str(child["order_type"]["trigger"]["triggerPx"])),
+                             "reduce_only": True, "cloid": child["cloid"].to_raw(), "parent": poid}
+        self.status[child["cloid"].to_raw()] = ["open", oid, 0]
+        return {"status": "ok", "response": {"type": "order", "data": {"statuses": [status, "waitingForFill"]}}}
+
     def cancel(self, name, cloid):
         self.calls.append({"verb": "cancel", "coin": name, "cloid": cloid})
         for oid, o in list(self.resting.items()):
             if o["cloid"] == cloid:
                 del self.resting[oid]
                 self.status[cloid] = ["canceled", oid, 0]
+                for coid, c in list(self.resting.items()):          # measured: the child goes with its parent
+                    if c.get("parent") == oid:
+                        del self.resting[coid]
+                        self.status[c["cloid"]] = ["canceled", coid, 0]
                 return {"status": "ok", "response": {"type": "cancel", "data": {
                     "statuses": ["success"]}}}
         return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [
@@ -307,6 +331,9 @@ class StrictSigner:
 
     def cancel_by_cloid(self, name, cloid):
         return self.book.cancel(name, cloid.to_raw())
+
+    def bulk_orders(self, order_requests, builder=None, grouping="na"):
+        return self.book.bulk(order_requests, grouping)
 
     def update_leverage(self, leverage: int, name: str, is_cross: bool = True):
         if isinstance(leverage, bool) or not isinstance(leverage, int):

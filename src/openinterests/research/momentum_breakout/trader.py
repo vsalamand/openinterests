@@ -632,9 +632,16 @@ class Trader:
             runner = self._runner_factory()
         except ExecutionRefusal:
             return                                          # the registry is busy: next cycle
+        #: A PREPARED LIMIT (Mainnet readiness plan, M3) leaves with the plan's stop attached, rounded as the trader's
+        #: own protection rounds it; the immediate path attaches nothing
+        prepared = prop.get("tif") == "Gtc"
+        attached = tn.stop_price(plan["initial_stop"], szd, short=short) if prepared else None
+        if prepared and attached is None:
+            return self._no_trade(prop, "the stop is not representable on this contract", out)
         try:
             issue = runner.envoyer(ident, boundary=number,
-                                   within={"qty": float(size), "limit_px": limit})
+                                   within={"qty": float(size), "limit_px": limit},
+                                   **({"stop": attached} if prepared else {}))
         except ExecutionRefusal as exc:
             if any(l.get("event") == "target" and l.get("cloid") == prop["cloid"]
                    for l in self.ex.journal.read()):
@@ -654,6 +661,7 @@ class Trader:
         #: and — later — the fill.
         self._note("sent", intention_id=ident, coin=coin, plan_id=plan_id, number=number,
                    issue=issue.get("issue"), ask=str(ask), limit_px=str(limit), quantity=str(size),
+                   **({"tif": "Gtc", "attached_stop": str(attached)} if prepared else {}),
                    #: THE ALLOCATED CAPITAL THE ORDER'S RISK WAS TAKEN ON (2026-10-13): the fill's share is of it
                    allocated_usd=plan["risk_budget"]["allocated_usd"],
                    **({"base": plan["base_read"]} if plan.get("base_read") else {}))
@@ -764,8 +772,10 @@ class Trader:
             if prop["cloid"] not in targets or ident in closed:
                 continue
             number = signal_number(ident)
+            #: THE STOP ATTACHED TO A PREPARED ENTRY IS THE TRADE'S (M3): journaled under the trade's number itself
             own = {c for c, l in targets.items() if l.get("coin") == prop["coin"] and (
-                c == prop["cloid"] or int(l.get("boundary", -1)) // PER_TRADE == number)}
+                c == prop["cloid"] or int(l.get("boundary", -1)) // PER_TRADE == number
+                or (l.get("intent") == "attached_stop" and l.get("boundary") == number))}
             out.append({"ident": ident, "number": number, "coin": prop["coin"],
                         "prop": prop, "plan_id": self._plan_id(prop), "own": own,
                         "log": [l for l in lines if l.get("intention_id") == ident]})
@@ -901,8 +911,11 @@ class Trader:
         """The trade's live stops, with their trigger price."""
         journal = self.ex.journal.read()
         trig = {l["cloid"]: l.get("trigger_px") for l in journal if l.get("event") == "stop"}
+        #: THE STOP ATTACHED TO A PREPARED ENTRY IS NOT THE TRADER'S PROTECTION (Mainnet readiness plan, M3; review
+        #: 2026-10-20): listed from the placing, it protects nothing before the parent's complete fill — and after it,
+        #: that protection is still to prove (V8 – V9): a provisional exclusion, the trader's own stop protects
         return [dict(o, trigger_px=trig.get(c)) for c, o in self.ex.orders().items()
-                if c in t["own"] and is_a_stop(o) and not o["closed"]
+                if c in t["own"] and is_a_stop(o) and not o["closed"] and o.get("intent") != "attached_stop"
                 and not o["undetermined"] and o["phase"] != RECONCILED]
 
     def _protect(self, t, net, level, szd, mark, *, short: bool = False) -> bool:

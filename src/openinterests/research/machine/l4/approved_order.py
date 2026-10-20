@@ -198,10 +198,14 @@ def _grouped_answer(brut, child_cloid) -> dict:
 class ApprovedOrderPort:
     """Le port injecté dans l'`Executor` gelé, lié à UNE fiche consommée."""
 
-    def __init__(self, transport, fiche, within=None, *, stop=None, child_cloid=None):
+    def __init__(self, transport, fiche, within=None, *, stop=None, child_cloid=None, announce=None):
         self._transport = transport
         self._ordre = MappingProxyType(dans_les_plafonds(_ordre_de_la_fiche(fiche), within))
         self._stop = _attached_stop(self._ordre, stop, child_cloid)
+        #: THE CHILD IS AN INTENTION OF ITS OWN, JOURNALED BEFORE THE NETWORK like every order (Mainnet readiness
+        #: plan, M3): listed with its own oid from the placing (measured, 2026-10-20), an unjournaled child would hold
+        #: the market undetermined at the first reconciliation; journaled, its oid is learned by `orderStatus(cloid)`
+        self._announce = announce
         #: UN ACCORD, UN APPEL SIGNÉ AU PLUS. Le port ne relance pas, et il
         #: n'attend pas que L1 le lui interdise.
         self._emis = False
@@ -232,6 +236,10 @@ class ApprovedOrderPort:
             raise ExecutionRefusal(
                 f"{ordre['cloid']} déjà émis — un accord, un appel signé")
         signataire = self._transport._signing()
+        if self._stop is not None and self._announce is not None:
+            self._announce({"event": "target", "cloid": self._stop["cloid"], "coin": ordre["coin"],
+                            "side": -ordre["side"], "qty": ordre["qty"], "intent": ATTACHED, "reduce_only": True,
+                            "kind": "stop"})
         self._emis = True
         try:
             try:
@@ -325,7 +333,9 @@ class ApprovedOrderRunner(Consumer):
                 f"{fiche['account']}, transport sur "
                 f"{self._transport.network} — aucun ordre")
         child = client_id(strategie, fiche["coin"], boundary, ATTACHED) if fiche.get("tif") == GTC else None
-        port = ApprovedOrderPort(self._transport, fiche, within, stop=stop, child_cloid=child)
+        journal = Journal(Path(self._journal))
+        port = ApprovedOrderPort(self._transport, fiche, within, stop=stop, child_cloid=child, announce=lambda line:
+                                 journal.append({**line, "boundary": boundary, "candidate": strategie}))
         self._transport._signing()
         self.consume(intention_id)
         if not dans_la_fenetre(fiche, self._now()):
