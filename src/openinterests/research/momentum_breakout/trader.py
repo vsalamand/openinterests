@@ -954,6 +954,19 @@ class Trader:
                 log.error("close of %s refused: %s", ident, exc)
         return False
 
+    @staticmethod
+    def _remainder(orders) -> list:
+        """THE ENTRY'S REMAINDER STILL ALIVE (Mainnet readiness plan, M3, lot P2): the opening order not reconciled,
+        not closed, known to the exchange by its oid. An Ioc entry is reconciled at once: the immediate path has none."""
+        return [c for c, o in orders.items() if o.get("intent") == "open" and o["closed"] is None
+                and o["phase"] != RECONCILED and not o.get("neutralised") and o["oid"] is not None]
+
+    def _cancel_remainder(self, orders) -> None:
+        """AT ANY EXIT — the stop, Close, Reduce, a rule — the remainder is cancelled in the same cycle; the exit never
+        waits for the cancel's answer, which proves nothing (`_cancel`): a remainder would fill after the exit."""
+        for c in self._remainder(orders):
+            self._cancel(c)
+
     def _cancel(self, cloid) -> None:
         """A cancellation is sent once a minute at most per order: its answer
         proves nothing, the reconciliation reads what became of the order."""
@@ -1077,9 +1090,10 @@ class Trader:
         (Mainnet readiness plan, M3, lot P2): an entry that rests outlives the position it opened, and would re-open
         one nobody protects; an Ioc entry is already reconciled here, so the immediate path sends nothing more."""
         for c, o in orders.items():
-            if o["closed"] is None and o["phase"] != RECONCILED and (o.get("reduce_only") or o.get("intent") == "open") \
+            if o["closed"] is None and o["phase"] != RECONCILED and o.get("reduce_only") \
                     and not o.get("neutralised") and o["oid"] is not None:
                 self._cancel(c)
+        self._cancel_remainder(orders)
         if self._in_flight(t):
             return
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
@@ -1213,6 +1227,7 @@ class Trader:
             t["log"].append(self._note("reduce_refused", intention_id=t["ident"], request_id=r["request_id"],
                                        why="a reduce is by quarters"))
             return
+        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
         used = [int(l["boundary"]) for l in t["log"] if l["event"] == "reduce_sent"]
         boundary = t["number"] * PER_TRADE + REDUCE_K + len(used) + 1
         t["log"].append(self._note("reduce_sent", intention_id=t["ident"], request_id=r["request_id"],
@@ -1342,6 +1357,7 @@ class Trader:
             #: THE REST STAYS PROTECTED: the stop is resized to what is left — judged on the trade's side, as the
             #: main path does (2026-10-14: a Short's remainder was rounded, compared and checked as a Long's)
             self._protect(t, net, self._level(t, plan), szd, mark, short=tn.is_short(plan))
+        self._cancel_remainder(orders)
         lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
         tries = len(lines) - 1 - max(i for i, e in enumerate(lines) if e == "close_requested")
         in_flight = any(o.get("intent") == "close" and o["closed"] is None

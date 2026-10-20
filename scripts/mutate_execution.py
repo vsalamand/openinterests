@@ -5620,9 +5620,24 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 ORDER_PATH_MUTATIONS = [
     # -- the prepared entry's life in the trader (M3, lot P2) ---------------------------------------------------
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
-     "what": "an exit leaves the entry's remainder resting",
-     "old": """(o.get("reduce_only") or o.get("intent") == "open") \\""",
-     "new": """o.get("reduce_only") \\"""},
+     "what": "no exit cancels the entry's remainder",
+     "old": """        return [c for c, o in orders.items() if o.get("intent") == "open" and o["closed"] is None""",
+     "new": """        return [c for c, o in orders.items() if False and o["closed"] is None"""},
+    {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "an exit at the stop leaves the entry's remainder resting",
+     "old": """                self._cancel(c)
+        self._cancel_remainder(orders)""",
+     "new": """                self._cancel(c)"""},
+    {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a Close leaves the entry's remainder resting",
+     "old": """        self._cancel_remainder(orders)
+        lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]""",
+     "new": """        lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]"""},
+    {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a Reduce leaves the entry's remainder resting",
+     "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
+""",
+     "new": ""},
     # -- the size, on the Profile ------------------------------------------------------------------------------
     {"property": "M2-taille", "file": TN, "what": "the position's value is no longer capped at the allocated capital",
      "old": """    size = min(floor_size(risk / abs(limit - stop), sz_decimals),
