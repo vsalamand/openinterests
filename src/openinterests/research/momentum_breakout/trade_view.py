@@ -553,7 +553,10 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     if net is not None and net.get("pnl_usd") is not None and pnl is not None:
         carry = net["funding_usd"] - net["fees_usd"]
         pnl = pnl + carry
-    r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
+    #: A PART FILLED (M3, lot P4; independent review, 2026-10-20): its R is not frozen before its entry ends — no R
+    #: multiple said as final, here nor live
+    provisional = bool(f.get("partial"))
+    r = None if pnl is None or pos["risk"] <= 0 or provisional else _q(pnl / pos["risk"], "0.1")
     change = None if mark is None else (D(str(mark)) / entry - 1) * 100 * sign
     tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
     from .market import money, r_text
@@ -561,6 +564,10 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     value = hl["value"] if hl else abs(size) * entry
     liq = f"liq {price_text(hl['liq'])}" if hl and hl.get("liq") is not None else ""
     opened_ms = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    #: TO THE STOP ON WHAT THE STOPS REALLY COVER (independent review, 2026-10-20): a stop covering part of the size
+    #: establishes no amount for the whole — the row is not shown, its state says « covers x of y »
+    covered = sum((D(str(o["qty"])) for o in stops if o.get("qty") is not None), D(0))
+    whole = bool(stops) and all(o.get("qty") is not None for o in stops) and covered >= abs(D(str(size)))
     to_stop = sign * abs(D(str(size))) * (stop - D(str(mark))) if stops and mark is not None else None
     facts = facts or {}
     #: THE MARGIN AFTER THE FILL, its three states (§1): verified, NOT READ (amber), at fault; nothing before its read
@@ -580,8 +587,9 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
             + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
             #: TO THE STOP, from the price now to the stop that rests — never the plan's —, in $ and in R of the initial
             #: risk (swing trader experience mandate §1, lot 3)
-            + (_row("To the stop", '<em class="amb">no stop resting</em>') if not stops else
-               _row("To the stop", f"{h(money(to_stop))} · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}",
+            + (_row("To the stop", '<em class="amb">no stop resting</em>') if not stops else "" if not whole else
+               _row("To the stop", h(money(to_stop)) + ("" if provisional else
+                                                           f" · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}"),
                     cls="neg" if to_stop < 0 else "pos" if to_stop > 0 else "")
                if mark is not None and pos["risk"] > 0 else "")
             + exit_row(f, now_ms, opened_ms)
@@ -596,7 +604,7 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
             + (_row("Order", h(rest_text(f, now_ms)), attrs=' data-q="order"') if f.get("partial") else ""))
     from .market import net_tag
     return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
-            f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}"'
+            f'data-size="{abs(size) * sign}" data-risk="{0 if provisional else pos["risk"]}"'
             + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
 
 

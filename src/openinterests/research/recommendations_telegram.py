@@ -267,6 +267,9 @@ def list_rr(r: dict, price) -> "D | None":
     2.0, its card 4.2, its page 5.5): the card's and the page's own function (`ui.rr_now`); none read, no RR — never
     one at another price."""
     from openinterests.research.momentum_breakout import ui
+    #: A LIMIT RESTING FROM CONFIRM (M3, lot P4; independent review, 2026-10-20): its RR at its limit, as Markets says it
+    if r.get("order") and not r.get("waiting"):
+        return ui.rr_now(recs.as_plan(r), D(str(r["order"]["price"])))
     return None if price is None else ui.rr_now(recs.as_plan(r), price)
 
 

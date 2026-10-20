@@ -243,6 +243,11 @@ def stops_after(desk, f, q) -> str:
     return unbroken(" · ".join(said))
 
 
+def _sent_at_once(proposition) -> bool:
+    """B (M3): an Ioc sent after its trigger — its leverage is the margin rule's on the order then sent."""
+    return bool(proposition and proposition.get("send_after") and proposition.get("tif") == "Ioc")
+
+
 class Desk:
     """The web's view of a plan's decision and its three presses, over the
     approval service (`service`): its responder, registries, prices."""
@@ -495,6 +500,8 @@ class Desk:
                  else refusal if entry_rr.is_rr_refusal(refusal)
                  else (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
         lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]
+        if _sent_at_once(proposition):
+            lev = None                                      # B: its leverage is set on the order sent at its trigger
         return {**out, "panel": "confirming" if pending else "to_decide",
                 "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"],
                 #: A PREPARED ENTRY'S PRICE IS SET ON ITS PAGE BEFORE APPROVE (M3, lot P4)
@@ -609,13 +616,24 @@ class Desk:
             why = s["why"] or ""
             why = why[len("cancelled "):] if why.startswith("cancelled ") else why
             tail = "nothing filled" if s["placed"] else f"nothing was on {_where()}"
+            #: SAID IN THE PAST (independent review, 2026-10-20): the price and the way it had, no moment to come, no
+            #: level « at the fill » — nothing will fill
+            short = f.get("direction") == "short"
+            limit = (f.get("limit_order") or (f.get("wait") or {}).get("order") or {}).get("price")
+            past = {"entry": (f"{trade_view.price_text(Decimal(str(limit)))} · limit" if limit else
+                              f"{'≥' if short else '≤'} {trade_view.price_text(s['px'])}"),
+                    "stop": trade_view.price_text(Decimal(str(f["initial_stop"]))),
+                    "target": (rule.replace(" from the fill", "") if rule
+                               else trade_view.price_text(Decimal(str(f["target"]["price"])))), "order": "", "after": ""}
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="no">{word}{number}</b>',
                                                                   *(f"<span>{escape(x)}</span>" for x in (why, tail) if x)),
-                    "card": {"order": "", "after": ""}, "cancel": None}
+                    "card": past, "cancel": None}
         conf = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
         if s["state"] == prepared.PREPARED:
+            #: B'S LEVERAGE IS THE MARGIN RULE'S ON THE ORDER SENT AT ITS TRIGGER: not determined yet, not shown
+            lev = None if _sent_at_once(proposition) else conf.get("leverage")
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Prepared{number}</b>', *until),
-                    "card": at_fill, "cancel": "Cancel", "lev": conf.get("leverage")}
+                    "card": at_fill, "cancel": "Cancel", "lev": lev}
         busy = ["<span>cancelling</span>"] if s["cancelling"] else []
         return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *(busy or until)),
                 "card": dict(at_fill, entry=f"{trade_view.price_text(s['px'])} · limit"),

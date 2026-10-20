@@ -5626,6 +5626,14 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
+     "what": 'To the stop said for the whole size on a stop covering part of it',
+     "old": '    whole = bool(stops) and all(o.get("qty") is not None for o in stops) and covered >= abs(D(str(size)))',
+     "new": '    whole = bool(stops)'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
+     "what": 'an R multiple said as final while part filled',
+     "old": '    provisional = bool(f.get("partial"))',
+     "new": '    provisional = False'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
      "what": 'a stop said resting whatever it covers',
      "old": '    if covered >= held:\n        return h("resting ✓")',
      "new": '    if True:\n        return h("resting ✓")'},

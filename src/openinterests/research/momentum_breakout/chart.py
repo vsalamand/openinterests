@@ -611,11 +611,15 @@ function oiTimeframes(el, bar, p) {
     if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
   });
   var buttons = bar.querySelectorAll("button");
+  //: THE TAB SAYS THE UNIT DRAWN (independent review, 2026-10-20): a unit whose read failed never stays selected over
+  //: another unit's candles — the selection goes back to the one shown
+  var drawnTab = bar.querySelector('[data-tf="4h"]');
+  function back(b) { b.classList.remove("on"); if (drawnTab) drawnTab.classList.add("on"); }
   buttons.forEach(function (b) {
     b.addEventListener("click", function () {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
-      if (tf === "4h" && base.length) { draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
+      if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
       var end = Date.now(), start = end - sec * 1000 * 160, last = null;
       //: A CLOSED CHART OPENS ON ITS PERIOD (2026-10-08, AVAX #25): sixteen candles before
       //: its start, none after the candle of its end — never up to now, never the 4h frame
@@ -629,10 +633,12 @@ function oiTimeframes(el, bar, p) {
                        .filter(function (k) { return last === null || k.time <= last; });
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
+          drawnTab = b;
           draw(Object.assign({}, p, q)); })
         .catch(function () {
           if (p.net === "test") { mainnet(); b.click(); return; }
           b.classList.add("off");
+          back(b);
           if (!chart) draw(p); });
     });
   });

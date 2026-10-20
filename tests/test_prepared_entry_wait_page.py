@@ -526,3 +526,51 @@ def test_a_prepared_page_puts_its_trade_first_on_a_phone_and_only_it(tmp_path, s
     plain = trade_view.decide_page({k: v for k, v in f.items() if k != "wait"}, tg.numbers(f, price=None), top={},
                                    p=None, capture=None, now_ms=s.tn.sc.t * 1000, perps=None, base=None)
     assert trade_view.PREPARED_PHONE not in plain
+
+
+# -- the independent review of 54c1f15a (2026-10-20) ---------------------------------------------------------------------
+
+def test_a_stop_covering_part_of_the_size_shows_no_amount_for_the_whole(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import web
+    s, d, line = part_filled(tmp_path)
+    f = d._plan(s.w["id"])
+    pos = web.position(f, D("3.45"))
+    part = [{"intent": "protect", "open": True, "trigger": D("3.18"), "qty": D("2")}]
+    html = trade_view.position_card(f, pos, None, part, None, s.tn.sc.t * 1000)
+    assert "covers 2 of 4" in html and "<span>To the stop</span>" not in html
+    whole = [dict(part[0], qty=D("4"))]
+    html = trade_view.position_card(f, pos, None, whole, None, s.tn.sc.t * 1000)
+    assert "<span>To the stop</span>" in html
+
+
+def test_no_r_multiple_is_said_as_final_while_part_filled(tmp_path, sdk_types):
+    s, d, line = part_filled(tmp_path)
+    page = d.state(s.w["id"])["position"]
+    assert 'data-risk="0"' in page and "R</span>" not in page and "R ·" not in page.split("To the stop")[1][:80]
+
+
+def test_after_a_cancel_the_card_speaks_in_the_past(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d, _ = authorised(s)
+    st = d.press(s.w["id"], "cancel")["state"]
+    assert st["card"]["entry"] == "≤ $3.5333" and st["card"]["stop"] == "$3.1800" and st["card"]["target"] == "2R"
+    assert not any("at the fill" in v or "after the" in v for v in st["card"].values())
+
+
+def test_b_s_leverage_is_not_shown_before_its_order_is_sent(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d = desk(s)
+    assert d.press(s.w["id"], "approve")["state"]["lev"] is None                       # set at its send, by the margin rule
+    d.press(s.w["id"], "confirm", quote_at=d.state(s.w["id"])["quote"]["id"])
+    assert d.state(s.w["id"])["lev"] is None
+    c = a_wait(tmp_path / "c", order={"kind": "limit", "price": "3.30"})
+    dc = desk(c)
+    assert dc.press(c.w["id"], "approve")["state"]["lev"]                               # C: its confirmed figures' own
+
+
+def test_the_telegram_list_says_a_limit_s_rr_at_its_limit(tmp_path, sdk_types):
+    from openinterests.research import recommendations_telegram as rt
+    s = a_wait(tmp_path)
+    r = {k: v for k, v in s.w.items() if k != "waiting"}
+    a = dict(r, order={"kind": "limit", "price": "3.30"})
+    assert rt.list_rr(a, D("3.45")) == ui.rr_now(recs.as_plan(a), D("3.30")) != rt.list_rr(r, D("3.45"))
