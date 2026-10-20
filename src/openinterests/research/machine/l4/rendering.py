@@ -44,7 +44,7 @@ from ...momentum_breakout import testnet
 from ...paper import telegram_text as papier
 from ...paper.model import parse_utc
 from ..execution import ExecutionRefusal
-from .intention import FIELDS, canonical_hash
+from .intention import FIELDS, PREPARED, canonical_hash
 
 #: La seule forme d'instant admise : UTC, au format de la fiche.
 FORMAT_UTC = "%Y-%m-%dT%H:%M:%SZ"
@@ -218,7 +218,7 @@ def _verifiee(proposee) -> dict:
         raise ExecutionRefusal(
             f"proposition illisible ({type(proposee).__name__}) — rien n'est "
             f"affiché")
-    fiche = {c: v for c, v in proposee.items() if c in FIELDS}
+    fiche = {c: v for c, v in proposee.items() if c in FIELDS or c in PREPARED}
     absents = [c for c in FIELDS if fiche.get(c) in (None, "")]
     if absents:
         raise ExecutionRefusal(
