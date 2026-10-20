@@ -280,6 +280,7 @@ ORDER_PATH_SUITES = [
     #: the prepared entry (Mainnet readiness plan, M3)
     "tests/test_prepared_entry_trader_lifecycle.py",
     "tests/test_prepared_entry_version.py",
+    "tests/test_prepared_entry_waiting_plan.py",
 ]
 
 
@@ -5620,6 +5621,18 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/arming.py',
+     "what": "the trigger's level is not the N-candle high the next close must pass",
+     "old": '            level = max(D(str(k["h"])) for k in cs[-n:])',
+     "new": '            level = max(D(str(k["h"])) for k in cs[-n - 1:-1])'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/composer.py',
+     "what": "a waiting plan's cap is not the trigger's level plus its share",
+     "old": '            ref, close_ms, how = D(str(waiting_level)), r.closed_at_ms, "the trigger\'s level"',
+     "new": '            ref, close_ms, how = D(str(waiting_level)) * 2, r.closed_at_ms, "the trigger\'s level"'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/composer.py',
+     "what": "a waiting plan is valid beyond the wait's end",
+     "old": '        until = conf["confirmed_ms"] + int(e["wait"]) * configuration.STEP[conf["timeframe"]]',
+     "new": '        until = until'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
      "what": "an entry at the confirmation's limit is issued without its price",
      "old": '        if order is not None and cf.read(d)["entry"]["kind"] == "confirmation":',

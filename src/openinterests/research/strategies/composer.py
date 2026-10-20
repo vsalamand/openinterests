@@ -91,20 +91,22 @@ def _short_structure_plan(doc: dict, comp: dict, r: ev.Reading, *, sz: int, capi
                                              "confirmed_at")}}
 
 
-def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, armed: "dict | None" = None) -> "dict | str":
+def plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, armed: "dict | None" = None,
+         waiting_level=None) -> "dict | str":
     """The composed plan's numbers, or the reason the arithmetic cannot build one. A strategy whose
     sweep of a key level passes carries its REJECTION candle (`sweep`): the signal's identity, and
     the wick a signal-candle stop stays one step beyond (Vincent, 2026-10-12). A version on its units'
     closes builds its plan at its entry (`armed`, `arming.state`, read here when not given)."""
     anchor = ev.sweep_anchor(doc, r)
-    got = _plan(doc, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full, anchor=anchor, armed=armed)
+    got = _plan(doc, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full, anchor=anchor, armed=armed,
+                waiting_level=waiting_level)
     if isinstance(got, dict) and anchor is not None:
         got = dict(got, sweep=anchor)
     return got
 
 
 def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, anchor: "dict | None",
-          armed: "dict | None" = None) -> "dict | str":
+          armed: "dict | None" = None, waiting_level=None) -> "dict | str":
     comp = cp.read(doc)
     if comp is None:
         return "no plan: this result builds none"
@@ -119,18 +121,26 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         from dataclasses import replace
         from . import arming
         armed = armed or arming.state(doc, r)
-        if armed["state"] != arming.ENTRY:
+        if waiting_level is not None:
+            #: A CONFIGURATION THAT WAITS (Mainnet readiness plan, M3, lot P3): the reference is the trigger's level
+            #: read now — B's cap its share above; the stop and the Target as at the entry; valid until the wait ends
+            if armed["state"] != arming.WAITING or armed.get("configuration") is None:
+                return "no plan: nothing waits for its trigger"
+        elif armed["state"] != arming.ENTRY:
             return "no plan: " + "; ".join(armed["reasons"] or [armed["state"]])
         conf = armed["configuration"]
         tf = conf["timeframe"] if e["kind"] == "confirmation" else e["timeframe"]
-        at_entry = replace(r, closed_at_ms=armed["entry_ms"])
-        got = _signal(at_entry, tf, ev._Facts(at_entry, True))
-        if isinstance(got, str):
-            return got
-        ref = D(str(got[0]["c"]))
+        if waiting_level is not None:
+            ref, close_ms, how = D(str(waiting_level)), r.closed_at_ms, "the trigger's level"
+        else:
+            at_entry = replace(r, closed_at_ms=armed["entry_ms"])
+            got = _signal(at_entry, tf, ev._Facts(at_entry, True))
+            if isinstance(got, str):
+                return got
+            ref = D(str(got[0]["c"]))
+            close_ms, how = armed["entry_ms"], "the close of the entry candle"
         raw = ref * (1 + D(e["max_over"])) if long else ref * (1 - D(e["max_over"]))
         candle, cs, facts = conf.get("candle"), arming.r_candles(r, conf), {"structure": conf.get("structure")}
-        close_ms, how = armed["entry_ms"], "the close of the entry candle"
     elif not long and e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
         return _short_structure_plan(doc, comp, r, sz=sz, capital_usd=capital_usd, daily_full=daily_full)
     if e["kind"] == "structure" and s["kind"] == "c" and t["kind"] == "key_level":
@@ -221,6 +231,8 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         return f"the Target {tp.normalize():f} is not beyond the worst allowed entry price {worst.normalize():f}"
     # -- the validity, the size at the worst allowed entry price -------------------------------
     until = close_ms + (int(v["hours"]) * 3_600_000 if v["kind"] == "hours" else int(v["n"]) * STEP_MS[tf])
+    if waiting_level is not None:                           # B and C wait until the wait ends
+        until = conf["confirmed_ms"] + int(e["wait"]) * configuration.STEP[conf["timeframe"]]
     size = template.size_at(capital_usd, D(doc["risk"]["risk_per_plan"]), risk_distance, sz)
     if size <= 0:
         return "size below the asset's minimum step"
