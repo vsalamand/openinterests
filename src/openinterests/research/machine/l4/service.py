@@ -468,7 +468,8 @@ class Service:
         from pathlib import Path as _Path
         from ...momentum_breakout import capture
         from ...paper.model import parse_utc
-        path = _Path(self._momentum) / "recommendations" / f"{rec_id}.json"
+        from ... import recommendations as _recs
+        path = _recs.path_of(self._momentum, rec_id)       # a wait (M3) is read where it is kept
         try:
             r = _json.loads(path.read_text())
         except (OSError, ValueError):

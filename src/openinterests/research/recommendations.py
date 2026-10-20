@@ -99,6 +99,12 @@ def filled(root, rec_id: str) -> bool:
 WAITING = "waiting"
 
 
+def path_of(root, rec_id: str) -> Path:
+    """A record's file: the recommendation's, or — none — the wait's, kept apart (M3)."""
+    p = Path(root) / DIR / f"{rec_id}.json"
+    return p if p.exists() else Path(root) / DIR / WAITING / f"{rec_id}.json"
+
+
 def waiting(root) -> list:
     d = Path(root) / DIR / WAITING
     return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.exists() else []
@@ -177,7 +183,8 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
     plan of lots 2–5): built from the record at each read, never stored — no plan fiche is written
     or read for a recommendation. Its fields mean what the plan's do: the buy limit is the worst
     entry, the reference capital the size base, `risk_fraction` the strategy's risk per plan."""
-    open_ = r["status"] == "open" and (now_ms is None or r["valid_until_ms"] > now_ms)
+    #: A WAIT (M3) is open as a recommendation is, until the wait ends; an ended wait is closed
+    open_ = r["status"] in ("open", WAITING) and (now_ms is None or r["valid_until_ms"] > now_ms)
     worst = r["entry"]["worst_entry"]
     ref = r["entry"].get("reference_price") or None            # « » when the engine had none
     fill = next((e for e in reversed(list(events)) if e.get("kind") == "filled"), None)
