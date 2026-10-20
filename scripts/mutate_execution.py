@@ -1226,7 +1226,7 @@ MUTATIONS = [
 
     {"property": "L4", "file": N,
      "what": "la liste blanche accepte un champ de trop",
-     "old": """    for nom in sorted(vus - attendus):
+     "old": """    for nom in sorted(vus - attendus - set(PREPARED)):
         refus.append(f"champ hors liste blanche : {nom!r}")""",
      "new": """    for nom in sorted(()):
         refus.append(f"champ hors liste blanche : {nom!r}")"""},
@@ -3653,7 +3653,7 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": M,
      "what": "l'affichage ne se prend plus dans la liste blanche fermée",
-     "old": '    fiche = {c: v for c, v in proposee.items() if c in FIELDS}',
+     "old": '    fiche = {c: v for c, v in proposee.items() if c in FIELDS or c in PREPARED}',
      "new": '    fiche = dict(proposee)'},
 
     {"property": "L4", "file": M,
