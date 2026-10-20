@@ -5620,6 +5620,10 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 ORDER_PATH_MUTATIONS = [
     # -- the ends of a resting order (M3, lot P2) ---------------------------------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": "a prepared limit confirmed during a stop is refused at the restart",
+     "old": '            if stale and prop.get("tif") != "Gtc":',
+     "new": '            if stale:'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a resting order with no fill is never ended',
      "old": '            if prepared:\n                self._resting_ends(t, entry, plan)\n            return self._without_fill',
      "new": '            if False:\n                self._resting_ends(t, entry, plan)\n            return self._without_fill'},
