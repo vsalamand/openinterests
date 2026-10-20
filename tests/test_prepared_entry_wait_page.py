@@ -191,6 +191,8 @@ def test_c_placed_reads_order_resting_then_cancel_reads_cancelled_nothing_filled
     st = d.state(s.w["id"])
     assert "Cancelled" in st["head"] and st["card"]["order"] == "cancelled by you · nothing filled"
     assert not s.tn.book.resting
+    [message] = [m for m in s.tn.sent if "Order resting" in m or "Cancelled" in m]       # its one message, edited
+    assert "· Cancelled</b>" in message and "Cancelled by you · nothing filled" in message
 
 
 def test_c_partly_filled_reads_the_fill_and_the_rest_cancel_the_rest(tmp_path, sdk_types):
@@ -259,3 +261,36 @@ def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_typ
     d.press(s.w["id"], "cancel")
     orders, html = positions_of(s)
     assert orders == [] and "Orders ·" not in html
+
+
+# -- the texts on Telegram (lot P4d): the trade's one message and the wait's card ----------------------------------------
+
+def test_a_limit_s_one_message_reads_order_resting_partly_filled_cancelled(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import testnet as tnm
+    base = {"ask": "3.45", "limit": "3.30", "qty": "416", "tif": "Gtc", "until_ms": 1_800_000_000_000,
+            "stop_plan": "3.18", "target": "3.62", "capital": "10000", "page": None}
+    sent = tnm.cycle(7, "COINA", dict(base, stage="sent"))
+    assert "Order resting" in sent and "Buy <b>416 COINA</b> at <b>3.3</b> · limit" in sent and "Until <b>15 Jan 09:00</b>" in sent
+    part = tnm.cycle(7, "COINA", dict(base, stage="filled", avg="3.30", filled="4", fill_ms=1_800_000_000_000))
+    assert "Partly filled" in part and "of 416" in part
+    gone = tnm.cycle(7, "COINA", dict(base, stage="not_filled", cancel_why="cancelled by you"))
+    assert "Cancelled" in gone and "Cancelled by you · nothing filled" in gone
+    #: the immediate path's words, untouched
+    now = {k: v for k, v in base.items() if k not in ("tif", "until_ms")}
+    assert "Order sent" in tnm.cycle(7, "COINA", dict(now, stage="sent"))
+    assert "Not executed" in tnm.cycle(7, "COINA", dict(now, stage="not_filled"))
+
+
+def test_a_wait_s_card_reads_prepared_then_cancelled_and_the_trader_says_nothing_more(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d, _ = authorised(s)
+    double = s.tn.sc.double
+    [card] = [m for m in double.envoyes.values() if "· prepared" in m["text"]]
+    assert "Sent after the 1H close · nothing placed before" in card["text"]
+    sent = len(s.tn.sent)
+    assert d.press(s.w["id"], "cancel")["ok"]
+    assert "· cancelled" in card["text"] and "nothing was on Testnet" in card["text"]
+    for _ in range(2):
+        s.tn.cycle()
+    assert len(s.tn.sent) == sent                                                      # no second message
+    assert s.tn.log("no_trade")[0]["why"] == "cancelled by you"

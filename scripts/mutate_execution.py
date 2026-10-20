@@ -5625,6 +5625,10 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": "a limit cancelled without a fill is said as an order not executed at once",
+     "old": '            if t["prop"].get("tif") == "Gtc":\n                self._cycle(ident, number, coin, "not_filled", **({"cancel_why": cancelled} if cancelled else {}))',
+     "new": '            if False:\n                self._cycle(ident, number, coin, "not_filled", **({"cancel_why": cancelled} if cancelled else {}))'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
      "what": "Cancel on the page revokes nothing",
      "old": '            recs.revoke(self.service._momentum, f["plan_id"], at_ms=int(self.clock() * 1000))',

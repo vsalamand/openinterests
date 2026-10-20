@@ -600,6 +600,24 @@ class Desk:
                                   f"{trade_view.price_text(s['px'])}" + busy, **at_fill},
                 "cancel": None if s["cancelling"] else "Cancel"}
 
+    def _card_cancelled(self, proposition) -> None:
+        """Its card folded to « cancelled » (M3, lot P4) — before its trigger nothing was placed; a card that cannot be
+        edited now keeps its state, the page says it."""
+        from ..machine.l4 import registry
+        from ..machine.l4.cards import cartes_ouvertes
+        from ..paper.model import signal_number
+        from . import testnet
+        s, r = self.service, self.service.repondeur
+        mid = cartes_ouvertes(registry.read(s._cartes.path)).get(proposition["intention_id"]) \
+            or proposition.get("message_id")
+        if mid is None:
+            return
+        try:
+            r._transport.edit_message_text(r._jeton, r._chat, mid, testnet.cancelled_card(
+                proposition, signal_number(proposition["intention_id"])), html=True)
+        except Exception:                                   # noqa: BLE001 — the decision is written; the page says it
+            log.exception("card of %s not folded to cancelled", proposition["intention_id"])
+
     def cancel(self, plan_id) -> dict:
         """CANCEL, ONE PRESS (M3, lot P4): a prepared entry's authorisation revoked — written once beside the
         recommendation; the trader sends nothing before its trigger, or cancels its order resting, verified."""
@@ -611,6 +629,8 @@ class Desk:
             return {"ok": False, "say": "Nothing to cancel.", "state": seen}
         with self.service._verrou:
             recs.revoke(self.service._momentum, f["plan_id"], at_ms=int(self.clock() * 1000))
+            if "nothing placed" in (seen.get("card") or {}).get("order", ""):
+                self._card_cancelled(proposition)
         log.info("web cancel on %s", plan_id)
         return {"ok": True, "state": self.state(plan_id)}
 

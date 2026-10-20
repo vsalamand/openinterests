@@ -466,8 +466,29 @@ def cycle(number: int, coin: str, facts: dict) -> str:
             "avg_exit": num("avg_exit")})
     b = lambda x: f"<b>{esc(x)}</b>"
     #: A GESTURE'S STAGE IS NUMBERED (« protected:2 », swing trader experience mandate, lot 4): the same heading
-    lines = [_head(number, coin, CYCLE_HEADS[stage.split(":")[0]]), ""]
-    if stage == "sent":
+    #: A PREPARED ENTRY'S LIMIT (M3, lot P4): « Order resting », « Partly filled », « Cancelled » — the immediate
+    #: path's words otherwise, byte for byte
+    head = CYCLE_HEADS[stage.split(":")[0]]
+    gtc = facts.get("tif") == "Gtc"
+    if gtc and stage == "sent":
+        head = "Order resting"
+    elif gtc and stage.split(":")[0] == "filled" and D(str(facts["filled"])) < D(str(facts["qty"])):
+        head = "Partly filled"
+    elif gtc and stage in ("not_filled", "rejected"):
+        head = "Cancelled"
+    lines = [_head(number, coin, head), ""]
+    if gtc and stage == "sent":
+        order = f"{qty_text(facts['qty'])} {coin}"
+        lines += [f"Buy {b(order)} at {b(_px(facts['limit']))} · limit"]
+        if facts.get("until_ms"):
+            from datetime import datetime, timezone
+            from zoneinfo import ZoneInfo
+            at = datetime.fromtimestamp(int(facts["until_ms"]) / 1000, timezone.utc).astimezone(ZoneInfo("Europe/Paris"))
+            lines += [f"Until {b(at.strftime('%-d %b %H:%M'))}"]
+    elif gtc and stage in ("not_filled", "rejected"):
+        why = str(facts.get("cancel_why") or "cancelled")
+        lines += [esc(f"{why[:1].upper()}{why[1:]} · nothing filled"), esc("Nothing is held")]
+    elif stage == "sent":
         order = f"{qty_text(facts['qty'])} {coin}"
         lines += [f"Buy {b(order)} at once",
                   f"Ask {b(_px(facts['ask']))} · limit {b('≤ ' + _px(facts['limit']))}"]
@@ -494,7 +515,7 @@ def cycle(number: int, coin: str, facts: dict) -> str:
                   + (f" · sell {b(qty_text(facts['target_qty']))} ✓" if facts.get("target_px") else ""),
                   f"RR {b(rr_of(facts['target'], avg, stop))} · risk {b(fmt_usd(-risk))}" + esc(f" ({pct} %)")]
     if stage not in ("not_filled", "rejected"):
-        lines += _link(facts.get("page"), "View position")
+        lines += _link(facts.get("page"), "View order" if gtc and stage == "sent" else "View position")
     return "\n".join(lines)
 
 
@@ -636,10 +657,21 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     return "\n".join(lines)
 
 
+def cancelled_card(proposee: dict, number: int) -> str:
+    """A WAIT CANCELLED BEFORE ITS TRIGGER (M3, lot P4): its card folded to it — nothing was ever placed."""
+    return _b(f"{label(number)} {proposee['coin']} · cancelled") + esc(f" · nothing was on {_where()}")
+
+
 def decided(proposee: dict, number: int, *, approved: bool) -> str:
     """The card folded to its decision: a confirmation sends an order, it is
     never a fill — the outcome follows in its own messages."""
     coin = proposee["coin"]
+    after = proposee.get("send_after")
+    if approved and after:
+        #: A WAIT AUTHORISED (M3, lot P4): nothing placed before its trigger; its order follows here
+        unit = {"1h": "1H", "4h": "4H", "1d": "Daily", "Daily": "Daily"}.get(after["timeframe"], after["timeframe"])
+        return "\n".join([_b(f"{label(number)} {coin} · prepared") + esc(f" · {_shown()}" if _shown() else ""),
+                          esc(f"Sent after the {unit} close · nothing placed before; its order follows here.")])
     if approved:
         return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_shown()}" if _shown() else ""),
                           esc("The order is being sent; its outcome follows here.")])
