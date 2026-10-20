@@ -563,8 +563,7 @@ class Trader:
         """WHEN A WAIT'S AUTHORISATION IS SENT (Mainnet readiness plan, M3; review 2026-10-20): `WAIT` while its wait is
         not `triggered`; why not — the trigger close at or before the authorisation (Confirm's figures), or a close
         that has passed (a stop of the trader: never sent on a past close) —; None: send now, once."""
-        from . import quotes
-        from openinterests.research.strategies import configuration as cf
+        from . import candles, quotes
         path = Path(self.root) / recs.DIR / recs.WAITING / f"{rt.rec_id_of(prop)}.json"
         try:
             w = json.loads(path.read_text())
@@ -580,7 +579,8 @@ class Trader:
         age = self._now_ms() - int(trig["close_ms"])
         if age < 0:
             return "the trigger close is in the future"
-        if age >= cf.STEP[prop["send_after"]["timeframe"]]:
+        tf = prop["send_after"]["timeframe"]
+        if age >= candles.INTERVAL_MS["1d" if tf == "Daily" else tf]:
             return "the trigger close has passed"
         return None
 

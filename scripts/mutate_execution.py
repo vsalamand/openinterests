@@ -5642,7 +5642,7 @@ ORDER_PATH_MUTATIONS = [
      "new": '        if q is None or int(trig["close_ms"]) < int(q["at_ms"]):'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a trigger close that has passed sends',
-     "old": '        if age >= cf.STEP[prop["send_after"]["timeframe"]]:',
+     "old": '        if age >= candles.INTERVAL_MS["1d" if tf == "Daily" else tf]:',
      "new": '        if False:'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'B confirmed while the trader was stopped is refused',
