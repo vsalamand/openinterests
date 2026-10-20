@@ -59,6 +59,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from decimal import Decimal
 from pathlib import Path
@@ -569,6 +570,9 @@ class Trader:
             w = json.loads(path.read_text())
         except (OSError, ValueError):
             return WAIT
+        why = recs.revoked(self.root, w["id"])
+        if why:
+            return why                                  # revoked before its trigger: nothing is ever sent
         trig = next((e for e in w.get("events") or () if e.get("kind") == "triggered"), None)
         if trig is None:
             return WAIT
@@ -988,6 +992,10 @@ class Trader:
     def _resting_end_reason(self, t, plan) -> "str | None":
         from ..machine.l4.approved_order import millisecondes
         prop = t["prop"]
+        if rt.is_recommendation(prop):
+            why = recs.revoked(self.root, rt.rec_id_of(prop))
+            if why:
+                return why                              # Cancel: the order resting is cancelled, verified
         end = millisecondes(prop.get("not_after"))
         if end is not None and self._now_ms() >= end:
             return "the order's validity ended"
@@ -1148,7 +1156,7 @@ class Trader:
             self._note("target_sale_skipped", intention_id=ident, why=why)
             self._say(f"{ident}:target_sale", tn.target_sale_skipped(number, coin, why_text=why))
             return
-        price = tn.target_price(plan, szd)
+        price = tn.target_price(self._target_plan(t, plan), szd)
         try:
             res = self.ex.take_profit(coin=coin, boundary=number * PER_TRADE + TARGET_K,
                                       qty=float(share), limit_px=price)
@@ -1405,9 +1413,19 @@ class Trader:
             self._cancel(c)
 
     def _target_plan(self, t, plan) -> dict:
-        """The plan with the Target moved on the page, if it was (lot 4)."""
+        """The plan with the Target moved on the page, if it was (lot 4). B'S TARGET IS ITS R MULTIPLE FROM THE FILL
+        (Mainnet readiness plan, M3): sealed as a rule (« 2 R »), its price is read on the entry's average, never on
+        the cap its authorisation was confirmed at."""
         moved = [l for l in t["log"] if l["event"] == "target_level"]
-        return dict(plan, target=dict(plan.get("target") or {}, price=moved[-1]["target"])) if moved else plan
+        if moved:
+            return dict(plan, target=dict(plan.get("target") or {}, price=moved[-1]["target"]))
+        target, entry = plan.get("target") or {}, next((l for l in reversed(t["log"]) if l["event"] == "entry"), None)
+        r = re.fullmatch(r"(\d+(?:\.\d+)?) R", str(target.get("kind", "")))
+        if t["prop"].get("send_after") and t["prop"].get("tif") == "Ioc" and r and entry is not None:
+            avg, stop = D(entry["avg"]), D(plan["initial_stop"])
+            price = avg + D(r.group(1)) * (avg - stop) if not tn.is_short(plan) else avg - D(r.group(1)) * (stop - avg)
+            return dict(plan, target=dict(target, price=str(price)))
+        return plan
 
     def _risk_used(self, t, plan) -> "D | None":
         """THE RISK PER TRADE THE ORDER USED (swing trader experience mandate §1): its confirmed quote's budget, else the
