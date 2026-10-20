@@ -27,7 +27,9 @@ from pathlib import Path
 from openinterests.research.momentum_breakout import pivot4h
 from openinterests.research.momentum_breakout import record as rec
 
+from openinterests.research import recommendations as rec_waiting
 from . import after_fill, armed, composer, composition, document as doc, momentum, store, trigger
+from . import configuration as cf
 from . import evaluate as ev
 from . import trade_top
 
@@ -231,7 +233,8 @@ def due(d: dict, close_ms: int) -> "str | None":
 
 
 def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str,
-                observed: bool = False, held=None, states: "dict | None" = None, invalidated=None) -> tuple:
+                observed: bool = False, held=None, states: "dict | None" = None, invalidated=None,
+                waits: "dict | None" = None) -> tuple:
     """(recommendations, {coin: why not}) for one version on its units' closes at the close `close_ms` (timeframe
     mandate §3): each market's configuration, armed from the candles (`arming.state`), and at its entry the plan.
 
@@ -260,6 +263,10 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
             invalidated(coin, a["configuration"]["id"], a["reasons"][0])
         if a["state"] == arming.UNDECIDABLE:
             why[coin] = a["reasons"][0]
+        if waits is not None and a["state"] == arming.WAITING and a.get("configuration") and activated is not None \
+                and a["configuration"]["confirmed_ms"] > activated and amount is not None and sizes.get(coin) is not None:
+            waits[coin] = _waiting(d, coin, a, r, root=root, sz=sizes[coin], amount=amount, base=base,
+                                   daily=daily_full(coin), close_ms=close_ms, issued_at=issued_at)
         if a["state"] != arming.ENTRY:
             continue
         conf = a["configuration"]
@@ -317,6 +324,68 @@ def _limit_price(order: dict, record: dict) -> str:
         ref, pct = D(record["entry"]["reference_price"]), D(order["pct"])
         px = ref * (1 + pct if record["direction"] == "short" else 1 - pct)
     return format(px.normalize(), "f")
+
+
+def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, close_ms: int, issued_at: str):
+    """A WAIT'S RECORD (Mainnet readiness plan, M3, lot P3): the plan at the trigger's level read now — B's caps —, its
+    configuration, the level; C's limit by its rule. The recommendation's schema, status « waiting »; or why not."""
+    from . import arming
+    from . import configuration as cf
+    level = arming.trigger_level(d, r)
+    if isinstance(level, str):
+        return level
+    plan = composer.plan(d, r, sz=sz, capital_usd=amount, daily_full=daily, armed=a, waiting_level=level["level"])
+    if isinstance(plan, str):
+        return plan
+    conf = a["configuration"]
+    got = _record(d, root=root, coin=coin, plan=plan, verdicts=[], reading=r, rule=None,
+                  key=arming.wait_identity(coin, a), close_ms=close_ms, issued_at=issued_at, base=base)
+    got.update(status=rec_waiting.WAITING, events=[{"at": issued_at, "kind": rec_waiting.WAITING}],
+               waiting={"level": format(level["level"].normalize(), "f"), "element": level["element"],
+                        "at_ms": level["at_ms"]},
+               configuration=dict(
+                   {"id": conf["id"], "kind": conf["kind"], "timeframe": conf["timeframe"],
+                    "confirmed_ms": conf["confirmed_ms"], "invalidation": cf.read(d)["configuration"]["invalidation"]},
+                   **({"structure": {k: (int(v) if k.endswith("_at") else str(v)) for k, v in conf["structure"].items()}}
+                      if conf.get("structure") else {})))
+    order = cf.read(d)["entry"].get("order")
+    if order is not None:                               # C · a limit placed at the trigger close, its price by its rule
+        price = {"at_b": lambda: D(str((conf.get("structure") or {}).get("entry", "0"))),
+                 "breakout_level": lambda: level["level"],
+                 "under_close": lambda: D(got["entry"]["reference_price"]) * (
+                     1 + D(order["pct"]) if got["direction"] == "short" else 1 - D(order["pct"]))}[order["price"]]()
+        got["order"] = {"kind": "limit", "price": format(price.normalize(), "f")}
+    return got
+
+
+def _keep_waits(root, d: dict, mine, states: dict, waits: dict, *, approval) -> None:
+    """THE WAITS KEPT (Mainnet readiness plan, M3): one per waiting configuration, its figures following the market
+    while nothing is authorised — authorised, NEVER MOVED; a wait whose configuration no longer waits is ended — but
+    an authorised one at its trigger stays, `triggered`, for the trader."""
+    from . import arming
+    for coin in mine:
+        new = waits.get(coin)
+        new = new if isinstance(new, dict) else None
+        for w in rec_waiting.waiting(root):
+            if w["strategy"]["id"] != d["id"] or w["instrument"] != coin or w["status"] != rec_waiting.WAITING:
+                continue
+            if new is not None and w["id"] == new["id"]:
+                continue
+            state = (states.get(coin) or {}).get("state")
+            if state == arming.ENTRY and rec_waiting.authorised(root, approval, w):
+                continue                                # triggered: the trader's
+            w["status"] = "ended"
+            w["events"].append({"at": new["issued_at"] if new else w["issued_at"], "kind": "ended",
+                                "why": "entered without an authorisation" if state == arming.ENTRY else (state or "gone")})
+            rec_waiting.write_waiting(root, w)
+        if new is None:
+            continue
+        old = next((w for w in rec_waiting.waiting(root) if w["id"] == new["id"]), None)
+        if old is not None and (old["status"] != rec_waiting.WAITING or rec_waiting.authorised(root, approval, old)):
+            continue                                    # ended, or authorised: never moved
+        if old is None or {k: v for k, v in old.items() if k not in ("issued_at", "events")} != \
+                {k: v for k, v in new.items() if k not in ("issued_at", "events")}:
+            rec_waiting.write_waiting(root, dict(new, events=old["events"] if old else new["events"]))
 
 
 def _record(d: dict, *, root, coin: str, plan: dict, verdicts, reading, rule, key: str, close_ms: int, issued_at: str,
@@ -658,6 +727,16 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         from openinterests.research import recommendations as _recs
 
         def held(coin, cid):
+            #: AN AUTHORISED WAIT IS ITS ENTRY (Mainnet readiness plan, M3): at the trigger close the engine issues
+            #: nothing more — the wait is marked `triggered`, once; the trader sends it. One execution
+            for w in rec_waiting.waiting(root):
+                if (w["strategy"]["id"] == d["id"] and w["instrument"] == coin and w["status"] == rec_waiting.WAITING
+                        and (w.get("configuration") or {}).get("id") == cid
+                        and rec_waiting.authorised(root, approval, w)):
+                    if not any(e.get("kind") == "triggered" for e in w["events"]):
+                        w["events"].append({"at": issued_at, "kind": "triggered", "close_ms": hour})
+                        rec_waiting.write_waiting(root, w)
+                    return "authorised before the trigger: the trader sends it"
             if any(x["instrument"] == coin and _running(root, x) for x in every):
                 return f"a trade runs on {coin}"
             same = [x for x in every if x["strategy"]["id"] == d["id"] and x["instrument"] == coin
@@ -696,12 +775,15 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         nonlocal issued
         states = {}
         if doc.last_closed(d):
+            waits = {} if d["id"] not in watched and cf.read(d)["entry"]["kind"] == "trigger" else None
             recs, notes = judge_armed(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                                       close_ms=hour, issued_at=issued_at, observed=d["id"] in watched,
                                       held=held_for(d), states=states,
-                                      invalidated=None if d["id"] in watched else invalidated_for(d))
+                                      invalidated=None if d["id"] in watched else invalidated_for(d), waits=waits)
             if d["id"] not in watched:
                 armed.update(root, d, states, close_ms=hour, consumed=consumed_for(d))
+            if waits is not None:
+                _keep_waits(root, d, mine, states, waits, approval=approval)
         else:
             recs, notes = judge(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                                 close_ms=close_ms, issued_at=issued_at, observed=d["id"] in watched)

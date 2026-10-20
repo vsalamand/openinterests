@@ -281,6 +281,7 @@ ORDER_PATH_SUITES = [
     "tests/test_prepared_entry_trader_lifecycle.py",
     "tests/test_prepared_entry_version.py",
     "tests/test_prepared_entry_waiting_plan.py",
+    "tests/test_prepared_entry_waiting_engine.py",
 ]
 
 
@@ -5621,6 +5622,26 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": "an authorised wait's trigger issues a second recommendation",
+     "old": '                        and rec_waiting.authorised(root, approval, w)):\n                    if not any(',
+     "new": '                        and False):\n                    if not any('},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": 'an authorised wait is marked triggered at every close',
+     "old": '                    if not any(e.get("kind") == "triggered" for e in w["events"]):',
+     "new": '                    if True:'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": "an authorised wait's figures move",
+     "old": '        if old is not None and (old["status"] != rec_waiting.WAITING or rec_waiting.authorised(root, approval, old)):',
+     "new": '        if old is not None and old["status"] != rec_waiting.WAITING:'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations.py',
+     "what": 'a wait proposed but not approved is authorised',
+     "old": '        if not any(d.get("intention_id") == last and d.get("event") == "approuvée" for d in decisions["lines"]):\n            return None',
+     "new": '        if False:\n            return None'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations.py',
+     "what": 'unread registers authorise a wait',
+     "old": '    if approval_dir is None:\n        return None\n    from openinterests.research import recommendations_telegram as rt\n    from openinterests.research.machine.l4 import registry\n    from openinterests.research.machine.l4.lifecycle import EXPIREE',
+     "new": '    if approval_dir is None:\n        return r["id"]\n    from openinterests.research import recommendations_telegram as rt\n    from openinterests.research.machine.l4 import registry\n    from openinterests.research.machine.l4.lifecycle import EXPIREE'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/arming.py',
      "what": "the trigger's level is not the N-candle high the next close must pass",
      "old": '            level = max(D(str(k["h"])) for k in cs[-n:])',

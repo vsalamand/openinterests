@@ -242,6 +242,13 @@ def trigger_named(doc: dict, a: dict) -> list:
     return out
 
 
+def wait_identity(coin: str, armed: dict) -> str:
+    """A WAIT'S IDENTITY (Mainnet readiness plan, M3): the market and the configuration — no entry's close yet."""
+    cfg = armed["configuration"]
+    s = cfg.get("structure")
+    return (pivot4h.identity(coin, s) if s else f"{coin}-{cfg['confirmed_ms']}") + "-w"
+
+
 def identity(coin: str, armed: dict) -> str:
     """A recommendation's identity (§3.7): the market, the configuration — a structure's (B, C), a signal's close —
     and the entry's close."""
