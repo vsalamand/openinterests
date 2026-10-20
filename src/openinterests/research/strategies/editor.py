@@ -150,14 +150,17 @@ def _enter(rules: dict, entry: dict, criterion: "dict | None") -> None:
     or the one it has) on the entry's unit, its wait written (proposed 10 a structure, 3 a signal)."""
     comp = _v2(rules)
     crit = rules["selection"]["criteria"]
+    #: HOW TO ENTER (Mainnet readiness plan, M3, lot P4): a limit's rule, or at once — the attribute's absence
+    order = {"order": dict(entry["order"])} if entry.get("order") else {}
     if entry["kind"] == "confirmation":
-        comp["entry"] = {"kind": "confirmation", "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER))}
+        comp["entry"] = {"kind": "confirmation", "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER)),
+                         **order}
         crit[:] = [c for c in crit if c.get("role") != "entry"]
         return
     tf = entry["timeframe"]
     comp["entry"] = {"kind": "trigger", "timeframe": tf,
                      "wait": str(entry.get("wait") or configuration.PROPOSED_WAIT[comp["configuration"]["kind"]]),
-                     "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER))}
+                     "max_over": str(entry.get("max_over", configuration.DEFAULT_MAX_OVER)), **order}
     if criterion is not None:
         crit[:] = [c for c in crit if c.get("role") != "entry"]
         crit.append(_as_stored(criterion, "entry"))

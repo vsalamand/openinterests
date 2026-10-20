@@ -283,3 +283,35 @@ def test_a_rule_s_name_and_its_unit_are_written_once_for_the_builder():
     page = builder_page.builder_page("x", "X")
     assert "function ruleWords(c, i) { return S.words.rules[i]; }" in page
     assert "function unitOf(c, i) { return S.words.units[i]; }" in page
+
+
+def test_enter_carries_a_limit_s_rule_or_at_once_its_absence(tmp_path):
+    """M3, lot P4: the Entry sheet's second decision — at once (the attribute's absence) or a limit at its rule."""
+    from openinterests.research.strategies import configuration
+    e = ed.Editor(tmp_path)
+    saved(tmp_path)
+    order = {"kind": "limit", "price": "breakout_level"}
+    e.edit(ID, {"op": "enter", "entry": {"kind": "trigger", "timeframe": "1h", "wait": "10", "max_over": "0.01",
+                                         "order": order}})
+    comp = store.draft(tmp_path, ID)["result"]["composition"]
+    assert comp["entry"]["order"] == order
+    assert configuration.check(comp, store.draft(tmp_path, ID)["selection"]["criteria"]) == []
+    e.edit(ID, {"op": "enter", "entry": {"kind": "confirmation", "max_over": "0.01"}})
+    assert "order" not in store.draft(tmp_path, ID)["result"]["composition"]["entry"]
+
+
+@pytest.mark.render
+def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
+    p, root = page
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("#btrade [data-row=entry]").click()
+    p.wait_for_selector(".sheet")
+    assert p.locator('#blayer [data-seg="ekind"] button[data-v="trigger"]').inner_text() == "After the trigger"
+    p.locator('#blayer [data-seg="eorder"] button[data-v="limit"]').click()
+    assert p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').inner_text() == "The breakout level"
+    p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').click()
+    p.locator("#blayer [data-sa='1']").click()
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    assert store.draft(root, ID)["result"]["composition"]["entry"]["order"] == {"kind": "limit",
+                                                                                "price": "breakout_level"}
+    assert "limit at the breakout level" in p.inner_text("#btrade .card")
