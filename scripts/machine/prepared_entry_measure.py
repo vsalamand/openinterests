@@ -15,9 +15,13 @@ THE TRADER DOES NOT OWN THIS ORDER, and nothing here relies on it (independent r
 journal is, for its executor, an unattributable `oid` — the market is held UNDETERMINED (no new entry there), never
 protected. So THIS SCRIPT owns its order to the end. A fill, partial or complete, even one that crosses the cancel, is
 seen at each re-read (any position on that market is ours: the market must be empty of positions and orders before the
-placing); what may still rest is cancelled by its cloid — parent and child — and the position is closed reduce-only,
-sized on the fresh read, never kept. A lost answer or an unreadable read after the placing never abandons the order:
-the cancel still leaves by cloid, and the end state is read again until it is verified or the tries run out.
+placing). THE POSITION STAYS PROTECTED UNTIL IT IS READ FLAT (independent review, 2026-10-20): while a position is
+read, a stop of ours covers its quantity — the child once the parent filled completely, else a stop placed for the
+quantity filled BEFORE the remainder is cancelled (cancelling a partial parent removes its child); the reduce-only
+close leaves at once, sized on the fresh read, never waiting for the cancel nor for the stop's success; only the
+remainder is cancelled. The stops are cancelled only once the position is read flat; on an uncertain read no stop is
+ever removed — only the parent, by cloid. A lost answer never abandons the order: the end state is read again until it
+is verified or the tries run out. The same rule as the trader's (lot P2), with the same transport verbs.
 
 THE VERDICT IS THE RE-READ END STATE, never the calls' answers: 0 — verified flat, nothing of ours resting, no fill,
 the placing answered; 3 — verified flat and nothing resting, but something to look at (a fill closed, an unknown or
@@ -38,7 +42,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.execution import ExecutionRefusal, TransportUnavailable, client_id  # noqa: E402
+from openinterests.research.machine.execution import (STOP, ExecutionRefusal, TransportUnavailable,  # noqa: E402
+                                                      client_id)
 from openinterests.research.machine.l4.approved_order import (GROUPING, GTC, _grouped,  # noqa: E402
                                                               _grouped_answer)
 from openinterests.research.machine.wiring import Wiring  # noqa: E402
@@ -53,6 +58,9 @@ SETTLE_TRIES = 6
 SETTLE_S = 5
 #: AN ORDER OF OURS STILL ALIVE by its status: resting, or a child waiting for its parent's fill or its trigger
 LIVE = ("open", "waitingForFill", "waitingForTrigger")
+#: A STOP THAT PROTECTS NOW: resting at the exchange — a child still waiting for its parent's fill protects nothing
+PROTECTING = ("open",)
+EPS = 1e-12
 FLAT, LOOK, LEFT, REFUSED = 0, 3, 4, 2
 
 
@@ -161,23 +169,44 @@ def measure(transport, *, coin, side_buy, price, size, stop, out: Path, clock=ti
             filled = True
             break
 
+    stops = {child: size}                            # our stops and their sizes: the child is the whole order's
     verified = False
     for attempt in range(SETTLE_TRIES):
-        seen = read(f"settle-{attempt}", ours)
-        if seen["position"] or seen["status"].get(parent) == "filled":
+        seen = read(f"settle-{attempt}", (parent, *stops))
+        pos, status = seen["position"], seen["status"]
+        if pos or status.get(parent) == "filled":
             filled = True
-        known = seen["position"] is not None and seen["open"] is not None and None not in seen["status"].values()
-        #: UNREAD IS NOT GONE: when a read failed, both of ours are cancelled by cloid — harmless on a terminal order
-        live = set(seen["open"] or ()) | {c for c, s in seen["status"].items() if s in LIVE} if known else set(ours)
-        for cloid in sorted(live):
-            note("cancel", cloid=cloid, answer=transport.cancel(cloid, coin))
-        if seen["position"]:
+        known = pos is not None and seen["open"] is not None and None not in status.values()
+
+        def live(c):
+            return c in (seen["open"] or ()) or status.get(c) in LIVE
+
+        def cancel(c):
+            note("cancel", cloid=c, answer=transport.cancel(c, coin))
+        if pos:
+            #: PROTECTED FIRST, for the quantity held, BEFORE the remainder's cancel removes a partial parent's child
+            covered = sum(q for c, q in stops.items() if c in (seen["open"] or ()) or status.get(c) in PROTECTING)
+            missing = abs(pos) - covered
+            if missing > EPS:
+                guard = client_id(NAME, coin, boundary, f"protect-{attempt}")
+                stops[guard] = missing
+                protect = {"cloid": guard, "coin": coin, "side": -1 if pos > 0 else 1, "qty": missing,
+                           "reduce_only": True, "kind": STOP, "trigger_px": stop}
+                note("protect", order=protect, answer=transport.place(protect))
             close = {"cloid": client_id(NAME, coin, boundary, f"close-{attempt}"), "coin": coin,
-                     "side": -1 if seen["position"] > 0 else 1, "qty": abs(seen["position"]), "reduce_only": True}
-            note("close", order=close, answer=transport.place(close))
-        if known and not live and seen["position"] == 0:
-            verified = True
-            break
+                     "side": -1 if pos > 0 else 1, "qty": abs(pos), "reduce_only": True}
+            note("close", order=close, answer=transport.place(close))      # never waits for the stop nor the cancel
+            if live(parent) or not known:
+                cancel(parent)
+        elif known:
+            mine = [c for c in (parent, *stops) if live(c)]
+            for c in mine:                                                # flat, read: nothing of ours stays
+                cancel(c)
+            if not mine:
+                verified = True
+                break
+        else:
+            cancel(parent)                                                # uncertain: the remainder only, never a stop
         sleep(SETTLE_S)
     note("verdict", verified=verified, filled=filled, placed_clean=placed_clean)
     if not verified:
