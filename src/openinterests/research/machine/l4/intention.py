@@ -35,6 +35,15 @@ FIELDS = (
     "side", "stop_rule", "unbounded_residual",
 )
 
+#: THE PREPARED ENTRY'S FIELDS (Mainnet readiness plan, M3, lot P1; ratified by Vincent 2026-10-19), and only
+#: these three. ABSENT, the path is today's immediate one, byte for byte — same fields, same hash — and the
+#: absence is its ONLY representation. Present: `order` and `tif` together, coherent (a limit rests: Gtc; once
+#: is Ioc); `send_after` names the armed configuration whose entry close sends (cases B and C); without it, a
+#: limit rests from Confirm (case A). « once » without `send_after` would be the immediate path said twice.
+PREPARED = ("order", "send_after", "tif")
+ORDERS = {"once": "Ioc", "limit": "Gtc"}
+SEND_AFTER = ("configuration", "timeframe")
+
 #: L'écart de proposition, §2quinquies.2 : le prix de marque daté ± 0,5 %.
 #: CE QUE LE REGISTRE AJOUTE À UNE LIGNE `proposée`, HORS DE LA FICHE.
 #: La définition vit ICI, dans le seul module de la couche qui n'importe que
@@ -125,11 +134,33 @@ def validate(fiche) -> tuple:
     vus = set(fiche)
     attendus = set(FIELDS)
     refus = []
-    for nom in sorted(vus - attendus):
+    for nom in sorted(vus - attendus - set(PREPARED)):
         refus.append(f"champ hors liste blanche : {nom!r}")
     for nom in sorted(attendus - vus):
         refus.append(f"champ absent de la fiche : {nom!r}")
+    refus.extend(_prepared_refusals(fiche))
     return tuple(refus)
+
+
+def _prepared_refusals(fiche) -> list:
+    """The prepared entry's fields, coherent or refused by name (`PREPARED`)."""
+    if not any(nom in fiche for nom in PREPARED):
+        return []
+    out = [f"champ absent de la fiche : {nom!r}" for nom in ("order", "tif") if nom not in fiche]
+    order, tif, after = fiche.get("order"), fiche.get("tif"), fiche.get("send_after")
+    if "order" in fiche and order not in ORDERS:
+        out.append(f"'order' {order!r} n'est ni « once » ni « limit »")
+    if "tif" in fiche and tif not in ORDERS.values():
+        out.append(f"'tif' {tif!r} n'est ni « Ioc » ni « Gtc »")
+    if order in ORDERS and tif in ORDERS.values() and ORDERS[order] != tif:
+        out.append("a limit rests: Gtc" if order == "limit" else "once is Ioc")
+    if "send_after" in fiche and not (
+            isinstance(after, dict) and set(after) == set(SEND_AFTER)
+            and all(isinstance(after[k], str) and after[k].strip() for k in SEND_AFTER)):
+        out.append(f"'send_after' {after!r} ne nomme pas exactement {list(SEND_AFTER)}")
+    if order == "once" and "send_after" not in fiche:
+        out.append("« once » sans 'send_after' : the immediate path is the absence of these fields")
+    return out
 
 
 def sealed(fiche) -> dict:
