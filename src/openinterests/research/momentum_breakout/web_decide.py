@@ -280,7 +280,7 @@ class Desk:
         from ..paper.model import signal_number
         root = Path(self.service._momentum)
         try:
-            r = _json.loads((root / recs.DIR / f"{rec_id}.json").read_text())
+            r = _json.loads(recs.path_of(root, rec_id).read_text())     # a wait (M3) where it is kept
         except (OSError, ValueError):
             return None
         if not isinstance(r, dict) or r.get("schema") != recs.SCHEMA:

@@ -153,6 +153,10 @@ def paths(root, net: "str | None" = None) -> dict:
             "state": base / STATE, "go": base / GO}
 
 
+#: A WAIT NOT TRIGGERED YET: its authorisation is kept, nothing said
+WAIT = object()
+
+
 class ElsewhereUnread(ExecutionRefusal):
     """The other network's trades log exists and cannot be read: whether a trade is open there is UNKNOWN."""
 
@@ -541,11 +545,44 @@ class Trader:
             number = signal_number(ident)
             #: THE IMMEDIATE PATH'S RULE ONLY (Mainnet readiness plan, M3): its price is gone after a stop; a prepared
             #: limit's price IS its order — the authorisation survives the restart, every check of the send applied
-            if stale and prop.get("tif") != "Gtc":
+            if prop.get("send_after"):
+                #: B AND C WAIT FOR THEIR TRIGGER (Mainnet readiness plan, M3): sent at the trigger close only
+                why = self._trigger_refusal(prop)
+                if why is WAIT:
+                    continue
+                if why:
+                    self._no_trade(prop, why, out)
+                    continue
+            if stale and prop.get("tif") is None:
                 self._no_trade(prop, f"it was confirmed while the {_pre()}trader was not "
                                      "running; confirm a new card", out)
                 continue
             self._send_one(prop, number, out)
+
+    def _trigger_refusal(self, prop):
+        """WHEN A WAIT'S AUTHORISATION IS SENT (Mainnet readiness plan, M3; review 2026-10-20): `WAIT` while its wait is
+        not `triggered`; why not — the trigger close at or before the authorisation (Confirm's figures), or a close
+        that has passed (a stop of the trader: never sent on a past close) —; None: send now, once."""
+        from . import candles, quotes
+        path = Path(self.root) / recs.DIR / recs.WAITING / f"{rt.rec_id_of(prop)}.json"
+        try:
+            w = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return WAIT
+        trig = next((e for e in w.get("events") or () if e.get("kind") == "triggered"), None)
+        if trig is None:
+            return WAIT
+        q = quotes.last(self.approval, prop["intention_id"], quotes.CONFIRMED)
+        if q is None or int(trig["close_ms"]) <= int(q["at_ms"]):
+            return "the trigger close came before its authorisation"
+        #: A CLOSE THAT HAPPENED AND IS STILL CURRENT (review of #1083): 0 ≤ age < one entry unit
+        age = self._now_ms() - int(trig["close_ms"])
+        if age < 0:
+            return "the trigger close is in the future"
+        tf = prop["send_after"]["timeframe"]
+        if age >= candles.INTERVAL_MS["1d" if tf == "Daily" else tf]:
+            return "the trigger close has passed"
+        return None
 
     def _no_trade(self, prop, why: str, out) -> None:
         ident = prop["intention_id"]
@@ -617,17 +654,39 @@ class Trader:
             free = self._free_margin(coin)
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the free margin could not be read ({type(exc).__name__})", out)
-        moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd, free=free,
-                                max_leverage=self._max_leverage.get(coin, 0), sealed_qty=prop.get("quantity"))
-        if moved:
-            return self._no_trade(prop, f"{moved} — confirm again", out)
-        limit, size = float(q["limit_px"]), Decimal(q["qty"])
+        if prop.get("send_after") and prop.get("tif") == "Ioc":
+            #: B · AT ONCE AFTER THE TRIGGER (M3): an Ioc at the book read now, within the sealed CAPS — the price at
+            #: most the cap, the size the smaller of the sealed one and the rule's at that price; beyond: refused, said
+            first = tn.short_order_limit(ask, szd) if short else tn.order_limit(ask, szd)
+            if first is None or ((first < float(prop["limit_px"])) if short else (first > float(prop["limit_px"]))):
+                return self._no_trade(prop, f"the {_pre()}{'bid' if short else 'ask'} {tn._px(ask)} is beyond the "
+                                            f"cap {tn._px(prop['limit_px'])}", out)
+            entry = (tn.short_entry_limit if short else tn.entry_limit)(ask, szd, prop["limit_px"])
+            #: THE STRATEGY'S MINIMUM RR AT THE LIMIT ACTUALLY SENT (Vincent, 2026-10-16; review of #1083): never on the
+            #: mark — under a fixed Target it only rises from the cap Confirm checked, and the check holds it whatever
+            from . import entry_rr
+            why = entry_rr.rr_refusal(plan, entry)
+            if why:
+                return self._no_trade(prop, why, out)
+            at, why = tn.size_at(plan, entry, szd)
+            if at is None:
+                return self._no_trade(prop, why, out)
+            limit, size = float(entry), min(Decimal(str(prop["quantity"])), Decimal(str(at)))
+        else:
+            moved = quotes.sendable(q, plan, book=ask, sz_decimals=szd, free=free,
+                                    max_leverage=self._max_leverage.get(coin, 0), sealed_qty=prop.get("quantity"))
+            if moved:
+                return self._no_trade(prop, f"{moved} — confirm again", out)
+            limit, size = float(q["limit_px"]), Decimal(q["qty"])
         if (limit < float(prop["limit_px"])) if short else (limit > float(prop["limit_px"])):
             return self._no_trade(prop, f"the confirmed limit {tn._px(limit)} is beyond the plan's "
                                         f"{tn._px(prop['limit_px'])}", out)
         #: ISOLATED MARGIN (margin.py): set at the quote's leverage and read back before the order — the quote unchanged
+        #: B'S SEALED CAPS ARE ITS PRICE, ITS SIZE AND ITS RISK (M3): its leverage is the margin rule's on the order
+        #: actually sent — isolated, the liquidation beyond the stop, read back; A and C send their confirmed one
+        b_after_trigger = prop.get("send_after") and prop.get("tif") == "Ioc"
         why = self._isolate(ident, coin, size * D(str(limit)), limit, plan, short, free=free,
-                            confirmed=q["leverage"])
+                            confirmed=None if b_after_trigger else q["leverage"])
         if why:
             return self._no_trade(prop, why, out)
         try:
@@ -1612,10 +1671,7 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
     if not rt.is_recommendation(prop):
         return store.load(l4.plan_id_of(prop))
     rid = rt.rec_id_of(prop)
-    path = Path(root) / recs.DIR / f"{rid}.json"
-    if not path.exists():                               # A WAIT (Mainnet readiness plan, M3): kept apart
-        path = Path(root) / recs.DIR / recs.WAITING / f"{rid}.json"
-    r = json.loads(path.read_text())
+    r = json.loads(recs.path_of(root, rid).read_text())    # a wait (M3) is read where it is kept
     if r.get("schema") != recs.SCHEMA:
         raise ValueError(f"{rid} is not a recommendation record")
     plan = recs.as_plan(r, now_ms, recs.events_of(root, rid), attempt=prop["intention_id"])
