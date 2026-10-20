@@ -32,6 +32,13 @@ from . import ui
 PARIS = ZoneInfo("Europe/Paris")
 from .record import RULES_VERSION as _RULES_V
 
+
+def _names_mainnet() -> bool:
+    """A Testnet circuit may name Mainnet; a Mainnet one never names itself (Vincent, 2026-10-19)."""
+    from . import network as net
+    return net.shown() is not None
+
+
 #: The version of the rules in force; each scan and plan names its own.
 RULES_VERSION = f"Rules v{_RULES_V}"
 
@@ -604,7 +611,8 @@ def page_strategy_v3(rendered_ms) -> str:
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
             ("At the stop", "1 % of allocated capital, at most the max risk · 1R, after the size is rounded down"),
-            ("Mainnet risk alerts", "1.5 % per instrument, 3 % overall — benchmarks, never a "
+            ("Mainnet risk alerts" if _names_mainnet() else "Risk alerts",
+             "1.5 % per instrument, 3 % overall — benchmarks, never a "
                                     "refusal; positions and plans waiting shown apart")],
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),

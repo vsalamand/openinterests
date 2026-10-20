@@ -92,6 +92,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 log = logging.getLogger(__name__)
 
 D = Decimal
@@ -424,10 +442,10 @@ class Trader:
         try:
             role = self.tx._info({"type": "userRole", "user": agent})
         except Exception as exc:                            # noqa: BLE001
-            return f"the agent's role could not be read on {_said()} ({type(exc).__name__})"
+            return f"the agent's role could not be read on {_where()} ({type(exc).__name__})"
         user = (role.get("data") or {}).get("user", "") if isinstance(role, dict) else ""
         if role.get("role") != "agent" or user.lower() != self.account.lower():
-            return f"the key is not an agent of the {_said()} account named by the GO"
+            return f"the key is not an agent of the {_pre()}account named by the GO"
         return None
 
     def _close_campaign(self, why: str) -> dict:
@@ -522,7 +540,7 @@ class Trader:
                 continue
             number = signal_number(ident)
             if stale:
-                self._no_trade(prop, f"it was confirmed while the {_said()} trader was not "
+                self._no_trade(prop, f"it was confirmed while the {_pre()}trader was not "
                                      "running; confirm a new card", out)
                 continue
             self._send_one(prop, number, out)
@@ -538,7 +556,7 @@ class Trader:
     def _send_one(self, prop, number: int, out) -> None:
         ident, coin = prop["intention_id"], prop["coin"]
         if not self._campaign_still_open():
-            return self._no_trade(prop, f"the {_said()} campaign is not open ({self.why_closed})",
+            return self._no_trade(prop, f"the {_pre()}campaign is not open ({self.why_closed})",
                                   out)
         plan_id = self._plan_id(prop)
         try:
@@ -589,7 +607,7 @@ class Trader:
         try:
             ask = self._bid(coin) if short else self._ask(coin)
         except Exception as exc:                            # noqa: BLE001
-            return self._no_trade(prop, f"the {_said()} book could not be read ({type(exc).__name__})",
+            return self._no_trade(prop, f"the {_pre()}book could not be read ({type(exc).__name__})",
                                   out)
         szd = self._meta()[coin][0]
         #: THE FREE MARGIN, read once: the quote's leverage is checked on it, then set on it (2026-10-13)
@@ -621,7 +639,7 @@ class Trader:
             if any(l.get("event") == "target" and l.get("cloid") == prop["cloid"]
                    for l in self.ex.journal.read()):
                 self._say(f"{ident}:uncertain", tn.alert(number, coin, (
-                    f"order outcome uncertain — nothing new on this contract until {_said()} "
+                    f"order outcome uncertain — nothing new on this contract until {_where()} "
                     "confirms it")), alert=True)
                 return
             return self._no_trade(prop, str(exc)[:200], out)
@@ -630,7 +648,7 @@ class Trader:
         if issue.get("nature") != "exchange":
             #: CONSUMED, NOTHING SENT: the runner proved it (the window closed,
             #: or the breaker refused the order before the network).
-            return self._no_trade(prop, f"nothing reached {_said()} ({issue.get('raison') or issue.get('issue')})", out)
+            return self._no_trade(prop, f"nothing reached {_where()} ({issue.get('raison') or issue.get('issue')})", out)
         out["sent"].append(ident)
         #: THE THREE PRICES KEPT APART (2026-10-04): the ask read, the limit sent
         #: and — later — the fill.
@@ -773,7 +791,7 @@ class Trader:
                     continue                                # a passing failure: said only if it lasts
                 self._say(f"{t['ident']}:error:{int(first)}", tn.alert(t["number"], t["coin"], (
                     f"the trader has not managed this trade for {int(self.clock() - first) // 60} "
-                    f"min ({type(exc).__name__}) — check the {_said()} position")), alert=True)
+                    f"min ({type(exc).__name__}) — check the {_pre()}position")), alert=True)
 
     def _manage_one(self, t) -> None:
         ident, number, coin = t["ident"], t["number"], t["coin"]
@@ -783,7 +801,7 @@ class Trader:
         plan = self._plan_of(t["prop"])
         if coin not in self._meta():
             self._say(f"{ident}:unlisted", tn.alert(number, coin, (
-                f"the contract is not served on {_said()} any more — its orders are left as "
+                f"the contract is not served on {_where()} any more — its orders are left as "
                 "they are; check the position")), alert=True)
             return
         szd, mark = self._meta()[coin]
@@ -794,7 +812,7 @@ class Trader:
             episode = sum(1 for l in self.ex.journal.read() if l.get("event") == "undetermined"
                           and not l.get("resolved") and l.get("coin") == coin)
             self._say(f"{ident}:uncertain:{episode}", tn.alert(number, coin, (
-                f"an order outcome is not confirmed by {_said()} — nothing new on this "
+                f"an order outcome is not confirmed by {_where()} — nothing new on this "
                 "contract until it is")), alert=True)
             return
         if entry["filled"] <= _EPS:

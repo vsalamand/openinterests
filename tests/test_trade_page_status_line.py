@@ -1,7 +1,8 @@
 """THE DECISION HEADER'S STATUS ALWAYS CARRIES THE DESK'S ANSWER (Vincent, 2026-10-14): on the production copy the
 line stayed empty when the desk answered closed, not executed or not proposed, or was unreachable, and a page's own
 reason showed over a close the desk announced. Each state now says its reason, in the desk's words, or the three
-labels Vincent validated: « Declined », « Approved · confirm to send », « New figures · confirm again »."""
+labels Vincent validated: « Declined », « New figures · confirm again ». No phrase says what a button does: Approve and
+Confirm stand alone (Vincent, 2026-10-19)."""
 from __future__ import annotations
 
 import json
@@ -55,10 +56,10 @@ def _shown(states, own="", press=None, answer=None, down=False) -> list:
     ({"panel": "not_executed", "say": "Nothing was sent: the free margin $17.51 does not cover the $238.00 position."},
      "", "Not takeable · the free margin $17.51 does not cover the $238.00 position"),
     ({"panel": "rejected"}, "", "Declined"),
-    ({"panel": "confirming", "quote": {"id": "q1"}}, "", "Approved · confirm to send"),
+    ({"panel": "confirming", "quote": {"id": "q1"}}, "", ""),
     ({"panel": "confirming", "quote": {"id": "q1"}, "block": "free margin $5.37, $38.84 needed"}, "",
      "Not takeable · free margin $5.37, $38.84 needed"),
-    ({"panel": "to_decide"}, "", "Takeable"),
+    ({"panel": "to_decide"}, "", ""),
     #: Vincent, 2026-10-14 (« oui c'est tout bon »): the order being sent after Confirm, a new proposal in progress
     ({"panel": "approved", "steps": None}, "", "Sending…"),
     ({"panel": "reopening"}, "", "New proposal · waiting"),
@@ -77,12 +78,13 @@ def test_new_figures_at_confirm_say_confirm_again():
     before = {"panel": "confirming", "quote": {"id": "q1"}}
     after = {"panel": "confirming", "quote": {"id": "q2"}}
     got = _shown([before], press="confirm", answer={"ok": True, "say": "New figures — confirm again.", "state": after})
-    assert got == ["Approved · confirm to send", "New figures · confirm again"]
+    assert got == ["", "New figures · confirm again"]
 
 
 def test_the_status_words_are_in_the_page_s_script():
     """The ordinary lane's guard of the same words (the browser runs them in the render lane)."""
     js = web.DECIDE_JS
-    for words in ("Declined", "Approved · confirm to send", "New figures · confirm again",
+    assert "Takeable" not in js.replace("Not takeable", "") and "confirm to send" not in js
+    for words in ("Declined", "New figures · confirm again",
                   "decisions here are unavailable now", "not proposed yet", "Sending…", "New proposal · waiting"):
         assert words in js

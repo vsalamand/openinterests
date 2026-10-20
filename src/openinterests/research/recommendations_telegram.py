@@ -153,7 +153,7 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     side = tg.side_word(r)
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
     lines = [_b(esc(r["strategy"]["name"])),
-             _b(f"{label(number)} {coin} · {side}") + esc(f" · {_said()} order" if testnet else " · recommendation"),
+             _b(f"{label(number)} {coin} · {side}") + esc((f" · {_shown()} order" if _shown() else " · order") if testnet else " · recommendation"),
              f"⏰ Valid until {_b(tg._deadline(r['valid_until_ms'], _ms(r['issued_at'])))}"]
     if r.get("status") != "open":
         lines.append(_b("⛔ " + esc(f"Closed: the recommendation {r.get('status')}.")))
@@ -171,7 +171,7 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     lines.append("")
     if price is not None:
         lines.append(f"Price {_b(tg.px(price[0]))} "
-                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet else " · Mainnet")))
+                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet or not _shown() else " · Mainnet")))
     else:
         lines.append(esc("Price unavailable"))
     lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
@@ -208,7 +208,7 @@ def trade_lines(r: dict, price=None, *, testnet: bool = False, quote: "dict | No
     lines = []
     if price is not None:
         lines.append(f"Price {_b(tg.px(price[0]))} "
-                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet else " · Mainnet")))
+                     + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet or not _shown() else " · Mainnet")))
     else:
         lines.append(esc("Price unavailable"))
     lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
@@ -230,7 +230,7 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     """A SHORT's confirmation screen, in Momentum's grammar (`testnet.confirmation`): the order Confirm
     sends — exactly the quote shown (2026-10-12), a sale at its limit at least."""
     coin = r["instrument"]
-    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_said()} order"), "", esc(tg.side_word(r, quote))]
+    lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "", esc(tg.side_word(r, quote))]
     #: THE ORDER IN THE CARD'S LINES, as a long's confirmation (Vincent, 2026-10-13): Price, Entry, Size, then
     #: Stop loss, Target, RR — the size once
     got = trade_lines(r, price, testnet=True, quote=quote)
@@ -508,6 +508,24 @@ def _said() -> str:
     return network.label(network.current())
 
 
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
+
 def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None, root=None):
     """THE TESTNET ORDER PROPOSAL of a recommendation, typed as Momentum's (`testnet.fiche_for`): the
     caps the order is sent within — a float limit (the worst entry, representable, rounded down) and a
@@ -532,21 +550,21 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     fiche = dict(base, hash="")
     fiche.update({
         "account": account, "network": _circuit(),
-        "order_type": ((f"limit IOC 0.2 % under the {_said()} bid read when the order leaves, at least the sell "
+        "order_type": ((f"limit IOC 0.2 % under the {_where()} bid read when the order leaves, at least the sell "
                         if r["direction"] == "short" else
-                        f"limit IOC 0.2 % over the {_said()} ask read when the order leaves, at most the buy ")
+                        f"limit IOC 0.2 % over the {_where()} ask read when the order leaves, at most the buy ")
                        + f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
         #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it
         "notional_estimate": f"at most {fmt_usd(tn.allocated(plan))}",
         "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"]),
-        "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on {_said()}",
+        "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on {_where()}",
         #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
         "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "
                             f"{r['target']['price']}, or it exits at the stop" + xr.sealed(r.get("exit_rule"))),
-        "fees": f"Hyperliquid {_said()} taker fee on each fill, read from the fills",
-        "stop_rule": f"{r['stop']} · a stop order is placed on {_said()} as soon as any quantity is filled, "
+        "fees": f"Hyperliquid {_pre()}taker fee on each fill, read from the fills",
+        "stop_rule": f"{r['stop']} · a stop order is placed on {_where()} as soon as any quantity is filled, "
                      f"sized to the position",
         #: TRUE ON ITS NETWORK ONLY (M1): Testnet's funds are no capital; Mainnet's are
         "unbounded_residual": ("Testnet funds — no real capital" if _said() == "Testnet"
@@ -557,8 +575,9 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
 
 #: WHY A RECOMMENDATION WAS ONLY THAT, while it lasted: once the circuit can take it, it is proposed
 #: anew as a Testnet order (Momentum's `notify._upgrade`, BRENTOIL 2026-10-04)
-TRANSIENT = tuple(x for n in ("Testnet", "Mainnet")       # the circuit's network, said either way (M1)
-                  for x in (f"{n} orders are off", f"the {n} campaign is not open", f"{n} could not be read"))
+#: the circuit's network, as each says it (M1; Mainnet never named, Vincent 2026-10-19), and the words of M1 part 4
+TRANSIENT = tuple(x for pre, where in (("Testnet ", "Testnet"), ("", "Hyperliquid"), ("Mainnet ", "Mainnet"))
+                  for x in (f"{pre}orders are off", f"the {pre}campaign is not open", f"{where} could not be read"))
 AGAIN = "again-requests.jsonl"
 AGAIN_STATE = "telegram/again.json"
 
@@ -597,9 +616,9 @@ def no_order_reason(root, now_ms: int) -> str:
     from openinterests.research.momentum_breakout import trader
     state = trader.read_state(root, now_ms)
     if not state:
-        return f"{_said()} orders are off"
+        return f"{_pre()}orders are off"
     if not state.get("open"):
-        return f"the {_said()} campaign is not open"
+        return f"the {_pre()}campaign is not open"
     return "the common order circuit is not delivered yet"
 
 
@@ -694,13 +713,13 @@ class Notifier:
         state, sizes = circuit["state"], circuit["sizes"]
         now_s = self.now_ms // 1000
         if not state:
-            why = f"{_said()} orders are off"
+            why = f"{_pre()}orders are off"
         elif sizes is not None and r["instrument"] not in sizes:
-            why = f"{r['instrument']} is not listed on {_said()}"
+            why = f"{r['instrument']} is not listed on {_where()}"
         elif not state.get("open"):
-            why = f"the {_said()} campaign is not open"
+            why = f"the {_pre()}campaign is not open"
         elif sizes is None:
-            why = f"{_said()} could not be read"
+            why = f"{_where()} could not be read"
         else:
             fiche, why = testnet_proposal(r, number, now_s, account=state["account"],
                                           sz_decimals=sizes[r["instrument"]], url=self.url, root=self.root)

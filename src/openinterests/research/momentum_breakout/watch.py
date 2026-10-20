@@ -32,6 +32,24 @@ def _said() -> str:
     from openinterests.research.momentum_breakout import network
     return network.label(network.current())
 
+
+def _shown() -> "str | None":
+    """« Testnet » on Testnet, None on Mainnet: Mainnet is never named (Vincent, 2026-10-19)."""
+    from openinterests.research.momentum_breakout import network
+    return network.shown()
+
+
+def _where() -> str:
+    """Where an order goes, in a sentence: « Testnet », or « Hyperliquid » on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.where()
+
+
+def _pre() -> str:
+    """« Testnet » before a noun on Testnet, nothing on Mainnet."""
+    from openinterests.research.momentum_breakout import network
+    return network.prefix()
+
 D = Decimal
 WATCH = "watch.json"
 
@@ -68,7 +86,7 @@ def _line(p: dict) -> str:
 
 
 def stopped_text(since_ms: int, held: "list | None") -> str:
-    lines = ["⚠️ " + _b(f"{_said()} trader stopped")
+    lines = ["⚠️ " + _b(f"{_shown()} trader stopped" if _shown() else "Trader stopped")
              + esc(f" · since {local_time(since_ms // 1000, seconds=True)}")]
     if held is None:
         lines.append(esc("The exchange could not be read: the protection is not checked."))
@@ -83,7 +101,7 @@ def stopped_text(since_ms: int, held: "list | None") -> str:
 
 
 def resumed_text() -> str:
-    return _b(f"{_said()} trader running again") + esc(" · it reconciles and resumes the follow.")
+    return _b(f"{_shown()} trader running again" if _shown() else "Trader running again") + esc(" · it reconciles and resumes the follow.")
 
 
 def run(root, *, read, send, now_ms: int) -> "str | None":
