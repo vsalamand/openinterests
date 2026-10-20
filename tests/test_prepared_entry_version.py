@@ -3,6 +3,8 @@ entry, every version before unchanged (the eleven initial configurations, Moment
 rule: at B (a structure), the trigger's level frozen at Confirm (a trigger entry), N % beyond the confirmation close."""
 from __future__ import annotations
 
+from decimal import Decimal as D
+
 import pytest
 
 from openinterests.research.strategies import document as doc
@@ -41,3 +43,50 @@ def test_a_limit_by_its_rule_is_a_valid_version(route, order):
 def test_any_other_order_is_refused_by_name(route, order, why):
     errors = doc.validate(_with(route(), order), editable=True)
     assert any(why in e for e in errors), errors
+
+
+# -- the engine gives a limit its price, for A (an entry at the confirmation) -------------------------------------------
+
+def _a_version(order):
+    from tests.test_strategies_arming import b_doc
+    d = b_doc()
+    d["result"]["composition"]["entry"] = {"kind": "confirmation", "max_over": "0.01", "order": order}
+    d["selection"]["criteria"] = [c for c in d["selection"]["criteria"] if c.get("role") != "entry"]
+    return d
+
+
+@pytest.mark.parametrize("order, price", [
+    ({"kind": "limit", "price": "under_close", "pct": "0.02"}, lambda r: D(r["entry"]["reference_price"]) * D("0.98")),
+    ({"kind": "limit", "price": "at_b"}, lambda r: D(r["configuration"]["structure"]["entry"])),
+])
+def test_a_confirmation_entry_with_a_limit_is_issued_with_its_price(tmp_path, monkeypatch, order, price):
+    from openinterests.research.strategies import engine, store
+    from tests.test_strategies_arming import CONF
+    from tests.test_strategies_hourly_engine import pass_at, put_in_service
+    from tests.profile_scene import allocated_at
+    store.seed(tmp_path)
+    allocated_at(tmp_path, "500", "2026-09-01T00:00:00.000Z")
+    monkeypatch.setattr(store, "cadence", lambda v: None)
+    put_in_service(tmp_path, d=_a_version(order))
+    pass_at(tmp_path, CONF)
+    [r] = engine.recommendations(tmp_path)
+    assert r["order"] == {"kind": "limit", "price": format(price(r).normalize(), "f")}
+
+
+def test_a_trigger_entry_with_a_limit_issues_no_order_yet(tmp_path, monkeypatch):
+    """C — a limit placed AT the trigger close — needs its authorisation before the trigger (lot P3, next): until then
+    the recommendation born at the trigger carries no order, today's path."""
+    from openinterests.research.strategies import engine, store
+    from tests.test_strategies_arming import BREAK, CONF, H, b_doc
+    from tests.test_strategies_hourly_engine import pass_at, put_in_service
+    from tests.profile_scene import allocated_at
+    store.seed(tmp_path)
+    allocated_at(tmp_path, "500", "2026-09-01T00:00:00.000Z")
+    monkeypatch.setattr(store, "cadence", lambda v: None)
+    d = b_doc()
+    d["result"]["composition"]["entry"]["order"] = {"kind": "limit", "price": "at_b"}
+    put_in_service(tmp_path, d=d)
+    for T in range(CONF, BREAK + H, H):
+        pass_at(tmp_path, T)
+    [r] = engine.recommendations(tmp_path)
+    assert "order" not in r
