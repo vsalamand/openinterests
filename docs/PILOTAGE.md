@@ -209,6 +209,16 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    autorisée** (lots P1 → P5, un seul propriétaire, Opus) ; la campagne complète de mutations sur `F` attend M3.
    *Vincent* : le GO de mesure sans remplissage (lot P1), UX-P, le GO Testnet V8 – V13, puis sa décision si l'épreuve
    du stop attaché échoue. *Opus* : le reste, sous `docs/LIVRAISON.md`.
+   **Checkpoint du 2026-10-20 08:36 UTC (GO Vincent, sept entrées confirmées)** : VPS `f4a67a74` →
+   `9ead07a7e5590b023867c84121be475d14ba5a5b` (révision 3.1 du plan comprise), les douze unités avec
+   `OI_NETWORK=testnet`, six services redémarrés ; campagne **`gestures-exits-testnet-2026-10-20` OUVERTE** jusqu'au
+   2026-10-27 08:36:44 UTC au plus (empreinte de 186 fichiers, GO précédent archivé `go-2026-10-18-0cf81317.json`,
+   retour arrière `/root/rollback-checkpoint-2026-10-20/`). Relu : `campaign open`, porte de retrait
+   `refused_permission`, compte `0x2e50…6ba7` 54,044378 USDC, aucune position, aucun ordre. Scénarios, par leur
+   fonction : Move stop resserré, Move Target, Reduce 25 %, Close, sortie par invalidation de la thèse et entrée sur
+   une unité 1H (configurations représentatives), sortie à la Target ; aucun trade forcé, un événement absent est
+   rapporté non exercé. *Vincent* : chaque Approve, Confirm et geste. *Claude* : relire chaque état sur Testnet, puis
+   le bilan à la fermeture.
    **Statut au 2026-10-20.** *Swing* : aucune PR ni branche ouverte ; restent ouverts les parcours jamais exercés sur
    le compte, campagne V1 – V7 du plan (Move stop, Move Target, Reduce, Close par Vincent, sortie par la thèse,
    entrée 1H, sortie à la Target), sous le GO de campagne de Vincent par `/checkpoint`, et, côté unité de temps, le sort de Momentum dans le Builder. *Entrée préparée* : rien de construit ;
