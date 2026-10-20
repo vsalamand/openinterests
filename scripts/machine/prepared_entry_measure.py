@@ -58,7 +58,7 @@ SETTLE_TRIES = 6
 SETTLE_S = 5
 #: AN ORDER OF OURS STILL ALIVE by its status: resting, or a child waiting for its parent's fill or its trigger
 LIVE = ("open", "waitingForFill", "waitingForTrigger")
-#: A STOP THAT PROTECTS NOW: resting at the exchange — a child still waiting for its parent's fill protects nothing
+#: A STOP THAT PROTECTS NOW: resting at the exchange — and the child only once its parent filled completely
 PROTECTING = ("open",)
 EPS = 1e-12
 FLAT, LOOK, LEFT, REFUSED = 0, 3, 4, 2
@@ -185,7 +185,11 @@ def measure(transport, *, coin, side_buy, price, size, stop, out: Path, clock=ti
             note("cancel", cloid=c, answer=transport.cancel(c, coin))
         if pos:
             #: PROTECTED FIRST, for the quantity held, BEFORE the remainder's cancel removes a partial parent's child
-            covered = sum(q for c, q in stops.items() if c in (seen["open"] or ()) or status.get(c) in PROTECTING)
+            #: THE CHILD PROTECTS ONLY ONCE THE PARENT IS READ COMPLETELY FILLED: measured on Testnet (2026-10-20), it is
+            #: listed and `open` from the placing, yet a cancel of a partial parent removes it
+            covered = sum(q for c, q in stops.items()
+                          if (c in (seen["open"] or ()) or status.get(c) in PROTECTING)
+                          and (c != child or status.get(parent) == "filled"))
             missing = abs(pos) - covered
             if missing > EPS:
                 guard = client_id(NAME, coin, boundary, f"protect-{attempt}")

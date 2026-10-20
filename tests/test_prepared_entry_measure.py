@@ -56,7 +56,7 @@ class SimHL:
         self.position += qty if p["buy"] else -qty
         if p["filled"] >= p["sz"] - 1e-12:
             p["status"] = "filled"
-            self.orders[CHILD]["status"] = "open"           # the child is placed at the parent's complete fill
+            self.orders[CHILD]["status"] = "open"           # the child stays, now protecting the whole order
 
     # -- the signer half
     def set_expires_after(self, v):
@@ -66,7 +66,9 @@ class SimHL:
         assert grouping == "normalTpsl" and [r["cloid"] for r in requests] == [PARENT, CHILD]
         self.orders[PARENT] = {"oid": 1, "status": "open", "sz": requests[0]["sz"], "filled": 0.0,
                                "buy": requests[0]["is_buy"]}
-        self.orders[CHILD] = {"oid": 2, "status": "waitingForFill", "sz": requests[1]["sz"], "filled": 0.0,
+        #: AS MEASURED ON TESTNET (2026-10-20, P1): the child is listed in frontendOpenOrders and `open` in
+        #: orderStatus from the placing — before any fill — though the placing's answer says « waitingForFill »
+        self.orders[CHILD] = {"oid": 2, "status": "open", "sz": requests[1]["sz"], "filled": 0.0,
                               "buy": requests[1]["is_buy"]}
         if self.placing_raises:
             raise TimeoutError("answer lost")
@@ -92,8 +94,8 @@ class SimHL:
             hook(self)
         if self.cancel_works and o["status"] in M.LIVE:
             o["status"] = "canceled"
-            if cloid == PARENT and self.orders[CHILD]["status"] == "waitingForFill":
-                self.orders[CHILD]["status"] = "canceled"     # cancelling a parent cancels its waiting child
+            if cloid == PARENT and self.orders[PARENT]["filled"] < self.orders[PARENT]["sz"]:
+                self.orders[CHILD]["status"] = "canceled"     # measured: cancelling the parent cancels its child
         return ok("success", kind="cancel")
 
     def market_open(self, coin, is_buy, sz, px=None, slippage=None, cloid=None, builder=None, reduce_only=False):
@@ -148,7 +150,7 @@ def test_a_clean_measurement_is_verified_flat_from_the_re_reads(tmp_path):
     assert lines[-1] == {"step": "verdict", "at_ms": T0 * 1000, "verified": True, "filled": False,
                          "placed_clean": True}
     placed = next(l for l in lines if l["step"] == "placed")
-    assert placed["answer"]["attached_stop"]["status"] == "waitingForFill"            # the measured fact, raw
+    assert placed["answer"]["attached_stop"]["status"] == "waitingForFill"            # the placing's answer, raw
 
 
 def test_a_partial_fill_while_resting_is_seen_the_rest_cancelled_and_the_position_closed(tmp_path):
