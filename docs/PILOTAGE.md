@@ -219,6 +219,17 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    une unité 1H (configurations représentatives), sortie à la Target ; aucun trade forcé, un événement absent est
    rapporté non exercé. *Vincent* : chaque Approve, Confirm et geste. *Claude* : relire chaque état sur Testnet, puis
    le bilan à la fermeture.
+   **Ré-épinglée le 2026-10-20 10:42 UTC (GO Vincent)** sur `500daee72bf313452a4c6ddb9266bad044876519` (lot P1 de M3,
+   parcours immédiat inchangé), même fenêtre (→ 2026-10-27 08:36:44 UTC), GO précédent archivé
+   `go-2026-10-20-9ead07a7.json` ; avant 10:42 la provenance est `9ead07a7` (dont l'entrée BNB de 08:37), après
+   `500daee7`. Relu : `campaign open`, `refused_permission`, BNB Long 0,199 protégé (stop 705,18, Target 811,12).
+   **Mesure P1 sans remplissage, 10:43 – 10:44 UTC (GO Vincent)**, ETH achat limite GTC 1 850 × 0,006 (mid 2 377,75),
+   stop attaché 1 750, verdict 0 (relu plat, aucun fill), journal `testnet/measure-p1-2026-10-20.jsonl` : marge
+   réservée par l'ordre au carnet = 0,555 USDC de `withdrawable` (notionnel ÷ 20), `totalMarginUsed` inchangé, rendue à
+   l'annulation ; l'enfant a son `oid` (parent + 1), il est **listé et `open` dès la pose**, avant tout fill (Stop
+   Market reduce-only ; l'accusé dit `waitingForFill`), lisible sans rendre le marché indéterminé ; annuler le parent
+   l'annule (même instant). Conséquence pour P2 : un enfant listé ne protège rien tant que le parent n'est pas relu
+   entièrement rempli (outil corrigé, #1068).
    **Statut au 2026-10-20.** *Swing* : aucune PR ni branche ouverte ; restent ouverts les parcours jamais exercés sur
    le compte, campagne V1 – V7 du plan (Move stop, Move Target, Reduce, Close par Vincent, sortie par la thèse,
    entrée 1H, sortie à la Target), sous le GO de campagne de Vincent par `/checkpoint`, et, côté unité de temps, le sort de Momentum dans le Builder. *Entrée préparée* : rien de construit ;
