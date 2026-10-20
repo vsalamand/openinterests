@@ -489,7 +489,9 @@ class Desk:
                  else (refusal[:1].lower() + refusal[1:]).rstrip(".") if refusal else None)
         lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]
         return {**out, "panel": "confirming" if pending else "to_decide",
-                "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"]}
+                "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"],
+                #: A PREPARED ENTRY'S PRICE IS SET ON ITS PAGE BEFORE APPROVE (M3, lot P4)
+                **({"entry_editable": True} if prepared_ and not pending else {})}
 
     # -- a wait (Mainnet readiness plan, M3, lot P4) --------------------------------------------------
 
@@ -593,18 +595,33 @@ class Desk:
             return {"panel": "prepared", "head": f'<b class="no">Cancelled{number}</b>',
                     "card": {"order": f"{s['why']} · {tail}"}, "cancel": None}
         if s["state"] == prepared.PREPARED:
+            from . import quotes
+            conf = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Prepared{number}</b>', *until),
-                    "card": {"order": "prepared · nothing placed yet", **at_fill}, "cancel": "Cancel"}
+                    "card": {"order": "prepared · nothing placed yet", **at_fill, "after": ""}, "cancel": "Cancel",
+                    "lev": conf.get("leverage")}
         busy = " · cancelling" if s["cancelling"] else ""
+        #: THE CONFIRMED FIGURES' LEVERAGE; « At the stops after » is Positions' « orders … if filled » once authorised
+        from . import quotes
+        conf = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
+        more = {"lev": conf.get("leverage")}
         if s["state"] == prepared.PARTLY:
+            #: WHAT RESTS FOR THE QUANTITY FILLED, read on the exchange — never the plan's levels said as protections
+            held = self._resting(f["instrument"])
+            fill = q(s["filled"])
+            risk = (s["filled"] * abs(s["px"] - Decimal(str(f["initial_stop"])))).quantize(Decimal("0.01"))
+            whole = (s["qty"] * abs(s["px"] - Decimal(str(f["initial_stop"])))).quantize(Decimal("0.01"))
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Partly filled{number}</b>', *until),
-                    "card": {"order": f"{q(s['filled'])} of {q(s['qty'])} filled · {q(s['qty'] - s['filled'])} resting"
-                                      + busy, "stop": f"{stop} · for {q(s['filled'])}"},
-                    "cancel": None if s["cancelling"] else "Cancel the rest"}
+                    "card": {"order": f"{fill} of {q(s['qty'])} filled · {q(s['qty'] - s['filled'])} resting" + busy,
+                             "stop": f"{stop} · " + (f"resting ✓ · for {fill}" if held.get("stop") else "being placed"),
+                             "target": (rule or trade_view.price_text(Decimal(str(f["target"]["price"])))) + " · "
+                                       + (f"resting ✓ · for {fill}" if held.get("target") else "being placed"),
+                             "risk": f"${risk:,} of ${whole:,}", "after": ""},
+                    "cancel": None if s["cancelling"] else "Cancel the rest", **more}
         return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *until),
                 "card": {"order": f"resting ✓ · {q(s['qty'])} {ui_short(f['instrument'])} at "
-                                  f"{trade_view.price_text(s['px'])}" + busy, **at_fill},
-                "cancel": None if s["cancelling"] else "Cancel"}
+                                  f"{trade_view.price_text(s['px'])}" + busy, **at_fill, "after": ""},
+                "cancel": None if s["cancelling"] else "Cancel", **more}
 
     def _card_cancelled(self, proposition) -> None:
         """Its card folded to « cancelled » (M3, lot P4) — before its trigger nothing was placed; a card that cannot be
@@ -663,7 +680,8 @@ class Desk:
         rows = [["Entry", f"{px(x['now'])} → {px(price)}", ""]]
         if qty is not None:
             q = Decimal(str(qty))
-            rows += [["Risk", money(-q * abs(price - stop)), ""],
+            #: THE CARD'S OWN WORDS: the risk as an amount, unsigned, as its Risk row says it
+            rows += [["Risk", f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}", ""],
                      ["Max size" if rule else "Size", f"{q.normalize():f} {ui_short(f['instrument'])}", ""]]
             if not rule:
                 rows.append(["RR", str(ui.rr_now(plan, price) or "—"), ""])
@@ -687,6 +705,7 @@ class Desk:
                                                                                          price=str(x["now"])))), x["now"])
         if not rule:
             card["rr"] = str(ui.rr_now(x["plan"], x["now"]) or "—")
+        card["after"] = ""                                  # the book after it is read at Approve, with its figures
         return card
 
     def entry(self, plan_id, gesture, value) -> dict:
@@ -806,7 +825,7 @@ class Desk:
         root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
         fiche = f
         if f.get("is_recommendation"):
-            r = json.loads((root / recs.DIR / f"{f['plan_id']}.json").read_text())
+            r = json.loads(recs.path_of(root, f["plan_id"]).read_text())
             fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
                                   now_ms=int(self.clock() * 1000))
         got = self.service._prix_testnet(coin)
@@ -907,7 +926,7 @@ class Desk:
             handled = {}
         if asked and asked[-1]["request_id"] not in handled:
             return {**view, "panel": "reopening"}
-        r = _json.loads((root / recs.DIR / f"{f['plan_id']}.json").read_text())
+        r = _json.loads(recs.path_of(root, f["plan_id"]).read_text())
         why = rt.again_refusal(r, recs.events_of(root, f["plan_id"]), decided=decided, trades=trades,
                                now_ms=now_ms, attempt=ident)
         last = handled.get(asked[-1]["request_id"]) if asked else None
@@ -956,7 +975,7 @@ class Desk:
         root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
         fiche = f
         if f.get("is_recommendation"):
-            r = json.loads((root / recs.DIR / f"{f['plan_id']}.json").read_text())
+            r = json.loads(recs.path_of(root, f["plan_id"]).read_text())
             fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
                                   now_ms=int(self.clock() * 1000))
         got = self.service._prix_testnet(coin)

@@ -506,6 +506,7 @@ _PREPARED_JS = (
       //: and Target as they stand, one button when it can be cancelled — « Cancel », alone
       rows(s);
       var hb = document.querySelector(".dh .st"); if (hb && s.head && hb.innerHTML !== s.head) hb.innerHTML = s.head;
+      chevron(false);
       html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
       later(5000);
 """),
@@ -514,6 +515,7 @@ _PREPARED_JS = (
     ("""        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
       later(5000);
 """, """      if (s.entry_editable) { html = (asking === "entry" ? entryAsk() : "") + html; wireEntry(); }
+      chevron(!!s.entry_editable);
 """),
     ("""  function load() {
 """, """  var entrySheet = null;
@@ -524,12 +526,17 @@ _PREPARED_JS = (
     return '<div class="mvin"><input type="number" step="any" inputmode="decimal" id="oimv" aria-label="Entry">'
       + '<button class="go" data-g="entry_price" data-in="1">Review</button></div>';
   }
+  //: THE ENTRY ROW'S CHEVRON while its price can be set — never once it is decided
+  function chevron(on) {
+    var e = block && block.querySelector('[data-q="entry"]'), c = e && e.nextElementSibling;
+    if (c) c.style.display = on ? "" : "none";
+  }
   function wireEntry() {
     var e = block && block.querySelector('[data-q="entry"]'), r = e && e.closest(".hr");
     if (r && !r.dataset.sheet) { r.dataset.sheet = "1"; r.style.cursor = "pointer";
       r.addEventListener("click", function () { asking = asking === "entry" ? null : "entry"; entrySheet = null; draw(last); }); }
   }
-"""),
+""", "before"),
     ("""      .then(function (j) {
         el.classList.remove("busy");
 """, """        if (g === "entry_price") entrySheet = j.entry || null;
@@ -543,9 +550,9 @@ def decide_js(where: str, prepared: bool = False) -> str:
     prepared entry's page with its panel (`_PREPARED_JS`)."""
     js = DECIDE_JS
     if prepared:
-        for at, add in _PREPARED_JS:
+        for at, add, *place in _PREPARED_JS:
             assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
-            js = js.replace(at, at + add)
+            js = js.replace(at, add + at if place == ["before"] else at + add)
     if where != "Testnet":
         for old, new in _OFF_TESTNET:
             assert js.count(old) == 1, old                  # a wording moved: the rewrite would silently miss it

@@ -306,12 +306,13 @@ def wait_fiches(root, approval_dir, now_ms: int, label=None) -> list:
         ev = recs.events_of(root, w["id"])
         filled = any(e.get("kind") == "filled" for e in ev)
         running = filled and not any(e.get("kind") == "exit" for e in ev)
-        if not (running or (w.get("status") == recs.WAITING and w["valid_until_ms"] > now_ms)):
-            continue
         l = last.get(w["id"])
         f = recs.as_fiche(w, events=ev, attempt=None if l is None else l["intention_id"],
                           number=None if l is None else signal_number(l["intention_id"]), now_ms=now_ms, label=label)
-        out.append(dict(f, href=ui.wait_href(w["id"])))
+        alive = _order_alive(root, folder, f, l)
+        if not (running or (w.get("status") == recs.WAITING and w["valid_until_ms"] > now_ms) or alive):
+            continue
+        out.append(dict(alive or f, href=ui.wait_href(w["id"])))
     return out
 
 
@@ -803,12 +804,33 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
         #: ONE PLAN PER (STRATEGY, MARKET), as Momentum's: the recommendation whose proposal is to decide, or
         #: whose trade runs — never every recommendation still valid (Markets showed seven ETH rows)
         live = l is not None and fin_locale(etat, l["intention_id"])["fin"] in (VIVANTE, EN_VOL)
-        if not ((live and r["status"] == "open" and r["valid_until_ms"] > now_ms) or (filled and not exited)):
+        f = recs.as_fiche(r, events=ev, attempt=None if l is None else l["intention_id"],
+                          number=None if l is None else signal_number(l["intention_id"]), now_ms=now_ms, label=label)
+        alive = _order_alive(root, folder, f, l)
+        if not ((live and r["status"] == "open" and r["valid_until_ms"] > now_ms) or (filled and not exited) or alive):
             continue
-        out.append(recs.as_fiche(r, events=ev, attempt=None if l is None else l["intention_id"],
-                                 number=None if l is None else signal_number(l["intention_id"]),
-                                 now_ms=now_ms, label=label))
+        out.append(alive or f)
     return out
+
+
+def _order_alive(root, approval_dir, f, line) -> "dict | None":
+    """A PREPARED ENTRY'S ORDER STILL ON THE BOOK (M3, lot P4): sent and not ended — sending, resting, partly
+    filled —, its intention consumed but its trade not over: it keeps its trade's page, until its order's own end
+    (C rests from its placing, past its wait's). The fiche so, or None. Unread: None."""
+    if not line or not line.get("tif") or not approval_dir:
+        return None
+    from . import prepared
+    try:
+        s = prepared.state(root, approval_dir, f, line)
+    except Exception:                                   # noqa: BLE001
+        return None
+    if s is None or s["state"] not in (prepared.SENDING, prepared.RESTING, prepared.PARTLY):
+        return None
+    if s["until_ms"]:
+        from datetime import datetime, timezone
+        end = datetime.fromtimestamp(s["until_ms"] / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        return dict(f, signal_expires_at=max(f["signal_expires_at"], end), status="active")
+    return dict(f, status="active")
 
 
 def marks_needed(root, fiches, *, now_ms: int, approval_dir=None) -> bool:

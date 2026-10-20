@@ -154,7 +154,7 @@ def test_b_authorised_reads_prepared_nothing_placed_its_levels_at_the_fill(tmp_p
     assert st["panel"] == "prepared" and st["cancel"] == "Cancel"
     assert "Prepared · #" in st["head"].replace("</b>", "") and "until" in st["head"]
     assert st["card"] == {"order": "prepared · nothing placed yet", "stop": "$3.1800 · at the fill",
-                          "target": "2R from the fill"}
+                          "target": "2R from the fill", "after": ""}                       # « after » is Positions' now
 
 
 def test_cancel_before_the_trigger_revokes_said_cancelled_nothing_sent(tmp_path, sdk_types):
@@ -378,3 +378,56 @@ def test_the_sealed_sheet_holds_the_plan_s_cap_whatever_the_price_written(tmp_pa
     recs.note(s.tn.sc.root, s.w["id"], {"kind": recs.ENTRY_PRICE, "price": "3.60", "at_ms": 0})
     with pytest.raises(ExecutionRefusal, match="beyond the plan's cap"):
         rt.propose_wait(s.tn.sc.root, s.tn.sc.approval, s.w, account=ACCOUNT, sz_decimals=0, now_ms=s.tn.sc.t * 1000)
+
+
+def test_an_order_resting_keeps_its_trade_page_after_its_wait_ended(tmp_path, sdk_types):
+    """A limit sent rests: its intention is consumed, its trade is not over — its page stays the trade's, never
+    « not taken »; past its wait's end too (C rests from its placing)."""
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
+    placed_c(s)
+    w = next(x for x in recs.waiting(s.tn.sc.root) if x["id"] == s.w["id"])
+    w["valid_until_ms"] = s.tn.sc.t * 1000 - 1                                        # its wait over
+    recs.write_waiting(s.tn.sc.root, w)
+    [f] = pages.wait_fiches(s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000)
+    assert f["href"] == ui.wait_href(s.w["id"]) and f["status"] == "active"
+    assert trade_view.ms_of(f["signal_expires_at"]) > s.tn.sc.t * 1000                  # until its order's own end
+
+
+def test_a_wait_filled_reads_as_its_position_on_its_page(tmp_path, sdk_types):
+    """B triggered and filled: the desk reads its position from where a wait is kept — never a page that fails."""
+    s = a_wait(tmp_path)
+    d, _ = authorised(s)
+    s.trigger(s.tn.sc.t * 1000 + 1000)
+    for _ in range(4):
+        s.tn.cycle(dt=2)
+    st = d.state(s.w["id"])
+    assert st["panel"] == "filled" and st.get("position"), st.get("panel")
+
+
+def test_partly_filled_says_what_rests_for_the_quantity_filled_and_the_risk_taken(tmp_path, sdk_types):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
+    d, line = placed_c(s)
+    s.tn.book.fill_part(line["cloid"], 4)
+    for _ in range(2):
+        s.tn.cycle()
+    st = d.state(s.w["id"])
+    assert st["card"]["stop"] == "$3.1800 · resting ✓ · for 4"
+    assert st["card"]["risk"].startswith("$0.48 of $") and st["lev"]
+
+
+def test_at_the_stops_counts_a_part_filled_as_a_position_its_rest_as_an_order(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import prepared, trades
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
+    d, line = placed_c(s)
+    s.tn.book.fill_part(line["cloid"], 4)
+    for _ in range(2):
+        s.tn.cycle()
+    root, approval, now = s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000
+    fiches = pages.wait_fiches(root, approval, now)
+    orders = prepared.orders(root, approval, fiches)
+    b = trades.book(root, "0x" + "0" * 40, now_ms=now, post=s.tn.book.http, coins=["COINA"])
+    b["positions"] = {"COINA": {"size": D("4"), "entry": D("3.30")}}
+    b["stops"] = {"COINA": [{"px": D("3.18"), "sz": D("4")}]}
+    html = trades.positions_body(fiches, marks={}, capture={"t_ms": now}, book=b, orders=orders, now_ms=now)
+    assert "1 position" in html and "without a stop" not in html
+    assert "-$0.48" in html or "−$0.48" in html                                         # 4 × (3.18 − 3.30)

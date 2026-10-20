@@ -285,7 +285,8 @@ def orders_section(orders, now_ms: int) -> str:
         href = ui.page_href(f)
         rows.append(f'<a class="row" href="{h(href)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid">'
                     f'<div class="name">{h(ui.short(coin))}{ui.side_pill(f)}</div>'
-                    f'<div class="sub">{h(what + until)}</div></div></a>')
+                    #: its facts on every width — a desktop row has no column for them
+                    f'<div class="sub" style="display:block">{h(what + until)}</div></div></a>')
     return f'<div class="lh"><span>Orders · {len(orders)}</span><span></span></div>' + "".join(rows)
 
 
@@ -347,7 +348,11 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None)
     stop; without, as before."""
     ctx = (capture or {}).get("ctx", {})
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
-    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book, marks, orders) if book is not None else "")
+    #: A PART FILLED IS A POSITION (M3, lot P4): counted at its stops as Hyperliquid holds it, its rest an order
+    from . import prepared
+    part = [o["fiche"] for o in orders if o["state"] == prepared.PARTLY]
+    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held + part, book, marks, orders) if book is not None
+                                                     else "")
     body += f'<div class="lh{" m" if book is not None else ""}"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
     if book is not None:
         body += ('<div class="lh d"><span class="grow">Asset</span><span class="col">24h vol</span>'
