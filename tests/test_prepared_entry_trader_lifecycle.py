@@ -291,3 +291,45 @@ def test_a_partly_filled_order_ending_keeps_its_position_managed(tmp_path, sdk_t
                for o in s.tn.book.resting.values())                                     # still protected
     [end] = s.tn.log("entry_end")
     assert D(end["filled"]) == 100                                                      # the entry ends at what filled
+
+
+# -- independent review of #1072 – #1075 (2026-10-20) -------------------------------------------------------------------
+
+def test_a_first_fill_found_in_the_cycle_its_order_ends_is_protected_before_the_remainder_is_cancelled(
+        tmp_path, sdk_types, monkeypatch):
+    """Objection 1: the fill and the end in the SAME cycle — our stop rests for the quantity filled before the
+    parent's cancel, which takes its child with it."""
+    from openinterests.research.paper.model import utc
+    s = _resting(tmp_path, monkeypatch)
+    entry = s.proposal()["cloid"]
+    s.tn.book.fill_part(entry, 100)
+    s.tn.write_go(not_after=utc(s.tn.sc.t + 5))
+    n = len(s.tn.book.calls)
+    s.tn.cycle()                                                              # one cycle: the fill found, the GO over
+    calls = s.tn.book.calls[n:]
+    stop = next(i for i, c in enumerate(calls) if c["verb"] == "order" and c["reduce_only"]
+                and "trigger" in c["type"])
+    cancel = next(i for i, c in enumerate(calls) if c["verb"] == "cancel" and c["cloid"] == entry)
+    assert stop < cancel and D(str(calls[stop]["sz"])) == 100                 # protected first, for what filled
+
+
+def test_a_cancel_decided_goes_on_to_the_terminal_state_even_if_its_reason_goes(tmp_path, sdk_types, monkeypatch):
+    """Objection 2: the Profile changed (the cancel decided), the first cancel without effect, the Profile set back —
+    the cancel goes on until the order is read terminal; the authorisation is never re-armed."""
+    from tests.profile_scene import set_profile
+    s = _resting(tmp_path, monkeypatch)
+    entry = s.proposal()["cloid"]
+    s.tn.book.cancel_noop.add(entry)
+    set_profile(s.tn.sc.root, "20000")
+    s.tn.cycle()
+    assert s.tn.log("entry_cancel")
+    set_profile(s.tn.sc.root, "10000")                                       # the reason is gone
+    for _ in range(3):
+        s.tn.cycle(dt=61)
+    tries = [c for c in s.tn.book.calls if c["verb"] == "cancel" and c["cloid"] == entry]
+    assert len(tries) >= 3                                                    # still cancelling
+    s.tn.book.cancel_noop.clear()
+    for _ in range(3):
+        s.tn.cycle(dt=61)
+    assert not any(o["cloid"] == entry for o in s.tn.book.resting.values()) and s.tn.log("closed")
+    assert len([c for c in s.tn.book.calls if c["verb"] in ("bulk", "order") and not c["reduce_only"]]) == 1

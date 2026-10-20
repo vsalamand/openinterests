@@ -825,9 +825,10 @@ class Trader:
                 f"an order outcome is not confirmed by {_where()} — nothing new on this "
                 "contract until it is")), alert=True)
             return
-        if t["prop"].get("tif") == "Gtc":
-            self._resting_ends(t, entry, plan)
+        prepared = t["prop"].get("tif") == "Gtc"
         if entry["filled"] <= _EPS:
+            if prepared:
+                self._resting_ends(t, entry, plan)
             return self._without_fill(t, entry, plan)
         entry_fill = self._entry(t, entry, plan)
         if abs(net) > _EPS:
@@ -835,8 +836,12 @@ class Trader:
             self._moves(t, plan, net, mark)
             level = self._level(t, plan)
             short = tn.is_short(plan)
-            if self._protect(t, net, level, szd, mark, short=short) and \
-                    self._margin_holds(t, level, short):
+            protected = self._protect(t, net, level, szd, mark, short=short)
+            #: THE REMAINDER'S END COMES AFTER THE STOP FOR WHAT FILLED (review, 2026-10-20): cancelling a partly
+            #: filled parent takes its child with it — whatever the protection's outcome, the end is not held back
+            if prepared:
+                self._resting_ends(t, entry, plan)
+            if protected and self._margin_holds(t, level, short):
                 self._target_sale(t, orders, entry["filled"], plan, szd)
             return
         self._exit(t, orders, plan)
@@ -910,10 +915,12 @@ class Trader:
         terminal: what filled meanwhile stays a position, managed; nothing is ever re-sent."""
         if entry["closed"] is not None or entry["phase"] == RECONCILED or entry["oid"] is None:
             return
-        why = self._resting_end_reason(t, plan)
-        if why is None:
-            return
+        #: A CANCEL DECIDED GOES ON TO THE TERMINAL STATE (review, 2026-10-20): its reason is never judged again — a
+        #: reason gone (a Profile set back) never re-arms an order announced as cancelled
         if not any(l["event"] == "entry_cancel" for l in t["log"]):
+            why = self._resting_end_reason(t, plan)
+            if why is None:
+                return
             t["log"].append(self._note("entry_cancel", intention_id=t["ident"], why=why))
         self._cancel(entry["cloid"])
 
