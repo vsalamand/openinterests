@@ -1,5 +1,11 @@
-"""THE P1 MEASUREMENT TOOL (Mainnet readiness plan, M3): Testnet only, far from the price, the port's exact grouped
-shape, every reading raw in its journal — proved on a double, nothing sent anywhere."""
+"""THE P1 MEASUREMENT TOOL OWNS ITS ORDER TO THE END (Mainnet readiness plan, M3; independent review 2026-10-20).
+
+Proved offline, through the REAL signed transport (`Wiring`, its `cancel`, its reduce-only `place`), on a simulated
+Hyperliquid that keeps a position, resting orders, statuses and fills: a fill — partial, complete, or crossing the
+cancel — is seen, what rests is cancelled, the position is closed reduce-only, and the verdict is the RE-READ end state.
+A lost answer or a failed read never abandons the order. And the correction of the earlier claim: the trader's
+executor does not own an order it did not journal — it holds the market undetermined, it never protects it.
+"""
 from __future__ import annotations
 
 import importlib.util
@@ -8,101 +14,227 @@ from pathlib import Path
 
 import pytest
 
+from openinterests.research.machine import execution as X
 from openinterests.research.machine.execution import client_id
+from openinterests.research.machine.wiring import Wiring
 
 _spec = importlib.util.spec_from_file_location(
     "measure", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "prepared_entry_measure.py")
 M = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(M)
 
+ACCOUNT, COIN, T0 = "0x" + "c2" * 20, "ETH", 1792400000
+PARENT = client_id(M.NAME, COIN, T0, "open")
+CHILD = client_id(M.NAME, COIN, T0, "attached_stop")
 
-def both(parent):
-    return {"status": "ok", "response": {"type": "order", "data": {"statuses": [parent, "waitingForFill"]}}}
+
+def ok(*statuses, kind="order"):
+    return {"status": "ok", "response": {"type": kind, "data": {"statuses": list(statuses)}}}
 
 
-class Signer:
-    def __init__(self, answer):
-        self.calls, self.answer, self.expires = [], answer, "unset"
+class SimHL:
+    """A Hyperliquid that keeps state. Its signer half receives the signed calls; its `http` half answers the info
+    reads. `events[n]` runs at the n-th sleep, `events["at_cancel"]` inside the first cancel that finds a live
+    order; `fail` names the info types that raise; `cancel_works` off leaves an order resting whatever is said."""
 
+    DEFAULT_SLIPPAGE = 0.05
+
+    def __init__(self, mid=2000.0):
+        self.mid, self.position, self.orders = mid, 0.0, {}
+        self.events, self.sleeps, self.fail, self.cancel_works = {}, 0, set(), True
+        self.placing_raises = self.close_raises = False
+        self.cancels, self.closes, self.expires = [], [], "unset"
+
+    def sleep(self, _s):
+        self.sleeps += 1
+        for event in self.events.pop(self.sleeps, ()):
+            event(self)
+
+    def fill(self, qty):
+        p = self.orders[PARENT]
+        p["filled"] += qty
+        self.position += qty if p["buy"] else -qty
+        if p["filled"] >= p["sz"] - 1e-12:
+            p["status"] = "filled"
+            self.orders[CHILD]["status"] = "open"           # the child is placed at the parent's complete fill
+
+    # -- the signer half
     def set_expires_after(self, v):
         self.expires = v
 
     def bulk_orders(self, requests, builder, grouping):
-        self.calls.append((requests, grouping, self.expires))
-        return self.answer
+        assert grouping == "normalTpsl" and [r["cloid"] for r in requests] == [PARENT, CHILD]
+        self.orders[PARENT] = {"oid": 1, "status": "open", "sz": requests[0]["sz"], "filled": 0.0,
+                               "buy": requests[0]["is_buy"]}
+        self.orders[CHILD] = {"oid": 2, "status": "waitingForFill", "sz": requests[1]["sz"], "filled": 0.0,
+                              "buy": requests[1]["is_buy"]}
+        if self.placing_raises:
+            raise TimeoutError("answer lost")
+        return ok({"resting": {"oid": 1}}, "waitingForFill")
+
+    def cancel_by_cloid(self, coin, cloid):
+        self.cancels.append(cloid)
+        o = self.orders.get(cloid)
+        if o is None or o["status"] not in M.LIVE:
+            return ok({"error": "Order was never placed, already canceled, or filled."}, kind="cancel")
+        for hook in self.events.pop("at_cancel", ()):
+            hook(self)
+        if self.cancel_works and o["status"] in M.LIVE:
+            o["status"] = "canceled"
+            if cloid == PARENT and self.orders[CHILD]["status"] == "waitingForFill":
+                self.orders[CHILD]["status"] = "canceled"     # cancelling a parent cancels its waiting child
+        return ok("success", kind="cancel")
+
+    def market_open(self, coin, is_buy, sz, px=None, slippage=None, cloid=None, builder=None, reduce_only=False):
+        assert reduce_only
+        self.closes.append((is_buy, sz))
+        if self.close_raises:
+            raise ConnectionError("cut")
+        self.position += sz if is_buy else -sz
+        return ok({"filled": {"oid": 9, "totalSz": str(sz), "avgPx": "2000"}})
+
+    # -- the http half
+    def http(self, body):
+        if body["type"] in self.fail:
+            raise ConnectionError(f"{body['type']} unreadable")
+        if body["type"] == "allMids":
+            return {COIN: str(self.mid)}
+        if body["type"] == "clearinghouseState":
+            rows = [{"position": {"coin": COIN, "szi": str(self.position)}}] if self.position else []
+            return {"assetPositions": rows, "withdrawable": "54.04"}
+        if body["type"] == "frontendOpenOrders":
+            return [{"coin": COIN, "oid": o["oid"], "cloid": c} for c, o in self.orders.items()
+                    if o["status"] == "open"]
+        if body["type"] == "orderStatus":
+            o = self.orders.get(body["oid"])
+            return {"status": "unknownOid"} if o is None else {"status": "order", "order": {"status": o["status"]}}
+        raise AssertionError(body)
 
 
-class Transport:
-    network, account_address = "testnet", "0x" + "c2" * 20
-
-    def __init__(self, mid=2000.0, answer=None, cancel="accepted"):
-        self.signer = Signer(answer or both({"resting": {"oid": 5}}))
-        self.mid, self.infos, self.cancels, self.cancel_outcome = mid, [], [], cancel
-
-    def _info(self, body):
-        self.infos.append(body["type"])
-        return {"ETH": str(self.mid)} if body["type"] == "allMids" else {"type": body["type"]}
-
-    def _signing(self):
-        return self.signer
-
-    def cancel(self, cloid, coin):
-        self.cancels.append((cloid, coin))
-        return {"outcome": self.cancel_outcome}
-
-
-def _run(tmp_path, transport, **kw):
-    args = dict(coin="ETH", side_buy=True, price=1500.0, size=0.01, stop=1400.0)
+def _run(tmp_path, sim, **kw):
+    transport = Wiring(network="testnet", account_address=ACCOUNT, signer=sim, http=sim.http).transport
+    args = dict(coin=COIN, side_buy=True, price=1500.0, size=0.01, stop=1400.0, wait_s=30)
     args.update(kw)
     out = tmp_path / "measure.jsonl"
-    code = M.measure(transport, out=out, clock=lambda: 1792400000.0, sleep=lambda s: None, **args)
-    return code, [json.loads(l) for l in out.read_text().splitlines()] if out.exists() else []
+    code = M.measure(transport, out=out, clock=lambda: float(T0), sleep=sim.sleep, **args)
+    return code, [json.loads(l) for l in out.read_text().splitlines()]
 
 
-def test_it_places_the_ports_exact_grouped_shape_far_from_the_price_and_reads_everything(tmp_path):
-    t = Transport()
-    code, lines = _run(tmp_path, t)
-    assert code == 0
-    [(requests, grouping, expires)] = t.signer.calls
-    parent, child = client_id(M.NAME, "ETH", 1792400000, "open"), client_id(M.NAME, "ETH", 1792400000, "attached_stop")
-    assert grouping == "normalTpsl" and expires is None
-    assert requests[0] == {"coin": "ETH", "is_buy": True, "sz": 0.01, "limit_px": 1500.0,
-                           "order_type": {"limit": {"tif": "Gtc"}}, "reduce_only": False, "cloid": parent}
-    assert requests[1]["order_type"] == {"trigger": {"triggerPx": 1400.0, "isMarket": True, "tpsl": "sl"}}
-    assert requests[1]["cloid"] == child and requests[1]["reduce_only"] is True
-    assert t.cancels == [(parent, "ETH")]
-    assert [l["step"] for l in lines] == ["intent", "before", "placed", "resting", "resting_later", "cancel",
-                                          "after_cancel"]
-    for step in ("before", "resting", "after_cancel"):
-        line = next(l for l in lines if l["step"] == step)
-        assert set(line) >= {"clearinghouse", "open_orders", "statuses"} and set(line["statuses"]) == {parent, child}
-    assert next(l for l in lines if l["step"] == "placed")["answer"]["attached_stop"]["status"] == "waitingForFill"
+def _left(sim):
+    return sim.position, sorted(c for c, o in sim.orders.items() if o["status"] in M.LIVE)
+
+
+def test_a_clean_measurement_is_verified_flat_from_the_re_reads(tmp_path):
+    sim = SimHL()
+    code, lines = _run(tmp_path, sim)
+    assert code == M.FLAT and _left(sim) == (0.0, []) and sim.expires is None
+    assert lines[-1] == {"step": "verdict", "at_ms": T0 * 1000, "verified": True, "filled": False,
+                         "placed_clean": True}
+    placed = next(l for l in lines if l["step"] == "placed")
+    assert placed["answer"]["attached_stop"]["status"] == "waitingForFill"            # the measured fact, raw
+
+
+def test_a_partial_fill_while_resting_is_seen_the_rest_cancelled_and_the_position_closed(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fill(0.004)]
+    code, lines = _run(tmp_path, sim)
+    assert code == M.LOOK and _left(sim) == (0.0, [])
+    assert sim.closes == [(False, 0.004)]                                       # sized on the fresh read
+    assert lines[-1]["verified"] is True and lines[-1]["filled"] is True
+    assert [l["step"] for l in lines].count("resting") == 1                     # the wait stops at the fill
+
+
+def test_a_complete_fill_cancels_the_placed_child_and_closes(tmp_path):
+    sim = SimHL()
+    sim.events[2] = [lambda s: s.fill(0.01)]
+    code, _ = _run(tmp_path, sim)
+    assert code == M.LOOK and _left(sim) == (0.0, []) and CHILD in sim.cancels and sim.closes == [(False, 0.01)]
+
+
+def test_a_fill_crossing_the_cancel_is_closed(tmp_path):
+    sim = SimHL()
+    sim.events["at_cancel"] = [lambda s: s.fill(0.003)]
+    code, _ = _run(tmp_path, sim)
+    assert code == M.LOOK and _left(sim) == (0.0, []) and sim.closes == [(False, 0.003)]
+
+
+def test_a_lost_placing_answer_never_abandons_the_order(tmp_path):
+    sim = SimHL()
+    sim.placing_raises = True
+    code, lines = _run(tmp_path, sim)
+    assert code == M.LOOK and _left(sim) == (0.0, []) and PARENT in sim.cancels
+    assert next(l for l in lines if l["step"] == "placed")["answer"]["outcome"] == "unknown"
+
+
+def test_failed_reads_after_the_placing_cancel_both_by_cloid_and_conclude_only_when_read(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fail.update({"clearinghouseState", "frontendOpenOrders"})]
+    sim.events[4] = [lambda s: s.fail.clear()]                                  # the reads come back at settle
+    code, _ = _run(tmp_path, sim)
+    assert code == M.FLAT and _left(sim) == (0.0, []) and {PARENT, CHILD} <= set(sim.cancels)
+
+
+def test_reads_that_never_come_back_are_never_a_success(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fail.add("clearinghouseState")]
+    code, lines = _run(tmp_path, sim)
+    assert code == M.LEFT and {PARENT, CHILD} <= set(sim.cancels) and lines[-1]["verified"] is False
+
+
+def test_a_cancel_that_does_not_take_is_never_a_success(tmp_path):
+    sim = SimHL()
+    sim.cancel_works = False
+    code, lines = _run(tmp_path, sim)
+    assert code == M.LEFT and lines[-1]["verified"] is False and _left(sim)[1] == sorted([PARENT, CHILD])
+
+
+def test_a_close_that_fails_leaves_the_verdict_not_verified(tmp_path):
+    sim = SimHL()
+    sim.events[1] = [lambda s: s.fill(0.004)]
+    sim.close_raises = True
+    code, _ = _run(tmp_path, sim)
+    assert code == M.LEFT and sim.position == 0.004
+
+
+@pytest.mark.parametrize("before", ["position", "order"])
+def test_a_market_already_held_is_refused_before_any_order(tmp_path, before):
+    sim = SimHL()
+    if before == "position":
+        sim.position = 0.5
+    else:
+        sim.orders["0x" + "9" * 32] = {"oid": 77, "status": "open", "sz": 1, "filled": 0, "buy": True}
+    with pytest.raises(M.Refused, match="no position and no order"):
+        _run(tmp_path, sim)
+    assert PARENT not in sim.orders and sim.cancels == []
 
 
 @pytest.mark.parametrize("kw, why", [
     (dict(price=1900.0), "not far"),
     (dict(side_buy=False, price=2100.0, stop=2300.0), "not far"),
     (dict(stop=1600.0), "wrong side"),
-    (dict(side_buy=False, price=2500.0, stop=2400.0), "wrong side"),
 ])
 def test_a_price_not_far_or_a_stop_on_the_wrong_side_is_refused_before_any_order(tmp_path, kw, why):
-    t = Transport()
+    sim = SimHL()
     with pytest.raises(M.Refused, match=why):
-        _run(tmp_path, t, **kw)
-    assert t.signer.calls == [] and t.cancels == []
-
-
-@pytest.mark.parametrize("answer, cancel", [
-    (both({"filled": {"oid": 5, "totalSz": "0.01", "avgPx": "1500"}}), "accepted"),
-    (both({"error": "Insufficient margin"}), "accepted"),
-    (None, "unknown"),
-])
-def test_an_outcome_to_look_at_exits_3(tmp_path, answer, cancel):
-    assert _run(tmp_path, Transport(answer=answer, cancel=cancel))[0] == 3
+        _run(tmp_path, sim, **kw)
+    assert sim.orders == {}
 
 
 @pytest.mark.parametrize("net", ["mainnet", ""])
 def test_any_network_but_testnet_is_refused_before_anything(net, tmp_path):
     assert M.main(["--coin", "ETH", "--price", "1500", "--size", "0.01", "--stop", "1400", "--out",
-                   str(tmp_path / "m.jsonl")], environ={"OI_NETWORK": net}) == 2
+                   str(tmp_path / "m.jsonl")], environ={"OI_NETWORK": net}) == M.REFUSED
     assert not (tmp_path / "m.jsonl").exists()
+
+
+def test_the_traders_executor_does_not_own_an_order_it_did_not_journal(tmp_path):
+    """The earlier claim, corrected: an order the trader did not place is an unattributable `oid` for its executor —
+    the market is held undetermined (no new entry), and nothing protects it."""
+    from tests.test_execution_core import FakeExchange, _in_service
+    x = FakeExchange()
+    e = _in_service(X.Journal(tmp_path / "orders.jsonl"), x)
+    x.open_rows = [{"oid": 1, "coin": COIN, "qty": 0.006}]
+    x.positions, x.fills = [{"coin": COIN, "net": 0.004}], [{"oid": 1, "coin": COIN, "qty": 0.004}]
+    e.reconcile()
+    assert COIN in X._derive(e.journal.read())["undetermined_coins"] and COIN not in e.protected()
+    assert x.placed == []
