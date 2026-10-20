@@ -99,6 +99,20 @@ def filled(root, rec_id: str) -> bool:
 WAITING = "waiting"
 
 
+#: CANCEL (Mainnet readiness plan, M3): an authorisation revoked by its owner — before the trigger nothing is sent, after
+#: the placing the order resting is cancelled, verified; written once in the record's events (one writer, appended)
+REVOKED = "revoked"
+
+
+def revoke(root, rec_id: str, *, why: str = "cancelled by you", at_ms: int) -> None:
+    if not revoked(root, rec_id):
+        note(root, rec_id, {"kind": REVOKED, "why": why, "at_ms": at_ms})
+
+
+def revoked(root, rec_id: str) -> "str | None":
+    return next((e.get("why") or "cancelled" for e in events_of(root, rec_id) if e.get("kind") == REVOKED), None)
+
+
 def path_of(root, rec_id: str) -> Path:
     """A record's file: the recommendation's, or — none — the wait's, kept apart (M3)."""
     p = Path(root) / DIR / f"{rec_id}.json"
@@ -142,6 +156,8 @@ def authorised(root, approval_dir, r: dict) -> "str | None":
         if not any(d.get("intention_id") == last and d.get("event") == "approuvée" for d in decisions["lines"]):
             return None
         if any(l.get("intention_id") == last and l.get("event") in (INVALIDEE, EXPIREE) for l in lines["lines"]):
+            return None
+        if revoked(root, r["id"]):
             return None
         return last
     except Exception:                                   # noqa: BLE001 — unread: never authorised

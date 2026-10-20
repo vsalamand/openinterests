@@ -176,3 +176,43 @@ def test_the_unit_s_exact_bound_one_millisecond_inside_is_sent_at_the_unit_is_pa
         s.trigger(close)
         s.tn.cycle(dt=0)
         assert bool(s.entries()) is sent, (age, s.tn.log("no_trade"))
+
+
+# -- B's Target, 2R from the fill (M3, lot P3) --------------------------------------------------------------------------
+
+def test_b_s_target_is_its_r_multiple_from_the_fill_not_from_its_cap(tmp_path, sdk_types):
+    s = WaitTN(tmp_path)
+    at = s.authorise()
+    s.trigger(at + 1000)
+    s.tn.cycle()
+    s.tn.cycle()
+    avg = D("3.45")                                                                   # the Ioc filled at the ask
+    [sale] = [o for o in s.tn.book.resting.values() if o["trigger"] is None and o["reduce_only"]]
+    assert sale["limit"] == avg + 2 * (avg - D("3.18"))                               # 2 R from the fill: 3.99
+    assert s.w["target"]["kind"] == "2 R" and sale["limit"] != D(s.w["target"]["price"])
+
+
+# -- Cancel (M3, lot P3): revoked before the trigger, nothing sent; after the placing, the order cancelled --------------
+
+def test_a_wait_revoked_before_its_trigger_is_never_sent(tmp_path, sdk_types):
+    s = WaitTN(tmp_path)
+    at = s.authorise()
+    recs.revoke(s.tn.sc.root, s.w["id"], at_ms=at + 500)
+    assert recs.authorised(s.tn.sc.root, s.tn.sc.approval, s.w) is None
+    s.trigger(at + 1000)
+    s.tn.cycle()
+    assert s.entries() == [] and s.tn.log("no_trade")[0]["why"] == "cancelled by you"
+
+
+def test_c_revoked_after_its_placing_is_cancelled_verified(tmp_path, sdk_types):
+    s = WaitTN(tmp_path, order={"kind": "limit", "price": "3.30"})
+    at = s.authorise()
+    s.trigger(at + 1000)
+    s.tn.cycle()
+    entry = s.line["cloid"]
+    assert any(o["cloid"] == entry for o in s.tn.book.resting.values())
+    recs.revoke(s.tn.sc.root, s.w["id"], at_ms=s.tn.sc.t * 1000)
+    for _ in range(3):
+        s.tn.cycle()
+    assert "cancelled by you" in s.tn.log("entry_cancel")[0]["why"]
+    assert not s.tn.book.resting and s.tn.log("closed")                                # its child with it

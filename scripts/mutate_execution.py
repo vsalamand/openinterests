@@ -5624,6 +5624,22 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": "B's Target is read at its cap, not from the fill",
+     "old": '        if t["prop"].get("send_after") and t["prop"].get("tif") == "Ioc" and r and entry is not None:',
+     "new": '        if False:'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/recommendations.py',
+     "what": 'a revoked wait stays authorised',
+     "old": '        if revoked(root, r["id"]):\n            return None\n        return last',
+     "new": '        return last'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a wait revoked before its trigger is sent',
+     "old": '        why = recs.revoked(self.root, w["id"])\n        if why:\n            return why',
+     "new": '        why = None\n        if why:\n            return why'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'an order revoked after its placing keeps resting',
+     "old": '            why = recs.revoked(self.root, rt.rec_id_of(prop))\n            if why:\n                return why',
+     "new": '            why = None\n            if why:\n                return why'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a trigger close in the future sends',
      "old": '        if age < 0:\n            return "the trigger close is in the future"',
