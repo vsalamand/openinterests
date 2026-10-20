@@ -216,6 +216,7 @@ nav.desk{display:none}
 .acctm summary{list-style:none;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;
  border-radius:10px;color:#9A9A96;cursor:pointer}.acctm summary::-webkit-details-marker{display:none}
 .acctm summary svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.acctm summary svg.acct-i{width:22px;height:22px;stroke-width:1.8}
 .acctm[open] summary{background:#1B1B1F;color:#F2F2F0}
 .acctmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;padding:6px;border-radius:12px;
  background:#141416;border:1px solid #2A2A2F;box-shadow:0 12px 32px rgba(0,0,0,.5)}
@@ -250,6 +251,8 @@ nav.desk{display:none}
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
 ICON_DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg>'
+ICON_ACCOUNT = ('<svg class="acct-i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle>'
+                '<path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"></path></svg>')
 TAB_ICONS = {
     "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
     "Positions": '<path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path>',
@@ -445,14 +448,16 @@ def account(address):
 def account_menu(network: "str | None") -> str:
     """THE ACCOUNT MENU (Vincent, 2026-10-08 and 2026-10-12): the label at the top right opens the trader's account,
     shortened, and « Capital and risk » — never a main tab. It names « Testnet » there; on Mainnet (`network` None) no
-    network is ever named (Vincent, 2026-10-19): the account's short address, « Account » when unread."""
+    network is ever named (Vincent, 2026-10-19) and the label is an icon (Vincent, 2026-10-20: « juste un icone suffit
+    ici »), so the back button shares its line; the account's short address is inside."""
     from .profile import short_address
     if network:
         who = f"{network} · {short_address(ACCOUNT)}" if ACCOUNT else network
-        label, ident = network, f'<div class="acctid">{h(who)}</div>'
-    else:                                               # the label is the account: not said twice
-        label, ident = (short_address(ACCOUNT) if ACCOUNT else "Account"), ""
-    return (f'<details class="acctm"><summary>{h(label)}{ICON_DOWN}</summary><div class="acctmenu">'
+        summary, ident = f"<summary>{h(network)}{ICON_DOWN}</summary>", f'<div class="acctid">{h(who)}</div>'
+    else:
+        summary = f'<summary aria-label="Account">{ICON_ACCOUNT}</summary>'
+        ident = f'<div class="acctid">{h(short_address(ACCOUNT))}</div>' if ACCOUNT else ""
+    return (f'<details class="acctm">{summary}<div class="acctmenu">'
             f'{ident}<a href="profile/capital/">Capital and risk</a></div></details>')
 
 
