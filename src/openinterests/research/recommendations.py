@@ -337,7 +337,9 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         #: a « thesis_checked », « invalid » on a « thesis_invalid »
         "thesis_events": [e for e in r.get("events") or () if e.get("kind") in ("thesis_checked", "thesis_invalid")],
         **_min_rr(r),
-        **({"wait": wait_view(r)} if r.get("waiting") else {}),
+        #: A WAIT REVOKED speaks in the past (independent review, 2026-10-20): no condition still awaited
+        **({"wait": dict(wait_view(r), **({"revoked": True} if any(e.get("kind") == REVOKED for e in events) else {}))}
+           if r.get("waiting") else {}),
         #: A · A LIMIT RESTING FROM CONFIRM (M3, lot P4): its exact price, for its page
         **({"limit_order": r["order"]} if r.get("order") and not r.get("waiting") else {}),
     }

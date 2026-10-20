@@ -574,3 +574,13 @@ def test_the_telegram_list_says_a_limit_s_rr_at_its_limit(tmp_path, sdk_types):
     r = {k: v for k, v in s.w.items() if k != "waiting"}
     a = dict(r, order={"kind": "limit", "price": "3.30"})
     assert rt.list_rr(a, D("3.45")) == ui.rr_now(recs.as_plan(a), D("3.30")) != rt.list_rr(r, D("3.45"))
+
+
+def test_a_wait_cancelled_says_its_condition_in_the_past_on_its_page(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d, _ = authorised(s)
+    d.press(s.w["id"], "cancel")
+    f = fiche_of(s)
+    why = trade_view.why(None, "", wait=f["wait"])
+    assert "Waits for" not in why and "Invalid" not in why and "Condition" in why
+    assert "after the" not in trade_view.wait_entry(f, D("3.5333"))

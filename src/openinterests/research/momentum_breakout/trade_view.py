@@ -204,7 +204,7 @@ def wait_entry(f, limit) -> str:
     Why's."""
     w, short = f["wait"], ui.is_short(f)
     #: THE MOMENT ONLY WHILE IT IS TO COME: once triggered, the price and the way alone
-    after = "" if w.get("triggered_ms") else f" · after the {unit_words(w['timeframe'])} close"
+    after = "" if w.get("triggered_ms") or w.get("revoked") else f" · after the {unit_words(w['timeframe'])} close"
     if w.get("order"):
         return f"{price_text(D(str(w['order']['price'])))} · limit{after}"
     return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}{after}"
@@ -351,6 +351,11 @@ def wait_event(sig, wait) -> str:
             f'<div class="what">{h(w)}</div><div class="vals">{h(v)}' + (f"<i>{h(t)}</i>" if t else "") + "</div>"
             for w, v, t in [(w, v, t) for w, v, t in setup]
             + [("Triggered", said, ui.paris(int(wait["triggered_ms"])))]) + "</div>")
+    if wait.get("revoked"):
+        #: CANCELLED BEFORE ITS TRIGGER: the condition it had, nothing awaited, nothing to invalidate
+        return ('<div class="ev two">' + "".join(
+            f'<div class="what">{h(w)}</div><div class="vals">{h(v)}' + (f"<i>{h(t)}</i>" if t else "") + "</div>"
+            for w, v, t in [(w, v, t) for w, v, t in setup] + [("Condition", said, "")]) + "</div>")
     lines = [(w, v, t) for w, v, t in setup] + [("Waits for", said, "")]
     if wait.get("invalid"):
         lines.append(("Invalid", wait["invalid"], ""))
