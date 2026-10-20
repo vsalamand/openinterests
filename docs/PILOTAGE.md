@@ -187,7 +187,12 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    du circuit déclaré par chaque unité (`OI_NETWORK`, #1047 ratifié sans GO de déploiement, puis #1048 – #1051) ;
    M2, le catalogue de mutations du chemin d'ordre (#1052, 49 mutations, toutes tuées). Écrans Mainnet présentés
    en captures avec leur auto-revue (`openinterests-reviews/35-mainnet-screens`) ; ces captures ont trouvé et fait
-   corriger un refus de tout ordre Mainnet (#1051). **La campagne complète de mutations et la machine éphémère
+   corriger un refus de tout ordre Mainnet (#1051). **Écrans Mainnet clos le 2026-10-20** (revue indépendante
+   favorable, 4/5 ; validation de Vincent), quatre corrections intégrées sur `main` (`22ff3bd5`), rien de déployé :
+   Mainnet jamais nommé, menu de compte en icône (#1055) ; aucune phrase sous Approve ni Confirm (#1058) ; la
+   recherche filtre (#1056) ; le retour sur la ligne du haut, tenu au défilement (#1057). #1055 et #1057 portent en
+   plus de la tête revue un commit chacun, demandé par Vincent sur la galerie (icône de compte, retour sur la même
+   ligne) et validé par lui. **La campagne complète de mutations et la machine éphémère
    attendent le candidat stabilisé** : l'entrée confirmée à l'avance puis exécutée sans second appui (cadrage
    Fable, session Stratégie) modifiera le même chemin d'ordre ; sa construction attend la ratification de son
    périmètre et de son budget. *Vincent* : la validation des écrans Mainnet, A1 (adopter le texte R5), A2
@@ -203,6 +208,11 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    autorisée** (lots P1 → P5, un seul propriétaire, Opus) ; la campagne complète de mutations sur `F` attend M3.
    *Vincent* : le GO de mesure sans remplissage (lot P1), UX-P, le GO Testnet V8 – V13, puis sa décision si l'épreuve
    du stop attaché échoue. *Opus* : le reste, sous `docs/LIVRAISON.md`.
+   **Statut au 2026-10-20.** *Swing* : aucune PR ni branche ouverte ; restent ouverts les parcours jamais exercés sur
+   le compte, campagne V1 – V7 du plan (Move stop, Move Target, Reduce, Close par Vincent, sortie par la thèse,
+   entrée 1H, sortie à la Target), sous le GO de campagne de Vincent par `/checkpoint`, et, côté unité de temps, le sort de Momentum dans le Builder. *Entrée préparée* : rien de construit ;
+   reprise au lot P1 (contrat et port, stop attaché au parent), jour 1 au premier commit, ligne d'arrêt au jour 22,
+   même propriétaire (Opus) ; ses mesures sans remplissage attendent le GO de mesure de Vincent.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
