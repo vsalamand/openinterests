@@ -585,6 +585,61 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     return sealed(fiche), ""
 
 
+def waiting_proposal(w: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None, root=None):
+    """THE SHEET OF A WAIT (Mainnet readiness plan, M3, lot P3), what Approve and Confirm decide before the trigger:
+    B — at once after the trigger, `once · Ioc`, its CAPS (the price at most the trigger's level plus its share, the
+    size at most the risk at that cap); C — a limit placed at the trigger close, `limit · Gtc`, its EXACT price and
+    the size at it; both with `send_after` naming the configuration and the entry's unit. `(sheet, "")` or
+    `(None, why)`. Valid until the wait ends."""
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    from openinterests.research.momentum_breakout import profile
+    from openinterests.research.momentum_breakout import testnet as tn
+    base, why = testnet_proposal({k: v for k, v in w.items() if k != "order"}, number, now_s, account=account,
+                                 sz_decimals=sz_decimals, url=url, root=root)
+    if base is None:
+        return None, why
+    plan = profile.attach(root, recs.as_plan(w)) if root is not None else recs.as_plan(w)
+    short, tf = w["direction"] == "short", w["trigger"].get("timeframe") or w["configuration"]["timeframe"]
+    after = {"configuration": str(w["configuration"]["id"]), "timeframe": tf}
+    order = w.get("order")
+    if order is None:
+        px = base["limit_px"]
+        kind, tif, how = "once", "Ioc", f"at once after the {tf} close that passes the trigger, at {'least' if short else 'most'} {px}"
+    else:
+        px = representable_price(float(D(str(order["price"]))), side=SELL if short else BUY,
+                                 sz_decimals=sz_decimals, ecart=D(0))
+        if px is None:
+            return None, "the limit price is not representable on this contract"
+        kind, tif, how = "limit", "Gtc", f"a limit Gtc at {px} placed after the {tf} close that passes the trigger"
+    qty, why = tn.size_at(plan, px, sz_decimals)
+    if qty is None:
+        return None, why
+    fiche = dict(base, hash="")
+    fiche.update({"order": kind, "tif": tif, "send_after": after, "limit_px": px, "quantity": float(qty),
+                  "order_type": f"{how}; sized at most the risk at that price; nothing on {_where()} before"})
+    return sealed(fiche), ""
+
+
+def propose_wait(root, approval, w: dict, *, account: str, sz_decimals: int, now_ms: int, url=None) -> dict:
+    """A WAIT PROPOSED (Mainnet readiness plan, M3): its sheet written under the next number, without Telegram — a
+    wait is opened from Watching; the proposal line, or a refusal."""
+    from openinterests.research.machine.execution import ExecutionRefusal
+    lines = registry.read(Path(approval) / INTENTIONS)
+    if lines["verdict"] not in (registry.INTACT, registry.ABSENT):
+        raise ExecutionRefusal(f"the intentions' register is {lines['verdict']}")
+    number = max([signal_number(l.get("intention_id", "")) or 0 for l in lines.get("lines") or ()
+                  if l.get("event") == PROPOSEE], default=0) + 1
+    fiche, why = waiting_proposal(w, number, now_ms // 1000, account=account, sz_decimals=sz_decimals, url=url,
+                                  root=root)
+    if fiche is None:
+        raise ExecutionRefusal(why)
+    writer = Proposer(Path(approval) / INTENTIONS, strategy_id=strategy_key(w["strategy"]["id"]), nonces=_nonce)
+    try:
+        return writer.propose(fiche, boundary=number)
+    finally:
+        writer.close()
+
+
 def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int) -> "tuple | None":
     """A · A LIMIT RESTING FROM CONFIRM (Mainnet readiness plan, M3): the recommendation's entry `order`
     `{"kind": "limit", "price"}` gives the exact price, known and confirmed at Confirm — `(price, quantity)` at

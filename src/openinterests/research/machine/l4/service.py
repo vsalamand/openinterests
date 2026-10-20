@@ -423,7 +423,7 @@ class Service:
         #: WITHIN THE SEALED FICHE'S QUANTITY (sealed on the allocated capital when proposed, 2026-10-13)
         q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=proposition["limit_px"], free=free,
                               max_leverage=top, sealed_qty=proposition.get("quantity"),
-                              prepared=proposition.get("tif") == "Gtc")
+                              prepared=proposition.get("tif"))
         if q is None:
             return {"ok": False, "quote": None, "why": why}
         if phase == "peek":

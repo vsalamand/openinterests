@@ -282,6 +282,7 @@ ORDER_PATH_SUITES = [
     "tests/test_prepared_entry_version.py",
     "tests/test_prepared_entry_waiting_plan.py",
     "tests/test_prepared_entry_waiting_engine.py",
+    "tests/test_prepared_entry_wait_proposal.py",
 ]
 
 
@@ -5622,6 +5623,26 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations_telegram.py',
+     "what": "a wait's sheet names no send condition",
+     "old": '    fiche.update({"order": kind, "tif": tif, "send_after": after,',
+     "new": '    fiche.update({"order": kind, "tif": tif,'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations_telegram.py',
+     "what": "B's size is not capped at the risk at its cap",
+     "old": '    qty, why = tn.size_at(plan, px, sz_decimals)\n    if qty is None:\n        return None, why\n    fiche = dict(base, hash="")',
+     "new": '    qty, why = D(str(base["quantity"])), ""\n    if qty is None:\n        return None, why\n    fiche = dict(base, hash="")'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations_telegram.py',
+     "what": "C's limit is not its exact price",
+     "old": '        px = representable_price(float(D(str(order["price"]))), side=SELL if short else BUY,\n                                 sz_decimals=sz_decimals, ecart=D(0))\n        if px is None:\n            return None, "the limit price is not representable on this contract"\n        kind, tif, how = "limit"',
+     "new": '        px = base["limit_px"]\n        if px is None:\n            return None, "the limit price is not representable on this contract"\n        kind, tif, how = "limit"'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
+     "what": "a wait's quote is tagged Gtc whatever its sheet",
+     "old": '            **({"tif": prepared if isinstance(prepared, str) else "Gtc"} if prepared else {})}, ""',
+     "new": '            **({"tif": "Gtc"} if prepared else {})}, ""'},
+    {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": "a wait's plan cannot be read by its proposal",
+     "old": '    if not path.exists():                               # A WAIT (Mainnet readiness plan, M3): kept apart',
+     "new": '    if False:                                           # A WAIT (Mainnet readiness plan, M3): kept apart'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
      "what": "an authorised wait's trigger issues a second recommendation",
      "old": '                        and rec_waiting.authorised(root, approval, w)):\n                    if not any(',
@@ -5728,7 +5749,7 @@ ORDER_PATH_MUTATIONS = [
      "new": '    if False:\n        #: A PREPARED LIMIT'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
      "what": 'a resting limit is refused at the send when the book is past it',
-     "old": '    if q.get("tif") == "Gtc":\n        pass',
+     "old": '    if q.get("tif"):\n        pass',
      "new": '    if False:\n        pass'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
      "what": 'a prepared limit is resized under its sealed size',

@@ -82,7 +82,7 @@ def _not_sealed(size, sealed_qty) -> str:
 
 
 def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
-          sealed_qty=None, prepared: bool = False) -> "tuple[dict | None, str]":
+          sealed_qty=None, prepared=None) -> "tuple[dict | None, str]":
     """`(quote, "")` at the book price read now (the ask for a long, the bid for a short), or
     `(None, why)` — the trader's rule exactly: limit 0.2 % beyond the book, never beyond the plan's
     limit, its RR not under the strategy's minimum at entry; the size at that limit, within the sealed
@@ -130,7 +130,8 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
             #: share of the allocated capital, or the profile's max when smaller
             "risk_budget_usd": plan["risk_budget"]["usd"], "risk_source": plan["risk_budget"]["source"],
             "risk_basis": plan["risk_budget"]["basis"], "risk_allocated_usd": plan["risk_budget"]["allocated_usd"],
-            **({"tif": "Gtc"} if prepared else {})}, ""
+            #: THE SHEET'S TIF (M3): Gtc a limit that rests (A, C), Ioc an entry at once after the trigger (B)
+            **({"tif": prepared if isinstance(prepared, str) else "Gtc"} if prepared else {})}, ""
 
 
 def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None) -> str:
@@ -145,8 +146,8 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
     if why:
         return why
     lim = float(q["limit_px"])
-    if q.get("tif") == "Gtc":
-        pass                                        # a prepared limit rests: the book does not bound it (M3)
+    if q.get("tif"):
+        pass                                        # prepared: a limit rests, or B waits its trigger — no book bound (M3)
     elif q.get("side") == "short":
         if float(book) < lim:
             return f"the {_pre()}bid {tn._px(book)} is under the confirmed limit {tn._px(lim)}"

@@ -1612,7 +1612,10 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
     if not rt.is_recommendation(prop):
         return store.load(l4.plan_id_of(prop))
     rid = rt.rec_id_of(prop)
-    r = json.loads((Path(root) / recs.DIR / f"{rid}.json").read_text())
+    path = Path(root) / recs.DIR / f"{rid}.json"
+    if not path.exists():                               # A WAIT (Mainnet readiness plan, M3): kept apart
+        path = Path(root) / recs.DIR / recs.WAITING / f"{rid}.json"
+    r = json.loads(path.read_text())
     if r.get("schema") != recs.SCHEMA:
         raise ValueError(f"{rid} is not a recommendation record")
     plan = recs.as_plan(r, now_ms, recs.events_of(root, rid), attempt=prop["intention_id"])
