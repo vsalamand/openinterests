@@ -640,6 +640,16 @@ def propose_wait(root, approval, w: dict, *, account: str, sz_decimals: int, now
         writer.close()
 
 
+def wait_sheet_current(line: dict, w: dict, *, now_s: int, account: str, sz_decimals: int, root=None) -> bool:
+    """WHETHER A WAIT'S PROPOSAL STILL STATES ITS FIGURES (M3, lot P4): the sheet the wait gives now, under the same
+    number, sends the same order — price, size, stop, how, when and until. A wait whose figures moved since is
+    proposed anew."""
+    fiche, _why = waiting_proposal(w, signal_number(line["intention_id"]), now_s,
+                                   account=account, sz_decimals=sz_decimals, root=root)
+    keys = ("coin", "side", "limit_px", "quantity", "order", "tif", "send_after", "stop_rule", "not_after")
+    return fiche is not None and all(fiche.get(k) == line.get(k) for k in keys)
+
+
 def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int) -> "tuple | None":
     """A · A LIMIT RESTING FROM CONFIRM (Mainnet readiness plan, M3): the recommendation's entry `order`
     `{"kind": "limit", "price"}` gives the exact price, known and confirmed at Confirm — `(price, quantity)` at

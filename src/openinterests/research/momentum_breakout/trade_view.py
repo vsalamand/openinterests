@@ -167,6 +167,9 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     its own line in Why (`event`), never mistaken for the time left."""
     close = (f.get("rec_signal") or {}).get("close_ms")
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
+    if f.get("wait"):
+        #: A WAIT (M3, lot P4): its state and its one deadline, the end of its wait
+        return _sep('<b>Waiting</b>', f"<span>until {h(until_text(until, now_ms))}</span>")
     if (f.get("rec_signal") or {}).get("configuration"):
         return _sep(f"<span>valid until {h(until_text(until, now_ms))}</span>", f"<span>{hours(until - now_ms)} left</span>")
     return _sep(f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
@@ -187,6 +190,28 @@ def sec(title: str) -> str:
     return f'<div class="sec">{h(title)}</div>'
 
 
+def unit_words(tf) -> str:
+    return xr.UNIT_WORDS.get(tf, tf)
+
+
+def wait_entry(f, limit) -> str:
+    """A WAIT'S ENTRY, ITS PRICE AND ITS MOMENT ONCE (M3, lot P4; Vincent's simplification, 2026-10-19): B « ≤ $11.41 ·
+    after the 1H close », its cap; C « $11.30 · limit · after the 1H close », its exact price. The condition is
+    Why's."""
+    w, short = f["wait"], ui.is_short(f)
+    after = f"after the {unit_words(w['timeframe'])} close"
+    if w.get("order"):
+        return f"{price_text(D(str(w['order']['price'])))} · limit · {after}"
+    return f"{'≥' if short else '≤'} {price_text(D(str(limit)))} · {after}"
+
+
+def target_words(f) -> "str | None":
+    """B'S TARGET AS ITS RULE (M3): « 2R from the fill » — its price is known at the fill only."""
+    if f.get("wait") and not f["wait"].get("order"):
+        return f"{str(f['target'].get('kind', '')).replace(' ', '')} from the fill"
+    return None
+
+
 def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own: "str | None" = None) -> str:
     """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
     (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4).
@@ -205,12 +230,16 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
     #: THE ENTRY IS THE LIMIT BEFORE THE FILL (Vincent, 2026-10-15: kPEPE's page read « ≤ $0.003925 », its price now,
     #: its limit being 0.004059): the plan's, then the quote's while one is in progress — ALL ITS FIGURES TOGETHER
     #: (`quote_figures`, written by `web.DECIDE_JS` in the rows marked `data-q`)
-    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(D(str(n['limit']))))}", attrs=' data-q="entry"')
-            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(price_text(target)))
+    wait, rule = f.get("wait"), target_words(f)
+    entry = wait_entry(f, n["limit"]) if wait else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}"
+    rows = (_row("Entry", h(entry), attrs=' data-q="entry"')
+            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(rule or price_text(target)))
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(rule_said(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
-            + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
+            #: A WAIT'S RR: C's at its limit, fixed — not the price now's; B's is its Target's rule
+            + ("" if rule else _row("RR", h(ui.rr_now(f, basis) or "—"), attrs=' data-q="rr"') if wait else
+               _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare")))
     #: THE BOOK AFTER THIS TRADE (swing trader experience mandate, D1): one line, signed, read with the quote — under
     #: this trade's own risk
     after = _row("At the stops after", "", cls="oi-sk", attrs=' aria-busy="true" data-q="after"')
@@ -218,8 +247,11 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
         rows += _row("Risk", "—") + after + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
     else:
         risk = n["qty"] * abs(basis - stop)
-        rows += (_row("Risk", f"${_q(risk):,}", attrs=' data-q="risk"') + after
-                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
+        #: B'S CAPS (M3): its risk at most, its size at most — what is sent is read at the trigger, within them
+        cap = bool(rule)
+        rows += (_row("Risk", f"${_q(risk):,}" + (" at most" if cap else ""), attrs=' data-q="risk"') + after
+                 + _row("Max size" if cap else "Size",
+                        f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
                         attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
     if funding:
@@ -235,8 +267,9 @@ def quote_figures(f, q) -> dict:
     was computed on, its risk at that limit and its size and value — in the card's own words (`decide_card`)."""
     lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
     stop = D(str(q.get("stop") or f["initial_stop"]))
-    return {"entry": f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}", "stop": price_text(stop),
-            "risk": f"${_q(qty * abs(lim - stop)):,}",
+    cap = bool(target_words(f))
+    return {"entry": wait_entry(f, lim) if f.get("wait") else f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}",
+            "stop": price_text(stop), "risk": f"${_q(qty * abs(lim - stop)):,}" + (" at most" if cap else ""),
             "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}
 
 
@@ -285,9 +318,23 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     return f'{sec(CONDITIONS)}<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
 
 
-def why(sig, chart: str, check=None, *, closed: bool = False, now_ms: "int | None" = None) -> str:
+def wait_event(sig, wait) -> str:
+    """A WAIT'S WHY (M3, lot P4): its configuration's Setup line, then WHAT MUST HAPPEN — the condition, once, here
+    (Vincent's simplification, 2026-10-19) — and what ends it."""
+    setup = [e for e in (sig or {}).get("events") or ()][:1]
+    lines = [(w, v, t) for w, v, t in setup] + [
+        ("Waits for", f"{wait.get('words') or 'its trigger'} · {price_text(D(str(wait['level'])))}", "")]
+    if wait.get("invalid"):
+        lines.append(("Invalid", wait["invalid"], ""))
+    return ('<div class="ev two">' + "".join(f'<div class="what">{h(w)}</div><div class="vals">{h(v)}'
+                                            + (f"<i>{h(t)}</i>" if t else "") + "</div>" for w, v, t in lines)
+            + "</div>")
+
+
+def why(sig, chart: str, check=None, *, closed: bool = False, now_ms: "int | None" = None, wait=None) -> str:
     """WHY: its title, the event, the chart, then — when given — the conditions."""
-    return f'{sec("Why")}{event(sig, now_ms)}{chart}{conditions(check, closed=closed)}'
+    head = wait_event(sig, wait) if wait else event(sig, now_ms)
+    return f'{sec("Why")}{head}{chart}{conditions(check, closed=closed)}'
 
 
 #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14, 2026-10-15): the footer names the venues the value sums
@@ -395,7 +442,8 @@ def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, fundi
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
-            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms) + "</div>"
+            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms,
+                                                              wait=f.get("wait")) + "</div>"
             + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net, own=own)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),

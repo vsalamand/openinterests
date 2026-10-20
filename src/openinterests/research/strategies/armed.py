@@ -116,7 +116,7 @@ def watching(root, docs: list) -> list:
             if m.get("consumed"):
                 continue
             trigger = e["kind"] == "trigger"
-            out.append({"coin": coin, "strategy": d["name"],
+            out.append({"coin": coin, "strategy": d["name"], "strategy_id": d["id"],
                         "pair": f"{cf.WORDS[tf]} → {cf.WORDS[e['timeframe']]}" if trigger else cf.WORDS[tf],
                         #: the trigger in its own words, and EVERY invalidation — never one standing for all
                         "waits": entry_words(d), "invalidation": invalidation_words(d),

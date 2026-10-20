@@ -284,6 +284,7 @@ ORDER_PATH_SUITES = [
     "tests/test_prepared_entry_waiting_engine.py",
     "tests/test_prepared_entry_wait_proposal.py",
     "tests/test_prepared_entry_trigger_send.py",
+    "tests/test_prepared_entry_wait_page.py",
 ]
 
 
@@ -5624,6 +5625,10 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/recommendations_telegram.py',
+     "what": "a wait's proposal whose figures moved is decided as it was",
+     "old": '    return fiche is not None and all(fiche.get(k) == line.get(k) for k in keys)',
+     "new": '    return True'},
     {"property": "M3-vie", "file": 'src/openinterests/research/machine/l4/service.py',
      "what": 'a Confirm ignores the margin the authorisations engage',
      "old": '            free -= engaged',

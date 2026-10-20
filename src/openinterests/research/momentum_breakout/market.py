@@ -821,6 +821,10 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
     coin = f["instrument"]
     price, net = _price_now(coin, capture, marks)
     n = tg.numbers(f, price=None if price is None else (price, now_ms))
+    if f.get("wait"):
+        #: A WAIT'S FIGURES (M3, lot P4): B's at its cap, C's at its exact limit — never at the price now
+        o = f["wait"].get("order")
+        n = tg.numbers(f, price=None if o is None else (Decimal(str(o["price"])), now_ms))
     grey = not ui.executable(f, marks)
     p = chart.payload(f, candles, mode="pre", until_ms=now_ms) if candles else None
     if p:
@@ -1063,7 +1067,7 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                              top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, funding_rates=funding_rates)
         else:
             continue
-        if (f.get("approval") or {}).get("number"):
+        if (f.get("approval") or {}).get("number") or f.get("href"):
             files[ui.file_of(ui.page_href(f))] = page
     #: A NUMBER WITHOUT ITS OWN PAGE — re-proposed since, or a plan not taken —
     #: leads to its plan's page now (a closed trade's page is `trades.pages`').

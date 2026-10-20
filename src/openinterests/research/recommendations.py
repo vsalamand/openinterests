@@ -319,7 +319,17 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         #: a « thesis_checked », « invalid » on a « thesis_invalid »
         "thesis_events": [e for e in r.get("events") or () if e.get("kind") in ("thesis_checked", "thesis_invalid")],
         **_min_rr(r),
+        **({"wait": wait_view(r)} if r.get("waiting") else {}),
     }
+
+
+def wait_view(r: dict) -> dict:
+    """A WAIT AS ITS PAGE SAYS IT (Mainnet readiness plan, M3, lot P4): what must happen and its level, the entry's
+    unit, what ends it; C's limit (`order`), else B — at once after the trigger, within its caps, its Target its R
+    multiple from the fill."""
+    w = r["waiting"]
+    return {"words": w.get("words"), "level": w["level"], "invalid": w.get("invalid"),
+            "timeframe": w.get("timeframe") or (r.get("trigger") or {}).get("timeframe"), "order": r.get("order")}
 
 
 def _ms(iso) -> "int | None":

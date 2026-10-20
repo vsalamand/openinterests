@@ -411,6 +411,12 @@ def trade_href(coin: str, number: int) -> str:
     return f"/trade/{int(number)}"
 
 
+def wait_href(rec_id: str) -> str:
+    """A WAIT'S PAGE (Mainnet readiness plan, M3, lot P4): its own address, from its identity — it has no number
+    before its first proposal, and keeps this address after."""
+    return f"/wait/{slug(rec_id)}"
+
+
 def order_href(coin: str, number: int, oid) -> str:
     return f"{trade_href(coin, number)}/orders/{int(oid)}"
 
@@ -654,12 +660,14 @@ def watching_section(watching, ctx) -> str:
     rows = []
     for w in sorted(watching, key=lambda w: (oi(w) is None, -(oi(w) or 0), w["coin"], w["strategy"])):
         o = oi(w)
-        rows.append(f'<div class="row watch" data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
+        tag = "a" if w.get("href") else "div"
+        rows.append(f'<{tag} class="row watch"' + (f' href="{h(w["href"])}"' if w.get("href") else "")
+                    + f' data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
                     f'<div class="name">{h(short(w["coin"]))}</div>'
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
                     f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
                     f'<div class="sub">Invalid · {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
-                    f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></div>')
+                    f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></{tag}>')
     return ('<div class="lh watchsec"><span>Watching</span><span>Open interest</span></div>'
             + "".join(rows))
 

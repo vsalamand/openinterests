@@ -293,6 +293,8 @@ class Desk:
         v["approval"] = None if ident is None else {"intention_id": ident, "number": signal_number(ident)}
         v["entry"] = {"at": r["issued_at"]}
         v["is_recommendation"] = True
+        if r.get("waiting"):
+            v["wait"] = recs.wait_view(r)
         return v
 
     def _proposal(self, f):
@@ -415,6 +417,11 @@ class Desk:
                     got.update(self._position_view(f, proposition))
             return got
         proposition = self._proposal(f)
+        if f.get("wait") and not self._wait_live(f, proposition):
+            #: A WAIT TO DECIDE (M3, lot P4): Approve proposes it — its figures are the wait's own, no book read
+            why = self._wait_refusal(f)
+            return {**out, "panel": "to_decide", "refusal": why,
+                    "block": (why[:1].lower() + why[1:]).rstrip(".") if why else None, "until": f["signal_expires_at"]}
         if proposition is None:
             return {**out, "panel": "not_proposed", "say": "Not proposed yet."}
         ident = proposition["intention_id"]
@@ -469,6 +476,85 @@ class Desk:
         lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]
         return {**out, "panel": "confirming" if pending else "to_decide",
                 "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"]}
+
+    # -- a wait (Mainnet readiness plan, M3, lot P4) --------------------------------------------------
+
+    def _wait_live(self, f, proposition) -> bool:
+        """Its latest proposal decided, or still open and stating the wait's figures now — else Approve proposes it
+        anew (the proposer invalidates the former)."""
+        if proposition is None:
+            return False
+        if self._decided(proposition["intention_id"]) is not None:
+            return True
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from ..machine.l4.lifecycle import VIVANTE, fin_locale
+        if fin_locale(registry.read(self.service.repondeur._intentions), proposition["intention_id"])["fin"] != VIVANTE:
+            return False
+        got = self._wait_circuit(f)
+        if isinstance(got, str):
+            return True                                 # unread: the proposal stands, its own refusals apply
+        return rt.wait_sheet_current(proposition, got["w"], now_s=int(self.clock()), account=got["account"],
+                                     sz_decimals=got["szd"], root=Path(self.service._momentum))
+
+    def _wait_circuit(self, f):
+        """What a wait's proposal is written with — its record, the trader's account, the contract's size decimals —
+        or why it cannot be now, in the notifier's words and order."""
+        from openinterests.research import recommendations as recs
+        from . import trader
+        s = self.service
+        try:
+            w = json.loads(recs.path_of(Path(s._momentum), f["plan_id"]).read_text())
+        except (OSError, ValueError):
+            return "this wait could not be read"
+        if w.get("status") != recs.WAITING:
+            return "this wait has ended"
+        state = trader.read_state(s._momentum, int(self.clock() * 1000))
+        if not state:
+            return f"{_pre()}orders are off"
+        if not state.get("open"):
+            return f"the {_pre()}campaign is not open"
+        try:
+            sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
+        except Exception:                                   # noqa: BLE001
+            return f"{_where()} could not be read"
+        if f["instrument"] not in sizes:
+            return f"{f['instrument']} is not listed on {_where()}"
+        return {"w": w, "account": state["account"], "szd": sizes[f["instrument"]]}
+
+    def _wait_refusal(self, f) -> "str | None":
+        got = self._wait_circuit(f)
+        if isinstance(got, str):
+            return got[:1].upper() + got[1:]
+        return self.service._testnet_busy({"coin": f["instrument"]})
+
+    def _wait_proposal(self, f):
+        """A WAIT PROPOSED AT ITS FIRST APPROVE (M3, lot P4), under the service's lock: its latest proposal while it
+        states the wait's figures, else a new one; ITS ONE TELEGRAM MESSAGE IS ITS CARD — sent silently, recorded
+        and armed as the responder opens a card (`Repondeur._ouvrir`); the card recorded is what a press is judged
+        on (`approval_click.juger_appui`), so a press on Telegram decides it as one here. A card that did not leave
+        is sent at the next Approve. `(proposal, "")` or `(None, why)`."""
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from ..machine.l4.cards import cartes_ouvertes
+        from ..machine.l4.emission import _identifiant
+        s, r = self.service, self.service.repondeur
+        line = self._proposal(f)
+        if not self._wait_live(f, line):
+            got = self._wait_circuit(f)
+            if isinstance(got, str):
+                return None, got[:1].upper() + got[1:] + "."
+            try:
+                line = rt.propose_wait(s._momentum, s._approval_dir, got["w"], account=got["account"],
+                                       sz_decimals=got["szd"], now_ms=int(self.clock() * 1000))
+            except Exception as exc:                        # noqa: BLE001 — refused: nothing proposed, said
+                return None, str(exc)
+        if line["intention_id"] not in cartes_ouvertes(registry.read(s._cartes.path)):
+            rendu = r._transport.send_message(r._jeton, r._chat, r._ecran_initial(line), reply_markup=None, html=True)
+            mid = _identifiant(rendu)
+            s._cartes.enregistrer(line["intention_id"], line["nonce"], mid, instant=s._now())
+            r._emetteur.armer({**line, "message_id": mid})
+        return line, ""
 
     # -- shown = sent: the block's figures, the steps, the position in place (2026-10-12) ---------------
 
@@ -953,6 +1039,13 @@ class Desk:
         if gesture not in GESTURES:
             return {"ok": False, "say": "Unknown action."}
         f = self._plan(plan_id)
+        if f is not None and f.get("wait") and gesture == "approve" and f["execution"]["state"] != "declared":
+            #: A WAIT'S FIRST APPROVE PROPOSES IT (M3, lot P4), its card opened in place, silently
+            with self.service._verrou, self._muted():
+                proposition, why = self._wait_proposal(f)
+            if proposition is None:
+                return {"ok": False, "say": why, "state": self.state(plan_id)}
+            f = self._plan(plan_id)
         proposition = self._proposal(f) if f else None
         if proposition is None:
             return {"ok": False, "say": "This plan has nothing to decide."}

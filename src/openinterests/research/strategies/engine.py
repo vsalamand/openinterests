@@ -342,7 +342,10 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
                   key=arming.wait_identity(coin, a), close_ms=close_ms, issued_at=issued_at, base=base)
     got.update(status=rec_waiting.WAITING, events=[{"at": issued_at, "kind": rec_waiting.WAITING}],
                waiting={"level": format(level["level"].normalize(), "f"), "element": level["element"],
-                        "at_ms": level["at_ms"]},
+                        "at_ms": level["at_ms"],
+                        #: ITS WORDS FOR ITS PAGE (M3, lot P4): what must happen, its unit, what ends it
+                        "words": armed.entry_words(d), "timeframe": cf.read(d)["entry"]["timeframe"],
+                        "invalid": armed.invalidation_words(d)},
                configuration=dict(
                    {"id": conf["id"], "kind": conf["kind"], "timeframe": conf["timeframe"],
                     "confirmed_ms": conf["confirmed_ms"], "invalidation": cf.read(d)["configuration"]["invalidation"]},
