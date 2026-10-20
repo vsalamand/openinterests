@@ -276,11 +276,15 @@ def orders_section(orders, now_ms: int) -> str:
         f = o["fiche"]
         coin, w = f["instrument"], f.get("wait") or {}
         held = f" · {money(o['margin']).lstrip('+')} held" if o.get("margin") is not None else ""
-        what = {prepared.PREPARED: f"Prepared · after {w.get('words') or 'the trigger'}"
-                                   + (f" {price_text(D(str(w['level'])))}" if w.get("level") else ""),
-                prepared.SENDING: "Sending",
-                prepared.RESTING: f"Resting · {q(o['qty'])} {ui.short(coin)} at {price_text(o['px'])}{held}",
-                prepared.PARTLY: f"Partly filled · {q(o['filled'])} of {q(o['qty'])}{held}"}[o["state"]]
+        #: ITS MODE AND ITS PRICE READABLE (independent review, 2026-10-20): a limit at its price, at once within its cap
+        how = (f"limit {price_text(o['px'])}" if o["fiche"].get("limit_order") or w.get("order")
+               else f"{'≥' if ui.is_short(o['fiche']) else '≤'} {price_text(o['px'])} at once")
+        after = (f" · after {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level")
+                                                                   else "")) if w else ""
+        what = {prepared.PREPARED: f"Prepared · {how}{after}",
+                prepared.SENDING: f"Sending · {how}",
+                prepared.RESTING: f"Resting · {how} · {q(o['qty'])} {ui.short(coin)}{held}",
+                prepared.PARTLY: f"Resting · {how} · {q(o['qty'] - o['filled'])} of {q(o['qty'])} left{held}"}[o["state"]]
         until = f" · until {trade_view.until_text(o['until_ms'], now_ms)}" if o["until_ms"] else ""
         href = ui.page_href(f)
         rows.append(f'<a class="row" href="{h(href)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid">'
@@ -348,11 +352,8 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None)
     stop; without, as before."""
     ctx = (capture or {}).get("ctx", {})
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
-    #: A PART FILLED IS A POSITION (M3, lot P4): counted at its stops as Hyperliquid holds it, its rest an order
-    from . import prepared
-    part = [o["fiche"] for o in orders if o["state"] == prepared.PARTLY]
-    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held + part, book, marks, orders) if book is not None
-                                                     else "")
+    #: A PART FILLED IS A POSITION (M3, lot P4): listed and counted with the positions (`prepared.held`), its rest an order
+    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book, marks, orders) if book is not None else "")
     body += f'<div class="lh{" m" if book is not None else ""}"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
     if book is not None:
         body += ('<div class="lh d"><span class="grow">Asset</span><span class="col">24h vol</span>'

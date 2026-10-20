@@ -302,6 +302,10 @@ class Desk:
             v["wait"] = recs.wait_view(r)
         elif r.get("order"):
             v["limit_order"] = r["order"]                   # A · a limit resting from Confirm (M3, lot P4)
+        if last is not None and last.get("tif"):
+            from . import prepared
+            #: A PART FILLED IS A POSITION (M3, lot P4): its gestures, its page's position view
+            v = prepared.held(root, self.service._approval_dir, v, last)
         return v
 
     def _proposal(self, f):
@@ -403,6 +407,9 @@ class Desk:
             steps = self._steps(f, proposition) if proposition else None
             got = {**out, "panel": "filled", "say": "Filled — the position is followed below.",
                    "fill": {"price": d["entry_price"], "size": d["size"]}, **self._close_view(f)}
+            #: A PART FILLED (M3, lot P4): the position's gestures, and its rest's cancel beside them
+            if f.get("partial") and not f["partial"]["cancelling"]:
+                got["cancel"] = "Cancel the rest"
             #: A GESTURE'S SHEET IN PROGRESS (lot 4): its figures, recomputed at each read
             pending = self._move_first.get((f.get("approval") or {}).get("intention_id"))
             if pending and self.clock() - pending[0] <= CLOSE_CONFIRM_S:
@@ -491,7 +498,10 @@ class Desk:
         return {**out, "panel": "confirming" if pending else "to_decide",
                 "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"],
                 #: A PREPARED ENTRY'S PRICE IS SET ON ITS PAGE BEFORE APPROVE (M3, lot P4)
-                **({"entry_editable": True} if prepared_ and not pending else {})}
+                **({"entry_editable": True} if prepared_ and not pending else {}),
+                #: ITS ACT ON ITS BUTTON: the order placed now, or the trade prepared for its condition
+                **({"confirm_label": "Prepare trade" if f.get("wait") else "Place order"} if prepared_ and pending
+                   else {})}
 
     # -- a wait (Mainnet readiness plan, M3, lot P4) --------------------------------------------------
 
@@ -565,6 +575,7 @@ class Desk:
                                        sz_decimals=got["szd"], now_ms=int(self.clock() * 1000))   # a wait, or A
             except Exception as exc:                        # noqa: BLE001 — refused: nothing proposed, said
                 return None, str(exc)
+            self._fold_replaced(line)
         if line["intention_id"] not in cartes_ouvertes(registry.read(s._cartes.path)):
             rendu = r._transport.send_message(r._jeton, r._chat, r._ecran_initial(line), reply_markup=None, html=True)
             mid = _identifiant(rendu)
@@ -573,55 +584,65 @@ class Desk:
         return line, ""
 
     def _prepared_view(self, f, proposition) -> "dict | None":
-        """A PREPARED ENTRY'S STATE ON ITS PAGE (M3, lot P4; Vincent's simplification of 2026-10-19), read by
-        `prepared.state` — the reading Positions › Orders shows too: Prepared, Order resting, Partly filled,
-        Cancelled in the header; the Order row; Stop and Target the levels planned « at the fill » until it, never
-        shown as protections; one Cancel when it can be. Sending, or a fill declared: the immediate path's views."""
-        from . import prepared, trade_view
+        """A PREPARED ENTRY'S STATE ON ITS PAGE (M3, lot P4; Vincent's simplification of 2026-10-19 and the independent
+        review of 2026-10-20), read by `prepared.state` — the reading Positions › Orders shows too. ONE PLACE PER FACT:
+        the header says the state and its one end — Prepared, Order resting (« cancelling » once asked), Cancelled or
+        Not sent with the reason and what is really held; Entry the price, Size the quantity; Stop and Target the
+        levels planned « at the fill », never shown as protections. One Cancel when it can be. Sending, a part filled
+        (a position, `prepared.held`) or a fill declared: their own views."""
+        from html import escape
+        from . import prepared, quotes, trade_view
         s = prepared.state(self.service._momentum, self.service._approval_dir, f, proposition)
-        if s is None or s["state"] == prepared.SENDING:
+        if s is None or s["state"] in (prepared.SENDING, prepared.PARTLY):
             return None
         n = (f.get("approval") or {}).get("number")
         number = f" · #{n}" if n else ""
-        until = ([f"<span>until {trade_view.until_text(s['until_ms'], int(self.clock() * 1000))}</span>"]
-                 if s["until_ms"] else [])
-        stop = trade_view.price_text(Decimal(str(f["initial_stop"])))
+        now = int(self.clock() * 1000)
+        until = [f"<span>until {trade_view.until_text(s['until_ms'], now)}</span>"] if s["until_ms"] else []
         rule = trade_view.target_words(f)
-        at_fill = {"stop": f"{stop} · at the fill",
-                   "target": rule or f"{trade_view.price_text(Decimal(str(f['target']['price'])))} · at the fill"}
-        q = lambda x: f"{x.normalize():f}"                                          # noqa: E731
+        at_fill = {"stop": f"{trade_view.price_text(Decimal(str(f['initial_stop'])))} · at the fill",
+                   "target": rule or f"{trade_view.price_text(Decimal(str(f['target']['price'])))} · at the fill",
+                   "order": "", "after": ""}
         if s["state"] == prepared.CANCELLED:
+            #: THE RESULT REALLY ESTABLISHED: nothing was sent, or the order read ended without a fill
+            word = "Cancelled" if s.get("revoked") or s["placed"] else "Not sent"
+            why = s["why"] or ""
+            why = why[len("cancelled "):] if why.startswith("cancelled ") else why
             tail = "nothing filled" if s["placed"] else f"nothing was on {_where()}"
-            return {"panel": "prepared", "head": f'<b class="no">Cancelled{number}</b>',
-                    "card": {"order": f"{s['why']} · {tail}"}, "cancel": None}
-        if s["state"] == prepared.PREPARED:
-            from . import quotes
-            conf = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
-            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Prepared{number}</b>', *until),
-                    "card": {"order": "prepared · nothing placed yet", **at_fill, "after": ""}, "cancel": "Cancel",
-                    "lev": conf.get("leverage")}
-        busy = " · cancelling" if s["cancelling"] else ""
-        #: THE CONFIRMED FIGURES' LEVERAGE; « At the stops after » is Positions' « orders … if filled » once authorised
-        from . import quotes
+            return {"panel": "prepared", "head": trade_view._sep(f'<b class="no">{word}{number}</b>',
+                                                                  *(f"<span>{escape(x)}</span>" for x in (why, tail) if x)),
+                    "card": {"order": "", "after": ""}, "cancel": None}
         conf = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
-        more = {"lev": conf.get("leverage")}
-        if s["state"] == prepared.PARTLY:
-            #: WHAT RESTS FOR THE QUANTITY FILLED, read on the exchange — never the plan's levels said as protections
-            held = self._resting(f["instrument"])
-            fill = q(s["filled"])
-            risk = (s["filled"] * abs(s["px"] - Decimal(str(f["initial_stop"])))).quantize(Decimal("0.01"))
-            whole = (s["qty"] * abs(s["px"] - Decimal(str(f["initial_stop"])))).quantize(Decimal("0.01"))
-            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Partly filled{number}</b>', *until),
-                    "card": {"order": f"{fill} of {q(s['qty'])} filled · {q(s['qty'] - s['filled'])} resting" + busy,
-                             "stop": f"{stop} · " + (f"resting ✓ · for {fill}" if held.get("stop") else "being placed"),
-                             "target": (rule or trade_view.price_text(Decimal(str(f["target"]["price"])))) + " · "
-                                       + (f"resting ✓ · for {fill}" if held.get("target") else "being placed"),
-                             "risk": f"${risk:,} of ${whole:,}", "after": ""},
-                    "cancel": None if s["cancelling"] else "Cancel the rest", **more}
-        return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *until),
-                "card": {"order": f"resting ✓ · {q(s['qty'])} {ui_short(f['instrument'])} at "
-                                  f"{trade_view.price_text(s['px'])}" + busy, **at_fill, "after": ""},
-                "cancel": None if s["cancelling"] else "Cancel", **more}
+        if s["state"] == prepared.PREPARED:
+            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Prepared{number}</b>', *until),
+                    "card": at_fill, "cancel": "Cancel", "lev": conf.get("leverage")}
+        busy = ["<span>cancelling</span>"] if s["cancelling"] else []
+        return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *(busy or until)),
+                "card": dict(at_fill, entry=f"{trade_view.price_text(s['px'])} · limit"),
+                "cancel": None if s["cancelling"] else "Cancel", "lev": conf.get("leverage")}
+
+    def _fold_replaced(self, line) -> None:
+        """EVERY CARD THIS PROPOSAL REPLACED, FOLDED AND DISARMED (independent review, 2026-10-20): its text the number
+        that replaced it, its buttons gone — the proposer invalidated it already, so a press on it is refused anyway; a
+        card that cannot be edited now stays refused, never actionable."""
+        from ..machine.l4 import registry
+        from ..machine.l4.cards import cartes_ouvertes
+        from ..paper.model import signal_number
+        from . import testnet
+        s, r = self.service, self.service.repondeur
+        lines = registry.read(Path(r._intentions)).get("lines") or ()
+        cards = cartes_ouvertes(registry.read(s._cartes.path))
+        props = {l["intention_id"]: l for l in lines if l.get("event") == "proposée"}
+        for l in lines:
+            old = l.get("intention_id")
+            if l.get("event") != "invalidée" or l.get("remplacee_par") != line["intention_id"] or old not in cards:
+                continue
+            try:
+                r._transport.edit_message_text(r._jeton, r._chat, cards[old], testnet.replaced_card(
+                    props[old], signal_number(old), signal_number(line["intention_id"])), html=True)
+                r._transport.edit_message_reply_markup(r._jeton, r._chat, cards[old], reply_markup=None)
+            except Exception:                               # noqa: BLE001 — refused at a press regardless
+                log.exception("card %s not folded", old)
 
     def _card_cancelled(self, proposition) -> None:
         """Its card folded to « cancelled » (M3, lot P4) — before its trigger nothing was placed; a card that cannot be
@@ -741,7 +762,7 @@ class Desk:
             return {"ok": False, "say": "Nothing to cancel.", "state": seen}
         with self.service._verrou:
             recs.revoke(self.service._momentum, f["plan_id"], at_ms=int(self.clock() * 1000))
-            if "nothing placed" in (seen.get("card") or {}).get("order", ""):
+            if ">Prepared" in (seen.get("head") or ""):         # nothing was placed: its card folds now
                 self._card_cancelled(proposition)
         log.info("web cancel on %s", plan_id)
         return {"ok": True, "state": self.state(plan_id)}
@@ -828,6 +849,8 @@ class Desk:
             r = json.loads(recs.path_of(root, f["plan_id"]).read_text())
             fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
                                   now_ms=int(self.clock() * 1000))
+            from . import prepared
+            fiche = prepared.held(root, self.service._approval_dir, fiche, proposition)
         got = self.service._prix_testnet(coin)
         mark = None if got is None else Decimal(str(got[0]))
         pos = web.position(fiche, mark)
@@ -978,6 +1001,8 @@ class Desk:
             r = json.loads(recs.path_of(root, f["plan_id"]).read_text())
             fiche = recs.as_fiche(r, events=recs.events_of(root, r["id"]), attempt=ident, number=signal_number(ident),
                                   now_ms=int(self.clock() * 1000))
+            from . import prepared
+            fiche = prepared.held(root, self.service._approval_dir, fiche, proposition)
         got = self.service._prix_testnet(coin)
         mark = None if got is None else Decimal(str(got[0]))
         pos = web.position(fiche, mark)
@@ -989,7 +1014,13 @@ class Desk:
         stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
         sales = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
         q = quotes.last(self.service._approval_dir, ident, quotes.CONFIRMED) or {}
-        return {"ident": ident, "short": testnet.is_short(fiche), "qty": pos["size"], "entry": pos["entry"],
+        #: A PART FILLED: a stop moved is bounded on the whole sealed quantity at its worst entry — the rest may still
+        #: fill at the moved stop (M3, lot P4; the trader checks the same)
+        part = fiche.get("partial")
+        bound = {} if not part else {
+            "bound_qty": Decimal(part["qty"]),
+            "bound_entry": (min if testnet.is_short(fiche) else max)(pos["entry"], Decimal(part["px"]))}
+        return {**bound, "ident": ident, "short": testnet.is_short(fiche), "qty": pos["size"], "entry": pos["entry"],
                 "mark": mark, "initial_risk": pos["risk"], "budget": q.get("risk_budget_usd"),
                 "coin": fiche["instrument"], "stop": Decimal(str(stops[-1]["trigger"])) if stops else None,
                 "target": Decimal(str(sales[-1].get("limit") or fiche["target"]["price"])) if sales else
@@ -1006,8 +1037,8 @@ class Desk:
         rows, why = [], None
         if kind == "stop":
             why = (None if x["budget"] is not None else "the risk per trade the order used is not read") or \
-                mv.stop_refusal(short=x["short"], qty=x["qty"], entry=x["entry"], new=value, mark=x["mark"],
-                                max_loss=x["budget"])
+                mv.stop_refusal(short=x["short"], qty=x.get("bound_qty", x["qty"]),
+                                entry=x.get("bound_entry", x["entry"]), new=value, mark=x["mark"], max_loss=x["budget"])
             a = mv.stop_after(short=x["short"], qty=x["qty"], entry=x["entry"], new=value, mark=x["mark"],
                               initial_risk=x["initial_risk"])
             #: THE CHANGE AND ITS EFFECT, NOTHING ELSE (Vincent, 2026-10-18): the stop old → new, and the result at

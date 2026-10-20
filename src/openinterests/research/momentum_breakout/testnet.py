@@ -658,6 +658,12 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     return "\n".join(lines)
 
 
+def replaced_card(proposee: dict, number: int, by: int) -> str:
+    """A CARD REPLACED (independent review, 2026-10-20): folded to the number that replaced it, its buttons gone — an
+    older price never looks actionable."""
+    return _b(f"{label(number)} {proposee['coin']} · replaced by {label(by)}")
+
+
 def cancelled_card(proposee: dict, number: int) -> str:
     """A WAIT CANCELLED BEFORE ITS TRIGGER (M3, lot P4): its card folded to it — nothing was ever placed."""
     return _b(f"{label(number)} {proposee['coin']} · cancelled") + esc(f" · nothing was on {_where()}")
@@ -672,7 +678,7 @@ def decided(proposee: dict, number: int, *, approved: bool) -> str:
         #: A WAIT AUTHORISED (M3, lot P4): nothing placed before its trigger; its order follows here
         unit = {"1h": "1H", "4h": "4H", "1d": "Daily", "Daily": "Daily"}.get(after["timeframe"], after["timeframe"])
         return "\n".join([_b(f"{label(number)} {coin} · prepared") + esc(f" · {_shown()}" if _shown() else ""),
-                          esc(f"Sent after the {unit} close · nothing placed before; its order follows here.")])
+                          esc(f"Sent after the {unit} close; its order follows here.")])
     if approved:
         return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_shown()}" if _shown() else ""),
                           esc("The order is being sent; its outcome follows here.")])

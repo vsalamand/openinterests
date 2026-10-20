@@ -514,17 +514,33 @@ _PREPARED_JS = (
     #: gestures' grammar: a price, Review, its figures, then Use or Keep
     ("""        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
       later(5000);
-""", """      if (s.entry_editable) { html = (asking === "entry" ? entryAsk() : "") + html; wireEntry(); }
+""", """      //: THE SHEET REPLACES THE CARD WHILE IT IS OPEN (independent review, 2026-10-20): the change and its effects
+      //: alone, as a gesture's confirmation — the card's rows step aside, then come back
+      var sheetOpen = !!(s.entry_editable && asking === "entry");
+      if (sheetOpen) html = entryAsk();
+      if (block) block.classList.toggle("focus", sheetOpen);
+      if (s.entry_editable) wireEntry();
       chevron(!!s.entry_editable);
 """),
+    #: THE ACT, SAID ON ITS BUTTON (independent review, 2026-10-20): « Place order », « Prepare trade »
+    ("""buttons(["confirm", "Confirm trade", off])""", """buttons(["confirm", s.confirm_label || "Confirm trade", off])""",
+     "replace"),
+    #: NO LEVERAGE BEFORE ITS FIGURES (independent review, 2026-10-20): its row hidden, never « — »
+    ("""    //: A FIGURE THE DESK DID NOT GIVE ENDS ITS WAIT the same way: « — », never a skeleton left
+""", """    document.querySelectorAll("[data-lev]").forEach(function (e) { var r = e.closest(".hr");
+      if (r) r.style.display = s && s.lev ? "" : "none"; });
+""", "before"),
     ("""  function load() {
 """, """  var entrySheet = null;
   function entryAsk() {
+    var cur = block && block.querySelector('[data-q="entry"]');
     if (entrySheet) return hrs(entrySheet.rows) + (entrySheet.refused ? '<p class="why">' + esc(entrySheet.refused) + "</p>" : "")
       + '<div class="row2"><button class="go" data-g="entry_use" data-v="' + esc(entrySheet.value) + '"'
       + (entrySheet.refused ? " disabled" : "") + '>Use</button><button class="no" data-m="">Keep</button></div>';
-    return '<div class="mvin"><input type="number" step="any" inputmode="decimal" id="oimv" aria-label="Entry">'
-      + '<button class="go" data-g="entry_price" data-in="1">Review</button></div>';
+    return hrs([["Entry", cur ? cur.textContent : "", ""]])
+      + '<div class="mvin"><input type="number" step="any" inputmode="decimal" id="oimv" aria-label="Entry">'
+      + '<button class="go" data-g="entry_price" data-in="1">Review</button></div>'
+      + '<div class="row2"><button class="no" data-m="">Keep</button></div>';
   }
   //: THE ENTRY ROW'S CHEVRON while its price can be set — never once it is decided
   function chevron(on) {
@@ -536,6 +552,10 @@ _PREPARED_JS = (
     if (r && !r.dataset.sheet) { r.dataset.sheet = "1"; r.style.cursor = "pointer";
       r.addEventListener("click", function () { asking = asking === "entry" ? null : "entry"; entrySheet = null; draw(last); }); }
   }
+""", "before"),
+    #: A PART FILLED (M3, lot P4): the rest's cancel beside the position's gestures
+    ("""        + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
+""", """        + (s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "")
 """, "before"),
     ("""      .then(function (j) {
         el.classList.remove("busy");
@@ -552,7 +572,7 @@ def decide_js(where: str, prepared: bool = False) -> str:
     if prepared:
         for at, add, *place in _PREPARED_JS:
             assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
-            js = js.replace(at, add + at if place == ["before"] else at + add)
+            js = js.replace(at, add if place == ["replace"] else add + at if place == ["before"] else at + add)
     if where != "Testnet":
         for old, new in _OFF_TESTNET:
             assert js.count(old) == 1, old                  # a wording moved: the rewrite would silently miss it

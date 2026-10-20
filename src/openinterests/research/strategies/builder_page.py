@@ -938,7 +938,8 @@ SCRIPT = r"""
         h += field("Price", segH("eprice", ps, o.price));
         if (o.price === "under_close") h += field(long_ ? "Under the close" : "Above the close", numH("epct", pct, "%"));
       }
-      h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
+      //: THE CAP ABOVE THE CLOSE DECIDES AN ENTRY AT ONCE; a limit's price is its rule's (independent review, 2026-10-20)
+      if (!o) h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
       return '<div id="bent">' + h + "</div>"; }
     function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
       if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);

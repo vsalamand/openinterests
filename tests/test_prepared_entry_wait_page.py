@@ -153,7 +153,7 @@ def test_b_authorised_reads_prepared_nothing_placed_its_levels_at_the_fill(tmp_p
     d, st = authorised(s)
     assert st["panel"] == "prepared" and st["cancel"] == "Cancel"
     assert "Prepared · #" in st["head"].replace("</b>", "") and "until" in st["head"]
-    assert st["card"] == {"order": "prepared · nothing placed yet", "stop": "$3.1800 · at the fill",
+    assert st["card"] == {"order": "", "stop": "$3.1800 · at the fill",                 # the header says Prepared
                           "target": "2R from the fill", "after": ""}                       # « after » is Positions' now
 
 
@@ -163,7 +163,7 @@ def test_cancel_before_the_trigger_revokes_said_cancelled_nothing_sent(tmp_path,
     out = d.press(s.w["id"], "cancel")
     assert out["ok"] and out["state"]["panel"] == "prepared" and out["state"]["cancel"] is None
     assert "Cancelled" in out["state"]["head"]
-    assert out["state"]["card"]["order"] == "cancelled by you · nothing was on Testnet"
+    assert "<span>by you</span>" in out["state"]["head"] and "nothing was on Testnet" in out["state"]["head"]
     s.trigger(s.tn.sc.t * 1000 - 1000)
     s.tn.cycle(dt=2)
     assert s.entries() == []
@@ -183,28 +183,16 @@ def test_c_placed_reads_order_resting_then_cancel_reads_cancelled_nothing_filled
     d, line = placed_c(s)
     st = d.state(s.w["id"])
     assert st["panel"] == "prepared" and "Order resting · #" in st["head"].replace("</b>", "")
-    assert st["card"]["order"] == f"resting ✓ · {D(str(line['quantity'])).normalize():f} COINA at $3.3000"
+    assert st["card"]["order"] == "" and st["card"]["entry"] == "$3.3000 · limit"      # no repetition of « resting »
     assert st["card"]["stop"] == "$3.1800 · at the fill" and st["cancel"] == "Cancel"
     assert d.press(s.w["id"], "cancel")["ok"]
     for _ in range(3):
         s.tn.cycle()
     st = d.state(s.w["id"])
-    assert "Cancelled" in st["head"] and st["card"]["order"] == "cancelled by you · nothing filled"
+    assert "Cancelled" in st["head"] and "<span>by you</span>" in st["head"] and "nothing filled" in st["head"]
     assert not s.tn.book.resting
     [message] = [m for m in s.tn.sent if "Order resting" in m or "Cancelled" in m]       # its one message, edited
     assert "· Cancelled</b>" in message and "Cancelled by you · nothing filled" in message
-
-
-def test_c_partly_filled_reads_the_fill_and_the_rest_cancel_the_rest(tmp_path, sdk_types):
-    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
-    d, line = placed_c(s)
-    s.tn.book.fill_part(line["cloid"], 4)
-    s.tn.cycle()
-    st = d.state(s.w["id"])
-    q = D(str(line["quantity"]))
-    assert st["panel"] == "prepared" and "Partly filled" in st["head"]
-    assert st["card"]["order"] == f"4 of {q.normalize():f} filled · {(q - 4).normalize():f} resting"
-    assert st["cancel"] == "Cancel the rest"
 
 
 def test_a_s_card_says_its_exact_limit(tmp_path, sdk_types):
@@ -238,7 +226,7 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "prepared" and o["margin"] > 0
-    assert "Orders · 1" in html and "Prepared · after 1H close &gt; 6-candle high $3.4500 · until" in html
+    assert "Orders · 1" in html and "Prepared · ≤ $3.5333 at once · after 1H close &gt; 6-candle high $3.4500 · until" in html
     risk = trades.orders_at_stops(orders)
     assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # a long's stop under its price
     assert f"orders {trades.money(risk)} if filled" in html and "In orders" in html
@@ -251,7 +239,7 @@ def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "resting"
-    assert f"Resting · {D(str(line['quantity'])).normalize():f} COINA at $3.3000 · " in html and " held · until" in html
+    assert f"Resting · limit $3.3000 · {D(str(line['quantity'])).normalize():f} COINA · $" in html and " held · until" in html
 
 
 def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_types):
@@ -286,7 +274,7 @@ def test_a_wait_s_card_reads_prepared_then_cancelled_and_the_trader_says_nothing
     d, _ = authorised(s)
     double = s.tn.sc.double
     [card] = [m for m in double.envoyes.values() if "· prepared" in m["text"]]
-    assert "Sent after the 1H close · nothing placed before" in card["text"]
+    assert "Sent after the 1H close; its order follows here." in card["text"]
     sent = len(s.tn.sent)
     assert d.press(s.w["id"], "cancel")["ok"]
     assert "· cancelled" in card["text"] and "nothing was on Testnet" in card["text"]
@@ -404,17 +392,6 @@ def test_a_wait_filled_reads_as_its_position_on_its_page(tmp_path, sdk_types):
     assert st["panel"] == "filled" and st.get("position"), st.get("panel")
 
 
-def test_partly_filled_says_what_rests_for_the_quantity_filled_and_the_risk_taken(tmp_path, sdk_types):
-    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
-    d, line = placed_c(s)
-    s.tn.book.fill_part(line["cloid"], 4)
-    for _ in range(2):
-        s.tn.cycle()
-    st = d.state(s.w["id"])
-    assert st["card"]["stop"] == "$3.1800 · resting ✓ · for 4"
-    assert st["card"]["risk"].startswith("$0.48 of $") and st["lev"]
-
-
 def test_at_the_stops_counts_a_part_filled_as_a_position_its_rest_as_an_order(tmp_path, sdk_types):
     from openinterests.research.momentum_breakout import prepared, trades
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
@@ -462,3 +439,90 @@ def test_markets_says_a_limit_s_rr_at_its_limit_fixed(tmp_path, sdk_types):
     html = ui.pages([f], scan=None, capture={"ctx": {"COINA": ["1", "3.45", "3.45", "0", "1"]}}, testnet_marks={},
                     now_ms=s.tn.sc.t * 1000)["index.html"]
     assert f"RR {ui.rr_now(f, D('3.30'))}" in html and "data-fig>RR" not in html
+
+
+# -- the independent review of b75f560d (2026-10-20): a part filled is a position; a protection said on facts --------------
+
+def part_filled(tmp_path, n=4, cycles=2):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
+    d, line = placed_c(s)
+    s.tn.book.fill_part(line["cloid"], n)
+    for _ in range(cycles):
+        s.tn.cycle()
+    return s, d, line
+
+
+def test_a_part_filled_is_a_position_with_its_gestures_and_its_rest_s_cancel(tmp_path, sdk_types):
+    s, d, line = part_filled(tmp_path)
+    st = d.state(s.w["id"])
+    assert st["panel"] == "filled" and st["close"] in ("open", "stalled") and st["cancel"] == "Cancel the rest"
+    assert st["fill"]["size"] == "4"
+    q = D(str(line["quantity"]))
+    assert f"{(q - 4).normalize():f} at $3.3000" in st["position"]                    # the rest, the only order left
+    assert "Partly filled" in st["head"]
+    #: Positions: the part a position, its rest an order — the count and the rows agree
+    orders, html = positions_of(s)
+    [o] = orders
+    assert o["state"] == "partly" and f"{(q - 4).normalize():f} of {q.normalize():f} left" in html
+
+
+def test_the_stop_is_said_resting_only_on_the_trader_s_own_stop_covering_what_is_held(tmp_path, sdk_types):
+    s, d, line = part_filled(tmp_path, cycles=0)                                       # filled, the trader not yet there
+    st = d.state(s.w["id"])
+    assert st["panel"] == "prepared" and "resting ✓" not in json.dumps(st, ensure_ascii=False)
+    for _ in range(2):
+        s.tn.cycle()
+    st = d.state(s.w["id"])
+    assert '<span>Stop</span><b class="">$3.1800 <em>resting ✓</em>' in st["position"]
+    assert trade_view.stop_state([{"qty": D("2")}], D("4")) == '<span class="amb">covers 2 of 4</span>'
+    assert trade_view.stop_state([], D("4")) == ""
+
+
+def test_a_stop_moved_during_a_part_is_bounded_on_the_whole_sealed_size(tmp_path, sdk_types):
+    s, d, line = part_filled(tmp_path)
+    facts = d._move_facts(d._plan(s.w["id"]))
+    assert facts["qty"] == D("4") and facts["bound_qty"] == D(str(line["quantity"]))
+    #: 3.10: within the budget for the 4 held, beyond it for the whole sealed size — refused on the page
+    sheet = d._move_sheet(facts, "stop", D("3.10"))
+    assert sheet["refused"]
+
+
+def test_the_trader_bounds_a_stop_moved_during_a_part_on_the_whole_sealed_size(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import moves as mv
+    s, d, line = part_filled(tmp_path)
+    w = registry.Writer(d._moves_path())                                              # the register's own writer
+    w.append({"event": mv.STOP_MOVE, "intention_id": line["intention_id"], "plan_id": s.w["id"],
+              "request_id": "r1", "stop": "3.10", "at_ms": s.tn.sc.t * 1000})
+    s.tn.cycle()
+    assert s.tn.log("stop_move_refused") and not [l for l in s.tn.log("level") if l.get("set")]
+
+
+def test_once_triggered_why_says_the_event_and_entry_no_moment_to_come(tmp_path, sdk_types):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
+    placed_c(s)
+    [f] = pages.wait_fiches(s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000)
+    why = trade_view.why(None, "", wait=f["wait"])
+    assert "Triggered" in why and "Waits for" not in why and "Invalid" not in why
+    assert trade_view.wait_entry(f, D("3.30")) == "$3.3000 · limit"
+
+
+def test_a_card_replaced_is_folded_and_disarmed_its_confirm_says_its_act(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d, double = desk(s), s.tn.sc.double
+    assert d.press(s.w["id"], "approve")["state"]["confirm_label"] == "Prepare trade"   # the act: prepared, not sent
+    first = next(iter(m for m in double.envoyes.values() if "COINA" in m["text"]))
+    recs.write_waiting(s.tn.sc.root, dict(s.w, stop="3.10"))                           # its figures moved
+    assert d.press(s.w["id"], "approve")["ok"]
+    assert "· replaced by #2" in first["text"] and first["reply_markup"] is None
+
+
+def test_a_prepared_page_puts_its_trade_first_on_a_phone_and_only_it(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    f = fiche_of(s)
+    from openinterests.research.momentum_breakout import telegram as tg
+    page = trade_view.decide_page(f, tg.numbers(f, price=None), top={}, p=None, capture=None,
+                                  now_ms=s.tn.sc.t * 1000, perps=None, base=None)
+    assert page.startswith(trade_view.PREPARED_PHONE)
+    plain = trade_view.decide_page({k: v for k, v in f.items() if k != "wait"}, tg.numbers(f, price=None), top={},
+                                   p=None, capture=None, now_ms=s.tn.sc.t * 1000, perps=None, base=None)
+    assert trade_view.PREPARED_PHONE not in plain

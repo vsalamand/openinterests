@@ -97,7 +97,8 @@ def test_a_position_s_page(tmp_path):
     pos = web.position(f, D("0.15"))
     hl = {"size": D("-300"), "entry": D("0.16"), "pnl": D("3"), "value": D("45"), "liq": D("0.2"),
           "leverage": 4, "cross": False, "funding": D("0"), "margin": D("11")}
-    orders = [{"intent": "protect", "open": True, "trigger": D("0.17951")}, {"intent": "take_profit", "open": True}]
+    orders = [{"intent": "protect", "open": True, "trigger": D("0.17951"), "qty": D("300")},
+              {"intent": "take_profit", "open": True}]
     top = {"sig": trade_top.of(f, TTTTT), "check": {"rows": [], "at_ms": NOW}, "spot": None, "venues": "—"}
     page = trade_view.position_page(f, pos, hl, orders, top=top, p=None, capture=CAP, now_ms=NOW, perps=None)
     t = text(page)

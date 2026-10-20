@@ -5625,6 +5625,22 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
+     "what": 'a stop said resting whatever it covers',
+     "old": '    if covered >= held:\n        return h("resting ✓")',
+     "new": '    if True:\n        return h("resting ✓")'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a stop moved during a part is bounded on what is held alone',
+     "old": '            if t["prop"].get("tif") == "Gtc" and entry is not None \\\n                    and not any(l["event"] == "entry_end" for l in t["log"]):',
+     "new": '            if False:'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
+     "what": 'the page bounds a stop moved during a part on what is held alone',
+     "old": '        bound = {} if not part else {',
+     "new": '        bound = {} if True else {'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/prepared.py',
+     "what": 'a part filled is no position',
+     "old": '    if s is None or s["state"] != PARTLY or "avg" not in s:\n        return f',
+     "new": '    if True:\n        return f'},
     {"property": "M3-vie", "file": 'src/openinterests/research/recommendations_telegram.py',
      "what": "a wait's sheet ignores this trade's price set on its page",
      "old": '    moved = recs.entry_price(root, w["id"]) if root is not None else None\n    if moved is not None:',

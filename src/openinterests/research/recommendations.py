@@ -348,8 +348,11 @@ def wait_view(r: dict) -> dict:
     unit, what ends it; C's limit (`order`), else B — at once after the trigger, within its caps, its Target its R
     multiple from the fill."""
     w = r["waiting"]
+    #: ITS TRIGGER ONCE REALISED (independent review, 2026-10-20): an event, never « waits for » any more
+    trig = next((e for e in r.get("events") or () if e.get("kind") == "triggered"), None)
     return {"words": w.get("words"), "level": w["level"], "invalid": w.get("invalid"),
-            "timeframe": w.get("timeframe") or (r.get("trigger") or {}).get("timeframe"), "order": r.get("order")}
+            "timeframe": w.get("timeframe") or (r.get("trigger") or {}).get("timeframe"), "order": r.get("order"),
+            **({"triggered_ms": int(trig["close_ms"])} if trig else {})}
 
 
 def priced(r: dict, events=()) -> dict:

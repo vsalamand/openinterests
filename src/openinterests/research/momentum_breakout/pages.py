@@ -826,6 +826,8 @@ def _order_alive(root, approval_dir, f, line) -> "dict | None":
         return None
     if s is None or s["state"] not in (prepared.SENDING, prepared.RESTING, prepared.PARTLY):
         return None
+    #: A PART FILLED IS A POSITION: its page and Positions are the position's (`prepared.held`)
+    f = prepared.held(root, approval_dir, f, line)
     if s["until_ms"]:
         from datetime import datetime, timezone
         end = datetime.fromtimestamp(s["until_ms"] / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")

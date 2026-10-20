@@ -1399,7 +1399,14 @@ class Trader:
             budget = self._risk_used(t, plan)
             why = None if entry is not None else "the entry is not read yet"
             why = why or (None if budget is not None else "the risk per trade the order used is not read")
-            why = why or mv.stop_refusal(short=tn.is_short(plan), qty=abs(net), entry=entry, new=new, mark=mark,
+            #: A PART FILLED (M3, lot P4): the rest may still fill at the moved stop — bounded on the whole sealed
+            #: quantity at the worst of the average and the limit, never on what is held alone
+            qty, at = abs(net), entry
+            if t["prop"].get("tif") == "Gtc" and entry is not None \
+                    and not any(l["event"] == "entry_end" for l in t["log"]):
+                limit = D(str(t["prop"]["limit_px"]))
+                qty, at = D(str(t["prop"]["quantity"])), (min if tn.is_short(plan) else max)(entry, limit)
+            why = why or mv.stop_refusal(short=tn.is_short(plan), qty=qty, entry=at, new=new, mark=mark,
                                          max_loss=budget)
             if why:
                 t["log"].append(self._note("stop_move_refused", intention_id=t["ident"], request_id=r["request_id"],

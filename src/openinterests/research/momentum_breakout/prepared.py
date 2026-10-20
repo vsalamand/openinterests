@@ -4,7 +4,8 @@ page's panel (`web_decide.Desk`) and Positions › Orders — each state from a 
 - PREPARED — authorised, nothing sent (B and C before their trigger): nothing on the exchange;
 - SENDING — sent, the exchange's acknowledgement not read yet;
 - RESTING — the acknowledgement read, nothing filled (A from Confirm, C from its placing);
-- PARTLY — fills read, the rest resting;
+- PARTLY — fills read, the rest resting: A POSITION WITH AN ORDER LEFT (`held`) — its page the position's, its
+  gestures the position's, its rest an order;
 - CANCELLED — revoked before anything was sent, or the order read ended without a fill, its reason kept;
 - None — not a prepared entry, not approved, or its entry ended filled: the position's own view.
 
@@ -48,17 +49,19 @@ def state(root, approval_dir, f, proposition) -> "dict | None":
     revoked = recs.revoked(root, rec_id) if rec_id else None
     qty, px = D(str(proposition["quantity"])), D(str(proposition["limit_px"]))
     out = {"qty": qty, "px": px, "filled": D(0), "why": None, "cancelling": False, "until_ms": None,
-           "send_after": proposition.get("send_after"), "rec_id": rec_id}
+           "send_after": proposition.get("send_after"), "rec_id": rec_id, "revoked": revoked}
     if not sent:
         if revoked or kinds("no_trade"):
             return dict(out, state=CANCELLED, why=revoked or kinds("no_trade")[-1]["why"], placed=False)
         return dict(out, state=PREPARED, until_ms=_ms(f["signal_expires_at"]))
     filled = D(fills[-1]["filled"]) if fills else D(0)
     out["filled"], out["placed"] = filled, True
+    if fills:
+        out["avg"], out["fill_ms"] = D(fills[-1]["avg"]), int(fills[-1]["fill_ms"])
     if ends and filled == 0:
         return dict(out, state=CANCELLED, why=(kinds("entry_cancel") or [{}])[-1].get("why") or "not filled")
-    if f["execution"]["state"] == "declared":
-        return None
+    if kinds("entry_end") or (f["execution"]["state"] == "declared" and not f.get("partial")):
+        return None                                     # the entry ended: the position's own view
     until = _ms(proposition.get("not_after"))
     if proposition.get("send_after") and rec_id:
         try:
@@ -71,6 +74,23 @@ def state(root, approval_dir, f, proposition) -> "dict | None":
     journal = market.read_lines(trader.paths(root)["journal"])
     acked = any(l.get("event") == "ack" and l.get("cloid") == proposition["cloid"] for l in journal)
     return dict(out, state=RESTING if acked else SENDING)
+
+
+def held(root, approval_dir, f, proposition) -> dict:
+    """A PART FILLED IS A POSITION (M3, lot P4; independent review, 2026-10-20): the fiche declared at the average and
+    the quantity filled as the trader read them, so its page, its gestures and Positions are the position's own — its
+    rest an order, said apart (`partial`). Any other state: the fiche unchanged."""
+    from datetime import datetime, timezone
+    s = state(root, approval_dir, f, proposition) if proposition else None
+    if s is None or s["state"] != PARTLY or "avg" not in s:
+        return f
+    at = datetime.fromtimestamp(s["fill_ms"] / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    declared = {"entry_price": format(s["avg"].normalize(), "f"), "size": format(s["filled"].normalize(), "f"),
+                "at_ms": s["fill_ms"], "at": at}
+    return dict(f, status="active", execution=dict(f["execution"], state="declared", declared=declared),
+                partial={"rest": format((s["qty"] - s["filled"]).normalize(), "f"), "qty": format(s["qty"].normalize(), "f"),
+                         "px": format(s["px"].normalize(), "f"), "until_ms": s["until_ms"],
+                         "cancelling": s["cancelling"]})
 
 
 def orders(root, approval_dir, fiches) -> list:
@@ -90,5 +110,7 @@ def orders(root, approval_dir, fiches) -> list:
             continue
         q = quotes.last(approval_dir, ident, quotes.CONFIRMED)
         margin = (D(str(q["notional_usd"])) / D(str(q["leverage"]))) if q and q.get("leverage") else None
+        if margin is not None and s["filled"] > 0:
+            margin = margin * (s["qty"] - s["filled"]) / s["qty"]      # the rest's share: what filled is the position's
         out.append(dict(s, fiche=f, margin=margin))
     return out

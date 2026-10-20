@@ -203,10 +203,11 @@ def wait_entry(f, limit) -> str:
     after the 1H close », its cap; C « $11.30 · limit · after the 1H close », its exact price. The condition is
     Why's."""
     w, short = f["wait"], ui.is_short(f)
-    after = f"after the {unit_words(w['timeframe'])} close"
+    #: THE MOMENT ONLY WHILE IT IS TO COME: once triggered, the price and the way alone
+    after = "" if w.get("triggered_ms") else f" · after the {unit_words(w['timeframe'])} close"
     if w.get("order"):
-        return f"{price_text(D(str(w['order']['price'])))} · limit · {after}"
-    return f"{'≥' if short else '≤'} {price_text(D(str(limit)))} · {after}"
+        return f"{price_text(D(str(w['order']['price'])))} · limit{after}"
+    return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}{after}"
 
 
 def target_words(f) -> "str | None":
@@ -343,8 +344,14 @@ def wait_event(sig, wait) -> str:
     """A WAIT'S WHY (M3, lot P4): its configuration's Setup line, then WHAT MUST HAPPEN — the condition, once, here
     (Vincent's simplification, 2026-10-19) — and what ends it."""
     setup = [e for e in (sig or {}).get("events") or ()][:1]
-    lines = [(w, v, t) for w, v, t in setup] + [
-        ("Waits for", f"{wait.get('words') or 'its trigger'} · {price_text(D(str(wait['level'])))}", "")]
+    said = f"{wait.get('words') or 'its trigger'} · {price_text(D(str(wait['level'])))}"
+    if wait.get("triggered_ms"):
+        #: REALISED (independent review, 2026-10-20): the event and its close, what ended the wait gone with it
+        return ('<div class="ev two">' + "".join(
+            f'<div class="what">{h(w)}</div><div class="vals">{h(v)}' + (f"<i>{h(t)}</i>" if t else "") + "</div>"
+            for w, v, t in [(w, v, t) for w, v, t in setup]
+            + [("Triggered", said, ui.paris(int(wait["triggered_ms"])))]) + "</div>")
+    lines = [(w, v, t) for w, v, t in setup] + [("Waits for", said, "")]
     if wait.get("invalid"):
         lines.append(("Invalid", wait["invalid"], ""))
     return ('<div class="ev two">' + "".join(f'<div class="what">{h(w)}</div><div class="vals">{h(v)}'
@@ -458,11 +465,18 @@ def own_block(f, *, top) -> "str | None":
     return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
 
 
+#: A PREPARED ENTRY ON A PHONE (independent review, 2026-10-20): the Trade block first — its condition, price, risk
+#: and act —, Why and its chart right after, as a position's page reads; a desktop's two columns unchanged
+PREPARED_PHONE = ("<style>@media(max-width:899px){.v6 .dgrid{display:flex;flex-direction:column}"
+                  ".v6 .dchart,.v6 .dside{display:contents}.v6 .dside>:nth-child(-n+2){order:-1}}</style>")
+
+
 def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, funding=None, net: str = "main") -> str:
     own = own_block(f, top=top)
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
-    return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
+    return ((PREPARED_PHONE if f.get("wait") or f.get("limit_order") else "")
+            + '<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms,
                                                               wait=f.get("wait")) + "</div>"
             + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net, own=own)
@@ -562,7 +576,7 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
             + _row("Entry", h(price_text(entry)), h(when(int(datetime.fromisoformat(
                 f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000))))
             #: THE GREY DISTANCES LEAVE, as on the trade card (Vincent, 2026-10-14); « resting ✓ » stays: a state
-            + _row("Stop", h(price_text(stop)), h(rest(bool(stops)).lstrip(" ·")))
+            + _row("Stop", h(price_text(stop)), stop_state(stops, size))
             + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
             #: TO THE STOP, from the price now to the stop that rests — never the plan's —, in $ and in R of the initial
             #: risk (swing trader experience mandate §1, lot 3)
@@ -577,11 +591,34 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
                    " · ".join(x for x in (h(liq), margin) if x))
             #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
             + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
-                   if hl and hl.get("leverage") else "—"))
+                   if hl and hl.get("leverage") else "—")
+            #: A PART FILLED (M3, lot P4): its rest, the only order left — its quantity, price and end
+            + (_row("Order", h(rest_text(f, now_ms)), attrs=' data-q="order"') if f.get("partial") else ""))
     from .market import net_tag
     return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
             f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}"'
             + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
+
+
+def stop_state(stops, size) -> str:
+    """THE STOP'S STATE, ON ESTABLISHED FACTS ONLY (independent review, 2026-10-20): « resting ✓ » when the trader's
+    own stops — sent, acknowledged, not ended; never an attached child, never any reduce-only order of the market —
+    cover the whole size held; « covers x of y » in amber when they do not; nothing said without one (« To the stop »
+    says « no stop resting »)."""
+    if not stops:
+        return ""
+    covered = sum((D(str(o["qty"])) for o in stops), D(0))
+    held = abs(D(str(size)))
+    if covered >= held:
+        return h("resting ✓")
+    return f'<span class="amb">covers {h(format(covered.normalize(), "f"))} of {h(format(held.normalize(), "f"))}</span>'
+
+
+def rest_text(f, now_ms) -> str:
+    """« 488 at $3.3500 · until 4 Oct 02:00 », « · cancelling » once its cancel is asked."""
+    p = f["partial"]
+    until = f" · until {until_text(p['until_ms'], now_ms)}" if p.get("until_ms") and now_ms is not None else ""
+    return f"{p['rest']} at {price_text(D(p['px']))}{until}" + (" · cancelling" if p.get("cancelling") else "")
 
 
 def position_status(f, now_ms) -> str:
@@ -589,6 +626,9 @@ def position_status(f, now_ms) -> str:
     its card in place (`web.DECIDE_JS`, 2026-10-16)."""
     n = (f.get("approval") or {}).get("number")
     opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    if f.get("partial"):
+        #: A PART FILLED (M3, lot P4): the position and its entry in progress, one state
+        return _sep(f'<b class="ok">Partly filled{f" · #{n}" if n else ""}</b>', f"<span>open {held_text(now_ms - opened)}</span>")
     #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
     return _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {held_text(now_ms - opened)}</span>")
 
