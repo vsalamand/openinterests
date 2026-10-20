@@ -93,6 +93,55 @@ def filled(root, rec_id: str) -> bool:
     return any(e.get("kind") == "filled" for e in events_of(root, rec_id))
 
 
+#: THE WAITS (Mainnet readiness plan, M3, lot P3): a configuration that waits for its trigger, its record in the same
+#: schema, kept APART — `recommendations/waiting/<id>.json`, status « waiting » then « ended » — so that no reader of the
+#: recommendations takes it for one
+WAITING = "waiting"
+
+
+def waiting(root) -> list:
+    d = Path(root) / DIR / WAITING
+    return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.exists() else []
+
+
+def write_waiting(root, r: dict) -> None:
+    import os
+    d = Path(root) / DIR / WAITING
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f".{r['id']}.tmp"
+    tmp.write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+    os.replace(tmp, d / f"{r['id']}.json")
+
+
+def authorised(root, approval_dir, r: dict) -> "str | None":
+    """THE AUTHORISATION OF A WAIT, or None: its last proposal approved, and neither invalidated nor expired —
+    sent and consumed included (it was authorised). Unread, never proposed, no folder: None — UNKNOWN IS NEVER
+    AUTHORISED (nothing is sent on it)."""
+    if approval_dir is None:
+        return None
+    from openinterests.research import recommendations_telegram as rt
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.machine.l4.lifecycle import EXPIREE, INVALIDEE, PROPOSEE
+    from openinterests.research.momentum_breakout import trader
+    try:
+        lines = registry.read(Path(approval_dir) / rt.INTENTIONS)
+        decisions = registry.read(Path(approval_dir) / trader.DECISIONS)
+        if lines["verdict"] != registry.INTACT or decisions["verdict"] != registry.INTACT:
+            return None
+        tries = [l for l in lines["lines"] if l.get("event") == PROPOSEE and rt.is_recommendation(l)
+                 and rt.rec_id_of(l) == r["id"]]
+        if not tries:
+            return None
+        last = tries[-1]["intention_id"]
+        if not any(d.get("intention_id") == last and d.get("event") == "approuvée" for d in decisions["lines"]):
+            return None
+        if any(l.get("intention_id") == last and l.get("event") in (INVALIDEE, EXPIREE) for l in lines["lines"]):
+            return None
+        return last
+    except Exception:                                   # noqa: BLE001 — unread: never authorised
+        return None
+
+
 def outstanding(root, approval_dir, r: dict, *, now_ms: int) -> bool:
     """STILL TO DECIDE OR IN FLIGHT (timeframe mandate §3.4: one open recommendation at a time per configuration):
     its last attempt has not ended — the attempts' rule of « Again » (`recommendations_telegram.again_refusal`), read
