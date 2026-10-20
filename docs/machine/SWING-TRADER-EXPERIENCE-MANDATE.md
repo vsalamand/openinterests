@@ -39,6 +39,11 @@ versions du Builder ; les excursions MFE/MAE ; le sens du prix à côté du CVD 
 sorties multiples ; heures calmes, favoris, export, nouvel état de stratégie, nouvelle collection
 de stratégies ; tout changement de limite, de levier, de dimensionnement, du type d'ordre.
 
+> **Note du 2026-10-19 (révision 3 du plan Mainnet, M3 — l'entrée préparée, à ratifier).** L'exclusion « tout changement du type
+> d'ordre » et la permission refusée « modifier le type de l'ordre d'entrée (limite IOC) » restent vraies
+> pour ce chantier, clos. Le type de l'ordre d'entrée des entrées « Limit » et « Trigger » relève de `docs/machine/MAINNET-READINESS-PLAN.md` §3 M3 : une limite GTC au prix scellé, ou un envoi au déclencheur
+> dans les plafonds scellés. Ce chantier n'est pas rouvert ; rien d'autre n'y change.
+
 ## 0bis · Conditions de construction (priment sur toute ligne contraire)
 
 1. **Décisions portées par la ratification.** La ratification de Vincent vaut pour les cinq

@@ -192,6 +192,17 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    Fable, session Stratégie) modifiera le même chemin d'ordre ; sa construction attend la ratification de son
    périmètre et de son budget. *Vincent* : la validation des écrans Mainnet, A1 (adopter le texte R5), A2
    (stratégies du premier usage), le périmètre de l'entrée préparée, puis chaque GO nommé au §8 du plan.
+   **M3, l'entrée préparée — révision 3 du plan RATIFIÉE par Vincent le 2026-10-19 sur la tête d90815f7 de la PR
+   #1053** (revue indépendante favorable), budget et ligne d'arrêt au jour 22 compris : quand envoyer (à la
+   confirmation, ou après le déclencheur de la version) × comment entrer (à l'instant borné, ou une limite
+   persistante au prix confirmé, connu à Confirm) ; repli = limite posée maintenant, cassure = entrée au déclencheur
+   bornée, cassure puis retest = limite persistante posée après le déclencheur ; fills successifs protégés, reliquat
+   annulé à toute sortie, stop attaché au parent à éprouver sans repli automatique ; restitution
+   `openinterests-reviews/35-prepared-entry/` révision 6.1 (trois parcours continus, auto-revue) ; 2 500 – 3 550
+   lignes, 15 – 21 PR, 11 – 16 jours, ligne d'arrêt au jour 22. M1 et M2 étant mergés, **la construction de M3 est
+   autorisée** (lots P1 → P5, un seul propriétaire, Opus) ; la campagne complète de mutations sur `F` attend M3.
+   *Vincent* : le GO de mesure sans remplissage (lot P1), UX-P, le GO Testnet V8 – V13, puis sa décision si l'épreuve
+   du stop attaché échoue. *Opus* : le reste, sous `docs/LIVRAISON.md`.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
