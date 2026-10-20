@@ -185,3 +185,26 @@ def test_successive_fills_are_each_protected_and_r_is_frozen_at_the_end_of_the_e
     [filled] = declared()                                                     # declared ONCE, at the end
     assert D(filled["size"]) == qty and D(filled["entry_price"]) == avg.quantize(D("0.00000001")).normalize()
     assert D(filled["risk_taken_usd"]) == (abs(avg - D("3.180")) * qty).quantize(D("0.01"))
+
+
+def test_the_target_follows_each_growth_never_two_at_once_and_without_an_alert(tmp_path, sdk_types, monkeypatch):
+    s = _prepared(tmp_path, monkeypatch)
+    p = s.proposal()
+    s.confirm()
+    s.tn.cycle(dt=2)
+
+    def targets():
+        return sorted(o["sz"] for o in s.tn.book.resting.values() if o["trigger"] is None and o["reduce_only"])
+    seen = []
+    s.tn.book.fill_part(p["cloid"], 100)
+    for _ in range(3):
+        s.tn.cycle()
+        seen.append(len(targets()))
+    assert targets() == [100]
+    s.tn.book.fill_part(p["cloid"], 150)
+    for _ in range(4):
+        s.tn.cycle()
+        seen.append(len(targets()))
+    assert targets() == [250]                                                  # placed again for the quantity held
+    assert max(seen) <= 1                                                      # never two Targets
+    assert not any("placed again" in m for m in s.tn.sent)                     # a growth is no alert

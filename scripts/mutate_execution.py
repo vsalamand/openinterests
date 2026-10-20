@@ -5618,6 +5618,15 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the Target follows a prepared entry's growth (M3, lot P2) ------------------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": "the Target does not follow a prepared entry's growth",
+     "old": '            if t["prop"].get("tif") == "Gtc":\n                self._target_grow(',
+     "new": '            if False:\n                self._target_grow('},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a Target replaced for a growth raises an alert',
+     "old": '("target_level", "reduce_sent", "target_grow")',
+     "new": '("target_level", "reduce_sent")'},
     # -- the prepared entry's successive fills (M3, lot P2, D1) -------------------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'R is frozen at the first fill of a prepared entry',
