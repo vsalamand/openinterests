@@ -61,7 +61,7 @@ class _CloidSigner:
     """LE SIGNATAIRE, À LA DERNIÈRE FRONTIÈRE AVANT LA SÉRIALISATION.
 
     Il ne signe pas, ne construit rien, ne lit aucune clé : il enveloppe
-    l'objet du SDK et convertit le `cloid` des trois appels qui l'exigent.
+    l'objet du SDK et convertit le `cloid` des appels qui l'exigent.
     Le domaine, le transcript et l'endpoint public `orderStatus` continuent
     de parler en chaîne hexadécimale — c'est leur identité, et elle ne
     change pas parce qu'une bibliothèque a un type.
@@ -79,6 +79,12 @@ class _CloidSigner:
         return self._signataire.order(
             name, is_buy, sz, limit_px, order_type,
             reduce_only=reduce_only, cloid=_cloid(cloid), builder=builder)
+
+    def bulk_orders(self, order_requests, builder=None, grouping="na"):
+        """THE GROUPED CALL OF A PREPARED ENTRY (Mainnet readiness plan, M3): a parent and its attached stop, each
+        request's `cloid` converted like `order`'s, the grouping passed as given."""
+        return self._signataire.bulk_orders(
+            [{**r, "cloid": _cloid(r.get("cloid"))} for r in order_requests], builder, grouping)
 
     def market_open(self, name, is_buy, sz, px=None, slippage=None,
                     cloid=None, builder=None, reduce_only=False):
