@@ -33,6 +33,10 @@ WORDS = ui.UNIT_WORDS
 OF_WINDOW = {"1h": "1h", "1H": "1h", "4h": "4h", "4H": "4h", "1D": "Daily"}
 KINDS = ("structure", "signal")
 ENTRIES = ("confirmation", "trigger")
+#: HOW TO ENTER (Mainnet readiness plan, M3): absent, at once — today's entry, unchanged; or a LIMIT that rests, its
+#: price known and confirmed at Confirm, by one rule of the plan: at B (a structure), the trigger's level frozen at
+#: Confirm (a trigger entry), N % beyond the confirmation close. Its rest is the plan's validity, from the placing.
+PRICES = ("at_b", "breakout_level", "under_close")
 #: THE PROPOSED WAITS (§3.3): prefilled in the Entry sheet, editable; never read by the engine
 PROPOSED_WAIT = {"structure": "10", "signal": "3"}
 DEFAULT_MAX_OVER = "0.01"
@@ -87,6 +91,23 @@ def _invalidation(x, kind: str) -> "str | None":
     return None
 
 
+def _order(o, entry_kind, configuration_kind) -> "str | None":
+    """HOW TO ENTER, a limit's rule (`PRICES`), or why not: « at B » needs a structure, the trigger's level a trigger
+    entry, « N % beyond the close » a share 0–20 %. At once is the attribute's absence — never written."""
+    if not isinstance(o, dict) or o.get("kind") != "limit":
+        return "a limit — at once is the order's absence"
+    price = o.get("price")
+    if price not in PRICES or set(o) != ({"kind", "price", "pct"} if price == "under_close" else {"kind", "price"}):
+        return f"a limit at B, at the trigger's level, or N % beyond the close ({', '.join(PRICES)})"
+    if price == "at_b" and configuration_kind != "structure":
+        return "« at B » needs a structure configuration"
+    if price == "breakout_level" and entry_kind != "trigger":
+        return "the trigger's level needs the trigger entry"
+    if price == "under_close" and not _num(o.get("pct"), Decimal(0), Decimal("0.2")):
+        return "N % beyond the close: a share 0–20 %"
+    return None
+
+
 def check(comp, criteria=()) -> list:
     """Every way the composition `comp` of a version on its units' closes departs from the model; empty when it
     conforms. `criteria` are the version's, their roles *Setup* and *Entry* read here."""
@@ -113,6 +134,9 @@ def check(comp, criteria=()) -> list:
     if any(unit(c) != tf for c in setups):
         errors.append(f"{p}.configuration: every Setup criterion on the configuration's unit, {WORDS[tf]}")
     entries = _active(criteria, "entry")
+    if "order" in e:
+        errors += [f"{p}.entry.order: {why}" for why in [_order(e["order"], e.get("kind"), kind)] if why]
+        e = {k: v for k, v in e.items() if k != "order"}
     if e.get("kind") == "confirmation":
         if set(e) != {"kind", "max_over"} or not _num(e["max_over"], Decimal(0), Decimal("0.2")):
             errors.append(f"{p}.entry: at the confirmation, a share 0–20 %")
