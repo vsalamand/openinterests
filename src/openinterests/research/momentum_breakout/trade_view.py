@@ -239,7 +239,11 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
              #: A (M3, lot P4): its exact price, a limit — the moment is Confirm's, said by its button
              else f"{price_text(D(str(f['limit_order']['price'])))} · limit" if f.get("limit_order")
              else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}")
-    rows = (_row("Entry", h(entry), attrs=' data-q="entry"')
+    #: A PREPARED ENTRY'S ROW OPENS ITS SHEET (M3, lot P4; Vincent's simplification, 2026-10-19): a chevron, as the
+    #: Builder's rows — its price set within the plan before Approve
+    head = (f'<div class="hr"><span>Entry</span><b class=""><span data-q="entry">{h(entry)}</span> <em>›</em></b></div>'
+            if wait or f.get("limit_order") else _row("Entry", h(entry), attrs=' data-q="entry"'))
+    rows = (head
             + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"')
             #: a prepared entry's Target is said « at the fill » after Confirm (M3, lot P4): only its row is written to
             + _row("Target", h(rule or price_text(target)),

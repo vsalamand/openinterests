@@ -5625,6 +5625,18 @@ LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/recommendations_telegram.py',
+     "what": "a wait's sheet ignores this trade's price set on its page",
+     "old": '    moved = recs.entry_price(root, w["id"]) if root is not None else None\n    if moved is not None:',
+     "new": '    moved = None\n    if moved is not None:'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/recommendations_telegram.py',
+     "what": "a price set beyond the plan's cap is sealed",
+     "old": '        if (got < base["limit_px"]) if short else (got > base["limit_px"]):',
+     "new": '        if False:'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
+     "what": "the Entry sheet takes a price above the plan's max",
+     "old": '        elif (price < x["cap"]) if short else (price > x["cap"]):',
+     "new": '        elif False:'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": "a limit cancelled without a fill is said as an order not executed at once",
      "old": '            if t["prop"].get("tif") == "Gtc":\n                self._cycle(ident, number, coin, "not_filled", **({"cancel_why": cancelled} if cancelled else {}))',

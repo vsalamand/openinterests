@@ -95,6 +95,8 @@ MOVE_GESTURES = ("move_stop", "move_target", "reduce", "move_confirm", "move_kee
 #: CANCEL (Mainnet readiness plan, M3, lot P4): one press revokes a prepared entry — before its trigger nothing is
 #: sent; an order resting is cancelled by the trader, verified (`recommendations.revoke`)
 CANCEL_GESTURE = "cancel"
+#: THE ENTRY SHEET OF THE TRADE PAGE (M3, lot P4): this trade's price, within the plan — its figures shown, then used
+ENTRY_GESTURES = ("entry_price", "entry_use")
 MOVE_KINDS = {"move_stop": "stop", "move_target": "target", "reduce": "reduce"}
 CLOSE_CONFIRM_S = 60
 #: THE ALLOCATED CAPITAL'S ONE WRITE (Profile › Capital and risk), behind the same header
@@ -298,6 +300,8 @@ class Desk:
         v["is_recommendation"] = True
         if r.get("waiting"):
             v["wait"] = recs.wait_view(r)
+        elif r.get("order"):
+            v["limit_order"] = r["order"]                   # A · a limit resting from Confirm (M3, lot P4)
         return v
 
     def _proposal(self, f):
@@ -420,10 +424,12 @@ class Desk:
                     got.update(self._position_view(f, proposition))
             return got
         proposition = self._proposal(f)
-        if f.get("wait") and not self._wait_live(f, proposition):
-            #: A WAIT TO DECIDE (M3, lot P4): Approve proposes it — its figures are the wait's own, no book read
+        prepared_ = bool(f.get("wait") or f.get("limit_order"))
+        if prepared_ and not self._wait_live(f, proposition):
+            #: A PREPARED ENTRY TO DECIDE (M3, lot P4): Approve proposes it — its figures are its own, no book read;
+            #: its Entry set on the page first, if one wants (`entry`)
             why = self._wait_refusal(f)
-            return {**out, "panel": "to_decide", "refusal": why,
+            return {**out, "panel": "to_decide", "refusal": why, "entry_editable": True, "card": self._entry_card(f),
                     "block": (why[:1].lower() + why[1:]).rstrip(".") if why else None, "until": f["signal_expires_at"]}
         if proposition is None:
             return {**out, "panel": "not_proposed", "say": "Not proposed yet."}
@@ -515,8 +521,8 @@ class Desk:
             w = json.loads(recs.path_of(Path(s._momentum), f["plan_id"]).read_text())
         except (OSError, ValueError):
             return "this wait could not be read"
-        if w.get("status") != recs.WAITING:
-            return "this wait has ended"
+        if w.get("status") != (recs.WAITING if w.get("waiting") else "open"):
+            return "this wait has ended" if w.get("waiting") else "this recommendation has ended"
         state = trader.read_state(s._momentum, int(self.clock() * 1000))
         if not state:
             return f"{_pre()}orders are off"
@@ -554,7 +560,7 @@ class Desk:
                 return None, got[:1].upper() + got[1:] + "."
             try:
                 line = rt.propose_wait(s._momentum, s._approval_dir, got["w"], account=got["account"],
-                                       sz_decimals=got["szd"], now_ms=int(self.clock() * 1000))
+                                       sz_decimals=got["szd"], now_ms=int(self.clock() * 1000))   # a wait, or A
             except Exception as exc:                        # noqa: BLE001 — refused: nothing proposed, said
                 return None, str(exc)
         if line["intention_id"] not in cartes_ouvertes(registry.read(s._cartes.path)):
@@ -617,6 +623,93 @@ class Desk:
                 proposition, signal_number(proposition["intention_id"])), html=True)
         except Exception:                                   # noqa: BLE001 — the decision is written; the page says it
             log.exception("card of %s not folded to cancelled", proposition["intention_id"])
+
+    def _entry_facts(self, f):
+        """What this trade's price is judged on: its plan with the Profile, the contract's size decimals, the price
+        it has now — the one set on its page, else its rule's (C's and A's limit, B's cap); or why not."""
+        from openinterests.research import recommendations as recs
+        from . import profile
+        got = self._wait_circuit(f)
+        if isinstance(got, str):
+            return got[:1].upper() + got[1:] + "."
+        w = got["w"]
+        plan = profile.attach(self.service._momentum, recs.as_plan(w))
+        now = recs.entry_price(self.service._momentum, w["id"])
+        rule = (w.get("order") or {}).get("price") or plan["entry_window"]["max_price"]
+        return {"plan": plan, "szd": got["szd"], "now": Decimal(str(now if now is not None else rule)),
+                "cap": Decimal(str(plan["entry_window"]["max_price"])), "w": w}
+
+    def _entry_sheet(self, f, price) -> dict:
+        """THE ENTRY SHEET'S FIGURES (M3, lot P4; restitution 35 `entry-sheet`, the gestures' grammar): Entry old →
+        new, the risk and the size it gives, its RR — C's and A's; B's Target is its rule —; the bounds checked, their
+        reason said only on a refusal: beyond the stop, within the plan's cap, the strategy's minimum RR."""
+        from . import entry_rr, testnet as tn, trade_view, ui
+        from .market import money
+        x = self._entry_facts(f)
+        if isinstance(x, str):
+            return {"rows": [], "refused": x}
+        plan, short, stop = x["plan"], f.get("direction") == "short", Decimal(str(f["initial_stop"]))
+        px = lambda v: trade_view.price_text(Decimal(str(v)))                     # noqa: E731
+        why = None
+        if (price >= stop) if short else (price <= stop):
+            why = f"at or {'above' if short else 'under'} the stop {px(stop)}"
+        elif (price < x["cap"]) if short else (price > x["cap"]):
+            why = f"{'under' if short else 'above'} the plan's {'floor' if short else 'max'} {px(x['cap'])}"
+        rule = trade_view.target_words(f)
+        if why is None and not rule:
+            why = entry_rr.rr_refusal(plan, price)
+        qty, no = tn.size_at(plan, price, x["szd"]) if why is None else (None, None)
+        why = why or (None if qty is not None else no)
+        rows = [["Entry", f"{px(x['now'])} → {px(price)}", ""]]
+        if qty is not None:
+            q = Decimal(str(qty))
+            rows += [["Risk", money(-q * abs(price - stop)), ""],
+                     ["Max size" if rule else "Size", f"{q.normalize():f} {ui_short(f['instrument'])}", ""]]
+            if not rule:
+                rows.append(["RR", str(ui.rr_now(plan, price) or "—"), ""])
+        rows = [[r[0], unbroken(r[1]), r[2]] for r in rows]
+        return {"rows": rows, "value": str(price), "refused": why[:1].upper() + why[1:] if why else None}
+
+    def _entry_card(self, f) -> dict:
+        """A prepared entry's card at the price it has now — set on its page, else its rule's (M3, lot P4)."""
+        from . import testnet as tn, trade_view, ui
+        x = self._entry_facts(f)
+        if isinstance(x, str):
+            return {}
+        qty, _no = tn.size_at(x["plan"], x["now"], x["szd"])
+        if qty is None:
+            return {}
+        q, stop, rule = Decimal(str(qty)), Decimal(str(f["initial_stop"])), trade_view.target_words(f)
+        fig = {"limit_px": x["now"], "qty": q, "stop": stop}
+        card = trade_view.quote_figures(dict(f, **({"wait": f["wait"]} if f.get("wait") else {})), fig)
+        if f.get("wait") and f["wait"].get("order"):
+            card["entry"] = trade_view.wait_entry(dict(f, wait=dict(f["wait"], order=dict(f["wait"]["order"],
+                                                                                         price=str(x["now"])))), x["now"])
+        if not rule:
+            card["rr"] = str(ui.rr_now(x["plan"], x["now"]) or "—")
+        return card
+
+    def entry(self, plan_id, gesture, value) -> dict:
+        """THE ENTRY SHEET (M3, lot P4): `entry_price` shows a price's figures; `entry_use` writes it — this trade's
+        price, beside the recommendation —, before Approve only; Approve then proposes the sheet at that price."""
+        from openinterests.research import recommendations as recs
+        f = self._plan(plan_id)
+        if f is None or not (f.get("wait") or f.get("limit_order")) or f["execution"]["state"] == "declared" \
+                or self._wait_live(f, self._proposal(f)) and self._decided(self._proposal(f)["intention_id"]):
+            return {"ok": False, "say": "This trade's price is decided.", "state": self.state(plan_id)}
+        try:
+            price = Decimal(str(value))
+        except Exception:                                   # noqa: BLE001
+            return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
+        with self.service._verrou:
+            sheet = self._entry_sheet(f, price)
+            if gesture == "entry_price" or sheet["refused"]:
+                return {"ok": not sheet["refused"], "say": sheet["refused"] or "", "entry": sheet,
+                        "state": self.state(plan_id)}
+            recs.note(self.service._momentum, f["plan_id"], {"kind": recs.ENTRY_PRICE, "price": str(price),
+                                                              "at_ms": int(self.clock() * 1000)})
+        log.info("web entry price on %s", plan_id)
+        return {"ok": True, "state": self.state(plan_id)}
 
     def cancel(self, plan_id) -> dict:
         """CANCEL, ONE PRESS (M3, lot P4): a prepared entry's authorisation revoked — written once beside the
@@ -1116,10 +1209,13 @@ class Desk:
             return self.move(plan_id, gesture, value)
         if gesture == CANCEL_GESTURE:
             return self.cancel(plan_id)
+        if gesture in ENTRY_GESTURES:
+            return self.entry(plan_id, gesture, value)
         if gesture not in GESTURES:
             return {"ok": False, "say": "Unknown action."}
         f = self._plan(plan_id)
-        if f is not None and f.get("wait") and gesture == "approve" and f["execution"]["state"] != "declared":
+        if f is not None and (f.get("wait") or f.get("limit_order")) and gesture == "approve" \
+                and f["execution"]["state"] != "declared":
             #: A WAIT'S FIRST APPROVE PROPOSES IT (M3, lot P4), its card opened in place, silently
             with self.service._verrou, self._muted():
                 proposition, why = self._wait_proposal(f)
@@ -1204,7 +1300,10 @@ def _handler(desk: Desk):
             if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
                                                     and url.path[5:] != AGAIN_GESTURE
                                                     and url.path[5:] not in CLOSE_GESTURES
-                                                    and url.path[5:] not in MOVE_GESTURES):
+                                                    and url.path[5:] not in MOVE_GESTURES
+                                                    #: a prepared entry's Cancel and Entry sheet (M3, lot P4)
+                                                    and url.path[5:] != CANCEL_GESTURE
+                                                    and url.path[5:] not in ENTRY_GESTURES):
                 return self._send(404, {"say": "Not found."})
             try:
                 out = desk.press(str(body.get("plan") or ""), url.path[5:], quote_at=body.get("quote_at"),

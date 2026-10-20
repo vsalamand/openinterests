@@ -104,6 +104,16 @@ WAITING = "waiting"
 REVOKED = "revoked"
 
 
+#: THIS TRADE'S PRICE, SET ON ITS PAGE (Mainnet readiness plan, M3, lot P4): the Entry sheet's « Use » — within the
+#: plan's bounds, checked where it is written and again where the sheet is sealed; the latest one holds
+ENTRY_PRICE = "entry_price"
+
+
+def entry_price(root, rec_id: str) -> "D | None":
+    got = [e for e in events_of(root, rec_id) if e.get("kind") == ENTRY_PRICE]
+    return D(str(got[-1]["price"])) if got else None
+
+
 def revoke(root, rec_id: str, *, why: str = "cancelled by you", at_ms: int) -> None:
     if not revoked(root, rec_id):
         note(root, rec_id, {"kind": REVOKED, "why": why, "at_ms": at_ms})
@@ -275,6 +285,8 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
     words a criterion (an element id → its name) where the record does not."""
     from datetime import datetime, timezone
     iso = lambda ms_: datetime.fromtimestamp(ms_ / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    #: THE PRICE SET ON ITS PAGE, shown (M3, lot P4) — the sealed sheet reads it on its own
+    r = priced(r, events)
     p = as_plan(r, now_ms, events, attempt)
     fill = p["execution"]["declared"]
     ref = r["entry"].get("reference_price") or r["entry"]["worst_entry"]
@@ -332,6 +344,20 @@ def wait_view(r: dict) -> dict:
     w = r["waiting"]
     return {"words": w.get("words"), "level": w["level"], "invalid": w.get("invalid"),
             "timeframe": w.get("timeframe") or (r.get("trigger") or {}).get("timeframe"), "order": r.get("order")}
+
+
+def priced(r: dict, events=()) -> dict:
+    """THE RECORD AT THE PRICE SET ON ITS PAGE (M3, lot P4), for its page only: C's and A's limit, B's cap — the
+    sealed sheet reads the same event (`recommendations_telegram`)."""
+    got = [e for e in events if e.get("kind") == ENTRY_PRICE]
+    if not got:
+        return r
+    px = str(got[-1]["price"])
+    if r.get("order"):
+        return dict(r, order=dict(r["order"], price=px))
+    if r.get("waiting"):
+        return dict(r, entry=dict(r["entry"], worst_entry=px, **({"buy_limit": px} if "buy_limit" in r["entry"] else {})))
+    return r
 
 
 def _ms(iso) -> "int | None":

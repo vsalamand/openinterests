@@ -509,6 +509,32 @@ _PREPARED_JS = (
       html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
       later(5000);
 """),
+    #: THE ENTRY SHEET OF THE TRADE PAGE (M3, lot P4): before Approve, this trade's price within the plan — the
+    #: gestures' grammar: a price, Review, its figures, then Use or Keep
+    ("""        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
+      later(5000);
+""", """      if (s.entry_editable) { html = (asking === "entry" ? entryAsk() : "") + html; wireEntry(); }
+"""),
+    ("""  function load() {
+""", """  var entrySheet = null;
+  function entryAsk() {
+    if (entrySheet) return hrs(entrySheet.rows) + (entrySheet.refused ? '<p class="why">' + esc(entrySheet.refused) + "</p>" : "")
+      + '<div class="row2"><button class="go" data-g="entry_use" data-v="' + esc(entrySheet.value) + '"'
+      + (entrySheet.refused ? " disabled" : "") + '>Use</button><button class="no" data-m="">Keep</button></div>';
+    return '<div class="mvin"><input type="number" step="any" inputmode="decimal" id="oimv" aria-label="Entry">'
+      + '<button class="go" data-g="entry_price" data-in="1">Review</button></div>';
+  }
+  function wireEntry() {
+    var e = block && block.querySelector('[data-q="entry"]'), r = e && e.closest(".hr");
+    if (r && !r.dataset.sheet) { r.dataset.sheet = "1"; r.style.cursor = "pointer";
+      r.addEventListener("click", function () { asking = asking === "entry" ? null : "entry"; entrySheet = null; draw(last); }); }
+  }
+"""),
+    ("""      .then(function (j) {
+        el.classList.remove("busy");
+""", """        if (g === "entry_price") entrySheet = j.entry || null;
+        if (g === "entry_use" && j.ok) { asking = null; entrySheet = null; }
+"""),
 )
 
 

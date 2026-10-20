@@ -543,7 +543,8 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     limit, cap = tn.max_price(plan, sz_decimals), tn.quantity_cap(plan, sz_decimals)
     if limit is None:
         return None, f"the {'sell' if r['direction'] == 'short' else 'buy'} limit is not representable on this contract"
-    prepared = _prepared_limit(r, plan, limit, sz_decimals)
+    prepared = _prepared_limit(r, plan, limit, sz_decimals,
+                               moved=recs.entry_price(root, r["id"]) if root is not None else None)
     if prepared is not None and prepared[0] is None:
         return None, prepared[1]
     base = proposal(r, number, now_s, off="", url=url)
@@ -611,6 +612,17 @@ def waiting_proposal(w: dict, number: int, now_s: int, *, account: str, sz_decim
         if px is None:
             return None, "the limit price is not representable on this contract"
         kind, tif, how = "limit", "Gtc", f"a limit Gtc at {px} placed after the {tf} close that passes the trigger"
+    moved = recs.entry_price(root, w["id"]) if root is not None else None
+    if moved is not None:
+        #: THIS TRADE'S PRICE SET ON ITS PAGE (M3, lot P4): B's cap, C's limit — never beyond the plan's cap
+        got = representable_price(float(moved), side=SELL if short else BUY, sz_decimals=sz_decimals, ecart=D(0))
+        if got is None:
+            return None, "the price set is not representable on this contract"
+        if (got < base["limit_px"]) if short else (got > base["limit_px"]):
+            return None, f"the price set {got} is beyond the plan's {'floor' if short else 'cap'} {base['limit_px']}"
+        px = got
+        how = how.replace(str(base["limit_px"]), str(px)) if order is None else \
+            f"a limit Gtc at {px} placed after the {tf} close that passes the trigger"
     qty, why = tn.size_at(plan, px, sz_decimals)
     if qty is None:
         return None, why
@@ -618,6 +630,12 @@ def waiting_proposal(w: dict, number: int, now_s: int, *, account: str, sz_decim
     fiche.update({"order": kind, "tif": tif, "send_after": after, "limit_px": px, "quantity": float(qty),
                   "order_type": f"{how}; sized at most the risk at that price; nothing on {_where()} before"})
     return sealed(fiche), ""
+
+
+def prepared_sheet(r: dict, number: int, now_s: int, *, account: str, sz_decimals: int, url=None, root=None):
+    """A PREPARED ENTRY'S SHEET (M3, lot P4): a wait's (B, C), or A's limit resting from Confirm."""
+    return (waiting_proposal if r.get("waiting") else testnet_proposal)(
+        r, number, now_s, account=account, sz_decimals=sz_decimals, url=url, root=root)
 
 
 def propose_wait(root, approval, w: dict, *, account: str, sz_decimals: int, now_ms: int, url=None) -> dict:
@@ -629,8 +647,8 @@ def propose_wait(root, approval, w: dict, *, account: str, sz_decimals: int, now
         raise ExecutionRefusal(f"the intentions' register is {lines['verdict']}")
     number = max([signal_number(l.get("intention_id", "")) or 0 for l in lines.get("lines") or ()
                   if l.get("event") == PROPOSEE], default=0) + 1
-    fiche, why = waiting_proposal(w, number, now_ms // 1000, account=account, sz_decimals=sz_decimals, url=url,
-                                  root=root)
+    fiche, why = prepared_sheet(w, number, now_ms // 1000, account=account, sz_decimals=sz_decimals, url=url,
+                                root=root)
     if fiche is None:
         raise ExecutionRefusal(why)
     writer = Proposer(Path(approval) / INTENTIONS, strategy_id=strategy_key(w["strategy"]["id"]), nonces=_nonce)
@@ -644,13 +662,13 @@ def wait_sheet_current(line: dict, w: dict, *, now_s: int, account: str, sz_deci
     """WHETHER A WAIT'S PROPOSAL STILL STATES ITS FIGURES (M3, lot P4): the sheet the wait gives now, under the same
     number, sends the same order — price, size, stop, how, when and until. A wait whose figures moved since is
     proposed anew."""
-    fiche, _why = waiting_proposal(w, signal_number(line["intention_id"]), now_s,
-                                   account=account, sz_decimals=sz_decimals, root=root)
+    fiche, _why = prepared_sheet(w, signal_number(line["intention_id"]), now_s,
+                                 account=account, sz_decimals=sz_decimals, root=root)
     keys = ("coin", "side", "limit_px", "quantity", "order", "tif", "send_after", "stop_rule", "not_after")
     return fiche is not None and all(fiche.get(k) == line.get(k) for k in keys)
 
 
-def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int) -> "tuple | None":
+def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int, moved=None) -> "tuple | None":
     """A · A LIMIT RESTING FROM CONFIRM (Mainnet readiness plan, M3): the recommendation's entry `order`
     `{"kind": "limit", "price"}` gives the exact price, known and confirmed at Confirm — `(price, quantity)` at
     that price by the size rule, or `(None, why)`; None for today's immediate entry. The three bounds held together:
@@ -664,8 +682,9 @@ def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int) -> "tu
         return None, f"the entry order {order!r} is not delivered yet"
     short = r["direction"] == "short"
     try:
-        px = representable_price(float(D(str(order["price"]))), side=SELL if short else BUY,
-                                 sz_decimals=sz_decimals, ecart=D(0))
+        #: THIS TRADE'S PRICE SET ON ITS PAGE (M3, lot P4), within the same three bounds
+        px = representable_price(float(D(str(moved if moved is not None else order["price"]))),
+                                 side=SELL if short else BUY, sz_decimals=sz_decimals, ecart=D(0))
     except (KeyError, ArithmeticError, TypeError, ValueError):
         px = None
     if px is None:

@@ -294,3 +294,87 @@ def test_a_wait_s_card_reads_prepared_then_cancelled_and_the_trader_says_nothing
         s.tn.cycle()
     assert len(s.tn.sent) == sent                                                      # no second message
     assert s.tn.log("no_trade")[0]["why"] == "cancelled by you"
+
+
+# -- the Trade page's Entry sheet (lot P4f): this trade's price within the plan, before Approve ---------------------------
+
+def test_b_s_entry_sheet_shows_its_figures_then_use_seals_that_cap(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d = desk(s)
+    got = d.press(s.w["id"], "entry_price", value="3.50")
+    assert got["ok"] and got["entry"]["refused"] is None
+    rows = {r[0]: r[1] for r in got["entry"]["rows"]}
+    assert rows["Entry"] == "$3.5333 → $3.5000" or rows["Entry"].replace(" ", " ") == "$3.5333 → $3.5000"
+    assert "Max size" in rows and "RR" not in rows                                      # B's Target is its rule
+    assert recs.entry_price(s.tn.sc.root, s.w["id"]) is None                            # shown, not written
+    used = d.press(s.w["id"], "entry_use", value="3.50")
+    assert used["ok"] and recs.entry_price(s.tn.sc.root, s.w["id"]) == D("3.50")
+    assert used["state"]["card"]["entry"] == "≤ $3.5000 · after the 1H close" and used["state"]["entry_editable"]
+    assert d.press(s.w["id"], "approve")["ok"]
+    [line] = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
+    assert line["limit_px"] == 3.5                                                        # the cap sealed at that price
+
+
+def test_the_entry_sheet_refuses_beyond_the_plan_and_says_why_writing_nothing(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d = desk(s)
+    above = d.press(s.w["id"], "entry_use", value="3.60")
+    assert not above["ok"] and above["say"] == "Above the plan's max $3.5333"
+    stop = d.press(s.w["id"], "entry_price", value="3.18")
+    assert not stop["ok"] and stop["say"] == "At or under the stop $3.1800"
+    assert recs.entry_price(s.tn.sc.root, s.w["id"]) is None
+
+
+def test_c_s_entry_sheet_holds_the_strategy_s_minimum_rr(tmp_path, sdk_types):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
+    w = dict(s.w, risk=dict(s.w["risk"], min_rr_at_entry="1"))
+    recs.write_waiting(s.tn.sc.root, w)
+    d = desk(s)
+    got = d.press(s.w["id"], "entry_price", value="3.45")                              # RR 0.63 at 3.45
+    assert not got["ok"] and got["say"].startswith("RR 0.6")
+    fine = d.press(s.w["id"], "entry_price", value="3.30")
+    assert fine["ok"] and "RR" in {r[0] for r in fine["entry"]["rows"]}
+
+
+def test_after_approve_this_trade_s_price_is_decided(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    d, _ = authorised(s)
+    got = d.press(s.w["id"], "entry_use", value="3.50")
+    assert not got["ok"] and got["say"] == "This trade's price is decided."
+
+
+def test_the_page_s_cancel_and_entry_sheet_reach_the_desk_over_http(tmp_path, sdk_types):
+    import http.client
+    from openinterests.research.momentum_breakout import web_decide as W
+    s = a_wait(tmp_path)
+    server = W.serve(desk(s), 0)
+
+    def call(path, body):
+        c = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+        c.request("POST", path, body=json.dumps(body), headers={"Content-Type": "application/json", "X-OI-Decide": "1"})
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+    try:
+        status, got = call("/api/entry_price", {"plan": s.w["id"], "value": "3.50"})
+        assert status == 200 and got["entry"]["value"] == "3.50"
+        status, got = call("/api/cancel", {"plan": s.w["id"]})
+        assert status == 200 and got["say"] == "Nothing to cancel."                     # routed: the desk answered
+    finally:
+        server.shutdown()
+
+
+def test_a_prepared_entry_s_row_carries_its_chevron(tmp_path, sdk_types):
+    s = a_wait(tmp_path)
+    html = card(s)
+    assert '<span data-q="entry">≤ $3.5333 · after the 1H close</span> <em>›</em>' in html
+
+
+def test_the_sealed_sheet_holds_the_plan_s_cap_whatever_the_price_written(tmp_path, sdk_types):
+    import pytest
+    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.research import recommendations_telegram as rt
+    from tests.test_momentum_testnet_trader import ACCOUNT
+    s = a_wait(tmp_path)
+    recs.note(s.tn.sc.root, s.w["id"], {"kind": recs.ENTRY_PRICE, "price": "3.60", "at_ms": 0})
+    with pytest.raises(ExecutionRefusal, match="beyond the plan's cap"):
+        rt.propose_wait(s.tn.sc.root, s.tn.sc.approval, s.w, account=ACCOUNT, sz_decimals=0, now_ms=s.tn.sc.t * 1000)
