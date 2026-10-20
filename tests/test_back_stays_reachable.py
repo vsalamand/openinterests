@@ -1,8 +1,8 @@
 """THE WAY BACK STAYS IN REACH (Vincent, 2026-10-19: « la nav du haut n'était pas sticky, donc quand je scroll, si je veux
 revenir en arrière, je dois remonter tout en haut pour voir le bouton back »). On a trade page, the top bar and the back
-button stay on screen while one scrolls — on a phone the back button settles at the bar's left, empty there; on a
-desktop the bar's tabs are the way back, the button stays put (held, it would lie over the chart) —; at rest
-nothing moves. Headless browser, real page on the double."""
+button stay on screen while one scrolls — on a phone the back button sits at the bar's left, on its line (Vincent,
+2026-10-20); on a desktop the bar's tabs are the way back, the button stays put (held, it would lie over the chart) —;
+scrolled back, nothing has moved. Headless browser, real page on the double."""
 from __future__ import annotations
 
 import json
@@ -46,6 +46,11 @@ def test_after_scrolling_the_way_back_and_the_menu_are_still_on_screen(width, tm
         p.wait_for_selector("#oidecide button")
         box = lambda sel: p.locator(sel).first.bounding_box()     # noqa: E731
         rest = box(".backbtn")
+        if width < 900:                     # Vincent, 2026-10-20: on the phone the way back is on the top line
+            menu = box(".acctm summary")
+            mid = lambda b: b["y"] + b["height"] / 2                    # noqa: E731
+            assert rest["y"] < 30 and abs(mid(rest) - mid(menu)) <= 3, (rest, menu)
+            assert rest["y"] + rest["height"] <= box(".dh")["y"]                 # the title below it, not under it
         assert p.evaluate("document.documentElement.scrollHeight") > 820          # a page that scrolls
         p.mouse.wheel(0, 2000)
         p.wait_for_timeout(300)
