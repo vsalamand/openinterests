@@ -825,6 +825,8 @@ class Trader:
                 f"an order outcome is not confirmed by {_where()} — nothing new on this "
                 "contract until it is")), alert=True)
             return
+        if t["prop"].get("tif") == "Gtc":
+            self._resting_ends(t, entry, plan)
         if entry["filled"] <= _EPS:
             return self._without_fill(t, entry, plan)
         entry_fill = self._entry(t, entry, plan)
@@ -899,6 +901,43 @@ class Trader:
                     fill_ms=at_ms)
         self._once(f"{t['ident']}:declared", lambda: self._declare(t, plan, avg, size, at_ms))
         return avg, size, at_ms
+
+    def _resting_ends(self, t, entry, plan) -> None:
+        """A PREPARED ENTRY STILL RESTING IS CANCELLED WITH ITS REASON (Mainnet readiness plan, M3, lot P2): a Gtc order
+        never expires at the exchange, so the trader ends it — its validity over, the GO closed, its version out of
+        service, its configuration invalidated, or a Profile that no longer gives its sealed size (never resized). The
+        reason is written once; the cancel is sent (once a minute at most) until the reconciliation reads the order
+        terminal: what filled meanwhile stays a position, managed; nothing is ever re-sent."""
+        if entry["closed"] is not None or entry["phase"] == RECONCILED or entry["oid"] is None:
+            return
+        why = self._resting_end_reason(t, plan)
+        if why is None:
+            return
+        if not any(l["event"] == "entry_cancel" for l in t["log"]):
+            t["log"].append(self._note("entry_cancel", intention_id=t["ident"], why=why))
+        self._cancel(entry["cloid"])
+
+    def _resting_end_reason(self, t, plan) -> "str | None":
+        from ..machine.l4.approved_order import millisecondes
+        prop = t["prop"]
+        end = millisecondes(prop.get("not_after"))
+        if end is not None and self._now_ms() >= end:
+            return "the order's validity ended"
+        try:
+            campaign.read_go(self.p["go"], account=self.account, now_s=self.clock())
+        except ExecutionRefusal as exc:
+            return f"the {_pre()}campaign is not open ({exc})"
+        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)
+        if why:
+            return why
+        try:
+            sized = self._plan_of(prop, at_send=True)
+            size, _why = tn.size_at(sized, prop["limit_px"], self._meta()[prop["coin"]][0])
+        except Exception:                                   # noqa: BLE001 — unread is no reason to cancel
+            return None
+        if size is None or D(str(size)) != D(str(prop["quantity"])):
+            return f"the profile no longer gives the sealed size {D(str(prop['quantity'])).normalize():f}"
+        return None
 
     def _entry_resting(self, t, entry, plan) -> "tuple | None":
         """A PREPARED ENTRY'S SUCCESSIVE FILLS (Mainnet readiness plan, M3, lot P2, D1): its fills are read again at each
