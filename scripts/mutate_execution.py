@@ -5618,6 +5618,27 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the ends of a resting order (M3, lot P2) ---------------------------------------------------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a resting order is never ended',
+     "old": '        if t["prop"].get("tif") == "Gtc":\n            self._resting_ends(t, entry, plan)',
+     "new": '        if False:\n            self._resting_ends(t, entry, plan)'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a resting order outlives its validity',
+     "old": '        if end is not None and self._now_ms() >= end:',
+     "new": '        if False:'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a resting order outlives the GO',
+     "old": '            campaign.read_go(self.p["go"], account=self.account, now_s=self.clock())\n        except ExecutionRefusal as exc:\n            return f"the {_pre()}campaign',
+     "new": '            pass\n        except ExecutionRefusal as exc:\n            return f"the {_pre()}campaign'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a resting order outlives its version or its configuration',
+     "old": '        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)\n        if why:\n            return why\n        try:\n            sized',
+     "new": '        why = None\n        if why:\n            return why\n        try:\n            sized'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
+     "what": 'a resting order outlives a Profile that changed its size',
+     "old": '        if size is None or D(str(size)) != D(str(prop["quantity"])):',
+     "new": '        if False:'},
     # -- the Target follows a prepared entry's growth (M3, lot P2) ------------------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": "the Target does not follow a prepared entry's growth",
@@ -5864,8 +5885,12 @@ def this_trade"""},
     {"property": "M2-thèse", "file": TR, "what": "the rule after the fill is never acted on",
      "old": """        if not plan or entry is None or not plan.get("exit_rule"):""", "new": """        if True:"""},
     {"property": "M2-service", "file": TR, "what": "a version out of service is sent",
-     "old": """        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)""",
-     "new": """        why = recs.setup_refusal(plan)"""},
+     "old": """        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)
+        if why:
+            return self._no_trade(prop, why, out)""",
+     "new": """        why = recs.setup_refusal(plan)
+        if why:
+            return self._no_trade(prop, why, out)"""},
     {"property": "M2-service", "file": TR, "what": "a withdrawal the agent could make opens the campaign",
      "old": """        if issue["outcome"] != REFUSED_PERMISSION:""", "new": """        if False:"""},
     {"property": "M2-service", "file": TR, "what": "a key that is not the account's agent opens the campaign",

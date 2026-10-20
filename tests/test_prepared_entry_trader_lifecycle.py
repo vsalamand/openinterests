@@ -208,3 +208,86 @@ def test_the_target_follows_each_growth_never_two_at_once_and_without_an_alert(t
     assert targets() == [250]                                                  # placed again for the quantity held
     assert max(seen) <= 1                                                      # never two Targets
     assert not any("placed again" in m for m in s.tn.sent)                     # a growth is no alert
+
+
+# -- the ends of a resting order: validity, GO, version, invalidation, Profile (M3, lot P2) -----------------------------
+
+def _resting(tmp_path, monkeypatch, **over):
+    import tests.test_recommendations_trader as RTT
+    base = RTT.a_rec
+    monkeypatch.setattr(RTT, "a_rec", lambda t, **o: base(t, order={"kind": "limit", "price": "3.30"}, **{**o, **over}))
+    s = RTT.RecTN(tmp_path)
+    s.confirm()
+    s.tn.cycle(dt=2)
+    assert any(o["cloid"] == s.proposal()["cloid"] for o in s.tn.book.resting.values())
+    return s
+
+
+def _ends(s, why, dt=11):
+    entry = s.proposal()["cloid"]
+    for _ in range(4):
+        s.tn.cycle(dt=dt)
+    [cancel] = s.tn.log("entry_cancel")
+    assert why in cancel["why"]
+    assert [c for c in s.tn.book.calls if c["verb"] == "cancel" and c["cloid"] == entry]
+    assert not any(o["cloid"] == entry for o in s.tn.book.resting.values())           # read terminal at the exchange
+    assert s.tn.held() == 0 and s.tn.log("closed")                                     # nothing held, the trade ends
+
+
+def test_a_resting_order_ends_with_its_validity(tmp_path, sdk_types, monkeypatch):
+    from openinterests.research.paper.model import utc
+    s = _resting(tmp_path, monkeypatch)
+    import tests.test_recommendations_trader as RTT  # noqa: F401
+    p = s.proposal()
+    from openinterests.research.machine.l4.approved_order import millisecondes
+    s.tn.sc.t = millisecondes(p["not_after"]) // 1000 + 1
+    assert utc(s.tn.sc.t) > p["not_after"]
+    _ends(s, "validity ended")
+
+
+def test_a_resting_order_ends_with_the_go(tmp_path, sdk_types, monkeypatch):
+    from openinterests.research.paper.model import utc
+    s = _resting(tmp_path, monkeypatch)
+    s.tn.write_go(not_after=utc(s.tn.sc.t + 5))
+    _ends(s, "campaign is not open")
+
+
+def test_a_resting_order_ends_with_its_version_out_of_service(tmp_path, sdk_types, monkeypatch):
+    from tests.test_recommendations_trader import _register
+    s = _resting(tmp_path, monkeypatch)
+    _register(s.tn.sc.root, ("deactivate", 1))
+    _ends(s, "not in service")
+
+
+def test_a_resting_order_ends_with_its_configuration_invalidated(tmp_path, sdk_types, monkeypatch):
+    import json
+    s = _resting(tmp_path, monkeypatch)
+    path = s.tn.sc.root / "recommendations" / f"{s.r['id']}.json"
+    rec = json.loads(path.read_text())
+    rec["events"] = [{"kind": "setup_invalidated", "why": "Daily close 3.10 under C 3.18"}]
+    path.write_text(json.dumps(rec))
+    _ends(s, "setup invalidated")
+
+
+def test_a_resting_order_ends_when_the_profile_no_longer_gives_its_size_never_resized(tmp_path, sdk_types,
+                                                                                    monkeypatch):
+    from tests.profile_scene import set_profile
+    s = _resting(tmp_path, monkeypatch)
+    set_profile(s.tn.sc.root, "20000")
+    _ends(s, "profile no longer gives the sealed size")
+    assert not [c for c in s.tn.book.calls if c["verb"] in ("bulk", "order") and not c["reduce_only"]][1:]
+
+
+def test_a_partly_filled_order_ending_keeps_its_position_managed(tmp_path, sdk_types, monkeypatch):
+    from openinterests.research.paper.model import utc
+    s = _resting(tmp_path, monkeypatch)
+    s.tn.book.fill_part(s.proposal()["cloid"], 100)
+    s.tn.cycle()
+    s.tn.write_go(not_after=utc(s.tn.sc.t + 5))
+    for _ in range(4):
+        s.tn.cycle()
+    assert s.tn.log("entry_cancel") and s.tn.held() == 100                              # the rest cancelled, held kept
+    assert any(o["trigger"] is not None and o.get("parent") is None and o["sz"] == 100
+               for o in s.tn.book.resting.values())                                     # still protected
+    [end] = s.tn.log("entry_end")
+    assert D(end["filled"]) == 100                                                      # the entry ends at what filled
