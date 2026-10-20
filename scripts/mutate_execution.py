@@ -277,6 +277,8 @@ ORDER_PATH_SUITES = [
     #: the guards no scene pinned — the survivors of the first measure (2026-10-19), each now killed
     "tests/test_order_path_guards.py",
     "tests/test_swing_gesture_sheets.py",
+    #: the prepared entry (Mainnet readiness plan, M3)
+    "tests/test_prepared_entry_trader_lifecycle.py",
 ]
 
 
@@ -5616,6 +5618,11 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the prepared entry's life in the trader (M3, lot P2) ---------------------------------------------------
+    {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "an exit leaves the entry's remainder resting",
+     "old": """(o.get("reduce_only") or o.get("intent") == "open") \\""",
+     "new": """o.get("reduce_only") \\"""},
     # -- the size, on the Profile ------------------------------------------------------------------------------
     {"property": "M2-taille", "file": TN, "what": "the position's value is no longer capped at the allocated capital",
      "old": """    size = min(floor_size(risk / abs(limit - stop), sz_decimals),

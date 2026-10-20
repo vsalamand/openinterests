@@ -48,6 +48,9 @@ class Book:
         self.next_oid, self.next_tid = 5000, 1
         self.t = now_ms
         self.ioc_fraction = D(1)
+        #: A REMAINDER THAT RESTS (Mainnet readiness plan, M3): the part of an entry not filled stays on the book under
+        #: its oid and cloid, as a Gtc limit's does, instead of an Ioc's cancellation
+        self.rest_remainder = False
         self.triggered_reads = 0
         self.reject_next = None              # an error text for the next order
         self.candles = candles or {}
@@ -143,6 +146,11 @@ class Book:
                 return _error(NO_MATCH)
             self._fill(name, oid, "B" if is_buy else "A", qty, m)
             self.status[cloid] = ["filled" if qty == size else "canceled", oid, 0]
+            if self.rest_remainder and qty < size and not reduce_only:
+                self.resting[oid] = {"coin": name, "side": "B" if is_buy else "A", "sz": size - qty,
+                                     "limit": px * D("0.5") if is_buy else px * 2, "trigger": None,
+                                     "reduce_only": False, "cloid": cloid}
+                self.status[cloid] = ["open", oid, 0]
             return _ok({"filled": {"totalSz": str(qty), "avgPx": str(m), "oid": oid}})
         if "trigger" in order_type:
             trig = D(str(order_type["trigger"]["triggerPx"]))

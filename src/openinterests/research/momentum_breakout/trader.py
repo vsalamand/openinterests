@@ -1073,9 +1073,11 @@ class Trader:
 
     def _exit(self, t, orders, plan) -> None:
         """The position is flat on Testnet: cancel what is left, and once
-        every order is confirmed, say the result from the fills — once."""
+        every order is confirmed, say the result from the fills — once. WHAT IS LEFT INCLUDES THE ENTRY'S REMAINDER
+        (Mainnet readiness plan, M3, lot P2): an entry that rests outlives the position it opened, and would re-open
+        one nobody protects; an Ioc entry is already reconciled here, so the immediate path sends nothing more."""
         for c, o in orders.items():
-            if o["closed"] is None and o["phase"] != RECONCILED and o.get("reduce_only") \
+            if o["closed"] is None and o["phase"] != RECONCILED and (o.get("reduce_only") or o.get("intent") == "open") \
                     and not o.get("neutralised") and o["oid"] is not None:
                 self._cancel(c)
         if self._in_flight(t):
