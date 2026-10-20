@@ -72,15 +72,28 @@ def _above_sealed(size, sealed_qty) -> str:
             "the allocated capital changed since")
 
 
+def _not_sealed(size, sealed_qty) -> str:
+    """A PREPARED LIMIT'S SIZE IS THE SEALED ONE, exactly (Mainnet readiness plan, M3): a Profile changed since is
+    never a resized order — the authorisation is refused with its reason, a new card asks Confirm again."""
+    if sealed_qty is not None and D(str(size)) == D(str(sealed_qty)):
+        return ""
+    return (f"the size at the limit is now {size}, not the {D(str(sealed_qty)).normalize():f} sealed: "
+            "the profile changed since — a new card asks Confirm again")
+
+
 def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
-          sealed_qty=None) -> "tuple[dict | None, str]":
+          sealed_qty=None, prepared: bool = False) -> "tuple[dict | None, str]":
     """`(quote, "")` at the book price read now (the ask for a long, the bid for a short), or
     `(None, why)` — the trader's rule exactly: limit 0.2 % beyond the book, never beyond the plan's
     limit, its RR not under the strategy's minimum at entry; the size at that limit, within the sealed
     fiche's quantity `sealed_qty`; the isolated leverage by the margin rule on the free margin `free`
     (`margin.choose`)."""
     short = tn.is_short(plan)
-    if short:
+    if prepared:
+        #: A PREPARED LIMIT (Mainnet readiness plan, M3): its price is the sealed one, exactly — never the book's —
+        #: and its size the sealed one, exactly; it rests, so the book does not bound it
+        limit = float(limit_px)
+    elif short:
         first = tn.short_order_limit(book, sz_decimals)
         if first is None or first < float(limit_px):
             return None, f"the {_pre()}bid {tn._px(book)} is under the sell limit {tn._px(limit_px)}"
@@ -99,7 +112,7 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
     size, why = tn.size_at(plan, limit, sz_decimals)
     if size is None:
         return None, why
-    why = _above_sealed(size, sealed_qty)
+    why = _not_sealed(size, sealed_qty) if prepared else _above_sealed(size, sealed_qty)
     if why:
         return None, why
     lev, why = _leverage(size, limit, plan, free, max_leverage)
@@ -116,7 +129,8 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
             #: THE RISK THE SIZE WAS COMPUTED ON, and where it comes from (Vincent, 2026-10-12): the strategy's
             #: share of the allocated capital, or the profile's max when smaller
             "risk_budget_usd": plan["risk_budget"]["usd"], "risk_source": plan["risk_budget"]["source"],
-            "risk_basis": plan["risk_budget"]["basis"], "risk_allocated_usd": plan["risk_budget"]["allocated_usd"]}, ""
+            "risk_basis": plan["risk_budget"]["basis"], "risk_allocated_usd": plan["risk_budget"]["allocated_usd"],
+            **({"tif": "Gtc"} if prepared else {})}, ""
 
 
 def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None) -> str:
@@ -131,7 +145,9 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
     if why:
         return why
     lim = float(q["limit_px"])
-    if q.get("side") == "short":
+    if q.get("tif") == "Gtc":
+        pass                                        # a prepared limit rests: the book does not bound it (M3)
+    elif q.get("side") == "short":
         if float(book) < lim:
             return f"the {_pre()}bid {tn._px(book)} is under the confirmed limit {tn._px(lim)}"
     elif float(book) > lim:
@@ -141,7 +157,7 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
         return why
     if D(str(size)) != D(q["qty"]):
         return f"the size at the limit is now {size}, not {q['qty']}"
-    why = _above_sealed(q["qty"], sealed_qty)
+    why = _not_sealed(q["qty"], sealed_qty) if q.get("tif") == "Gtc" else _above_sealed(q["qty"], sealed_qty)
     if why:
         return why
     lev, why = _leverage(q["qty"], q["limit_px"], plan, free, max_leverage)

@@ -154,3 +154,22 @@ def test_the_runner_attaches_the_stop_under_its_derived_cloid(tmp_path):
         runner.close()
     [call] = signer.appels
     assert [r["cloid"] for r in call["requests"]] == [CLOID, CHILD]
+
+
+def test_the_child_is_announced_before_the_network_and_a_failed_announce_sends_nothing():
+    said, signer = [], GroupedSigner(reponse=both())
+    fiche = _fiche_ordre(**LIMIT)
+    port = AO.ApprovedOrderPort(transport(signer), fiche, stop=STOP, child_cloid=CHILD,
+                                announce=lambda line: said.append((line, len(signer.appels))))
+    port.place(dict(OUVERTURE))
+    [(line, calls_before)] = said
+    assert calls_before == 0 and line["cloid"] == CHILD and line["intent"] == "attached_stop"
+    assert line["reduce_only"] and line["kind"] == "stop" and line["side"] == -1 and line["qty"] == QUANTITE
+
+    def fails(_line):
+        raise OSError("journal")
+    signer = GroupedSigner(reponse=both())
+    with pytest.raises(OSError):
+        AO.ApprovedOrderPort(transport(signer), fiche, stop=STOP, child_cloid=CHILD, announce=fails).place(
+            dict(OUVERTURE))
+    assert signer.appels == []

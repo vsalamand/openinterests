@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
+
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 
@@ -68,3 +70,81 @@ def test_a_reduce_cancels_the_entry_remainder_in_the_same_cycle(tmp_path, sdk_ty
                               and c["type"] == {"limit": {"tif": "Ioc"}})
     assert cancel and out
     assert not any(o["cloid"] == entry for o in tn.book.resting.values())
+
+
+# -- A · a limit resting from Confirm (the recommendation's entry says « limit ») ---------------------------------------
+
+def _prepared(tmp_path, monkeypatch, **order):
+    import tests.test_recommendations_trader as RTT
+    base = RTT.a_rec
+    monkeypatch.setattr(RTT, "a_rec", lambda t, **over: base(t, order={"kind": "limit", "price": "3.30", **order},
+                                                              **over))
+    return RTT.RecTN(tmp_path)
+
+
+def test_a_prepared_limit_is_sealed_exact_quoted_as_sealed_and_sent_once_with_its_stop_attached(
+        tmp_path, sdk_types, monkeypatch):
+    from openinterests.research.momentum_breakout import quotes
+    s = _prepared(tmp_path, monkeypatch)
+    p = s.proposal()
+    assert (p["order"], p["tif"], p["limit_px"]) == ("limit", "Gtc", 3.3) and "send_after" not in p
+    qty = D(str(p["quantity"]))
+    assert qty > 0 and qty * (D("3.30") - D("3.180")) <= D(p["risk_to_stop"])            # exact, at that price
+    s.confirm()
+    q = quotes.last(s.tn.sc.approval, p["intention_id"], quotes.CONFIRMED)
+    assert (D(q["limit_px"]), D(q["qty"]), q["tif"]) == (D("3.3"), qty, "Gtc")             # shown = sealed = sent
+    s.tn.cycle(dt=2)
+    [call] = [c for c in s.tn.book.calls if c["verb"] in ("bulk", "order") and not c["reduce_only"]]
+    assert call["verb"] == "bulk" and call["type"] == {"limit": {"tif": "Gtc"}}
+    assert (D(str(call["px"])), D(str(call["sz"]))) == (D("3.3"), qty)
+    child = call["child"]
+    assert child["reduce_only"] and child["order_type"]["trigger"]["tpsl"] == "sl"
+    assert D(str(child["order_type"]["trigger"]["triggerPx"])) == D("3.18") and D(str(child["sz"])) == qty
+    journal = s.tn.trader.ex.journal.read()
+    events = [(l["event"], l.get("intent")) for l in journal if l.get("event") in ("target", "ack")]
+    assert events[:3] == [("target", "open"), ("target", "attached_stop"), ("ack", None)]    # the child, before the call
+    for _ in range(3):                                                                     # it rests: the trade waits
+        s.tn.cycle()
+    assert s.tn.held() == 0 and not s.tn.log("closed") and s.tn.log("sent")[0]["tif"] == "Gtc"
+    assert not any("not confirmed" in m for m in s.tn.sent)                                # no « uncertain » alert
+    trade = s.tn.trader._trades()[0]
+    assert any(l.get("intent") == "attached_stop" and l["cloid"] in trade["own"] for l in journal)  # the trade's
+    assert s.tn.trader._stops(trade) == []                                                 # the child is no protection
+    from openinterests.research.machine import execution as X
+    assert "COINA" not in X._derive(s.tn.trader.ex.journal.read())["undetermined_coins"]    # the child is attributed
+    s.tn.tick("3.30")                                                                      # the price comes back
+    s.tn.cycle()
+    s.tn.cycle()
+    assert s.tn.held() == qty
+    assert any(o["reduce_only"] and o["trigger"] is not None and o.get("parent") is None
+               for o in s.tn.book.resting.values())                                        # the trader's own stop
+    s.tn.tick("3.10")                                                                      # through the stop
+    for _ in range(4):
+        s.tn.cycle()
+    assert s.tn.held() == 0 and not s.tn.book.resting                                     # nothing of ours left
+    assert s.tn.log("closed")
+
+
+@pytest.mark.parametrize("price, why", [("3.60", "above the plan's buy limit"), ("3.10", "not above the stop")])
+def test_a_prepared_limit_outside_the_plan_is_no_order(tmp_path, sdk_types, monkeypatch, price, why):
+    s = _prepared(tmp_path, monkeypatch, price=price)
+    [p] = [l for l in s.tn.lines("intentions.jsonl") if l.get("event") == "proposée"]
+    assert "tif" not in p and why in p["order_type"]                                      # a recommendation, said why
+
+
+def test_a_prepared_quote_is_the_sealed_price_and_size_exactly_or_none(tmp_path, sdk_types, monkeypatch):
+    """A Profile changed since the sealing never resizes a prepared limit: the quote is refused, a new card asks."""
+    from openinterests.research.momentum_breakout import quotes
+    from openinterests.research.momentum_breakout import testnet as tn
+    s = _prepared(tmp_path, monkeypatch)
+    p = s.proposal()
+    plan = s.tn.trader._plan_of(p, at_send=True)
+    kw = dict(book=D("3.45"), sz_decimals=0, limit_px=p["limit_px"], free=D("1000"), max_leverage=10, prepared=True)
+    q, why = quotes.quote(plan, sealed_qty=p["quantity"], **kw)
+    assert why == "" and (D(q["limit_px"]), D(q["qty"]), q["tif"]) == (D("3.3"), D(str(p["quantity"])), "Gtc")
+    assert tn.size_at(plan, 3.3, 0)[0] == D(str(p["quantity"]))
+    q, why = quotes.quote(plan, sealed_qty=p["quantity"] + 1, **kw)
+    assert q is None and "sealed" in why
+    assert quotes.sendable(dict(q or {}, limit_px="3.3", qty=str(p["quantity"] + 1), tif="Gtc", leverage=None),
+                           plan, book=D("3.45"), sz_decimals=0, free=D("1000"), max_leverage=10,
+                           sealed_qty=p["quantity"]) != ""
