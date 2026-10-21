@@ -240,7 +240,15 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    graphique et les preuves de bout en bout, validés par Vincent sur f82aed3c (#1089, main 04aea140). Catalogue de
    mutations réancré (1 113, dont 140 du chemin d'ordre ; `check_anchors()` vide). Restent, chacun derrière un GO de
    Vincent : le déploiement Testnet et les scénarios V8 – V13 par `/checkpoint`, la campagne complète de mutations
-   sur la machine éphémère, puis le dossier (§7 du plan). Ligne d'arrêt 2026-11-10.
+   sur la machine éphémère, puis le dossier (§7 du plan). Ligne d'arrêt 2026-11-10, sa règle inchangée
+   (l'extension retirée la première si elle est atteinte, jusqu'à une décision de Vincent). Préparation du checkpoint
+   Testnet sur `F` : `docs/machine/CHECKPOINT-TESTNET-F-PREPARATION.md` — le négociant a changé depuis `E`, aucune
+   preuve de `E` ne se reporte (V5, exercé sur `500daee7`, se rejoue).
+
+**Après la qualification (Vincent, 2026-10-21) :** un nettoyage du dépôt et de sa documentation, à cadrer
+séparément — `research` et `momentum_breakout` ne décrivent plus le produit ; distinguer le code actif à renommer,
+le code abandonné à supprimer (usages et dépendances vérifiés) et les documents historiques à garder comme archives
+ou preuves. Rien n'est supprimé ni réorganisé avant ce cadrage.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
