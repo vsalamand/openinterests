@@ -492,7 +492,9 @@ class Service:
         now_ms = parse_utc(self._now()) * 1000
         out = {**recs.as_plan(r, now_ms, recs.events_of(self._momentum, rec_id),
                               attempt=(proposition or {}).get("intention_id")),
-               "entry": {"at": r["issued_at"]}, "recommendation": r, "price": price}
+               #: THE PRICE SET ON ITS PAGE (M3, lot P4): its Telegram screens read the page's price, as its sheet does
+               "entry": {"at": r["issued_at"]}, "recommendation": recs.priced(r, recs.events_of(self._momentum, rec_id)),
+               "price": price}
         if est_testnet(proposition or {}):
             out["testnet_busy"] = self._testnet_busy(proposition) or self._not_in_service(out)
         return self._with_budget(out)

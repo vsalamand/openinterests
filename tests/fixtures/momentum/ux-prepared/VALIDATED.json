@@ -1,0 +1,24 @@
+{
+ "rule": "Every visible Telegram text of the prepared entry Vincent validated, by its sha256 (UX-P). A visible change changes a hash: it waits for his validation, then this file is updated with it (docs/LIVRAISON.md, Merger).",
+ "states": {
+  "prepared-card-a": "1273671216de4f28978e9e0b113f71823b60a651cf920f8fb813a06b08e9c61b",
+  "prepared-card-b": "a6795b4f32baa38b544acd9b81301a85b27a6c8079895103d72d051ce16c5d80",
+  "prepared-card-c": "11ec83348d014289fa4fba564519f8822fa970af7b93bf6b0b78fa625667aadf",
+  "prepared-card-cancelled": "77307a59462e823aacff197a29380b7e48c5ed706de86df867515248963e1335",
+  "prepared-confirm-a": "cd8c2a27591e300aba3cda349dac383ff1c4581420c08f28a1035f3e9e423e3b",
+  "prepared-confirm-b": "af000b61c8556b7d1c9fe56b8dda11f76d592853a0637bf5be77d85a3a2e345f",
+  "prepared-confirm-c": "0c767a4f94f5d72369abad86d438a32afb8a826bdec111695cb2a9909b076d98",
+  "prepared-cycle-cancelled": "f247c2409d5eb3f9f9d33367467026204997160712514367e62fcdf519dd7f1d",
+  "prepared-cycle-partly-filled": "df543e7e27809b1246a5226659a375825b0f8dfab7fc9274f7918d8e69346ee9",
+  "prepared-cycle-position-open": "6ea3d021f879125c723e4537953e04f1f23ade9e8d643b9000eb5b4a5d81a974",
+  "prepared-decided-b": "7a40fef8b8cc3e945e62e584a432a5fdfd415fde7b1cd97ad293ae2b260830f3",
+  "prepared-decided-c": "420498a10424084123f2b89c46ca78ec8aad689da1329bca922391070c9451bd",
+  "prepared-list-limit": "d82fe4eebdd2de00e091f767d24f302e37e597bdaea568a38ac0aaea85d7469f"
+ },
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-10-21",
+  "words": "« Je valide les six écrans Telegram présentés sur f746af9a : carte et confirmation pour la limite immédiate, l'entrée immédiate après déclenchement et la limite après déclenchement, ainsi que l'ensemble des écrans soumis à cette validation groupée. Enregistre les références, ouvre la PR et intègre après CI verte selon LIVRAISON. »",
+  "from": "M3 lot P4, the prepared entry (reviews 36-prepared-entry-screens v6): the list's RR at a limit; the card and the confirmation at Approve for A (a limit from Confirm), B (sent at once after its trigger, no leverage before it) and C (a limit after its trigger); the card prepared, « Waiting for its 1H trigger »; the trader's Partly filled, Position open and Cancelled; a wait's card cancelled. Also validated on the web: the screens of the gallery at f746af9a, and no « Exit rule · Stop · Target » row without a rule beyond them."
+ }
+}

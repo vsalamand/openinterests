@@ -821,6 +821,10 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
     coin = f["instrument"]
     price, net = _price_now(coin, capture, marks)
     n = tg.numbers(f, price=None if price is None else (price, now_ms))
+    if f.get("wait") or f.get("limit_order"):
+        #: A WAIT'S FIGURES (M3, lot P4): B's at its cap, C's and A's at their exact limit — never at the price now
+        o = (f.get("wait") or {}).get("order") or f.get("limit_order")
+        n = tg.numbers(f, price=None if o is None else (Decimal(str(o["price"])), now_ms))
     grey = not ui.executable(f, marks)
     p = chart.payload(f, candles, mode="pre", until_ms=now_ms) if candles else None
     if p:
@@ -837,6 +841,13 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
+        if f.get("wait") or f.get("limit_order"):
+            #: A PREPARED ENTRY'S PLAN DRAWN AT ITS OWN PRICE (independent review of 29cfa67c): its box where its line is
+            p = dict(p, entry=float(n["basis"]))
+            from . import trade_view
+            if trade_view.target_words(f):
+                #: B'S TARGET IS ITS RULE UNTIL THE FILL (user review of 747ab456): drawn as certain as the card says it
+                p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)
     if top is not None and f.get("rec_signal") is not None:
         #: A RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13): the answer first, the proofs after
         from . import order_funding, trade_view
@@ -1063,7 +1074,7 @@ def pages(fiches, *, root, capture, marks, scan, now_ms, account=None, numbers=N
                              top=(tops or {}).get(f["plan_id"]), oi_24h=oi_24h, funding_rates=funding_rates)
         else:
             continue
-        if (f.get("approval") or {}).get("number"):
+        if (f.get("approval") or {}).get("number") or f.get("href"):
             files[ui.file_of(ui.page_href(f))] = page
     #: A NUMBER WITHOUT ITS OWN PAGE — re-proposed since, or a plan not taken —
     #: leads to its plan's page now (a closed trade's page is `trades.pages`').

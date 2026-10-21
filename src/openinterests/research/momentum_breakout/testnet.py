@@ -466,8 +466,30 @@ def cycle(number: int, coin: str, facts: dict) -> str:
             "avg_exit": num("avg_exit")})
     b = lambda x: f"<b>{esc(x)}</b>"
     #: A GESTURE'S STAGE IS NUMBERED (« protected:2 », swing trader experience mandate, lot 4): the same heading
-    lines = [_head(number, coin, CYCLE_HEADS[stage.split(":")[0]]), ""]
-    if stage == "sent":
+    #: A PREPARED ENTRY'S LIMIT (M3, lot P4): « Order resting », « Partly filled », « Cancelled » — the immediate
+    #: path's words otherwise, byte for byte
+    head = CYCLE_HEADS[stage.split(":")[0]]
+    gtc = facts.get("tif") == "Gtc"
+    if gtc and stage == "sent":
+        head = "Order resting"
+    elif gtc and stage.split(":")[0] in ("filled", "protected", "target_sale") \
+            and D(str(facts["filled"])) < D(str(facts["qty"])):
+        head = "Partly filled"
+    elif gtc and stage in ("not_filled", "rejected"):
+        head = "Cancelled"
+    lines = [_head(number, coin, head), ""]
+    if gtc and stage == "sent":
+        order = f"{qty_text(facts['qty'])} {coin}"
+        lines += [f"Buy {b(order)} at {b(_px(facts['limit']))} · limit"]
+        if facts.get("until_ms"):
+            from datetime import datetime, timezone
+            from zoneinfo import ZoneInfo
+            at = datetime.fromtimestamp(int(facts["until_ms"]) / 1000, timezone.utc).astimezone(ZoneInfo("Europe/Paris"))
+            lines += [f"Until {b(at.strftime('%-d %b %H:%M'))}"]
+    elif gtc and stage in ("not_filled", "rejected"):
+        why = str(facts.get("cancel_why") or "cancelled")
+        lines += [esc(f"{why[:1].upper()}{why[1:]} · nothing filled"), esc("Nothing is held")]
+    elif stage == "sent":
         order = f"{qty_text(facts['qty'])} {coin}"
         lines += [f"Buy {b(order)} at once",
                   f"Ask {b(_px(facts['ask']))} · limit {b('≤ ' + _px(facts['limit']))}"]
@@ -494,7 +516,7 @@ def cycle(number: int, coin: str, facts: dict) -> str:
                   + (f" · sell {b(qty_text(facts['target_qty']))} ✓" if facts.get("target_px") else ""),
                   f"RR {b(rr_of(facts['target'], avg, stop))} · risk {b(fmt_usd(-risk))}" + esc(f" ({pct} %)")]
     if stage not in ("not_filled", "rejected"):
-        lines += _link(facts.get("page"), "View position")
+        lines += _link(facts.get("page"), "View order" if gtc and stage == "sent" else "View position")
     return "\n".join(lines)
 
 
@@ -596,8 +618,11 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     and buy at it at most."""
     from .targets import rr as rr_of
     coin = fiche["instrument"]
+    fiche = prepared_view(fiche)
+    #: B'S LEVERAGE IS SET ON THE ORDER SENT AT ITS TRIGGER (independent review of 04b4952a): its side alone before
+    at_send = bool(fiche.get("wait")) and not fiche["wait"].get("order")
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "",
-             esc(tg.side_word(fiche, quote))]
+             esc(tg.side_word(fiche, None if at_send else quote))]
     n = tg.numbers(fiche, price=price)
     if quote is not None:
         #: SHOWN = SENT (2026-10-12): the order's exact limit and size, those Confirm sends
@@ -609,6 +634,12 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
                      + esc(f"· {local_time(n['at_ms'] // 1000, seconds=True)}"))
     else:
         lines.append(esc("Price unavailable"))
+    if fiche.get("wait") or fiche.get("limit_order"):
+        #: A PREPARED ENTRY (M3, lot P4): its page's words — its condition, its limit, B's Target its rule
+        lines += tg.prepared_lines(fiche, n)
+        if until_ts:
+            lines += ["", f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}"]
+        return "\n".join(lines)
     at = tg.px(n["basis"])
     #: THE ORDER IN THE CARD'S TWO LINES (Vincent, 2026-10-13): Entry, then Size
     lines.append(f"Entry {_b(esc('≤ ' + at))}")
@@ -636,10 +667,39 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     return "\n".join(lines)
 
 
+def prepared_view(fiche: dict) -> dict:
+    """A PREPARED ENTRY'S PLAN, AS ITS PAGE READS IT (M3, lot P4): the service's plan (`as_plan`) with its wait or its
+    limit, from the recommendation it carries (`recommendations.as_fiche`) — an immediate one unchanged."""
+    from openinterests.research import recommendations as recs
+    r = fiche.get("recommendation") or {}
+    if fiche.get("wait") or fiche.get("limit_order") or not (r.get("waiting") or r.get("order")):
+        return fiche
+    got = recs.as_fiche(r)
+    return dict(fiche, **{k: got[k] for k in ("wait", "limit_order") if k in got})
+
+
+def replaced_card(proposee: dict, number: int, by: int) -> str:
+    """A CARD REPLACED (independent review, 2026-10-20): folded to the number that replaced it, its buttons gone — an
+    older price never looks actionable."""
+    return _b(f"{label(number)} {proposee['coin']} · replaced by {label(by)}")
+
+
+def cancelled_card(proposee: dict, number: int) -> str:
+    """A WAIT CANCELLED BEFORE ITS TRIGGER (M3, lot P4): its card folded to it — nothing was ever placed."""
+    return _b(f"{label(number)} {proposee['coin']} · cancelled") + esc(f" · nothing was on {_where()}")
+
+
 def decided(proposee: dict, number: int, *, approved: bool) -> str:
     """The card folded to its decision: a confirmation sends an order, it is
     never a fill — the outcome follows in its own messages."""
     coin = proposee["coin"]
+    after = proposee.get("send_after")
+    if approved and after:
+        #: A WAIT AUTHORISED (M3, lot P4): nothing placed before its trigger — a brief status, the wait (independent
+        #: review of 29cfa67c, 2026-10-21); its order follows here
+        unit = {"1h": "1H", "4h": "4H", "1d": "Daily", "Daily": "Daily"}.get(after["timeframe"], after["timeframe"])
+        return "\n".join([_b(f"{label(number)} {coin} · prepared") + esc(f" · {_shown()}" if _shown() else ""),
+                          esc(f"Waiting for its {unit} trigger")])
     if approved:
         return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_shown()}" if _shown() else ""),
                           esc("The order is being sent; its outcome follows here.")])

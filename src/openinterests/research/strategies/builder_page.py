@@ -670,9 +670,9 @@ SCRIPT = r"""
       return rules.length ? [rules.join(" + "), "invalidation · " + invWords(comp).join(" · "), "Setup · " + u]
         : ["Incomplete · no setup rule", "", "Setup · " + u, "bad"]; }
     if (m === "entry") {
-      var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
-      if (e.kind === "confirmation") return ["At confirmation · " + mx, "", "Entry · " + u];
-      return [triggerWords(comp), waitWords(comp) + " · " + mx, "Entry · " + U[e.timeframe]]; }
+      var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max", lim = e.order ? "limit " + priceWords(e.order, long_) : "";
+      if (e.kind === "confirmation") return ["At confirmation · " + (lim || mx), "", "Entry · " + u];
+      return [triggerWords(comp), waitWords(comp) + " · " + (lim || mx), "Entry · " + U[e.timeframe]]; }
     if (m === "stop" && ["c", "signal_extreme", "extreme_n"].indexOf(comp.stop.kind) >= 0) return [modVal(comp, "stop").replace(" candles", "") + " · " + u, ""];
     if (m === "validity" && v.kind === "candles") { var tf = e.kind === "trigger" ? e.timeframe : g.timeframe;
       return [v.n + " candles · " + U[tf], span(v.n, tf)]; }
@@ -902,16 +902,29 @@ SCRIPT = r"""
       el("bkeep").onclick = function () { box.innerHTML = ""; };
       el("bdoremove").onclick = function () { confirmOp({op: "remove", index: i}, "Removed"); };
       box.scrollIntoView({block: "nearest"}); }); }
+  //: A LIMIT'S PRICE IN THE TRADER'S WORDS (M3, lot P4): « at B », « at the breakout level », « 1 % under the close »
+  function priceWords(o, long_) {
+    if (o.price === "at_b") return long_ ? "at B" : "at B′";
+    if (o.price === "breakout_level") return long_ ? "at the breakout level" : "at the breakdown level";
+    return pctOf(o.pct) + " % " + (long_ ? "under" : "above") + " the close"; }
   function editEntry() {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
     var own = cur && ["m.breakout_high", "m.breakdown_low", "m.close_vs_ema"].indexOf(cur.element) < 0;
     var t = {kind: !cur ? "breakout" : cur.element === "m.close_vs_ema" ? "ema" : own ? "keep" : "breakout",
              n: cur && cur.params.n || (cur && cur.element === "m.close_vs_ema" ? "21" : "6")};
-    if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over}; }
+    if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
+    //: HOW TO ENTER, THE SECOND DECISION (M3, lot P4; restitution 35 §3ter): at once, or a limit at its rule's price
+    var o = e.order ? JSON.parse(JSON.stringify(e.order)) : null, pct = o && o.pct ? pctOf(o.pct) : "1";
     var order = ["1h", "4h", "Daily"];
+    function prices() {
+      var out = [];
+      if (g.kind === "structure") out.push(["at_b", long_ ? "At B" : "At B′"]);
+      if (e.kind === "trigger") out.push(["breakout_level", long_ ? "The breakout level" : "The breakdown level"]);
+      out.push(["under_close", long_ ? "Under the close" : "Above the close"]);
+      return out; }
     function body() {
-      var h = field("Entry", segH("ekind", [["confirmation", "At confirmation"], ["trigger", "Trigger"]], e.kind));
+      var h = field("Send", segH("ekind", [["confirmation", "At confirmation"], ["trigger", "After the trigger"]], e.kind));
       if (e.kind === "trigger") {
         h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
           field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
@@ -919,13 +932,23 @@ SCRIPT = r"""
         if (t.kind !== "keep") h += field(t.kind === "ema" ? "EMA" : "Candles", numH("en", t.n, ""));
         h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
       }
-      h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
+      h += field("Order", segH("eorder", [["once", "At once"], ["limit", "Limit"]], o ? "limit" : "once"));
+      if (o) {
+        var ps = prices(); if (!ps.some(function (x) { return x[0] === o.price; })) o.price = ps[0][0];
+        h += field("Price", segH("eprice", ps, o.price));
+        if (o.price === "under_close") h += field(long_ ? "Under the close" : "Above the close", numH("epct", pct, "%"));
+      }
+      //: THE CAP ABOVE THE CLOSE DECIDES AN ENTRY AT ONCE; a limit's price is its rule's (independent review, 2026-10-20)
+      if (!o) h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
       return '<div id="bent">' + h + "</div>"; }
     function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
-      if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2); }
+      if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);
+      var k = segVal("eorder"); if (k === "once") o = null; else if (k === "limit" && !o) o = {kind: "limit", price: prices()[0][0]};
+      if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); } }
     function again() { read(); el("bent").outerHTML = body(); wireSegs(again); }
     sheet("Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
+      if (o) entry.order = o.price === "under_close" ? {kind: "limit", price: o.price, pct: shift(pct, -2)} : {kind: "limit", price: o.price};
       var w = UW[e.timeframe], c = e.kind !== "trigger" || t.kind === "keep" ? null : t.kind === "ema"
         ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []}
         : {element: long_ ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []};

@@ -178,7 +178,8 @@ class Repondeur:
     def _message(proposition, cartes):
         """Le message où vivent les écrans d'une proposition : sa carte
         ouverte à la demande, sinon le message qu'elle nomme."""
-        return cartes.get(proposition["intention_id"], proposition["message_id"])
+        #: A WAIT'S PROPOSAL NAMES NO MESSAGE (M3, lot P4): its card is the only message it lives in
+        return cartes.get(proposition["intention_id"], proposition.get("message_id"))
 
     def _afficher(self, message_id, texte, *, html=False) -> None:
         """L'écran final : texte, puis clavier retiré."""

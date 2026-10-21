@@ -104,6 +104,16 @@ WAITING = "waiting"
 REVOKED = "revoked"
 
 
+#: THIS TRADE'S PRICE, SET ON ITS PAGE (Mainnet readiness plan, M3, lot P4): the Entry sheet's « Use » — within the
+#: plan's bounds, checked where it is written and again where the sheet is sealed; the latest one holds
+ENTRY_PRICE = "entry_price"
+
+
+def entry_price(root, rec_id: str) -> "D | None":
+    got = [e for e in events_of(root, rec_id) if e.get("kind") == ENTRY_PRICE]
+    return D(str(got[-1]["price"])) if got else None
+
+
 def revoke(root, rec_id: str, *, why: str = "cancelled by you", at_ms: int) -> None:
     if not revoked(root, rec_id):
         note(root, rec_id, {"kind": REVOKED, "why": why, "at_ms": at_ms})
@@ -275,8 +285,16 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
     words a criterion (an element id → its name) where the record does not."""
     from datetime import datetime, timezone
     iso = lambda ms_: datetime.fromtimestamp(ms_ / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    #: THE PRICE SET ON ITS PAGE, shown (M3, lot P4) — the sealed sheet reads it on its own
+    r = priced(r, events)
     p = as_plan(r, now_ms, events, attempt)
     fill = p["execution"]["declared"]
+    #: B'S TARGET ONCE FILLED (M3, lot P4): its R multiple from the fill, as the trader places it — never its cap's
+    rule = re.fullmatch(r"(\d+(?:\.\d+)?) R", str(r["target"].get("kind", "")))
+    if fill is not None and r.get("waiting") and not r.get("order") and rule:
+        avg, stop, k = D(str(fill["entry_price"])), D(str(r["stop"])), D(rule.group(1))
+        px = avg + k * (avg - stop) if r["direction"] != "short" else avg - k * (stop - avg)
+        r = dict(r, target=dict(r["target"], price=format(px.normalize(), "f")))
     ref = r["entry"].get("reference_price") or r["entry"]["worst_entry"]
     word = label or (lambda e: e)
     #: A TRADE RUNNING KEEPS ITS PAGE (2026-10-12, WLD #56: once its validity passed, the position's page led to
@@ -319,7 +337,38 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         #: a « thesis_checked », « invalid » on a « thesis_invalid »
         "thesis_events": [e for e in r.get("events") or () if e.get("kind") in ("thesis_checked", "thesis_invalid")],
         **_min_rr(r),
+        #: A WAIT REVOKED speaks in the past (independent review, 2026-10-20): no condition still awaited
+        **({"wait": dict(wait_view(r), **({"revoked": True} if any(e.get("kind") == REVOKED for e in events) else {}))}
+           if r.get("waiting") else {}),
+        #: A · A LIMIT RESTING FROM CONFIRM (M3, lot P4): its exact price, for its page
+        **({"limit_order": r["order"]} if r.get("order") and not r.get("waiting") else {}),
     }
+
+
+def wait_view(r: dict) -> dict:
+    """A WAIT AS ITS PAGE SAYS IT (Mainnet readiness plan, M3, lot P4): what must happen and its level, the entry's
+    unit, what ends it; C's limit (`order`), else B — at once after the trigger, within its caps, its Target its R
+    multiple from the fill."""
+    w = r["waiting"]
+    #: ITS TRIGGER ONCE REALISED (independent review, 2026-10-20): an event, never « waits for » any more
+    trig = next((e for e in r.get("events") or () if e.get("kind") == "triggered"), None)
+    return {"words": w.get("words"), "level": w["level"], "invalid": w.get("invalid"),
+            "timeframe": w.get("timeframe") or (r.get("trigger") or {}).get("timeframe"), "order": r.get("order"),
+            **({"triggered_ms": int(trig["close_ms"])} if trig else {})}
+
+
+def priced(r: dict, events=()) -> dict:
+    """THE RECORD AT THE PRICE SET ON ITS PAGE (M3, lot P4), for its page only: C's and A's limit, B's cap — the
+    sealed sheet reads the same event (`recommendations_telegram`)."""
+    got = [e for e in events if e.get("kind") == ENTRY_PRICE]
+    if not got:
+        return r
+    px = str(got[-1]["price"])
+    if r.get("order"):
+        return dict(r, order=dict(r["order"], price=px))
+    if r.get("waiting"):
+        return dict(r, entry=dict(r["entry"], worst_entry=px, **({"buy_limit": px} if "buy_limit" in r["entry"] else {})))
+    return r
 
 
 def _ms(iso) -> "int | None":

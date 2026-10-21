@@ -493,9 +493,96 @@ _OFF_TESTNET = (('s.short !== "Not listed on Testnet"', 's.short !== "Not listed
                 ('why = "not listed on Testnet";', 'why = "not listed on {where}";'))
 
 
-def decide_js(where: str) -> str:
-    """The decision script as the circuit's network says it: Testnet's as validated, otherwise with `where`."""
+#: A PREPARED ENTRY'S PANEL (Mainnet readiness plan, M3, lot P4): inserted into the decision script of a prepared
+#: entry's page only — every other page's script stays as validated, byte for byte
+_PREPARED_JS = (
+    ("""    if (s.panel === "filled") return false;
+""", """    //: A PREPARED ENTRY (M3, lot P4): its state is the header's, nothing under its button
+    if (s.panel === "prepared") { line("", true); return false; }
+"""),
+    ("""      rows(s); html = steps(s.steps); later(1500);
+""", """    } else if (s.panel === "prepared") {
+      //: PREPARED · ORDER RESTING · PARTLY FILLED · CANCELLED (M3, lot P4): the header's state, the card's Order, Stop
+      //: and Target as they stand, one button when it can be cancelled — « Cancel », alone
+      rows(s);
+      var hb = document.querySelector(".dh .st"); if (hb && s.head && hb.innerHTML !== s.head) hb.innerHTML = s.head;
+      chevron(false);
+      //: ENDED, SAID IN THE PAST AT ONCE (independent review, 2026-10-20): its condition no longer awaited, nothing
+      //: left to invalidate — the minute's render says the same
+      if (/>(Cancelled|Not sent)/.test(s.head || "") && s.condition)
+        document.querySelectorAll(".ev.two .what").forEach(function (w) {
+          if (w.textContent === "Invalid if") { w.textContent = "Condition";
+            if (w.nextElementSibling) w.nextElementSibling.textContent = s.condition; } });
+      html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
+      later(5000);
+"""),
+    #: THE ENTRY SHEET OF THE TRADE PAGE (M3, lot P4): before Approve, this trade's price within the plan — the
+    #: gestures' grammar: a price, Review, its figures, then Use or Keep
+    ("""        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
+      later(5000);
+""", """      //: THE SHEET REPLACES THE CARD WHILE IT IS OPEN (independent review, 2026-10-20): the change and its effects
+      //: alone, as a gesture's confirmation — the card's rows step aside, then come back
+      var sheetOpen = !!(s.entry_editable && asking === "entry");
+      if (sheetOpen) html = entryAsk();
+      if (block) block.classList.toggle("focus", sheetOpen);
+      if (s.entry_editable) wireEntry();
+      chevron(!!s.entry_editable);
+"""),
+    #: THE PLAN DRAWN AT THE PRICE APPLIED (independent review of 29cfa67c, 2026-10-21): the Entry line and the box
+    ("""    if (s.limit && window.oiHeldLine) window.oiHeldLine("Entry", +s.limit);
+""", """    if (s.plan_entry && window.oiPlanEntry) window.oiPlanEntry(+s.plan_entry);
+"""),
+    #: THE ACT, SAID ON ITS BUTTON (independent review, 2026-10-20): « Place order », « Prepare trade »
+    ("""buttons(["confirm", "Confirm trade", off])""", """buttons(["confirm", s.confirm_label || "Confirm trade", off])""",
+     "replace"),
+    #: NO LEVERAGE BEFORE ITS FIGURES (independent review, 2026-10-20): its row hidden, never « — »
+    ("""    //: A FIGURE THE DESK DID NOT GIVE ENDS ITS WAIT the same way: « — », never a skeleton left
+""", """    document.querySelectorAll("[data-lev]").forEach(function (e) { var r = e.closest(".hr");
+      if (r) r.style.display = s && s.lev ? "" : "none"; });
+""", "before"),
+    ("""  function load() {
+""", """  var entrySheet = null;
+  function entryAsk() {
+    var cur = block && block.querySelector('[data-q="entry"]');
+    if (entrySheet) return hrs(entrySheet.rows) + (entrySheet.refused ? '<p class="why">' + esc(entrySheet.refused) + "</p>" : "")
+      + '<div class="row2"><button class="go" data-g="entry_use" data-v="' + esc(entrySheet.value) + '"'
+      + (entrySheet.refused ? " disabled" : "") + '>Use</button><button class="no" data-m="">Keep</button></div>';
+    return hrs([["Entry", cur ? cur.textContent : "", ""]])
+      + '<div class="mvin"><input type="number" step="any" inputmode="decimal" id="oimv" aria-label="Entry">'
+      + '<button class="go" data-g="entry_price" data-in="1">Review</button></div>'
+      + '<div class="row2"><button class="no" data-m="">Keep</button></div>';
+  }
+  //: THE ENTRY ROW'S CHEVRON while its price can be set — never once it is decided
+  function chevron(on) {
+    var e = block && block.querySelector('[data-q="entry"]'), c = e && e.nextElementSibling;
+    if (c) c.style.display = on ? "" : "none";
+  }
+  function wireEntry() {
+    var e = block && block.querySelector('[data-q="entry"]'), r = e && e.closest(".hr");
+    if (r && !r.dataset.sheet) { r.dataset.sheet = "1"; r.style.cursor = "pointer";
+      r.addEventListener("click", function () { asking = asking === "entry" ? null : "entry"; entrySheet = null; draw(last); }); }
+  }
+""", "before"),
+    #: A PART FILLED (M3, lot P4): the rest's cancel beside the position's gestures
+    ("""        + '<div class="row2"><button class="cl" data-g="close">Close position</button></div>';
+""", """        + (s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "")
+""", "before"),
+    ("""      .then(function (j) {
+        el.classList.remove("busy");
+""", """        if (g === "entry_price") entrySheet = j.entry || null;
+        if (g === "entry_use" && j.ok) { asking = null; entrySheet = null; }
+"""),
+)
+
+
+def decide_js(where: str, prepared: bool = False) -> str:
+    """The decision script as the circuit's network says it: Testnet's as validated, otherwise with `where`; a
+    prepared entry's page with its panel (`_PREPARED_JS`)."""
     js = DECIDE_JS
+    if prepared:
+        for at, add, *place in _PREPARED_JS:
+            assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
+            js = js.replace(at, add if place == ["replace"] else add + at if place == ["before"] else at + add)
     if where != "Testnet":
         for old, new in _OFF_TESTNET:
             assert js.count(old) == 1, old                  # a wording moved: the rewrite would silently miss it
@@ -507,7 +594,8 @@ def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
     return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
             #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
-            f'<div class="oi-sk blk btn" aria-busy="true"></div></div><script>{decide_js(_where())}</script>')
+            f'<div class="oi-sk blk btn" aria-busy="true"></div></div>'
+            f'<script>{decide_js(_where(), prepared=bool(f.get("wait") or f.get("limit_order")))}</script>')
 
 
 

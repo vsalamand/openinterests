@@ -552,7 +552,9 @@ class Trader:
                 if why is WAIT:
                     continue
                 if why:
-                    self._no_trade(prop, why, out)
+                    #: A WAIT CANCELLED BY ITS OWNER (M3, lot P4): its card says it, no second message
+                    self._no_trade(prop, why, out, say=not (rt.is_recommendation(prop)
+                                                            and recs.revoked(self.root, rt.rec_id_of(prop))))
                     continue
             if stale and prop.get("tif") is None:
                 self._no_trade(prop, f"it was confirmed while the {_pre()}trader was not "
@@ -588,13 +590,14 @@ class Trader:
             return "the trigger close has passed"
         return None
 
-    def _no_trade(self, prop, why: str, out) -> None:
+    def _no_trade(self, prop, why: str, out, *, say: bool = True) -> None:
         ident = prop["intention_id"]
         self._note("no_trade", intention_id=ident, coin=prop["coin"], why=why,
                    plan_id=self._plan_id(prop))
         out["no_trade"].append((ident, why))
-        self._say(f"{ident}:no_trade", tn.no_trade(signal_number(ident), prop["coin"],
-                                                   why_text=why))
+        if say:
+            self._say(f"{ident}:no_trade", tn.no_trade(signal_number(ident), prop["coin"],
+                                                       why_text=why))
 
     def _send_one(self, prop, number: int, out) -> None:
         ident, coin = prop["intention_id"], prop["coin"]
@@ -735,7 +738,19 @@ class Trader:
                    #: THE ALLOCATED CAPITAL THE ORDER'S RISK WAS TAKEN ON (2026-10-13): the fill's share is of it
                    allocated_usd=plan["risk_budget"]["allocated_usd"],
                    **({"base": plan["base_read"]} if plan.get("base_read") else {}))
-        self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size,
+        #: A LIMIT PLACED (M3, lot P4): « Order resting », its one deadline — A's validity, C's rest from now
+        resting = {}
+        if prepared:
+            from ..machine.l4.approved_order import millisecondes
+            until = millisecondes(prop.get("not_after"))
+            if prop.get("send_after"):
+                try:
+                    until = self._now_ms() + int(json.loads(recs.path_of(self.root, rt.rec_id_of(prop)).read_text())
+                                                 ["order"]["rests_ms"])
+                except (OSError, ValueError, KeyError, TypeError):
+                    until = None
+            resting = {"tif": "Gtc", **({"until_ms": until} if until else {})}
+        self._cycle(ident, number, coin, "sent", ask=ask, limit=limit, qty=size, **resting,
                     stop_plan=plan["initial_stop"], target=(plan.get("target") or {}).get("price"),
                     #: THE RISK'S SHARE OF THE ALLOCATED CAPITAL it was taken on (swing product mandate, lot 4)
                     capital=plan["risk_budget"]["allocated_usd"], page=self._page(prop))
@@ -946,7 +961,11 @@ class Trader:
             why_line = next((l.get("why", "") for l in reversed(self.ex.journal.read())
                              if l.get("cloid") == entry["cloid"] and l.get("event") == "closed"),
                             "")
-            if not why_line or "match" in why_line.lower():
+            #: A PREPARED ENTRY CANCELLED WITHOUT A FILL (M3, lot P4): its reason said on its one message
+            cancelled = next((l["why"] for l in t["log"] if l["event"] == "entry_cancel"), None)
+            if t["prop"].get("tif") == "Gtc":
+                self._cycle(ident, number, coin, "not_filled", **({"cancel_why": cancelled} if cancelled else {}))
+            elif not why_line or "match" in why_line.lower():
                 self._cycle(ident, number, coin, "not_filled")
             else:
                 self._cycle(ident, number, coin, "rejected", why=why_line)
@@ -1044,7 +1063,9 @@ class Trader:
         if not known or D(known[-1]["filled"]) != size:
             self._note("entry", intention_id=t["ident"], avg=str(avg), filled=str(size), fill_ms=at_ms)
             t["log"].append({"event": "entry", "avg": str(avg), "filled": str(size), "fill_ms": at_ms})
-            self._cycle(t["ident"], t["number"], t["coin"], "filled", avg=avg, filled=size, fill_ms=at_ms)
+            #: EACH GROWTH SAID ON THE ONE MESSAGE (M3, lot P4): « Partly filled » until the whole size
+            stage = "filled" if not known else f"filled:{len(known) + 1}"
+            self._cycle(t["ident"], t["number"], t["coin"], stage, avg=avg, filled=size, fill_ms=at_ms)
         ended = entry["phase"] == RECONCILED or entry["closed"] is not None
         if ended and not any(l["event"] == "entry_end" for l in t["log"]):
             t["log"].append(self._note("entry_end", intention_id=t["ident"], avg=str(avg), filled=str(size),
@@ -1177,7 +1198,9 @@ class Trader:
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
-            self._cycle(ident, number, coin, "target_sale", target_qty=share, target_px=price)
+            #: B'S TARGET IS ITS PRICE FROM THE FILL (M3): said as it rests, not the plan's at its cap
+            self._cycle(ident, number, coin, "target_sale", target_qty=share, target_px=price,
+                        **({"target": price} if t["prop"].get("send_after") else {}))
             return
         self._note("target_sale_skipped", intention_id=ident, why=res.get("why") or "")
         self._say(f"{ident}:target_sale", tn.alert(number, coin, (
@@ -1376,7 +1399,14 @@ class Trader:
             budget = self._risk_used(t, plan)
             why = None if entry is not None else "the entry is not read yet"
             why = why or (None if budget is not None else "the risk per trade the order used is not read")
-            why = why or mv.stop_refusal(short=tn.is_short(plan), qty=abs(net), entry=entry, new=new, mark=mark,
+            #: A PART FILLED (M3, lot P4): the rest may still fill at the moved stop — bounded on the whole sealed
+            #: quantity at the worst of the average and the limit, never on what is held alone
+            qty, at = abs(net), entry
+            if t["prop"].get("tif") == "Gtc" and entry is not None \
+                    and not any(l["event"] == "entry_end" for l in t["log"]):
+                limit = D(str(t["prop"]["limit_px"]))
+                qty, at = D(str(t["prop"]["quantity"])), (min if tn.is_short(plan) else max)(entry, limit)
+            why = why or mv.stop_refusal(short=tn.is_short(plan), qty=qty, entry=at, new=new, mark=mark,
                                          max_loss=budget)
             if why:
                 t["log"].append(self._note("stop_move_refused", intention_id=t["ident"], request_id=r["request_id"],

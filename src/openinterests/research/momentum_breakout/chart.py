@@ -336,7 +336,8 @@ function oiDrawChart(el, p, o) {
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
     autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
-      var top = Math.max(r.priceRange.maxValue, p.target, p.stop), low = Math.min(r.priceRange.minValue, p.stop, p.target);
+      var tg = p.target_rule ? p.stop : p.target;
+      var top = Math.max(r.priceRange.maxValue, tg, p.stop), low = Math.min(r.priceRange.minValue, p.stop, tg);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
       return {priceRange: {minValue: low, maxValue: top}}; }});
   s.setData(p.bars);
@@ -359,8 +360,12 @@ function oiDrawChart(el, p, o) {
         g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
           w, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
   if (p.entry !== null) {
-    s.attachPrimitive(new Box(p.entry, p.target, "rgba(38,166,154,.16)"));
-    s.attachPrimitive(new Box(p.stop, p.entry, "rgba(239,83,80,.2)"));
+    //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
+    var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
+    c.oiBoxes = [null, new Box(p.stop, e0, "rgba(239,83,80,.2)")];
+    //: A TARGET KNOWN AT THE FILL ONLY (B, « 2R from the fill »; user review of 747ab456): no reward box before it
+    if (!p.target_rule) c.oiBoxes[0] = new Box(e0, p.target, "rgba(38,166,154,.16)");
+    c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
   //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
   //: the Target and the buy limit are read on the box and named on the axis;
@@ -582,6 +587,14 @@ function oiHeldLines(lines) {
   lines.forEach(function (l) { oiHeldLine(l.title, l.price, l.title); });
 }
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines;
+function oiPlanEntry(price) {
+  window.oiPlanEntryAt = price;
+  (window.oiCharts || []).forEach(function (c) { var b = c.oiBoxes; if (!b) return;
+    if (b[0]) b[0].p0 = price; b[1].p1 = price;
+    b.forEach(function (x) { if (x && x.a && x.a.requestUpdate) x.a.requestUpdate(); }); });
+  oiHeldLine("Entry", price);
+}
+window.oiPlanEntry = oiPlanEntry;
 function oiTimeframes(el, bar, p) {
   //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
   //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).
@@ -611,11 +624,15 @@ function oiTimeframes(el, bar, p) {
     if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
   });
   var buttons = bar.querySelectorAll("button");
+  //: THE TAB SAYS THE UNIT DRAWN (independent review, 2026-10-20): a unit whose read failed never stays selected over
+  //: another unit's candles — the selection goes back to the one shown
+  var drawnTab = bar.querySelector('[data-tf="4h"]');
+  function back(b) { b.classList.remove("on"); if (drawnTab) drawnTab.classList.add("on"); }
   buttons.forEach(function (b) {
     b.addEventListener("click", function () {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
-      if (tf === "4h" && base.length) { draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
+      if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
       var end = Date.now(), start = end - sec * 1000 * 160, last = null;
       //: A CLOSED CHART OPENS ON ITS PERIOD (2026-10-08, AVAX #25): sixteen candles before
       //: its start, none after the candle of its end — never up to now, never the 4h frame
@@ -629,10 +646,12 @@ function oiTimeframes(el, bar, p) {
                        .filter(function (k) { return last === null || k.time <= last; });
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
+          drawnTab = b;
           draw(Object.assign({}, p, q)); })
         .catch(function () {
           if (p.net === "test") { mainnet(); b.click(); return; }
           b.classList.add("off");
+          back(b);
           if (!chart) draw(p); });
     });
   });

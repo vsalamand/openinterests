@@ -25,7 +25,7 @@ HOUR = 3_600_000
 
 
 class WaitTN:
-    def __init__(self, tmp_path, order=None):
+    def __init__(self, tmp_path, order=None, propose=True):
         self.tn = TN(tmp_path)
         sc = self.tn.sc
         allocated_at(sc.root, "10000", "2026-09-01T08:00:00Z")
@@ -39,7 +39,8 @@ class WaitTN:
                       **({"order": order} if order else {}))
         recs.write_waiting(sc.root, self.w)
         in_service(sc.root, self.w["strategy"], direction="long")
-        self.line = rt.propose_wait(sc.root, sc.approval, self.w, account=ACCOUNT, sz_decimals=0, now_ms=sc.t * 1000)
+        self.line = rt.propose_wait(sc.root, sc.approval, self.w, account=ACCOUNT, sz_decimals=0,
+                                    now_ms=sc.t * 1000) if propose else None
 
     def authorise(self):
         """The service's own paths: the figures shown then CONFIRMED (`coter`, which dates Confirm), and the decision

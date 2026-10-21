@@ -261,12 +261,58 @@ def _watching(root, now_ms: int) -> list:
         rows = json.loads((Path(root) / "recommendations" / "watching.json").read_text())["rows"]
     except (OSError, ValueError, KeyError, TypeError):
         return []
+    #: A ROW WAITING FOR ITS TRIGGER OPENS ITS WAIT'S PAGE (Mainnet readiness plan, M3, lot P4)
+    pages = {(w["strategy"]["id"], w["instrument"]): ui.wait_href(w["id"]) for w in _waits(root)}
     out = []
     for w in rows:
         if int(w["until_ms"]) <= now_ms:
             continue
         left = -(-(int(w["until_ms"]) - now_ms) // int(w["step_ms"]))
-        out.append(dict(w, left=f"{left} {w['unit']} candle{'s' if left != 1 else ''} left"))
+        href = pages.get((w.get("strategy_id"), w["coin"]))
+        out.append(dict(w, left=f"{left} {w['unit']} candle{'s' if left != 1 else ''} left",
+                        **({"href": href} if href else {})))
+    return out
+
+
+def _waits(root) -> list:
+    """The waits still waiting for their trigger; none unread."""
+    from openinterests.research import recommendations as recs
+    try:
+        return [w for w in recs.waiting(root) if w.get("status") == recs.WAITING]
+    except (OSError, ValueError):
+        return []
+
+
+def wait_fiches(root, approval_dir, now_ms: int, label=None) -> list:
+    """EACH WAIT'S PAGE (Mainnet readiness plan, M3, lot P4): a wait still waiting, at its own address
+    (`ui.wait_href`) — opened from Watching, never a row of Markets —, with its latest proposal's number; one whose
+    trade runs, as a recommendation's."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research import recommendations_telegram as rt
+    from ..machine.l4 import registry
+    from ..paper.model import signal_number
+    import os
+    if root is None:
+        return []
+    folder = approval_dir or os.environ.get("OI_APPROVAL_DIR")
+    lines = registry.read(Path(folder) / "intentions.jsonl").get("lines", ()) if folder else ()
+    last = {rt.rec_id_of(l): l for l in lines if l.get("event") == "proposée" and rt.is_recommendation(l)}
+    out = []
+    try:
+        waits = recs.waiting(root)
+    except (OSError, ValueError):
+        return []
+    for w in waits:
+        ev = recs.events_of(root, w["id"])
+        filled = any(e.get("kind") == "filled" for e in ev)
+        running = filled and not any(e.get("kind") == "exit" for e in ev)
+        l = last.get(w["id"])
+        f = recs.as_fiche(w, events=ev, attempt=None if l is None else l["intention_id"],
+                          number=None if l is None else signal_number(l["intention_id"]), now_ms=now_ms, label=label)
+        alive = _order_alive(root, folder, f, l)
+        if not (running or (w.get("status") == recs.WAITING and w["valid_until_ms"] > now_ms) or alive):
+            continue
+        out.append(dict(alive or f, href=ui.wait_href(w["id"])))
     return out
 
 
@@ -758,12 +804,35 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
         #: ONE PLAN PER (STRATEGY, MARKET), as Momentum's: the recommendation whose proposal is to decide, or
         #: whose trade runs — never every recommendation still valid (Markets showed seven ETH rows)
         live = l is not None and fin_locale(etat, l["intention_id"])["fin"] in (VIVANTE, EN_VOL)
-        if not ((live and r["status"] == "open" and r["valid_until_ms"] > now_ms) or (filled and not exited)):
+        f = recs.as_fiche(r, events=ev, attempt=None if l is None else l["intention_id"],
+                          number=None if l is None else signal_number(l["intention_id"]), now_ms=now_ms, label=label)
+        alive = _order_alive(root, folder, f, l)
+        if not ((live and r["status"] == "open" and r["valid_until_ms"] > now_ms) or (filled and not exited) or alive):
             continue
-        out.append(recs.as_fiche(r, events=ev, attempt=None if l is None else l["intention_id"],
-                                 number=None if l is None else signal_number(l["intention_id"]),
-                                 now_ms=now_ms, label=label))
+        out.append(alive or f)
     return out
+
+
+def _order_alive(root, approval_dir, f, line) -> "dict | None":
+    """A PREPARED ENTRY'S ORDER STILL ON THE BOOK (M3, lot P4): sent and not ended — sending, resting, partly
+    filled —, its intention consumed but its trade not over: it keeps its trade's page, until its order's own end
+    (C rests from its placing, past its wait's). The fiche so, or None. Unread: None."""
+    if not line or not line.get("tif") or not approval_dir:
+        return None
+    from . import prepared
+    try:
+        s = prepared.state(root, approval_dir, f, line)
+    except Exception:                                   # noqa: BLE001
+        return None
+    if s is None or s["state"] not in (prepared.SENDING, prepared.RESTING, prepared.PARTLY):
+        return None
+    #: A PART FILLED IS A POSITION: its page and Positions are the position's (`prepared.held`)
+    f = prepared.held(root, approval_dir, f, line)
+    if s["until_ms"]:
+        from datetime import datetime, timezone
+        end = datetime.fromtimestamp(s["until_ms"] / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        return dict(f, signal_expires_at=max(f["signal_expires_at"], end), status="active")
+    return dict(f, status="active")
 
 
 def marks_needed(root, fiches, *, now_ms: int, approval_dir=None) -> bool:
@@ -944,6 +1013,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: to its own address, the search lists the strategy's markets.
     scans_v3 = [r for r in load_scans(root) if r.get("rules_version") == 3]
     recos = rec_fiches(root, approval_dir, rendered_ms, label)
+    #: THE WAITS (M3, lot P4): their pages, and their trades once filled — never a row of Markets
+    waits = wait_fiches(root, approval_dir, rendered_ms, label)
     #: ONE MARKETS, ONE POSITIONS: a recommendation is a row and a position like a Momentum plan; a FORMER plan
     #: is never a plan to decide any more (execution mandate, decision 1: its structure, still valid, is a
     #: recommendation) — only its trade, if one runs (Vincent, 2026-10-11: BRENTOIL three times)
@@ -970,14 +1041,14 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: (outside the order path); a failure leaves the page without them, never unrendered
     ended = rec_ended(root, approval_dir, rendered_ms, {f["plan_id"] for f in recos}, label)
     try:
-        tops = top(root, recos + ended, now_ms=rendered_ms, capture=latest,
+        tops = top(root, recos + waits + ended, now_ms=rendered_ms, capture=latest,
                    positions=sorted(acct["positions"]) if acct else ()) if top else {}
     except Exception:                                   # noqa: BLE001
         import logging
         logging.getLogger(__name__).exception("trade page tops not computed")
         tops = {}
     files.update(market.pages(
-        [profile.attach(root, f) for f in former + recos], root=root, capture=latest, marks=marks or {},
+        [profile.attach(root, f) for f in former + recos + waits], root=root, capture=latest, marks=marks or {},
         tops=tops, funding_rates=funding_rates(root, fiches + recos, rendered_ms),
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
@@ -988,9 +1059,19 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     taken = set(card_numbers(approval_dir))
     #: A RECOMMENDATION NUMBERED AS AN EARLIER MOMENTUM CARD keeps its own address (`rec_href`) everywhere
     ended = [dict(f, href=rec_href(f, taken)) if f["approval"]["number"] in taken else f for f in ended]
-    files.update(trades.pages(fiches + recos, root=root, capture=latest, marks=marks or {}, account=account,
-                              address=state.get("account"), positions=fiches + recos,
-                              journal=fiches + recos + ended, read_book=read_book))
+    held_waits = [f for f in waits if ui.is_open(f)]
+    #: POSITIONS › ORDERS (M3, lot P4): the prepared entries authorised and not ended, read as their pages read them
+    import os
+    from . import prepared
+    try:
+        orders = prepared.orders(root, approval_dir or os.environ.get("OI_APPROVAL_DIR"), recos + waits)
+    except Exception:                                   # noqa: BLE001 — Positions never depends on it
+        import logging
+        logging.getLogger(__name__).exception("orders not read")
+        orders = []
+    files.update(trades.pages(fiches + recos + held_waits, root=root, capture=latest, marks=marks or {},
+                              account=account, address=state.get("account"), positions=fiches + recos + held_waits,
+                              journal=fiches + recos + held_waits + ended, read_book=read_book, orders=orders))
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,

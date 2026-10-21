@@ -411,6 +411,12 @@ def trade_href(coin: str, number: int) -> str:
     return f"/trade/{int(number)}"
 
 
+def wait_href(rec_id: str) -> str:
+    """A WAIT'S PAGE (Mainnet readiness plan, M3, lot P4): its own address, from its identity — it has no number
+    before its first proposal, and keeps this address after."""
+    return f"/wait/{slug(rec_id)}"
+
+
 def order_href(coin: str, number: int, oid) -> str:
     return f"{trade_href(coin, number)}/orders/{int(oid)}"
 
@@ -617,11 +623,13 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
     for f in (f for f in fiches if is_candidate(f, now_ms) and f["instrument"] not in in_position):
         values = ctx.get(f["instrument"])
         price = D(values[1]) if values else D(f["execution"]["suggested"]["entry_price"])
-        rr = rr_now(f, price)
+        #: A LIMIT RESTING FROM CONFIRM (M3, lot P4): its RR at its limit, fixed — not the price now's
+        at = D(str(f["limit_order"]["price"])) if f.get("limit_order") else price
+        rr = rr_now(f, at)
         if rr is None:                                  # its stop crossed: not tradable now
             continue
         #: UNDER THE STRATEGY'S MINIMUM RR AT ENTRY (Vincent, 2026-10-16): listed, greyed like a row Testnet cannot take
-        grey = not executable(f, testnet_marks) or entry_rr.rr_refusal(f, price) is not None
+        grey = not executable(f, testnet_marks) or entry_rr.rr_refusal(f, at) is not None
         oi = D(values[0]) * D(values[1]) if values else None
         volume = volume_text(values[4]) if values else ""
         #: THE RR COLOURED (Vincent, 2026-10-14); a row Testnet cannot take stays grey
@@ -629,10 +637,10 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
         cols = plan_cols(f, values=values, before=(oi_before or {}).get(f["instrument"]), price=price_text(price),
                          volume=volume, figure=figure, fig_class=cls)
         key = (oi is None, -(oi or 0), is_short(f), f["instrument"])
-        rows.append((key, _row(
-            f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
-            grey=grey, href=page_href(f), net="main", extra_cols=cols,
-            sub=f"OI {money_short(oi) if oi is not None else '—'}")))
+        row = _row(f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
+                   grey=grey, href=page_href(f), net="main", extra_cols=cols,
+                   sub=f"OI {money_short(oi) if oi is not None else '—'}")
+        rows.append((key, row.replace(" data-fig>", ">") if f.get("limit_order") else row))
     body = head + ("".join(r for _k, r in sorted(rows, key=lambda x: x[0])) if rows else
                    f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} Paris.</div>')
     return body + watching_section(watching, ctx)
@@ -654,12 +662,14 @@ def watching_section(watching, ctx) -> str:
     rows = []
     for w in sorted(watching, key=lambda w: (oi(w) is None, -(oi(w) or 0), w["coin"], w["strategy"])):
         o = oi(w)
-        rows.append(f'<div class="row watch" data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
+        tag = "a" if w.get("href") else "div"
+        rows.append(f'<{tag} class="row watch"' + (f' href="{h(w["href"])}"' if w.get("href") else "")
+                    + f' data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
                     f'<div class="name">{h(short(w["coin"]))}</div>'
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
                     f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
-                    f'<div class="sub">Invalid · {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
-                    f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></div>')
+                    f'<div class="sub">Invalid if {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
+                    f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></{tag}>')
     return ('<div class="lh watchsec"><span>Watching</span><span>Open interest</span></div>'
             + "".join(rows))
 

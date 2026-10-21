@@ -154,6 +154,10 @@ def _sep(*parts) -> str:
     return "".join(f'<span class="sg">{p}<i>·</i></span>' for p in kept[:-1]) + (kept[-1] if kept else "")
 
 
+def ms_of(iso: str) -> int:
+    return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() * 1000)
+
+
 def until_text(until: int, now_ms: int) -> str:
     """« 06:00 » on the day it is read, « 7 Oct 06:00 » otherwise, in Paris."""
     at, day = (datetime.fromtimestamp(x / 1000, timezone.utc).astimezone(ui.PARIS) for x in (until, now_ms))
@@ -167,6 +171,9 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     its own line in Why (`event`), never mistaken for the time left."""
     close = (f.get("rec_signal") or {}).get("close_ms")
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
+    if f.get("wait"):
+        #: A WAIT (M3, lot P4): its state and its one deadline, the end of its wait
+        return _sep('<b>Waiting</b>', f"<span>until {h(until_text(until, now_ms))}</span>")
     if (f.get("rec_signal") or {}).get("configuration"):
         return _sep(f"<span>valid until {h(until_text(until, now_ms))}</span>", f"<span>{hours(until - now_ms)} left</span>")
     return _sep(f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",
@@ -187,6 +194,32 @@ def sec(title: str) -> str:
     return f'<div class="sec">{h(title)}</div>'
 
 
+def unit_words(tf) -> str:
+    return xr.UNIT_WORDS.get(tf, tf)
+
+
+def wait_entry(f, limit) -> str:
+    """A WAIT'S ENTRY, ITS PRICE AND ITS CONDITION ONCE (M3, lot P4; Vincent's simplification, 2026-10-19; the
+    independent review of 29cfa67c, 2026-10-21: the condition read with the price and the risk, before the act): B
+    « ≤ $11.41 · after 1H close > 6-candle high $11.20 », its cap; C « $11.30 · limit · after … », its exact price —
+    the words of Positions › Orders."""
+    w, short = f["wait"], ui.is_short(f)
+    #: THE CONDITION ONLY WHILE IT IS TO COME: once triggered or cancelled, the price and the way alone (Why says it)
+    #: ON ITS OWN LINE OF THE ROW (user review of 747ab456): the price and the way, then the condition
+    after = "" if w.get("triggered_ms") or w.get("revoked") else \
+        f"\nafter {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")
+    if w.get("order"):
+        return f"{price_text(D(str(w['order']['price'])))} · limit{after}"
+    return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}{after}"
+
+
+def target_words(f) -> "str | None":
+    """B'S TARGET AS ITS RULE (M3): « 2R from the fill » — its price is known at the fill only."""
+    if f.get("wait") and not f["wait"].get("order"):
+        return f"{str(f['target'].get('kind', '')).replace(' ', '')} from the fill"
+    return None
+
+
 def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own: "str | None" = None) -> str:
     """Entry · Stop · Target · RR (live, once) · Risk · Size, and the only button; given `funding`
     (`order_funding.view`), the funding a day before the order, its value alone (swing product mandate, lot 4).
@@ -205,12 +238,27 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
     #: THE ENTRY IS THE LIMIT BEFORE THE FILL (Vincent, 2026-10-15: kPEPE's page read « ≤ $0.003925 », its price now,
     #: its limit being 0.004059): the plan's, then the quote's while one is in progress — ALL ITS FIGURES TOGETHER
     #: (`quote_figures`, written by `web.DECIDE_JS` in the rows marked `data-q`)
-    rows = (_row("Entry", f"{'≥' if short else '≤'} {h(price_text(D(str(n['limit']))))}", attrs=' data-q="entry"')
-            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"') + _row("Target", h(price_text(target)))
+    wait, rule = f.get("wait"), target_words(f)
+    entry = (wait_entry(f, n["limit"]) if wait
+             #: A (M3, lot P4): its exact price, a limit — the moment is Confirm's, said by its button
+             else f"{price_text(D(str(f['limit_order']['price'])))} · limit" if f.get("limit_order")
+             else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}")
+    #: A PREPARED ENTRY'S ROW OPENS ITS SHEET (M3, lot P4; Vincent's simplification, 2026-10-19): a chevron, as the
+    #: Builder's rows — its price set within the plan before Approve
+    head = (f'<div class="hr"><span>Entry</span><b class=""><span data-q="entry">{h(entry)}</span> <em>›</em></b></div>'
+            if wait or f.get("limit_order") else _row("Entry", h(entry), attrs=' data-q="entry"'))
+    rows = (head
+            + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"')
+            #: a prepared entry's Target is said « at the fill » after Confirm (M3, lot P4): only its row is written to
+            + _row("Target", h(rule or price_text(target)),
+                   attrs=' data-q="target"' if wait or f.get("limit_order") else "")
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(rule_said(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
-            + _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare"))
+            #: A WAIT'S RR: C's at its limit, fixed — not the price now's; B's is its Target's rule
+            + ("" if rule else _row("RR", h(ui.rr_now(f, basis) or "—"), attrs=' data-q="rr"')
+               if wait or f.get("limit_order") else
+               _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare")))
     #: THE BOOK AFTER THIS TRADE (swing trader experience mandate, D1): one line, signed, read with the quote — under
     #: this trade's own risk
     after = _row("At the stops after", "", cls="oi-sk", attrs=' aria-busy="true" data-q="after"')
@@ -218,10 +266,18 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
         rows += _row("Risk", "—") + after + _row("Size", f"— · {h(f.get('risk_unset') or 'unavailable')}")
     else:
         risk = n["qty"] * abs(basis - stop)
-        rows += (_row("Risk", f"${_q(risk):,}", attrs=' data-q="risk"') + after
-                 + _row("Size", f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
+        #: B'S CAPS (M3): its risk at most, its size at most — what is sent is read at the trigger, within them
+        cap = bool(rule)
+        rows += (_row("Risk", f"${_q(risk):,}" + (" at most" if cap else ""), attrs=' data-q="risk"') + after
+                 + _row("Max size" if cap else "Size",
+                        f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
                         attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
+    if f.get("wait") or f.get("limit_order"):
+        #: A PREPARED ENTRY'S ORDER (M3, lot P4): a row only once it is authorised — Prepared, resting, partly filled,
+        #: cancelled —, written by the desk (`web_decide.Desk._prepared_view`)
+        rows += '<div class="hr" style="display:none"><span>Order</span><b data-q="order"></b></div>'
+
     if funding:
         rows += _row("Funding", h(funding))
     #: THE REASON BEFORE THE PANEL IN THE PAGE — the panel's script finds it when it runs —, SHOWN UNDER THE BUTTON
@@ -235,8 +291,10 @@ def quote_figures(f, q) -> dict:
     was computed on, its risk at that limit and its size and value — in the card's own words (`decide_card`)."""
     lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
     stop = D(str(q.get("stop") or f["initial_stop"]))
-    return {"entry": f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}", "stop": price_text(stop),
-            "risk": f"${_q(qty * abs(lim - stop)):,}",
+    cap = bool(target_words(f))
+    return {"entry": wait_entry(f, lim) if f.get("wait") else f"{price_text(lim)} · limit" if f.get("limit_order")
+            else f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}",
+            "stop": price_text(stop), "risk": f"${_q(qty * abs(lim - stop)):,}" + (" at most" if cap else ""),
             "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}
 
 
@@ -285,9 +343,34 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
     return f'{sec(CONDITIONS)}<div class="cond{" two" if closed else ""}"><div class="rows">{head}{rows}</div></div>'
 
 
-def why(sig, chart: str, check=None, *, closed: bool = False, now_ms: "int | None" = None) -> str:
+def wait_event(sig, wait) -> str:
+    """A WAIT'S WHY (M3, lot P4): its configuration's Setup line, then what ends it, « Invalid if » — the condition
+    is Entry's while it is awaited (independent review of 29cfa67c, 2026-10-21), Why's once realised or cancelled."""
+    setup = [e for e in (sig or {}).get("events") or ()][:1]
+    said = f"{wait.get('words') or 'its trigger'} · {price_text(D(str(wait['level'])))}"
+    if wait.get("triggered_ms"):
+        #: REALISED (independent review, 2026-10-20): the event and its close, what ended the wait gone with it
+        return ('<div class="ev two">' + "".join(
+            f'<div class="what">{h(w)}</div><div class="vals">{h(v)}' + (f"<i>{h(t)}</i>" if t else "") + "</div>"
+            for w, v, t in [(w, v, t) for w, v, t in setup]
+            + [("Triggered", said, ui.paris(int(wait["triggered_ms"])))]) + "</div>")
+    if wait.get("revoked"):
+        #: CANCELLED BEFORE ITS TRIGGER: the condition it had, nothing awaited, nothing to invalidate
+        return ('<div class="ev two">' + "".join(
+            f'<div class="what">{h(w)}</div><div class="vals">{h(v)}' + (f"<i>{h(t)}</i>" if t else "") + "</div>"
+            for w, v, t in [(w, v, t) for w, v, t in setup] + [("Condition", said, "")]) + "</div>")
+    lines = [(w, v, t) for w, v, t in setup]
+    if wait.get("invalid"):
+        lines.append(("Invalid if", wait["invalid"], ""))
+    return ('<div class="ev two">' + "".join(f'<div class="what">{h(w)}</div><div class="vals">{h(v)}'
+                                            + (f"<i>{h(t)}</i>" if t else "") + "</div>" for w, v, t in lines)
+            + "</div>")
+
+
+def why(sig, chart: str, check=None, *, closed: bool = False, now_ms: "int | None" = None, wait=None) -> str:
     """WHY: its title, the event, the chart, then — when given — the conditions."""
-    return f'{sec("Why")}{event(sig, now_ms)}{chart}{conditions(check, closed=closed)}'
+    head = wait_event(sig, wait) if wait else event(sig, now_ms)
+    return f'{sec("Why")}{head}{chart}{conditions(check, closed=closed)}'
 
 
 #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14, 2026-10-15): the footer names the venues the value sums
@@ -390,12 +473,21 @@ def own_block(f, *, top) -> "str | None":
     return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
 
 
+#: A PREPARED ENTRY ON A PHONE (independent review, 2026-10-20): the Trade block first — its condition, price, risk
+#: and act —, Why and its chart right after, as a position's page reads; a desktop's two columns unchanged
+PREPARED_PHONE = ('<style>.tb [data-q="entry"]{white-space:pre-line}'
+                  "@media(max-width:899px){.v6 .dgrid{display:flex;flex-direction:column}"
+                  ".v6 .dchart,.v6 .dside{display:contents}.v6 .dside>:nth-child(-n+2){order:-1}}</style>")
+
+
 def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, funding=None, net: str = "main") -> str:
     own = own_block(f, top=top)
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
-    return ('<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
-            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms) + "</div>"
+    return ((PREPARED_PHONE if f.get("wait") or f.get("limit_order") else "")
+            + '<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
+            + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms,
+                                                              wait=f.get("wait")) + "</div>"
             + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net, own=own)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),
@@ -437,6 +529,9 @@ def exit_row(f, now_ms, opened_ms) -> str:
     « thesis_checked », « Invalid » on a « thesis_invalid », the close and its hour —, « No close yet » before any.
     Never deduced from an absence."""
     rule = f.get("exit_rule") or {}
+    #: NO ROW WITHOUT A RULE BEYOND THE STOP AND THE TARGET (Vincent, 2026-10-21): « Stop · Target » repeated their rows
+    if xr.kind(f.get("exit_rule")) == xr.HOLD:
+        return ""
     if rule.get("kind") != "structural_exit":
         return _row("Exit rule", h(exit_rule_text(f, now_ms)))
     said = rule_said(rule)
@@ -470,7 +565,10 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     if net is not None and net.get("pnl_usd") is not None and pnl is not None:
         carry = net["funding_usd"] - net["fees_usd"]
         pnl = pnl + carry
-    r = None if pnl is None or pos["risk"] <= 0 else _q(pnl / pos["risk"], "0.1")
+    #: A PART FILLED (M3, lot P4; independent review, 2026-10-20): its R is not frozen before its entry ends — no R
+    #: multiple said as final, here nor live
+    provisional = bool(f.get("partial"))
+    r = None if pnl is None or pos["risk"] <= 0 or provisional else _q(pnl / pos["risk"], "0.1")
     change = None if mark is None else (D(str(mark)) / entry - 1) * 100 * sign
     tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
     from .market import money, r_text
@@ -478,6 +576,10 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     value = hl["value"] if hl else abs(size) * entry
     liq = f"liq {price_text(hl['liq'])}" if hl and hl.get("liq") is not None else ""
     opened_ms = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    #: TO THE STOP ON WHAT THE STOPS REALLY COVER (independent review, 2026-10-20): a stop covering part of the size
+    #: establishes no amount for the whole — the row is not shown, its state says « covers x of y »
+    covered = sum((D(str(o["qty"])) for o in stops if o.get("qty") is not None), D(0))
+    whole = bool(stops) and all(o.get("qty") is not None for o in stops) and covered >= abs(D(str(size)))
     to_stop = sign * abs(D(str(size))) * (stop - D(str(mark))) if stops and mark is not None else None
     facts = facts or {}
     #: THE MARGIN AFTER THE FILL, its three states (§1): verified, NOT READ (amber), at fault; nothing before its read
@@ -493,12 +595,13 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
             + _row("Entry", h(price_text(entry)), h(when(int(datetime.fromisoformat(
                 f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000))))
             #: THE GREY DISTANCES LEAVE, as on the trade card (Vincent, 2026-10-14); « resting ✓ » stays: a state
-            + _row("Stop", h(price_text(stop)), h(rest(bool(stops)).lstrip(" ·")))
+            + _row("Stop", h(price_text(stop)), stop_state(stops, size))
             + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
             #: TO THE STOP, from the price now to the stop that rests — never the plan's —, in $ and in R of the initial
             #: risk (swing trader experience mandate §1, lot 3)
-            + (_row("To the stop", '<em class="amb">no stop resting</em>') if not stops else
-               _row("To the stop", f"{h(money(to_stop))} · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}",
+            + (_row("To the stop", '<em class="amb">no stop resting</em>') if not stops else "" if not whole else
+               _row("To the stop", h(money(to_stop)) + ("" if provisional else
+                                                           f" · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}"),
                     cls="neg" if to_stop < 0 else "pos" if to_stop > 0 else "")
                if mark is not None and pos["risk"] > 0 else "")
             + exit_row(f, now_ms, opened_ms)
@@ -508,11 +611,34 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
                    " · ".join(x for x in (h(liq), margin) if x))
             #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
             + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
-                   if hl and hl.get("leverage") else "—"))
+                   if hl and hl.get("leverage") else "—")
+            #: A PART FILLED (M3, lot P4): its rest, the only order left — its quantity, price and end
+            + (_row("Order", h(rest_text(f, now_ms)), attrs=' data-q="order"') if f.get("partial") else ""))
     from .market import net_tag
     return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
-            f'data-size="{abs(size) * sign}" data-risk="{pos["risk"]}"'
+            f'data-size="{abs(size) * sign}" data-risk="{0 if provisional else pos["risk"]}"'
             + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
+
+
+def stop_state(stops, size) -> str:
+    """THE STOP'S STATE, ON ESTABLISHED FACTS ONLY (independent review, 2026-10-20): « resting ✓ » when the trader's
+    own stops — sent, acknowledged, not ended; never an attached child, never any reduce-only order of the market —
+    cover the whole size held; « covers x of y » in amber when they do not; nothing said without one (« To the stop »
+    says « no stop resting »)."""
+    if not stops:
+        return ""
+    covered = sum((D(str(o["qty"])) for o in stops), D(0))
+    held = abs(D(str(size)))
+    if covered >= held:
+        return h("resting ✓")
+    return f'<span class="amb">covers {h(format(covered.normalize(), "f"))} of {h(format(held.normalize(), "f"))}</span>'
+
+
+def rest_text(f, now_ms) -> str:
+    """« 488 at $3.3500 · until 4 Oct 02:00 », « · cancelling » once its cancel is asked."""
+    p = f["partial"]
+    until = f" · until {until_text(p['until_ms'], now_ms)}" if p.get("until_ms") and now_ms is not None else ""
+    return f"{p['rest']} at {price_text(D(p['px']))}{until}" + (" · cancelling" if p.get("cancelling") else "")
 
 
 def position_status(f, now_ms) -> str:
@@ -520,6 +646,9 @@ def position_status(f, now_ms) -> str:
     its card in place (`web.DECIDE_JS`, 2026-10-16)."""
     n = (f.get("approval") or {}).get("number")
     opened = int(datetime.fromisoformat(f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    if f.get("partial"):
+        #: A PART FILLED (M3, lot P4): the position and its entry in progress, one state
+        return _sep(f'<b class="ok">Partly filled{f" · #{n}" if n else ""}</b>', f"<span>open {held_text(now_ms - opened)}</span>")
     #: THE LEVERAGE ONCE: on its own row in the card (2026-10-14), no longer in the status line
     return _sep(f'<b class="ok">Open{f" · #{n}" if n else ""}</b>', f"<span>open {held_text(now_ms - opened)}</span>")
 

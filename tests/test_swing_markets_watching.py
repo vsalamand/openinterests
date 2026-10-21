@@ -58,5 +58,5 @@ def test_the_section_reads_under_the_plans_by_open_interest_and_nothing_when_not
     html = ui.watching_section(rows, ctx)
     assert html.index('data-coin="AAVE"') < html.index('data-coin="SUI"')
     assert ">Watching<" in html and "1H close &gt; 6-candle high · 2 4H candles left" in html
-    assert "Invalid · 4H close &lt; C or &lt; EMA 50" in html and "Pullback in a trend · 4H → 1H" in html
+    assert "Invalid if 4H close &lt; C or &lt; EMA 50" in html                   # as the page says it (review 747ab456) and "Pullback in a trend · 4H → 1H" in html
     assert ui.watching_section([], ctx) == ""

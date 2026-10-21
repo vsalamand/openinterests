@@ -15,7 +15,7 @@ from tests.test_recommendations_proposal import SOL
 
 FILL_MS = 1_791_640_000_000
 RULE = {"kind": "structural_exit", "timeframe": "4h", "level": "c", "name": "C", "price": "106", "side": "below"}
-STOP = {"intent": "protect", "open": True, "trigger": "109.34"}
+STOP = {"intent": "protect", "open": True, "trigger": "109.34", "qty": "2"}       # the journal's own: its quantity
 
 
 def card(events=(), *, mark="112.93", orders=(STOP,), facts=None, rule=RULE):
