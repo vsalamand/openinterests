@@ -55,3 +55,12 @@ def test_a_wait_s_page_draws_its_sealed_level_at_its_value(tmp_path, sdk_types):
 
 
 from tests.test_wiring_frontier import sdk_types  # noqa: E402,F401 - fixture
+
+
+def test_the_conditions_never_repeat_an_identifiable_level_s_trigger():
+    """Found on N3's screens: « Level · close above B — — » under Conditions — the trigger, said by Entry and Why."""
+    from openinterests.research.strategies import trade_top
+    f = {"plan_id": "p", "instrument": "AVAX", "rec_signal": {"verdicts": []}}
+    for d in (level_doc(kind="b"), level_doc(kind="period", period="Weekly", level="prev_high"),
+              level_doc(kind="pivot", side="high", strength="2")):
+        assert trade_top.checklist(f, d, capture=None, now_ms=0)["rows"] == []

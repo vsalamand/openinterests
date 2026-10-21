@@ -71,6 +71,9 @@ def _of_v2(f: dict, doc: dict, cfg: dict) -> dict:
     e = seen["entry"]
     trig = (f.get("rec_signal") or {}).get("trigger") or {}
     close = int(trig["signal_close_ms"]) if trig.get("signal_close_ms") else _close_ms(f)
+    #: A PREPARED ENTRY'S TRIGGER IS ITS OWN CLOSE (M3), never the close its wait was written at
+    if (f.get("wait") or {}).get("triggered_ms"):
+        close = int(f["wait"]["triggered_ms"])
     entry = (" + ".join(words.rule_name(c) for c in crit if c.get("role") == roles.ENTRY)
              if e["kind"] == "trigger" else "At confirmation")
     tf = e["timeframe"]
@@ -278,8 +281,11 @@ def checklist(f, doc, *, capture, now_doc=None, oi_72h=None, oi_24h=None, detect
     #: floor stays in the Builder and in the refusals, the detection unchanged. A VERSION WITH ROLES (lot 6a): its rows
     #: in two groups, the context then what makes it abstain, each abstention said as such; without roles, as before
     grouped = any("role" in c for c in doc["selection"]["criteria"])
+    #: AN IDENTIFIABLE LEVEL'S CLOSE AT THE ENTRY IS THE TRIGGER (M3, revision 4): Entry and Why say it, never here
+    from .armed import level_name
     crits = [(i, c) for i, c in enumerate(doc["selection"]["criteria"])
-             if c.get("enabled") is not False and roles.role(c) == roles.CONDITION]
+             if c.get("enabled") is not False and roles.role(c) == roles.CONDITION
+             and not (c.get("role") == "entry" and level_name(c, False) is not None)]
     #: EACH CRITERION ITS OWN VALUES (2026-10-15): read by its place in the version, never by its type
     then_of = by_criterion(doc, (f.get("rec_signal") or {}).get("verdicts"))
     r = _now_reading(f, capture, oi_72h, oi_24h)

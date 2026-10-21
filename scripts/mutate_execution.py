@@ -5627,6 +5627,14 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/trade_top.py',
+     "what": "a filled wait's Why dates its entry at the close its wait was written",
+     "old": '    if (f.get("wait") or {}).get("triggered_ms"):\n        close = int(f["wait"]["triggered_ms"])',
+     "new": '    if False:\n        close = int(f["wait"]["triggered_ms"])'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/trade_top.py',
+     "what": "the Conditions repeat an identifiable level's trigger",
+     "old": '             and not (c.get("role") == "entry" and level_name(c, False) is not None)]',
+     "new": '             and True]'},
     # -- the identifiable levels in words and on the chart (M3, revision 4, lot N3) ----------------------------------
     {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/armed.py',
      "what": "a sealed level is named by a definition its period's turn makes wrong",

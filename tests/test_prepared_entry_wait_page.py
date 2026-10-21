@@ -709,3 +709,19 @@ def test_the_telegram_card_says_the_price_set_on_the_page(tmp_path, sdk_types):
     r = s.tn.sc.service.repondeur
     [line] = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
     assert "Entry <b>3.2500</b> · limit · after" in r._ecran_initial(line)
+
+
+def test_a_wait_filled_dates_its_entry_at_its_trigger_close_never_at_its_wait(tmp_path, sdk_types):
+    """Found preparing N3's screens: a filled wait's Why said « triggered » at the close its wait was written."""
+    from openinterests.research.strategies import trade_top
+    from openinterests.research.strategies.trade_top import paris_day
+    s = a_wait(tmp_path)
+    authorised(s)
+    close = s.tn.sc.t * 1000 + 1000
+    s.trigger(close)
+    [f] = pages.wait_fiches(s.tn.sc.root, s.tn.sc.approval, s.tn.sc.t * 1000)
+    from tests.test_strategies_arming import b_doc
+    doc = b_doc()                                                                     # a version on its units' closes
+    f = dict(f, rec_signal=dict(f["rec_signal"], configuration=s.w["configuration"]))
+    got = trade_top.of(f, doc)
+    assert got["events"][1][2] == f"triggered {paris_day(close)}" and got["entry_ms"] == close
