@@ -63,7 +63,7 @@ def test_b_s_card_says_its_caps_and_its_moment_once(tmp_path, sdk_types):
     s = a_wait(tmp_path)
     html = card(s)
     #: THE TRIGGER ITS OWN ROW, BEFORE ENTRY (review of cf158885): what allows the sending, then the price
-    assert '<span>Trigger</span><b class="" data-q="trigger">1H close &gt; 6-candle high · $3.4500</b>' in html
+    assert '<span>Trigger</span><b class="" data-q="trigger">1H close &gt; 6-candle high</b>' in html
     assert html.index("<span>Trigger</span>") < html.index("<span>Entry</span>")
     assert '<span data-q="entry">≤ $3.5333</span>' in html                          # the cap: 3.45 + its share
     assert "2R from the fill" in html and "at most" in html and "Max size" in html
@@ -74,7 +74,7 @@ def test_b_s_card_says_its_caps_and_its_moment_once(tmp_path, sdk_types):
 def test_c_s_card_says_its_exact_limit_and_its_rr_there(tmp_path, sdk_types):
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
     html = card(s)
-    assert '<span data-q="entry">$3.3000 · limit</span>' in html and '<b class="" data-q="trigger">1H close &gt; 6-candle high · $3.4500</b>' in html
+    assert '<span data-q="entry">$3.3000 · limit</span>' in html and '<b class="" data-q="trigger">1H close &gt; 6-candle high</b>' in html
     assert "<span>Size</span>" in html and "Max size" not in html and "at most" not in html
     f = fiche_of(s)
     rr = ui.rr_now(f, D("3.30"))
@@ -161,7 +161,7 @@ def test_b_authorised_reads_prepared_nothing_placed_its_levels_at_the_fill(tmp_p
     assert "Prepared · #" in st["head"].replace("</b>", "") and "until" in st["head"]
     assert st["card"] == {"order": "", "stop": "$3.1800 · at the fill",                 # the header says Prepared
                           "target": "2R from the fill", "after": "",                       # « after » is Positions' now
-                          "trigger": "1H close > 6-candle high · $3.4500"}                 # still awaited
+                          "trigger": "1H close > 6-candle high"}                 # still awaited
 
 
 def test_cancel_before_the_trigger_revokes_said_cancelled_nothing_sent(tmp_path, sdk_types):
@@ -233,7 +233,7 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "prepared" and o["margin"] > 0
-    assert "Orders · 1" in html and "Prepared · ≤ $3.5333 at once · after 1H close &gt; 6-candle high $3.4500 · until" in html
+    assert "Orders · 1" in html and "Prepared · ≤ $3.5333 at once · after 1H close &gt; 6-candle high · until" in html
     risk = trades.orders_at_stops(orders)
     assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # a long's stop under its price
     assert f"orders {trades.money(risk)} if filled" in html and "In orders" in html
@@ -305,7 +305,7 @@ def test_b_s_entry_sheet_shows_its_figures_then_use_seals_that_cap(tmp_path, sdk
     used = d.press(s.w["id"], "entry_use", value="3.50")
     assert used["ok"] and recs.entry_price(s.tn.sc.root, s.w["id"]) == D("3.50")
     assert used["state"]["card"]["entry"] == "≤ $3.5000"
-    assert used["state"]["card"]["trigger"] == "1H close > 6-candle high · $3.4500"
+    assert used["state"]["card"]["trigger"] == "1H close > 6-candle high"
     assert used["state"]["entry_editable"] and used["state"]["plan_entry"] == "3.50"      # the chart follows it
     assert d.press(s.w["id"], "approve")["ok"]
     [line] = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
@@ -626,7 +626,7 @@ def test_a_cancelled_wait_s_page_says_its_condition_at_once(tmp_path, sdk_types)
     s = a_wait(tmp_path)
     d, _ = authorised(s)
     st = d.press(s.w["id"], "cancel")["state"]
-    assert st["condition"] == "1H close > 6-candle high · $3.4500"
+    assert st["condition"] == "1H close > 6-candle high"
     assert 'w.textContent === "Invalid if"' in web.decide_js("Testnet", prepared=True)
 
 
@@ -635,7 +635,7 @@ def test_a_cancelled_wait_s_page_says_its_condition_at_once(tmp_path, sdk_types)
 def test_a_trigger_row_only_for_a_wait_none_once_triggered_none_on_the_immediate_path(tmp_path, sdk_types):
     s = a_wait(tmp_path)
     d, st = authorised(s)
-    assert st["card"]["trigger"] == "1H close > 6-candle high · $3.4500"                  # Prepared: still awaited
+    assert st["card"]["trigger"] == "1H close > 6-candle high"                  # Prepared: still awaited
     s.trigger(s.tn.sc.t * 1000 + 1000)
     from openinterests.research.momentum_breakout import profile
     from openinterests.research.momentum_breakout import telegram as tg
@@ -683,7 +683,7 @@ def _telegram_screens(tmp_path, order=None):
 
 def test_b_s_telegram_screens_say_its_condition_its_cap_and_its_target_s_rule(tmp_path, sdk_types):
     for text in _telegram_screens(tmp_path):
-        assert "Trigger <b>1H close &gt; 6-candle high</b> · 3.4500\nEntry <b>≤ 3.5333</b>\n" in text, text
+        assert "Trigger <b>1H close &gt; 6-candle high</b>\nEntry <b>≤ 3.5333</b>\n" in text, text
         assert "Target <b>2R from the fill</b>" in text and "Max size <b>" in text
         assert "RR" not in text and "≈" not in text and "3.6200" not in text
         #: its leverage is set on the order sent at its trigger: its side alone before (independent review, 04b4952a)
@@ -692,7 +692,7 @@ def test_b_s_telegram_screens_say_its_condition_its_cap_and_its_target_s_rule(tm
 
 def test_c_s_telegram_screens_say_its_exact_limit_after_its_condition(tmp_path, sdk_types):
     for text in _telegram_screens(tmp_path, order={"kind": "limit", "price": "3.30"}):
-        assert "Trigger <b>1H close &gt; 6-candle high</b> · 3.4500\nEntry <b>3.3000</b> · limit\n" in text, text
+        assert "Trigger <b>1H close &gt; 6-candle high</b>\nEntry <b>3.3000</b> · limit\n" in text, text
         assert "≤" not in text and "≈" not in text and "Size <b>" in text
         assert "RR <b>" in text and "at 3.3000" in text
     assert "× isolated" in text                                                        # C's confirmed leverage, kept
@@ -704,12 +704,12 @@ def test_a_short_wait_s_telegram_screens_say_its_floor_its_condition_and_its_tar
     r = dict(s.w, direction="short", initial_stop="3.80", target=dict(s.w["target"], price="3.20"),
              entry=dict(s.w["entry"], worst_entry="3.40"))
     card = rt.card(r, 1, price=(D("3.45"), s.tn.sc.t * 1000), off="Testnet orders are off")
-    assert "Trigger <b>1H close &gt; 6-candle high</b> · 3.4500\nEntry <b>≥ " in card, card
+    assert "Trigger <b>1H close &gt; 6-candle high</b>\nEntry <b>≥ " in card, card
     assert "Target <b>2R from the fill</b>" in card and "RR" not in card and "≈" not in card
     confirm = rt.short_confirmation(r, 1, price=(D("3.45"), s.tn.sc.t * 1000), until_ts=s.tn.sc.t + 60,
                                     quote={"limit_px": 3.40, "qty": 100, "risk_usd": 40, "leverage": 5})
     assert "🔴 Short" in confirm and "isolated" not in confirm
-    assert "Trigger <b>1H close &gt; 6-candle high</b> · 3.4500\nEntry <b>≥ 3.4000</b>\n" in confirm, confirm
+    assert "Trigger <b>1H close &gt; 6-candle high</b>\nEntry <b>≥ 3.4000</b>\n" in confirm, confirm
     assert "Max size <b>100 COINA</b>" in confirm and "Target <b>2R from the fill</b>" in confirm
     #: an immediate short's screens, untouched
     plain = {k: v for k, v in r.items() if k not in ("waiting", "order")}

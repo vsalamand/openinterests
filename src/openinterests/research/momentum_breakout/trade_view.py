@@ -207,6 +207,18 @@ def wait_entry(f, limit) -> str:
     return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}"
 
 
+def trigger_words(w: dict, fmt) -> str:
+    """A WAIT'S CONDITION IN WORDS (reviews of 86252c6a): a trigger on B by its threshold — « 1H close > $12.000 », B
+    staying the chart's mark of the structure —; a fixed level by its name and its price — « 1H close > Weekly high of
+    21 Sep · $3.5000 »; a mobile one by its rule alone — « 1H close > 6-candle high »: it moves, it is no fixed
+    threshold (the cap is the figure fixed at Confirm). `fmt` writes a price, the page's or Telegram's."""
+    words = w.get("words") or "its trigger"
+    if not w.get("sealed") or not w.get("level"):
+        return words
+    level = fmt(D(str(w["level"])))
+    return f"{words.rsplit(' ', 1)[0]} {level}" if w.get("kind") == "b" else f"{words} · {level}"
+
+
 def wait_trigger(f) -> str:
     """A WAIT'S TRIGGER, ITS OWN ROW BEFORE ENTRY (review of cf158885, 2026-10-21): the condition that allows the
     sending, its level and, when it counts, its origin — « 1H close > Weekly high of 21 Sep · $3.5000 »; « » once
@@ -214,7 +226,7 @@ def wait_trigger(f) -> str:
     w = f.get("wait") or {}
     if not w or w.get("triggered_ms") or w.get("revoked"):
         return ""
-    return f"{w.get('words') or 'its trigger'}" + (f" · {price_text(D(str(w['level'])))}" if w.get("level") else "")
+    return trigger_words(w, price_text)
 
 
 def target_words(f) -> "str | None":
@@ -355,7 +367,7 @@ def wait_event(sig, wait) -> str:
     """A WAIT'S WHY (M3, lot P4): its configuration's Setup line, then what ends it, « Invalid if » — the condition
     is Entry's while it is awaited (independent review of 29cfa67c, 2026-10-21), Why's once realised or cancelled."""
     setup = [e for e in (sig or {}).get("events") or ()][:1]
-    said = f"{wait.get('words') or 'its trigger'} · {price_text(D(str(wait['level'])))}"
+    said = trigger_words(wait, price_text)
     if wait.get("triggered_ms"):
         #: REALISED (independent review, 2026-10-20): the event and its close, what ended the wait gone with it
         return ('<div class="ev two">' + "".join(

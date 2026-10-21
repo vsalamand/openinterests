@@ -279,8 +279,8 @@ def orders_section(orders, now_ms: int) -> str:
         #: ITS MODE AND ITS PRICE READABLE (independent review, 2026-10-20): a limit at its price, at once within its cap
         how = (f"limit {price_text(o['px'])}" if o["fiche"].get("limit_order") or w.get("order")
                else f"{'≥' if ui.is_short(o['fiche']) else '≤'} {price_text(o['px'])} at once")
-        after = (f" · after {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level")
-                                                                   else "")) if w else ""
+        from .trade_view import trigger_words
+        after = f" · after {trigger_words(w, price_text)}" if w else ""
         what = {prepared.PREPARED: f"Prepared · {how}{after}",
                 prepared.SENDING: f"Sending · {how}",
                 prepared.RESTING: f"Resting · {how} · {q(o['qty'])} {ui.short(coin)}{held}",

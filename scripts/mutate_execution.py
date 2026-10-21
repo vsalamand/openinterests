@@ -5628,6 +5628,9 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    {'property': 'M3-niveaux', 'file': 'src/openinterests/research/momentum_breakout/trade_view.py', 'what': 'a mobile trigger is shown as a fixed threshold', 'old': '    if not w.get("sealed") or not w.get("level"):\n        return words\n    level = fmt(', 'new': '    if not w.get("level"):\n        return words\n    level = fmt('},
+    {'property': 'M3-niveaux', 'file': 'src/openinterests/research/momentum_breakout/trade_view.py', 'what': 'a trigger on B reads B, not its threshold', 'old': '    return f"{words.rsplit(\' \', 1)[0]} {level}" if w.get("kind") == "b" else f"{words} · {level}"', 'new': '    return f"{words} · {level}"'},
+    {'property': 'M3-niveaux', 'file': 'src/openinterests/research/recommendations_telegram.py', 'what': "a prepared entry's card repeats its trigger as Entry", 'old': '    if said and r.get("waiting"):', 'new': '    if False:'},
     # -- the review of cf158885 (M3, revision 4): the trigger its own row, named once in the chart's frame --------------
     {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
      "what": "a wait's trigger has no row of its own",

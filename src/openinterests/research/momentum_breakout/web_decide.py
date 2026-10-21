@@ -633,8 +633,7 @@ class Desk:
                     "trigger": ""}
             w = f.get("wait")
             #: ITS CONDITION, SAID AT ONCE IN WHY (independent review of 29cfa67c): Entry no longer carries it
-            cond = (f"{w.get('words') or 'its trigger'} · {trade_view.price_text(Decimal(str(w['level'])))}"
-                    if w and w.get("level") else None)
+            cond = trade_view.trigger_words(w, trade_view.price_text) if w else None
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="no">{word}{number}</b>',
                                                                   *(f"<span>{escape(x)}</span>" for x in (why, tail) if x)),
                     "card": past, "cancel": None, "condition": cond}

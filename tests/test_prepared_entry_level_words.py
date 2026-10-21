@@ -122,3 +122,35 @@ def test_the_chart_frames_and_names_the_trigger_once_and_hides_a_name_out_of_its
             {"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]
     assert shown(on_b) == ["B"]                                                       # framed, named once
     assert shown([{"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]) == []   # out: hidden
+
+
+def test_a_trigger_says_a_fixed_threshold_by_its_price_a_mobile_one_by_its_rule():
+    """Reviews of 86252c6a: a trigger on B reads its threshold — « 1H close > $12.000 » —, B stays the chart's mark of
+    the structure; a fixed level its name and its price; an N-candle high or an EMA its rule alone — it moves, it is
+    no fixed threshold (the cap is the figure fixed at Confirm). Page and Telegram alike."""
+    from openinterests.research.momentum_breakout import telegram as tg, trade_view
+    mobile = {"words": "1H close > 6-candle high", "level": "3.45"}
+    b = {"words": "1H close > B", "level": "12", "sealed": True, "kind": "b"}
+    week = {"words": "1H close > Weekly high of 21 Sep", "level": "3.5", "sealed": True, "kind": "period"}
+    page = lambda w: trade_view.wait_trigger({"wait": w})                                 # noqa: E731
+    assert page(mobile) == "1H close > 6-candle high"
+    assert page(b) == "1H close > $12.000"
+    assert page(week) == "1H close > Weekly high of 21 Sep · $3.5000"
+    assert page(dict(b, words="1H close < B′")) == "1H close < $12.000"
+    said = lambda w: tg.trigger_line({"wait": w})                                         # noqa: E731
+    assert said(mobile) == "Trigger <b>1H close &gt; 6-candle high</b>"
+    assert said(b) == "Trigger <b>1H close &gt; 12.000</b>"
+    assert said(week) == "Trigger <b>1H close &gt; Weekly high of 21 Sep</b> · 3.5000"
+
+
+def test_a_prepared_entry_s_card_never_repeats_its_trigger_in_its_roles(tmp_path, sdk_types):
+    """Review of 86252c6a: after « Trigger », the card's foot repeated « Entry · 1H · Close above B »."""
+    from openinterests.research import recommendations_telegram as rt
+    from tests.test_prepared_entry_wait_page import a_wait
+    s = a_wait(tmp_path)
+    roles = [["Setup", ["Daily · Pullback A-B-C"]], ["Entry", ["1H · Close above B"]]]
+    card = rt.card(dict(s.w, roles=roles), 1, price=(D("3.45"), s.tn.sc.t * 1000), off="x")
+    assert "<b>Setup</b> Daily · Pullback A-B-C" in card and "<b>Entry</b>" not in card
+    plain = {k: v for k, v in s.w.items() if k != "waiting"}
+    assert "<b>Entry</b> 1H · Close above B" in rt.card(dict(plain, roles=roles, status="open"), 1,
+                                                       price=(D("3.45"), s.tn.sc.t * 1000), off="x")

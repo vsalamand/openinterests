@@ -123,6 +123,9 @@ def card(r: dict, number: int, **kw) -> str:
     """The card (`_card`); a recommendation of a version with roles (lot 6a) adds its three lines — « Context »,
     « Trigger », « Abstains when » — before the page's link. Without roles, the card as before."""
     text, said = _card(r, number, **kw), r.get("roles")
+    if said and r.get("waiting"):
+        #: A PREPARED ENTRY'S TRIGGER IS ITS OWN LINE (review of 86252c6a): never repeated as « Entry » at its foot
+        said = [x for x in said if x[0] != "Entry"]
     if not said:
         return text
     lines = "\n".join(f"{_b(esc(word))} {esc(' · '.join(texts))}" for word, texts in said)
