@@ -351,6 +351,12 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
                  "values": [], "role": "entry"}
     [c] = choose("level", ("eper", "Weekly"), ("elev", "prev_high"))
     assert c["params"] == {"candle": "1H", "kind": "period", "period": "Weekly", "level": "prev_high"}
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("#btrade [data-row=entry]").click()
+    p.wait_for_selector(".sheet")
+    p.locator('#blayer [data-seg="etrig"] button[data-v="pivot"]').click()
+    assert p.locator('#blayer [data-seg="estr"] button').all_inner_texts() == ["2", "3", "5"]       # fits a phone
+    p.locator("#blayer [data-sa='0']").click()
     [c] = choose("pivot", ("estr", "3"))
     assert c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "3"}
     assert "close above the last swing high" in p.inner_text("#btrade .card").lower()

@@ -64,3 +64,13 @@ def test_the_conditions_never_repeat_an_identifiable_level_s_trigger():
     for d in (level_doc(kind="b"), level_doc(kind="period", period="Weekly", level="prev_high"),
               level_doc(kind="pivot", side="high", strength="2")):
         assert trade_top.checklist(f, d, capture=None, now_ms=0)["rows"] == []
+
+
+def test_the_builder_s_card_and_why_name_the_trigger_as_its_choice():
+    """Found on N3's screens: « Level · close above B » — the choice reads « Close above B », its rule the same."""
+    from openinterests.research.strategies import words
+    crit = lambda **p: level_doc(**p)["selection"]["criteria"][1]                         # noqa: E731
+    assert words.rule_name(crit(kind="b")) == "Close above B"
+    assert words.rule_name(crit(kind="pivot", side="high", strength="2")) == "Close above the last swing high"
+    assert words.rule_name(crit(kind="period", period="Weekly", level="prev_high")) == "Close above the previous week high"
+    assert words.rule_name(crit(kind="period", period="Daily", level="open")) == "Close above the Daily open"

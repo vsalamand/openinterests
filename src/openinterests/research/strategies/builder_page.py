@@ -946,7 +946,7 @@ SCRIPT = r"""
         //: ITS SETTINGS ONLY FOR THE CHOICE THAT NEEDS THEM: a period and a fixed level; a pivot's strength
         if (t.kind === "level") h += field("Period", segH("eper", K.cat.levels.periods.map(function (x) { return [x, x]; }), t.period)) +
           field("Level", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
-        if (t.kind === "pivot") h += field("Pivot", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x + " candles each side"]; }), t.strength));
+        if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
         h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
       }
       h += field("Order", segH("eorder", [["once", "At once"], ["limit", "Limit"]], o ? "limit" : "once"));
