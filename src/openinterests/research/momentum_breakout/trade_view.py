@@ -199,18 +199,34 @@ def unit_words(tf) -> str:
 
 
 def wait_entry(f, limit) -> str:
-    """A WAIT'S ENTRY, ITS PRICE AND ITS CONDITION ONCE (M3, lot P4; Vincent's simplification, 2026-10-19; the
-    independent review of 29cfa67c, 2026-10-21: the condition read with the price and the risk, before the act): B
-    « ≤ $11.41 · after 1H close > 6-candle high $11.20 », its cap; C « $11.30 · limit · after … », its exact price —
-    the words of Positions › Orders."""
+    """A WAIT'S ENTRY, ITS PRICE AND ITS WAY (M3, lot P4): B « ≤ $11.41 », its cap; C « $11.30 · limit », its exact
+    price. What allows the sending is its own row, Trigger (`wait_trigger`; review of cf158885, 2026-10-21)."""
     w, short = f["wait"], ui.is_short(f)
-    #: THE CONDITION ONLY WHILE IT IS TO COME: once triggered or cancelled, the price and the way alone (Why says it)
-    #: ON ITS OWN LINE OF THE ROW (user review of 747ab456): the price and the way, then the condition
-    after = "" if w.get("triggered_ms") or w.get("revoked") else \
-        f"\nafter {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")
     if w.get("order"):
-        return f"{price_text(D(str(w['order']['price'])))} · limit{after}"
-    return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}{after}"
+        return f"{price_text(D(str(w['order']['price'])))} · limit"
+    return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}"
+
+
+def trigger_words(w: dict, fmt) -> str:
+    """A WAIT'S CONDITION IN WORDS (reviews of 86252c6a): a trigger on B by its threshold — « 1H close > $12.000 », B
+    staying the chart's mark of the structure —; a fixed level by its name and its price — « 1H close > Weekly high of
+    21 Sep · $3.5000 »; a mobile one by its rule alone — « 1H close > 6-candle high »: it moves, it is no fixed
+    threshold (the cap is the figure fixed at Confirm). `fmt` writes a price, the page's or Telegram's."""
+    words = w.get("words") or "its trigger"
+    if not w.get("sealed") or not w.get("level"):
+        return words
+    level = fmt(D(str(w["level"])))
+    return f"{words.rsplit(' ', 1)[0]} {level}" if w.get("kind") == "b" else f"{words} · {level}"
+
+
+def wait_trigger(f) -> str:
+    """A WAIT'S TRIGGER, ITS OWN ROW BEFORE ENTRY (review of cf158885, 2026-10-21): the condition that allows the
+    sending, its level and, when it counts, its origin — « 1H close > Weekly high of 21 Sep · $3.5000 »; « » once
+    triggered or cancelled: Why says its fact."""
+    w = f.get("wait") or {}
+    if not w or w.get("triggered_ms") or w.get("revoked"):
+        return ""
+    return trigger_words(w, price_text)
 
 
 def target_words(f) -> "str | None":
@@ -247,6 +263,9 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
     #: Builder's rows — its price set within the plan before Approve
     head = (f'<div class="hr"><span>Entry</span><b class=""><span data-q="entry">{h(entry)}</span> <em>›</em></b></div>'
             if wait or f.get("limit_order") else _row("Entry", h(entry), attrs=' data-q="entry"'))
+    #: THE TRIGGER BEFORE ENTRY, while it is awaited (review of cf158885): what allows the sending, then the price
+    trig = wait_trigger(f) if wait else ""
+    head = (_row("Trigger", h(trig), attrs=' data-q="trigger"') if trig else "") + head
     rows = (head
             + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"')
             #: a prepared entry's Target is said « at the fill » after Confirm (M3, lot P4): only its row is written to
@@ -292,7 +311,8 @@ def quote_figures(f, q) -> dict:
     lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
     stop = D(str(q.get("stop") or f["initial_stop"]))
     cap = bool(target_words(f))
-    return {"entry": wait_entry(f, lim) if f.get("wait") else f"{price_text(lim)} · limit" if f.get("limit_order")
+    return {**({"trigger": wait_trigger(f)} if f.get("wait") else {}),
+            "entry": wait_entry(f, lim) if f.get("wait") else f"{price_text(lim)} · limit" if f.get("limit_order")
             else f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}",
             "stop": price_text(stop), "risk": f"${_q(qty * abs(lim - stop)):,}" + (" at most" if cap else ""),
             "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}
@@ -347,7 +367,7 @@ def wait_event(sig, wait) -> str:
     """A WAIT'S WHY (M3, lot P4): its configuration's Setup line, then what ends it, « Invalid if » — the condition
     is Entry's while it is awaited (independent review of 29cfa67c, 2026-10-21), Why's once realised or cancelled."""
     setup = [e for e in (sig or {}).get("events") or ()][:1]
-    said = f"{wait.get('words') or 'its trigger'} · {price_text(D(str(wait['level'])))}"
+    said = trigger_words(wait, price_text)
     if wait.get("triggered_ms"):
         #: REALISED (independent review, 2026-10-20): the event and its close, what ended the wait gone with it
         return ('<div class="ev two">' + "".join(
@@ -475,8 +495,7 @@ def own_block(f, *, top) -> "str | None":
 
 #: A PREPARED ENTRY ON A PHONE (independent review, 2026-10-20): the Trade block first — its condition, price, risk
 #: and act —, Why and its chart right after, as a position's page reads; a desktop's two columns unchanged
-PREPARED_PHONE = ('<style>.tb [data-q="entry"]{white-space:pre-line}'
-                  "@media(max-width:899px){.v6 .dgrid{display:flex;flex-direction:column}"
+PREPARED_PHONE = ("<style>@media(max-width:899px){.v6 .dgrid{display:flex;flex-direction:column}"
                   ".v6 .dchart,.v6 .dside{display:contents}.v6 .dside>:nth-child(-n+2){order:-1}}</style>")
 
 

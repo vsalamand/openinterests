@@ -612,7 +612,9 @@ class Desk:
         rule = trade_view.target_words(f)
         at_fill = {"stop": f"{trade_view.price_text(Decimal(str(f['initial_stop'])))} · at the fill",
                    "target": rule or f"{trade_view.price_text(Decimal(str(f['target']['price'])))} · at the fill",
-                   "order": "", "after": ""}
+                   "order": "", "after": "",
+                   #: THE TRIGGER WHILE IT IS AWAITED (review of cf158885): « » once triggered, a resting order's own
+                   "trigger": trade_view.wait_trigger(f)}
         if s["state"] == prepared.CANCELLED:
             #: THE RESULT REALLY ESTABLISHED: nothing was sent, or the order read ended without a fill
             word = "Cancelled" if s.get("revoked") or s["placed"] else "Not sent"
@@ -627,11 +629,11 @@ class Desk:
                               f"{'≥' if short else '≤'} {trade_view.price_text(s['px'])}"),
                     "stop": trade_view.price_text(Decimal(str(f["initial_stop"]))),
                     "target": (rule.replace(" from the fill", "") if rule
-                               else trade_view.price_text(Decimal(str(f["target"]["price"])))), "order": "", "after": ""}
+                               else trade_view.price_text(Decimal(str(f["target"]["price"])))), "order": "", "after": "",
+                    "trigger": ""}
             w = f.get("wait")
             #: ITS CONDITION, SAID AT ONCE IN WHY (independent review of 29cfa67c): Entry no longer carries it
-            cond = (f"{w.get('words') or 'its trigger'} · {trade_view.price_text(Decimal(str(w['level'])))}"
-                    if w and w.get("level") else None)
+            cond = trade_view.trigger_words(w, trade_view.price_text) if w else None
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="no">{word}{number}</b>',
                                                                   *(f"<span>{escape(x)}</span>" for x in (why, tail) if x)),
                     "card": past, "cancel": None, "condition": cond}

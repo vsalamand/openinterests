@@ -598,19 +598,34 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = 
     return out
 
 
+def trigger_line(fiche: dict) -> str:
+    """A WAIT'S TRIGGER LINE (reviews of 86252c6a), the page's words (`trade_view.trigger_words`): B's threshold
+    in bold, « Trigger <b>1H close &gt; 12.000</b> »; a fixed level's name, then its price; a mobile one's rule alone. « »
+    once triggered or cancelled."""
+    w = fiche.get("wait") or {}
+    if not w or w.get("triggered_ms") or w.get("revoked"):
+        return ""
+    words = w.get("words") or "its trigger"
+    if not w.get("sealed") or not w.get("level"):
+        return f"Trigger {_b(words)}"
+    level = px(Decimal(str(w["level"])))
+    if w.get("kind") == "b":
+        return f"Trigger {_b(words.rsplit(' ', 1)[0] + ' ' + level)}"
+    return f"Trigger {_b(words)}" + esc(f" · {level}")
+
+
 def prepared_lines(fiche: dict, n: dict) -> list:
-    """A PREPARED ENTRY'S ORDER, IN ITS PAGE'S WORDS (M3, lot P4): A « 3.4000 · limit »; B « ≤ 3.5333 · after <its
-    condition> », its Max size, its Target its rule (« 2R from the fill ») and no RR — its fill unknown; C its exact
-    limit after its condition. `n` at its own price (`numbers`)."""
+    """A PREPARED ENTRY'S ORDER, IN ITS PAGE'S WORDS (M3, lot P4): a wait's Trigger first, its own line — its condition,
+    its level (review of cf158885) —; then A « 3.4000 · limit »; B « ≤ 3.5333 », its Max size, its Target its rule
+    (« 2R from the fill ») and no RR — its fill unknown; C its exact limit. `n` at its own price (`numbers`)."""
     from openinterests.research import exit_rules as xr
     from . import ui
     coin, w = fiche["instrument"], fiche.get("wait")
     o = (w or {}).get("order") or fiche.get("limit_order")
-    after = "" if not w else (f" · after {w.get('words') or 'the trigger'}"
-                              + (f" {px(Decimal(str(w['level'])))}" if w.get("level") else ""))
-    out = [f"Entry {_b(px(n['basis']))}" + esc(f" · limit{after}") if o else
-           f"Entry {_b(esc(('≥ ' if ui.is_short(fiche) else '≤ ') + px(n['basis'])))}" + esc(after),
-           f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}")]
+    out = [x for x in (trigger_line(fiche),) if x]
+    out += [f"Entry {_b(px(n['basis']))}" + esc(" · limit") if o else
+            f"Entry {_b(esc(('≥ ' if ui.is_short(fiche) else '≤ ') + px(n['basis'])))}",
+            f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}")]
     t = fiche["target"]
     out.append(f"Target {_b(px(n['target']))} " + esc(f"· {t['kind']}") if o else
                f"Target {_b(esc(str(t.get('kind', '')).replace(' ', '') + ' from the fill'))}")

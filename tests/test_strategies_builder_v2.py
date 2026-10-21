@@ -315,3 +315,48 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     assert store.draft(root, ID)["result"]["composition"]["entry"]["order"] == {"kind": "limit",
                                                                                 "price": "breakout_level"}
     assert "limit at the breakout level" in p.inner_text("#btrade .card")
+
+
+@pytest.mark.render
+def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settings(page):
+    """M3, revision 4 (lot N3): beside the N-candle high and the EMA, « Close above B » (a structure's), « Close above a
+    key level » (a period and its fixed level alone) and « Close above the last pivot » (its strength) — each written
+    as a close beyond its level on the entry's unit."""
+    p, root = page
+
+    def choose(kind, *segs):
+        p.locator("[data-sec=trade]:visible").first.click()
+        p.locator("#btrade [data-row=entry]").click()
+        p.wait_for_selector(".sheet")
+        p.locator(f'#blayer [data-seg="etrig"] button[data-v="{kind}"]').click()
+        for seg, v in segs:
+            p.locator(f'#blayer [data-seg="{seg}"] button[data-v="{v}"]').click()
+        p.locator("#blayer [data-sa='1']").click()
+        p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+        return [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "entry"]
+
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("#btrade [data-row=entry]").click()
+    p.wait_for_selector(".sheet")
+    said = p.locator('#blayer [data-seg="etrig"] button').all_inner_texts()
+    assert said[-3:] == ["Close above B", "Close above a key level", "Close above the last pivot"], said
+    #: the settings of the choice that needs them, none for another
+    assert p.locator('#blayer [data-seg="eper"]').count() == 0 and p.locator('#blayer [data-seg="estr"]').count() == 0
+    p.locator('#blayer [data-seg="etrig"] button[data-v="level"]').click()
+    assert p.locator('#blayer [data-seg="elev"] button').all_inner_texts() == ["Open", "Previous high", "Previous low",
+                                                                              "Previous mid"]
+    p.locator("#blayer [data-sa='0']").click()
+    [c] = choose("b")
+    assert c == {"element": "level.condition", "params": {"candle": "1H", "kind": "b"}, "comparison": "closes_above",
+                 "values": [], "role": "entry"}
+    [c] = choose("level", ("eper", "Weekly"), ("elev", "prev_high"))
+    assert c["params"] == {"candle": "1H", "kind": "period", "period": "Weekly", "level": "prev_high"}
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("#btrade [data-row=entry]").click()
+    p.wait_for_selector(".sheet")
+    p.locator('#blayer [data-seg="etrig"] button[data-v="pivot"]').click()
+    assert p.locator('#blayer [data-seg="estr"] button').all_inner_texts() == ["2", "3", "5"]       # fits a phone
+    p.locator("#blayer [data-sa='0']").click()
+    [c] = choose("pivot", ("estr", "3"))
+    assert c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "3"}
+    assert "close above the last swing high" in p.inner_text("#btrade .card").lower()

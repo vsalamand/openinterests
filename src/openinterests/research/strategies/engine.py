@@ -268,6 +268,10 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
                 and a["configuration"]["confirmed_ms"] > activated and amount is not None and sizes.get(coin) is not None:
             waits[coin] = _waiting(d, coin, a, r, root=root, sz=sizes[coin], amount=amount, base=base,
                                    daily=daily_full(coin), close_ms=close_ms, issued_at=issued_at)
+            if isinstance(waits[coin], str):
+                #: NO WAIT, ITS REASON SAID (M3, revision 4): a Current level moves during the wait, a pivot not yet
+                #: confirmed — never a silent absence
+                why[coin] = f"no wait: {waits[coin]}"
         if a["state"] != arming.ENTRY:
             continue
         conf = a["configuration"]
@@ -345,7 +349,8 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
                waiting={"level": format(level["level"].normalize(), "f"), "element": level["element"],
                         "at_ms": level["at_ms"],
                         #: ITS WORDS FOR ITS PAGE (M3, lot P4): what must happen, its unit, what ends it
-                        "words": armed.entry_words(d), "timeframe": cf.read(d)["entry"]["timeframe"],
+                        "words": armed.entry_words(d, level if level.get("sealed") else None),
+                        "timeframe": cf.read(d)["entry"]["timeframe"],
                         "invalid": armed.invalidation_words(d),
                         #: AN IDENTIFIABLE LEVEL (M3, revision 4): its value and origin, sealed at Confirm, the value
                         #: its trigger is judged on once authorised — a mobile family's record unchanged

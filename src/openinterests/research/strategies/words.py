@@ -486,6 +486,12 @@ def rule_name(c: dict) -> str:
         return f"Breakdown · {p.get('n') or '20'}-candle low"
     if e == "m.close_vs_ema":
         return f"Close {'above' if c.get('comparison') == 'closes_above' else 'below'} EMA {p.get('n')}"
+    #: AN IDENTIFIABLE LEVEL (M3, revision 4): the Entry sheet's own choice — « Close above B »
+    from .armed import level_name
+    name = level_name(c, c.get("comparison") == "closes_below")
+    if name is not None:
+        return f"Close {'above' if c['comparison'] == 'closes_above' else 'below'} the {name}" if name not in ("B", "B′") \
+            else f"Close {'above' if c['comparison'] == 'closes_above' else 'below'} {name}"
     label, _where, said = criterion(c)
     return f"{label} · {said}"
 

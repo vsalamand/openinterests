@@ -119,6 +119,15 @@ def journeys(tmp_path) -> dict:
     out["prepared-cycle-partly-filled"] = next(m for m in s.tn.sent if "COINB · Partly filled" in m)
     out["prepared-cycle-position-open"] = next(m for m in s.tn.sent if "COINA · Position open" in m)
     out["prepared-cycle-cancelled"] = next(m for m in s.tn.sent if "COINC · Cancelled" in m)
+    #: A WAIT ON B (M3, revision 4): its trigger read by its threshold, its card and its confirmation at Approve
+    s, a, b, c = scene(tmp_path / "level")
+    w = dict(b, waiting=dict(b["waiting"], words="1H close > B", level="3.50", sealed=True, kind="b", name="B",
+                             index=1, origin_ms=s.tn.sc.t * 1000 - 5 * 86_400_000))
+    recs.write_waiting(s.tn.sc.root, w)
+    s.propose()
+    d = s.desk()
+    assert d.press(b["id"], "approve")["ok"]
+    out["prepared-card-b-level"], out["prepared-confirm-b-level"] = _telegram_at_approve(s)
     #: B cancelled before its trigger: its card folded, nothing was placed
     s, a, b, c = scene(tmp_path / "cancel")
     s.propose()

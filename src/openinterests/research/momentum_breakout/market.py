@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import urllib.request
+import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import capture as cap, chart, ui
@@ -845,6 +846,16 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
             #: A PREPARED ENTRY'S PLAN DRAWN AT ITS OWN PRICE (independent review of 29cfa67c): its box where its line is
             p = dict(p, entry=float(n["basis"]))
             from . import trade_view
+            w = f.get("wait") or {}
+            if w.get("sealed"):
+                #: AN IDENTIFIABLE LEVEL, NAMED IN THE CHART AT ITS VALUE (M3, revision 4; review of cf158885): on its
+                #: unit's chart, as the configuration's B and C — never a second price label beside the limit's
+                name = re.split(r" [<>] ", w.get("words") or "", maxsplit=1)[-1] or "Trigger"
+                trig = dict(p.get("trigger") or {})
+                trig["named"] = list(trig.get("named") or []) + [
+                    {"price": float(w["level"]), "title": name, "tf_s": chart.TF_S.get(w.get("timeframe"), 3600),
+                     "kind": "trigger"}]
+                p = dict(p, trigger=trig)
             if trade_view.target_words(f):
                 #: B'S TARGET IS ITS RULE UNTIL THE FILL (user review of 747ab456): drawn as certain as the card says it
                 p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)

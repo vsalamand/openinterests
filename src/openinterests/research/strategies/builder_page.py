@@ -910,9 +910,20 @@ SCRIPT = r"""
   function editEntry() {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
-    var own = cur && ["m.breakout_high", "m.breakdown_low", "m.close_vs_ema"].indexOf(cur.element) < 0;
-    var t = {kind: !cur ? "breakout" : cur.element === "m.close_vs_ema" ? "ema" : own ? "keep" : "breakout",
-             n: cur && cur.params.n || (cur && cur.element === "m.close_vs_ema" ? "21" : "6")};
+    //: THE TRIGGER'S KINDS (M3, revision 4): the mobile families, and the identifiable levels — B, a period's fixed
+    //: level, the last confirmed pivot —, each read by a close beyond it
+    function kindOf(c) {
+      if (c.element === "m.close_vs_ema") return "ema";
+      if (c.element === "m.breakout_high" || c.element === "m.breakdown_low") return "breakout";
+      if (c.element !== "level.condition" || !/^closes_/.test(c.comparison)) return null;
+      var k = c.params.kind || "period";
+      return k === "b" ? "b" : k === "pivot" ? "pivot" : FIXED.indexOf(c.params.level) < 0 ? null : "level"; }
+    var FIXED = ["open", long_ ? "prev_high" : "prev_low", long_ ? "prev_low" : "prev_high", "prev_mid"];
+    var own = cur && !kindOf(cur);
+    var t = {kind: !cur ? "breakout" : kindOf(cur) || "keep",
+             n: cur && cur.params.n || (cur && cur.element === "m.close_vs_ema" ? "21" : "6"),
+             period: cur && cur.params.period || "Weekly", level: cur && cur.params.level || FIXED[1],
+             strength: cur && cur.params.strength || "2"};
     if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
     //: HOW TO ENTER, THE SECOND DECISION (M3, lot P4; restitution 35 §3ter): at once, or a limit at its rule's price
     var o = e.order ? JSON.parse(JSON.stringify(e.order)) : null, pct = o && o.pct ? pctOf(o.pct) : "1";
@@ -928,8 +939,14 @@ SCRIPT = r"""
       if (e.kind === "trigger") {
         h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
           field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
-            ["ema", long_ ? "Close above EMA" : "Close below EMA"]]), t.kind));
-        if (t.kind !== "keep") h += field(t.kind === "ema" ? "EMA" : "Candles", numH("en", t.n, ""));
+            ["ema", long_ ? "Close above EMA" : "Close below EMA"]]).concat(g.kind === "structure" ? [["b", long_ ? "Close above B" : "Close below B′"]] : [])
+            .concat([["level", long_ ? "Close above a key level" : "Close below a key level"],
+                     ["pivot", long_ ? "Close above the last pivot" : "Close below the last pivot"]]), t.kind));
+        if (t.kind === "breakout" || t.kind === "ema") h += field(t.kind === "ema" ? "EMA" : "Candles", numH("en", t.n, ""));
+        //: ITS SETTINGS ONLY FOR THE CHOICE THAT NEEDS THEM: a period and a fixed level; a pivot's strength
+        if (t.kind === "level") h += field("Period", segH("eper", K.cat.levels.periods.map(function (x) { return [x, x]; }), t.period)) +
+          field("Level", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
+        if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
         h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
       }
       h += field("Order", segH("eorder", [["once", "At once"], ["limit", "Limit"]], o ? "limit" : "once"));
@@ -942,6 +959,7 @@ SCRIPT = r"""
       if (!o) h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
       return '<div id="bent">' + h + "</div>"; }
     function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
+      t.period = segVal("eper") || t.period; t.level = segVal("elev") || t.level; t.strength = segVal("estr") || t.strength;
       if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);
       var k = segVal("eorder"); if (k === "once") o = null; else if (k === "limit" && !o) o = {kind: "limit", price: prices()[0][0]};
       if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); } }
@@ -949,7 +967,11 @@ SCRIPT = r"""
     sheet("Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
       if (o) entry.order = o.price === "under_close" ? {kind: "limit", price: o.price, pct: shift(pct, -2)} : {kind: "limit", price: o.price};
-      var w = UW[e.timeframe], c = e.kind !== "trigger" || t.kind === "keep" ? null : t.kind === "ema"
+      var w = UW[e.timeframe], cmp = long_ ? "closes_above" : "closes_below", candle = {"1h": "1H", "4h": "4H", "Daily": "1D"}[e.timeframe];
+      var lc = {b: {kind: "b"}, level: {kind: "period", period: t.period, level: t.level},
+                pivot: {kind: "pivot", side: long_ ? "high" : "low", strength: t.strength}}[t.kind];
+      var c = e.kind !== "trigger" || t.kind === "keep" ? null : lc
+        ? {element: "level.condition", params: Object.assign({candle: candle}, lc), comparison: cmp, values: []} : t.kind === "ema"
         ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []}
         : {element: long_ ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []};
       confirmOp({op: "enter", entry: entry, criterion: c}); }, true]]);

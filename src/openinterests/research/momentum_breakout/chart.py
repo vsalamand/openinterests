@@ -306,6 +306,8 @@ function oiTriggerLines(c, L, t, bars, tfs) {
 function oiNamed(el, c, s, t, tfs) {
   [].slice.call(el.querySelectorAll(".oinamed")).forEach(function (n) { n.remove(); });
   var xs = ((t && t.named) || []).filter(function (x) { return x.kind === "trigger" ? x.tf_s === tfs : x.tf_s > tfs; });
+  //: ONE NAME PER LEVEL (M3, revision 4): a trigger on B is the configuration's B — its trigger's name alone
+  xs = xs.filter(function (x) { return x.kind === "trigger" || !xs.some(function (y) { return y.kind === "trigger" && y.price === x.price; }); });
   if (!xs.length) return;
   el.style.position = "relative";
   var tags = xs.map(function (x) {
@@ -314,8 +316,9 @@ function oiNamed(el, c, s, t, tfs) {
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#C9C9C4;" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
-  function place() { xs.forEach(function (x, k) { var y = s.priceToCoordinate(x.price);
-    tags[k].hidden = y === null; if (y !== null) tags[k].style.top = Math.round(y - 17) + "px"; }); }
+  //: A NAME OUT OF THE FRAME IS HIDDEN, never laid over the timeframes' tabs (M3, revision 4)
+  function place() { var hgt = el.clientHeight; xs.forEach(function (x, k) { var y = s.priceToCoordinate(x.price);
+    tags[k].hidden = y === null || y < 17 || y > hgt; if (!tags[k].hidden) tags[k].style.top = Math.round(y - 17) + "px"; }); }
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
   c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
@@ -339,6 +342,9 @@ function oiDrawChart(el, p, o) {
       var tg = p.target_rule ? p.stop : p.target;
       var top = Math.max(r.priceRange.maxValue, tg, p.stop), low = Math.min(r.priceRange.minValue, p.stop, tg);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
+      //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
+      ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
+        if (k.kind === "trigger" && k.tf_s === (p.tf_s || H4)) { top = Math.max(top, k.price); low = Math.min(low, k.price); } });
       return {priceRange: {minValue: low, maxValue: top}}; }});
   s.setData(p.bars);
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two

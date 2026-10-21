@@ -287,6 +287,8 @@ ORDER_PATH_SUITES = [
     "tests/test_prepared_entry_wait_page.py",
     #: the identifiable trigger levels (M3, revision 4)
     "tests/test_prepared_entry_identifiable_levels.py",
+    "tests/test_prepared_entry_level_words.py",
+    "tests/test_prepared_entry_levels_scenes.py",
 ]
 
 
@@ -5626,6 +5628,40 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    {'property': 'M3-niveaux', 'file': 'src/openinterests/research/momentum_breakout/trade_view.py', 'what': 'a mobile trigger is shown as a fixed threshold', 'old': '    if not w.get("sealed") or not w.get("level"):\n        return words\n    level = fmt(', 'new': '    if not w.get("level"):\n        return words\n    level = fmt('},
+    {'property': 'M3-niveaux', 'file': 'src/openinterests/research/momentum_breakout/trade_view.py', 'what': 'a trigger on B reads B, not its threshold', 'old': '    return f"{words.rsplit(\' \', 1)[0]} {level}" if w.get("kind") == "b" else f"{words} · {level}"', 'new': '    return f"{words} · {level}"'},
+    {'property': 'M3-niveaux', 'file': 'src/openinterests/research/recommendations_telegram.py', 'what': "a prepared entry's card repeats its trigger as Entry", 'old': '    if said and r.get("waiting"):', 'new': '    if False:'},
+    # -- the review of cf158885 (M3, revision 4): the trigger its own row, named once in the chart's frame --------------
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
+     "what": "a wait's trigger has no row of its own",
+     "old": '    trig = wait_trigger(f) if wait else ""',
+     "new": '    trig = ""'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/chart.py',
+     "what": "a level on B is named twice in the chart",
+     "old": '  xs = xs.filter(function (x) { return x.kind === "trigger" || !xs.some(function (y) { return y.kind === "trigger" && y.price === x.price; }); });',
+     "new": '  xs = xs.filter(function (x) { return true; });'},
+    # -- the identifiable levels end to end (M3, revision 4, lot N4) ----------------------------------------------------
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": "a wait refused at the proposal is a silent absence",
+     "old": '            if isinstance(waits[coin], str):\n                #: NO WAIT',
+     "new": '            if False:\n                #: NO WAIT'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/trade_top.py',
+     "what": "a filled wait's Why dates its entry at the close its wait was written",
+     "old": '    if (f.get("wait") or {}).get("triggered_ms"):\n        close = int(f["wait"]["triggered_ms"])',
+     "new": '    if False:\n        close = int(f["wait"]["triggered_ms"])'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/trade_top.py',
+     "what": "the Conditions repeat an identifiable level's trigger",
+     "old": '             and not (c.get("role") == "entry" and level_name(c, False) is not None)]',
+     "new": '             and True]'},
+    # -- the identifiable levels in words and on the chart (M3, revision 4, lot N3) ----------------------------------
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/armed.py',
+     "what": "a sealed level is named by a definition its period's turn makes wrong",
+     "old": '        name = level_name(c, short, level if level and level.get("index") == i else None)',
+     "new": '        name = level_name(c, short, None)'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/market.py',
+     "what": "a wait's sealed level is not drawn on its chart",
+     "old": '            if w.get("sealed"):',
+     "new": '            if False:'},
     # -- the identifiable trigger levels (M3, revision 4, lot N2): the value confirmed is the one that triggers ----------
     {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/arming.py',
      "what": "an authorised wait's sealed value is ignored: a new value of its definition triggers it",
@@ -5665,10 +5701,6 @@ ORDER_PATH_MUTATIONS = [
      "what": "B's Target drawn at a price before its fill",
      "old": '                p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)',
      "new": '                p = dict(p)'},
-    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
-     "what": "Entry's price and condition run together",
-     "old": """PREPARED_PHONE = ('<style>.tb [data-q="entry"]{white-space:pre-line}'""",
-     "new": """PREPARED_PHONE = ('<style>'"""},
     # -- the independent review of 29cfa67c (M3, lot P4): the plan drawn at the price applied, the condition before the act
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
      "what": "the chart keeps the rule's price after Use",
@@ -5678,10 +5710,6 @@ ORDER_PATH_MUTATIONS = [
      "what": "a prepared entry's box drawn at the plan's price, not its own",
      "old": '            p = dict(p, entry=float(n["basis"]))',
      "new": '            p = dict(p)'},
-    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
-     "what": "Entry says the unit only, the condition after the button",
-     "old": """        f"\\nafter {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")""",
-     "new": '        f" · after the {unit_words(w[\'timeframe\'])} close"'},
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
      "what": 'To the stop said for the whole size on a stop covering part of it',
