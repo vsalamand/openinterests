@@ -154,3 +154,16 @@ def test_a_prepared_entry_s_card_never_repeats_its_trigger_in_its_roles(tmp_path
     plain = {k: v for k, v in s.w.items() if k != "waiting"}
     assert "<b>Entry</b> 1H · Close above B" in rt.card(dict(plain, roles=roles, status="open"), 1,
                                                        price=(D("3.45"), s.tn.sc.t * 1000), off="x")
+
+
+def test_a_wait_on_b_reads_its_threshold_from_its_own_record(tmp_path, sdk_types):
+    """Found on the demonstration's card: its record's view carried the seal, not the level's kind."""
+    from openinterests.research import recommendations as recs
+    from openinterests.research import recommendations_telegram as rt
+    from openinterests.research.momentum_breakout import trade_view
+    from tests.test_prepared_entry_wait_page import a_wait
+    s = a_wait(tmp_path)
+    w = dict(s.w, waiting=dict(s.w["waiting"], words="1H close > B", level="3.45", sealed=True, kind="b", index=1))
+    assert trade_view.wait_trigger(recs.as_fiche(w)) == "1H close > $3.4500"
+    card = rt.card(w, 1, price=(D("3.45"), s.tn.sc.t * 1000), off="x")
+    assert "Trigger <b>1H close &gt; 3.4500</b>\n" in card, card
