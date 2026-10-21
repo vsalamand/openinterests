@@ -5628,6 +5628,15 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the review of cf158885 (M3, revision 4): the trigger its own row, named once in the chart's frame --------------
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
+     "what": "a wait's trigger has no row of its own",
+     "old": '    trig = wait_trigger(f) if wait else ""',
+     "new": '    trig = ""'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/chart.py',
+     "what": "a level on B is named twice in the chart",
+     "old": '  xs = xs.filter(function (x) { return x.kind === "trigger" || !xs.some(function (y) { return y.kind === "trigger" && y.price === x.price; }); });',
+     "new": '  xs = xs.filter(function (x) { return true; });'},
     # -- the identifiable levels end to end (M3, revision 4, lot N4) ----------------------------------------------------
     {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/engine.py',
      "what": "a wait refused at the proposal is a silent absence",
@@ -5648,7 +5657,7 @@ ORDER_PATH_MUTATIONS = [
      "new": '        name = level_name(c, short, None)'},
     {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/market.py',
      "what": "a wait's sealed level is not drawn on its chart",
-     "old": '            if (f.get("wait") or {}).get("sealed"):',
+     "old": '            if w.get("sealed"):',
      "new": '            if False:'},
     # -- the identifiable trigger levels (M3, revision 4, lot N2): the value confirmed is the one that triggers ----------
     {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/arming.py',
@@ -5689,10 +5698,6 @@ ORDER_PATH_MUTATIONS = [
      "what": "B's Target drawn at a price before its fill",
      "old": '                p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)',
      "new": '                p = dict(p)'},
-    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
-     "what": "Entry's price and condition run together",
-     "old": """PREPARED_PHONE = ('<style>.tb [data-q="entry"]{white-space:pre-line}'""",
-     "new": """PREPARED_PHONE = ('<style>'"""},
     # -- the independent review of 29cfa67c (M3, lot P4): the plan drawn at the price applied, the condition before the act
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
      "what": "the chart keeps the rule's price after Use",

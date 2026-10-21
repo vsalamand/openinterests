@@ -599,18 +599,19 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = 
 
 
 def prepared_lines(fiche: dict, n: dict) -> list:
-    """A PREPARED ENTRY'S ORDER, IN ITS PAGE'S WORDS (M3, lot P4): A « 3.4000 · limit »; B « ≤ 3.5333 · after <its
-    condition> », its Max size, its Target its rule (« 2R from the fill ») and no RR — its fill unknown; C its exact
-    limit after its condition. `n` at its own price (`numbers`)."""
+    """A PREPARED ENTRY'S ORDER, IN ITS PAGE'S WORDS (M3, lot P4): a wait's Trigger first, its own line — its condition,
+    its level (review of cf158885) —; then A « 3.4000 · limit »; B « ≤ 3.5333 », its Max size, its Target its rule
+    (« 2R from the fill ») and no RR — its fill unknown; C its exact limit. `n` at its own price (`numbers`)."""
     from openinterests.research import exit_rules as xr
     from . import ui
     coin, w = fiche["instrument"], fiche.get("wait")
     o = (w or {}).get("order") or fiche.get("limit_order")
-    after = "" if not w else (f" · after {w.get('words') or 'the trigger'}"
-                              + (f" {px(Decimal(str(w['level'])))}" if w.get("level") else ""))
-    out = [f"Entry {_b(px(n['basis']))}" + esc(f" · limit{after}") if o else
-           f"Entry {_b(esc(('≥ ' if ui.is_short(fiche) else '≤ ') + px(n['basis'])))}" + esc(after),
-           f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}")]
+    out = ([f"Trigger {_b(w.get('words') or 'its trigger')}"
+            + (esc(f" · {px(Decimal(str(w['level'])))}") if w.get("level") else "")]
+           if w and not w.get("triggered_ms") and not w.get("revoked") else [])
+    out += [f"Entry {_b(px(n['basis']))}" + esc(" · limit") if o else
+            f"Entry {_b(esc(('≥ ' if ui.is_short(fiche) else '≤ ') + px(n['basis'])))}",
+            f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}")]
     t = fiche["target"]
     out.append(f"Target {_b(px(n['target']))} " + esc(f"· {t['kind']}") if o else
                f"Target {_b(esc(str(t.get('kind', '')).replace(' ', '') + ' from the fill'))}")

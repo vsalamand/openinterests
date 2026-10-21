@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.research.strategies import armed
 from tests.test_prepared_entry_identifiable_levels import level_doc
 from tests.test_strategies_arming import b_doc
@@ -36,7 +38,9 @@ def test_a_sealed_level_is_named_by_its_origin():
     assert armed.entry_words(d, dict(level, index=0)) == "1H close > last swing high"
 
 
-def test_a_wait_s_page_draws_its_sealed_level_at_its_value(tmp_path, sdk_types):
+def test_a_wait_s_page_names_its_sealed_level_in_the_chart_never_a_second_price_label(tmp_path, sdk_types):
+    """Review of cf158885: the trigger's line bore a price with no name, a second « 3.5000 » beside the limit's. It is
+    named in the chart, on its unit's chart, as the configuration's B and C — never in the price column."""
     import json
     import re
     from openinterests.research.momentum_breakout import market, profile
@@ -45,16 +49,19 @@ def test_a_wait_s_page_draws_its_sealed_level_at_its_value(tmp_path, sdk_types):
     now = s.tn.sc.t * 1000
     bars = [{"t": now - (60 - i) * 14_400_000, "T": now - (59 - i) * 14_400_000 - 1, "o": "3.3", "h": "3.5", "l": "3.2",
              "c": "3.4", "v": "1"} for i in range(60)]
-    keys = lambda: re.search(r'"keys":(\[[^\]]*\])', market.plan_view(   # noqa: E731
-        profile.attach(s.tn.sc.root, fiche_of(s)), candles=bars, capture=None, marks={}, account=None, now_ms=now)).group(1)
-    assert "3.45" not in keys()                                                     # a mobile family: no line
+
+    def payload():
+        html = market.plan_view(profile.attach(s.tn.sc.root, fiche_of(s)), candles=bars, capture=None, marks={},
+                                account=None, now_ms=now)
+        return json.loads(re.search(r'"keys":(\[[^\]]*\])', html).group(1)), re.search(r'"named":(\[[^\]]*\])', html)
+    keys, named = payload()
+    assert named is None                                                             # a mobile family: no line
     from openinterests.research import recommendations as recs
     recs.write_waiting(s.tn.sc.root, dict(s.w, waiting=dict(s.w["waiting"], sealed=True, kind="b", name="B",
-                                                             origin_ms=now, index=1)))
-    assert json.loads(keys())[-1] == {"price": 3.45, "title": ""}
-
-
-from tests.test_wiring_frontier import sdk_types  # noqa: E402,F401 - fixture
+                                                             origin_ms=now, index=1, words="1H close > B")))
+    after, named = payload()
+    assert after == keys                                                             # no price label of its own
+    assert json.loads(named.group(1)) == [{"price": 3.45, "title": "B", "tf_s": 3600, "kind": "trigger"}]
 
 
 def test_the_conditions_never_repeat_an_identifiable_level_s_trigger():
@@ -74,3 +81,44 @@ def test_the_builder_s_card_and_why_name_the_trigger_as_its_choice():
     assert words.rule_name(crit(kind="pivot", side="high", strength="2")) == "Close above the last swing high"
     assert words.rule_name(crit(kind="period", period="Weekly", level="prev_high")) == "Close above the previous week high"
     assert words.rule_name(crit(kind="period", period="Daily", level="open")) == "Close above the Daily open"
+
+
+from tests.test_wiring_frontier import sdk_types  # noqa: E402,F401 - fixture
+
+
+@pytest.mark.render
+def test_the_chart_frames_and_names_the_trigger_once_and_hides_a_name_out_of_its_frame():
+    """Review of cf158885 and N3's demonstration: the trigger's level out of the frame, its name laid over the tabs, two
+    names for B. In a real browser, Hyperliquid unreachable: the 4h chart frames the trigger's level and names it once;
+    a configuration's level out of the frame keeps its name hidden."""
+    import re
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research import recommendations as recs
+    from openinterests.research.momentum_breakout import chart, market, web
+    from tests.test_recommendations_trader import a_rec
+    close = 1_790_000_000_000 // 14_400_000 * 14_400_000
+    bars = [{"t": close - (60 - i) * 14_400_000, "o": "3.3", "h": "3.5", "l": "3.2", "c": str(3.3 + i / 400)}
+            for i in range(60)]
+    f = recs.as_fiche(a_rec(close // 1000), now_ms=close)
+    base = dict(chart.payload(f, bars, mode="pre", until_ms=close), net="main")
+
+    def shown(named):
+        p = dict(base, trigger={"named": named})
+        page = ("<!doctype html><html><head><meta charset=\"utf-8\">" + web.CSS + "</head><body>" + market.chart_html(p)
+                + "</body></html>")
+        with playwright.sync_playwright() as pw:
+            b = pw.chromium.launch()
+            pg = b.new_page()
+            pg.route(re.compile(r"https://.*"), lambda r: r.abort())
+            pg.route("http://oi.test/lwc.js", lambda r: r.fulfill(status=200, content_type="application/javascript",
+                                                                   body=chart.library()))
+            pg.route("http://oi.test/", lambda r: r.fulfill(status=200, content_type="text/html", body=page))
+            pg.goto("http://oi.test/")
+            pg.wait_for_timeout(1500)
+            got = pg.eval_on_selector_all(".oinamed", "ns => ns.filter(n => !n.hidden).map(n => n.textContent)")
+            b.close()
+        return got
+    on_b = [{"price": 4.6, "title": "B", "tf_s": 14400, "kind": "trigger"},
+            {"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]
+    assert shown(on_b) == ["B"]                                                       # framed, named once
+    assert shown([{"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]) == []   # out: hidden
