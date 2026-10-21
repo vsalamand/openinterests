@@ -232,6 +232,21 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    Market reduce-only ; l'accusé dit `waitingForFill`), lisible sans rendre le marché indéterminé ; annuler le parent
    l'annule (même instant). Conséquence pour P2 : un enfant listé ne protège rien tant que le parent n'est pas relu
    entièrement rempli (outil corrigé, #1068).
+   **Checkpoint Testnet sur `F` du 2026-10-21 13:08 UTC (GO Vincent, sept entrées de
+   `docs/machine/CHECKPOINT-TESTNET-F-PREPARATION.md`)** : VPS `500daee7` → `35641282f82d82425bf35c48897fb43d0cc258cd`
+   (arbre propre, unités identiques au dépôt, six services redémarrés) ; campagne **`validation-testnet-2026-10-21`
+   OUVERTE** du 2026-10-21 13:08:00 au 2026-10-28 13:08:00 UTC (empreinte de 187 fichiers ; GO précédent archivé
+   `go-2026-10-20-500daee7.json` ; retour arrière `/root/rollback-checkpoint-2026-10-21/`). Relu à 13:09 : porte de
+   retrait `refused_permission`, `campaign open`, compte `0x2e50…6ba7` 54,04 USDC, aucune position, aucun ordre.
+   Scénarios V1 – V13 du plan, aucun forcé ; protections des fills partiels et complets distinguées ; aucun repli
+   automatique si l'épreuve du stop attaché échoue. *Vincent* : chaque Approve, Confirm, Cancel et geste. *Claude* :
+   relire chaque état, provenance de chaque preuve (`35641282`). **Incident** : le jeton GitHub du VPS est refusé
+   (expiré), `update.sh` n'a pu récupérer la cible ; il est apparu en clair dans un message d'erreur de la session
+   (révocation : Vincent, à part). Le commit exact a été transporté par `git bundle` en SSH, avance rapide seulement,
+   empreinte vérifiée. L'étape du GO a d'abord été refusée par le classifieur : état transitoire 13:01 – 13:08 UTC
+   (code `35641282` sur disque, négociant chargé en `500daee7` sous l'ancien GO, compte à plat), disjoncteur armé par
+   l'opérateur à 13:07 (entrées bloquées, sorties et protections permises), puis GO écrit, déblocage nommé, campagne
+   ouverte sur le nouveau code.
    **Statut au 2026-10-21.** *Swing* : aucune PR ni branche ouverte ; restent ouverts les parcours jamais exercés sur
    le compte, campagne V1 – V7 du plan (Move stop, Move Target, Reduce, Close par Vincent, sortie par la thèse,
    entrée 1H, sortie à la Target), sous le GO de campagne de Vincent par `/checkpoint`, et, côté unité de temps, le sort de Momentum dans le Builder. *Entrée préparée (M3)* : **construite et intégrée, non
