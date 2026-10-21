@@ -5624,6 +5624,15 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- registering UX-P (M3, lot P4): a prepared entry's Telegram screens say what its page says ---------------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/telegram.py',
+     "what": "a prepared entry's Telegram card reads as an immediate one",
+     "old": '    if fiche.get("wait") or fiche.get("limit_order"):\n        #: A PREPARED ENTRY (M3, lot P4): its page\'s figures, at its own price — never the price now\'s',
+     "new": '    if False:\n        #: A PREPARED ENTRY (M3, lot P4): its page\'s figures, at its own price — never the price now\'s'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/machine/l4/service.py',
+     "what": "the Telegram card ignores the price set on the page",
+     "old": '"recommendation": recs.priced(r, recs.events_of(self._momentum, rec_id)),',
+     "new": '"recommendation": r,'},
     # -- the user review of 747ab456 (M3, lot P4): B's Target as certain on the chart as on the card -----------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/market.py',
      "what": "B's Target drawn at a price before its fill",

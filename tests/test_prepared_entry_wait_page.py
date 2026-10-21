@@ -695,3 +695,13 @@ def test_a_short_wait_s_telegram_screens_say_its_floor_its_condition_and_its_tar
     assert "Entry <b>≥ " in rt.short_confirmation(plain, 1, price=None, until_ts=None,
                                                     quote={"limit_px": 3.40, "qty": 100, "risk_usd": 40})
     assert "2R from the fill" not in rt.card(plain, 1, price=(D("3.45"), s.tn.sc.t * 1000), off="x")
+
+
+def test_the_telegram_card_says_the_price_set_on_the_page(tmp_path, sdk_types):
+    s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
+    d = desk(s)
+    assert d.press(s.w["id"], "entry_use", value="3.25")["ok"]
+    assert d.press(s.w["id"], "approve")["ok"]
+    r = s.tn.sc.service.repondeur
+    [line] = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
+    assert "Entry <b>3.2500</b> · limit · after" in r._ecran_initial(line)
