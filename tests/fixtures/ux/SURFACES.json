@@ -238,6 +238,37 @@
     }
    ]
   },
+  "src/openinterests/research/momentum_breakout/web_decide.py::_card_cancelled": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux-prepared/VALIDATED.json",
+     "states": [
+      "prepared-card-cancelled"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/web_decide.py::_fold_replaced": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
+     "states": [
+      "card-replaced"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/web_decide.py::_wait_proposal": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/ux-prepared/VALIDATED.json",
+     "states": [
+      "prepared-card-b",
+      "prepared-card-c"
+     ]
+    }
+   ]
+  },
   "src/openinterests/research/momentum_breakout/web_decide.py::send_message": {
    "refs": [
     {
