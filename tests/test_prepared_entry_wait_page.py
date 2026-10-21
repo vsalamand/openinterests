@@ -650,3 +650,48 @@ def test_b_s_chart_draws_no_target_before_its_fill_as_its_card_says_2r_from_the_
     html = market.plan_view(profile.attach(c.tn.sc.root, fiche_of(c)), candles=bars, capture=None, marks={},
                             account=None, now_ms=now)
     assert '"title":"Target"' in re.search(r'"held":(\[[^\]]*\])', html).group(1) and '"target_rule"' not in html
+
+
+# -- the Telegram card and confirmation of a prepared entry say what its page says (found registering UX-P) -----------
+
+def _telegram_screens(tmp_path, order=None):
+    s = a_wait(tmp_path, order=order)
+    d = desk(s)
+    assert d.press(s.w["id"], "approve")["ok"]
+    r = s.tn.sc.service.repondeur
+    [line] = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
+    [confirm] = [m["text"] for m in s.tn.sc.double.envoyes.values()]
+    return r._ecran_initial(line), confirm
+
+
+def test_b_s_telegram_screens_say_its_condition_its_cap_and_its_target_s_rule(tmp_path, sdk_types):
+    for text in _telegram_screens(tmp_path):
+        assert "Entry <b>≤ 3.5333</b> · after 1H close &gt; 6-candle high 3.4500" in text, text
+        assert "Target <b>2R from the fill</b>" in text and "Max size <b>" in text
+        assert "RR" not in text and "≈" not in text and "3.6200" not in text
+
+
+def test_c_s_telegram_screens_say_its_exact_limit_after_its_condition(tmp_path, sdk_types):
+    for text in _telegram_screens(tmp_path, order={"kind": "limit", "price": "3.30"}):
+        assert "Entry <b>3.3000</b> · limit · after 1H close &gt; 6-candle high 3.4500" in text, text
+        assert "≤" not in text and "≈" not in text and "Size <b>" in text
+        assert "RR <b>" in text and "at 3.3000" in text
+
+
+def test_a_short_wait_s_telegram_screens_say_its_floor_its_condition_and_its_target_s_rule(tmp_path, sdk_types):
+    from openinterests.research import recommendations_telegram as rt
+    s = a_wait(tmp_path)
+    r = dict(s.w, direction="short", initial_stop="3.80", target=dict(s.w["target"], price="3.20"),
+             entry=dict(s.w["entry"], worst_entry="3.40"))
+    card = rt.card(r, 1, price=(D("3.45"), s.tn.sc.t * 1000), off="Testnet orders are off")
+    assert "Entry <b>≥ " in card and "· after 1H close &gt; 6-candle high 3.4500" in card, card
+    assert "Target <b>2R from the fill</b>" in card and "RR" not in card and "≈" not in card
+    confirm = rt.short_confirmation(r, 1, price=(D("3.45"), s.tn.sc.t * 1000), until_ts=s.tn.sc.t + 60,
+                                    quote={"limit_px": 3.40, "qty": 100, "risk_usd": 40})
+    assert "Entry <b>≥ 3.4000</b> · after 1H close &gt; 6-candle high 3.4500" in confirm, confirm
+    assert "Max size <b>100 COINA</b>" in confirm and "Target <b>2R from the fill</b>" in confirm
+    #: an immediate short's screens, untouched
+    plain = {k: v for k, v in r.items() if k not in ("waiting", "order")}
+    assert "Entry <b>≥ " in rt.short_confirmation(plain, 1, price=None, until_ts=None,
+                                                    quote={"limit_px": 3.40, "qty": 100, "risk_usd": 40})
+    assert "2R from the fill" not in rt.card(plain, 1, price=(D("3.45"), s.tn.sc.t * 1000), off="x")

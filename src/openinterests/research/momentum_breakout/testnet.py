@@ -618,6 +618,7 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     and buy at it at most."""
     from .targets import rr as rr_of
     coin = fiche["instrument"]
+    fiche = prepared_view(fiche)
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "",
              esc(tg.side_word(fiche, quote))]
     n = tg.numbers(fiche, price=price)
@@ -631,6 +632,12 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
                      + esc(f"· {local_time(n['at_ms'] // 1000, seconds=True)}"))
     else:
         lines.append(esc("Price unavailable"))
+    if fiche.get("wait") or fiche.get("limit_order"):
+        #: A PREPARED ENTRY (M3, lot P4): its page's words — its condition, its limit, B's Target its rule
+        lines += tg.prepared_lines(fiche, n)
+        if until_ts:
+            lines += ["", f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}"]
+        return "\n".join(lines)
     at = tg.px(n["basis"])
     #: THE ORDER IN THE CARD'S TWO LINES (Vincent, 2026-10-13): Entry, then Size
     lines.append(f"Entry {_b(esc('≤ ' + at))}")
@@ -656,6 +663,17 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     elif lines[-1] == "":
         lines.pop()
     return "\n".join(lines)
+
+
+def prepared_view(fiche: dict) -> dict:
+    """A PREPARED ENTRY'S PLAN, AS ITS PAGE READS IT (M3, lot P4): the service's plan (`as_plan`) with its wait or its
+    limit, from the recommendation it carries (`recommendations.as_fiche`) — an immediate one unchanged."""
+    from openinterests.research import recommendations as recs
+    r = fiche.get("recommendation") or {}
+    if fiche.get("wait") or fiche.get("limit_order") or not (r.get("waiting") or r.get("order")):
+        return fiche
+    got = recs.as_fiche(r)
+    return dict(fiche, **{k: got[k] for k in ("wait", "limit_order") if k in got})
 
 
 def replaced_card(proposee: dict, number: int, by: int) -> str:

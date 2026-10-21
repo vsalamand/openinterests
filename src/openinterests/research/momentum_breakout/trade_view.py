@@ -529,6 +529,9 @@ def exit_row(f, now_ms, opened_ms) -> str:
     « thesis_checked », « Invalid » on a « thesis_invalid », the close and its hour —, « No close yet » before any.
     Never deduced from an absence."""
     rule = f.get("exit_rule") or {}
+    #: NO ROW WITHOUT A RULE BEYOND THE STOP AND THE TARGET (Vincent, 2026-10-21): « Stop · Target » repeated their rows
+    if xr.kind(f.get("exit_rule")) == xr.HOLD:
+        return ""
     if rule.get("kind") != "structural_exit":
         return _row("Exit rule", h(exit_rule_text(f, now_ms)))
     said = rule_said(rule)

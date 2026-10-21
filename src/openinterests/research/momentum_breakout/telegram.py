@@ -562,6 +562,11 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = 
                                                                     else "")))
     else:
         out.append(esc("Price unavailable"))
+    if fiche.get("wait") or fiche.get("limit_order"):
+        #: A PREPARED ENTRY (M3, lot P4): its page's figures, at its own price — never the price now's
+        o = (fiche.get("wait") or {}).get("order") or fiche.get("limit_order")
+        return out + prepared_lines(fiche, numbers(fiche, price=None if o is None else
+                                                   (Decimal(str(o["price"])), n.get("at_ms") or 0)))
     entry = "≤ " + px(n["limit"])
     out.append(f"Entry {_b(esc(entry))}")
     out.append(f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
@@ -590,6 +595,36 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = 
     #: « set at Confirm » only where a Confirm exists: an order card, not a recommendation.
     out.append(f"Size {_b(esc(size))} " + esc(f"· {notional}" + ("" if network else " · set at Confirm")))
     #: NO RISK LINE (Vincent, 2026-10-13): the stop loss states it, as on the web block
+    return out
+
+
+def prepared_lines(fiche: dict, n: dict) -> list:
+    """A PREPARED ENTRY'S ORDER, IN ITS PAGE'S WORDS (M3, lot P4): A « 3.4000 · limit »; B « ≤ 3.5333 · after <its
+    condition> », its Max size, its Target its rule (« 2R from the fill ») and no RR — its fill unknown; C its exact
+    limit after its condition. `n` at its own price (`numbers`)."""
+    from openinterests.research import exit_rules as xr
+    from . import ui
+    coin, w = fiche["instrument"], fiche.get("wait")
+    o = (w or {}).get("order") or fiche.get("limit_order")
+    after = "" if not w else (f" · after {w.get('words') or 'the trigger'}"
+                              + (f" {px(Decimal(str(w['level'])))}" if w.get("level") else ""))
+    out = [f"Entry {_b(px(n['basis']))}" + esc(f" · limit{after}") if o else
+           f"Entry {_b(esc(('≥ ' if ui.is_short(fiche) else '≤ ') + px(n['basis'])))}" + esc(after),
+           f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}")]
+    t = fiche["target"]
+    out.append(f"Target {_b(px(n['target']))} " + esc(f"· {t['kind']}") if o else
+               f"Target {_b(esc(str(t.get('kind', '')).replace(' ', '') + ' from the fill'))}")
+    if xr.kind(fiche.get("exit_rule")) != xr.HOLD:
+        out.append(f"Exit rule {_b(xr.text(fiche.get('exit_rule')))}")
+    if o:
+        rr = ui.rr_now(fiche, n["basis"])
+        out.append(f"RR {_b(esc(str(rr)) if rr is not None else '—')} " + esc(f"at {px(n['basis'])}"))
+    if n["qty"] is None:
+        out.append(f"Size {_b('—')} " + esc(f"· {n['no_size'] or risk_basis(fiche, 0)}"))
+        return out
+    notional = f"${Decimal(str(n['notional'])).quantize(Decimal(1)):,}"
+    size = f"{qty_text(n['qty'])} {coin}"
+    out.append(f"{'Size' if o else 'Max size'} {_b(esc(size))} " + esc(f"· {notional}"))
     return out
 
 

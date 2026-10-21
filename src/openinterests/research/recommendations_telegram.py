@@ -174,6 +174,11 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
                      + esc(f"· {local_time(price[1] // 1000)}" + ("" if testnet or not _shown() else " · Mainnet")))
     else:
         lines.append(esc("Price unavailable"))
+    if view.get("wait") or view.get("limit_order"):
+        #: A PREPARED ENTRY (M3, lot P4): its page's words, at its own price
+        o = (view.get("wait") or {}).get("order") or view.get("limit_order")
+        lines += tg.prepared_lines(view, tg.numbers(view, price=None if o is None else (D(str(o["price"])), 0)))
+        return "\n".join(lines + (["", f'<a href="{esc(page_url)}">Plan ›</a>'] if page_url else []))
     lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
     lines.append(f"Stop loss {_b(tg.px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
     lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {r['target']['kind']}"))
@@ -231,6 +236,19 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     sends — exactly the quote shown (2026-10-12), a sale at its limit at least."""
     coin = r["instrument"]
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "", esc(tg.side_word(r, quote))]
+    from openinterests.research.momentum_breakout import testnet as tn
+    view = tn.prepared_view({"recommendation": r})
+    if (view.get("wait") or view.get("limit_order")) and quote is not None:
+        #: A PREPARED ENTRY (M3, lot P4): its page's words — its condition, its limit, its Target's rule
+        from openinterests.research import recommendations as _recs
+        fiche = dict(_recs.as_fiche(r), **view)
+        if price is not None:
+            lines.append(f"Price {_b(tg.px(price[0]))} " + esc(f"· {local_time(price[1] // 1000, seconds=True)}"))
+        lines += tg.prepared_lines(fiche, tg.numbers(fiche, price=(D(str(quote["limit_px"])), 0),
+                                                     quantity=quote["qty"]))
+        if until_ts:
+            lines += ["", f"⏰ Confirm within 60 s, by {_b(local_time(until_ts, seconds=True))}"]
+        return "\n".join(lines)
     #: THE ORDER IN THE CARD'S LINES, as a long's confirmation (Vincent, 2026-10-13): Price, Entry, Size, then
     #: Stop loss, Target, RR — the size once
     got = trade_lines(r, price, testnet=True, quote=quote)
