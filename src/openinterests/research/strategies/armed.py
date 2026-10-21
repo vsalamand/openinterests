@@ -75,21 +75,69 @@ def invalidation_words(doc: dict) -> str:
     return f"{cf.WORDS[g['timeframe']]} close " + " or ".join(parts)
 
 
-def entry_words(doc: dict) -> str:
+#: A PERIOD'S UNIT IN WORDS (M3, revision 4): « previous week high »
+PERIOD_UNITS = {"4H": "4H", "Daily": "day", "Weekly": "week", "Monthly": "month", "Quarterly": "quarter", "Yearly": "year"}
+PARTS = {"open": "open", "prev_high": "high", "prev_low": "low", "prev_mid": "mid"}
+
+
+def _origin(period: str, ms: int) -> str:
+    """WHERE A FIXED LEVEL COMES FROM, IN ITS PERIOD'S OWN TERMS (M3, revision 4), Paris time: « 21 Oct 08:00 » for a
+    4H or an hour, « 13 Oct » for a day or a week (its first day), « Sep 2026 », « Q3 2026 », « 2025 »."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    at = datetime.fromtimestamp(ms / 1000, timezone.utc).astimezone(ZoneInfo("Europe/Paris"))
+    if period in ("4H", "hour"):
+        return f"{at.day} {at:%b %H:%M}"
+    if period in ("Daily", "Weekly"):
+        return f"{at.day} {at:%b}"
+    if period == "Monthly":
+        return f"{at:%b %Y}"
+    if period == "Quarterly":
+        return f"Q{(at.month - 1) // 3 + 1} {at.year}"
+    return f"{at.year}"
+
+
+def level_name(c: dict, short: bool, level: "dict | None" = None) -> "str | None":
+    """AN IDENTIFIABLE LEVEL BY ITS NAME (M3, revision 4) — never an extreme renamed « resistance »: « B »; « last
+    swing high »; « previous week high », « Weekly open ». `level`, the wait's sealed one: named by its origin, a
+    name its period's turn never makes wrong — « Weekly high of 13 Oct », « swing high of 21 Oct 06:00 ». None: not
+    one of them."""
+    p = c.get("params") or {}
+    kind = p.get("kind", "period")
+    if c["element"] != "level.condition" or c["comparison"] not in ("closes_above", "closes_below"):
+        return None
+    if kind == "b":
+        return "B′" if short else "B"
+    if kind == "pivot":
+        return f"swing {p['side']} of {_origin('hour', level['origin_ms'])}" if level else f"last swing {p['side']}"
+    if p.get("level") not in PARTS:
+        return None
+    part, period = PARTS[p["level"]], p["period"]
+    if level:
+        return f"{period} {part} of {_origin(period, level['origin_ms'])}"
+    return f"{period} open" if part == "open" else f"previous {PERIOD_UNITS[period]} {part}"
+
+
+def entry_words(doc: dict, level: "dict | None" = None) -> str:
     """WHAT MUST HAPPEN TO ENTER, SHORT (Vincent, 2026-10-18): the trigger as the charts name it — « 1H close >
-    6-candle high » —, another entry criterion as its rule reads on a card (« 1H RSI 14 55–75 »); several joined by
-    « and »; an entry at the confirmation, the confirmation itself."""
+    6-candle high », « 1H close > B » —, another entry criterion as its rule reads on a card (« 1H RSI 14 55–75 »);
+    several joined by « and »; an entry at the confirmation, the confirmation itself. `level`: a wait's sealed level,
+    its criterion named by its origin (`level_name`)."""
     from . import trade_top, words
     seen = cf.read(doc)
     e, tf = seen["entry"], seen["configuration"]["timeframe"]
     if e["kind"] != "trigger":
         return f"{cf.WORDS[tf]} confirmation"
     u = cf.WORDS[e["timeframe"]]
+    short = (doc["result"].get("composition") or {}).get("direction") == "short"
     said = []
-    for c in doc["selection"]["criteria"]:
+    for i, c in enumerate(doc["selection"]["criteria"]):
         if c.get("enabled") is False or c.get("role") != "entry":
             continue
-        if c["element"] in ("m.breakout_high", "m.breakdown_low"):
+        name = level_name(c, short, level if level and level.get("index") == i else None)
+        if name is not None:
+            said.append(f"{u} close {'>' if c['comparison'] == 'closes_above' else '<'} {name}")
+        elif c["element"] in ("m.breakout_high", "m.breakdown_low"):
             high = c["element"] == "m.breakout_high"
             said.append(f"{u} close {'>' if high else '<'} {c['params'].get('n', '20')}-candle {'high' if high else 'low'}")
         else:

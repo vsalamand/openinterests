@@ -127,3 +127,11 @@ def test_an_authorised_fixed_level_is_triggered_by_its_sealed_value(root, tmp_pa
 def test_an_authorised_fixed_level_is_not_triggered_by_a_close_short_of_its_sealed_value(root, tmp_path_factory):
     out = _authorised_b(root, tmp_path_factory.mktemp("approval"))
     assert out["issued"] == 0 and not [e for e in recs.waiting(root)[0]["events"] if e["kind"] == "triggered"]
+
+
+def test_a_wait_on_b_says_its_level_by_its_name(root, tmp_path_factory):
+    approval = tmp_path_factory.mktemp("approval")
+    put_in_service(root, d=b_level_doc())
+    pass_at(root, CONF, approval=approval)
+    [w] = recs.waiting(root)
+    assert w["waiting"]["words"] == "1H close > B"

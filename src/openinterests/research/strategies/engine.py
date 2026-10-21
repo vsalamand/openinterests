@@ -345,7 +345,8 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
                waiting={"level": format(level["level"].normalize(), "f"), "element": level["element"],
                         "at_ms": level["at_ms"],
                         #: ITS WORDS FOR ITS PAGE (M3, lot P4): what must happen, its unit, what ends it
-                        "words": armed.entry_words(d), "timeframe": cf.read(d)["entry"]["timeframe"],
+                        "words": armed.entry_words(d, level if level.get("sealed") else None),
+                        "timeframe": cf.read(d)["entry"]["timeframe"],
                         "invalid": armed.invalidation_words(d),
                         #: AN IDENTIFIABLE LEVEL (M3, revision 4): its value and origin, sealed at Confirm, the value
                         #: its trigger is judged on once authorised — a mobile family's record unchanged

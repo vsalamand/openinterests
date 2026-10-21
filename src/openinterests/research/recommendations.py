@@ -354,6 +354,8 @@ def wait_view(r: dict) -> dict:
     trig = next((e for e in r.get("events") or () if e.get("kind") == "triggered"), None)
     return {"words": w.get("words"), "level": w["level"], "invalid": w.get("invalid"),
             "timeframe": w.get("timeframe") or (r.get("trigger") or {}).get("timeframe"), "order": r.get("order"),
+            #: AN IDENTIFIABLE LEVEL, SEALED (M3, revision 4): its chart draws it at its value
+            **({"sealed": True} if w.get("sealed") else {}),
             **({"triggered_ms": int(trig["close_ms"])} if trig else {})}
 
 

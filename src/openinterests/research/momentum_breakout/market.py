@@ -845,6 +845,9 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
             #: A PREPARED ENTRY'S PLAN DRAWN AT ITS OWN PRICE (independent review of 29cfa67c): its box where its line is
             p = dict(p, entry=float(n["basis"]))
             from . import trade_view
+            if (f.get("wait") or {}).get("sealed"):
+                #: AN IDENTIFIABLE LEVEL DRAWN AT ITS VALUE (M3, revision 4): B, a period's fixed level, the pivot
+                p = dict(p, keys=list(p.get("keys") or []) + [{"price": float(f["wait"]["level"]), "title": ""}])
             if trade_view.target_words(f):
                 #: B'S TARGET IS ITS RULE UNTIL THE FILL (user review of 747ab456): drawn as certain as the card says it
                 p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)

@@ -287,6 +287,7 @@ ORDER_PATH_SUITES = [
     "tests/test_prepared_entry_wait_page.py",
     #: the identifiable trigger levels (M3, revision 4)
     "tests/test_prepared_entry_identifiable_levels.py",
+    "tests/test_prepared_entry_level_words.py",
 ]
 
 
@@ -5626,6 +5627,15 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the identifiable levels in words and on the chart (M3, revision 4, lot N3) ----------------------------------
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/armed.py',
+     "what": "a sealed level is named by a definition its period's turn makes wrong",
+     "old": '        name = level_name(c, short, level if level and level.get("index") == i else None)',
+     "new": '        name = level_name(c, short, None)'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/momentum_breakout/market.py',
+     "what": "a wait's sealed level is not drawn on its chart",
+     "old": '            if (f.get("wait") or {}).get("sealed"):',
+     "new": '            if False:'},
     # -- the identifiable trigger levels (M3, revision 4, lot N2): the value confirmed is the one that triggers ----------
     {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/arming.py',
      "what": "an authorised wait's sealed value is ignored: a new value of its definition triggers it",
