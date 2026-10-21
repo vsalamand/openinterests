@@ -359,8 +359,10 @@ function oiDrawChart(el, p, o) {
         g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
           w, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
   if (p.entry !== null) {
-    s.attachPrimitive(new Box(p.entry, p.target, "rgba(38,166,154,.16)"));
-    s.attachPrimitive(new Box(p.stop, p.entry, "rgba(239,83,80,.2)"));
+    //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
+    var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
+    c.oiBoxes = [new Box(e0, p.target, "rgba(38,166,154,.16)"), new Box(p.stop, e0, "rgba(239,83,80,.2)")];
+    s.attachPrimitive(c.oiBoxes[0]); s.attachPrimitive(c.oiBoxes[1]);
   }
   //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
   //: the Target and the buy limit are read on the box and named on the axis;
@@ -582,6 +584,14 @@ function oiHeldLines(lines) {
   lines.forEach(function (l) { oiHeldLine(l.title, l.price, l.title); });
 }
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines;
+function oiPlanEntry(price) {
+  window.oiPlanEntryAt = price;
+  (window.oiCharts || []).forEach(function (c) { var b = c.oiBoxes; if (!b) return;
+    b[0].p0 = price; b[1].p1 = price;
+    b.forEach(function (x) { if (x.a && x.a.requestUpdate) x.a.requestUpdate(); }); });
+  oiHeldLine("Entry", price);
+}
+window.oiPlanEntry = oiPlanEntry;
 function oiTimeframes(el, bar, p) {
   //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
   //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).

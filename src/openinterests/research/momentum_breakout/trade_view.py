@@ -199,12 +199,14 @@ def unit_words(tf) -> str:
 
 
 def wait_entry(f, limit) -> str:
-    """A WAIT'S ENTRY, ITS PRICE AND ITS MOMENT ONCE (M3, lot P4; Vincent's simplification, 2026-10-19): B « ≤ $11.41 ·
-    after the 1H close », its cap; C « $11.30 · limit · after the 1H close », its exact price. The condition is
-    Why's."""
+    """A WAIT'S ENTRY, ITS PRICE AND ITS CONDITION ONCE (M3, lot P4; Vincent's simplification, 2026-10-19; the
+    independent review of 29cfa67c, 2026-10-21: the condition read with the price and the risk, before the act): B
+    « ≤ $11.41 · after 1H close > 6-candle high $11.20 », its cap; C « $11.30 · limit · after … », its exact price —
+    the words of Positions › Orders."""
     w, short = f["wait"], ui.is_short(f)
-    #: THE MOMENT ONLY WHILE IT IS TO COME: once triggered, the price and the way alone
-    after = "" if w.get("triggered_ms") or w.get("revoked") else f" · after the {unit_words(w['timeframe'])} close"
+    #: THE CONDITION ONLY WHILE IT IS TO COME: once triggered or cancelled, the price and the way alone (Why says it)
+    after = "" if w.get("triggered_ms") or w.get("revoked") else \
+        f" · after {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")
     if w.get("order"):
         return f"{price_text(D(str(w['order']['price'])))} · limit{after}"
     return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}{after}"
@@ -341,8 +343,8 @@ def conditions(check: "dict | None", *, closed: bool = False) -> str:
 
 
 def wait_event(sig, wait) -> str:
-    """A WAIT'S WHY (M3, lot P4): its configuration's Setup line, then WHAT MUST HAPPEN — the condition, once, here
-    (Vincent's simplification, 2026-10-19) — and what ends it."""
+    """A WAIT'S WHY (M3, lot P4): its configuration's Setup line, then what ends it, « Invalid if » — the condition
+    is Entry's while it is awaited (independent review of 29cfa67c, 2026-10-21), Why's once realised or cancelled."""
     setup = [e for e in (sig or {}).get("events") or ()][:1]
     said = f"{wait.get('words') or 'its trigger'} · {price_text(D(str(wait['level'])))}"
     if wait.get("triggered_ms"):
@@ -356,9 +358,9 @@ def wait_event(sig, wait) -> str:
         return ('<div class="ev two">' + "".join(
             f'<div class="what">{h(w)}</div><div class="vals">{h(v)}' + (f"<i>{h(t)}</i>" if t else "") + "</div>"
             for w, v, t in [(w, v, t) for w, v, t in setup] + [("Condition", said, "")]) + "</div>")
-    lines = [(w, v, t) for w, v, t in setup] + [("Waits for", said, "")]
+    lines = [(w, v, t) for w, v, t in setup]
     if wait.get("invalid"):
-        lines.append(("Invalid", wait["invalid"], ""))
+        lines.append(("Invalid if", wait["invalid"], ""))
     return ('<div class="ev two">' + "".join(f'<div class="what">{h(w)}</div><div class="vals">{h(v)}'
                                             + (f"<i>{h(t)}</i>" if t else "") + "</div>" for w, v, t in lines)
             + "</div>")

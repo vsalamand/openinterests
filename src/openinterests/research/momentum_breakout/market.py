@@ -841,6 +841,9 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                  held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
+        if f.get("wait") or f.get("limit_order"):
+            #: A PREPARED ENTRY'S PLAN DRAWN AT ITS OWN PRICE (independent review of 29cfa67c): its box where its line is
+            p = dict(p, entry=float(n["basis"]))
     if top is not None and f.get("rec_signal") is not None:
         #: A RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13): the answer first, the proofs after
         from . import order_funding, trade_view

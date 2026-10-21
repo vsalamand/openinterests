@@ -509,9 +509,10 @@ _PREPARED_JS = (
       chevron(false);
       //: ENDED, SAID IN THE PAST AT ONCE (independent review, 2026-10-20): its condition no longer awaited, nothing
       //: left to invalidate — the minute's render says the same
-      if (/>(Cancelled|Not sent)/.test(s.head || "")) document.querySelectorAll(".ev.two .what").forEach(function (w) {
-        if (w.textContent === "Waits for") w.textContent = "Condition";
-        else if (w.textContent === "Invalid") { if (w.nextElementSibling) w.nextElementSibling.remove(); w.remove(); } });
+      if (/>(Cancelled|Not sent)/.test(s.head || "") && s.condition)
+        document.querySelectorAll(".ev.two .what").forEach(function (w) {
+          if (w.textContent === "Invalid if") { w.textContent = "Condition";
+            if (w.nextElementSibling) w.nextElementSibling.textContent = s.condition; } });
       html = s.cancel ? '<div class="row2"><button class="no" data-g="cancel">' + esc(s.cancel) + "</button></div>" : "";
       later(5000);
 """),
@@ -526,6 +527,10 @@ _PREPARED_JS = (
       if (block) block.classList.toggle("focus", sheetOpen);
       if (s.entry_editable) wireEntry();
       chevron(!!s.entry_editable);
+"""),
+    #: THE PLAN DRAWN AT THE PRICE APPLIED (independent review of 29cfa67c, 2026-10-21): the Entry line and the box
+    ("""    if (s.limit && window.oiHeldLine) window.oiHeldLine("Entry", +s.limit);
+""", """    if (s.plan_entry && window.oiPlanEntry) window.oiPlanEntry(+s.plan_entry);
 """),
     #: THE ACT, SAID ON ITS BUTTON (independent review, 2026-10-20): « Place order », « Prepare trade »
     ("""buttons(["confirm", "Confirm trade", off])""", """buttons(["confirm", s.confirm_label || "Confirm trade", off])""",

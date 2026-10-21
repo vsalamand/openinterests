@@ -675,10 +675,11 @@ def decided(proposee: dict, number: int, *, approved: bool) -> str:
     coin = proposee["coin"]
     after = proposee.get("send_after")
     if approved and after:
-        #: A WAIT AUTHORISED (M3, lot P4): nothing placed before its trigger; its order follows here
+        #: A WAIT AUTHORISED (M3, lot P4): nothing placed before its trigger — a brief status, the wait (independent
+        #: review of 29cfa67c, 2026-10-21); its order follows here
         unit = {"1h": "1H", "4h": "4H", "1d": "Daily", "Daily": "Daily"}.get(after["timeframe"], after["timeframe"])
         return "\n".join([_b(f"{label(number)} {coin} · prepared") + esc(f" · {_shown()}" if _shown() else ""),
-                          esc(f"Sent after the {unit} close; its order follows here.")])
+                          esc(f"Waiting for its {unit} trigger")])
     if approved:
         return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_shown()}" if _shown() else ""),
                           esc("The order is being sent; its outcome follows here.")])

@@ -441,7 +441,10 @@ class Desk:
             #: A PREPARED ENTRY TO DECIDE (M3, lot P4): Approve proposes it — its figures are its own, no book read;
             #: its Entry set on the page first, if one wants (`entry`)
             why = self._wait_refusal(f)
+            x = self._entry_facts(f)
+            #: THE CHART FOLLOWS THE PRICE APPLIED (independent review of 29cfa67c, 2026-10-21): its line and its box
             return {**out, "panel": "to_decide", "refusal": why, "entry_editable": True, "card": self._entry_card(f),
+                    "plan_entry": None if isinstance(x, str) else str(x["now"]),
                     "block": (why[:1].lower() + why[1:]).rstrip(".") if why else None, "until": f["signal_expires_at"]}
         if proposition is None:
             return {**out, "panel": "not_proposed", "say": "Not proposed yet."}
@@ -625,9 +628,13 @@ class Desk:
                     "stop": trade_view.price_text(Decimal(str(f["initial_stop"]))),
                     "target": (rule.replace(" from the fill", "") if rule
                                else trade_view.price_text(Decimal(str(f["target"]["price"])))), "order": "", "after": ""}
+            w = f.get("wait")
+            #: ITS CONDITION, SAID AT ONCE IN WHY (independent review of 29cfa67c): Entry no longer carries it
+            cond = (f"{w.get('words') or 'its trigger'} · {trade_view.price_text(Decimal(str(w['level'])))}"
+                    if w and w.get("level") else None)
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="no">{word}{number}</b>',
                                                                   *(f"<span>{escape(x)}</span>" for x in (why, tail) if x)),
-                    "card": past, "cancel": None}
+                    "card": past, "cancel": None, "condition": cond}
         conf = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
         if s["state"] == prepared.PREPARED:
             #: B'S LEVERAGE IS THE MARGIN RULE'S ON THE ORDER SENT AT ITS TRIGGER: not determined yet, not shown
