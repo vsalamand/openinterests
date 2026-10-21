@@ -232,11 +232,15 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    Market reduce-only ; l'accusé dit `waitingForFill`), lisible sans rendre le marché indéterminé ; annuler le parent
    l'annule (même instant). Conséquence pour P2 : un enfant listé ne protège rien tant que le parent n'est pas relu
    entièrement rempli (outil corrigé, #1068).
-   **Statut au 2026-10-20.** *Swing* : aucune PR ni branche ouverte ; restent ouverts les parcours jamais exercés sur
+   **Statut au 2026-10-21.** *Swing* : aucune PR ni branche ouverte ; restent ouverts les parcours jamais exercés sur
    le compte, campagne V1 – V7 du plan (Move stop, Move Target, Reduce, Close par Vincent, sortie par la thèse,
-   entrée 1H, sortie à la Target), sous le GO de campagne de Vincent par `/checkpoint`, et, côté unité de temps, le sort de Momentum dans le Builder. *Entrée préparée* : rien de construit ;
-   reprise au lot P1 (contrat et port, stop attaché au parent), jour 1 au premier commit, ligne d'arrêt au jour 22,
-   même propriétaire (Opus) ; ses mesures sans remplissage attendent le GO de mesure de Vincent.
+   entrée 1H, sortie à la Target), sous le GO de campagne de Vincent par `/checkpoint`, et, côté unité de temps, le sort de Momentum dans le Builder. *Entrée préparée (M3)* : **construite et intégrée, non
+   déployée** — P1 – P3 (#1069 – #1085), P4 les surfaces validées par Vincent en UX-P (#1087, 2026-10-21), et
+   l'extension de la révision 4, les niveaux identifiables : N2 le moteur (#1088), N3 – N4 le Builder, les mots, le
+   graphique et les preuves de bout en bout, validés par Vincent sur f82aed3c (#1089, main 04aea140). Catalogue de
+   mutations réancré (1 113, dont 140 du chemin d'ordre ; `check_anchors()` vide). Restent, chacun derrière un GO de
+   Vincent : le déploiement Testnet et les scénarios V8 – V13 par `/checkpoint`, la campagne complète de mutations
+   sur la machine éphémère, puis le dossier (§7 du plan). Ligne d'arrêt 2026-11-10.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la marge isolée par défaut (#806,
 brouillon) ; la taille minimale du Short A-B-C ; la définition du swing failure (checkpoint réservé) ;
