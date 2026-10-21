@@ -134,6 +134,13 @@ def check(comp, criteria=()) -> list:
     if any(unit(c) != tf for c in setups):
         errors.append(f"{p}.configuration: every Setup criterion on the configuration's unit, {WORDS[tf]}")
     entries = _active(criteria, "entry")
+    #: B OF THE CONFIRMED STRUCTURE (M3, revision 4): known at the Entry of a structure alone
+    bs = [c for c in criteria if c.get("enabled") is not False and c.get("element") == "level.condition"
+          and (c.get("params") or {}).get("kind") == "b"]
+    if any(c.get("role") != "entry" for c in bs):
+        errors.append(f"{p}: a close beyond B is an Entry criterion")
+    if bs and kind != "structure":
+        errors.append(f"{p}: a close beyond B needs a structure's configuration")
     if "order" in e:
         errors += [f"{p}.entry.order: {why}" for why in [_order(e["order"], e.get("kind"), kind)] if why]
         e = {k: v for k, v in e.items() if k != "order"}

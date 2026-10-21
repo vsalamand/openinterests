@@ -176,7 +176,9 @@ def payload() -> dict:
                    "levels": lv["level"], "periods": lv["period"],
                    "comparisons": list(doc.CATALOGUE["level.condition"][2]),
                    #: THE SWING FAILURE'S BLOCK (Vincent, 2026-10-12): two kinds of level, a sweep's settings
-                   "kinds": list(lv["kind"]), "sides": list(lv["side"]), "strengths": list(lv["strength"]),
+                   #: B (M3, revision 4) is the Entry sheet's, never the sweep block's
+                   "kinds": [k for k in lv["kind"] if k in sweep.KINDS], "sides": list(lv["side"]),
+                   "strengths": list(lv["strength"]),
                    "sweeps": list(sweep.SWEEPS), "life": sweep.LIFE, "life_range": list(sweep.LIFE_RANGE),
                    "hours": {k: v // 3_600_000 for k, v in sweep.STEP.items()}},
         "limits": {k: [str(v), how, limits.KIND[k]] for k, (v, how) in limits.EXECUTION.items()},

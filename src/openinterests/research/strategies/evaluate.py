@@ -283,6 +283,23 @@ def _sweep(r: Reading, c: dict, f: "_Facts | None" = None):
     return got["state"], got.get("value"), at, got["reason"]
 
 
+def _pivot_close(r: Reading, c, f: "_Facts | None" = None):
+    """A CLOSE BEYOND THE LAST CONFIRMED SWING PIVOT (M3, revision 4): the last closed candle of its unit against the
+    last pivot of its side confirmed before it opened (`sweep.last_pivot`)."""
+    p, candle = c["params"], c["params"]["candle"]
+    cs = _sweep_candles(r, candle, f)
+    if isinstance(cs, str) or not cs:
+        return UNDECIDABLE, None, None, cs or f"no closed {candle} candle"
+    at, said = cs[-1]["t"] + sw.STEP[candle], sw.SAID[candle]
+    got = sw.last_pivot(cs, int(p["strength"]), p["side"], len(cs) - 1)
+    if got is None:
+        return FAIL, None, at, f"no confirmed swing {p['side']} before the last {said} close"
+    above = c["comparison"] == "closes_above"
+    ok = sw._beyond(cs[-1]["c"], got[0], above)
+    return (PASS if ok else FAIL), f"{cs[-1]['c']} vs {got[0]}", at, \
+        None if ok else f"{said} close not {'above' if above else 'below'} the swing {p['side']} {got[0]}"
+
+
 def sweep_anchor(doc: dict, r: Reading) -> "dict | None":
     """The rejection candle of the strategy's first active sweep that passes — the signal's identity
     and the wick a signal-candle stop stays beyond — or None."""
@@ -474,8 +491,13 @@ def _generic(f, c, r):
     e, w = c["element"], registry.window(c)
     if e in ("m.structure_abc", "m.structure_abc_short") and f.last:
         return _structure(f, w, short=e == "m.structure_abc_short")
-    if e == "level.condition" and (sw.is_sweep(c) or sw.kind(c) == "pivot"):
+    if e == "level.condition" and sw.is_sweep(c):
         return _sweep(r, c, f)
+    if e == "level.condition" and sw.kind(c) == "pivot":
+        return _pivot_close(r, c, f)
+    if e == "level.condition" and sw.kind(c) == "b":
+        #: B IS THE CONFIGURATION'S (M3, revision 4): judged at the Entry, where its structure is known
+        return UNDECIDABLE, None, None, "B is read at the Entry of its structure"
     if e == "m.structure_abc_short":                    # the short A′–B′–C′, on the 4h candles the long reads
         return _short_structure(r, f)
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:

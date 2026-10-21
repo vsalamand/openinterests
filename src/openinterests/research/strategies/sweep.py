@@ -35,6 +35,8 @@ SWEEPS = ("swept_above", "swept_below")
 #: The side a sweep reads (`store.contradiction`, the Builder's tag)
 SIDE = {"swept_above": "short", "swept_below": "long"}
 KINDS = ("period", "pivot")
+#: A CLOSE BEYOND A PIVOT OR B (M3, revision 4): the event of an identifiable trigger level
+CLOSES = ("closes_above", "closes_below")
 PIVOT_SIDES = ("high", "low")
 STRENGTHS = ("2", "3", "5")
 AGAIN = ("yes", "no")
@@ -64,13 +66,19 @@ def check(c: dict) -> list:
     """The level condition's parameters coherent with its kind and comparison, or why not."""
     p, cmp, out = c["params"], c["comparison"], []
     k = p.get("kind", "period")
-    if k == "pivot":
+    if k == "b":
+        #: B OF THE CONFIRMED STRUCTURE (M3, revision 4): a close beyond it, nothing else to name
+        if {"level", "period", "side", "strength"} & set(p):
+            out.append("B names no level, period, side or strength")
+        if cmp not in CLOSES:
+            out.append("B is read by a close beyond it (closes above or closes below)")
+    elif k == "pivot":
         if not {"side", "strength"} <= set(p) or {"level", "period"} & set(p):
             out.append("a swing pivot names its side and strength, no level or period")
-        if cmp not in SWEEPS:
-            out.append("a swing pivot is read by a sweep (swept above or swept below)")
-        elif p.get("side") and p["side"] != ("high" if cmp == "swept_above" else "low"):
-            out.append(f"{cmp.replace('_', ' ')} reads a swing {'high' if cmp == 'swept_above' else 'low'}")
+        if cmp not in SWEEPS + CLOSES:
+            out.append("a swing pivot is read by a sweep or a close beyond it")
+        elif p.get("side") and p["side"] != ("high" if cmp in ("swept_above", "closes_above") else "low"):
+            out.append(f"{cmp.replace('_', ' ')} reads a swing {'high' if cmp in ('swept_above', 'closes_above') else 'low'}")
     elif not {"level", "period"} <= set(p) or {"side", "strength"} & set(p):
         out.append("a period level names its level and period, no side or strength")
     if cmp not in SWEEPS and {"life", "again"} & set(p):
@@ -90,6 +98,16 @@ def pivots(cs: list, strength: int, side: str) -> list:
         if all((cs[p][key] > k[key]) if side == "high" else (cs[p][key] < k[key]) for k in around):
             out.append((p, cs[p][key]))
     return out
+
+
+def last_pivot(cs: list, strength: int, side: str, before: int) -> "tuple | None":
+    """THE LAST CONFIRMED SWING PIVOT (M3, revision 4) known when candle `before` opens — confirmed by the close of
+    the `strength`-th candle after it, never sooner: (price, its candle's open ms), or None."""
+    got = [(j, price) for j, price in pivots(cs[:before], strength, side) if j + strength + 1 <= before]
+    if not got:
+        return None
+    j, price = got[-1]
+    return price, cs[j]["t"]
 
 
 def _beyond(price, level, above: bool) -> bool:
