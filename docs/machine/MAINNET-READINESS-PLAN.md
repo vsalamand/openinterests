@@ -1,6 +1,6 @@
 # Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
-*Révision 3.1, 2026-10-20 (consigne de Vincent : aucune liste de stratégies figée pour le premier usage, il choisit et
+*Révision 4, 2026-10-21 (une extension nommée de M3 — **les niveaux identifiables** —, sur le cadrage d'Opus `openinterests-reviews/37-trigger-levels/` et l'évaluation indépendante de Fable, révision 2, du même jour ; décisions de Vincent du 2026-10-21 : contrat actuel conservé pour les familles mobiles, aucune option de gel ni champ, valeur et origine d'un niveau fixe conservées jusqu'à l'échéance, Why distingue par le contenu existant ; budget ajouté, ligne d'arrêt du 2026-11-10 et preuves finales inchangées ; **ratifiée par Vincent le 2026-10-21 sur la tête 962a7f8f de la PR #1086**, tout le reste est le texte ratifié). Révision 3.1, 2026-10-20 (consigne de Vincent : aucune liste de stratégies figée pour le premier usage, il choisit et
 modifie ses stratégies dans le Builder ; l'arbitrage A2 est retiré ; la sortie par la thèse et l'entrée sur une unité
 1H entrent dans le périmètre de la validation Testnet, sur des configurations représentatives ; les scénarios sont
 nommés par leur fonction avant leur numéro ; la révision 3.1 attend la ratification de Vincent sur sa tête exacte).
@@ -258,6 +258,12 @@ le code, pas l'estimation.
 > après la revue indépendante favorable du même jour — **budget et ligne d'arrêt au jour 22 compris**. La ratification
 > autorise la construction de M3 (lots P1 – P5) sous `docs/LIVRAISON.md`, M1 et M2 étant mergés. Elle ne donne aucun GO
 > de mesure, Testnet, Mainnet, déploiement, compte ni capital : chacun reste nommé au §8.
+>
+> **Révision 4 — l'extension « niveaux identifiables » — RATIFIÉE par Vincent le 2026-10-21, budget inclus**, sur la
+> tête `962a7f8f` de la PR #1086. L'extension (lots N2 – N4) suit l'intégration des surfaces de l'entrée préparée (P4),
+> même propriétaire, dans le périmètre prévu ; la ligne d'arrêt reste le 2026-11-10 et les preuves finales sont
+> préservées. Cette ratification ne valide pas les écrans encore en attente (UX-P) et ne donne aucun GO de mesure,
+> Testnet, Mainnet, déploiement, compte ni capital.
 
 *Ajouté en révision 3 (brief de Vincent du 2026-10-19 ; restitution consolidée de Fable
 `openinterests-reviews/35-prepared-entry/`, README et onze planches). Vincent lève pour ce seul chantier l'exclusion
@@ -289,8 +295,8 @@ aujourd'hui) ou `limit` avec un prix **connu et confirmé à Confirm, jamais cal
 level », le niveau du déclencheur tel qu'il est lu à Confirm, **figé** (s'il a bougé quand la clôture déclenche, la
 limite confirmée reste, jamais déplacée en silence) ; « N % under the close », sous la clôture de confirmation —
 « N % sous la clôture de déclenchement » est hors de cette livraison, nommée — et une durée de repos : la validité du
-plan, comptée depuis la pose. Le catalogue des déclencheurs n'est pas élargi ; le prix de la
-limite ne crée aucun niveau nouveau. La feuille Entry du Builder porte les deux décisions (Send · Order) ; la page
+plan, comptée depuis la pose. Le catalogue des déclencheurs n'est pas élargi par la révision 3 (la révision 4 l'étend aux niveaux identifiables,
+ci-dessous, sous sa propre ratification) ; le prix de la limite ne crée aucun niveau nouveau. La feuille Entry du Builder porte les deux décisions (Send · Order) ; la page
 Trade présente directement le plan qui en résulte, sans questionnaire quotidien ni option de plus.
 
 *Les garanties, par état et non par parcours — A, B et C, avant et après la pose.* Autorisation en attente (rien
@@ -412,7 +418,7 @@ branche M3 avant, jamais deux branches sur un même fichier.
 et seulement par l'attribut `order` d'une version que Vincent applique — l'entrée à la confirmation à l'instant
 reste une limite IOC exécutée dans l'instant, reliquat annulé ; aucun réglage utilisateur de la politique des fills ;
 une limite unique ; aucune poursuite du prix, aucun réarmement, aucune tentative illimitée ; aucun élargissement du
-catalogue des déclencheurs ni des niveaux ; aucune transformation d'une intention en une autre ; aucune nouvelle
+catalogue des déclencheurs ni des niveaux hors l'extension de la révision 4, une fois ratifiée ; aucune transformation d'une intention en une autre ; aucune nouvelle
 page, statistique ou panneau ; aucun texte explicatif permanent ; une échéance affichée à la fois ; aucune référence
 visible figée avant UX-P. Escalade anticipée, seuls motifs : un fait du code qui contredit ce chantier (fichier et ligne), la mesure du
 lot P1 qui invalide la politique des fills (D1), un changement de périmètre, de budget ou d'autorité, la ligne
@@ -434,6 +440,61 @@ Vincent. **Aucun arbitrage matériel ne reste.** Les actes de Vincent : la ratif
 qui porte aussi **la modification du budget : la ligne d'arrêt du jour 20 au jour 22** ; le GO
 de mesure sans remplissage ; le GO Testnet de V8 – V13 ; sa décision sur le changement de risque si l'épreuve de
 l'option 1 échoue.
+
+*Extension de la révision 4 — les niveaux identifiables (ratifiée le 2026-10-21, tête 962a7f8f, PR #1086).* Origine : la recherche de
+Vincent, le cadrage d'Opus (`openinterests-reviews/37-trigger-levels/README.md`, 1639ae8 : le code vérifié, le
+réutilisable, ce qui manque), l'évaluation indépendante de Fable (révision 2, e9e405c : le critère vivant sous un
+plafond figé est le contrat ratifié, pas un défaut ; la préparation se juge par élément ; les libellés gardent leur
+origine), et les décisions de Vincent du 2026-10-21.
+
+*Le résultat.* Le déclencheur d'une attente peut nommer un **niveau identifiable** : le point B de la structure
+confirmée ; un **niveau fixe d'une période** — l'ouverture (Open, fixe dès l'ouverture, même quand la période est en
+cours) et les Previous High, Low et Mid d'une période terminée, du 4H à l'annuel ; le **dernier pivot confirmé** de
+l'unité (force 2, 3 ou 5, connu à la clôture qui le confirme). L'événement est celui qui existe : une clôture de
+l'unité d'entrée au-delà du niveau. La façon d'entrer est celle de M3, inchangée : à l'instant dans les plafonds (B),
+ou la limite au prix confirmé posée à la clôture (C). **Les familles mobiles — les extrêmes de N bougies et l'EMA —
+gardent leur critère évolutif, avec le plafond d'exécution figé à Confirm** (le contrat ratifié de la révision 3) :
+aucune option de gel, aucun champ. Le besoin « un plan sur un niveau connu » est servi par les niveaux identifiables :
+**valeur et origine conservées jusqu'à l'échéance de l'attente** — un « Previous week high » confirmé la semaine du
+13 octobre déclenche sur cette valeur après le lundi suivant, libellé sur sa semaine d'origine par le libellé existant,
+et la nouvelle valeur de la définition ne déclenche pas.
+
+*Garanties.* Le niveau confirmé est le seul qui déclenche une attente autorisée sur un niveau fixe. La préparation se
+juge **par élément, jamais par le seul état** de la matrice : Open et Previous High/Low/Mid sont préparables ; Current
+High/Low/Mid ne le sont pas (ils bougent pendant l'attente) et restent disponibles au chemin immédiat ; un pivot ne sert
+qu'une fois confirmé. Plafonds, quantité, risque et RR minimum restent scellés comme en P3 ; les versions et
+autorisations existantes ne changent pas, octet pour octet : les nouveaux choix ne valent que pour une version que
+Vincent applique. Hors périmètre, nommés : les zones d'offre et de demande (aucune définition objective livrée), tout
+classement de rentabilité entre familles, tout renommage d'un extrême de N bougies en « résistance », l'empilement de
+confirmations.
+
+*Surfaces, sans sélecteur nouveau ni phrase permanente.* La feuille Entry du Builder, une fois : le segment Trigger
+propose, en plus de N-candle high et EMA, « Close beyond B » (configuration en structure seulement), « Close beyond a
+key level » (période et élément, parmi les seuls niveaux fixes, pour ce choix seulement), « Close beyond the last
+pivot » (unité et force). **Why distingue par le contenu existant** : la règle pour un indicateur évolutif (« 1H close >
+6-candle high », le chiffre figé étant le plafond), le niveau et son prix pour une référence fixe (« 4H close >
+Previous week high · $3.50 ») ; le graphique trace le niveau fixe à sa valeur. Les mots exacts se jugent sur les écrans
+réels, dans la validation groupée des surfaces (UX-P), sans checkpoint de plus.
+
+*Lots, après P4 mergé, même propriétaire, jamais deux branches sur un même fichier* : **N2 niveaux** —
+`trigger_level` étendu à B, aux niveaux fixes et au dernier pivot confirmé, la règle par élément, les deux comparaisons
+« clôture au-delà de B » et « au-delà du dernier pivot confirmé », la valeur et l'origine scellées à la proposition
+(`strategies/arming.py`, `evaluate.py`, `sweep.py`, `engine.py`, tests) ; **N3 feuille et mots** — Builder, Why, ligne
+Entry, graphique (`builder_page.py`, `armed.py`, `trade_view.py`, `plan_chart.py`), rattaché à UX-P ; **N4 preuves** —
+par famille fixe, une attente préparée, autorisée, déclenchée par une clôture au-delà de la valeur confirmée et
+seulement par elle, la nouvelle valeur après changement de période ne déclenchant pas, le libellé gardant l'origine ;
+un élément Current refusé à la proposition (aucune attente créée, motif lisible), Open accepté malgré l'état EVOLVING,
+un pivot non confirmé jamais utilisé ; les familles mobiles sous le contrat ratifié, dans les deux sens (niveau qui
+baisse : envoi borné ; niveau qui monte : refus dit au-delà du plafond) ; versions existantes inchangées ; mutations
+tuées sur chaque garantie. Le « N1 » du cadrage n'existe pas : le contrat des familles mobiles est conservé.
+
+*Budget de l'extension, une estimation* : 550 à 800 lignes (code et tests), 4 à 6 PR, 2,5 à 3,5 jours ; marge 1,5×.
+M3 devient 3 050 à 4 350 lignes, 19 à 27 PR, 13,5 à 19,5 jours. **La ligne d'arrêt ne bouge pas : jour 22 depuis le
+premier commit de P1 (e57d5f2d, 2026-10-20), soit le 2026-11-10.** Si elle est atteinte, **l'extension est retirée
+en premier, jamais P5 ni les preuves finales** (catalogue de mutations réancré, V8 – V13 sous GO Testnet, dossier) ;
+les scénarios V8 – V13 ne changent pas et ne sont pas réduits ; une version qui porte un niveau identifiable peut
+s'y jouer, sans scénario ajouté ni trade forcé. Aucun checkpoint nouveau : N3 rejoint UX-P. Les actes de Vincent :
+la ratification de cette révision 4 sur sa tête exacte ; rien d'autre ne change au §8.
 
 ## 4 · La provenance des preuves : le code exécuté et la tête finale
 
@@ -569,6 +630,7 @@ ratification de ce plan et A1 (Vincent)
 |---|---|
 | Construire M1, M1b et M2, merger sous `docs/LIVRAISON.md` | la ratification de ce plan |
 | Construire M3 (lots P1 – P5), merger sous `docs/LIVRAISON.md` | la ratification de la révision 3 |
+| Construire l'extension « niveaux identifiables » de M3 (lots N2 – N4), après P4 | la ratification de la révision 4 — **donnée le 2026-10-21** |
 | Figer une référence visible de M3 | la validation UX-P de Vincent sur les écrans réels |
 | Les mesures sans remplissage du lot P1 (un ordre GTC loin du prix, relu puis annulé) | le GO de mesure de Vincent par `/checkpoint` |
 | Déployer M3 sur Testnet, ouvrir les scénarios de l'entrée préparée (V8 – V13) | le GO de Vincent par `/checkpoint` |
@@ -582,9 +644,11 @@ ratification de ce plan et A1 (Vincent)
 
 - **Budget, une estimation** : M1 600 à 900 lignes, M1b 200 à 350, M2 700 à 1 100, soit 1 500 à 2 350 lignes ;
   10 à 14 PR ; 9 à 13 jours de construction, plus la fenêtre de marché. **M3** : 2 500 à 3 550 lignes, 15 à 21 PR,
-  11 à 16 jours, marge 1,5×, comptés à part depuis le premier commit de P1.
-- **Ligne d'arrêt** : jour 15 de construction pour M1 – M2, jour 22 pour M3 (une modification du budget, jour 20 → 22, soumise à
-  ratification avec cette révision ; sans elle, jour 20), ou un second rouge d'une même cause. Dans les deux cas : rapport
+  11 à 16 jours, marge 1,5×, comptés à part depuis le premier commit de P1 ; avec l'extension « niveaux
+  identifiables » de la révision 4 (550 à 800 lignes, 4 à 6 PR, 2,5 à 3,5 jours, une fois ratifiée) : 3 050 à 4 350
+  lignes, 19 à 27 PR, 13,5 à 19,5 jours.
+- **Ligne d'arrêt** : jour 15 de construction pour M1 – M2, jour 22 pour M3, soit le 2026-11-10 (jour 20 → 22 ratifié avec la révision 3 ; **inchangé par la révision 4**, dont
+  l'extension est retirée la première si la ligne est atteinte, jamais P5 ni les preuves finales), ou un second rouge d'une même cause. Dans les deux cas : rapport
   avec la tête exacte et ce qui manque, puis attente.
 
 ---
