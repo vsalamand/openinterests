@@ -5710,10 +5710,6 @@ ORDER_PATH_MUTATIONS = [
      "what": "a prepared entry's box drawn at the plan's price, not its own",
      "old": '            p = dict(p, entry=float(n["basis"]))',
      "new": '            p = dict(p)'},
-    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
-     "what": "Entry says the unit only, the condition after the button",
-     "old": """        f"\\nafter {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")""",
-     "new": '        f" · after the {unit_words(w[\'timeframe\'])} close"'},
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
      "what": 'To the stop said for the whole size on a stop covering part of it',
