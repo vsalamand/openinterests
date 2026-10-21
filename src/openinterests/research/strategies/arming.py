@@ -106,8 +106,11 @@ def missing(doc: dict, r: ev.Reading) -> "dict | None":
     return None
 
 
-def state(doc: dict, r: ev.Reading) -> dict:
-    """The market's state at `r.closed_at_ms` for the version `doc` (one on its units' closes)."""
+def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
+    """The market's state at `r.closed_at_ms` for the version `doc` (one on its units' closes). `sealed`: an
+    authorised wait's fixed level — `{"configuration", "index", "level"}` —, the value confirmed its Entry criterion
+    at `index` is judged against on that configuration (M3, revision 4): a new value of its definition never
+    triggers it."""
     seen = cf.read(doc)
     cfg, e = seen["configuration"], seen["entry"]
     long = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
@@ -156,8 +159,11 @@ def state(doc: dict, r: ev.Reading) -> dict:
         fe = ev._Facts(re_, True)
         got = fe.candles(WINDOW[e["timeframe"]])
         out["entry_close"] = None if isinstance(got, str) else got[0][-1]["c"]
-        entries = [c for c in doc["selection"]["criteria"] if c.get("enabled") is not False and c.get("role") == "entry"]
-        vs = [ev.judge(c, re_, fe) for c in entries]
+        entries = [(i, c) for i, c in enumerate(doc["selection"]["criteria"])
+                   if c.get("enabled") is not False and c.get("role") == "entry"]
+        mine = sealed if sealed and sealed.get("configuration") == conf["id"] else None
+        vs = [_entry_verdict(c, re_, fe, conf, D(str(mine["level"])) if mine and mine["index"] == i else None)
+              for i, c in entries]
         out["entry_verdicts"] = vs
         bad = next((v for v in vs if v.state != ev.PASS), None)
         if bad is not None:
@@ -171,12 +177,34 @@ def state(doc: dict, r: ev.Reading) -> dict:
     return dict(out, state=ENTRY)
 
 
+def _entry_verdict(c: dict, r: ev.Reading, f, conf: dict, level: "D | None") -> ev.Verdict:
+    """AN ENTRY CRITERION'S VERDICT (M3, revision 4): a close beyond B against its structure's B; a fixed level
+    sealed by an authorised wait against that value; otherwise its own judge."""
+    kind = (c.get("params") or {}).get("kind")
+    if level is None and not (c["element"] == "level.condition" and kind == "b"):
+        return ev.judge(c, r, f)
+    if level is None:
+        if not conf.get("structure"):
+            return ev.Verdict(c["element"], ev.UNDECIDABLE, None, None, "B needs a structure")
+        level = D(str(conf["structure"]["entry"]))
+    got = f.candles(WINDOW[cf.unit(c)])
+    if isinstance(got, str):
+        return ev.Verdict(c["element"], ev.UNDECIDABLE, None, None, got)
+    cs, at = got
+    above = c["comparison"] == "closes_above"
+    close = D(str(cs[-1]["c"]))
+    ok = close > level if above else close < level
+    said = "B" if kind == "b" else "the level confirmed"
+    return ev.Verdict(c["element"], ev.PASS if ok else ev.FAIL, f"{close} vs {level}", at,
+                      None if ok else f"close not {'above' if above else 'below'} {said} {level}")
+
+
 #: THE ENTRY CRITERIA WHOSE NEXT CLOSE PASSES A LEVEL READ NOW (Mainnet readiness plan, M3, lot P3): the N-candle high
 #: (a Long's breakout), the N-candle low (a Short's breakdown), an EMA. Another trigger names no level: no cap.
 LEVELS = ("m.breakout_high", "m.breakdown_low", "m.close_vs_ema")
 
 
-def trigger_level(doc: dict, r: ev.Reading) -> "dict | str":
+def trigger_level(doc: dict, r: ev.Reading, a: "dict | None" = None) -> "dict | str":
     """THE TRIGGER'S LEVEL, read at `r.closed_at_ms` from the entry unit's closed candles — what the next close must
     pass: `{"level", "element", "at_ms"}`, or why not. What a Confirm before the trigger seals B's cap on, and C's
     « the trigger's level frozen at Confirm »."""
@@ -190,9 +218,17 @@ def trigger_level(doc: dict, r: ev.Reading) -> "dict | str":
     if isinstance(got, str):
         return got
     cs = got[0]
-    for c in doc["selection"]["criteria"]:
+    for i, c in enumerate(doc["selection"]["criteria"]):
         el = c["element"]
-        if c.get("enabled") is False or c.get("role") != "entry" or el not in LEVELS:
+        if c.get("enabled") is False or c.get("role") != "entry":
+            continue
+        if el == "level.condition":
+            #: AN IDENTIFIABLE LEVEL (M3, revision 4): fixed once known — its value and origin sealed at Confirm
+            fixed = _fixed_level(c, r, at, cs, a, long)
+            if fixed is None:
+                continue
+            return fixed if isinstance(fixed, str) else dict(fixed, element=el, at_ms=at, index=i, sealed=True)
+        if el not in LEVELS:
             continue
         n = int(c["params"].get("n", "20"))
         if len(cs) < n:
@@ -205,8 +241,42 @@ def trigger_level(doc: dict, r: ev.Reading) -> "dict | str":
             level = D(str(indicators.ema_last(cs, n)))
         else:
             continue
-        return {"level": level, "element": el, "at_ms": at}
-    return "the trigger names no level: a cap needs the N-candle high or low, or an EMA, as an Entry criterion"
+        #: A MOBILE FAMILY (revision 3, kept by revision 4): its criterion evolves under the cap frozen at Confirm
+        return {"level": level, "element": el, "at_ms": at, "index": i, "sealed": False}
+    return ("the trigger names no level: a cap needs the N-candle high or low, an EMA, B, a fixed period level or the "
+            "last confirmed pivot as an Entry criterion")
+
+
+def _fixed_level(c: dict, r: ev.Reading, at: int, cs: list, a: "dict | None", long: bool) -> "dict | str | None":
+    """AN IDENTIFIABLE LEVEL A CLOSE MUST PASS (M3, revision 4): B of the confirmed structure; a period's Open or
+    Previous High/Low/Mid — judged by ELEMENT, never by the matrix's state: a Current High/Low/Mid moves during the
+    wait and is refused; the last swing pivot confirmed by the closed candles, never one not yet confirmed.
+    `{"level", "kind", "name", "origin_ms"}`, why not, or None when the criterion is no close beyond a level on the
+    side of the version."""
+    from . import sweep as sw
+    if c["comparison"] != ("closes_above" if long else "closes_below"):
+        return None
+    p = c["params"]
+    kind = p.get("kind", "period")
+    if kind == "b":
+        s = ((a or {}).get("configuration") or {}).get("structure")
+        if not s:
+            return "B is known once its structure is confirmed"
+        return {"level": D(str(s["entry"])), "kind": "b", "name": "B", "origin_ms": int(s["entry_at"])}
+    if kind == "pivot":
+        got = sw.last_pivot(cs, int(p["strength"]), p["side"], len(cs))
+        if got is None:
+            return f"no confirmed swing {p['side']} yet"
+        return {"level": D(str(got[0])), "kind": "pivot", "name": f"swing {p['side']}", "origin_ms": int(got[1])}
+    el, tf = p["level"], p["period"]
+    if el.startswith("cur_"):
+        return f"{tf} · {lv.NAMES[el]} moves during the wait: a prepared entry needs a fixed level"
+    cell = lv.matrix([] if isinstance(r.daily, str) else r.daily, [] if isinstance(r.four_hours, str) else r.four_hours,
+                     at_ms=at)[tf][el]
+    if cell.get("state") == lv.UNDECIDABLE:
+        return cell.get("reason") or f"{tf} · {lv.NAMES[el]} not known"
+    return {"level": D(str(cell["value"])), "kind": "period", "name": f"{tf} · {lv.NAMES[el]}",
+            "origin_ms": int(cell["period"][0])}
 
 
 def verdicts(doc: dict, a: dict) -> list:

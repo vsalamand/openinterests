@@ -234,7 +234,7 @@ def due(d: dict, close_ms: int) -> "str | None":
 
 def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close_ms: int, issued_at: str,
                 observed: bool = False, held=None, states: "dict | None" = None, invalidated=None,
-                waits: "dict | None" = None) -> tuple:
+                waits: "dict | None" = None, sealed=None) -> tuple:
     """(recommendations, {coin: why not}) for one version on its units' closes at the close `close_ms` (timeframe
     mandate §3): each market's configuration, armed from the candles (`arming.state`), and at its entry the plan.
 
@@ -245,7 +245,8 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
     - The record carries its configuration — identity, unit, confirmation, its invalidation — for the control
       before the order and the page. Unknown is never a pass: an undecidable market is named.
     `states`, when given, receives each market's state (`armed.update`); `invalidated(coin, configuration id, why)`
-    is told each configuration invalidated (the control before the order, §3.5)."""
+    is told each configuration invalidated (the control before the order, §3.5); `sealed(coin)`, an authorised wait's
+    fixed level — its trigger judged on the value confirmed (M3, revision 4) — or None."""
     from dataclasses import replace
     from . import arming
     from . import configuration as cf
@@ -256,7 +257,7 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
     out, why = [], {}
     for coin, r in sorted(readings.items()):
         r = replace(r, closed_at_ms=close_ms)
-        a = arming.state(d, r)
+        a = arming.state(d, r, sealed=sealed(coin) if sealed else None)
         if states is not None:
             states[coin] = a
         if a["state"] == arming.INVALIDATED and invalidated is not None:
@@ -331,7 +332,7 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
     configuration, the level; C's limit by its rule. The recommendation's schema, status « waiting »; or why not."""
     from . import arming
     from . import configuration as cf
-    level = arming.trigger_level(d, r)
+    level = arming.trigger_level(d, r, a)
     if isinstance(level, str):
         return level
     plan = composer.plan(d, r, sz=sz, capital_usd=amount, daily_full=daily, armed=a, waiting_level=level["level"])
@@ -345,7 +346,11 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
                         "at_ms": level["at_ms"],
                         #: ITS WORDS FOR ITS PAGE (M3, lot P4): what must happen, its unit, what ends it
                         "words": armed.entry_words(d), "timeframe": cf.read(d)["entry"]["timeframe"],
-                        "invalid": armed.invalidation_words(d)},
+                        "invalid": armed.invalidation_words(d),
+                        #: AN IDENTIFIABLE LEVEL (M3, revision 4): its value and origin, sealed at Confirm, the value
+                        #: its trigger is judged on once authorised — a mobile family's record unchanged
+                        **(dict({k: level[k] for k in ("kind", "name", "origin_ms", "index")}, sealed=True)
+                           if level.get("sealed") else {})},
                configuration=dict(
                    {"id": conf["id"], "kind": conf["kind"], "timeframe": conf["timeframe"],
                     "confirmed_ms": conf["confirmed_ms"], "invalidation": cf.read(d)["configuration"]["invalidation"]},
@@ -756,6 +761,19 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             return None
         return held
 
+    def sealed_for(d):
+        """AN AUTHORISED WAIT ON A FIXED LEVEL (M3, revision 4): the value confirmed, the one its trigger is judged on —
+        a new value of its definition never triggers it; unknown is never authorised."""
+        def sealed(coin):
+            for w in rec_waiting.waiting(root):
+                s = w.get("waiting") or {}
+                if (w["strategy"]["id"] == d["id"] and w["instrument"] == coin and w["status"] == rec_waiting.WAITING
+                        and s.get("sealed") and rec_waiting.authorised(root, approval, w)):
+                    return {"configuration": (w.get("configuration") or {}).get("id"), "index": s["index"],
+                            "level": s["level"]}
+            return None
+        return sealed
+
     def invalidated_for(d):
         """A CONFIGURATION INVALIDATED (§3.5): each of its recommendations still to decide carries it once — Approve
         and Confirm then refuse it (`recommendations.setup_refusal`); one sent or filled keeps its frozen rules."""
@@ -786,7 +804,8 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
             recs, notes = judge_armed(d, mine, root=root, sizes=ctx.get("sizes") or {}, daily_full=daily_full,
                                       close_ms=hour, issued_at=issued_at, observed=d["id"] in watched,
                                       held=held_for(d), states=states,
-                                      invalidated=None if d["id"] in watched else invalidated_for(d), waits=waits)
+                                      invalidated=None if d["id"] in watched else invalidated_for(d), waits=waits,
+                                      sealed=sealed_for(d))
             if d["id"] not in watched:
                 armed.update(root, d, states, close_ms=hour, consumed=consumed_for(d))
             if waits is not None:

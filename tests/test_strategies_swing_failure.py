@@ -236,7 +236,10 @@ def test_the_level_condition_s_new_parameters_and_their_refusals():
     assert doc.validate(composed([sweep(kind="period")])) == []
     assert doc.validate(composed([sweep(life="12", again="no")])) == []
     errs = lambda c: "; ".join(doc.validate(composed([c])))                 # noqa: E731
-    assert "a swing pivot is read by a sweep" in errs(dict(sweep(), comparison="closes_above"))
+    #: A CLOSE BEYOND THE LAST CONFIRMED PIVOT (M3, revision 4): on its own side; any other reading refused
+    assert errs(dict(sweep(), comparison="closes_above")) == ""
+    assert "closes below reads a swing low" in errs(dict(sweep(), comparison="closes_below"))
+    assert "a swing pivot is read by a sweep or a close beyond it" in errs(dict(sweep(), comparison="crossed_up"))
     assert "swept above reads a swing high" in errs(sweep(side="low"))
     assert "life" in errs(sweep(life="0")) and "life" in errs(sweep(life="x"))
     assert "life and again belong to a sweep" in errs(dict(sweep(kind="period", life="3"), comparison="closes_above"))

@@ -84,3 +84,46 @@ def test_a_wait_proposed_but_not_approved_is_not_an_authorisation(root, tmp_path
             w_.close()
     assert recs.authorised(root, approval, w) is None
     assert pass_at(root, BREAK, approval=approval)["issued"] == 1                # today's path
+
+
+# -- an identifiable level (M3, revision 4): sealed at Confirm, the value confirmed is the one that triggers ------------
+
+def b_level_doc():
+    from tests.test_strategies_arming import b_doc
+    d = b_doc()
+    d["selection"]["criteria"][1] = {"element": "level.condition", "params": {"candle": "1H", "kind": "b"},
+                                     "comparison": "closes_above", "values": [], "role": "entry"}
+    return d
+
+
+def test_a_wait_on_b_records_its_level_its_origin_and_its_seal(root, tmp_path_factory):
+    approval = tmp_path_factory.mktemp("approval")
+    put_in_service(root, d=b_level_doc())
+    pass_at(root, CONF, approval=approval)
+    [w] = recs.waiting(root)
+    s = w["waiting"]
+    assert (s["level"], s["kind"], s["name"], s["index"], s["sealed"]) == ("12", "b", "B", 1, True)
+    assert s["origin_ms"] == int(w["configuration"]["structure"]["entry_at"])
+
+
+def _authorised_b(root, approval, sealed=None):
+    put_in_service(root, d=b_level_doc())
+    pass_at(root, CONF, approval=approval)
+    [w] = recs.waiting(root)
+    if sealed is not None:                     # a value confirmed other than the definition's now
+        w["waiting"]["level"] = sealed
+        (root / recs.DIR / recs.WAITING / f"{w['id']}.json").write_text(json.dumps(w))
+    _approve(approval, w["id"])
+    return pass_at(root, BREAK, approval=approval)
+
+
+def test_an_authorised_fixed_level_is_triggered_by_its_sealed_value(root, tmp_path_factory):
+    #: the value confirmed, 11.2, under the 11.3 close — B itself, 12.0, is not passed: only the seal triggers it
+    out = _authorised_b(root, tmp_path_factory.mktemp("approval"), sealed="11.2")
+    assert out["issued"] == 0 and "authorised before the trigger" in out["not_issued"]["pullback"]["AVAX"]
+    assert [e["close_ms"] for e in recs.waiting(root)[0]["events"] if e["kind"] == "triggered"] == [BREAK]
+
+
+def test_an_authorised_fixed_level_is_not_triggered_by_a_close_short_of_its_sealed_value(root, tmp_path_factory):
+    out = _authorised_b(root, tmp_path_factory.mktemp("approval"))
+    assert out["issued"] == 0 and not [e for e in recs.waiting(root)[0]["events"] if e["kind"] == "triggered"]

@@ -111,6 +111,10 @@ def rule(c: dict) -> str:
         return f"{how} {_money(v[0])}" if e == "m.volume" else f"{how} {_pct(v[0], False)} against the window before"
     if e == "level.condition" and cmp in ("swept_above", "swept_below"):
         return _sweep(c)
+    if e == "level.condition" and c["params"].get("kind") in ("b", "pivot"):
+        #: A CLOSE BEYOND B OR THE LAST CONFIRMED PIVOT (M3, revision 4)
+        p, how = c["params"], "close above" if cmp == "closes_above" else "close below"
+        return f"{how} B" if p["kind"] == "b" else f"{how} the last swing {p['side']} · confirmed by {p['strength']}"
     if e == "level.condition":
         p = c["params"]
         return rule(dict(c, element="level.key", params={"timeframe": p["period"], "element": p["level"]}))

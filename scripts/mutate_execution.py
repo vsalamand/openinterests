@@ -285,6 +285,8 @@ ORDER_PATH_SUITES = [
     "tests/test_prepared_entry_wait_proposal.py",
     "tests/test_prepared_entry_trigger_send.py",
     "tests/test_prepared_entry_wait_page.py",
+    #: the identifiable trigger levels (M3, revision 4)
+    "tests/test_prepared_entry_identifiable_levels.py",
 ]
 
 
@@ -5624,6 +5626,27 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the identifiable trigger levels (M3, revision 4, lot N2): the value confirmed is the one that triggers ----------
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/arming.py',
+     "what": "an authorised wait's sealed value is ignored: a new value of its definition triggers it",
+     "old": '        mine = sealed if sealed and sealed.get("configuration") == conf["id"] else None',
+     "new": '        mine = None'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": "the engine never passes an authorised wait's seal",
+     "old": '        a = arming.state(d, r, sealed=sealed(coin) if sealed else None)',
+     "new": '        a = arming.state(d, r, sealed=None)'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/arming.py',
+     "what": "a Current High/Low/Mid is prepared though it moves during the wait",
+     "old": '    if el.startswith("cur_"):',
+     "new": '    if False:'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/sweep.py',
+     "what": "a pivot serves before the close that confirms it",
+     "old": '    got = [(j, price) for j, price in pivots(cs[:before], strength, side) if j + strength + 1 <= before]',
+     "new": '    got = [(j, price) for j, price in pivots(cs[:before + strength], strength, side) if j <= before]'},
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/arming.py',
+     "what": "a close beyond B is judged against C",
+     "old": '        level = D(str(conf["structure"]["entry"]))',
+     "new": '        level = D(str(conf["structure"]["low"]))'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/testnet.py',
      "what": "B's Telegram confirmation says a leverage set at its trigger only",
      "old": '    at_send = bool(fiche.get("wait")) and not fiche["wait"].get("order")',
