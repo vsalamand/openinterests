@@ -619,8 +619,10 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
     from .targets import rr as rr_of
     coin = fiche["instrument"]
     fiche = prepared_view(fiche)
+    #: B'S LEVERAGE IS SET ON THE ORDER SENT AT ITS TRIGGER (independent review of 04b4952a): its side alone before
+    at_send = bool(fiche.get("wait")) and not fiche["wait"].get("order")
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "",
-             esc(tg.side_word(fiche, quote))]
+             esc(tg.side_word(fiche, None if at_send else quote))]
     n = tg.numbers(fiche, price=price)
     if quote is not None:
         #: SHOWN = SENT (2026-10-12): the order's exact limit and size, those Confirm sends

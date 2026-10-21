@@ -669,6 +669,8 @@ def test_b_s_telegram_screens_say_its_condition_its_cap_and_its_target_s_rule(tm
         assert "Entry <b>≤ 3.5333</b> · after 1H close &gt; 6-candle high 3.4500" in text, text
         assert "Target <b>2R from the fill</b>" in text and "Max size <b>" in text
         assert "RR" not in text and "≈" not in text and "3.6200" not in text
+        #: its leverage is set on the order sent at its trigger: its side alone before (independent review, 04b4952a)
+        assert "isolated" not in text
 
 
 def test_c_s_telegram_screens_say_its_exact_limit_after_its_condition(tmp_path, sdk_types):
@@ -676,6 +678,7 @@ def test_c_s_telegram_screens_say_its_exact_limit_after_its_condition(tmp_path, 
         assert "Entry <b>3.3000</b> · limit · after 1H close &gt; 6-candle high 3.4500" in text, text
         assert "≤" not in text and "≈" not in text and "Size <b>" in text
         assert "RR <b>" in text and "at 3.3000" in text
+    assert "× isolated" in text                                                        # C's confirmed leverage, kept
 
 
 def test_a_short_wait_s_telegram_screens_say_its_floor_its_condition_and_its_target_s_rule(tmp_path, sdk_types):
@@ -687,7 +690,8 @@ def test_a_short_wait_s_telegram_screens_say_its_floor_its_condition_and_its_tar
     assert "Entry <b>≥ " in card and "· after 1H close &gt; 6-candle high 3.4500" in card, card
     assert "Target <b>2R from the fill</b>" in card and "RR" not in card and "≈" not in card
     confirm = rt.short_confirmation(r, 1, price=(D("3.45"), s.tn.sc.t * 1000), until_ts=s.tn.sc.t + 60,
-                                    quote={"limit_px": 3.40, "qty": 100, "risk_usd": 40})
+                                    quote={"limit_px": 3.40, "qty": 100, "risk_usd": 40, "leverage": 5})
+    assert "🔴 Short" in confirm and "isolated" not in confirm
     assert "Entry <b>≥ 3.4000</b> · after 1H close &gt; 6-candle high 3.4500" in confirm, confirm
     assert "Max size <b>100 COINA</b>" in confirm and "Target <b>2R from the fill</b>" in confirm
     #: an immediate short's screens, untouched

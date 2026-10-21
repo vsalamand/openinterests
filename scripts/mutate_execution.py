@@ -5624,6 +5624,10 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/testnet.py',
+     "what": "B's Telegram confirmation says a leverage set at its trigger only",
+     "old": '    at_send = bool(fiche.get("wait")) and not fiche["wait"].get("order")',
+     "new": '    at_send = False'},
     # -- registering UX-P (M3, lot P4): a prepared entry's Telegram screens say what its page says ---------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/telegram.py',
      "what": "a prepared entry's Telegram card reads as an immediate one",

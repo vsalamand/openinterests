@@ -238,6 +238,9 @@ def short_confirmation(r: dict, number: int, *, price, until_ts, quote: "dict | 
     lines = [_b(f"Confirm {label(number)} {coin}?") + esc(f" · {_shown()} order" if _shown() else ""), "", esc(tg.side_word(r, quote))]
     from openinterests.research.momentum_breakout import testnet as tn
     view = tn.prepared_view({"recommendation": r})
+    if view.get("wait") and not view["wait"].get("order"):
+        #: B'S LEVERAGE IS SET ON THE ORDER SENT AT ITS TRIGGER (independent review of 04b4952a): its side alone
+        lines[-1] = esc(tg.side_word(r))
     if (view.get("wait") or view.get("limit_order")) and quote is not None:
         #: A PREPARED ENTRY (M3, lot P4): its page's words — its condition, its limit, its Target's rule
         from openinterests.research import recommendations as _recs
