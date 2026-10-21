@@ -5624,6 +5624,15 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the user review of 747ab456 (M3, lot P4): B's Target as certain on the chart as on the card -----------------
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/market.py',
+     "what": "B's Target drawn at a price before its fill",
+     "old": '                p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)',
+     "new": '                p = dict(p)'},
+    {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
+     "what": "Entry's price and condition run together",
+     "old": """PREPARED_PHONE = ('<style>.tb [data-q="entry"]{white-space:pre-line}'""",
+     "new": """PREPARED_PHONE = ('<style>'"""},
     # -- the independent review of 29cfa67c (M3, lot P4): the plan drawn at the price applied, the condition before the act
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
      "what": "the chart keeps the rule's price after Use",
@@ -5635,7 +5644,7 @@ ORDER_PATH_MUTATIONS = [
      "new": '            p = dict(p)'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',
      "what": "Entry says the unit only, the condition after the button",
-     "old": """        f" · after {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")""",
+     "old": """        f"\\nafter {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")""",
      "new": '        f" · after the {unit_words(w[\'timeframe\'])} close"'},
     # -- how to enter, on the version, and the limit's price (M3, lot P3) ----------------------------------------
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trade_view.py',

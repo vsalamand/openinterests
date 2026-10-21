@@ -62,7 +62,7 @@ def test_a_watching_row_opens_its_wait_s_page_and_markets_lists_no_wait(tmp_path
 def test_b_s_card_says_its_caps_and_its_moment_once(tmp_path, sdk_types):
     s = a_wait(tmp_path)
     html = card(s)
-    assert "≤ $3.5333 · after 1H close &gt; 6-candle high $3.4500" in html         # the cap: 3.45 + its share
+    assert "≤ $3.5333\nafter 1H close &gt; 6-candle high $3.4500" in html          # the cap: 3.45 + its share
     assert "2R from the fill" in html and "at most" in html and "Max size" in html
     assert "<span>RR</span>" not in html                                           # its Target is its rule
     assert html.count("after 1H close") == 1
@@ -71,7 +71,7 @@ def test_b_s_card_says_its_caps_and_its_moment_once(tmp_path, sdk_types):
 def test_c_s_card_says_its_exact_limit_and_its_rr_there(tmp_path, sdk_types):
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30"})
     html = card(s)
-    assert "$3.3000 · limit · after 1H close &gt; 6-candle high $3.4500" in html
+    assert "$3.3000 · limit\nafter 1H close &gt; 6-candle high $3.4500" in html
     assert "<span>Size</span>" in html and "Max size" not in html and "at most" not in html
     f = fiche_of(s)
     rr = ui.rr_now(f, D("3.30"))
@@ -300,7 +300,7 @@ def test_b_s_entry_sheet_shows_its_figures_then_use_seals_that_cap(tmp_path, sdk
     assert recs.entry_price(s.tn.sc.root, s.w["id"]) is None                            # shown, not written
     used = d.press(s.w["id"], "entry_use", value="3.50")
     assert used["ok"] and recs.entry_price(s.tn.sc.root, s.w["id"]) == D("3.50")
-    assert used["state"]["card"]["entry"] == "≤ $3.5000 · after 1H close > 6-candle high $3.4500"
+    assert used["state"]["card"]["entry"] == "≤ $3.5000\nafter 1H close > 6-candle high $3.4500"
     assert used["state"]["entry_editable"] and used["state"]["plan_entry"] == "3.50"      # the chart follows it
     assert d.press(s.w["id"], "approve")["ok"]
     [line] = [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
@@ -358,7 +358,7 @@ def test_the_page_s_cancel_and_entry_sheet_reach_the_desk_over_http(tmp_path, sd
 def test_a_prepared_entry_s_row_carries_its_chevron(tmp_path, sdk_types):
     s = a_wait(tmp_path)
     html = card(s)
-    assert '<span data-q="entry">≤ $3.5333 · after 1H close &gt; 6-candle high $3.4500</span> <em>›</em>' in html
+    assert '<span data-q="entry">≤ $3.5333\nafter 1H close &gt; 6-candle high $3.4500</span> <em>›</em>' in html
 
 
 def test_the_sealed_sheet_holds_the_plan_s_cap_whatever_the_price_written(tmp_path, sdk_types):
@@ -623,3 +623,30 @@ def test_a_cancelled_wait_s_page_says_its_condition_at_once(tmp_path, sdk_types)
     st = d.press(s.w["id"], "cancel")["state"]
     assert st["condition"] == "1H close > 6-candle high · $3.4500"
     assert 'w.textContent === "Invalid if"' in web.decide_js("Testnet", prepared=True)
+
+
+# -- the user review of 747ab456 (2026-10-21): the chart as certain as the card; Entry's price and condition apart ----------
+
+def test_entry_reads_its_price_and_its_condition_on_two_lines_of_its_one_row():
+    #: the row's one value, its line break kept on a prepared entry's page alone
+    assert '[data-q="entry"]{white-space:pre-line}' in trade_view.PREPARED_PHONE
+
+
+def test_b_s_chart_draws_no_target_before_its_fill_as_its_card_says_2r_from_the_fill(tmp_path, sdk_types):
+    import re
+    from openinterests.research.momentum_breakout import chart, market, profile
+    s = a_wait(tmp_path)
+    now = s.tn.sc.t * 1000
+    bars = [{"t": now - (60 - i) * 14_400_000, "T": now - (59 - i) * 14_400_000 - 1, "o": "3.3", "h": "3.5", "l": "3.2",
+             "c": "3.4", "v": "1"} for i in range(60)]
+    html = market.plan_view(profile.attach(s.tn.sc.root, fiche_of(s)), candles=bars, capture=None, marks={},
+                            account=None, now_ms=now)
+    held = re.search(r'"held":(\[[^\]]*\])', html).group(1)
+    assert '"title":"Target"' not in held and '"title":"Stop"' in held and '"target_rule":true' in html
+    #: no reward box either: its top would be a price not known before the fill
+    assert "if (!p.target_rule)" in chart.DRAW_JS
+    #: C's Target is its price: drawn
+    c = a_wait(tmp_path / "c", order={"kind": "limit", "price": "3.30"})
+    html = market.plan_view(profile.attach(c.tn.sc.root, fiche_of(c)), candles=bars, capture=None, marks={},
+                            account=None, now_ms=now)
+    assert '"title":"Target"' in re.search(r'"held":(\[[^\]]*\])', html).group(1) and '"target_rule"' not in html

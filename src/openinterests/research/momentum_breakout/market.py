@@ -844,6 +844,10 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
         if f.get("wait") or f.get("limit_order"):
             #: A PREPARED ENTRY'S PLAN DRAWN AT ITS OWN PRICE (independent review of 29cfa67c): its box where its line is
             p = dict(p, entry=float(n["basis"]))
+            from . import trade_view
+            if trade_view.target_words(f):
+                #: B'S TARGET IS ITS RULE UNTIL THE FILL (user review of 747ab456): drawn as certain as the card says it
+                p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)
     if top is not None and f.get("rec_signal") is not None:
         #: A RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13): the answer first, the proofs after
         from . import order_funding, trade_view

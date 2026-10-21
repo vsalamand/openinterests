@@ -336,7 +336,8 @@ function oiDrawChart(el, p, o) {
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
     autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
-      var top = Math.max(r.priceRange.maxValue, p.target, p.stop), low = Math.min(r.priceRange.minValue, p.stop, p.target);
+      var tg = p.target_rule ? p.stop : p.target;
+      var top = Math.max(r.priceRange.maxValue, tg, p.stop), low = Math.min(r.priceRange.minValue, p.stop, tg);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
       return {priceRange: {minValue: low, maxValue: top}}; }});
   s.setData(p.bars);
@@ -361,8 +362,10 @@ function oiDrawChart(el, p, o) {
   if (p.entry !== null) {
     //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
     var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
-    c.oiBoxes = [new Box(e0, p.target, "rgba(38,166,154,.16)"), new Box(p.stop, e0, "rgba(239,83,80,.2)")];
-    s.attachPrimitive(c.oiBoxes[0]); s.attachPrimitive(c.oiBoxes[1]);
+    c.oiBoxes = [null, new Box(p.stop, e0, "rgba(239,83,80,.2)")];
+    //: A TARGET KNOWN AT THE FILL ONLY (B, « 2R from the fill »; user review of 747ab456): no reward box before it
+    if (!p.target_rule) c.oiBoxes[0] = new Box(e0, p.target, "rgba(38,166,154,.16)");
+    c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
   //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
   //: the Target and the buy limit are read on the box and named on the axis;
@@ -587,8 +590,8 @@ window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines;
 function oiPlanEntry(price) {
   window.oiPlanEntryAt = price;
   (window.oiCharts || []).forEach(function (c) { var b = c.oiBoxes; if (!b) return;
-    b[0].p0 = price; b[1].p1 = price;
-    b.forEach(function (x) { if (x.a && x.a.requestUpdate) x.a.requestUpdate(); }); });
+    if (b[0]) b[0].p0 = price; b[1].p1 = price;
+    b.forEach(function (x) { if (x && x.a && x.a.requestUpdate) x.a.requestUpdate(); }); });
   oiHeldLine("Entry", price);
 }
 window.oiPlanEntry = oiPlanEntry;

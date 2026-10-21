@@ -668,7 +668,7 @@ def watching_section(watching, ctx) -> str:
                     f'<div class="name">{h(short(w["coin"]))}</div>'
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
                     f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
-                    f'<div class="sub">Invalid · {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
+                    f'<div class="sub">Invalid if {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
                     f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></{tag}>')
     return ('<div class="lh watchsec"><span>Watching</span><span>Open interest</span></div>'
             + "".join(rows))

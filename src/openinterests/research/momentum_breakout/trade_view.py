@@ -205,8 +205,9 @@ def wait_entry(f, limit) -> str:
     the words of Positions › Orders."""
     w, short = f["wait"], ui.is_short(f)
     #: THE CONDITION ONLY WHILE IT IS TO COME: once triggered or cancelled, the price and the way alone (Why says it)
+    #: ON ITS OWN LINE OF THE ROW (user review of 747ab456): the price and the way, then the condition
     after = "" if w.get("triggered_ms") or w.get("revoked") else \
-        f" · after {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")
+        f"\nafter {w.get('words') or 'the trigger'}" + (f" {price_text(D(str(w['level'])))}" if w.get("level") else "")
     if w.get("order"):
         return f"{price_text(D(str(w['order']['price'])))} · limit{after}"
     return f"{'≥' if short else '≤'} {price_text(D(str(limit)))}{after}"
@@ -474,7 +475,8 @@ def own_block(f, *, top) -> "str | None":
 
 #: A PREPARED ENTRY ON A PHONE (independent review, 2026-10-20): the Trade block first — its condition, price, risk
 #: and act —, Why and its chart right after, as a position's page reads; a desktop's two columns unchanged
-PREPARED_PHONE = ("<style>@media(max-width:899px){.v6 .dgrid{display:flex;flex-direction:column}"
+PREPARED_PHONE = ('<style>.tb [data-q="entry"]{white-space:pre-line}'
+                  "@media(max-width:899px){.v6 .dgrid{display:flex;flex-direction:column}"
                   ".v6 .dchart,.v6 .dside{display:contents}.v6 .dside>:nth-child(-n+2){order:-1}}</style>")
 
 
