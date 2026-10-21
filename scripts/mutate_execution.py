@@ -288,6 +288,7 @@ ORDER_PATH_SUITES = [
     #: the identifiable trigger levels (M3, revision 4)
     "tests/test_prepared_entry_identifiable_levels.py",
     "tests/test_prepared_entry_level_words.py",
+    "tests/test_prepared_entry_levels_scenes.py",
 ]
 
 
@@ -5627,6 +5628,11 @@ XR = "src/openinterests/research/exit_rules.py"
 LAUNCH = "scripts/machine/momentum_trader.py"
 
 ORDER_PATH_MUTATIONS = [
+    # -- the identifiable levels end to end (M3, revision 4, lot N4) ----------------------------------------------------
+    {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/engine.py',
+     "what": "a wait refused at the proposal is a silent absence",
+     "old": '            if isinstance(waits[coin], str):\n                #: NO WAIT',
+     "new": '            if False:\n                #: NO WAIT'},
     {"property": "M3-niveaux", "file": 'src/openinterests/research/strategies/trade_top.py',
      "what": "a filled wait's Why dates its entry at the close its wait was written",
      "old": '    if (f.get("wait") or {}).get("triggered_ms"):\n        close = int(f["wait"]["triggered_ms"])',

@@ -268,6 +268,10 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
                 and a["configuration"]["confirmed_ms"] > activated and amount is not None and sizes.get(coin) is not None:
             waits[coin] = _waiting(d, coin, a, r, root=root, sz=sizes[coin], amount=amount, base=base,
                                    daily=daily_full(coin), close_ms=close_ms, issued_at=issued_at)
+            if isinstance(waits[coin], str):
+                #: NO WAIT, ITS REASON SAID (M3, revision 4): a Current level moves during the wait, a pivot not yet
+                #: confirmed — never a silent absence
+                why[coin] = f"no wait: {waits[coin]}"
         if a["state"] != arming.ENTRY:
             continue
         conf = a["configuration"]
