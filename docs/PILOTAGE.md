@@ -206,8 +206,9 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    annulé à toute sortie, stop attaché au parent à éprouver sans repli automatique ; restitution
    `openinterests-reviews/35-prepared-entry/` révision 6.1 (trois parcours continus, auto-revue) ; 2 500 – 3 550
    lignes, 15 – 21 PR, 11 – 16 jours, ligne d'arrêt au jour 22. M1 et M2 étant mergés, **la construction de M3 est
-   autorisée** (lots P1 → P5, un seul propriétaire, Opus) ; la campagne complète de mutations sur `F` attend M3. **Révision 4 du plan (extension « niveaux identifiables » de M3, 2026-10-21) soumise à la
-   ratification de Vincent** : rien n'en est construit avant ; ligne d'arrêt et preuves finales inchangées.
+   autorisée** (lots P1 → P5, un seul propriétaire, Opus) ; la campagne complète de mutations sur `F` attend M3. **Révision 4 du plan (extension « niveaux identifiables » de M3) RATIFIÉE par Vincent le 2026-10-21**
+   (tête 962a7f8f, #1086, budget inclus) : lots N2 – N4 après l'intégration des surfaces P4, même propriétaire ; ligne
+   d'arrêt 2026-11-10 et preuves finales inchangées ; les écrans en attente ne sont pas validés par cette ratification.
    *Vincent* : le GO de mesure sans remplissage (lot P1), UX-P, le GO Testnet V8 – V13, puis sa décision si l'épreuve
    du stop attaché échoue. *Opus* : le reste, sous `docs/LIVRAISON.md`.
    **Checkpoint du 2026-10-20 08:36 UTC (GO Vincent, sept entrées confirmées)** : VPS `f4a67a74` →

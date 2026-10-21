@@ -1,6 +1,6 @@
 # Finaliser le produit swing pour son premier usage Mainnet — plan borné
 
-*Révision 4, 2026-10-21 (une extension nommée de M3 — **les niveaux identifiables** —, sur le cadrage d'Opus `openinterests-reviews/37-trigger-levels/` et l'évaluation indépendante de Fable, révision 2, du même jour ; décisions de Vincent du 2026-10-21 : contrat actuel conservé pour les familles mobiles, aucune option de gel ni champ, valeur et origine d'un niveau fixe conservées jusqu'à l'échéance, Why distingue par le contenu existant ; budget ajouté, ligne d'arrêt du 2026-11-10 et preuves finales inchangées ; **la révision 4 attend la ratification de Vincent sur sa tête exacte**, tout le reste est le texte ratifié). Révision 3.1, 2026-10-20 (consigne de Vincent : aucune liste de stratégies figée pour le premier usage, il choisit et
+*Révision 4, 2026-10-21 (une extension nommée de M3 — **les niveaux identifiables** —, sur le cadrage d'Opus `openinterests-reviews/37-trigger-levels/` et l'évaluation indépendante de Fable, révision 2, du même jour ; décisions de Vincent du 2026-10-21 : contrat actuel conservé pour les familles mobiles, aucune option de gel ni champ, valeur et origine d'un niveau fixe conservées jusqu'à l'échéance, Why distingue par le contenu existant ; budget ajouté, ligne d'arrêt du 2026-11-10 et preuves finales inchangées ; **ratifiée par Vincent le 2026-10-21 sur la tête 962a7f8f de la PR #1086**, tout le reste est le texte ratifié). Révision 3.1, 2026-10-20 (consigne de Vincent : aucune liste de stratégies figée pour le premier usage, il choisit et
 modifie ses stratégies dans le Builder ; l'arbitrage A2 est retiré ; la sortie par la thèse et l'entrée sur une unité
 1H entrent dans le périmètre de la validation Testnet, sur des configurations représentatives ; les scénarios sont
 nommés par leur fonction avant leur numéro ; la révision 3.1 attend la ratification de Vincent sur sa tête exacte).
@@ -259,10 +259,11 @@ le code, pas l'estimation.
 > autorise la construction de M3 (lots P1 – P5) sous `docs/LIVRAISON.md`, M1 et M2 étant mergés. Elle ne donne aucun GO
 > de mesure, Testnet, Mainnet, déploiement, compte ni capital : chacun reste nommé au §8.
 >
-> **Révision 4 — l'extension « niveaux identifiables » (2026-10-21), soumise à ratification sur sa tête exacte.**
-> Jusqu'à cette ratification, seul le texte de la révision 3 est en vigueur : rien de l'extension n'est construit, et
-> la ligne d'arrêt du jour 22 (2026-11-10) ne bouge pas. Elle ne donne aucun GO de mesure, Testnet, Mainnet, déploiement,
-> compte ni capital.
+> **Révision 4 — l'extension « niveaux identifiables » — RATIFIÉE par Vincent le 2026-10-21, budget inclus**, sur la
+> tête `962a7f8f` de la PR #1086. L'extension (lots N2 – N4) suit l'intégration des surfaces de l'entrée préparée (P4),
+> même propriétaire, dans le périmètre prévu ; la ligne d'arrêt reste le 2026-11-10 et les preuves finales sont
+> préservées. Cette ratification ne valide pas les écrans encore en attente (UX-P) et ne donne aucun GO de mesure,
+> Testnet, Mainnet, déploiement, compte ni capital.
 
 *Ajouté en révision 3 (brief de Vincent du 2026-10-19 ; restitution consolidée de Fable
 `openinterests-reviews/35-prepared-entry/`, README et onze planches). Vincent lève pour ce seul chantier l'exclusion
@@ -440,7 +441,7 @@ qui porte aussi **la modification du budget : la ligne d'arrêt du jour 20 au jo
 de mesure sans remplissage ; le GO Testnet de V8 – V13 ; sa décision sur le changement de risque si l'épreuve de
 l'option 1 échoue.
 
-*Extension de la révision 4 — les niveaux identifiables (soumise à ratification).* Origine : la recherche de
+*Extension de la révision 4 — les niveaux identifiables (ratifiée le 2026-10-21, tête 962a7f8f, PR #1086).* Origine : la recherche de
 Vincent, le cadrage d'Opus (`openinterests-reviews/37-trigger-levels/README.md`, 1639ae8 : le code vérifié, le
 réutilisable, ce qui manque), l'évaluation indépendante de Fable (révision 2, e9e405c : le critère vivant sous un
 plafond figé est le contrat ratifié, pas un défaut ; la préparation se juge par élément ; les libellés gardent leur
@@ -629,7 +630,7 @@ ratification de ce plan et A1 (Vincent)
 |---|---|
 | Construire M1, M1b et M2, merger sous `docs/LIVRAISON.md` | la ratification de ce plan |
 | Construire M3 (lots P1 – P5), merger sous `docs/LIVRAISON.md` | la ratification de la révision 3 |
-| Construire l'extension « niveaux identifiables » de M3 (lots N2 – N4), après P4 | la ratification de la révision 4 |
+| Construire l'extension « niveaux identifiables » de M3 (lots N2 – N4), après P4 | la ratification de la révision 4 — **donnée le 2026-10-21** |
 | Figer une référence visible de M3 | la validation UX-P de Vincent sur les écrans réels |
 | Les mesures sans remplissage du lot P1 (un ordre GTC loin du prix, relu puis annulé) | le GO de mesure de Vincent par `/checkpoint` |
 | Déployer M3 sur Testnet, ouvrir les scénarios de l'entrée préparée (V8 – V13) | le GO de Vincent par `/checkpoint` |
