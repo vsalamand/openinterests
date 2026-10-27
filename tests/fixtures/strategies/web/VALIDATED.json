@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "55908f598dfce358b2a31f6a7890c6d7d237c9983408b957e35631eea2298161",
-  "rec-trade-page": "bd7e145e6654bc21194ebe337309b8b326b114ecdc8b0dfe083f127ede38bd0c",
-  "rec-trade-page-conditions": "5335a00a0e853e6dff2fdd578afbb6acbeb39511c62c23dece70cbea97c61773",
-  "rec-trade-page-conditions-roles": "2d45531ae40f012634fb8ce18b1393575a3cda4d1ce4b33cc412bfc1f89f5231",
-  "rec-trade-page-thesis-exit": "3b9c06d480691ff2a7744ccab40160550f29d73c5062495f3034b07e6f13d3d0",
-  "rec-trade-page-time-exit": "8ad0874f64dd90588fbadffe8d3a95d41ea39cc7284b72f0915c99e572d7763f"
+  "rec-markets": "d7a6390c79537e4a3a0a3c8f97a5b39a77580b202d744fe781512ce5f10cc57b",
+  "rec-trade-page-conditions-roles": "485b573108ee9775cc91ab4d2e6f69641609adc11f530ed85d44c9ce526e3e75",
+  "rec-trade-page-conditions": "df6e21a86501b086467950c1d143c7ad34b6cf38b4ea69421ee4075c5beb84ac",
+  "rec-trade-page-thesis-exit": "a4f3a4d83df260742f19611c0bd4515a534fc8c758eef3eb5b991a0733ea3a87",
+  "rec-trade-page-time-exit": "ccc4c58310deecc6b7cc93f305956f5be0f6c9180c24228d8b6edd323dae132e",
+  "rec-trade-page": "83e8244513703959ad6cc29281699cecf99aa70914afe4e99929a821149ab9e5"
  },
  "validated": {
   "by": "Vincent",
@@ -229,6 +229,10 @@
     "rec-trade-page-time-exit",
     "rec-trade-page"
    ]
+  },
+  {
+   "at": "2026-10-27",
+   "why": "2026-10-27: the fifth tab renamed « Playbook » — Vincent validated it (« Juste l'onglet », 2026-10-27); each re-pinned page differs from its validated reference by the tab's label only (« Strategies » → « Playbook »), nothing else"
   }
  ]
 }

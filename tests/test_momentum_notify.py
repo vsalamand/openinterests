@@ -694,3 +694,17 @@ def test_the_opened_card_shows_the_follows_latest_mark(tmp_path):
     scene.open()
     text = scene.double.envoyes[scene.card()]["text"]
     assert "Price <b>3.6205</b> at " in text and "· +3.44 % vs entry" in text
+
+
+def test_an_opening_says_where_its_time_went(tmp_path, caplog):
+    """« Il se passe à nouveau plusieurs secondes » (Vincent, 2026-10-27): the service measured only the total
+    (« carte ouverte en 1197 ms »). An opening now says each step's milliseconds in one line, in its order."""
+    import logging
+    import re
+    scene = Scene(tmp_path, plan())
+    scene.run()
+    with caplog.at_level(logging.INFO, logger="openinterests.approval"):
+        assert scene.open()["reponse"] == "Opening card #1…"
+    line = next(r.getMessage() for r in caplog.records if " opened" in r.getMessage())
+    steps = re.findall(r"(answered|photo|sheet|sent|registered|buttons) (\d+) ms", line)
+    assert [s for s, _ in steps] == ["answered", "photo", "sheet", "sent", "registered", "buttons"]
