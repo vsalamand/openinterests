@@ -905,7 +905,7 @@ SCRIPT = r"""
   //: A LIMIT'S PRICE IN THE TRADER'S WORDS (M3, lot P4): « at B », « at the breakout level », « 1 % under the close »
   function priceWords(o, long_) {
     if (o.price === "at_b") return long_ ? "at B" : "at B′";
-    if (o.price === "breakout_level") return long_ ? "at the breakout level" : "at the breakdown level";
+    if (o.price === "breakout_level") return "on the level";
     return pctOf(o.pct) + " % " + (long_ ? "under" : "above") + " the close"; }
   function editEntry() {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
@@ -917,7 +917,7 @@ SCRIPT = r"""
       if (c.element === "m.breakout_high" || c.element === "m.breakdown_low") return "breakout";
       if (c.element !== "level.condition" || !/^closes_/.test(c.comparison)) return null;
       var k = c.params.kind || "period";
-      return k === "b" ? "b" : k === "pivot" ? "pivot" : FIXED.indexOf(c.params.level) < 0 ? null : "level"; }
+      return k === "key" ? "key" : k === "b" ? "b" : k === "pivot" ? "pivot" : FIXED.indexOf(c.params.level) < 0 ? null : "level"; }
     var FIXED = ["open", long_ ? "prev_high" : "prev_low", long_ ? "prev_low" : "prev_high", "prev_mid"];
     var own = cur && !kindOf(cur);
     var t = {kind: !cur ? "breakout" : kindOf(cur) || "keep",
@@ -931,7 +931,8 @@ SCRIPT = r"""
     function prices() {
       var out = [];
       if (g.kind === "structure") out.push(["at_b", long_ ? "At B" : "At B′"]);
-      if (e.kind === "trigger") out.push(["breakout_level", long_ ? "The breakout level" : "The breakdown level"]);
+      //: ON THE TRIGGER'S LEVEL (Playbook v13 review): « the breakout level » read as the Setup's too — one level, named once
+      if (e.kind === "trigger") out.push(["breakout_level", "On the level"]);
       out.push(["under_close", long_ ? "Under the close" : "Above the close"]);
       return out; }
     function body() {
@@ -940,7 +941,8 @@ SCRIPT = r"""
         h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
           field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
             ["ema", long_ ? "Close above EMA" : "Close below EMA"]]).concat(g.kind === "structure" ? [["b", long_ ? "Close above B" : "Close below B′"]] : [])
-            .concat([["level", long_ ? "Close above a key level" : "Close below a key level"],
+            .concat([["key", long_ ? "Close above a key level · automatic" : "Close below a key level · automatic"],
+                     ["level", long_ ? "Close above a period level" : "Close below a period level"],
                      ["pivot", long_ ? "Close above the last pivot" : "Close below the last pivot"]]), t.kind));
         if (t.kind === "breakout" || t.kind === "ema") h += field(t.kind === "ema" ? "EMA" : "Candles", numH("en", t.n, ""));
         //: ITS SETTINGS ONLY FOR THE CHOICE THAT NEEDS THEM: a period and a fixed level; a pivot's strength
@@ -968,7 +970,8 @@ SCRIPT = r"""
       var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
       if (o) entry.order = o.price === "under_close" ? {kind: "limit", price: o.price, pct: shift(pct, -2)} : {kind: "limit", price: o.price};
       var w = UW[e.timeframe], cmp = long_ ? "closes_above" : "closes_below", candle = {"1h": "1H", "4h": "4H", "Daily": "1D"}[e.timeframe];
-      var lc = {b: {kind: "b"}, level: {kind: "period", period: t.period, level: t.level},
+      //: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27): the engine chooses the reference — nothing else to name
+      var lc = {b: {kind: "b"}, key: {kind: "key"}, level: {kind: "period", period: t.period, level: t.level},
                 pivot: {kind: "pivot", side: long_ ? "high" : "low", strength: t.strength}}[t.kind];
       var c = e.kind !== "trigger" || t.kind === "keep" ? null : lc
         ? {element: "level.condition", params: Object.assign({candle: candle}, lc), comparison: cmp, values: []} : t.kind === "ema"
