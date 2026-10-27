@@ -198,6 +198,13 @@ def unit_words(tf) -> str:
     return xr.UNIT_WORDS.get(tf, tf)
 
 
+def level_tail(order: dict) -> str:
+    """THE KEY LEVEL A LIMIT IS ON (the automatic key level, 2026-10-27), named after its price — « $182.40 · limit
+    · Weekly high of 20 Oct »: the level shown is the level confirmed and sent; « » for any other limit."""
+    level = (order or {}).get("level") or {}
+    return f" · {level['words']}" if level.get("words") else ""
+
+
 def wait_entry(f, limit) -> str:
     """A WAIT'S ENTRY, ITS PRICE AND ITS WAY (M3, lot P4): B « ≤ $11.41 », its cap; C « $11.30 · limit », its exact
     price. What allows the sending is its own row, Trigger (`wait_trigger`; review of cf158885, 2026-10-21)."""
@@ -257,7 +264,7 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
     wait, rule = f.get("wait"), target_words(f)
     entry = (wait_entry(f, n["limit"]) if wait
              #: A (M3, lot P4): its exact price, a limit — the moment is Confirm's, said by its button
-             else f"{price_text(D(str(f['limit_order']['price'])))} · limit" if f.get("limit_order")
+             else f"{price_text(D(str(f['limit_order']['price'])))} · limit{level_tail(f['limit_order'])}" if f.get("limit_order")
              else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}")
     #: A PREPARED ENTRY'S ROW OPENS ITS SHEET (M3, lot P4; Vincent's simplification, 2026-10-19): a chevron, as the
     #: Builder's rows — its price set within the plan before Approve
@@ -312,7 +319,8 @@ def quote_figures(f, q) -> dict:
     stop = D(str(q.get("stop") or f["initial_stop"]))
     cap = bool(target_words(f))
     return {**({"trigger": wait_trigger(f)} if f.get("wait") else {}),
-            "entry": wait_entry(f, lim) if f.get("wait") else f"{price_text(lim)} · limit" if f.get("limit_order")
+            "entry": wait_entry(f, lim) if f.get("wait") else f"{price_text(lim)} · limit{level_tail(f['limit_order'])}"
+            if f.get("limit_order")
             else f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}",
             "stop": price_text(stop), "risk": f"${_q(qty * abs(lim - stop)):,}" + (" at most" if cap else ""),
             "size": f"{format(qty.normalize(), 'f')} {ui.short(f['instrument'])} · ${_q(qty * lim, '1'):,}"}

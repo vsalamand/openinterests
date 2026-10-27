@@ -124,7 +124,7 @@ CATALOGUE.update({
                         ("closes_above", "closes_below", "within_pct", "crossed_up", "crossed_down",
                          "swept_above", "swept_below"),
                         {"candle": ("4H", "1H", "1D"), "level": LEVEL_ELEMENTS, "period": LEVEL_PERIODS,
-                         "kind": ("period", "pivot", "b"), "side": ("high", "low"), "strength": ("2", "3", "5"),
+                         "kind": ("period", "pivot", "b", "key"), "side": ("high", "low"), "strength": ("2", "3", "5"),
                          "life": (), "again": ("yes", "no")}),
 })
 EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")

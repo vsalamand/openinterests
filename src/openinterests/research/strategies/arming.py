@@ -153,7 +153,10 @@ def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
     else:
         estep = cf.STEP[e["timeframe"]]
         entry_ms = T // estep * estep
-        if entry_ms <= confirmed_ms:
+        #: THE AUTOMATIC KEY LEVEL (2026-10-27): the close that confirms the setup may be its crossing — the breakout
+        #: that coincides with the confirmation is never ignored; every other trigger stays strictly after it
+        if entry_ms < confirmed_ms or (entry_ms == confirmed_ms and not any(is_key(c) for c in doc["selection"]["criteria"]
+                                                                          if c.get("enabled") is not False and c.get("role") == "entry")):
             return dict(out, state=WAITING, reasons=["no entry close after the confirmation yet"])
         re_ = _at(r, entry_ms)
         fe = ev._Facts(re_, True)
@@ -162,7 +165,8 @@ def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
         entries = [(i, c) for i, c in enumerate(doc["selection"]["criteria"])
                    if c.get("enabled") is not False and c.get("role") == "entry"]
         mine = sealed if sealed and sealed.get("configuration") == conf["id"] else None
-        vs = [_entry_verdict(c, re_, fe, conf, D(str(mine["level"])) if mine and mine["index"] == i else None)
+        vs = [_entry_verdict(c, re_, fe, conf, D(str(mine["level"])) if mine and mine["index"] == i else None,
+                             setup_unit=cfg["timeframe"], long=long)
               for i, c in entries]
         out["entry_verdicts"] = vs
         bad = next((v for v in vs if v.state != ev.PASS), None)
@@ -177,10 +181,25 @@ def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
     return dict(out, state=ENTRY)
 
 
-def _entry_verdict(c: dict, r: ev.Reading, f, conf: dict, level: "D | None") -> ev.Verdict:
+def _entry_verdict(c: dict, r: ev.Reading, f, conf: dict, level: "D | None", *, setup_unit: str = "4h",
+                   long: bool = True) -> ev.Verdict:
     """AN ENTRY CRITERION'S VERDICT (M3, revision 4): a close beyond B against its structure's B; a fixed level
-    sealed by an authorised wait against that value; otherwise its own judge."""
+    sealed by an authorised wait against that value — the AUTOMATIC KEY LEVEL's included: once authorised, its
+    sealed level is the only one that counts —; an automatic key level not sealed by the crossing of a reference at
+    this close (`key_level`); otherwise its own judge."""
     kind = (c.get("params") or {}).get("kind")
+    if level is None and is_key(c):
+        got = f.candles(WINDOW[cf.unit(c)])
+        if isinstance(got, str):
+            return ev.Verdict(c["element"], ev.UNDECIDABLE, None, None, got)
+        cs, at = got
+        k = key_level(r, r.closed_at_ms, cs, setup_unit, long, crossed=True)
+        if "why" in k:
+            return ev.Verdict(c["element"], ev.UNDECIDABLE if k["unknown"] else ev.FAIL, None, at, k["why"])
+        if not k["crossed"]:
+            return ev.Verdict(c["element"], ev.FAIL, None, at,
+                              f"no key level crossed · next {k['name']} {k['level']}")
+        return ev.Verdict(c["element"], ev.PASS, f"{k['name']} {k['level']}", at, None)
     if level is None and not (c["element"] == "level.condition" and kind == "b"):
         return ev.judge(c, r, f)
     if level is None:
@@ -222,6 +241,14 @@ def trigger_level(doc: dict, r: ev.Reading, a: "dict | None" = None) -> "dict | 
         el = c["element"]
         if c.get("enabled") is False or c.get("role") != "entry":
             continue
+        if is_key(c):
+            #: THE AUTOMATIC KEY LEVEL: at an entry, the reference just crossed — the limit of a fresh crossing is on
+            #: it —; for a NEW WAIT, the nearest ahead only: a wait never retains a level the price is already beyond
+            k = key_level(r, at, cs, cf.read(doc)["configuration"]["timeframe"], long,
+                          crossed=bool(a) and a.get("state") == ENTRY)
+            if "why" in k:
+                return k["why"]
+            return dict(k, element=el, at_ms=at, index=i, sealed=True)
         if el == "level.condition":
             #: AN IDENTIFIABLE LEVEL (M3, revision 4): fixed once known — its value and origin sealed at Confirm
             fixed = _fixed_level(c, r, at, cs, a, long)
@@ -245,6 +272,47 @@ def trigger_level(doc: dict, r: ev.Reading, a: "dict | None" = None) -> "dict | 
         return {"level": level, "element": el, "at_ms": at, "index": i, "sealed": False}
     return ("the trigger names no level: a cap needs the N-candle high or low, an EMA, B, a fixed period level or the "
             "last confirmed pivot as an Entry criterion")
+
+
+def keyed(doc: dict) -> bool:
+    """A version whose trigger is the automatic key level."""
+    return any(is_key(c) for c in doc["selection"]["criteria"] if c.get("enabled") is not False and c.get("role") == "entry")
+
+
+def is_key(c: dict) -> bool:
+    """The automatic key level (2026-10-27): a `level.condition` of kind « key »."""
+    return c.get("element") == "level.condition" and (c.get("params") or {}).get("kind") == "key"
+
+
+def key_level(r: ev.Reading, at: int, cs: list, setup_unit: str, long: bool, *, crossed: bool) -> dict:
+    """THE AUTOMATIC KEY LEVEL AT THE CLOSE `at` (Playbook v15, 2026-10-27), among the references known then
+    (`levels.key_references`), `cs` the entry unit's candles closed by `at`:
+    - CROSSED (`crossed`): a reference the previous close had not passed and this one passes (a Long: previous close
+      ≤ L < close) — the highest of them (a Short: the lowest);
+    - otherwise AHEAD: the nearest one strictly beyond the close.
+    Equal prices: the name of the longest period. `{"level", "kind", "name", "origin_ms", "period", "part",
+    "crossed"}`, or `{"why", "unknown"}` — unknown when a reference that exists is not known, never « none »."""
+    refs, why = lv.key_references(r.daily, r.four_hours, at_ms=at, setup_unit=setup_unit, daily_from_ms=r.daily_from_ms)
+    if why is not None:
+        return {"why": why, "unknown": True}
+    if not cs:
+        return {"why": "no entry candle closed", "unknown": True}
+    close, prev = D(str(cs[-1]["c"])), (D(str(cs[-2]["c"])) if len(cs) > 1 else None)
+    rank = {tf: i for i, tf in enumerate(lv.TIMEFRAMES)}
+    hit = [x for x in refs if prev is not None and ((prev <= x[0] < close) if long else (prev >= x[0] > close))] \
+        if crossed else []
+    if hit:
+        far = (max if long else min)(x[0] for x in hit)
+        pick, was = max([x for x in hit if x[0] == far], key=lambda x: rank[x[1]]), True
+    else:
+        ahead = [x for x in refs if (x[0] > close if long else x[0] < close)]
+        if not ahead:
+            return {"why": f"no key level {'above' if long else 'below'}", "unknown": False}
+        near = (min if long else max)(x[0] for x in ahead)
+        pick, was = max([x for x in ahead if x[0] == near], key=lambda x: rank[x[1]]), False
+    value, tf, el, origin = pick
+    return {"level": value, "kind": "period", "name": f"{tf} · {lv.NAMES[el]}", "origin_ms": origin, "period": tf,
+            "part": el, "crossed": was}
 
 
 def _fixed_level(c: dict, r: ev.Reading, at: int, cs: list, a: "dict | None", long: bool) -> "dict | str | None":

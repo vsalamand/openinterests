@@ -110,6 +110,12 @@ def level_name(c: dict, short: bool, level: "dict | None" = None) -> "str | None
         return "B′" if short else "B"
     if kind == "pivot":
         return f"swing {p['side']} of {_origin('hour', level['origin_ms'])}" if level else f"last swing {p['side']}"
+    if kind == "key":
+        #: THE AUTOMATIC KEY LEVEL (2026-10-27): the reference retained, by its period's name and origin — « Weekly
+        #: high of 20 Oct » —; before one is retained, the rule
+        if level and level.get("period") in PERIOD_UNITS and level.get("part") in PARTS:
+            return f"{level['period']} {PARTS[level['part']]} of {_origin(level['period'], level['origin_ms'])}"
+        return "a key level"
     if p.get("level") not in PARTS:
         return None
     part, period = PARTS[p["level"]], p["period"]

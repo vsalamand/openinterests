@@ -606,7 +606,7 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         side = "sell" if r["direction"] == "short" else "buy"
         fiche.update({
             "order": "limit", "tif": "Gtc", "limit_px": px, "quantity": float(qty),
-            "order_type": (f"limit Gtc to {side} at {px}, resting on {_where()} until filled, cancelled or the "
+            "order_type": (f"limit Gtc to {side} at {px}{_on_level(r)}, resting on {_where()} until filled, cancelled or the "
                            f"recommendation's validity; sized {pct:f} % at risk at that price; the stop attached"),
             "exposure_after": f"{qty} {r['instrument']} {r['direction']} once filled, on {_where()}",
         })
@@ -693,6 +693,13 @@ def wait_sheet_current(line: dict, w: dict, *, now_s: int, account: str, sz_deci
                                  account=account, sz_decimals=sz_decimals, root=root)
     keys = ("coin", "side", "limit_px", "quantity", "order", "tif", "send_after", "stop_rule", "not_after")
     return fiche is not None and all(fiche.get(k) == line.get(k) for k in keys)
+
+
+def _on_level(r: dict) -> str:
+    """THE KEY LEVEL THE LIMIT IS ON, SEALED WITH IT (the automatic key level, 2026-10-27): « on the Weekly high of
+    20 Oct » — approving the order approves that level; « » for any other limit."""
+    level = (r.get("order") or {}).get("level") or {}
+    return f" on the {level['words']}" if level.get("words") else ""
 
 
 def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int, moved=None) -> "tuple | None":

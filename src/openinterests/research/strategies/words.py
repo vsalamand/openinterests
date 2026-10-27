@@ -111,6 +111,9 @@ def rule(c: dict) -> str:
         return f"{how} {_money(v[0])}" if e == "m.volume" else f"{how} {_pct(v[0], False)} against the window before"
     if e == "level.condition" and cmp in ("swept_above", "swept_below"):
         return _sweep(c)
+    if e == "level.condition" and c["params"].get("kind") == "key":
+        #: THE AUTOMATIC KEY LEVEL (2026-10-27): its rule — the reference it retains is the proposal's
+        return f"{'close above' if cmp == 'closes_above' else 'close below'} a key level · just crossed, else nearest ahead"
     if e == "level.condition" and c["params"].get("kind") in ("b", "pivot"):
         #: A CLOSE BEYOND B OR THE LAST CONFIRMED PIVOT (M3, revision 4)
         p, how = c["params"], "close above" if cmp == "closes_above" else "close below"
@@ -486,6 +489,8 @@ def rule_name(c: dict) -> str:
         return f"Breakdown · {p.get('n') or '20'}-candle low"
     if e == "m.close_vs_ema":
         return f"Close {'above' if c.get('comparison') == 'closes_above' else 'below'} EMA {p.get('n')}"
+    if e == "level.condition" and p.get("kind") == "key":           # the automatic key level (2026-10-27)
+        return f"Close {'above' if c.get('comparison') == 'closes_above' else 'below'} a key level"
     #: AN IDENTIFIABLE LEVEL (M3, revision 4): the Entry sheet's own choice — « Close above B »
     from .armed import level_name
     name = level_name(c, c.get("comparison") == "closes_below")

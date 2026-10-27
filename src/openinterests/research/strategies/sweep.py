@@ -66,7 +66,16 @@ def check(c: dict) -> list:
     """The level condition's parameters coherent with its kind and comparison, or why not."""
     p, cmp, out = c["params"], c["comparison"], []
     k = p.get("kind", "period")
-    if k == "b":
+    if k == "key":
+        #: THE AUTOMATIC KEY LEVEL (2026-10-27): the engine chooses the reference, an Entry trigger read by a close
+        #: beyond it — nothing else to name
+        if {"level", "period", "side", "strength"} & set(p):
+            out.append("a key level names no level, period, side or strength: the engine chooses it")
+        if cmp not in CLOSES:
+            out.append("a key level is read by a close beyond it (closes above or closes below)")
+        if c.get("role") not in (None, "entry"):
+            out.append("a key level is an Entry trigger")
+    elif k == "b":
         #: B OF THE CONFIRMED STRUCTURE (M3, revision 4): a close beyond it, nothing else to name
         if {"level", "period", "side", "strength"} & set(p):
             out.append("B names no level, period, side or strength")

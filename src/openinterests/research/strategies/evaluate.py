@@ -53,6 +53,9 @@ class Reading:
     at_ms: int                               # the instant (the asset contexts' read)
     daily: "list | str" = "Daily candles not read"
     four_hours: "list | str" = "4h candles not read"
+    #: WHERE THE DAILY HISTORY WAS ASKED FROM (the automatic key level, 2026-10-27): what proves a period older than
+    #: the contract did not exist — never its first record alone; unknown when not said
+    daily_from_ms: "int | None" = None
     ctx: "dict | None" = None                # day_notional, funding, oi_now, mark
     oi_d3: "tuple | None" = None             # (open interest, capture instant)
     oi_d1: "tuple | None" = None
@@ -498,6 +501,9 @@ def _generic(f, c, r):
     if e == "level.condition" and sw.kind(c) == "b":
         #: B IS THE CONFIGURATION'S (M3, revision 4): judged at the Entry, where its structure is known
         return UNDECIDABLE, None, None, "B is read at the Entry of its structure"
+    if e == "level.condition" and sw.kind(c) == "key":
+        #: THE AUTOMATIC KEY LEVEL (2026-10-27): chosen at the Entry, by its crossing — never read again apart
+        return UNDECIDABLE, None, None, "a key level is read at the Entry"
     if e == "m.structure_abc_short":                    # the short A′–B′–C′, on the 4h candles the long reads
         return _short_structure(r, f)
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:

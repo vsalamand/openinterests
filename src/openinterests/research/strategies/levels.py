@@ -134,3 +134,40 @@ def compare(level: "dict", closes: list, comparison: str, value=None) -> "bool |
     if comparison == "within_pct":
         return abs(c / v - 1) <= D(value) / 100
     raise ValueError(comparison)
+
+
+#: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27; Playbook v15): the references it chooses among — a period's Open,
+#: Previous High and Previous Low, of the periods STRICTLY LONGER than the setup's unit. A lot's scope, said as one:
+#: no Current (it moves during the wait), no Mid, no EMA, pivot or B; nearness is a rule, not a proof of importance
+KEY_ELEMENTS = ("open", "prev_high", "prev_low")
+KEY_PERIODS = {"1h": TIMEFRAMES[0:], "4h": TIMEFRAMES[1:], "Daily": TIMEFRAMES[2:]}
+LISTED_INSIDE = "no closed previous period in the contract's history"
+
+
+def key_references(daily, four_hours, *, at_ms: int, setup_unit: str, daily_from_ms: "int | None") -> tuple:
+    """THE ADMISSIBLE REFERENCES KNOWN AT `at_ms` — `([(value, period, element, origin_ms), …], why)`; `why` names
+    the first one that exists and is not known (candles unread, history not covering it): then nothing is chosen.
+    A PERIOD THAT DID NOT EXIST is proven by COVERAGE, never by a first record alone: the Daily history was asked
+    from `daily_from_ms`, at or before the previous period's start, and the venue served nothing before it. A
+    previous period never asked that far is unknown."""
+    if isinstance(daily, str) or isinstance(four_hours, str):
+        return [], daily if isinstance(daily, str) else four_hours
+    m = matrix(daily, four_hours, at_ms=at_ms)
+    f = [k for k in four_hours if k["t"] + H4 <= at_ms]
+    if not f:
+        return [], "4h candles not served"
+    first = min((k["t"] for k in daily), default=None)
+    out = []
+    for tf in KEY_PERIODS[setup_unit]:
+        for el in KEY_ELEMENTS:
+            cell = m[tf][el]
+            if cell.get("state") != UNDECIDABLE:
+                out.append((D(str(cell["value"])), tf, el, int(cell["period"][0])))
+                continue
+            start = H4 * (f[-1]["t"] // H4) if tf == "4H" else period_start(tf, f[-1]["t"])
+            prev_start = start - H4 if tf == "4H" else period_start(tf, start - 1)
+            covered = (tf != "4H" and cell.get("reason") == LISTED_INSIDE and daily_from_ms is not None
+                       and daily_from_ms <= prev_start and (first is None or first > prev_start))
+            if not covered:
+                return out, f"{tf} · {NAMES[el]} unknown · history not covering it"
+    return out, None
