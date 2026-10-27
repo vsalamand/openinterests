@@ -1381,7 +1381,9 @@ SCRIPT = r"""
       paris(P.preview.at_ms) + "</span>" : "") + '<button class="bbtn' + (has && P.fresh && !S.pvBusy ? "" : " pri") + (S.pvBusy ? " busy" : "") + '" id="brun"' +
       (S.pvBusy ? " disabled aria-busy=\"true\"" : "") + ">" + (S.pvBusy ? '<span class="spin" aria-hidden="true"></span>Running…' : "Run") + "</button>" +
       '<button class="bbtn" id="bpvclose" aria-label="Close the preview">×</button></div>' +
-      '<input id="bcoins" class="search" aria-label="Markets" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
+      //: THE FIELD HEADS THE ROWS (consolidated review of v15): the markets of the preview shown, until a list is typed
+      '<input id="bcoins" class="search" aria-label="Markets" value="' + esc(S.coinsTyped && el("bcoins") ? el("bcoins").value :
+        has && (P.preview.coins || []).length ? P.preview.coins.join(", ") : coins()) + '">';
     if (has) (P.preview.result.instruments || []).forEach(function (r, i) {
       if (r.armed) { h += armedRow(r, i); return; }
       var st = r.selected ? "pass" : r.incomplete ? "incomplete" : r.verdicts.some(function (v) { return v.state === "fail"; }) ? "fail" : "undecidable";
@@ -1393,6 +1395,7 @@ SCRIPT = r"""
     el("bpv").classList.toggle("busy", !!S.pvBusy);
     if (S.pvFlash) { S.pvFlash = false; el("bpv").classList.add("flash"); setTimeout(function () { el("bpv").classList.remove("flash"); }, 1300); }
     el("brun").onclick = run;
+    el("bcoins").oninput = function () { S.coinsTyped = true; };
     el("bpvclose").onclick = function () { el("bpv").classList.remove("open"); };
     //: every reason of a market, short, on a tap — never hidden
     Array.prototype.forEach.call(el("bpv").querySelectorAll(".bres"), function (b) { b.onclick = function () {
@@ -1407,7 +1410,9 @@ SCRIPT = r"""
     timeZone: "UTC"}).replace(",", "") + " UTC"; }
   function armedRow(r, i) {
     var a = r.armed, comp = compOf(), g = a.configuration, long_ = comp.direction === "long";
-    var lab = {entry: ["pass", "Entry"], waiting: ["waiting", "Waiting"], none: ["fail", "Not selected"], invalidated: ["fail", "Invalidated"],
+    //: ITS TRIGGER CLOSED, ANOTHER RULE HOLDS IT BACK (a market's volume…): « Not selected », as a market Context refuses
+    var held = a.state === "waiting" && a.entry && a.entry.length && a.entry[0].state === "pass" && a.reasons.length;
+    var lab = held ? ["fail", "Not selected"] : {entry: ["pass", "Entry"], waiting: ["waiting", "Waiting"], none: ["fail", "Not selected"], invalidated: ["fail", "Invalidated"],
                undecidable: ["undecidable", "Unknown"]}[a.state];
     var one = g ? "Setup · " + U[g.timeframe] + " · " + setupWords().join(" + ") + " · confirmed " + utc(g.confirmed_ms) +
       (a.state === "waiting" && a.candles_left ? " · expires in " + span(a.candles_left, g.timeframe) : "") : (a.reasons[0] || "");
@@ -1425,10 +1430,11 @@ SCRIPT = r"""
       var lv = function (x) { var m = /(?:next )?(\w+) · ([^·]+?) (-?[\d.]+)$/.exec(x || ""); return m ? m[3] + " (" + m[1] + " " + m[2].toLowerCase() + ")" :
         /^-?[\d.]+$/.test(x || "") ? x : null; };
       var at = lv(v.value) || lv(v.reason), u = U[comp.entry.timeframe];
-      var held = v.state === "pass" && a.state === "waiting" && a.reasons[0] ? " · " + a.reasons[0].replace(/^[\w.]+: /, "") : "";
+      //: the reason in the settings' own words: « 24h volume ≤ $5M », never broken across two lines
+      var hold = held ? " · " + a.reasons[0].replace(/^[\w.]+: /, "").replace(/(\d+) h\b/g, "$1h").replace(/\$(\d+(?:\.\d+)?) ([KMB])\b/g, "$$$1$2") : "";
       two = !at ? (v.state === "pass" ? u + " closed " + a.entry_close + " · " + triggerWords(comp) : "Waits for " + u + " · " + triggerWords(comp) +
         " · last " + a.entry_close) : v.state === "pass" ? u + " closed " + a.entry_close + " " + side + at
-        : "Waits for a " + u + " close " + side + at + " · last " + a.entry_close; two += held; }
+        : "Waits for a " + u + " close " + side + at + " · last " + a.entry_close; two += hold; }
     else if (a.state === "waiting" && a.reasons[0]) two = a.reasons[0];
     else if (a.state !== "none" && g && a.reasons[0]) two = a.reasons[0];
     return '<div class="bres" data-coin="' + esc(r.coin) + '" data-ri="' + i + '"><div class="brh"><b>' + esc(r.coin) + '</b><span class="' + lab[0] + '">' + lab[1] +

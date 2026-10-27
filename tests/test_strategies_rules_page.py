@@ -415,16 +415,17 @@ def test_the_preview_says_the_trigger_in_a_trader_s_words(key_page):
     p, root = key_page
     conf = {"kind": "structure", "timeframe": "4h", "confirmed_ms": 1793016000000}
 
-    def market(coin, verdict, close):
+    def market(coin, verdict, close, reasons=()):
         return {"coin": coin, "selected": True, "verdicts": [], "armed": {
             "state": "waiting", "entry": [dict(verdict, at_ms=1793127600000, element="level.condition")], "entry_close": close,
-            "candles_left": 3, "reasons": [], "configuration": conf}}
+            "candles_left": 3, "reasons": list(reasons), "configuration": conf}}
 
     store.record_preview(root, KEY, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, KEY, 1)), "coins": ["LINK", "DOGE"],
                                      "result": {"instruments": [
                                          market("LINK", {"state": "fail", "value": None,
                                                          "reason": "no key level crossed · next Daily · Previous High 11.626"}, "11.472"),
-                                         market("DOGE", {"state": "pass", "reason": None, "value": "Daily · Previous High 0.078193"}, "0.078266")]}})
+                                         market("DOGE", {"state": "pass", "reason": None, "value": "Daily · Previous High 0.078193"}, "0.078266",
+                                                ["universe: 24 h volume ≤ $5 M"])]}})
     p.reload()
     p.wait_for_selector(".kcard")
     if p.viewport_size["width"] < 800:
@@ -432,6 +433,11 @@ def test_the_preview_says_the_trigger_in_a_trader_s_words(key_page):
     p.wait_for_selector('#bpv .bres[data-coin="LINK"]')
     link, doge = (p.inner_text(f'#bpv .bres[data-coin="{c}"]') for c in ("LINK", "DOGE"))
     assert "Waits for a 1H close above 11.626 (Daily previous high) · last 11.472" in link and "expires in 12 h" in link
-    assert "1H closed 0.078266 above 0.078193 (Daily previous high)" in doge
+    assert "1H closed 0.078266 above 0.078193 (Daily previous high) · 24h volume ≤ $5M" in doge
+    #: WHAT HOLDS IT BACK DECIDES ITS WORD: its trigger closed, the volume refuses it — « Not selected », never « Waiting »
+    states = {c: p.inner_text(f'#bpv .bres[data-coin="{c}"] .brh span') for c in ("LINK", "DOGE")}
+    assert states == {"LINK": "Waiting", "DOGE": "Not selected"}
+    #: THE FIELD HEADS THE ROWS: the markets of the preview shown
+    assert p.input_value("#bcoins") == "LINK, DOGE"
     said = link + doge
     assert not any(x in said for x in ("pass", "just crossed", "nearest ahead", "no key level crossed", "no entry yet", "candles left"))
