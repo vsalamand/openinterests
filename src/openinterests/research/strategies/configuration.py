@@ -234,6 +234,33 @@ def read(doc: dict) -> "dict | None":
     return {"configuration": cfg, "entry": entry, "invalidates": False}
 
 
+def upgrade_effects(rules: dict) -> list:
+    """WHAT THE CONVERSION OF A VERSION BEFORE CHANGES IN ITS BEHAVIOUR (Playbook v15 review, 2026-10-27: never
+    silent) — in the page's words, empty for a version already on its units' closes. `upgrade` rewrites its clock, its
+    plan and its roles; these are the consequences a trader would see: when it is judged, what invalidates it, whether
+    its plans can be sent, how its A–B–C and its criteria are read."""
+    from . import roles
+    from .document import last_closed
+    if last_closed(rules):
+        return []
+    seen = read({"result": rules["result"], "risk": rules["risk"]}) if rules.get("result") else None
+    out = []
+    if seen is not None:
+        g = seen["configuration"]
+        unit = WORDS[g["timeframe"]]
+        if g["timeframe"] != "4h":
+            out.append(f"judged at each {unit} close, no longer at each 4H close")
+        long_ = (cp.read({"result": rules["result"], "risk": rules["risk"]}) or {}).get("direction", "long") == "long"
+        beyond = ("C" if long_ else "C′") if g["kind"] == "structure" else "the signal candle"
+        out.append(f"invalidated by a {unit} close {'under' if long_ else 'above'} {beyond}")
+    crit = rules["selection"]["criteria"]
+    if any(c.get("element") == "4h.structure_abc" for c in crit):
+        out.append("its A–B–C read on 4H by the Builder's rule")
+    if any(c.get("element") in roles.ELEMENTS and not c.get("role") for c in crit):
+        out.append("its events judged at the setup's close, its conditions at their last close")
+    return out
+
+
 def upgrade(rules: dict) -> dict:
     """A version's rules in this form, for a version written after the mandate: the clock of its units' closes; a
     plan composed of its configuration — its entry of then — entered at the confirmation, its other modules kept;

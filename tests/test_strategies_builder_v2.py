@@ -143,27 +143,32 @@ def page(tmp_path, request):
 @pytest.mark.render
 def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(page):
     p, root = page
-    #: THE UNITS AT A GLANCE, under the name, before the cards and the tabs (Vincent, checkpoint A)
-    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
-    box, cards = p.locator("#btf").bounding_box(), p.locator("#bsummary").bounding_box()
-    assert box["y"] < cards["y"] and box["y"] > p.locator("#bname").bounding_box()["y"]
-    assert "SETUP" in p.inner_text("#bcrit").upper() and "invalidation: Daily close under C" in p.inner_text("#bcrit")
-    assert "wait up to 10 Daily candles · 10 days" in p.inner_text("#bcrit")
-    p.locator("[data-sec=trade]:visible").first.click()
-    card = p.inner_text("#btrade .card")
-    for said in ("Setup · Daily\nPullback A-B-C", "invalidation · Daily close under C", "Entry · 1H\nBreakout · 6-candle high",
-                 "wait up to 10 Daily candles · 10 days · +0.5 % max", "Under C · Daily", "6 candles · 1H", "6 h"):
-        assert said in card, said
-    p.locator("#btrade [data-row=entry]").click()
+    #: THE UNITS WHERE THEY ARE SET (Vincent, 2026-10-27): the Timeframe heads Rules, the Entry's unit in Entry
+    assert p.inner_text("#btfseg [aria-pressed=true]") == "Daily"
+    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "After a trigger"
+    entry = p.inner_text("#bentry")
+    assert "1H" in entry and "Breakout · 6-candle high" in entry
+    inv = p.inner_text("#binv")
+    assert "Daily close under C" in inv and "Within 10 Daily candles" in inv and "from the setup close" in inv
+    p.locator("[data-sec=plan]:visible").first.click()
+    #: THE PLAYBOOK PAGE SAYS IT IN ITS SECTIONS (v15): the movement, the exits, the delays with their origins
+    assert "Pullback A-B-C" in p.inner_text('#bcrit [data-rsec="setup"]').replace("–", "-")
+    assert p.inner_text("#bexits [data-rm=stop] .pv") == "Under C"
+    assert "max 0.5 % above the close" in p.inner_text("#bentry")
+    #: A ROW OPENS ITS OWN SETTINGS (Playbook v15 review): the Confirmation — its unit, its trigger, its wait
+    p.locator("#bentry [data-rr=ent-conf]").click()
     p.wait_for_selector(".sheet")
+    assert p.inner_text(".sheeth h3") == "Confirmation" and p.locator('#blayer [data-seg="eorder"]').count() == 0
     assert p.locator('#blayer [data-seg="etf"] button[data-v="Daily"]').is_enabled()
-    p.locator('#blayer [data-seg="ekind"] button[data-v="confirmation"]').click()
+    p.locator("#blayer [data-sa='0']").click()
+    p.locator('#rsec-entry [data-ek="confirmation"]').click()
+    p.wait_for_selector(".sheet")
     p.locator("#blayer [data-sa='1']").click()
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     d = store.draft(root, ID)
     assert d["result"]["composition"]["entry"] == {"kind": "confirmation", "max_over": "0.005"}
-    assert "At confirmation · +0.5 % max" in p.inner_text("#btrade .card")
-    assert p.inner_text("#btf") == "Daily · Entry at confirmation"
+    p.wait_for_function("document.getElementById('bentry').innerText.indexOf('At once · max 0.5 %') >= 0")
+    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "At Confirm"
 
 
 @pytest.mark.render
@@ -171,9 +176,9 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     """Vincent, checkpoint A: the setup's rules, its unit and its entry read and linked; an absent setup is an
     incomplete configuration; the A–B–C left out is said."""
     p, root = page
-    p.locator("[data-sec=trade]:visible").first.click()
-    p.locator("#btrade [data-row=configuration]").click()
-    p.locator("#blayer [data-unrule]").first.click()                              # the A–B–C out: what it changes, first
+    p.locator("[data-sec=plan]:visible").first.click()
+    p.locator('#bcrit [data-rsec="setup"] .kcard').first.click()
+    p.locator("#blayer [data-sa='0']").click()                                     # « Remove »: what it changes, first
     p.wait_for_selector("#blayer .bwarn")
     warn = p.inner_text("#blayer .bwarn")
     assert "A-B-C no longer in the setup" in warn and "The stop now beyond the signal candle" in warn and "The setup incomplete" in warn
@@ -182,18 +187,16 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     p.click("#bdoremove")
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     assert "A-B-C no longer in the setup" in p.inner_text("#bstatus")
-    assert "Setup · Daily\nIncomplete · no setup rule" in p.inner_text("#btrade .card") and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
-    p.locator("#btrade [data-row=configuration]").click()
-    p.click("#baddsetup")
-    p.locator('#blayer .pick[data-pick="m.breakout_high"]').click()
+    assert p.locator('#bcrit [data-rsec="setup"] .kcard').count() == 0 and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
+    p.click("#badd-setup")
+    p.locator('#blayer .pick[data-add="m.breakout_high"]').click()
     assert p.locator('#blayer [data-seg="w"]').count() == 0                         # the setup's unit, nothing to choose
     p.locator("#blayer [data-sa='1']").click()
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     setups = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "setup"]
     assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
-    card = p.inner_text("#btrade .card")
-    assert "Setup · Daily\nBreakout · 20-candle high" in card and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
-    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
+    assert "Breakout · 20-candle high" in p.inner_text('#bcrit [data-rsec="setup"] .kcard') and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
+    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "After a trigger"
 
 
 def test_a_name_is_resolved_against_the_names_hyperliquid_serves():
@@ -229,7 +232,7 @@ def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_co
                                                                 "chart": chart, "armed": {"state": "entry", "reasons": []}}]}})
     p.reload()
     p.wait_for_selector(".kcard")
-    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("[data-sec=plan]:visible").first.click()
     p.wait_for_selector("#bchart .bnamed", timeout=10000)
     names = p.locator("#bchart .bnamed").all_inner_texts()
     assert names == ["B · Daily", "C · Daily", "6-candle high"]
@@ -303,10 +306,14 @@ def test_enter_carries_a_limit_s_rule_or_at_once_its_absence(tmp_path):
 @pytest.mark.render
 def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     p, root = page
-    p.locator("[data-sec=trade]:visible").first.click()
-    p.locator("#btrade [data-row=entry]").click()
+    p.locator("[data-sec=plan]:visible").first.click()
+    #: ONE WORD WITH THE RULES PAGE (Vincent, 2026-10-27): « At Confirm » · « After a trigger »
+    assert p.locator("#rsec-entry [data-ek]").all_inner_texts() == ["At Confirm", "After a trigger"]
+    #: THE ORDER ROW OPENS THE ORDER ALONE (Playbook v15 review): its type, its price rule, how long it rests
+    p.locator("#bentry [data-rr=ent-order]").click()
     p.wait_for_selector(".sheet")
-    assert p.locator('#blayer [data-seg="ekind"] button[data-v="trigger"]').inner_text() == "After the trigger"
+    assert p.inner_text(".sheeth h3") == "Order"
+    assert p.locator('#blayer [data-seg="ekind"], #blayer [data-seg="etf"], #blayer [data-seg="etrig"]').count() == 0
     p.locator('#blayer [data-seg="eorder"] button[data-v="limit"]').click()
     assert p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').inner_text() == "On the level"
     p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').click()
@@ -314,7 +321,12 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     assert store.draft(root, ID)["result"]["composition"]["entry"]["order"] == {"kind": "limit",
                                                                                 "price": "breakout_level"}
-    assert "limit on the level" in p.inner_text("#btrade .card")
+    p.wait_for_function("document.getElementById('bentry').innerText.indexOf('Limit on the level') >= 0")
+    #: ON THE RULES PAGE, WHEN IT IS PLACED AND HOW LONG IT RESTS (review of v10, objection 1)
+    p.locator("[data-sec=entry]:visible").first.click()
+    entry, inv = p.inner_text("#bentry"), p.inner_text("#binv")
+    assert "Limit on the level" in entry and "placed at the trigger close" in entry
+    assert "Rests 6 1H candles" in inv and "from its placing · unfilled part then cancelled" in inv
 
 
 @pytest.mark.render
@@ -325,8 +337,8 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
     p, root = page
 
     def choose(kind, *segs):
-        p.locator("[data-sec=trade]:visible").first.click()
-        p.locator("#btrade [data-row=entry]").click()
+        p.locator("[data-sec=plan]:visible").first.click()
+        p.locator("#bentry [data-rr=ent-conf]").click()
         p.wait_for_selector(".sheet")
         p.locator(f'#blayer [data-seg="etrig"] button[data-v="{kind}"]').click()
         for seg, v in segs:
@@ -335,8 +347,8 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
         p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
         return [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "entry"]
 
-    p.locator("[data-sec=trade]:visible").first.click()
-    p.locator("#btrade [data-row=entry]").click()
+    p.locator("[data-sec=plan]:visible").first.click()
+    p.locator("#bentry [data-rr=ent-conf]").click()
     p.wait_for_selector(".sheet")
     said = p.locator('#blayer [data-seg="etrig"] button').all_inner_texts()
     assert said[-4:] == ["Close above B", "Close above a key level · automatic", "Close above a period level",
@@ -352,18 +364,18 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
                  "values": [], "role": "entry"}
     [c] = choose("level", ("eper", "Weekly"), ("elev", "prev_high"))
     assert c["params"] == {"candle": "1H", "kind": "period", "period": "Weekly", "level": "prev_high"}
-    p.locator("[data-sec=trade]:visible").first.click()
-    p.locator("#btrade [data-row=entry]").click()
+    p.locator("[data-sec=plan]:visible").first.click()
+    p.locator("#bentry [data-rr=ent-conf]").click()
     p.wait_for_selector(".sheet")
     p.locator('#blayer [data-seg="etrig"] button[data-v="pivot"]').click()
     assert p.locator('#blayer [data-seg="estr"] button').all_inner_texts() == ["2", "3", "5"]       # fits a phone
     p.locator("#blayer [data-sa='0']").click()
     [c] = choose("pivot", ("estr", "3"))
     assert c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "3"}
-    assert "close above the last swing high" in p.inner_text("#btrade .card").lower()
+    assert "swing high" in p.inner_text("#blevel").lower()
     #: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27): no setting — the engine chooses the reference
-    p.locator("[data-sec=trade]:visible").first.click()
-    p.locator("#btrade [data-row=entry]").click()
+    p.locator("[data-sec=plan]:visible").first.click()
+    p.locator("#bentry [data-rr=ent-conf]").click()
     p.wait_for_selector(".sheet")
     p.locator('#blayer [data-seg="etrig"] button[data-v="key"]').click()
     assert p.locator('#blayer [data-seg="eper"]').count() == 0 and p.locator('#blayer [data-seg="estr"]').count() == 0
@@ -371,4 +383,5 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
     [c] = choose("key")
     assert c == {"element": "level.condition", "params": {"candle": "1H", "kind": "key"}, "comparison": "closes_above",
                  "values": [], "role": "entry"}
-    assert "close above a key level · just crossed, else nearest ahead" in p.inner_text("#btrade .card").lower()
+    level = p.inner_text("#blevel")
+    assert "Key level" in level and "Just crossed, else nearest ahead" in level

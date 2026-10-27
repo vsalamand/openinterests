@@ -305,15 +305,17 @@ def test_the_existing_level_conditions_are_judged_as_before():
 @pytest.mark.render
 @pytest.mark.parametrize("page", [400], indirect=True)
 def test_the_add_level_sheet_and_the_sweep_card(page):
+    from tests.test_strategies_builder_page import converted
     from tests.test_strategies_builder_v4 import draft, sec
     p, root, _w = page
-    sec(p, "levels")
-    p.click("#baddlvl")
+    #: A SWEEP IS A SETUP'S EVENT (Vincent, 2026-10-27): added in the Setup, on the Timeframe's candle — never chosen apart
+    p.click("#badd-setup")
+    p.click("#blayer .pick[data-add='level:swept']")
     assert p.inner_text('#blayer .field >> nth=0').startswith("Kind")
     p.click('#blayer [data-seg=kind] [data-v=pivot]')
     p.click('#blayer [data-seg=cmp] [data-v=swept_above]')
-    assert p.locator('#blayer [data-seg=candle] [data-v="1H"]').is_disabled()
-    assert not p.locator('#blayer [data-seg=candle] [data-v="1D"]').is_disabled()
+    assert p.locator('#blayer [data-seg=candle]').count() == 0 and p.inner_text("#blayer .fixed") == "4H"
+    assert p.locator('#blayer [data-seg=cmp] [data-v=closes_above]').count() == 0
     for label in ("Pivot", "Confirmed by", "Valid", "Fires again"):
         assert p.locator("#blayer .field label", has_text=label).count() == 1
     assert p.input_value('#blayer [data-num=life]') == "12" and "candles · 48 h" in p.inner_text("#blayer")
@@ -321,14 +323,17 @@ def test_the_add_level_sheet_and_the_sweep_card(page):
     assert "candles · 24 h" in p.inner_text("#blayer")
     p.fill('#blayer [data-num=life]', "12")
     p.click('#blayer .sheetf button:has-text("Add")')
-    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    converted(p)                                                       # Momentum's v6: its conversion said, first
     lv = [c for c in draft(root)["selection"]["criteria"] if c["element"] == "level.condition"]
     assert [(c["comparison"], c["params"]) for c in lv] == [("swept_above", {
         "candle": "4H", "kind": "pivot", "side": "high", "strength": "2", "life": "12", "again": "yes"})]
-    card = p.locator("#blevels .kcard")
-    assert card.locator(".knm").text_content() == "Swing high 4H · swept above Short"
-    assert card.locator(".knm .dir").get_attribute("class") == "dir d-short"
-    assert card.locator(".kval").inner_text() == "Pivot confirmed by 2 · valid 12 candles · fires again"
+    assert [c.get("role") for c in lv] == ["setup"]
+    card = p.locator('#bcrit [data-rsec="setup"] .kcard[data-li]')
+    #: THE MOVEMENT ON ITS CARD, THE LEVEL ON ITS ROW (Playbook v15)
+    assert card.locator(".knm").text_content() == "Swept above, closed back under" and card.locator(".dir").count() == 0
+    assert card.locator(".kval").inner_text() == "valid 12 candles · fires again"
+    level = p.inner_text("#blevel")
+    assert "Swing high" in level and "Pivot confirmed by 2" in level
 
 
 @pytest.mark.render
@@ -343,9 +348,9 @@ def test_the_plan_s_stop_reads_beyond_the_wick_with_a_sweep(page):
                            "composition": dict(copy.deepcopy(SIGNAL_PLAN), direction=direction)}
         store.edit(root, momentum.ID, rules=rules, now=T)
         p.reload()
-        p.wait_for_selector("#blevels .kcard", state="attached")
+        p.wait_for_selector("#bcrit .kcard[data-li]", state="attached")
         sec(p, "trade")
-        assert p.inner_text("#btrade [data-row=stop] .pv") == said
+        assert p.inner_text("#bexits [data-rm=stop] .pv") == said
 
 
 def test_a_disabled_choice_does_not_look_choosable():

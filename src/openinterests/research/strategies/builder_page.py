@@ -16,7 +16,7 @@ from openinterests.research.momentum_breakout import chart, market, ui
 from . import catalogue, edit_page, pages
 
 h = ui.h
-CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:#0B0B0D;border-bottom:1px solid #1E1E22;"
+CSS = ("<style>html{scroll-padding-top:calc(var(--bh,96px) + 8px)}@media(max-width:800px){html{scroll-padding-bottom:64px}}.btop{position:sticky;top:var(--st,0px);z-index:5;background:#0B0B0D;border-bottom:1px solid #1E1E22;"
        "padding:10px 16px}.brow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}.brow h1{flex:1;margin:0;font-size:19px;"
        "font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
        "@media(max-width:520px){.brow h1{font-size:16px}.brow .bbtn{padding:7px 10px}}"
@@ -171,15 +171,35 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "color:#F2F2F0;border-radius:10px;padding:9px 11px;font:inherit;margin-bottom:6px}.bmx{border-collapse:collapse;font-size:12.5px;"
        "font-variant-numeric:tabular-nums}.bmx th,.bmx td{padding:5px 8px;border-top:1px solid #1E1E22;text-align:left}.bmx th"
        "{color:#9A9A96;font-weight:500}.bmx small{display:block;color:#6E6E6A;font-size:11px}"
-       "button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}</style>")
+       "button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}"
+       #: RULES (the Playbook mock-ups v11, 2026-10-27): a role by its section and its colour, never a tag
+       ".rtf{display:flex;align-items:center;gap:16px;margin:0 0 22px}.rtf .rk{font-size:13px;color:#9A9A96;width:84px}"
+       ".rseg button{min-width:84px}.rsec{margin:0 0 26px}.rsech{display:flex;align-items:center;gap:10px;margin:0 0 10px}"
+       ".rsech h3{margin:0;font-size:17px;font-weight:600;display:flex;align-items:center;gap:9px}"
+       ".rsech h3 i{width:10px;height:10px;border-radius:3px;display:inline-block}.rn{font-size:13px;font-weight:500;color:#9A9A96;"
+       "background:#18181C;border-radius:999px;padding:1px 8px}.ru{font-size:13px;color:#9A9A96}"
+       ".radd{margin-left:auto;border:1px dashed;border-radius:10px;padding:6px 12px;font:inherit;font-weight:500;font-size:14px;"
+       "background:transparent;cursor:pointer}.rsub{font-size:12.5px;color:#9A9A96;margin:14px 0 6px}"
+       "#bsummary[hidden]{display:none}.rrows{border-left:3px solid;margin-bottom:8px}.rsec>.seg{max-width:420px;margin-bottom:10px}"
+       ".kcard.r-setup,.rrows.r-setup{border-left-color:#58A6FF}.rrows.r-entry{border-left-color:#A78BFA}"
+       ".kcard.r-context{border-left-color:#2DD4BF}.kcard.r-abstain{border-left-color:#FB923C}"
+       ".pick .kuse{display:block;color:#9A9A96;font-size:12.5px;font-weight:400}.fixed{display:inline-flex;padding:8px 12px;"
+       "border-radius:10px;border:1px solid #1F1F24}@media(max-width:520px){.rtf{flex-direction:column;align-items:stretch;gap:8px}"
+       ".rseg button{min-width:0}}"
+       "#bschemawrap{padding:14px 16px 0}.bschema{border:1px solid #1F1F24;border-radius:14px;background:#0E0E11;padding:8px 16px 4px;margin:0 0 6px}"
+       ".bschema svg{display:block}.bschema .sch-m{display:none}@media(max-width:520px){.bschema .sch-d{display:none}.bschema .sch-m{display:block}"
+       ".bschema{padding:10px 10px 4px}}.rsubh{display:flex;align-items:center;justify-content:space-between}"
+       ".radd.rsmall{padding:3px 10px;font-size:13px}.rrows.r-plan{border-left-color:#C9C9C4}.rrows.r-context{border-left-color:#2DD4BF}"
+       "#btrade .card>.prow{display:none}#btrade .btitle{margin-top:18px}#buni .kcardlist{border-left:3px solid #2DD4BF;margin-bottom:8px}#brisk .kcardlist{margin-top:8px}</style>")
 
 SCRIPT = r"""
 (function () {
   var K = JSON.parse(document.getElementById("oicat").textContent);
   if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
-  var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "criteria", open: {}, menu: false};
-  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["trade", "Plan"]];
+  var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "rules", open: {}, menu: false};
+  //: RULES · PLAN · RISK · UNIVERSE (Vincent, 2026-10-27): Criteria and Key levels are one page, in the decision's order
+  var SECTIONS = [["rules", "Rules"]];
   var USABLE = {computed: 1, configurable: 1, signal: 1};
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function shift(s, k) {                       // the decimal point moved k places, never a float
@@ -195,15 +215,31 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.roles = j.roles || []; S.roleWords = j.role_words || {}; S.abstains = j.abstains || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
+  function take(j, isDraft) { S.converts = j.converts || []; S.appliesConverts = j.applies_converts || []; S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.roles = j.roles || []; S.roleWords = j.role_words || {}; S.abstains = j.abstains || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
     S.observed = j.observed || null;
     //: CONFIGURATION → ENTRY (timeframe mandate): a version on its units' closes, its configuration and what it lacks
     S.v2 = !!(S.doc && S.doc.clock === "unit-closes"); S.conf = j.configuration || null; S.incomplete = j.incomplete || null;
+    //: THE VERSION THE DRAFT WAS MADE FROM, as the page first read it — an edit's answer does not repeat it
+    if (j.base) S.baseDoc = j.base;
     if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
   function refuse(t) { status("Not saved: " + t, true); }
-  function op(body) { status("Saving…"); post("edit", body).then(function (r) {
+  //: A VERSION BEFORE, CONVERTED AT ITS FIRST EDIT (the editor's `configuration.upgrade`): what it changes in its
+  //: behaviour, from a dry run of the same edit, said before anything is written — Cancel writes nothing
+  function guarded(body, go) {
+    if (S.v2) return go();
+    status("Saving…");
+    post("edit", Object.assign({}, body, {dry: true})).then(function (r) {
+      if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
+      var cv = r[1].converts || []; if (!cv.length) return go();
+      status("");
+      sheet("Converts to the new rules", convertList(cv, r[1].changed), [["Cancel", function () { closeSheet(); render(); status("Nothing written"); }], ["Convert", function () { closeSheet(); go(); }, true]]); }); }
+  function convertList(cv, changed) {
+    return '<div class="kcardlist" id="bconverts">' + cv.concat(changed || []).map(function (x) {
+      return '<div class="prow"><span class="pv">' + esc(x.replace(/^./, function (y) { return y.toUpperCase(); })) + "</span></div>"; }).join("") + "</div>"; }
+  function op(body) { guarded(body, function () { opNow(body); }); }
+  function opNow(body) { status("Saving…"); post("edit", body).then(function (r) {
     if (r[0] !== 200) { refuse(r[1].say || "nothing written."); return render(); }
     say(""); take(r[1], !!r[1].draft); render();
     status("Saved · " + paris(Date.now(), true)); }); }
@@ -220,7 +256,8 @@ SCRIPT = r"""
     if (S.draft) { st += '<span class="dir d-wait">Draft</span>'; }
     //: NO VERSION ON SCREEN (Vincent, 2026-10-09): each Save still freezes its rules underneath, for the plans' record
     //: A NEWER VERSION SAVED THAN THE ONE IN SERVICE (Vincent, 2026-10-12): « Not live », and Apply puts it in service
-    if (!S.draft && v) st += S.running && S.live ? '<span class="dir d-wait">Not live</span>' : '<span class="dir d-both">Saved</span>';
+    //: « SAVED » ONCE (consolidated review of v15): the Save button says it; a pill only for « Not live »
+    if (!S.draft && v && S.running && S.live) st += '<span class="dir d-wait">Not live</span>';
     //: ACTIVE / INACTIVE, the strategy's control (activation mandate §2.1): confirmed in a sheet, Builder only
     st += '<button class="actsw' + (S.running ? " on" : "") + '" id="bact" role="switch" aria-checked="' + !!S.running + '"><span class="sw" aria-hidden="true"></span>' +
       (S.running ? "Active" : "Inactive") + "</button>";
@@ -236,10 +273,7 @@ SCRIPT = r"""
     el("bstates").innerHTML = st;
     //: THE STRATEGY'S UNITS AT A GLANCE (Vincent, checkpoint A, 2026-10-17): the version or draft shown, never the
     //: chart's timeframe — « Daily · Entry at confirmation », « Setup Daily · Entry 1H »
-    var g = S.conf, tf = el("btf");
-    tf.hidden = !g;
-    if (g) tf.textContent = g.entry.kind === "trigger" ? "Setup " + U[g.configuration.timeframe] + " · Entry " + U[g.entry.timeframe]
-      : U[g.configuration.timeframe] + " · Entry at confirmation";
+    //: THE UNITS ARE SET WHERE THEY ARE READ (Vincent, 2026-10-27): the Timeframe heads Rules, the Entry's unit is in Entry
     el("bact").onclick = function () {
       var on = !!S.running, verb = on ? "deactivate" : "activate";
       sheet(on ? "Deactivate" : "Activate", '<div class="bsum">' + el("bsummary").innerHTML + "</div>", [["Cancel", closeSheet], [on ? "Deactivate" : "Activate", function () {
@@ -251,7 +285,7 @@ SCRIPT = r"""
     if (el("bapply")) el("bapply").onclick = function () {
       var row = function (k, d) { var c = compOfDoc(d); return '<div class="sb"><div class="sk">' + k + '</div><div class="sv">' +
         esc(c ? [modVal(c, "direction"), modVal(c, "stop"), modVal(c, "target")].join(" · ") : "No plan") + "</div></div>"; };
-      sheet("Apply", '<div class="bsum">' + row("Live", S.live) + row("New", S.doc) + "</div>", [["Cancel", closeSheet], ["Apply", function () {
+      sheet("Apply", '<div class="bsum">' + row("Live", S.live) + row("New", S.doc) + "</div>" + ((S.appliesConverts || []).length ? convertList(S.appliesConverts) : ""), [["Cancel", closeSheet], ["Apply", function () {
         status("Applying…");
         post("apply").then(function (r) {
           if (r[0] !== 200) return status("Not applied: " + (r[1].say || "nothing written"), true);
@@ -288,13 +322,19 @@ SCRIPT = r"""
 
    pin(); }
   function nav() {
-    var secs = S.observed ? SECTIONS.concat([["observed", "Observed"]]) : SECTIONS;
-    if (!S.observed && S.section === "observed") S.section = "criteria";
-    var html = secs.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (S.section === s[0]) + '">' + s[1] + "</button>"; }).join("");
+    //: CONTEXT · SETUP · ENTRY · PLAN (Playbook v15): the anchors of one page; Observed, a view of its own
+    var secs = PARTS.concat(S.observed ? [["observed", "Observed"]] : []);
+    if (!S.observed && S.section === "observed") S.section = "rules";
+    var cur = S.section === "observed" ? "observed" : (S.part || "context");
+    var html = secs.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (cur === s[0]) + '">' + s[1] + "</button>"; }).join("");
     el("brail").innerHTML = html; el("btabs").innerHTML = html;
-    Array.prototype.forEach.call(document.querySelectorAll("[data-sec]"), function (b) { b.onclick = function () { S.section = b.dataset.sec; render(); }; });
-    secs.forEach(function (s) { el("s-" + s[0]).hidden = S.section !== s[0]; });
-    if (!S.observed) el("s-observed").hidden = true;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-sec]"), function (b) { b.onclick = function () {
+      var k = b.dataset.sec;
+      if (k === "observed") { S.section = "observed"; return render(); }
+      var back = S.section === "observed"; S.section = "rules"; S.part = k;
+      if (back) render(); else nav();
+      var t = el("rsec-" + k); if (t) t.scrollIntoView({block: "start", behavior: back ? "auto" : "smooth"}); }; });
+    el("s-rules").hidden = S.section === "observed"; el("s-observed").hidden = S.section !== "observed";
   }
   // ---- CRITERIA (Builder v4, the validated mockup): cards with a switch, + Add criterion, a sheet to set one ----------
   //: no sentence of explanation anywhere (Vincent, 2026-10-09): short labels, values, states
@@ -324,13 +364,6 @@ SCRIPT = r"""
     if (m && m.id === "m.structure_abc_short") v = "4H · " + w[2];
     if (m && m.id === "m.funding" && c.values.length) v = w[2].replace(/ \(.*\)$/, "") + " · " + yearly(shift(c.values[0], 2)) + " · " + (WN[winOf(m, c)] || winOf(m, c));
     return v; }
-  //: A SETUP READS ITS CONFIGURATION'S INVALIDATION, AN ENTRY ITS WAIT (the validated boards)
-  function roleTail(c) {
-    var comp = S.v2 ? compOf() : null;
-    if (!comp || !comp.configuration) return "";
-    if (c.role === "setup") return " · invalidation: " + invWords(comp).join(" · ");
-    if (c.role === "entry" && comp.entry.kind === "trigger") return " · " + waitWords(comp);
-    return ""; }
   function invWords(comp) {
     var g = comp.configuration, long_ = comp.direction === "long", u = U[g.timeframe];
     var out = [u + " close " + (long_ ? "under " : "above ") + (g.kind === "structure" ? (long_ ? "C" : "C′") : "the signal candle")];
@@ -340,30 +373,368 @@ SCRIPT = r"""
   function span(n, tf) { var h = Number(n) * {"1h": 1, "4h": 4, "Daily": 24}[tf]; return h % 24 === 0 ? (h / 24) + (h === 24 ? " day" : " days") : h + " h"; }
   function waitWords(comp) { var g = comp.configuration;
     return "wait up to " + comp.entry.wait + " " + U[g.timeframe] + " candles · " + span(comp.entry.wait, g.timeframe); }
-  var RANK = {setup: 0, entry: 1, context: 2, abstain: 3};
-  function criteria() {
-    var w = S.words.criteria, h = "", order = S.doc.selection.criteria.map(function (c, i) { return i; });
-    if (S.v2) order.sort(function (a, b) { var ca = S.doc.selection.criteria[a], cb = S.doc.selection.criteria[b];
-      return (RANK[ca.role] === undefined ? 4 : RANK[ca.role]) - (RANK[cb.role] === undefined ? 4 : RANK[cb.role]) || a - b; });
-    order.forEach(function (i) { var c = S.doc.selection.criteria[i];
-      if (c.element === "level.condition") return;            // its own section, Key levels
-      var b = S.builder[i], m = b && METRICS[b.element] ? METRICS[b.element][0] : null, on = c.enabled !== false;
-      var win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null, nc = win && wst(win) !== "computed";
-      var named = S.v2 && (c.role === "setup" || c.role === "entry");
-      h += '<div class="kcard' + (on ? "" : " off") + '" data-ci="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' + esc(named ? ruleWords(c, i) : w[i][0]) + " " +
-        dirTag(dirOf(m, b || c)) + (nc ? ' <span class="dir d-wait">Not computed</span>' : "") + (m ? "" : ' <span class="dir d-both">Kept</span>') +
-        (c.role ? ' <span class="dir d-both">' + esc(S.roleWords[c.role] || c.role) + "</span>" : "") +
-        '</div><div class="kval">' + esc((named ? unitOf(c, i) : S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + roleTail(c)) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
-        (on ? "On" : "Paused") + '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(w[i][0]) + '" data-sw="' + i + '"></button></div>';
-    });
+
+  // ---- RULES (Vincent, 2026-10-27; the Playbook mock-ups v11 and their independent review): one page in the order of
+  //: the decision — the Timeframe, the Setup and what cancels it, the Entry, Context, Abstains when. A criterion's role
+  //: is its section and its colour, never a tag; a key level is a criterion like the others
+  var ROLE_C = {setup: "#58A6FF", entry: "#A78BFA", context: "#2DD4BF", abstain: "#FB923C"};
+  var ROLE_T = {setup: "Setup", entry: "Entry", context: "Context", abstain: "Abstains when"};
+  //: the engine's events (`roles.ELEMENTS`) for a version written before the roles
+  var EVENTS = {"daily.close_above_20d_high": 1, "daily.body": 1, "daily.upper_wick": 1, "4h.structure_abc": 1, divergence: 1};
+  //: THE ENTRY CANDLE (Vincent, 2026-10-27: « une fausse cassure se gère mieux au niveau de l'entry »): a candle's shape,
+  //: entered at Confirm, reads the setup's own candle — shown in Entry, judged exactly as before
+  var CANDLE = {"m.body": 1, "m.upper_wick": 1, "daily.body": 1, "daily.upper_wick": 1};
+  var STEP = {"1h": 1, "4h": 4, "Daily": 24};
+  function isEvent(c) {
+    if (c.element === "level.condition") return /^(crossed|swept)_/.test(c.comparison);
+    var m = METRICS[c.element]; return m ? !!m[0].event : !!EVENTS[c.element]; }
+  function sectionOf(c) {
+    if (c.role === "setup" || c.role === "trigger") return "setup";
+    if (c.role === "entry" || c.role === "context" || c.role === "abstain") return c.role;
+    return isEvent(c) ? "setup" : "context"; }
+  //: the configuration and the entry as the version reads them: its own, or the compatibility reader's for one before
+  function confOf() { var comp = compOf(); return comp && comp.configuration ? comp.configuration : S.conf ? S.conf.configuration : null; }
+  function entryOf() { var comp = compOf(); return comp && comp.configuration ? comp.entry : S.conf ? S.conf.entry : null; }
+  function candleIdx() {
+    var e = entryOf(), out = []; if (e && e.kind === "trigger") return out;
+    S.doc.selection.criteria.forEach(function (c, i) { if (CANDLE[c.element] && sectionOf(c) === "setup") out.push(i); });
+    return out; }
+  function validityWords(v, tf) { return v.kind === "hours" ? v.hours + " h" : v.n + " " + U[tf] + (String(v.n) === "1" ? " candle" : " candles"); }
+  function derivedWords(g, long_) { return U[g.timeframe] + " close " + (long_ ? "under " : "above ") + (g.kind === "structure" ? (long_ ? "C" : "C′") : "the signal candle"); }
+  function rrow(key, k, v, sub, tag) {
+    return '<button class="prow" data-rr="' + key + '"><span class="pk">' + esc(k) + '</span><span class="pv">' + esc(v) + (sub ? "<small>" + esc(sub) + "</small>" : "") +
+      "</span>" + (tag || "") + '<span class="chev">›</span></button>'; }
+  function ruleCard(i, sec) {
+    var c = S.doc.selection.criteria[i], w = S.words.criteria[i], b = S.builder[i], on = c.enabled !== false, lvl = c.element === "level.condition", name, val, tags = "";
+    if (lvl && b) { var sc = SW[b.comparison] ? sweepCard(b) : null;
+      name = sc ? sc[0] : b.params.period + " · " + (K.names[b.params.level] || b.params.level);
+      val = sc ? sc[1] : w[1] + " · " + w[2];
+      //: A SWEEP IN THE SETUP (Playbook v15): its card says the movement, the Level row the level it relates to
+      if (sc && sec === "setup") { name = b.comparison === "swept_above" ? "Swept above, closed back under" : "Swept below, closed back above";
+        val = "valid " + (b.params.life || K.cat.levels.life) + " candles · " + ((b.params.again || "yes") === "yes" ? "fires again" : "fires once"); } }
+    else {
+      var m = b && METRICS[b.element] ? METRICS[b.element][0] : null, win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null;
+      name = S.v2 && sec === "setup" ? ruleWords(c, i) : w[0];
+      val = sec === "setup" ? w[2] : S.abstains[i] ? w[1] + " · " + S.abstains[i] : m ? cardVal(m, b, w) : w[1] + " · " + w[2];
+      if (win && wst(win) !== "computed") tags += ' <span class="dir d-wait">Not computed</span>';
+      if (!m) tags += ' <span class="dir d-both">Kept</span>'; }
+    return '<div class="kcard r-' + sec + (on ? "" : " off") + '" data-' + (lvl ? "li" : "ci") + '="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' +
+      esc(name) + tags + '</div><div class="kval">' + esc(val) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' + (on ? "On" : "Paused") +
+      '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-sw="' + i + '"></button></div>'; }
+  //: INVALIDATED IF (review of v10, objections 1 and 2): what cancels the setup before the entry, in one place — its price,
+  //: « None » for a version that has none (an old version reads WITHOUT invalidation), an invalidation the upgrade adds said
+  //: « Added », never silently; each delay with its origin
+  function invRows() {
+    var comp = compOf(), g = confOf(), e = entryOf(); if (!comp || !g || !e) return "";
+    var long_ = comp.direction === "long", inv = !!(S.conf && S.conf.invalidates), v = comp.validity, tfE = e.kind === "trigger" ? e.timeframe : g.timeframe;
+    var price = !inv ? "None" : comp.configuration ? invWords(comp).join(" · ") : derivedWords(g, long_);
+    var added = inv && S.draft && S.baseDoc && S.baseDoc.clock !== "unit-closes" ? '<span class="dir d-wait">Added</span>' : "";
+    var h = rrow("cfg", "Price", price, "", added);
+    if (e.kind === "trigger") h += rrow("ent-conf", "Trigger", "Within " + e.wait + " " + U[g.timeframe] + " candles", "from the setup close");
+    else if (v) h += rrow("validity", "Confirm", "Within " + validityWords(v, tfE), "from the setup close");
+    if (e.order && v) h += rrow("ent-order", "Order", "Rests " + validityWords(v, tfE), (e.kind === "trigger" ? "from its placing" : "from Confirm") + " · unfilled part then cancelled");
+    return '<div class="rsub">Invalidated if</div><div class="kcardlist rrows r-setup" id="binv">' + h + "</div>"; }
+  //: ENTRY (review of v10, objection 1): « At Confirm » — the order leaves or is placed at Confirm — or « After a trigger »;
+  //: the Order row says when it leaves
+  function entryBlock() {
+    var comp = compOf(), g = confOf(), e = entryOf(); if (!comp || !g || !e) return "";
+    var long_ = comp.direction === "long", trig = e.kind === "trigger", h = "";
+    var seg = '<div class="seg rseg" role="group">' + [["confirmation", "At Confirm"], ["trigger", "After a trigger"]].map(function (o) {
+      return '<button type="button" data-ek="' + o[0] + '" aria-pressed="' + ((o[0] === "trigger") === trig) + '">' + o[1] + "</button>"; }).join("") + "</div>";
+    //: THE CONFIRMATION IN ONE LINE (Playbook v15): its unit and its rule; a level's close said « the level », named once
+    if (trig) { var li = levelIdx(), onLevel = li >= 0 && S.doc.selection.criteria[li].role === "entry";
+      h += rrow("ent-conf", "Confirmation", onLevel ? U[e.timeframe] + " close " + (long_ ? "above" : "below") + " the level" : U[e.timeframe] + " · " + triggerWords(comp)); }
+    candleIdx().forEach(function (i) { var w = S.words.criteria[i];
+      h += '<button class="prow" data-rc="' + i + '"><span class="pk">Candle</span><span class="pv">' + esc(w[0] + " · " + w[2]) + "<small>" +
+        esc("the " + U[g.timeframe] + " setup candle") + '</small></span><span class="chev">›</span></button>'; });
+    h += e.order ? rrow("ent-order", "Order", "Limit " + priceWords(e.order, long_), trig ? "placed at the trigger close" : "placed at Confirm")
+      : rrow("ent-order", "Order", "At once · max " + pctOf(e.max_over || "0.01") + " % " + (long_ ? "above" : "below") + " the close");
+    return seg + '<div class="kcardlist rrows r-entry" id="bentry">' + h + "</div>"; }
+  //: THE PAGE IN THE TRADER'S REASONING (Playbook v15, Vincent 2026-10-27; SMB Capital's framework as reference, our
+  //: words kept): Context → Setup (the movement and the level it relates to) → Entry (the confirmation, then the
+  //: order) → Plan (what ends it before the entry, the exits, the risk) — ONE page; the rail and the tabs are its anchors
+  ROLE_C.plan = "#C9C9C4"; ROLE_T.plan = "Plan"; ROLE_T.abstain = "Never when";
+  var PARTS = [["context", "Context"], ["setup", "Setup"], ["entry", "Entry"], ["plan", "Plan"]];
+  //: THE LEVEL THE ENTRY REFERS TO: the entry's own level criterion, else the setup's swept or crossed level
+  function levelIdx() {
+    var crit = S.doc.selection.criteria, i;
+    for (i = 0; i < crit.length; i++) if (crit[i].role === "entry" && crit[i].element === "level.condition" && crit[i].enabled !== false) return i;
+    for (i = 0; i < crit.length; i++) if (crit[i].element === "level.condition" && crit[i].enabled !== false && sectionOf(crit[i]) === "setup") return i;
+    return -1; }
+  function levelName(i, long_) {
+    var b = S.builder[i] || S.doc.selection.criteria[i], p = b.params || {};
+    if (p.kind === "key") return "Key level";
+    if (p.kind === "pivot") return "Swing " + (p.side || (long_ ? "high" : "low"));
+    if (p.kind === "b") return long_ ? "B" : "B′";
+    return (p.period || "") + " · " + (K.names[p.level] || p.level || ""); }
+  function levelSub(i) {
+    var c = S.doc.selection.criteria[i], b = S.builder[i] || c, p = b.params || {};
+    if (p.kind === "key") return "Just crossed, else nearest ahead";
+    if (SW[c.comparison] && b && (b.params || {}).kind === "pivot") return "Pivot confirmed by " + b.params.strength;
+    return ""; }
+  //: THE MOVEMENT A SETUP DRAWS: an A–B–C pullback, a breakout, a sweep of a level, or a signal candle
+  function movement() {
+    var crit = S.doc.selection.criteria.filter(function (c) { return c.enabled !== false && sectionOf(c) === "setup"; });
+    var has = function (f) { return crit.some(f); };
+    if (has(function (c) { return /structure_abc/.test(c.element); })) return "pullback";
+    if (has(function (c) { return c.element === "level.condition" && SW[c.comparison]; })) return "sweep";
+    if (has(function (c) { return /breakout_high|breakdown_low|close_above_20d_high/.test(c.element); })) return "breakout";
+    return "signal"; }
+  // ---- THE SCHEMATIC (Playbook v15 reviews): the past movement muted, as context; ONE deciding close — the trigger's,
+  // ---- or Confirm's —; a limit drawn as an order resting from that close at its price; the fill a hypothetical return to
+  // ---- it, ending at the entry; « At once », the entry at the close. Stop and Target secondary, at their real
+  // ---- proportions (a Target in R is R times the entry–stop distance); the lines' names in a gutter; never a chart
+  function schematic() {
+    var comp = compOf(), e = entryOf(); if (!comp || !e) return "";
+    var long_ = comp.direction !== "short", trig = e.kind === "trigger", mv = movement(), o = e.order || null;
+    var tgt = comp.target || {}, R = tgt.kind === "r_multiple" ? Math.min(Math.max(parseFloat(tgt.r) || 2, 0.5), 4) : 2;
+    var li = levelIdx(), lvlName = li >= 0 ? levelName(li, long_) : null, P = long_ ? "" : "′";
+    //: THE GEOMETRY IN PRICE UNITS, A LONG'S (a short is its mirror): the movement, the Confirm candle
+    //: [x, open, close, high, low], the stop under what its rule names
+    var path, marks = [], level = null, cand, stop, CX = 470, cx = 290;
+    if (mv === "pullback") {
+      path = [[40, 1], [170, 10], [290, 6], [370, 7.4]]; marks = [["B", 170, 10, 1], ["C", 290, 6, -1]]; stop = 5.6;
+      cand = o && o.price === "at_b" && !trig ? [CX, 9.4, 10.9, 11.1, 9.2] : [CX, 7.6, 8.8, 9.1, 7.4];
+      if (o && o.price === "at_b" && !trig) level = 10;
+    } else if (mv === "breakout") {
+      level = 6; path = [[40, 2], [110, 5.6], [170, 4.2], [235, 5.8], [300, 4.4], [360, 5.6], [400, 5.2]];
+      cand = [CX, 5.5, 7.4, 7.6, 5.3]; stop = 3.9;
+    } else if (mv === "sweep") {
+      level = 5; path = [[40, 11.5], [160, 5], [270, 8.6], [400, 6.6]];
+      cand = [CX, 6.4, 6.9, 7.2, 4.1]; stop = 3.8;
+    } else {
+      path = [[40, 2], [190, 3.6], [330, 5.2], [400, 5.5]]; cand = [CX, 5.6, 8.0, 8.2, 5.4]; stop = 5.1;
+    }
+    //: AFTER A TRIGGER, ITS CLOSE IS THE ONE DRAWN: the movement and Confirm's close become the approach to it
+    var dc = cand;
+    if (trig) { var q = cand[2]; level = mv === "pullback" ? 10.6 : level != null ? Math.max(level, q + 0.8) : q + 0.8;
+      path = path.map(function (p) { return [p[0] * 0.8, p[1]]; }).concat([[350, q], [CX - 50, q + 0.4 * (level - q)]]);
+      marks = marks.map(function (m) { return [m[0], m[1] * 0.8, m[2], m[3]]; }); cx = 290 * 0.8;
+      dc = [CX, level - 0.3, level + 1.6, level + 1.8, level - 0.4]; }
+    var closeP = dc[2], words, op = null;
+    //: THE ORDER: at once (none — the entry is the close), or a limit at its rule's price — on the level, at B, N % under
+    if (!o) words = "At once";
+    else if (o.price === "breakout_level" && trig) { op = level; words = "Limit on the level"; }
+    else if (o.price === "at_b") { op = level != null ? level : 10; words = "Limit at B" + P; }
+    else { op = closeP - (closeP - stop) * 0.3; words = "Limit " + pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
+    var FX = CX + 190, entry = op == null ? [CX + 20, closeP] : [FX, op];
+    var ep = entry[1], tp = ep + R * Math.max(ep - stop, 0.6);
+    //: THE FILL, HYPOTHETICAL: from the close, a little further, then back to the order — never a gain drawn
+    var fill = op == null ? null : [[CX + 10, closeP], [CX + 55, closeP + 0.35 * (closeP - op)], [FX, op]];
+    var all = path.map(function (p) { return p[1]; }).concat([stop, tp, dc[3], dc[4], ep]);
+    var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
+    var stopW = modVal(comp, "stop"), tgtW = tgt.kind === "r_multiple" ? tgt.r + " R" : (modVal(comp, "target") || "");
+    var lvlW = lvlName || (mv === "breakout" ? (long_ ? "Range high" : "Range low") : mv === "pullback" ? "B" + P : "Level");
+    var closeW = trig ? U[e.timeframe] + " close " + (long_ ? "above" : "below") : "Confirm";
+    function draw(mobile) {
+      //: 3 : 1 on a desktop, 3 : 2 on a phone; the drawing left, the lines' names in the gutter right
+      var W = mobile ? 360 : 1000, H = mobile ? 250 : 330, top = mobile ? 24 : 28, bot = H - (mobile ? 22 : 26);
+      var gut = mobile ? 216 : 760, sz = mobile ? 13 : 15, sx = mobile ? 0.3 : 1;
+      var Y = function (v) { var u = (v - lo) / (hi - lo || 1); return Math.round(long_ ? bot - u * (bot - top) : top + u * (bot - top)); };
+      var X = function (x) { return Math.round(x * sx) + (mobile ? 6 : 0); };
+      function txt(x, y, s, col, a, w, cls) { return '<text' + (cls ? ' class="' + cls + '"' : "") + ' x="' + x + '" y="' + y + '" fill="' + col + '" font-size="' + sz +
+        '" font-weight="' + (w || 500) + '" text-anchor="' + (a || "start") + '">' + esc(s) + "</text>"; }
+      function line(cls, x1, y1, x2, y2, col, dash, w, op_) { return '<line class="' + cls + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 +
+        '" stroke="' + col + '" stroke-width="' + (w || 1.5) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + (op_ ? ' stroke-opacity="' + op_ + '"' : "") + "/>"; }
+      function poly(cls, pts, col, w, dash, op_) { return '<polyline class="' + cls + '" points="' + pts.map(function (p) { return X(p[0]) + "," + Y(p[1]); }).join(" ") +
+        '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="round" stroke-linecap="round"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") +
+        (op_ ? ' stroke-opacity="' + op_ + '"' : "") + "/>"; }
+      //: THE GUTTER: each line's name (and its rule, on a second line when it is long), never on the path; names pushed
+      //: apart when two lines are close
+      var CH = mobile ? 6.8 : 8.2, room = Math.floor((W - gut - 14) / CH);
+      //: two balanced lines when the words do not fit one — « under the » / « signal candle », never a word alone
+      function wrap(s) { if (s.length <= room) return [s];
+        var w = s.split(" "), best = null;
+        for (var k = 1; k < w.length; k++) { var l = w.slice(0, k).join(" "), r = w.slice(k).join(" "), m = Math.max(l.length, r.length);
+          if (!best || m < best[0]) best = [m, l, r]; }
+        return best ? [best[1], best[2]] : [s]; }
+      var labs = [];
+      function gutter(y, name, wds, col, w) { var one = wds ? name + " · " + wds : name;
+        labs.push({y: y, col: col, w: w, one: !wds, lines: one.length <= room ? [one] : wds ? [name].concat(wrap(wds)) : wrap(name)}); }
+      var b = "";
+      //: SECONDARY: the level, the stop and the Target — thin, muted, named in the gutter
+      if (level != null) { var ly = Y(level), at = mv === "pullback" ? (trig ? 300 : 170) : (path[1] || path[0])[0];
+        b += line("sch-level", X(at), ly, gut, ly, "#58A6FF", "2 4", 1.2); gutter(ly, lvlW, "", "#58A6FF"); }
+      var sy = Y(stop), ty = Y(tp);
+      b += line("sch-stop", X(mv === "pullback" ? cx : CX), sy, gut, sy, "#FB7185", "6 5", 1, 0.7) +
+        line("sch-target", X(CX), ty, gut, ty, "#4ADE80", "6 5", 1, 0.7);
+      gutter(sy, "Stop", stopW.charAt(0).toLowerCase() + stopW.slice(1), "#E8909C", 400);
+      gutter(ty, "Target", tgtW, "#7FD9A0", 400);
+      //: THE PAST, MUTED: context, not the subject
+      b += poly("sch-path", path.concat([[CX - 12, dc[1]]]), "#6E6E74", 1.6);
+      marks.forEach(function (m) { var my = Y(m[2]), up = (m[3] > 0) === long_; b += txt(X(m[1]), up ? my - 10 : my + 20, m[0] + P, "#8A8A86", "middle", 400); });
+      //: THE DECIDING CLOSE, the one candle drawn, named
+      var x = X(CX), w = mobile ? 10 : 16, a = Y(dc[1]), c = Y(dc[2]), col = long_ ? "#26a69a" : "#ef5350";
+      b += '<g class="sch-close">' + line("", x, Y(dc[3]), x, Y(dc[4]), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(a, c) + '" width="' + w +
+        '" height="' + Math.max(Math.abs(a - c), 3) + '" fill="' + col + '" rx="2"/></g>';
+      b += txt(x, long_ ? Y(dc[3]) - 10 : Y(dc[3]) + 20, closeW, "#D6D6D2", "middle");
+      var ex = X(entry[0]), ey = Y(entry[1]);
+      if (op != null) {
+        //: THE ORDER, PLACED AT THE CLOSE: a solid bar at its price from the close on, opened by a bracket — never a dotted line
+        var oy = Y(op), ox = X(CX + 12);
+        b += '<g class="sch-order">' + line("", ox, oy, gut, oy, "#A78BFA", "", 3) + line("", ox, oy - 7, ox, oy + 7, "#A78BFA", "", 3) + "</g>";
+        gutter(oy, words, "", "#A78BFA");
+        //: THE FILL, IF IT COMES: a dashed, lighter return to the order, the entry where it meets it
+        b += poly("sch-fill", fill, "#A78BFA", 2, "4 4", 0.75);
+        b += '<circle class="sch-entry" cx="' + ex + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
+        //: « Entry » under the order, on the side the fill does not come from; on a phone left of the marker, clear of the gutter
+        b += txt(mobile ? ex + 4 : ex, ey + (long_ ? sz + 10 : -12), "Entry", "#A78BFA", mobile ? "end" : "middle");
+      } else {
+        b += '<circle class="sch-entry" cx="' + ex + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
+        b += txt(ex + (mobile ? 9 : 12), ey + 5, words, "#A78BFA", "start");
+      }
+      labs.sort(function (p, q_) { return p.y - q_.y; });
+      var gap = sz + 3, last = -1e9;
+      labs.forEach(function (l) { var h = l.lines.length * gap, y0 = Math.max(Math.round(l.y - h / 2 + sz / 2 + 1), last + gap, sz + 2);
+        last = y0 + h - gap;
+        l.lines.forEach(function (s, k) { b += txt(gut + 10, y0 + k * gap, s, l.col, "start", l.w || (k && !l.one ? 400 : 500)); }); });
+      return '<svg class="' + (mobile ? "sch-m" : "sch-d") + '" viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="' +
+        esc([lvlName || "", closeW, words, "stop", "Target"].filter(Boolean).join(", ")) + '">' + b + "</svg>"; }
+    return '<div class="bschema" id="bschema">' + draw(false) + draw(true) + "</div>"; }
+  function dirSeg(comp) {
+    return '<div class="rtf"><span class="rk">Direction</span><div class="seg rseg" role="group" id="bdirseg">' + [["long", "Long"], ["short", "Short"]].map(function (o) {
+      return '<button type="button" data-rdir="' + o[0] + '" aria-pressed="' + (comp ? comp.direction === o[0] : o[0] === "long") + '">' + o[1] + "</button>"; }).join("") + "</div></div>"; }
+  function setDirection(d) {
+    var comp = compOf(); if (!comp || comp.direction === d) return;
+    if (d === "short" && comp.entry.kind === "structure" && !holds("m.structure_abc_short").length) return refuse("Structure A-B-C: Long only");
+    if (S.doc.result.kind !== "plan:composed") return confirmOp({op: "result", kind: "plan:composed", composition: Object.assign(JSON.parse(JSON.stringify(comp)), {direction: d})});
+    confirmOp({op: "compose", modules: {direction: d}}); }
+  function rules() {
+    var g = confOf(), comp = compOf(), e = entryOf(), groups = {setup: [], entry: [], context: [], abstain: []}, cand = candleIdx(), li = levelIdx(), h = "";
+    S.doc.selection.criteria.forEach(function (c, i) { if (cand.indexOf(i) < 0 && !(i === li && c.role === "entry")) groups[sectionOf(c)].push(i); });
+    function head(sec, n, unit, add, id) {
+      return '<div class="rsech"><h3><i style="background:' + ROLE_C[sec] + '"></i>' + ROLE_T[sec] + (n == null ? "" : ' <span class="rn">' + n + "</span>") + "</h3>" +
+        (unit ? '<span class="ru">' + esc(unit) + "</span>" : "") + (add ? '<button class="radd" id="badd-' + (id || sec) + '" style="color:' + ROLE_C[sec] +
+        ";border-color:" + ROLE_C[sec] + '66">+ Add</button>' : "") + "</div>"; }
+    function sub(t, add) { return '<div class="rsub rsubh"><span>' + esc(t) + "</span>" + (add ? '<button class="radd rsmall" id="badd-' + add + '" style="color:' + ROLE_C[add] +
+      ";border-color:" + ROLE_C[add] + '66">+ Add</button>' : "") + "</div>"; }
+    function cards(sec) { return groups[sec].map(function (i) { return ruleCard(i, sec); }).join(""); }
+    el("bschemawrap").innerHTML = schematic();
+    h += dirSeg(comp);
+    //: 1 · CONTEXT: the markets, what must be true, when never
+    h += '<div class="rsec" data-rsec="context" id="rsec-context">' + head("context", groups.context.length + groups.abstain.length, "", true) +
+      '<div id="buni"></div>' + sub("Must be true") + cards("context") + sub("Never when", "abstain") + cards("abstain") + "</div>";
+    //: 2 · SETUP: its unit, the movement, the level
+    h += '<div class="rsec" data-rsec="setup" id="rsec-setup">' + head("setup", null, "", true);
+    if (g) h += '<div class="rtf"><span class="rk">Timeframe</span><div class="seg rseg" role="group" id="btfseg">' + ["1h", "4h", "Daily"].map(function (x) {
+      return '<button type="button" data-rtf="' + x + '" aria-pressed="' + (g.timeframe === x) + '">' + U[x] + "</button>"; }).join("") + "</div></div>";
+    var mvh = cards("setup"); if (mvh) h += sub("Movement") + mvh;
+    if (li >= 0) h += '<div class="kcardlist rrows r-setup" id="blevel"><button class="prow" data-rl="' + li + '"><span class="pk">Level</span><span class="pv">' +
+      esc(levelName(li, !comp || comp.direction !== "short")) + (levelSub(li) ? "<small>" + esc(levelSub(li)) + "</small>" : "") + '</span><span class="chev">›</span></button></div>';
+    h += "</div>";
+    //: 3 · ENTRY: the confirmation, then the order
+    var eb = entryBlock(); if (eb) h += '<div class="rsec" data-rsec="entry" id="rsec-entry">' + head("entry", null, "", false) + eb + "</div>";
+    //: 4 · PLAN: what ends it before the entry, then the exits and the risk
+    h += '<div class="rsec" data-rsec="plan" id="rsec-plan">' + head("plan", null, "", false) + invRows();
+    if (comp) h += '<div class="rsub">Exits and risk</div><div class="kcardlist rrows r-plan" id="bexits">' +
+      [["stop", "Stop"], ["target", "Target"], ["after_fill", "Exit rule"]].map(function (r) { return '<button class="prow" data-rm="' + r[0] + '"><span class="pk">' + r[1] +
+        '</span><span class="pv">' + esc(modVal(comp, r[0])) + '</span><span class="chev">›</span></button>'; }).join("") +
+      '<button class="prow" id="brisktoggle"><span class="pk">Risk</span><span class="pv">' + esc(modVal(comp, "size")) + '</span><span class="chev">' + (S.riskOpen ? "⌄" : "›") + "</span></button></div>" +
+      '<div id="brisk"' + (S.riskOpen ? "" : " hidden") + "></div>";
+    else h += '<div class="kcardlist rrows r-plan"><div style="padding:14px"><button class="bbtn pri" id="bcompose2">Compose a plan</button></div></div><div id="brisk"></div>';
+    //: THE PLAN ON ONE MARKET OF THE PREVIEW (Vincent, 2026-10-13, kept): its chart and its figures, its rows above
+    h += '<div id="btrade"></div></div>';
     el("bcrit").innerHTML = h;
-  }
-  function wireCriteria() {
-    Array.prototype.forEach.call(document.querySelectorAll("[data-sw]"), function (b) { b.onclick = function (ev) { ev.stopPropagation();
+    wireRules(); }
+  function wireRules() {
+    var box = el("bcrit"), each = function (q, f) { Array.prototype.forEach.call(box.querySelectorAll(q), f); };
+    each("[data-sw]", function (b) { b.onclick = function (ev) { ev.stopPropagation();
       op({op: "toggle", index: +b.dataset.sw, enabled: b.getAttribute("aria-checked") !== "true"}); }; });
-    Array.prototype.forEach.call(document.querySelectorAll(".kcard[data-ci]"), function (r) {
-      r.onclick = function () { editCriterion(+r.dataset.ci); };
+    each(".kcard[data-ci]", function (r) { r.onclick = function () { editCriterion(+r.dataset.ci); };
       r.onkeydown = function (e) { if (e.key === "Enter") editCriterion(+r.dataset.ci); }; });
+    each(".kcard[data-li]", function (r) { r.onclick = function () { editLevel(+r.dataset.li); }; });
+    each("[data-rc]", function (r) { r.onclick = function () { editCriterion(+r.dataset.rc); }; });
+    each("[data-rr]", function (r) { r.onclick = function () { var k = r.dataset.rr;
+      if (k === "validity") return editModule("validity");
+      asV2(k === "cfg" ? function () { editConfiguration("inv"); } : function () { editEntry(null, k === "ent-conf" ? "confirmation" : "order"); }); }; });
+    each("[data-ek]", function (b) { b.onclick = function () { var want = b.dataset.ek;
+      asV2(function () { editEntry(want, want === "trigger" ? "confirmation" : "order"); }); }; });
+    each("[data-rtf]", function (b) { b.onclick = function () { if (b.getAttribute("aria-pressed") !== "true") askTimeframe(b.dataset.rtf); }; });
+    ["setup", "context", "abstain"].forEach(function (s) { var b = el("badd-" + s); if (b) b.onclick = function () { addTo(s, ""); }; });
+    each("[data-rl]", function (r) { r.onclick = function () { var i = +r.dataset.rl;
+      if (S.doc.selection.criteria[i].role === "entry") asV2(function () { editEntry(null, "level"); }); else editLevel(i); }; });
+    each("[data-rm]", function (r) { r.onclick = function () { editModule(r.dataset.rm); }; });
+    each("[data-rdir]", function (b) { b.onclick = function () { if (b.getAttribute("aria-pressed") !== "true") setDirection(b.dataset.rdir); }; });
+    if (el("brisktoggle")) el("brisktoggle").onclick = function () { S.riskOpen = !S.riskOpen; render(); };
+    if (el("bcompose2")) el("bcompose2").onclick = function () { op(S.v2 ? {op: "result", kind: "plan:composed"} : {op: "result", kind: "plan:composed", composition: K.cat.composer.defaults}); };
+  }
+  //: A VERSION BEFORE THE TIMEFRAME MANDATE, ITS SETUP OR ENTRY OPENED: its draft upgraded first, as the editor does at any
+  //: first edit (`configuration.upgrade`) — its configuration as it reads, no invalidation written
+  function asV2(fn) {
+    var comp = compOf(); if (S.v2 && comp && comp.configuration) return fn();
+    if (!(S.conf && S.conf.configuration)) return;
+    //: OPENING WRITES NOTHING (Playbook v15 review): the sheet reads the version in the new form; its Done converts it,
+    //: the conversion's behaviour said first (`guarded`)
+    S.virt = true; fn(); }
+  //: THE TIMEFRAME, SAID BEFORE IT CHANGES (Vincent, 2026-10-27): what moves with it, old → new, from a dry run of the
+  //: editor's own operation — then Change
+  function askTimeframe(tf) {
+    var g = confOf(), comp = compOf(), e = entryOf(); if (!g || !comp) return;
+    var long_ = comp.direction === "long", from = U[g.timeframe], to = U[tf], was = function (a, b) { return "<s>" + esc(a) + "</s> → " + esc(b); };
+    var conf = {kind: g.kind, timeframe: tf, invalidation: (comp.configuration && comp.configuration.invalidation) || []};
+    post("edit", {op: "configure", configuration: conf, dry: true}).then(function (r) {
+      if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
+      var rows = [["Timeframe", was(from, to)]];
+      S.doc.selection.criteria.forEach(function (c, i) { if (sectionOf(c) === "setup" && c.enabled !== false) rows.push([S.words.criteria[i][0], was(from, to)]); });
+      if (e && e.kind === "trigger" && STEP[e.timeframe] > STEP[tf]) rows.push(["Trigger", was(U[e.timeframe], to)]);
+      var v = comp.validity;
+      if (v && v.kind === "candles" && e && e.kind !== "trigger") rows.push(["Confirm", esc(v.n + " candles · ") + was(span(v.n, g.timeframe), span(v.n, tf))]);
+      if (!(S.conf && S.conf.invalidates)) rows.push(["Price", was("None", derivedWords({kind: g.kind, timeframe: tf}, long_))]);
+      //: A VERSION BEFORE CONVERTED BY THIS CHANGE: its behaviour's changes said here, once (the Price row says its invalidation)
+      var said = (r[1].changed || []).concat((r[1].converts || []).filter(function (x) { return !/^invalidated by/.test(x) || (S.conf && S.conf.invalidates); }));
+      said.forEach(function (x) { rows.push(["", esc(x.replace(/^./, function (y) { return y.toUpperCase(); }))]); });
+      sheet("Timeframe · " + from + " → " + to, '<div class="kcardlist" id="btfchg">' + rows.map(function (x) {
+        return '<div class="prow"><span class="pk">' + esc(x[0]) + '</span><span class="pv">' + x[1] + "</span></div>"; }).join("") + "</div>",
+        [["Cancel", closeSheet], ["Change", function () { confirmNow({op: "configure", configuration: conf}, "Timeframe " + to); }, true]]); }); }
+  //: + ADD IN ITS SECTION (Vincent, 2026-10-27): what fits it — an event in the Setup, on its unit; a condition in Context
+  //: and Abstains when — by its type, Location · Mechanism · Shape · Behavior, each with what it is for, in one line, never
+  //: a promise (independent review of v11)
+  var TYPES = [["Location", ["level:swept", "level:crossed", "level:key", "m.breakout_high", "m.breakdown_low", "m.close_vs_ema"]],
+               ["Mechanism", ["m.structure_abc", "m.structure_abc_short", "m.adx", "m.ema_vs_ema", "m.change"]],
+               ["Shape", ["m.range_width"]],
+               ["Behavior", ["m.body", "m.upper_wick", "m.volume", "m.volume_change", "m.oi_change", "m.funding", "m.rsi", "m.relative_strength", "divergence"]]];
+  var USE = {"level:swept": "A false break: price pierces a level and closes back", "level:crossed": "A level taken by a close",
+    "level:key": "Where the price stands against a level", "m.breakout_high": "The price leaves its range by the top",
+    "m.breakdown_low": "The price leaves its range by the bottom", "m.close_vs_ema": "Above or below the trend's average",
+    "m.structure_abc": "Impulse, pullback, then the trend resumes", "m.structure_abc_short": "Impulse, pullback, then the trend resumes",
+    "m.adx": "Is the market trending or ranging?", "m.ema_vs_ema": "The trend, read by two averages", "m.change": "How far the last impulse went",
+    "m.range_width": "How tight the compression is before the break", "m.body": "A candle with a large body",
+    "m.upper_wick": "The close sits at the top of the candle", "m.volume": "Traded over a window, in $", "m.volume_change": "Interest rising behind the move",
+    "m.oi_change": "New positions entering", "m.funding": "How crowded one side is", "m.rsi": "Buyers or sellers already exhausted",
+    "m.relative_strength": "Stronger or weaker than BTC or ETH", divergence: "The move is losing strength"};
+  var LVL = {"level:swept": "Swept", "level:crossed": "Crossed", "level:key": "Key level"};
+  function addTo(sec, q) {
+    var comp = compOf(), g = confOf(), dir = comp ? comp.direction : null, setup = sec === "setup", win = setup && g ? UW[g.timeframe] : null;
+    var listed = {}; TYPES.forEach(function (t) { t[1].forEach(function (x) { listed[x] = 1; }); });
+    var extra = Object.keys(METRICS).filter(function (id) { return !listed[id]; });
+    function fits(id) {
+      if (LVL[id]) return setup ? id !== "level:key" : sec === "context" && id === "level:key";
+      var m = METRICS[id] && METRICS[id][0]; if (!m || !!m.event !== setup) return false;
+      if (win && !m.windows.some(function (w) { return w.window === win && USABLE[wst(w)]; })) return false;
+      //: an abstention is above, below, at most or at least a value (`editor._as_stored`)
+      return sec !== "abstain" || m.comparisons.some(function (x) { return FLIP[x[0]]; }); }
+    var groups = TYPES.map(function (t) { return [t[0], t[1].concat(t[0] === "Behavior" ? extra : []).filter(fits)]; }).filter(function (t) { return t[1].length; });
+    var body = '<input class="search" id="bq" placeholder="Search" aria-label="Search criteria" value="' + esc(q || "") + '">' + groups.map(function (t) {
+      return '<div class="grp">' + t[0] + "</div>" + t[1].map(function (id) {
+        var name = LVL[id] || METRICS[id][0].label;
+        return '<button class="pick" data-add="' + id + '" data-name="' + esc((name + " " + t[0] + " " + (USE[id] || "") + " " + (METRICS[id] ? METRICS[id][0].search || "" : "")).toLowerCase()) +
+          '"><span class="kmid"><span class="knm">' + esc(name) + '</span><small class="kuse">' + esc(USE[id] || "") + "</small></span>" +
+          //: ONE SIDE ONLY, SAID (Vincent, 2026-10-12): a short's structure is added before the plan turns short
+          (METRICS[id] && dirOf(METRICS[id][0], METRICS[id][0].defaults) !== "both" ? dirTag(dirOf(METRICS[id][0], METRICS[id][0].defaults)) : "") +
+          '<span class="chev">›</span></button>'; }).join(""); }).join("");
+    if (!setup) body += '<div class="grp">Not available</div>' + K.cat.unavailable.map(function (u) {
+      var pending = u.windows.some(function (x) { return x.status === "signal"; });
+      return '<button class="pick na" disabled data-name="' + esc(u.name.toLowerCase()) + '"><span class="knm">' + esc(u.name) + '</span><span class="dir ' +
+        (pending ? "d-wait" : "d-both") + '">' + (pending ? "Definition pending" : "No data") + "</span></button>"; }).join("");
+    sheet("Add to " + ROLE_T[sec] + (setup && g ? " · " + U[g.timeframe] : ""), body, null);
+    var filter = function () { var v = el("bq").value.toLowerCase();
+      Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick"), function (p) { p.hidden = !!v && p.dataset.name.indexOf(v) < 0; }); };
+    el("bq").oninput = filter; filter();
+    Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick[data-add]"), function (p) { p.onclick = function () {
+      var id = p.dataset.add, long_ = dir !== "short", qv = el("bq").value, back = function () { addTo(sec, qv); };
+      if (LVL[id]) return editLevel(-1, {role: sec, candle: g ? {"1h": "1H", "4h": "4H", "Daily": "1D"}[g.timeframe] : "4H",
+        comparison: id === "level:swept" ? (long_ ? "swept_below" : "swept_above") : id === "level:crossed" ? (long_ ? "crossed_up" : "crossed_down") : "closes_above"});
+      addCriterion(id, qv, {role: sec, window: win, tf: g && g.timeframe, back: back}); }; });
   }
   //: SCAN NOW (Vincent, 2026-10-10): an admin's test, on the markets chosen — never everything
   function scanNow() {
@@ -399,7 +770,7 @@ SCRIPT = r"""
     el("bscrim").onclick = closeSheet; el("bsx").onclick = closeSheet; if (back) el("bsback").onclick = back;
     if (actions) Array.prototype.forEach.call(document.querySelectorAll("[data-sa]"), function (b) { b.onclick = actions[+b.dataset.sa][1]; });
   }
-  function closeSheet() { el("blayer").innerHTML = ""; }
+  function closeSheet() { el("blayer").innerHTML = ""; S.virt = false; }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
   function segH(name, opts, cur) {
     return '<div class="seg' + (opts.length > 3 ? " many" : "") + '" role="group" data-seg="' + name + '">' + opts.map(function (o) {
@@ -472,9 +843,10 @@ SCRIPT = r"""
       if (s) out.params[k] = s; else if (t) out.params[k] = t.value.trim(); });
     return {element: out.element, comparison: out.comparison, values: out.values, params: out.params}; }
   //: a change made in a sheet is confirmed by its button; the sheet stays open when the editor refuses it
-  function confirmOp(body, done) { status("Saving…"); post("edit", body).then(function (r) {
+  function confirmOp(body, done, then) { guarded(body, function () { confirmNow(body, done, then); }); }
+  function confirmNow(body, done, then) { status("Saving…"); post("edit", body).then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
-    closeSheet(); take(r[1], !!r[1].draft); render();
+    closeSheet(); take(r[1], !!r[1].draft); render(); if (then) then();
     //: WHAT CHANGED WITH IT, never silently (Vincent, checkpoint A): « A-B-C no longer in the setup · the stop now … »
     status((done || "Saved") + ((r[1].changed || []).length ? " · " + r[1].changed.join(" · ") : "") + " · " + paris(Date.now(), true)); }); }
   function editCriterion(i) {
@@ -486,9 +858,7 @@ SCRIPT = r"""
     //: AUTHOR SETS THE ABSTENTION ITSELF (Vincent, 2026-10-14): the comparisons are the complements of the catalogue's,
     //: the editor stores the complement; switching the role keeps the rule, said the other way
     var roles = (S.roles[i] || []).map(function (r) { return [r, S.roleWords[r] || r]; });
-    function as(r) { if (r !== "abstain") return m0; var o = JSON.parse(JSON.stringify(m0));
-      o.comparisons = m0.comparisons.filter(function (x) { return FLIP[x[0]]; }).map(function (x) { return [FLIP[x[0]], x[1]]; });
-      o.presets = []; return o; }
+    function as(r) { return asRole(m0, r); }
     function open(r) {
       var m = as(r);
       sheet(m0.label, '<div id="bconfirm"></div>' + (roles.length ? field("Role", segH("role", roles, r)) : "") + form(m, c),
@@ -504,6 +874,9 @@ SCRIPT = r"""
     open(S.doc.selection.criteria[i].role || null);
   }
   var FLIP = {above: "at_most", at_most: "above", below: "at_least", at_least: "below"};
+  function asRole(m0, r) { if (r !== "abstain") return m0; var o = JSON.parse(JSON.stringify(m0));
+    o.comparisons = m0.comparisons.filter(function (x) { return FLIP[x[0]]; }).map(function (x) { return [FLIP[x[0]], x[1]]; });
+    o.presets = []; return o; }
   function catalogue(q, ctx) {
     var body = '<input class="search" id="bq" placeholder="Search" aria-label="Search criteria" value="' + esc(q || "") + '">' + K.cat.families.map(function (f) {
       var ms = f.metrics.filter(function (m) { return !ctx || (m.event && m.windows.some(function (w) { return w.window === ctx.window; })); });
@@ -524,10 +897,13 @@ SCRIPT = r"""
   function addCriterion(id, q, ctx) {
     var m = METRICS[id][0], c = {element: id, comparison: m.defaults.comparison, values: m.defaults.values.slice(), params: JSON.parse(JSON.stringify(m.defaults.params))};
     //: FROM THE SETUP SHEET: on the setup's unit, as a Setup rule — no timeframe to choose
-    if (ctx) { c.params[m.window_param] = ctx.window; m = Object.assign({}, m, {windows: m.windows.filter(function (w) { return w.window === ctx.window; })}); }
-    sheet(ctx ? "Setup rule · " + m.label : m.label, form(m, c), [["Cancel", closeSheet], ["Add", function () { var out = collect(m, c); if (ctx) out.role = ctx.role;
-      confirmOp({op: "add", criterion: out}, "Added to the setup"); }, true]],
-      function () { catalogue(q, ctx); });
+    if (ctx && ctx.window) { c.params[m.window_param] = ctx.window; m = Object.assign({}, m, {windows: m.windows.filter(function (w) { return w.window === ctx.window; })}); }
+    //: UNDER « ABSTAINS WHEN » THE AUTHOR SETS THE ABSTENTION ITSELF (Vincent, 2026-10-14), as on its card
+    if (ctx && ctx.role === "abstain") { m = asRole(m, "abstain"); c.comparison = m.comparisons[0][0]; }
+    var setup = ctx && ctx.role === "setup";
+    sheet(setup ? "Setup rule · " + m.label : m.label, form(m, c), [["Cancel", closeSheet], ["Add", function () { var out = collect(m, c); if (ctx) out.role = ctx.role;
+      confirmOp({op: "add", criterion: out}, ctx ? "Added to " + ROLE_T[ctx.role] : "Added"); }, true]],
+      ctx && ctx.back ? ctx.back : function () { catalogue(q, ctx); });
     wireForm(m, c);
   }
   // ---- shared pieces of the v4 sheets -----------------------------------------------------------------------------
@@ -550,27 +926,17 @@ SCRIPT = r"""
     var tail = "valid " + (p.life || K.cat.levels.life) + " candles · " + ((p.again || "yes") === "yes" ? "fires again" : "fires once");
     if (p.kind === "pivot") return ["Swing " + p.side + " " + cn + " · " + how, "Pivot confirmed by " + p.strength + " · " + tail];
     return [(K.names[p.level] || p.level) + " · " + p.period + " · " + how, cn + " · " + tail]; }
-  function levels() {
-    var w = S.words.criteria, h = "";
-    S.builder.forEach(function (b, i) { if (!b || b.element !== "level.condition") return;
-      var c = S.doc.selection.criteria[i], on = c.enabled !== false, p = b.params, sc = SW[b.comparison] ? sweepCard(b) : null;
-      h += '<div class="kcard' + (on ? "" : " off") + '" data-li="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' +
-        (sc ? esc(sc[0]) + " " + dirTag(dirOf({id: "level.condition"}, b)) :
-         esc(p.period + " · " + (K.names[p.level] || p.level)) + ' <span class="dir d-both">' + esc(WN[p.candle] || p.candle) + "</span>") + '</div><div class="kval">' +
-        esc(sc ? sc[1] : w[i][1] + " · " + w[i][2]) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' + (on ? "On" : "Paused") +
-        '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="Level ' + i + '" data-swl="' + i + '"></button></div>'; });
-    el("blevels").innerHTML = h;
-    Array.prototype.forEach.call(document.querySelectorAll("[data-swl]"), function (b) { b.onclick = function (ev) { ev.stopPropagation();
-      op({op: "toggle", index: +b.dataset.swl, enabled: b.getAttribute("aria-checked") !== "true"}); }; });
-    Array.prototype.forEach.call(document.querySelectorAll(".kcard[data-li]"), function (r) { r.onclick = function () { editLevel(+r.dataset.li); }; });
-  }
   function lifeH(p) { var L = K.cat.levels; return "candles · " + (parseInt(p.life, 10) || 0) * L.hours[p.candle] + " h"; }
   function levelForm(c) {
-    var L = K.cat.levels, p = c.params, pivot = p.kind === "pivot", sw = !!SW[c.comparison];
-    var h = field("Kind", segH("kind", [["period", "Period level"], ["pivot", "Swing pivot"]], pivot ? "pivot" : "period")) +
+    var L = K.cat.levels, p = c.params, pivot = p.kind === "pivot", sw = !!SW[c.comparison], sec = c._sec;
+    //: A LEVEL IN ITS SECTION (Vincent, 2026-10-27): in the Setup an event — swept or crossed — on the Timeframe's candle,
+    //: never chosen apart; in Context a condition — close above, below or within — on a period level
+    var fits = function (x) { return !sec ? true : sec === "setup" ? /^(crossed|swept)_/.test(x) : !/^(crossed|swept)_/.test(x); };
+    var h = (sec && sec !== "setup" ? "" : field("Kind", segH("kind", [["period", "Period level"], ["pivot", "Swing pivot"]], pivot ? "pivot" : "period"))) +
       //: the engine passes at the 4h close: a sweep is read on 4H or Daily candles, never 1H
-      field("Candle", segH("candle", L.candles.filter(function (x) { return USABLE[x.status]; }).map(function (x) { return [x.window, WN[x.window] || x.window, "", sw && x.window === "1H"]; }), p.candle)) +
-      field("Condition", segH("cmp", L.comparisons.map(function (x) { return [x, x === "within_pct" ? "Within %" : (SHORT[x] || K.cmp[x] || x).replace(/^./, function (y) { return y.toUpperCase(); }), "", pivot && !SW[x]]; }), c.comparison)) +
+      (sec === "setup" && S.conf ? field("Candle", '<span class="fixed">' + esc(WN[p.candle] || p.candle) + "</span>") :
+       field("Candle", segH("candle", L.candles.filter(function (x) { return USABLE[x.status]; }).map(function (x) { return [x.window, WN[x.window] || x.window, "", sw && x.window === "1H"]; }), p.candle))) +
+      field("Condition", segH("cmp", L.comparisons.filter(fits).map(function (x) { return [x, x === "within_pct" ? "Within %" : (SHORT[x] || K.cmp[x] || x).replace(/^./, function (y) { return y.toUpperCase(); }), "", pivot && !SW[x]]; }), c.comparison)) +
       '<div id="bwithin"' + (c.comparison === "within_pct" ? "" : " hidden") + ">" + field("Within", numH("pct", c.values[0] || "1", "%")) + "</div>";
     if (pivot) h += field("Pivot", segH("side", [["high", "Swing high"], ["low", "Swing low"]], p.side)) +
       field("Confirmed by", segH("strength", L.strengths.map(function (x) { return [x, x]; }), p.strength));
@@ -601,13 +967,16 @@ SCRIPT = r"""
       el("blvlf").outerHTML = levelForm(c); wireLevel(c); });
     var life = document.querySelector('#blayer [data-num="life"]');
     if (life) life.oninput = function () { c.params.life = life.value.trim(); document.querySelector("#blayer [data-hrs]").textContent = lifeH(c.params); }; }
-  function editLevel(i) {
-    var L = K.cat.levels, add = i < 0, c = add ? {element: "level.condition", comparison: "closes_above", values: [], params: {candle: "4H", level: "prev_high", period: "Weekly"}}
-      : JSON.parse(JSON.stringify(S.builder[i]));
+  function editLevel(i, preset) {
+    var L = K.cat.levels, add = i < 0, pre = preset || {}, c = add ? {element: "level.condition", comparison: pre.comparison || "closes_above", values: [],
+      params: {candle: pre.candle || "4H", level: "prev_high", period: "Weekly"}} : JSON.parse(JSON.stringify(S.builder[i]));
+    var role = add ? pre.role : S.doc.selection.criteria[i].role;
+    c._sec = add ? pre.role : sectionOf(S.doc.selection.criteria[i]);
     //: the defaults a kind or a sweep shows when first chosen — written only for the kind and the comparison that use them
     c.params = Object.assign({level: "prev_high", period: "Weekly", side: "high", strength: "2", life: L.life, again: "yes"}, c.params);
     sheet(add ? "Add level" : "Level", levelForm(c), [[add ? "Cancel" : "Remove", add ? closeSheet : function () { confirmOp({op: "remove", index: i}, "Removed"); }],
-      [add ? "Add" : "Done", function () { var n = levelOf(c); confirmOp(add ? {op: "add", criterion: n} : {op: "replace", index: i, criterion: n}, add ? "Added" : "Saved"); }, true]]);
+      [add ? "Add" : "Done", function () { var n = levelOf(c); if (add && role) n.role = role;
+        confirmOp(add ? {op: "add", criterion: n} : {op: "replace", index: i, criterion: n}, add ? "Added" : "Saved"); }, true]]);
     wireLevel(c);
   }
 
@@ -653,7 +1022,13 @@ SCRIPT = r"""
   }
 
   // ---- PLAN: the chart, four figures, the Trade card of six rows ----------------------------------------------------
-  function compOf() { return compOfDoc(S.doc); }
+  function compOf() {
+    var c = compOfDoc(S.doc);
+    //: A VERSION BEFORE, ITS SHEET OPENED (Playbook v15 review): read in the new form from the reader, written by nothing
+    if (S.virt && c && !c.configuration && S.conf) { c = JSON.parse(JSON.stringify(c));
+      c.configuration = {kind: S.conf.configuration.kind, timeframe: S.conf.configuration.timeframe};
+      c.entry = {kind: "confirmation", max_over: (c.entry && c.entry.max_over) || "0.01"}; }
+    return c; }
   function compOfDoc(d) {
     var k = d.result.kind, C = K.cat.composer;
     if (k === "plan:composed") return d.result.composition;
@@ -671,7 +1046,7 @@ SCRIPT = r"""
         : ["Incomplete · no setup rule", "", "Setup · " + u, "bad"]; }
     if (m === "entry") {
       var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max", lim = e.order ? "limit " + priceWords(e.order, long_) : "";
-      if (e.kind === "confirmation") return ["At confirmation · " + (lim || mx), "", "Entry · " + u];
+      if (e.kind === "confirmation") return ["At Confirm · " + (lim || mx), "", "Entry · " + u];
       return [triggerWords(comp), waitWords(comp) + " · " + (lim || mx), "Entry · " + U[e.timeframe]]; }
     if (m === "stop" && ["c", "signal_extreme", "extreme_n"].indexOf(comp.stop.kind) >= 0) return [modVal(comp, "stop").replace(" candles", "") + " · " + u, ""];
     if (m === "validity" && v.kind === "candles") { var tf = e.kind === "trigger" ? e.timeframe : g.timeframe;
@@ -682,7 +1057,8 @@ SCRIPT = r"""
   function ruleWords(c, i) { return S.words.rules[i]; }
   //: a criterion's unit, as the engine reads it (`configuration.unit`, in `words.of`): a divergence's too
   function unitOf(c, i) { return S.words.units[i]; }
-  function setupIdx() { var out = []; S.doc.selection.criteria.forEach(function (c, i) { if (c.role === "setup" && c.enabled !== false) out.push(i); }); return out; }
+  function setupIdx() { var out = []; S.doc.selection.criteria.forEach(function (c, i) {
+    if (c.enabled !== false && (c.role === "setup" || (!S.v2 && sectionOf(c) === "setup"))) out.push(i); }); return out; }
   function setupWords() { return setupIdx().map(function (i) { return ruleWords(S.doc.selection.criteria[i], i); }); }
   function triggerWords(comp) {
     var i = S.doc.selection.criteria.map(function (c) { return c.role; }).indexOf("entry");
@@ -692,7 +1068,7 @@ SCRIPT = r"""
     if (m === "direction") return long_ ? "Long" : "Short";
     if (m === "entry") return e.kind === "structure" ? (long_ ? "Structure A-B-C" : "Structure A′-B′-C′") : "Signal close " + (WN[e.timeframe] || e.timeframe) + " · " + (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
     if (m === "stop" && s.kind === "signal_extreme" && swept()) return long_ ? "Under the wick" : "Above the wick";
-    if (m === "stop") return {c: long_ ? "Under C" : "Above C′", signal_extreme: "Signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
+    if (m === "stop") return {c: long_ ? "Under C" : "Above C′", signal_extreme: long_ ? "Under the signal candle" : "Above the signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
       level: s.period + " " + (K.names[s.level] || s.level), share: pctOf(s.share) + " % from entry"}[s.kind];
     if (m === "target") return {key_level: "Key level", r_multiple: t.r + " R", level: t.period + " " + (K.names[t.level] || t.level)}[t.kind];
     if (m === "validity") return v.kind === "hours" ? v.hours + " h" : v.n + " candles";
@@ -706,8 +1082,9 @@ SCRIPT = r"""
             broken: long_ ? "broken high" : "broken low", matrix: a.period + " " + (K.names[a.name] || a.name)}[a.level]; }
   function exitVal(comp) {
     var a = comp.after_fill || {kind: "hold"}, long_ = comp.direction === "long", tf = exitTf(comp);
-    if (a.kind === "time_exit") return a.n + " × " + tf;
-    if (a.kind === "structural_exit") return tf + " close " + (long_ ? "< " : "> ") + exitLevel(a, long_);
+    if (a.kind === "time_exit") return a.n + " × " + (U[tf] || WN[tf] || tf);
+    //: IN WORDS (Playbook v15 review): « 4H close under the broken high », never « 4h close < broken high »
+    if (a.kind === "structural_exit") return (U[tf] || WN[tf] || tf) + " close " + (long_ ? "under " : "above ") + ({c: "", matrix: "the "}[a.level] !== undefined ? {c: "", matrix: "the "}[a.level] : "the ") + exitLevel(a, long_);
     return "Stop · Target"; }
   function planRow() {
     var P = S.preview; if (!P || !P.preview) return {planned: [], row: null};
@@ -739,7 +1116,7 @@ SCRIPT = r"""
       "Execution", "Status", "Direction"].indexOf(x[0]) < 0; });
       if (rest.length) h += '<details class="bdet"><summary>Details</summary><table class="bfig2">' + rest.map(function (x) {
         return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td><td>" + esc(x[2] || "") + "</td></tr>"; }).join("") + "</table></details>"; }
-    el("btrade").innerHTML = h;
+    el("btrade").innerHTML = h; planCard();
     Array.prototype.forEach.call(el("btrade").querySelectorAll(".mkt [data-seg] button"), function (b) { b.onclick = function () { S.chartCoin = b.dataset.v; trade(); }; });
     if (el("bwhy")) el("bwhy").onclick = function () { sheet("Not executable", '<ul class="why">' + ex[2].split(" · ").map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>", null); };
     if (el("bcompose")) el("bcompose").onclick = function () { op(S.v2 ? {op: "result", kind: "plan:composed"} : {op: "result", kind: "plan:composed", composition: K.cat.composer.defaults}); };
@@ -817,7 +1194,7 @@ SCRIPT = r"""
       level: function () { return field("Level", segH("level", Object.keys(C.levels).map(function (x) { return [x, C.levels[x]]; }), p.level)); }};
     return h + '<div id="bmodp">' + Object.keys(PARAMS[m][cur.kind]).map(function (k) { return parts[k] ? parts[k]() : ""; }).join("") + "</div>"; }
   function editModule(m) {
-    if (m === "size") { S.section = "risk"; return render(); }
+    if (m === "size") { S.riskOpen = true; render(); var r = el("brisk"); if (r) r.scrollIntoView({block: "nearest"}); return; }
     if (m === "configuration") return editConfiguration();
     if (m === "entry" && S.v2 && compOf() && compOf().configuration) return editEntry();
     var comp0 = compOf(); if (!comp0) return;
@@ -856,7 +1233,8 @@ SCRIPT = r"""
 
   // ---- CONFIGURATION → ENTRY: the two sheets of the validated boards -------------------------------------------------
   var INV = [["none", "None"], ["b", "B"], ["ema", "EMA"], ["level", "Level"]];
-  function editConfiguration() {
+  //: « inv » (Playbook v15 review): the Price row opens its invalidation alone; none — the whole Setup sheet
+  function editConfiguration(part) {
     var comp = compOf(), g = JSON.parse(JSON.stringify(comp.configuration)), long_ = comp.direction === "long";
     var x = (g.invalidation || [])[0] || {of: "none", close: long_ ? "above" : "below"};
     function body() {
@@ -865,7 +1243,7 @@ SCRIPT = r"""
           return '<div class="prow srule"><button class="pv" data-rule="' + i + '">' + esc(ruleWords(c, i)) + '<small>' + esc(U[g.timeframe]) +
             '</small></button><button class="icon" data-unrule="' + i + '" aria-label="Remove ' + esc(ruleWords(c, i)) + '">×</button></div>'; }).join("") + "</div>"
         : '<div class="inv bad">Incomplete · no Setup rule</div>';
-      var h = field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
+      var h = part === "inv" ? "" : field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
         field("Setup rules", rules + '<button class="bbtn kwide kadd" id="baddsetup">+ Add a setup rule</button>');
       if (idx.length) h += field("Invalidation", '<div class="inv">' + esc(invWords({configuration: {kind: g.kind, timeframe: g.timeframe}, direction: comp.direction})[0]) + "</div>") +
         field("Also invalidated by", segH("cinv", INV.filter(function (o) { return o[0] !== "b" || abc; }), x.of));
@@ -880,12 +1258,12 @@ SCRIPT = r"""
       if (numVal("cn")) x.n = numVal("cn"); if (segVal("cper")) x.period = segVal("cper"); if (segVal("clvl")) x.level = segVal("clvl"); }
     function wire() {
       wireSegs(again);
-      el("baddsetup").onclick = function () { read(); catalogue("", {role: "setup", window: UW[g.timeframe], tf: g.timeframe}); };
+      if (el("baddsetup")) el("baddsetup").onclick = function () { read(); catalogue("", {role: "setup", window: UW[g.timeframe], tf: g.timeframe}); };
       Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-rule]"), function (b) { b.onclick = function () { editCriterion(+b.dataset.rule); }; });
       Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-unrule]"), function (b) { b.onclick = function () {
         askRemove(+b.dataset.unrule, el("bconfirm")); }; }); }
     function again() { read(); el("bcfg").outerHTML = body(); wire(); }
-    sheet("Setup", body(), [["Cancel", closeSheet], ["Done", function () { read();
+    sheet(part === "inv" ? "Invalidated if" : "Setup", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var inv = x.of === "none" ? [] : [x.of === "b" ? {close: x.close, of: "b"} : x.of === "ema" ? {close: x.close, of: "ema", n: String(x.n)}
         : {close: x.close, of: "level", level: x.level, period: x.period}];
       confirmOp({op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: inv}}); }, true]]);
@@ -906,8 +1284,10 @@ SCRIPT = r"""
   function priceWords(o, long_) {
     if (o.price === "at_b") return long_ ? "at B" : "at B′";
     if (o.price === "breakout_level") return "on the level";
-    return pctOf(o.pct) + " % " + (long_ ? "under" : "above") + " the close"; }
-  function editEntry() {
+    return pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
+  //: A ROW OPENS ITS OWN SETTINGS (Playbook v15 review): « confirmation » — its unit, trigger and wait; « level » — the
+  //: level; « order » — the order, its price rule and how long it rests; none — the whole sheet
+  function editEntry(want, part) {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
     //: THE TRIGGER'S KINDS (M3, revision 4): the mobile families, and the identifiable levels — B, a period's fixed
@@ -925,6 +1305,8 @@ SCRIPT = r"""
              period: cur && cur.params.period || "Weekly", level: cur && cur.params.level || FIXED[1],
              strength: cur && cur.params.strength || "2"};
     if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
+    //: OPENED FROM THE RULES' SEGMENT (Vincent, 2026-10-27): the way pressed, ready to set
+    if (want) e.kind = want;
     //: HOW TO ENTER, THE SECOND DECISION (M3, lot P4; restitution 35 §3ter): at once, or a limit at its rule's price
     var o = e.order ? JSON.parse(JSON.stringify(e.order)) : null, pct = o && o.pct ? pctOf(o.pct) : "1";
     var order = ["1h", "4h", "Daily"];
@@ -935,9 +1317,18 @@ SCRIPT = r"""
       if (e.kind === "trigger") out.push(["breakout_level", "On the level"]);
       out.push(["under_close", long_ ? "Under the close" : "Above the close"]);
       return out; }
+    var v0 = comp.validity ? JSON.parse(JSON.stringify(comp.validity)) : null, vn = v0 && v0.kind === "candles" ? v0.n : null;
+    var LEVELS = {key: 1, level: 1, pivot: 1, b: 1};
     function body() {
-      var h = field("Send", segH("ekind", [["confirmation", "At confirmation"], ["trigger", "After the trigger"]], e.kind));
-      if (e.kind === "trigger") {
+      var h = part ? "" : field("Send", segH("ekind", [["confirmation", "At Confirm"], ["trigger", "After a trigger"]], e.kind));
+      if (part === "level" && e.kind === "trigger") {
+        h += field("Level", segH("etrig", (g.kind === "structure" ? [["b", long_ ? "B" : "B′"]] : []).concat([["key", "Key level · automatic"],
+          ["level", "A period level"], ["pivot", long_ ? "The last swing high" : "The last swing low"]]), LEVELS[t.kind] ? t.kind : "key"));
+        if (t.kind === "level") h += field("Period", segH("eper", K.cat.levels.periods.map(function (x) { return [x, x]; }), t.period)) +
+          field("Which", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
+        if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
+        return '<div id="bent">' + h + "</div>"; }
+      if (e.kind === "trigger" && part !== "order") {
         h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
           field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
             ["ema", long_ ? "Close above EMA" : "Close below EMA"]]).concat(g.kind === "structure" ? [["b", long_ ? "Close above B" : "Close below B′"]] : [])
@@ -951,6 +1342,7 @@ SCRIPT = r"""
         if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
         h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
       }
+      if (part === "confirmation") return '<div id="bent">' + h + "</div>";
       h += field("Order", segH("eorder", [["once", "At once"], ["limit", "Limit"]], o ? "limit" : "once"));
       if (o) {
         var ps = prices(); if (!ps.some(function (x) { return x[0] === o.price; })) o.price = ps[0][0];
@@ -959,14 +1351,17 @@ SCRIPT = r"""
       }
       //: THE CAP ABOVE THE CLOSE DECIDES AN ENTRY AT ONCE; a limit's price is its rule's (independent review, 2026-10-20)
       if (!o) h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
+      //: HOW LONG A LIMIT RESTS: the plan's validity, from its placing — set with the order it bounds
+      if (part === "order" && o && vn != null) h += field("Rests", numH("evalid", vn, U[e.kind === "trigger" ? e.timeframe : g.timeframe] + " candles"));
       return '<div id="bent">' + h + "</div>"; }
     function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
       t.period = segVal("eper") || t.period; t.level = segVal("elev") || t.level; t.strength = segVal("estr") || t.strength;
       if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);
       var k = segVal("eorder"); if (k === "once") o = null; else if (k === "limit" && !o) o = {kind: "limit", price: prices()[0][0]};
-      if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); } }
+      if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); }
+      if (numVal("evalid")) vn = numVal("evalid"); }
     function again() { read(); el("bent").outerHTML = body(); wireSegs(again); }
-    sheet("Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
+    sheet({confirmation: "Confirmation", level: "Level", order: "Order"}[part] || "Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
       if (o) entry.order = o.price === "under_close" ? {kind: "limit", price: o.price, pct: shift(pct, -2)} : {kind: "limit", price: o.price};
       var w = UW[e.timeframe], cmp = long_ ? "closes_above" : "closes_below", candle = {"1h": "1H", "4h": "4H", "Daily": "1D"}[e.timeframe];
@@ -977,7 +1372,8 @@ SCRIPT = r"""
         ? {element: "level.condition", params: Object.assign({candle: candle}, lc), comparison: cmp, values: []} : t.kind === "ema"
         ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []}
         : {element: long_ ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []};
-      confirmOp({op: "enter", entry: entry, criterion: c}); }, true]]);
+      var rests = v0 && v0.kind === "candles" && String(vn) !== String(v0.n) ? {op: "compose", modules: {validity: {kind: "candles", n: String(vn)}}} : null;
+      confirmOp({op: "enter", entry: entry, criterion: c}, null, rests ? function () { opNow(rests); } : null); }, true]]);
     wireSegs(again); }
   // ---- PREVIEW: one Run, its time, outdated after a change; each market's first blocking criterion -------------------
   //: THE SAMPLE: the strategy's own list when it has one (its first ten), else the last one typed
@@ -989,11 +1385,15 @@ SCRIPT = r"""
     return new Date(ms).toLocaleTimeString("en-GB", o); }
   function panel() {
     var P = S.preview, has = P && P.preview;
-    var h = '<div class="bpvh"><h3>Preview</h3>' + (has ? '<span class="dir ' + (P.fresh ? "d-both" : "d-wait") + '" id="bpvstate">' + (P.fresh ? "" : "Outdated · ") +
+    //: THE VERSION THE PREVIEW READS (Playbook v15): the draft, the version in service, or the one saved
+    var tag = S.draft ? "Draft" : S.running && !S.live ? "Live" : "Saved";
+    var h = '<div class="bpvh"><h3>Preview</h3><span class="dir d-both" id="bpvtag">' + tag + "</span>" + (has ? '<span class="dir ' + (P.fresh ? "d-both" : "d-wait") + '" id="bpvstate">' + (P.fresh ? "" : "Outdated · ") +
       paris(P.preview.at_ms) + "</span>" : "") + '<button class="bbtn' + (has && P.fresh && !S.pvBusy ? "" : " pri") + (S.pvBusy ? " busy" : "") + '" id="brun"' +
       (S.pvBusy ? " disabled aria-busy=\"true\"" : "") + ">" + (S.pvBusy ? '<span class="spin" aria-hidden="true"></span>Running…' : "Run") + "</button>" +
       '<button class="bbtn" id="bpvclose" aria-label="Close the preview">×</button></div>' +
-      '<input id="bcoins" class="search" aria-label="Markets" value="' + esc(S.doc.selection.universe.allow || !el("bcoins") ? coins() : el("bcoins").value) + '">';
+      //: THE FIELD HEADS THE ROWS (consolidated review of v15): the markets of the preview shown, until a list is typed
+      '<input id="bcoins" class="search" aria-label="Markets" value="' + esc(S.coinsTyped && el("bcoins") ? el("bcoins").value :
+        has && (P.preview.coins || []).length ? P.preview.coins.join(", ") : coins()) + '">';
     if (has) (P.preview.result.instruments || []).forEach(function (r, i) {
       if (r.armed) { h += armedRow(r, i); return; }
       var st = r.selected ? "pass" : r.incomplete ? "incomplete" : r.verdicts.some(function (v) { return v.state === "fail"; }) ? "fail" : "undecidable";
@@ -1005,6 +1405,7 @@ SCRIPT = r"""
     el("bpv").classList.toggle("busy", !!S.pvBusy);
     if (S.pvFlash) { S.pvFlash = false; el("bpv").classList.add("flash"); setTimeout(function () { el("bpv").classList.remove("flash"); }, 1300); }
     el("brun").onclick = run;
+    el("bcoins").oninput = function () { S.coinsTyped = true; };
     el("bpvclose").onclick = function () { el("bpv").classList.remove("open"); };
     //: every reason of a market, short, on a tap — never hidden
     Array.prototype.forEach.call(el("bpv").querySelectorAll(".bres"), function (b) { b.onclick = function () {
@@ -1019,10 +1420,12 @@ SCRIPT = r"""
     timeZone: "UTC"}).replace(",", "") + " UTC"; }
   function armedRow(r, i) {
     var a = r.armed, comp = compOf(), g = a.configuration, long_ = comp.direction === "long";
-    var lab = {entry: ["pass", "Entry"], waiting: ["waiting", "Waiting"], none: ["fail", "Not selected"], invalidated: ["fail", "Invalidated"],
+    //: ITS TRIGGER CLOSED, ANOTHER RULE HOLDS IT BACK (a market's volume…): « Not selected », as a market Context refuses
+    var held = a.state === "waiting" && a.entry && a.entry.length && a.entry[0].state === "pass" && a.reasons.length;
+    var lab = held ? ["fail", "Not selected"] : {entry: ["pass", "Entry"], waiting: ["waiting", "Waiting"], none: ["fail", "Not selected"], invalidated: ["fail", "Invalidated"],
                undecidable: ["undecidable", "Unknown"]}[a.state];
     var one = g ? "Setup · " + U[g.timeframe] + " · " + setupWords().join(" + ") + " · confirmed " + utc(g.confirmed_ms) +
-      (a.state === "waiting" && a.candles_left ? " · " + a.candles_left + " " + U[g.timeframe] + " candles left" : "") : (a.reasons[0] || "");
+      (a.state === "waiting" && a.candles_left ? " · expires in " + span(a.candles_left, g.timeframe) : "") : (a.reasons[0] || "");
     var two = "";
     if (a.state === "entry" && r.plan_rows) { var by = {}; r.plan_rows.forEach(function (x) { by[x[0]] = x[1]; });
       var w = by["Maximum buy price"] || by["Minimum sell price"];
@@ -1031,11 +1434,17 @@ SCRIPT = r"""
              //: what the Trade card says, said here too: a plan the trader would refuse is not read as an entry to take
              by.Execution && by.Execution !== "Within the trader's limits today" && "not executable"].filter(Boolean).join(" · ") ||
             (by["No plan"] !== undefined ? r.plan_rows[0][2] : ""); }
-    else if (a.entry && a.entry.length && comp.entry.kind === "trigger") { var v = a.entry[0], c = S.doc.selection.criteria.filter(function (x) { return x.role === "entry"; })[0];
-      var hl = c && (c.element === "m.breakout_high" || c.element === "m.breakdown_low");
-      two = "Entry · " + U[comp.entry.timeframe] + " · " + triggerWords(comp) + " · close " + a.entry_close + (hl ? (v.state === "pass" ? (long_ ? " above " : " under ") : (long_ ? " under " : " above ")) +
-        v.value : " · " + (v.reason || v.state)) +
-        (v.at_ms ? " · " + utc(v.at_ms).split(" ").slice(2).join(" ") : "") + (v.state === "pass" ? "" : " · no entry yet"); }
+    //: THE TRIGGER IN A TRADER'S WORDS (consolidated review of v15): the close it needs and the level's price and name, or
+    //: the close that made it — never « pass », never the engine's reason as it is written
+    else if (a.entry && a.entry.length && comp.entry.kind === "trigger") { var v = a.entry[0], side = long_ ? "above " : "under ";
+      var lv = function (x) { var m = /(?:next )?(\w+) · ([^·]+?) (-?[\d.]+)$/.exec(x || ""); return m ? m[3] + " (" + m[1] + " " + m[2].toLowerCase() + ")" :
+        /^-?[\d.]+$/.test(x || "") ? x : null; };
+      var at = lv(v.value) || lv(v.reason), u = U[comp.entry.timeframe];
+      //: the reason in the settings' own words: « 24h volume ≤ $5M », never broken across two lines
+      var hold = held ? " · " + a.reasons[0].replace(/^[\w.]+: /, "").replace(/(\d+) h\b/g, "$1h").replace(/\$(\d+(?:\.\d+)?) ([KMB])\b/g, "$$$1$2") : "";
+      two = !at ? (v.state === "pass" ? u + " closed " + a.entry_close + " · " + triggerWords(comp) : "Waits for " + u + " · " + triggerWords(comp) +
+        " · last " + a.entry_close) : v.state === "pass" ? u + " closed " + a.entry_close + " " + side + at
+        : "Waits for a " + u + " close " + side + at + " · last " + a.entry_close; two += hold; }
     else if (a.state === "waiting" && a.reasons[0]) two = a.reasons[0];
     else if (a.state !== "none" && g && a.reasons[0]) two = a.reasons[0];
     return '<div class="bres" data-coin="' + esc(r.coin) + '" data-ri="' + i + '"><div class="brh"><b>' + esc(r.coin) + '</b><span class="' + lab[0] + '">' + lab[1] +
@@ -1053,7 +1462,11 @@ SCRIPT = r"""
     fetch("/api/strategies/preview", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify(body)})
       .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(done, function () { done(null); });
   }
-  function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
+  //: THE HEADER PINNED UNDER THE SITE'S OWN STICKY BAR, never behind it (consolidated review of v15: its controls half hidden
+  //: once scrolled); the rail, the preview and the scroll padding under both
+  function pin() { var t = document.querySelector(".top"), st = t && getComputedStyle(t).position === "sticky" ? t.offsetHeight : 0;
+    document.documentElement.style.setProperty("--st", st + "px");
+    document.documentElement.style.setProperty("--bh", st + document.querySelector(".btop").offsetHeight + "px"); }
   window.addEventListener("resize", pin);
   //: WHAT THE OBSERVED VERSION PRODUCED since its observation started: read, never acted on
   function observedList() {
@@ -1071,8 +1484,10 @@ SCRIPT = r"""
         : '<div class="bempty">Nothing yet</div>';
       el("bobs").innerHTML = h; }); }
   function day(ms) { return new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}).replace(",", ""); }
-  function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); trade(); observedList(); loadPreview(); }
-  el("baddc").onclick = function () { catalogue(""); };
+  function render() { top(); nav(); rules(); universe(); risk(); trade(); planCard(); observedList(); loadPreview(); }
+  //: THE PLAN ON A MARKET ONLY WHEN THERE IS ONE TO SHOW (Playbook v15): its chart, or a state its header says
+  //: (incomplete, not executable) — never an empty card nor « No preview » under the rows
+  function planCard() { var t = el("btrade"); if (t) t.hidden = !el("bchart") && !t.querySelector(".cardh .dir"); }
   //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
   el("barchive").onclick = function () {
     var verb = S.archived ? "restore" : "archive";
@@ -1081,10 +1496,13 @@ SCRIPT = r"""
         if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
         S.archived = verb === "archive"; status(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
-  el("baddlvl").onclick = function () { editLevel(-1); };
-  el("bsave").onclick = function () { post("save").then(function (r) {
+  function saveNow() { post("save").then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say);
-    status("Saved · " + paris(Date.now(), true)); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
+    status("Saved · " + paris(Date.now(), true)); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); }
+  //: SAVE ADOPTS A CONVERSION: its behaviour said again before the version is written (Playbook v15 review)
+  el("bsave").onclick = function () {
+    if (!(S.converts || []).length) return saveNow();
+    sheet("Save", convertList(S.converts), [["Cancel", closeSheet], ["Save", function () { closeSheet(); saveNow(); }, true]]); };
   el("bmore").onclick = function (ev) { ev.stopPropagation(); el("bmenu").hidden = !el("bmenu").hidden; };
   document.addEventListener("click", function () { el("bmenu").hidden = true; });
   el("bobserve").onclick = function () {
@@ -1119,21 +1537,16 @@ def builder_page(ident: str, name: str) -> str:
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
-            '<div class="btf" id="btf" hidden></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             ''
             '<button id="bobserve">Observe</button><button id="barchive">Archive</button></div></div>'
-            '<div class="bhead"><div class="bsum" id="bsummary"></div></div>'
-            '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
+            #: NO TILES (Vincent, 2026-10-27): the sections say it; the four values stay for the Activate and Observe sheets
+            '<div class="bsum" id="bsummary" hidden></div>'
+            '<div id="bschemawrap"></div><nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
             '<p class="say" id="bsay"></p>'
-            '<section id="s-universe" hidden><h2>Universe</h2><div id="buni"></div></section>'
-            '<section id="s-criteria"><h2>Criteria</h2><div class="list" id="bcrit"></div>'
-            '<button class="bbtn kwide kadd" id="baddc">+ Add criterion</button></section>'
-            '<section id="s-levels" hidden><h2>Key levels</h2><div class="list" id="blevels"></div>'
-            '<button class="bbtn kwide kadd" id="baddlvl">+ Add level</button></section>'
-            '<section id="s-risk" hidden><h2>Risk</h2><div id="brisk"></div></section>'
-            '<section id="s-trade" hidden><h2>Plan</h2><div id="btrade"></div></section>'
+            '<section id="s-rules"><div id="bcrit"></div></section>'
+
             '<section id="s-observed" hidden><h2>Observed</h2><div id="bobs"></div></section>'
             '</main><aside class="bpv" id="bpv"></aside></div>'
             '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'

@@ -65,7 +65,7 @@ def test_a_role_the_criterion_cannot_take_is_refused_nothing_written(tmp_path):
 def test_the_criterion_sheet_carries_the_role_control():
     page = builder_page.builder_page(momentum.ID, momentum.NAME)
     assert 'field("Role", segH("role", roles' in page and "out.role = r" in page
-    assert "S.roleWords[c.role]" in page and "S.abstains[i] ?" in page and "FLIP[c.comparison]" in page
+    assert "S.roleWords[r]" in page and "S.abstains[i] ?" in page and "FLIP[c.comparison]" in page
 
 
 @pytest.mark.render
@@ -73,7 +73,7 @@ def test_in_a_browser_the_author_sets_the_abstention_and_the_complement_is_store
     """Momentum's 24h change « at most +30 % »: « Abstains when » pressed, the sheet reads « Above 30 % » — the same
     rule said the other way; Done stores « at most 0.30 », role abstain, and the card reads « > +30 % »."""
     playwright = pytest.importorskip("playwright.sync_api")
-    from tests.test_strategies_builder_page import _serve
+    from tests.test_strategies_builder_page import _serve, converted
     root, servers, url = _serve(tmp_path)
     try:
         with playwright.sync_playwright() as pw:
@@ -85,6 +85,7 @@ def test_in_a_browser_the_author_sets_the_abstention_and_the_complement_is_store
             assert p.get_attribute('#blayer [data-seg="cmp"] [data-v="above"]', "aria-pressed") == "true"
             assert p.input_value('#blayer [data-val="0"]') == "30"
             p.click('#blayer [data-sa="1"]')
+            converted(p)                                               # Momentum's v6: its conversion said, first
             p.wait_for_function("document.querySelector('.kcard[data-ci=\"5\"]').textContent.indexOf('> +30 %') >= 0")
             c = store.draft(root, momentum.ID)["selection"]["criteria"][5]
             assert (c["comparison"], c["role"]) == ("at_most", "abstain") and float(c["values"][0]) == 0.3

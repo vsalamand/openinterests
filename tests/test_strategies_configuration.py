@@ -182,3 +182,31 @@ def test_a_wait_and_a_validity_read_as_durations():
     assert (cf.span("10", "Daily"), cf.span("6", "1h"), cf.span("1", "Daily"), cf.span("3", "4h")) == (
         "10 days", "6 h", "1 day", "12 h")
     assert "1H trigger within 10 Daily candles (10 days)" in words.sentence(route_b())
+
+
+def test_a_version_before_s_conversion_says_what_it_changes_in_its_behaviour(tmp_path):
+    """Playbook v15 review: the conversion at a version before's first edit is never silent — its behaviour's changes,
+    said by the dry run of that edit, and by the draft Save adopts; a version in the new form converts nothing."""
+    from openinterests.research.strategies import editor as ed
+    store.seed(tmp_path)
+    v6 = store.load(tmp_path, momentum.ID, 6)
+    assert cf.upgrade_effects(v6) == [
+        "invalidated by a 4H close under C", "its A–B–C read on 4H by the Builder's rule",
+        "its events judged at the setup's close, its conditions at their last close"]
+    assert cf.upgrade_effects(cf.upgrade(v6)) == []
+    e = ed.Editor(tmp_path)
+    got = e.edit(momentum.ID, {"op": "enter", "entry": {"kind": "confirmation", "max_over": "0.01"}, "dry": True})
+    assert got["converts"] == cf.upgrade_effects(v6) and store.draft(tmp_path, momentum.ID) is None
+    e.edit(momentum.ID, {"op": "enter", "entry": {"kind": "confirmation", "max_over": "0.01"}})
+    assert e.draft(momentum.ID)["converts"] == cf.upgrade_effects(v6)
+
+
+def test_a_dry_run_refuses_what_its_edit_would_refuse(tmp_path):
+    from openinterests.research.strategies import editor as ed
+    store.seed(tmp_path)
+    e = ed.Editor(tmp_path)
+    i = [c["element"] for c in store.load(tmp_path, momentum.ID, 6)["selection"]["criteria"]].index("daily.rsi")
+    bad = dict(store.load(tmp_path, momentum.ID, 6)["selection"]["criteria"][i], values=["fifty", "70"])
+    with pytest.raises(ed.Refused):
+        e.edit(momentum.ID, {"op": "replace", "index": i, "criterion": bad, "dry": True})
+    assert store.draft(tmp_path, momentum.ID) is None

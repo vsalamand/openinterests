@@ -36,6 +36,17 @@ def _serve(tmp_path):
     return root, (editor, front), f"http://127.0.0.1:{front.server_address[1]}/strategies/{momentum.ID}/edit/"
 
 
+def converted(p, timeout=10000):
+    """A VERSION BEFORE, AT ITS FIRST EDIT (Playbook v15 review): what its conversion changes in its behaviour is said in a
+    sheet before anything is written — Convert, then the edit is written and the sheets close."""
+    p.wait_for_function("!!document.getElementById('bconverts') || (document.getElementById('blayer').innerHTML === '' &&"
+                        " document.getElementById('bstatus').textContent !== 'Saving…')", timeout=timeout)
+    if p.locator("#bconverts").count():
+        p.click("#blayer [data-sa='1']")
+    p.wait_for_function("document.getElementById('blayer').innerHTML === '' && document.getElementById('bstatus').textContent !== 'Saving…'",
+                        timeout=timeout)
+
+
 def crit(root, element, **params):
     d = store.draft(root, momentum.ID) or store.load(root, momentum.ID, 5)
     return [c for c in d["selection"]["criteria"] if c["element"] == element and all(c["params"].get(k) == v for k, v in params.items())]
