@@ -480,64 +480,65 @@ SCRIPT = r"""
     if (has(function (c) { return c.element === "level.condition" && SW[c.comparison]; })) return "sweep";
     if (has(function (c) { return /breakout_high|breakdown_low|close_above_20d_high/.test(c.element); })) return "breakout";
     return "signal"; }
-  // ---- THE SCHEMATIC (Playbook v15 reviews): one price path, one level, the trigger, the entry as its rule places it, the
-  // ---- stop and the Target at their real proportions (a Target in R is R times the stop's distance from the entry);
-  // ---- no phase captions; the lines' names in a gutter, apart from the path; B and C on the phone too; never a chart
+  // ---- THE SCHEMATIC (Playbook v15 reviews): the past movement muted, as context; ONE deciding close — the trigger's,
+  // ---- or Confirm's —; a limit drawn as an order resting from that close at its price; the fill a hypothetical return to
+  // ---- it, ending at the entry; « At once », the entry at the close. Stop and Target secondary, at their real
+  // ---- proportions (a Target in R is R times the entry–stop distance); the lines' names in a gutter; never a chart
   function schematic() {
     var comp = compOf(), e = entryOf(); if (!comp || !e) return "";
     var long_ = comp.direction !== "short", trig = e.kind === "trigger", mv = movement(), o = e.order || null;
     var tgt = comp.target || {}, R = tgt.kind === "r_multiple" ? Math.min(Math.max(parseFloat(tgt.r) || 2, 0.5), 4) : 2;
     var li = levelIdx(), lvlName = li >= 0 ? levelName(li, long_) : null, P = long_ ? "" : "′";
-    //: THE GEOMETRY IN PRICE UNITS, A LONG'S (a short is its mirror): the movement, the confirmation candle
+    //: THE GEOMETRY IN PRICE UNITS, A LONG'S (a short is its mirror): the movement, the Confirm candle
     //: [x, open, close, high, low], the stop under what its rule names
-    var path, marks = [], level = null, cand, stop;
+    var path, marks = [], level = null, cand, stop, CX = 470, cx = 290;
     if (mv === "pullback") {
       path = [[40, 1], [170, 10], [290, 6], [370, 7.4]]; marks = [["B", 170, 10, 1], ["C", 290, 6, -1]]; stop = 5.6;
-      cand = o && o.price === "at_b" && !trig ? [410, 9.4, 10.9, 11.1, 9.2] : [410, 7.6, 8.8, 9.1, 7.4];
+      cand = o && o.price === "at_b" && !trig ? [CX, 9.4, 10.9, 11.1, 9.2] : [CX, 7.6, 8.8, 9.1, 7.4];
       if (o && o.price === "at_b" && !trig) level = 10;
     } else if (mv === "breakout") {
-      level = 6; path = [[40, 2], [110, 5.6], [170, 4.2], [235, 5.8], [300, 4.4], [360, 5.6], [385, 5.2]];
-      cand = [410, 5.5, 7.4, 7.6, 5.3]; stop = 3.9;
+      level = 6; path = [[40, 2], [110, 5.6], [170, 4.2], [235, 5.8], [300, 4.4], [360, 5.6], [400, 5.2]];
+      cand = [CX, 5.5, 7.4, 7.6, 5.3]; stop = 3.9;
     } else if (mv === "sweep") {
-      level = 5; path = [[40, 11.5], [160, 5], [270, 8.6], [380, 6.6]];
-      cand = [410, 6.4, 6.9, 7.2, 4.1]; stop = 3.8;
+      level = 5; path = [[40, 11.5], [160, 5], [270, 8.6], [400, 6.6]];
+      cand = [CX, 6.4, 6.9, 7.2, 4.1]; stop = 3.8;
     } else {
-      path = [[40, 2], [190, 3.6], [330, 5.2], [385, 5.5]]; cand = [410, 5.6, 8.0, 8.2, 5.4]; stop = 5.1;
+      path = [[40, 2], [190, 3.6], [330, 5.2], [400, 5.5]]; cand = [CX, 5.6, 8.0, 8.2, 5.4]; stop = 5.1;
     }
-    var q = cand[2], trigC = null;
-    //: THE TRIGGER, AFTER THE CONFIRMATION: a close beyond the level the entry names
-    if (trig) { level = mv === "pullback" ? 10.6 : level != null ? Math.max(level, q + 0.8) : q + 0.8;
-      trigC = [560, level - 0.4, level + 0.8, level + 1.0, level - 0.5]; }
-    //: THE ENTRY: at once at the close (filled there), or a limit resting at its price — at B, N % under the close, on the level
-    var close = trig ? [trigC[0] + 8, trigC[2]] : [cand[0] + 8, q], entryAt, rest = null, words;
-    if (!o) { entryAt = close; words = "At once"; }
-    else if (o.price === "breakout_level" && trig) { entryAt = [660, level]; rest = close; words = "Limit on the level"; }
-    else if (o.price === "at_b") { entryAt = [trig ? 660 : 560, level != null ? level : 10]; rest = close; words = "Limit at B" + P; }
-    else { entryAt = [trig ? 660 : 560, close[1] - (close[1] - stop) * 0.3]; rest = close;
-      words = "Limit " + pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
-    var ep = entryAt[1], tp = ep + R * Math.max(ep - stop, 0.6);
-    //: THE PRICE AFTER THE CONFIRMATION: to the trigger, to the entry, then a short neutral step — never a gain by default
-    var lead = trig ? [[cand[0] + 8, q], [cand[0] + 60, q + 0.3 * (trigC[1] - q)], [trigC[0] - 8, trigC[1]]] : null;
-    var tail = (rest ? [close, entryAt] : [close]).concat([[entryAt[0] + 34, entryAt[1] + 0.2]]);
-    var all = path.map(function (p) { return p[1]; }).concat([stop, tp, cand[3], cand[4], ep]).concat(trigC ? [trigC[3], trigC[4]] : []);
+    //: AFTER A TRIGGER, ITS CLOSE IS THE ONE DRAWN: the movement and Confirm's close become the approach to it
+    var dc = cand;
+    if (trig) { var q = cand[2]; level = mv === "pullback" ? 10.6 : level != null ? Math.max(level, q + 0.8) : q + 0.8;
+      path = path.map(function (p) { return [p[0] * 0.8, p[1]]; }).concat([[350, q], [CX - 50, q + 0.4 * (level - q)]]);
+      marks = marks.map(function (m) { return [m[0], m[1] * 0.8, m[2], m[3]]; }); cx = 290 * 0.8;
+      dc = [CX, level - 0.3, level + 1.6, level + 1.8, level - 0.4]; }
+    var closeP = dc[2], words, op = null;
+    //: THE ORDER: at once (none — the entry is the close), or a limit at its rule's price — on the level, at B, N % under
+    if (!o) words = "At once";
+    else if (o.price === "breakout_level" && trig) { op = level; words = "Limit on the level"; }
+    else if (o.price === "at_b") { op = level != null ? level : 10; words = "Limit at B" + P; }
+    else { op = closeP - (closeP - stop) * 0.3; words = "Limit " + pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
+    var FX = CX + 190, entry = op == null ? [CX + 20, closeP] : [FX, op];
+    var ep = entry[1], tp = ep + R * Math.max(ep - stop, 0.6);
+    //: THE FILL, HYPOTHETICAL: from the close, a little further, then back to the order — never a gain drawn
+    var fill = op == null ? null : [[CX + 10, closeP], [CX + 55, closeP + 0.35 * (closeP - op)], [FX, op]];
+    var all = path.map(function (p) { return p[1]; }).concat([stop, tp, dc[3], dc[4], ep]);
     var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
     var stopW = modVal(comp, "stop"), tgtW = tgt.kind === "r_multiple" ? tgt.r + " R" : (modVal(comp, "target") || "");
     var lvlW = lvlName || (mv === "breakout" ? (long_ ? "Range high" : "Range low") : mv === "pullback" ? "B" + P : "Level");
+    var closeW = trig ? U[e.timeframe] + " close " + (long_ ? "above" : "below") : "Confirm";
     function draw(mobile) {
       //: 3 : 1 on a desktop, 3 : 2 on a phone; the drawing left, the lines' names in the gutter right
-      var W = mobile ? 360 : 1000, H = mobile ? 250 : 330, top = mobile ? 22 : 26, bot = H - (mobile ? 20 : 24);
-      var gut = mobile ? 216 : 760, sz = mobile ? 13 : 15, sx = mobile ? 0.29 : 1;
+      var W = mobile ? 360 : 1000, H = mobile ? 250 : 330, top = mobile ? 24 : 28, bot = H - (mobile ? 22 : 26);
+      var gut = mobile ? 216 : 760, sz = mobile ? 13 : 15, sx = mobile ? 0.3 : 1;
       var Y = function (v) { var u = (v - lo) / (hi - lo || 1); return Math.round(long_ ? bot - u * (bot - top) : top + u * (bot - top)); };
       var X = function (x) { return Math.round(x * sx) + (mobile ? 6 : 0); };
-      function txt(x, y, s, col, a, w) { return '<text x="' + x + '" y="' + y + '" fill="' + col + '" font-size="' + sz + '" font-weight="' + (w || 500) +
-        '" text-anchor="' + (a || "start") + '">' + esc(s) + "</text>"; }
-      function line(x1, y1, x2, y2, col, dash, w) { return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + col +
-        '" stroke-width="' + (w || 1.5) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + "/>"; }
-      function poly(pts) { return '<polyline points="' + pts.map(function (p) { return X(p[0]) + "," + Y(p[1]); }).join(" ") +
-        '" fill="none" stroke="#D6D6D2" stroke-width="2.2" stroke-linejoin="round"/>'; }
-      function candle(c) { var x = X(c[0]), w = mobile ? 8 : 12, up = c[2] > c[1], col = up === long_ ? "#26a69a" : "#ef5350", a = Y(c[1]), b = Y(c[2]);
-        return line(x, Y(c[3]), x, Y(c[4]), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(a, b) + '" width="' + w + '" height="' +
-          Math.max(Math.abs(a - b), 2) + '" fill="' + col + '" rx="2"/>'; }
+      function txt(x, y, s, col, a, w, cls) { return '<text' + (cls ? ' class="' + cls + '"' : "") + ' x="' + x + '" y="' + y + '" fill="' + col + '" font-size="' + sz +
+        '" font-weight="' + (w || 500) + '" text-anchor="' + (a || "start") + '">' + esc(s) + "</text>"; }
+      function line(cls, x1, y1, x2, y2, col, dash, w, op_) { return '<line class="' + cls + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 +
+        '" stroke="' + col + '" stroke-width="' + (w || 1.5) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + (op_ ? ' stroke-opacity="' + op_ + '"' : "") + "/>"; }
+      function poly(cls, pts, col, w, dash, op_) { return '<polyline class="' + cls + '" points="' + pts.map(function (p) { return X(p[0]) + "," + Y(p[1]); }).join(" ") +
+        '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="round" stroke-linecap="round"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") +
+        (op_ ? ' stroke-opacity="' + op_ + '"' : "") + "/>"; }
       //: THE GUTTER: each line's name (and its rule, on a second line when it is long), never on the path; names pushed
       //: apart when two lines are close
       var CH = mobile ? 6.8 : 8.2, room = Math.floor((W - gut - 14) / CH);
@@ -548,38 +549,47 @@ SCRIPT = r"""
           if (!best || m < best[0]) best = [m, l, r]; }
         return best ? [best[1], best[2]] : [s]; }
       var labs = [];
-      function gutter(y, name, wds, col) { var one = wds ? name + " · " + wds : name;
-        labs.push({y: y, col: col, one: !wds, lines: one.length <= room ? [one] : wds ? [name].concat(wrap(wds)) : wrap(name)}); }
+      function gutter(y, name, wds, col, w) { var one = wds ? name + " · " + wds : name;
+        labs.push({y: y, col: col, w: w, one: !wds, lines: one.length <= room ? [one] : wds ? [name].concat(wrap(wds)) : wrap(name)}); }
       var b = "";
-      if (level != null) { var ly = Y(level), at = mv === "pullback" ? (trig ? 330 : 170) : (path[1] || path[0])[0];
-        b += line(X(at), ly, gut, ly, "#58A6FF", "3 4"); gutter(ly, lvlW, "", "#58A6FF"); }
+      //: SECONDARY: the level, the stop and the Target — thin, muted, named in the gutter
+      if (level != null) { var ly = Y(level), at = mv === "pullback" ? (trig ? 300 : 170) : (path[1] || path[0])[0];
+        b += line("sch-level", X(at), ly, gut, ly, "#58A6FF", "2 4", 1.2); gutter(ly, lvlW, "", "#58A6FF"); }
       var sy = Y(stop), ty = Y(tp);
-      b += line(X(mv === "pullback" ? 290 : cand[0]), sy, gut, sy, "#FB7185", "6 4") + line(X(entryAt[0]), ty, gut, ty, "#4ADE80", "6 4");
-      gutter(sy, "Stop", stopW.charAt(0).toLowerCase() + stopW.slice(1), "#FB7185");
-      gutter(ty, "Target", tgtW, "#4ADE80");
-      b += poly(path.concat([[cand[0] - 8, cand[1]]]));
-      marks.forEach(function (m) { var my = Y(m[2]), up = (m[3] > 0) === long_; b += txt(X(m[1]), up ? my - 10 : my + 20, m[0] + P, "#B8B8B4", "middle"); });
-      b += candle(cand);
-      if (lead) b += poly(lead);
-      if (trigC) { b += candle(trigC);
-        var tx = X(trigC[0]), tyy = long_ ? Y(trigC[3]) - 10 : Y(trigC[3]) + 20;
-        b += txt(tx, tyy, U[e.timeframe] + " close " + (long_ ? "above" : "below"), "#A78BFA", "middle"); }
-      b += poly(tail);
-      var ey = Y(entryAt[1]), ex = X(entryAt[0]);
-      //: ON A PHONE THE ENTRY IS A LINE TO THE GUTTER TOO, its words there with the others' — the path keeps its room
-      if (rest || mobile) b += line(X(rest ? rest[0] : entryAt[0]), ey, mobile ? gut : ex, ey, "#A78BFA", "5 4", 2);
-      if (mobile) gutter(ey + (level != null && Math.abs(Y(level) - ey) < 2 ? 1 : 0), words, "", "#A78BFA");
-      b += '<circle cx="' + ex + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
-      //: THE ENTRY'S WORDS ON THE SIDE THE PRICE DOES NOT COME FROM: under a resting limit (the price falls to it), over a fill at once
-      var away = rest ? (long_ ? 1 : -1) : (long_ ? -1 : 1);
-      if (!mobile) b += txt(rest ? X(rest[0]) : ex + 12, ey + (away > 0 ? sz + 8 : -12), words, "#A78BFA", "start");
-      labs.sort(function (x, y) { return x.y - y.y; });
+      b += line("sch-stop", X(mv === "pullback" ? cx : CX), sy, gut, sy, "#FB7185", "6 5", 1, 0.7) +
+        line("sch-target", X(CX), ty, gut, ty, "#4ADE80", "6 5", 1, 0.7);
+      gutter(sy, "Stop", stopW.charAt(0).toLowerCase() + stopW.slice(1), "#E8909C", 400);
+      gutter(ty, "Target", tgtW, "#7FD9A0", 400);
+      //: THE PAST, MUTED: context, not the subject
+      b += poly("sch-path", path.concat([[CX - 12, dc[1]]]), "#6E6E74", 1.6);
+      marks.forEach(function (m) { var my = Y(m[2]), up = (m[3] > 0) === long_; b += txt(X(m[1]), up ? my - 10 : my + 20, m[0] + P, "#8A8A86", "middle", 400); });
+      //: THE DECIDING CLOSE, the one candle drawn, named
+      var x = X(CX), w = mobile ? 10 : 16, a = Y(dc[1]), c = Y(dc[2]), col = long_ ? "#26a69a" : "#ef5350";
+      b += '<g class="sch-close">' + line("", x, Y(dc[3]), x, Y(dc[4]), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(a, c) + '" width="' + w +
+        '" height="' + Math.max(Math.abs(a - c), 3) + '" fill="' + col + '" rx="2"/></g>';
+      b += txt(x, long_ ? Y(dc[3]) - 10 : Y(dc[3]) + 20, closeW, "#D6D6D2", "middle");
+      var ex = X(entry[0]), ey = Y(entry[1]);
+      if (op != null) {
+        //: THE ORDER, PLACED AT THE CLOSE: a solid bar at its price from the close on, opened by a bracket — never a dotted line
+        var oy = Y(op), ox = X(CX + 12);
+        b += '<g class="sch-order">' + line("", ox, oy, gut, oy, "#A78BFA", "", 3) + line("", ox, oy - 7, ox, oy + 7, "#A78BFA", "", 3) + "</g>";
+        gutter(oy, words, "", "#A78BFA");
+        //: THE FILL, IF IT COMES: a dashed, lighter return to the order, the entry where it meets it
+        b += poly("sch-fill", fill, "#A78BFA", 2, "4 4", 0.75);
+        b += '<circle class="sch-entry" cx="' + ex + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
+        //: « Entry » under the order, on the side the fill does not come from; on a phone left of the marker, clear of the gutter
+        b += txt(mobile ? ex + 4 : ex, ey + (long_ ? sz + 10 : -12), "Entry", "#A78BFA", mobile ? "end" : "middle");
+      } else {
+        b += '<circle class="sch-entry" cx="' + ex + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
+        b += txt(ex + (mobile ? 9 : 12), ey + 5, words, "#A78BFA", "start");
+      }
+      labs.sort(function (p, q_) { return p.y - q_.y; });
       var gap = sz + 3, last = -1e9;
       labs.forEach(function (l) { var h = l.lines.length * gap, y0 = Math.max(Math.round(l.y - h / 2 + sz / 2 + 1), last + gap, sz + 2);
         last = y0 + h - gap;
-        l.lines.forEach(function (s, k) { b += txt(gut + 10, y0 + k * gap, s, l.col, "start", k && !l.one ? 400 : 500); }); });
+        l.lines.forEach(function (s, k) { b += txt(gut + 10, y0 + k * gap, s, l.col, "start", l.w || (k && !l.one ? 400 : 500)); }); });
       return '<svg class="' + (mobile ? "sch-m" : "sch-d") + '" viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="' +
-        esc([lvlName || "", trig ? "trigger" : "", words, "stop", "Target"].filter(Boolean).join(", ")) + '">' + b + "</svg>"; }
+        esc([lvlName || "", closeW, words, "stop", "Target"].filter(Boolean).join(", ")) + '">' + b + "</svg>"; }
     return '<div class="bschema" id="bschema">' + draw(false) + draw(true) + "</div>"; }
   function dirSeg(comp) {
     return '<div class="rtf"><span class="rk">Direction</span><div class="seg rseg" role="group" id="bdirseg">' + [["long", "Long"], ["short", "Short"]].map(function (o) {

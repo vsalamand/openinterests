@@ -265,7 +265,7 @@ def test_the_level_the_entry_refers_to_and_the_order_on_it(key_page):
     shown = p.locator("#bschema svg.sch-m" if p.viewport_size["width"] < 520 else "#bschema svg.sch-d")
     words = shown.locator("text").evaluate_all("xs => xs.map(x => x.textContent)")
     assert {"Key level", "Limit on the level", "B", "C"} <= set(words) and "Trigger" not in words
-    assert shown.locator('line[stroke="#A78BFA"]').count() == 1                           # the limit, resting
+    assert shown.locator(".sch-order").count() == 1                                       # the limit, resting
     inv = p.inner_text("#binv")
     assert "from its placing · unfilled part then cancelled" in inv
 
@@ -359,7 +359,7 @@ def test_the_schematic_says_a_limit_at_confirm_in_its_rule_s_words(v2_page):
     closed(p)
     #: on a phone its words may take two lines in the gutter
     p.wait_for_function(f"Array.from(document.querySelectorAll('{shown} text')).map(x => x.textContent).join(' ').indexOf('Limit 1 % under the close') >= 0")
-    assert "At once" not in words() and p.locator(shown + ' line[stroke="#A78BFA"]').count() == 1
+    assert "At once" not in words() and p.locator(shown + " .sch-order").count() == 1
 
 
 # -- the consolidated pass (2026-10-27): controls clear of the bars, one « Saved », the phone's annotations, the
@@ -441,3 +441,63 @@ def test_the_preview_says_the_trigger_in_a_trader_s_words(key_page):
     assert p.input_value("#bcoins") == "LINK, DOGE"
     said = link + doge
     assert not any(x in said for x in ("pass", "just crossed", "nearest ahead", "no key level crossed", "no entry yet", "candles left"))
+
+
+# -- the schematic redrawn (independent review of 53707b60): one deciding close, the limit as an order, its fill
+# -- hypothetical, the entry where it meets the order — or at the close, at once
+
+def _schema(p):
+    shown = p.locator("#bschema svg.sch-m" if p.viewport_size["width"] < 520 else "#bschema svg.sch-d")
+    return shown, shown.evaluate("""s => {
+      const y = (q, a) => { const e = s.querySelector(q); return e ? parseFloat(e.getAttribute(a)) : null; };
+      const fill = s.querySelector('.sch-fill'), order = s.querySelector('.sch-order line'), level = s.querySelector('.sch-level');
+      const pts = fill ? fill.getAttribute('points').trim().split(' ').map(x => x.split(',').map(Number)) : null;
+      const rect = s.querySelector('.sch-close rect');
+      return {candles: s.querySelectorAll('rect').length, closes: s.querySelectorAll('.sch-close').length,
+              order: order ? {y: parseFloat(order.getAttribute('y1')), dash: order.getAttribute('stroke-dasharray'), w: order.getAttribute('stroke-width')} : null,
+              level: level ? {dash: level.getAttribute('stroke-dasharray'), w: level.getAttribute('stroke-width')} : null,
+              fill: fill ? {dash: fill.getAttribute('stroke-dasharray'), opacity: fill.getAttribute('stroke-opacity'), end: pts[pts.length - 1]} : null,
+              entry: [y('.sch-entry', 'cx'), y('.sch-entry', 'cy')], stop: y('.sch-stop', 'y1'), target: y('.sch-target', 'y1'),
+              closeTop: rect ? parseFloat(rect.getAttribute('y')) : null}; }""")
+
+
+@pytest.mark.parametrize("key_page", WIDTHS, indirect=True)
+def test_after_a_trigger_one_close_then_the_limit_as_an_order_then_its_possible_fill(key_page):
+    p, _root = key_page
+    _shown, g = _schema(p)
+    #: EXACTLY ONE CANDLE: the trigger's close
+    assert g["candles"] == 1 and g["closes"] == 1
+    #: THE ORDER, NOT THE LEVEL: a solid, thicker bar of its own; the level a thin dotted line
+    assert g["order"]["dash"] is None and float(g["order"]["w"]) >= 3 and g["level"]["dash"] and float(g["level"]["w"]) < 2
+    #: THE FILL, HYPOTHETICAL: dashed and lighter, ending on the order; the entry exactly there
+    assert g["fill"]["dash"] and float(g["fill"]["opacity"]) < 1 and abs(g["fill"]["end"][1] - g["order"]["y"]) <= 1
+    assert g["entry"] == g["fill"]["end"] and abs(g["entry"][1] - g["order"]["y"]) <= 1
+    #: THE TARGET AT 2 R FROM THE ENTRY
+    ey = g["entry"][1]
+    assert abs(abs(g["target"] - ey) - 2 * abs(g["stop"] - ey)) <= 2
+
+
+@pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
+def test_at_once_the_entry_is_the_close(momentum_page):
+    p, _root = momentum_page
+    _shown, g = _schema(p)
+    assert g["candles"] == 1 and g["closes"] == 1 and g["order"] is None and g["fill"] is None
+    assert abs(g["entry"][1] - g["closeTop"]) <= 1                                    # a Long's close: its body's top
+    ey = g["entry"][1]
+    assert abs(abs(g["target"] - ey) - 2 * abs(g["stop"] - ey)) <= 2
+
+
+@pytest.mark.parametrize("v2_page", WIDTHS, indirect=True)
+def test_a_limit_at_confirm_rests_from_confirm_s_close(v2_page):
+    p, _root = v2_page
+    p.click('#bentry [data-rr="ent-order"]')
+    p.click('#blayer [data-seg="eorder"] [data-v="limit"]')
+    p.click('#blayer [data-seg="eprice"] [data-v="under_close"]')
+    p.click("#blayer [data-sa='1']")
+    closed(p)
+    p.wait_for_function("document.querySelectorAll('#bschema .sch-order').length === 2")       # both compositions
+    shown, g = _schema(p)
+    assert g["candles"] == 1 and g["fill"]["dash"] and abs(g["entry"][1] - g["order"]["y"]) <= 1
+    #: the order under Confirm's close, the fill coming down to it
+    assert g["order"]["y"] > g["closeTop"]
+    assert "Confirm" in shown.locator("text").all_text_contents()
