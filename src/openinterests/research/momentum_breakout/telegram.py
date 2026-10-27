@@ -623,7 +623,8 @@ def prepared_lines(fiche: dict, n: dict) -> list:
     coin, w = fiche["instrument"], fiche.get("wait")
     o = (w or {}).get("order") or fiche.get("limit_order")
     out = [x for x in (trigger_line(fiche),) if x]
-    out += [f"Entry {_b(px(n['basis']))}" + esc(" · limit") if o else
+    from .trade_view import level_tail
+    out += [f"Entry {_b(px(n['basis']))}" + esc(" · limit" + level_tail(fiche.get("limit_order"))) if o else
             f"Entry {_b(esc(('≥ ' if ui.is_short(fiche) else '≤ ') + px(n['basis'])))}",
             f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}")]
     t = fiche["target"]

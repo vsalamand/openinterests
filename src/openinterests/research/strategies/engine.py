@@ -316,6 +316,21 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
         order = cf.read(d)["entry"].get("order")
         if order is not None and cf.read(d)["entry"]["kind"] == "confirmation":
             got["order"] = {"kind": "limit", "price": _limit_price(order, got)}
+        elif order is not None and order["price"] == "breakout_level" and arming.keyed(d):
+            #: C AFTER A FRESH CROSSING OF THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27, option B): the strategy's
+            #: order kept — a limit on the level crossed, placed at Confirm and resting for the validity from its
+            #: placing, as A's; the level retained named with it. Every other trigger's immediate entry: at once
+            k = arming.trigger_level(d, r, a)
+            if isinstance(k, str) or not k.get("crossed"):
+                why[coin] = k if isinstance(k, str) else "the key level crossed is not known at this close"
+                continue
+            words = armed.level_name(d["selection"]["criteria"][k["index"]], got["direction"] == "short", k)
+            got["order"] = {"kind": "limit", "price": format(k["level"].normalize(), "f"),
+                            "level": {"name": k["name"], "words": words, "value": format(k["level"].normalize(), "f"),
+                                      "origin_ms": k["origin_ms"], "period": k["period"], "part": k["part"]}}
+            got["trigger"]["named"] = got["trigger"].get("named", []) + [
+                {"price": float(k["level"]), "title": words, "timeframe": cf.read(d)["entry"]["timeframe"],
+                 "kind": "trigger"}]
         out.append(got)
     return out, why
 

@@ -203,6 +203,7 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
                     bars[iv] = f"{iv} candles not served"
             out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
                                    daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
+                                   daily_from_ms=now_ms - DAILY_DAYS * DAY,
                                    ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
                                    candles=bars or None, comparators_4h=four or None,
                                    oi_past={w: (capture.open_interest_at(root, coin, t - {"1h": 1, "4h": 4}[w] * 3_600_000)
