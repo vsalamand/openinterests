@@ -1,7 +1,8 @@
 """A PREVIEW ATTACHED TO WHAT IT SIMULATED (Strategy Builder v2 mandate §2.3, §7.4): the last
 preview is kept with the document's fingerprint, its sample and its instants; an edit
-leaves it shown and outdated, said why; a Save leaves it outdated — never presented as the
-saved version's result; a new run replaces it. An instrument with a criterion configured
+leaves it shown and outdated, said why; a Save of other rules leaves it outdated — never presented
+as that version's result —, a Save of the very rules it ran keeps it fresh (consolidated review of
+the Playbook v15); a new run replaces it. An instrument with a criterion configured
 but not computed is incomplete, never selected."""
 from __future__ import annotations
 
@@ -81,3 +82,14 @@ def test_a_version_s_preview_is_outdated_once_a_newer_version_is_saved(tmp_path)
     e.edit(momentum.ID, {"op": "set", "index": 1, "values": ["50", "75"]})
     e.save(momentum.ID)
     assert store.preview_state(tmp_path, momentum.ID)["stale"] == "v7 was saved after it"
+
+
+def test_a_draft_s_preview_saved_as_it_ran_stays_fresh(tmp_path):
+    """Consolidated review of the Playbook v15: « outdated » right after Save, nothing changed since the run."""
+    store.seed(tmp_path)
+    e = ed.Editor(tmp_path)
+    e.edit(momentum.ID, {"op": "set", "index": 1, "values": ["50", "75"]})
+    run(tmp_path, draft=True)
+    e.save(momentum.ID)
+    st = store.preview_state(tmp_path, momentum.ID)
+    assert st["fresh"] and st["stale"] is None and st["preview"]["on"] == "draft"

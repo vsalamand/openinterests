@@ -293,7 +293,8 @@ def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
 def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
     """Vincent, 2026-10-09: no versions on screen, no Undo (its argument fell with the sheets)."""
     p, root, w = page
-    assert [t.lower() for t in p.locator("#bstates .dir").all_inner_texts()] == ["saved"] and p.inner_text("#bact") == "Active"
+    #: « SAVED » SAID ONCE, BY ITS BUTTON (consolidated review of the Playbook v15)
+    assert p.locator("#bstates .dir").count() == 0 and p.inner_text("#bsave") == "Saved" and p.inner_text("#bact") == "Active"
     assert p.locator("#bundo").count() == 0 and "Versions" not in p.inner_text("body")
     #: NO TILES (Vincent, 2026-10-27): the sections say it — their four values kept for the Activate and Observe sheets
     assert p.locator("#bsummary").is_hidden()

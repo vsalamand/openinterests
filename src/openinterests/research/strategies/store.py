@@ -232,15 +232,17 @@ def record_preview(root, ident, snapshot: dict) -> None:
 
 def preview_state(root, ident) -> dict:
     """{"preview": the last one or None, "fresh": bool, "stale": why it is outdated or None}:
-    outdated once the draft changed, once a version was saved after it (never shown as that
-    version's result), once a draft was started after a version's preview."""
+    outdated once the draft changed, once a version was saved after it with other rules, once a
+    draft was started after a version's preview. A draft's preview saved as it ran stays fresh: the
+    version holds the very rules it simulated (consolidated review of the Playbook v15, 2026-10-27)."""
     snap = _read(_dir(root, ident) / "preview.json")
     if snap is None:
         return {"preview": None, "fresh": False, "stale": None}
     d, vs = draft(root, ident), versions(root, ident)
     latest = vs[-1]["version"] if vs else None
     if snap["on"] == "draft":
-        why = (None if d is not None and doc.fingerprint(d) == snap["fingerprint"] else
+        same = (d if d is not None else vs[-1] if vs else None)
+        why = (None if same is not None and doc.fingerprint(same) == snap["fingerprint"] else
                "the settings changed after this simulation" if d is not None else
                f"the draft was saved or discarded after it; v{latest} was never simulated as such")
     else:

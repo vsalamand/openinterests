@@ -16,7 +16,7 @@ from openinterests.research.momentum_breakout import chart, market, ui
 from . import catalogue, edit_page, pages
 
 h = ui.h
-CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:#0B0B0D;border-bottom:1px solid #1E1E22;"
+CSS = ("<style>html{scroll-padding-top:calc(var(--bh,96px) + 8px)}@media(max-width:800px){html{scroll-padding-bottom:64px}}.btop{position:sticky;top:var(--st,0px);z-index:5;background:#0B0B0D;border-bottom:1px solid #1E1E22;"
        "padding:10px 16px}.brow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}.brow h1{flex:1;margin:0;font-size:19px;"
        "font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
        "@media(max-width:520px){.brow h1{font-size:16px}.brow .bbtn{padding:7px 10px}}"
@@ -256,7 +256,8 @@ SCRIPT = r"""
     if (S.draft) { st += '<span class="dir d-wait">Draft</span>'; }
     //: NO VERSION ON SCREEN (Vincent, 2026-10-09): each Save still freezes its rules underneath, for the plans' record
     //: A NEWER VERSION SAVED THAN THE ONE IN SERVICE (Vincent, 2026-10-12): « Not live », and Apply puts it in service
-    if (!S.draft && v) st += S.running && S.live ? '<span class="dir d-wait">Not live</span>' : '<span class="dir d-both">Saved</span>';
+    //: « SAVED » ONCE (consolidated review of v15): the Save button says it; a pill only for « Not live »
+    if (!S.draft && v && S.running && S.live) st += '<span class="dir d-wait">Not live</span>';
     //: ACTIVE / INACTIVE, the strategy's control (activation mandate §2.1): confirmed in a sheet, Builder only
     st += '<button class="actsw' + (S.running ? " on" : "") + '" id="bact" role="switch" aria-checked="' + !!S.running + '"><span class="sw" aria-hidden="true"></span>' +
       (S.running ? "Active" : "Inactive") + "</button>";
@@ -479,86 +480,104 @@ SCRIPT = r"""
     if (has(function (c) { return c.element === "level.condition" && SW[c.comparison]; })) return "sweep";
     if (has(function (c) { return /breakout_high|breakdown_low|close_above_20d_high/.test(c.element); })) return "breakout";
     return "signal"; }
-  // ---- THE SCHEMATIC (Playbook v15 review): one price path, one level, the trigger, the entry as its rule places it, the
+  // ---- THE SCHEMATIC (Playbook v15 reviews): one price path, one level, the trigger, the entry as its rule places it, the
   // ---- stop and the Target at their real proportions (a Target in R is R times the stop's distance from the entry);
-  // ---- no phase captions; the marks the labels name (B, C, the level) on the phone too; never a chart
+  // ---- no phase captions; the lines' names in a gutter, apart from the path; B and C on the phone too; never a chart
   function schematic() {
-    var comp = compOf(), e = entryOf(), g = confOf(); if (!comp || !e) return "";
+    var comp = compOf(), e = entryOf(); if (!comp || !e) return "";
     var long_ = comp.direction !== "short", trig = e.kind === "trigger", mv = movement(), o = e.order || null;
     var tgt = comp.target || {}, R = tgt.kind === "r_multiple" ? Math.min(Math.max(parseFloat(tgt.r) || 2, 0.5), 4) : 2;
     var li = levelIdx(), lvlName = li >= 0 ? levelName(li, long_) : null, P = long_ ? "" : "′";
-    //: THE GEOMETRY IN PRICE UNITS, A LONG'S (a short is its mirror): the movement, its confirmation close Q, its stop
-    var path, marks = [], level = null, cand, stop, q;
+    //: THE GEOMETRY IN PRICE UNITS, A LONG'S (a short is its mirror): the movement, the confirmation candle
+    //: [x, open, close, high, low], the stop under what its rule names
+    var path, marks = [], level = null, cand, stop;
     if (mv === "pullback") {
-      path = [[40, 1], [150, 10], [260, 4], [360, 7.5]]; marks = [["B", 150, 10, "up"], ["C", 260, 4, "down"]];
-      cand = [400, 7.4, 8.6, 9.0, 7.1]; stop = 3.4; level = o && o.price === "at_b" && !trig ? 10 : null;
-      if (o && o.price === "at_b" && !trig) cand = [400, 9.6, 11.4, 11.8, 9.4];
+      path = [[40, 1], [170, 10], [290, 6], [370, 7.4]]; marks = [["B", 170, 10, 1], ["C", 290, 6, -1]]; stop = 5.6;
+      cand = o && o.price === "at_b" && !trig ? [410, 9.4, 10.9, 11.1, 9.2] : [410, 7.6, 8.8, 9.1, 7.4];
+      if (o && o.price === "at_b" && !trig) level = 10;
     } else if (mv === "breakout") {
-      level = 6; path = [[40, 0.5], [120, 4.5], [170, 2.2], [230, 5.2], [290, 2.6], [350, 5.0], [380, 3.4]];
-      cand = [420, 3.6, 7.6, 7.9, 3.3]; stop = 2.0;
+      level = 6; path = [[40, 2], [110, 5.6], [170, 4.2], [235, 5.8], [300, 4.4], [360, 5.6], [385, 5.2]];
+      cand = [410, 5.5, 7.4, 7.6, 5.3]; stop = 3.9;
     } else if (mv === "sweep") {
-      level = 5; path = [[40, 11.5], [150, 5], [250, 9], [360, 6.2]];
-      cand = [410, 6.4, 6.9, 7.1, 3.9]; stop = 3.6;
+      level = 5; path = [[40, 11.5], [160, 5], [270, 8.6], [380, 6.6]];
+      cand = [410, 6.4, 6.9, 7.2, 4.1]; stop = 3.8;
     } else {
-      path = [[40, 0.5], [180, 3.5], [320, 5.4], [380, 6.0]]; cand = [420, 6.0, 9.0, 9.3, 5.7]; stop = 5.4;
+      path = [[40, 2], [190, 3.6], [330, 5.2], [385, 5.5]]; cand = [410, 5.6, 8.0, 8.2, 5.4]; stop = 5.1;
     }
-    q = cand[2];
-    //: THE TRIGGER (after the confirmation): a close beyond the level the entry names
-    var trigC = null;
-    if (trig) { if (level == null || mv === "pullback") level = Math.max(q, (mv === "pullback" ? 10 : q)) + 0.9;
-      trigC = [560, level - 0.6, level + 0.9, level + 1.1, level - 0.8]; }
+    var q = cand[2], trigC = null;
+    //: THE TRIGGER, AFTER THE CONFIRMATION: a close beyond the level the entry names
+    if (trig) { level = mv === "pullback" ? 10.6 : level != null ? Math.max(level, q + 0.8) : q + 0.8;
+      trigC = [560, level - 0.4, level + 0.8, level + 1.0, level - 0.5]; }
     //: THE ENTRY: at once at the close (filled there), or a limit resting at its price — at B, N % under the close, on the level
     var close = trig ? [trigC[0] + 8, trigC[2]] : [cand[0] + 8, q], entryAt, rest = null, words;
     if (!o) { entryAt = close; words = "At once"; }
-    else if (o.price === "breakout_level" && trig) { entryAt = [690, level]; rest = close; words = "Limit on the level"; }
-    else if (o.price === "at_b") { entryAt = [560, level != null ? level : 10]; rest = close; words = "Limit at B" + P; }
-    else { var lp = close[1] - (close[1] - stop) * 0.3; entryAt = [trig ? 690 : 560, lp]; rest = close;
+    else if (o.price === "breakout_level" && trig) { entryAt = [660, level]; rest = close; words = "Limit on the level"; }
+    else if (o.price === "at_b") { entryAt = [trig ? 660 : 560, level != null ? level : 10]; rest = close; words = "Limit at B" + P; }
+    else { entryAt = [trig ? 660 : 560, close[1] - (close[1] - stop) * 0.3]; rest = close;
       words = "Limit " + pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
-    var ep = entryAt[1], d = Math.max(ep - stop, 0.6), tp = ep + R * d;
+    var ep = entryAt[1], tp = ep + R * Math.max(ep - stop, 0.6);
     //: THE PRICE AFTER THE CONFIRMATION: to the trigger, to the entry, then a short neutral step — never a gain by default
-    var lead = trig ? [[cand[0] + 8, q], [cand[0] + 70, q + 0.35 * (trigC[1] - q)], [trigC[0] - 8, trigC[1]]] : null;
-    var tail = rest ? [close, entryAt] : [close];
-    tail.push([entryAt[0] + 36, entryAt[1] + (long_ ? 0.15 : 0.15)]);
-    //: TO THE DRAWING: one linear scale over every price shown, mirrored for a short
-    var all = path.map(function (p) { return p[1]; }).concat([stop, tp, cand[3], cand[4], ep]).concat(trigC ? [trigC[3], trigC[4]] : []).concat(level != null ? [level] : []);
+    var lead = trig ? [[cand[0] + 8, q], [cand[0] + 60, q + 0.3 * (trigC[1] - q)], [trigC[0] - 8, trigC[1]]] : null;
+    var tail = (rest ? [close, entryAt] : [close]).concat([[entryAt[0] + 34, entryAt[1] + 0.2]]);
+    var all = path.map(function (p) { return p[1]; }).concat([stop, tp, cand[3], cand[4], ep]).concat(trigC ? [trigC[3], trigC[4]] : []);
     var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
-    var stopW = modVal(comp, "stop"), tgtW = modVal(comp, "target") || "";
+    var stopW = modVal(comp, "stop"), tgtW = tgt.kind === "r_multiple" ? tgt.r + " R" : (modVal(comp, "target") || "");
+    var lvlW = lvlName || (mv === "breakout" ? (long_ ? "Range high" : "Range low") : mv === "pullback" ? "B" + P : "Level");
     function draw(mobile) {
-      var H = 230, top = 26, bot = H - 22, W = mobile ? 360 : 1000, gut = mobile ? 300 : 800, sx = mobile ? 0.34 : 1, sz = mobile ? 12 : 16;
+      //: 3 : 1 on a desktop, 3 : 2 on a phone; the drawing left, the lines' names in the gutter right
+      var W = mobile ? 360 : 1000, H = mobile ? 250 : 330, top = mobile ? 22 : 26, bot = H - (mobile ? 20 : 24);
+      var gut = mobile ? 216 : 760, sz = mobile ? 13 : 15, sx = mobile ? 0.29 : 1;
       var Y = function (v) { var u = (v - lo) / (hi - lo || 1); return Math.round(long_ ? bot - u * (bot - top) : top + u * (bot - top)); };
-      var X = function (x) { return Math.round(x * sx) + (mobile ? 8 : 0); };
-      function txt(x, y, s, col, a, size) { return '<text x="' + x + '" y="' + y + '" fill="' + col + '" font-size="' + (size || sz) + '" font-weight="500" text-anchor="' + (a || "start") + '">' + esc(s) + "</text>"; }
-      function line(x1, y1, x2, y2, col, dash, w) { return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + col + '" stroke-width="' + (w || 1.5) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + "/>"; }
-      function poly(pts) { return '<polyline points="' + pts.map(function (p) { return X(p[0]) + "," + Y(p[1]); }).join(" ") + '" fill="none" stroke="#D6D6D2" stroke-width="2.2" stroke-linejoin="round"/>'; }
-      function candle(c, w) { var x = X(c[0]), up = c[2] > c[1], col = (up === long_) ? "#26a69a" : "#ef5350", a = Y(c[1]), b = Y(c[2]);
-        return line(x, Y(c[3]), x, Y(c[4]), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(a, b) + '" width="' + w + '" height="' + Math.max(Math.abs(a - b), 2) + '" fill="' + col + '" rx="2"/>'; }
-      var b = "", lx = X(path[0][0]);
-      if (level != null) { var ly = Y(level), at = mv === "pullback" ? (trig ? 300 : 150) : (path[1] || path[0])[0];
-        var lname = lvlName || (mv === "breakout" ? (long_ ? "Range high" : "Range low") : mv === "pullback" ? "" : "Level");
-        //: its name at the line's right end, above it — clear of the price, which reaches the level on the left
-        b += line(X(at), ly, gut, ly, "#58A6FF", "3 4") + (lname ? txt(gut - 4, ly - 7, lname, "#58A6FF", "end") : ""); }
+      var X = function (x) { return Math.round(x * sx) + (mobile ? 6 : 0); };
+      function txt(x, y, s, col, a, w) { return '<text x="' + x + '" y="' + y + '" fill="' + col + '" font-size="' + sz + '" font-weight="' + (w || 500) +
+        '" text-anchor="' + (a || "start") + '">' + esc(s) + "</text>"; }
+      function line(x1, y1, x2, y2, col, dash, w) { return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + col +
+        '" stroke-width="' + (w || 1.5) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + "/>"; }
+      function poly(pts) { return '<polyline points="' + pts.map(function (p) { return X(p[0]) + "," + Y(p[1]); }).join(" ") +
+        '" fill="none" stroke="#D6D6D2" stroke-width="2.2" stroke-linejoin="round"/>'; }
+      function candle(c) { var x = X(c[0]), w = mobile ? 8 : 12, up = c[2] > c[1], col = up === long_ ? "#26a69a" : "#ef5350", a = Y(c[1]), b = Y(c[2]);
+        return line(x, Y(c[3]), x, Y(c[4]), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(a, b) + '" width="' + w + '" height="' +
+          Math.max(Math.abs(a - b), 2) + '" fill="' + col + '" rx="2"/>'; }
+      //: THE GUTTER: each line's name (and its rule, on a second line when it is long), never on the path; names pushed
+      //: apart when two lines are close
+      var CH = mobile ? 6.8 : 8.2, room = Math.floor((W - gut - 14) / CH);
+      //: two balanced lines when the words do not fit one — « under the » / « signal candle », never a word alone
+      function wrap(s) { if (s.length <= room) return [s];
+        var w = s.split(" "), best = null;
+        for (var k = 1; k < w.length; k++) { var l = w.slice(0, k).join(" "), r = w.slice(k).join(" "), m = Math.max(l.length, r.length);
+          if (!best || m < best[0]) best = [m, l, r]; }
+        return best ? [best[1], best[2]] : [s]; }
+      var labs = [];
+      function gutter(y, name, wds, col) { var one = wds ? name + " · " + wds : name;
+        labs.push({y: y, col: col, one: !wds, lines: one.length <= room ? [one] : wds ? [name].concat(wrap(wds)) : wrap(name)}); }
+      var b = "";
+      if (level != null) { var ly = Y(level), at = mv === "pullback" ? (trig ? 330 : 170) : (path[1] || path[0])[0];
+        b += line(X(at), ly, gut, ly, "#58A6FF", "3 4"); gutter(ly, lvlW, "", "#58A6FF"); }
+      var sy = Y(stop), ty = Y(tp);
+      b += line(X(mv === "pullback" ? 290 : cand[0]), sy, gut, sy, "#FB7185", "6 4") + line(X(entryAt[0]), ty, gut, ty, "#4ADE80", "6 4");
+      gutter(sy, "Stop", stopW.charAt(0).toLowerCase() + stopW.slice(1), "#FB7185");
+      gutter(ty, "Target", tgtW, "#4ADE80");
       b += poly(path.concat([[cand[0] - 8, cand[1]]]));
-      marks.forEach(function (m) { var my = Y(m[2]), above = (m[3] === "up") === long_; b += txt(X(m[1]), above ? my - 9 : my + 19, m[0] + P, "#B8B8B4", "middle", sz - 1); });
-      b += candle(cand, mobile ? 9 : 13);
-      if (trigC) { b += candle(trigC, mobile ? 9 : 13); if (!mobile) b += txt(X(trigC[0]), long_ ? Y(trigC[3]) - 10 : Y(trigC[3]) + 22, U[e.timeframe] + " close " + (long_ ? "above" : "below"), "#A78BFA", "middle"); }
+      marks.forEach(function (m) { var my = Y(m[2]), up = (m[3] > 0) === long_; b += txt(X(m[1]), up ? my - 10 : my + 20, m[0] + P, "#B8B8B4", "middle"); });
+      b += candle(cand);
       if (lead) b += poly(lead);
+      if (trigC) { b += candle(trigC);
+        var tx = X(trigC[0]), tyy = long_ ? Y(trigC[3]) - 10 : Y(trigC[3]) + 20;
+        b += txt(tx, tyy, U[e.timeframe] + " close " + (long_ ? "above" : "below"), "#A78BFA", "middle"); }
       b += poly(tail);
-      var ey = Y(entryAt[1]);
-      if (rest) b += line(X(rest[0]), ey, X(entryAt[0]) + (mobile ? 14 : 30), ey, "#A78BFA", "5 4", 2);
-      b += '<circle cx="' + X(entryAt[0]) + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
-      var below = long_ ? (rest ? true : false) : (rest ? false : true);
-      b += txt(X(rest ? rest[0] : entryAt[0]) + (rest ? 0 : (mobile ? 8 : 12)), below ? ey + (mobile ? 18 : 22) : ey - 10, words, "#A78BFA", "start");
-      var sy = Y(stop), ty = Y(tp), sx0 = X(mv === "pullback" ? 260 : cand[0]), tx0 = X(entryAt[0]);
-      b += line(sx0, sy, gut, sy, "#FB7185", "6 4") + line(tx0, ty, gut, ty, "#4ADE80", "6 4");
-      if (mobile) {
-        var lab = function (y, other) { return y > other ? y + 16 : y - 7; };
-        b += txt(W - 6, lab(sy, ty), "Stop", "#FB7185", "end") + txt(W - 6, lab(ty, sy), "Target" + (tgt.kind === "r_multiple" ? " · " + tgt.r + " R" : ""), "#4ADE80", "end");
-      } else {
-        var gl = function (y, name, wds, col) { var one = name + " · " + wds;
-          if (one.length <= 20) return txt(812, y + 5, one, col, "start", sz);
-          return txt(812, y - 3, name, col, "start", sz) + txt(812, y + 15, wds, col, "start", 13); };
-        b += gl(sy, "Stop", stopW.charAt(0).toLowerCase() + stopW.slice(1), "#FB7185") + gl(ty, "Target", tgtW, "#4ADE80");
-      }
+      var ey = Y(entryAt[1]), ex = X(entryAt[0]);
+      //: ON A PHONE THE ENTRY IS A LINE TO THE GUTTER TOO, its words there with the others' — the path keeps its room
+      if (rest || mobile) b += line(X(rest ? rest[0] : entryAt[0]), ey, mobile ? gut : ex, ey, "#A78BFA", "5 4", 2);
+      if (mobile) gutter(ey + (level != null && Math.abs(Y(level) - ey) < 2 ? 1 : 0), words, "", "#A78BFA");
+      b += '<circle cx="' + ex + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
+      //: THE ENTRY'S WORDS ON THE SIDE THE PRICE DOES NOT COME FROM: under a resting limit (the price falls to it), over a fill at once
+      var away = rest ? (long_ ? 1 : -1) : (long_ ? -1 : 1);
+      if (!mobile) b += txt(rest ? X(rest[0]) : ex + 12, ey + (away > 0 ? sz + 8 : -12), words, "#A78BFA", "start");
+      labs.sort(function (x, y) { return x.y - y.y; });
+      var gap = sz + 3, last = -1e9;
+      labs.forEach(function (l) { var h = l.lines.length * gap, y0 = Math.max(Math.round(l.y - h / 2 + sz / 2 + 1), last + gap, sz + 2);
+        last = y0 + h - gap;
+        l.lines.forEach(function (s, k) { b += txt(gut + 10, y0 + k * gap, s, l.col, "start", k && !l.one ? 400 : 500); }); });
       return '<svg class="' + (mobile ? "sch-m" : "sch-d") + '" viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="' +
         esc([lvlName || "", trig ? "trigger" : "", words, "stop", "Target"].filter(Boolean).join(", ")) + '">' + b + "</svg>"; }
     return '<div class="bschema" id="bschema">' + draw(false) + draw(true) + "</div>"; }
@@ -1391,7 +1410,7 @@ SCRIPT = r"""
     var lab = {entry: ["pass", "Entry"], waiting: ["waiting", "Waiting"], none: ["fail", "Not selected"], invalidated: ["fail", "Invalidated"],
                undecidable: ["undecidable", "Unknown"]}[a.state];
     var one = g ? "Setup · " + U[g.timeframe] + " · " + setupWords().join(" + ") + " · confirmed " + utc(g.confirmed_ms) +
-      (a.state === "waiting" && a.candles_left ? " · " + a.candles_left + " " + U[g.timeframe] + " candles left" : "") : (a.reasons[0] || "");
+      (a.state === "waiting" && a.candles_left ? " · expires in " + span(a.candles_left, g.timeframe) : "") : (a.reasons[0] || "");
     var two = "";
     if (a.state === "entry" && r.plan_rows) { var by = {}; r.plan_rows.forEach(function (x) { by[x[0]] = x[1]; });
       var w = by["Maximum buy price"] || by["Minimum sell price"];
@@ -1400,11 +1419,16 @@ SCRIPT = r"""
              //: what the Trade card says, said here too: a plan the trader would refuse is not read as an entry to take
              by.Execution && by.Execution !== "Within the trader's limits today" && "not executable"].filter(Boolean).join(" · ") ||
             (by["No plan"] !== undefined ? r.plan_rows[0][2] : ""); }
-    else if (a.entry && a.entry.length && comp.entry.kind === "trigger") { var v = a.entry[0], c = S.doc.selection.criteria.filter(function (x) { return x.role === "entry"; })[0];
-      var hl = c && (c.element === "m.breakout_high" || c.element === "m.breakdown_low");
-      two = "Entry · " + U[comp.entry.timeframe] + " · " + triggerWords(comp) + " · close " + a.entry_close + (hl ? (v.state === "pass" ? (long_ ? " above " : " under ") : (long_ ? " under " : " above ")) +
-        v.value : " · " + (v.reason || v.state)) +
-        (v.at_ms ? " · " + utc(v.at_ms).split(" ").slice(2).join(" ") : "") + (v.state === "pass" ? "" : " · no entry yet"); }
+    //: THE TRIGGER IN A TRADER'S WORDS (consolidated review of v15): the close it needs and the level's price and name, or
+    //: the close that made it — never « pass », never the engine's reason as it is written
+    else if (a.entry && a.entry.length && comp.entry.kind === "trigger") { var v = a.entry[0], side = long_ ? "above " : "under ";
+      var lv = function (x) { var m = /(?:next )?(\w+) · ([^·]+?) (-?[\d.]+)$/.exec(x || ""); return m ? m[3] + " (" + m[1] + " " + m[2].toLowerCase() + ")" :
+        /^-?[\d.]+$/.test(x || "") ? x : null; };
+      var at = lv(v.value) || lv(v.reason), u = U[comp.entry.timeframe];
+      var held = v.state === "pass" && a.state === "waiting" && a.reasons[0] ? " · " + a.reasons[0].replace(/^[\w.]+: /, "") : "";
+      two = !at ? (v.state === "pass" ? u + " closed " + a.entry_close + " · " + triggerWords(comp) : "Waits for " + u + " · " + triggerWords(comp) +
+        " · last " + a.entry_close) : v.state === "pass" ? u + " closed " + a.entry_close + " " + side + at
+        : "Waits for a " + u + " close " + side + at + " · last " + a.entry_close; two += held; }
     else if (a.state === "waiting" && a.reasons[0]) two = a.reasons[0];
     else if (a.state !== "none" && g && a.reasons[0]) two = a.reasons[0];
     return '<div class="bres" data-coin="' + esc(r.coin) + '" data-ri="' + i + '"><div class="brh"><b>' + esc(r.coin) + '</b><span class="' + lab[0] + '">' + lab[1] +
@@ -1422,7 +1446,11 @@ SCRIPT = r"""
     fetch("/api/strategies/preview", {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"}, body: JSON.stringify(body)})
       .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); }).then(done, function () { done(null); });
   }
-  function pin() { document.documentElement.style.setProperty("--bh", document.querySelector(".btop").offsetHeight + "px"); }
+  //: THE HEADER PINNED UNDER THE SITE'S OWN STICKY BAR, never behind it (consolidated review of v15: its controls half hidden
+  //: once scrolled); the rail, the preview and the scroll padding under both
+  function pin() { var t = document.querySelector(".top"), st = t && getComputedStyle(t).position === "sticky" ? t.offsetHeight : 0;
+    document.documentElement.style.setProperty("--st", st + "px");
+    document.documentElement.style.setProperty("--bh", st + document.querySelector(".btop").offsetHeight + "px"); }
   window.addEventListener("resize", pin);
   //: WHAT THE OBSERVED VERSION PRODUCED since its observation started: read, never acted on
   function observedList() {

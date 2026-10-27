@@ -357,5 +357,81 @@ def test_the_schematic_says_a_limit_at_confirm_in_its_rule_s_words(v2_page):
     p.click('#blayer [data-seg="eprice"] [data-v="under_close"]')
     p.click("#blayer [data-sa='1']")
     closed(p)
-    p.wait_for_function(f"Array.from(document.querySelectorAll('{shown} text')).some(x => x.textContent === 'Limit 1 % under the close')")
+    #: on a phone its words may take two lines in the gutter
+    p.wait_for_function(f"Array.from(document.querySelectorAll('{shown} text')).map(x => x.textContent).join(' ').indexOf('Limit 1 % under the close') >= 0")
     assert "At once" not in words() and p.locator(shown + ' line[stroke="#A78BFA"]').count() == 1
+
+
+# -- the consolidated pass (2026-10-27): controls clear of the bars, one « Saved », the phone's annotations, the
+# -- preview's rows in a trader's words
+
+@pytest.mark.parametrize("key_page", [400], indirect=True)
+def test_every_control_scrolls_clear_of_the_phone_s_preview_bar(key_page):
+    p, _root = key_page
+    assert p.locator("#bsheet").is_visible()
+    hidden = p.evaluate("""() => Array.from(document.querySelectorAll('#bcrit button, #bcrit [data-rr], #bcrit [data-rm], #bcrit [data-rl]'))
+      .filter(b => b.offsetParent !== null).filter(b => {
+        b.scrollIntoView({block: 'nearest'});
+        const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !(at && (at === b || b.contains(at)));
+      }).map(b => b.id || b.textContent.trim().slice(0, 30))""")
+    assert hidden == []
+    #: SCROLLED, THE HEADER'S CONTROLS STAY WHOLE UNDER THE SITE'S BAR
+    p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    covered = p.evaluate("""() => ['bact', 'bsave'].filter(id => { const b = document.getElementById(id), r = b.getBoundingClientRect();
+      return [r.top + 2, r.bottom - 2].some(y => { const at = document.elementFromPoint(r.left + r.width / 2, y); return !(at && (at === b || b.contains(at))); }); })""")
+    assert covered == []
+
+
+@pytest.mark.parametrize("v2_page", WIDTHS, indirect=True)
+def test_saved_is_said_once(v2_page):
+    p, _root = v2_page
+    assert p.inner_text("#bsave") == "Saved" and p.locator("#bstates .dir").count() == 0
+
+
+@pytest.mark.parametrize("key_page", WIDTHS, indirect=True)
+def test_the_schematic_s_annotations_are_legible_and_apart_from_the_path(key_page):
+    p, _root = key_page
+    phone = p.viewport_size["width"] < 520
+    shown = p.locator("#bschema svg.sch-m" if phone else "#bschema svg.sch-d")
+    words = " | ".join(shown.locator("text").evaluate_all("xs => xs.map(x => x.textContent)"))
+    #: THE TRIGGER'S CLOSE AND THE STOP'S RULE ON BOTH COMPOSITIONS
+    assert "1H close above" in words and "under C" in words and "Limit on the level" in words
+    #: ≥ 13 PX AS RENDERED; NO NAME OF A LINE OVER THE PATH; ~3 : 1 ON A DESKTOP
+    px = shown.evaluate("s => Math.min(...Array.from(s.querySelectorAll('text')).map(t => t.getBoundingClientRect().height))")
+    assert px >= 15                                                                # a 13 px font's box
+    over = shown.evaluate("""s => { const path = Array.from(s.querySelectorAll('polyline')).map(x => x.getBoundingClientRect());
+      return Array.from(s.querySelectorAll('text')).filter(t => /Key level|Stop|Target/.test(t.textContent)).filter(t => {
+        const r = t.getBoundingClientRect(); return path.some(q => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top); })
+        .map(t => t.textContent); }""")
+    assert over == []
+    if not phone:
+        box = shown.bounding_box()
+        assert 2.6 <= box["width"] / box["height"] <= 3.4
+
+
+@pytest.mark.parametrize("key_page", WIDTHS, indirect=True)
+def test_the_preview_says_the_trigger_in_a_trader_s_words(key_page):
+    p, root = key_page
+    conf = {"kind": "structure", "timeframe": "4h", "confirmed_ms": 1793016000000}
+
+    def market(coin, verdict, close):
+        return {"coin": coin, "selected": True, "verdicts": [], "armed": {
+            "state": "waiting", "entry": [dict(verdict, at_ms=1793127600000, element="level.condition")], "entry_close": close,
+            "candles_left": 3, "reasons": [], "configuration": conf}}
+
+    store.record_preview(root, KEY, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, KEY, 1)), "coins": ["LINK", "DOGE"],
+                                     "result": {"instruments": [
+                                         market("LINK", {"state": "fail", "value": None,
+                                                         "reason": "no key level crossed · next Daily · Previous High 11.626"}, "11.472"),
+                                         market("DOGE", {"state": "pass", "reason": None, "value": "Daily · Previous High 0.078193"}, "0.078266")]}})
+    p.reload()
+    p.wait_for_selector(".kcard")
+    if p.viewport_size["width"] < 800:
+        p.click("#bsheet")
+    p.wait_for_selector('#bpv .bres[data-coin="LINK"]')
+    link, doge = (p.inner_text(f'#bpv .bres[data-coin="{c}"]') for c in ("LINK", "DOGE"))
+    assert "Waits for a 1H close above 11.626 (Daily previous high) · last 11.472" in link and "expires in 12 h" in link
+    assert "1H closed 0.078266 above 0.078193 (Daily previous high)" in doge
+    said = link + doge
+    assert not any(x in said for x in ("pass", "just crossed", "nearest ahead", "no key level crossed", "no entry yet", "candles left"))
