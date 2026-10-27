@@ -29,8 +29,12 @@ def closed(p):
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
 
 
+#: THE PLAYBOOK PAGE (2026-10-27): one page, its anchors Context · Setup · Entry · Plan — the old sections' places
+ANCHOR = {"universe": "context", "rules": "context", "risk": "plan", "trade": "plan"}
+
+
 def sec(p, name):
-    p.locator(f"[data-sec={name}]:visible").first.click()
+    p.locator(f"[data-sec={ANCHOR.get(name, name)}]:visible").first.click()
 
 
 @pytest.fixture
@@ -141,16 +145,14 @@ def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page
     #: ITS NAME AS THE PLAN SAYS IT (checkpoint A): « Pullback A′-B′-C′ », a Setup rule on 4H
     card = p.locator('#bcrit [data-rsec="setup"] .kcard', has_text="Pullback A′-B′-C′")
     assert card.count() == 1 and card.locator(".d-short").count() == 0
-    sec(p, "trade")
-    p.locator("#btrade .card .prow", has_text="Direction").click()
-    p.click('#blayer [data-seg="dir"] [data-v="short"]')
-    p.click("#blayer [data-sa='1']")
-    closed(p)
+    #: THE DIRECTION, A SEGMENT UNDER THE SCHEMATIC (Playbook v15)
+    p.click('#bdirseg [data-rdir="short"]')
+    p.wait_for_function("document.querySelector('#bdirseg [data-rdir=short]').getAttribute('aria-pressed') === 'true'")
     comp = draft(root)["result"]["composition"]
     assert (comp["direction"], comp["configuration"], comp["stop"], comp["target"]) == (
         "short", {"kind": "structure", "timeframe": "4h"}, {"kind": "c"}, {"kind": "key_level"})
-    assert p.locator("#btrade .card .prow[data-row=stop]").locator(".pv").inner_text() == "Above C′ · 4H"
-    assert "4H close above C′" in p.inner_text("#btrade .card .prow[data-row=configuration]")
+    p.wait_for_function("document.querySelector('#bexits [data-rm=stop] .pv').textContent === 'Above C′'")
+    assert "4H close above C′" in p.inner_text('#binv [data-rr="cfg"]')
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
@@ -207,17 +209,16 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     p, root, w = page
     sec(p, "trade")
     assert p.inner_text("#btrade .bempty") == "No preview"
-    rows = p.locator("#btrade .card .prow .pk").all_inner_texts()
-    #: the rule after the fill, a module of the Trade section (lot 6b, #945)
-    assert rows == ["Direction", "Entry", "Stop", "Target", "Exit rule", "Validity", "Size"]
-    assert p.locator("#btrade .card .prow", has_text="Entry").locator(".pv").inner_text() == "Structure A-B-C"
+    #: THE EXITS AND THE RISK, ROWS OF PLAN (Playbook v15); the entry its own section
+    assert p.locator("#bexits .prow .pk").all_inner_texts() == ["Stop", "Target", "Exit rule", "Risk"]
+    assert "At once" in p.inner_text("#bentry")
     run_preview(p, w)
     p.wait_for_function("window.__oiTrade && document.querySelector('#bchart canvas') !== null")
     figs = dict(zip(p.locator("#btrade .fk").all_inner_texts(), p.locator("#btrade .fv").all_inner_texts()))
     drawn = p.evaluate("[window.__oiTrade.entry, window.__oiTrade.stop, window.__oiTrade.target]")
     assert [float(figs["Max buy"]), float(figs["Stop"]), float(figs["Target"].split(" · ")[0])] == drawn   # one plan, one set of prices
     #: a change makes Momentum's own plan a composed one: the stop on the low of the last 5 candles
-    p.locator("#btrade .card .prow[data-row=stop]").click()
+    p.locator("#bexits [data-rm=stop]").click()
     p.click('#blayer [data-seg="kind"] [data-v="extreme_n"]')
     p.fill("#blayer [data-num='n']", "5")
     p.click("#blayer [data-sa='1']")
@@ -228,7 +229,7 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     #: the confirmation — written to be executed, never « not the one in service »
     assert (r["composition"]["configuration"], r["composition"]["entry"]) == (
         {"kind": "structure", "timeframe": "4h"}, {"kind": "confirmation", "max_over": "0.01"})
-    assert p.locator("#btrade .card .prow[data-row=stop]").locator(".pv").inner_text() == "Low of last 5 · 4H"
+    p.wait_for_function("document.querySelector('#bexits [data-rm=stop] .pv').textContent === 'Low of last 5 candles'")
     run_preview(p, w)
     assert "this composition is not the one in service" not in p.inner_text("body")
 
@@ -275,6 +276,8 @@ def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
     closed(p)
     assert draft(root)["selection"]["universe"]["allow"] == ["BTC", "ETH"]
     sec(p, "risk")
+    #: THE RISK, A ROW OF PLAN THAT OPENS ITS SETTINGS (Playbook v15)
+    p.click("#brisktoggle")
     p.click("#brisk [data-row=risk_per_plan]")
     p.fill("#blayer [data-num=v]", "2")
     p.click("#blayer [data-sa='1']")

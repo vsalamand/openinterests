@@ -1,6 +1,10 @@
-"""THE PLAYBOOK'S RULES PAGE (Vincent, 2026-10-27; the mock-ups v11 and their independent reviews): a strategy's
-rules on one page in the order of the decision — the Timeframe, the Setup and what cancels it, the Entry, Context,
-Abstains when — a role by its section and its colour, never a tag; a key level a criterion like the others.
+"""THE PLAYBOOK PAGE (Vincent, 2026-10-27; the mock-ups v15 and their independent reviews; SMB Capital's framework as
+reference, our words kept): a strategy on one page in the trader's reasoning — its schematic, then Context (the
+markets, what must be true, never when), Setup (the Timeframe, the movement, the level), Entry (the confirmation, the
+order), Plan (what ends it before the entry, the exits, the risk) — a role by its section and its colour, never a tag.
+
+- the schematic draws the trade's logic, never a chart: its phases in order, the stop and the Target named; a phone
+  composition of its own;
 
 - the Timeframe heads the page; pressed, a dry run of the editor's own `configure` says what moves with it, old → new,
   before Change writes anything;
@@ -95,11 +99,14 @@ def closed(p):
 
 
 @pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
-def test_one_rules_page_in_the_order_of_the_decision(momentum_page):
+def test_one_page_in_the_trader_s_reasoning(momentum_page):
     p, _root = momentum_page
     tabs = p.locator("[data-sec]:visible").all_inner_texts()
-    assert tabs == ["Rules", "Plan", "Risk", "Universe"]
-    assert p.locator("#bcrit [data-rsec]").evaluate_all("xs => xs.map(x => x.dataset.rsec)") == ["setup", "entry", "context", "abstain"]
+    assert tabs == ["Context", "Setup", "Entry", "Plan"]
+    assert p.locator("#bcrit [data-rsec]").evaluate_all("xs => xs.map(x => x.dataset.rsec)") == ["context", "setup", "entry", "plan"]
+    #: THE MARKETS IN CONTEXT, THE RISK IN PLAN: no Universe nor Risk section of their own
+    assert "All" in p.inner_text("#rsec-context #buni") and "Risk" in p.inner_text("#bexits")
+    assert [t.split("\n")[0] for t in p.locator("#bexits .prow").all_inner_texts()] == ["Stop", "Target", "Exit rule", "Risk"]
     #: THE TIMEFRAME HEADS THE PAGE, the version's own unit pressed
     assert p.locator("#btfseg [aria-pressed=true]").inner_text() == "4H"
     #: a role by its section, never a tag; no Long · Short on a card; no tiles
@@ -109,6 +116,23 @@ def test_one_rules_page_in_the_order_of_the_decision(momentum_page):
     setup = p.locator('[data-rsec="setup"] .kcard')
     assert setup.count() == 1 and "A-B-C" in setup.inner_text().replace("–", "-").replace("‑", "-")
     assert p.locator('[data-rsec="context"] .rn').inner_text() == "8"
+    #: THE PREVIEW SAYS WHICH VERSION IT READS
+    assert p.locator("#bpvtag").text_content() in ("Saved", "Live")
+
+
+@pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
+def test_the_schematic_draws_the_trade_s_logic_on_both_compositions(momentum_page):
+    p, _root = momentum_page
+    desk, phone = p.locator("#bschema svg.sch-d"), p.locator("#bschema svg.sch-m")
+    assert desk.count() == 1 and phone.count() == 1
+    shown = phone if p.viewport_size["width"] < 520 else desk
+    assert shown.is_visible() and (desk if shown is phone else phone).is_hidden()
+    words = shown.locator("text").evaluate_all("xs => xs.map(x => x.textContent)")
+    #: chronological, the stop and the Target named; no indicator nor threshold in it
+    assert [w for w in words if w in ("Context", "Setup", "Entry")] == ["Context", "Setup", "Entry"] or \
+        any(w.startswith("Setup · ") for w in words)
+    assert any(w.startswith("Stop") for w in words) and any(w.startswith("Target") for w in words)
+    assert not any(x in " ".join(words) for x in ("ADX", "RSI", "EMA", "%"))
 
 
 @pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
@@ -151,7 +175,7 @@ def test_the_candle_entered_at_confirm_shows_in_entry_judged_as_before(v2_page):
     assert (stored["element"], stored["role"], stored["params"]["window"]) == ("m.body", "setup", "1D")   # unchanged
     rows = p.locator("#binv .prow").all_inner_texts()
     assert "Confirm" in rows[1] and "Within 2 Daily candles" in rows[1] and "from the setup close" in rows[1]
-    assert p.locator('[data-rsec="abstain"] .kcard').count() == 1
+    assert p.locator('[data-rsec="context"] .kcard.r-abstain').count() == 1
 
 
 @pytest.mark.parametrize("v2_page", WIDTHS, indirect=True)
@@ -181,4 +205,53 @@ def test_add_lists_what_fits_its_section_by_type_with_what_it_is_for(v2_page):
     closed(p)
     c = store.draft(root, ID)["selection"]["criteria"][-1]
     assert (c["element"], c["role"]) == ("m.adx", "abstain")
-    assert p.locator('[data-rsec="abstain"] .kcard').count() == 2
+    assert p.locator('[data-rsec="context"] .kcard.r-abstain').count() == 2
+
+
+KEY = "keylevel"
+
+
+@pytest.fixture
+def key_page(tmp_path, request):
+    """A Long A–B–C on 4H entered after a 1H close above the key level the engine chooses, a limit on it."""
+    from tests.test_key_level import key_doc
+    root, site = tmp_path / "root", tmp_path / "site"
+    store.create(root, ident=KEY, name="Key level breakout", rules=doc.rules(copy.deepcopy(key_doc())), now=NOW)
+    store.save(root, KEY, now=NOW)
+    page = site / "strategies" / KEY / "edit" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(builder_page.builder_page(KEY, "Key level breakout"))
+    from openinterests.research.momentum_breakout import ui
+    for name, text in ui.assets().items():
+        (site / name).write_text(text)
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(site)))
+    for s in (editor, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    pw, b, p, errors = _browser(f"http://127.0.0.1:{front.server_address[1]}/strategies/{KEY}/edit/", request.param)
+    yield p, root
+    assert errors == []
+    b.close()
+    pw.stop()
+    for s in (editor, front):
+        s.shutdown()
+
+
+@pytest.mark.parametrize("key_page", WIDTHS, indirect=True)
+def test_the_level_the_entry_refers_to_and_the_order_on_it(key_page):
+    p, _root = key_page
+    level = p.inner_text("#blevel")
+    assert "Key level" in level and "Just crossed, else nearest ahead" in level
+    entry = p.inner_text("#bentry")
+    assert "Limit · on the level" in entry and "placed at the trigger close" in entry
+    assert p.locator('#rsec-entry [data-ek="trigger"]').get_attribute("aria-pressed") == "true"
+    #: THE SCHEMATIC HAS ITS TRIGGER PHASE, AND SAYS THE ORDER
+    shown = p.locator("#bschema svg.sch-m" if p.viewport_size["width"] < 520 else "#bschema svg.sch-d")
+    words = shown.locator("text").evaluate_all("xs => xs.map(x => x.textContent)")
+    assert "Trigger" in words and "Key level" in words
+    if p.viewport_size["width"] >= 520:
+        assert "Limit on the level" in words
+    inv = p.inner_text("#binv")
+    assert "from its placing · unfilled part then cancelled" in inv

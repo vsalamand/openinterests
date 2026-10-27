@@ -328,8 +328,11 @@ def test_the_add_level_sheet_and_the_sweep_card(page):
         "candle": "4H", "kind": "pivot", "side": "high", "strength": "2", "life": "12", "again": "yes"})]
     assert [c.get("role") for c in lv] == ["setup"]
     card = p.locator('#bcrit [data-rsec="setup"] .kcard[data-li]')
-    assert card.locator(".knm").text_content() == "Swing high 4H · swept above" and card.locator(".dir").count() == 0
-    assert card.locator(".kval").inner_text() == "Pivot confirmed by 2 · valid 12 candles · fires again"
+    #: THE MOVEMENT ON ITS CARD, THE LEVEL ON ITS ROW (Playbook v15)
+    assert card.locator(".knm").text_content() == "Swept above, closed back under" and card.locator(".dir").count() == 0
+    assert card.locator(".kval").inner_text() == "valid 12 candles · fires again"
+    level = p.inner_text("#blevel")
+    assert "Swing high" in level and "Pivot confirmed by 2" in level
 
 
 @pytest.mark.render
@@ -346,7 +349,7 @@ def test_the_plan_s_stop_reads_beyond_the_wick_with_a_sweep(page):
         p.reload()
         p.wait_for_selector("#bcrit .kcard[data-li]", state="attached")
         sec(p, "trade")
-        assert p.inner_text("#btrade [data-row=stop] .pv") == said
+        assert p.inner_text("#bexits [data-rm=stop] .pv") == said
 
 
 def test_a_disabled_choice_does_not_look_choosable():
