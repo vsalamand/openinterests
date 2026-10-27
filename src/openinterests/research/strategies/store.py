@@ -128,8 +128,9 @@ def create(root, *, ident: str, name: str, rules: dict, now: str) -> dict:
     return first
 
 
-def edit(root, ident, *, rules: dict, rules_text: str = "", now: str) -> dict:
-    """The strategy's one draft, from its latest version (or its draft), with these rules."""
+def edit(root, ident, *, rules: dict, rules_text: str = "", now: str, dry: bool = False) -> dict:
+    """The strategy's one draft, from its latest version (or its draft), with these rules; `dry`, checked the same way
+    and written nowhere (Playbook v15 review: a dry run refuses what its edit would refuse)."""
     ident_doc = _identity(root, ident)
     vs = versions(root, ident)
     base = vs[-1]["version"] if vs else None
@@ -141,7 +142,8 @@ def edit(root, ident, *, rules: dict, rules_text: str = "", now: str) -> dict:
     errors = doc.validate(d, editable=True)
     if errors:
         raise StoreRefusal("; ".join(errors))
-    _write(_dir(root, ident) / "draft.json", d)
+    if not dry:
+        _write(_dir(root, ident) / "draft.json", d)
     return d
 
 

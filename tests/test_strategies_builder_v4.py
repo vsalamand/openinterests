@@ -14,7 +14,7 @@ import pytest
 from openinterests.research.momentum_breakout import chart as mchart
 from openinterests.research.strategies import editor as ed
 from openinterests.research.strategies import momentum, store
-from tests.test_strategies_builder_page import _serve
+from tests.test_strategies_builder_page import _serve, converted
 from tests.profile_scene import allocated_at as _allocated_at
 
 pytestmark = pytest.mark.render
@@ -26,7 +26,7 @@ def draft(root):
 
 
 def closed(p):
-    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    converted(p)
 
 
 #: THE PLAYBOOK PAGE (2026-10-27): one page, its anchors Context · Setup · Entry · Plan — the old sections' places
@@ -81,6 +81,7 @@ def test_criteria_are_cards_with_an_on_paused_switch(page):
     rsi = p.locator("#bcrit .kcard", has_text="RSI 14")
     assert rsi.locator(".kstate").inner_text() == "On" and rsi.locator(".sw").get_attribute("aria-checked") == "true"
     rsi.locator(".sw").click()
+    converted(p)
     p.wait_for_function("document.querySelector('#bcrit .kcard.off') !== null")
     assert p.locator("#bcrit .kcard.off .kstate").inner_text() == "Paused"
     assert [c.get("enabled", True) for c in draft(root)["selection"]["criteria"] if c["element"] in ("daily.rsi", "m.rsi")] == [False]
@@ -250,6 +251,7 @@ def test_one_run_its_time_outdated_after_a_change_and_each_market_s_first_reason
     if w < 800:
         p.click("#bpvclose")
     p.locator("#bcrit .kcard", has_text="ADX 14").locator(".sw").click()
+    converted(p)
     p.wait_for_function("document.getElementById('bpvstate').textContent.indexOf('Outdated') === 0")
 
 
@@ -297,9 +299,11 @@ def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
     assert p.locator("#bsummary").is_hidden()
     assert [t.lower() for t in p.locator("#bsummary .sk").all_text_contents()] == ["markets", "when", "plan", "size"]
     p.locator("#bcrit .kcard", has_text="ADX 14").locator(".sw").click()
+    converted(p)
     p.wait_for_function("document.getElementById('bsave').textContent === 'Save'")
     assert p.locator("#bstates .d-wait").inner_text().lower() == "draft" and p.locator("#bsummary .sv").all_text_contents()[1] == "8 conditions"
     p.click("#bsave")
+    converted(p)                                                                 # Save says the conversion it adopts
     p.wait_for_function("document.getElementById('bsave').textContent === 'Saved'")
     assert store.load(root, momentum.ID, 7) and store.running(root)[momentum.ID] == 6                  # nothing activated
     assert p.evaluate("document.documentElement.scrollWidth") <= w

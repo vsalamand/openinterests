@@ -3,8 +3,14 @@ reference, our words kept): a strategy on one page in the trader's reasoning —
 markets, what must be true, never when), Setup (the Timeframe, the movement, the level), Entry (the confirmation, the
 order), Plan (what ends it before the entry, the exits, the risk) — a role by its section and its colour, never a tag.
 
-- the schematic draws the trade's logic, never a chart: its phases in order, the stop and the Target named; a phone
-  composition of its own;
+- the schematic draws the trade's logic, never a chart: one price path, one level, the trigger, the entry as its rule
+  places it (« At once », « Limit at B », « Limit 1 % under the close », « Limit on the level »), the stop and the
+  Target at their real proportions (a Target in R is R times the stop's distance); no phase captions; the marks the
+  labels name (B, C) on the phone too;
+- a version before (Momentum's v6) opened then cancelled is written nothing; its first edit says what its conversion
+  changes in its behaviour before anything is written, and Save says it again;
+- a row opens its own settings: Order → its type, price rule and rest; Confirmation → its unit, trigger and wait;
+  Level → the level;
 
 - the Timeframe heads the page; pressed, a dry run of the editor's own `configure` says what moves with it, old → new,
   before Change writes anything;
@@ -14,7 +20,7 @@ order), Plan (what ends it before the entry, the exits, the risk) — a role by 
   before;
 - « + Add » in a section lists what fits it — an event in the Setup on its unit, a condition elsewhere — grouped by
   Location · Mechanism · Shape · Behavior, each with what it is for; added, it takes the section's role.
-At 400 and 1 280 px, no page error. The front end only: no module the campaign pins is touched."""
+At 400 and 1 280 px, no page error."""
 from __future__ import annotations
 
 import copy
@@ -25,7 +31,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from openinterests.research.strategies import builder_page, document as doc, editor as ed, momentum, store
-from tests.test_strategies_builder_page import _serve
+from tests.test_strategies_builder_page import _serve, converted
 from tests.test_strategies_configuration import crit, route_a
 from tests.test_strategies_edit_page import _dashboard
 
@@ -95,7 +101,7 @@ def v2_page(tmp_path, request):
 
 
 def closed(p):
-    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    converted(p)
 
 
 @pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
@@ -128,11 +134,17 @@ def test_the_schematic_draws_the_trade_s_logic_on_both_compositions(momentum_pag
     shown = phone if p.viewport_size["width"] < 520 else desk
     assert shown.is_visible() and (desk if shown is phone else phone).is_hidden()
     words = shown.locator("text").evaluate_all("xs => xs.map(x => x.textContent)")
-    #: chronological, the stop and the Target named; no indicator nor threshold in it
-    assert [w for w in words if w in ("Context", "Setup", "Entry")] == ["Context", "Setup", "Entry"] or \
-        any(w.startswith("Setup · ") for w in words)
+    #: NO PHASE CAPTIONS (Playbook v15 review); the marks the stop names on both compositions; the entry in its rule's words
+    assert not any(w in ("Context", "Setup", "Entry", "Trigger") or w[:1].isdigit() for w in words)
+    assert "B" in words and "C" in words and "At once" in words
     assert any(w.startswith("Stop") for w in words) and any(w.startswith("Target") for w in words)
     assert not any(x in " ".join(words) for x in ("ADX", "RSI", "EMA", "%"))
+    #: THE TARGET AT ITS REAL DISTANCE: 2 R, twice the stop's from the entry — never closer than the stop
+    ey = float(shown.locator("circle").get_attribute("cy"))
+    sy, ty = (float(shown.locator(f'line[stroke="{c}"]').first.get_attribute("y1")) for c in ("#FB7185", "#4ADE80"))
+    assert abs(abs(ty - ey) - 2 * abs(sy - ey)) <= 2
+    #: LABELS READ ≥ 12 PX AS RENDERED
+    assert min(shown.locator("text").evaluate_all("xs => xs.map(x => x.getBoundingClientRect().height)")) >= 12
 
 
 @pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
@@ -245,13 +257,105 @@ def test_the_level_the_entry_refers_to_and_the_order_on_it(key_page):
     level = p.inner_text("#blevel")
     assert "Key level" in level and "Just crossed, else nearest ahead" in level
     entry = p.inner_text("#bentry")
-    assert "Limit · on the level" in entry and "placed at the trigger close" in entry
+    #: THE CONFIRMATION IN ONE LINE, THE LEVEL NAMED ONCE (Playbook v15 review)
+    assert "1H close above the level" in entry and "Limit on the level" in entry and "placed at the trigger close" in entry
     assert p.locator('#rsec-entry [data-ek="trigger"]').get_attribute("aria-pressed") == "true"
-    #: THE SCHEMATIC HAS ITS TRIGGER PHASE, AND SAYS THE ORDER
+    assert p.locator('[data-rsec="setup"] .rsub', has_text="Level").count() == 0          # « Level » said once, on its row
+    #: THE SCHEMATIC: the level, the trigger's close, the limit resting on the level — B and C named on both
     shown = p.locator("#bschema svg.sch-m" if p.viewport_size["width"] < 520 else "#bschema svg.sch-d")
     words = shown.locator("text").evaluate_all("xs => xs.map(x => x.textContent)")
-    assert "Trigger" in words and "Key level" in words
-    if p.viewport_size["width"] >= 520:
-        assert "Limit on the level" in words
+    assert {"Key level", "Limit on the level", "B", "C"} <= set(words) and "Trigger" not in words
+    assert shown.locator('line[stroke="#A78BFA"]').count() == 1                           # the limit, resting
     inv = p.inner_text("#binv")
     assert "from its placing · unfilled part then cancelled" in inv
+
+
+def _files(root):
+    import hashlib
+    return {str(x.relative_to(root)): hashlib.sha256(x.read_bytes()).hexdigest() for x in sorted(root.rglob("*")) if x.is_file()}
+
+
+@pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
+def test_a_version_before_opened_then_cancelled_is_written_nothing(momentum_page):
+    """Independent review of #1101: opening Entry or Setup of a version before POSTed its conversion at once."""
+    p, root = momentum_page
+    before, posts = _files(root), []
+    p.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+    for row in ('#bentry [data-rr="ent-order"]', '#binv [data-rr="cfg"]', '#rsec-entry [data-ek="trigger"]',
+                '#rsec-entry [data-ek="confirmation"]'):
+        p.click(row)
+        p.wait_for_selector(".sheet")
+        p.click("#blayer [data-sa='0']")                                           # « Cancel »
+        p.wait_for_function("document.getElementById('blayer').innerHTML === ''")
+    p.wait_for_timeout(300)
+    assert posts == [] and _files(root) == before and store.draft(root, momentum.ID) is None
+
+
+@pytest.mark.parametrize("momentum_page", WIDTHS, indirect=True)
+def test_a_version_before_says_what_its_conversion_changes_before_its_first_edit_and_at_save(momentum_page):
+    p, root = momentum_page
+    p.click('#bentry [data-rr="ent-order"]')
+    p.click('#blayer [data-seg="eorder"] [data-v="limit"]')
+    p.click('#blayer [data-seg="eprice"] [data-v="at_b"]')
+    p.click("#blayer [data-sa='1']")                                               # « Done »
+    p.wait_for_selector("#bconverts")
+    said = p.locator("#bconverts .pv").all_inner_texts()
+    assert p.inner_text(".sheeth h3") == "Converts to the new rules"
+    assert "Invalidated by a 4H close under C" in said and any(x.startswith("Its events judged") for x in said)
+    assert store.draft(root, momentum.ID) is None                                  # said before anything is written
+    p.click("#blayer [data-sa='1']")                                               # « Convert »
+    closed(p)
+    comp = store.draft(root, momentum.ID)["result"]["composition"]
+    assert comp["configuration"]["timeframe"] == "4h" and comp["entry"]["order"] == {"kind": "limit", "price": "at_b"}
+    #: SAVE ADOPTS IT: said again, before the version is written
+    p.click("#bsave")
+    p.wait_for_selector("#bconverts")
+    assert "Invalidated by a 4H close under C" in p.locator("#bconverts .pv").all_inner_texts()
+    assert [v["version"] for v in store.versions(root, momentum.ID)][-1] == 6
+    p.click("#blayer [data-sa='1']")                                               # « Save »
+    p.wait_for_function("document.getElementById('bsave').textContent === 'Saved'")
+    assert [v["version"] for v in store.versions(root, momentum.ID)][-1] == 7
+
+
+@pytest.mark.parametrize("key_page", WIDTHS, indirect=True)
+def test_each_row_opens_the_settings_that_decide_it(key_page):
+    """Consolidated review of v15: Order → its type, its price rule, how long it rests; Confirmation → its unit, its
+    trigger, its wait; Level → the level."""
+    p, root = key_page
+
+    def opened(row):
+        p.click(row)
+        p.wait_for_selector(".sheet")
+        segs = p.locator("#blayer [data-seg], #blayer [data-num]").evaluate_all("xs => xs.map(x => x.dataset.seg || x.dataset.num)")
+        return p.inner_text(".sheeth h3"), segs
+
+    assert opened('#bentry [data-rr="ent-order"]') == ("Order", ["eorder", "eprice", "evalid"])
+    p.fill('#blayer [data-num="evalid"]', "8")
+    p.click("#blayer [data-sa='1']")
+    closed(p)
+    p.wait_for_function("document.getElementById('binv').innerText.indexOf('Rests 8 1H candles') >= 0")
+    assert store.draft(root, KEY)["result"]["composition"]["validity"] == {"kind": "candles", "n": "8"}
+    title, segs = opened('#bentry [data-rr="ent-conf"]')
+    assert title == "Confirmation" and segs[:2] == ["etf", "etrig"] and "ewait" in segs and "eorder" not in segs
+    p.click("#blayer [data-sa='0']")
+    title, segs = opened("#blevel [data-rl]")
+    assert (title, segs) == ("Level", ["etrig"])
+    assert p.locator('#blayer [data-seg="etrig"] [aria-pressed=true]').inner_text() == "Key level · automatic"
+
+
+@pytest.mark.parametrize("v2_page", WIDTHS, indirect=True)
+def test_the_schematic_says_a_limit_at_confirm_in_its_rule_s_words(v2_page):
+    p, root = v2_page
+    shown = "#bschema svg.sch-m" if p.viewport_size["width"] < 520 else "#bschema svg.sch-d"
+
+    def words():
+        return p.locator(shown + " text").evaluate_all("xs => xs.map(x => x.textContent)")
+
+    assert "At once" in words()
+    p.click('#bentry [data-rr="ent-order"]')
+    p.click('#blayer [data-seg="eorder"] [data-v="limit"]')
+    p.click('#blayer [data-seg="eprice"] [data-v="under_close"]')
+    p.click("#blayer [data-sa='1']")
+    closed(p)
+    p.wait_for_function(f"Array.from(document.querySelectorAll('{shown} text')).some(x => x.textContent === 'Limit 1 % under the close')")
+    assert "At once" not in words() and p.locator(shown + ' line[stroke="#A78BFA"]').count() == 1

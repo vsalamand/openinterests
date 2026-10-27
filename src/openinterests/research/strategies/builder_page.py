@@ -186,7 +186,7 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        ".pick .kuse{display:block;color:#9A9A96;font-size:12.5px;font-weight:400}.fixed{display:inline-flex;padding:8px 12px;"
        "border-radius:10px;border:1px solid #1F1F24}@media(max-width:520px){.rtf{flex-direction:column;align-items:stretch;gap:8px}"
        ".rseg button{min-width:0}}"
-       "#bschemawrap{padding:14px 16px 0}.bschema{border:1px solid #1F1F24;border-radius:14px;background:#0E0E11;padding:14px 16px 6px;margin:0 0 6px}"
+       "#bschemawrap{padding:14px 16px 0}.bschema{border:1px solid #1F1F24;border-radius:14px;background:#0E0E11;padding:8px 16px 4px;margin:0 0 6px}"
        ".bschema svg{display:block}.bschema .sch-m{display:none}@media(max-width:520px){.bschema .sch-d{display:none}.bschema .sch-m{display:block}"
        ".bschema{padding:10px 10px 4px}}.rsubh{display:flex;align-items:center;justify-content:space-between}"
        ".radd.rsmall{padding:3px 10px;font-size:13px}.rrows.r-plan{border-left-color:#C9C9C4}.rrows.r-context{border-left-color:#2DD4BF}"
@@ -215,7 +215,7 @@ SCRIPT = r"""
     return fetch(api + "/" + verb, {method: "POST", headers: {"Content-Type": "application/json", "X-OI-Decide": "1"},
       body: JSON.stringify(body || {})}).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); });
   }
-  function take(j, isDraft) { S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.roles = j.roles || []; S.roleWords = j.role_words || {}; S.abstains = j.abstains || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
+  function take(j, isDraft) { S.converts = j.converts || []; S.appliesConverts = j.applies_converts || []; S.doc = j.draft || j.base; S.words = j.words; S.builder = j.builder || []; S.roles = j.roles || []; S.roleWords = j.role_words || {}; S.abstains = j.abstains || []; S.running = j.running; S.live = j.live || null; S.draft = isDraft;
     S.observed = j.observed || null;
     //: CONFIGURATION → ENTRY (timeframe mandate): a version on its units' closes, its configuration and what it lacks
     S.v2 = !!(S.doc && S.doc.clock === "unit-closes"); S.conf = j.configuration || null; S.incomplete = j.incomplete || null;
@@ -225,7 +225,21 @@ SCRIPT = r"""
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
   function refuse(t) { status("Not saved: " + t, true); }
-  function op(body) { status("Saving…"); post("edit", body).then(function (r) {
+  //: A VERSION BEFORE, CONVERTED AT ITS FIRST EDIT (the editor's `configuration.upgrade`): what it changes in its
+  //: behaviour, from a dry run of the same edit, said before anything is written — Cancel writes nothing
+  function guarded(body, go) {
+    if (S.v2) return go();
+    status("Saving…");
+    post("edit", Object.assign({}, body, {dry: true})).then(function (r) {
+      if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
+      var cv = r[1].converts || []; if (!cv.length) return go();
+      status("");
+      sheet("Converts to the new rules", convertList(cv, r[1].changed), [["Cancel", function () { closeSheet(); render(); status("Nothing written"); }], ["Convert", function () { closeSheet(); go(); }, true]]); }); }
+  function convertList(cv, changed) {
+    return '<div class="kcardlist" id="bconverts">' + cv.concat(changed || []).map(function (x) {
+      return '<div class="prow"><span class="pv">' + esc(x.replace(/^./, function (y) { return y.toUpperCase(); })) + "</span></div>"; }).join("") + "</div>"; }
+  function op(body) { guarded(body, function () { opNow(body); }); }
+  function opNow(body) { status("Saving…"); post("edit", body).then(function (r) {
     if (r[0] !== 200) { refuse(r[1].say || "nothing written."); return render(); }
     say(""); take(r[1], !!r[1].draft); render();
     status("Saved · " + paris(Date.now(), true)); }); }
@@ -270,7 +284,7 @@ SCRIPT = r"""
     if (el("bapply")) el("bapply").onclick = function () {
       var row = function (k, d) { var c = compOfDoc(d); return '<div class="sb"><div class="sk">' + k + '</div><div class="sv">' +
         esc(c ? [modVal(c, "direction"), modVal(c, "stop"), modVal(c, "target")].join(" · ") : "No plan") + "</div></div>"; };
-      sheet("Apply", '<div class="bsum">' + row("Live", S.live) + row("New", S.doc) + "</div>", [["Cancel", closeSheet], ["Apply", function () {
+      sheet("Apply", '<div class="bsum">' + row("Live", S.live) + row("New", S.doc) + "</div>" + ((S.appliesConverts || []).length ? convertList(S.appliesConverts) : ""), [["Cancel", closeSheet], ["Apply", function () {
         status("Applying…");
         post("apply").then(function (r) {
           if (r[0] !== 200) return status("Not applied: " + (r[1].say || "nothing written"), true);
@@ -415,9 +429,9 @@ SCRIPT = r"""
     var price = !inv ? "None" : comp.configuration ? invWords(comp).join(" · ") : derivedWords(g, long_);
     var added = inv && S.draft && S.baseDoc && S.baseDoc.clock !== "unit-closes" ? '<span class="dir d-wait">Added</span>' : "";
     var h = rrow("cfg", "Price", price, "", added);
-    if (e.kind === "trigger") h += rrow("ent", "Trigger", "Within " + e.wait + " × " + U[g.timeframe], "from the setup close");
-    else if (v) h += rrow("ent", "Confirm", "Within " + validityWords(v, tfE), "from the setup close");
-    if (e.order && v) h += rrow("ent", "Order", "Rests " + validityWords(v, tfE), (e.kind === "trigger" ? "from its placing" : "from Confirm") + " · unfilled part then cancelled");
+    if (e.kind === "trigger") h += rrow("ent-conf", "Trigger", "Within " + e.wait + " " + U[g.timeframe] + " candles", "from the setup close");
+    else if (v) h += rrow("validity", "Confirm", "Within " + validityWords(v, tfE), "from the setup close");
+    if (e.order && v) h += rrow("ent-order", "Order", "Rests " + validityWords(v, tfE), (e.kind === "trigger" ? "from its placing" : "from Confirm") + " · unfilled part then cancelled");
     return '<div class="rsub">Invalidated if</div><div class="kcardlist rrows r-setup" id="binv">' + h + "</div>"; }
   //: ENTRY (review of v10, objection 1): « At Confirm » — the order leaves or is placed at Confirm — or « After a trigger »;
   //: the Order row says when it leaves
@@ -426,12 +440,14 @@ SCRIPT = r"""
     var long_ = comp.direction === "long", trig = e.kind === "trigger", h = "";
     var seg = '<div class="seg rseg" role="group">' + [["confirmation", "At Confirm"], ["trigger", "After a trigger"]].map(function (o) {
       return '<button type="button" data-ek="' + o[0] + '" aria-pressed="' + ((o[0] === "trigger") === trig) + '">' + o[1] + "</button>"; }).join("") + "</div>";
-    if (trig) h += rrow("ent", "Timeframe", U[e.timeframe]) + rrow("ent", "Trigger", triggerWords(comp));
+    //: THE CONFIRMATION IN ONE LINE (Playbook v15): its unit and its rule; a level's close said « the level », named once
+    if (trig) { var li = levelIdx(), onLevel = li >= 0 && S.doc.selection.criteria[li].role === "entry";
+      h += rrow("ent-conf", "Confirmation", onLevel ? U[e.timeframe] + " close " + (long_ ? "above" : "below") + " the level" : U[e.timeframe] + " · " + triggerWords(comp)); }
     candleIdx().forEach(function (i) { var w = S.words.criteria[i];
       h += '<button class="prow" data-rc="' + i + '"><span class="pk">Candle</span><span class="pv">' + esc(w[0] + " · " + w[2]) + "<small>" +
         esc("the " + U[g.timeframe] + " setup candle") + '</small></span><span class="chev">›</span></button>'; });
-    h += e.order ? rrow("ent", "Order", "Limit · " + priceWords(e.order, long_), trig ? "placed at the trigger close" : "placed at Confirm")
-      : rrow("ent", "Order", "At once · max " + pctOf(e.max_over || "0.01") + " % " + (long_ ? "above" : "below") + " the close");
+    h += e.order ? rrow("ent-order", "Order", "Limit " + priceWords(e.order, long_), trig ? "placed at the trigger close" : "placed at Confirm")
+      : rrow("ent-order", "Order", "At once · max " + pctOf(e.max_over || "0.01") + " % " + (long_ ? "above" : "below") + " the close");
     return seg + '<div class="kcardlist rrows r-entry" id="bentry">' + h + "</div>"; }
   //: THE PAGE IN THE TRADER'S REASONING (Playbook v15, Vincent 2026-10-27; SMB Capital's framework as reference, our
   //: words kept): Context → Setup (the movement and the level it relates to) → Entry (the confirmation, then the
@@ -463,85 +479,88 @@ SCRIPT = r"""
     if (has(function (c) { return c.element === "level.condition" && SW[c.comparison]; })) return "sweep";
     if (has(function (c) { return /breakout_high|breakdown_low|close_above_20d_high/.test(c.element); })) return "breakout";
     return "signal"; }
-  // ---- THE SCHEMATIC (Vincent, 2026-10-27): the trade's logic at a glance, never a chart — chronological, airy, the stop
-  // ---- and the Target named in a gutter, no indicator nor threshold; a phone composition of its own, one word per phase
-  var SCH = {
-    //: each drawn in its native side; the other side is its mirror (y → 280 − y)
-    pullback_t: {side: "long", level: 120, path: [[24, 262], [120, 222], [220, 190], [300, 132], [380, 190], [450, 152], [520, 146]],
-      marks: [["B", 300, 154], ["C", 380, 212]], candle: [545, 150, 100, 94, 156], said: [545, 82], post: [[552, 100], [600, 96], [650, 112], [690, 120], [740, 90], [790, 58]],
-      dot: [690, 120], dotSaid: [690, 152], stop: [214, 380], tgt: [40, 620], cut: [220, 470, 620]},
-    pullback_c: {side: "long", level: null, path: [[24, 262], [140, 222], [260, 190], [340, 132], [430, 190], [500, 156]],
-      marks: [["B", 340, 154], ["C", 430, 212]], candle: [530, 162, 128, 124, 168], said: null, post: [[537, 128], [600, 118], [700, 84], [790, 56]],
-      dot: [580, 122], dotSaid: [580, 100], stop: [214, 430], tgt: [40, 560], cut: [260, 560]},
-    breakout_c: {side: "long", level: 140, path: [[24, 262], [120, 212], [200, 168], [250, 186], [300, 150], [350, 182], [400, 152], [450, 180], [500, 158]],
-      marks: [], candle: [530, 164, 104, 98, 168], said: [530, 84], post: [[537, 104], [590, 100], [700, 76], [790, 52]],
-      dot: [590, 100], dotSaid: [612, 128, "start"], stop: [196, 300], tgt: [34, 560], cut: [200, 560]},
-    breakout_t: {side: "long", level: 140, path: [[24, 262], [120, 212], [200, 168], [250, 186], [300, 150], [350, 182], [400, 152], [440, 170]],
-      marks: [], candle: [470, 168, 108, 102, 172], said: [470, 84], post: [[477, 108], [560, 116], [620, 120], [700, 86], [790, 54]],
-      dot: [620, 120], dotSaid: [620, 152], stop: [196, 300], tgt: [34, 600], cut: [200, 450, 560]},
-    sweep_c: {side: "short", level: 100, path: [[24, 262], [140, 200], [240, 140], [300, 100], [360, 152], [440, 120], [480, 118]],
-      marks: [], candle: [500, 118, 136, 66, 142], said: [470, 196], post: [[507, 136], [600, 138], [680, 190], [790, 236]],
-      dot: [600, 138], dotSaid: [600, 124], stop: [58, 500], tgt: [250, 560], cut: [260, 560]},
-    signal_c: {side: "long", level: null, path: [[24, 262], [140, 222], [260, 196], [380, 178], [480, 166]],
-      marks: [], candle: [520, 172, 118, 112, 176], said: null, post: [[527, 118], [600, 110], [700, 80], [790, 52]],
-      dot: [580, 112], dotSaid: [580, 92], stop: [200, 480], tgt: [36, 560], cut: [260, 560]}};
-  SCH.signal_t = SCH.pullback_t; SCH.sweep_t = SCH.sweep_c;
+  // ---- THE SCHEMATIC (Playbook v15 review): one price path, one level, the trigger, the entry as its rule places it, the
+  // ---- stop and the Target at their real proportions (a Target in R is R times the stop's distance from the entry);
+  // ---- no phase captions; the marks the labels name (B, C, the level) on the phone too; never a chart
   function schematic() {
     var comp = compOf(), e = entryOf(), g = confOf(); if (!comp || !e) return "";
-    var long_ = comp.direction !== "short", trig = e.kind === "trigger", mv = movement(), t = SCH[mv + (trig ? "_t" : "_c")];
-    //: the phone's drawing kept clear of its captions: its prices on the upper four fifths
-    var flip = (t.side === "long") !== long_, cm = false, sq = function (y) { return cm ? Math.round(14 + y * 0.8) : y; };
-    var Y = function (y) { return sq(flip ? 280 - y : y); }, TY = function (y) { return sq(flip ? 280 - y + 13 : y); };
-    var li = levelIdx(), lname = li >= 0 ? levelName(li, long_) : mv === "pullback" && trig ? (long_ ? "B" : "B′") : mv === "breakout" ? (long_ ? "Range high" : "Range low") : null;
-    var green = "#26a69a", red = "#ef5350", tf = U[(trig ? e.timeframe : g && g.timeframe) || "4h"];
+    var long_ = comp.direction !== "short", trig = e.kind === "trigger", mv = movement(), o = e.order || null;
+    var tgt = comp.target || {}, R = tgt.kind === "r_multiple" ? Math.min(Math.max(parseFloat(tgt.r) || 2, 0.5), 4) : 2;
+    var li = levelIdx(), lvlName = li >= 0 ? levelName(li, long_) : null, P = long_ ? "" : "′";
+    //: THE GEOMETRY IN PRICE UNITS, A LONG'S (a short is its mirror): the movement, its confirmation close Q, its stop
+    var path, marks = [], level = null, cand, stop, q;
+    if (mv === "pullback") {
+      path = [[40, 1], [150, 10], [260, 4], [360, 7.5]]; marks = [["B", 150, 10, "up"], ["C", 260, 4, "down"]];
+      cand = [400, 7.4, 8.6, 9.0, 7.1]; stop = 3.4; level = o && o.price === "at_b" && !trig ? 10 : null;
+      if (o && o.price === "at_b" && !trig) cand = [400, 9.6, 11.4, 11.8, 9.4];
+    } else if (mv === "breakout") {
+      level = 6; path = [[40, 0.5], [120, 4.5], [170, 2.2], [230, 5.2], [290, 2.6], [350, 5.0], [380, 3.4]];
+      cand = [420, 3.6, 7.6, 7.9, 3.3]; stop = 2.0;
+    } else if (mv === "sweep") {
+      level = 5; path = [[40, 11.5], [150, 5], [250, 9], [360, 6.2]];
+      cand = [410, 6.4, 6.9, 7.1, 3.9]; stop = 3.6;
+    } else {
+      path = [[40, 0.5], [180, 3.5], [320, 5.4], [380, 6.0]]; cand = [420, 6.0, 9.0, 9.3, 5.7]; stop = 5.4;
+    }
+    q = cand[2];
+    //: THE TRIGGER (after the confirmation): a close beyond the level the entry names
+    var trigC = null;
+    if (trig) { if (level == null || mv === "pullback") level = Math.max(q, (mv === "pullback" ? 10 : q)) + 0.9;
+      trigC = [560, level - 0.6, level + 0.9, level + 1.1, level - 0.8]; }
+    //: THE ENTRY: at once at the close (filled there), or a limit resting at its price — at B, N % under the close, on the level
+    var close = trig ? [trigC[0] + 8, trigC[2]] : [cand[0] + 8, q], entryAt, rest = null, words;
+    if (!o) { entryAt = close; words = "At once"; }
+    else if (o.price === "breakout_level" && trig) { entryAt = [690, level]; rest = close; words = "Limit on the level"; }
+    else if (o.price === "at_b") { entryAt = [560, level != null ? level : 10]; rest = close; words = "Limit at B" + P; }
+    else { var lp = close[1] - (close[1] - stop) * 0.3; entryAt = [trig ? 690 : 560, lp]; rest = close;
+      words = "Limit " + pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
+    var ep = entryAt[1], d = Math.max(ep - stop, 0.6), tp = ep + R * d;
+    //: THE PRICE AFTER THE CONFIRMATION: to the trigger, to the entry, then a short neutral step — never a gain by default
+    var lead = trig ? [[cand[0] + 8, q], [cand[0] + 70, q + 0.35 * (trigC[1] - q)], [trigC[0] - 8, trigC[1]]] : null;
+    var tail = rest ? [close, entryAt] : [close];
+    tail.push([entryAt[0] + 36, entryAt[1] + (long_ ? 0.15 : 0.15)]);
+    //: TO THE DRAWING: one linear scale over every price shown, mirrored for a short
+    var all = path.map(function (p) { return p[1]; }).concat([stop, tp, cand[3], cand[4], ep]).concat(trigC ? [trigC[3], trigC[4]] : []).concat(level != null ? [level] : []);
+    var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
     var stopW = modVal(comp, "stop"), tgtW = modVal(comp, "target") || "";
-    var entW = trig ? (e.order ? "Limit on the level" : "At once") : e.order ? "Limit at Confirm" : (long_ ? "Bought at Confirm" : "Sold at Confirm");
-    var setW = {pullback: "pullback", breakout: long_ ? "breakout" : "breakdown", sweep: "sweep", signal: "signal"}[mv];
-    function txt(x, y, s, col, a, size) { return '<text x="' + x + '" y="' + y + '" fill="' + col + '" font-size="' + (size || 17) + '" font-weight="500" text-anchor="' + (a || "start") + '">' + esc(s) + "</text>"; }
-    function line(x1, y1, x2, y2, col, dash, w) { return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + col + '" stroke-width="' + (w || 1.5) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + "/>"; }
-    function poly(pts, m) { return '<polyline points="' + pts.map(function (p) { return X(p[0], m) + "," + Y(p[1]); }).join(" ") + '" fill="none" stroke="#D6D6D2" stroke-width="2.2" stroke-linejoin="round"/>'; }
-    function candle(c, m, w) { var x = X(c[0], m), o = Y(c[1]), cl = Y(c[2]), hi = Y(c[3]), lo = Y(c[4]), col = (cl < o) ? green : red;
-      return line(x, Math.min(hi, lo), x, Math.max(hi, lo), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(o, cl) + '" width="' + w + '" height="' + Math.abs(o - cl) + '" fill="' + col + '" rx="2"/>'; }
-    function dot(x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="6" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>'; }
-    var cuts = t.cut, names = trig ? ["Context", "Setup", "Trigger", "Entry"] : ["Context", "Setup", "Entry"];
-    var cols = trig ? ["#2DD4BF", "#58A6FF", "#A78BFA", "#A78BFA"] : ["#2DD4BF", "#58A6FF", "#A78BFA"];
-    function phases(m, y, words, size) {
-      var xs = [0].concat(cuts), out = "";
-      xs.forEach(function (x0, k) { var x = X(x0, m);
-        if (k) out += line(x, 18, x, y - 22, "#3A3A40", "3 5", 1);
-        out += '<circle cx="' + (x + 14) + '" cy="' + (y - 5) + '" r="10" fill="' + cols[k] + '22" stroke="' + cols[k] + '"/>' + txt(x + 14, y, String(k + 1), cols[k], "middle", size - 2) + txt(x + 30, y, words[k], "#C9C9C4", "start", size); });
-      return out; }
-    //: THE PHONE'S COMPOSITION, not a reduced desktop: each phase an equal share of the width, one word each
-    var knots = [0].concat(cuts, [800]);
-    function X(x, mobile) { if (!mobile) return x;
-      for (var k = 0; k < knots.length - 1; k++) if (x <= knots[k + 1] || k === knots.length - 2) {
-        var w = 346 / (knots.length - 1); return Math.round(k * w + (x - knots[k]) / (knots[k + 1] - knots[k]) * w); }
-      return x; }
     function draw(mobile) {
-      cm = mobile;
-      var gut = mobile ? 346 : 800, b = "", sz = mobile ? 12 : 17;
-      if (t.level != null && lname) { var lx = X(t.path[1][0], mobile);
-        b += line(lx, Y(t.level), gut, Y(t.level), "#58A6FF", "3 4") + txt(lx + 4, TY(t.level - 10), lname, "#58A6FF", "start", sz); }
-      b += poly(t.path, mobile);
-      if (!mobile) t.marks.forEach(function (m) { b += txt(m[1], flip ? 280 - m[2] + 26 : m[2], m[0], "#9A9A96", "middle", 13); });
-      b += candle(t.candle, mobile, mobile ? 10 : 14);
-      if (!mobile && t.said) b += txt(t.said[0], TY(t.said[1]), mv === "sweep" ? (long_ ? "Swept below, closed back above" : "Swept above, closed back under") : tf + " close " + (long_ ? "above" : "below"), mv === "sweep" ? "#58A6FF" : "#A78BFA", "middle", sz);
-      b += poly(t.post, mobile) + dot(X(t.dot[0], mobile), Y(t.dot[1]));
-      if (!mobile) b += txt(t.dotSaid[0], TY(t.dotSaid[1]), entW, "#A78BFA", t.dotSaid[2] || "middle", sz);
-      var sy = Y(t.stop[0]), ty = Y(t.tgt[0]);
-      b += line(X(t.stop[1], mobile), sy, gut, sy, "#FB7185", "6 4") + line(X(t.tgt[1], mobile), ty, gut, ty, "#4ADE80", "6 4");
-      //: each label on the side of its line away from the other line, never under the captions
-      var lab = function (y, other) { var below = y > other; if (below && y > 200) below = false; return y + (below ? 16 : -8); };
-      if (mobile) b += txt(gut, lab(sy, ty), "Stop", "#FB7185", "end", sz) + txt(gut, lab(ty, sy), "Target", "#4ADE80", "end", sz);
-      //: the gutter's labels: the name, and its rule under it when the two do not fit on one line
-      else { var gl = function (y, name, words, col) { var one = name + " · " + words;
+      var H = 230, top = 26, bot = H - 22, W = mobile ? 360 : 1000, gut = mobile ? 300 : 800, sx = mobile ? 0.34 : 1, sz = mobile ? 12 : 16;
+      var Y = function (v) { var u = (v - lo) / (hi - lo || 1); return Math.round(long_ ? bot - u * (bot - top) : top + u * (bot - top)); };
+      var X = function (x) { return Math.round(x * sx) + (mobile ? 8 : 0); };
+      function txt(x, y, s, col, a, size) { return '<text x="' + x + '" y="' + y + '" fill="' + col + '" font-size="' + (size || sz) + '" font-weight="500" text-anchor="' + (a || "start") + '">' + esc(s) + "</text>"; }
+      function line(x1, y1, x2, y2, col, dash, w) { return '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + col + '" stroke-width="' + (w || 1.5) + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : "") + "/>"; }
+      function poly(pts) { return '<polyline points="' + pts.map(function (p) { return X(p[0]) + "," + Y(p[1]); }).join(" ") + '" fill="none" stroke="#D6D6D2" stroke-width="2.2" stroke-linejoin="round"/>'; }
+      function candle(c, w) { var x = X(c[0]), up = c[2] > c[1], col = (up === long_) ? "#26a69a" : "#ef5350", a = Y(c[1]), b = Y(c[2]);
+        return line(x, Y(c[3]), x, Y(c[4]), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(a, b) + '" width="' + w + '" height="' + Math.max(Math.abs(a - b), 2) + '" fill="' + col + '" rx="2"/>'; }
+      var b = "", lx = X(path[0][0]);
+      if (level != null) { var ly = Y(level), at = mv === "pullback" ? (trig ? 300 : 150) : (path[1] || path[0])[0];
+        var lname = lvlName || (mv === "breakout" ? (long_ ? "Range high" : "Range low") : mv === "pullback" ? "" : "Level");
+        //: its name at the line's right end, above it — clear of the price, which reaches the level on the left
+        b += line(X(at), ly, gut, ly, "#58A6FF", "3 4") + (lname ? txt(gut - 4, ly - 7, lname, "#58A6FF", "end") : ""); }
+      b += poly(path.concat([[cand[0] - 8, cand[1]]]));
+      marks.forEach(function (m) { var my = Y(m[2]), above = (m[3] === "up") === long_; b += txt(X(m[1]), above ? my - 9 : my + 19, m[0] + P, "#B8B8B4", "middle", sz - 1); });
+      b += candle(cand, mobile ? 9 : 13);
+      if (trigC) { b += candle(trigC, mobile ? 9 : 13); if (!mobile) b += txt(X(trigC[0]), long_ ? Y(trigC[3]) - 10 : Y(trigC[3]) + 22, U[e.timeframe] + " close " + (long_ ? "above" : "below"), "#A78BFA", "middle"); }
+      if (lead) b += poly(lead);
+      b += poly(tail);
+      var ey = Y(entryAt[1]);
+      if (rest) b += line(X(rest[0]), ey, X(entryAt[0]) + (mobile ? 14 : 30), ey, "#A78BFA", "5 4", 2);
+      b += '<circle cx="' + X(entryAt[0]) + '" cy="' + ey + '" r="' + (mobile ? 5 : 6) + '" fill="#A78BFA" stroke="#0E0E11" stroke-width="2"/>';
+      var below = long_ ? (rest ? true : false) : (rest ? false : true);
+      b += txt(X(rest ? rest[0] : entryAt[0]) + (rest ? 0 : (mobile ? 8 : 12)), below ? ey + (mobile ? 18 : 22) : ey - 10, words, "#A78BFA", "start");
+      var sy = Y(stop), ty = Y(tp), sx0 = X(mv === "pullback" ? 260 : cand[0]), tx0 = X(entryAt[0]);
+      b += line(sx0, sy, gut, sy, "#FB7185", "6 4") + line(tx0, ty, gut, ty, "#4ADE80", "6 4");
+      if (mobile) {
+        var lab = function (y, other) { return y > other ? y + 16 : y - 7; };
+        b += txt(W - 6, lab(sy, ty), "Stop", "#FB7185", "end") + txt(W - 6, lab(ty, sy), "Target" + (tgt.kind === "r_multiple" ? " · " + tgt.r + " R" : ""), "#4ADE80", "end");
+      } else {
+        var gl = function (y, name, wds, col) { var one = name + " · " + wds;
           if (one.length <= 20) return txt(812, y + 5, one, col, "start", sz);
-          return txt(812, y - 3, name, col, "start", sz) + txt(812, y + 15, words, col, "start", 13); };
-        b += gl(sy, "Stop", stopW.charAt(0).toLowerCase() + stopW.slice(1), "#FB7185") + gl(ty, "Target", tgtW, "#4ADE80"); }
-      var words = mobile ? names : names.map(function (n, k) { return k === 1 ? n + " · " + setW : n; });
-      b += phases(mobile, mobile ? 262 : 300, words, mobile ? 12 : 16);
-      return '<svg class="' + (mobile ? "sch-m" : "sch-d") + '" viewBox="0 0 ' + (mobile ? "360 268" : "1000 308") + '" width="100%" role="img" aria-label="' +
-        esc(names.join(", ")) + '">' + b + "</svg>"; }
+          return txt(812, y - 3, name, col, "start", sz) + txt(812, y + 15, wds, col, "start", 13); };
+        b += gl(sy, "Stop", stopW.charAt(0).toLowerCase() + stopW.slice(1), "#FB7185") + gl(ty, "Target", tgtW, "#4ADE80");
+      }
+      return '<svg class="' + (mobile ? "sch-m" : "sch-d") + '" viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="' +
+        esc([lvlName || "", trig ? "trigger" : "", words, "stop", "Target"].filter(Boolean).join(", ")) + '">' + b + "</svg>"; }
     return '<div class="bschema" id="bschema">' + draw(false) + draw(true) + "</div>"; }
   function dirSeg(comp) {
     return '<div class="rtf"><span class="rk">Direction</span><div class="seg rseg" role="group" id="bdirseg">' + [["long", "Long"], ["short", "Short"]].map(function (o) {
@@ -570,8 +589,8 @@ SCRIPT = r"""
     h += '<div class="rsec" data-rsec="setup" id="rsec-setup">' + head("setup", null, "", true);
     if (g) h += '<div class="rtf"><span class="rk">Timeframe</span><div class="seg rseg" role="group" id="btfseg">' + ["1h", "4h", "Daily"].map(function (x) {
       return '<button type="button" data-rtf="' + x + '" aria-pressed="' + (g.timeframe === x) + '">' + U[x] + "</button>"; }).join("") + "</div></div>";
-    h += sub("Movement") + cards("setup");
-    if (li >= 0) h += sub("Level") + '<div class="kcardlist rrows r-setup" id="blevel"><button class="prow" data-rl="' + li + '"><span class="pk">Level</span><span class="pv">' +
+    var mvh = cards("setup"); if (mvh) h += sub("Movement") + mvh;
+    if (li >= 0) h += '<div class="kcardlist rrows r-setup" id="blevel"><button class="prow" data-rl="' + li + '"><span class="pk">Level</span><span class="pv">' +
       esc(levelName(li, !comp || comp.direction !== "short")) + (levelSub(li) ? "<small>" + esc(levelSub(li)) + "</small>" : "") + '</span><span class="chev">›</span></button></div>';
     h += "</div>";
     //: 3 · ENTRY: the confirmation, then the order
@@ -596,12 +615,15 @@ SCRIPT = r"""
       r.onkeydown = function (e) { if (e.key === "Enter") editCriterion(+r.dataset.ci); }; });
     each(".kcard[data-li]", function (r) { r.onclick = function () { editLevel(+r.dataset.li); }; });
     each("[data-rc]", function (r) { r.onclick = function () { editCriterion(+r.dataset.rc); }; });
-    each("[data-rr]", function (r) { r.onclick = function () { asV2(r.dataset.rr === "cfg" ? editConfiguration : function () { editEntry(); }); }; });
-    each("[data-ek]", function (b) { b.onclick = function () { var want = b.dataset.ek; asV2(function () { editEntry(want); }); }; });
+    each("[data-rr]", function (r) { r.onclick = function () { var k = r.dataset.rr;
+      if (k === "validity") return editModule("validity");
+      asV2(k === "cfg" ? function () { editConfiguration("inv"); } : function () { editEntry(null, k === "ent-conf" ? "confirmation" : "order"); }); }; });
+    each("[data-ek]", function (b) { b.onclick = function () { var want = b.dataset.ek;
+      asV2(function () { editEntry(want, want === "trigger" ? "confirmation" : "order"); }); }; });
     each("[data-rtf]", function (b) { b.onclick = function () { if (b.getAttribute("aria-pressed") !== "true") askTimeframe(b.dataset.rtf); }; });
     ["setup", "context", "abstain"].forEach(function (s) { var b = el("badd-" + s); if (b) b.onclick = function () { addTo(s, ""); }; });
     each("[data-rl]", function (r) { r.onclick = function () { var i = +r.dataset.rl;
-      if (S.doc.selection.criteria[i].role === "entry") asV2(function () { editEntry(); }); else editLevel(i); }; });
+      if (S.doc.selection.criteria[i].role === "entry") asV2(function () { editEntry(null, "level"); }); else editLevel(i); }; });
     each("[data-rm]", function (r) { r.onclick = function () { editModule(r.dataset.rm); }; });
     each("[data-rdir]", function (b) { b.onclick = function () { if (b.getAttribute("aria-pressed") !== "true") setDirection(b.dataset.rdir); }; });
     if (el("brisktoggle")) el("brisktoggle").onclick = function () { S.riskOpen = !S.riskOpen; render(); };
@@ -611,11 +633,10 @@ SCRIPT = r"""
   //: first edit (`configuration.upgrade`) — its configuration as it reads, no invalidation written
   function asV2(fn) {
     var comp = compOf(); if (S.v2 && comp && comp.configuration) return fn();
-    var g = S.conf && S.conf.configuration; if (!g) return;
-    status("Saving…");
-    post("edit", {op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: []}}).then(function (r) {
-      if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
-      say(""); take(r[1], !!r[1].draft); render(); status("Draft · " + paris(Date.now(), true)); fn(); }); }
+    if (!(S.conf && S.conf.configuration)) return;
+    //: OPENING WRITES NOTHING (Playbook v15 review): the sheet reads the version in the new form; its Done converts it,
+    //: the conversion's behaviour said first (`guarded`)
+    S.virt = true; fn(); }
   //: THE TIMEFRAME, SAID BEFORE IT CHANGES (Vincent, 2026-10-27): what moves with it, old → new, from a dry run of the
   //: editor's own operation — then Change
   function askTimeframe(tf) {
@@ -630,10 +651,12 @@ SCRIPT = r"""
       var v = comp.validity;
       if (v && v.kind === "candles" && e && e.kind !== "trigger") rows.push(["Confirm", esc(v.n + " candles · ") + was(span(v.n, g.timeframe), span(v.n, tf))]);
       if (!(S.conf && S.conf.invalidates)) rows.push(["Price", was("None", derivedWords({kind: g.kind, timeframe: tf}, long_))]);
-      (r[1].changed || []).forEach(function (x) { rows.push(["", esc(x.replace(/^./, function (y) { return y.toUpperCase(); }))]); });
+      //: A VERSION BEFORE CONVERTED BY THIS CHANGE: its behaviour's changes said here, once (the Price row says its invalidation)
+      var said = (r[1].changed || []).concat((r[1].converts || []).filter(function (x) { return !/^invalidated by/.test(x) || (S.conf && S.conf.invalidates); }));
+      said.forEach(function (x) { rows.push(["", esc(x.replace(/^./, function (y) { return y.toUpperCase(); }))]); });
       sheet("Timeframe · " + from + " → " + to, '<div class="kcardlist" id="btfchg">' + rows.map(function (x) {
         return '<div class="prow"><span class="pk">' + esc(x[0]) + '</span><span class="pv">' + x[1] + "</span></div>"; }).join("") + "</div>",
-        [["Cancel", closeSheet], ["Change", function () { confirmOp({op: "configure", configuration: conf}, "Timeframe " + to); }, true]]); }); }
+        [["Cancel", closeSheet], ["Change", function () { confirmNow({op: "configure", configuration: conf}, "Timeframe " + to); }, true]]); }); }
   //: + ADD IN ITS SECTION (Vincent, 2026-10-27): what fits it — an event in the Setup, on its unit; a condition in Context
   //: and Abstains when — by its type, Location · Mechanism · Shape · Behavior, each with what it is for, in one line, never
   //: a promise (independent review of v11)
@@ -718,7 +741,7 @@ SCRIPT = r"""
     el("bscrim").onclick = closeSheet; el("bsx").onclick = closeSheet; if (back) el("bsback").onclick = back;
     if (actions) Array.prototype.forEach.call(document.querySelectorAll("[data-sa]"), function (b) { b.onclick = actions[+b.dataset.sa][1]; });
   }
-  function closeSheet() { el("blayer").innerHTML = ""; }
+  function closeSheet() { el("blayer").innerHTML = ""; S.virt = false; }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
   function segH(name, opts, cur) {
     return '<div class="seg' + (opts.length > 3 ? " many" : "") + '" role="group" data-seg="' + name + '">' + opts.map(function (o) {
@@ -791,9 +814,10 @@ SCRIPT = r"""
       if (s) out.params[k] = s; else if (t) out.params[k] = t.value.trim(); });
     return {element: out.element, comparison: out.comparison, values: out.values, params: out.params}; }
   //: a change made in a sheet is confirmed by its button; the sheet stays open when the editor refuses it
-  function confirmOp(body, done) { status("Saving…"); post("edit", body).then(function (r) {
+  function confirmOp(body, done, then) { guarded(body, function () { confirmNow(body, done, then); }); }
+  function confirmNow(body, done, then) { status("Saving…"); post("edit", body).then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
-    closeSheet(); take(r[1], !!r[1].draft); render();
+    closeSheet(); take(r[1], !!r[1].draft); render(); if (then) then();
     //: WHAT CHANGED WITH IT, never silently (Vincent, checkpoint A): « A-B-C no longer in the setup · the stop now … »
     status((done || "Saved") + ((r[1].changed || []).length ? " · " + r[1].changed.join(" · ") : "") + " · " + paris(Date.now(), true)); }); }
   function editCriterion(i) {
@@ -969,7 +993,13 @@ SCRIPT = r"""
   }
 
   // ---- PLAN: the chart, four figures, the Trade card of six rows ----------------------------------------------------
-  function compOf() { return compOfDoc(S.doc); }
+  function compOf() {
+    var c = compOfDoc(S.doc);
+    //: A VERSION BEFORE, ITS SHEET OPENED (Playbook v15 review): read in the new form from the reader, written by nothing
+    if (S.virt && c && !c.configuration && S.conf) { c = JSON.parse(JSON.stringify(c));
+      c.configuration = {kind: S.conf.configuration.kind, timeframe: S.conf.configuration.timeframe};
+      c.entry = {kind: "confirmation", max_over: (c.entry && c.entry.max_over) || "0.01"}; }
+    return c; }
   function compOfDoc(d) {
     var k = d.result.kind, C = K.cat.composer;
     if (k === "plan:composed") return d.result.composition;
@@ -998,7 +1028,8 @@ SCRIPT = r"""
   function ruleWords(c, i) { return S.words.rules[i]; }
   //: a criterion's unit, as the engine reads it (`configuration.unit`, in `words.of`): a divergence's too
   function unitOf(c, i) { return S.words.units[i]; }
-  function setupIdx() { var out = []; S.doc.selection.criteria.forEach(function (c, i) { if (c.role === "setup" && c.enabled !== false) out.push(i); }); return out; }
+  function setupIdx() { var out = []; S.doc.selection.criteria.forEach(function (c, i) {
+    if (c.enabled !== false && (c.role === "setup" || (!S.v2 && sectionOf(c) === "setup"))) out.push(i); }); return out; }
   function setupWords() { return setupIdx().map(function (i) { return ruleWords(S.doc.selection.criteria[i], i); }); }
   function triggerWords(comp) {
     var i = S.doc.selection.criteria.map(function (c) { return c.role; }).indexOf("entry");
@@ -1008,7 +1039,7 @@ SCRIPT = r"""
     if (m === "direction") return long_ ? "Long" : "Short";
     if (m === "entry") return e.kind === "structure" ? (long_ ? "Structure A-B-C" : "Structure A′-B′-C′") : "Signal close " + (WN[e.timeframe] || e.timeframe) + " · " + (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
     if (m === "stop" && s.kind === "signal_extreme" && swept()) return long_ ? "Under the wick" : "Above the wick";
-    if (m === "stop") return {c: long_ ? "Under C" : "Above C′", signal_extreme: "Signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
+    if (m === "stop") return {c: long_ ? "Under C" : "Above C′", signal_extreme: long_ ? "Under the signal candle" : "Above the signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
       level: s.period + " " + (K.names[s.level] || s.level), share: pctOf(s.share) + " % from entry"}[s.kind];
     if (m === "target") return {key_level: "Key level", r_multiple: t.r + " R", level: t.period + " " + (K.names[t.level] || t.level)}[t.kind];
     if (m === "validity") return v.kind === "hours" ? v.hours + " h" : v.n + " candles";
@@ -1022,8 +1053,9 @@ SCRIPT = r"""
             broken: long_ ? "broken high" : "broken low", matrix: a.period + " " + (K.names[a.name] || a.name)}[a.level]; }
   function exitVal(comp) {
     var a = comp.after_fill || {kind: "hold"}, long_ = comp.direction === "long", tf = exitTf(comp);
-    if (a.kind === "time_exit") return a.n + " × " + tf;
-    if (a.kind === "structural_exit") return tf + " close " + (long_ ? "< " : "> ") + exitLevel(a, long_);
+    if (a.kind === "time_exit") return a.n + " × " + (U[tf] || WN[tf] || tf);
+    //: IN WORDS (Playbook v15 review): « 4H close under the broken high », never « 4h close < broken high »
+    if (a.kind === "structural_exit") return (U[tf] || WN[tf] || tf) + " close " + (long_ ? "under " : "above ") + ({c: "", matrix: "the "}[a.level] !== undefined ? {c: "", matrix: "the "}[a.level] : "the ") + exitLevel(a, long_);
     return "Stop · Target"; }
   function planRow() {
     var P = S.preview; if (!P || !P.preview) return {planned: [], row: null};
@@ -1172,7 +1204,8 @@ SCRIPT = r"""
 
   // ---- CONFIGURATION → ENTRY: the two sheets of the validated boards -------------------------------------------------
   var INV = [["none", "None"], ["b", "B"], ["ema", "EMA"], ["level", "Level"]];
-  function editConfiguration() {
+  //: « inv » (Playbook v15 review): the Price row opens its invalidation alone; none — the whole Setup sheet
+  function editConfiguration(part) {
     var comp = compOf(), g = JSON.parse(JSON.stringify(comp.configuration)), long_ = comp.direction === "long";
     var x = (g.invalidation || [])[0] || {of: "none", close: long_ ? "above" : "below"};
     function body() {
@@ -1181,7 +1214,7 @@ SCRIPT = r"""
           return '<div class="prow srule"><button class="pv" data-rule="' + i + '">' + esc(ruleWords(c, i)) + '<small>' + esc(U[g.timeframe]) +
             '</small></button><button class="icon" data-unrule="' + i + '" aria-label="Remove ' + esc(ruleWords(c, i)) + '">×</button></div>'; }).join("") + "</div>"
         : '<div class="inv bad">Incomplete · no Setup rule</div>';
-      var h = field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
+      var h = part === "inv" ? "" : field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
         field("Setup rules", rules + '<button class="bbtn kwide kadd" id="baddsetup">+ Add a setup rule</button>');
       if (idx.length) h += field("Invalidation", '<div class="inv">' + esc(invWords({configuration: {kind: g.kind, timeframe: g.timeframe}, direction: comp.direction})[0]) + "</div>") +
         field("Also invalidated by", segH("cinv", INV.filter(function (o) { return o[0] !== "b" || abc; }), x.of));
@@ -1196,12 +1229,12 @@ SCRIPT = r"""
       if (numVal("cn")) x.n = numVal("cn"); if (segVal("cper")) x.period = segVal("cper"); if (segVal("clvl")) x.level = segVal("clvl"); }
     function wire() {
       wireSegs(again);
-      el("baddsetup").onclick = function () { read(); catalogue("", {role: "setup", window: UW[g.timeframe], tf: g.timeframe}); };
+      if (el("baddsetup")) el("baddsetup").onclick = function () { read(); catalogue("", {role: "setup", window: UW[g.timeframe], tf: g.timeframe}); };
       Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-rule]"), function (b) { b.onclick = function () { editCriterion(+b.dataset.rule); }; });
       Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-unrule]"), function (b) { b.onclick = function () {
         askRemove(+b.dataset.unrule, el("bconfirm")); }; }); }
     function again() { read(); el("bcfg").outerHTML = body(); wire(); }
-    sheet("Setup", body(), [["Cancel", closeSheet], ["Done", function () { read();
+    sheet(part === "inv" ? "Invalidated if" : "Setup", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var inv = x.of === "none" ? [] : [x.of === "b" ? {close: x.close, of: "b"} : x.of === "ema" ? {close: x.close, of: "ema", n: String(x.n)}
         : {close: x.close, of: "level", level: x.level, period: x.period}];
       confirmOp({op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: inv}}); }, true]]);
@@ -1222,8 +1255,10 @@ SCRIPT = r"""
   function priceWords(o, long_) {
     if (o.price === "at_b") return long_ ? "at B" : "at B′";
     if (o.price === "breakout_level") return "on the level";
-    return pctOf(o.pct) + " % " + (long_ ? "under" : "above") + " the close"; }
-  function editEntry(want) {
+    return pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
+  //: A ROW OPENS ITS OWN SETTINGS (Playbook v15 review): « confirmation » — its unit, trigger and wait; « level » — the
+  //: level; « order » — the order, its price rule and how long it rests; none — the whole sheet
+  function editEntry(want, part) {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
     //: THE TRIGGER'S KINDS (M3, revision 4): the mobile families, and the identifiable levels — B, a period's fixed
@@ -1253,9 +1288,18 @@ SCRIPT = r"""
       if (e.kind === "trigger") out.push(["breakout_level", "On the level"]);
       out.push(["under_close", long_ ? "Under the close" : "Above the close"]);
       return out; }
+    var v0 = comp.validity ? JSON.parse(JSON.stringify(comp.validity)) : null, vn = v0 && v0.kind === "candles" ? v0.n : null;
+    var LEVELS = {key: 1, level: 1, pivot: 1, b: 1};
     function body() {
-      var h = field("Send", segH("ekind", [["confirmation", "At Confirm"], ["trigger", "After a trigger"]], e.kind));
-      if (e.kind === "trigger") {
+      var h = part ? "" : field("Send", segH("ekind", [["confirmation", "At Confirm"], ["trigger", "After a trigger"]], e.kind));
+      if (part === "level" && e.kind === "trigger") {
+        h += field("Level", segH("etrig", (g.kind === "structure" ? [["b", long_ ? "B" : "B′"]] : []).concat([["key", "Key level · automatic"],
+          ["level", "A period level"], ["pivot", long_ ? "The last swing high" : "The last swing low"]]), LEVELS[t.kind] ? t.kind : "key"));
+        if (t.kind === "level") h += field("Period", segH("eper", K.cat.levels.periods.map(function (x) { return [x, x]; }), t.period)) +
+          field("Which", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
+        if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
+        return '<div id="bent">' + h + "</div>"; }
+      if (e.kind === "trigger" && part !== "order") {
         h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
           field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
             ["ema", long_ ? "Close above EMA" : "Close below EMA"]]).concat(g.kind === "structure" ? [["b", long_ ? "Close above B" : "Close below B′"]] : [])
@@ -1269,6 +1313,7 @@ SCRIPT = r"""
         if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
         h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
       }
+      if (part === "confirmation") return '<div id="bent">' + h + "</div>";
       h += field("Order", segH("eorder", [["once", "At once"], ["limit", "Limit"]], o ? "limit" : "once"));
       if (o) {
         var ps = prices(); if (!ps.some(function (x) { return x[0] === o.price; })) o.price = ps[0][0];
@@ -1277,14 +1322,17 @@ SCRIPT = r"""
       }
       //: THE CAP ABOVE THE CLOSE DECIDES AN ENTRY AT ONCE; a limit's price is its rule's (independent review, 2026-10-20)
       if (!o) h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
+      //: HOW LONG A LIMIT RESTS: the plan's validity, from its placing — set with the order it bounds
+      if (part === "order" && o && vn != null) h += field("Rests", numH("evalid", vn, U[e.kind === "trigger" ? e.timeframe : g.timeframe] + " candles"));
       return '<div id="bent">' + h + "</div>"; }
     function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
       t.period = segVal("eper") || t.period; t.level = segVal("elev") || t.level; t.strength = segVal("estr") || t.strength;
       if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);
       var k = segVal("eorder"); if (k === "once") o = null; else if (k === "limit" && !o) o = {kind: "limit", price: prices()[0][0]};
-      if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); } }
+      if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); }
+      if (numVal("evalid")) vn = numVal("evalid"); }
     function again() { read(); el("bent").outerHTML = body(); wireSegs(again); }
-    sheet("Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
+    sheet({confirmation: "Confirmation", level: "Level", order: "Order"}[part] || "Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
       if (o) entry.order = o.price === "under_close" ? {kind: "limit", price: o.price, pct: shift(pct, -2)} : {kind: "limit", price: o.price};
       var w = UW[e.timeframe], cmp = long_ ? "closes_above" : "closes_below", candle = {"1h": "1H", "4h": "4H", "Daily": "1D"}[e.timeframe];
@@ -1295,7 +1343,8 @@ SCRIPT = r"""
         ? {element: "level.condition", params: Object.assign({candle: candle}, lc), comparison: cmp, values: []} : t.kind === "ema"
         ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []}
         : {element: long_ ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []};
-      confirmOp({op: "enter", entry: entry, criterion: c}); }, true]]);
+      var rests = v0 && v0.kind === "candles" && String(vn) !== String(v0.n) ? {op: "compose", modules: {validity: {kind: "candles", n: String(vn)}}} : null;
+      confirmOp({op: "enter", entry: entry, criterion: c}, null, rests ? function () { opNow(rests); } : null); }, true]]);
     wireSegs(again); }
   // ---- PREVIEW: one Run, its time, outdated after a change; each market's first blocking criterion -------------------
   //: THE SAMPLE: the strategy's own list when it has one (its first ten), else the last one typed
@@ -1403,9 +1452,13 @@ SCRIPT = r"""
         if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
         S.archived = verb === "archive"; status(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
-  el("bsave").onclick = function () { post("save").then(function (r) {
+  function saveNow() { post("save").then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say);
-    status("Saved · " + paris(Date.now(), true)); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
+    status("Saved · " + paris(Date.now(), true)); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); }
+  //: SAVE ADOPTS A CONVERSION: its behaviour said again before the version is written (Playbook v15 review)
+  el("bsave").onclick = function () {
+    if (!(S.converts || []).length) return saveNow();
+    sheet("Save", convertList(S.converts), [["Cancel", closeSheet], ["Save", function () { closeSheet(); saveNow(); }, true]]); };
   el("bmore").onclick = function (ev) { ev.stopPropagation(); el("bmenu").hidden = !el("bmenu").hidden; };
   document.addEventListener("click", function () { el("bmenu").hidden = true; });
   el("bobserve").onclick = function () {

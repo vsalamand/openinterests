@@ -305,6 +305,7 @@ def test_the_existing_level_conditions_are_judged_as_before():
 @pytest.mark.render
 @pytest.mark.parametrize("page", [400], indirect=True)
 def test_the_add_level_sheet_and_the_sweep_card(page):
+    from tests.test_strategies_builder_page import converted
     from tests.test_strategies_builder_v4 import draft, sec
     p, root, _w = page
     #: A SWEEP IS A SETUP'S EVENT (Vincent, 2026-10-27): added in the Setup, on the Timeframe's candle — never chosen apart
@@ -322,7 +323,7 @@ def test_the_add_level_sheet_and_the_sweep_card(page):
     assert "candles · 24 h" in p.inner_text("#blayer")
     p.fill('#blayer [data-num=life]', "12")
     p.click('#blayer .sheetf button:has-text("Add")')
-    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    converted(p)                                                       # Momentum's v6: its conversion said, first
     lv = [c for c in draft(root)["selection"]["criteria"] if c["element"] == "level.condition"]
     assert [(c["comparison"], c["params"]) for c in lv] == [("swept_above", {
         "candle": "4H", "kind": "pivot", "side": "high", "strength": "2", "life": "12", "again": "yes"})]

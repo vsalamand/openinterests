@@ -242,7 +242,26 @@ class Editor:
         shown = d or self._base(ident)
         return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown, self.root),
                 "archived": store.archived(self.root, ident), "name": store.name(self.root, ident),
-                "scannable": self._scannable(ident)}
+                "scannable": self._scannable(ident),
+                #: WHAT SAVE AND APPLY WOULD CONVERT (Playbook v15 review): said where they adopt it, never silent
+                "converts": self._converts(ident, d) if d is not None else [],
+                "applies_converts": self._applies_converts(ident)}
+
+    def _converts(self, ident, rules) -> list:
+        """The behaviour a draft on its units' closes changes against the latest saved version, when that one is a
+        version before (`configuration.upgrade_effects`); none otherwise."""
+        vs = store.versions(self.root, ident)
+        if not vs or not doc.last_closed(rules):
+            return []
+        return configuration.upgrade_effects(vs[-1])
+
+    def _applies_converts(self, ident) -> list:
+        """The same against the version in service, when Apply would replace a version before by a newer one."""
+        running = store.running(self.root).get(ident)
+        vs = store.versions(self.root, ident)
+        if running is None or not vs or vs[-1].get("version") == running or not doc.last_closed(vs[-1]):
+            return []
+        return configuration.upgrade_effects(store.load(self.root, ident, running))
 
     def _scannable(self, ident) -> bool:
         """The Scan button only where the server takes a scan: an active strategy, Momentum included."""
@@ -342,11 +361,17 @@ class Editor:
         changed = _derive(rules)
         #: A DRY RUN (Vincent, checkpoint A): what the operation would change, said in the sheet before it is confirmed
         if op.get("dry"):
+            try:
+                store.edit(self.root, ident, rules=rules, now=_now(self.clock), dry=True)
+            except store.StoreRefusal as exc:
+                raise Refused(plain(str(exc), rules)) from None
             seen = dict(self._base(ident), **rules)
-            return {"changed": changed, "incomplete": configuration.incomplete(seen), "dry": True}
+            return {"changed": changed, "incomplete": configuration.incomplete(seen), "dry": True,
+                    "converts": self._converts(ident, rules)}
         try:
             d = store.edit(self.root, ident, rules=rules, now=_now(self.clock))
-            return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root), "changed": changed}
+            return {"draft": d, "words": words.of(d), **_builder(ident, d, self.root), "changed": changed,
+                    "converts": self._converts(ident, d)}
         except store.StoreRefusal as exc:
             raise Refused(plain(str(exc), rules)) from None
 
