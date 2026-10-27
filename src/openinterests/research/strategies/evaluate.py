@@ -53,9 +53,6 @@ class Reading:
     at_ms: int                               # the instant (the asset contexts' read)
     daily: "list | str" = "Daily candles not read"
     four_hours: "list | str" = "4h candles not read"
-    #: WHERE THE DAILY HISTORY WAS ASKED FROM (the automatic key level, 2026-10-27): what proves a period older than
-    #: the contract did not exist — never its first record alone; unknown when not said
-    daily_from_ms: "int | None" = None
     ctx: "dict | None" = None                # day_notional, funding, oi_now, mark
     oi_d3: "tuple | None" = None             # (open interest, capture instant)
     oi_d1: "tuple | None" = None
