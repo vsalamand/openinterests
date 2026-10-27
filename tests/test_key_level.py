@@ -59,41 +59,58 @@ def _series(first_day: int, at: int, price=D("10")) -> tuple:
 def test_the_references_are_the_open_and_previous_extremes_of_the_periods_longer_than_the_setup():
     at = ms(2026, 10, 27, 12)
     daily, four = _series(ms(2023, 1, 1), at)
-    got, why = lv.key_references(daily, four, at_ms=at, setup_unit="4h", daily_from_ms=ms(2023, 1, 1))
+    got, why = lv.key_references(daily, four, at_ms=at, setup_unit="4h")
     assert why is None
     assert {(tf, el) for _v, tf, el, _o in got} == {(tf, el) for tf in ("Daily", "Weekly", "Monthly", "Quarterly", "Yearly")
                                                     for el in ("open", "prev_high", "prev_low")}
-    got, _ = lv.key_references(daily, four, at_ms=at, setup_unit="Daily", daily_from_ms=ms(2023, 1, 1))
+    got, _ = lv.key_references(daily, four, at_ms=at, setup_unit="Daily")
     assert {tf for _v, tf, _e, _o in got} == {"Weekly", "Monthly", "Quarterly", "Yearly"}
-    got, _ = lv.key_references(daily, four, at_ms=at, setup_unit="1h", daily_from_ms=ms(2023, 1, 1))
+    got, _ = lv.key_references(daily, four, at_ms=at, setup_unit="1h")
     assert "4H" in {tf for _v, tf, _e, _o in got}
 
 
-def test_a_period_older_than_the_contract_is_absent_when_the_history_asked_covers_it():
+def test_no_period_is_ever_proven_absent_a_history_that_does_not_reach_it_is_unknown():
+    """Vincent, 2026-10-27: neither the venue's first candle nor the date a read was asked from establishes a listing,
+    and no independent listing fact is recorded — a young market's uncovered period is unknown, nothing chosen."""
     at = ms(2026, 10, 27, 12)
-    daily, four = _series(ms(2026, 3, 1), at)                      # listed in March 2026: no previous year
-    got, why = lv.key_references(daily, four, at_ms=at, setup_unit="4h", daily_from_ms=ms(2024, 8, 1))
-    assert why is None and "Yearly" not in {tf for _v, tf, el, _o in got if el != "open"}
+    daily, four = _series(ms(2026, 3, 1), at)                      # first served in March 2026
+    assert lv.key_references(daily, four, at_ms=at, setup_unit="4h")[1] == "Yearly · Open unknown · history not covering it"
+    daily, four = _series((at - 30 * DAY) // DAY * DAY, at)         # 800 days asked, 30 received
+    assert lv.key_references(daily, four, at_ms=at, setup_unit="4h")[1] == \
+        "Monthly · Previous High unknown · history not covering it"
 
 
-def test_a_history_asked_too_short_is_unknown_never_an_absence():
-    at = ms(2026, 10, 27, 12)
-    daily, four = _series(ms(2026, 3, 1), at)
-    for asked in (ms(2025, 6, 1), None):                          # not reaching the previous year's start, or unsaid
-        got, why = lv.key_references(daily, four, at_ms=at, setup_unit="4h", daily_from_ms=asked)
-        assert why == "Yearly · Previous High unknown · history not covering it"
-
-
-def test_a_gap_at_the_start_of_a_period_that_existed_is_unknown():
+def test_a_missing_daily_candle_in_a_window_is_said_never_skipped():
+    """The review's case: the year's high on one day — its candle missing, the reference is unknown, its day said."""
     at = ms(2026, 10, 27, 12)
     daily, four = _series(ms(2024, 1, 1), at)
-    daily = [k for k in daily if not ms(2026, 9, 1) <= k["t"] < ms(2026, 9, 3)]   # the venue served a hole
-    _got, why = lv.key_references(daily, four, at_ms=at, setup_unit="4h", daily_from_ms=ms(2024, 1, 1))
-    assert why == "Monthly · Previous High unknown · history not covering it"
+    high = ms(2025, 3, 14)
+    daily = [_k(k["t"], 20, 9, 10) if k["t"] == high else k for k in daily]
+    got, why = lv.key_references(daily, four, at_ms=at, setup_unit="4h")
+    assert why is None and (D("20"), "Yearly", "prev_high") in {(v, tf, el) for v, tf, el, _o in got}
+    got, why = lv.key_references([k for k in daily if k["t"] != high], four, at_ms=at, setup_unit="4h")
+    assert why == "Daily candle missing on 2025-03-14" and ("Yearly", "prev_high") not in {(tf, el) for _v, tf, el, _o in got}
+
+
+def test_the_open_s_first_day_must_be_served():
+    at = ms(2026, 10, 27, 12)
+    daily, four = _series(ms(2024, 1, 1), at)
+    gone = [k for k in daily if k["t"] != ms(2026, 10, 1)]          # the Monthly Open's day
+    assert lv.key_references(gone, four, at_ms=at, setup_unit="4h")[1] == "Daily candle missing on 2026-10-01"
+    #: a period that opened today: its Open is the day's first 4h candle
+    four = [k for k in four if k["t"] != ms(2026, 10, 27)]
+    assert lv.key_references(daily, four, at_ms=at, setup_unit="4h")[1] == "4h candle missing at 2026-10-27 00:00 UTC"
+
+
+def test_a_previous_4h_not_served_is_unknown():
+    at = ms(2026, 10, 27, 12)
+    daily, four = _series(ms(2024, 1, 1), at)
+    four = [k for k in four if k["t"] != ms(2026, 10, 27, 4)]
+    assert lv.key_references(daily, four, at_ms=at, setup_unit="1h")[1] == "4h candle missing at 2026-10-27 04:00 UTC"
 
 
 def test_unread_candles_are_unknown():
-    _got, why = lv.key_references("1d candles not served", [], at_ms=ms(2026, 10, 27), setup_unit="4h", daily_from_ms=0)
+    _got, why = lv.key_references("1d candles not served", [], at_ms=ms(2026, 10, 27), setup_unit="4h")
     assert why == "1d candles not served"
 
 
@@ -104,7 +121,7 @@ def test_the_references_are_those_known_at_the_close_judged_the_week_turns_at_it
     four = [_k(k["t"], hi[k["t"] // DAY * DAY] + 2, D("9"), D("10")) for k in four]
 
     def weekly(at):
-        got, _ = lv.key_references(daily, four, at_ms=at, setup_unit="Daily", daily_from_ms=ms(2026, 1, 1))
+        got, _ = lv.key_references(daily, four, at_ms=at, setup_unit="Daily")
         return next(v for v, tf, el, _o in got if (tf, el) == ("Weekly", "prev_high"))
     monday = ms(2026, 10, 26)
     assert weekly(monday + 3 * H) == weekly(monday - H)                      # the week turned, no 4h close of it yet
@@ -208,7 +225,7 @@ def test_a_new_wait_never_retains_a_level_the_price_is_already_beyond(monkeypatc
 # -- end to end on the engine ------------------------------------------------------------------------------------------
 
 def scene(monkeypatch, root, d=None, at=lambda T: ((W, "Weekly", "prev_high"), (M, "Monthly", "prev_high"))):
-    monkeypatch.setattr(lv, "key_references", lambda daily, four, *, at_ms, setup_unit, daily_from_ms:
+    monkeypatch.setattr(lv, "key_references", lambda daily, four, *, at_ms, setup_unit:
                         ([(D(str(v)), tf, el, ms(2026, 10, 19)) for v, tf, el in at(at_ms)], None))
     put_in_service(root, d=d or key_doc())
 
@@ -332,15 +349,12 @@ def test_every_existing_trigger_keeps_no_order_on_its_immediate_entry(root, tmp_
     assert all("order" not in r for r in engine.recommendations(root))
 
 
-def test_the_real_reading_covers_every_admissible_reference_nothing_unknown(root, tmp_path_factory):
-    """No reference replaced: the engine's own reading (`preview.readings`, its Daily history asked 800 days back)
-    proves a period older than the contract absent and knows the others — the choice is made, never « unknown »."""
-    from openinterests.research.strategies import preview
+def test_the_real_reading_of_a_young_market_is_unknown_never_no_key_level(root, tmp_path_factory):
+    """No reference replaced: the engine's own reading of the scene, whose Daily history does not reach the previous
+    year — unknown, its reason said, no wait and no proposal, never « no key level »."""
     approval = tmp_path_factory.mktemp("approval")
     put_in_service(root, d=key_doc())
     out = pass_at(root, CONF, approval=approval)
-    said = out["not_issued"].get("pullback", {}).get("AVAX", "")
-    assert "unknown" not in said
-    [w] = recs.waiting(root)
-    assert w["waiting"]["sealed"] and D(w["waiting"]["level"]) > D("11.0")
-    assert preview.DAILY_DAYS * DAY > 731 * DAY                             # a previous year reaches 731 days back at most
+    said = out["not_issued"]["pullback"]["AVAX"]
+    assert "unknown · history not covering it" in said and "no key level" not in said
+    assert recs.waiting(root) == [] and engine.recommendations(root) == []

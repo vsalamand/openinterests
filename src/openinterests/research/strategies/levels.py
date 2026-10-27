@@ -141,33 +141,57 @@ def compare(level: "dict", closes: list, comparison: str, value=None) -> "bool |
 #: no Current (it moves during the wait), no Mid, no EMA, pivot or B; nearness is a rule, not a proof of importance
 KEY_ELEMENTS = ("open", "prev_high", "prev_low")
 KEY_PERIODS = {"1h": TIMEFRAMES[0:], "4h": TIMEFRAMES[1:], "Daily": TIMEFRAMES[2:]}
-LISTED_INSIDE = "no closed previous period in the contract's history"
 
 
-def key_references(daily, four_hours, *, at_ms: int, setup_unit: str, daily_from_ms: "int | None") -> tuple:
+def key_references(daily, four_hours, *, at_ms: int, setup_unit: str) -> tuple:
     """THE ADMISSIBLE REFERENCES KNOWN AT `at_ms` — `([(value, period, element, origin_ms), …], why)`; `why` names
-    the first one that exists and is not known (candles unread, history not covering it): then nothing is chosen.
-    A PERIOD THAT DID NOT EXIST is proven by COVERAGE, never by a first record alone: the Daily history was asked
-    from `daily_from_ms`, at or before the previous period's start, and the venue served nothing before it. A
-    previous period never asked that far is unknown."""
+    the first one not known: then nothing is chosen, and « no key level » is never said (independent review of
+    #1093; Vincent, 2026-10-27):
+    - EVERY CANDLE ITS WINDOW NEEDS IS SERVED: a previous period's every Daily candle; an Open's first day — its Daily
+      candle, or the day's first 4h candle when the period opened today; a previous 4H, the 4h candle just before. A
+      missing one makes the reference unknown, its day said;
+    - NO PERIOD IS EVER PROVEN ABSENT: a venue's first candle, or the date a read was asked from, does not establish
+      when a contract was listed, and no independent listing fact is recorded — a period the history served does not
+      reach is unknown."""
     if isinstance(daily, str) or isinstance(four_hours, str):
         return [], daily if isinstance(daily, str) else four_hours
     m = matrix(daily, four_hours, at_ms=at_ms)
     f = [k for k in four_hours if k["t"] + H4 <= at_ms]
     if not f:
         return [], "4h candles not served"
-    first = min((k["t"] for k in daily), default=None)
+    days = {k["t"] for k in daily if k["t"] + DAY <= at_ms}
+    first, today, fours = (min(days) if days else None), f[-1]["t"] // DAY * DAY, {k["t"] for k in f}
+
+    def hole(a: int, b: int) -> "int | None":
+        """The first day of [a, b) without its Daily candle."""
+        return next((t for t in range(a, b, DAY) if t not in days), None)
+
+    def day(t: int) -> str:
+        return _utc(t).strftime("%Y-%m-%d")
     out = []
     for tf in KEY_PERIODS[setup_unit]:
+        if tf == "4H":
+            last = f[-1]
+            out.append((D(str(last["o"])), tf, "open", int(last["t"])))
+            if len(f) < 2 or f[-2]["t"] != last["t"] - H4:
+                return out, f"4h candle missing at {_utc(last['t'] - H4):%Y-%m-%d %H:%M} UTC"
+            for el in ("prev_high", "prev_low"):
+                out.append((D(str(m[tf][el]["value"])), tf, el, int(m[tf][el]["period"][0])))
+            continue
+        start = period_start(tf, f[-1]["t"])
+        prev_start = period_start(tf, start - 1)
         for el in KEY_ELEMENTS:
-            cell = m[tf][el]
-            if cell.get("state") != UNDECIDABLE:
-                out.append((D(str(cell["value"])), tf, el, int(cell["period"][0])))
-                continue
-            start = H4 * (f[-1]["t"] // H4) if tf == "4H" else period_start(tf, f[-1]["t"])
-            prev_start = start - H4 if tf == "4H" else period_start(tf, start - 1)
-            covered = (tf != "4H" and cell.get("reason") == LISTED_INSIDE and daily_from_ms is not None
-                       and daily_from_ms <= prev_start and (first is None or first > prev_start))
-            if not covered:
+            #: the window this reference reads, from its period's first day
+            a, b = (start, start + DAY) if el == "open" else (prev_start, start)
+            if el == "open" and start == today:
+                if today not in fours:
+                    return out, f"4h candle missing at {day(today)} 00:00 UTC"
+            elif first is None or first > a:
                 return out, f"{tf} · {NAMES[el]} unknown · history not covering it"
+            elif hole(a, b) is not None:
+                return out, f"Daily candle missing on {day(hole(a, b))}"
+            cell = m[tf][el]
+            if cell.get("state") == UNDECIDABLE:
+                return out, f"{tf} · {NAMES[el]} unknown · {cell.get('reason') or 'not computed'}"
+            out.append((D(str(cell["value"])), tf, el, int(cell["period"][0])))
     return out, None

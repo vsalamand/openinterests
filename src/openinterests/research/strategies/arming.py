@@ -292,7 +292,7 @@ def key_level(r: ev.Reading, at: int, cs: list, setup_unit: str, long: bool, *, 
     - otherwise AHEAD: the nearest one strictly beyond the close.
     Equal prices: the name of the longest period. `{"level", "kind", "name", "origin_ms", "period", "part",
     "crossed"}`, or `{"why", "unknown"}` — unknown when a reference that exists is not known, never « none »."""
-    refs, why = lv.key_references(r.daily, r.four_hours, at_ms=at, setup_unit=setup_unit, daily_from_ms=r.daily_from_ms)
+    refs, why = lv.key_references(r.daily, r.four_hours, at_ms=at, setup_unit=setup_unit)
     if why is not None:
         return {"why": why, "unknown": True}
     if not cs:
