@@ -65,7 +65,7 @@ def test_a_role_the_criterion_cannot_take_is_refused_nothing_written(tmp_path):
 def test_the_criterion_sheet_carries_the_role_control():
     page = builder_page.builder_page(momentum.ID, momentum.NAME)
     assert 'field("Role", segH("role", roles' in page and "out.role = r" in page
-    assert "S.roleWords[c.role]" in page and "S.abstains[i] ?" in page and "FLIP[c.comparison]" in page
+    assert "S.roleWords[r]" in page and "S.abstains[i] ?" in page and "FLIP[c.comparison]" in page
 
 
 @pytest.mark.render

@@ -143,12 +143,13 @@ def page(tmp_path, request):
 @pytest.mark.render
 def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(page):
     p, root = page
-    #: THE UNITS AT A GLANCE, under the name, before the cards and the tabs (Vincent, checkpoint A)
-    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
-    box, cards = p.locator("#btf").bounding_box(), p.locator("#bsummary").bounding_box()
-    assert box["y"] < cards["y"] and box["y"] > p.locator("#bname").bounding_box()["y"]
-    assert "SETUP" in p.inner_text("#bcrit").upper() and "invalidation: Daily close under C" in p.inner_text("#bcrit")
-    assert "wait up to 10 Daily candles · 10 days" in p.inner_text("#bcrit")
+    #: THE UNITS WHERE THEY ARE SET (Vincent, 2026-10-27): the Timeframe heads Rules, the Entry's unit in Entry
+    assert p.inner_text("#btfseg [aria-pressed=true]") == "Daily"
+    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "After a trigger"
+    entry = p.inner_text("#bentry")
+    assert "1H" in entry and "Breakout · 6-candle high" in entry
+    inv = p.inner_text("#binv")
+    assert "Daily close under C" in inv and "Within 10 × Daily" in inv and "from the setup close" in inv
     p.locator("[data-sec=trade]:visible").first.click()
     card = p.inner_text("#btrade .card")
     for said in ("Setup · Daily\nPullback A-B-C", "invalidation · Daily close under C", "Entry · 1H\nBreakout · 6-candle high",
@@ -162,8 +163,8 @@ def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     d = store.draft(root, ID)
     assert d["result"]["composition"]["entry"] == {"kind": "confirmation", "max_over": "0.005"}
-    assert "At confirmation · +0.5 % max" in p.inner_text("#btrade .card")
-    assert p.inner_text("#btf") == "Daily · Entry at confirmation"
+    assert "At Confirm · +0.5 % max" in p.inner_text("#btrade .card")
+    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "At Confirm"
 
 
 @pytest.mark.render
@@ -193,7 +194,7 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
     card = p.inner_text("#btrade .card")
     assert "Setup · Daily\nBreakout · 20-candle high" in card and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
-    assert p.inner_text("#btf") == "Setup Daily · Entry 1H"
+    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "After a trigger"
 
 
 def test_a_name_is_resolved_against_the_names_hyperliquid_serves():
@@ -306,7 +307,8 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     p.locator("[data-sec=trade]:visible").first.click()
     p.locator("#btrade [data-row=entry]").click()
     p.wait_for_selector(".sheet")
-    assert p.locator('#blayer [data-seg="ekind"] button[data-v="trigger"]').inner_text() == "After the trigger"
+    #: ONE WORD WITH THE RULES PAGE (Vincent, 2026-10-27): « At Confirm » · « After a trigger »
+    assert p.locator('#blayer [data-seg="ekind"] button').all_inner_texts() == ["At Confirm", "After a trigger"]
     p.locator('#blayer [data-seg="eorder"] button[data-v="limit"]').click()
     assert p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').inner_text() == "The breakout level"
     p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').click()
@@ -315,6 +317,11 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     assert store.draft(root, ID)["result"]["composition"]["entry"]["order"] == {"kind": "limit",
                                                                                 "price": "breakout_level"}
     assert "limit at the breakout level" in p.inner_text("#btrade .card")
+    #: ON THE RULES PAGE, WHEN IT IS PLACED AND HOW LONG IT RESTS (review of v10, objection 1)
+    p.locator("[data-sec=rules]:visible").first.click()
+    entry, inv = p.inner_text("#bentry"), p.inner_text("#binv")
+    assert "Limit · at the breakout level" in entry and "placed at the trigger close" in entry
+    assert "Rests 6 1H candles" in inv and "from its placing · unfilled part then cancelled" in inv
 
 
 @pytest.mark.render
