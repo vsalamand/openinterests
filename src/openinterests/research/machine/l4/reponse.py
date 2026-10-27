@@ -46,6 +46,7 @@ Il n'ouvre aucune connexion, ne lit aucune horloge, n'écrit qu'à travers
 from __future__ import annotations
 
 import logging
+import time
 
 from ....notify.telegram import TelegramError
 from ...paper import telegram_text as papier
@@ -388,6 +389,9 @@ class Repondeur:
         entre-temps n'ouvre plus rien), puis la carte part, avec sa photo ou
         en texte, la raison dite.
         """
+        #: WHERE THE TIME GOES (Vincent, 2026-10-27: « à nouveau plusieurs secondes » before the card): each step of
+        #: an opening said in ms in one log line — the total alone (« carte ouverte en 1197 ms ») names no culprit
+        marks = [("start", time.monotonic())]
         intentions, decisions = self._lire()
         verdict = juger_ouverture(appui, admis=self._admis, intentions=intentions,
                                   decisions=decisions, cartes=self._cartes_lues(),
@@ -425,6 +429,7 @@ class Repondeur:
                 return {**verdict, "reponse": reponse}
             reponse = f"Opening card {numero}…"
             self._transport.answer_callback_query(self._jeton, appui_id, reponse)
+            marks.append(("answered", time.monotonic()))
             image = self._photo(proposition) if self._photo else None
             if image is None and self._differer is not None:
                 self._en_ouverture.add(ident)
@@ -437,7 +442,9 @@ class Repondeur:
                 if differee:
                     return {**verdict, "reponse": reponse, "differee": True}
                 self._en_ouverture.discard(ident)
+        marks.append(("photo", time.monotonic()))
         texte = self._ecran_initial(proposition)
+        marks.append(("sheet", time.monotonic()))
         rendu = None
         if image is not None:
             try:
@@ -450,6 +457,7 @@ class Repondeur:
             rendu = self._transport.send_message(self._jeton, self._chat, texte,
                                                  reply_markup=None, html=True)
         message_id = _identifiant(rendu)
+        marks.append(("sent", time.monotonic()))
         try:
             self._cartes.enregistrer(proposition["intention_id"], verdict["nonce"],
                                      message_id, instant=self._now())
@@ -461,7 +469,11 @@ class Repondeur:
             except Exception:                           # noqa: BLE001
                 pass
             raise
+        marks.append(("registered", time.monotonic()))
         self._emetteur.armer({**proposition, "message_id": message_id})
+        marks.append(("buttons", time.monotonic()))
+        log.info("card %s opened%s: %s", proposition["intention_id"], " (photo)" if image is not None else "",
+                 " · ".join(f"{name} {(t - marks[i][1]) * 1000:.0f} ms" for i, (name, t) in enumerate(marks[1:])))
         return {**verdict, "reponse": reponse, "message_id": message_id}
 
     def _motif(self, appui, appui_id) -> dict:
