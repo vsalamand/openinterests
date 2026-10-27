@@ -247,6 +247,17 @@ fills. C'est le dernier test avant toute décision sur le Mainnet.
    (code `35641282` sur disque, négociant chargé en `500daee7` sous l'ancien GO, compte à plat), disjoncteur armé par
    l'opérateur à 13:07 (entrées bloquées, sorties et protections permises), puis GO écrit, déblocage nommé, campagne
    ouverte sur le nouveau code.
+   **Campagne ANNULÉE le 2026-10-27 (Vincent : « la campagne peut être annulée. Je n'ai rien pu tester de toute
+   façon »)** : compte relu à plat sur l'API publique (51,880723 USDC, aucune position, aucun ordre) ; GO archivé
+   `go-2026-10-21-35641282-cancelled-2026-10-27.json` — le négociant refuse tout ordre et ferme la campagne lui-même.
+   Restent à faire sur autorisation de Vincent : arrêter `openinterests-momentum-trader` et retirer la clé de `/run`
+   (écriture distante refusée par le classifieur). VPS toujours sur `35641282`.
+   **Playbook et « Key level » (2026-10-27)** : refonte de la page d'une stratégie conçue en maquettes (dépôt des
+   revues `39-playbook-rules-mockups`, v15 ; page Context → Setup → Entry → Plan, parcours continu), non construite
+   sauf le choix automatique **« Key level »**, GO de construction de Vincent : #1093 (moteur, f51cc0e8) et #1094
+   (Builder, main 762ebe38) — niveau franchi à la clôture, sinon le plus proche devant ; ordre de la stratégie conservé
+   (option B) ; 28 tests, 12 mutations ciblées tuées (152 au chemin d'ordre). **Non déployé.** Hors lot : notification
+   avec bouton des plans préparables, accès mobile hors Wi‑Fi (en attente, décision Vincent).
    **Statut au 2026-10-21.** *Swing* : aucune PR ni branche ouverte ; restent ouverts les parcours jamais exercés sur
    le compte, campagne V1 – V7 du plan (Move stop, Move Target, Reduce, Close par Vincent, sortie par la thèse,
    entrée 1H, sortie à la Target), sous le GO de campagne de Vincent par `/checkpoint`, et, côté unité de temps, le sort de Momentum dans le Builder. *Entrée préparée (M3)* : **construite et intégrée, non
