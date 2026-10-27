@@ -308,13 +308,13 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     p.wait_for_selector(".sheet")
     assert p.locator('#blayer [data-seg="ekind"] button[data-v="trigger"]').inner_text() == "After the trigger"
     p.locator('#blayer [data-seg="eorder"] button[data-v="limit"]').click()
-    assert p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').inner_text() == "The breakout level"
+    assert p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').inner_text() == "On the level"
     p.locator('#blayer [data-seg="eprice"] button[data-v="breakout_level"]').click()
     p.locator("#blayer [data-sa='1']").click()
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     assert store.draft(root, ID)["result"]["composition"]["entry"]["order"] == {"kind": "limit",
                                                                                 "price": "breakout_level"}
-    assert "limit at the breakout level" in p.inner_text("#btrade .card")
+    assert "limit on the level" in p.inner_text("#btrade .card")
 
 
 @pytest.mark.render
@@ -339,7 +339,8 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
     p.locator("#btrade [data-row=entry]").click()
     p.wait_for_selector(".sheet")
     said = p.locator('#blayer [data-seg="etrig"] button').all_inner_texts()
-    assert said[-3:] == ["Close above B", "Close above a key level", "Close above the last pivot"], said
+    assert said[-4:] == ["Close above B", "Close above a key level · automatic", "Close above a period level",
+                         "Close above the last pivot"], said
     #: the settings of the choice that needs them, none for another
     assert p.locator('#blayer [data-seg="eper"]').count() == 0 and p.locator('#blayer [data-seg="estr"]').count() == 0
     p.locator('#blayer [data-seg="etrig"] button[data-v="level"]').click()
@@ -360,3 +361,14 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
     [c] = choose("pivot", ("estr", "3"))
     assert c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "3"}
     assert "close above the last swing high" in p.inner_text("#btrade .card").lower()
+    #: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27): no setting — the engine chooses the reference
+    p.locator("[data-sec=trade]:visible").first.click()
+    p.locator("#btrade [data-row=entry]").click()
+    p.wait_for_selector(".sheet")
+    p.locator('#blayer [data-seg="etrig"] button[data-v="key"]').click()
+    assert p.locator('#blayer [data-seg="eper"]').count() == 0 and p.locator('#blayer [data-seg="estr"]').count() == 0
+    p.locator("#blayer [data-sa='0']").click()
+    [c] = choose("key")
+    assert c == {"element": "level.condition", "params": {"candle": "1H", "kind": "key"}, "comparison": "closes_above",
+                 "values": [], "role": "entry"}
+    assert "close above a key level · just crossed, else nearest ahead" in p.inner_text("#btrade .card").lower()

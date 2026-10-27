@@ -490,7 +490,7 @@ def rule_name(c: dict) -> str:
     if e == "m.close_vs_ema":
         return f"Close {'above' if c.get('comparison') == 'closes_above' else 'below'} EMA {p.get('n')}"
     if e == "level.condition" and p.get("kind") == "key":           # the automatic key level (2026-10-27)
-        return f"Close {'above' if c.get('comparison') == 'closes_above' else 'below'} a key level"
+        return f"Close {'above' if c.get('comparison') == 'closes_above' else 'below'} a key level · just crossed, else nearest ahead"
     #: AN IDENTIFIABLE LEVEL (M3, revision 4): the Entry sheet's own choice — « Close above B »
     from .armed import level_name
     name = level_name(c, c.get("comparison") == "closes_below")
