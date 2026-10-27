@@ -35,10 +35,11 @@ H4_MS = 4 * 3600 * 1000
 SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
-#: THE FIFTH TAB, Strategies (Strategy Editor, mandate §1.1), after Vincent's visual validation
+#: THE FIFTH TAB, Strategies (Strategy Editor, mandate §1.1), after Vincent's visual validation — named « Playbook »
+#: (Vincent, 2026-10-27: the tab only; « strategy » stays everywhere else)
 TABS = (("Markets", "index.html"), ("Positions", "positions.html"),
         ("Journal", "journal.html"), ("Performance", "performance.html"),
-        ("Strategies", "strategies/"))
+        ("Playbook", "strategies/"))
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&display=swap")
 
@@ -265,7 +266,7 @@ TAB_ICONS = {
     "Positions": '<path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path>',
     "Journal": '<path d="M6 4h12v16H6z"></path><path d="M9 9h6M9 13h6"></path>',
     "Performance": '<path d="M6 20v-6M12 20V8M18 20v-10"></path>',
-    "Strategies": '<path d="M5 6h14M5 12h14M5 18h9"></path><circle cx="18" cy="18" r="2"></circle>',
+    "Playbook": '<path d="M5 6h14M5 12h14M5 18h9"></path><circle cx="18" cy="18" r="2"></circle>',
 }
 
 #: LIVE PRICES, READ BY THE BROWSER (Vincent, 2026-10-05): Hyperliquid's public

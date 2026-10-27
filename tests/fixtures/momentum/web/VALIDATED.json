@@ -203,22 +203,22 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "journal": "ae9ed8cc5422ab8407695e74f9c799b4e0e781d1ed48fc4e5b9478fcc8ac73c8",
-  "performance": "339c410c60aaddf07419b03b3643db453a34dd20ac1976531055cc6c02525eaa",
-  "plan-after-the-fill": "44e94845f2b89d6d80ec39b92b115dbf0105ff24f18361bf65a33d5ae2b3351f",
-  "plan-before-the-trade": "2ff6773cbd8ed942c7e57c92a4c018c113a66cebd6e7ddb9892cd695b44df358",
-  "plan-valid-again": "19474514b413e60b68159ca4efcd273ddd39cd2b25f385fec1b7e8d3faae0972",
-  "position-sui": "91ccb970145428b34d508be6495a2cb1d08e143d8186345458c6a900135edd40",
-  "positions": "b3fce9274b7a5c1812d75318f062918b505f9c64cc8500be30dd64a7ef404145",
-  "profile-capital-above": "a4de1c47f31f73191cf4182cd0ae9fc7ec84d993d238a50ea1e9a3cb12f86f80",
-  "profile-capital-not-set": "30cfeac1190125c3833f861ad6aa68088b2941bd97538f176950ac347419d19c",
-  "profile-capital-unknown": "e8d61a22a063655facb5adb9e85d9c58515dcd308e826cc4f672d1989a774cd0",
-  "profile-capital-within": "51e3da18eb0e0c84c257b7e87a5d69cbe39cc5e8a3c85d2db042e867cb9f2700",
+  "journal": "f345fb68f8330e830782b22a90c961cd99bb781c9f25727dfcd4bd1898168833",
+  "performance": "59719b7618eea61698e83c3b7523645e8600f4a8102061913fd7c85a4b81bac6",
+  "plan-after-the-fill": "77367ff3ee4dd5b962fd072572b63e20295ffb4f22e06ae93a2a21212277d659",
+  "plan-before-the-trade": "c2b015a360b490e4c555db3860e777bbefb02b2da77932d689b46d93c28db6b6",
+  "plan-valid-again": "0d1120646cfcb9592fdece63f08f958102edb3b32052de410fd1592ba933c50a",
+  "position-sui": "d0f68cae1dafd9ca8ac06afbcbff330511d7a154295defcd49e33c674748f351",
+  "positions": "bb4d241c839134f564e37c54c004f476a4b4b4a9c6b43b1d4eeb27ed30ab4a9b",
+  "profile-capital-above": "4345c10eec02b14454edc4738d0b1b1152e33edfb21a16100eacda831958081c",
+  "profile-capital-not-set": "677a846ac6b959e5f95950bfc177037da57ab5d819d320d492137075748a698a",
+  "profile-capital-unknown": "7d5299367604e38111cb03649066882bd32e02d06cb59b64dc56e3bee4ed9c84",
+  "profile-capital-within": "34e673cd4d756ab90224708c05aba57bad264a75b665237d6d98da8703750389",
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
-  "screener-0601": "7ca7f265c1c515adc9ad98307247bfd10331e513314b5617336ed714e820935d",
-  "screener": "cdf20b8d571de031d0808848a4f91f9f4ad3248596eb7a8dd2e51408dc451213",
-  "search": "83c0736d98eb0899c4d6ceb9ada42ccca70c3521535602721bf04db4e8ee3095",
-  "trade-closed": "66a2aa0b9f825d9c8685a678e7bd32a8acbd2c1d3d984ef590e3ae8685be8beb"
+  "screener-0601": "9d5535dec23537574bf4b807f890d483205eb8f3f1faf8d56d2598c5867cb8fd",
+  "screener": "b62809d5d5ec76318db9d60d0375e731465a857f884904e81e89a4f798784c25",
+  "search": "c41cc87f4534f67258892e38f32fa7ab558677baa8a2689dfe631dfcb41d4634",
+  "trade-closed": "46e4a905f44a7c79803771e8ee2f21208f44f921818ecbcf45868c3a8b81977e"
  },
  "repinned": [
   {
@@ -297,6 +297,10 @@
     "plan-valid-again",
     "position-sui"
    ]
+  },
+  {
+   "at": "2026-10-27",
+   "why": "2026-10-27: the fifth tab renamed « Playbook » — Vincent validated it (« Juste l'onglet », 2026-10-27); each re-pinned page differs from its validated reference by the tab's label only (« Strategies » → « Playbook »), nothing else"
   }
  ]
 }
