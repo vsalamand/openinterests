@@ -1055,7 +1055,7 @@ SCRIPT = r"""
       "Execution", "Status", "Direction"].indexOf(x[0]) < 0; });
       if (rest.length) h += '<details class="bdet"><summary>Details</summary><table class="bfig2">' + rest.map(function (x) {
         return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td><td>" + esc(x[2] || "") + "</td></tr>"; }).join("") + "</table></details>"; }
-    el("btrade").innerHTML = h;
+    el("btrade").innerHTML = h; planCard();
     Array.prototype.forEach.call(el("btrade").querySelectorAll(".mkt [data-seg] button"), function (b) { b.onclick = function () { S.chartCoin = b.dataset.v; trade(); }; });
     if (el("bwhy")) el("bwhy").onclick = function () { sheet("Not executable", '<ul class="why">' + ex[2].split(" · ").map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>", null); };
     if (el("bcompose")) el("bcompose").onclick = function () { op(S.v2 ? {op: "result", kind: "plan:composed"} : {op: "result", kind: "plan:composed", composition: K.cat.composer.defaults}); };
@@ -1391,7 +1391,10 @@ SCRIPT = r"""
         : '<div class="bempty">Nothing yet</div>';
       el("bobs").innerHTML = h; }); }
   function day(ms) { return new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}).replace(",", ""); }
-  function render() { top(); nav(); rules(); universe(); risk(); trade(); observedList(); loadPreview(); }
+  function render() { top(); nav(); rules(); universe(); risk(); trade(); planCard(); observedList(); loadPreview(); }
+  //: THE PLAN ON A MARKET ONLY WHEN THERE IS ONE TO SHOW (Playbook v15): its chart, or a state its header says
+  //: (incomplete, not executable) — never an empty card nor « No preview » under the rows
+  function planCard() { var t = el("btrade"); if (t) t.hidden = !el("bchart") && !t.querySelector(".cardh .dir"); }
   //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
   el("barchive").onclick = function () {
     var verb = S.archived ? "restore" : "archive";
