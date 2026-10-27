@@ -171,15 +171,30 @@ CSS = ("<style>.btop{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
        "color:#F2F2F0;border-radius:10px;padding:9px 11px;font:inherit;margin-bottom:6px}.bmx{border-collapse:collapse;font-size:12.5px;"
        "font-variant-numeric:tabular-nums}.bmx th,.bmx td{padding:5px 8px;border-top:1px solid #1E1E22;text-align:left}.bmx th"
        "{color:#9A9A96;font-weight:500}.bmx small{display:block;color:#6E6E6A;font-size:11px}"
-       "button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}</style>")
+       "button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #58A6FF;outline-offset:2px}"
+       #: RULES (the Playbook mock-ups v11, 2026-10-27): a role by its section and its colour, never a tag
+       ".rtf{display:flex;align-items:center;gap:16px;margin:0 0 22px}.rtf .rk{font-size:13px;color:#9A9A96;width:84px}"
+       ".rseg button{min-width:84px}.rsec{margin:0 0 26px}.rsech{display:flex;align-items:center;gap:10px;margin:0 0 10px}"
+       ".rsech h3{margin:0;font-size:17px;font-weight:600;display:flex;align-items:center;gap:9px}"
+       ".rsech h3 i{width:10px;height:10px;border-radius:3px;display:inline-block}.rn{font-size:13px;font-weight:500;color:#9A9A96;"
+       "background:#18181C;border-radius:999px;padding:1px 8px}.ru{font-size:13px;color:#9A9A96}"
+       ".radd{margin-left:auto;border:1px dashed;border-radius:10px;padding:6px 12px;font:inherit;font-weight:500;font-size:14px;"
+       "background:transparent;cursor:pointer}.rsub{font-size:12.5px;color:#9A9A96;margin:14px 0 6px}"
+       "#bsummary[hidden]{display:none}.rrows{border-left:3px solid;margin-bottom:8px}.rsec>.seg{max-width:420px;margin-bottom:10px}"
+       ".kcard.r-setup,.rrows.r-setup{border-left-color:#58A6FF}.rrows.r-entry{border-left-color:#A78BFA}"
+       ".kcard.r-context{border-left-color:#2DD4BF}.kcard.r-abstain{border-left-color:#FB923C}"
+       ".pick .kuse{display:block;color:#9A9A96;font-size:12.5px;font-weight:400}.fixed{display:inline-flex;padding:8px 12px;"
+       "border-radius:10px;border:1px solid #1F1F24}@media(max-width:520px){.rtf{flex-direction:column;align-items:stretch;gap:8px}"
+       ".rseg button{min-width:0}}</style>")
 
 SCRIPT = r"""
 (function () {
   var K = JSON.parse(document.getElementById("oicat").textContent);
   if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
-  var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "criteria", open: {}, menu: false};
-  var SECTIONS = [["universe", "Universe"], ["criteria", "Criteria"], ["levels", "Key levels"], ["risk", "Risk"], ["trade", "Plan"]];
+  var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "rules", open: {}, menu: false};
+  //: RULES · PLAN · RISK · UNIVERSE (Vincent, 2026-10-27): Criteria and Key levels are one page, in the decision's order
+  var SECTIONS = [["rules", "Rules"], ["trade", "Plan"], ["risk", "Risk"], ["universe", "Universe"]];
   var USABLE = {computed: 1, configurable: 1, signal: 1};
   function esc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
   function shift(s, k) {                       // the decimal point moved k places, never a float
@@ -199,6 +214,8 @@ SCRIPT = r"""
     S.observed = j.observed || null;
     //: CONFIGURATION → ENTRY (timeframe mandate): a version on its units' closes, its configuration and what it lacks
     S.v2 = !!(S.doc && S.doc.clock === "unit-closes"); S.conf = j.configuration || null; S.incomplete = j.incomplete || null;
+    //: THE VERSION THE DRAFT WAS MADE FROM, as the page first read it — an edit's answer does not repeat it
+    if (j.base) S.baseDoc = j.base;
     if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
   function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
@@ -236,10 +253,7 @@ SCRIPT = r"""
     el("bstates").innerHTML = st;
     //: THE STRATEGY'S UNITS AT A GLANCE (Vincent, checkpoint A, 2026-10-17): the version or draft shown, never the
     //: chart's timeframe — « Daily · Entry at confirmation », « Setup Daily · Entry 1H »
-    var g = S.conf, tf = el("btf");
-    tf.hidden = !g;
-    if (g) tf.textContent = g.entry.kind === "trigger" ? "Setup " + U[g.configuration.timeframe] + " · Entry " + U[g.entry.timeframe]
-      : U[g.configuration.timeframe] + " · Entry at confirmation";
+    //: THE UNITS ARE SET WHERE THEY ARE READ (Vincent, 2026-10-27): the Timeframe heads Rules, the Entry's unit is in Entry
     el("bact").onclick = function () {
       var on = !!S.running, verb = on ? "deactivate" : "activate";
       sheet(on ? "Deactivate" : "Activate", '<div class="bsum">' + el("bsummary").innerHTML + "</div>", [["Cancel", closeSheet], [on ? "Deactivate" : "Activate", function () {
@@ -289,7 +303,7 @@ SCRIPT = r"""
    pin(); }
   function nav() {
     var secs = S.observed ? SECTIONS.concat([["observed", "Observed"]]) : SECTIONS;
-    if (!S.observed && S.section === "observed") S.section = "criteria";
+    if (!S.observed && S.section === "observed") S.section = "rules";
     var html = secs.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (S.section === s[0]) + '">' + s[1] + "</button>"; }).join("");
     el("brail").innerHTML = html; el("btabs").innerHTML = html;
     Array.prototype.forEach.call(document.querySelectorAll("[data-sec]"), function (b) { b.onclick = function () { S.section = b.dataset.sec; render(); }; });
@@ -324,13 +338,6 @@ SCRIPT = r"""
     if (m && m.id === "m.structure_abc_short") v = "4H · " + w[2];
     if (m && m.id === "m.funding" && c.values.length) v = w[2].replace(/ \(.*\)$/, "") + " · " + yearly(shift(c.values[0], 2)) + " · " + (WN[winOf(m, c)] || winOf(m, c));
     return v; }
-  //: A SETUP READS ITS CONFIGURATION'S INVALIDATION, AN ENTRY ITS WAIT (the validated boards)
-  function roleTail(c) {
-    var comp = S.v2 ? compOf() : null;
-    if (!comp || !comp.configuration) return "";
-    if (c.role === "setup") return " · invalidation: " + invWords(comp).join(" · ");
-    if (c.role === "entry" && comp.entry.kind === "trigger") return " · " + waitWords(comp);
-    return ""; }
   function invWords(comp) {
     var g = comp.configuration, long_ = comp.direction === "long", u = U[g.timeframe];
     var out = [u + " close " + (long_ ? "under " : "above ") + (g.kind === "structure" ? (long_ ? "C" : "C′") : "the signal candle")];
@@ -340,30 +347,183 @@ SCRIPT = r"""
   function span(n, tf) { var h = Number(n) * {"1h": 1, "4h": 4, "Daily": 24}[tf]; return h % 24 === 0 ? (h / 24) + (h === 24 ? " day" : " days") : h + " h"; }
   function waitWords(comp) { var g = comp.configuration;
     return "wait up to " + comp.entry.wait + " " + U[g.timeframe] + " candles · " + span(comp.entry.wait, g.timeframe); }
-  var RANK = {setup: 0, entry: 1, context: 2, abstain: 3};
-  function criteria() {
-    var w = S.words.criteria, h = "", order = S.doc.selection.criteria.map(function (c, i) { return i; });
-    if (S.v2) order.sort(function (a, b) { var ca = S.doc.selection.criteria[a], cb = S.doc.selection.criteria[b];
-      return (RANK[ca.role] === undefined ? 4 : RANK[ca.role]) - (RANK[cb.role] === undefined ? 4 : RANK[cb.role]) || a - b; });
-    order.forEach(function (i) { var c = S.doc.selection.criteria[i];
-      if (c.element === "level.condition") return;            // its own section, Key levels
-      var b = S.builder[i], m = b && METRICS[b.element] ? METRICS[b.element][0] : null, on = c.enabled !== false;
-      var win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null, nc = win && wst(win) !== "computed";
-      var named = S.v2 && (c.role === "setup" || c.role === "entry");
-      h += '<div class="kcard' + (on ? "" : " off") + '" data-ci="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' + esc(named ? ruleWords(c, i) : w[i][0]) + " " +
-        dirTag(dirOf(m, b || c)) + (nc ? ' <span class="dir d-wait">Not computed</span>' : "") + (m ? "" : ' <span class="dir d-both">Kept</span>') +
-        (c.role ? ' <span class="dir d-both">' + esc(S.roleWords[c.role] || c.role) + "</span>" : "") +
-        '</div><div class="kval">' + esc((named ? unitOf(c, i) : S.abstains[i] ? w[i][1] + " · " + S.abstains[i] : m ? cardVal(m, b, w[i]) : w[i][1] + " · " + w[i][2]) + roleTail(c)) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' +
-        (on ? "On" : "Paused") + '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(w[i][0]) + '" data-sw="' + i + '"></button></div>';
-    });
+
+  // ---- RULES (Vincent, 2026-10-27; the Playbook mock-ups v11 and their independent review): one page in the order of
+  //: the decision — the Timeframe, the Setup and what cancels it, the Entry, Context, Abstains when. A criterion's role
+  //: is its section and its colour, never a tag; a key level is a criterion like the others
+  var ROLE_C = {setup: "#58A6FF", entry: "#A78BFA", context: "#2DD4BF", abstain: "#FB923C"};
+  var ROLE_T = {setup: "Setup", entry: "Entry", context: "Context", abstain: "Abstains when"};
+  //: the engine's events (`roles.ELEMENTS`) for a version written before the roles
+  var EVENTS = {"daily.close_above_20d_high": 1, "daily.body": 1, "daily.upper_wick": 1, "4h.structure_abc": 1, divergence: 1};
+  //: THE ENTRY CANDLE (Vincent, 2026-10-27: « une fausse cassure se gère mieux au niveau de l'entry »): a candle's shape,
+  //: entered at Confirm, reads the setup's own candle — shown in Entry, judged exactly as before
+  var CANDLE = {"m.body": 1, "m.upper_wick": 1, "daily.body": 1, "daily.upper_wick": 1};
+  var STEP = {"1h": 1, "4h": 4, "Daily": 24};
+  function isEvent(c) {
+    if (c.element === "level.condition") return /^(crossed|swept)_/.test(c.comparison);
+    var m = METRICS[c.element]; return m ? !!m[0].event : !!EVENTS[c.element]; }
+  function sectionOf(c) {
+    if (c.role === "setup" || c.role === "trigger") return "setup";
+    if (c.role === "entry" || c.role === "context" || c.role === "abstain") return c.role;
+    return isEvent(c) ? "setup" : "context"; }
+  //: the configuration and the entry as the version reads them: its own, or the compatibility reader's for one before
+  function confOf() { var comp = compOf(); return comp && comp.configuration ? comp.configuration : S.conf ? S.conf.configuration : null; }
+  function entryOf() { var comp = compOf(); return comp && comp.configuration ? comp.entry : S.conf ? S.conf.entry : null; }
+  function candleIdx() {
+    var e = entryOf(), out = []; if (e && e.kind === "trigger") return out;
+    S.doc.selection.criteria.forEach(function (c, i) { if (CANDLE[c.element] && sectionOf(c) === "setup") out.push(i); });
+    return out; }
+  function validityWords(v, tf) { return v.kind === "hours" ? v.hours + " h" : v.n + " " + U[tf] + (String(v.n) === "1" ? " candle" : " candles"); }
+  function derivedWords(g, long_) { return U[g.timeframe] + " close " + (long_ ? "under " : "above ") + (g.kind === "structure" ? (long_ ? "C" : "C′") : "the signal candle"); }
+  function rrow(key, k, v, sub, tag) {
+    return '<button class="prow" data-rr="' + key + '"><span class="pk">' + esc(k) + '</span><span class="pv">' + esc(v) + (sub ? "<small>" + esc(sub) + "</small>" : "") +
+      "</span>" + (tag || "") + '<span class="chev">›</span></button>'; }
+  function ruleCard(i, sec) {
+    var c = S.doc.selection.criteria[i], w = S.words.criteria[i], b = S.builder[i], on = c.enabled !== false, lvl = c.element === "level.condition", name, val, tags = "";
+    if (lvl && b) { var sc = SW[b.comparison] ? sweepCard(b) : null;
+      name = sc ? sc[0] : b.params.period + " · " + (K.names[b.params.level] || b.params.level);
+      val = sc ? sc[1] : w[1] + " · " + w[2]; }
+    else {
+      var m = b && METRICS[b.element] ? METRICS[b.element][0] : null, win = m ? m.windows.filter(function (x) { return x.window === winOf(m, b); })[0] : null;
+      name = S.v2 && sec === "setup" ? ruleWords(c, i) : w[0];
+      val = sec === "setup" ? w[2] : S.abstains[i] ? w[1] + " · " + S.abstains[i] : m ? cardVal(m, b, w) : w[1] + " · " + w[2];
+      if (win && wst(win) !== "computed") tags += ' <span class="dir d-wait">Not computed</span>';
+      if (!m) tags += ' <span class="dir d-both">Kept</span>'; }
+    return '<div class="kcard r-' + sec + (on ? "" : " off") + '" data-' + (lvl ? "li" : "ci") + '="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' +
+      esc(name) + tags + '</div><div class="kval">' + esc(val) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' + (on ? "On" : "Paused") +
+      '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-sw="' + i + '"></button></div>'; }
+  //: INVALIDATED IF (review of v10, objections 1 and 2): what cancels the setup before the entry, in one place — its price,
+  //: « None » for a version that has none (an old version reads WITHOUT invalidation), an invalidation the upgrade adds said
+  //: « Added », never silently; each delay with its origin
+  function invRows() {
+    var comp = compOf(), g = confOf(), e = entryOf(); if (!comp || !g || !e) return "";
+    var long_ = comp.direction === "long", inv = !!(S.conf && S.conf.invalidates), v = comp.validity, tfE = e.kind === "trigger" ? e.timeframe : g.timeframe;
+    var price = !inv ? "None" : comp.configuration ? invWords(comp).join(" · ") : derivedWords(g, long_);
+    var added = inv && S.draft && S.baseDoc && S.baseDoc.clock !== "unit-closes" ? '<span class="dir d-wait">Added</span>' : "";
+    var h = rrow("cfg", "Price", price, "", added);
+    if (e.kind === "trigger") h += rrow("ent", "Trigger", "Within " + e.wait + " × " + U[g.timeframe], "from the setup close");
+    else if (v) h += rrow("ent", "Confirm", "Within " + validityWords(v, tfE), "from the setup close");
+    if (e.order && v) h += rrow("ent", "Order", "Rests " + validityWords(v, tfE), (e.kind === "trigger" ? "from its placing" : "from Confirm") + " · unfilled part then cancelled");
+    return '<div class="rsub">Invalidated if</div><div class="kcardlist rrows r-setup" id="binv">' + h + "</div>"; }
+  //: ENTRY (review of v10, objection 1): « At Confirm » — the order leaves or is placed at Confirm — or « After a trigger »;
+  //: the Order row says when it leaves
+  function entryBlock() {
+    var comp = compOf(), g = confOf(), e = entryOf(); if (!comp || !g || !e) return "";
+    var long_ = comp.direction === "long", trig = e.kind === "trigger", h = "";
+    var seg = '<div class="seg rseg" role="group">' + [["confirmation", "At Confirm"], ["trigger", "After a trigger"]].map(function (o) {
+      return '<button type="button" data-ek="' + o[0] + '" aria-pressed="' + ((o[0] === "trigger") === trig) + '">' + o[1] + "</button>"; }).join("") + "</div>";
+    if (trig) h += rrow("ent", "Timeframe", U[e.timeframe]) + rrow("ent", "Trigger", triggerWords(comp));
+    candleIdx().forEach(function (i) { var w = S.words.criteria[i];
+      h += '<button class="prow" data-rc="' + i + '"><span class="pk">Candle</span><span class="pv">' + esc(w[0] + " · " + w[2]) + "<small>" +
+        esc("the " + U[g.timeframe] + " setup candle") + '</small></span><span class="chev">›</span></button>'; });
+    h += e.order ? rrow("ent", "Order", "Limit · " + priceWords(e.order, long_), trig ? "placed at the trigger close" : "placed at Confirm")
+      : rrow("ent", "Order", "At once · max " + pctOf(e.max_over || "0.01") + " % " + (long_ ? "above" : "below") + " the close");
+    return seg + '<div class="kcardlist rrows r-entry" id="bentry">' + h + "</div>"; }
+  function rules() {
+    var g = confOf(), groups = {setup: [], entry: [], context: [], abstain: []}, cand = candleIdx(), h = "";
+    S.doc.selection.criteria.forEach(function (c, i) { if (cand.indexOf(i) < 0) groups[sectionOf(c)].push(i); });
+    if (g) h += '<div class="rtf"><span class="rk">Timeframe</span><div class="seg rseg" role="group" id="btfseg">' + ["1h", "4h", "Daily"].map(function (x) {
+      return '<button type="button" data-rtf="' + x + '" aria-pressed="' + (g.timeframe === x) + '">' + U[x] + "</button>"; }).join("") + "</div></div>";
+    function head(sec, n, unit, add) {
+      return '<div class="rsech"><h3><i style="background:' + ROLE_C[sec] + '"></i>' + ROLE_T[sec] + (n == null ? "" : ' <span class="rn">' + n + "</span>") + "</h3>" +
+        (unit ? '<span class="ru">' + esc(unit) + "</span>" : "") + (add ? '<button class="radd" id="badd-' + sec + '" style="color:' + ROLE_C[sec] +
+        ";border-color:" + ROLE_C[sec] + '66">+ Add</button>' : "") + "</div>"; }
+    function cards(sec) { return groups[sec].map(function (i) { return ruleCard(i, sec); }).join(""); }
+    h += '<div class="rsec" data-rsec="setup">' + head("setup", groups.setup.length, g ? U[g.timeframe] + " close" : "", true) + cards("setup") + invRows() + "</div>";
+    var eb = entryBlock(); if (eb) h += '<div class="rsec" data-rsec="entry">' + head("entry", null, "", false) + eb + "</div>";
+    h += '<div class="rsec" data-rsec="context">' + head("context", groups.context.length, "", true) + cards("context") + "</div>";
+    h += '<div class="rsec" data-rsec="abstain">' + head("abstain", groups.abstain.length, "", true) + cards("abstain") + "</div>";
     el("bcrit").innerHTML = h;
-  }
-  function wireCriteria() {
-    Array.prototype.forEach.call(document.querySelectorAll("[data-sw]"), function (b) { b.onclick = function (ev) { ev.stopPropagation();
+    wireRules(); }
+  function wireRules() {
+    var box = el("bcrit"), each = function (q, f) { Array.prototype.forEach.call(box.querySelectorAll(q), f); };
+    each("[data-sw]", function (b) { b.onclick = function (ev) { ev.stopPropagation();
       op({op: "toggle", index: +b.dataset.sw, enabled: b.getAttribute("aria-checked") !== "true"}); }; });
-    Array.prototype.forEach.call(document.querySelectorAll(".kcard[data-ci]"), function (r) {
-      r.onclick = function () { editCriterion(+r.dataset.ci); };
+    each(".kcard[data-ci]", function (r) { r.onclick = function () { editCriterion(+r.dataset.ci); };
       r.onkeydown = function (e) { if (e.key === "Enter") editCriterion(+r.dataset.ci); }; });
+    each(".kcard[data-li]", function (r) { r.onclick = function () { editLevel(+r.dataset.li); }; });
+    each("[data-rc]", function (r) { r.onclick = function () { editCriterion(+r.dataset.rc); }; });
+    each("[data-rr]", function (r) { r.onclick = function () { asV2(r.dataset.rr === "cfg" ? editConfiguration : function () { editEntry(); }); }; });
+    each("[data-ek]", function (b) { b.onclick = function () { var want = b.dataset.ek; asV2(function () { editEntry(want); }); }; });
+    each("[data-rtf]", function (b) { b.onclick = function () { if (b.getAttribute("aria-pressed") !== "true") askTimeframe(b.dataset.rtf); }; });
+    ["setup", "context", "abstain"].forEach(function (s) { var b = el("badd-" + s); if (b) b.onclick = function () { addTo(s, ""); }; });
+  }
+  //: A VERSION BEFORE THE TIMEFRAME MANDATE, ITS SETUP OR ENTRY OPENED: its draft upgraded first, as the editor does at any
+  //: first edit (`configuration.upgrade`) — its configuration as it reads, no invalidation written
+  function asV2(fn) {
+    var comp = compOf(); if (S.v2 && comp && comp.configuration) return fn();
+    var g = S.conf && S.conf.configuration; if (!g) return;
+    status("Saving…");
+    post("edit", {op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: []}}).then(function (r) {
+      if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
+      say(""); take(r[1], !!r[1].draft); render(); status("Draft · " + paris(Date.now(), true)); fn(); }); }
+  //: THE TIMEFRAME, SAID BEFORE IT CHANGES (Vincent, 2026-10-27): what moves with it, old → new, from a dry run of the
+  //: editor's own operation — then Change
+  function askTimeframe(tf) {
+    var g = confOf(), comp = compOf(), e = entryOf(); if (!g || !comp) return;
+    var long_ = comp.direction === "long", from = U[g.timeframe], to = U[tf], was = function (a, b) { return "<s>" + esc(a) + "</s> → " + esc(b); };
+    var conf = {kind: g.kind, timeframe: tf, invalidation: (comp.configuration && comp.configuration.invalidation) || []};
+    post("edit", {op: "configure", configuration: conf, dry: true}).then(function (r) {
+      if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
+      var rows = [["Timeframe", was(from, to)]];
+      S.doc.selection.criteria.forEach(function (c, i) { if (sectionOf(c) === "setup" && c.enabled !== false) rows.push([S.words.criteria[i][0], was(from, to)]); });
+      if (e && e.kind === "trigger" && STEP[e.timeframe] > STEP[tf]) rows.push(["Trigger", was(U[e.timeframe], to)]);
+      var v = comp.validity;
+      if (v && v.kind === "candles" && e && e.kind !== "trigger") rows.push(["Confirm", esc(v.n + " candles · ") + was(span(v.n, g.timeframe), span(v.n, tf))]);
+      if (!(S.conf && S.conf.invalidates)) rows.push(["Price", was("None", derivedWords({kind: g.kind, timeframe: tf}, long_))]);
+      (r[1].changed || []).forEach(function (x) { rows.push(["", esc(x.replace(/^./, function (y) { return y.toUpperCase(); }))]); });
+      sheet("Timeframe · " + from + " → " + to, '<div class="kcardlist" id="btfchg">' + rows.map(function (x) {
+        return '<div class="prow"><span class="pk">' + esc(x[0]) + '</span><span class="pv">' + x[1] + "</span></div>"; }).join("") + "</div>",
+        [["Cancel", closeSheet], ["Change", function () { confirmOp({op: "configure", configuration: conf}, "Timeframe " + to); }, true]]); }); }
+  //: + ADD IN ITS SECTION (Vincent, 2026-10-27): what fits it — an event in the Setup, on its unit; a condition in Context
+  //: and Abstains when — by its type, Location · Mechanism · Shape · Behavior, each with what it is for, in one line, never
+  //: a promise (independent review of v11)
+  var TYPES = [["Location", ["level:swept", "level:crossed", "level:key", "m.breakout_high", "m.breakdown_low", "m.close_vs_ema"]],
+               ["Mechanism", ["m.structure_abc", "m.structure_abc_short", "m.adx", "m.ema_vs_ema", "m.change"]],
+               ["Shape", ["m.range_width"]],
+               ["Behavior", ["m.body", "m.upper_wick", "m.volume", "m.volume_change", "m.oi_change", "m.funding", "m.rsi", "m.relative_strength", "divergence"]]];
+  var USE = {"level:swept": "A false break: price pierces a level and closes back", "level:crossed": "A level taken by a close",
+    "level:key": "Where the price stands against a level", "m.breakout_high": "The price leaves its range by the top",
+    "m.breakdown_low": "The price leaves its range by the bottom", "m.close_vs_ema": "Above or below the trend's average",
+    "m.structure_abc": "Impulse, pullback, then the trend resumes", "m.structure_abc_short": "Impulse, pullback, then the trend resumes",
+    "m.adx": "Is the market trending or ranging?", "m.ema_vs_ema": "The trend, read by two averages", "m.change": "How far the last impulse went",
+    "m.range_width": "How tight the compression is before the break", "m.body": "A candle with a large body",
+    "m.upper_wick": "The close sits at the top of the candle", "m.volume": "Traded over a window, in $", "m.volume_change": "Interest rising behind the move",
+    "m.oi_change": "New positions entering", "m.funding": "How crowded one side is", "m.rsi": "Buyers or sellers already exhausted",
+    "m.relative_strength": "Stronger or weaker than BTC or ETH", divergence: "The move is losing strength"};
+  var LVL = {"level:swept": "Swept", "level:crossed": "Crossed", "level:key": "Key level"};
+  function addTo(sec, q) {
+    var comp = compOf(), g = confOf(), dir = comp ? comp.direction : null, setup = sec === "setup", win = setup && g ? UW[g.timeframe] : null;
+    var listed = {}; TYPES.forEach(function (t) { t[1].forEach(function (x) { listed[x] = 1; }); });
+    var extra = Object.keys(METRICS).filter(function (id) { return !listed[id]; });
+    function fits(id) {
+      if (LVL[id]) return setup ? id !== "level:key" : sec === "context" && id === "level:key";
+      var m = METRICS[id] && METRICS[id][0]; if (!m || !!m.event !== setup) return false;
+      if (win && !m.windows.some(function (w) { return w.window === win && USABLE[wst(w)]; })) return false;
+      //: an abstention is above, below, at most or at least a value (`editor._as_stored`)
+      return sec !== "abstain" || m.comparisons.some(function (x) { return FLIP[x[0]]; }); }
+    var groups = TYPES.map(function (t) { return [t[0], t[1].concat(t[0] === "Behavior" ? extra : []).filter(fits)]; }).filter(function (t) { return t[1].length; });
+    var body = '<input class="search" id="bq" placeholder="Search" aria-label="Search criteria" value="' + esc(q || "") + '">' + groups.map(function (t) {
+      return '<div class="grp">' + t[0] + "</div>" + t[1].map(function (id) {
+        var name = LVL[id] || METRICS[id][0].label;
+        return '<button class="pick" data-add="' + id + '" data-name="' + esc((name + " " + t[0] + " " + (USE[id] || "") + " " + (METRICS[id] ? METRICS[id][0].search || "" : "")).toLowerCase()) +
+          '"><span class="kmid"><span class="knm">' + esc(name) + '</span><small class="kuse">' + esc(USE[id] || "") + "</small></span>" +
+          //: ONE SIDE ONLY, SAID (Vincent, 2026-10-12): a short's structure is added before the plan turns short
+          (METRICS[id] && dirOf(METRICS[id][0], METRICS[id][0].defaults) !== "both" ? dirTag(dirOf(METRICS[id][0], METRICS[id][0].defaults)) : "") +
+          '<span class="chev">›</span></button>'; }).join(""); }).join("");
+    if (!setup) body += '<div class="grp">Not available</div>' + K.cat.unavailable.map(function (u) {
+      var pending = u.windows.some(function (x) { return x.status === "signal"; });
+      return '<button class="pick na" disabled data-name="' + esc(u.name.toLowerCase()) + '"><span class="knm">' + esc(u.name) + '</span><span class="dir ' +
+        (pending ? "d-wait" : "d-both") + '">' + (pending ? "Definition pending" : "No data") + "</span></button>"; }).join("");
+    sheet("Add to " + ROLE_T[sec] + (setup && g ? " · " + U[g.timeframe] : ""), body, null);
+    var filter = function () { var v = el("bq").value.toLowerCase();
+      Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick"), function (p) { p.hidden = !!v && p.dataset.name.indexOf(v) < 0; }); };
+    el("bq").oninput = filter; filter();
+    Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick[data-add]"), function (p) { p.onclick = function () {
+      var id = p.dataset.add, long_ = dir !== "short", qv = el("bq").value, back = function () { addTo(sec, qv); };
+      if (LVL[id]) return editLevel(-1, {role: sec, candle: g ? {"1h": "1H", "4h": "4H", "Daily": "1D"}[g.timeframe] : "4H",
+        comparison: id === "level:swept" ? (long_ ? "swept_below" : "swept_above") : id === "level:crossed" ? (long_ ? "crossed_up" : "crossed_down") : "closes_above"});
+      addCriterion(id, qv, {role: sec, window: win, tf: g && g.timeframe, back: back}); }; });
   }
   //: SCAN NOW (Vincent, 2026-10-10): an admin's test, on the markets chosen — never everything
   function scanNow() {
@@ -486,9 +646,7 @@ SCRIPT = r"""
     //: AUTHOR SETS THE ABSTENTION ITSELF (Vincent, 2026-10-14): the comparisons are the complements of the catalogue's,
     //: the editor stores the complement; switching the role keeps the rule, said the other way
     var roles = (S.roles[i] || []).map(function (r) { return [r, S.roleWords[r] || r]; });
-    function as(r) { if (r !== "abstain") return m0; var o = JSON.parse(JSON.stringify(m0));
-      o.comparisons = m0.comparisons.filter(function (x) { return FLIP[x[0]]; }).map(function (x) { return [FLIP[x[0]], x[1]]; });
-      o.presets = []; return o; }
+    function as(r) { return asRole(m0, r); }
     function open(r) {
       var m = as(r);
       sheet(m0.label, '<div id="bconfirm"></div>' + (roles.length ? field("Role", segH("role", roles, r)) : "") + form(m, c),
@@ -504,6 +662,9 @@ SCRIPT = r"""
     open(S.doc.selection.criteria[i].role || null);
   }
   var FLIP = {above: "at_most", at_most: "above", below: "at_least", at_least: "below"};
+  function asRole(m0, r) { if (r !== "abstain") return m0; var o = JSON.parse(JSON.stringify(m0));
+    o.comparisons = m0.comparisons.filter(function (x) { return FLIP[x[0]]; }).map(function (x) { return [FLIP[x[0]], x[1]]; });
+    o.presets = []; return o; }
   function catalogue(q, ctx) {
     var body = '<input class="search" id="bq" placeholder="Search" aria-label="Search criteria" value="' + esc(q || "") + '">' + K.cat.families.map(function (f) {
       var ms = f.metrics.filter(function (m) { return !ctx || (m.event && m.windows.some(function (w) { return w.window === ctx.window; })); });
@@ -524,10 +685,13 @@ SCRIPT = r"""
   function addCriterion(id, q, ctx) {
     var m = METRICS[id][0], c = {element: id, comparison: m.defaults.comparison, values: m.defaults.values.slice(), params: JSON.parse(JSON.stringify(m.defaults.params))};
     //: FROM THE SETUP SHEET: on the setup's unit, as a Setup rule — no timeframe to choose
-    if (ctx) { c.params[m.window_param] = ctx.window; m = Object.assign({}, m, {windows: m.windows.filter(function (w) { return w.window === ctx.window; })}); }
-    sheet(ctx ? "Setup rule · " + m.label : m.label, form(m, c), [["Cancel", closeSheet], ["Add", function () { var out = collect(m, c); if (ctx) out.role = ctx.role;
-      confirmOp({op: "add", criterion: out}, "Added to the setup"); }, true]],
-      function () { catalogue(q, ctx); });
+    if (ctx && ctx.window) { c.params[m.window_param] = ctx.window; m = Object.assign({}, m, {windows: m.windows.filter(function (w) { return w.window === ctx.window; })}); }
+    //: UNDER « ABSTAINS WHEN » THE AUTHOR SETS THE ABSTENTION ITSELF (Vincent, 2026-10-14), as on its card
+    if (ctx && ctx.role === "abstain") { m = asRole(m, "abstain"); c.comparison = m.comparisons[0][0]; }
+    var setup = ctx && ctx.role === "setup";
+    sheet(setup ? "Setup rule · " + m.label : m.label, form(m, c), [["Cancel", closeSheet], ["Add", function () { var out = collect(m, c); if (ctx) out.role = ctx.role;
+      confirmOp({op: "add", criterion: out}, ctx ? "Added to " + ROLE_T[ctx.role] : "Added"); }, true]],
+      ctx && ctx.back ? ctx.back : function () { catalogue(q, ctx); });
     wireForm(m, c);
   }
   // ---- shared pieces of the v4 sheets -----------------------------------------------------------------------------
@@ -550,27 +714,17 @@ SCRIPT = r"""
     var tail = "valid " + (p.life || K.cat.levels.life) + " candles · " + ((p.again || "yes") === "yes" ? "fires again" : "fires once");
     if (p.kind === "pivot") return ["Swing " + p.side + " " + cn + " · " + how, "Pivot confirmed by " + p.strength + " · " + tail];
     return [(K.names[p.level] || p.level) + " · " + p.period + " · " + how, cn + " · " + tail]; }
-  function levels() {
-    var w = S.words.criteria, h = "";
-    S.builder.forEach(function (b, i) { if (!b || b.element !== "level.condition") return;
-      var c = S.doc.selection.criteria[i], on = c.enabled !== false, p = b.params, sc = SW[b.comparison] ? sweepCard(b) : null;
-      h += '<div class="kcard' + (on ? "" : " off") + '" data-li="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' +
-        (sc ? esc(sc[0]) + " " + dirTag(dirOf({id: "level.condition"}, b)) :
-         esc(p.period + " · " + (K.names[p.level] || p.level)) + ' <span class="dir d-both">' + esc(WN[p.candle] || p.candle) + "</span>") + '</div><div class="kval">' +
-        esc(sc ? sc[1] : w[i][1] + " · " + w[i][2]) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' + (on ? "On" : "Paused") +
-        '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="Level ' + i + '" data-swl="' + i + '"></button></div>'; });
-    el("blevels").innerHTML = h;
-    Array.prototype.forEach.call(document.querySelectorAll("[data-swl]"), function (b) { b.onclick = function (ev) { ev.stopPropagation();
-      op({op: "toggle", index: +b.dataset.swl, enabled: b.getAttribute("aria-checked") !== "true"}); }; });
-    Array.prototype.forEach.call(document.querySelectorAll(".kcard[data-li]"), function (r) { r.onclick = function () { editLevel(+r.dataset.li); }; });
-  }
   function lifeH(p) { var L = K.cat.levels; return "candles · " + (parseInt(p.life, 10) || 0) * L.hours[p.candle] + " h"; }
   function levelForm(c) {
-    var L = K.cat.levels, p = c.params, pivot = p.kind === "pivot", sw = !!SW[c.comparison];
-    var h = field("Kind", segH("kind", [["period", "Period level"], ["pivot", "Swing pivot"]], pivot ? "pivot" : "period")) +
+    var L = K.cat.levels, p = c.params, pivot = p.kind === "pivot", sw = !!SW[c.comparison], sec = c._sec;
+    //: A LEVEL IN ITS SECTION (Vincent, 2026-10-27): in the Setup an event — swept or crossed — on the Timeframe's candle,
+    //: never chosen apart; in Context a condition — close above, below or within — on a period level
+    var fits = function (x) { return !sec ? true : sec === "setup" ? /^(crossed|swept)_/.test(x) : !/^(crossed|swept)_/.test(x); };
+    var h = (sec && sec !== "setup" ? "" : field("Kind", segH("kind", [["period", "Period level"], ["pivot", "Swing pivot"]], pivot ? "pivot" : "period"))) +
       //: the engine passes at the 4h close: a sweep is read on 4H or Daily candles, never 1H
-      field("Candle", segH("candle", L.candles.filter(function (x) { return USABLE[x.status]; }).map(function (x) { return [x.window, WN[x.window] || x.window, "", sw && x.window === "1H"]; }), p.candle)) +
-      field("Condition", segH("cmp", L.comparisons.map(function (x) { return [x, x === "within_pct" ? "Within %" : (SHORT[x] || K.cmp[x] || x).replace(/^./, function (y) { return y.toUpperCase(); }), "", pivot && !SW[x]]; }), c.comparison)) +
+      (sec === "setup" && S.conf ? field("Candle", '<span class="fixed">' + esc(WN[p.candle] || p.candle) + "</span>") :
+       field("Candle", segH("candle", L.candles.filter(function (x) { return USABLE[x.status]; }).map(function (x) { return [x.window, WN[x.window] || x.window, "", sw && x.window === "1H"]; }), p.candle))) +
+      field("Condition", segH("cmp", L.comparisons.filter(fits).map(function (x) { return [x, x === "within_pct" ? "Within %" : (SHORT[x] || K.cmp[x] || x).replace(/^./, function (y) { return y.toUpperCase(); }), "", pivot && !SW[x]]; }), c.comparison)) +
       '<div id="bwithin"' + (c.comparison === "within_pct" ? "" : " hidden") + ">" + field("Within", numH("pct", c.values[0] || "1", "%")) + "</div>";
     if (pivot) h += field("Pivot", segH("side", [["high", "Swing high"], ["low", "Swing low"]], p.side)) +
       field("Confirmed by", segH("strength", L.strengths.map(function (x) { return [x, x]; }), p.strength));
@@ -601,13 +755,16 @@ SCRIPT = r"""
       el("blvlf").outerHTML = levelForm(c); wireLevel(c); });
     var life = document.querySelector('#blayer [data-num="life"]');
     if (life) life.oninput = function () { c.params.life = life.value.trim(); document.querySelector("#blayer [data-hrs]").textContent = lifeH(c.params); }; }
-  function editLevel(i) {
-    var L = K.cat.levels, add = i < 0, c = add ? {element: "level.condition", comparison: "closes_above", values: [], params: {candle: "4H", level: "prev_high", period: "Weekly"}}
-      : JSON.parse(JSON.stringify(S.builder[i]));
+  function editLevel(i, preset) {
+    var L = K.cat.levels, add = i < 0, pre = preset || {}, c = add ? {element: "level.condition", comparison: pre.comparison || "closes_above", values: [],
+      params: {candle: pre.candle || "4H", level: "prev_high", period: "Weekly"}} : JSON.parse(JSON.stringify(S.builder[i]));
+    var role = add ? pre.role : S.doc.selection.criteria[i].role;
+    c._sec = add ? pre.role : sectionOf(S.doc.selection.criteria[i]);
     //: the defaults a kind or a sweep shows when first chosen — written only for the kind and the comparison that use them
     c.params = Object.assign({level: "prev_high", period: "Weekly", side: "high", strength: "2", life: L.life, again: "yes"}, c.params);
     sheet(add ? "Add level" : "Level", levelForm(c), [[add ? "Cancel" : "Remove", add ? closeSheet : function () { confirmOp({op: "remove", index: i}, "Removed"); }],
-      [add ? "Add" : "Done", function () { var n = levelOf(c); confirmOp(add ? {op: "add", criterion: n} : {op: "replace", index: i, criterion: n}, add ? "Added" : "Saved"); }, true]]);
+      [add ? "Add" : "Done", function () { var n = levelOf(c); if (add && role) n.role = role;
+        confirmOp(add ? {op: "add", criterion: n} : {op: "replace", index: i, criterion: n}, add ? "Added" : "Saved"); }, true]]);
     wireLevel(c);
   }
 
@@ -671,7 +828,7 @@ SCRIPT = r"""
         : ["Incomplete · no setup rule", "", "Setup · " + u, "bad"]; }
     if (m === "entry") {
       var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max", lim = e.order ? "limit " + priceWords(e.order, long_) : "";
-      if (e.kind === "confirmation") return ["At confirmation · " + (lim || mx), "", "Entry · " + u];
+      if (e.kind === "confirmation") return ["At Confirm · " + (lim || mx), "", "Entry · " + u];
       return [triggerWords(comp), waitWords(comp) + " · " + (lim || mx), "Entry · " + U[e.timeframe]]; }
     if (m === "stop" && ["c", "signal_extreme", "extreme_n"].indexOf(comp.stop.kind) >= 0) return [modVal(comp, "stop").replace(" candles", "") + " · " + u, ""];
     if (m === "validity" && v.kind === "candles") { var tf = e.kind === "trigger" ? e.timeframe : g.timeframe;
@@ -907,7 +1064,7 @@ SCRIPT = r"""
     if (o.price === "at_b") return long_ ? "at B" : "at B′";
     if (o.price === "breakout_level") return "on the level";
     return pctOf(o.pct) + " % " + (long_ ? "under" : "above") + " the close"; }
-  function editEntry() {
+  function editEntry(want) {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
     //: THE TRIGGER'S KINDS (M3, revision 4): the mobile families, and the identifiable levels — B, a period's fixed
@@ -925,6 +1082,8 @@ SCRIPT = r"""
              period: cur && cur.params.period || "Weekly", level: cur && cur.params.level || FIXED[1],
              strength: cur && cur.params.strength || "2"};
     if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
+    //: OPENED FROM THE RULES' SEGMENT (Vincent, 2026-10-27): the way pressed, ready to set
+    if (want) e.kind = want;
     //: HOW TO ENTER, THE SECOND DECISION (M3, lot P4; restitution 35 §3ter): at once, or a limit at its rule's price
     var o = e.order ? JSON.parse(JSON.stringify(e.order)) : null, pct = o && o.pct ? pctOf(o.pct) : "1";
     var order = ["1h", "4h", "Daily"];
@@ -936,7 +1095,7 @@ SCRIPT = r"""
       out.push(["under_close", long_ ? "Under the close" : "Above the close"]);
       return out; }
     function body() {
-      var h = field("Send", segH("ekind", [["confirmation", "At confirmation"], ["trigger", "After the trigger"]], e.kind));
+      var h = field("Send", segH("ekind", [["confirmation", "At Confirm"], ["trigger", "After a trigger"]], e.kind));
       if (e.kind === "trigger") {
         h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
           field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
@@ -1071,8 +1230,7 @@ SCRIPT = r"""
         : '<div class="bempty">Nothing yet</div>';
       el("bobs").innerHTML = h; }); }
   function day(ms) { return new Date(ms).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}).replace(",", ""); }
-  function render() { top(); nav(); universe(); criteria(); wireCriteria(); levels(); risk(); trade(); observedList(); loadPreview(); }
-  el("baddc").onclick = function () { catalogue(""); };
+  function render() { top(); nav(); universe(); rules(); risk(); trade(); observedList(); loadPreview(); }
   //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
   el("barchive").onclick = function () {
     var verb = S.archived ? "restore" : "archive";
@@ -1081,7 +1239,6 @@ SCRIPT = r"""
         if (r[0] !== 200) return refuse(r[1].say || "nothing written.");
         S.archived = verb === "archive"; status(S.archived ? "Archived: out of the list, its versions and pages kept." : "Restored to the list."); top(); }); };
   el("bsheet").onclick = function () { el("bpv").classList.toggle("open"); };
-  el("baddlvl").onclick = function () { editLevel(-1); };
   el("bsave").onclick = function () { post("save").then(function (r) {
     if (r[0] !== 200) return refuse(r[1].say);
     status("Saved · " + paris(Date.now(), true)); fetch(api + "/draft").then(function (x) { return x.json(); }).then(function (j) { take(j, false); render(); }); }); };
@@ -1119,19 +1276,16 @@ def builder_page(ident: str, name: str) -> str:
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
-            '<div class="btf" id="btf" hidden></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
             '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
             ''
             '<button id="bobserve">Observe</button><button id="barchive">Archive</button></div></div>'
-            '<div class="bhead"><div class="bsum" id="bsummary"></div></div>'
+            #: NO TILES (Vincent, 2026-10-27): the sections say it; the four values stay for the Activate and Observe sheets
+            '<div class="bsum" id="bsummary" hidden></div>'
             '<nav class="btabs" id="btabs"></nav><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain">'
             '<p class="say" id="bsay"></p>'
             '<section id="s-universe" hidden><h2>Universe</h2><div id="buni"></div></section>'
-            '<section id="s-criteria"><h2>Criteria</h2><div class="list" id="bcrit"></div>'
-            '<button class="bbtn kwide kadd" id="baddc">+ Add criterion</button></section>'
-            '<section id="s-levels" hidden><h2>Key levels</h2><div class="list" id="blevels"></div>'
-            '<button class="bbtn kwide kadd" id="baddlvl">+ Add level</button></section>'
+            '<section id="s-rules"><div id="bcrit"></div></section>'
             '<section id="s-risk" hidden><h2>Risk</h2><div id="brisk"></div></section>'
             '<section id="s-trade" hidden><h2>Plan</h2><div id="btrade"></div></section>'
             '<section id="s-observed" hidden><h2>Observed</h2><div id="bobs"></div></section>'

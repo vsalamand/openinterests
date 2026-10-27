@@ -72,7 +72,8 @@ def run_preview(p, width):
 def test_criteria_are_cards_with_an_on_paused_switch(page):
     p, root, _w = page
     cards = p.locator("#bcrit .kcard")
-    assert cards.count() == 9 and p.inner_text("#bcrit .kcard >> nth=0").startswith("Trend")
+    #: ONE RULES PAGE (Vincent, 2026-10-27): the Setup's card first, then Context's
+    assert cards.count() == 9 and p.inner_text('#bcrit [data-rsec="context"] .kcard >> nth=0').startswith("Trend")
     rsi = p.locator("#bcrit .kcard", has_text="RSI 14")
     assert rsi.locator(".kstate").inner_text() == "On" and rsi.locator(".sw").get_attribute("aria-checked") == "true"
     rsi.locator(".sw").click()
@@ -86,31 +87,33 @@ def test_criteria_are_cards_with_an_on_paused_switch(page):
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
 def test_add_a_divergence_from_the_catalogue_with_a_way_back(page):
     p, root, _w = page
-    p.click("#baddc")
+    p.click("#badd-setup")
     p.fill("#bq", "diverg")
     assert p.locator("#blayer .pick:visible").count() == 1
-    p.click("#blayer .pick[data-pick=divergence]")
+    p.click("#blayer .pick[data-add=divergence]")
     assert "pivot" not in p.inner_text("#blayer").lower()                       # a technical setting, never shown
     p.click("#bsback")
     assert p.input_value("#bq") == "diverg"                                    # back to the catalogue, the search kept
-    p.click("#blayer .pick[data-pick=divergence]")
-    #: ON THE CONFIGURATION'S UNIT (timeframe mandate §1): Momentum's draft is a 4H structure — a Setup rule is 4H
-    for seg, v in (("cmp", "bullish"), ("p:indicator", "both"), ("w", "4h")):
+    p.click("#blayer .pick[data-add=divergence]")
+    #: ON THE CONFIGURATION'S UNIT (timeframe mandate §1): Momentum's draft is a 4H structure — a Setup rule is 4H,
+    #: nothing to choose
+    assert p.locator('#blayer [data-seg="w"]').count() == 0
+    for seg, v in (("cmp", "bullish"), ("p:indicator", "both")):
         p.click(f'#blayer [data-seg="{seg}"] [data-v="{v}"]')
     p.click("#blayer [data-sa='1']")                                            # « Add »
     closed(p)
     c = draft(root)["selection"]["criteria"][-1]
     assert (c["element"], c["comparison"], c["params"], c["role"]) == (
         "divergence", "bullish", {"indicator": "both", "pivot": "2", "timeframe": "4h"}, "setup")
-    #: A SETUP RULE ON ITS UNIT, its configuration's invalidation beside it (checkpoint A)
-    card = p.locator("#bcrit .kcard", has_text="Divergence")
-    assert card.locator(".kval").inner_text() == "4H · invalidation: 4H close under C" and card.locator(".d-long").count() == 1
+    #: A SETUP RULE IN THE SETUP, its role its section — never a tag (Vincent, 2026-10-27)
+    card = p.locator('#bcrit [data-rsec="setup"] .kcard', has_text="Divergence")
+    assert card.count() == 1 and card.locator(".dir").count() == 0
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
 def test_what_is_not_available_is_listed_and_named_pending_or_without_data(page):
     p, _root, _w = page
-    p.click("#baddc")
+    p.click("#badd-context")
     assert p.locator("#blayer .pick", has_text="Swing failure").count() == 0      # a strategy, not a criterion
     for name, tag in (("Liquidations", "No data"),):
         pick = p.locator("#blayer .pick.na", has_text=name)
@@ -124,20 +127,20 @@ def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page
     """Vincent, 2026-10-12: « Pullback in a downtrend (A′–B′–C′) », tagged Short beside the long, its card
     « 4H · B′→C′ ≥ 1 × ATR 14 », and a plan « Short · Above C′ · Key level » on its structure."""
     p, root, _w = page
-    p.click("#baddc")
+    p.click("#badd-setup")
     picks = p.locator("#blayer .pick:not(.na)")
     names = picks.locator(".knm").all_inner_texts()
     i = names.index("Pullback in a downtrend (A′–B′–C′)")
     assert names[i - 1] == "Pullback in an uptrend (A–B–C)"
     assert [picks.nth(j).locator(".dir").inner_text().lower() for j in (i - 1, i)] == ["long", "short"]   # SHORT, by its CSS
-    p.click("#blayer .pick[data-pick='m.structure_abc_short']")
+    p.click("#blayer .pick[data-add='m.structure_abc_short']")
     p.click("#blayer [data-sa='1']")                                            # « Add »
     closed(p)
     assert draft(root)["selection"]["criteria"][-1] == {"element": "m.structure_abc_short", "comparison": "confirmed",
                                                          "values": [], "params": {"window": "4h"}, "role": "setup"}
     #: ITS NAME AS THE PLAN SAYS IT (checkpoint A): « Pullback A′-B′-C′ », a Setup rule on 4H
-    card = p.locator("#bcrit .kcard", has_text="Pullback A′-B′-C′")
-    assert card.locator(".kval").inner_text().startswith("4H · invalidation") and card.locator(".d-short").count() == 1
+    card = p.locator('#bcrit [data-rsec="setup"] .kcard', has_text="Pullback A′-B′-C′")
+    assert card.count() == 1 and card.locator(".d-short").count() == 0
     sec(p, "trade")
     p.locator("#btrade .card .prow", has_text="Direction").click()
     p.click('#blayer [data-seg="dir"] [data-v="short"]')
@@ -180,8 +183,8 @@ def test_a_refused_value_says_what_to_fix_and_the_sheet_stays_open(page):
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
 def test_a_decisive_candle_shows_its_example(page):
     p, _root, _w = page
-    p.click("#baddc")
-    p.click("#blayer .pick[data-pick='m.body']")
+    p.click("#badd-setup")
+    p.click("#blayer .pick[data-add='m.body']")
     assert p.locator("#blayer .ex figure").all_inner_texts() == ["Body 91 %", "Body 14 %"]
 
 
@@ -192,7 +195,7 @@ def test_no_sentence_of_explanation_in_any_section(page):
     gone = ("Every criterion must pass", "exploration default", "not an approved rule", "The plan on the chart",
             "Runs the", "Nothing is saved", "pivot confirmed after", "Change the plan", "How it is computed",
             "Type any value", "Name the level", "The markets the strategy reads", "Six modules", "In service today")
-    for s in ("universe", "criteria", "levels", "risk", "trade"):
+    for s in ("universe", "rules", "risk", "trade"):
         sec(p, s)
         text = p.inner_text("body")
         assert not [g for g in gone if g in text], (s, [g for g in gone if g in text])
@@ -252,15 +255,18 @@ def test_one_run_its_time_outdated_after_a_change_and_each_market_s_first_reason
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
 def test_levels_universe_and_risk_are_rows_and_cards_set_in_sheets(page):
     p, root, _w = page
-    sec(p, "levels")
-    p.click("#baddlvl")
+    #: A KEY LEVEL IS A CRITERION (Vincent, 2026-10-27): added in Context, a close against a period's level
+    p.click("#badd-context")
+    p.click("#blayer .pick[data-add='level:key']")
+    assert p.locator('#blayer [data-seg="kind"]').count() == 0
     for seg, v in (("candle", "1D"), ("cmp", "closes_below"), ("level", "prev_low"), ("period", "Monthly")):
         p.click(f'#blayer [data-seg="{seg}"] [data-v="{v}"]')
     p.click("#blayer [data-sa='1']")
     closed(p)
     lv = [c for c in draft(root)["selection"]["criteria"] if c["element"] == "level.condition"]
     assert [(c["comparison"], c["params"]) for c in lv] == [("closes_below", {"candle": "1D", "level": "prev_low", "period": "Monthly"})]
-    assert p.locator("#blevels .kcard").count() == 1
+    assert p.locator('#bcrit [data-rsec="context"] .kcard[data-li]').count() == 1
+    assert [c.get("role") for c in draft(root)["selection"]["criteria"] if c["element"] == "level.condition"] == ["context"]
     sec(p, "universe")
     p.click("#buni [data-row=markets]")
     p.click('#blayer [data-seg="scope"] [data-v="list"]')
@@ -284,14 +290,12 @@ def test_states_by_the_name_the_summary_and_save_no_version_no_undo(page):
     p, root, w = page
     assert [t.lower() for t in p.locator("#bstates .dir").all_inner_texts()] == ["saved"] and p.inner_text("#bact") == "Active"
     assert p.locator("#bundo").count() == 0 and "Versions" not in p.inner_text("body")
-    assert [t.lower() for t in p.locator("#bsummary .sk").all_inner_texts()] == ["markets", "when", "plan", "size"]
-    #: VISIBLE TEXT, never a loading skeleton (the class conflict with ui.py's skeleton, 2026-10-15)
-    assert p.evaluate("""[...document.querySelectorAll('#bsummary .sk')].every(e => { const s = getComputedStyle(e);
-        return s.color !== 'rgba(0, 0, 0, 0)' && s.animationName === 'none' && s.backgroundImage === 'none'; })""")
-    assert p.locator("#bsummary .sv").all_inner_texts()[:2] == ["All · > $5M", "9 conditions"]
+    #: NO TILES (Vincent, 2026-10-27): the sections say it — their four values kept for the Activate and Observe sheets
+    assert p.locator("#bsummary").is_hidden()
+    assert [t.lower() for t in p.locator("#bsummary .sk").all_text_contents()] == ["markets", "when", "plan", "size"]
     p.locator("#bcrit .kcard", has_text="ADX 14").locator(".sw").click()
     p.wait_for_function("document.getElementById('bsave').textContent === 'Save'")
-    assert p.locator("#bstates .d-wait").inner_text().lower() == "draft" and p.inner_text("#bsummary .sv >> nth=1") == "8 conditions"
+    assert p.locator("#bstates .d-wait").inner_text().lower() == "draft" and p.locator("#bsummary .sv").all_text_contents()[1] == "8 conditions"
     p.click("#bsave")
     p.wait_for_function("document.getElementById('bsave').textContent === 'Saved'")
     assert store.load(root, momentum.ID, 7) and store.running(root)[momentum.ID] == 6                  # nothing activated
