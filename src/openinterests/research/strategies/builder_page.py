@@ -1096,9 +1096,9 @@ SCRIPT = r"""
     if (row) row.plan_rows.forEach(function (x) { by[x[0]] = x; });
     if (pr.planned.length > 1) h += '<div class="mkt">' + segH("coin", pr.planned.map(function (r) { return [r.coin, r.coin]; }), row && row.coin) + "</div>";
     if (row) {
-      var w = by["Maximum buy price"] || by["Minimum sell price"], rr = by["Risk-reward"] ? " · " + by["Risk-reward"][1] : "";
+      var w = by.Limit || by["Maximum buy price"] || by["Minimum sell price"], rr = by["Risk-reward"] ? " · " + by["Risk-reward"][1] : "";
       h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div><div class="figs">' +
-        [[w && (w[0] === "Maximum buy price" ? "Max buy" : "Min sell"), w && w[1]], ["Stop", by.Stop && by.Stop[1]], ["Target", by.Target && by.Target[1] + rr],
+        [[w && ({"Maximum buy price": "Max buy", "Minimum sell price": "Min sell"}[w[0]] || w[0]), w && w[1]], ["Stop", by.Stop && by.Stop[1]], ["Target", by.Target && by.Target[1] + rr],
          ["Loss", by["Loss at the stop"] && by["Loss at the stop"][1]]].filter(function (f) { return f[0] && f[1]; }).map(function (f) {
           return '<div class="fig"><div class="fk">' + esc(f[0]) + '</div><div class="fv">' + esc(f[1]) + "</div></div>"; }).join("") + "</div>";
     } else { h += '<div class="bempty slim">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
@@ -1112,7 +1112,7 @@ SCRIPT = r"""
       return rowH(r[0], r[1], modVal(comp, r[0])); }).join("");
     else h += '<div style="padding:14px"><button class="bbtn pri" id="bcompose">Compose a plan</button></div>';
     h += "</div>";
-    if (row) { var rest = row.plan_rows.filter(function (x) { return ["Maximum buy price", "Minimum sell price", "Stop", "Target", "Loss at the stop", "Risk-reward",
+    if (row) { var rest = row.plan_rows.filter(function (x) { return ["Limit", "Maximum buy price", "Minimum sell price", "Stop", "Target", "Loss at the stop", "Risk-reward",
       "Execution", "Status", "Direction"].indexOf(x[0]) < 0; });
       if (rest.length) h += '<details class="bdet"><summary>Details</summary><table class="bfig2">' + rest.map(function (x) {
         return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td><td>" + esc(x[2] || "") + "</td></tr>"; }).join("") + "</table></details>"; }
@@ -1126,19 +1126,27 @@ SCRIPT = r"""
       var c = oiDrawChart(el("bchart"), cp, {web: true});
       if (row.chart.signal) LightweightCharts.createSeriesMarkers(c.oiSeries, [{time: row.chart.signal, position: "belowBar", color: "#58A6FF", shape: "arrowUp"}]);
       c.oiSeries.applyOptions({priceLineVisible: false, lastValueVisible: false});
-      var last = cp.bars.length ? cp.bars[cp.bars.length - 1].close : null;
-      if (last !== null) c.oiSeries.createPriceLine({price: last, color: "#8b98a7", lineWidth: 1, lineStyle: 3, lineVisible: true, axisLabelVisible: true, title: "Signal close"});
-      [[cp.target, "#26a69a", "Target"], [cp.entry, "#58a6ff", cp.entry_label], [cp.stop, "#ef5350", "Stop"]].forEach(function (x) {
-        c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: true, title: x[2]}); });
+      var last = cp.bars.length ? cp.bars[cp.bars.length - 1].close : null, host = el("bchart");
+      //: ON A PHONE THE PLAN'S PRICES ARE NAMED IN THE CHART, never over the price column — its graduations stay read
+      //: (consolidated review of the Playbook preview, 2026-10-28); on a desktop, beside their axis labels as before
+      var phone = window.innerWidth < 520, said = (cp.named || []).slice();
+      var plan = (last !== null ? [[last, "#8b98a7", "Signal close", 3]] : []).concat([[cp.target, "#26a69a", "Target", 2],
+        [cp.entry, "#58a6ff", cp.entry_label, 2], [cp.stop, "#ef5350", "Stop", 2]]);
+      plan.forEach(function (x) {
+        c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: x[3], lineVisible: true, axisLabelVisible: !phone, title: phone ? "" : x[2]});
+        if (phone) said.push({price: x[0], title: x[2] + " " + Number(x[0]).toFixed(cp.dec), color: x[1]}); });
       //: A CONFIGURATION'S LEVELS AND ITS TRIGGER'S, NAMED IN THE CHART — never a new label in the price column
       (cp.named || []).forEach(function (x) {
         c.oiSeries.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: ""}); });
-      //: THEIR NAMES IN THE CHART, at their prices on the left (a price line's title shows only beside its axis label)
-      var host = el("bchart"), tags = (cp.named || []).map(function (x) {
-        var n = document.createElement("span"); n.className = "bnamed"; n.textContent = x.title; n.hidden = true; host.appendChild(n); return n; });
+      //: THEIR NAMES IN THE CHART, at their prices on the left (a price line's title shows only beside its axis label);
+      //: two names close in price pushed apart, never over one another
+      var tags = said.map(function (x) {
+        var n = document.createElement("span"); n.className = "bnamed"; n.textContent = x.title; n.hidden = true;
+        if (x.color) n.style.color = x.color; host.appendChild(n); return n; });
       function place() {
-        (cp.named || []).forEach(function (x, k) { var y = c.oiSeries.priceToCoordinate(x.price);
-          tags[k].hidden = y === null; if (y !== null) tags[k].style.top = Math.round(y - 17) + "px"; }); }
+        var at = said.map(function (x, k) { return {k: k, y: c.oiSeries.priceToCoordinate(x.price)}; }).filter(function (q) {
+          tags[q.k].hidden = q.y === null; return q.y !== null; }).sort(function (p_, q) { return p_.y - q.y; });
+        var low = -1e9; at.forEach(function (q) { var top = Math.max(Math.round(q.y - 17), low + 16); low = top; tags[q.k].style.top = top + "px"; }); }
       requestAnimationFrame(function () { requestAnimationFrame(place); });
       setTimeout(place, 400);                              // once the price scale has settled
       if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(place); }).observe(host);

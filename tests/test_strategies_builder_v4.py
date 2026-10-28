@@ -342,3 +342,23 @@ def test_active_inactive_is_the_strategy_s_control_confirmed_in_a_sheet(page):
     closed(p)
     p.wait_for_function("document.getElementById('bact').textContent === 'Active'")
     assert store.running(root) == {momentum.ID: 6}
+
+
+@pytest.mark.parametrize("page", WIDTHS, indirect=True)
+def test_on_a_phone_the_plan_s_prices_are_named_in_the_chart_clear_of_its_price_column(page):
+    """Consolidated review of the Playbook preview (2026-10-28): on a phone the price tags « Signal close », « Stop »…
+    hid the price column's graduations; there they are named in the chart, apart from one another."""
+    p, _root, w = page
+    run_preview(p, w)
+    p.wait_for_function("window.__oiTrade && document.querySelector('#bchart canvas') !== null")
+    p.wait_for_timeout(600)
+    tags = p.evaluate("""() => Array.from(document.querySelectorAll('#bchart .bnamed')).filter(t => !t.hidden)
+      .map(t => [t.textContent, t.getBoundingClientRect().top])""")
+    names = [t[0].rsplit(" ", 1)[0] for t in tags]
+    if w < 520:
+        assert {"Signal close", "Target", "Maximum buy price", "Stop"} <= set(names)
+        tops = sorted(t[1] for t in tags)
+        assert all(b - a >= 15 for a, b in zip(tops, tops[1:]))                      # never over one another
+    else:
+        assert not {"Signal close", "Target", "Stop"} & set(names)                   # beside their axis labels
+    assert p.inner_text("#btrade .btitle").split(" · ")[1] == "4H"

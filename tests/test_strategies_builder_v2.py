@@ -235,9 +235,11 @@ def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_co
     p.locator("[data-sec=plan]:visible").first.click()
     p.wait_for_selector("#bchart .bnamed", timeout=10000)
     names = p.locator("#bchart .bnamed").all_inner_texts()
-    assert names == ["B · Daily", "C · Daily", "6-candle high"]
+    #: ON A PHONE THE PLAN'S PRICES ARE NAMED IN THE CHART TOO, after the configuration's levels (Playbook preview)
+    phone = p.viewport_size["width"] < 520
+    assert names[:3] == ["B · Daily", "C · Daily", "6-candle high"] and len(names) == (7 if phone else 3)
     p.wait_for_timeout(600)
-    assert p.locator("#bchart .bnamed:visible").count() == 3
+    assert p.locator("#bchart .bnamed:visible").count() == (7 if phone else 3)
     box, chart_box = p.locator("#bchart .bnamed").first.bounding_box(), p.locator("#bchart").bounding_box()
     assert box["x"] < chart_box["x"] + chart_box["width"] / 2                       # in the chart, on the left
 
