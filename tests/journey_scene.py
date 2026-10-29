@@ -36,6 +36,7 @@ class JourneyScene:
         from tests.prepared_entry_scene import scene
         s, a, b, c = scene(Path(tmp_path) / "abc")
         self.s, self.sc, self.lock = s, s.tn.sc, threading.RLock()
+        self.sc.service._dashboard_url = "http://dash"   # the pages' address its messages link, as production's
         c = self._on_b(c)
         immediate = self._immediate(a)
         self.ids = {"immediate": immediate["id"], "A": a["id"], "B": b["id"], "C": c["id"]}
