@@ -1130,11 +1130,12 @@ SCRIPT = r"""
       //: ON A PHONE THE PLAN'S PRICES ARE NAMED IN THE CHART, never over the price column — its graduations stay read
       //: (consolidated review of the Playbook preview, 2026-10-28); on a desktop, beside their axis labels as before
       var phone = window.innerWidth < 520, said = (cp.named || []).slice();
-      var plan = (last !== null ? [[last, "#8b98a7", "Signal close", 3]] : []).concat([[cp.target, "#26a69a", "Target", 2],
-        [cp.entry, "#58a6ff", cp.entry_label, 2], [cp.stop, "#ef5350", "Stop", 2]]);
+      //: each price written as the plan's figures write it (« Stop 8.9999 », never the axis's « 9.000 »)
+      var plan = (last !== null ? [[last, "#8b98a7", "Signal close", 3, String(last)]] : []).concat([[cp.target, "#26a69a", "Target", 2, by.Target && by.Target[1]],
+        [cp.entry, "#58a6ff", cp.entry_label, 2, w && w[1]], [cp.stop, "#ef5350", "Stop", 2, by.Stop && by.Stop[1]]]);
       plan.forEach(function (x) {
         c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: x[3], lineVisible: true, axisLabelVisible: !phone, title: phone ? "" : x[2]});
-        if (phone) said.push({price: x[0], title: x[2] + " " + Number(x[0]).toFixed(cp.dec), color: x[1]}); });
+        if (phone) said.push({price: x[0], title: x[2] + " " + (x[4] || String(x[0])), color: x[1]}); });
       //: A CONFIGURATION'S LEVELS AND ITS TRIGGER'S, NAMED IN THE CHART — never a new label in the price column
       (cp.named || []).forEach(function (x) {
         c.oiSeries.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: ""}); });

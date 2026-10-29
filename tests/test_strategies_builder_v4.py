@@ -359,6 +359,8 @@ def test_on_a_phone_the_plan_s_prices_are_named_in_the_chart_clear_of_its_price_
         assert {"Signal close", "Target", "Maximum buy price", "Stop"} <= set(names)
         tops = sorted(t[1] for t in tags)
         assert all(b - a >= 15 for a, b in zip(tops, tops[1:]))                      # never over one another
+        figs = dict(zip(p.locator("#btrade .fk").all_inner_texts(), p.locator("#btrade .fv").all_inner_texts()))
+        assert f"Stop {figs['Stop']}" in [t[0] for t in tags]                        # as the plan's figures write it
     else:
         assert not {"Signal close", "Target", "Stop"} & set(names)                   # beside their axis labels
     assert p.inner_text("#btrade .btitle").split(" · ")[1] == "4H"
