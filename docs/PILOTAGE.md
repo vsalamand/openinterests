@@ -67,15 +67,16 @@ graphique construit par OpenInterests.
 **Aucune campagne ouverte.** La campagne Testnet `validation-testnet-2026-10-21` (checkpoint sur `F`,
 `35641282`) a été **ANNULÉE le 2026-10-27** (Vincent : « la campagne peut être annulée. Je n'ai rien pu tester
 de toute façon ») : compte relu à plat sur l'API publique (51,880723 USDC, aucune position, aucun ordre) ; GO
-archivé `go-2026-10-21-35641282-cancelled-2026-10-27.json`. Le service `openinterests-momentum-trader` tourne
-encore sur l'ancien code (`35641282`), sans GO : il refuse tout ordre qui n'est pas reduce-only. Son arrêt et
-le retrait de son environnement Testnet attendent l'autorisation de Vincent (§4).
+archivé `go-2026-10-21-35641282-cancelled-2026-10-27.json`. Le service `openinterests-momentum-trader` est
+**arrêté et désactivé depuis le 2026-10-29 13:58 UTC** (accord de Vincent), son environnement Testnet retiré ;
+compte relu à plat avant et après (51,880723 USDC, aucune position, aucun ordre). Un futur checkpoint le
+réinstalle sous son propre GO.
 
 **En service sur le VPS : `1afa5561`** (déploiement du 2026-10-29 13:33 UTC, commit exact transporté par
 `git bundle`, avance rapide seulement ; le jeton GitHub du VPS reste refusé, sa révocation est traitée par
 Vincent à part). Déploiements de la phase : `e0d01e2b` le 2026-10-27, `739cb167` le 2026-10-29 10:05 UTC,
 `1afa5561` le 2026-10-29 13:33 UTC ; après chacun, passes du moteur sans erreur et registre d'activations
-inchangé (24 lignes). Le négociant n'a pas été redémarré. Ce qui est en service :
+inchangé (24 lignes). Ce qui est en service :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
   clôture, sinon le plus proche devant ; ordre de la stratégie conservé (option B) ; une période non couverte
   ou une bougie manquante = « Unknown », jamais une absence prouvée. **Limite produit conservée** : environ
@@ -112,11 +113,9 @@ campagne d'ordres.
 
 **Soumises séparément à Vincent :**
 
-1. **Arrêt propre du négociant Testnet** et retrait de son environnement dédié, après relecture du compte sans
-   position ni ordre.
-2. **Le chantier Notifications** (fréquence de Telegram, retour du 2026-10-27 ; page Notifications conçue, non
+1. **Le chantier Notifications** (fréquence de Telegram, retour du 2026-10-27 ; page Notifications conçue, non
    construite), sans le conditionner à la décision sur la Target.
-3. **L'arbitrage de la Target d'une limite** : aujourd'hui la limite posée à Confirm mesure sa Target depuis le
+2. **L'arbitrage de la Target d'une limite** : aujourd'hui la limite posée à Confirm mesure sa Target depuis le
    prix maximum, celle posée au déclencheur depuis la limite. Harmoniser change la règle économique, aucune
    supériorité n'est démontrée : à présenter avec des exemples chiffrés (ancien et nouveau prix de sortie).
 
