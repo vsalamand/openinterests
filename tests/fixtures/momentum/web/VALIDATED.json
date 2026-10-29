@@ -302,5 +302,17 @@
    "at": "2026-10-27",
    "why": "2026-10-27: the fifth tab renamed « Playbook » — Vincent validated it (« Juste l'onglet », 2026-10-27); each re-pinned page differs from its validated reference by the tab's label only (« Strategies » → « Playbook »), nothing else"
   }
- ]
+ ],
+ "candidate": {
+  "states": {
+   "plan-after-the-fill": "4f2d345a6e1d10aa5e3a5823ade4eaf2fafe31be1cd8554eaeddeda8c157c5ac",
+   "plan-before-the-trade": "ec22564e016712d778fc8e41dde249371a2d03b39fcf420b972151773db66b04",
+   "plan-valid-again": "f2b6f1f543303ea5bbb4038ef4d86225f2b2e00fb21a0d6baf281ee78a80f123",
+   "position-sui": "c7cf01b06c2634e5f7580d44a3afda79ff490272064ddef215f3010444165ce0",
+   "trade-closed": "022f3925bb7c8b7016fee5dd3caedceecafa1bd92b1d95fbedf83a1cc42cd4cd"
+  },
+  "awaits": "Vincent's grouped validation of the four journeys (PRs journeys/words, journeys/chart, journeys/scenes)",
+  "from": "the four journeys' review relayed by Vincent (2026-10-29): the chart tells apart the planned prices, the awaited threshold, the order on the book (« Limit ») and the real fill (a mark); an immediate entry's worst price a bound « Max buy » / « Min sell »",
+  "rule": "a CANDIDATE hash is accepted only until Vincent's decision: validated, it moves into « states »; refused, the page goes back"
+ }
 }

@@ -234,5 +234,13 @@
    "at": "2026-10-27",
    "why": "2026-10-27: the fifth tab renamed « Playbook » — Vincent validated it (« Juste l'onglet », 2026-10-27); each re-pinned page differs from its validated reference by the tab's label only (« Strategies » → « Playbook »), nothing else"
   }
- ]
+ ],
+ "candidate": {
+  "states": {
+   "rec-trade-page": "f800819e1fac1fd801ac53f14158d8ae44c22e987733039148b34255a72f30a9"
+  },
+  "awaits": "Vincent's grouped validation of the four journeys (PRs journeys/words, journeys/chart, journeys/scenes)",
+  "from": "the four journeys' review relayed by Vincent (2026-10-29): the chart tells apart the planned prices, the awaited threshold, the order on the book (« Limit ») and the real fill (a mark); an immediate entry's worst price a bound « Max buy » / « Min sell »",
+  "rule": "a CANDIDATE hash is accepted only until Vincent's decision: validated, it moves into « states »; refused, the page goes back"
+ }
 }

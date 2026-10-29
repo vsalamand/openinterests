@@ -839,7 +839,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                      **({"abc_tf_s": trig["abc_tf_s"]} if (trig or {}).get("abc_tf_s") else {}),
                      cvd=_cvd_param(top))
         p = dict(p, net=net, keys=chart.key_levels(f, float(n["basis"])),
-                 held=[{"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"},
+                 held=[dict({"price": float(n["basis"]), "title": "Entry", "color": "#58a6ff"}, **entry_role(f)),
                                    {"price": float(n["stop"]), "title": "Stop", "color": "#ef5350"},
                                    {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
         if f.get("wait") or f.get("limit_order"):
@@ -874,12 +874,26 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
     return ui.shell(f"{ui.short(coin)} plan", "Markets", _live(body, coin, net), tabs=False)
 
 
+def entry_role(f) -> dict:
+    """THE ENTRY LINE'S ROLE AND NAME ON THE CHART (the four journeys' review, 2026-10-29): a limit — A from Confirm, C
+    at its trigger — « Limit », placed once its order is on the book; an immediate entry's worst price, or B's cap, a
+    bound, « Max buy » / « Min sell » — never drawn as an order resting."""
+    if f.get("limit_order") or (f.get("wait") or {}).get("order"):
+        return {"role": "placed" if f.get("prepared_state") in ("resting", "partly") else "limit", "name": "Limit"}
+    return {"role": "bound", "name": "Min sell" if ui.is_short(f) else "Max buy"}
+
+
 def held_lines(pos, orders, f) -> list:
     """The lines of a position held, from what rests on Testnet: the filled entry,
     the stop now resting, the Target sale."""
     stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
     out = [{"price": float(pos["entry"]), "title": "Entry", "color": "#58a6ff"}]
+    if f.get("partial") and not f["partial"].get("cancelling"):
+        #: A PART FILLED, ITS REST STILL ON THE BOOK (the four journeys' review, 2026-10-29): the order resting, solid and
+        #: named, apart from the fill's mark
+        out.append({"price": float(f["partial"]["px"]), "title": "Limit", "color": "#58a6ff", "role": "placed",
+                    "name": "Limit"})
     if stops:
         out.append({"price": float(stops[-1]["trigger"]), "title": "Stop", "color": "#ef5350"})
     if sale:
