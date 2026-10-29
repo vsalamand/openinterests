@@ -16,5 +16,14 @@
   "at": "2026-10-29",
   "words": "« Ok validé »",
   "from": "the four entry journeys (review relayed by Vincent, 2026-10-29) — immediate, a limit from Confirm, an authorisation then at once, an authorisation then a limit — validated together at #1103 ec6e44ad, #1104 4224a4fd, #1105 a593532b"
- }
+ },
+  "candidate": {
+    "states": {
+      "journeys-positions-orders": "19dedb86058bef6b7f30415642d88f200d0ed6ea7cc5793fa4b5eb84c8d4978a",
+      "journeys-wait-page-b": "3d9520f82cebabbb70c7c70dbee405378a8e4d379083c5ba6c09d523325aa9b7",
+      "journeys-wait-page-c": "9a00506510f949934e120e56f6045d05dcca1139e74c64cce2a6acc83d42cf5c"
+    },
+    "why": "the account menu names « Notifications » under « Capital and risk » (Notifications framing, reviews 40-notifications rev 2.1): a mechanical candidate, the menu's one line",
+    "awaits": "Vincent's grouped validation of the built Notifications"
+  }
 }

@@ -308,5 +308,28 @@
    "at": "2026-10-27",
    "why": "2026-10-27: the fifth tab renamed « Playbook » — Vincent validated it (« Juste l'onglet », 2026-10-27); each re-pinned page differs from its validated reference by the tab's label only (« Strategies » → « Playbook »), nothing else"
   }
- ]
+ ],
+  "candidate": {
+    "states": {
+      "journal": "3c40f7350b4df1a2d24d13dd49781ca4fd7e03b9bad831f92d5f205077e47186",
+      "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
+      "plan-after-the-fill": "536a233f0a834d3d0f2470379cbc15e959fbba26371204a34fb63be60b40ade3",
+      "plan-before-the-trade": "3b5a1cb40eafad2a4e0698f83e795817b9e97bc819292cbaee509c1a6a25fadb",
+      "plan-valid-again": "68bd841b4db162821eac3859a9c59c0077cc80050802e2a4c51c46adaf037f66",
+      "position-sui": "c46fcbbb0c2e38d2fc60b9472291c6461b66ea1cc71608dfd445290b3018c364",
+      "positions": "4441472a9f213b4165bbebe9e1cbe13203b58177efc55e94e3878c5df60526c3",
+      "profile-capital-above": "473e8e526231a5026266188be213b97fe6223fe5a0ee4584ac6c850765b24517",
+      "profile-capital-not-set": "a8865d6393c19c3773ebe7fc128a09520799639ccf05057b38c8471c9126916a",
+      "profile-capital-unknown": "08dca16de8ebf854f9cace8b220ea66a7dc687e0bc949adfc49f2bff5899573e",
+      "profile-capital-within": "0f7cccd6c30fb77cdde2ebd429187bf5c6040798cc4b822f337edca8c9e03176",
+      "screener-0601": "b2773673c1f587a3aa941a96fdb8ca8021e3d54a7c9853607670a5c436c05e86",
+      "screener": "e638ef4b55a1998868eb9e17dbe8bd0751b166388c44461e26f97d09afe5a0eb",
+      "search": "33d4115517ddab759405c03d7b942ea7fdf504863d5e3743bb0e7f8aee2cbb5a",
+      "trade-closed": "033cf375f96650bd9ad334ce563702a36f281dda2d022c3009fd2dd0f06a74b7",
+      "profile-notifications-close": "35e8487cfe915cedaf9ff8c3f104360cd7d823bd3d2cfa26977e338b2bca6332",
+      "profile-notifications-times": "a4e793acac160095fb3810a4a74d03dbd2290782c5093eebba179e0df1bc0868"
+    },
+    "why": "the account menu names « Notifications » under « Capital and risk » (Notifications framing, reviews 40-notifications rev 2.1): a mechanical candidate, the menu's one line",
+    "awaits": "Vincent's grouped validation of the built Notifications"
+  }
 }

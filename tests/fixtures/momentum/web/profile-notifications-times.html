@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Notifications · OpenInterests</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body class=detail><div class="wrap"><div class="top"><nav class="desk"><a class="" href="index.html">Markets</a><a class="" href="positions.html">Positions</a><a class="" href="journal.html">Journal</a><a class="" href="performance.html">Performance</a><a class="" href="strategies/">Playbook</a></nav><span class="grow"></span><details class="acctm"><summary>Testnet<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></summary><div class="acctmenu"><div class="acctid">Testnet</div><a href="profile/capital/">Capital and risk</a><a href="profile/notifications/">Notifications</a></div></details></div><div class="page"><style>
+.pf{padding:0 16px 32px}.pf .ptitle{padding:14px 0 0}
+.pcard{margin-top:12px;padding:4px 16px;border-radius:14px;background:#111113;border:1px solid #1F1F24}
+.pcard.hero{padding:16px}.pcard.hero i{display:block;font-style:normal;font-size:12px;letter-spacing:.06em;
+ text-transform:uppercase;color:#8C8C88}
+.pbig{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:34px;font-weight:600;font-variant-numeric:tabular-nums}
+.psub{margin-top:4px;font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.pgh{display:flex;justify-content:space-between;gap:12px;margin:22px 0 0;font-size:11.5px;letter-spacing:.08em;
+ text-transform:uppercase;color:#7A7A76}.pgh span+span{letter-spacing:0;text-transform:none;font-size:13px;color:#9A9A96}
+.prow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;
+ border-bottom:1px solid rgba(255,255,255,.06)}.prow:last-child{border-bottom:0}
+.prow .pk{font-size:15px}.prow .pv{text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.prow small{display:block;margin-top:3px;font-size:13px;font-weight:400;color:#9A9A96}
+.prow.tot .pk,.prow.tot .pv{font-weight:600}
+.tg{display:inline-block;margin-top:5px;font-size:11px;font-weight:600;letter-spacing:.06em;padding:2px 7px;border-radius:5px;
+ vertical-align:middle;background:#2A2110;color:#FBBF24}.tg[hidden]{display:none}
+.pbtn{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;margin:4px 0 12px;border-radius:12px;
+ border:1px solid #2A2A2F;background:#141416;color:#F2F2F0;font:500 15px inherit;font-family:inherit;cursor:pointer}
+.pcard.hero .pbtn{margin:14px 0 0}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:55}
+.sheet{position:fixed;z-index:60;background:#131316;border:1px solid #2A2A2F;display:flex;flex-direction:column;right:0;
+ top:0;bottom:0;width:420px;max-width:100%}
+.sheeth{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1F1F24}
+.sheeth h3{margin:0;flex:1;font-size:17px}.sheeth button{width:40px;height:40px;border-radius:12px;border:1px solid #2A2A2F;
+ background:#141416;color:#F2F2F0;font-size:20px;cursor:pointer}
+.sheetb{flex:1;overflow:auto;padding:16px}.sheetb label{display:block;font-size:12.5px;color:#9A9A96;margin-bottom:6px}
+.sheetb input{width:100%;min-height:46px;border-radius:10px;border:1px solid #2A2A2F;background:#0E0E10;color:#F2F2F0;
+ padding:0 12px;font:16px inherit;font-family:inherit}
+.sheetb .neg{min-height:20px;margin-top:8px;font-size:13.5px}
+.pseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0E0E10;border:1px solid #1F1F24}
+.pseg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font:500 15px inherit;
+ font-family:inherit;cursor:pointer}.pseg button[aria-pressed=true]{background:#232327;color:#F2F2F0}
+.sheetf{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #1F1F24}
+.sheetf button{width:100%;min-height:46px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;font:600 15px inherit;
+ font-family:inherit;cursor:pointer}
+@media(max-width:800px){.sheet{top:auto;left:0;width:100%;max-height:88vh;border-radius:18px 18px 0 0}}
+@media(min-width:900px){.pf{max-width:640px;margin:0 auto;padding:0 0 40px}}
+</style><style>
+.ntime{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.ntime .nt{flex:1;text-align:left;border:0;background:none;color:#F2F2F0;padding:6px 0;font-size:17px;font-weight:600;
+ font-family:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
+.ntime .nx{width:36px;height:36px;border-radius:10px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;font-size:18px;
+ cursor:pointer}
+.ndays{display:flex;gap:6px;margin:6px 0 2px}.ndays button{flex:1;min-height:36px;border-radius:10px;padding:0;cursor:pointer;
+ border:1px dashed #3A3A40;background:transparent;color:#8C8C88;font:500 13.5px inherit;font-family:inherit}
+.ndays button[aria-pressed=true]{border:1px solid #4A4A52;background:#26262B;color:#F2F2F0}
+.nsum{padding:12px 0 14px;font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
+.pgh .nin{font-size:13px;color:#C8C8C4}
+.prow.sws{align-items:center}.prow .pk.off{color:#7A7A76}
+.sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#8C8C88}
+.sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}
+.nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;
+ font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:#1A1A1D;color:#7A7A76}
+.nsave .neg{min-height:20px;margin-top:8px;font-size:13.5px;color:#F87171}
+</style><a class="backbtn" href="index.html" aria-label="Back" onclick="if(history.length&gt;1){history.back();return false}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg></a><div class="pf"><div class="ptitle">Notifications</div><div id="nfstate" hidden data-prefs="{&quot;mode&quot;: &quot;times&quot;, &quot;times&quot;: [&quot;08:00&quot;, &quot;13:00&quot;, &quot;18:00&quot;], &quot;days&quot;: [&quot;Mon&quot;, &quot;Tue&quot;, &quot;Wed&quot;, &quot;Thu&quot;, &quot;Fri&quot;], &quot;excluded&quot;: [&quot;pullback&quot;]}" data-strategies="[{&quot;id&quot;: &quot;fade&quot;, &quot;name&quot;: &quot;Divergence fade&quot;}, {&quot;id&quot;: &quot;pullback&quot;, &quot;name&quot;: &quot;Pullback in a trend&quot;}]"></div><div class="pgh"><span>Opportunity recaps</span></div><section class="pcard" id="nfrec"><div class="nsum">Up to 3 recaps a day · Mon–Fri · 08:00, 13:00, 18:00 · Paris</div></section><div class="pgh"><span>Strategies</span><span class="nin">In recaps</span></div><section class="pcard" id="nfstr"></section><div class="pgh"><span>Orders and alerts</span></div><section class="pcard"><div class="prow"><span class="pk">Orders, fills, protections, alerts</span><span class="pv">Immediate</span></div></section><div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div></div><div id="nflayer"></div><script>(function(){
+var B=document.getElementById("nfstate"),L=document.getElementById("nflayer"),S=JSON.parse(B.dataset.prefs),
+  N=JSON.parse(B.dataset.strategies),D=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],saved=JSON.stringify(S),
+  el=function(i){return document.getElementById(i);};
+function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function summary(){if(S.mode!=="times")return "After each close · every day · Paris";
+  var n=S.times.length,ix=S.days.map(function(d){return D.indexOf(d);}),days="";
+  if(ix.length<7)days=ix.length>2&&ix[ix.length-1]-ix[0]===ix.length-1?D[ix[0]]+"–"+D[ix[ix.length-1]]:S.days.join(", ");
+  return ["Up to "+n+" recap"+(n===1?"":"s")+" a day",days,S.times.join(", "),"Paris"].filter(Boolean).join(" · ");}
+function paint(){
+  var h='<div class="pseg" role="group"><button type="button" data-m="close" aria-pressed="'+(S.mode==="close")+'">At each close</button>'+
+    '<button type="button" data-m="times" aria-pressed="'+(S.mode==="times")+'">At chosen times</button></div>';
+  if(S.mode==="times"){h+=S.times.map(function(t,i){return '<div class="ntime"><button class="nt" data-i="'+i+'">'+t+
+      '</button><button class="nx" data-x="'+i+'" aria-label="Remove '+t+'">×</button></div>';}).join("")+
+    (S.times.length<12?'<button class="pbtn nadd" id="nfadd">+ Add a time</button>':"")+
+    '<div class="ndays" role="group">'+D.map(function(d){return '<button type="button" data-d="'+d+'" aria-pressed="'+
+      (S.days.indexOf(d)>=0)+'">'+d+'</button>';}).join("")+'</div>';}
+  el("nfrec").innerHTML=h+'<div class="nsum">'+esc(summary())+'</div>';
+  el("nfstr").innerHTML=N.length?N.map(function(s){var off=S.excluded.indexOf(s.id)>=0;return '<div class="prow sws"><span class="pk'+
+    (off?" off":"")+'">'+esc(s.name)+'</span><button class="sw" role="switch" data-s="'+esc(s.id)+'" aria-checked="'+!off+
+    '" aria-label="'+esc(s.name)+'"></button></div>';}).join(""):'<div class="prow"><span class="pk off">—</span></div>';
+  var dirty=JSON.stringify(S)!==saved,ok=S.mode==="close"||(S.times.length>0&&S.days.length>0),b=el("nfsave");
+  b.disabled=!dirty||!ok;b.textContent=dirty?"Save":"Saved";
+  document.querySelectorAll(".pseg button").forEach(function(x){x.onclick=function(){S.mode=x.dataset.m;
+    if(S.mode==="times"&&!S.times.length)S.times=["08:00","18:00"];paint();};});
+  document.querySelectorAll(".nt").forEach(function(x){x.onclick=function(){time(+x.dataset.i);};});
+  document.querySelectorAll(".nx").forEach(function(x){x.onclick=function(){S.times.splice(+x.dataset.x,1);paint();};});
+  document.querySelectorAll(".ndays button").forEach(function(x){x.onclick=function(){var d=x.dataset.d,i=S.days.indexOf(d);
+    if(i>=0)S.days.splice(i,1);else S.days=D.filter(function(y){return y===d||S.days.indexOf(y)>=0;});paint();};});
+  document.querySelectorAll(".sw").forEach(function(x){x.onclick=function(){var id=x.dataset.s,i=S.excluded.indexOf(id);
+    if(i>=0)S.excluded.splice(i,1);else S.excluded.push(id);paint();};});
+  if(el("nfadd"))el("nfadd").onclick=function(){time(-1);};}
+function close(){L.innerHTML="";document.body.removeAttribute("data-still");}
+function time(i){var v=i<0?"":S.times[i];document.body.setAttribute("data-still","");
+  L.innerHTML='<div class="scrim" id="nfscrim"></div><div class="sheet" role="dialog" aria-modal="true"><div class="sheeth"><h3>'+
+    (i<0?"Add a time":"Change time")+'</h3><button id="nfx" aria-label="Close">×</button></div><div class="sheetb">'+
+    '<label for="nft">Paris</label><input id="nft" type="time" step="300" value="'+v+'"><div class="neg" id="nfsay"></div></div>'+
+    '<div class="sheetf"><button id="nfok">'+(i<0?"Add":"Change")+'</button></div></div>';
+  el("nfscrim").onclick=close;el("nfx").onclick=close;el("nft").focus();
+  el("nfok").onclick=function(){var t=el("nft").value,m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(t),rest=S.times.filter(function(x,j){return j!==i;});
+    if(!m||+m[2]%5){el("nfsay").textContent="5-minute steps";return;}
+    if(rest.indexOf(t)>=0){el("nfsay").textContent="Already there";return;}
+    S.times=rest.concat([t]).sort();close();paint();};}
+el("nfsave").onclick=function(){var say=el("nfsaysave");say.textContent="";
+  fetch("/api/profile/notifications",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(S)})
+    .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not saved";return;}
+      saved=JSON.stringify(S);paint();}).catch(function(){say.textContent="Not saved";});};
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});paint();
+})();</script></div></div><script src="oi.js"></script></body></html>

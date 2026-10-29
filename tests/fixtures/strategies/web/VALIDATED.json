@@ -240,5 +240,17 @@
    "at": "2026-10-27",
    "why": "2026-10-27: the fifth tab renamed « Playbook » — Vincent validated it (« Juste l'onglet », 2026-10-27); each re-pinned page differs from its validated reference by the tab's label only (« Strategies » → « Playbook »), nothing else"
   }
- ]
+ ],
+  "candidate": {
+    "states": {
+      "rec-markets": "948caac5103fbb59f5b712be04785cec65ac263574313ca4220a9fc188feaef7",
+      "rec-trade-page-conditions-roles": "98d21570b0b63204f0c2473b35b0fc85029536537f715ffef899a7c64e7c94b5",
+      "rec-trade-page-conditions": "520588ed2aa2c8e1f04fb058c4ccd4e999dbaf09b30e0b06cf1c947bbff35773",
+      "rec-trade-page-thesis-exit": "16557aab1b1b71b61ee21b9c50c39984a502144ea009300092965f43982c1d97",
+      "rec-trade-page-time-exit": "7af80d602411a7c668671453241269375557710a03ddbd673f38c441070ceb23",
+      "rec-trade-page": "028d88d74f0ea13c41056a08708f1131ba81bfd8a69cabed4df3a761e6f4ea43"
+    },
+    "why": "the account menu names « Notifications » under « Capital and risk » (Notifications framing, reviews 40-notifications rev 2.1): a mechanical candidate, the menu's one line",
+    "awaits": "Vincent's grouped validation of the built Notifications"
+  }
 }
