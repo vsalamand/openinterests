@@ -305,10 +305,10 @@
  ],
  "candidate": {
   "states": {
-   "plan-after-the-fill": "4f2d345a6e1d10aa5e3a5823ade4eaf2fafe31be1cd8554eaeddeda8c157c5ac",
+   "plan-after-the-fill": "7e5fd0d681dd5b43b1b19287d5aa1619fbf8ca9ba6d7010d958d9891a51832e4",
    "plan-before-the-trade": "ec22564e016712d778fc8e41dde249371a2d03b39fcf420b972151773db66b04",
    "plan-valid-again": "f2b6f1f543303ea5bbb4038ef4d86225f2b2e00fb21a0d6baf281ee78a80f123",
-   "position-sui": "c7cf01b06c2634e5f7580d44a3afda79ff490272064ddef215f3010444165ce0",
+   "position-sui": "f85621697a28e1a617f181a935e686f8cdd866e5dd82c1097bd604ccd3fd3a19",
    "trade-closed": "022f3925bb7c8b7016fee5dd3caedceecafa1bd92b1d95fbedf83a1cc42cd4cd"
   },
   "awaits": "Vincent's grouped validation of the four journeys (PRs journeys/words, journeys/chart, journeys/scenes)",

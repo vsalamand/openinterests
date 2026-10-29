@@ -96,3 +96,58 @@ def test_an_immediate_entry_s_worst_price_is_a_bound_named_by_its_side(tmp_path,
     page = next(v for k, v in s.site().items() if k.startswith("trade/") and 'data-coin="COINB"' in v and '"held":[' in v)
     entry = _held(page)["Entry"]
     assert (entry["role"], entry["name"]) == ("bound", "Max buy")
+
+
+def _c_after_trigger(s, c, d):
+    from openinterests.research import recommendations as recs
+    sc = s.tn.sc
+    sc.t += 120
+    s.tn.book.marks["COINC"] = D("3.58")
+    s.tn.main.mids["COINC"] = "3.58"
+    [w] = [y for y in recs.waiting(sc.root) if y["id"] == c["id"]]
+    w["events"].append({"at": "t", "kind": "triggered", "close_ms": sc.t * 1000 - 60_000})
+    w["waiting"] = dict(w["waiting"], words="1H close > B", level="3.50", sealed=True, kind="b", name="B", index=1,
+                        origin_ms=sc.t * 1000 - 5 * 86_400_000)
+    recs.write_waiting(sc.root, w)
+    for _ in range(3):
+        s.tn.cycle()
+
+
+def test_a_crossed_threshold_is_no_longer_awaited_and_never_doubles_its_limit(tmp_path, sdk_types):
+    """Walkthrough gap (2026-10-29): after its trigger C's page still read « Trigger · B », laid over « Limit » at the
+    same price. Crossed, the level is no longer awaited; at its limit's very price, no name of its own."""
+    from openinterests.research import recommendations as recs
+    s, a, b, c = scene(tmp_path)
+    [w] = [y for y in recs.waiting(s.tn.sc.root) if y["id"] == c["id"]]
+    w["waiting"] = dict(w["waiting"], words="1H close > B", level="3.50", sealed=True, kind="b", name="B", index=1,
+                        origin_ms=s.tn.sc.t * 1000 - 5 * 86_400_000)
+    recs.write_waiting(s.tn.sc.root, w)
+    s.propose()
+    d = s.desk()
+    page = lambda: next(v for k, v in _site(s).items() if k.startswith("wait/fade-coinc") and k.endswith("index.html"))  # noqa: E731
+    named = lambda pg: json.loads(m.group(1)) if (m := re.search(r'"named":(\[[^\]]*\])', pg)) else []  # noqa: E731
+    assert [x for x in named(page()) if x.get("awaited")] == [{"price": 3.5, "title": "B", "tf_s": 3600,
+                                                             "kind": "trigger", "awaited": True}]
+    assert d.press(c["id"], "approve")["ok"]
+    assert d.press(c["id"], "confirm", quote_at=d.state(c["id"])["quote"]["id"])["ok"]
+    _c_after_trigger(s, c, d)
+    assert [x for x in named(page()) if x["kind"] == "trigger"] == []                # its Limit at 3.50 says it
+
+
+def test_a_fill_and_its_rest_at_one_price_show_one_price_label_and_the_fill_is_named_beside_its_line(tmp_path, sdk_types):
+    """Walkthrough gap (2026-10-29): « 3.4000 » twice on the axis, « Filled » written over the candle."""
+    s, a, b, c = scene(tmp_path)
+    s.propose()
+    d = s.desk()
+    assert d.press(a["id"], "approve")["ok"]
+    assert d.press(a["id"], "confirm", quote_at=d.state(a["id"])["quote"]["id"])["ok"]
+    for _ in range(2):
+        s.tn.cycle()
+    s.tn.book.fill_part(s.proposal(a["id"])["cloid"], 100)
+    s.tn.cycle()
+    page = next(v for k, v in _site(s).items() if k.startswith("trade/") and 'data-coin="COINB"' in v and '"held":[' in v)
+    held = _held(page)
+    assert held["Entry"]["name"] == "Filled" and held["Limit"]["axis"] is False
+    js = next(v for v in _site(s).values() if "function oiFillMarks" in v)
+    fill = re.search(r"function oiFillMarks.*?\n\}", js, re.S).group(0)
+    assert 'text: ""' in fill and "Filled" not in fill.split("return")[-1]

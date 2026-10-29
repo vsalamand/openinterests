@@ -337,7 +337,8 @@ function oiFillMarks(fills, bars, tfs) {
   //: a fill after the last candle drawn sits on the last one — the candle still forming is not drawn
   return (fills || []).map(function (x) { var last = bars.length ? bars[bars.length - 1] : null;
     var b = oiTriggerAt(bars, x.time, tfs) || (last && x.time >= last.time ? last : null);
-    return b ? {time: b.time, position: "atPriceMiddle", price: x.price, color: "#58a6ff", shape: "circle", text: "Filled"} : null; })
+    //: a dot alone at its price — its name « Filled » sits beside its line, never over the candle
+    return b ? {time: b.time, position: "atPriceMiddle", price: x.price, color: "#58a6ff", shape: "circle", text: ""} : null; })
     .filter(function (x) { return x; });
 }
 //: A HELD LINE NAMED IN THE CHART, as a configuration's level (`oiNamed`): « Max buy », « Limit » — never in the
@@ -350,9 +351,15 @@ function oiHeldNames(el, c, s, xs) {
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#9ecbff;" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
-  function place() { var hgt = el.clientHeight; xs.forEach(function (x, k) {
-    var o = (window.oiHeldOverride || {})[x.key], y = s.priceToCoordinate(o && o.price ? o.price : x.price);
-    tags[k].hidden = y === null || y < 17 || y > hgt; if (!tags[k].hidden) tags[k].style.top = Math.round(y + 2) + "px"; }); }
+  //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the
+  //: « Limit » of its rest, one under the other
+  function place() { var hgt = el.clientHeight, last = -99;
+    xs.map(function (x, k) { var o = (window.oiHeldOverride || {})[x.key];
+      return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
+      .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
+      .forEach(function (q) { var t = tags[q.k];
+        t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
+        var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.style.top = top + "px"; }); }
   c.oiPlaceNames = place;
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
@@ -447,7 +454,7 @@ function oiDrawChart(el, p, o) {
     c.oiLines.push({price: price, axis: true, title: web ? "" : title});
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
-      axisLabelVisible: true, title: web ? "" : title});
+      axisLabelVisible: l.axis !== false, title: web ? "" : title});
     if (l.name) named.push({key: l.title, price: price, title: l.name}); });
   if (named.length) oiHeldNames(el, c, s, named);
   (window.oiCharts = window.oiCharts || []).push(c);

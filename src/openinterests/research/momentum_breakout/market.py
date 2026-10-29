@@ -851,11 +851,17 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                 #: AN IDENTIFIABLE LEVEL, NAMED IN THE CHART AT ITS VALUE (M3, revision 4; review of cf158885): on its
                 #: unit's chart, as the configuration's B and C — never a second price label beside the limit's
                 name = re.split(r" [<>] ", w.get("words") or "", maxsplit=1)[-1] or "Trigger"
-                trig = dict(p.get("trigger") or {})
-                trig["named"] = list(trig.get("named") or []) + [
-                    {"price": float(w["level"]), "title": name, "tf_s": chart.TF_S.get(w.get("timeframe"), 3600),
-                     "kind": "trigger", "awaited": True}]
-                p = dict(p, trigger=trig)
+                order = (w.get("order") or {}).get("price")
+                crossed = bool(w.get("triggered_ms"))
+                #: CROSSED, NO LONGER AWAITED (the four journeys' review, 2026-10-29): « Triggered · B » on its unit —
+                #: none at all when its limit rests at that very price, the Limit line says it
+                if not (crossed and order is not None and float(order) == float(w["level"])):
+                    trig = dict(p.get("trigger") or {})
+                    trig["named"] = list(trig.get("named") or []) + [
+                        {"price": float(w["level"]), "title": f"Triggered · {name}" if crossed else name,
+                         "tf_s": chart.TF_S.get(w.get("timeframe"), 3600), "kind": "trigger",
+                         **({} if crossed else {"awaited": True})}]
+                    p = dict(p, trigger=trig)
             if trade_view.target_words(f):
                 #: B'S TARGET IS ITS RULE UNTIL THE FILL (user review of 747ab456): drawn as certain as the card says it
                 p = dict(p, held=[l for l in p["held"] if l["title"] != "Target"], target_rule=True)
@@ -888,12 +894,14 @@ def held_lines(pos, orders, f) -> list:
     the stop now resting, the Target sale."""
     stops = [o for o in orders if o.get("intent") == "protect" and o.get("open") and o.get("trigger")]
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
-    out = [{"price": float(pos["entry"]), "title": "Entry", "color": "#58a6ff"}]
+    #: THE FILL, NAMED IN THE CHART beside its mark (the four journeys' review, 2026-10-29)
+    out = [{"price": float(pos["entry"]), "title": "Entry", "color": "#58a6ff", "name": "Filled"}]
     if f.get("partial") and not f["partial"].get("cancelling"):
         #: A PART FILLED, ITS REST STILL ON THE BOOK (the four journeys' review, 2026-10-29): the order resting, solid and
-        #: named, apart from the fill's mark
-        out.append({"price": float(f["partial"]["px"]), "title": "Limit", "color": "#58a6ff", "role": "placed",
-                    "name": "Limit"})
+        #: named, apart from the fill — one price label when both share their price
+        same = float(f["partial"]["px"]) == float(pos["entry"])
+        out.append(dict({"price": float(f["partial"]["px"]), "title": "Limit", "color": "#58a6ff", "role": "placed",
+                         "name": "Limit"}, **({"axis": False} if same else {})))
     if stops:
         out.append({"price": float(stops[-1]["trigger"]), "title": "Stop", "color": "#ef5350"})
     if sale:
