@@ -262,16 +262,28 @@ def _watching(root, now_ms: int) -> list:
     except (OSError, ValueError, KeyError, TypeError):
         return []
     #: A ROW WAITING FOR ITS TRIGGER OPENS ITS WAIT'S PAGE (Mainnet readiness plan, M3, lot P4)
-    pages = {(w["strategy"]["id"], w["instrument"]): ui.wait_href(w["id"]) for w in _waits(root)}
+    waits = {(w["strategy"]["id"], w["instrument"]): w for w in _waits(root)}
     out = []
     for w in rows:
         if int(w["until_ms"]) <= now_ms:
             continue
         left = -(-(int(w["until_ms"]) - now_ms) // int(w["step_ms"]))
-        href = pages.get((w.get("strategy_id"), w["coin"]))
+        wait = waits.get((w.get("strategy_id"), w["coin"]))
         out.append(dict(w, left=f"{left} {w['unit']} candle{'s' if left != 1 else ''} left",
-                        **({"href": href} if href else {})))
+                        **({"href": ui.wait_href(wait["id"]), "then": _then(wait)} if wait else {})))
     return out
+
+
+def _then(wait: dict) -> "str | None":
+    """WHAT A WAIT DOES AT ITS TRIGGER, ON ITS WATCHING ROW (the four journeys' review, 2026-10-29): B « Then at once ≤
+    $3.5350 », its cap tried at once; C « Then limit $3.5000 », resting on the book at its exact price; unread, nothing."""
+    try:
+        if wait.get("order"):
+            return f"Then limit {ui.price_text(Decimal(str(wait['order']['price'])))}"
+        side = "≥" if wait.get("direction") == "short" else "≤"
+        return f"Then at once {side} {ui.price_text(Decimal(str(wait['entry']['worst_entry'])))}"
+    except (KeyError, TypeError, ArithmeticError, ValueError):
+        return None
 
 
 def _waits(root) -> list:
@@ -828,6 +840,9 @@ def _order_alive(root, approval_dir, f, line) -> "dict | None":
         return None
     #: A PART FILLED IS A POSITION: its page and Positions are the position's (`prepared.held`)
     f = prepared.held(root, approval_dir, f, line)
+    #: ITS ORDER'S STATE, FOR THE HEADER RENDERED EACH MINUTE (the four journeys' review, 2026-10-29): the desk's words
+    #: before its answer — never « Waiting » nor « signal … ago » over an order on the book
+    f = dict(f, prepared_state=s["state"])
     if s["until_ms"]:
         from datetime import datetime, timezone
         end = datetime.fromtimestamp(s["until_ms"] / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")

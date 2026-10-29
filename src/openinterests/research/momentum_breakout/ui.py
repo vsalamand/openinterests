@@ -640,7 +640,10 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
         key = (oi is None, -(oi or 0), is_short(f), f["instrument"])
         row = _row(f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
                    grey=grey, href=page_href(f), net="main", extra_cols=cols,
-                   sub=f"OI {money_short(oi) if oi is not None else '—'}")
+                   #: A LIMIT FROM CONFIRM SAYS IT ON ITS ROW (the four journeys' review, 2026-10-29): the order it rests
+                   #: at, beside its RR there — never read as an immediate entry
+                   sub=(f"Limit {price_text(D(str(f['limit_order']['price'])))} · " if f.get("limit_order") else "")
+                   + f"OI {money_short(oi) if oi is not None else '—'}")
         rows.append((key, row.replace(" data-fig>", ">") if f.get("limit_order") else row))
     body = head + ("".join(r for _k, r in sorted(rows, key=lambda x: x[0])) if rows else
                    f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} Paris.</div>')
@@ -669,6 +672,7 @@ def watching_section(watching, ctx) -> str:
                     f'<div class="name">{h(short(w["coin"]))}</div>'
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
                     f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
+                    + (f'<div class="sub">{h(w["then"])}</div>' if w.get("then") else "") +
                     f'<div class="sub">Invalid if {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
                     f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></{tag}>')
     return ('<div class="lh watchsec"><span>Watching</span><span>Open interest</span></div>'

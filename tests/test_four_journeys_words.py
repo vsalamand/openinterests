@@ -1,0 +1,81 @@
+"""THE FOUR JOURNEYS SAY WHAT EACH ENTRY DOES (review of the four journeys relayed by Vincent, 2026-10-29): an immediate
+entry, a limit from Confirm (A), an authorisation then at once (B), an authorisation then a limit (C) — told apart on
+the list, after Confirm and in the header, never one word for two ways. Played through the desk on the prepared
+entry's path scene (`tests/prepared_entry_scene.py`): Testnet doubles only."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+from openinterests.research import recommendations as recs
+from openinterests.research.momentum_breakout import pages, trade_view, ui
+from tests.prepared_entry_scene import scene
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
+
+
+def _text(s, coin):
+    """The card of `coin` as it stands now (a decided card is edited in place)."""
+    return next(m["text"] for m in s.tn.sc.double.envoyes.values() if f"{coin} ·" in m["text"] and "Confirm #" not in m["text"]
+                and "Markets ›" not in m["text"])
+
+
+def _decide(d, rid):
+    assert d.press(rid, "approve")["ok"]
+    assert d.press(rid, "confirm", quote_at=d.state(rid)["quote"]["id"])["ok"]
+
+
+def test_after_confirm_each_way_says_what_happens_next(tmp_path, sdk_types):
+    s, a, b, c = scene(tmp_path)
+    s.propose()
+    d = s.desk()
+    assert d.press(a["id"], "entry_use", value="3.35")["ok"]
+    for rid in (a["id"], b["id"], c["id"]):
+        _decide(d, rid)
+    #: A RESTS ON THE BOOK: placed, never « sent » at once
+    assert _text(s, "COINB").endswith("\nA limit at 3.3500 is being placed; its outcome follows here.")
+    #: B AND C WAIT FOR THE SAME TRIGGER, BUT DO NOT ENTER ALIKE
+    assert _text(s, "COINA").endswith("\nWaiting for its 1H trigger · then at once ≤ 3.5350")
+    assert _text(s, "COINC").endswith("\nWaiting for its 1H trigger · then a limit at 3.5000")
+    #: THE HEADER SAYS THE SAME, each way its word — never « Prepared » for all three
+    heads = {k: d.state(v)["head"] for k, v in (("A", a["id"]), ("B", b["id"]), ("C", c["id"]))}
+    assert ">Limit being placed · #" in heads["A"]
+    assert ">Waiting for its 1H trigger · #" in heads["B"] and ">Waiting for its 1H trigger · #" in heads["C"]
+    assert not any("Prepared" in h for h in heads.values())
+
+
+def test_watching_rows_say_how_each_wait_enters(tmp_path, sdk_types):
+    s, a, b, c = scene(tmp_path)
+    root = s.tn.sc.root
+    rows = {r["coin"]: r for r in pages._watching(root, s.tn.sc.t * 1000)}
+    assert rows["COINA"]["then"] == "Then at once ≤ $3.5350"                      # B: its cap, tried at once
+    assert rows["COINC"]["then"] == "Then limit $3.5000"                           # C: its exact price, on the book
+    html = ui.watching_section(list(rows.values()), {})
+    assert html.count('<div class="sub">Then ') == 2
+
+
+def test_a_limit_from_confirm_says_limit_on_markets_and_on_the_list(tmp_path, sdk_types):
+    s, a, b, c = scene(tmp_path)
+    out, sent = s.propose()
+    [lst] = [m["text"] for _, m in sent if "Markets ›" in m["text"]]
+    assert "<b>COINB</b> · Limit 3.4000 · RR " in lst
+    files = s.tn.sc.root and pages.render_live(s.tn.sc.root, pages.load_fiches(s.tn.sc.root), rendered_ms=s.tn.sc.t * 1000,
+                                               marks={"COINB": D("3.45")}, approval_dir=s.tn.sc.approval)
+    assert "Limit $3.4000 · OI " in files["index.html"]
+
+
+def test_an_order_on_the_book_is_the_header_s_state_before_the_desk_answers(tmp_path, sdk_types):
+    s, a, b, c = scene(tmp_path)
+    sc = s.tn.sc
+    s.propose()
+    d = s.desk()
+    _decide(d, c["id"])
+    sc.t += 120
+    [w] = [y for y in recs.waiting(sc.root) if y["id"] == c["id"]]
+    w["events"].append({"at": "t", "kind": "triggered", "close_ms": sc.t * 1000 - 60_000})
+    recs.write_waiting(sc.root, w)
+    for _ in range(3):
+        s.tn.cycle()
+    [f] = [x for x in pages.wait_fiches(sc.root, sc.approval, sc.t * 1000) if x["instrument"] == "COINC"]
+    head = trade_view.decide_status(f, own=None, now_ms=sc.t * 1000)
+    #: the minute's render says what the desk says — never « Waiting » over an order resting
+    assert '<b class="ok">Order resting · #' in head and "Waiting" not in head
+    assert ">Order resting · #" in d.state(c["id"])["head"]

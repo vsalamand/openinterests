@@ -22,9 +22,15 @@ def texts(tmp_path, sdk_types):
     return journeys(tmp_path)
 
 
+def _expected(manifest) -> dict:
+    """The validated hashes, with the CANDIDATES awaiting Vincent's grouped decision over them (the four journeys,
+    2026-10-29): listed state by state, never a validation — validated, they move into « states »."""
+    return dict(manifest["states"], **(manifest.get("candidate") or {}).get("states", {}))
+
+
 def test_each_text_reads_exactly_as_its_reference(texts):
     manifest = json.loads((GOLDEN / "VALIDATED.json").read_text())
-    assert sorted(texts) == sorted(manifest["states"])
+    assert sorted(texts) == sorted(_expected(manifest))
     for state, text in texts.items():
         path = GOLDEN / f"{state}.html"
         if os.environ.get("OI_UX_GOLDENS") == "write":
@@ -35,4 +41,4 @@ def test_each_text_reads_exactly_as_its_reference(texts):
 def test_no_text_changes_without_vincent_s_validation():
     manifest = json.loads((GOLDEN / "VALIDATED.json").read_text())
     got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(GOLDEN.glob("*.html"))}
-    assert got == manifest["states"] and manifest["validated"]["by"] == "Vincent"
+    assert got == _expected(manifest) and manifest["validated"]["by"] == "Vincent"

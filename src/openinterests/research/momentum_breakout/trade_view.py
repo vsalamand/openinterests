@@ -171,6 +171,11 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     its own line in Why (`event`), never mistaken for the time left."""
     close = (f.get("rec_signal") or {}).get("close_ms")
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
+    on_book = {"sending": "Sending", "resting": "Order resting", "partly": "Partly filled"}.get(f.get("prepared_state"))
+    if on_book:
+        #: AN ORDER SENT OR ON THE BOOK (the four journeys' review, 2026-10-29): the desk's own word and its deadline
+        n = (f.get("approval") or {}).get("number")
+        return _sep(f'<b class="ok">{on_book}{f" · #{n}" if n else ""}</b>', f"<span>until {h(until_text(until, now_ms))}</span>")
     if f.get("wait"):
         #: A WAIT (M3, lot P4): its state and its one deadline, the end of its wait
         return _sep('<b>Waiting</b>', f"<span>until {h(until_text(until, now_ms))}</span>")

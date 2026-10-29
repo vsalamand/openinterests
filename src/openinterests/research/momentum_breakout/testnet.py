@@ -689,6 +689,15 @@ def cancelled_card(proposee: dict, number: int) -> str:
     return _b(f"{label(number)} {proposee['coin']} · cancelled") + esc(f" · nothing was on {_where()}")
 
 
+def _entry_way(proposee: dict) -> str:
+    """WHAT A WAIT DOES AT ITS TRIGGER (the four journeys' review, 2026-10-29): B « at once ≤ 3.5350 », its cap, tried
+    at once; C « a limit at 3.5000 », its exact price, resting on the book — the two never read alike."""
+    from .telegram import px
+    if proposee.get("tif") == "Gtc":
+        return f"a limit at {px(proposee['limit_px'])}"
+    return f"at once {'≥' if proposee.get('side') == 'sell' else '≤'} {px(proposee['limit_px'])}"
+
+
 def decided(proposee: dict, number: int, *, approved: bool) -> str:
     """The card folded to its decision: a confirmation sends an order, it is
     never a fill — the outcome follows in its own messages."""
@@ -699,7 +708,12 @@ def decided(proposee: dict, number: int, *, approved: bool) -> str:
         #: review of 29cfa67c, 2026-10-21); its order follows here
         unit = {"1h": "1H", "4h": "4H", "1d": "Daily", "Daily": "Daily"}.get(after["timeframe"], after["timeframe"])
         return "\n".join([_b(f"{label(number)} {coin} · prepared") + esc(f" · {_shown()}" if _shown() else ""),
-                          esc(f"Waiting for its {unit} trigger")])
+                          esc(f"Waiting for its {unit} trigger · then {_entry_way(proposee)}")])
+    if approved and proposee.get("tif") == "Gtc":
+        #: A LIMIT FROM CONFIRM (the four journeys' review, 2026-10-29): it rests on the book, never « sent » at once
+        from .telegram import px
+        return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_shown()}" if _shown() else ""),
+                          esc(f"A limit at {px(proposee['limit_px'])} is being placed; its outcome follows here.")])
     if approved:
         return "\n".join([_b(f"{label(number)} {coin} · confirmed") + esc(f" · {_shown()}" if _shown() else ""),
                           esc("The order is being sent; its outcome follows here.")])

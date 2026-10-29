@@ -641,7 +641,12 @@ class Desk:
         if s["state"] == prepared.PREPARED:
             #: B'S LEVERAGE IS THE MARGIN RULE'S ON THE ORDER SENT AT ITS TRIGGER: not determined yet, not shown
             lev = None if _sent_at_once(proposition) else conf.get("leverage")
-            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Prepared{number}</b>', *until),
+            #: WHAT IS AWAITED, IN THE HEADER (the four journeys' review, 2026-10-29): a wait its trigger, a limit from
+            #: Confirm its placing — never one word, « Prepared », for both
+            after = proposition.get("send_after") or {}
+            unit = {"1h": "1H", "4h": "4H", "1d": "Daily"}.get(after.get("timeframe"), after.get("timeframe"))
+            word = f"Waiting for its {unit} trigger" if after else "Limit being placed"
+            return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">{word}{number}</b>', *until),
                     "card": at_fill, "cancel": "Cancel", "lev": lev}
         busy = ["<span>cancelling</span>"] if s["cancelling"] else []
         return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *(busy or until)),
@@ -789,7 +794,8 @@ class Desk:
             return {"ok": False, "say": "Nothing to cancel.", "state": seen}
         with self.service._verrou:
             recs.revoke(self.service._momentum, f["plan_id"], at_ms=int(self.clock() * 1000))
-            if ">Prepared" in (seen.get("head") or ""):         # nothing was placed: its card folds now
+            if any(w in (seen.get("head") or "") for w in (">Waiting for its", ">Limit being placed")):
+                #: nothing was placed: its card folds now
                 self._card_cancelled(proposition)
         log.info("web cancel on %s", plan_id)
         return {"ok": True, "state": self.state(plan_id)}

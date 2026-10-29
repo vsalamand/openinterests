@@ -403,7 +403,10 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
             if x["state"] == "to decide" and r["valid_until_ms"] != mine:
                 state = f"until {_until(r['valid_until_ms'], group['at_ms'])}"
             rr = x.get("rr")
-            tail = ([f"RR {rr}"] if rr is not None else []) + ([state] if state else [])
+            #: A LIMIT FROM CONFIRM SAYS IT ON ITS LINE (the four journeys' review, 2026-10-29), as on Markets
+            limit = ([f"Limit {tg.px((r.get('order') or {})['price'])}"]
+                     if (r.get("order") or {}).get("kind") == "limit" and not r.get("waiting") else [])
+            tail = limit + ([f"RR {rr}"] if rr is not None else []) + ([state] if state else [])
             if not common and x.get("off") and x["state"] == "to decide":
                 tail.append(f"⛔ {x['off']}")
             lines.append(_b(r["instrument"]) + (esc(" · " + " · ".join(tail)) if tail else ""))
