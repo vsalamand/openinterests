@@ -20,8 +20,9 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
     kept = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
     files = pages.render(tmp_path)
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == kept   # read-only
+    #: and Profile › Notifications, rendered with them (Notifications framing, rev 2.1): it names the strategies in service
     assert set(files) == {"strategies/index.html", "strategies/edit/index.html", "strategies/preview/index.html",
-                          "strategies/momentum-breakout-swing/edit/index.html"}
+                          "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html"}
     cat = files["strategies/index.html"]
     assert 'href="strategies/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
     assert '<span class="pill on">Active</span>' in cat and "v6" not in cat and "/v6/" not in cat
