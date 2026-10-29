@@ -281,7 +281,8 @@ def orders_section(orders, now_ms: int) -> str:
                else f"{'≥' if ui.is_short(o['fiche']) else '≤'} {price_text(o['px'])} at once")
         from .trade_view import trigger_words
         after = f" · after {trigger_words(w, price_text)}" if w else ""
-        what = {prepared.PREPARED: f"Prepared · {how}{after}",
+        #: WHAT IS AWAITED (the four journeys' review, 2026-10-29): a wait its trigger, a limit from Confirm its placing
+        what = {prepared.PREPARED: f"Waiting · {how}{after}" if w else f"Being placed · {how}",
                 prepared.SENDING: f"Sending · {how}",
                 prepared.RESTING: f"Resting · {how} · {q(o['qty'])} {ui.short(coin)}{held}",
                 prepared.PARTLY: f"Resting · {how} · {q(o['qty'] - o['filled'])} of {q(o['qty'])} left{held}"}[o["state"]]

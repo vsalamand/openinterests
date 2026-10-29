@@ -403,7 +403,10 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
             if x["state"] == "to decide" and r["valid_until_ms"] != mine:
                 state = f"until {_until(r['valid_until_ms'], group['at_ms'])}"
             rr = x.get("rr")
-            tail = ([f"RR {rr}"] if rr is not None else []) + ([state] if state else [])
+            #: A LIMIT FROM CONFIRM SAYS IT ON ITS LINE (the four journeys' review, 2026-10-29), as on Markets
+            limit = ([f"Limit {tg.px((r.get('order') or {})['price'])}"]
+                     if (r.get("order") or {}).get("kind") == "limit" and not r.get("waiting") else [])
+            tail = limit + ([f"RR {rr}"] if rr is not None else []) + ([state] if state else [])
             if not common and x.get("off") and x["state"] == "to decide":
                 tail.append(f"⛔ {x['off']}")
             lines.append(_b(r["instrument"]) + (esc(" · " + " · ".join(tail)) if tail else ""))
@@ -515,7 +518,10 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
         "notional_estimate": str(n["notional"]),
         "objective": (f"recommendation {r['id']} · {s['name']} v{s['version']} {s['sha256'][:12]}"
                       f" · valid until {r['valid_until']}"
-                      + (f" · page {str(url).rstrip('/')}{_trade_href(r['instrument'], number)}" if url else "")),
+                      #: A WAIT'S PAGE IS ITS OWN (the four journeys' review, 2026-10-29): its order's messages link it
+                      + (f" · page {str(url).rstrip('/')}"
+                         f"{ui.wait_href(r['id']) if r.get('waiting') else _trade_href(r['instrument'], number)}"
+                         if url else "")),
         "order_type": f"none — {off}", "quantity": str(r["risk"]["size"]),
         "reason": "\n".join([f"{s['name']} · {r['direction']}",
                              *[f"• {v['element']} {v.get('value')}" for v in r.get("verdicts", [])]]),

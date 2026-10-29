@@ -85,7 +85,8 @@ def test_why_says_what_must_happen_and_what_ends_it_the_header_its_one_deadline(
     s = a_wait(tmp_path)
     f = fiche_of(s)
     head = trade_view.decide_status(f, own=None, now_ms=s.tn.sc.t * 1000)
-    assert head.startswith('<span class="sg"><b>Waiting</b>') and "until" in head
+    #: before a decision « Watching », Markets' word — « Waiting … » is said once authorised (the four journeys, 2026-10-29)
+    assert head.startswith('<span class="sg"><b>Watching</b>') and "until" in head
     why = trade_view.why(None, "", wait=f["wait"])
     #: THE CONDITION IS ENTRY'S, read with the price and the risk before the button (independent review of 29cfa67c):
     #: Why keeps the setup and what ends it, « Invalid if »
@@ -158,7 +159,8 @@ def test_b_authorised_reads_prepared_nothing_placed_its_levels_at_the_fill(tmp_p
     s = a_wait(tmp_path)
     d, st = authorised(s)
     assert st["panel"] == "prepared" and st["cancel"] == "Cancel"
-    assert "Prepared · #" in st["head"].replace("</b>", "") and "until" in st["head"]
+    #: what is awaited, by its name (the four journeys' review, 2026-10-29): B its trigger
+    assert "Waiting for its 1H trigger · #" in st["head"].replace("</b>", "") and "until" in st["head"]
     assert st["card"] == {"order": "", "stop": "$3.1800 · at the fill",                 # the header says Prepared
                           "target": "2R from the fill", "after": "",                       # « after » is Positions' now
                           "trigger": "1H close > 6-candle high"}                 # still awaited
@@ -233,7 +235,7 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "prepared" and o["margin"] > 0
-    assert "Orders · 1" in html and "Prepared · ≤ $3.5333 at once · after 1H close &gt; 6-candle high · until" in html
+    assert "Orders · 1" in html and "Waiting · ≤ $3.5333 at once · after 1H close &gt; 6-candle high · until" in html
     risk = trades.orders_at_stops(orders)
     assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # a long's stop under its price
     assert f"orders {trades.money(risk)} if filled" in html and "In orders" in html
@@ -281,7 +283,8 @@ def test_a_wait_s_card_reads_prepared_then_cancelled_and_the_trader_says_nothing
     d, _ = authorised(s)
     double = s.tn.sc.double
     [card] = [m for m in double.envoyes.values() if "· prepared" in m["text"]]
-    assert card["text"].endswith("\nWaiting for its 1H trigger")                    # a brief status: the wait
+    #: a brief status: the wait, and what it does then (the four journeys' review, 2026-10-29)
+    assert card["text"].endswith("\nWaiting for its 1H trigger · then at once ≤ 3.5333")
     sent = len(s.tn.sent)
     assert d.press(s.w["id"], "cancel")["ok"]
     assert "· cancelled" in card["text"] and "nothing was on Testnet" in card["text"]

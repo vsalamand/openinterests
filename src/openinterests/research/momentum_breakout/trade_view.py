@@ -171,9 +171,15 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     its own line in Why (`event`), never mistaken for the time left."""
     close = (f.get("rec_signal") or {}).get("close_ms")
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
+    from .pages import wait_state_words
+    decided = wait_state_words(f)
+    if decided:
+        #: DECIDED, OR AN ORDER SENT OR ON THE BOOK (the four journeys' review, 2026-10-29): the desk's own words and its
+        #: deadline, before the desk answers
+        return _sep(f'<b class="ok">{h(decided)}</b>', f"<span>until {h(until_text(until, now_ms))}</span>")
     if f.get("wait"):
-        #: A WAIT (M3, lot P4): its state and its one deadline, the end of its wait
-        return _sep('<b>Waiting</b>', f"<span>until {h(until_text(until, now_ms))}</span>")
+        #: A WAIT NOT DECIDED (M3, lot P4): « Watching », Markets' word — never « Waiting », said once it is authorised
+        return _sep('<b>Watching</b>', f"<span>until {h(until_text(until, now_ms))}</span>")
     if (f.get("rec_signal") or {}).get("configuration"):
         return _sep(f"<span>valid until {h(until_text(until, now_ms))}</span>", f"<span>{hours(until - now_ms)} left</span>")
     return _sep(f"<span>signal {hours(now_ms - close)} ago</span>" if close else "",

@@ -13,20 +13,26 @@
   "prepared-cycle-cancelled": "f247c2409d5eb3f9f9d33367467026204997160712514367e62fcdf519dd7f1d",
   "prepared-cycle-partly-filled": "df543e7e27809b1246a5226659a375825b0f8dfab7fc9274f7918d8e69346ee9",
   "prepared-cycle-position-open": "6ea3d021f879125c723e4537953e04f1f23ade9e8d643b9000eb5b4a5d81a974",
-  "prepared-decided-b": "7a40fef8b8cc3e945e62e584a432a5fdfd415fde7b1cd97ad293ae2b260830f3",
-  "prepared-decided-c": "420498a10424084123f2b89c46ca78ec8aad689da1329bca922391070c9451bd",
-  "prepared-list-limit": "d82fe4eebdd2de00e091f767d24f302e37e597bdaea568a38ac0aaea85d7469f"
+  "prepared-decided-b": "d1ab33b6f63fe757745c5ebd138e470fc35cc5f46298ece357399e8eb5579cdf",
+  "prepared-decided-c": "95bd5b6a8db2e76fdf7d1516d176bceab5a57a4d480eddef7be29355b4a22c70",
+  "prepared-list-limit": "d650feb09bcf83fe8ec67e668dd9a389a4786c42c6cc6297c6d8b60f8a3fbd61"
  },
  "validated": {
   "by": "Vincent",
-  "at": "2026-10-21",
-  "words": "« Je valide la version présentée sur f82aed3c, y compris les changements des écrans précédemment validés : séparation Trigger/Entry, seuil de B affiché directement, retrait du prix des critères évolutifs, libellés des niveaux identifiables et textes Telegram. Enregistre les références, ouvre la PR des écrans et preuves des niveaux identifiables, puis intègre après CI verte selon LIVRAISON. »",
-  "from": "M3, revision 4, lots N3 and N4 (reviews 38-identifiable-levels-screens at f82aed3c): a wait's Trigger its own line before Entry — B by its threshold, a fixed level by its name and price, a mobile rule alone —; the card's foot without a repeated Entry; a wait on B's card and confirmation.",
+  "at": "2026-10-29",
+  "words": "« Ok validé »",
+  "from": "the four entry journeys (review relayed by Vincent, 2026-10-29) — immediate, a limit from Confirm, an authorisation then at once, an authorisation then a limit — validated together at #1103 ec6e44ad, #1104 4224a4fd, #1105 a593532b",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-21",
-   "words": "« Je valide les six écrans Telegram présentés sur f746af9a : carte et confirmation pour la limite immédiate, l'entrée immédiate après déclenchement et la limite après déclenchement, ainsi que l'ensemble des écrans soumis à cette validation groupée. Enregistre les références, ouvre la PR et intègre après CI verte selon LIVRAISON. »",
-   "from": "M3 lot P4, the prepared entry (reviews 36-prepared-entry-screens v6): the list's RR at a limit; the card and the confirmation at Approve for A (a limit from Confirm), B (sent at once after its trigger, no leverage before it) and C (a limit after its trigger); the card prepared, « Waiting for its 1H trigger »; the trader's Partly filled, Position open and Cancelled; a wait's card cancelled. Also validated on the web: the screens of the gallery at f746af9a, and no « Exit rule · Stop · Target » row without a rule beyond them."
+   "words": "« Je valide la version présentée sur f82aed3c, y compris les changements des écrans précédemment validés : séparation Trigger/Entry, seuil de B affiché directement, retrait du prix des critères évolutifs, libellés des niveaux identifiables et textes Telegram. Enregistre les références, ouvre la PR des écrans et preuves des niveaux identifiables, puis intègre après CI verte selon LIVRAISON. »",
+   "from": "M3, revision 4, lots N3 and N4 (reviews 38-identifiable-levels-screens at f82aed3c): a wait's Trigger its own line before Entry — B by its threshold, a fixed level by its name and price, a mobile rule alone —; the card's foot without a repeated Entry; a wait on B's card and confirmation.",
+   "previous": {
+    "by": "Vincent",
+    "at": "2026-10-21",
+    "words": "« Je valide les six écrans Telegram présentés sur f746af9a : carte et confirmation pour la limite immédiate, l'entrée immédiate après déclenchement et la limite après déclenchement, ainsi que l'ensemble des écrans soumis à cette validation groupée. Enregistre les références, ouvre la PR et intègre après CI verte selon LIVRAISON. »",
+    "from": "M3 lot P4, the prepared entry (reviews 36-prepared-entry-screens v6): the list's RR at a limit; the card and the confirmation at Approve for A (a limit from Confirm), B (sent at once after its trigger, no leverage before it) and C (a limit after its trigger); the card prepared, « Waiting for its 1H trigger »; the trader's Partly filled, Position open and Cancelled; a wait's card cancelled. Also validated on the web: the screens of the gallery at f746af9a, and no « Exit rule · Stop · Target » row without a rule beyond them."
+   }
   }
  }
 }
