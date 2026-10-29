@@ -1,19 +1,20 @@
 {
  "rule": "Every visible text of the four entry journeys that no earlier validation covers, by its sha256. Until Vincent validates them they are CANDIDATES, never references; validated, they move into « states ».",
- "states": {},
- "candidate": {
-  "states": {
-   "journeys-cycle-partly-filled-c": "a4593f50f6131d307ce18f2de4423173748accae40f4b15530be125c2e1e6ad5",
-   "journeys-cycle-position-open-c": "c9cd57cc808a2705baaf1bbe661d113f869316deabb3b676a953f753750aa5aa",
-   "journeys-cycle-resting-a": "f5ed06a6ae429b8f531c3fcf0af997832594f02d0c49b682d1585a9e3094c32d",
-   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
-   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
-   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-   "journeys-positions-orders": "f04ef056532bca418f582f788d82978ded534e1db8f3d70b7f70b1a596efb271",
-   "journeys-wait-page-b": "b9ffbca5e088b5e6b6ef3bbe71935c7e27ec8e15cc33281fb0e8b45f21183470",
-   "journeys-wait-page-c": "15b9b65a012a848ed872039ad52f1943323ed196e7d0454526802dbb91f19578"
-  },
-  "awaits": "Vincent's grouped validation of the four journeys (PRs journeys/words, journeys/chart, journeys/scenes)",
-  "from": "the four journeys' review relayed by Vincent (2026-10-29)"
+ "states": {
+  "journeys-cycle-partly-filled-c": "a4593f50f6131d307ce18f2de4423173748accae40f4b15530be125c2e1e6ad5",
+  "journeys-cycle-position-open-c": "c9cd57cc808a2705baaf1bbe661d113f869316deabb3b676a953f753750aa5aa",
+  "journeys-cycle-resting-a": "f5ed06a6ae429b8f531c3fcf0af997832594f02d0c49b682d1585a9e3094c32d",
+  "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
+  "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
+  "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
+  "journeys-positions-orders": "f04ef056532bca418f582f788d82978ded534e1db8f3d70b7f70b1a596efb271",
+  "journeys-wait-page-b": "b9ffbca5e088b5e6b6ef3bbe71935c7e27ec8e15cc33281fb0e8b45f21183470",
+  "journeys-wait-page-c": "15b9b65a012a848ed872039ad52f1943323ed196e7d0454526802dbb91f19578"
+ },
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-10-29",
+  "words": "« Ok validé »",
+  "from": "the four entry journeys (review relayed by Vincent, 2026-10-29) — immediate, a limit from Confirm, an authorisation then at once, an authorisation then a limit — validated together at #1103 ec6e44ad, #1104 4224a4fd, #1105 a593532b"
  }
 }
