@@ -334,9 +334,9 @@ function oiNamed(el, c, s, t, tfs) {
 var OI_ROLE_STYLE = {plan: [2, 1], bound: [4, 1], limit: [2, 1], placed: [0, 2]};
 //: THE REAL FILLS, a mark at the candle of their moment and at their price (the four journeys' review, 2026-10-29)
 function oiFillMarks(fills, bars, tfs) {
-  //: a fill after the last candle drawn sits on the last one — the candle still forming is not drawn
-  return (fills || []).map(function (x) { var last = bars.length ? bars[bars.length - 1] : null;
-    var b = oiTriggerAt(bars, x.time, tfs) || (last && x.time >= last.time ? last : null);
+  //: ONLY ON ITS OWN CANDLE (Vincent's review, 2026-10-29: a fill at 04:02 was marked on the 00:00 candle — antedated):
+  //: a fill whose candle the series does not hold gets no mark at all; its price stays said by its line, « Filled »
+  return (fills || []).map(function (x) { var b = oiTriggerAt(bars, x.time, tfs);
     //: a dot alone at its price — its name « Filled » sits beside its line, never over the candle
     return b ? {time: b.time, position: "atPriceMiddle", price: x.price, color: "#58a6ff", shape: "circle", text: ""} : null; })
     .filter(function (x) { return x; });

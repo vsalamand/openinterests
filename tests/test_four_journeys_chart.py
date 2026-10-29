@@ -7,6 +7,8 @@ import json
 import re
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.research import recommendations as recs
 from openinterests.research.momentum_breakout import chart, pages
 from tests.prepared_entry_scene import scene
@@ -151,3 +153,32 @@ def test_a_fill_and_its_rest_at_one_price_show_one_price_label_and_the_fill_is_n
     js = next(v for v in _site(s).values() if "function oiFillMarks" in v)
     fill = re.search(r"function oiFillMarks.*?\n\}", js, re.S).group(0)
     assert 'text: ""' in fill and "Filled" not in fill.split("return")[-1]
+
+
+def _fill_marks(fills, bars, tfs=14400):
+    """`oiFillMarks` itself, run in a real browser on `bars` (seconds)."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as pw:
+        b = pw.chromium.launch()
+        pg = b.new_page()
+        pg.set_content("<html><body></body></html>")
+        pg.add_script_tag(content=chart.DRAW_JS)
+        got = pg.evaluate("([f, b, t]) => oiFillMarks(f, b, t)", [fills, bars, tfs])
+        b.close()
+    return got
+
+
+def test_a_fill_whose_candle_is_not_drawn_is_never_marked_on_an_earlier_one():
+    """Vincent's review (2026-10-29): a fill at 04:02, the last candle 00:00–04:00 — its mark fell on 00:00. No mark at
+    any candle now; its price stays on its line (« Filled »)."""
+    day = 1_790_000_000 // 86_400 * 86_400
+    bars = [{"time": day - 14_400 * (5 - i), "open": 1, "high": 1, "low": 1, "close": 1} for i in range(6)]   # … 00:00
+    assert bars[-1]["time"] == day
+    assert _fill_marks([{"time": day + 4 * 3600 + 120, "price": 3.4}], bars) == []
+
+
+def test_a_fill_on_a_drawn_candle_is_marked_on_that_candle_at_its_price():
+    day = 1_790_000_000 // 86_400 * 86_400
+    bars = [{"time": day - 14_400 * (5 - i), "open": 1, "high": 1, "low": 1, "close": 1} for i in range(6)]
+    [m] = _fill_marks([{"time": day - 14_400 + 120, "price": 3.4}], bars)
+    assert (m["time"], m["price"], m["position"]) == (day - 14_400, 3.4, "atPriceMiddle")
