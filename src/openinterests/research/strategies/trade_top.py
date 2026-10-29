@@ -463,10 +463,7 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         venues = ", ".join(lists.VENUES[v][0].split()[0] for v in lists.sources(f["instrument"])) or "—"
         if f["instrument"] not in closes:
             closes[f["instrument"]] = chart.kept_close(root, f["instrument"])
-        kept, last = closes[f["instrument"]], now_ms // H4 * H4
-        #: THE PAGE'S DATA STALE (a blocking reason, v6): the candles or the rules read before the last close
-        stale = [x for x in (kept if kept is not None and kept < last else None, check.get("stale_close_ms"))
-                 if x is not None and not (running and x == last - H4)]
+        stale = stale_of(closes[f["instrument"]], check.get("stale_close_ms"), now_ms=now_ms, running=running)
         #: THE CVD NAMES THE VENUES IT SUMS (Vincent, 2026-10-15, `spot.live.combine`): the cached value's; not in the
         #: cache, the page reads Binance spot alone (`ui.LIVE_JS`) and says so
         held = (spot.get(f["instrument"]) or {}).get("cvd")
@@ -477,8 +474,33 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
                              "cvd_pair": (lists.source(f["instrument"], "binance-spot") or (None,))[0],
                              #: THE BOOKS' VENUES AND PAIRS, for the page to read what the cache lacks (2026-10-14)
                              "books": [[v, pair] for v, (pair, _scale) in sorted(lists.sources(f["instrument"]).items())],
-                             "stale_ms": min(stale) if stale else None}
+                             "stale_ms": stale}
     return out
+
+
+def stale_of(kept, rules_stale, *, now_ms: int, running: bool) -> "int | None":
+    """THE PAGE'S DATA STALE (a blocking reason, v6): the candles kept (`kept`) or the rules read (`rules_stale`, the
+    checklist's) before the last 4h close — the earliest, or None; the previous close's while a normal pass runs."""
+    last = now_ms // H4 * H4
+    xs = [x for x in (kept if kept is not None and kept < last else None, rules_stale)
+          if x is not None and not (running and x == last - H4)]
+    return min(xs) if xs else None
+
+
+def stale_ms(root, coin: str, *, now_ms: int) -> "int | None":
+    """A market's `stale_ms` as its trade page reads it (`tops`), without the page: ONE RULE — the recaps send only
+    what that page lets decide (Notifications framing, rev 2.1)."""
+    from openinterests.research.momentum_breakout import chart
+    from . import engine
+    try:
+        nd = json.loads((Path(root) / "recommendations" / "now.json").read_text())
+    except (OSError, ValueError):
+        nd = {}
+    running = engine.pass_running(root, now_ms=now_ms)
+    last = now_ms // H4 * H4
+    fresh = nd.get("close_ms") == last or (running and nd.get("close_ms") == last - H4)
+    return stale_of(chart.kept_close(root, coin), None if fresh else nd.get("close_ms"), now_ms=now_ms,
+                    running=running)
 
 
 def _ms(iso) -> int:
