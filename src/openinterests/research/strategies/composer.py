@@ -48,13 +48,14 @@ def _level(r: ev.Reading, spec: dict, f: "ev._Facts | None" = None) -> "D | str"
     return D(str(cell["value"]))
 
 
-def statuses(doc: dict, comp: dict, worst, stop) -> dict:
-    """§1bis.5: the exploration status, and the execution status with every reason."""
+def statuses(doc: dict, comp: dict, worst, stop, at: str = "the worst allowed entry price") -> dict:
+    """§1bis.5: the exploration status, and the execution status with every reason — measured from `worst`, the price
+    `at` names (a limit's, in the Builder preview)."""
     reasons = []                                        # a short is executed since #861 (lot 5): no reason
     distance = abs(D(str(worst)) - D(str(stop))) / D(str(worst))
     top, _how = limits.EXECUTION["stop_max"]
     if distance > top:
-        reasons.append(f"stop {(distance * 100).quantize(D('0.1'))} % from the worst allowed entry price — "
+        reasons.append(f"stop {(distance * 100).quantize(D('0.1'))} % from {at} — "
                        f"the trader's limit is {(top * 100).normalize():f} %")
     #: an exploration of a version before; a version on its units' closes is written to be executed (timeframe mandate)
     from .document import last_closed

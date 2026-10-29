@@ -63,6 +63,15 @@ def page(tmp_path, request):
         s.shutdown()
 
 
+def trade_rows(p) -> dict:
+    """The preview plan's trade block, label → value, in its order."""
+    return dict(zip(p.locator("#btrade .tb .hr > span").all_inner_texts(), p.locator("#btrade .tb .hr > b").all_inner_texts()))
+
+
+def price(text: str) -> float:
+    return float(text.split("$")[1].split(" ")[0].replace(",", ""))
+
+
 def run_preview(p, width):
     if width < 800:
         p.click("#bsheet")
@@ -215,9 +224,9 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     assert "At once" in p.inner_text("#bentry")
     run_preview(p, w)
     p.wait_for_function("window.__oiTrade && document.querySelector('#bchart canvas') !== null")
-    figs = dict(zip(p.locator("#btrade .fk").all_inner_texts(), p.locator("#btrade .fv").all_inner_texts()))
     drawn = p.evaluate("[window.__oiTrade.entry, window.__oiTrade.stop, window.__oiTrade.target]")
-    assert [float(figs["Max buy"]), float(figs["Stop"]), float(figs["Target"].split(" · ")[0])] == drawn   # one plan, one set of prices
+    rows = trade_rows(p)
+    assert [price(rows["Entry"]), price(rows["Stop"]), price(rows["Target"])] == drawn                 # one plan, one set of prices
     #: a change makes Momentum's own plan a composed one: the stop on the low of the last 5 candles
     p.locator("#bexits [data-rm=stop]").click()
     p.click('#blayer [data-seg="kind"] [data-v="extreme_n"]')
@@ -342,3 +351,40 @@ def test_active_inactive_is_the_strategy_s_control_confirmed_in_a_sheet(page):
     closed(p)
     p.wait_for_function("document.getElementById('bact').textContent === 'Active'")
     assert store.running(root) == {momentum.ID: 6}
+
+
+@pytest.mark.parametrize("page", WIDTHS, indirect=True)
+def test_on_a_phone_the_plan_s_prices_are_named_in_the_chart_clear_of_its_price_column(page):
+    """Consolidated review of the Playbook preview (2026-10-28): on a phone the price tags « Signal close », « Stop »…
+    hid the price column's graduations; there they are named in the chart, apart from one another."""
+    p, _root, w = page
+    run_preview(p, w)
+    p.wait_for_function("window.__oiTrade && document.querySelector('#bchart canvas') !== null")
+    p.wait_for_timeout(600)
+    tags = p.evaluate("""() => Array.from(document.querySelectorAll('#bchart .bnamed')).filter(t => !t.hidden)
+      .map(t => [t.textContent, t.getBoundingClientRect().top])""")
+    names = [t[0].rsplit(" ", 1)[0] for t in tags]
+    if w < 520:
+        assert {"Signal close", "Target", "Maximum buy price", "Stop"} <= set(names)
+        tops = sorted(t[1] for t in tags)
+        assert all(b - a >= 15 for a, b in zip(tops, tops[1:]))                      # never over one another
+        assert f"Stop {trade_rows(p)['Stop']}" in [t[0] for t in tags]               # as the trade block writes it
+    else:
+        assert not {"Signal close", "Target", "Stop"} & set(names)                   # beside their axis labels
+    assert p.inner_text("#btrade .btitle").split(" · ")[1] == "4H"
+
+
+@pytest.mark.parametrize("page", WIDTHS, indirect=True)
+def test_the_preview_s_plan_is_the_trade_page_s_validated_block(page):
+    """Vincent, 2026-10-29: the plan reads as the trade page's « Trade » block validated with #746 — its rows in its
+    order, its status line — never four tiles, an empty card or a folded « Details »."""
+    p, _root, w = page
+    run_preview(p, w)
+    p.wait_for_function("window.__oiTrade && document.querySelector('#btrade .tb') !== null")
+    assert list(trade_rows(p)) == ["Entry", "Stop", "Target", "RR", "Risk", "At the stops after", "Size", "Leverage"]
+    #: ITS STATUS LINE AS THE BLOCK'S: empty when the plan can be taken, « Not takeable · » and why otherwise — no other word
+    said = p.locator("#btrade .tb .bact .ost b").text_content()
+    assert "Takeable" not in said and (said == "" or said.startswith("Not takeable · "))
+    assert p.locator("#btrade .v6 .sec").inner_text().lower() == "trade"
+    assert p.locator("#btrade details, #btrade .fig, #btrade .figs, #btrade .card").count() == 0
+    assert trade_rows(p)["Entry"].startswith("≤ $")                                   # At once: its worst entry

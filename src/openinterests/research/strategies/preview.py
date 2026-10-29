@@ -305,6 +305,72 @@ def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) 
     return rows
 
 
+def trade_block(rows: list, coin: str) -> "dict | None":
+    """THE PLAN AS THE TRADE PAGE'S VALIDATED « TRADE » BLOCK SAYS IT (#746, pinned in `strategies/web/VALIDATED.json`;
+    Vincent, 2026-10-29: the Builder preview reuses it, no other layout): Entry · Stop · Target · RR · Risk · Size in its
+    words — « ≤ $11.211 » at once (« ≥ » a Short), « $10.989 · limit » for a limit —, and its status line, « Not
+    takeable · » and why, or nothing."""
+    from openinterests.research.momentum_breakout import trade_view as tv, ui
+    by = {r[0]: r for r in rows}
+    if "No plan" in by or "Stop" not in by:
+        return None
+    lim = by.get("Limit")
+    w = lim or by.get("Maximum buy price") or by.get("Minimum sell price")
+    px = D(w[1])
+    entry = f"{ui.price_text(px)} · limit" if lim else f"{'≤' if w[0] == 'Maximum buy price' else '≥'} {ui.price_text(px)}"
+    size = D(by["Size"][1])
+    ex = by.get("Execution")
+    takeable = ex is None or ex[1] == "Within the trader's limits today"
+    #: EVERY ROW OF THE BLOCK, in its order: the two the desk alone reads (the book at the stops after this trade, the
+    #: order's leverage) « — » here, as the block says a figure it has not; its status line, as the block's: empty when the
+    #: plan can be taken, « Not takeable · » and why otherwise
+    return {"rows": [["Entry", entry], ["Stop", ui.price_text(D(by["Stop"][1]))], ["Target", ui.price_text(D(by["Target"][1]))],
+                     ["RR", by["Risk-reward"][1].replace(" R", "")], ["Risk", by["Loss at the stop"][1]], ["At the stops after", "—"],
+                     ["Size", f"{size.normalize():f} {ui.short(coin)} · ${tv._q(size * px, '1'):,}"], ["Leverage", "—"]],
+            "status": "" if takeable else "Not takeable · " + ex[2],
+            "entry": ui.price_text(px), "stop": ui.price_text(D(by["Stop"][1])), "target": ui.price_text(D(by["Target"][1]))}
+
+
+def _limit_words(doc: dict, long: bool) -> str:
+    """A limit's rule in the page's words: « at B », « 1 % under the close », « on the level »."""
+    from . import configuration as cf
+    o = cf.read(doc)["entry"]["order"]
+    if o["price"] == "at_b":
+        return "at B" if long else "at B′"
+    if o["price"] == "breakout_level":
+        return "on the level"
+    return f"{(D(o['pct']) * 100).normalize():f} % {'under' if long else 'above'} the close"
+
+
+def at_order(doc: dict, r, a: dict, plan: dict, *, sz: int, capital_usd) -> "dict | str":
+    """THE PLAN AT THE ORDER ITS ENTRY PLACES (Playbook preview, 2026-10-28): at once, unchanged — its worst allowed
+    entry price; a limit at the engine's own price (`engine.entry_order`), representable as the trade sends it, its
+    size, loss, risk-reward and verdict at that price, the Target the plan's; a limit not beyond the stop, none."""
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    from . import engine
+    long_ = plan["direction"] == "long"
+    order = engine.entry_order(doc, r, a, {"direction": plan["direction"], "entry": {"reference_price": plan["reference_price"]},
+                                           "configuration": {"structure": (a.get("configuration") or {}).get("structure") or {}}})
+    if order is None or isinstance(order, str):
+        return plan if order is None else order
+    px = representable_price(float(D(order["price"])), side=BUY if long_ else SELL, sz_decimals=sz, ecart=D(0))
+    if px is None:
+        return "the limit price is not representable on this contract"
+    px, stop = D(str(px)), D(plan["initial_stop"])
+    #: THE STOP'S SIDE, as the order's size rule refuses it (`testnet.size_at`): a Long's limit above its stop
+    if (px <= stop) if long_ else (px >= stop):
+        side = "at" if px == stop else ("under" if px < stop else "above")
+        return f"Limit {px.normalize():f} is {side} the stop {plan['initial_stop']}"           # as the plan writes it
+    distance = abs(px - stop)
+    size = template.size_at(capital_usd, D(doc["risk"]["risk_per_plan"]), distance, sz)
+    if size <= 0:
+        return "size below the asset's minimum step"
+    tp = D(plan["target"]["price"])
+    return dict(plan, order=dict(order, price=format(px.normalize(), "f")), size_ref=str(size), loss=str(size * distance),
+                rr=str((abs(tp - px) / distance).quantize(D("0.1"))),
+                status=composer.statuses(doc, doc["result"]["composition"], px, stop, at="the limit"))
+
+
 def composed_rows(plan: "dict | str", capital: dict, coin: str, doc: dict) -> list:
     """A composed plan, row by row (label, figure, how): the two prices named by the
     direction, the stop, the Target, the risk-reward, the validity, the size and the loss at
@@ -316,15 +382,20 @@ def composed_rows(plan: "dict | str", capital: dict, coin: str, doc: dict) -> li
     amount, how = _bases(capital or {})[first]
     share = (D(doc["risk"]["risk_per_plan"]) * 100).normalize()
     st = plan["status"]
+    #: AT THE ORDER'S PRICE: a limit's, named by its rule; at once, the worst allowed entry price
+    o = plan.get("order")
+    at = "at the limit" if o else "at the worst allowed entry price"
+    entry = (["Limit", o["price"], _limit_words(doc, long)] if o else
+             ["Maximum buy price" if long else "Minimum sell price", plan["worst_entry"], "the worst allowed entry price"])
     return [["Direction", "Long" if long else "Short", ""],
             ["Reference price", plan["reference_price"], plan["reference_how"]],
-            ["Maximum buy price" if long else "Minimum sell price", plan["worst_entry"], "the worst allowed entry price"],
+            entry,
             ["Stop", plan["initial_stop"], ""], ["Target", plan["target"]["price"], plan["target"]["kind"]],
-            ["Risk-reward", f"{plan['rr']} R", "at the worst allowed entry price"],
+            ["Risk-reward", f"{plan['rr']} R", at],
             ["Valid until", _clock(plan["valid_until_ms"]) + " Paris · " + datetime.fromtimestamp(
                 plan["valid_until_ms"] / 1000, timezone.utc).strftime("%-d %b"), ""],
-            ["Size", plan["size_ref"], f"{coin} · at the worst allowed entry price"],
-            ["Loss at the stop", _money(D(plan["loss"])), f"{share:f} % {how} · at the worst allowed entry price"],
+            ["Size", plan["size_ref"], f"{coin} · {at}"],
+            ["Loss at the stop", _money(D(plan["loss"])), f"{share:f} % {how} · {at}"],
             ["Status", "Preview exploration", st["exploration"]],
             ["Execution", "Within the trader's limits today" if st["executable"] else "Not executable today",
              " · ".join(st["reasons"])]]
@@ -364,6 +435,8 @@ def _armed_row(doc: dict, coin: str, r: ev.Reading, *, ctx, capital, read, now_m
         sz = (ctx.get("sizes") or {}).get(coin)
         row["plan"] = (composer.plan(doc, r, sz=sz, capital_usd=chosen[0], daily_full=daily, armed=a)
                        if sz is not None else "size decimals not served")
+        if isinstance(row["plan"], dict):
+            row["plan"] = at_order(doc, r, a, row["plan"], sz=sz, capital_usd=chosen[0])
         row["plan_rows"] = composed_rows(row["plan"], capital, coin, doc)
         if isinstance(row["plan"], dict) and chart in (None, coin):
             row["chart"] = plan_chart.from_reading(row["plan"], r)
@@ -469,6 +542,9 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
         if isinstance(row["plan"], dict) and chart in (None, coin):
             row["chart"] = plan_chart.from_reading(row["plan"], r)
         rows.append(row)
+    for row in rows:
+        if row.get("plan_rows"):
+            row["trade"] = trade_block(row["plan_rows"], row["coin"])
     return {"instants": instants, "capital": capital, "instruments": rows,
             "capital_line": capital_line(capital or {}, doc["risk"]["capital_base"]),
             "cvd": binance.coverage() if cvd else None,

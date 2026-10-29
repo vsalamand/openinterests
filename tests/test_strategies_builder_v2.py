@@ -187,7 +187,7 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     p.click("#bdoremove")
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     assert "A-B-C no longer in the setup" in p.inner_text("#bstatus")
-    assert p.locator('#bcrit [data-rsec="setup"] .kcard').count() == 0 and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
+    assert p.locator('#bcrit [data-rsec="setup"] .kcard').count() == 0 and "Not takeable" in p.inner_text("#btrade .inc")
     p.click("#badd-setup")
     p.locator('#blayer .pick[data-add="m.breakout_high"]').click()
     assert p.locator('#blayer [data-seg="w"]').count() == 0                         # the setup's unit, nothing to choose
@@ -195,7 +195,7 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     setups = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "setup"]
     assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
-    assert "Breakout · 20-candle high" in p.inner_text('#bcrit [data-rsec="setup"] .kcard') and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
+    assert "Breakout · 20-candle high" in p.inner_text('#bcrit [data-rsec="setup"] .kcard') and p.locator("#btrade .inc").count() == 0
     assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "After a trigger"
 
 
@@ -235,9 +235,11 @@ def test_the_configuration_s_levels_are_named_in_the_chart_never_in_the_price_co
     p.locator("[data-sec=plan]:visible").first.click()
     p.wait_for_selector("#bchart .bnamed", timeout=10000)
     names = p.locator("#bchart .bnamed").all_inner_texts()
-    assert names == ["B · Daily", "C · Daily", "6-candle high"]
+    #: ON A PHONE THE PLAN'S PRICES ARE NAMED IN THE CHART TOO, after the configuration's levels (Playbook preview)
+    phone = p.viewport_size["width"] < 520
+    assert names[:3] == ["B · Daily", "C · Daily", "6-candle high"] and len(names) == (7 if phone else 3)
     p.wait_for_timeout(600)
-    assert p.locator("#bchart .bnamed:visible").count() == 3
+    assert p.locator("#bchart .bnamed:visible").count() == (7 if phone else 3)
     box, chart_box = p.locator("#bchart .bnamed").first.bounding_box(), p.locator("#bchart").bounding_box()
     assert box["x"] < chart_box["x"] + chart_box["width"] / 2                       # in the chart, on the left
 

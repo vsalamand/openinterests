@@ -26,7 +26,7 @@ def test_a_composed_long_on_its_4h_signal_candle():
     assert p["entry_label"] == "Maximum buy price" and (p["tf"], p["tf_s"]) == ("4H", 14400) and p["abc"] == []
     last = [k for k in r.four_hours if k["t"] + ev.H4 <= r.signal_candle_ms + ev.H4][-1]
     assert p["bars"][-1]["time"] == last["t"] // 1000 == p["signal"]          # stops at the signal close
-    assert p["title"] == "AVAX · 4h · signal candle closed " + ev_iso(last["t"] + ev.H4)
+    assert p["title"] == "AVAX · 4H · signal candle closed " + ev_iso(last["t"] + ev.H4)
     assert float(last["c"]) == p["bars"][-1]["close"] and len(p["bars"]) <= plan_chart.BARS
 
 
@@ -86,6 +86,6 @@ def test_every_market_with_a_plan_carries_its_chart_and_chart_keeps_one():
     planned = [x["coin"] for x in out["instruments"] if isinstance(x["plan"], dict)]
     assert planned == ["AVAX"] and [x["coin"] for x in out["instruments"] if "chart" in x] == planned
     x = next(x for x in out["instruments"] if "chart" in x)
-    assert x["chart"]["entry"] == float(x["plan"]["buy_limit"]) and x["chart"]["title"].startswith("AVAX · 4h · signal candle closed ")
+    assert x["chart"]["entry"] == float(x["plan"]["buy_limit"]) and x["chart"]["title"].startswith("AVAX · 4H · signal candle closed ")
     out = run({"id": momentum.ID, "coins": ["DOGE", "AVAX"], "version": 6, "chart": "DOGE"})
     assert not any("chart" in x for x in out["instruments"])

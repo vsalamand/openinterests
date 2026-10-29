@@ -310,29 +310,44 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
                if conf.get("structure") else {}),
             **({"candle": {k: (int(v) if k == "t" else str(v)) for k, v in conf["candle"].items()}}
                if conf.get("candle") else {}))
-        #: A · THE LIMIT OF AN ENTRY AT THE CONFIRMATION (Mainnet readiness plan, M3): its price by the version's rule,
-        #: known when the recommendation is issued — sealed and confirmed as it is. A trigger's limit (C) needs its
-        #: authorisation before the trigger: not here
-        order = cf.read(d)["entry"].get("order")
-        if order is not None and cf.read(d)["entry"]["kind"] == "confirmation":
-            got["order"] = {"kind": "limit", "price": _limit_price(order, got)}
-        elif order is not None and order["price"] == "breakout_level" and arming.keyed(d):
-            #: C AFTER A FRESH CROSSING OF THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27, option B): the strategy's
-            #: order kept — a limit on the level crossed, placed at Confirm and resting for the validity from its
-            #: placing, as A's; the level retained named with it. Every other trigger's immediate entry: at once
-            k = arming.trigger_level(d, r, a)
-            if isinstance(k, str) or not k.get("crossed"):
-                why[coin] = k if isinstance(k, str) else "the key level crossed is not known at this close"
-                continue
-            words = armed.level_name(d["selection"]["criteria"][k["index"]], got["direction"] == "short", k)
-            got["order"] = {"kind": "limit", "price": format(k["level"].normalize(), "f"),
-                            "level": {"name": k["name"], "words": words, "value": format(k["level"].normalize(), "f"),
-                                      "origin_ms": k["origin_ms"], "period": k["period"], "part": k["part"]}}
+        order = entry_order(d, r, a, got)
+        if isinstance(order, str):
+            why[coin] = order
+            continue
+        if order is not None:
+            got["order"] = order
+        if order is not None and "level" in order:
             got["trigger"]["named"] = got["trigger"].get("named", []) + [
-                {"price": float(k["level"]), "title": words, "timeframe": cf.read(d)["entry"]["timeframe"],
-                 "kind": "trigger"}]
+                {"price": float(order["price"]), "title": order["level"]["words"],
+                 "timeframe": cf.read(d)["entry"]["timeframe"], "kind": "trigger"}]
         out.append(got)
     return out, why
+
+
+def entry_order(d: dict, r, a: dict, record: dict) -> "dict | str | None":
+    """THE ORDER AN ENTRY PLACES, by the version's rule — the engine's and the Builder preview's one rule (Playbook
+    preview, 2026-10-28): None at once; a limit `{"kind", "price"[, "level"]}`; or why none. `record` carries the
+    entry's reference price, its direction and its configuration's structure."""
+    from . import arming
+    from . import configuration as cf
+    #: A · THE LIMIT OF AN ENTRY AT THE CONFIRMATION (Mainnet readiness plan, M3): its price by the version's rule,
+    #: known when the recommendation is issued — sealed and confirmed as it is. A trigger's limit (C) needs its
+    #: authorisation before the trigger: not here
+    order = cf.read(d)["entry"].get("order")
+    if order is not None and cf.read(d)["entry"]["kind"] == "confirmation":
+        return {"kind": "limit", "price": _limit_price(order, record)}
+    if order is not None and order["price"] == "breakout_level" and arming.keyed(d):
+        #: C AFTER A FRESH CROSSING OF THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27, option B): the strategy's
+        #: order kept — a limit on the level crossed, placed at Confirm and resting for the validity from its
+        #: placing, as A's; the level retained named with it. Every other trigger's immediate entry: at once
+        k = arming.trigger_level(d, r, a)
+        if isinstance(k, str) or not k.get("crossed"):
+            return k if isinstance(k, str) else "the key level crossed is not known at this close"
+        words = armed.level_name(d["selection"]["criteria"][k["index"]], record["direction"] == "short", k)
+        return {"kind": "limit", "price": format(k["level"].normalize(), "f"),
+                "level": {"name": k["name"], "words": words, "value": format(k["level"].normalize(), "f"),
+                          "origin_ms": k["origin_ms"], "period": k["period"], "part": k["part"]}}
+    return None
 
 
 def _limit_price(order: dict, record: dict) -> str:
