@@ -572,7 +572,8 @@ def plan_cols(f, *, values, before, price, volume, figure, fig_class) -> str:
             f'<span class="col n {fig_class}" data-fig>{h(figure)}</span>')
 
 
-def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None, sub_html=None):
+def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None, sub_html=None,
+         way=None):
     extra_cols = extra_cols if extra_cols is not None else _cols(f, kind, price=price, volume=volume, figure=figure,
                                                                    fig_class=fig_class)
     data = (f' data-net="{net}" data-coin="{h(f["instrument"])}" data-kind="{kind}"'
@@ -587,7 +588,11 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
                 #: A LINE OF ITS OWN UNDER THE STRATEGY, written by the caller (Positions' « to the stop », swing lot 2)
                 + (f'<div class="sub oi">{sub_html}</div>' if sub_html is not None else "") + '</div>'
                 if sub is None else
-                f'<div class="sub named"><span class="by">{h(strategy_line(f))}</span></div><div class="sub oi">{h(sub)}</div></div>')
+                f'<div class="sub named"><span class="by">{h(strategy_line(f))}</span>'
+                #: HOW IT ENTERS, ON THE LINE EVERY WIDTH SHOWS (the four journeys' review, 2026-10-29: a phone said
+                #: « Limit $3.4000 », a desktop hid it with the row's other sub-lines)
+                + (f'<span class="way"> · {h(way)}</span>' if way else "")
+                + f'</div><div class="sub oi">{h(sub)}</div></div>')
              + f'{extra_cols}'
              f'<div class="end"><div class="px" data-px>{h(price)}</div>'
              f'<div class="fig {fig_class}" data-fig>{h(figure)}</div></div>')
@@ -640,10 +645,10 @@ def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, he
         key = (oi is None, -(oi or 0), is_short(f), f["instrument"])
         row = _row(f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
                    grey=grey, href=page_href(f), net="main", extra_cols=cols,
+                   sub=f"OI {money_short(oi) if oi is not None else '—'}",
                    #: A LIMIT FROM CONFIRM SAYS IT ON ITS ROW (the four journeys' review, 2026-10-29): the order it rests
-                   #: at, beside its RR there — never read as an immediate entry
-                   sub=(f"Limit {price_text(D(str(f['limit_order']['price'])))} · " if f.get("limit_order") else "")
-                   + f"OI {money_short(oi) if oi is not None else '—'}")
+                   #: at, beside its strategy — never read as an immediate entry
+                   way=f"Limit {price_text(D(str(f['limit_order']['price'])))}" if f.get("limit_order") else None)
         rows.append((key, row.replace(" data-fig>", ">") if f.get("limit_order") else row))
     body = head + ("".join(r for _k, r in sorted(rows, key=lambda x: x[0])) if rows else
                    f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} Paris.</div>')

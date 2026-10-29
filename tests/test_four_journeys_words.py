@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.research import recommendations as recs
 from openinterests.research.momentum_breakout import pages, trade_view, ui
 from tests.prepared_entry_scene import scene
@@ -59,7 +61,7 @@ def test_a_limit_from_confirm_says_limit_on_markets_and_on_the_list(tmp_path, sd
     assert "<b>COINB</b> · Limit 3.4000 · RR " in lst
     files = s.tn.sc.root and pages.render_live(s.tn.sc.root, pages.load_fiches(s.tn.sc.root), rendered_ms=s.tn.sc.t * 1000,
                                                marks={"COINB": D("3.45")}, approval_dir=s.tn.sc.approval)
-    assert "Limit $3.4000 · OI " in files["index.html"]
+    assert '<span class="way"> · Limit $3.4000</span>' in files["index.html"]
 
 
 def test_an_order_on_the_book_is_the_header_s_state_before_the_desk_answers(tmp_path, sdk_types):
@@ -118,3 +120,31 @@ def test_c_s_order_resting_links_its_page_as_a_s_does(tmp_path, sdk_types):
         s.tn.cycle()
     [msg] = [t for t in s.tn.sent if "COINC · Order resting" in t]
     assert msg.endswith(f'<a href="http://dash{ui.wait_href(c["id"])}">View order ›</a>')
+
+
+def test_on_a_desktop_the_markets_row_says_limit_and_an_immediate_one_does_not(tmp_path, sdk_types):
+    """Objection of 2026-10-29: « Limit $3.4000 » showed on a phone and was hidden at 1280 with the row's other
+    sub-lines. Read at 1280 in a real browser, Hyperliquid unreachable: the limit's row says it, the immediate's not."""
+    import re
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.momentum_breakout import chart
+    from tests.test_parcours_common import Path_
+    s = Path_(tmp_path)                                          # COINB and COINA: immediate entries
+    r = dict(s.recs["other"], order={"kind": "limit", "price": "3.40"})
+    s.write(r)                                                   # COINB now a limit from Confirm
+    s.propose()
+    files = s.site()
+    with playwright.sync_playwright() as pw:
+        b = pw.chromium.launch()
+        pg = b.new_page(viewport={"width": 1280, "height": 900})
+        pg.route(re.compile(r"https://.*"), lambda q: q.abort())
+        pg.route(re.compile(r"http://oi\.test/.*"), lambda q: q.fulfill(
+            status=200, body=files.get(q.request.url.split("oi.test/", 1)[1] or "index.html", ""),
+            content_type="text/css" if q.request.url.endswith(".css") else
+            "application/javascript" if q.request.url.endswith(".js") else "text/html"))
+        pg.goto("http://oi.test/index.html")
+        pg.wait_for_timeout(500)
+        rows = {c: pg.locator(f'.row[data-coin="{c}"]').inner_text() for c in ("COINB", "COINA")}
+        b.close()
+    assert "Limit $3.4000" in rows["COINB"]
+    assert "Limit" not in rows["COINA"]
