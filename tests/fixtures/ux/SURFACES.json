@@ -405,7 +405,7 @@
     }
    ]
   },
-  "src/openinterests/research/momentum_breakout/notifications_page.py::page": {
+  "src/openinterests/research/strategies/notifications_page.py::page": {
    "refs": [
     {
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",

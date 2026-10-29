@@ -9,7 +9,7 @@ import json
 
 from openinterests.research import recaps
 
-from . import market, profile_page, ui
+from openinterests.research.momentum_breakout import market, profile_page, ui
 
 HREF = "/profile/notifications"
 
@@ -108,7 +108,7 @@ def page(*, prefs: dict, strategies: list) -> str:
 def render(root) -> dict:
     """The page's file, at its address, for the every-minute render: the strategies in service, by name."""
     from openinterests.research import activations
-    from openinterests.research.strategies import store
+    from . import store
     strategies = []
     for sid, version in sorted(activations.running(root).items()):
         name = sid

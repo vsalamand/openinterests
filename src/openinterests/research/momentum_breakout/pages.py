@@ -1044,13 +1044,6 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     except Exception:                                   # noqa: BLE001 — the other pages never depend on it
         import logging
         logging.getLogger(__name__).exception("profile page not rendered")
-    #: PROFILE › NOTIFICATIONS (Notifications framing, rev 2.1): when the opportunity recaps leave
-    try:
-        from . import notifications_page
-        files.update(notifications_page.render(root))
-    except Exception:                                   # noqa: BLE001 — the other pages never depend on it
-        import logging
-        logging.getLogger(__name__).exception("notifications page not rendered")
     for f in fiches:
         files[f"plan-{f['plan_id']}.html"] = render_plan(f, rendered_ms=rendered_ms, root=root,
                                                          marks=marks)
