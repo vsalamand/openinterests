@@ -670,6 +670,8 @@ def watching_section(watching, ctx) -> str:
         rows.append(f'<{tag} class="row watch"' + (f' href="{h(w["href"])}"' if w.get("href") else "")
                     + f' data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
                     f'<div class="name">{h(short(w["coin"]))}</div>'
+                    #: DECIDED, SAID IN PLACE (the four journeys' review, 2026-10-29): « Waiting for its 1H trigger · #3 »
+                    + (f'<div class="sub"><b class="ok">{h(w["state"])}</b></div>' if w.get("state") else "") +
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
                     f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
                     + (f'<div class="sub">{h(w["then"])}</div>' if w.get("then") else "") +

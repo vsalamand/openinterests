@@ -582,7 +582,9 @@ class Desk:
                 return None, got[:1].upper() + got[1:] + "."
             try:
                 line = rt.propose_wait(s._momentum, s._approval_dir, got["w"], account=got["account"],
-                                       sz_decimals=got["szd"], now_ms=int(self.clock() * 1000))   # a wait, or A
+                                       sz_decimals=got["szd"], now_ms=int(self.clock() * 1000),   # a wait, or A
+                                       #: its page named, so its order's messages link it as A's do (2026-10-29)
+                                       url=getattr(s, "_dashboard_url", None))
             except Exception as exc:                        # noqa: BLE001 — refused: nothing proposed, said
                 return None, str(exc)
             self._fold_replaced(line)

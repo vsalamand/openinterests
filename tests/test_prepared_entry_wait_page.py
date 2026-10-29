@@ -85,7 +85,8 @@ def test_why_says_what_must_happen_and_what_ends_it_the_header_its_one_deadline(
     s = a_wait(tmp_path)
     f = fiche_of(s)
     head = trade_view.decide_status(f, own=None, now_ms=s.tn.sc.t * 1000)
-    assert head.startswith('<span class="sg"><b>Waiting</b>') and "until" in head
+    #: before a decision « Watching », Markets' word — « Waiting … » is said once authorised (the four journeys, 2026-10-29)
+    assert head.startswith('<span class="sg"><b>Watching</b>') and "until" in head
     why = trade_view.why(None, "", wait=f["wait"])
     #: THE CONDITION IS ENTRY'S, read with the price and the risk before the button (independent review of 29cfa67c):
     #: Why keeps the setup and what ends it, « Invalid if »

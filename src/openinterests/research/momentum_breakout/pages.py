@@ -254,7 +254,7 @@ def _last_pass(root) -> "int | None":
         return None
 
 
-def _watching(root, now_ms: int) -> list:
+def _watching(root, now_ms: int, approval_dir=None) -> list:
     """Markets' « Watching » rows, as the engine's last pass wrote them (`strategies.armed.VIEW` — the pages read no
     strategy document): those still within their wait at `now_ms`, their candles left; none unread."""
     try:
@@ -263,14 +263,23 @@ def _watching(root, now_ms: int) -> list:
         return []
     #: A ROW WAITING FOR ITS TRIGGER OPENS ITS WAIT'S PAGE (Mainnet readiness plan, M3, lot P4)
     waits = {(w["strategy"]["id"], w["instrument"]): w for w in _waits(root)}
+    #: A WAIT DECIDED SAYS SO ON ITS ROW (the four journeys' review, 2026-10-29): its state and number, the desk's words
+    decided = {}
+    if approval_dir:
+        for f in wait_fiches(root, approval_dir, now_ms):
+            words = wait_state_words(f)
+            if words:
+                decided[f["plan_id"]] = words
     out = []
     for w in rows:
         if int(w["until_ms"]) <= now_ms:
             continue
         left = -(-(int(w["until_ms"]) - now_ms) // int(w["step_ms"]))
         wait = waits.get((w.get("strategy_id"), w["coin"]))
+        state = decided.get(wait["id"]) if wait else None
         out.append(dict(w, left=f"{left} {w['unit']} candle{'s' if left != 1 else ''} left",
-                        **({"href": ui.wait_href(wait["id"]), "then": _then(wait)} if wait else {})))
+                        **({"href": ui.wait_href(wait["id"]), "then": _then(wait)} if wait else {}),
+                        **({"state": state} if state else {})))
     return out
 
 
@@ -324,8 +333,31 @@ def wait_fiches(root, approval_dir, now_ms: int, label=None) -> list:
         alive = _order_alive(root, folder, f, l)
         if not (running or (w.get("status") == recs.WAITING and w["valid_until_ms"] > now_ms) or alive):
             continue
+        if alive is None and l is not None and l.get("send_after") and _authorised(root, folder, f, l):
+            #: AUTHORISED, NOT SENT YET (the four journeys' review, 2026-10-29): its header says so before the desk
+            f = dict(f, prepared_state="prepared", trigger_unit=l["send_after"].get("timeframe"))
         out.append(dict(alive or f, href=ui.wait_href(w["id"])))
     return out
+
+
+def _authorised(root, folder, f, line) -> bool:
+    """A wait's proposal approved and nothing sent yet (`prepared.PREPARED`); unread: False."""
+    from . import prepared
+    try:
+        s = prepared.state(root, folder, f, line)
+    except Exception:                                   # noqa: BLE001
+        return False
+    return s is not None and s["state"] == prepared.PREPARED
+
+
+def wait_state_words(f) -> "str | None":
+    """THE WORDS OF A WAIT DECIDED, THE DESK'S OWN (the four journeys' review, 2026-10-29): « Waiting for its 1H trigger
+    · #3 » once authorised, « Order resting · #4 » once its limit rests — None before a decision (« Watching »)."""
+    unit = {"1h": "1H", "4h": "4H", "1d": "Daily", "Daily": "Daily"}
+    word = {"prepared": f"Waiting for its {unit.get(f.get('trigger_unit'), f.get('trigger_unit'))} trigger",
+            "sending": "Sending", "resting": "Order resting", "partly": "Partly filled"}.get(f.get("prepared_state"))
+    n = (f.get("approval") or {}).get("number")
+    return f"{word}{f' · #{n}' if n else ''}" if word else None
 
 
 def _next_close(root, now_ms: int) -> "int | None":
@@ -1047,7 +1079,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         now_ms=rendered_ms, held=set(acct["positions"]) if acct else set(),
         oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS),
         next_close_ms=_next_close(root, rendered_ms), last_scan_ms=_last_pass(root),
-        watching=_watching(root, rendered_ms)))
+        watching=_watching(root, rendered_ms, approval_dir)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

@@ -79,3 +79,42 @@ def test_an_order_on_the_book_is_the_header_s_state_before_the_desk_answers(tmp_
     #: the minute's render says what the desk says — never « Waiting » over an order resting
     assert '<b class="ok">Order resting · #' in head and "Waiting" not in head
     assert ">Order resting · #" in d.state(c["id"])["head"]
+
+
+def test_a_wait_decided_says_so_on_its_watching_row_and_its_header_before_the_desk(tmp_path, sdk_types):
+    """Gap 1 of the walkthrough (2026-10-29): authorised, a wait's Watching row looked as before — one had to open
+    Positions › Orders to learn it. Its row and its header now say the desk's words; before a decision « Watching »."""
+    s, a, b, c = scene(tmp_path)
+    sc = s.tn.sc
+    s.propose()
+    d = s.desk()
+    now = sc.t * 1000
+    [before] = [x for x in pages.wait_fiches(sc.root, sc.approval, now) if x["instrument"] == "COINA"]
+    assert "<b>Watching</b>" in trade_view.decide_status(before, own=None, now_ms=now)
+    assert "state" not in {r["coin"]: r for r in pages._watching(sc.root, now, sc.approval)}["COINA"]
+    _decide(d, b["id"])
+    rows = {r["coin"]: r for r in pages._watching(sc.root, now, sc.approval)}
+    assert rows["COINA"]["state"].startswith("Waiting for its 1H trigger · #")
+    assert f'<b class="ok">{rows["COINA"]["state"]}</b>' in ui.watching_section(list(rows.values()), {})
+    [after] = [x for x in pages.wait_fiches(sc.root, sc.approval, now) if x["instrument"] == "COINA"]
+    head = trade_view.decide_status(after, own=None, now_ms=now)
+    assert ">Waiting for its 1H trigger · #" in head and "Watching" not in head
+    assert rows["COINA"]["state"] in d.state(b["id"])["head"].replace("</b>", "")
+
+
+def test_c_s_order_resting_links_its_page_as_a_s_does(tmp_path, sdk_types):
+    """Gap 3 of the walkthrough: C's « Order resting » had no « View order › » — its proposal named no page."""
+    s, a, b, c = scene(tmp_path)
+    sc = s.tn.sc
+    sc.service._dashboard_url = "http://dash"
+    s.propose()
+    d = s.desk()
+    _decide(d, c["id"])
+    sc.t += 120
+    [w] = [y for y in recs.waiting(sc.root) if y["id"] == c["id"]]
+    w["events"].append({"at": "t", "kind": "triggered", "close_ms": sc.t * 1000 - 60_000})
+    recs.write_waiting(sc.root, w)
+    for _ in range(3):
+        s.tn.cycle()
+    [msg] = [t for t in s.tn.sent if "COINC · Order resting" in t]
+    assert msg.endswith(f'<a href="http://dash{ui.wait_href(c["id"])}">View order ›</a>')

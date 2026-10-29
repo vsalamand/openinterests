@@ -518,7 +518,10 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
         "notional_estimate": str(n["notional"]),
         "objective": (f"recommendation {r['id']} · {s['name']} v{s['version']} {s['sha256'][:12]}"
                       f" · valid until {r['valid_until']}"
-                      + (f" · page {str(url).rstrip('/')}{_trade_href(r['instrument'], number)}" if url else "")),
+                      #: A WAIT'S PAGE IS ITS OWN (the four journeys' review, 2026-10-29): its order's messages link it
+                      + (f" · page {str(url).rstrip('/')}"
+                         f"{ui.wait_href(r['id']) if r.get('waiting') else _trade_href(r['instrument'], number)}"
+                         if url else "")),
         "order_type": f"none — {off}", "quantity": str(r["risk"]["size"]),
         "reason": "\n".join([f"{s['name']} · {r['direction']}",
                              *[f"• {v['element']} {v.get('value')}" for v in r.get("verdicts", [])]]),
