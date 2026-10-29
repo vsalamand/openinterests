@@ -110,9 +110,13 @@ def render(root) -> dict:
     from openinterests.research import activations
     from openinterests.research.strategies import store
     strategies = []
-    for sid in sorted(activations.running(root)):
-        try:
-            strategies.append({"id": sid, "name": store.name(root, sid)})
-        except Exception:                               # noqa: BLE001 — an unread name: its id
-            strategies.append({"id": sid, "name": sid})
+    for sid, version in sorted(activations.running(root).items()):
+        name = sid
+        for read in (lambda: store.name(root, sid), lambda: store.load(root, sid, version)["name"]):
+            try:                                        # its name now, else its version's, else its id
+                name = read()
+                break
+            except Exception:                           # noqa: BLE001
+                continue
+        strategies.append({"id": sid, "name": name})
     return {ui.file_of(HREF): page(prefs=recaps.read(root), strategies=sorted(strategies, key=lambda s: s["name"]))}
