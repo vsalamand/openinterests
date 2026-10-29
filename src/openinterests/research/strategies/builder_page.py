@@ -1101,7 +1101,7 @@ SCRIPT = r"""
       h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div>';
       if (T) h += '<div class="v6"><div class="sec">Trade</div><div class="tb">' + T.rows.map(function (x) {
           return '<div class="hr"><span>' + esc(x[0]) + '</span><b class="">' + esc(x[1]) + "</b></div>"; }).join("") +
-        '<div class="bact"><div class="ost"><b class="' + (T.ok ? "ok" : "no") + '" id="bpstatus">' + esc(T.status) + "</b></div></div></div></div>";
+        '<div class="bact"><div class="ost"><b class="no" id="bpstatus">' + esc(T.status) + "</b></div></div></div></div>";
     } else if (S.v2 && S.incomplete) { h += '<div class="bempty slim inc">' + esc("Not takeable · " + S.incomplete) + "</div>"; }
     else { h += '<div class="bempty slim">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
     if (!comp) h += '<div style="padding:14px 0"><button class="bbtn pri" id="bcompose">Compose a plan</button></div>';

@@ -382,8 +382,9 @@ def test_the_preview_s_plan_is_the_trade_page_s_validated_block(page):
     run_preview(p, w)
     p.wait_for_function("window.__oiTrade && document.querySelector('#btrade .tb') !== null")
     assert list(trade_rows(p)) == ["Entry", "Stop", "Target", "RR", "Risk", "At the stops after", "Size", "Leverage"]
-    #: ITS STATUS LINE ENDS IT, ALWAYS SAID: « Takeable », or « Not takeable · » and why
-    assert p.locator("#btrade .tb .bact .ost b").is_visible() and p.inner_text("#btrade .tb .bact .ost b") != ""
+    #: ITS STATUS LINE AS THE BLOCK'S: empty when the plan can be taken, « Not takeable · » and why otherwise — no other word
+    said = p.locator("#btrade .tb .bact .ost b").text_content()
+    assert "Takeable" not in said and (said == "" or said.startswith("Not takeable · "))
     assert p.locator("#btrade .v6 .sec").inner_text().lower() == "trade"
     assert p.locator("#btrade details, #btrade .fig, #btrade .figs, #btrade .card").count() == 0
     assert trade_rows(p)["Entry"].startswith("≤ $")                                   # At once: its worst entry

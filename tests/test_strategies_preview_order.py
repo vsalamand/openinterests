@@ -136,3 +136,12 @@ def test_a_refused_limit_writes_the_stop_as_the_plan_does():
                                            "order": {"kind": "limit", "price": "under_close", "pct": "0.2"}}
     plan = {"direction": "short", "reference_price": "9.6", "initial_stop": "10.080", "target": {"price": "8.352", "kind": "2 R"}}
     assert pv.at_order(d, None, {"configuration": None}, plan, sz=2, capital_usd=D("500")) == "Limit 11.52 is above the stop 10.080"
+
+
+def test_the_block_s_status_is_empty_when_takeable_and_says_why_when_not():
+    """The validated block (#746) writes nothing when the plan can be taken, « Not takeable · » and why otherwise."""
+    rows = [["Limit", "10.989", ""], ["Stop", "10.545", ""], ["Target", "12.543", "2 R"], ["Risk-reward", "3.5 R", ""],
+            ["Size", "11.26", ""], ["Loss at the stop", "$5.00", ""], ["Execution", "Within the trader's limits today", ""]]
+    assert pv.trade_block(rows, "AVAX")["status"] == ""
+    refused = rows[:-1] + [["Execution", "Not executable today", "stop 18.1 % from the limit — the trader's limit is 10 %"]]
+    assert pv.trade_block(refused, "AVAX")["status"] == "Not takeable · stop 18.1 % from the limit — the trader's limit is 10 %"

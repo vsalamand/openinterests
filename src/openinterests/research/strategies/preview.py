@@ -309,7 +309,7 @@ def trade_block(rows: list, coin: str) -> "dict | None":
     """THE PLAN AS THE TRADE PAGE'S VALIDATED « TRADE » BLOCK SAYS IT (#746, pinned in `strategies/web/VALIDATED.json`;
     Vincent, 2026-10-29: the Builder preview reuses it, no other layout): Entry · Stop · Target · RR · Risk · Size in its
     words — « ≤ $11.211 » at once (« ≥ » a Short), « $10.989 · limit » for a limit —, and its status line, « Not
-    takeable · » and why, or « Takeable »."""
+    takeable · » and why, or nothing."""
     from openinterests.research.momentum_breakout import trade_view as tv, ui
     by = {r[0]: r for r in rows}
     if "No plan" in by or "Stop" not in by:
@@ -322,11 +322,12 @@ def trade_block(rows: list, coin: str) -> "dict | None":
     ex = by.get("Execution")
     takeable = ex is None or ex[1] == "Within the trader's limits today"
     #: EVERY ROW OF THE BLOCK, in its order: the two the desk alone reads (the book at the stops after this trade, the
-    #: order's leverage) « — » here, as the block says a figure it has not; its status line always said
+    #: order's leverage) « — » here, as the block says a figure it has not; its status line, as the block's: empty when the
+    #: plan can be taken, « Not takeable · » and why otherwise
     return {"rows": [["Entry", entry], ["Stop", ui.price_text(D(by["Stop"][1]))], ["Target", ui.price_text(D(by["Target"][1]))],
                      ["RR", by["Risk-reward"][1].replace(" R", "")], ["Risk", by["Loss at the stop"][1]], ["At the stops after", "—"],
                      ["Size", f"{size.normalize():f} {ui.short(coin)} · ${tv._q(size * px, '1'):,}"], ["Leverage", "—"]],
-            "status": "Takeable" if takeable else "Not takeable · " + ex[2], "ok": takeable,
+            "status": "" if takeable else "Not takeable · " + ex[2],
             "entry": ui.price_text(px), "stop": ui.price_text(D(by["Stop"][1])), "target": ui.price_text(D(by["Target"][1]))}
 
 
