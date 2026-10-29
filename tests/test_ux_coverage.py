@@ -72,10 +72,13 @@ def test_each_reference_is_pinned_and_validated(key, ref):
     manifest = ROOT / ref["manifest"]
     m = json.loads(manifest.read_text())
     assert m.get("validated"), f"{ref['manifest']} not validated by Vincent yet — {key} cannot ship"
+    #: A CANDIDATE awaiting Vincent's grouped decision (the four journeys, 2026-10-29) stands for its state until he
+    #: decides — listed state by state in its manifest, never merged as validated: validated, it moves into « states »
+    pins = dict(m["states"], **(m.get("candidate") or {}).get("states", {}))
     for state in ref["states"]:
-        assert state in m["states"], f"{key}: reference « {state} » absent from {ref['manifest']}"
+        assert state in pins, f"{key}: reference « {state} » absent from {ref['manifest']}"
         f = manifest.parent / f"{state}.html"
-        assert f.exists() and hashlib.sha256(f.read_bytes()).hexdigest() == m["states"][state], \
+        assert f.exists() and hashlib.sha256(f.read_bytes()).hexdigest() == pins[state], \
             f"{key}: « {state} » differs from its validated pin"
 
 

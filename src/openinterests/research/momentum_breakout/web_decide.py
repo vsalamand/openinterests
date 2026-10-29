@@ -652,6 +652,8 @@ class Desk:
                     "card": at_fill, "cancel": "Cancel", "lev": lev}
         busy = ["<span>cancelling</span>"] if s["cancelling"] else []
         return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *(busy or until)),
+                #: ITS LIMIT ON THE BOOK, drawn so (the four journeys' review, 2026-10-29)
+                "on_book": s["state"] == prepared.RESTING and not s["cancelling"],
                 "card": dict(at_fill, entry=f"{trade_view.price_text(s['px'])} · limit"),
                 "cancel": None if s["cancelling"] else "Cancel", "lev": conf.get("leverage")}
 

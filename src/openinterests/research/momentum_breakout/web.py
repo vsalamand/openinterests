@@ -506,6 +506,8 @@ _PREPARED_JS = (
       //: and Target as they stand, one button when it can be cancelled — « Cancel », alone
       rows(s);
       var hb = document.querySelector(".dh .st"); if (hb && s.head && hb.innerHTML !== s.head) hb.innerHTML = s.head;
+      //: ITS LIMIT ON THE BOOK, SOLID (the four journeys' review, 2026-10-29): a price planned until the desk says so
+      if (window.oiOnBook) window.oiOnBook(!!s.on_book);
       chevron(false);
       //: ENDED, SAID IN THE PAST AT ONCE (independent review, 2026-10-20): its condition no longer awaited, nothing
       //: left to invalidate — the minute's render says the same

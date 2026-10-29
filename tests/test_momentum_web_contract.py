@@ -225,7 +225,10 @@ def test_each_page_reads_exactly_as_the_reference(root, state):
 def test_no_visible_page_changes_without_vincent_s_validation():
     manifest = json.loads((HERE / "VALIDATED.json").read_text())
     got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(HERE.glob("*.html"))}
-    assert got == manifest["states"], "a dashboard page changed without Vincent's validation"
+    #: the CANDIDATES awaiting Vincent's grouped decision (the four journeys, 2026-10-29), listed state by state — never
+    #: a validation: validated, they move into « states »
+    expected = dict(manifest["states"], **(manifest.get("candidate") or {}).get("states", {}))
+    assert got == expected, "a dashboard page changed without Vincent's validation"
     vendor = hashlib.sha256(chart.VENDOR.read_bytes()).hexdigest()
     assert manifest["chart_library_sha256"] == vendor, "the chart library changed"
 

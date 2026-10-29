@@ -147,6 +147,9 @@ def payload(fiche: dict, candles: list, *, mode: str, until_ms: "int | None" = N
         "abc": [{"name": n, "price": float(s[p]), "time": _ms(s[a]) // H4_MS * H4_MS // 1000}
                 for n, p, a in (("A", "origin", "origin_at"), ("B", "entry", "entry_at"),
                                 ("C", "low", "low_at"))] if s else [],
+        #: THE REAL FILL, A MARK AT ITS MOMENT AND ITS PRICE (the four journeys' review, 2026-10-29): never a line
+        #: alone, which reads as a price planned or an order resting
+        "fills": [{"time": _ms(declared["at"]) // 1000, "price": float(declared["entry_price"])}] if mode == "post" else [],
     }
 
 
@@ -305,20 +308,59 @@ function oiTriggerLines(c, L, t, bars, tfs) {
 //: charts of a shorter unit, the trigger's level on its own — a dashed line, its name at its price on the left
 function oiNamed(el, c, s, t, tfs) {
   [].slice.call(el.querySelectorAll(".oinamed")).forEach(function (n) { n.remove(); });
-  var xs = ((t && t.named) || []).filter(function (x) { return x.kind === "trigger" ? x.tf_s === tfs : x.tf_s > tfs; });
+  //: THE THRESHOLD AWAITED ON EVERY UNIT (the four journeys' review, 2026-10-29): a wait's fixed level (`awaited`) is a
+  //: price — shown on the chart the page opens on too, named « Trigger · … », never mistaken for the order placed; a
+  //: recommendation's trigger, crossed already, keeps its own unit and its name as validated
+  var xs = ((t && t.named) || []).filter(function (x) { return x.kind === "trigger" ? (x.awaited || x.tf_s === tfs) : x.tf_s > tfs; });
   //: ONE NAME PER LEVEL (M3, revision 4): a trigger on B is the configuration's B — its trigger's name alone
   xs = xs.filter(function (x) { return x.kind === "trigger" || !xs.some(function (y) { return y.kind === "trigger" && y.price === x.price; }); });
   if (!xs.length) return;
   el.style.position = "relative";
   var tags = xs.map(function (x) {
     s.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: ""});
-    var n = document.createElement("span"); n.className = "oinamed"; n.textContent = x.title; n.hidden = true;
+    var n = document.createElement("span"); n.className = "oinamed";
+    n.textContent = x.awaited ? "Trigger · " + x.title : x.title; n.hidden = true;
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#C9C9C4;" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
   //: A NAME OUT OF THE FRAME IS HIDDEN, never laid over the timeframes' tabs (M3, revision 4)
   function place() { var hgt = el.clientHeight; xs.forEach(function (x, k) { var y = s.priceToCoordinate(x.price);
     tags[k].hidden = y === null || y < 17 || y > hgt; if (!tags[k].hidden) tags[k].style.top = Math.round(y - 17) + "px"; }); }
+  requestAnimationFrame(function () { requestAnimationFrame(place); });
+  setTimeout(place, 400);
+  c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
+}
+//: A HELD LINE'S STYLE BY ITS ROLE — [lineStyle, lineWidth]: 0 solid, 2 dashed, 4 sparse dots (the four journeys' review)
+var OI_ROLE_STYLE = {plan: [2, 1], bound: [4, 1], limit: [2, 1], placed: [0, 2]};
+//: THE REAL FILLS, a mark at the candle of their moment and at their price (the four journeys' review, 2026-10-29)
+function oiFillMarks(fills, bars, tfs) {
+  //: ONLY ON ITS OWN CANDLE (Vincent's review, 2026-10-29: a fill at 04:02 was marked on the 00:00 candle — antedated):
+  //: a fill whose candle the series does not hold gets no mark at all; its price stays said by its line, « Filled »
+  return (fills || []).map(function (x) { var b = oiTriggerAt(bars, x.time, tfs);
+    //: a dot alone at its price — its name « Filled » sits beside its line, never over the candle
+    return b ? {time: b.time, position: "atPriceMiddle", price: x.price, color: "#58a6ff", shape: "circle", text: ""} : null; })
+    .filter(function (x) { return x; });
+}
+//: A HELD LINE NAMED IN THE CHART, as a configuration's level (`oiNamed`): « Max buy », « Limit » — never in the
+//: price column; it follows its line when the line moves (`oiHeldLine`)
+function oiHeldNames(el, c, s, xs) {
+  [].slice.call(el.querySelectorAll(".oiheld")).forEach(function (n) { n.remove(); });
+  el.style.position = "relative";
+  var tags = xs.map(function (x) {
+    var n = document.createElement("span"); n.className = "oiheld"; n.textContent = x.title; n.hidden = true;
+    n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#9ecbff;" +
+                      "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
+    el.appendChild(n); return n; });
+  //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the
+  //: « Limit » of its rest, one under the other
+  function place() { var hgt = el.clientHeight, last = -99;
+    xs.map(function (x, k) { var o = (window.oiHeldOverride || {})[x.key];
+      return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
+      .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
+      .forEach(function (q) { var t = tags[q.k];
+        t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
+        var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.style.top = top + "px"; }); }
+  c.oiPlaceNames = place;
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
   c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
@@ -344,7 +386,7 @@ function oiDrawChart(el, p, o) {
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
-        if (k.kind === "trigger" && k.tf_s === (p.tf_s || H4)) { top = Math.max(top, k.price); low = Math.min(low, k.price); } });
+        if (k.kind === "trigger" && (k.awaited || k.tf_s === (p.tf_s || H4))) { top = Math.max(top, k.price); low = Math.min(low, k.price); } });
       return {priceRange: {minValue: low, maxValue: top}}; }});
   s.setData(p.bars);
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
@@ -384,7 +426,11 @@ function oiDrawChart(el, p, o) {
     line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
     line(p.stop, "#ef5350", "Stop", 0, 2, false);
     //: THE WORST ENTRY, NAMED BY ITS SIDE (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short
-    if (p.limit !== null && !small) line(p.limit, "#8b98a7", p.limit_label || "", 2, 1, false);
+    if (p.limit !== null && !small) {
+      //: A LIMIT ORDER, SOLID AND NAMED (the four journeys' review, 2026-10-29); an immediate entry's worst price a bound
+      if (p.limit_role === "limit") line(p.limit, "#58a6ff", p.limit_label || "Limit", 0, 2, true);
+      else line(p.limit, "#8b98a7", p.limit_label || "", 2, 1, false);
+    }
   }
   if (!small && !(web && p.keys)) p.levels.forEach(function (v) { line(v, "#4b5563", "", 1, 1, true); });
   //: THE KEY LEVELS THAT MATTER, NAMED (2026-10-06)
@@ -397,12 +443,20 @@ function oiDrawChart(el, p, o) {
   //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
   //: EACH LINE BY ITS ROLE, MOVED IN PLACE (2026-10-12): the Entry line follows the order's figures (its limit) until the fill, then
   //: sits at the fill — `oiHeldLine`, kept across a timeframe switch
-  c.oiHeld = {};
+  c.oiHeld = {}; c.oiRoles = {};
+  //: FOUR THINGS NEVER DRAWN ALIKE (the four journeys' review, 2026-10-29): the planned prices (stop, Target) dashed;
+  //: an immediate entry's worst price, a BOUND, sparse dots, named « Max buy » / « Min sell »; a LIMIT, dashed until it
+  //: is on the book, then solid and thicker, named « Limit »; the real fill a mark (`p.fills`), never a line alone
+  var named = [];
   if (web && p.held) p.held.forEach(function (l) {
     var o = (window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
+    var role = l.role === "limit" && window.oiOnBookNow ? "placed" : (l.role || "plan"), st = OI_ROLE_STYLE[role];
     c.oiLines.push({price: price, axis: true, title: web ? "" : title});
-    c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: 1, lineStyle: 2, lineVisible: true,
-      axisLabelVisible: true, title: web ? "" : title}); });
+    c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
+    c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
+      axisLabelVisible: l.axis !== false, title: web ? "" : title});
+    if (l.name) named.push({key: l.title, price: price, title: l.name}); });
+  if (named.length) oiHeldNames(el, c, s, named);
   (window.oiCharts = window.oiCharts || []).push(c);
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
@@ -415,7 +469,8 @@ function oiDrawChart(el, p, o) {
   if (!small) {
     //: A CONFIGURATION'S LETTERS ON ITS OWN UNIT ALONE (timeframe mandate §2), its B and C named below it
     var atf = p.abc_tf_s || H4, letters = p.abc_tf_s ? tfs === atf : tfs <= H4;
-    var mk = (letters ? oiAbcMarkers(p.abc, p.bars, tfs) : []).concat(web ? oiTriggerMarks(p.trigger, p.bars, tfs) : []);
+    var mk = (letters ? oiAbcMarkers(p.abc, p.bars, tfs) : []).concat(web ? oiTriggerMarks(p.trigger, p.bars, tfs) : [])
+      .concat(web ? oiFillMarks(p.fills, p.bars, tfs) : []);
     mk.sort(function (a, b) { return a.time - b.time; });
     L.createSeriesMarkers(s, mk);
     if (web) oiTriggerLines(c, L, p.trigger, p.bars, tfs);
@@ -587,12 +642,22 @@ window.oiHeldOverride = window.oiHeldOverride || {};
 function oiHeldLine(key, price, title) {
   window.oiHeldOverride[key] = {price: price, title: title || key};
   (window.oiCharts || []).forEach(function (c) { var l = c.oiHeld && c.oiHeld[key];
-    if (l) { try { l.applyOptions({price: price}); } catch (e) {} } });
+    if (l) { try { l.applyOptions({price: price}); } catch (e) {} }
+    if (c.oiPlaceNames) requestAnimationFrame(c.oiPlaceNames); });
 }
 function oiHeldLines(lines) {
   lines.forEach(function (l) { oiHeldLine(l.title, l.price, l.title); });
 }
-window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines;
+//: A LIMIT ON THE BOOK (the four journeys' review, 2026-10-29): its line solid and thicker from the desk's answer —
+//: before, a price planned; kept across a timeframe switch
+function oiOnBook(on) {
+  window.oiOnBookNow = !!on;
+  (window.oiCharts || []).forEach(function (c) { Object.keys(c.oiRoles || {}).forEach(function (k) {
+    if (c.oiRoles[k] !== "limit" || !c.oiHeld[k]) return;
+    var st = OI_ROLE_STYLE[on ? "placed" : "limit"];
+    try { c.oiHeld[k].applyOptions({lineStyle: st[0], lineWidth: st[1]}); } catch (e) {} }); });
+}
+window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines; window.oiOnBook = oiOnBook;
 function oiPlanEntry(price) {
   window.oiPlanEntryAt = price;
   (window.oiCharts || []).forEach(function (c) { var b = c.oiBoxes; if (!b) return;
@@ -841,6 +906,11 @@ def card_payload(f: dict, candles: list, *, now_ms: int, tf: str = "4h") -> dict
         if (trig or {}).get("named"):
             p.update(abc_tf_s=trig.get("abc_tf_s"), trigger={"named": trig["named"]})
     p["limit_label"] = "Entry ≥" if short else "Entry ≤"
+    order = f.get("limit_order") or (f.get("wait") or {}).get("order")
+    if order:
+        #: A LIMIT IS AN ORDER, NAMED « LIMIT » AT ITS OWN PRICE (the four journeys' review, 2026-10-29): never the
+        #: immediate entry's worst price, never drawn like it
+        p.update(limit=float(order["price"]), limit_label="Limit", limit_role="limit")
     return p
 
 
