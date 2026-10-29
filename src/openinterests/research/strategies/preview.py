@@ -305,6 +305,29 @@ def plan_rows(plan: "dict | str", capital: dict, coin: str, doc: dict, sz: int) 
     return rows
 
 
+def trade_block(rows: list, coin: str) -> "dict | None":
+    """THE PLAN AS THE TRADE PAGE'S VALIDATED « TRADE » BLOCK SAYS IT (#746, pinned in `strategies/web/VALIDATED.json`;
+    Vincent, 2026-10-29: the Builder preview reuses it, no other layout): Entry · Stop · Target · RR · Risk · Size in its
+    words — « ≤ $11.211 » at once (« ≥ » a Short), « $10.989 · limit » for a limit —, and its status line, « Not
+    takeable · » and why, or nothing. The rows the desk alone knows (At the stops after, Leverage) are not the preview's."""
+    from openinterests.research.momentum_breakout import trade_view as tv, ui
+    by = {r[0]: r for r in rows}
+    if "No plan" in by or "Stop" not in by:
+        return None
+    lim = by.get("Limit")
+    w = lim or by.get("Maximum buy price") or by.get("Minimum sell price")
+    px = D(w[1])
+    entry = f"{ui.price_text(px)} · limit" if lim else f"{'≤' if w[0] == 'Maximum buy price' else '≥'} {ui.price_text(px)}"
+    size = D(by["Size"][1])
+    ex = by.get("Execution")
+    takeable = ex is None or ex[1] == "Within the trader's limits today"
+    return {"rows": [["Entry", entry], ["Stop", ui.price_text(D(by["Stop"][1]))], ["Target", ui.price_text(D(by["Target"][1]))],
+                     ["RR", by["Risk-reward"][1].replace(" R", "")], ["Risk", by["Loss at the stop"][1]],
+                     ["Size", f"{size.normalize():f} {ui.short(coin)} · ${tv._q(size * px, '1'):,}"]],
+            "status": "" if takeable else "Not takeable · " + ex[2],
+            "entry": ui.price_text(px), "stop": ui.price_text(D(by["Stop"][1])), "target": ui.price_text(D(by["Target"][1]))}
+
+
 def _limit_words(doc: dict, long: bool) -> str:
     """A limit's rule in the page's words: « at B », « 1 % under the close », « on the level »."""
     from . import configuration as cf
@@ -516,6 +539,9 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
         if isinstance(row["plan"], dict) and chart in (None, coin):
             row["chart"] = plan_chart.from_reading(row["plan"], r)
         rows.append(row)
+    for row in rows:
+        if row.get("plan_rows"):
+            row["trade"] = trade_block(row["plan_rows"], row["coin"])
     return {"instants": instants, "capital": capital, "instruments": rows,
             "capital_line": capital_line(capital or {}, doc["risk"]["capital_base"]),
             "cvd": binance.coverage() if cvd else None,

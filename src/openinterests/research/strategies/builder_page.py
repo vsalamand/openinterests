@@ -1092,35 +1092,22 @@ SCRIPT = r"""
     var charted = planned.filter(function (r) { return r.chart; });
     return {planned: planned, row: charted.filter(function (r) { return r.coin === S.chartCoin; })[0] || charted[0] || null}; }
   function trade() {
-    var comp = compOf(), pr = planRow(), row = pr.row, h = "", by = {};
+    var comp = compOf(), pr = planRow(), row = pr.row, h = "", by = {}, T = row && row.trade;
     if (row) row.plan_rows.forEach(function (x) { by[x[0]] = x; });
     if (pr.planned.length > 1) h += '<div class="mkt">' + segH("coin", pr.planned.map(function (r) { return [r.coin, r.coin]; }), row && row.coin) + "</div>";
+    //: THE PLAN AS THE TRADE PAGE'S VALIDATED « TRADE » BLOCK SAYS IT (#746; Vincent, 2026-10-29): the chart, then its rows —
+    //: Entry · Stop · Target · RR · Risk · Size —, then its status line; no tiles, no card, nothing folded
     if (row) {
-      var w = by.Limit || by["Maximum buy price"] || by["Minimum sell price"], rr = by["Risk-reward"] ? " · " + by["Risk-reward"][1] : "";
-      h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div><div class="figs">' +
-        [[w && ({"Maximum buy price": "Max buy", "Minimum sell price": "Min sell"}[w[0]] || w[0]), w && w[1]], ["Stop", by.Stop && by.Stop[1]], ["Target", by.Target && by.Target[1] + rr],
-         ["Loss", by["Loss at the stop"] && by["Loss at the stop"][1]]].filter(function (f) { return f[0] && f[1]; }).map(function (f) {
-          return '<div class="fig"><div class="fk">' + esc(f[0]) + '</div><div class="fv">' + esc(f[1]) + "</div></div>"; }).join("") + "</div>";
-    } else { h += '<div class="bempty slim">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
-    var ex = by.Execution, blocked = ex && ex[1] !== "Within the trader's limits today";
-    h += '<div class="card"><div class="cardh"><span>Trade</span>' + (S.v2 && S.incomplete ? '<span class="dir d-wait" title="' + esc(S.incomplete) + '">Incomplete</span>' : blocked ? '<button class="dir d-wait" id="bwhy">Not executable</button>' :
-      row ? '<span class="dir d-long">Executable</span>' : "") + "</div>";
-    if (comp && comp.configuration) h += [["direction", "Direction"], ["configuration", "Setup"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"],
-      ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) { var x = v2Row(comp, r[0]);
-      return rowH(r[0], x[2] || r[1], x[0], "", x[1], x[3]); }).join("");
-    else if (comp) h += [["direction", "Direction"], ["entry", "Entry"], ["stop", "Stop"], ["target", "Target"], ["after_fill", "Exit rule"], ["validity", "Validity"], ["size", "Size"]].map(function (r) {
-      return rowH(r[0], r[1], modVal(comp, r[0])); }).join("");
-    else h += '<div style="padding:14px"><button class="bbtn pri" id="bcompose">Compose a plan</button></div>';
-    h += "</div>";
-    if (row) { var rest = row.plan_rows.filter(function (x) { return ["Limit", "Maximum buy price", "Minimum sell price", "Stop", "Target", "Loss at the stop", "Risk-reward",
-      "Execution", "Status", "Direction"].indexOf(x[0]) < 0; });
-      if (rest.length) h += '<details class="bdet"><summary>Details</summary><table class="bfig2">' + rest.map(function (x) {
-        return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "</td><td>" + esc(x[2] || "") + "</td></tr>"; }).join("") + "</table></details>"; }
+      h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div>';
+      if (T) h += '<div class="v6"><div class="sec">Trade</div><div class="tb">' + T.rows.map(function (x) {
+          return '<div class="hr"><span>' + esc(x[0]) + '</span><b class="">' + esc(x[1]) + "</b></div>"; }).join("") +
+        '<div class="bact"><div class="ost"><b class="no" id="bpstatus">' + esc(T.status) + "</b></div></div></div></div>";
+    } else if (S.v2 && S.incomplete) { h += '<div class="bempty slim inc">' + esc("Not takeable · " + S.incomplete) + "</div>"; }
+    else { h += '<div class="bempty slim">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
+    if (!comp) h += '<div style="padding:14px 0"><button class="bbtn pri" id="bcompose">Compose a plan</button></div>';
     el("btrade").innerHTML = h; planCard();
     Array.prototype.forEach.call(el("btrade").querySelectorAll(".mkt [data-seg] button"), function (b) { b.onclick = function () { S.chartCoin = b.dataset.v; trade(); }; });
-    if (el("bwhy")) el("bwhy").onclick = function () { sheet("Not executable", '<ul class="why">' + ex[2].split(" · ").map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>", null); };
     if (el("bcompose")) el("bcompose").onclick = function () { op(S.v2 ? {op: "result", kind: "plan:composed"} : {op: "result", kind: "plan:composed", composition: K.cat.composer.defaults}); };
-    Array.prototype.forEach.call(el("btrade").querySelectorAll(".card [data-row]"), function (b) { b.onclick = function () { editModule(b.dataset.row); }; });
     if (row && window.oiDrawChart) {
       var n = row.chart.bars.length, cp = Object.assign({}, row.chart, {frame: {from: Math.max(0, n - 45), to: n + 12}});
       var c = oiDrawChart(el("bchart"), cp, {web: true});
@@ -1131,8 +1118,8 @@ SCRIPT = r"""
       //: (consolidated review of the Playbook preview, 2026-10-28); on a desktop, beside their axis labels as before
       var phone = window.innerWidth < 520, said = (cp.named || []).slice();
       //: each price written as the plan's figures write it (« Stop 8.9999 », never the axis's « 9.000 »)
-      var plan = (last !== null ? [[last, "#8b98a7", "Signal close", 3, String(last)]] : []).concat([[cp.target, "#26a69a", "Target", 2, by.Target && by.Target[1]],
-        [cp.entry, "#58a6ff", cp.entry_label, 2, w && w[1]], [cp.stop, "#ef5350", "Stop", 2, by.Stop && by.Stop[1]]]);
+      var plan = (last !== null ? [[last, "#8b98a7", "Signal close", 3, "$" + String(last)]] : []).concat([[cp.target, "#26a69a", "Target", 2, T && T.target],
+        [cp.entry, "#58a6ff", cp.entry_label, 2, T && T.entry], [cp.stop, "#ef5350", "Stop", 2, T && T.stop]]);
       plan.forEach(function (x) {
         c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: x[3], lineVisible: true, axisLabelVisible: !phone, title: phone ? "" : x[2]});
         if (phone) said.push({price: x[0], title: x[2] + " " + (x[4] || String(x[0])), color: x[1]}); });
@@ -1496,7 +1483,7 @@ SCRIPT = r"""
   function render() { top(); nav(); rules(); universe(); risk(); trade(); planCard(); observedList(); loadPreview(); }
   //: THE PLAN ON A MARKET ONLY WHEN THERE IS ONE TO SHOW (Playbook v15): its chart, or a state its header says
   //: (incomplete, not executable) — never an empty card nor « No preview » under the rows
-  function planCard() { var t = el("btrade"); if (t) t.hidden = !el("bchart") && !t.querySelector(".cardh .dir"); }
+  function planCard() { var t = el("btrade"); if (t) t.hidden = !el("bchart") && !t.querySelector(".inc, #bcompose"); }
   //: ARCHIVE AND RESTORE (§8.1): never erased; the strategy in service is refused by the editor
   el("barchive").onclick = function () {
     var verb = S.archived ? "restore" : "archive";
@@ -1542,7 +1529,9 @@ def builder_page(ident: str, name: str) -> str:
     from . import levels as lv
     k = {"id": ident, "cat": catalogue.payload(), "cmp": edit_page.CMP, "names": lv.NAMES, "outputs": OUTPUTS,
          "risk": [list(f) for f in edit_page.RISK]}
-    body = (pages.CSS + CSS + '<div class="btop"><div class="brow">'
+    from openinterests.research.momentum_breakout import trade_view
+    #: THE TRADE PAGE'S OWN BLOCK STYLE (#746), aligned on the Builder's column
+    body = (pages.CSS + CSS + "<style>" + trade_view.CSS + "#btrade .v6 .tb,#btrade .v6 .sec{margin-left:0;margin-right:0}</style>" + '<div class="btop"><div class="brow">'
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'

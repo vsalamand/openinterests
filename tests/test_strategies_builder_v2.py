@@ -187,7 +187,7 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     p.click("#bdoremove")
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     assert "A-B-C no longer in the setup" in p.inner_text("#bstatus")
-    assert p.locator('#bcrit [data-rsec="setup"] .kcard').count() == 0 and "INCOMPLETE" in p.inner_text("#btrade .cardh").upper()
+    assert p.locator('#bcrit [data-rsec="setup"] .kcard').count() == 0 and "Not takeable" in p.inner_text("#btrade .inc")
     p.click("#badd-setup")
     p.locator('#blayer .pick[data-add="m.breakout_high"]').click()
     assert p.locator('#blayer [data-seg="w"]').count() == 0                         # the setup's unit, nothing to choose
@@ -195,7 +195,7 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     setups = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "setup"]
     assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
-    assert "Breakout · 20-candle high" in p.inner_text('#bcrit [data-rsec="setup"] .kcard') and "INCOMPLETE" not in p.inner_text("#btrade .cardh").upper()
+    assert "Breakout · 20-candle high" in p.inner_text('#bcrit [data-rsec="setup"] .kcard') and p.locator("#btrade .inc").count() == 0
     assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "After a trigger"
 
 
