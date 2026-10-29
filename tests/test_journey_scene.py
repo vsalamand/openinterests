@@ -44,6 +44,8 @@ def test_the_scene_serves_the_pages_the_desk_and_its_events_labelled(tmp_path, s
         code, out = _http(port, "/api/approve", body, {"X-OI-Decide": "1", "Content-Type": "application/json"})
         assert code == 200 and json.loads(out)["state"]["panel"] == "confirming"
         assert _http(port, "/scene/trigger", b"")[0] == 200
+        code, got = _http(port, "/scene/candles?coin=COINC&interval=1h")
+        assert code == 200 and json.loads(got) and json.loads(got)[0]["s"] == "COINC"
         code, chat = _http(port, "/scene/telegram")
         assert code == 200 and "TEST SCENE" in chat and "Markets ›" in chat
     finally:

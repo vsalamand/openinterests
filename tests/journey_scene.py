@@ -48,20 +48,59 @@ class JourneyScene:
         self.render()
 
     def _on_b(self, c: dict) -> dict:
-        """C's trigger on a FIXED level — B, sealed at Confirm — and its limit on it, as an automatic key level's: the
-        threshold awaited and the order placed at the same price, told apart; B keeps the mobile rule (6-candle high)."""
+        """C, COHERENT FROM ITS WAIT TO ITS FILL (Vincent's review, 2026-10-29): its own version whose entry is a 1H close
+        above B — sealed at Confirm at 3.50 — and a limit on that level, so its Why names the threshold it waits for;
+        its 1H candles below 3.50 until its trigger's close above it (`hourly`). B keeps the mobile rule (6-candle high)."""
         import json as _json
         from openinterests.research import recommendations as recs
         from openinterests.research.momentum_breakout import trade_view
+        from tests.in_service_scene import in_service
+        from tests.test_prepared_entry_waiting_engine import b_level_doc
         sc = self.sc
-        w = dict(c, waiting=dict(c["waiting"], words="1H close > B", level="3.50", sealed=True, kind="b", name="B",
-                                 index=1, origin_ms=sc.t * 1000 - 5 * 86_400_000))
+        d = b_level_doc()
+        d["result"]["composition"]["entry"]["order"] = {"kind": "limit", "price": "breakout_level"}
+        st = {"id": "pullback-on-b", "name": "Pullback · close above B", "version": 1, "sha256": "cd" * 32}
+        d.update(id=st["id"], name=st["name"], version=st["version"])
+        (sc.root / "strategies" / st["id"]).mkdir(parents=True, exist_ok=True)
+        (sc.root / "strategies" / st["id"] / "v1.json").write_text(_json.dumps(d))
+        in_service(sc.root, st, document=d)
+        old_id = c["id"]
+        w = dict(c, id="pullback-on-b--COINC-cfgC-w", strategy=st,
+                 waiting=dict(c["waiting"], words="1H close > B", level="3.50", sealed=True, kind="b", name="B", index=1,
+                              origin_ms=sc.t * 1000 - 5 * 86_400_000))
+        path = recs.path_of(sc.root, old_id)
+        if path.exists():
+            path.unlink()
         recs.write_waiting(sc.root, w)
         view = sc.root / recs.DIR / "watching.json"
         rows = _json.loads(view.read_text())["rows"]
         words = trade_view.wait_trigger({"wait": w["waiting"]})
-        view.write_text(_json.dumps({"rows": [dict(r, waits=words) if r["coin"] == "COINC" else r for r in rows]}))
+        view.write_text(_json.dumps({"rows": [dict(r, waits=words, strategy=st["name"], strategy_id=st["id"])
+                                              if r["coin"] == "COINC" else r for r in rows]}))
+        self.triggered_ms, self.c_filled = None, False
         return w
+
+    def hourly(self, coin: str) -> list:
+        """THE SCENE'S 1H CANDLES OF `coin`, Hyperliquid's shape, up to the one forming now: C's below 3.50 until the close
+        its trigger reads (3.52), then the candle forming around its order and its fills (low 3.50 once filled);
+        another market's, none (its 1H chart says it has none)."""
+        if coin != "COINC":
+            return []
+        H, now = 3_600_000, self.sc.t * 1000
+        forming = now // H * H
+        out = []
+        for t in range(forming - 48 * H, forming + H, H):
+            if self.triggered_ms is not None and t == self.triggered_ms - H:
+                o, h, l, c = "3.47", "3.53", "3.46", "3.52"                       # the close above B: its trigger
+            elif t == forming and self.triggered_ms is not None:
+                mark = str(self.s.tn.book.marks["COINC"])
+                o, h, l, c = "3.52", "3.58", "3.50" if self.c_filled else "3.52", mark
+            else:
+                k = (t // H) % 6
+                o, c = str(D("3.40") + D(k) / 100), str(D("3.41") + D(k) / 100)
+                h, l = str(D(c) + D("0.02")), str(D(o) - D("0.02"))
+            out.append({"t": t, "T": t + H - 1, "s": coin, "i": "1h", "o": o, "h": h, "l": l, "c": c, "v": "1000", "n": 10})
+        return out
 
     def _immediate(self, a: dict) -> dict:
         """An immediate entry of the same strategy on COIND: no order of its own — Confirm buys at once, within its
@@ -118,18 +157,24 @@ class JourneyScene:
         cap, C's limit rests below the price."""
         from openinterests.research import recommendations as recs
         sc, tn = self.sc, self.s.tn
-        sc.t += 120
+        #: THE NEXT 1H CLOSE IS THE TRIGGER'S (2026-10-29): the clock past it, its candle C's close above B
+        self.triggered_ms = (sc.t * 1000 // 3_600_000 + 1) * 3_600_000
+        sc.t = self.triggered_ms // 1000 + 60
         tn.book.marks["COINC"] = D("3.58")
         tn.main.mids["COINC"] = "3.58"
         for key in ("B", "C"):
             [w] = [y for y in recs.waiting(sc.root) if y["id"] == self.ids[key]]
             if not any(e.get("kind") == "triggered" for e in w["events"]):
-                w["events"].append({"at": "t", "kind": "triggered", "close_ms": sc.t * 1000 - 60_000})
+                w["events"].append({"at": "t", "kind": "triggered", "close_ms": self.triggered_ms})
                 recs.write_waiting(sc.root, w)
         self.cycle(3)
 
     def fill(self, key: str, qty: float) -> None:
         """`qty` of `key`'s order resting filled on the book (the double's), then the trader's pass reads it."""
+        if key == "C":                                   # the price came back to its limit: the candle says it
+            self.c_filled = True
+            self.s.tn.book.marks["COINC"] = D("3.50")
+            self.s.tn.main.mids["COINC"] = "3.50"
         self.s.tn.book.fill_part(self.s.proposal(self.ids[key])["cloid"], qty)
         self.cycle()
 
@@ -217,6 +262,13 @@ def serve(scene: JourneyScene, port: int, api_port: int) -> ThreadingHTTPServer:
             url = urlparse(self.path)
             if url.path.startswith("/api/"):
                 return self._forward("GET")
+            if url.path == "/scene/candles":
+                #: HYPERLIQUID'S candleSnapshot, ANSWERED BY THE SCENE (the driver routes the browser's read here): the
+                #: scene's 1H candles; any other unit or market, none
+                q = parse_qs(url.query)
+                with scene.lock:
+                    got = scene.hourly(q["coin"][0]) if q.get("interval", [""])[0] == "1h" else []
+                return self._send(200, json.dumps(got).encode())
             if url.path == "/scene/telegram":
                 with scene.lock:
                     return self._send(200, scene.telegram().encode(), "text/html; charset=utf-8")
