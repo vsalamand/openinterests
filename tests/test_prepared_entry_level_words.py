@@ -61,7 +61,8 @@ def test_a_wait_s_page_names_its_sealed_level_in_the_chart_never_a_second_price_
                                                              origin_ms=now, index=1, words="1H close > B")))
     after, named = payload()
     assert after == keys                                                             # no price label of its own
-    assert json.loads(named.group(1)) == [{"price": 3.45, "title": "B", "tf_s": 3600, "kind": "trigger"}]
+    #: awaited: drawn on every unit as the threshold (the four journeys' review, 2026-10-29)
+    assert json.loads(named.group(1)) == [{"price": 3.45, "title": "B", "tf_s": 3600, "kind": "trigger", "awaited": True}]
 
 
 def test_the_conditions_never_repeat_an_identifiable_level_s_trigger():
@@ -120,8 +121,9 @@ def test_the_chart_frames_and_names_the_trigger_once_and_hides_a_name_out_of_its
         return got
     on_b = [{"price": 4.6, "title": "B", "tf_s": 14400, "kind": "trigger"},
             {"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]
-    #: framed, named once — as the threshold awaited (the four journeys' review, 2026-10-29)
-    assert shown(on_b) == ["Trigger · B"]
+    assert shown(on_b) == ["B"]                                                       # framed, named once
+    #: a wait's level awaited: on every unit, named as the threshold (the four journeys' review, 2026-10-29)
+    assert shown([dict(on_b[0], tf_s=3600, awaited=True)]) == ["Trigger · B"]
     assert shown([{"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]) == []   # out: hidden
 
 

@@ -854,7 +854,7 @@ def plan_view(f, *, candles, capture, marks, account, now_ms, history=None, summ
                 trig = dict(p.get("trigger") or {})
                 trig["named"] = list(trig.get("named") or []) + [
                     {"price": float(w["level"]), "title": name, "tf_s": chart.TF_S.get(w.get("timeframe"), 3600),
-                     "kind": "trigger"}]
+                     "kind": "trigger", "awaited": True}]
                 p = dict(p, trigger=trig)
             if trade_view.target_words(f):
                 #: B'S TARGET IS ITS RULE UNTIL THE FILL (user review of 747ab456): drawn as certain as the card says it
