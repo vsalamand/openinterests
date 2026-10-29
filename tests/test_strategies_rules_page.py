@@ -501,3 +501,26 @@ def test_a_limit_at_confirm_rests_from_confirm_s_close(v2_page):
     #: the order under Confirm's close, the fill coming down to it
     assert g["order"]["y"] > g["closeTop"]
     assert "Confirm" in shown.locator("text").all_text_contents()
+
+
+
+@pytest.mark.parametrize("v2_page", WIDTHS, indirect=True)
+def test_a_limit_plan_s_preview_row_says_its_limit_and_the_block_its_refusal(v2_page):
+    """Captures of #1102: the market's line read « RR 3.5 at the limit undefined »; the block lost its status line."""
+    p, root = v2_page
+    rows = [["Direction", "Long", ""], ["Reference price", "11.1", ""], ["Limit", "10.989", "1 % under the close"],
+            ["Stop", "8.9999", ""], ["Target", "15.633", "2 R"], ["Risk-reward", "2.3 R", "at the limit"],
+            ["Size", "2.51", "AVAX · at the limit"], ["Loss at the stop", "$4.99", ""],
+            ["Execution", "Not executable today", "stop 18.1 % from the limit — the trader's limit is 10 %"]]
+    from openinterests.research.strategies import preview as pv
+    store.record_preview(root, ID, {"at_ms": 0, "on": "v1", "fingerprint": doc.fingerprint(store.load(root, ID, 1)), "coins": ["AVAX"],
+                                    "result": {"instruments": [{"coin": "AVAX", "selected": True, "verdicts": [], "plan_rows": rows,
+                                               "trade": pv.trade_block(rows, "AVAX"),
+                                               "armed": {"state": "entry", "reasons": [], "configuration": {
+                                                   "kind": "signal", "timeframe": "Daily", "confirmed_ms": 0}}}]}})
+    p.reload()
+    p.wait_for_selector(".kcard")
+    if p.viewport_size["width"] < 800:
+        p.click("#bsheet")
+    line = p.inner_text('#bpv .bres[data-coin="AVAX"]')
+    assert "undefined" not in line and "limit 10.989" in line and "RR 2.3 at the limit 10.989" in line

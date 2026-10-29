@@ -381,7 +381,9 @@ def test_the_preview_s_plan_is_the_trade_page_s_validated_block(page):
     p, _root, w = page
     run_preview(p, w)
     p.wait_for_function("window.__oiTrade && document.querySelector('#btrade .tb') !== null")
-    assert list(trade_rows(p)) == ["Entry", "Stop", "Target", "RR", "Risk", "Size"]
+    assert list(trade_rows(p)) == ["Entry", "Stop", "Target", "RR", "Risk", "At the stops after", "Size", "Leverage"]
+    #: ITS STATUS LINE ENDS IT, ALWAYS SAID: « Takeable », or « Not takeable · » and why
+    assert p.locator("#btrade .tb .bact .ost b").is_visible() and p.inner_text("#btrade .tb .bact .ost b") != ""
     assert p.locator("#btrade .v6 .sec").inner_text().lower() == "trade"
     assert p.locator("#btrade details, #btrade .fig, #btrade .figs, #btrade .card").count() == 0
     assert trade_rows(p)["Entry"].startswith("≤ $")                                   # At once: its worst entry

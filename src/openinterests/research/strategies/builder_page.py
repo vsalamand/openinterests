@@ -1101,7 +1101,7 @@ SCRIPT = r"""
       h += '<h3 class="btitle">' + esc(row.chart.title) + '</h3><div id="bchart" class="bchart"></div>';
       if (T) h += '<div class="v6"><div class="sec">Trade</div><div class="tb">' + T.rows.map(function (x) {
           return '<div class="hr"><span>' + esc(x[0]) + '</span><b class="">' + esc(x[1]) + "</b></div>"; }).join("") +
-        '<div class="bact"><div class="ost"><b class="no" id="bpstatus">' + esc(T.status) + "</b></div></div></div></div>";
+        '<div class="bact"><div class="ost"><b class="' + (T.ok ? "ok" : "no") + '" id="bpstatus">' + esc(T.status) + "</b></div></div></div></div>";
     } else if (S.v2 && S.incomplete) { h += '<div class="bempty slim inc">' + esc("Not takeable · " + S.incomplete) + "</div>"; }
     else { h += '<div class="bempty slim">' + (S.preview && S.preview.preview ? "No plan in this sample" : "No preview") + "</div>"; }
     if (!comp) h += '<div style="padding:14px 0"><button class="bbtn pri" id="bcompose">Compose a plan</button></div>';
@@ -1424,8 +1424,9 @@ SCRIPT = r"""
       (a.state === "waiting" && a.candles_left ? " · expires in " + span(a.candles_left, g.timeframe) : "") : (a.reasons[0] || "");
     var two = "";
     if (a.state === "entry" && r.plan_rows) { var by = {}; r.plan_rows.forEach(function (x) { by[x[0]] = x[1]; });
-      var w = by["Maximum buy price"] || by["Minimum sell price"];
-      two = [w && (long_ ? "max buy " : "min sell ") + w, by.Stop && "stop " + by.Stop, by.Target && "Target " + by.Target,
+      //: A LIMIT'S PRICE, OR AT ONCE THE WORST ALLOWED ONE: the price the RR is read at — never « undefined »
+      var w = by.Limit || by["Maximum buy price"] || by["Minimum sell price"];
+      two = [w && (by.Limit ? "limit " : long_ ? "max buy " : "min sell ") + w, by.Stop && "stop " + by.Stop, by.Target && "Target " + by.Target,
              by["Risk-reward"] && "RR " + by["Risk-reward"].replace(" R", "") + " at the limit " + w,
              //: what the Trade card says, said here too: a plan the trader would refuse is not read as an entry to take
              by.Execution && by.Execution !== "Within the trader's limits today" && "not executable"].filter(Boolean).join(" · ") ||
