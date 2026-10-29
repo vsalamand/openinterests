@@ -334,7 +334,7 @@ def at_order(doc: dict, r, a: dict, plan: dict, *, sz: int, capital_usd) -> "dic
     #: THE STOP'S SIDE, as the order's size rule refuses it (`testnet.size_at`): a Long's limit above its stop
     if (px <= stop) if long_ else (px >= stop):
         side = "at" if px == stop else ("under" if px < stop else "above")
-        return f"Limit {px.normalize():f} is {side} the stop {stop.normalize():f}"
+        return f"Limit {px.normalize():f} is {side} the stop {plan['initial_stop']}"           # as the plan writes it
     distance = abs(px - stop)
     size = template.size_at(capital_usd, D(doc["risk"]["risk_per_plan"]), distance, sz)
     if size <= 0:

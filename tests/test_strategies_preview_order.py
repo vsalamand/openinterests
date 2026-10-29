@@ -13,7 +13,7 @@ import pytest
 from openinterests.research.strategies import evaluate as ev, plan_chart, preview as pv
 from tests.test_prepared_entry_version import _a_version
 from tests.test_strategies_abc_any_unit import HAND, T0, series
-from tests.test_strategies_arming import CONF, DAY, _k, daily, hourly, reading
+from tests.test_strategies_arming import CONF, DAY, _k, b_doc, daily, hourly, reading
 from tests.test_strategies_configuration import crit, version
 
 CAPITAL = {"reference": {"amount": "500", "at": "2026-09-01T00:00:00.000Z"}, "account": None}
@@ -126,3 +126,13 @@ def test_the_plan_title_says_its_unit_as_the_page_does():
     plan = {"entry_tf": "4h", "signal_close_ms": 0, "initial_stop": "1", "target": {"price": "3", "kind": "2 R"},
             "worst_entry": "2", "direction": "long"}
     assert plan_chart.payload(plan, [], coin="BTC")["title"].startswith("BTC · 4H · ")
+
+
+def test_a_refused_limit_writes_the_stop_as_the_plan_does():
+    """« Stop 10.080 » on the card, « … above the stop 10.080 » in the refusal — never « 10.08 » beside it."""
+    d = b_doc()
+    d["result"]["composition"]["direction"] = "short"
+    d["result"]["composition"]["entry"] = {"kind": "confirmation", "max_over": "0.01",
+                                           "order": {"kind": "limit", "price": "under_close", "pct": "0.2"}}
+    plan = {"direction": "short", "reference_price": "9.6", "initial_stop": "10.080", "target": {"price": "8.352", "kind": "2 R"}}
+    assert pv.at_order(d, None, {"configuration": None}, plan, sz=2, capital_usd=D("500")) == "Limit 11.52 is above the stop 10.080"
