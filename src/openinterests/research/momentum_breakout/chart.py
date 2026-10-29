@@ -308,14 +308,17 @@ function oiTriggerLines(c, L, t, bars, tfs) {
 //: charts of a shorter unit, the trigger's level on its own — a dashed line, its name at its price on the left
 function oiNamed(el, c, s, t, tfs) {
   [].slice.call(el.querySelectorAll(".oinamed")).forEach(function (n) { n.remove(); });
-  var xs = ((t && t.named) || []).filter(function (x) { return x.kind === "trigger" ? x.tf_s === tfs : x.tf_s > tfs; });
+  //: THE THRESHOLD AWAITED ON EVERY UNIT (the four journeys' review, 2026-10-29): a trigger's fixed level is a price —
+  //: shown on the chart the page opens on too, named « Trigger · … », never mistaken for the order placed
+  var xs = ((t && t.named) || []).filter(function (x) { return x.kind === "trigger" ? true : x.tf_s > tfs; });
   //: ONE NAME PER LEVEL (M3, revision 4): a trigger on B is the configuration's B — its trigger's name alone
   xs = xs.filter(function (x) { return x.kind === "trigger" || !xs.some(function (y) { return y.kind === "trigger" && y.price === x.price; }); });
   if (!xs.length) return;
   el.style.position = "relative";
   var tags = xs.map(function (x) {
     s.createPriceLine({price: x.price, color: "#8b98a7", lineWidth: 1, lineStyle: 2, lineVisible: true, axisLabelVisible: false, title: ""});
-    var n = document.createElement("span"); n.className = "oinamed"; n.textContent = x.title; n.hidden = true;
+    var n = document.createElement("span"); n.className = "oinamed";
+    n.textContent = x.kind === "trigger" ? "Trigger · " + x.title : x.title; n.hidden = true;
     n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#C9C9C4;" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
@@ -330,7 +333,9 @@ function oiNamed(el, c, s, t, tfs) {
 var OI_ROLE_STYLE = {plan: [2, 1], bound: [4, 1], limit: [2, 1], placed: [0, 2]};
 //: THE REAL FILLS, a mark at the candle of their moment and at their price (the four journeys' review, 2026-10-29)
 function oiFillMarks(fills, bars, tfs) {
-  return (fills || []).map(function (x) { var b = oiTriggerAt(bars, x.time, tfs);
+  //: a fill after the last candle drawn sits on the last one — the candle still forming is not drawn
+  return (fills || []).map(function (x) { var last = bars.length ? bars[bars.length - 1] : null;
+    var b = oiTriggerAt(bars, x.time, tfs) || (last && x.time >= last.time ? last : null);
     return b ? {time: b.time, position: "atPriceMiddle", price: x.price, color: "#58a6ff", shape: "circle", text: "Filled"} : null; })
     .filter(function (x) { return x; });
 }
@@ -373,7 +378,7 @@ function oiDrawChart(el, p, o) {
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
-        if (k.kind === "trigger" && k.tf_s === (p.tf_s || H4)) { top = Math.max(top, k.price); low = Math.min(low, k.price); } });
+        if (k.kind === "trigger") { top = Math.max(top, k.price); low = Math.min(low, k.price); } });
       return {priceRange: {minValue: low, maxValue: top}}; }});
   s.setData(p.bars);
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two

@@ -120,7 +120,8 @@ def test_the_chart_frames_and_names_the_trigger_once_and_hides_a_name_out_of_its
         return got
     on_b = [{"price": 4.6, "title": "B", "tf_s": 14400, "kind": "trigger"},
             {"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]
-    assert shown(on_b) == ["B"]                                                       # framed, named once
+    #: framed, named once — as the threshold awaited (the four journeys' review, 2026-10-29)
+    assert shown(on_b) == ["Trigger · B"]
     assert shown([{"price": 4.6, "title": "B · Daily", "tf_s": 86400, "kind": "configuration"}]) == []   # out: hidden
 
 
