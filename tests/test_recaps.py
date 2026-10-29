@@ -218,3 +218,20 @@ def test_the_preference_s_words_and_bounds():
                 {"mode": "times", "times": ["08:00"], "days": ["Xyz"]}, {"mode": "never"}):
         with pytest.raises(ValueError):
             recaps.clean(bad)
+
+
+def test_a_recap_carries_watching_s_changes_since_the_previous_recap(tmp_path):
+    """As a close's list carries its close's (rec-list*), a recap carries Watching's changes from the closes since the
+    previous recap, each configuration in its last state; the next recap, only the newer ones."""
+    from tests.test_swing_watching_changed import cycle
+    s = Scene(tmp_path, SOL, scan=False)
+    prefs(s, at("12:00"), times=["16:30", "18:30"])
+    cycle(s.root, (CLOSE, "AAVE", "armed"), ("2026-10-10T13:00:00.000Z", "SUI", "armed"),
+          ("2026-10-10T14:00:00.000Z", "SUI", "invalidated"), ("2026-10-10T15:00:00.000Z", "DOGE", "armed"))
+    run_at(s, "16:30")
+    assert sent(s)[0].split("\n\n")[-2].splitlines() == ["<b>Watching</b>", "AAVE · ttttt · armed",
+                                                         "SUI · ttttt · invalidated"]
+    later = dict(ETH, close="2026-10-10T15:00:00.000Z")
+    (s.root / "recommendations" / f"{later['id']}.json").write_text(json.dumps(later))
+    run_at(s, "18:30")
+    assert sent(s)[1].split("\n\n")[-2].splitlines() == ["<b>Watching</b>", "DOGE · ttttt · armed"]
