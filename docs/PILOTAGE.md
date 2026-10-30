@@ -62,7 +62,7 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-29)
+## 2 · Position actuelle (2026-10-30)
 
 **Aucune campagne ouverte.** La campagne Testnet `validation-testnet-2026-10-21` (checkpoint sur `F`,
 `35641282`) a été **ANNULÉE le 2026-10-27** (Vincent : « la campagne peut être annulée. Je n'ai rien pu tester
@@ -72,10 +72,10 @@ archivé `go-2026-10-21-35641282-cancelled-2026-10-27.json`. Le service `openint
 compte relu à plat avant et après (51,880723 USDC, aucune position, aucun ordre). Un futur checkpoint le
 réinstalle sous son propre GO.
 
-**En service sur le VPS : `1afa5561`** (déploiement du 2026-10-29 13:33 UTC, commit exact transporté par
+**En service sur le VPS : `87668a37`** (déploiement du 2026-10-30 07:23 UTC, commit exact transporté par
 `git bundle`, avance rapide seulement ; le jeton GitHub du VPS reste refusé, sa révocation est traitée par
 Vincent à part). Déploiements de la phase : `e0d01e2b` le 2026-10-27, `739cb167` le 2026-10-29 10:05 UTC,
-`1afa5561` le 2026-10-29 13:33 UTC ; après chacun, passes du moteur sans erreur et registre d'activations
+`1afa5561` le 2026-10-29 13:33 UTC, `87668a37` le 2026-10-30 07:23 UTC ; après chacun, passes du moteur sans erreur et registre d'activations
 inchangé (24 lignes). Ce qui est en service :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
   clôture, sinon le plus proche devant ; ordre de la stratégie conservé (option B) ; une période non couverte
@@ -91,11 +91,19 @@ inchangé (24 lignes). Ce qui est en service :
 - **les quatre parcours d'entrée** (#1103 – #1105, validation groupée de Vincent le 2026-10-29, revue 4/5) :
   immédiat, limite à Confirm, autorisation puis immédiat, autorisation puis limite, distingués dans la liste,
   la confirmation, l'en-tête, le suivi et le graphique (prix prévus, seuil, ordre au carnet, remplissages) ;
-  références figées, un test refuse tout candidat restant (`tests/test_no_pending_candidate.py`).
+  références figées, un test refuse tout candidat restant (`tests/test_no_pending_candidate.py`) ;
+- **les Notifications** (#1108 envoi, #1109 page ; validées par Vincent le 2026-10-30, revue 4/5 ; cadrage
+  `openinterests-reviews/40-notifications`) : récapitulatifs d'opportunités « At each close » (défaut, le
+  comportement d'avant) ou « At chosen times » (heures et jours de Paris choisis, au plus un récapitulatif par
+  créneau, jamais expiré, vide ni non décidable) ; une stratégie peut être retirée des récapitulatifs sans
+  toucher son activation ; ordres, remplissages, protections et alertes restent immédiats. Aucun réglage
+  enregistré à ce jour : le service suit « At each close ».
 
 **Le chemin d'ordre n'est pas qualifié sur un compte réel.** Le plan chiffré, la page d'attente et les quatre
-parcours ont été vus seulement sur la copie isolée et sur des scènes de test (`tests/journey_scene.py`) ; un
-checkpoint d'ordres Testnet garde son GO distinct.
+parcours ont été vus seulement sur des scènes de test (`tests/journey_scene.py`) ; la copie isolée a été arrêtée et
+effacée le 2026-10-30. Le checkpoint qui les qualifie est **prêt à décider** :
+`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md` (#1110 ; tête candidate `87668a37`, scénarios V1 – V16,
+bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2 du dossier Mainnet).
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
@@ -111,20 +119,28 @@ campagne d'ordres.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Soumises séparément à Vincent :**
+**Soumises à Vincent (dossier consolidé du 2026-10-30) :**
 
-1. **Le chantier Notifications** (fréquence de Telegram, retour du 2026-10-27 ; page Notifications conçue, non
-   construite), sans le conditionner à la décision sur la Target.
-2. **L'arbitrage de la Target d'une limite** : aujourd'hui la limite posée à Confirm mesure sa Target depuis le
-   prix maximum, celle posée au déclencheur depuis la limite. Harmoniser change la règle économique, aucune
-   supériorité n'est démontrée : à présenter avec des exemples chiffrés (ancien et nouveau prix de sortie).
+1. **La règle de Target d'une limite.** Dans le code, une limite posée à Confirm (A) et une limite posée au
+   déclencheur (C) mesurent toutes deux leur Target depuis le prix maximum (`composer.py`, `trader.py`) ; une
+   entrée immédiate après déclencheur (B) la mesure depuis le remplissage. Le schéma du Playbook et la référence
+   validée de la carte C montrent pourtant 2 R depuis la limite : un écran validé contredit l'ordre envoyé.
+   Recommandation : mesurer depuis la limite (son pire prix), sur décision de Vincent (règle économique, aucune
+   supériorité démontrée) ; à défaut, corriger le schéma et la référence de C. Aucune recommandation réelle n'a
+   encore porté A ou C (623 enregistrements relus).
+2. **Le GO du checkpoint Testnet** sur `87668a37` (ou sur la tête qui suivrait la décision 1), sa fenêtre (au plus
+   tard 2026-11-10) et les versions actives qu'il exige.
+3. **Signaler les attentes seules en « At each close »** : aujourd'hui une clôture qui n'apporte que des
+   changements de Watching n'envoie rien. Proposition : le même message « Watching seul » que les récapitulatifs ;
+   le contenu des listes validées ne change pas, la condition d'envoi oui (changement d'UX validée). Aucun envoi
+   ne serait parti depuis le 2026-10-09 : aucune attente armée en production.
 
-**Gardés derrière leur propre GO :** le checkpoint d'ordres Testnet sur le code en service (`/checkpoint`) ;
-la suite du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
+**Gardés derrière leur propre GO :** l'exécution du checkpoint (`/checkpoint`, après la décision 2) ; la suite
+du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
 mutations, dossier ; ligne d'arrêt 2026-11-10) ; le Mainnet lui-même.
 
 **Notés, sans chantier :** l'accès aux pages hors du Wi‑Fi de la maison (en attente, Tailscale refusé) ;
-« Duplicate » dans le menu ⋯ ; un bouton de notification pour les plans préparables ; les manques du Journal
+« Duplicate » dans le menu ⋯ ; les manques du Journal
 (affichage côte à côte non vérifié, aucune recherche des écarts récurrents) ; finitions : graphique 1H
 compressé sur téléphone, deux formulations du Why d'un déclenchement, le libellé « the allocated capital not
 read: no size ».
