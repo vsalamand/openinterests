@@ -13,6 +13,7 @@ Pure: the reading, the Daily history and the capital are given. No order path re
 """
 from __future__ import annotations
 
+import re
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
 from openinterests.research.momentum_breakout import pivot4h, plans, targets
@@ -62,6 +63,36 @@ def statuses(doc: dict, comp: dict, worst, stop, at: str = "the worst allowed en
     if doc["result"]["kind"] == "plan:composed" and not last_closed(doc):
         reasons.append("this composition is not the one in service")
     return {"exploration": EXPLORATION, "executable": not reasons, "reasons": reasons}
+
+
+def r_target(long: bool, base, stop, r, step) -> D:
+    """A TARGET IN R: `r` times the distance from `base` to the stop, beyond `base`, on the price grid `step` — the
+    composer's one arithmetic, at the worst allowed entry price (at once) or at a limit's price (`at_limit`)."""
+    base, stop, r = D(str(base)), D(str(stop)), D(str(r))
+    return (base + r * (base - stop) if long else base - r * (stop - base)).quantize(step)
+
+
+#: A TARGET WRITTEN AS A MULTIPLE OF THE RISK (« 2 R »); any other kind is a level, fixed
+R_KIND = re.compile(r"(\d+(?:\.\d+)?) R")
+
+
+def at_limit(direction: str, limit, stop, target: dict, sz: int) -> dict:
+    """A LIMIT'S TARGET, IN R FROM ITS LIMIT (Vincent, 2026-10-30, option b): « 2 R bruts au prix limite » — no fees, no
+    funding. A limit never fills worse than its price: A's, placed at Confirm (at B, N % from the close), and C's, placed
+    at its trigger (on the level, the automatic key level's included), measure their Target from the limit as the order
+    sends it — representable, rounded as the sheet rounds it —, never from the worst allowed entry price an entry at
+    once is bounded by. The engine, the Builder preview and so the cards, the pages, the chart and the trader read this
+    one Target. A Target at a level, or a limit not beyond its stop (the size rule refuses it), is left as it is."""
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    m = R_KIND.fullmatch(str(target.get("kind", "")))
+    long = direction != "short"
+    px = representable_price(float(D(str(limit))), side=BUY if long else SELL, sz_decimals=sz, ecart=D(0))
+    if m is None or px is None:
+        return target
+    px, stop = D(str(px)), D(str(stop))
+    if (px <= stop) if long else (px >= stop):
+        return target
+    return dict(target, price=str(r_target(long, px, stop, m.group(1), plans.price_step(px, sz))))
 
 
 def _short_structure_plan(doc: dict, comp: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list) -> "dict | str":
@@ -210,8 +241,7 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
     risk_distance = abs(worst - stop)
     # -- the Target ----------------------------------------------------------------------------
     if t["kind"] == "r_multiple":
-        price = worst + D(t["r"]) * risk_distance if long else worst - D(t["r"]) * risk_distance
-        target = {"price": str(price.quantize(step)), "kind": f"{D(t['r']).normalize():f} R"}
+        target = {"price": str(r_target(long, worst, stop, t["r"], step)), "kind": f"{D(t['r']).normalize():f} R"}
     elif t["kind"] == "level":
         lvl = _level(r, t, f)
         if isinstance(lvl, str):

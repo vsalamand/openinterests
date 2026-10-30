@@ -1,7 +1,7 @@
 """THE BUILDER PREVIEW AT THE ORDER ITS ENTRY PLACES (Playbook preview, 2026-10-28 — a strategy « limit 1 % under the
 close » previewed at its at-once maximum buy price): at once, unchanged; a limit at the engine's own price
 (`engine.entry_order`) — at B, N % from the close, on the key level crossed —, its size, loss, risk-reward and verdict
-at that price, the Target the plan's; a limit not beyond the stop, no plan, said in a trader's words. On frozen scenes:
+at that price, its Target in R from it (option b, Vincent 2026-10-30); a limit not beyond the stop, no plan, said in a trader's words. On frozen scenes:
 the arming scene's AVAX Daily A–B–C (`test_strategies_arming`), its key level of `test_key_level`, and its mirror
 for a Short."""
 from __future__ import annotations
@@ -58,11 +58,11 @@ def test_a_long_limit_at_confirm_is_previewed_at_its_price(order, limit, words):
     assert got["Limit"] == (limit, words) and "Maximum buy price" not in got
     px, stop, tp = D(limit), D(got["Stop"][0]), D(got["Target"][0])
     size = D(got["Size"][0])
-    #: THE SIZE, THE LOSS, THE R AT THAT PRICE — the Target the plan's
+    #: THE SIZE, THE LOSS AT THAT PRICE — and its Target 2 R FROM IT (option b, Vincent 2026-10-30): 2 R at the limit
     assert size == (D("500") * D("0.01") / (px - stop)).quantize(D("0.01"), rounding="ROUND_DOWN")
     assert got["Loss at the stop"][0] == f"${(size * (px - stop)).quantize(D('0.01'), rounding='ROUND_HALF_UP')}"
-    assert got["Risk-reward"] == (f"{((tp - px) / (px - stop)).quantize(D('0.1'))} R", "at the limit")
-    assert got["Size"][1] == "AVAX · at the limit" and got["Target"] == ("15.633", "2 R")
+    assert tp == (px + 2 * (px - stop)).quantize(D("0.001")) and got["Target"][1] == "2 R"
+    assert got["Risk-reward"] == ("2.0 R", "at the limit") and got["Size"][1] == "AVAX · at the limit"
     #: THE CHART DRAWS THE SAME PRICE, NAMED « Limit »; ITS UNIT AS THE PAGE WRITES IT
     assert (x["chart"]["entry"], x["chart"]["entry_label"]) == (float(limit), "Limit")
     assert x["chart"]["title"].startswith("AVAX · Daily · ")
@@ -113,7 +113,7 @@ def test_a_short_limit_above_the_close_is_previewed_at_its_price():
     assert x["armed"]["state"] == "entry" and got["Limit"] == ("9.792", "2 % above the close")     # 9.6 × 1.02
     px, stop, tp, size = D("9.792"), D(got["Stop"][0]), D(got["Target"][0]), D(got["Size"][0])
     assert stop == D("11.001") and size == (D("5") / (stop - px)).quantize(D("0.01"), rounding="ROUND_DOWN")
-    assert got["Risk-reward"] == (f"{((px - tp) / (stop - px)).quantize(D('0.1'))} R", "at the limit")
+    assert tp == D("7.374") and got["Risk-reward"] == ("2.0 R", "at the limit")        # 9.792 − 2 × (11.001 − 9.792)
     assert (x["chart"]["entry"], x["chart"]["entry_label"]) == (9.792, "Limit")
 
 

@@ -345,7 +345,7 @@ def _limit_words(doc: dict, long: bool) -> str:
 def at_order(doc: dict, r, a: dict, plan: dict, *, sz: int, capital_usd) -> "dict | str":
     """THE PLAN AT THE ORDER ITS ENTRY PLACES (Playbook preview, 2026-10-28): at once, unchanged — its worst allowed
     entry price; a limit at the engine's own price (`engine.entry_order`), representable as the trade sends it, its
-    size, loss, risk-reward and verdict at that price, the Target the plan's; a limit not beyond the stop, none."""
+    size, loss, risk-reward and verdict at that price, its Target in R from it (option b); a limit not beyond the stop, none."""
     from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
     from . import engine
     long_ = plan["direction"] == "long"
@@ -365,8 +365,10 @@ def at_order(doc: dict, r, a: dict, plan: dict, *, sz: int, capital_usd) -> "dic
     size = template.size_at(capital_usd, D(doc["risk"]["risk_per_plan"]), distance, sz)
     if size <= 0:
         return "size below the asset's minimum step"
-    tp = D(plan["target"]["price"])
-    return dict(plan, order=dict(order, price=format(px.normalize(), "f")), size_ref=str(size), loss=str(size * distance),
+    #: ITS TARGET IN R FROM ITS LIMIT (Vincent, 2026-10-30, option b): the engine's own (`composer.at_limit`)
+    target = composer.at_limit(plan["direction"], order["price"], plan["initial_stop"], plan["target"], sz)
+    tp = D(target["price"])
+    return dict(plan, target=target, order=dict(order, price=format(px.normalize(), "f")), size_ref=str(size), loss=str(size * distance),
                 rr=str((abs(tp - px) / distance).quantize(D("0.1"))),
                 status=composer.statuses(doc, doc["result"]["composition"], px, stop, at="the limit"))
 

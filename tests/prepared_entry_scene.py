@@ -11,12 +11,24 @@ H = 3_600_000
 H4 = 4 * H
 
 
+def _target(order) -> dict:
+    """The wait's Target as the engine writes it — B's from its cap 3.535 on the 3.50 level's grid, C's from its
+    limit (`composer.at_limit`) — never a figure written by hand."""
+    from openinterests.research.momentum_breakout import plans
+    from openinterests.research.strategies import composer
+    two = {"price": "0", "kind": "2 R"}
+    if order is not None:
+        return composer.at_limit("long", order["price"], "3.18", two, 0)
+    return dict(two, price=str(composer.r_target(True, D("3.535"), D("3.18"), "2", plans.price_step(D("3.50"), 0))))
+
+
 def wait_of(r, coin, cfg, *, now_ms, order=None):
     from openinterests.research import recommendations as recs
     r = {k: v for k, v in r.items() if k != "order"}                     # a wait's order is its own: B none, C its limit
     w = dict(r, id=f"{r['strategy']['id']}--{coin}-{cfg}-w", instrument=coin, status="waiting",
              entry=dict(r["entry"], reference_price="3.50", worst_entry="3.535"),
-             target={"price": "4.240" if order is None else "4.140", "kind": "2 R"},
+             #: THE ENGINE'S OWN TARGET (option b, Vincent 2026-10-30): B 2 R from its cap, C 2 R from its limit
+             target=_target(order),
              events=[{"at": r["issued_at"], "kind": "waiting"}],
              configuration={"id": cfg, "kind": "structure", "timeframe": "Daily", "invalidation": [],
                             "confirmed_ms": now_ms - 2 * 86_400_000,

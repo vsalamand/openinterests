@@ -22,5 +22,15 @@
    "words": "« Ok validé »",
    "from": "the four entry journeys (review relayed by Vincent, 2026-10-29) — immediate, a limit from Confirm, an authorisation then at once, an authorisation then a limit — validated together at #1103 ec6e44ad, #1104 4224a4fd, #1105 a593532b"
   }
+ },
+ "candidate": {
+  "states": {
+   "journeys-wait-page-b": "304b72e41522f8c4b82e542699b09063239520e553ddba9217298810088821bd"
+  },
+  "why": "the scene's B now carries the engine's own Target — 2 R from its cap 3.535, 4.2450 — instead of a figure written by hand (4.2400); B's rule is unchanged (its sale 2 R from the fill). Option b of the Target comparison, Vincent 2026-10-30: the validated scenes read what the engine produces",
+  "before_after": {
+   "journeys-wait-page-b": "TP $4.2400 → $4.2450 · gain at the TP +$198.11 → +$199.51"
+  },
+  "awaits": "Vincent's grouped validation of option b"
  }
 }

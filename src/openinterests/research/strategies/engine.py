@@ -316,6 +316,8 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
             continue
         if order is not None:
             got["order"] = order
+            #: ITS TARGET IN R FROM ITS LIMIT (Vincent, 2026-10-30, option b): the one Target every surface reads
+            got["target"] = composer.at_limit(got["direction"], order["price"], got["stop"], got["target"], sizes[coin])
         if order is not None and "level" in order:
             got["trigger"]["named"] = got["trigger"].get("named", []) + [
                 {"price": float(order["price"]), "title": order["level"]["words"],
@@ -402,6 +404,8 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
         rests = int(v["hours"]) * 3_600_000 if v["kind"] == "hours" else \
             int(v["n"]) * cf.STEP[cf.read(d)["entry"]["timeframe"]]
         got["order"] = {"kind": "limit", "price": format(price.normalize(), "f"), "rests_ms": rests}
+        #: C'S TARGET IN R FROM ITS LIMIT (Vincent, 2026-10-30, option b) — B's stays its R multiple from the fill
+        got["target"] = composer.at_limit(got["direction"], got["order"]["price"], got["stop"], got["target"], sz)
     return got
 
 
