@@ -291,10 +291,10 @@ def test_a_slot_with_only_a_wait_armed_sends_its_watching_line(tmp_path):
     assert len(sent(s)) == 1
 
 
-def test_at_each_close_watching_alone_sends_nothing_as_today(tmp_path):
-    """Today's per-close list leaves only with something to decide (`Notifier.run`: no group without a recommendation;
-    `if not free: continue`) — unchanged here."""
+def test_at_each_close_watching_alone_is_said_too(tmp_path):
+    """Inverted (Vincent, 2026-10-30, « watching-alone »): at each close, Watching's changes with nothing to decide are
+    said, in the recaps' own message (tests/test_watching_alone_at_close.py)."""
     s = Scene(tmp_path, scan=False)
-    _armed(s.root, CLOSE, "COINC", "ttttt")
+    _armed(s.root, "2026-10-10T14:00:00.000Z", "COINC", "ttttt")
     s.run()
-    assert sent(s) == []
+    assert len(sent(s)) == 1 and "COINC · ttttt · armed" in sent(s)[0]
