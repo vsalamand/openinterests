@@ -96,9 +96,11 @@ function time(i){var v=i<0?"":S.times[i];document.body.setAttribute("data-still"
     if(!m||+m[2]%5){el("nfsay").textContent="5-minute steps";return;}
     if(rest.indexOf(t)>=0){el("nfsay").textContent="Already there";return;}
     S.times=rest.concat([t]).sort();close();paint();};}
-el("nfsave").onclick=function(){var say=el("nfsaysave");say.textContent="";
-  fetch("/api/profile/notifications",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(S)})
+//: SAVED IS WHAT WAS SENT AND STORED (review of the built Notifications): the request's own snapshot, never the page's
+//: state when the answer comes — an edit made meanwhile stays to save
+el("nfsave").onclick=function(){var say=el("nfsaysave"),sent=JSON.stringify(S);say.textContent="";
+  fetch("/api/profile/notifications",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:sent})
     .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not saved";return;}
-      saved=JSON.stringify(S);paint();}).catch(function(){say.textContent="Not saved";});};
+      saved=sent;paint();}).catch(function(){say.textContent="Not saved";});};
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});paint();
 })();</script></div></div><script src="oi.js"></script></body></html>

@@ -127,3 +127,44 @@ def test_configure_change_a_time_by_tapping_it_and_save(width, tmp_path):
         p.wait_for_function("document.getElementById('nfsave').textContent === 'Saved'")
         b.close()
     assert posted == [want]
+
+
+@pytest.mark.render
+def test_saved_is_only_what_was_sent_an_edit_during_the_save_stays_to_save(tmp_path):
+    """13:00 added and Save pressed; while the answer is on its way, 18:00 is typed in: the answer acknowledges what
+    was sent — Save stays « Save », active —, and pressing it again sends the 18:00 too."""
+    from playwright.sync_api import sync_playwright
+    files = _site(tmp_path, ("fade", "Divergence fade"))
+    held, posted = [], []
+
+    def site(route):
+        path = route.request.url[len(SITE):].split("?")[0]
+        if path == "api/profile/notifications":
+            posted.append(json.loads(route.request.post_data))
+            return held.append(route)                                    # answered later
+        body = files.get(path + "index.html" if path.endswith("/") else path)
+        route.fulfill(status=200 if body is not None else 404, body=body or "",
+                      content_type={"js": "application/javascript", "css": "text/css"}.get(path.rsplit(".", 1)[-1],
+                                                                                         "text/html"))
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        p = b.new_page(viewport={"width": 400, "height": 900})
+        p.route(SITE + "**", site)
+        p.route(re.compile(r"https://.*"), lambda q: q.abort())
+        p.goto(SITE + "profile/notifications/")
+        p.click("text=At chosen times")
+        p.click("#nfadd"), p.fill("#nft", "13:00"), p.click("#nfok")
+        p.click("#nfsave")
+        while not held:
+            p.wait_for_timeout(20)
+        p.click("#nfadd"), p.fill("#nft", "17:00"), p.click("#nfok")       # typed while the save is in flight
+        held.pop().fulfill(status=200, content_type="application/json", body='{"ok": true}')
+        p.wait_for_timeout(200)
+        assert p.inner_text("#nfsave") == "Save" and p.is_enabled("#nfsave")
+        p.click("#nfsave")
+        while not held:
+            p.wait_for_timeout(20)
+        held.pop().fulfill(status=200, content_type="application/json", body='{"ok": true}')
+        p.wait_for_function("document.getElementById('nfsave').textContent === 'Saved'")
+        b.close()
+    assert [x["times"] for x in posted] == [["08:00", "13:00", "18:00"], ["08:00", "13:00", "17:00", "18:00"]]

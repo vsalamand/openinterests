@@ -326,8 +326,8 @@
       "screener": "e638ef4b55a1998868eb9e17dbe8bd0751b166388c44461e26f97d09afe5a0eb",
       "search": "33d4115517ddab759405c03d7b942ea7fdf504863d5e3743bb0e7f8aee2cbb5a",
       "trade-closed": "033cf375f96650bd9ad334ce563702a36f281dda2d022c3009fd2dd0f06a74b7",
-      "profile-notifications-close": "35e8487cfe915cedaf9ff8c3f104360cd7d823bd3d2cfa26977e338b2bca6332",
-      "profile-notifications-times": "a4e793acac160095fb3810a4a74d03dbd2290782c5093eebba179e0df1bc0868"
+      "profile-notifications-close": "93e965df22bfb1ffdd0321c1a715e56dd317b6b3fe0d1d2a726c4a8c77306b41",
+      "profile-notifications-times": "23bc3f8efb9cc9e40c5ea945febbecac0e6556c35aa8c51886c0779efd597896"
     },
     "why": "the account menu names « Notifications » under « Capital and risk » (Notifications framing, reviews 40-notifications rev 2.1): a mechanical candidate, the menu's one line",
     "awaits": "Vincent's grouped validation of the built Notifications"
