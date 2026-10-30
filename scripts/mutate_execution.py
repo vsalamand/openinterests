@@ -291,6 +291,7 @@ ORDER_PATH_SUITES = [
     "tests/test_prepared_entry_levels_scenes.py",
     #: a limit's Target in R from its limit (option b, Vincent 2026-10-30)
     "tests/test_limit_target_from_limit.py",
+    "tests/test_engine_record_end_to_end.py",
 ]
 
 
