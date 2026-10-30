@@ -25,6 +25,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from openinterests.research import exit_rules as xr
+from openinterests.research import recaps
 from openinterests.research import recommendations as recs
 from openinterests.research.machine.execution import client_id
 from openinterests.research.machine.l4 import registry
@@ -344,13 +345,13 @@ def _heads(rows: list) -> dict:
 WATCHING_EVENTS = ("armed", "invalidated", "expired")
 
 
-def watching_changed(root) -> dict:
+def watching_changed(root, exclude=()) -> dict:
     """{close iso: [« AAVE · Pullback in a trend · armed »]} from the armed markets' cycle (`armed.LOG`), in its order;
-    a strategy's name read once, its id when unread."""
+    a strategy's name read once, its id when unread; the strategies `exclude`d from the recaps never said."""
     from openinterests.research.strategies import armed, store
     names, out = {}, {}
     for e in armed.cycle(root):
-        if e.get("event") not in WATCHING_EVENTS:
+        if e.get("event") not in WATCHING_EVENTS or e["strategy"] in set(exclude):
             continue
         sid = e["strategy"]
         if sid not in names:
@@ -378,6 +379,10 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
     validity, the shared reason and each subheader's validity are the WHOLE list's (`rows`), so a list said in
     several messages reads as one. `part_text(g, rows, rows, first=True, last=True)` is the list, unchanged."""
     until = list_validity(rows)
+    #: A RECAP'S LINES COME FROM SEVERAL CLOSES (Notifications framing, rev 2.1): the list's deadline only when every
+    #: line to decide shares it; otherwise each strategy's, or each line's, in the list's own words
+    differ = bool(group.get("recap")) and len({x["r"]["valid_until_ms"] for x in rows if x["state"] == "to decide"}) > 1
+    until = None if differ else until
     offs = {x.get("off") for x in rows}
     common = off or (next(iter(offs)) if len(offs) == 1 else None)
     lines = []
@@ -385,7 +390,7 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
         lines.append(_b(group["moment"]))
         if until is not None:
             lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
-        else:
+        elif not differ and not (group.get("recap") and not rows):  # a recap of Watching alone: nothing to decide
             lines.append(esc("All decided"))
         if common:
             lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({common}).")))
@@ -941,7 +946,10 @@ class Notifier:
         off = no_order_reason(self.root, self.now_ms)
         numbers = [signal_number(l.get("intention_id", "")) or 0 for l in lines]
         held, waiting = self._held(), {}
-        for key, g in sorted(self._groups(fresh).items(), key=lambda kv: kv[1]["at_ms"]):
+        #: WHEN THE LISTS LEAVE (Notifications framing, rev 2.1): at each close as before, or one recap per chosen slot
+        groups, slot = self._schedule(self._groups(fresh), recaps.read(self.root))
+        slot_held = False
+        for key, g in sorted(groups.items(), key=lambda kv: kv[1]["at_ms"]):
             #: ONLY WHAT CAN BE DECIDED IS LISTED (Momentum's frozen rule, Vincent 2026-10-11): a recommendation
             #: waiting behind a live proposal of its strategy on its market is never a row without a button,
             #: and a pass with nothing to decide sends no list
@@ -957,7 +965,12 @@ class Notifier:
                     continue
                 taken.add((key_, r["instrument"]))
                 free.append(r)
-            if not free or self._waits(key, free, held, waiting):
+            if not free:
+                if key.startswith("slot@") and g.get("watching"):
+                    self._watching_alone(key, g, lists, out)
+                continue
+            if self._waits(key, free, held, waiting):
+                slot_held = slot_held or key.startswith("slot@")
                 continue
             g["recs"] = free
             n = max(numbers, default=0)
@@ -974,6 +987,9 @@ class Notifier:
                      "off": row_off(built[r["id"]])} for r in g["recs"]]
             #: THE MESSAGE THAT LISTS EACH PROPOSITION (review of #989, I-1): its proposal names that one
             where = self._place(key, g, rows, lists, ours, built, every, out)
+            if g.get("recap") and key in lists:            # what its later edits rebuild it from
+                lists[key]["recap"] = {k: g[k] for k in ("moment", "at_ms", "watching")}
+                self._save(lists)
             #: EACH PROPOSAL UNDER ITS OWN STRATEGY'S KEY, every one naming the list's message (2026-10-16); one whose
             #: message was not sent is not proposed: the next pass lists it
             g["recs"] = [r for r in g["recs"] if r["id"] in where]
@@ -1003,12 +1019,66 @@ class Notifier:
                 finally:
                     if writer is not None:
                         writer.close()
+        if slot is not None and not slot_held:
+            recaps.mark(self.root, [slot["key"], *slot["earlier"]], at_ms=self.now_ms, slot_ms=slot["at_ms"],
+                        sent=any(k == f"slot@{slot['key']}" for k in out["lists"]))
         if waiting != held or self._held_bad:
             self._write(HELD, waiting)
         self._upgrade(lines, ours, every, circuit, out)
         self._again(lines, ours, {r["id"]: r for r in every}, circuit, out)
         self._refresh(lists, ours, {r["id"]: r for r in every}, off, out)
         return out
+
+    def _pass_done(self, close_ms: int) -> bool:
+        from openinterests.research.strategies import engine
+        return any(c.get("close_ms") == close_ms and c.get("status") == "done" for c in engine.closes(self.root))
+
+    def _schedule(self, groups: dict, prefs: dict) -> tuple:
+        """`(groups to send now, the slot or None)`. A Builder scan always now. A strategy left out of the recaps never
+        listed. At each close: today's lists — those held by a former schedule leave as one, with the latest close's.
+        At chosen times: nothing but the slot due, one recap of what is decidable now from the closes up to it — the
+        trade page's own `stale_ms` — and what changed in Watching since the previous recap."""
+        scans = {k: g for k, g in groups.items() if k.startswith("scan@")}
+        closes = {k: dict(g, recs=[r for r in g["recs"] if not recaps.excluded(prefs, r["strategy"]["id"])])
+                  for k, g in groups.items() if not k.startswith("scan@")}
+        closes = {k: g for k, g in closes.items() if g["recs"]}
+        if prefs.get("excluded"):                       # a strategy left out: nothing of it, Watching included
+            changed = watching_changed(self.root, prefs["excluded"])
+            closes = {k: dict(g, watching=changed.get(k[len("close@"):], [])) for k, g in closes.items()}
+        if prefs["mode"] != "times":
+            set_at = prefs.get("set_at_ms") or 0
+            if set_at and len(closes) > 1 and any(_ms(r["issued_at"]) < set_at for g in closes.values()
+                                                  for r in g["recs"]):
+                last = max(closes, key=lambda k: closes[k]["at_ms"])
+                closes = {last: dict(closes[last], recs=sorted((r for g in closes.values() for r in g["recs"]),
+                                                               key=_order),
+                                     watching=[x for k in sorted(closes) for x in closes[k].get("watching", [])])}
+            return {**scans, **closes}, None
+        slot = recaps.due(prefs, now_ms=self.now_ms, done_keys=set(recaps.done(self.root)), pass_done=self._pass_done)
+        if slot is None:
+            return scans, None
+        from openinterests.research.strategies import trade_top
+        #: THE SLOT'S WINDOW BY PRODUCTION TIME, never the notifier's pass: a close up to the slot, produced by its end
+        end = slot["at_ms"] + recaps.WAIT_MS
+        rs = [r for g in closes.values() for r in g["recs"] if _ms(r["close"]) <= slot["at_ms"]
+              and _ms(r["issued_at"]) <= end and trade_top.stale_ms(self.root, r["instrument"], now_ms=self.now_ms) is None]
+        since, last = recaps.last_sent_ms(self.root) or prefs.get("set_at_ms", 0), {}
+        for close, xs in sorted(watching_changed(self.root, prefs.get("excluded") or ()).items()):
+            if since < _ms(close) <= slot["at_ms"]:
+                last.update({x.rsplit(" · ", 1)[0]: x for x in xs})
+        g = {"at_ms": slot["at_ms"], "recs": sorted(rs, key=_order), "recap": True,
+             "moment": f"Recap · {slot['hm']} Paris", "watching": list(last.values())}
+        return {**scans, f"slot@{slot['key']}": g}, slot
+
+    def _watching_alone(self, key: str, g: dict, lists: dict, out) -> None:
+        """A RECAP OF WATCHING ALONE (Notifications framing, rev 2.1): a configuration armed — a wait to authorise —,
+        invalidated or expired since the last recap, said even with nothing to decide; no button."""
+        text = part_text(dict(g, recap=True), [], [], url=self.url, first=True, last=True)
+        for mid in self._send_parts(key, [(text, [])], out):
+            lists[key] = {"message_id": mid, "text": _sha(text), "keys": _sha(None), "at": self.now_ms, "recs": [],
+                          "rr": {}, "recap": {k: g[k] for k in ("moment", "at_ms", "watching")}}
+            out["lists"].append(key)
+            self._save(lists)
 
     def _held(self) -> dict:
         """The lists held for their pictures: `{key: {since, asked}}`. Unreadable or invalid: none held, said once
@@ -1279,6 +1349,8 @@ class Notifier:
                 continue
             g = self._groups(rs)
             g = next(iter(g.values())) if len(g) == 1 else None
+            if shown.get("recap"):                          # a recap: its own moment, its closes together
+                g = dict(shown["recap"], recap=True, recs=sorted(rs, key=_order))
             if g is None:
                 continue
             rows = [{"r": r, "number": signal_number(ours[r["id"]]["intention_id"]) if r["id"] in ours else None,
