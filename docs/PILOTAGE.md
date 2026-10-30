@@ -64,18 +64,19 @@ graphique construit par OpenInterests.
 
 ## 2 · Position actuelle (2026-10-30)
 
-**Aucune campagne ouverte.** La campagne Testnet `validation-testnet-2026-10-21` (checkpoint sur `F`,
-`35641282`) a été **ANNULÉE le 2026-10-27** (Vincent : « la campagne peut être annulée. Je n'ai rien pu tester
-de toute façon ») : compte relu à plat sur l'API publique (51,880723 USDC, aucune position, aucun ordre) ; GO
-archivé `go-2026-10-21-35641282-cancelled-2026-10-27.json`. Le service `openinterests-momentum-trader` est
-**arrêté et désactivé depuis le 2026-10-29 13:58 UTC** (accord de Vincent), son environnement Testnet retiré ;
-compte relu à plat avant et après (51,880723 USDC, aucune position, aucun ordre). Un futur checkpoint le
-réinstalle sous son propre GO.
+**Campagne Testnet `qualification-testnet-2026-10-30` OUVERTE** (GO Vincent `/checkpoint` 2026-10-30) sur
+`4fb1dfd6e62623514c9d943de4cf8d6182c85d7a` : ouverture effective **2026-10-30 10:23:14 UTC**, fin du GO **2026-11-06
+10:06 UTC**. Compte `0x…6ba7`, Testnet, clé d'agent existante (rôle `agent` de ce compte relu publiquement avant le GO ;
+porte de retrait `refused_permission` rejouée par le négociant à l'ouverture) ; désarmement opérateur autorisé par
+Vincent pour cette seule campagne. Compte relu à plat à l'ouverture (51,880723 USDC, aucune position, aucun ordre).
+Scénarios V1 – V19 (`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md`, révision 2), limite « à B » exclue et
+non qualifiée ; Vincent active les versions et fait Approve, Confirm et les gestes ; aucun trade forcé. Négociant
+démarré à la main, jamais `enable`. La campagne précédente (`validation-testnet-2026-10-21`) a été annulée le 2026-10-27.
 
-**En service sur le VPS : `87668a37`** (déploiement du 2026-10-30 07:23 UTC, commit exact transporté par
+**En service sur le VPS : `4fb1dfd6`** (déploiement du 2026-10-30 10:04 UTC, commit exact transporté par
 `git bundle`, avance rapide seulement ; le jeton GitHub du VPS reste refusé, sa révocation est traitée par
 Vincent à part). Déploiements de la phase : `e0d01e2b` le 2026-10-27, `739cb167` le 2026-10-29 10:05 UTC,
-`1afa5561` le 2026-10-29 13:33 UTC, `87668a37` le 2026-10-30 07:23 UTC ; après chacun, passes du moteur sans erreur et registre d'activations
+`1afa5561` le 2026-10-29 13:33 UTC, `87668a37` le 2026-10-30 07:23 UTC, `4fb1dfd6` le 2026-10-30 10:04 UTC ; après chacun, passes du moteur sans erreur et registre d'activations
 inchangé (24 lignes). Ce qui est en service :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
   clôture, sinon le plus proche devant ; ordre de la stratégie conservé (option B) ; une période non couverte
@@ -128,11 +129,10 @@ campagne d'ordres.
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
-**Reste à décider : le GO du checkpoint Testnet** sur `4fb1dfd6`, déploiement compris, sa fenêtre (au plus tard
-2026-11-10) et les versions actives qu'il exige
-(`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md`, §7).
+**En cours : la campagne de qualification Testnet** (jusqu'au 2026-11-06 10:06 UTC). Prochaine décision : le
+bilan de campagne, puis la suite du plan Mainnet.
 
-**Gardés derrière leur propre GO :** l'exécution du checkpoint (`/checkpoint`, après la décision 2) ; la suite
+**Gardés derrière leur propre GO :** la suite
 du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
 mutations, dossier ; ligne d'arrêt 2026-11-10) ; le Mainnet lui-même.
 
