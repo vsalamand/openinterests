@@ -235,3 +235,66 @@ def test_a_recap_carries_watching_s_changes_since_the_previous_recap(tmp_path):
     (s.root / "recommendations" / f"{later['id']}.json").write_text(json.dumps(later))
     run_at(s, "18:30")
     assert sent(s)[1].split("\n\n")[-2].splitlines() == ["<b>Watching</b>", "DOGE · ttttt · armed"]
+
+
+def _armed(root, close, coin, strategy, what="armed"):
+    """A Watching change, through the arming log's own writer."""
+    from openinterests.research.strategies import armed
+    armed._note(root, [{"close_ms": _ms_of(close),
+                        "close": close, "strategy": strategy, "version": 1, "coin": coin, "configuration": "c",
+                        "event": what}])
+
+
+def _ms_of(iso):
+    return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() * 1000)
+
+
+def test_a_strategy_left_out_is_nowhere_in_a_recap_watching_included(tmp_path):
+    s = Scene(tmp_path, SOL, scan=False)
+    prefs(s, at("12:00"), times=["17:30"], excluded=["fade"])
+    _armed(s.root, CLOSE, "AAVE", "fade")
+    _armed(s.root, CLOSE, "TIA", "ttttt")
+    run_at(s, "17:30")
+    [text] = sent(s)
+    assert "SOL" in text and "TIA · ttttt · armed" in text and "AAVE" not in text and "fade" not in text
+
+
+def test_the_window_is_the_recommendation_s_production_time_never_the_notifier_s_pass(tmp_path):
+    """No pass of the notifier until 17:12: produced at 17:11 for the 17:00 close, it waits for 18:00; produced at
+    17:09, it is the 17:00 recap's."""
+    late = dict(SOL, close="2026-10-10T15:00:00.000Z", issued_at="2026-10-10T15:11:00.000Z")
+    s = Scene(tmp_path, late, scan=False)
+    prefs(s, at("12:00"), times=["17:00", "18:00"])
+    run_at(s, "17:12")
+    assert sent(s) == []
+    pass_done(s, at("18:00") * 1000)
+    run_at(s, "18:01")
+    assert [t.splitlines()[0] for t in sent(s)] == ["<b>Recap · 18:00 Paris</b>"] and "SOL" in sent(s)[0]
+    on_time = dict(SOL, close="2026-10-10T15:00:00.000Z", issued_at="2026-10-10T15:09:00.000Z")
+    s2 = Scene(tmp_path / "on-time", on_time, scan=False)
+    prefs(s2, at("12:00"), times=["17:00", "18:00"])
+    run_at(s2, "17:12")
+    assert [t.splitlines()[0] for t in sent(s2)] == ["<b>Recap · 17:00 Paris</b>"] and "SOL" in sent(s2)[0]
+
+
+def test_a_slot_with_only_a_wait_armed_sends_its_watching_line(tmp_path):
+    """Nothing to decide, a configuration armed — a wait to authorise — since the last recap: one recap, its Watching
+    line, no deadline, no button."""
+    s = Scene(tmp_path, scan=False)
+    prefs(s, at("12:00"), times=["18:30"])
+    _armed(s.root, "2026-10-10T16:00:00.000Z", "COINC", "ttttt")
+    run_at(s, "18:30")
+    [m] = s.double.envoyes.values()
+    assert m["text"].splitlines()[:3] == ["<b>Recap · 18:30 Paris</b>", "", "<b>Watching</b>"]
+    assert "COINC · ttttt · armed" in m["text"] and "Valid until" not in m["text"] and not m.get("reply_markup")
+    run_at(s, "18:45")
+    assert len(sent(s)) == 1
+
+
+def test_at_each_close_watching_alone_sends_nothing_as_today(tmp_path):
+    """Today's per-close list leaves only with something to decide (`Notifier.run`: no group without a recommendation;
+    `if not free: continue`) — unchanged here."""
+    s = Scene(tmp_path, scan=False)
+    _armed(s.root, CLOSE, "COINC", "ttttt")
+    s.run()
+    assert sent(s) == []

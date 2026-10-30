@@ -345,13 +345,13 @@ def _heads(rows: list) -> dict:
 WATCHING_EVENTS = ("armed", "invalidated", "expired")
 
 
-def watching_changed(root) -> dict:
+def watching_changed(root, exclude=()) -> dict:
     """{close iso: [« AAVE · Pullback in a trend · armed »]} from the armed markets' cycle (`armed.LOG`), in its order;
-    a strategy's name read once, its id when unread."""
+    a strategy's name read once, its id when unread; the strategies `exclude`d from the recaps never said."""
     from openinterests.research.strategies import armed, store
     names, out = {}, {}
     for e in armed.cycle(root):
-        if e.get("event") not in WATCHING_EVENTS:
+        if e.get("event") not in WATCHING_EVENTS or e["strategy"] in set(exclude):
             continue
         sid = e["strategy"]
         if sid not in names:
@@ -390,7 +390,7 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
         lines.append(_b(group["moment"]))
         if until is not None:
             lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
-        elif not differ:
+        elif not differ and not (group.get("recap") and not rows):  # a recap of Watching alone: nothing to decide
             lines.append(esc("All decided"))
         if common:
             lines.append(_b("⛔ " + esc(f"Recommendations only: no order can be sent ({common}).")))
@@ -966,6 +966,8 @@ class Notifier:
                 taken.add((key_, r["instrument"]))
                 free.append(r)
             if not free:
+                if key.startswith("slot@") and g.get("watching"):
+                    self._watching_alone(key, g, lists, out)
                 continue
             if self._waits(key, free, held, waiting):
                 slot_held = slot_held or key.startswith("slot@")
@@ -1040,6 +1042,9 @@ class Notifier:
         closes = {k: dict(g, recs=[r for r in g["recs"] if not recaps.excluded(prefs, r["strategy"]["id"])])
                   for k, g in groups.items() if not k.startswith("scan@")}
         closes = {k: g for k, g in closes.items() if g["recs"]}
+        if prefs.get("excluded"):                       # a strategy left out: nothing of it, Watching included
+            changed = watching_changed(self.root, prefs["excluded"])
+            closes = {k: dict(g, watching=changed.get(k[len("close@"):], [])) for k, g in closes.items()}
         if prefs["mode"] != "times":
             set_at = prefs.get("set_at_ms") or 0
             if set_at and len(closes) > 1 and any(_ms(r["issued_at"]) < set_at for g in closes.values()
@@ -1053,15 +1058,27 @@ class Notifier:
         if slot is None:
             return scans, None
         from openinterests.research.strategies import trade_top
+        #: THE SLOT'S WINDOW BY PRODUCTION TIME, never the notifier's pass: a close up to the slot, produced by its end
+        end = slot["at_ms"] + recaps.WAIT_MS
         rs = [r for g in closes.values() for r in g["recs"] if _ms(r["close"]) <= slot["at_ms"]
-              and trade_top.stale_ms(self.root, r["instrument"], now_ms=self.now_ms) is None]
+              and _ms(r["issued_at"]) <= end and trade_top.stale_ms(self.root, r["instrument"], now_ms=self.now_ms) is None]
         since, last = recaps.last_sent_ms(self.root) or prefs.get("set_at_ms", 0), {}
-        for close, xs in sorted(watching_changed(self.root).items()):
+        for close, xs in sorted(watching_changed(self.root, prefs.get("excluded") or ()).items()):
             if since < _ms(close) <= slot["at_ms"]:
                 last.update({x.rsplit(" · ", 1)[0]: x for x in xs})
         g = {"at_ms": slot["at_ms"], "recs": sorted(rs, key=_order), "recap": True,
              "moment": f"Recap · {slot['hm']} Paris", "watching": list(last.values())}
         return {**scans, f"slot@{slot['key']}": g}, slot
+
+    def _watching_alone(self, key: str, g: dict, lists: dict, out) -> None:
+        """A RECAP OF WATCHING ALONE (Notifications framing, rev 2.1): a configuration armed — a wait to authorise —,
+        invalidated or expired since the last recap, said even with nothing to decide; no button."""
+        text = part_text(dict(g, recap=True), [], [], url=self.url, first=True, last=True)
+        for mid in self._send_parts(key, [(text, [])], out):
+            lists[key] = {"message_id": mid, "text": _sha(text), "keys": _sha(None), "at": self.now_ms, "recs": [],
+                          "rr": {}, "recap": {k: g[k] for k in ("moment", "at_ms", "watching")}}
+            out["lists"].append(key)
+            self._save(lists)
 
     def _held(self) -> dict:
         """The lists held for their pictures: `{key: {since, asked}}`. Unreadable or invalid: none held, said once
