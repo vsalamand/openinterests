@@ -107,7 +107,8 @@ RENDERERS = ("research/momentum_breakout/market.py", "research/momentum_breakout
              "research/momentum_breakout/profile_page.py", "research/momentum_breakout/trades.py",
              "research/momentum_breakout/web.py", "research/paper/dashboard.py",
              "research/strategies/builder_page.py", "research/strategies/edit_page.py",
-             "research/strategies/pages.py", "research/strategies/preview_page.py")
+             "research/strategies/notifications_page.py", "research/strategies/pages.py",
+             "research/strategies/preview_page.py")
 
 
 def _scripts_of(text: str) -> set:

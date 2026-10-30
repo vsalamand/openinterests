@@ -124,6 +124,9 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}
+    if root is not None:                                # PROFILE › NOTIFICATIONS: when the recaps leave (rev 2.1)
+        from . import notifications_page
+        files.update(notifications_page.render(root))
     idents = [s["id"] for s in (store.strategies(root) if root else [])]
     for ident in idents:
         vs = _versions(root, ident)

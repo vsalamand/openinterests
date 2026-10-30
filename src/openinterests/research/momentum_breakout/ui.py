@@ -472,7 +472,8 @@ def account_menu(network: "str | None") -> str:
         summary = f'<summary aria-label="Account">{ICON_ACCOUNT}</summary>'
         ident = f'<div class="acctid">{h(short_address(ACCOUNT))}</div>' if ACCOUNT else ""
     return (f'<details class="acctm">{summary}<div class="acctmenu">'
-            f'{ident}<a href="profile/capital/">Capital and risk</a></div></details>')
+            f'{ident}<a href="profile/capital/">Capital and risk</a>'
+            f'<a href="profile/notifications/">Notifications</a></div></details>')
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True) -> str:

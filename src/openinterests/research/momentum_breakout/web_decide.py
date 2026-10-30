@@ -101,6 +101,7 @@ MOVE_KINDS = {"move_stop": "stop", "move_target": "target", "reduce": "reduce"}
 CLOSE_CONFIRM_S = 60
 #: THE ALLOCATED CAPITAL'S ONE WRITE (Profile › Capital and risk), behind the same header
 ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
+NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: What the page says of a close, at each step the trader reports.
 CLOSING = "Closing…"
 UNKNOWN = "Outcome unknown — protection kept; nothing new until Testnet confirms"
@@ -1284,6 +1285,17 @@ class Desk:
             return 400, {"ok": False, "say": "$ amount, or % up to 100"}
         return 200, {"ok": True, **doc}
 
+    def set_notifications(self, body) -> tuple:
+        """PROFILE › NOTIFICATIONS (Notifications framing, rev 2.1): when the opportunity recaps leave — written to
+        `profile.json` and nowhere else; no order, card or alert reads it, no strategy's activation either."""
+        from openinterests.research import recaps
+        try:
+            doc = recaps.write(self.service._momentum, body if isinstance(body, dict) else {},
+                               at_ms=int(self.clock() * 1000))
+        except (ValueError, TypeError) as exc:
+            return 400, {"ok": False, "say": str(exc)}
+        return 200, {"ok": True, **doc, "summary": recaps.summary(doc)}
+
     def press(self, plan_id, gesture, *, quote_at=None, value=None) -> dict:
         """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
         page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
@@ -1384,6 +1396,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_allocated(body.get("amount")))
             if url.path == RISK_PATH:
                 return self._send(*desk.set_risk(body.get("mode"), body.get("value")))
+            if url.path == NOTIFICATIONS_PATH:
+                return self._send(*desk.set_notifications(body))
             if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
                                                     and url.path[5:] != AGAIN_GESTURE
                                                     and url.path[5:] not in CLOSE_GESTURES
