@@ -102,6 +102,9 @@ def test_immediate_entry_unchanged_its_sale_at_the_record_s_target(tmp_path, sdk
     assert "order" not in r and D(r["target"]["price"]) == D("15.633")     # 2 R from the worst allowed price, as today
     #: at once, the list's RR is read at the price now (11.1), as today: 2.2
     qty, stop, target, px = _issued_path(s, r, listed_as=(None, D("2.2")))
+    #: THE BOUND HOLDS, never an equality with the fill: filled at most the plan's maximum buy price
+    assert s.tn.book.fills and all(D(str(f["px"])) <= D(r["entry"]["worst_entry"]) for f in s.tn.book.fills
+                                   if f["coin"] == "AVAX")
     _sent_after_fill(s, at=px, qty=qty, stop=stop, target=target, cycles=1)
 
 
@@ -155,7 +158,9 @@ def test_b_unchanged_sent_at_once_its_sale_two_r_from_its_fill(tmp_path, sdk_typ
     line, q, sent = _authorised_wait_sent(s, trigger_at=BREAK)
     assert (line["order"], line["tif"]) == ("once", "Ioc") and D(str(sent["px"])) <= D(str(line["limit_px"]))
     s.tn.cycle()
-    stop, fill = D(w["stop"]), D(str(s.tn.book.fills[-1]["px"]))
+    stop, fill = D(w["stop"]), D(str([f for f in s.tn.book.fills if f["coin"] == "AVAX"][-1]["px"]))
+    #: THE BOUNDS HOLD, never an equality: filled at most its cap; its stop the record's
+    assert fill <= D(str(line["limit_px"])) and {D(str(o["trigger"])) for o in s.resting(trigger=True)} == {stop}
     [sale] = s.resting(trigger=False)
     #: 2 R from the fill, on the grid as a sale is rounded (up: never sold below it) — B's rule, unchanged
     from openinterests.research.machine.l4.intention import SELL, representable_price
