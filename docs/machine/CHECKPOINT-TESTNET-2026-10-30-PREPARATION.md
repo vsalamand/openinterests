@@ -1,4 +1,4 @@
-# Checkpoint Testnet sur `87668a37` — préparation (2026-10-30)
+# Checkpoint Testnet sur `4fb1dfd6` — préparation (2026-10-30, révision 2)
 
 *Préparation seulement. Ce document propose les sept entrées du Skill `checkpoint` et l'état des preuves ; il ne
 vaut ni GO de déploiement, ni GO de campagne, ni chargement de clé, ni GO de capital. Autorité : le plan
@@ -7,24 +7,31 @@ vaut ni GO de déploiement, ni GO de campagne, ni chargement de clé, ni GO de c
 (`CHECKPOINT-TESTNET-F-PREPARATION.md`, campagne `validation-testnet-2026-10-21` annulée le 2026-10-27 sans
 scénario exercé).*
 
+*Révision 2 (2026-10-30, même jour) : la tête candidate passe de `87668a37` (révision 1, #1110) à `4fb1dfd6`, qui
+ajoute deux décisions de Vincent du 2026-10-30 — « Watching seul » à chaque clôture (#1112) et la Target d'une
+entrée limite mesurée en R depuis son prix limite (#1113, « 2 R bruts au prix limite ») ; scénarios V17 – V19
+ajoutés, V8 – V9 précisés (version « N % from the close »), §2, §5, §6 et §7 mis à jour.*
+
 ## 1 · Les sept entrées proposées
 
 | # | Entrée | Proposition |
 |---|---|---|
 | 1 | Plan externe autorisé | `docs/machine/MAINNET-READINESS-PLAN.md` §5 (V1 – V13) et ce document (§3 : V14 – V16 ajoutés, nommés) |
-| 2 | Commit épinglé | `87668a3712f318e7aa5897e84886eeae2ba2b306` — le code servi sur le VPS depuis le 2026-10-30 07:23 UTC (Notifications, #1108 – #1109). Un commit postérieur qui ne touche que `docs/` ne change pas la tête candidate ; tout changement de code se re-propose |
+| 2 | Commit épinglé | `4fb1dfd6e62623514c9d943de4cf8d6182c85d7a` (`main` après #1113). **Le VPS sert encore `87668a37`** : le GO comprend d'abord le déploiement de `4fb1dfd6` par la procédure existante (bundle du commit exact, avance rapide, services de pages et d'approbation redémarrés), puis les étapes du §5. Un commit postérieur qui ne touche que `docs/` ne change pas la tête candidate ; tout changement de code se re-propose |
 | 3 | Réseau | Testnet (`OI_NETWORK=testnet`) |
-| 4 | Compte public | `0x2e50…6ba7` (celui de la préparation sur `F` et du GO archivé) — relu le 2026-10-30 07:48 UTC sur l'API publique : 51,880723 USDC, aucune position, aucun ordre |
+| 4 | Compte public | `0x2e50…6ba7` (celui de la préparation sur `F` et du GO archivé) — relu le 2026-10-30 09:33 UTC sur l'API publique : 51,880723 USDC, aucune position, aucun ordre |
 | 5 | Clé qualifiée | la clé d'agent Testnet déjà utilisée par les campagnes, jamais la clé maître ; déposée en mémoire (`/run/openinterests-momentum/testnet.env`) par `scripts/machine/momentum_testnet_key.sh`, aucune valeur affichée ; rôle `agent` du compte relu (`userRole` public) et porte de retrait `refused_permission` relue à l'ouverture |
-| 6 | Scénarios déclarés | V1 – V16 (§3), chacun nommé ; aucun trade forcé ; un événement absent est rapporté non exercé |
+| 6 | Scénarios déclarés | V1 – V19 (§3), chacun nommé ; aucun trade forcé ; un événement absent est rapporté non exercé |
 | 7 | Bornes et arrêts | §4 |
 
 ## 2 · Ce qui a changé depuis `F` (règle de report, §4 du plan)
 
 **Empreinte du chemin d'ordre** (`campaign.modules_digest()`) : 187 entrées sur `F` (`35641282`), **188 sur
-`87668a37`**, dont **26 diffèrent** ; empreinte de la tête candidate recalculée en lecture seule sur le VPS le
-2026-10-30, identique à celle du dépôt (sha256 de l'empreinte triée `c106cfb5…5ae1`). `momentum_breakout/trader.py`
-**n'a pas changé**. Ont changé, par livraison :
+`4fb1dfd6`**, dont **26 diffèrent** ; sha256 de l'empreinte triée sur `4fb1dfd6` : `82280681…612f0a` (celle de
+`87668a37`, servi, est `c106cfb5…5ae1`, recalculée en lecture seule sur le VPS : identique au dépôt).
+`momentum_breakout/trader.py` **n'a pas changé**. De `87668a37` à `4fb1dfd6`, quatre fichiers de l'empreinte
+changent : `strategies/engine.py`, `composer.py`, `preview.py`, `recommendations_telegram.py`. Ont changé, par
+livraison :
 
 | Livraison | Fichiers du chemin d'ordre |
 |---|---|
@@ -34,6 +41,8 @@ scénario exercé).*
 | Aperçu au prix de l'ordre (#1102) | `strategies/engine.py` (`entry_order`, extraction sans changement de comportement), `composer.py`, `preview.py`, `plan_chart.py`, `trade_top.py` |
 | Quatre parcours d'entrée (#1103 – #1105) | `momentum_breakout/testnet.py` (messages « Order resting », lien « View order › »), `web_decide.py`, `trade_view.py`, `chart.py`, `ui.py`, `telegram.py`, `campaign.py` |
 | Notifications (#1108, #1109) | `recaps.py` (nouveau), `recommendations_telegram.py`, `strategies/trade_top.py`, `campaign.py` (déclaration d'un rendu) |
+| « Watching seul » à chaque clôture (#1112) | `recommendations_telegram.py` |
+| Target d'une limite depuis son prix limite (#1113) | `strategies/engine.py`, `composer.py`, `preview.py` |
 
 **Conséquence** : aucune preuve ne se reporte de `F` (rien n'y a été exercé) ; chaque scénario se joue, ou se
 rapporte non exercé, avec ce SHA.
@@ -42,16 +51,22 @@ rapporte non exercé, avec ce SHA.
 
 Vincent fait chaque Approve, chaque Confirm et chaque geste ; Claude relit chaque état sur Testnet
 (`clearinghouseState`, `frontendOpenOrders`, fills, statut d'ordre) — jamais la valeur de retour d'un appel. Chaque
-preuve nomme le SHA `87668a37` et l'heure.
+preuve nomme le SHA `4fb1dfd6` et l'heure.
 
 **Les quatre parcours d'entrée, rattachés aux scénarios du plan :**
 
 | Parcours | Scénarios |
 |---|---|
 | Entrée immédiate | V1 – V4 (positions ouvertes par une entrée immédiate), V6 (entrée 1H, marché) |
-| Limite posée à Confirm | V8, V9, V11, V12 |
-| Autorisation puis entrée immédiate | V10 |
-| Autorisation puis limite (dont Key level automatique, limite sur le niveau) | V13 ; V14 pour l'option B |
+| Limite posée à Confirm | V8, V9, V11, V12 ; V17 pour la Target |
+| Autorisation puis entrée immédiate | V10 ; V19 pour le signal de l'attente |
+| Autorisation puis limite (dont Key level automatique, limite sur le niveau) | V13 ; V14 pour l'option B ; V17 et V18 pour la Target ; V19 |
+
+**La version « At Confirm · Limit » jouée en V8 – V9, V11 – V12 et V17 est « N % from the close », jamais « at B »** :
+la fiche refuse une limite à B dès que B est au-delà du prix d'achat maximum (clôture + 1 %), ce qui est le cas de
+chaque scène d'un repli A-B-C Long, B étant le haut au-dessus de la clôture ; une version « at B » n'enverrait donc
+rien, et son aperçu dit « Not executable » pour une autre raison. La Target d'une limite « at B » n'est prouvée que
+partiellement (#1113) ; elle n'est pas un scénario de ce checkpoint.
 
 | # | Scénario | Gestes de Vincent | Observable attendu | Preuve relue | Arrêt propre au scénario |
 |---|---|---|---|---|---|
@@ -70,6 +85,9 @@ preuve nomme le SHA `87668a37` et l'heure.
 | V13 | Autorisation puis limite (cassure puis retest), Long et Short *(marché)* | Approve, Confirm pendant l'attente | rien avant la clôture ; la limite posée après, au carnet au prix confirmé ; remplie au retour, protégée, ou annulée ; page « Order resting · #n » puis remplissages ; graphique : seuil franchi distinct de la limite | `frontendOpenOrders` + fills + page | un ordre avant la clôture, ou à un autre prix |
 | **V14** | **Key level automatique, franchissement frais au Confirm (option B)** *(marché)* | Approve, Confirm sur une version « Close above a key level · automatic · Limit on the level » | la limite posée à Confirm sur le niveau franchi retenu, nommé (période, élément) ; jamais un niveau non couvert (« Unknown ») | `frontendOpenOrders` au prix du niveau + page (niveau nommé) | une limite à un autre prix, ou un niveau « Unknown » joué |
 | **V15** | **L'aperçu du Builder égale l'ordre envoyé** | Run de l'aperçu sur la stratégie et le marché d'un V8 ou V13, avant Approve | prix (« Entry … · limit »), quantité, risque et Target de l'aperçu égaux à ceux de l'ordre confirmé et lu au carnet ; une limite incohérente avec le stop, refusée dans l'aperçu, n'est jamais envoyée | aperçu (capture) + `frontendOpenOrders` | un écart de prix ou de quantité |
+| **V17** | **Target d'une limite : 2 R bruts au prix limite**, A (limite à Confirm, Long et Short) et C (limite au déclencheur, niveau fixe et Key level) | aucun geste de plus que V8 / V13 / V14 | la Target posée = prix limite ± 2 × (prix limite − stop), au prix arrondi de l'ordre ; RR affiché 2,0 au prix limite ; l'entrée immédiate garde sa Target depuis le prix maximum, B depuis le remplissage | Target lue dans `frontendOpenOrders` à la pose (quantité tenue) + page et carte | une Target à un autre prix |
+| **V18** | **C Short, explicitement** *(marché)* : autorisation puis limite, côté vente | Approve, Confirm pendant l'attente d'une version Short « After a trigger · Limit » | rien avant la clôture ; limite de vente posée après, au prix confirmé ; Target 2 R bruts sous la limite ; stop au-dessus | `frontendOpenOrders` + fills | toute inversion de côté (Target ou stop du mauvais côté) ; seul cas prouvé par tests de règle et mutants seulement (#1113) |
+| **V19** | **Le signal « Watching seul »** pour les scénarios « After a trigger » (V10, V13, V14, V18) | aucun geste | à la clôture qui arme une attente sans rien d'autre à décider, un message « Watching » seul, sans bouton (« At each close »), ou dans le récapitulatif du créneau (« At chosen times ») ; jamais de message vide | message Telegram horodaté + journal du notifieur | une attente armée jamais signalée |
 | **V16** | **Ordres et remplissages immédiats sous horaires choisis** | régler Notifications « At chosen times » sur des heures hors du moment d'un V8 – V9 | « Order resting », « Filled » et protections arrivent à l'instant, hors créneau ; les récapitulatifs ne partent qu'aux créneaux, sans doublon | horodatage des messages (journal du notifieur et de l'approbation) | un message d'ordre retenu jusqu'à un créneau |
 
 Les scénarios *(marché)* ne sont jamais forcés ; un événement qui ne survient pas dans la fenêtre est rapporté non
@@ -94,11 +112,14 @@ automatic ») se règle par un Apply ordinaire, sans nouvelle campagne.
 
 ## 5 · Avant et après
 
-**Avant le GO (lecture seule, faits le 2026-10-30)** : VPS sur `87668a37`, arbre propre ; empreinte du chemin
-d'ordre identique au dépôt ; négociant `inactive/disabled`, `testnet.env` absent, aucun GO en vigueur ; compte public
-à plat (51,880723 USDC).
+**Avant le GO (lecture seule, refaits le 2026-10-30 09:33 UTC)** : VPS sur `87668a37` (pas encore `4fb1dfd6`), arbre
+propre ; négociant `inactive/disabled`, `testnet.env` absent, aucun GO en vigueur ; compte public à plat (51,880723
+USDC).
 
 **Au GO, dans l'ordre, chaque étape relue** (Claude, après le GO seulement) :
+0. déployer `4fb1dfd6` par la procédure existante (bundle du commit exact, vérification, avance rapide ; services de
+   pages, suivi et approbation redémarrés, aucune carte en cours) ; relire la tête servie et l'empreinte
+   `82280681…612f0a` sur le VPS ;
 1. relire tête servie, empreinte et compte à plat ;
 2. `bash deploy/install-momentum-trader.sh` (idempotent : unités, venv du négociant, minuteur de surveillance ; il
    ne démarre pas le négociant) ;
@@ -119,20 +140,23 @@ de code n'est lié à ce checkpoint.
 
 ## 6 · Preuves du niveau Testnet (`docs/LIVRAISON.md`)
 
-- **Mutations ciblées** : `scripts/mutate_execution.py --check` sur `87668a37` — les ancres s'appliquent, 0 écart,
-  catalogue de 1 128 mutations, dont 83 dans les 26 fichiers changés du chemin d'ordre. Le niveau Testnet n'exige
-  pas de les mesurer ; la **campagne complète** reste la pièce 2 du dossier, sur la machine éphémère, sous GO
-  (jamais sur le Mac).
-- **Tests nommés** des changements du chemin d'ordre, relancés sur `87668a37` le 2026-10-30 : 473 réussis
-  (`test_key_level`, `test_strategies_preview_order`, `test_recaps`, `test_momentum_notify`,
-  `test_momentum_testnet_trader`, `test_momentum_trader_messages`, `test_recommendations_trader`,
-  `test_strategies_arming`, `test_strategies_levels`, `test_prepared_entry_*`, `test_four_journeys_words`,
-  `test_after_fill_trader`).
-- **SHA exact poussé** : `87668a37` est la tête de `main` sur GitHub.
+- **Mutations ciblées** : `scripts/mutate_execution.py --check` sur `4fb1dfd6` — les ancres s'appliquent, 0 écart,
+  catalogue de 1 134 mutations. Les six mutations ciblées du changement de règle, `M3-target-limite` (`engine.py` :
+  A et C mesurés depuis le prix maximum ; `composer.py` : limite non re-mesurée, Short mesuré comme un Long, Target
+  du côté du stop, limite au-delà de son stop), sont toutes tuées (#1113). Le niveau Testnet n'exige pas de mesurer
+  le reste ; la **campagne complète** reste la pièce 2 du dossier, sur la machine éphémère, sous GO (jamais sur le
+  Mac).
+- **Tests nommés** des changements du chemin d'ordre, relancés sur `4fb1dfd6` le 2026-10-30 : 497 réussis — ceux de
+  la révision 1 plus `test_engine_record_end_to_end` (le record du moteur jusqu'aux ordres de la doublure : A Long,
+  A Short, C niveau fixe, C Key level), `test_limit_target_from_limit`, `test_watching_alone_at_close`.
+- **Preuve partielle, dite** : A « at B » (refusé par la fiche dans toutes les scènes) et C Short (règle et mutants
+  seulement) — d'où V18 et la version « N % from the close ».
+- **SHA exact poussé** : `4fb1dfd6` est la tête de `main` sur GitHub.
 
 ## 7 · Ce que Vincent décide
 
-1. **GO Testnet** sur `87668a37`, oui ou non.
-2. **La fenêtre** (début, fin ≤ 2026-11-10) et la disponibilité pour les gestes (V1 – V4, V8, V10 – V16).
-3. **Les versions actives pendant la fenêtre** : au moins une « At Confirm · Limit » (V8 – V9, V11 – V12), une « After
-   a trigger » à envoi immédiat (V10), une « After a trigger » à limite (V13), une « Key level · automatic » (V14).
+1. **GO Testnet** sur `4fb1dfd6`, déploiement compris, oui ou non.
+2. **La fenêtre** (début, fin ≤ 2026-11-10) et la disponibilité pour les gestes (V1 – V4, V8, V10 – V18).
+3. **Les versions actives pendant la fenêtre** : au moins une « At Confirm · Limit » **« N % from the close »** (V8 –
+   V9, V11 – V12, V17), une « After a trigger » à envoi immédiat (V10), une « After a trigger » à limite, Long (V13)
+   et Short (V18), une « Key level · automatic » (V14).

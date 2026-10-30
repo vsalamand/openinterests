@@ -102,8 +102,14 @@ inchangé (24 lignes). Ce qui est en service :
 **Le chemin d'ordre n'est pas qualifié sur un compte réel.** Le plan chiffré, la page d'attente et les quatre
 parcours ont été vus seulement sur des scènes de test (`tests/journey_scene.py`) ; la copie isolée a été arrêtée et
 effacée le 2026-10-30. Le checkpoint qui les qualifie est **prêt à décider** :
-`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md` (#1110 ; tête candidate `87668a37`, scénarios V1 – V16,
-bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2 du dossier Mainnet).
+`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md` (révision 2 ; tête candidate `4fb1dfd6`, déploiement
+compris, scénarios V1 – V19, bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2
+du dossier Mainnet).
+
+**Sur `main`, non déployé : `4fb1dfd6`** — deux décisions de Vincent du 2026-10-30, intégrées : « Watching seul » à
+chaque clôture (#1112) et la Target d'une entrée limite mesurée en R depuis son prix limite, « 2 R bruts au prix
+limite », pour A et C (#1113 ; B depuis le remplissage, l'entrée immédiate depuis le prix maximum). Le VPS sert
+toujours `87668a37`.
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
@@ -119,21 +125,12 @@ campagne d'ordres.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Soumises à Vincent (dossier consolidé du 2026-10-30) :**
+**Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
+signaler les attentes seules en « At each close » (#1112).
 
-1. **La règle de Target d'une limite.** Dans le code, une limite posée à Confirm (A) et une limite posée au
-   déclencheur (C) mesurent toutes deux leur Target depuis le prix maximum (`composer.py`, `trader.py`) ; une
-   entrée immédiate après déclencheur (B) la mesure depuis le remplissage. Le schéma du Playbook et la référence
-   validée de la carte C montrent pourtant 2 R depuis la limite : un écran validé contredit l'ordre envoyé.
-   Recommandation : mesurer depuis la limite (son pire prix), sur décision de Vincent (règle économique, aucune
-   supériorité démontrée) ; à défaut, corriger le schéma et la référence de C. Aucune recommandation réelle n'a
-   encore porté A ou C (623 enregistrements relus).
-2. **Le GO du checkpoint Testnet** sur `87668a37` (ou sur la tête qui suivrait la décision 1), sa fenêtre (au plus
-   tard 2026-11-10) et les versions actives qu'il exige.
-3. **Signaler les attentes seules en « At each close »** : aujourd'hui une clôture qui n'apporte que des
-   changements de Watching n'envoie rien. Proposition : le même message « Watching seul » que les récapitulatifs ;
-   le contenu des listes validées ne change pas, la condition d'envoi oui (changement d'UX validée). Aucun envoi
-   ne serait parti depuis le 2026-10-09 : aucune attente armée en production.
+**Reste à décider : le GO du checkpoint Testnet** sur `4fb1dfd6`, déploiement compris, sa fenêtre (au plus tard
+2026-11-10) et les versions actives qu'il exige
+(`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md`, §7).
 
 **Gardés derrière leur propre GO :** l'exécution du checkpoint (`/checkpoint`, après la décision 2) ; la suite
 du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
