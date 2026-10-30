@@ -62,6 +62,7 @@ PARIS = ZoneInfo("Europe/Paris")
 _REC_RE = re.compile(r"^recommendation (\S+) · ")
 #: A list is kept up to date while one of its recommendations can still be decided.
 KEEP_MS = 3 * 24 * 3600 * 1000
+HOUR_MS = 3600 * 1000
 
 
 def strategy_key(strategy_id: str) -> str:
@@ -966,7 +967,7 @@ class Notifier:
                 taken.add((key_, r["instrument"]))
                 free.append(r)
             if not free:
-                if key.startswith("slot@") and g.get("watching"):
+                if (key.startswith("slot@") or g.get("alone")) and g.get("watching") and key not in lists:
                     self._watching_alone(key, g, lists, out)
                 continue
             if self._waits(key, free, held, waiting):
@@ -1053,6 +1054,13 @@ class Notifier:
                 closes = {last: dict(closes[last], recs=sorted((r for g in closes.values() for r in g["recs"]),
                                                                key=_order),
                                      watching=[x for k in sorted(closes) for x in closes[k].get("watching", [])])}
+            #: WATCHING ALONE AT A CLOSE (Vincent, 2026-10-30, « watching-alone »): the latest close's changes with nothing
+            #: to decide — the recaps' message, once; never an older close's (no catch-up)
+            changed = watching_changed(self.root, prefs.get("excluded") or ())
+            last = max((c for c in changed if self.now_ms - HOUR_MS < _ms(c) <= self.now_ms), key=_ms, default=None)
+            if last is not None and f"close@{last}" not in closes:
+                closes[f"close@{last}"] = {"at_ms": _ms(last), "recs": [], "watching": changed[last], "alone": True,
+                                           "moment": f"Close · {_paris_hm(_ms(last))} Paris"}
             return {**scans, **closes}, None
         slot = recaps.due(prefs, now_ms=self.now_ms, done_keys=set(recaps.done(self.root)), pass_done=self._pass_done)
         if slot is None:
@@ -1071,12 +1079,14 @@ class Notifier:
         return {**scans, f"slot@{slot['key']}": g}, slot
 
     def _watching_alone(self, key: str, g: dict, lists: dict, out) -> None:
-        """A RECAP OF WATCHING ALONE (Notifications framing, rev 2.1): a configuration armed — a wait to authorise —,
-        invalidated or expired since the last recap, said even with nothing to decide; no button."""
+        """WATCHING ALONE (Notifications framing, rev 2.1; at each close, Vincent 2026-10-30): a configuration armed — a
+        wait to authorise —, invalidated or expired since the last recap or at the close, said even with nothing to
+        decide; no button. A recap and a close's list alike."""
         text = part_text(dict(g, recap=True), [], [], url=self.url, first=True, last=True)
         for mid in self._send_parts(key, [(text, [])], out):
             lists[key] = {"message_id": mid, "text": _sha(text), "keys": _sha(None), "at": self.now_ms, "recs": [],
-                          "rr": {}, "recap": {k: g[k] for k in ("moment", "at_ms", "watching")}}
+                          "rr": {}, **({"recap": {k: g[k] for k in ("moment", "at_ms", "watching")}}
+                                       if key.startswith("slot@") else {})}  # a close's list keeps its own grammar
             out["lists"].append(key)
             self._save(lists)
 

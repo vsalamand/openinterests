@@ -98,5 +98,12 @@
     "rec-list-orders-on"
    ]
   }
- ]
+ ],
+ "candidate": {
+  "states": {
+   "rec-list-watching-alone": "dd3ef2482d3a4dc957004589feb3dbe50f5d7a3d55112b872f6559673e0d0d22"
+  },
+  "why": "at each close, Watching's changes with nothing to decide said in the recaps' own message (Vincent, 2026-10-30, « watching-alone »): a new state of the per-close list, the existing ones unchanged",
+  "awaits": "Vincent's grouped validation"
+ }
 }
