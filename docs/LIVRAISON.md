@@ -135,6 +135,11 @@ illimitée, aucune validation systématique nouvelle. La revue se joint au
 dossier de captures (`openinterests-reviews`) et se cite dans la PR qui livre
 les écrans.
 
+Le Skill `revue-produit-ux` (`.claude/skills/revue-produit-ux/`) guide cette
+auto-revue et le traitement de toute revue produit ou UX reçue (décision
+Vincent 2026-10-31) ; il ne change ni cette règle, ni les autorisations, ni
+le rôle de `checkpoint`, seul Skill de livraison.
+
 ## DORA — le standard permanent de performance technique
 
 *Décision Vincent 2026-09-21. Cadre global, permanent et obligatoire de
