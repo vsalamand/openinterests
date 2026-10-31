@@ -220,6 +220,21 @@ def test_add_lists_what_fits_its_section_by_type_with_what_it_is_for(v2_page):
     assert p.locator('[data-rsec="context"] .kcard.r-abstain').count() == 2
 
 
+@pytest.mark.parametrize("v2_page", [400], indirect=True)
+def test_a_daily_setup_offers_the_divergence_on_its_own_timeframe(v2_page):
+    """A DIVERGENCE NAMES ITS TIMEFRAME « Daily », NOT « 1D » (Vincent, 2026-10-31: « je ne vois pas ça dans les
+    options »): the Setup · Daily sheet lists it, and added there it is stored on the Daily timeframe."""
+    p, root = v2_page
+    p.click("#badd-setup")
+    ids = p.locator("#blayer .pick[data-add]").evaluate_all("xs => xs.map(x => x.dataset.add)")
+    assert "divergence" in ids
+    p.click('#blayer .pick[data-add="divergence"]')
+    p.click("#blayer [data-sa='1']")                                               # « Add »
+    closed(p)
+    c = store.draft(root, ID)["selection"]["criteria"][-1]
+    assert (c["element"], c["role"], c["params"]["timeframe"]) == ("divergence", "setup", "Daily")
+
+
 KEY = "keylevel"
 
 

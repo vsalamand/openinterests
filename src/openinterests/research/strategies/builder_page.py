@@ -705,12 +705,14 @@ SCRIPT = r"""
   var LVL = {"level:swept": "Swept", "level:crossed": "Crossed", "level:key": "Key level"};
   function addTo(sec, q) {
     var comp = compOf(), g = confOf(), dir = comp ? comp.direction : null, setup = sec === "setup", win = setup && g ? UW[g.timeframe] : null;
+    //: A DIVERGENCE NAMES ITS TIMEFRAME « Daily », never « 1D » (Vincent, 2026-10-31): the Setup's unit in its own words
+    var winOf = function (id) { var m = METRICS[id] && METRICS[id][0]; return win && m && m.window_param === "timeframe" ? g.timeframe : win; };
     var listed = {}; TYPES.forEach(function (t) { t[1].forEach(function (x) { listed[x] = 1; }); });
     var extra = Object.keys(METRICS).filter(function (id) { return !listed[id]; });
     function fits(id) {
       if (LVL[id]) return setup ? id !== "level:key" : sec === "context" && id === "level:key";
       var m = METRICS[id] && METRICS[id][0]; if (!m || !!m.event !== setup) return false;
-      if (win && !m.windows.some(function (w) { return w.window === win && USABLE[wst(w)]; })) return false;
+      if (win && !m.windows.some(function (w) { return w.window === winOf(id) && USABLE[wst(w)]; })) return false;
       //: an abstention is above, below, at most or at least a value (`editor._as_stored`)
       return sec !== "abstain" || m.comparisons.some(function (x) { return FLIP[x[0]]; }); }
     var groups = TYPES.map(function (t) { return [t[0], t[1].concat(t[0] === "Behavior" ? extra : []).filter(fits)]; }).filter(function (t) { return t[1].length; });
@@ -734,7 +736,7 @@ SCRIPT = r"""
       var id = p.dataset.add, long_ = dir !== "short", qv = el("bq").value, back = function () { addTo(sec, qv); };
       if (LVL[id]) return editLevel(-1, {role: sec, candle: g ? {"1h": "1H", "4h": "4H", "Daily": "1D"}[g.timeframe] : "4H",
         comparison: id === "level:swept" ? (long_ ? "swept_below" : "swept_above") : id === "level:crossed" ? (long_ ? "crossed_up" : "crossed_down") : "closes_above"});
-      addCriterion(id, qv, {role: sec, window: win, tf: g && g.timeframe, back: back}); }; });
+      addCriterion(id, qv, {role: sec, window: winOf(id), tf: g && g.timeframe, back: back}); }; });
   }
   //: SCAN NOW (Vincent, 2026-10-10): an admin's test, on the markets chosen — never everything
   function scanNow() {
