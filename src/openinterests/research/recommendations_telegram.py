@@ -184,7 +184,7 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
         o = (view.get("wait") or {}).get("order") or view.get("limit_order")
         lines += tg.prepared_lines(view, tg.numbers(view, price=None if o is None else (D(str(o["price"])), 0)))
         return "\n".join(lines + (["", f'<a href="{esc(page_url)}">Plan ›</a>'] if page_url else []))
-    lines.append(f"Entry {_b(esc(('≤ ' if _long(r) else '≥ ') + tg.px(n['limit'])))}")
+    lines.append(f"Entry {_b(esc(tg.market_entry(view, n['limit'])))}")
     lines.append(f"Stop loss {_b(tg.px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
     lines.append(f"Target {_b(tg.px(n['target']))} " + esc(f"· {r['target']['kind']}"))
     if xr.kind(r.get("exit_rule")) != xr.HOLD:                      # a hold's card is today's (revision 2)
@@ -506,6 +506,16 @@ def _trade_href(coin: str, number: int) -> str:
     return ui.trade_href(coin, number)
 
 
+#: THE PROPOSAL OF AN ENTRY CHOSEN AT THE TRADE SAYS SO in its objective (Builder cadrage 42, § 5): its card then shows
+#: « Approve Market · Define Entry · Reject » (`machine/l4/emission._clavier`)
+CHOSEN_AT_THE_TRADE = " · entry chosen at the trade"
+
+
+def chooses(r: dict) -> bool:
+    """An entry at once whose limits its engine priced: Market, or a limit chosen on its page."""
+    return r.get("entry_options") is not None and not (r.get("waiting") or r.get("order"))
+
+
 def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
     """The 23-field sealed proposal, from the recommendation alone (execution mandate §3.2)."""
     key, n = strategy_key(r["strategy"]["id"]), figures(r)
@@ -524,6 +534,8 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
         "notional_estimate": str(n["notional"]),
         "objective": (f"recommendation {r['id']} · {s['name']} v{s['version']} {s['sha256'][:12]}"
                       f" · valid until {r['valid_until']}"
+                      #: AN ENTRY CHOSEN AT THE TRADE (Builder cadrage 42, § 5): its card's « Define Entry » opens its page
+                      + (CHOSEN_AT_THE_TRADE if chooses(r) else "")
                       #: A WAIT'S PAGE IS ITS OWN (the four journeys' review, 2026-10-29): its order's messages link it
                       + (f" · page {str(url).rstrip('/')}"
                          f"{ui.wait_href(r['id']) if r.get('waiting') else _trade_href(r['instrument'], number)}"

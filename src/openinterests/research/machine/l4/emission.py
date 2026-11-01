@@ -35,6 +35,8 @@ registre établit.
 """
 from __future__ import annotations
 
+import re
+
 from ..execution import ExecutionRefusal
 from .approval_click import APPROUVER, REFUSER, callback_data
 from .rendering import _papier, recommandation_seule, texte_initial
@@ -49,13 +51,28 @@ VOID = "void — never proposed"
 BOUTONS = (("Approve trade", APPROUVER), ("Reject", REFUSER))
 
 
-def _clavier(nonce: str) -> dict:
+#: L'ENTRÉE CHOISIE AU TRADE (Builder cadrage 42, § 5 ; Vincent, 2026-11-01) : « Approve Market », « Define Entry »
+#: qui ouvre la page sur Limit buy, son menu ouvert — une limite ne se choisit que sur le web —, puis « Reject ». Le
+#: marqueur est celui que la proposition porte dans son objectif (`recommendations_telegram.CHOSEN_AT_THE_TRADE`).
+CHOISIE_AU_TRADE = " · entry chosen at the trade"
+_PAGE = re.compile(r" · page (\S+)$")
+
+
+def _clavier(nonce: str, proposee=None) -> dict:
     """Le clavier du premier écran, désignant l'intention par son nonce.
 
     La forme de la donnée de rappel vient du validateur d'appui, importée :
     la recopier ici en ferait deux définitions, qui divergeraient le jour
-    où l'une changerait.
+    où l'une changerait. Une entrée choisie au trade, sa page nommée : Approve
+    Market et Define Entry, puis Reject sur sa propre ligne.
     """
+    objectif = str((proposee or {}).get("objective", ""))
+    page = _PAGE.search(objectif)
+    if CHOISIE_AU_TRADE in objectif and page:
+        return {"inline_keyboard": [
+            [{"text": "Approve Market", "callback_data": callback_data(APPROUVER, nonce)},
+             {"text": "Define Entry", "url": page.group(1) + "#limit"}],
+            [{"text": "Reject", "callback_data": callback_data(REFUSER, nonce)}]]}
     return {"inline_keyboard": [[{"text": libelle,
                                   "callback_data": callback_data(geste, nonce)}
                                  for libelle, geste in BOUTONS]]}
@@ -200,4 +217,4 @@ class Emetteur:
         #: for an order that cannot be sent.
         return self._transport.edit_message_reply_markup(
             self._jeton, self._chat, message_id,
-            reply_markup=None if recommandation_seule(proposee) else _clavier(nonce))
+            reply_markup=None if recommandation_seule(proposee) else _clavier(nonce, proposee))

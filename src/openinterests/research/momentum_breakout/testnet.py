@@ -642,7 +642,9 @@ def confirmation(fiche: dict, proposee: dict, number: int, *, price, until_ts, q
         return "\n".join(lines)
     at = tg.px(n["basis"])
     #: THE ORDER IN THE CARD'S TWO LINES (Vincent, 2026-10-13): Entry, then Size
-    lines.append(f"Entry {_b(esc('≤ ' + at))}")
+    rec = fiche.get("recommendation") or {}
+    #: APPROVE MARKET'S CONFIRM REPEATS « Market » AND ITS MAX (Builder cadrage 42, § 5)
+    lines.append(f"Entry {_b(esc(('Market · max ' if rec.get('entry_options') is not None and not (rec.get('waiting') or rec.get('order')) else '≤ ') + at))}")
     if n["qty"] is None:
         #: no size before the quote: what is missing, never a zero (Vincent, 2026-10-12)
         lines.append(f"Size {_b('—')} " + esc(f"· {n['no_size']}"))

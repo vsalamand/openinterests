@@ -567,8 +567,7 @@ def trade_lines(fiche: dict, n: dict, *, network: "str | None", live_rr: bool = 
         o = (fiche.get("wait") or {}).get("order") or fiche.get("limit_order")
         return out + prepared_lines(fiche, numbers(fiche, price=None if o is None else
                                                    (Decimal(str(o["price"])), n.get("at_ms") or 0)))
-    entry = "≤ " + px(n["limit"])
-    out.append(f"Entry {_b(esc(entry))}")
+    out.append(f"Entry {_b(esc(market_entry(fiche, n['limit'])))}")
     out.append(f"Stop loss {_b(px(n['stop']))} " + esc(f"· {_signed_pct(n['stop_pct'])}"))
     #: THE KEY LEVEL NAMED, short (Vincent, 2026-10-03); a projection says it is one.
     t = fiche["target"]
@@ -665,6 +664,16 @@ def side_word(f: dict, quote: "dict | None" = None) -> str:
     lev = (quote or {}).get("leverage")
     return f"{word} · {lev}× isolated" if lev else word
 
+
+
+def market_entry(fiche, limit) -> str:
+    """THE ENTRY AT ONCE'S WORDS (Builder cadrage 42, § 5): an entry chosen at the trade says Market and its bound —
+    « Market · max $3.4569 », « Market · min » for a sell —; any other card « ≤ $3.4569 », as validated."""
+    from . import ui
+    short = ui.is_short(fiche)
+    if fiche.get("entry_options") is not None:
+        return f"Market · {'min' if short else 'max'} {px(limit)}"
+    return ("≥ " if short else "≤ ") + px(limit)
 
 def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=None,
               off=None, live_rr: bool = False) -> str:

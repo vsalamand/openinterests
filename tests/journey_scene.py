@@ -200,18 +200,25 @@ class JourneyScene:
                 text, kb = m["text"], (m.get("reply_markup") or {}).get("inline_keyboard") or []
             else:
                 text, kb = self.s.tn.sent[mid], []
-            buttons = "".join(
-                f'<form method="post" action="/scene/tap"><input type="hidden" name="mid" value="{mid}">'
-                f'<input type="hidden" name="data" value="{html.escape(b["callback_data"])}">'
-                f'<button>{html.escape(b["text"])}</button></form>' for row in kb for b in row if b.get("callback_data"))
+            def one(b):
+                if b.get("callback_data"):
+                    return (f'<form method="post" action="/scene/tap"><input type="hidden" name="mid" value="{mid}">'
+                            f'<input type="hidden" name="data" value="{html.escape(b["callback_data"])}">'
+                            f'<button>{html.escape(b["text"])}</button></form>')
+                #: A LINK BUTTON (« Define Entry »): its address, opened as Telegram opens it
+                return f'<form><a class="u" href="{html.escape(b["url"])}">{html.escape(b["text"])} ↗</a></form>'
+            #: EACH ROW OF THE KEYBOARD ITS OWN LINE, as Telegram lays it out
+            buttons = "".join(f"<div class=k>{''.join(one(b) for b in row if b.get('callback_data') or b.get('url'))}</div>"
+                              for row in kb)
             body = text.replace("\n", "<br>")
             rows.append(f'<div class="m{" bot" if who == "trader" else ""}"><div class="b">{body}</div>'
-                        f'{f"<div class=k>{buttons}</div>" if buttons else ""}</div>')
+                        f'{buttons}</div>')
         css = ("body{margin:0;background:#0e1621;color:#e9eef3;font:15px/1.45 system-ui,sans-serif}"
                "h1{font-size:13px;color:#F0C541;padding:10px 14px;margin:0;border-bottom:1px solid #22303f}"
                ".c{padding:10px 12px 60px;display:flex;flex-direction:column;gap:10px;max-width:560px}"
                ".b{background:#182533;border-radius:10px;padding:8px 11px}.m.bot .b{background:#1c2b3a}"
-               ".k{display:flex;gap:6px;margin-top:4px}.k form{flex:1}.k button{width:100%;background:#2b5278;color:#fff;"
+               ".k{display:flex;gap:6px;margin-top:4px}.k form{flex:1}.k button,.k a.u{display:block;box-sizing:border-box;"
+               "text-align:center;text-decoration:none;width:100%;background:#2b5278;color:#fff;"
                "border:0;border-radius:8px;padding:8px;font:inherit}a{color:#6ab3f3}")
         return (f'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                 f'<title>Telegram · test scene</title><style>{css}</style><h1>TEST SCENE · Telegram double · no token</h1>'
