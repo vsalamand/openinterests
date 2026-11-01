@@ -35,6 +35,8 @@ PRESETS = {
     "m.volume": [_p("> $1M", "above", "1000000"), _p("> $5M", "above", "5000000"), _p("> $20M", "above", "20000000"),
                  _p("> $100M", "above", "100000000")],
     "m.volume_change": [_p("> 0 %", "above", "0"), _p("> 50 %", "above", "0.5"), _p("> 100 %", "above", "1")],
+    "m.spot_volume_change": [_p("> 0 %", "above", "0"), _p("> 50 %", "above", "0.5"), _p("> 100 %", "above", "1")],
+    "m.spot_cvd": [_p("net buying", "above", "0"), _p("net selling", "below", "0")],
     "m.oi_change": [_p("≥ +5 %", "at_least", "0.05"), _p("≥ +10 %", "at_least", "0.10"), _p("≤ −5 %", "at_most", "-0.05")],
     "m.funding": [_p("< 0", "below", "0"), _p("< 0.01 %/h", "below", "0.0001"), _p("> 0.03 %/h", "above", "0.0003")],
     "m.body": [_p("≥ 50 %", "at_least", "0.5"), _p("≥ 70 %", "at_least", "0.7")],
@@ -66,6 +68,7 @@ SYNONYMS = {"m.oi_change": "OI open interest change", "m.close_vs_ema": "EMA mov
             "m.rsi": "RSI momentum", "m.adx": "ADX trend strength", "m.change": "price change percent",
             "m.range_width": "range width band consolidation compression volatility",
             "m.volume": "volume notional liquidity", "m.volume_change": "volume change",
+            "m.spot_volume_change": "spot volume change Binance", "m.spot_cvd": "spot CVD net buying selling taker flow Binance",
             "m.structure_abc": "ABC A-B-C structure pivot higher low",
             "m.structure_abc_short": "ABC A-B-C structure pivot lower high short downtrend", "m.breakout_high": "breakout high", "m.breakdown_low": "breakdown low short", "m.ema_vs_ema": "EMA cross moving average fast slow",
             "m.relative_strength": "relative strength outperformance BTC ETH"}

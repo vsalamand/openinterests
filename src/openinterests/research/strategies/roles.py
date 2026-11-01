@@ -28,6 +28,7 @@ ELEMENTS = {
     # the Builder's catalogue
     "m.close_vs_ema": CONDITION, "m.ema_vs_ema": CONDITION, "m.rsi": CONDITION, "m.adx": CONDITION,
     "m.change": CONDITION, "m.volume": CONDITION, "m.volume_change": CONDITION, "m.oi_change": CONDITION,
+    "m.spot_volume_change": CONDITION, "m.spot_cvd": CONDITION,
     "m.funding": CONDITION, "m.relative_strength": CONDITION, "m.range_width": CONDITION,
     "m.breakout_high": EVENT, "m.breakdown_low": EVENT, "m.structure_abc": EVENT, "m.structure_abc_short": EVENT,
     "m.body": EVENT, "m.upper_wick": EVENT,

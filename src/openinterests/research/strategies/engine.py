@@ -842,6 +842,7 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         return preview.readings(
             coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
             cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs), deep=preview.ema_units(*docs),
+            spot=preview.spot_intervals(*docs),
             comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
             funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, one_thread=True,
             compare=preview.needs_comparators(*docs), **extra)[0]

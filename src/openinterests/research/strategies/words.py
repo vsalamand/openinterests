@@ -26,6 +26,7 @@ LABELS = {
     "m.ema_vs_ema": ("EMA against EMA", ""), "m.rsi": ("RSI 14", ""),
     "m.adx": ("ADX 14", ""), "m.change": ("Price change", ""), "m.range_width": ("Range width", ""), "m.volume": ("Volume", ""),
     "m.volume_change": ("Volume change", ""), "m.oi_change": ("Open interest", ""), "m.funding": ("Funding", ""),
+    "m.spot_volume_change": ("Spot volume change", ""), "m.spot_cvd": ("Spot CVD", ""),
     "m.structure_abc": ("Pullback in an uptrend (A–B–C)", ""),
     "m.structure_abc_short": ("Pullback in a downtrend (A′–B′–C′)", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
     "m.upper_wick": ("Closed near its high", ""), "level.condition": ("Level", ""),
@@ -106,6 +107,11 @@ def rule(c: dict) -> str:
         span = {"at_least": lambda: f"at least {_pct(v[0], True)}", "at_most": lambda: f"at most {_pct(v[0], True)}",
                 "between": lambda: f"{_pct(v[0], True)} to {_pct(v[1], True)}"}[cmp]()
         return f"{span} against {c['params']['window']} before"
+    if e == "m.spot_cvd":
+        #: « net buying · Binance spot » (maquette b1): its side, its source named
+        return f"{'net buying' if cmp == 'above' and v[0] in ('0', 0) else 'net selling' if cmp == 'below' and v[0] in ('0', 0) else ('over ' if cmp == 'above' else 'under ') + _money(v[0])} · Binance spot"
+    if e == "m.spot_volume_change":
+        return f"{'over' if cmp == 'above' else 'under'} {_pct(v[0], False)} against the window before · Binance spot"
     if e in ("m.volume", "m.volume_change"):
         how = "over" if cmp == "above" else "under"
         return f"{how} {_money(v[0])}" if e == "m.volume" else f"{how} {_pct(v[0], False)} against the window before"
@@ -126,7 +132,8 @@ def rule(c: dict) -> str:
     if e == "divergence":
         p = c["params"]
         side = ("the last two confirmed highs — price higher, {i} lower" if cmp == "bearish" else
-                "the last two confirmed lows — price lower, {i} higher").format(i=INDICATORS[p["indicator"]])
+                "the last two confirmed lows — price lower, {i} higher").format(i=INDICATORS[p["indicator"]].replace("USDⓈ-M", "spot") if p.get("cvd") == "spot"
+                                                 else INDICATORS[p["indicator"]])
         return f"{cmp}: {side}; a pivot is confirmed {p['pivot']} candles later"
     if e == "retired.market_cap":
         return f"over {_money(v[0])}"
@@ -283,6 +290,8 @@ HELP = {
         ("m.range_width", "The high–low band of the N candles before the signal candle, over their last close.", "fewer than N + 1 closed candles"),
         ("m.volume", "The notional volume over the window, Hyperliquid.", "the volume not read"),
         ("m.volume_change", "The volume against the window before, estimated as volume × close.", "a window not served"),
+        ("m.spot_volume_change", "Binance spot's quote volume over the window against the window before, its pair from the versioned spot list.", "an hour not served, or no Binance spot pair"),
+        ("m.spot_cvd", "Binance spot's taker buys minus taker sells over the window, in dollars: net buying above 0.", "an hour not served, or no Binance spot pair"),
         ("m.oi_change", "Open interest now against the window before, from the 5-minute captures.", "no capture in the window"),
         ("m.funding", "The hourly funding rate.", "the funding not read"),
         ("m.structure_abc", "A high B, a higher low C, price between them: the uptrend held its pullback. B and C are pivots confirmed two candles later; the close sits between C and B.", "too few closed candles"),
@@ -302,7 +311,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "4h.change_24h": ("at_most", ["0.30"], {}), "4h.change_7d": ("at_most", ["0.60"], {}),
             "ctx.funding": ("below", ["0.0001"], {}), "ctx.oi_vs_72h": ("rising", [], {}), "ctx.oi_vs_24h": ("rising", [], {}),
             "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"}),
-            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2", "bound": "none"}),
+            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2", "bound": "none", "cvd": "spot"}),
             "m.close_vs_ema": ("closes_above", [], {"n": "50", "window": "1D"}),
             "m.breakout_high": ("closes_above", [], {"n": "20", "window": "1D"}),
             "m.breakdown_low": ("closes_below", [], {"n": "20", "window": "1D"}),
@@ -311,6 +320,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "m.change": ("at_most", ["0.30"], {"window": "24h"}),
             "m.range_width": ("below", ["0.12"], {"n": "20", "window": "1D"}), "m.volume": ("above", ["5000000"], {"window": "24h"}),
             "m.volume_change": ("above", ["0.5"], {"window": "24h"}), "m.oi_change": ("rising", [], {"window": "72h"}),
+            "m.spot_volume_change": ("above", ["0.5"], {"window": "24h"}), "m.spot_cvd": ("above", ["0"], {"window": "24h"}),
             "m.funding": ("below", ["0.0001"], {"window": "now"}), "m.structure_abc": ("confirmed", [], {"window": "4h"}),
             "m.structure_abc_short": ("confirmed", [], {"window": "4h"}),
             "m.relative_strength": ("outperforms", [], {"window": "7d"}),

@@ -157,14 +157,15 @@ def test_market_buy_after_a_limit_goes_back_to_the_entry_at_once(site):
 
 
 
-def test_the_chart_names_the_limit_chosen_at_once_and_draws_the_ema_it_sits_on(site):
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_chart_names_the_limit_chosen_at_once_and_draws_the_ema_it_sits_on(site, width):
     """Lot B3's review: the Entry line was named « Limit · Fib 50 % » at the next render only, and the EMA chosen was not
     drawn (maquette j6). Now at the choice itself; back at Market, the line's own name and no curve."""
     import playwright.sync_api as playwright
     js, url = site
     held = "() => [...document.querySelectorAll('.oiheld')].filter(t => !t.hidden).map(t => t.textContent)"
     with playwright.sync_playwright() as pw:
-        b, p = _open(pw, url, 1280)
+        b, p = _open(pw, url, width)
         try:
             p.wait_for_function("window.oiCharts && window.oiCharts.length && document.querySelector('.oiheld')")
             times = sorted(int(t) for t in p.evaluate("() => Object.keys(window.oiCharts[0].oiBarTimes)"))
@@ -188,7 +189,7 @@ def test_the_chart_names_the_limit_chosen_at_once_and_draws_the_ema_it_sits_on(s
             p.wait_for_function("(" + held + ")().join() === 'Limit · EMA 50'")
             drawn = p.evaluate("() => window.oiCharts.filter(c => c.oiEma).map(c => c.oiEma.data().length)")
             assert drawn == [30]
-            _shot(p, "b6-limit-ema-curve", 1280)
+            _shot(p, "b6-limit-ema-curve", width)
             p.locator("[data-entry-side] button").nth(0).click()
             p.wait_for_function("(" + held + ")().join() === 'Max buy'")
             assert p.evaluate("() => window.oiCharts.some(c => c.oiEma)") is False

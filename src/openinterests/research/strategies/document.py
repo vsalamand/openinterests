@@ -73,7 +73,10 @@ CATALOGUE = {
                     "pivot": ("1", "2", "3", "4", "5"),
                     #: THE PAIRING'S BOUND (Builder cadrage 42, R3): « none » for a divergence added now; absent, a
                     #: criterion saved before, its 60
-                    "bound": ("60", "none")}),
+                    "bound": ("60", "none"),
+                    #: THE CVD'S SOURCE (Builder cadrage 42, § 7, lot C): « spot » (Binance spot) for a divergence added
+                    #: now; absent, a criterion saved before, its Binance USDⓈ-M
+                    "cvd": ("usdm", "spot")}),
     "retired.market_cap": ("retired", "CoinGecko market cap", ("above",), {}),
     "retired.breakout_volume": ("retired", "the breakout candle's quote volume against its average",
                                 ("above",), {}),
@@ -109,6 +112,11 @@ CATALOGUE.update({
                  {"window": ("1h", "4h", "24h", "7d")}),
     "m.volume_change": ("Volume", "the volume against the window before, estimated as volume × close",
                         ("above", "below"), {"window": ("1h", "4h", "12h", "24h")}),
+    #: THE SPOT CONTEXT (Builder cadrage 42, § 7, lot C): Binance spot, its pair from the versioned spot list
+    "m.spot_volume_change": ("Volume", "Binance spot's quote volume against the window before",
+                             ("above", "below"), {"window": ("1h", "4h", "12h", "24h")}),
+    "m.spot_cvd": ("Volume", "Binance spot's taker buys minus taker sells over the window, in dollars",
+                   ("above", "below"), {"window": ("4h", "24h")}),
     "m.oi_change": ("Open interest", "the open interest against the window before",
                     ("rising", "falling", "at_least", "at_most", "between"),
                     {"window": ("1h", "4h", "24h", "72h")}),
@@ -170,7 +178,7 @@ FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299), (
         ("level.condition", "life"): (1, 100)}
 #: OPTIONAL PARAMETERS, read at their default when absent — a saved criterion is never
 #: rewritten, its fingerprint never moves.
-OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20", ("divergence", "bound"): "60",
+OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20", ("divergence", "bound"): "60", ("divergence", "cvd"): "usdm",
             #: the key-level condition's kind and its sweep's settings — and the period level's own, which a
             #: swing pivot does not name; `sweep.check` says which belong together
             ("level.condition", "kind"): "period", ("level.condition", "life"): "12", ("level.condition", "again"): "yes",

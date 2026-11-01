@@ -59,6 +59,8 @@ class Reading:
     comparators: "dict | None" = None        # {"BTC": (change_24h, change_7d), …}
     deltas: "dict | None" = None             # {"4h" | "1d": Binance USDⓈ-M net taker delta per candle, or why not read}
     candles: "dict | None" = None            # {"15m" | "1h" | "12h": candles, or why not read}
+    #: {"1h" | "4h" | "1d" | "1w": Binance spot (delta base, quote volume $, delta $) per candle, or why not read} (lot C)
+    spot: "dict | None" = None
     comparators_4h: "dict | None" = None     # {"BTC": change over the last closed 4h candle, …}
     oi_past: "dict | None" = None            # {"1h" | "4h": (open interest, capture instant) or None}
     funding_24h: "tuple | str | None" = None  # (average hourly funding, captures) or why not
@@ -399,6 +401,10 @@ def divergence_events(r: Reading, c: dict, f: "_Facts | None" = None) -> "tuple 
     end = f.until(r.at_ms if p["timeframe"] == "1h" else r.signal_candle_ms + H4)   # 1h: closed by the read
     cs = [k for k in cs if k["t"] + step <= end]
     n, src = int(p["pivot"]), (r.deltas or {}).get(key)
+    #: SPOT FOR A NEW VERSION (Builder cadrage 42, § 7, lot C): its CVD Binance spot's; absent, a saved one's USDⓈ-M
+    if p.get("cvd") == "spot":
+        src = (r.spot or {}).get(key, f"{binance.SPOT_NAME} not read")
+        src = {t: v[0] for t, v in src.items()} if isinstance(src, dict) else src
     #: NO 60-CANDLE BOUND FOR A NEW VERSION (R3): « none » pairs pivots however far; absent, a saved one's 60
     k = None if p.get("bound") == "none" else 60
     events = [e for e in dv.divergences(cs, deltas=src if isinstance(src, dict) else None,
@@ -410,7 +416,43 @@ def divergence_events(r: Reading, c: dict, f: "_Facts | None" = None) -> "tuple 
     return cs, events, dv.alerts(cs, events, n=n)
 
 
-def describe(e: dict, coin: str, indicator: str) -> str:
+def source_name(coin: str, spot: bool = False) -> str:
+    """« Binance spot TAOUSDT » for a divergence on spot, « Binance USDⓈ-M TAOUSDT » for one saved before."""
+    return (binance.spot_name(coin) or binance.SPOT_NAME) if spot else (binance.name(coin) or binance.NAME)
+
+
+#: THE SPOT CONTEXT (Builder cadrage 42, § 7, lot C): read on Binance spot's closed 1h candles — the hours of the window
+SPOT_METRICS = ("m.spot_volume_change", "m.spot_cvd")
+SPOT_HOURS = {"1h": 1, "4h": 4, "12h": 12, "24h": 24}
+
+
+def _spot(r: Reading, c: dict, w: str):
+    """Spot volume change: the quote volume of the window's hours against the window before; Spot CVD: Σ (taker buy −
+    taker sell) in dollars over the window's hours (the trade page's « CVD 24h », Binance spot). Every hour of the
+    window(s) closed and served, else undecidable with its reason — an incomplete window is never summed."""
+    rows = (r.spot or {}).get("1h", f"{binance.SPOT_NAME} not read")
+    if isinstance(rows, str):
+        return UNDECIDABLE, None, None, rows
+    n, hour = SPOT_HOURS[w], 3_600_000
+    end = (r.closed_at_ms or r.at_ms) // hour * hour
+    span = 2 * n if c["element"] == "m.spot_volume_change" else n
+    want = [end - (i + 1) * hour for i in range(span)][::-1]
+    gone = [t for t in want if t not in rows]
+    if gone:
+        return UNDECIDABLE, None, end, f"{binance.spot_name(r.coin)} kline missing for the hour of {_utc(gone[0])}"
+    if c["element"] == "m.spot_cvd":
+        value = sum((rows[t][2] for t in want), D(0))
+        what = "spot CVD"
+    else:
+        before, now = sum((rows[t][1] for t in want[:n]), D(0)), sum((rows[t][1] for t in want[n:]), D(0))
+        if not before:
+            return UNDECIDABLE, None, end, "no spot volume in the window before"
+        value, what = now / before - 1, "spot volume change"
+    ok = _compare(value, c["comparison"], c["values"])
+    return (PASS if ok else FAIL), str(value), end, None if ok else f"{w} {what} out of band"
+
+
+def describe(e: dict, coin: str, indicator: str, spot: bool = False) -> str:
     """« 309.44 → 309.99 · RSI 50.3 → 41.0 · Binance USDⓈ-M TAOUSDT −10619 »."""
     out = f"{e['first'][1]} → {e['second'][1]}"
     if indicator != "cvd":
@@ -418,7 +460,7 @@ def describe(e: dict, coin: str, indicator: str) -> str:
         out += f" · RSI {_q(ra)} → {_q(rb)}" if ra is not None and rb is not None else " · RSI unknown"
     if indicator != "rsi":
         net = e["cvd"][0]
-        out += f" · {binance.name(coin) or binance.NAME} " + (
+        out += f" · {source_name(coin, spot)} " + (
             f"{'+' if net > 0 else '−' if net < 0 else ''}{abs(net).quantize(D(1)):f}" if net is not None else "unknown")
     return out
 
@@ -433,18 +475,18 @@ def _divergence(r: Reading, c: dict, f: "_Facts | None" = None):
     step = DIVERGENCE_TF[c["params"]["timeframe"]][0]
     #: the 4h and Daily verdicts are dated at the 4h close, a 1h one at its own last close
     close_ms = cs[-1]["t"] + step if c["params"]["timeframe"] == "1h" or (f and f.last) else r.signal_candle_ms + H4
-    side, how = c["comparison"], c["params"]["indicator"]
+    side, how, spot = c["comparison"], c["params"]["indicator"], c["params"].get("cvd") == "spot"
     live = [a for a in alerts if a["ended_ms"] is None]
     if live:
         last = max((e for e in events if e["state"] == PASS), key=lambda e: e["confirmed_ms"])
-        return PASS, describe(last, r.coin, how), close_ms, None
+        return PASS, describe(last, r.coin, how, spot), close_ms, None
     recent = [e for e in events if e["state"] == UNDECIDABLE and e["confirmed_ms"] > close_ms - 12 * step]
     if recent:
         e = recent[-1]
         why = e["cvd"][2] if e["cvd"][1] == UNDECIDABLE else "RSI unknown"
         if isinstance(why, int):
-            why = f"{binance.name(r.coin)} kline missing for the candle of {_utc(why)}"
-        return UNDECIDABLE, describe(e, r.coin, how), close_ms, why
+            why = f"{source_name(r.coin, spot)} kline missing for the candle of {_utc(why)}"
+        return UNDECIDABLE, describe(e, r.coin, how, spot), close_ms, why
     return FAIL, None, close_ms, f"no live {side} divergence"
 
 
@@ -582,6 +624,8 @@ def _generic(f, c, r):
         value = (max(k["h"] for k in base) - min(k["l"] for k in base)) / base[-1]["c"]
         ok = _compare(value, c["comparison"], c["values"])
         return (PASS if ok else FAIL), str(value), at, None if ok else f"{w} range width out of band"
+    if e in SPOT_METRICS:
+        return _spot(r, c, w)
     if (e, w) in registry.WINDOW_SOURCE:
         tf, n = registry.WINDOW_SOURCE[(e, w)]
         got = f.candles(tf)
