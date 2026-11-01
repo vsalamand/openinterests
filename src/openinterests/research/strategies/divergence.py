@@ -68,8 +68,9 @@ def _combine(states: list, how: str) -> str:
 
 
 def divergences(candles: list, *, deltas: "dict | None" = None, combine: str = "rsi", n: int = 2,
-                k: int = 60) -> list:
-    """Every pair of consecutive confirmed pivots of one type, at most `k` candles apart,
+                k: "int | None" = 60) -> list:
+    """Every pair of consecutive confirmed pivots of one type, at most `k` candles apart (`None`: however far — a new
+    version's, Builder cadrage 42 § 3, R3: the 60 is TradingView's preset, not a convention),
     whose price made a new extreme, judged on RSI and on the CVD (`deltas`: {candle open
     ms: net taker delta}, None when the contract has no source)."""
     rsi = rsi_series([c["c"] for c in candles])
@@ -78,7 +79,7 @@ def divergences(candles: list, *, deltas: "dict | None" = None, combine: str = "
     for kind in ("H", "L"):
         piv = [p for p in pivots(candles, n) if p[2] == kind]
         for (a, pa, _), (b, pb, _) in zip(piv, piv[1:]):
-            if b - a > k or not (pb > pa if kind == "H" else pb < pa):
+            if (k is not None and b - a > k) or not (pb > pa if kind == "H" else pb < pa):
                 continue
             sign = -1 if kind == "H" else 1             # the indicator must move against price
             ra, rb = rsi[a], rsi[b]
