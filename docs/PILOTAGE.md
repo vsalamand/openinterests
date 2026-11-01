@@ -62,7 +62,7 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-10-30)
+## 2 · Position actuelle (2026-11-01)
 
 **Campagne Testnet `qualification-testnet-2026-10-30` OUVERTE** (GO Vincent `/checkpoint` 2026-10-30) sur
 `4fb1dfd6e62623514c9d943de4cf8d6182c85d7a` : ouverture effective **2026-10-30 10:23:14 UTC**, fin du GO **2026-11-06
@@ -98,19 +98,34 @@ inchangé (24 lignes). Ce qui est en service :
   comportement d'avant) ou « At chosen times » (heures et jours de Paris choisis, au plus un récapitulatif par
   créneau, jamais expiré, vide ni non décidable) ; une stratégie peut être retirée des récapitulatifs sans
   toucher son activation ; ordres, remplissages, protections et alertes restent immédiats. Aucun réglage
-  enregistré à ce jour : le service suit « At each close ».
+  enregistré à ce jour : le service suit « At each close » ;
+- **« Watching seul » à chaque clôture** (#1112) et **la Target d'une entrée limite mesurée en R depuis son prix
+  limite**, « 2 R bruts au prix limite », pour A et C (#1113 ; B depuis le remplissage, l'entrée immédiate depuis
+  le prix maximum) : décisions de Vincent du 2026-10-30.
 
 **Le chemin d'ordre n'est pas qualifié sur un compte réel.** Le plan chiffré, la page d'attente et les quatre
 parcours ont été vus seulement sur des scènes de test (`tests/journey_scene.py`) ; la copie isolée a été arrêtée et
-effacée le 2026-10-30. Le checkpoint qui les qualifie est **prêt à décider** :
+effacée le 2026-10-30. Le checkpoint qui les qualifie est **la campagne en cours** :
 `docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md` (révision 2 ; tête candidate `4fb1dfd6`, déploiement
 compris, scénarios V1 – V19, bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2
 du dossier Mainnet).
 
-**Sur `main`, non déployé : `4fb1dfd6`** — deux décisions de Vincent du 2026-10-30, intégrées : « Watching seul » à
-chaque clôture (#1112) et la Target d'une entrée limite mesurée en R depuis son prix limite, « 2 R bruts au prix
-limite », pour A et C (#1113 ; B depuis le remplissage, l'entrée immédiate depuis le prix maximum). Le VPS sert
-toujours `87668a37`.
+**Sur `main`, non déployé** (`0f6c7465`, 2026-11-01) :
+- la divergence proposée à un Setup Daily (#1116) ;
+- **Builder, lot A** (#1118, #1119) : « Rename » dans le menu ⋯ ; un interrupteur Active / Inactive sur chaque ligne
+  du Playbook, sans étiquette, qui ouvre la feuille du Builder ; un brouillon ouvre son Builder ;
+- **Builder, lot B** (#1120 – #1125 ; règles R1 – R5 ratifiées par Vincent le 2026-11-01, cadrage
+  `openinterests-reviews/42-builder-cadrage`) : toute EMA sur tout l'historique lu (#1120) ; plus de borne de
+  60 bougies entre les pivots d'une divergence (#1121) ; les longueurs reconnues nommées, jamais un nombre à
+  taper (#1122) ; l'entrée choisie au trade, Market buy · Limit buy, chaque limite avec son RR, sa taille et son
+  levier (#1123) ; les fins d'une limite non remplie, « Cancelled if », dans le négociant (#1124, niveau Testnet,
+  11 mutations ciblées tuées ; ne vaut encore pour aucune version : le Builder n'écrit pas encore le marqueur
+  `ends: contract`) ;
+  la carte Telegram Approve Market · Define Entry · Reject (#1125).
+
+Aucun déploiement pendant la campagne sans GO de Vincent. `store.py`, `trader.py` et `telegram.py` entrent dans
+l'empreinte de la campagne : le
+prochain déploiement demande un ré-épinglage du GO, sans changer les arrêts ni la fin de campagne.
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
@@ -126,6 +141,7 @@ campagne d'ordres.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
+**Prises par Vincent le 2026-11-01 et intégrées** : les règles R1 – R5 du Builder (lots A et B mergés).
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
@@ -135,6 +151,12 @@ bilan de campagne, puis la suite du plan Mainnet.
 **Gardés derrière leur propre GO :** la suite
 du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
 mutations, dossier ; ligne d'arrêt 2026-11-10) ; le Mainnet lui-même.
+
+**Reste du Builder, lot B** (`openinterests-reviews/42-builder-cadrage`, `lot-b/REVIEW.md`) : la décision fixe au
+défilement ; la détection (Confirmation facultative, Watching) ; les conventions sans champ restantes (« Wait up
+to ») ; le cycle sans durée, avec l'écriture du marqueur `ends: contract` à l'enregistrement et le recalcul des
+prix des limites à chaque clôture ; cinq défauts mineurs relevés par l'auto-revue. Puis les lots C (spot) et D
+(chat). Déploiement des lots A et B : après la campagne, sur GO de Vincent.
 
 **Notés, sans chantier :** l'accès aux pages hors du Wi‑Fi de la maison (en attente, Tailscale refusé) ;
 « Duplicate » dans le menu ⋯ ; les manques du Journal
