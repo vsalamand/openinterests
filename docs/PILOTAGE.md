@@ -147,6 +147,12 @@ campagne d'ordres.
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
 **Prises par Vincent le 2026-11-01 et intégrées** : les règles R1 – R5 du Builder (lots A et B mergés).
+**Ratifié par Vincent le 2026-11-01 : le mandat « Processus de trading manuel »** (révision 5, base 512cc276,
+`docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` ; cadrage `openinterests-reviews/43-manual-trade-process/`) : Markets en
+lectures, page de l'asset en trois volets (hypothèse à valider aux maquettes), trade manuel sans stratégie dans le
+circuit d'ordre existant, prix assistés, filtres Context ; 3 550 – 4 700 lignes, 21 – 27 PR, ligne d'arrêt au jour 28.
+Opus construit (lots 0 et 1 d'abord) ; checkpoints de Vincent : UX-M1 (maquettes), UX-M2 (vrais écrans), GO Testnet de
+déploiement après la campagne ; rien de déployé sans ce GO.
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
