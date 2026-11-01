@@ -70,14 +70,18 @@ graphique construit par OpenInterests.
 porte de retrait `refused_permission` rejouée par le négociant à l'ouverture) ; désarmement opérateur autorisé par
 Vincent pour cette seule campagne. Compte relu à plat à l'ouverture (51,880723 USDC, aucune position, aucun ordre).
 Scénarios V1 – V19 (`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md`, révision 2), limite « à B » exclue et
-non qualifiée ; Vincent active les versions et fait Approve, Confirm et les gestes ; aucun trade forcé. Négociant
+non qualifiée ; Vincent active les versions et fait Approve, Confirm et les gestes ; aucun trade forcé. **GO réépinglé sur
+`0a3dcdf0` le 2026-11-01** (même fenêtre et mêmes bornes ; aucun bilan de campagne demandé par Vincent). Négociant
 démarré à la main, jamais `enable`. La campagne précédente (`validation-testnet-2026-10-21`) a été annulée le 2026-10-27.
 
-**En service sur le VPS : `4fb1dfd6`** (déploiement du 2026-10-30 10:04 UTC, commit exact transporté par
-`git bundle`, avance rapide seulement ; le jeton GitHub du VPS reste refusé, sa révocation est traitée par
-Vincent à part). Déploiements de la phase : `e0d01e2b` le 2026-10-27, `739cb167` le 2026-10-29 10:05 UTC,
-`1afa5561` le 2026-10-29 13:33 UTC, `87668a37` le 2026-10-30 07:23 UTC, `4fb1dfd6` le 2026-10-30 10:04 UTC ; après chacun, passes du moteur sans erreur et registre d'activations
-inchangé (24 lignes). Ce qui est en service :
+**En service sur le VPS : `0a3dcdf0`** (déploiement du 2026-11-01 19:00 UTC sur le « Go, déploie » de Vincent, bundle
+du commit exact, avance rapide ; GO de la campagne réépinglé : seule l'empreinte change, 188 → 189 fichiers,
+`e50f8fc9…` → `ce1e822d…`, recalculée identique sur le Mac et le VPS ; ancien GO archivé
+`go-2026-10-30-4fb1dfd6.json` ; disjoncteur armé pendant l'opération puis désarmé pour cette campagne ; porte de
+retrait `refused_permission` seq 321, `campaign_open` seq 322 ; compte relu à plat, 51,880723 USDC ; passe du
+moteur de 19:00 sans erreur ; registre d'activations inchangé, 29 lignes). Déploiements de la phase : `e0d01e2b`
+le 2026-10-27, `739cb167` et `1afa5561` le 2026-10-29, `87668a37` et `4fb1dfd6` le 2026-10-30, `0a3dcdf0` le
+2026-11-01. Ce qui est en service :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
   clôture, sinon le plus proche devant ; ordre de la stratégie conservé (option B) ; une période non couverte
   ou une bougie manquante = « Unknown », jamais une absence prouvée. **Limite produit conservée** : environ
@@ -110,7 +114,7 @@ effacée le 2026-10-30. Le checkpoint qui les qualifie est **la campagne en cour
 compris, scénarios V1 – V19, bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2
 du dossier Mainnet).
 
-**Sur `main`, non déployé** (`f71bcc2d`, 2026-11-01) — **le chantier Builder est clos** (cadrage
+**Déployé le 2026-11-01 (`0a3dcdf0`) — le chantier Builder, clos** (cadrage
 `openinterests-reviews/42-builder-cadrage`, règles R1 – R5 ratifiées le 2026-11-01, auto-revues dans `lot-b/` et
 `lot-c/`, lot D retiré par Vincent) :
 - la divergence proposée à un Setup Daily (#1116) ;
@@ -126,9 +130,7 @@ du dossier Mainnet).
 - **lot C** (#1129) : Spot CVD et Spot volume change sur Binance spot ; le CVD d'une nouvelle divergence lu sur
   Binance spot.
 
-Aucun déploiement pendant la campagne sans GO de Vincent. `store.py`, `trader.py` et `telegram.py` entrent dans
-l'empreinte de la campagne : le
-prochain déploiement demande un ré-épinglage du GO, sans changer les arrêts ni la fin de campagne.
+Les écrans de ces lots n'ont encore été vus que sur des scènes de test.
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
 le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
@@ -155,7 +157,7 @@ bilan de campagne, puis la suite du plan Mainnet.
 du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
 mutations, dossier ; ligne d'arrêt 2026-11-10) ; le Mainnet lui-même.
 
-**À vérifier au premier ordre Testnet après déploiement :** la requête signée expire 30 s après la signature, jamais
+**À vérifier au premier ordre Testnet :** la requête signée expire 30 s après la signature, jamais
 après la fiche (#1136, découplée de la durée de la proposition ; prouvée avec le SDK réel sans clé, jamais vue sur un
 vrai ordre).
 
