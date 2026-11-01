@@ -377,8 +377,10 @@ def divergence_events(r: Reading, c: dict, f: "_Facts | None" = None) -> "tuple 
     end = f.until(r.at_ms if p["timeframe"] == "1h" else r.signal_candle_ms + H4)   # 1h: closed by the read
     cs = [k for k in cs if k["t"] + step <= end]
     n, src = int(p["pivot"]), (r.deltas or {}).get(key)
+    #: NO 60-CANDLE BOUND FOR A NEW VERSION (R3): « none » pairs pivots however far; absent, a saved one's 60
+    k = None if p.get("bound") == "none" else 60
     events = [e for e in dv.divergences(cs, deltas=src if isinstance(src, dict) else None,
-                                        combine=p["indicator"], n=n) if e["side"] == c["comparison"]]
+                                        combine=p["indicator"], n=n, k=k) if e["side"] == c["comparison"]]
     if isinstance(src, str):                           # the source was not read: said by its reason
         for e in events:
             if e["cvd"][1] == UNDECIDABLE:

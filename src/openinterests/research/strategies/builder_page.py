@@ -350,7 +350,7 @@ SCRIPT = r"""
     closes_below: "Close below", outperforms: "Beats", underperforms: "Trails", confirmed: "Confirmed", rising: "Rising", falling: "Falling",
     bearish: "Bearish", bullish: "Bullish", fast_above: "Fast above slow", fast_below: "Fast below slow"};
   var OPT = {rsi: "RSI", cvd: "CVD", both: "Both", either: "Either"};
-  var HIDDEN = {pivot: 1};                                  // a technical setting, kept at its value, never shown
+  var HIDDEN = {pivot: 1, bound: 1};                                  // a technical setting, kept at its value, never shown
   function yearly(h) { var x = parseFloat(String(h).replace(",", ".")); return isNaN(x) ? "" : (Math.round(x * 8760 * 10) / 10) + " %/yr"; }
   function dirOf(m, c) {
     if (!m) return "both";

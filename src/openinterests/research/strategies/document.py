@@ -70,7 +70,10 @@ CATALOGUE = {
     "divergence": ("divergence", "price against RSI 14 or the Binance USDⓈ-M CVD on two confirmed pivots",
                    ("bearish", "bullish"),
                    {"timeframe": ("1h", "4h", "Daily", "Weekly"), "indicator": ("rsi", "cvd", "both", "either"),
-                    "pivot": ("1", "2", "3", "4", "5")}),
+                    "pivot": ("1", "2", "3", "4", "5"),
+                    #: THE PAIRING'S BOUND (Builder cadrage 42, R3): « none » for a divergence added now; absent, a
+                    #: criterion saved before, its 60
+                    "bound": ("60", "none")}),
     "retired.market_cap": ("retired", "CoinGecko market cap", ("above",), {}),
     "retired.breakout_volume": ("retired", "the breakout candle's quote volume against its average",
                                 ("above",), {}),
@@ -167,7 +170,7 @@ FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299), (
         ("level.condition", "life"): (1, 100)}
 #: OPTIONAL PARAMETERS, read at their default when absent — a saved criterion is never
 #: rewritten, its fingerprint never moves.
-OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20",
+OPTIONAL = {("m.breakout_high", "n"): "20", ("m.breakdown_low", "n"): "20", ("divergence", "bound"): "60",
             #: the key-level condition's kind and its sweep's settings — and the period level's own, which a
             #: swing pivot does not name; `sweep.check` says which belong together
             ("level.condition", "kind"): "period", ("level.condition", "life"): "12", ("level.condition", "again"): "yes",

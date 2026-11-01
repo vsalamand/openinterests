@@ -302,7 +302,7 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "4h.change_24h": ("at_most", ["0.30"], {}), "4h.change_7d": ("at_most", ["0.60"], {}),
             "ctx.funding": ("below", ["0.0001"], {}), "ctx.oi_vs_72h": ("rising", [], {}), "ctx.oi_vs_24h": ("rising", [], {}),
             "level.key": ("closes_below", [], {"timeframe": "Monthly", "element": "prev_high"}),
-            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2"}),
+            "divergence": ("bearish", [], {"timeframe": "4h", "indicator": "rsi", "pivot": "2", "bound": "none"}),
             "m.close_vs_ema": ("closes_above", [], {"n": "50", "window": "1D"}),
             "m.breakout_high": ("closes_above", [], {"n": "20", "window": "1D"}),
             "m.breakdown_low": ("closes_below", [], {"n": "20", "window": "1D"}),

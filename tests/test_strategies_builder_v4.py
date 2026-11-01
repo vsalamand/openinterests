@@ -117,8 +117,10 @@ def test_add_a_divergence_from_the_catalogue_with_a_way_back(page):
     p.click("#blayer [data-sa='1']")                                            # « Add »
     closed(p)
     c = draft(root)["selection"]["criteria"][-1]
+    #: R3 (Builder cadrage 42): a divergence added now pairs its pivots however far apart — `bound: none`, hidden
     assert (c["element"], c["comparison"], c["params"], c["role"]) == (
-        "divergence", "bullish", {"indicator": "both", "pivot": "2", "timeframe": "4h"}, "setup")
+        "divergence", "bullish", {"indicator": "both", "pivot": "2", "timeframe": "4h", "bound": "none"}, "setup")
+    assert "bound" not in p.inner_text("#bcrit").lower()
     #: A SETUP RULE IN THE SETUP, its role its section — never a tag (Vincent, 2026-10-27)
     card = p.locator('#bcrit [data-rsec="setup"] .kcard', has_text="Divergence")
     assert card.count() == 1 and card.locator(".dir").count() == 0
