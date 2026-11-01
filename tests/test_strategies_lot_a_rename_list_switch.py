@@ -1,0 +1,150 @@
+"""LOT A OF THE BUILDER FRAMING (dossier 42, R1–R5 ratified by Vincent 2026-11-01): « Rename » in the Builder's ⋯ menu,
+a name another strategy already bears refused; on the Playbook list an Active / Inactive switch on every row and NO
+label (« je ne veux pas de label comme Observed et Draft », Vincent 2026-11-01); the switch opens the Builder's OWN
+Activate / Deactivate sheet — the same component, endpoint and refusals — over the list."""
+from __future__ import annotations
+
+import functools
+import re
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from openinterests.research.strategies import builder_page, editor as ed, pages, store
+from tests.test_strategies_list_sections import NOW, scene
+from tests.test_strategies_rename_and_live_list import saved
+
+
+# ── Rename ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def test_a_name_another_strategy_bears_is_refused(tmp_path):
+    saved(tmp_path)
+    saved(tmp_path, "other", "Other setup")
+    with pytest.raises(ed.Refused, match="another strategy is already named"):
+        ed.Editor(tmp_path).rename("fade", {"name": "  other SETUP "})
+    assert store.name(tmp_path, "fade") == "Divergence fade"
+
+
+def test_a_strategy_keeps_or_recases_its_own_name(tmp_path):
+    saved(tmp_path)
+    assert ed.Editor(tmp_path).rename("fade", {"name": "Divergence fade"})["name"] == "Divergence fade"
+    assert ed.Editor(tmp_path).rename("fade", {"name": "Divergence Fade"})["name"] == "Divergence Fade"
+
+
+def test_rename_is_in_the_builder_s_more_menu_and_opens_the_name_sheet():
+    html = builder_page.builder_page("fade", "Divergence fade")
+    menu = re.search(r'<div class="bmenu" id="bmenu" hidden>(.*?)</div>', html).group(1)
+    assert re.findall(r"<button id=\"(\w+)\">([^<]+)</button>", menu)[0] == ("brename", "Rename")
+    assert 'el("brename").onclick' in html and 'el("bname").click()' in html
+
+
+# ── The list: a switch, no label ──────────────────────────────────────────────────────────────────────────────────────
+
+def _rows(html):
+    return {m.group(1): m.group(2) for m in re.finditer(r'<a class="row" data-sid="([^"]+)"[^>]*>(.*?)</a>', html)}
+
+
+def test_every_row_has_a_switch_and_no_label(tmp_path):
+    scene(tmp_path)
+    rows = _rows(pages.catalogue(tmp_path))
+    assert rows and all('class="pill' not in r for r in rows.values())
+    on = {i: re.search(r'role="switch"[^>]*aria-checked="(true|false)"', r).group(1) for i, r in rows.items()}
+    assert {i for i, v in on.items() if v == "true"} == {"ttttt", "edited-live", "momentum-breakout-swing"}
+    assert on["watched"] == on["resting"] == on["edited"] == on["draft-0"] == "false"
+    assert all(re.search(r">(Active|Inactive)</span>", r) for r in rows.values())
+
+
+def test_the_live_list_writes_the_switch_never_a_pill(tmp_path):
+    scene(tmp_path)
+    html = pages.catalogue(tmp_path)
+    live = re.search(r'<script>\(function\(\)\{function go\(\).*?</script>', html).group(0)
+    assert "pill" not in live and "aria-checked" in live
+
+
+def test_the_switch_opens_the_builder_s_own_sheet(tmp_path):
+    scene(tmp_path)
+    html = pages.catalogue(tmp_path)
+    assert "/edit/?sheet=switch" in html and "oi-sheet-closed" in html
+    b = builder_page.builder_page("fade", "Divergence fade")
+    assert 'get("sheet") === "switch"' in b and 'el("bact").click()' in b and "oi-sheet-closed" in b
+
+
+# ── In a browser: the list, the switch, the Builder's sheet over it ───────────────────────────────────────────────────
+
+@pytest.fixture
+def site(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    from openinterests.research.momentum_breakout import ui
+    from tests.test_strategies_edit_page import _dashboard
+    root, out = tmp_path / "root", tmp_path / "site"
+    scene(root)
+    for rel, text in pages.render(root).items():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text(text)
+    for name, text in ui.assets().items():
+        (out / name).write_text(text)
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(root)))
+    dash = _dashboard()
+    dash.Handler.strategies_port, dash.Handler.api_port = editor.server_address[1], 9
+    front = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(dash.Handler, directory=str(out)))
+    for s in (editor, front):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    with playwright.sync_playwright() as pw:
+        import os
+        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+        yield b, f"http://127.0.0.1:{front.server_address[1]}/strategies/", root
+        b.close()
+    for s in (editor, front):
+        s.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("width", [400, 1280])
+def test_activate_from_the_list_through_the_builder_s_sheet(site, width):
+    b, url, root = site
+    p = b.new_page(viewport={"width": width, "height": 900})
+    p.goto(url)
+    p.wait_for_selector('[data-sid="resting"] [role="switch"]')
+    p.click('[data-sid="resting"] [role="switch"]')
+    frame = p.frame_locator("iframe.oisheet")
+    frame.locator(".sheet h3").wait_for()
+    assert frame.locator(".sheet h3").inner_text() == "Activate · resting"
+    assert p.url == url                                               # the list stays, the sheet over it
+    frame.locator('.sheet [data-sa="1"]').click()
+    p.wait_for_selector("iframe.oisheet", state="detached")
+    p.wait_for_selector('[data-sid="resting"] [role="switch"][aria-checked="true"]')
+    assert "resting" in store.running(root)
+
+
+@pytest.mark.render
+def test_deactivate_from_the_list_and_cancel_changes_nothing(site):
+    b, url, root = site
+    p = b.new_page(viewport={"width": 1280, "height": 900})
+    p.goto(url)
+    p.click('[data-sid="ttttt"] [role="switch"]')
+    frame = p.frame_locator("iframe.oisheet")
+    frame.locator(".sheet h3").wait_for()
+    assert frame.locator(".sheet h3").inner_text() == "Deactivate · ttttt"
+    frame.locator('.sheet [data-sa="0"]').click()                     # Cancel
+    p.wait_for_selector("iframe.oisheet", state="detached")
+    assert "ttttt" in store.running(root)
+    p.click('[data-sid="ttttt"] [role="switch"]')
+    p.frame_locator("iframe.oisheet").locator('.sheet [data-sa="1"]').click()
+    p.wait_for_selector('[data-sid="ttttt"] [role="switch"][aria-checked="false"]')
+    assert "ttttt" not in store.running(root)
+
+
+@pytest.mark.render
+def test_a_draft_s_switch_shows_the_builder_s_refusal_in_its_sheet(site):
+    b, url, root = site
+    p = b.new_page(viewport={"width": 1280, "height": 900})
+    p.goto(url)
+    p.click('[data-sid="draft-0"] [role="switch"]')
+    frame = p.frame_locator("iframe.oisheet")
+    frame.locator('.sheet [data-sa="1"]').click()
+    said = frame.locator(".sheet #bembedsay")
+    said.filter(has_text="Not activated").wait_for()
+    box = said.bounding_box()                                         # on screen, in the sheet — not merely « visible »
+    assert box and 0 <= box["y"] <= 900 - box["height"] and box["x"] >= 0
+    assert "draft-0" not in store.running(root)
