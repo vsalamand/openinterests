@@ -32,6 +32,8 @@ WORDS = ui.UNIT_WORDS
 #: a criterion's unit, by its window (or a level's candle)
 OF_WINDOW = {"1h": "1h", "1H": "1h", "4h": "4h", "4H": "4h", "1D": "Daily"}
 KINDS = ("structure", "signal")
+#: A VERSION IN THE NEW FORM (Builder cadrage 42, R1): its proposals and orders end by the contract's ends
+CONTRACT = "contract"
 ENTRIES = ("confirmation", "trigger")
 #: HOW TO ENTER (Mainnet readiness plan, M3): absent, at once — today's entry, unchanged; or a LIMIT that rests, its
 #: price known and confirmed at Confirm, by one rule of the plan: at B (a structure), the trigger's level frozen at
@@ -112,13 +114,18 @@ def check(comp, criteria=()) -> list:
     """Every way the composition `comp` of a version on its units' closes departs from the model; empty when it
     conforms. `criteria` are the version's, their roles *Setup* and *Entry* read here."""
     p = "$.result.composition"
-    if not isinstance(comp, dict) or set(comp) - {"after_fill"} != {"direction", "configuration", "entry", "stop",
-                                                                      "target", "validity"}:
+    if not isinstance(comp, dict) or set(comp) - {"after_fill", "ends"} != {"direction", "configuration", "entry", "stop",
+                                                                              "target", "validity"}:
         return [f"{p}: direction, configuration, entry, stop, target and validity"]
     cfg, e = comp["configuration"], comp["entry"]
     if not isinstance(cfg, dict) or not isinstance(e, dict):
         return [f"{p}: the configuration and the entry are objects"]
     errors = []
+    #: THE CONTRACT'S ENDS (Builder cadrage 42, § 2, R1 ratified 2026-11-01): « contract », a version in the new form —
+    #: its proposals and its orders not filled end on its Setup's or Confirmation's failure, the Target or the stop
+    #: first; absent, a version saved before keeps its ends (§ 4)
+    if "ends" in comp and comp["ends"] != CONTRACT:
+        errors.append(f"{p}.ends: « {CONTRACT} » or absent")
     if comp["direction"] not in cp.DIRECTIONS:
         errors.append(f"{p}.direction: long or short")
     if set(cfg) - {"invalidation"} != {"kind", "timeframe"} or cfg["kind"] not in KINDS or cfg["timeframe"] not in UNITS:

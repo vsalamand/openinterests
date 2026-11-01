@@ -1013,6 +1013,24 @@ class Trader:
             t["log"].append(self._note("entry_cancel", intention_id=t["ident"], why=why))
         self._cancel(entry["cloid"])
 
+    def _contract_end(self, prop, plan) -> "str | None":
+        """THE TARGET OR THE STOP REACHED BEFORE THE FILL (Builder cadrage 42, § 2; R1, said in the sealed sheet): the
+        order's own price — Testnet's mark, where it rests — at or beyond the Target, or at or beyond the stop, ends what
+        is not filled; what filled keeps its stop and its Target. Unread: no end deduced."""
+        try:
+            mark = self._meta()[prop["coin"]][1]
+        except Exception:                                   # noqa: BLE001 — unread is no reason to cancel
+            return None
+        if mark is None:
+            return None
+        mark, short = D(str(mark)), tn.is_short(plan)
+        target, stop = D(str(plan["target"]["price"])), D(str(plan["initial_stop"]))
+        if (mark <= target) if short else (mark >= target):
+            return "the Target was reached before the fill"
+        if (mark >= stop) if short else (mark <= stop):
+            return "the stop was reached before the fill"
+        return None
+
     def _resting_end_reason(self, t, plan) -> "str | None":
         from ..machine.l4.approved_order import millisecondes
         prop = t["prop"]
@@ -1020,6 +1038,10 @@ class Trader:
             why = recs.revoked(self.root, rt.rec_id_of(prop))
             if why:
                 return why                              # Cancel: the order resting is cancelled, verified
+        if plan.get("contract"):
+            why = self._contract_end(prop, plan)
+            if why:
+                return why
         end = millisecondes(prop.get("not_after"))
         if prop.get("send_after"):
             #: C RESTS FOR ITS VERSION'S VALIDITY COUNTED FROM THE PLACING (M3), not from the wait's end

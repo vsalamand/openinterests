@@ -619,7 +619,8 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         fiche.update({
             "order": "limit", "tif": "Gtc", "limit_px": px, "quantity": float(qty),
             "order_type": (f"limit Gtc to {side} at {px}{_on_level(r)}, resting on {_where()} until filled, cancelled or the "
-                           f"recommendation's validity; sized {pct:f} % at risk at that price; the stop attached"),
+                           f"recommendation's validity{_contract_words(r)}; sized {pct:f} % at risk at that price; the stop "
+                           f"attached"),
             "exposure_after": f"{qty} {r['instrument']} {r['direction']} once filled, on {_where()}",
         })
     return sealed(fiche), ""
@@ -705,6 +706,20 @@ def wait_sheet_current(line: dict, w: dict, *, now_s: int, account: str, sz_deci
                                  account=account, sz_decimals=sz_decimals, root=root)
     keys = ("coin", "side", "limit_px", "quantity", "order", "tif", "send_after", "stop_rule", "not_after")
     return fiche is not None and all(fiche.get(k) == line.get(k) for k in keys)
+
+
+def cancelled_if(r: dict) -> str:
+    """WHAT ENDS A LIMIT NOT FILLED, IN ONE LINE (Builder cadrage 42, § 1, « Cancelled if »): a version in the new form,
+    its contract's ends (R1) — « 1H close < 3.3 · Target or stop first »; a version before, its own — « not filled by
+    Sun 4 Oct 02:00 » (§ 4: no new end applies to it in silence)."""
+    ends = r.get("ends") or {}
+    if ends.get("contract"):
+        return " · ".join([x["words"] for x in ends.get("fails") or ()] + ["Target or stop first"])
+    return f"not filled by {tg._deadline(r['valid_until_ms'], _ms(r['issued_at']))}"
+
+
+def _contract_words(r: dict) -> str:
+    return f", or {cancelled_if(r)}" if (r.get("ends") or {}).get("contract") else ""
 
 
 def _on_level(r: dict) -> str:

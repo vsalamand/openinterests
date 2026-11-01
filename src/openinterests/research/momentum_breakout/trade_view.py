@@ -119,6 +119,8 @@ CSS = """
 .v6 .tb .em .o.off{color:#5E5E5A;cursor:default}.v6 .tb .em .o.off b{margin-left:auto;color:#5E5E5A}
 .v6 .tb .em .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px #4ADE80}.v6 .tb .em .o.on span,.v6 .tb .em .o.on b{color:#4ADE80}
 .v6 .tb .em .o small{display:block;font-size:12px;color:#6E6E6A}
+.v6 .tb .hr.ends{justify-content:flex-start;gap:6px;border:0;padding:10px 0 2px;font-size:12.5px}
+.v6 .tb .hr.ends b{color:#C9C9C5;text-align:left}
 /* THE LAST BLOCK CLEAR OF THE PHONE'S BARS (Vincent, 2026-10-16): the tab bar's height and the home indicator's inset */
 .v6{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 @media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
@@ -349,6 +351,9 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
                         f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
                         attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
+    if chooser:
+        #: « CANCELLED IF » UNDER THE PLAN (Builder cadrage 42, § 1): a limit's ends, written by the desk; none at Market
+        rows += '<div class="hr ends" style="display:none"><span>Cancelled if</span><b data-q="ends"></b></div>'
     if fixed:
         #: A PREPARED ENTRY'S ORDER (M3, lot P4): a row only once it is authorised — Prepared, resting, partly filled,
         #: cancelled —, written by the desk (`web_decide.Desk._prepared_view`)
