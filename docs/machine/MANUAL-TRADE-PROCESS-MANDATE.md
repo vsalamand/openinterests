@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — RATIFIÉ par Vincent le 2026-11-01 (révision 5)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -29,12 +29,17 @@ tuile, sans refonte. Un trader trouve un asset, prépare ses prix, comprend son 
 
 1. **Décisions portées par la ratification** : le contrat du §1 et les arbitrages A1–A11 du RECAP §4, tels que
    recommandés, sauf mention contraire de Vincent.
-2. **Maquettes avant intégration.** Opus conçoit lui-même les maquettes des parcours (Markets filtré, page d'asset
-   vide, Long Limit, Short Market, remplissage partiel, Journal), à 400 et 1 280 px, **à partir de l'UX en service
-   et des références validées**, avec les chiffres **calculés** par les fonctions du produit sur une scène de test ;
-   les maquettes GPT du 2026-09-29 ne sont ni reprises ni citées. Il les présente avec son auto-revue
-   (`revue-produit-ux`) **avant** d'intégrer le lot 2 ; les lots 0 et 1 (sans écran nouveau ou sans écran) se
-   construisent sans attendre.
+2. **Maquettes avant la construction des interfaces** (précision de Vincent du 2026-11-01, §0quater). Opus conçoit
+   lui-même les maquettes des **parcours complets** (RECAP § 7.5 : Markets et ses lectures, filtres, page d'asset vide,
+   Long Limit, Short Market, prix assistés, remplissage partiel, suivi, Journal), **téléphone (400 px) et ordinateur
+   (1 280 px)**, **à partir de l'UX en service et des références validées**, avec les chiffres **calculés** par les
+   fonctions du produit sur une scène de test ; les maquettes GPT du 2026-09-29 ne sont ni reprises ni citées. Il les
+   présente avec son auto-revue (`revue-produit-ux`) et **attend l'accord de Vincent avant de développer toute
+   interface concernée** : Markets, page de l'asset, préparation du trade, filtres, messages et nouvelles
+   interactions (lots 0, 2, 2b, 3, 4 et 5 pour leur part visible). Les prototypes nécessaires aux maquettes se
+   réalisent sur une **scène isolée**, jamais sur les pages du produit. Le moteur, les contrats et les tests
+   indépendants des choix UX avancent en parallèle (lot 1 ; la mesure A5 et la passe de faits du lot 3 ; la fonction
+   pure des prix assistés du lot 2b ; les métriques de capture du lot 5).
 3. **Rien de silencieux.** Aucun repli de risque, aucune fraction cachée, aucune stratégie fictive ; une donnée
    illisible est un placeholder flou, jamais « — not read », jamais $0 ; `UNKNOWN` n'est jamais `FLAT` ; aucun
    texte explicatif dans l'interface ; tout champ ajouté sert une décision.
@@ -59,7 +64,8 @@ tuile, sans refonte. Un trader trouve un asset, prépare ses prix, comprend son 
    format et emplacement des faits par marché, format de l'enregistrement manuel dans le schéma existant,
    découpage des PR) ; créer des branches, pousser, ouvrir et merger des PR sous `docs/LIVRAISON.md` (résultat ·
    risque · preuve ; CI verte ; aucune exclusion touchée ; un refus de merge par le classifieur se respecte mot pour
-   mot) ; lancer le produit sur ce Mac et les scènes de test ; déposer maquettes, captures et auto-revues dans
+   mot) ; lancer le produit sur ce Mac et les scènes de test ; réaliser sur une scène isolée les prototypes des
+   maquettes ; après l'accord UX-M1, construire les interfaces sans revenir ; déposer maquettes, captures et auto-revues dans
    `openinterests-reviews/43-manual-trade-process/` (poussées sur `main`) ; corriger les défauts ordinaires sans
    nouvelle revue ; faire les choix ordinaires de forme dans la grammaire validée ; tenir `docs/PILOTAGE.md` à
    jour à chaque lot.
@@ -75,8 +81,8 @@ tuile, sans refonte. Un trader trouve un asset, prépare ses prix, comprend son 
     attente) ; la passe de faits mesurée qui ne tient pas avant le rendu suivant (A5 : coût mesuré et fenêtres à
     écarter, Vincent décide) ; une forme de Hyperliquid qui n'autorise pas « nouveau accepté avant l'ancien annulé » ;
     la ligne d'arrêt du §6.
-11. **Les seuls checkpoints de Vincent** : la ratification du démarrage ; **UX-M1** (maquettes des parcours, auto-revue
-    jointe) ; **UX-M2** (vrais écrans sur scène de test, téléphone puis 1 280 px, validation groupée, puis épinglage
+11. **Les seuls checkpoints de Vincent** : la ratification du démarrage ; **UX-M1** (maquettes des parcours complets,
+    téléphone et ordinateur, auto-revue jointe, **avant toute construction d'interface**) ; **UX-M2** (vrais écrans sur scène de test, téléphone puis 1 280 px, validation groupée, puis épinglage
     des références) ; le **GO Testnet** de déploiement après la campagne. Aucune validation intermédiaire, aucun
     processus nouveau, aucun arbitrage économique demandé.
 
@@ -90,17 +96,35 @@ d'arrêt au jour 28 telle que définie dans le mandat. » Cadrage et arbitrages 
 **Ce que la ratification autorise** (mots de Vincent) : la construction, les tests et mutations prévus, les corrections
 ordinaires, les push, les PR et les merges dans les limites de ce mandat et de `docs/LIVRAISON.md` ; pas de retour
 systématique pour chaque PR ou correction. Opus conçoit les maquettes à partir de l'UX actuelle et des références
-observées ; Vincent valide les maquettes (UX-M1) puis les vrais écrans en groupe (UX-M2) avant intégration des
-changements visibles. Retour vers Vincent **uniquement** aux checkpoints prévus (§5), pour un changement matériel de
+observées ; Vincent valide les maquettes (UX-M1) **avant la construction des interfaces**, puis les vrais écrans en une
+validation groupée (UX-M2) avant que les changements visibles ne soient servis (précisé le 2026-11-01, §0quater). Retour vers Vincent **uniquement** aux checkpoints prévus (§5), pour un changement matériel de
 contrat, de risque, d'autorité ou de budget, ou à une condition d'arrêt (§0bis, §6).
 
 **Ce qu'elle ne couvre pas** : aucun déploiement, redémarrage de service, changement de campagne, activation de
 stratégie, clé, capital ou opération sur compte. Le déploiement et la qualification Testnet gardent leur GO distinct.
 
-**Relais à Opus.** Base `main` 512cc276 ; lots 0 et 1 en parallèle dès maintenant (§2, §3) ; maquettes du lot 2 et du
-lot 5 (RECAP § 7.5, sept parcours, 400 et 1 280 px, auto-revue de product designer jointe) présentées à UX-M1 avant
-d'intégrer la page de l'asset ; mesure du coût de la passe de faits (A5, critères Spot compris) avant le lot 3 ;
+**Relais à Opus.** Base `main` 512cc276 ; lot 1 dès maintenant (§2, §3) ; maquettes des parcours complets de tous les
+lots à interface (RECAP § 7.5, sept parcours, 400 et 1 280 px, auto-revue de product designer jointe) présentées à
+UX-M1 avant de construire Markets, la page de l'asset, la préparation, les filtres et les nouvelles interactions (§0quater) ; mesure du coût de la passe de faits (A5, critères Spot compris) avant le lot 3 ;
 captures et auto-revues dans le dossier 43 ; Fable hors boucle sauf revue demandée.
+
+## 0quater · Précision de Vincent (2026-11-01, après le relais) : l'UX validée avant la construction
+
+**Mots de Vincent** : « je veux valider l'UX avant la construction des interfaces, pas seulement avant leur intégration.
+Présente les maquettes des parcours complets sur téléphone et ordinateur, avec ton auto-revue produit/UX. Attends mon
+accord avant de développer les interfaces concernées : Markets, page de l'asset, préparation du trade, filtres et
+nouvelles interactions. Les prototypes nécessaires aux maquettes peuvent être réalisés sur une scène isolée. Le moteur,
+les contrats et les tests indépendants des choix UX peuvent avancer en parallèle dans le périmètre autorisé. Après ma
+validation des maquettes, construis les interfaces en autonomie, puis présente les vrais écrans en une validation
+groupée. » Cette précision **n'ajoute aucun GO** de déploiement ni d'opération sur compte, et ne change ni le contrat,
+ni le budget, ni la ligne d'arrêt.
+
+**Ce qui change** : UX-M1 précède la **construction** (et plus seulement l'intégration) de toute interface — le lot 0
+compris, qui n'est plus « sans écran nouveau » : Markets et le menu du compte attendent l'accord. **Ce qui avance sans
+attendre** : le lot 1 (contrat, sans écran), la mesure A5 et la passe de faits du lot 3, la fonction pure des prix
+assistés du lot 2b, les métriques de capture du lot 5, chacun avec ses tests ; les prototypes des maquettes, sur une
+scène isolée. **Après l'accord** : construction autonome des interfaces dans la grammaire validée, puis UX-M2, une
+validation groupée des vrais écrans, puis l'épinglage des références.
 
 ## 1 · Le contrat qui borne le code
 
@@ -260,6 +284,7 @@ captures et auto-revues dans le dossier 43 ; Fable hors boucle sauf revue demand
   états) avec la seule lecture par défaut « All markets · Open interest », clic vers la page ou le suivi ; plans et
   Watching retirés ; Search réduit au nom ; 21 références ré-épinglées (comme #1099) — **épinglage après
   UX-M2 seulement** ; d'ici là, bloc `candidate` dans les manifestes, jamais mergé avec un candidat en attente.
+- **Construit après l'accord UX-M1** (§0quater) : ses écrans font partie des maquettes des parcours complets.
 - Exclu : filtres (lot 3), page d'asset (lot 2), lectures multiples et leur mémoire (lot 5).
 
 **Lot 1 · Le contrat du manuel dans le circuit** — `recommendations.py`, `recommendations_telegram.py`,
@@ -289,7 +314,7 @@ captures et auto-revues dans le dossier 43 ; Fable hors boucle sauf revue demand
   (§ 1.7) : volet gauche nourri par `from` avec le composant du lot 0, graphique dominant, Trade collant ; deux volets
   entre 900 et 1 279 px ; téléphone inchangé ; une préparation par asset (mutation : « les prix de SOL rendus sur la
   page de BTC »).
-- **UX-M1 avant intégration** (maquettes), **UX-M2** sur les vrais écrans de la scène ; mutations ciblées : « un
+- **UX-M1 avant construction** (maquettes), **UX-M2** sur les vrais écrans de la scène ; mutations ciblées : « un
   prix appliqué différent du prix envoyé », « la Target déplacée par un changement d'entrée », « Keep qui écrit ».
 - Exclu : Telegram (lot 4), filtres (lot 3), tout geste nouveau, les prix assistés (lot 2b).
 
@@ -311,7 +336,8 @@ captures et auto-revues dans le dossier 43 ; Fable hors boucle sauf revue demand
   mauvais côté de l'entrée », « un stop assisté posé sur le niveau sans le pas de prix », « une entrée appliquée
   recalculée au changement d'unité du graphique ». Preuve ajoutée : « EMA 50 · 4H » appliquée, graphique passé en 1H,
   Entry, origine, RR, taille, risque inchangés et le menu propose les options 1H ; retour en 4H, rien ne bouge.
-- Maquettes présentées avec celles du lot 2 (UX-M1), vrais écrans à UX-M2.
+- Maquettes présentées avec celles du lot 2 (UX-M1) ; la fonction pure avance avant, le menu et ses écrans après
+  l'accord ; vrais écrans à UX-M2.
 - Exclu : un sélecteur d'unité propre au menu, des niveaux hors `levels.matrix`, un Fib sur un pivot choisi à la main.
 
 **Lot 3 · Les filtres de Markets** — `strategies/` (passe de faits : nouveau module, hors empreinte), `ui.py`,
@@ -353,24 +379,26 @@ des scènes de test : UX-M2 couvre ceux que le parcours manuel traverse (bloc Tr
 | 4 | 1, 2 | **oui** (telegram, testnet) |
 | 5 | 0, 3 | non (rendus, JavaScript de page) |
 
-Les lots 0 et 1 se construisent en parallèle dès la ratification ; 2 suit 1 ; 2b suit 2 ; 3 suit 0 et la mesure ;
-4 ferme le circuit ; 5 suit 3 et clôt le chantier (A11).
+Le lot 1 se construit dès la ratification, avec les parties sans interface des autres lots (§0quater) ; **toute
+interface attend l'accord UX-M1** ; ensuite 0, puis 2 (après 1), 2b après 2, 3 après 0 et la mesure ; 4 ferme le
+circuit ; 5 suit 3 et clôt le chantier (A11).
 
 ## 4 · Ordre, preuves, checkpoints
 
 | Lot | Preuve (tests qui tombent sans le changement) | Checkpoint |
 |---|---|---|
-| 0 | quatre onglets et Playbook dans le menu ; tous les marchés listés, ordre OI, états exacts ; clic vers suivi quand position ou ordre ; plans absents | UX-M2 (épinglage) |
+| 0 | quatre onglets et Playbook dans le menu ; tous les marchés listés, ordre OI, états exacts ; clic vers suivi quand position ou ordre ; plans absents | UX-M1 (maquettes) puis UX-M2 (épinglage) |
 | 1 | admissibilité à deux branches ; risque = max du Profil, aucun chiffre sans Profil ; fiche scellée identique à l'enregistrement ; ordre sur la doublure = prix, quantité, stop, Target de l'enregistrement, 4 combinaisons ; fins du §1.4 exactement, aucune autre ; reliquat annulé à toute sortie ; Journal « Manual » ; Notifier aveugle ; mutations ciblées tuées | GO Testnet (déploiement) |
 | 2 | page d'asset vide puis préparée ; feuilles : Use applique, Keep n'écrit rien ; Target fixe quand l'entrée change ; lignes du graphique = prix appliqués ; Approve désactivé sans prix ; refus verbatim existants ; asset occupé → suivi ; mutations ciblées | UX-M1 (maquettes) puis UX-M2 (vrais écrans) |
 | 2b | prix de chaque option = sa définition sur les bougies de la scène, unité du graphique ; sélection d'Entry → Entry, graphique, RR, taille, levier, risque ensemble, stop et Target intacts ; sélection de Stop → Stop ± un pas, Risk, Size, RR, levier, Entry et Target intacts, mauvais côté grisé ; prix confirmés = prix envoyés ; indisponibles grisées ; mutations ciblées | UX-M1 puis UX-M2 |
-| 3 | pour chaque critère de Context, le filtre rend exactement les marchés que l'évaluateur rend ; combinaison = intersection ; « n not read » exact ; aucune invalidation produite par un filtre | UX-M2 |
-| 4 | messages « Manual » exacts sur fixtures ; aucune carte de proposition manuelle | UX-M2 (références Telegram) |
+| 3 | pour chaque critère de Context, le filtre rend exactement les marchés que l'évaluateur rend ; combinaison = intersection ; « n not read » exact ; aucune invalidation produite par un filtre | UX-M1 (barre de filtres) puis UX-M2 |
+| 4 | messages « Manual » exacts sur fixtures ; aucune carte de proposition manuelle | UX-M1 (textes) puis UX-M2 (références Telegram) |
 | 5 | métriques = définitions sur la capture de scène ; classement exact ; top 50 et compte ; même asset, même ligne et même état dans deux lectures ; disposition par défaut sans mémoire ; mutations ciblées | UX-M1 (maquettes, RECAP § 7.5 ; **les trois volets sont une hypothèse de disposition**, acceptée seulement si le graphique et le bloc Trade restent lisibles à 1 280 px ; **le parcours téléphone complet** est démontré de bout en bout) puis UX-M2 |
 
 ## 5 · Checkpoints de Vincent, et rien d'autre
 
-Ratification du démarrage (contrat §1, A1–A11) · UX-M1 (maquettes des parcours du RECAP § 7.5, lots 2 et 5) · UX-M2 (vrais écrans,
+Ratification du démarrage (contrat §1, A1–A11) · UX-M1 (maquettes des parcours complets du RECAP § 7.5, téléphone et
+ordinateur, lots 0, 2, 2b, 3, 4 et 5, **avant toute construction d'interface**, §0quater) · UX-M2 (vrais écrans,
 validation groupée, lots 0, 2, 3, 4 ; épinglage ensuite) · GO Testnet de déploiement après la campagne. La
 qualification Testnet du manuel (scénarios : Long Market, Long Limit, Short Market, Short Limit, remplissage partiel
 et reste annulé, Move stop puis Close, Journal) est **distincte** : une préparation de checkpoint séparée, un GO
