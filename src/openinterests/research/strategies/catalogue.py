@@ -76,6 +76,11 @@ LIMITS = {"m.close_vs_ema": "Computed on every closed candle read (800 Daily, 1 
                              "and the criterion reads « history too short ».",
           "m.breakdown_low": "The close against the low of the N closed candles before it; fewer than N + 1, "
                              "and the criterion reads « history too short »."}
+#: THE RECOGNISED LENGTHS, NAMED, NO NUMBER TO TYPE (Builder cadrage 42, § 3; Vincent 2026-10-31): what the Builder
+#: offers a new criterion — EMA 20 · 50 · 200 (StockCharts), the 20- and 55-candle breakout (Faith, Original Turtle
+#: Trading Rules), Donchian's 20-candle range width. A saved version keeps its length: `document.FREE` still validates it.
+NAMED = {("m.close_vs_ema", "n"): ("20", "50", "200"), ("m.breakout_high", "n"): ("20", "55"),
+         ("m.breakdown_low", "n"): ("20", "55"), ("m.range_width", "n"): ("20",)}
 #: A parameter's name as the builder shows it; the stored key never changes (fingerprints).
 PARAM_LABELS = {"pivot": "pivot confirmed after (candles)", "indicator": "indicator", "n": "period",
                 "fast": "fast EMA", "slow": "slow EMA"}
@@ -144,13 +149,13 @@ def _metric(e: str) -> dict:
             "undecidable": words.HELP[e][2],
             "windows": _windows(e), "window_param": key,
             "comparisons": [[c, doc.ARITY.get(c, 0)] for c in comparisons],
-            "params": {k: list(v) for k, v in params.items() if k != key},
+            "params": {k: list(NAMED.get((e, k), v)) for k, v in params.items() if k != key},
             "defaults": {"comparison": words.DEFAULTS[e][0], "values": list(words.DEFAULTS[e][1]),
                          "params": dict(words.DEFAULTS[e][2])},
             "presets": PRESETS.get(e, []), "unit": PERCENT.get(e, "$" if e == "m.volume" else ""),
             "search": SYNONYMS.get(e, ""), "param_labels": {k: PARAM_LABELS.get(k, k) for k in params if k != key},
             #: a free parameter: its range, the values above only suggestions
-            "free": {k: list(doc.FREE[(e, k)]) for k in params if (e, k) in doc.FREE},
+            "free": {k: list(doc.FREE[(e, k)]) for k in params if (e, k) in doc.FREE and (e, k) not in NAMED},
             "limit": LIMITS.get(e, ""),
             "badge": BADGES.get(e, ""), "schematic": SCHEMATICS.get(e, ""),
             #: an event can be a Setup rule (timeframe mandate): what the Setup sheet's catalogue offers

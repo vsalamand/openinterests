@@ -1304,7 +1304,8 @@ SCRIPT = r"""
     var FIXED = ["open", long_ ? "prev_high" : "prev_low", long_ ? "prev_low" : "prev_high", "prev_mid"];
     var own = cur && !kindOf(cur);
     var t = {kind: !cur ? "breakout" : kindOf(cur) || "keep",
-             n: cur && cur.params.n || (cur && cur.element === "m.close_vs_ema" ? "21" : "6"),
+             //: THE RECOGNISED LENGTHS (Builder cadrage 42, § 3): EMA 20 · 50 · 200, the 20- and 55-candle breakout
+             n: cur && cur.params.n || "20",
              period: cur && cur.params.period || "Weekly", level: cur && cur.params.level || FIXED[1],
              strength: cur && cur.params.strength || "2"};
     if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
@@ -1329,7 +1330,6 @@ SCRIPT = r"""
           ["level", "A period level"], ["pivot", long_ ? "The last swing high" : "The last swing low"]]), LEVELS[t.kind] ? t.kind : "key"));
         if (t.kind === "level") h += field("Period", segH("eper", K.cat.levels.periods.map(function (x) { return [x, x]; }), t.period)) +
           field("Which", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
-        if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
         return '<div id="bent">' + h + "</div>"; }
       if (e.kind === "trigger" && part !== "order") {
         h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
@@ -1338,11 +1338,12 @@ SCRIPT = r"""
             .concat([["key", long_ ? "Close above a key level · automatic" : "Close below a key level · automatic"],
                      ["level", long_ ? "Close above a period level" : "Close below a period level"],
                      ["pivot", long_ ? "Close above the last pivot" : "Close below the last pivot"]]), t.kind));
-        if (t.kind === "breakout" || t.kind === "ema") h += field(t.kind === "ema" ? "EMA" : "Candles", numH("en", t.n, ""));
+        //: NAMED, NEVER A NUMBER TO TYPE (Builder cadrage 42, § 3): a saved length outside them stays as saved
+        if (t.kind === "ema") h += field("EMA", segH("en", [["20", "EMA 20"], ["50", "EMA 50"], ["200", "EMA 200"]], t.n));
+        if (t.kind === "breakout") h += field(long_ ? "High" : "Low", segH("en", [["20", "20 candles"], ["55", "55 candles"]], t.n));
         //: ITS SETTINGS ONLY FOR THE CHOICE THAT NEEDS THEM: a period and a fixed level; a pivot's strength
         if (t.kind === "level") h += field("Period", segH("eper", K.cat.levels.periods.map(function (x) { return [x, x]; }), t.period)) +
           field("Level", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
-        if (t.kind === "pivot") h += field("Candles each side", segH("estr", K.cat.levels.strengths.map(function (x) { return [x, x]; }), t.strength));
         h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
       }
       if (part === "confirmation") return '<div id="bent">' + h + "</div>";
@@ -1357,9 +1358,12 @@ SCRIPT = r"""
       //: HOW LONG A LIMIT RESTS: the plan's validity, from its placing — set with the order it bounds
       if (part === "order" && o && vn != null) h += field("Rests", numH("evalid", vn, U[e.kind === "trigger" ? e.timeframe : g.timeframe] + " candles"));
       return '<div id="bent">' + h + "</div>"; }
-    function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
+    //: ANOTHER TRIGGER STARTS FROM ITS CONVENTION (Builder cadrage 42, § 3): never the former kind's length carried over
+    var NAMED_N = {ema: ["20", "50", "200"], breakout: ["20", "55"]};
+    function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; var k0 = t.kind; t.kind = segVal("etrig") || t.kind;
+      if (t.kind !== k0 && NAMED_N[t.kind] && NAMED_N[t.kind].indexOf(String(t.n)) < 0) t.n = "20";
       t.period = segVal("eper") || t.period; t.level = segVal("elev") || t.level; t.strength = segVal("estr") || t.strength;
-      if (numVal("en")) t.n = numVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);
+      if (segVal("en")) t.n = segVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);
       var k = segVal("eorder"); if (k === "once") o = null; else if (k === "limit" && !o) o = {kind: "limit", price: prices()[0][0]};
       if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); }
       if (numVal("evalid")) vn = numVal("evalid"); }

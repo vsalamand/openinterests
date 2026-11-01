@@ -44,8 +44,10 @@ def test_the_ema_period_is_free_from_2_to_300_and_its_limit_said():
         errs = doc.validate(with_(dict(ok, params={"n": bad, "window": "1D"})))
         assert errs == [f"$.selection.criteria[{at}].params.n: {bad!r} is a whole number from 2 to 300"], bad
     m = next(x for f in catalogue.payload()["families"] for x in f["metrics"] if x["id"] == "m.close_vs_ema")
-    #: THE EMA ON EVERY CLOSED CANDLE READ (Builder cadrage 42, R4): the note says it, no more « 300 at most »
-    assert m["free"] == {"n": [2, 300]} and "every closed candle read" in m["limit"]
+    #: THE BUILDER OFFERS EMA 20 · 50 · 200, NAMED (Builder cadrage 42, § 3): no number to type; a saved period
+    #: between 2 and 300 still validates (above). THE EMA ON EVERY CLOSED CANDLE READ (R4): the note says it
+    assert m["free"] == {} and m["params"]["n"] == ["20", "50", "200"]
+    assert "every closed candle read" in m["limit"]
     #: more than the history holds: « history too short », both counts
     got = ev.judge(judge("m.close_vs_ema", n="300", window="1W"), reading("BTC"))
     assert got.state == ev.UNDECIDABLE and got.reason.startswith("history too short: EMA 300 needs 300 closed candles, ")
