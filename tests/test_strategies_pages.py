@@ -28,14 +28,17 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
     assert 'role="switch" tabindex="0" aria-checked="true"' in cat and "v6" not in cat and "/v6/" not in cat
 
 
-def test_a_draft_shows_on_its_strategy_s_row(tmp_path):
+def test_a_draft_of_an_active_strategy_never_replaces_what_runs_on_its_row(tmp_path):
+    """Its row once showed the draft's conditions WITH « Draft » beside « Active »; the label gone (lot A), the row
+    says what runs — the version in service (independent review, 2026-11-01); the draft is the Builder's."""
     store.seed(tmp_path)
     in_service(tmp_path)
     rules = doc.rules(store.load(tmp_path, momentum.ID, 6))
     rules["selection"]["criteria"][1]["enabled"] = False
     store.edit(tmp_path, momentum.ID, rules=rules, now=NOW)
     cat = pages.render(tmp_path)["strategies/index.html"]
-    assert cat.count('href="strategies/momentum-breakout-swing/edit/"') == 1 and "8 conditions · Long" in cat
+    assert cat.count('href="strategies/momentum-breakout-swing/edit/"') == 1 and "9 conditions · Long" in cat
+    assert "8 conditions" not in cat
     #: NO « DRAFT » LABEL ON THE LIST (Builder lot A; Vincent, 2026-11-01): the row keeps its switch, the Builder says it
     assert 'aria-checked="true"' in cat and "Draft</span>" not in cat
 

@@ -33,6 +33,8 @@ PRIX, QUANTITE = 2010.0, 0.0005
 APRES = "2026-09-16T00:00:00Z"
 NA_MS = int(datetime(2026, 9, 15, 23, 59, 59,
                      tzinfo=timezone.utc).timestamp()) * 1000
+#: THE SIGNED REQUEST'S EXPIRY: the short window from the runner's instant, never the fiche's end (review 2026-11-01).
+SIGNE_MS = AO.millisecondes(QUAND) + AO.SIGNED_REQUEST_WINDOW_MS
 
 NUL = (QUAND, "illisible pour un ordre")
 OUVERTURE = {"cloid": CLOID, "coin": COIN, "side": 1, "qty": QUANTITE,
@@ -100,7 +102,7 @@ def test_the_approved_order_is_exactly_the_fiche(tmp_path, sens, achat, cote):
     assert signataire.appels == [{
         "verbe": "order", "coin": COIN, "achat": achat, "sz": QUANTITE,
         "px": PRIX, "type": {"limit": {"tif": "Ioc"}}, "r": False,
-        "c": CLOID, "expires_after": NA_MS}]
+        "c": CLOID, "expires_after": SIGNE_MS}]
     assert signataire.expires_after is None
     assert issue["nature"] == "exchange" and issue["issue"] == "ack"
     ci = _chemins(tmp_path)[0]
@@ -406,7 +408,7 @@ def test_two_real_runners_prepare_one_order(tmp_path):
     assert codes[0] == 0 and codes[1] in (3, 5), codes
     envoyes = [json.loads(l) for l in appels.read_text().splitlines()]
     assert [(a["c"], a["px"], a["expires_after"]) for a in envoyes] == [
-        (CLOID, PRIX, NA_MS)]
+        (CLOID, PRIX, SIGNE_MS)]
     assert len(_lignes(ci, "consommée")) == 1
 
 

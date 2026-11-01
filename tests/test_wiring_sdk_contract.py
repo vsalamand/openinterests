@@ -251,7 +251,14 @@ def test_the_cloid_class_is_the_one_the_sdk_ships(reel):
 # L'ORDRE APPROUVÉ — l'expiration traverse l'enveloppe, puis disparaît
 # ============================================================================
 
-def _port_approuve(reel):
+#: SIGNED « NOW », A PROPOSAL WITHOUT DURATION (Builder framing 42, review of 2026-11-01): the request's expiry is the
+#: short window from now, never the fiche's 2100 — `approved_order.SIGNED_REQUEST_WINDOW_MS`.
+MAINTENANT, MAINTENANT_MS = "2026-11-01T12:00:00Z", 1793534400000
+SANS_FIN = "2100-01-01T00:00:00Z"
+ENFANT = "0x" + "b7" * 16
+
+
+def _port_approuve(reel, *, groupe=False):
     """Le port de l'ordre approuvé sur le VRAI `Exchange`, enveloppé comme
     en production et injecté dans le vrai transport signé."""
     from openinterests.research.machine.l4.approved_order import (
@@ -263,28 +270,43 @@ def _port_approuve(reel):
                                  signer=frontiere, http=None)
     fiche = {"intention_id": "canary-1", "cloid": CLOID, "coin": COIN,
              "side": "buy", "quantity": 0.0079, "limit_px": 2010.0,
-             "not_after": "2026-09-15T23:59:59Z"}
-    return ApprovedOrderPort(transport, fiche), envoye, exchange
+             "not_after": SANS_FIN, **({"tif": "Gtc"} if groupe else {})}
+    port = ApprovedOrderPort(transport, fiche, now=lambda: MAINTENANT,
+                             **({"stop": 1950.0, "child_cloid": ENFANT} if groupe else {}))
+    return port, envoye, exchange
 
 
-def test_a_real_approved_order_signs_its_expiry_then_clears_it(reel):
+@pytest.mark.parametrize("groupe", [False, True], ids=["ioc", "grouped"])
+def test_a_real_approved_order_signs_its_expiry_then_clears_it(reel, groupe):
     """Brief `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
 
     L'enveloppe ne délègue que la LECTURE d'attributs : une affectation
     `expires_after = …` resterait sur elle, et le vrai `Exchange` signerait
     sans expiration. Le message réellement sérialisé porte donc
-    `expiresAfter` = `not_after` en millisecondes, le prix de la fiche et
-    l'`Ioc` ; après l'appel, l'objet réel n'en porte plus."""
-    port, envoye, exchange = _port_approuve(reel)
+    `expiresAfter` = l'instant de signature + la fenêtre courte (jamais le
+    `not_after` 2100 d'une proposition sans durée), le prix de la fiche et
+    son type — `Ioc`, ou la limite `Gtc` et son stop groupés ; après
+    l'appel, l'objet réel n'en porte plus, ni l'appel suivant."""
+    from openinterests.research.machine.l4.approved_order import SIGNED_REQUEST_WINDOW_MS
+    port, envoye, exchange = _port_approuve(reel, groupe=groupe)
     rendu = port.place({"cloid": CLOID, "coin": COIN, "side": 1,
                         "qty": 0.0079, "reduce_only": False})
     assert rendu["outcome"] == "unknown"          # `{"status": "ok"}` nu
-    assert envoye[-1]["expiresAfter"] == 1789516799000
+    assert envoye[-1]["expiresAfter"] == MAINTENANT_MS + SIGNED_REQUEST_WINDOW_MS == 1793534430000
     ordre = _ordre(envoye)
     assert (ordre["p"], ordre["s"], ordre["b"], ordre["r"], ordre["c"]) == (
         "2010", "0.0079", True, False, CLOID)
-    assert ordre["t"] == {"limit": {"tif": "Ioc"}}
+    if groupe:
+        assert envoye[-1]["action"]["grouping"] == "normalTpsl"
+        assert ordre["t"] == {"limit": {"tif": "Gtc"}}
+        enfant = envoye[-1]["action"]["orders"][1]
+        assert (enfant["c"], enfant["r"], enfant["t"]["trigger"]["tpsl"]) == (ENFANT, True, "sl")
+    else:
+        assert ordre["t"] == {"limit": {"tif": "Ioc"}}
     assert exchange.expires_after is None
+    port.cancel(CLOID, COIN)
+    assert envoye[-1]["action"]["type"] == "cancelByCloid"
+    assert envoye[-1]["expiresAfter"] is None
 
 
 def test_a_real_exit_after_an_approved_order_carries_no_expiry(reel):
