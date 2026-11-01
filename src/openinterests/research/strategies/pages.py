@@ -64,7 +64,7 @@ def switch(on: bool) -> str:
 def catalogue(root, *, fiches=()) -> str:
     """TWO SECTIONS (Vincent, 2026-10-15): « Strategies » — a saved version exists — Active, then Observed, then
     Inactive; « Drafts · N » — a draft only. A saved strategy with unsaved changes stays under « Strategies » at its
-    version's state, its row as before (its draft's conditions, « Draft » beside its state)."""
+    version's state; an active one's row describes its version in service (review 2026-11-01)."""
     rows, drafts = {0: [], 1: [], 2: []}, []
     known = store.strategies(root) if root else []
     #: ARCHIVED, never erased (Builder v3 §8.1): pages kept, NOT LISTED (Vincent, 2026-10-15)
@@ -74,7 +74,11 @@ def catalogue(root, *, fiches=()) -> str:
         vs = _versions(root, ident)
         d = store.draft(root, ident) if root and store.strategies(root) else None
         live = store.running(root).get(ident) if root else None
-        shown = d or (next((v for v in vs if v["version"] == live), vs[-1]) if vs else None)
+        #: THE ROW OF AN ACTIVE STRATEGY SAYS WHAT RUNS (independent review, 2026-11-01): with « Update » and « Draft »
+        #: gone from the list, its conditions are the version in service's, never its draft's nor a newer version's —
+        #: that newer work is the Builder's « Draft » / « Not live »
+        served = next((v for v in vs if v["version"] == live), None) if live else None
+        shown = served or d or (vs[-1] if vs else None)
         if shown is None:
             continue
         #: ONE ROW PER STRATEGY, OPENING ITS BUILDER (Vincent, 2026-10-09): its conditions, its side, one state

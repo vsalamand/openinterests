@@ -150,3 +150,31 @@ def test_a_draft_s_switch_opens_its_builder_never_a_sheet_that_can_only_fail(sit
     p.wait_for_selector("#bact")
     assert p.locator("iframe.oisheet").count() == 0 and p.locator(".sheet").count() == 0
     assert "draft-0" not in store.running(root)
+
+
+# ── The version really in service (independent review, 2026-11-01) ───────────────────────────────────────────────────
+
+def _conditions(version):
+    return sum(1 for c in version["selection"]["criteria"] if c.get("enabled") is not False)
+
+
+def test_an_active_row_describes_the_version_in_service_never_a_newer_saved_one_or_a_draft(tmp_path):
+    """« Update » is gone with the labels (Vincent, 2026-11-01): the row of an ACTIVE strategy must then say what runs.
+    Its conditions and side are the version in service's — never a newer version saved and not applied, never its
+    draft; that newer work is the Builder's « Not live » / « Draft »."""
+    from tests.test_strategies_list_sections import _cfg
+    scene(tmp_path)
+    cfg = _cfg("1-long-breakout-after-consolidation")
+    live = store.running(tmp_path)["edited-live"]
+    served = store.load(tmp_path, "edited-live", live)
+    n = _conditions(served)
+    fewer = dict(cfg, selection=dict(cfg["selection"], criteria=[dict(c, enabled=False) if i == len(cfg["selection"]["criteria"]) - 1 else c
+                                                                  for i, c in enumerate(cfg["selection"]["criteria"])]))
+    store.edit(tmp_path, "edited-live", rules=fewer, now=NOW)
+    store.save(tmp_path, "edited-live", now=NOW)                       # a newer version, saved, not applied
+    assert store.running(tmp_path)["edited-live"] == live and store.versions(tmp_path, "edited-live")[-1] != live
+    sub = re.search(r'<div class="sub">([^<]*)</div>', _rows(pages.catalogue(tmp_path))["edited-live"]).group(1)
+    assert sub.startswith(f"{n} condition") and 'aria-checked="true"' in _rows(pages.catalogue(tmp_path))["edited-live"]
+    store.edit(tmp_path, "edited-live", rules=dict(fewer, clock="session-openings"), now=NOW)   # and a draft on top
+    sub = re.search(r'<div class="sub">([^<]*)</div>', _rows(pages.catalogue(tmp_path))["edited-live"]).group(1)
+    assert sub.startswith(f"{n} condition"), (sub, n)

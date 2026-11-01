@@ -15,9 +15,15 @@ LE PORT PROPRE AU RUNNER
 -------------------------
 Le transport gelé n'envoie qu'un ordre au marché. Le port construit l'ordre
 limite `Ioc` au prix absolu de la fiche, signé par le signataire PARTAGÉ du
-câblage L3, avec `expires_after = not_after` posé avant l'appel signé et
+câblage L3, avec `expires_after` (la fenêtre courte, bornée par `not_after`) posé avant l'appel signé et
 remis à `None` dans un `finally`. Il ne refuse jamais pour une raison de
 fenêtre : après `target`, un refus orphelinerait l'intention.
+
+THE SIGNED REQUEST'S EXPIRY IS NOT THE PROPOSAL'S (Builder framing 42, review of 2026-11-01): how long an opportunity
+lasts and how fresh an authorization to send must be are two needs. The request is signed with
+`min(now + SIGNED_REQUEST_WINDOW_MS, not_after)` — bounded, never past the fiche's `not_after`, so it never extends
+the authorization; a proposal without duration (`not_after` 2100, `recommendations.NO_END_MS`) no longer signs a
+request valid until 2100.
 
 THE PREPARED ENTRY (Mainnet readiness plan, M3, lot P1): a sheet sealed `limit · Gtc` leaves as one grouped call —
 the limit at the sheet's exact price and quantity, and its stop attached (`normalTpsl`), under a cloid derived like
@@ -38,6 +44,7 @@ ni `invalidée`. Le plan hashé, le GO et le rapport sont le runner canary.
 from __future__ import annotations
 
 import math
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from types import MappingProxyType
@@ -75,6 +82,15 @@ ECHANGE = "exchange"
 ISSUES_ECHANGE = ("undetermined", "closed rejected", "ack")
 
 FENETRE_CLOSE = "fenêtre close"
+
+#: HOW LONG A SIGNED REQUEST MAY STILL BE ACCEPTED, from the instant it is signed. Hyperliquid's `expiresAfter` gates
+#: the ACTION's acceptance, not the order's life — SDK `hyperliquid-python-sdk==0.24.0`, `exchange.py`: « expires_after
+#: will cause actions to be rejected after that timestamp in milliseconds »; a `Gtc` limit accepted before it rests
+#: until filled or cancelled. The send is one local signature (milliseconds) and ONE HTTP round trip from the EU VPS
+#: (well under a second), never retried by this port; 30 s covers that, the VPS and exchange clocks' NTP skew and a
+#: loaded single-vCPU host, while a request delivered later than that is refused by the exchange instead of acting
+#: on an approval read half a minute or more before. No user parameter: a property of the transport, not a choice.
+SIGNED_REQUEST_WINDOW_MS = 30_000
 
 #: LE RÉSEAU D'UNE FICHE PAPER (contrat MVP 1). Aucune fiche paper n'est
 #: consommée par ce port, quel que soit le réseau que le transport déclare :
@@ -114,6 +130,16 @@ def _ordre_de_la_fiche(fiche) -> dict:
     return {"cloid": fiche["cloid"], "coin": fiche["coin"], "side": sens,
             "qty": quantite, "reduce_only": False, "limit_px": prix,
             "expires_after": expire, "tif": fiche.get("tif") or IOC["limit"]["tif"]}
+
+
+def expiration_signee(ordre: dict, maintenant_ms: int) -> int:
+    """The `expiresAfter` signed with the order: the short window from now, never later than the fiche's
+    `not_after` — the authorization is bounded by the fiche, the request by its own freshness."""
+    return min(int(maintenant_ms) + SIGNED_REQUEST_WINDOW_MS, ordre["expires_after"])
+
+
+def _horloge_systeme() -> str:
+    return datetime.fromtimestamp(time.time(), timezone.utc).strftime(FORMAT_UTC)
 
 
 def dans_les_plafonds(ordre: dict, within) -> dict:
@@ -198,8 +224,11 @@ def _grouped_answer(brut, child_cloid) -> dict:
 class ApprovedOrderPort:
     """Le port injecté dans l'`Executor` gelé, lié à UNE fiche consommée."""
 
-    def __init__(self, transport, fiche, within=None, *, stop=None, child_cloid=None, announce=None):
+    def __init__(self, transport, fiche, within=None, *, stop=None, child_cloid=None, announce=None, now=None):
         self._transport = transport
+        #: THE CLOCK THE SIGNED REQUEST'S EXPIRY IS MEASURED FROM — the runner's own (UTC, fiche format); the system
+        #: clock when a port is built alone.
+        self._now = now or _horloge_systeme
         self._ordre = MappingProxyType(dans_les_plafonds(_ordre_de_la_fiche(fiche), within))
         self._stop = _attached_stop(self._ordre, stop, child_cloid)
         #: THE CHILD IS AN INTENTION OF ITS OWN, JOURNALED BEFORE THE NETWORK like every order (Mainnet readiness
@@ -235,6 +264,10 @@ class ApprovedOrderPort:
         if self._emis:
             raise ExecutionRefusal(
                 f"{ordre['cloid']} déjà émis — un accord, un appel signé")
+        maintenant = millisecondes(self._now())
+        if maintenant is None:
+            raise ExecutionRefusal(f"{ordre['cloid']} : clock unreadable — no signed request")
+        expire = expiration_signee(ordre, maintenant)
         signataire = self._transport._signing()
         if self._stop is not None and self._announce is not None:
             self._announce({"event": "target", "cloid": self._stop["cloid"], "coin": ordre["coin"],
@@ -243,7 +276,7 @@ class ApprovedOrderPort:
         self._emis = True
         try:
             try:
-                signataire.set_expires_after(ordre["expires_after"])
+                signataire.set_expires_after(expire)
                 if self._stop is not None:
                     brut = signataire.bulk_orders(_grouped(ordre, self._stop), None, GROUPING)
                 else:
@@ -335,7 +368,8 @@ class ApprovedOrderRunner(Consumer):
         child = client_id(strategie, fiche["coin"], boundary, ATTACHED) if fiche.get("tif") == GTC else None
         journal = Journal(Path(self._journal))
         port = ApprovedOrderPort(self._transport, fiche, within, stop=stop, child_cloid=child, announce=lambda line:
-                                 journal.append({**line, "boundary": boundary, "candidate": strategie}))
+                                 journal.append({**line, "boundary": boundary, "candidate": strategie}),
+                                 now=self._now)
         self._transport._signing()
         self.consume(intention_id)
         if not dans_la_fenetre(fiche, self._now()):
