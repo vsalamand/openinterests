@@ -53,7 +53,9 @@ DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.rela
           ("level.condition", "1H"), ("level.condition", "1D"), ("m.structure_abc_short", "4h")} | {(e, w) for e in CANDLE_KINDS for w in CANDLE_WINDOWS} | set(WINDOW_SOURCE) \
     | {(e, w) for e in ("m.breakdown_low", "m.ema_vs_ema")
        for w in ("15m", "1h", "4h", "12h", "1D", "1W")} \
-    | {("m.range_width", "4h"), ("m.range_width", "1D")}                                 # closed candles, 4h and Daily
+    | {("m.range_width", "4h"), ("m.range_width", "1D")} \
+    | {("m.spot_volume_change", w) for w in ("1h", "4h", "12h", "24h")} \
+    | {("m.spot_cvd", w) for w in ("4h", "24h")}                                         # Binance spot's 1h klines (lot C)
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {

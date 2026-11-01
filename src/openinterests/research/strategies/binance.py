@@ -46,6 +46,41 @@ def _get(url: str):
         return json.load(r)
 
 
+#: THE SPOT CVD'S SOURCE (Builder cadrage 42, § 7, lot C; Vincent 2026-11-01: spot replaces USDⓈ-M in a new version's
+#: divergence): Binance spot's klines — the pair from the versioned spot list (`spot.lists`, the collector's), its
+#: endpoint the collector's (`spot.binance.KLINES`, not imported: the collector stays out of the order path's closure) —
+#: never a live search; a contract without a pair is undecidable
+SPOT_NAME = "Binance spot"
+SPOT_KLINES = "https://api.binance.com/api/v3/klines"
+SPOT_STEP = dict(STEP, **{"12h": 12 * 3_600_000})
+
+
+def spot_symbol(coin: str) -> "str | None":
+    from openinterests.research.spot import lists
+    got = lists.source(coin, "binance-spot")
+    return None if got is None else got[0]
+
+
+def spot_name(coin: str) -> "str | None":
+    s = spot_symbol(coin)
+    return None if s is None else f"{SPOT_NAME} {s}"
+
+
+def spot_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get) -> dict:
+    """{candle open ms: (net taker delta in base units, quote volume $, net taker delta $)} of the Binance spot candles
+    closed by `end_ms` — taker buy − (volume − taker buy), in base and in quote. One request (at most 1 000 candles)."""
+    s = spot_symbol(coin)
+    if s is None:
+        raise Unavailable(f"no {SPOT_NAME} pair")
+    step = SPOT_STEP[interval]
+    try:
+        rows = get(f"{SPOT_KLINES}?symbol={s}&interval={interval}&startTime={start_ms}&endTime={end_ms - 1}&limit=1000")
+        return {int(r[0]): (2 * D(r[9]) - D(r[5]), D(r[7]), 2 * D(r[10]) - D(r[7]))
+                for r in rows if int(r[0]) + step <= end_ms}
+    except (OSError, ValueError, KeyError, IndexError, TypeError, InvalidOperation) as exc:
+        raise Unavailable(f"{SPOT_NAME} {s} klines not served ({type(exc).__name__})") from None
+
+
 def deltas(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get) -> dict:
     """{candle open ms: net taker delta in base units} of the candles closed by `end_ms`:
     taker buy base − (volume − taker buy base). One request (at most 1 500 candles)."""

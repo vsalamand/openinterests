@@ -51,9 +51,31 @@ def _oi_at(root):
 
 
 def cvd_intervals(*docs) -> set:
-    """The candle intervals whose Binance USDⓈ-M deltas the documents' divergence criteria need."""
+    """The candle intervals whose Binance USDⓈ-M deltas the documents' divergence criteria need (a criterion saved before
+    lot C; one added now reads Binance spot, `spot_intervals`)."""
     return {ev.DIVERGENCE_TF[c["params"]["timeframe"]][1] for d in docs if d
-            for c in d["selection"]["criteria"] if c["element"] == "divergence" and c["params"]["indicator"] != "rsi"}
+            for c in d["selection"]["criteria"] if c["element"] == "divergence" and c["params"]["indicator"] != "rsi"
+            and c["params"].get("cvd") != "spot"}
+
+
+def spot_intervals(*docs) -> set:
+    """THE BINANCE SPOT INTERVALS THE DOCUMENTS NEED (Builder cadrage 42, § 7, lot C): 1h for the spot Context (volume
+    change, CVD), a divergence's own interval for one on spot."""
+    out = set()
+    for d in docs:
+        for c in (d or {"selection": {"criteria": []}})["selection"]["criteria"]:
+            if c.get("enabled") is False:
+                continue
+            if c["element"] in ev.SPOT_METRICS:
+                out.add("1h")
+            elif (c["element"] == "divergence" and c["params"]["indicator"] != "rsi"
+                  and c["params"].get("cvd") == "spot"):
+                out.add(ev.DIVERGENCE_TF[c["params"]["timeframe"]][1])
+    return out
+
+
+#: how far back each spot interval is read: 1h for two 24h windows and a divergence's pivots, the others as USDⓈ-M's
+SPOT_DAYS = {"1h": 41, "4h": 40, "1d": 400, "1w": 1000}
 
 
 #: The intraday timeframes read for a builder criterion; 4h, 1D and 1W come from the 4h
@@ -160,7 +182,8 @@ def resolve(names, served) -> list:
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
-             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False, compare=False, deep=()) -> tuple:
+             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False, compare=False, deep=(),
+             spot=(), spot_klines=binance.spot_rows) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself). The
     engine passes its own `limit` and the capture it already read (`ctx`), read once a close.
 
@@ -219,6 +242,13 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
                                         now_ms if iv == "1h" else signal + H4)
                 except binance.Unavailable as exc:
                     deltas[iv] = str(exc)
+            spots = {}
+            for iv in sorted(spot):                         # one Binance spot request per contract and interval (lot C)
+                try:
+                    spots[iv] = spot_klines(coin, iv, now_ms - SPOT_DAYS[iv] * DAY,
+                                            now_ms if iv == "1h" else signal + H4)
+                except binance.Unavailable as exc:
+                    spots[iv] = str(exc)
             bars = {}
             for iv in sorted(intraday):                     # closed by the read instant, the last 300
                 step = cd.INTERVAL_MS[iv]
@@ -231,7 +261,7 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
                                    daily=candles(coin, "1d", DAILY_DAYS),
                                    four_hours=candles(coin, "4h", -(-indicators.EMA_HISTORY // 6) if "4h" in deep else 40),
                                    ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
-                                   candles=bars or None, comparators_4h=four or None,
+                                   candles=bars or None, comparators_4h=four or None, spot=spots or None,
                                    oi_past={w: (capture.open_interest_at(root, coin, t - {"1h": 1, "4h": 4}[w] * 3_600_000)
                                                 if root else None) for w in oi_windows} or None,
                                    funding_24h=averages.get(coin), closed_at_ms=closed_at,
@@ -500,7 +530,7 @@ def _base_row(base: dict, r: ev.Reading) -> dict:
 
 def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None, capital: "dict | None" = None,
         read=cd.read, contexts=capture.read, pacer=None, oi_at=None, klines=binance.deltas,
-        chart: "str | None" = None) -> dict:
+        chart: "str | None" = None, spot_klines=binance.spot_rows) -> dict:
     """The preview of `doc` on `coins` (and of `base` on the same reads). Every market with a
     plan carries its chart, so the page switches market without reading again (UX review
     2026-10-09); `chart` keeps that market's alone."""
@@ -510,7 +540,8 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, ctx=ctx,
                                  oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base), deep=ema_units(doc, base),
                                  compare=needs_comparators(doc, base), comparators_4h=needs_4h_comparators(doc, base),
-                                 oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1])
+                                 oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1],
+                                 spot=spot_intervals(doc, base), spot_klines=spot_klines)
     rows = []
     from . import configuration
     v2 = configuration.is_v2((doc["result"] or {}).get("composition"))

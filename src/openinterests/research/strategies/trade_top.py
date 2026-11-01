@@ -145,8 +145,10 @@ SHORT = {"universe": "Vol 24h", "daily.close_vs_ema": "Trend", "m.close_vs_ema":
          "ctx.oi_vs_72h": "OI vs 72h", "ctx.oi_vs_24h": "OI vs 24h", "ctx.funding": "Funding", "m.funding": "Funding",
          "m.rsi": "RSI", "m.adx": "ADX", "m.volume": "Vol", "m.relative_strength": "Strength",
          "m.ema_vs_ema": "EMA", "m.change": "Δ", "m.range_width": "Range", "m.volume_change": "Vol change", "m.oi_change": "OI change",
+         "m.spot_volume_change": "Spot vol change", "m.spot_cvd": "Spot CVD",
          "level.key": "Level", "level.condition": "Level"}
 _PCT = ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d", "m.change", "m.volume_change",
+        "m.spot_volume_change",
         "m.oi_change")
 _FUND = ("ctx.funding", "m.funding")
 _MONEY = ("universe", "m.volume")
@@ -188,6 +190,9 @@ def _value(c: dict, raw, *, short: bool) -> str:
         if e in _FUND:
             f = D(raw) * 100
             return ("−" if f < 0 else "") + f"{abs(f):.4f} %/h"
+        if e == "m.spot_cvd":                         # signed, as the trade page's « CVD 24h » (lot C)
+            x = D(raw)
+            return ("+" if x > 0 else "−" if x < 0 else "") + _money(abs(x)) + " · Binance spot"
         if e in _MONEY:
             return _money(raw)
         if e in ("daily.rsi", "daily.adx", "m.rsi", "m.adx"):

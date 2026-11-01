@@ -57,8 +57,10 @@ def tell(r: ev.Reading, c: dict, now_ms: int) -> "dict | None":
                      f"{'lower high' if bear else 'higher low'}: {STATE[state]}" if state in STATE else "undecidable"])
     if p["indicator"] != "rsi":
         net, state, why = e["cvd"]
-        name = binance.name(r.coin) or binance.NAME
-        src = (r.deltas or {}).get(ev.DIVERGENCE_TF[p["timeframe"]][1])
+        spot = p.get("cvd") == "spot"
+        name = ev.source_name(r.coin, spot)
+        src = (r.spot if spot else r.deltas or {}) or {}
+        src = src.get(ev.DIVERGENCE_TF[p["timeframe"]][1])
         if state == dv.UNDECIDABLE:
             missing = f"kline missing for the candle of {paris(why)} Paris" if isinstance(why, int) else why
             rows.append(["CVD at the pivots", "unknown", f"{name} · {missing} · undecidable"])
@@ -86,7 +88,7 @@ def tell(r: ev.Reading, c: dict, now_ms: int) -> "dict | None":
         if p["indicator"] != "cvd":
             said.append(f"RSI {ev._q(e['rsi'][0])} → {ev._q(e['rsi'][1])}")
         if p["indicator"] != "rsi":
-            said.append(f"CVD {'lower' if bear else 'higher'} ({binance.NAME})")
+            said.append(f"CVD {'lower' if bear else 'higher'} ({binance.SPOT_NAME if p.get('cvd') == 'spot' else binance.NAME})")
         message = (f"{r.coin} · {side} divergence {p['timeframe']}\n" + ", ".join(said) + f". Confirmed at the "
                    f"{paris(e['confirmed_ms'])[-5:]} close. Valid until a {p['timeframe']} close {cmp} {alert['level']}, "
                    f"at the latest {paris(until)}. Not a plan.")

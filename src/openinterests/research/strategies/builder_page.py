@@ -350,7 +350,7 @@ SCRIPT = r"""
     closes_below: "Close below", outperforms: "Beats", underperforms: "Trails", confirmed: "Confirmed", rising: "Rising", falling: "Falling",
     bearish: "Bearish", bullish: "Bullish", fast_above: "Fast above slow", fast_below: "Fast below slow"};
   var OPT = {rsi: "RSI", cvd: "CVD", both: "Both", either: "Either"};
-  var HIDDEN = {pivot: 1, bound: 1};                                  // a technical setting, kept at its value, never shown
+  var HIDDEN = {pivot: 1, bound: 1, cvd: 1};                                  // a technical setting, kept at its value, never shown
   function yearly(h) { var x = parseFloat(String(h).replace(",", ".")); return isNaN(x) ? "" : (Math.round(x * 8760 * 10) / 10) + " %/yr"; }
   function dirOf(m, c) {
     if (!m) return "both";
@@ -696,7 +696,7 @@ SCRIPT = r"""
   var TYPES = [["Location", ["level:swept", "level:crossed", "level:key", "m.breakout_high", "m.breakdown_low", "m.close_vs_ema"]],
                ["Mechanism", ["m.structure_abc", "m.structure_abc_short", "m.adx", "m.ema_vs_ema", "m.change"]],
                ["Shape", ["m.range_width"]],
-               ["Behavior", ["m.body", "m.upper_wick", "m.volume", "m.volume_change", "m.oi_change", "m.funding", "m.rsi", "m.relative_strength", "divergence"]]];
+               ["Behavior", ["m.body", "m.upper_wick", "m.volume", "m.volume_change", "m.spot_volume_change", "m.spot_cvd", "m.oi_change", "m.funding", "m.rsi", "m.relative_strength", "divergence"]]];
   var USE = {"level:swept": "A false break: price pierces a level and closes back", "level:crossed": "A level taken by a close",
     "level:key": "Where the price stands against a level", "m.breakout_high": "The price leaves its range by the top",
     "m.breakdown_low": "The price leaves its range by the bottom", "m.close_vs_ema": "Above or below the trend's average",
@@ -704,6 +704,7 @@ SCRIPT = r"""
     "m.adx": "Is the market trending or ranging?", "m.ema_vs_ema": "The trend, read by two averages", "m.change": "How far the last impulse went",
     "m.range_width": "How tight the compression is before the break", "m.body": "A candle with a large body",
     "m.upper_wick": "The close sits at the top of the candle", "m.volume": "Traded over a window, in $", "m.volume_change": "Interest rising behind the move",
+    "m.spot_volume_change": "Spot interest rising behind the move", "m.spot_cvd": "Spot buyers or sellers taking the offer",
     "m.oi_change": "New positions entering", "m.funding": "How crowded one side is", "m.rsi": "Buyers or sellers already exhausted",
     "m.relative_strength": "Stronger or weaker than BTC or ETH", divergence: "The move is losing strength"};
   var LVL = {"level:swept": "Swept", "level:crossed": "Crossed", "level:key": "Key level"};
