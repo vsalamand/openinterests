@@ -5852,8 +5852,8 @@ ORDER_PATH_MUTATIONS = [
      "new": '            **({"tif": "Gtc"} if prepared else {})}, ""'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations.py',
      "what": "a wait's plan cannot be read by its proposal",
-     "old": '    return p if p.exists() else Path(root) / DIR / WAITING / f"{rec_id}.json"',
-     "new": '    return p'},
+     "old": '    return m if m.exists() else Path(root) / DIR / WAITING / f"{rec_id}.json"',
+     "new": '    return m'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/strategies/engine.py',
      "what": "an authorised wait's trigger issues a second recommendation",
      "old": '                        and rec_waiting.authorised(root, approval, w)):\n                    if not any(',
@@ -5925,7 +5925,7 @@ ORDER_PATH_MUTATIONS = [
      "new": '            pass\n        except ExecutionRefusal as exc:\n            return f"the {_pre()}campaign'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a resting order outlives its version or its configuration',
-     "old": '        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)\n        if why:\n            return why\n        try:\n            sized',
+     "old": '        why = admissible(self.root, plan) or recs.setup_refusal(plan)\n        if why:\n            return why\n        try:\n            sized',
      "new": '        why = None\n        if why:\n            return why\n        try:\n            sized'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a resting order outlives a Profile that changed its size',
@@ -6177,7 +6177,7 @@ def this_trade"""},
     {"property": "M2-thèse", "file": TR, "what": "the rule after the fill is never acted on",
      "old": """        if not plan or entry is None or not plan.get("exit_rule"):""", "new": """        if True:"""},
     {"property": "M2-service", "file": TR, "what": "a version out of service is sent",
-     "old": """        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)
+     "old": """        why = admissible(self.root, plan) or recs.setup_refusal(plan)
         if why:
             return self._no_trade(prop, why, out)""",
      "new": """        why = recs.setup_refusal(plan)

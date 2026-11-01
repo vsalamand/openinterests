@@ -615,7 +615,7 @@ class Trader:
             return self._no_trade(prop, f"{plan['direction']} orders are not delivered", out)
         #: THE VERSION IN SERVICE ONLY, ONE RULE FOR EVERY STRATEGY (Vincent, 2026-10-15): no order unless the
         #: register has this plan's version in service — the approval service shows the same reason before Confirm
-        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)
+        why = admissible(self.root, plan) or recs.setup_refusal(plan)
         if why:
             return self._no_trade(prop, why, out)
         try:
@@ -1060,7 +1060,7 @@ class Trader:
             campaign.read_go(self.p["go"], account=self.account, now_s=self.clock())
         except ExecutionRefusal as exc:
             return f"the {_pre()}campaign is not open ({exc})"
-        why = activations.not_in_service(self.root, strategy_of(plan)) or recs.setup_refusal(plan)
+        why = admissible(self.root, plan) or recs.setup_refusal(plan)
         if why:
             return why
         try:
@@ -1725,6 +1725,26 @@ class Trader:
 
     def close(self) -> None:
         self.log.close()
+
+
+#: A MANUAL TRADE CANCELLED, or gone: the one reason its order is not sent, not confirmed, or cancelled while resting
+MANUAL_CANCELLED = "this manual trade was cancelled"
+
+
+def admissible(root, plan: dict) -> "str | None":
+    """WHY NO ORDER FOR THIS PLAN, OR NONE — ONE RULE, TWO BRANCHES (manual trade process mandate §1.1), read at the
+    three points: the send, the approval service before Confirm, and the end of a limit resting. A recommendation: its
+    version in service (`activations.not_in_service`, unchanged, the same words). A manual trade: while its record
+    exists and is not revoked — no entry in the activation register, no version."""
+    if plan.get("origin") == recs.MANUAL:
+        rid = str(plan.get("plan_id") or "")
+        try:
+            m = json.loads((Path(root) / recs.DIR / recs.MANUAL / f"{rid}.json").read_text())
+        except (OSError, ValueError):
+            m = None                                    # gone, or unread: never admissible
+        ours = isinstance(m, dict) and m.get("origin") == recs.MANUAL and m.get("id") == rid
+        return None if ours and not recs.revoked(root, rid) else MANUAL_CANCELLED
+    return activations.not_in_service(root, strategy_of(plan))
 
 
 def strategy_of(plan: dict) -> dict:

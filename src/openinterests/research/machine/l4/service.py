@@ -357,11 +357,11 @@ class Service:
     def _not_in_service(self, plan) -> "str | None":
         """THE TRADER'S OWN RULE, SHOWN BEFORE CONFIRM (Vincent, 2026-10-15): no order unless the register has the
         plan's version in service — the card and the page refuse Approve for the reason the trader would give."""
-        from ... import activations
         from ... import recommendations as recs
         from ...momentum_breakout import trader as mb_trader
-        #: AND A CONFIGURATION INVALIDATED SINCE THE RECOMMENDATION (timeframe mandate §3.5): the trader's own refusal
-        return activations.not_in_service(self._momentum, mb_trader.strategy_of(plan)) or recs.setup_refusal(plan)
+        #: AND A CONFIGURATION INVALIDATED SINCE THE RECOMMENDATION (timeframe mandate §3.5): the trader's own refusal;
+        #: A MANUAL TRADE admissible while it is not cancelled (manual trade process mandate §1.1), the trader's rule
+        return mb_trader.admissible(self._momentum, plan) or recs.setup_refusal(plan)
 
     def _with_budget(self, plan):
         """A card states the risk its order would take, from the profile read now (Vincent, 2026-10-12)."""

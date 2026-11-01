@@ -59,7 +59,8 @@ PICTURES_WAIT_S = 300
 HELD = "telegram/held.json"
 INTENTIONS = "intentions.jsonl"
 PARIS = ZoneInfo("Europe/Paris")
-_REC_RE = re.compile(r"^recommendation (\S+) · ")
+#: A MANUAL TRADE'S SHEET NAMES IT « manual <id> » (manual trade process mandate §1.1): read by the same predicate
+_REC_RE = re.compile(r"^(?:recommendation|manual) (\S+) · ")
 #: A list is kept up to date while one of its recommendations can still be decided.
 KEEP_MS = 3 * 24 * 3600 * 1000
 HOUR_MS = 3600 * 1000
@@ -70,7 +71,18 @@ def strategy_key(strategy_id: str) -> str:
 
 
 def is_recommendation(proposee) -> bool:
+    """A proposal of the common circuit's records: a strategy's recommendation, or a manual trade (its key `MANUAL_KEY`,
+    under the same prefix, so that the nine readers recognise it by the same predicates — mandate §1.1)."""
     return isinstance(proposee, dict) and str(proposee.get("strategy_id", "")).startswith(KEY)
+
+
+#: A MANUAL TRADE'S PROPOSAL KEY (manual trade process mandate §1.1): « manual » is reserved — no strategy takes it
+#: (`strategies.store.RESERVED`)
+MANUAL_KEY = f"{KEY}manual"
+
+
+def is_manual(proposee) -> bool:
+    return isinstance(proposee, dict) and proposee.get("strategy_id") == MANUAL_KEY
 
 
 def rec_id_of(proposee: dict) -> "str | None":
@@ -519,7 +531,12 @@ def chooses(r: dict) -> bool:
 
 
 def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
-    """The 23-field sealed proposal, from the recommendation alone (execution mandate §3.2)."""
+    """The 23-field sealed proposal, from the recommendation alone (execution mandate §3.2). A MANUAL TRADE's is sealed
+    on the circuit only (`testnet_proposal`): it has no figures of its own before the Profile sizes it."""
+    if r.get("origin") == recs.MANUAL:
+        if off:
+            raise ValueError(f"a manual trade is proposed as an order only ({off})")
+        return _manual_base(r, number, now_s, url=url)
     key, n = strategy_key(r["strategy"]["id"]), figures(r)
     s = r["strategy"]
     return sealed({
@@ -549,6 +566,17 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
         "stop_rule": f"{r['stop']} · the strategy's stop, never moved",
         "unbounded_residual": f"none — {NETWORK}",
     })
+
+
+def _manual_base(r: dict, number: int, now_s: int, *, url=None) -> dict:
+    """A MANUAL TRADE'S SHEET BEFORE THE CIRCUIT'S FIELDS (mandate §1.1): « manual <id> · <side> », its page named; its
+    figures — size, risk, value — are the order's, set by `testnet_proposal` from the Profile."""
+    return {"cloid": client_id(MANUAL_KEY, r["instrument"], number, "open"), "coin": r["instrument"], "hash": "",
+            "funding": "hourly funding, as Hyperliquid pays it", "intention_id": intention_id(number, now_s, PREFIX),
+            "not_after": utc(r["valid_until_ms"] // 1000), "not_before": utc(now_s),
+            "objective": (f"manual {r['id']} · {r['direction']}"
+                          + (f" · page {str(url).rstrip('/')}{_trade_href(r['instrument'], number)}" if url else "")),
+            "reason": f"Manual · {r['direction']}", "side": "buy" if _long(r) else "sell"}
 
 
 from openinterests.research.activations import DIRECTIONS  # noqa: E402 — the circuit's, one definition
@@ -601,16 +629,18 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     if prepared is not None and prepared[0] is None:
         return None, prepared[1]
     base = proposal(r, number, now_s, off="", url=url)
-    pct = (D(r["risk"]["per_plan"]) * 100).normalize()
     #: THE RISK ON THE ALLOCATED CAPITAL the profile gives (swing product mandate, lot 4), as `size_for` sized it
     risk = D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
+    #: WHAT THE SIZE IS TAKEN ON: a strategy's share of the base re-read; A MANUAL TRADE's, the Profile's max (§1.2)
+    sized = (f"sized at most ${risk:,.2f} at risk ({plan['risk_budget']['basis']})" if r.get("origin") == recs.MANUAL
+             else f"sized {(D(r['risk']['per_plan']) * 100).normalize():f} % at risk")
     fiche = dict(base, hash="")
     fiche.update({
         "account": account, "network": _circuit(),
         "order_type": ((f"limit IOC 0.2 % under the {_where()} bid read when the order leaves, at least the sell "
                         if r["direction"] == "short" else
                         f"limit IOC 0.2 % over the {_where()} ask read when the order leaves, at most the buy ")
-                       + f"limit; sized {pct:f} % at risk at that limit on the base re-read then; any quantity "
+                       + f"limit; {sized} at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
         #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it
@@ -632,9 +662,10 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
         side = "sell" if r["direction"] == "short" else "buy"
         fiche.update({
             "order": "limit", "tif": "Gtc", "limit_px": px, "quantity": float(qty),
-            "order_type": (f"limit Gtc to {side} at {px}{_on_level(r)}, resting on {_where()} until filled, cancelled or the "
-                           f"recommendation's validity{_contract_words(r)}; sized {pct:f} % at risk at that price; the stop "
-                           f"attached"),
+            "order_type": (f"limit Gtc to {side} at {px}{_on_level(r)}, resting on {_where()} until filled, cancelled"
+                           + (f", or {cancelled_if(r)}" if r.get("origin") == recs.MANUAL
+                              else f" or the recommendation's validity{_contract_words(r)}")
+                           + f"; {sized} at that price; the stop attached"),
             "exposure_after": f"{qty} {r['instrument']} {r['direction']} once filled, on {_where()}",
         })
     return sealed(fiche), ""
@@ -705,11 +736,19 @@ def propose_wait(root, approval, w: dict, *, account: str, sz_decimals: int, now
                                 root=root)
     if fiche is None:
         raise ExecutionRefusal(why)
-    writer = Proposer(Path(approval) / INTENTIONS, strategy_id=strategy_key(w["strategy"]["id"]), nonces=_nonce)
+    key = MANUAL_KEY if w.get("origin") == recs.MANUAL else strategy_key(w["strategy"]["id"])
+    writer = Proposer(Path(approval) / INTENTIONS, strategy_id=key, nonces=_nonce)
     try:
         return writer.propose(fiche, boundary=number)
     finally:
         writer.close()
+
+
+def propose_manual(root, approval, m: dict, *, account: str, sz_decimals: int, now_ms: int, url=None) -> dict:
+    """A MANUAL TRADE PROPOSED AT ITS APPROVE (manual trade process mandate §1.1): its sheet under the next number, as
+    a prepared entry's is, without Telegram — no card proposes a manual trade (§1.6); the proposal line, or a
+    refusal. Its number is its trade page's from then on."""
+    return propose_wait(root, approval, m, account=account, sz_decimals=sz_decimals, now_ms=now_ms, url=url)
 
 
 def wait_sheet_current(line: dict, w: dict, *, now_s: int, account: str, sz_decimals: int, root=None) -> bool:
