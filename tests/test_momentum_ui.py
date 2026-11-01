@@ -1,7 +1,6 @@
 """THE MOMENTUM WEB OF THE FROZEN UX (Vincent, 2026-10-05; reviews 09-screener-home,
-UX-FIGEE): the Screener as the home page — only the trade candidates under the
-open positions, a plan Testnet cannot execute in grey, the last scan and the
-countdown to the next, the search, live prices read by the browser."""
+UX-FIGEE): Markets as the home page — every market since the manual trade process' lot 0 (`test_markets_column`) —,
+the search, live prices read by the browser."""
 from __future__ import annotations
 
 import re
@@ -49,16 +48,6 @@ def rows(html):
     return [part.split('data-coin="')[1].split('"')[0] for part in html.split('class="row')[1:]]
 
 
-def test_the_home_lists_a_plan_still_to_decide_with_its_rr_at_the_price_now():
-    body = ui.screener_body([before_the_trade()], scan=SCAN, capture=capture_of(AAVE=("182.23", 11820334)),
-                            testnet_marks={"AAVE": D("182.2")}, now_ms=SUN_0601)
-    assert rows(body) == ["AAVE"]
-    #: the 24h volume in its desktop column; the phone's line reads the open interest (2026-10-13)
-    assert "$182.23" in body and "RR 5.9" in body and ">$11.8M<" in body and ">OI $182<" in body
-    assert 'href="/trade/3"' in body
-    assert 'class="row grey"' not in body
-
-
 def test_a_position_shows_its_p_and_l_since_the_fill_at_testnet_s_price():
     """On Positions — Markets lists the plans tradable now only (Vincent, 2026-10-13)."""
     from openinterests.research.momentum_breakout import trades
@@ -67,29 +56,6 @@ def test_a_position_shows_its_p_and_l_since_the_fill_at_testnet_s_price():
     assert rows(body) == ["AAVE"] and "● Open" in body
     assert "$182.57" in body or "$182.565" in body
     assert "+0.55 %" in body and 'data-net="test"' in body
-
-
-@pytest.mark.parametrize("coin, marks", [("CRV", {"AAVE": D(1)}), ("xyz:BRENTOIL", {"xyz:BRENTOIL": D(1)})])
-def test_a_plan_testnet_cannot_execute_is_grey(coin, marks):
-    f = a_plan(coin, stop="0.36639", target="0.40706", price="0.37994")
-    body = ui.screener_body([f], scan=SCAN, capture=capture_of(**{coin: ("0.38157", 6680167)}),
-                            testnet_marks=marks, now_ms=SUN_0601)
-    assert 'class="row grey"' in body and 'class="fig mut"' in body and "RR 1.7" in body
-
-
-def test_the_plans_by_open_interest_and_no_position():
-    low = a_plan("ETH", stop="2600", target="2800", price="2700")           # RR 1.0
-    high = a_plan("SOL", stop="118", target="140", price="120")             # RR 10.0
-    body = ui.screener_body([low, AAVE, high], scan=SCAN,
-                            capture=capture_of(ETH=("2700", 9e8), SOL=("120", 1e8), AAVE=("182.3", 1e7)),
-                            testnet_marks={"AAVE": D("182.565"), "ETH": D(1), "SOL": D(1)}, now_ms=SUN_1000)
-    assert rows(body) == ["ETH", "SOL"]                                    # by OI in dollars, never by RR
-
-
-def test_without_a_candidate_the_list_says_when_the_next_scan_runs():
-    body = ui.screener_body([], scan=SCAN, capture=None, testnet_marks={}, now_ms=MON_1232)
-    assert "No trade candidate. Next scan 14:00 Paris." in body
-    assert "Last scan 10:00 Paris" in body and "Next scan in 1 h 28 min" in body
 
 
 def test_an_ended_plan_or_one_already_decided_is_not_a_candidate():
@@ -109,14 +75,14 @@ def test_the_next_scan_is_the_detection_timer_s(now, nxt):
     assert ui.next_scan_ms(ms(now.replace("Z", ".000Z"))) == ms(nxt.replace("Z", ".000Z"))
 
 
-def test_the_search_lists_every_market_by_volume_and_opens_only_a_trade_s_page():
-    """NO MARKET PAGE (Vincent, 2026-10-16): a market with a plan to decide or a position opens that trade's page."""
-    f = before_the_trade()
-    body = ui.search_body([f], capture=capture_of(
-        BTC=("86004", 2.06e9), AAVE=("179.28", 1.3e7), BNB=("788.19", 1.05e7)),
-        now_ms=ms(f["signal_expires_at"]) - 60_000)
-    assert rows(body) == ["BTC", "AAVE", "BNB"]
-    assert body.count("<a class=\"row\"") == 1 and f'href="{ui.page_href(f)}"' in body and "/market/" not in body
+def test_the_search_finds_markets_rows_and_opens_only_a_trade_s_page():
+    """NO MARKET PAGE (Vincent, 2026-10-16): a market with a position opens that trade's page — a plan to decide is
+    no row's any more (manual trade process mandate, A4)."""
+    body = ui.search_body([AAVE, before_the_trade()], capture=capture_of(
+        BTC=("86004", 2.06e9), AAVE=("179.28", 1.3e7), BNB=("788.19", 1.05e7)))
+    assert rows(body) == ["BTC", "BNB", "AAVE"]                         # Markets' order: open interest in dollars
+    assert body.count(" hidden>") == 3 and body.count('<a class="row"') == 1             # none shown before a name
+    assert f'href="{ui.page_href(AAVE)}"' in body and "/market/" not in body
     assert 'id="q" type="search"' in body and 'href="index.html">Cancel' in body
 
 
@@ -138,7 +104,9 @@ def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):
     cap.append(tmp_path, {**capture_of(AAVE=("182.3", 10488289)), "t_ms": SUN_1000 - 60_000})
     files = pages.render_live(tmp_path, [AAVE], rendered_ms=SUN_1000, marks={"AAVE": D("182.565")})
     assert files["index.html"] == files["screener.html"]
-    assert "Last scan 10:00 Paris" in files["index.html"] and "$10.5M Vol" in files["positions.html"]
+    #: Markets says the position on its market's row and opens its trade (manual trade process mandate §1.5)
+    assert '<span class="pos">Long</span> · #3' in files["index.html"] and "$10.5M Vol" in files["positions.html"]
+    assert '<a class="row" href="/trade/3"' in files["index.html"]
     assert {"search.html", "positions.html"} <= set(files)
     assert 'href="positions.html"' in files["index.html"] and "+0.55 %" in files["positions.html"]
 

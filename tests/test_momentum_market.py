@@ -144,6 +144,9 @@ def test_every_trade_has_its_page_no_market_has_one_and_the_library_is_served_on
 
 
 def test_the_search_opens_the_trade_page_of_a_market_that_has_one_and_no_market_page():
-    body = ui.search_body([before_the_trade()], capture=CAPTURE, now_ms=SUN_0601)
-    assert 'href="/trade/3"' in body and "/market/" not in body
-    assert '<div class="row" data-name="btc"' in body                     # no plan, no position: no page to open
+    held = dict(before_the_trade(), status="active", execution=dict(before_the_trade()["execution"], state="declared",
+                                                                      declared={"entry_price": "182", "size": "1"}))
+    body = ui.search_body([held], capture=CAPTURE)
+    assert '<a class="row" href="/trade/3"' in body and "/market/" not in body
+    #: a plan to decide opens nothing from Markets any more (manual trade process mandate, A4); no position: no page
+    assert '<div class="row" data-net="main" data-coin="BTC"' in ui.search_body([before_the_trade()], capture=CAPTURE)

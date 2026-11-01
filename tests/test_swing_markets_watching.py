@@ -1,11 +1,11 @@
-"""MARKETS' « WATCHING » — LOT 5 (swing trader experience mandate §2, §7.8, D3): under the tradable plans, exactly the
-engine's armed configurations of the versions in service — consumed, out of their wait or another version's are
-not —, each with its strategy and units, what it waits for and its candles left, its invalidation; by open interest."""
+"""THE ENGINE'S « WATCHING » VIEW — LOT 5 (swing trader experience mandate §2, §7.8, D3): exactly the engine's armed
+configurations of the versions in service — consumed, out of their wait or another version's are not —, each with its
+strategy and units, what it waits for, its invalidation and its wait's end. Markets shows it no more since the manual trade process' lot 0
+(A4: the engine unchanged, a recommendation lives in Telegram and its page)."""
 from __future__ import annotations
 
 import json
 
-from openinterests.research.momentum_breakout import pages, ui
 from openinterests.research.strategies import armed
 
 H = 3_600_000
@@ -30,7 +30,7 @@ def armed_file(root, d, markets, version=None):
     p.write_text(json.dumps({"version": version or d["version"], "markets": markets, "pending": {}}))
 
 
-def test_the_rows_are_exactly_the_armed_configurations_and_markets_reads_them_within_their_wait(tmp_path, monkeypatch):
+def test_the_view_is_exactly_the_armed_configurations_not_consumed_each_with_its_wait_s_end(tmp_path, monkeypatch):
     d = doc()
     monkeypatch.setattr(armed.cf, "read", lambda x: {"configuration": x["result"]["composition"]["configuration"],
                                                      "entry": x["result"]["composition"]["entry"], "invalidates": True})
@@ -41,22 +41,7 @@ def test_the_rows_are_exactly_the_armed_configurations_and_markets_reads_them_wi
     assert armed.invalidation_words(d) == "4H close < C or < EMA 50"
     assert armed.watching(tmp_path, [doc(version=3)]) == []               # another version's file: none
     armed.write_view(tmp_path, [d])
-    #: the pages read the engine's view, never a strategy document; out of its wait, a row is not shown
-    got = pages._watching(tmp_path, NOW)
-    assert [(w["coin"], w["strategy"], w["pair"], w["waits"], w["left"], w["invalidation"]) for w in got] == [
-        ("AAVE", "Pullback in a trend", "4H → 1H", "1H close > 6-candle high", "5 4H candles left",
-         "4H close < C or < EMA 50")]
-    assert pages._watching(tmp_path, NOW + 20 * H) == []
-    assert pages._watching(tmp_path / "none", NOW) == []
-
-
-def test_the_section_reads_under_the_plans_by_open_interest_and_nothing_when_nothing_is_armed():
-    rows = [{"coin": c, "strategy": "Pullback in a trend", "pair": "4H → 1H",
-             "waits": "1H close > 6-candle high", "left": "2 4H candles left",
-             "invalidation": "4H close < C or < EMA 50"} for c in ("SUI", "AAVE")]
-    ctx = {"AAVE": ["1000", "200", "0", "0", "0"], "SUI": ["100", "3", "0", "0", "0"]}
-    html = ui.watching_section(rows, ctx)
-    assert html.index('data-coin="AAVE"') < html.index('data-coin="SUI"')
-    assert ">Watching<" in html and "1H close &gt; 6-candle high · 2 4H candles left" in html
-    assert "Invalid if 4H close &lt; C or &lt; EMA 50" in html                   # as the page says it (review 747ab456) and "Pullback in a trend · 4H → 1H" in html
-    assert ui.watching_section([], ctx) == ""
+    view = json.loads((tmp_path / "recommendations" / armed.VIEW).read_text())["rows"]
+    assert [(w["coin"], w["strategy"], w["pair"], w["waits"], w["invalidation"], w["until_ms"]) for w in view] == [
+        ("AAVE", "Pullback in a trend", "4H → 1H", "1H close > 6-candle high", "4H close < C or < EMA 50", NOW + 20 * H),
+        ("DOGE", "Pullback in a trend", "4H → 1H", "1H close > 6-candle high", "4H close < C or < EMA 50", NOW)]

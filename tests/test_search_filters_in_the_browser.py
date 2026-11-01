@@ -1,7 +1,8 @@
 """THE SEARCH FILTERS WHAT IT SHOWS (Vincent, 2026-10-19: « le bouton search ne sert à rien. J'ai essayé de chercher un
 coin et rien n'apparaissait » — ENA). The page set `hidden` on every other row, but a row is a flex box: `hidden`
 lost to `display:flex` and the list never changed, ENA far below BTC. In a headless browser, on the page and the
-stylesheet the site serves: typing narrows the list to the markets it names, clearing brings them all back."""
+stylesheet the site serves: typing shows the markets it names; nothing typed, none — Markets lists them all (manual trade
+process mandate §1.7, lot 0)."""
 from __future__ import annotations
 
 import re
@@ -33,13 +34,13 @@ def test_typing_a_coin_shows_its_market_alone(monkeypatch):
         def shown():
             return p.evaluate("() => [...document.querySelectorAll('[data-name]')]"
                               ".filter(r => r.offsetParent !== null).map(r => r.dataset.name)")
-        assert shown() == ["btc", "eth", "ena", "ens"]
+        assert shown() == []
         p.keyboard.type("ENA")
         assert shown() == ["ena"]
         p.fill("#q", "en")
         p.dispatch_event("#q", "input")
-        assert shown() == ["ena", "ens"]
+        assert shown() == ["ens", "ena"]                       # Markets' order: open interest in dollars
         p.fill("#q", "")
         p.dispatch_event("#q", "input")
-        assert shown() == ["btc", "eth", "ena", "ens"]
+        assert shown() == []
         b.close()

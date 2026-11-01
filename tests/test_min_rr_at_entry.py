@@ -12,8 +12,7 @@ Approve (`telegram.approval_refusal`), the Testnet refusal and the trader at the
 at the price it reads — and AT THE QUOTE'S EXACT LIMIT, the price the order is sent at (`quotes.quote` at Approve,
 `quotes.sendable` at Confirm and at the send): a confirmed quote under the minimum is never sent, never modified.
 « RR 1.78 under this strategy's minimum 2 », the RR to two decimals, cut, never rounded up to the minimum (Vincent,
-2026-10-16: the reason's two decimals; every other screen keeps its RR's own rounding).
-A Markets row under its minimum stays listed, greyed like a row Testnet cannot take."""
+2026-10-16: the reason's two decimals; every other screen keeps its RR's own rounding)."""
 from __future__ import annotations
 
 import html
@@ -336,17 +335,3 @@ def test_the_page_shows_it_and_approve_is_off(tmp_path, sdk_types, monkeypatch):
     state = s.desk().state(r["id"])
     assert _shown(_page_of(s, files, r), state) == {
         "status": "Not takeable · RR 0.62 under this strategy's minimum 2", "approve": False}
-
-
-# -- Markets ------------------------------------------------------------------------------------------------
-
-def test_markets_lists_a_row_under_its_minimum_greyed():
-    now_ms = 1_792_000_000_000
-    rows = {}
-    for minimum in (None, "2"):
-        f = recs.as_fiche(a_rec(**({"min_rr_at_entry": minimum} if minimum else {})), now_ms=now_ms)
-        body = ui.screener_body([f], scan=None, capture={"ctx": {"COINA": ["1000", "3.45", "3.45", "0", "1000000"]}},
-                                testnet_marks={"COINA": "3.45"}, now_ms=now_ms)
-        rows[minimum] = body
-    assert "RR 0.6" in rows[None] and 'class="row grey"' not in rows[None]
-    assert "RR 0.6" in rows["2"] and 'class="row grey"' in rows["2"]
