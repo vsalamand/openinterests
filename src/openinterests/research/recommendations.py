@@ -382,16 +382,20 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
     #: the circuit's view (`as_plan`) is unchanged
     running = fill is not None and not any(e.get("kind") == "exit" for e in events)
     status = "active" if running else p["status"]
+    #: A MANUAL TRADE (mandate §1.6): « Manual », no strategy, no version; its size and risk the order's own
+    manual = r.get("origin") == MANUAL
     return {
-        "plan_id": r["id"], "specialist": r["strategy"]["id"], "strategy": r["strategy"],
+        "plan_id": r["id"],
+        **({"specialist": MANUAL, "origin": MANUAL} if manual
+           else {"specialist": r["strategy"]["id"], "strategy": r["strategy"]}),
         "instrument": r["instrument"], "direction": r["direction"], "status": status,
         "entry": {"price": ref, "at": r["issued_at"]},
         "entry_window": {**p["entry_window"], "state": "waiting" if p["status"] == "active" else "expired before entry"},
         "signal_expires_at": r["valid_until"], "initial_stop": r["stop"],
         "target": {"price": r["target"]["price"], "kind": r["target"]["kind"], "obstacles": []},
-        "reference_capital_usd": p["reference_capital_usd"], "risk_fraction": p["risk_fraction"],
-        "size_ref": p["size_ref"], "risk_ref_usd": str(r["risk"]["loss"]),
-        "risk_pct": str((D(str(r["risk"]["per_plan"])) * 100).normalize()),
+        "reference_capital_usd": p["reference_capital_usd"], "risk_fraction": p.get("risk_fraction"),
+        "size_ref": p["size_ref"], "risk_ref_usd": None if manual else str(r["risk"]["loss"]),
+        "risk_pct": None if manual else str((D(str(r["risk"]["per_plan"])) * 100).normalize()),
         "signal": None, "levels": None, "trades": [], "events": [], "scan_id": None, "rank": None,
         "filters": [{"name": v.get("label") or word(v["element"]), "value": readable(v.get("value")), "rule": "",
                      "read_at": iso(v["at_ms"]) if v.get("at_ms") else r["issued_at"]}
