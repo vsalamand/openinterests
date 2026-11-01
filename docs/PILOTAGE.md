@@ -110,13 +110,13 @@ effacée le 2026-10-30. Le checkpoint qui les qualifie est **la campagne en cour
 compris, scénarios V1 – V19, bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2
 du dossier Mainnet).
 
-**Sur `main`, non déployé** (`b52d9843`, 2026-11-01) — **le chantier Builder est clos** (cadrage
+**Sur `main`, non déployé** (`f71bcc2d`, 2026-11-01) — **le chantier Builder est clos** (cadrage
 `openinterests-reviews/42-builder-cadrage`, règles R1 – R5 ratifiées le 2026-11-01, auto-revues dans `lot-b/` et
 `lot-c/`, lot D retiré par Vincent) :
 - la divergence proposée à un Setup Daily (#1116) ;
 - **lot A** (#1118, #1119) : « Rename » dans le menu ⋯ ; un interrupteur Active / Inactive sur chaque ligne du
   Playbook ;
-- **lot B** (#1120 – #1128, #1130 – #1134) : EMA sur tout l'historique ; divergence sans borne de 60 bougies ;
+- **lot B** (#1120 – #1128, #1130 – #1134, #1136) : EMA sur tout l'historique ; divergence sans borne de 60 bougies ;
   longueurs reconnues nommées ; l'entrée choisie au trade (Market buy · Limit buy, chaque limite avec son RR, sa
   taille et son levier), décision fixe au défilement ; les fins du contrat, « Cancelled if », dans le négociant ;
   Telegram Approve Market · Define Entry · Reject ; le cycle sans durée (marque de compatibilité « sans fin »
@@ -155,8 +155,9 @@ bilan de campagne, puis la suite du plan Mainnet.
 du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
 mutations, dossier ; ligne d'arrêt 2026-11-10) ; le Mainnet lui-même.
 
-**À vérifier au premier ordre Testnet après déploiement :** un ordre signé porte l'échéance d'action de sa fiche,
-désormais 2100 pour une proposition sans durée (`approved_order.py`) ; seulement vu sur les doublures du SDK.
+**À vérifier au premier ordre Testnet après déploiement :** la requête signée expire 30 s après la signature, jamais
+après la fiche (#1136, découplée de la durée de la proposition ; prouvée avec le SDK réel sans clé, jamais vue sur un
+vrai ordre).
 
 **Notés, sans chantier :** l'accès aux pages hors du Wi‑Fi de la maison (en attente, Tailscale refusé) ;
 « Duplicate » dans le menu ⋯ ; les manques du Journal
