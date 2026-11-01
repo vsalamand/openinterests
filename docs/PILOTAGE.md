@@ -151,8 +151,10 @@ campagne d'ordres.
 `docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` ; cadrage `openinterests-reviews/43-manual-trade-process/`) : Markets en
 lectures, page de l'asset en trois volets (hypothèse à valider aux maquettes), trade manuel sans stratégie dans le
 circuit d'ordre existant, prix assistés, filtres Context ; 3 550 – 4 700 lignes, 21 – 27 PR, ligne d'arrêt au jour 28.
-Opus construit (lots 0 et 1 d'abord) ; checkpoints de Vincent : UX-M1 (maquettes), UX-M2 (vrais écrans), GO Testnet de
-déploiement après la campagne ; rien de déployé sans ce GO.
+Opus construit le lot 1 (contrat, sans écran) et présente d'abord les maquettes des parcours complets ; **précision de
+Vincent du 2026-11-01** : l'UX est validée (UX-M1) **avant la construction** de toute interface (Markets, page de
+l'asset, préparation, filtres, nouvelles interactions), prototypes sur scène isolée, puis construction autonome et
+vrais écrans en une validation groupée (UX-M2) ; GO Testnet de déploiement après la campagne ; rien de déployé sans ce GO.
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
