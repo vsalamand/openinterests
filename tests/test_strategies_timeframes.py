@@ -61,11 +61,14 @@ def test_the_evaluator_judges_the_builder_criteria_with_those_values(tf):
     assert rsi.state == ev.PASS and close(rsi.value, pine["rsi"])
     adx = ev.judge({"element": "m.adx", "comparison": "above", "values": ["100"], "params": {"window": tf}}, r)
     assert adx.state == ev.FAIL and close(adx.value, pine["adx"]) and adx.reason == "ADX ≤ 100"
+    #: THE EMA ON THE WHOLE HISTORY READ (Builder cadrage 42, R4, ratified 2026-11-01): `ema_last` equals TradingView's
+    #: `ta.ema` on the same candles (the test above); the judge now gives it every closed candle read, not the last 300
+    whole, _ = ev._Facts(r).candles(tf, full=True)
     for n in ("21", "50", "200"):
         if pine[f"ema{n}"] is None:
             continue
         ema = ev.judge({"element": "m.close_vs_ema", "comparison": "closes_above", "values": [], "params": {"n": n, "window": tf}}, r)
-        assert close(D(ema.value.split(" vs ")[1]), pine[f"ema{n}"], D("1e-5")) and ema.state in (ev.PASS, ev.FAIL), n
+        assert close(D(ema.value.split(" vs ")[1]), ind.ema_last(whole, int(n)), D("1e-5")) and ema.state in (ev.PASS, ev.FAIL), n
 
 
 def test_a_forming_candle_is_never_read_and_weeks_start_on_monday():

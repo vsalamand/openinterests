@@ -78,6 +78,7 @@ class _Facts:
     def __init__(self, r: Reading, last: bool = False):
         self.r, self.last = r, last
         self._daily = self._four = None
+        self._whole = {}
         if last and r.closed_at_ms is None:
             raise ValueError("a version on its units' closes is judged at an instant: closed_at_ms")
 
@@ -89,8 +90,11 @@ class _Facts:
     def comparators(self) -> dict:
         return (self.r.comparators_closed if self.last else self.r.comparators) or {}
 
-    def daily(self):
-        """(closed Daily candles, the instant their last one closed) or the reason."""
+    def daily(self, full: bool = False):
+        """(closed Daily candles, the instant their last one closed) or the reason. `full`: every closed candle read,
+        for an EMA (§ 3 of the Builder cadrage, R4); otherwise the last `indicators.WINDOW`."""
+        if full:
+            return self._full("1D")
         if self._daily is None:
             cs = self.r.daily
             if isinstance(cs, str):
@@ -101,12 +105,28 @@ class _Facts:
                                else "daily history too short")
         return self._daily
 
-    def candles(self, tf: str):
+    def _full(self, tf: str):
+        """THE WHOLE HISTORY READ OF A UNIT, FOR AN EMA (Builder cadrage 42, § 3, R4 ratified 2026-11-01): the
+        standard EMA is seeded by the SMA of the first n closes of everything read — never restarted on the last
+        300 candles, whose seed still weighs ≈ 37 % in an EMA 200. The same candles as `candles`, untruncated."""
+        if tf not in self._whole:
+            self._whole[tf] = self.candles(tf, _cut=False)
+        return self._whole[tf]
+
+    def candles(self, tf: str, full: bool = False, _cut: bool = True):
         """(the closed candles of `tf`, the instant their last one closed) or the reason: 1D
         as the Daily judge reads them; 4h closed by the 4h close; 1W the ISO weeks complete
-        by then; 15m, 1h and 12h closed by the read instant."""
-        if tf == "1D":
+        by then; 15m, 1h and 12h closed by the read instant. `full`: every closed candle read (an EMA's)."""
+        if full:
+            return self._full(tf)
+        if tf == "1D" and _cut:
             return self.daily()
+        if tf == "1D":
+            cs = self.r.daily
+            if isinstance(cs, str):
+                return cs
+            cs = [k for k in cs if k["t"] + DAY <= self.until(self.r.signal_candle_ms)]
+            return (cs, cs[-1]["t"] + DAY) if len(cs) >= indicators.MIN_CANDLES else "daily history too short"
         if tf == "1W":
             got = self.daily()
             if isinstance(got, str):
@@ -120,7 +140,8 @@ class _Facts:
                 return cs
             end = self.until(self.r.signal_candle_ms + H4 if tf == "4h" else self.r.at_ms)
             cs = [k for k in cs if k["t"] + step <= end]
-        cs = cs[-indicators.WINDOW:]
+        if _cut:
+            cs = cs[-indicators.WINDOW:]
         return (cs, cs[-1]["t"] + step) if len(cs) >= indicators.MIN_CANDLES else f"{tf} history too short"
 
     def four(self):
@@ -156,8 +177,8 @@ def _compare(value: D, comparison: str, values: list) -> bool:
             "between": lambda: v[0] <= value <= v[1]}[comparison]()
 
 
-def _daily(f, c, coin, got=None):
-    """The Daily judge — or, given `got`, the same judge on another timeframe's closed candles."""
+def _daily(f, c, coin, got=None, tf="1D"):
+    """The Daily judge — or, given `got`, the same judge on another timeframe's (`tf`) closed candles."""
     got = f.daily() if got is None else got
     if isinstance(got, str):
         return UNDECIDABLE, None, None, got
@@ -165,9 +186,10 @@ def _daily(f, c, coin, got=None):
     e, cmp, values = c["element"], c["comparison"], c["values"]
     if e == "daily.close_vs_ema":
         n = int(c["params"]["n"])
+        whole = f.candles(tf, full=True)
+        cs = whole[0] if not isinstance(whole, str) else cs
         if len(cs) < n:
-            return UNDECIDABLE, None, at, (f"history too short: EMA {n} needs {n} closed candles, {len(cs)} "
-                                           f"available ({indicators.WINDOW} read at most)")
+            return UNDECIDABLE, None, at, f"history too short: EMA {n} needs {n} closed candles, {len(cs)} available"
         ema = indicators.ema_last(cs, n)
         ok = cs[-1]["c"] > ema if cmp == "closes_above" else cs[-1]["c"] < ema
         side = "below" if cmp == "closes_above" else "above"
@@ -508,7 +530,7 @@ def _generic(f, c, r):
     if e in registry.CANDLE_KINDS and w in registry.CANDLE_WINDOWS:
         return _daily(f, {"element": registry.CANDLE_KINDS[e], "comparison": c["comparison"], "values": c["values"],
                           "params": {"n": c["params"].get("n", "20" if e == "m.breakout_high" else "14")}},
-                      r.coin, f.candles(w))
+                      r.coin, f.candles(w), tf=w)
     if e == "m.relative_strength" and c["comparison"] == "underperforms":   # the mirror of beating, lot 11
         got = f.candles("4h") if w == "4h" else f.daily()
         if isinstance(got, str):
@@ -524,16 +546,15 @@ def _generic(f, c, r):
             return UNDECIDABLE, None, at, "comparator candle not served"
         trailed = [n for n, v in theirs.items() if mine < v]
         return (PASS if trailed else FAIL), (" · ".join(trailed) or "none"), at, None if trailed else f"no {w} underperformance"
-    if e == "m.ema_vs_ema":                             # a fast EMA against a slow one, each the engine's
-        got = f.candles(w)
+    if e == "m.ema_vs_ema":                             # a fast EMA against a slow one, each on the whole history read
+        got = f.candles(w, full=True)
         if isinstance(got, str):
             return UNDECIDABLE, None, None, got
         cs, at = got
         fast, slow = int(c["params"]["fast"]), int(c["params"]["slow"])
         for n in (fast, slow):
             if len(cs) < n:
-                return UNDECIDABLE, None, at, (f"history too short: EMA {n} needs {n} closed candles, {len(cs)} "
-                                               f"available ({indicators.WINDOW} read at most)")
+                return UNDECIDABLE, None, at, f"history too short: EMA {n} needs {n} closed candles, {len(cs)} available"
         a, b = indicators.ema_last(cs, fast), indicators.ema_last(cs, slow)
         ok = a > b if c["comparison"] == "fast_above" else a < b
         return ((PASS if ok else FAIL), f"EMA {fast} {a:.6g} vs EMA {slow} {b:.6g}", at,

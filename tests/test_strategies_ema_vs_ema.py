@@ -29,7 +29,9 @@ def test_on_recorded_candles_by_hand_on_every_timeframe():
         cs, at = f.candles(tf)
         if len(cs) < 50:
             continue
-        a, b = indicators.ema_last(cs, 21), indicators.ema_last(cs, 50)
+        #: BY HAND ON EVERY CLOSED CANDLE READ (Builder cadrage 42, R4): the EMA's whole history, not the last 300
+        whole, _ = f.candles(tf, full=True)
+        a, b = indicators.ema_last(whole, 21), indicators.ema_last(whole, 50)
         for cmp, ok in (("fast_above", a > b), ("fast_below", a < b)):
             v = ev.judge(crit("m.ema_vs_ema", cmp, fast="21", slow="50", window=tf), r)
             assert (v.state, v.at_ms) == ((ev.PASS if ok else ev.FAIL), at), (tf, cmp)
