@@ -136,15 +136,17 @@ def test_deactivate_from_the_list_and_cancel_changes_nothing(site):
 
 
 @pytest.mark.render
-def test_a_draft_s_switch_shows_the_builder_s_refusal_in_its_sheet(site):
+@pytest.mark.parametrize("width", [400, 1280])
+def test_a_draft_s_switch_opens_its_builder_never_a_sheet_that_can_only_fail(site, width):
+    """A draft has no saved version: Activate could only answer « Save first » — a gesture with no way out (review of
+    #1118). Its switch, still Inactive, opens the strategy's Builder, where Save then Activate are done."""
     b, url, root = site
-    p = b.new_page(viewport={"width": 1280, "height": 900})
+    p = b.new_page(viewport={"width": width, "height": 900})
     p.goto(url)
-    p.click('[data-sid="draft-0"] [role="switch"]')
-    frame = p.frame_locator("iframe.oisheet")
-    frame.locator('.sheet [data-sa="1"]').click()
-    said = frame.locator(".sheet #bembedsay")
-    said.filter(has_text="Not activated").wait_for()
-    box = said.bounding_box()                                         # on screen, in the sheet — not merely « visible »
-    assert box and 0 <= box["y"] <= 900 - box["height"] and box["x"] >= 0
+    sw = p.locator('[data-sid="draft-0"] [role="switch"]')
+    assert sw.get_attribute("aria-checked") == "false" and sw.inner_text() == "Inactive"
+    sw.click()
+    p.wait_for_url("**/strategies/draft-0/edit/")
+    p.wait_for_selector("#bact")
+    assert p.locator("iframe.oisheet").count() == 0 and p.locator(".sheet").count() == 0
     assert "draft-0" not in store.running(root)
