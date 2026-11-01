@@ -196,3 +196,27 @@ def test_a_version_before_keeps_its_ends_the_target_reached_cancels_nothing(js):
 
 def test_market_has_no_cancelled_if(js):
     assert js.desk.state(js.ids["immediate"])["card"]["ends"] == ""
+
+
+def test_a_proposal_whose_price_passed_its_stop_or_its_target_is_withdrawn_at_the_next_pass(tmp_path):
+    """Builder cadrage 42, § 2 (B8's self-review, IMPORTANT): without a validity, a proposal past its stop or its Target
+    stayed listed until the next gesture. The first closed 1H candle after its issue whose low reaches the stop (whose
+    high reaches the Target) withdraws it, once, with its reason — Approve and Confirm refuse it, the trader cancels an
+    order resting; a version before keeps its own ends."""
+    _record(tmp_path, ends={"contract": True, "fails": []})
+    hours = [{"t": ISSUED + i * H, "o": "3.4", "h": h, "l": lo, "c": "3.4"}
+             for i, (h, lo) in enumerate((("3.5", "3.2"), ("3.5", "3.05"), ("3.95", "3.3")))]
+    read = lambda coin, iv, a, b, pacer=None: hours                              # noqa: E731
+    #: the second hour's low 3.05 reaches the stop 3.1 first; its candle closed at ISSUED + 2 H
+    assert engine.fails(tmp_path, now_ms=ISSUED + 3 * H + 60_000, read=read) == {
+        "s--X-1": "the stop was reached before the entry · 1H low 3.0500 ≤ 3.1000"}
+    assert engine.fails(tmp_path, now_ms=ISSUED + 3 * H + 60_000, read=read) == {}                  # once
+    _record(tmp_path, id="s--X-2", ends={"contract": True, "fails": []})
+    up = [dict(k, l="3.3") for k in hours]
+    assert engine.fails(tmp_path, now_ms=ISSUED + 3 * H + 60_000, read=lambda *a, **k: up) == {
+        "s--X-2": "the Target was reached before the entry · 1H high 3.9500 ≥ 3.9000"}
+    _record(tmp_path, id="s--X-3", ends=None)                                       # a version before: its own ends
+    assert engine.fails(tmp_path, now_ms=ISSUED + 3 * H + 60_000, read=read) == {}
+    #: a candle still forming says nothing
+    _record(tmp_path, id="s--X-4", ends={"contract": True, "fails": []})
+    assert engine.fails(tmp_path, now_ms=ISSUED + 2 * H - 60_000, read=read) == {}
