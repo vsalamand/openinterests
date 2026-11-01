@@ -110,18 +110,21 @@ effacée le 2026-10-30. Le checkpoint qui les qualifie est **la campagne en cour
 compris, scénarios V1 – V19, bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2
 du dossier Mainnet).
 
-**Sur `main`, non déployé** (`0f6c7465`, 2026-11-01) :
+**Sur `main`, non déployé** (`b52d9843`, 2026-11-01) — **le chantier Builder est clos** (cadrage
+`openinterests-reviews/42-builder-cadrage`, règles R1 – R5 ratifiées le 2026-11-01, auto-revues dans `lot-b/` et
+`lot-c/`, lot D retiré par Vincent) :
 - la divergence proposée à un Setup Daily (#1116) ;
-- **Builder, lot A** (#1118, #1119) : « Rename » dans le menu ⋯ ; un interrupteur Active / Inactive sur chaque ligne
-  du Playbook, sans étiquette, qui ouvre la feuille du Builder ; un brouillon ouvre son Builder ;
-- **Builder, lot B** (#1120 – #1125 ; règles R1 – R5 ratifiées par Vincent le 2026-11-01, cadrage
-  `openinterests-reviews/42-builder-cadrage`) : toute EMA sur tout l'historique lu (#1120) ; plus de borne de
-  60 bougies entre les pivots d'une divergence (#1121) ; les longueurs reconnues nommées, jamais un nombre à
-  taper (#1122) ; l'entrée choisie au trade, Market buy · Limit buy, chaque limite avec son RR, sa taille et son
-  levier (#1123) ; les fins d'une limite non remplie, « Cancelled if », dans le négociant (#1124, niveau Testnet,
-  11 mutations ciblées tuées ; ne vaut encore pour aucune version : le Builder n'écrit pas encore le marqueur
-  `ends: contract`) ;
-  la carte Telegram Approve Market · Define Entry · Reject (#1125).
+- **lot A** (#1118, #1119) : « Rename » dans le menu ⋯ ; un interrupteur Active / Inactive sur chaque ligne du
+  Playbook ;
+- **lot B** (#1120 – #1128, #1130 – #1134) : EMA sur tout l'historique ; divergence sans borne de 60 bougies ;
+  longueurs reconnues nommées ; l'entrée choisie au trade (Market buy · Limit buy, chaque limite avec son RR, sa
+  taille et son levier), décision fixe au défilement ; les fins du contrat, « Cancelled if », dans le négociant ;
+  Telegram Approve Market · Define Entry · Reject ; le cycle sans durée (marque de compatibilité « sans fin »
+  2100 sur `valid_until_ms`, aucune échéance affichée) ; une proposition dépassée retirée à la passe suivante ;
+  conventions sans champ (plus de « Wait up to » ni de sortie au temps, invalidation facultative) ; section
+  Confirmation à plusieurs règles et page Watching. Mutations ciblées tuées : 11 (#1124), 8 (#1130), 17 (#1134) ;
+- **lot C** (#1129) : Spot CVD et Spot volume change sur Binance spot ; le CVD d'une nouvelle divergence lu sur
+  Binance spot.
 
 Aucun déploiement pendant la campagne sans GO de Vincent. `store.py`, `trader.py` et `telegram.py` entrent dans
 l'empreinte de la campagne : le
@@ -152,11 +155,8 @@ bilan de campagne, puis la suite du plan Mainnet.
 du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
 mutations, dossier ; ligne d'arrêt 2026-11-10) ; le Mainnet lui-même.
 
-**Reste du Builder, lot B** (`openinterests-reviews/42-builder-cadrage`, `lot-b/REVIEW.md`) : la décision fixe au
-défilement ; la détection (Confirmation facultative, Watching) ; les conventions sans champ restantes (« Wait up
-to ») ; le cycle sans durée, avec l'écriture du marqueur `ends: contract` à l'enregistrement et le recalcul des
-prix des limites à chaque clôture ; cinq défauts mineurs relevés par l'auto-revue. Puis les lots C (spot) et D
-(chat). Déploiement des lots A et B : après la campagne, sur GO de Vincent.
+**À vérifier au premier ordre Testnet après déploiement :** un ordre signé porte l'échéance d'action de sa fiche,
+désormais 2100 pour une proposition sans durée (`approved_order.py`) ; seulement vu sur les doublures du SDK.
 
 **Notés, sans chantier :** l'accès aux pages hors du Wi‑Fi de la maison (en attente, Tailscale refusé) ;
 « Duplicate » dans le menu ⋯ ; les manques du Journal
