@@ -485,6 +485,8 @@ def version_of(f) -> "int | None":
     """The strategy's version that made the trade: a recommendation's record names it; a former Momentum plan's is
     the strategies' v6, which Momentum's own engine ran (`record.IN_SERVICE_VERSION`)."""
     from .record import IN_SERVICE_VERSION
+    if f.get("origin") == "manual":                     # a manual trade: no strategy, no version (§1.6)
+        return None
     if f.get("strategy") is not None:                   # a recommendation: its record's version, or none said
         got = f["strategy"].get("version")
         return None if got is None else int(got)
@@ -668,7 +670,8 @@ def _version_rows(name, taken, summary) -> str:
     Target 3 · Stop 2 » under."""
     by = {}
     for x in taken:
-        if ui.strategy_name(x[1]) == name:
+        #: « MANUAL » HAS NO VERSION (manual trade process mandate §1.6): its group alone, no version line
+        if ui.strategy_name(x[1]) == name and x[1].get("origin") != "manual":
             by.setdefault(version_of(x[1]), []).append(x)
     out = ""
     for v, xs in sorted(by.items(), key=lambda kv: -(kv[0] or 0)):

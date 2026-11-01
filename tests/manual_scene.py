@@ -32,7 +32,7 @@ class Manual:
 
     def create(self, *, kind, direction="long", price, stop, target) -> dict:
         return manual.create(self.root, coin=self.coin, direction=direction, entry={"kind": kind, "price": price},
-                             stop=stop, target=target, now_ms=self.now_ms())
+                             stop=stop, target=target, now_ms=self.now_ms(), approval_dir=self.tn.sc.approval)
 
     def confirm(self, m) -> tuple:
         """Approve then Confirm, the service's own paths: the proposal line and the quote confirmed."""

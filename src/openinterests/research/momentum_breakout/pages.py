@@ -842,7 +842,9 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
         if l.get("event") == "proposée" and rt.is_recommendation(l):
             last[rt.rec_id_of(l)] = l
     out = []
-    for r in recs.read(root):
+    from openinterests.research import manual
+    #: A MANUAL TRADE HAS ITS TRADE'S PAGE AS A RECOMMENDATION'S (manual trade process mandate §1.6)
+    for r in recs.read(root) + manual.read(root):
         ev = recs.events_of(root, r["id"])
         filled = any(e.get("kind") == "filled" for e in ev)
         exited = any(e.get("kind") == "exit" for e in ev)
@@ -944,12 +946,16 @@ def rec_ended(root, approval_dir, now_ms: int, live_ids, label=None) -> list:
     if root is None:
         return []
     numbers, out = rec_numbers(approval_dir), []
-    for r in recs.read(root):
+    from openinterests.research import manual
+    for r in recs.read(root) + manual.read(root):
         cards = numbers.get(r["id"])
         if not cards or r["id"] in live_ids:
             continue
         ev = recs.events_of(root, r["id"])
         fill = next((e for e in ev if e.get("kind") == "filled"), None)
+        #: A MANUAL TRADE NEVER FILLED IS NEVER « NOT TAKEN » (mandate §1.6): it was not a recommendation
+        if fill is None and manual.is_manual(r):
+            continue
         n, attempt = cards[-1]
         if fill is not None and signal_number(fill.get("intention_id", "")):
             n, attempt = signal_number(fill["intention_id"]), fill["intention_id"]
