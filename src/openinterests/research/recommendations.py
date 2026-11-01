@@ -267,6 +267,17 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
     }
 
 
+#: NO DURATION FOR A VERSION IN THE CONTRACT'S FORM (Builder cadrage 42, § 2, « le cycle sans durée »): its proposal and
+#: its order not filled end by events alone (R1, Reject, the invalidation, a newer proposal) — its record's validity is
+#: this « no end » mark, kept in the field every reader knows, never shown and never reached
+NO_END_MS = 4_102_444_800_000                          # 2100-01-01 00:00 UTC
+
+
+def endless(r: dict) -> bool:
+    """A recommendation of a version in the contract's form: no validity, no « time left »."""
+    return bool((r.get("ends") or {}).get("contract"))
+
+
 #: THE ENGINE'S RECORD OF A CONFIGURATION INVALIDATED after its recommendation was issued (timeframe mandate §3.5)
 SETUP_INVALIDATED = "setup_invalidated"
 
@@ -364,6 +375,8 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
                       "declared": None if fill is None else {**fill, "at": iso(fill["at_ms"])},
                       "sales": []},
         "approval": None if attempt is None else {"intention_id": attempt, "number": number},
+        #: NO DURATION (Builder cadrage 42, § 2): its pages and its cards say no validity and no time left
+        **({"no_end": True} if endless(r) else {}),
         #: THE SIGNAL THE PAGE SHOWS AND DRAWS (lot 1, 2026-10-13): the signal candle's close, the verdicts as
         #: recorded, the trigger the engine recorded (none on a record written before)
         "rec_signal": {"close_ms": _ms(r.get("close")), "verdicts": r.get("verdicts") or [],

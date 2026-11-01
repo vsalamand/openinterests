@@ -315,6 +315,9 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
         if composition.read(d).get("ends") == cf.CONTRACT:
             #: THE CONTRACT'S ENDS (R1): what ends its proposal and its order not filled, read from this close
             got["ends"] = contract_ends(d, r, a, got)
+            #: AND NO DURATION (§ 2, « le cycle sans durée »): no validity, its events alone end it
+            from openinterests.research import recommendations as _recs
+            got["valid_until_ms"], got["valid_until"] = _recs.NO_END_MS, rec.iso(_recs.NO_END_MS)
         order = entry_order(d, r, a, got)
         if isinstance(order, str):
             why[coin] = order

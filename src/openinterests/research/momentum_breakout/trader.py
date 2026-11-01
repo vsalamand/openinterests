@@ -1042,8 +1042,9 @@ class Trader:
             why = self._contract_end(prop, plan)
             if why:
                 return why
-        end = millisecondes(prop.get("not_after"))
-        if prop.get("send_after"):
+        #: NO DURATION FOR AN ORDER OF THE CONTRACT'S FORM (Builder cadrage 42, § 2): GTC, ended by its events alone
+        end = None if plan.get("contract") else millisecondes(prop.get("not_after"))
+        if prop.get("send_after") and not plan.get("contract"):
             #: C RESTS FOR ITS VERSION'S VALIDITY COUNTED FROM THE PLACING (M3), not from the wait's end
             try:
                 rests = int(json.loads(recs.path_of(self.root, rt.rec_id_of(prop)).read_text())["order"]["rests_ms"])

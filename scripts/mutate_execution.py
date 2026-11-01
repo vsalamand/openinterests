@@ -5776,7 +5776,7 @@ ORDER_PATH_MUTATIONS = [
      "new": '            if False:\n                continue'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": "C rests until the wait's end, not from its placing",
-     "old": '        if prop.get("send_after"):\n            #: C RESTS',
+     "old": '        if prop.get("send_after") and not plan.get("contract"):\n            #: C RESTS',
      "new": '        if False:\n            #: C RESTS'},
     {"property": "M3-vie", "file": 'src/openinterests/research/strategies/engine.py',
      "what": "C's rest is not sealed on its wait",
