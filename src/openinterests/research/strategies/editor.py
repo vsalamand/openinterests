@@ -126,6 +126,25 @@ def _derive(rules: dict) -> list:
     return [("A-B-C added to the setup" if abc else "A-B-C no longer in the setup")] + said
 
 
+def _confirmation_follows(rules: dict) -> None:
+    """THE CONFIRMATION IS ITS RULES (Builder cadrage 42, § 1, in the contract's form): optional — none, the trade is
+    proposed at the Setup's close; one rule or more, all true at one close of its unit, the trade proposed at that close.
+    The entry's kind follows them, never chosen apart; their unit is the first rule's."""
+    comp = (rules.get("result") or {}).get("composition")
+    if not configuration.is_v2(comp) or comp.get("ends") != configuration.CONTRACT:
+        return
+    on = [c for c in rules["selection"]["criteria"] if c.get("role") == "entry" and c.get("enabled") is not False]
+    e = comp["entry"]
+    keep = {k: e[k] for k in ("max_over",) if k in e}
+    if on and e["kind"] != "trigger":
+        tf = configuration.unit(on[0]) or comp["configuration"]["timeframe"]
+        comp["entry"] = {"kind": "trigger", "timeframe": tf, "max_over": keep.get("max_over", configuration.DEFAULT_MAX_OVER)}
+    elif not on and e["kind"] == "trigger":
+        order = e.get("order")
+        comp["entry"] = {"kind": "confirmation", "max_over": keep.get("max_over", configuration.DEFAULT_MAX_OVER),
+                         **({"order": order} if order and order.get("price") != "breakout_level" else {})}
+
+
 def _configure(rules: dict, cfg: dict) -> None:
     """THE SETUP'S UNIT AND WRITTEN INVALIDATIONS SET AT ONCE (timeframe mandate §1): its rules moved to its unit; a
     trigger on a unit longer than the new one brought to it. Its kind follows its rules (`_derive`)."""
@@ -364,6 +383,7 @@ class Editor:
         #: on its units' closes reads its Setup and Entry: each criterion takes its role (timeframe mandate)
         from . import roles
         roles.fill(crit, v2=doc.last_closed(rules))
+        _confirmation_follows(rules)
         changed = _derive(rules)
         #: A DRY RUN (Vincent, checkpoint A): what the operation would change, said in the sheet before it is confirmed
         if op.get("dry"):

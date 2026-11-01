@@ -191,6 +191,9 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
     from .pages import wait_state_words
     decided = wait_state_words(f)
+    if f.get("no_end") and (f.get("wait") or {}).get("watch_only"):
+        #: WATCHING (maquette w1): « Watching · Waiting for the 1H close above … », no duration
+        return _sep("<b>Watching</b>", f"<span>{h(wait_trigger(f))}</span>")
     if f.get("no_end"):
         #: NO DURATION (Builder cadrage 42, § 2; maquette j2): no « valid until », no « left » — its state alone
         return _sep(f'<b class="ok">{h(decided)}</b>', "") if decided else ""
@@ -364,6 +367,10 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
 
     if funding:
         rows += _row("Funding", h(funding))
+    if (f.get("wait") or {}).get("watch_only"):
+        #: WATCHING (Builder cadrage 42, § 1; maquette w1): what it waits for, alone — its plan is the trade's, proposed
+        #: at the Confirmation's close; Dismiss under it
+        rows = _row("Confirmation", h(wait_trigger(f)), attrs=' data-q="trigger"')
     #: THE REASON BEFORE THE PANEL IN THE PAGE — the panel's script finds it when it runs —, SHOWN UNDER THE BUTTON
     return (f'{sec("Trade")}<div class="tb"{data}>{rows}<div class="bact">{decide_reason(own)}{web.decision_panel(f)}'
             "</div></div>")

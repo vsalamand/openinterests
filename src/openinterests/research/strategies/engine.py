@@ -483,6 +483,14 @@ def _waiting(d: dict, coin: str, a: dict, r, *, root, sz, amount, base, daily, c
                     "confirmed_ms": conf["confirmed_ms"], "invalidation": cf.read(d)["configuration"]["invalidation"]},
                    **({"structure": {k: (int(v) if k.endswith("_at") else str(v)) for k, v in conf["structure"].items()}}
                       if conf.get("structure") else {})))
+    if composition.read(d).get("ends") == cf.CONTRACT:
+        #: WATCHING (Builder cadrage 42, § 1, § 2): a Setup awaiting its Confirmation — no authorisation, no order, no
+        #: duration; its page offers Dismiss alone. Its own end is its Setup's (`arming._watched`)
+        from openinterests.research import recommendations as _recs
+        got.update(ends={"contract": True, "fails": []}, valid_until_ms=_recs.NO_END_MS,
+                   valid_until=rec.iso(_recs.NO_END_MS))
+        got["waiting"]["watch_only"] = True
+        return got
     order = cf.read(d)["entry"].get("order")
     if order is not None:                               # C · a limit placed at the trigger close, its price by its rule
         price = {"at_b": lambda: D(str((conf.get("structure") or {}).get("entry", "0"))),
@@ -873,6 +881,11 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         from openinterests.research import recommendations as _recs
 
         def held(coin, cid):
+            #: DISMISSED (Builder cadrage 42, § 1): the Setup watched and dismissed is never entered
+            if any(w["strategy"]["id"] == d["id"] and w["instrument"] == coin
+                   and (w.get("configuration") or {}).get("id") == cid and _recs.dismissed(w)
+                   for w in rec_waiting.waiting(root)):
+                return "dismissed by you"
             #: AN AUTHORISED WAIT IS ITS ENTRY (Mainnet readiness plan, M3): at the trigger close the engine issues
             #: nothing more — the wait is marked `triggered`, once; the trader sends it. One execution
             for w in rec_waiting.waiting(root):
@@ -924,9 +937,12 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
 
     def consumed_for(d):
         from openinterests.research import recommendations as _recs
+        #: A SETUP DISMISSED IS NO LONGER WATCHED (Builder cadrage 42, § 1): consumed as a fill consumes it
         return lambda coin, cid: any(
             x["strategy"]["id"] == d["id"] and x["instrument"] == coin
-            and (x.get("configuration") or {}).get("id") == cid and _recs.filled(root, x["id"]) for x in every)
+            and (x.get("configuration") or {}).get("id") == cid and _recs.filled(root, x["id"]) for x in every) or any(
+            w["strategy"]["id"] == d["id"] and w["instrument"] == coin
+            and (w.get("configuration") or {}).get("id") == cid and _recs.dismissed(w) for w in rec_waiting.waiting(root))
     issued, why = 0, {}
 
     def issue(d, mine) -> dict:

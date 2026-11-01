@@ -95,6 +95,8 @@ MOVE_GESTURES = ("move_stop", "move_target", "reduce", "move_confirm", "move_kee
 #: CANCEL (Mainnet readiness plan, M3, lot P4): one press revokes a prepared entry — before its trigger nothing is
 #: sent; an order resting is cancelled by the trader, verified (`recommendations.revoke`)
 CANCEL_GESTURE = "cancel"
+#: WATCHING'S ONE GESTURE (Builder cadrage 42, § 1): the Setup no longer watched, never entered
+DISMISS_GESTURE = "dismiss"
 #: THE ENTRY SHEET OF THE TRADE PAGE (M3, lot P4): this trade's price, within the plan — its figures shown, then used
 #: `entry_choose`: the entry chosen at the trade, Market or a limit (Builder cadrage 42)
 ENTRY_GESTURES = ("entry_price", "entry_use", "entry_choose")
@@ -458,6 +460,9 @@ class Desk:
         #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): Market buy · Limit buy, and the limit chosen — never a
         #: price typed on its sheet
         chooser = f.get("entry_options") is not None
+        if (f.get("wait") or {}).get("watch_only"):
+            #: WATCHING (Builder cadrage 42, § 1): its Confirmation awaited — no Approve, no authorisation: Dismiss alone
+            return {**out, "panel": "watching", "dismissed": bool(f["wait"].get("ended"))}
         if (prepared_ or f.get("entry_chosen")) and not self._wait_live(f, proposition):
             #: A PREPARED ENTRY TO DECIDE (M3, lot P4): Approve proposes it — its figures are its own, no book read;
             #: its Entry set on the page first, if one wants (`entry`)
@@ -960,6 +965,27 @@ class Desk:
             recs.note(self.service._momentum, f["plan_id"], {"kind": recs.ENTRY_PRICE, "price": str(price),
                                                               "at_ms": int(self.clock() * 1000)})
         log.info("web entry price on %s", plan_id)
+        return {"ok": True, "state": self.state(plan_id)}
+
+    def dismiss(self, plan_id) -> dict:
+        """DISMISS, ONE PRESS (Builder cadrage 42, § 1): a Setup watched without a Confirmation yet — its watching ends,
+        written once beside it; the engine never enters it and no longer lists it."""
+        from openinterests.research import recommendations as recs
+        f = self._plan(plan_id)
+        if f is None or not (f.get("wait") or {}).get("watch_only"):
+            return {"ok": False, "say": "Nothing watched.", "state": self.state(plan_id)}
+        root = Path(self.service._momentum)
+        w = next((x for x in recs.waiting(root) if x["id"] == f["plan_id"]), None)
+        if w is None or w["status"] != recs.WAITING:
+            return {"ok": False, "say": "No longer watched.", "state": self.state(plan_id)}
+        at = int(self.clock() * 1000)
+        with self.service._verrou:
+            w["status"] = "ended"
+            from openinterests.research.momentum_breakout import record as rec_
+            w["events"] += [{"at": rec_.iso(at), "kind": recs.DISMISSED}, {"at": rec_.iso(at), "kind": "ended",
+                                                                           "why": "dismissed by you"}]
+            recs.write_waiting(root, w)
+        log.info("web dismiss on %s", plan_id)
         return {"ok": True, "state": self.state(plan_id)}
 
     def cancel(self, plan_id) -> dict:
@@ -1482,6 +1508,8 @@ class Desk:
             return self.move(plan_id, gesture, value)
         if gesture == CANCEL_GESTURE:
             return self.cancel(plan_id)
+        if gesture == DISMISS_GESTURE:
+            return self.dismiss(plan_id)
         if gesture == "entry_choose":
             return self.choose(plan_id, value)
         if gesture in ENTRY_GESTURES:
@@ -1582,6 +1610,8 @@ def _handler(desk: Desk):
                                                     and url.path[5:] not in MOVE_GESTURES
                                                     #: a prepared entry's Cancel and Entry sheet (M3, lot P4)
                                                     and url.path[5:] != CANCEL_GESTURE
+                                                    #: Watching's Dismiss (Builder cadrage 42, § 1)
+                                                    and url.path[5:] != DISMISS_GESTURE
                                                     and url.path[5:] not in ENTRY_GESTURES):
                 return self._send(404, {"say": "Not found."})
             try:

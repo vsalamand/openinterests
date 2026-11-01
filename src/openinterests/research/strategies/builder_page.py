@@ -327,7 +327,9 @@ SCRIPT = r"""
    pin(); }
   function nav() {
     //: CONTEXT · SETUP · ENTRY · PLAN (Playbook v15): the anchors of one page; Observed, a view of its own
-    var secs = PARTS.concat(S.observed ? [["observed", "Observed"]] : []);
+    //: THE CONFIRMATION, ITS OWN PART (Builder cadrage 42, § 1, maquette b1): « Entry » in a version before
+    var secs = PARTS.map(function (p) { return p[0] === "entry" && contractForm() ? ["entry", "Confirmation"] : p; })
+      .concat(S.observed ? [["observed", "Observed"]] : []);
     if (!S.observed && S.section === "observed") S.section = "rules";
     var cur = S.section === "observed" ? "observed" : (S.part || "context");
     var html = secs.map(function (s) { return '<button data-sec="' + s[0] + '" aria-current="' + (cur === s[0]) + '">' + s[1] + "</button>"; }).join("");
@@ -395,6 +397,8 @@ SCRIPT = r"""
   function isEvent(c) {
     if (c.element === "level.condition") return /^(crossed|swept)_/.test(c.comparison);
     var m = METRICS[c.element]; return m ? !!m[0].event : !!EVENTS[c.element]; }
+  function cf_step(tf) { return {"1h": 1, "4h": 4, "Daily": 24}[tf]; }
+  function contractForm() { var comp = compOf(); return !!(comp && comp.ends === "contract"); }
   function sectionOf(c) {
     if (c.role === "setup" || c.role === "trigger") return "setup";
     if (c.role === "entry" || c.role === "context" || c.role === "abstain") return c.role;
@@ -467,7 +471,8 @@ SCRIPT = r"""
   //: THE LEVEL THE ENTRY REFERS TO: the entry's own level criterion, else the setup's swept or crossed level
   function levelIdx() {
     var crit = S.doc.selection.criteria, i;
-    for (i = 0; i < crit.length; i++) if (crit[i].role === "entry" && crit[i].element === "level.condition" && crit[i].enabled !== false) return i;
+    //: IN THE CONTRACT'S FORM a Confirmation's level is one of its cards: the Setup's Level row, the Setup's alone
+    if (!contractForm()) for (i = 0; i < crit.length; i++) if (crit[i].role === "entry" && crit[i].element === "level.condition" && crit[i].enabled !== false) return i;
     for (i = 0; i < crit.length; i++) if (crit[i].element === "level.condition" && crit[i].enabled !== false && sectionOf(crit[i]) === "setup") return i;
     return -1; }
   function levelName(i, long_) {
@@ -631,8 +636,23 @@ SCRIPT = r"""
     if (li >= 0) h += '<div class="kcardlist rrows r-setup" id="blevel"><button class="prow" data-rl="' + li + '"><span class="pk">Level</span><span class="pv">' +
       esc(levelName(li, !comp || comp.direction !== "short")) + (levelSub(li) ? "<small>" + esc(levelSub(li)) + "</small>" : "") + '</span><span class="chev">›</span></button></div>';
     h += "</div>";
-    //: 3 · ENTRY: the confirmation, then the order
-    var eb = entryBlock(); if (eb) h += '<div class="rsec" data-rsec="entry" id="rsec-entry">' + head("entry", null, "", false) + eb + "</div>";
+    //: 3 · CONFIRMATION (Builder cadrage 42, § 1; maquette b1): optional — its unit, its rules (all true at one close),
+    //: each a card with its switch; + Add another. The order is chosen at the trade
+    if (contractForm() && g && e) {
+      ROLE_T.entry = "Confirmation";
+      var tfs = ["1h", "4h", "Daily"].filter(function (x) { return cf_step(x) <= cf_step(g.timeframe); });
+      var ctf = e.kind === "trigger" ? e.timeframe : (S.ctf && tfs.indexOf(S.ctf) >= 0 ? S.ctf : tfs[0]);
+      h += '<div class="rsec" data-rsec="entry" id="rsec-entry">' + head("entry", null, "", true) +
+        '<div class="rtf"><span class="rk">Timeframe</span><div class="seg rseg" role="group" id="bctfseg">' + tfs.map(function (x) {
+          return '<button type="button" data-rctf="' + x + '" aria-pressed="' + (ctf === x) + '">' + U[x] + "</button>"; }).join("") + "</div></div>";
+      var ec = S.doc.selection.criteria.map(function (c, i) { return c.role === "entry" ? ruleCard(i, "entry") : ""; }).join("");
+      h += ec ? '<div class="kcardlist">' + ec + "</div>" : "";
+      if (e.order) h += '<div class="kcardlist rrows r-entry" id="bentry">' + rrow("ent-order", "Order", "Limit " + priceWords(e.order, comp.direction === "long"), "placed at Confirm") + "</div>";
+      h += "</div>";
+    } else {
+      ROLE_T.entry = "Entry";
+      var eb = entryBlock(); if (eb) h += '<div class="rsec" data-rsec="entry" id="rsec-entry">' + head("entry", null, "", false) + eb + "</div>";
+    }
     //: 4 · PLAN: what ends it before the entry, then the exits and the risk
     h += '<div class="rsec" data-rsec="plan" id="rsec-plan">' + head("plan", null, "", false) + invRows();
     if (comp) h += '<div class="rsub">Exits and risk</div><div class="kcardlist rrows r-plan" id="bexits">' +
@@ -660,6 +680,13 @@ SCRIPT = r"""
       asV2(function () { editEntry(want, want === "trigger" ? "confirmation" : "order"); }); }; });
     each("[data-rtf]", function (b) { b.onclick = function () { if (b.getAttribute("aria-pressed") !== "true") askTimeframe(b.dataset.rtf); }; });
     ["setup", "context", "abstain"].forEach(function (s) { var b = el("badd-" + s); if (b) b.onclick = function () { addTo(s, ""); }; });
+    if (el("badd-entry")) el("badd-entry").onclick = function () { editEntry("trigger", "confirmation", {add: true}); };
+    each("[data-rctf]", function (b) { b.onclick = function () {
+      if (b.getAttribute("aria-pressed") === "true") return;
+      var ent = entryOf(); S.ctf = b.dataset.rctf;
+      //: ITS RULES MOVED TO THE UNIT CHOSEN; none yet, the unit the next rule is added on
+      if (ent && ent.kind === "trigger") return confirmOp({op: "enter", entry: {kind: "trigger", timeframe: S.ctf, max_over: ent.max_over}, criterion: null});
+      render(); }; });
     each("[data-rl]", function (r) { r.onclick = function () { var i = +r.dataset.rl;
       if (S.doc.selection.criteria[i].role === "entry") asV2(function () { editEntry(null, "level"); }); else editLevel(i); }; });
     each("[data-rm]", function (r) { r.onclick = function () { editModule(r.dataset.rm); }; });
@@ -1304,9 +1331,12 @@ SCRIPT = r"""
     return pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
   //: A ROW OPENS ITS OWN SETTINGS (Playbook v15 review): « confirmation » — its unit, trigger and wait; « level » — the
   //: level; « order » — the order, its price rule and how long it rests; none — the whole sheet
-  function editEntry(want, part) {
+  function editEntry(want, part, how) {
     var comp = compOf(), e = JSON.parse(JSON.stringify(comp.entry)), g = comp.configuration, long_ = comp.direction === "long";
     var crit = S.doc.selection.criteria, i = crit.map(function (c) { return c.role; }).indexOf("entry"), cur = crit[i];
+    //: ANOTHER RULE OF THE CONFIRMATION (Builder cadrage 42, § 1): a new rule on the Confirmation's unit, the others kept
+    var adding = !!(how && how.add);
+    if (adding) { cur = null; i = -1; }
     //: THE TRIGGER'S KINDS (M3, revision 4): the mobile families, and the identifiable levels — B, a period's fixed
     //: level, the last confirmed pivot —, each read by a close beyond it
     function kindOf(c) {
@@ -1322,7 +1352,7 @@ SCRIPT = r"""
              n: cur && cur.params.n || "20",
              period: cur && cur.params.period || "Weekly", level: cur && cur.params.level || FIXED[1],
              strength: cur && cur.params.strength || "2"};
-    if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
+    if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: adding && S.ctf ? S.ctf : g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
     //: OPENED FROM THE RULES' SEGMENT (Vincent, 2026-10-27): the way pressed, ready to set
     if (want) e.kind = want;
     //: HOW TO ENTER, THE SECOND DECISION (M3, lot P4; restitution 35 §3ter): at once, or a limit at its rule's price
@@ -1346,7 +1376,8 @@ SCRIPT = r"""
           field("Which", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
         return '<div id="bent">' + h + "</div>"; }
       if (e.kind === "trigger" && part !== "order") {
-        h += field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe)) +
+        //: ITS UNIT IS THE SECTION'S IN THE CONTRACT'S FORM: set once for all its rules, never per rule
+        h += (contractForm() ? "" : field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe))) +
           field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
             ["ema", long_ ? "Close above EMA" : "Close below EMA"]]).concat(g.kind === "structure" ? [["b", long_ ? "Close above B" : "Close below B′"]] : [])
             .concat([["key", long_ ? "Close above a key level · automatic" : "Close below a key level · automatic"],
@@ -1384,7 +1415,7 @@ SCRIPT = r"""
       if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); }
       if (numVal("evalid")) vn = numVal("evalid"); }
     function again() { read(); el("bent").outerHTML = body(); wireSegs(again); }
-    sheet({confirmation: "Confirmation", level: "Level", order: "Order"}[part] || "Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
+    sheet(adding ? "Add to Confirmation · " + U[e.timeframe] : {confirmation: "Confirmation", level: "Level", order: "Order"}[part] || "Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
       if (o) entry.order = o.price === "under_close" ? {kind: "limit", price: o.price, pct: shift(pct, -2)} : {kind: "limit", price: o.price};
       var w = UW[e.timeframe], cmp = long_ ? "closes_above" : "closes_below", candle = {"1h": "1H", "4h": "4H", "Daily": "1D"}[e.timeframe];
@@ -1396,6 +1427,7 @@ SCRIPT = r"""
         ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []}
         : {element: long_ ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []};
       var rests = v0 && v0.kind === "candles" && String(vn) !== String(v0.n) ? {op: "compose", modules: {validity: {kind: "candles", n: String(vn)}}} : null;
+      if (adding && c && entryOf().kind === "trigger") return confirmOp({op: "add", criterion: Object.assign(c, {role: "entry"})});
       confirmOp({op: "enter", entry: entry, criterion: c}, null, rests ? function () { opNow(rests); } : null); }, true]]);
     wireSegs(again); }
   // ---- PREVIEW: one Run, its time, outdated after a change; each market's first blocking criterion -------------------
