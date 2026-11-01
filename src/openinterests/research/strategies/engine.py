@@ -379,6 +379,27 @@ def contract_ends(d: dict, r, a: dict, record: dict) -> dict:
     return {"contract": True, "fails": fails, **({"unjudged": unjudged} if unjudged else {})}
 
 
+def _refresh_options(root, d: dict, readings: dict, every: list, *, sizes: dict, close_ms: int) -> None:
+    """THE LIMITS PRICED AGAIN AT EACH CLOSE (Builder cadrage 42, § 2, « Instant de calcul »): an open recommendation of
+    this version, its entry still Market, has its limits priced at this close of its shortest unit — a new high moves
+    its Fib, a Setup close its EMA. A limit already chosen keeps the price it was chosen at: Approve proposes it, Confirm
+    freezes it, choosing again prices it anew. Its candles not read at this close, its limits stay those of the last."""
+    from dataclasses import replace
+    from openinterests.research import recommendations as _recs
+    for x in every:
+        got = x.get("entry_options")
+        if (got is None or x["strategy"]["id"] != d["id"] or x["status"] != "open" or x.get("waiting")
+                or x.get("order") or int(got["at_ms"]) >= close_ms or x["instrument"] not in readings
+                or x["instrument"] not in sizes):
+            continue
+        events = _recs.events_of(root, x["id"])
+        if _recs.filled(root, x["id"]) or (_recs.choice(events) or {}).get("name", _recs.MARKET) != _recs.MARKET:
+            continue
+        x["entry_options"] = _entry_options(d, replace(readings[x["instrument"]], closed_at_ms=close_ms), x, close_ms,
+                                            sizes[x["instrument"]])
+        (_dir(root) / f"{x['id']}.json").write_text(json.dumps(x, sort_keys=True, indent=1) + "\n")
+
+
 def _entry_options(d: dict, r, record: dict, close_ms: int, sz: int) -> dict:
     """`entry_options.compute`, never in the way of the recommendation: a failure lists no limit and says so."""
     from . import entry_options
@@ -914,6 +935,7 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
                                       sealed=sealed_for(d))
             if d["id"] not in watched:
                 armed.update(root, d, states, close_ms=hour, consumed=consumed_for(d))
+                _refresh_options(root, d, mine, every, sizes=ctx.get("sizes") or {}, close_ms=hour)
             if waits is not None:
                 _keep_waits(root, d, mine, states, waits, approval=approval)
         else:

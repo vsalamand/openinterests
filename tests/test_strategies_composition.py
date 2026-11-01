@@ -66,7 +66,9 @@ def test_the_editor_composes_one_module_at_a_time(tmp_path):
     e.edit("rr-plan", {"op": "result", "kind": "plan:composed"})
     #: ON ITS UNITS' CLOSES (timeframe mandate §6): the configuration's defaults, its entry at the confirmation
     from openinterests.research.strategies import configuration
-    assert store.draft(tmp_path, "rr-plan")["result"]["composition"] == configuration.DEFAULTS
+    #: IN THE CONTRACT'S FORM (Builder cadrage 42, § 4; R1): its ends with it
+    assert store.draft(tmp_path, "rr-plan")["result"]["composition"] == dict(configuration.DEFAULTS,
+                                                                              ends=configuration.CONTRACT)
     e.edit("rr-plan", {"op": "compose", "module": "target", "value": {"kind": "r_multiple", "r": "3"}})
     assert store.draft(tmp_path, "rr-plan")["result"]["composition"]["target"] == {"kind": "r_multiple", "r": "3"}
     with pytest.raises(ed.Refused, match="confirmation or trigger"):

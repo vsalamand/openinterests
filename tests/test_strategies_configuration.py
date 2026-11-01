@@ -192,7 +192,7 @@ def test_a_version_before_s_conversion_says_what_it_changes_in_its_behaviour(tmp
     v6 = store.load(tmp_path, momentum.ID, 6)
     assert cf.upgrade_effects(v6) == [
         "invalidated by a 4H close under C", "its A–B–C read on 4H by the Builder's rule",
-        "its events judged at the setup's close, its conditions at their last close"]
+        "its events judged at the setup's close, its conditions at their last close", cf.R1_WORDS]
     assert cf.upgrade_effects(cf.upgrade(v6)) == []
     e = ed.Editor(tmp_path)
     got = e.edit(momentum.ID, {"op": "enter", "entry": {"kind": "confirmation", "max_over": "0.01"}, "dry": True})
@@ -210,3 +210,21 @@ def test_a_dry_run_refuses_what_its_edit_would_refuse(tmp_path):
     with pytest.raises(ed.Refused):
         e.edit(momentum.ID, {"op": "replace", "index": i, "criterion": bad, "dry": True})
     assert store.draft(tmp_path, momentum.ID) is None
+
+
+def test_every_version_saved_from_now_on_is_in_the_contract_s_form_said_before_save(tmp_path):
+    """Builder cadrage 42, § 4 (R1 ratified 2026-11-01; lot B4's review: R1 applied to no version, the Builder never wrote
+    the marker). A version on its units' closes saved before R1 converts at its first edit: its plan gains « ends:
+    contract », said before Save; the version itself is never rewritten, and a version already in the form converts
+    nothing."""
+    from openinterests.research.strategies import composition as cp
+    from openinterests.research.strategies import editor as ed
+    b = route_b()
+    assert "ends" not in cp.read(b) and cf.upgrade_effects(b) == [cf.R1_WORDS]
+    up = dict(b, **cf.upgrade(doc.rules(b)))
+    assert cp.read(up)["ends"] == cf.CONTRACT and doc.validate(up) == [] and cf.upgrade_effects(up) == []
+    store.seed(tmp_path)
+    e = ed.Editor(tmp_path)
+    e.edit(momentum.ID, {"op": "enter", "entry": {"kind": "confirmation", "max_over": "0.01"}})
+    assert cp.read(store.draft(tmp_path, momentum.ID))["ends"] == cf.CONTRACT
+    assert "ends" not in cp.read(store.load(tmp_path, momentum.ID, 6))

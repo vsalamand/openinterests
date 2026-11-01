@@ -34,6 +34,8 @@ OF_WINDOW = {"1h": "1h", "1H": "1h", "4h": "4h", "4H": "4h", "1D": "Daily"}
 KINDS = ("structure", "signal")
 #: A VERSION IN THE NEW FORM (Builder cadrage 42, R1): its proposals and orders end by the contract's ends
 CONTRACT = "contract"
+#: R1 IN THE CONVERSION'S WORDS (Builder cadrage 42, § 4): what a version saved before gains at its first Save
+R1_WORDS = "an order not filled ends on its Setup's or Confirmation's failure, or the Target or the stop first"
 ENTRIES = ("confirmation", "trigger")
 #: HOW TO ENTER (Mainnet readiness plan, M3): absent, at once — today's entry, unchanged; or a LIMIT that rests, its
 #: price known and confirmed at Confirm, by one rule of the plan: at B (a structure), the trigger's level frozen at
@@ -248,8 +250,13 @@ def upgrade_effects(rules: dict) -> list:
     its plans can be sent, how its A–B–C and its criteria are read."""
     from . import roles
     from .document import last_closed
+    res = rules.get("result") or {}
+    #: THE CONTRACT'S ENDS ADOPTED AT SAVE (Builder cadrage 42, § 4; R1 ratified 2026-11-01): a plan saved before them
+    #: gains them — said before Save, as every conversion
+    ends = ([R1_WORDS] if res.get("kind") in ("plan:composed", "plan:4h-structure-long")
+            and (res.get("composition") or {}).get("ends") != CONTRACT else [])
     if last_closed(rules):
-        return []
+        return ends
     seen = read({"result": rules["result"], "risk": rules["risk"]}) if rules.get("result") else None
     out = []
     if seen is not None:
@@ -265,7 +272,7 @@ def upgrade_effects(rules: dict) -> list:
         out.append("its A–B–C read on 4H by the Builder's rule")
     if any(c.get("element") in roles.ELEMENTS and not c.get("role") for c in crit):
         out.append("its events judged at the setup's close, its conditions at their last close")
-    return out
+    return out + ends
 
 
 def upgrade(rules: dict) -> dict:
@@ -282,12 +289,16 @@ def upgrade(rules: dict) -> dict:
             c["role"] = roles.SETUP
     roles.fill(crit, v2=True)
     res = out["result"]
+    if res["kind"] == "plan:composed" and is_v2(res.get("composition")):
+        #: EVERY VERSION SAVED FROM NOW ON IS IN THE NEW FORM (Builder cadrage 42, § 4; R1): its contract's ends
+        res["composition"]["ends"] = CONTRACT
     if res["kind"] not in ("plan:composed", "plan:4h-structure-long") or is_v2(res.get("composition")):
         return out
     doc = {"result": res, "risk": out["risk"]}
     comp, seen = cp.read(doc), read(doc)
     cfg = {"kind": seen["configuration"]["kind"], "timeframe": seen["configuration"]["timeframe"]}
-    new = dict(comp, configuration=cfg, entry={"kind": "confirmation", "max_over": comp["entry"].get("max_over", DEFAULT_MAX_OVER)})
+    new = dict(comp, configuration=cfg, entry={"kind": "confirmation", "max_over": comp["entry"].get("max_over", DEFAULT_MAX_OVER)},
+               ends=CONTRACT)
     #: THE STRUCTURE CRITERION ON ITS UNIT: the engine's 4h one read as the Builder's
     for i, c in enumerate(crit):
         if c.get("element") == "4h.structure_abc":

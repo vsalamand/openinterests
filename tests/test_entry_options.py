@@ -190,3 +190,28 @@ def test_no_swing_low_confirmed_names_why_and_prices_no_fib():
     out = eo.compute(doc(), r, record(), at_ms=AT)
     assert not any(o["name"].startswith("Fib") for o in out["options"])
     assert out["unknown"]["Fib"] == "no swing low confirmed on the Setup's unit"
+
+
+def test_the_limits_are_priced_again_at_each_close_until_a_limit_is_chosen(root):
+    """Builder cadrage 42, § 2, « Instant de calcul » (lot B3's review: the limits stayed those of the issuing close): at
+    each close of the shortest unit, an open recommendation still at Market has its limits priced again — a new 1H high
+    moves its Fib (`compute` at that close, derived above); once a limit is chosen, its options stay the ones it was
+    chosen among."""
+    from openinterests.research import recommendations as recs
+    from tests.test_strategies_arming import BREAK, CONF
+    from tests.test_strategies_hourly_engine import pass_at, put_in_service
+    from openinterests.research.strategies import engine
+    put_in_service(root)
+    pass_at(root, CONF)
+    assert pass_at(root, BREAK)["issued"] == 1
+    [r] = engine.recommendations(root)
+    assert r["entry_options"]["at_ms"] == BREAK
+    pass_at(root, BREAK + H, ups=(BREAK - H, BREAK))
+    [r] = engine.recommendations(root)
+    assert r["entry_options"]["at_ms"] == BREAK + H and r["entry_options"]["options"]
+    o = r["entry_options"]["options"][0]
+    recs.note(root, r["id"], {"kind": recs.ENTRY_CHOICE, "name": o["name"], "price": o["price"],
+                              "at_ms": BREAK + H + 60_000})
+    pass_at(root, BREAK + 2 * H, ups=(BREAK - H, BREAK, BREAK + H))
+    [r] = engine.recommendations(root)
+    assert r["entry_options"]["at_ms"] == BREAK + H
