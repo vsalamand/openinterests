@@ -592,12 +592,71 @@ def decide_js(where: str, prepared: bool = False) -> str:
     return js
 
 
+#: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42; Vincent, 2026-11-01): Market buy · Limit buy and the limit's menu,
+#: drawn from the desk's answer at each read (`trade_view.entry_control`); a choice is written by the desk, which answers
+#: the page's new state. « #limit » in the address (Telegram's « Define Entry ») opens it on Limit buy, its menu open.
+ENTRY_JS = r"""
+(function () {
+  var opened = location.hash === "#limit", side = opened ? "limit" : null, last = null, send = null;
+  function esc(t) { var d = document.createElement("div"); d.textContent = t || ""; return d.innerHTML; }
+  function draw(s) {
+    var tb = document.querySelector(".tb"); if (!tb) return;
+    var bar = tb.querySelector("[data-entry-side]"), pick = tb.querySelector("[data-entry-pick]"),
+        menu = tb.querySelector("[data-entry-menu]"), text = tb.querySelector('.ef [data-q="entry"]');
+    if (!bar || !pick || !menu) return;
+    var e = s && s.entry;
+    //: APPROVED, THE ENTRY IS THE ONE CONFIRMED: the card's own words, nothing to choose any more
+    if (!e) { bar.hidden = true; pick.hidden = true; menu.hidden = true; if (text) text.hidden = false; return; }
+    bar.hidden = false;
+    var lim = e.chosen !== "Market";
+    if (lim) side = "limit"; else if (side === null) side = "market";
+    bar.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.side === side)); });
+    var cur = e.options.filter(function (o) { return o.name === e.chosen; })[0];
+    pick.hidden = !lim; if (text) text.hidden = lim;
+    if (lim && cur) pick.firstElementChild.textContent = cur.name + " · " + cur.text;
+    menu.innerHTML = e.options.map(function (o) {
+      return '<div class="o' + (o.name === e.chosen ? " on" : "") + (o.why ? " off" : "") + '" role="option" data-n="'
+        + esc(o.name) + '"' + (o.why ? ' aria-disabled="true"' : "") + "><span>" + esc(o.name)
+        + (o.why ? "<small>" + esc(o.why) + "</small>" : "") + "</span>" + (o.why ? "" : "<em>RR " + esc(o.rr) + "</em>")
+        + "<b>" + esc(o.text) + "</b></div>"; }).join("");
+    menu.hidden = !(side === "limit" && opened);
+    pick.setAttribute("aria-expanded", String(!menu.hidden));
+    if (tb.dataset.entryWired) return;
+    tb.dataset.entryWired = "1";
+    bar.addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-side]"); if (!b || !last || !last.entry) return;
+      side = b.dataset.side; opened = side === "limit";
+      if (side === "market" && last.entry.chosen !== "Market") send("entry_choose", "Market"); else draw(last);
+    });
+    pick.addEventListener("click", function () { opened = !opened; draw(last); });
+    menu.addEventListener("click", function (ev) {
+      var o = ev.target.closest(".o"); if (!o || o.classList.contains("off")) return;
+      opened = false; send("entry_choose", o.dataset.n);
+    });
+  }
+  window.oiEntry = function (s, press) { last = s; send = press; draw(s); };
+})();
+"""
+
+
+#: THE CHOOSER'S HOOK IN THE DECISION SCRIPT: each answer of the desk draws the entry's buttons and menu
+_CHOOSER_JS = (("""    shownAt = s.quote ? s.quote.id : null;
+""", """    if (window.oiEntry) window.oiEntry(s, press);
+"""),)
+
+
 def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
+    chooser = f.get("entry_options") is not None
+    js = decide_js(_where(), prepared=bool(f.get("wait") or f.get("limit_order") or chooser))
+    if chooser:
+        for at, add in _CHOOSER_JS:
+            assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
+            js = js.replace(at, at + add)
     return (f'<div class="decide" id="oidecide" data-plan="{h(f["plan_id"])}">'
             #: THE PANEL WAITS AS A SKELETON (2026-10-14), no sentence: the desk's answer draws it
             f'<div class="oi-sk blk btn" aria-busy="true"></div></div>'
-            f'<script>{decide_js(_where(), prepared=bool(f.get("wait") or f.get("limit_order")))}</script>')
+            + (f"<script>{ENTRY_JS}</script>" if chooser else "") + f"<script>{js}</script>")
 
 
 

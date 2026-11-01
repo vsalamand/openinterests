@@ -96,7 +96,8 @@ MOVE_GESTURES = ("move_stop", "move_target", "reduce", "move_confirm", "move_kee
 #: sent; an order resting is cancelled by the trader, verified (`recommendations.revoke`)
 CANCEL_GESTURE = "cancel"
 #: THE ENTRY SHEET OF THE TRADE PAGE (M3, lot P4): this trade's price, within the plan — its figures shown, then used
-ENTRY_GESTURES = ("entry_price", "entry_use")
+#: `entry_choose`: the entry chosen at the trade, Market or a limit (Builder cadrage 42)
+ENTRY_GESTURES = ("entry_price", "entry_use", "entry_choose")
 MOVE_KINDS = {"move_stop": "stop", "move_target": "target", "reduce": "reduce"}
 CLOSE_CONFIRM_S = 60
 #: THE ALLOCATED CAPITAL'S ONE WRITE (Profile › Capital and risk), behind the same header
@@ -300,7 +301,17 @@ class Desk:
         last = next((l for l in reversed(lines) if l.get("event") == "proposée"
                      and rt.is_recommendation(l) and rt.rec_id_of(l) == rec_id), None)
         ident = None if last is None else last["intention_id"]
-        v = recs.as_plan(r, int(self.clock() * 1000), recs.events_of(root, rec_id), attempt=ident)
+        events = recs.events_of(root, rec_id)
+        #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): its limits, the one chosen — an entry at once's only
+        if r.get("entry_options") is not None and not (r.get("waiting") or r.get("order")):
+            options, picked = r["entry_options"], (recs.choice(events) or {}).get("name") or recs.MARKET
+        else:
+            options = picked = None
+        r = recs.chosen(r, events)
+        v = recs.as_plan(r, int(self.clock() * 1000), events, attempt=ident)
+        if options is not None:
+            #: `entry_chosen`: an entry was chosen on the page — Approve then proposes the sheet it gives
+            v.update(entry_options=options, entry_choice=picked, entry_chosen=recs.choice(events) is not None)
         v["approval"] = None if ident is None else {"intention_id": ident, "number": signal_number(ident)}
         v["entry"] = {"at": r["issued_at"]}
         v["is_recommendation"] = True
@@ -438,15 +449,21 @@ class Desk:
             return got
         proposition = self._proposal(f)
         prepared_ = bool(f.get("wait") or f.get("limit_order"))
-        if prepared_ and not self._wait_live(f, proposition):
+        #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): Market buy · Limit buy, and the limit chosen — never a
+        #: price typed on its sheet
+        chooser = f.get("entry_options") is not None
+        if (prepared_ or f.get("entry_chosen")) and not self._wait_live(f, proposition):
             #: A PREPARED ENTRY TO DECIDE (M3, lot P4): Approve proposes it — its figures are its own, no book read;
             #: its Entry set on the page first, if one wants (`entry`)
             why = self._wait_refusal(f)
             x = self._entry_facts(f)
             #: THE CHART FOLLOWS THE PRICE APPLIED (independent review of 29cfa67c, 2026-10-21): its line and its box
-            return {**out, "panel": "to_decide", "refusal": why, "entry_editable": True, "card": self._entry_card(f),
-                    "plan_entry": None if isinstance(x, str) else str(x["now"]),
-                    "block": (why[:1].lower() + why[1:]).rstrip(".") if why else None, "until": f["signal_expires_at"]}
+            got = {**out, "panel": "to_decide", "refusal": why, "entry_editable": not chooser, "card": self._entry_card(f),
+                   "plan_entry": None if isinstance(x, str) else str(x["now"]),
+                   "block": (why[:1].lower() + why[1:]).rstrip(".") if why else None, "until": f["signal_expires_at"]}
+            if chooser:
+                got.update(self._chooser(f, None if isinstance(x, str) else x["now"], got["card"]))
+            return got
         if proposition is None:
             return {**out, "panel": "not_proposed", "say": "Not proposed yet."}
         ident = proposition["intention_id"]
@@ -506,13 +523,33 @@ class Desk:
         lev = (view.get("quote") or {}).get("leverage") or (mg.figures(why) or (None, None, None))[2]
         if _sent_at_once(proposition):
             lev = None                                      # B: its leverage is set on the order sent at its trigger
-        return {**out, "panel": "confirming" if pending else "to_decide",
-                "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"],
-                #: A PREPARED ENTRY'S PRICE IS SET ON ITS PAGE BEFORE APPROVE (M3, lot P4)
-                **({"entry_editable": True} if prepared_ and not pending else {}),
-                #: ITS ACT ON ITS BUTTON: the order placed now, or the trade prepared for its condition
-                **({"confirm_label": "Prepare trade" if f.get("wait") else "Place order"} if prepared_ and pending
-                   else {})}
+        got = {**out, "panel": "confirming" if pending else "to_decide",
+               "refusal": refusal, "block": block, "lev": lev, **view, "until": f["signal_expires_at"],
+               #: A PREPARED ENTRY'S PRICE IS SET ON ITS PAGE BEFORE APPROVE (M3, lot P4)
+               **({"entry_editable": True} if prepared_ and not pending and not chooser else {}),
+               #: ITS ACT ON ITS BUTTON: the order placed now, or the trade prepared for its condition
+               **({"confirm_label": "Prepare trade" if f.get("wait") else "Place order"} if prepared_ and pending
+                  else {})}
+        if chooser:
+            q = view.get("quote") or {}
+            got.update(self._chooser(f, Decimal(str(q["limit_px"])) if q.get("limit_px") else None, got.get("card"),
+                                     lev=lev, frozen=pending))
+        return got
+
+    def _chooser(self, f, price, card, *, lev=None, frozen: bool = False) -> dict:
+        """THE CHOOSER'S PART OF A PAGE'S STATE (Builder cadrage 42): the options and the one chosen — none once
+        Approve was pressed, the entry is then the one confirmed —, and the card's Target and RR at the entry's
+        price; a limit's leverage, the margin rule's at its price."""
+        from . import margin as mg, trade_view, ui
+        out = {} if frozen else {"entry": self._entry_view(f)}
+        if card is not None and price is not None:
+            card["target"] = trade_view.price_text(Decimal(str(f["target"]["price"])))
+            card["rr"] = str(ui.rr_now(f, price) or "—")
+        if lev is None and price is not None and f.get("limit_order"):
+            lev = mg.leverage(price, Decimal(str(f["initial_stop"])), self._max_leverage(f["instrument"]),
+                              short=f.get("direction") == "short")
+        #: THE CHART'S ENTRY AT THE ENTRY CHOSEN: the limit, or Market's max
+        return dict(out, **({"lev": lev} if lev else {}), **({"plan_entry": str(price)} if price is not None else {}))
 
     # -- a wait (Mainnet readiness plan, M3, lot P4) --------------------------------------------------
 
@@ -544,6 +581,8 @@ class Desk:
             w = json.loads(recs.path_of(Path(s._momentum), f["plan_id"]).read_text())
         except (OSError, ValueError):
             return "this wait could not be read"
+        #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): its limit is what Approve proposes
+        w = recs.chosen(w, recs.events_of(Path(s._momentum), w["id"]))
         if w.get("status") != (recs.WAITING if w.get("waiting") else "open"):
             return "this wait has ended" if w.get("waiting") else "this recommendation has ended"
         state = trader.read_state(s._momentum, int(self.clock() * 1000))
@@ -766,12 +805,123 @@ class Desk:
         card["after"] = ""                                  # the book after it is read at Approve, with its figures
         return card
 
+    # -- the entry chosen at the trade (Builder cadrage 42, § 1 and § 2) --------------------------------------------
+
+    def _option_figures(self, raw: dict, o: dict, szd: int, max_lev: int) -> dict:
+        """ONE LIMIT AT THE TRADE, ITS ORDER'S FIGURES: its price on the contract's grid and its Target as the engine
+        priced them (`entry_options`; a Target in R measured from that price, a level's unchanged), its RR, size, value
+        and leverage — or why it cannot live by its own ends now (§ 2, admissibility): under the stop, at or beyond the
+        price now (that is Market), the Target passed or not beyond it, the strategy's minimum RR, the size or the
+        leverage refused."""
+        from openinterests.research import recommendations as recs
+        from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+        from . import entry_rr, margin as mg, profile, testnet as tn, trade_view, ui
+        short, stop = raw["direction"] == "short", Decimal(str(raw["stop"]))
+        px = representable_price(float(Decimal(str(o["price"]))), side=SELL if short else BUY, sz_decimals=szd,
+                                 ecart=Decimal(0))
+        if px is None or o.get("why"):
+            return {"why": o.get("why") or "not representable on this contract"}
+        px = Decimal(str(px))
+        t = Decimal(str(o.get("target") or raw["target"]["price"]))
+        target = dict(raw["target"], price=str(t))
+        out = {"price": str(px), "text": trade_view.price_text(px), "target": str(t)}
+        now = self.service._prix_testnet(raw["instrument"])
+        now = None if now is None else Decimal(str(now[0]))
+        if (px >= stop) if short else (px <= stop):
+            return dict(out, why=f"{'above' if short else 'under'} the stop")
+        if now is None:
+            return dict(out, why=f"{_where()} price not read")
+        if (px <= now) if short else (px >= now):
+            return dict(out, why=f"{'under' if short else 'above'} the price")
+        if (t >= now) if short else (t <= now):
+            return dict(out, why="Target already passed")
+        if (t >= px) if short else (t <= px):
+            return dict(out, why=f"{'under' if short else 'above'} the Target")
+        plan = profile.attach(self.service._momentum, recs.as_plan(dict(raw, target=target)))
+        out["rr"] = str(ui.rr_now(plan, px) or "—")
+        why = entry_rr.rr_refusal(plan, px)
+        if why:
+            return dict(out, why=why)
+        qty, no = tn.size_at(plan, px, szd)
+        if qty is None:
+            return dict(out, why=no)
+        lev = mg.leverage(px, stop, max_lev, short=short)
+        if lev is None:
+            return dict(out, why="no leverage keeps the liquidation beyond the stop")
+        q = Decimal(str(qty))
+        return dict(out, qty=str(q), lev=lev, risk=str((q * abs(px - stop)).quantize(Decimal("0.01"))),
+                    value=str((q * px).quantize(Decimal(1))))
+
+    def _entry_view(self, f) -> "dict | None":
+        """THE ENTRY CHOSEN AT THE TRADE ON ITS PAGE: Market, or a limit among those the engine priced, each with its
+        price and RR now — greyed with its reason when it cannot live — and the one chosen; None for a page without
+        them (a wait, a strategy's own limit, a Momentum plan)."""
+        from openinterests.research import recommendations as recs
+        from . import trade_view
+        if f.get("entry_options") is None:
+            return None
+        got = self._wait_circuit(f)
+        if isinstance(got, str):
+            return {"chosen": f["entry_choice"], "short": f.get("direction") == "short", "options": [],
+                    "why": got[:1].upper() + got[1:]}
+        raw = json.loads(recs.path_of(Path(self.service._momentum), f["plan_id"]).read_text())
+        max_lev = self._max_leverage(f["instrument"])
+        out = []
+        for o in f["entry_options"]["options"]:
+            x = self._option_figures(raw, o, got["szd"], max_lev)
+            out.append({"name": o["name"], "text": x.get("text") or trade_view.price_text(Decimal(str(o["price"]))),
+                        "rr": x.get("rr"), "why": x.get("why")})
+        return {"chosen": f["entry_choice"], "short": f.get("direction") == "short", "options": out}
+
+    def _max_leverage(self, coin) -> int:
+        try:
+            meta = self.service._testnet_info({"type": "meta"})["universe"]
+        except Exception:                                   # noqa: BLE001 — unread: no leverage, no limit
+            return 0
+        return next((int(a.get("maxLeverage") or 0) for a in meta if a["name"] == coin), 0)
+
+    def choose(self, plan_id, value) -> dict:
+        """THE ENTRY CHOSEN (Builder cadrage 42, § 1): « Market », or a limit the engine priced — judged now by its own
+        ends, written beside the recommendation at the contract's step with the Target it was judged with; before
+        Approve only. Approve then proposes the order it gives."""
+        from openinterests.research import recommendations as recs
+        f = self._plan(plan_id)
+        if f is None or f.get("entry_options") is None:
+            return {"ok": False, "say": "This trade's entry is its strategy's.", "state": self.state(plan_id)}
+        proposition = self._proposal(f)
+        #: ONCE APPROVED (or decided), THE ENTRY IS THE ONE CONFIRMED: never changed under a pending Confirm
+        if f["execution"]["state"] == "declared" or (proposition is not None and (
+                self._decided(proposition["intention_id"]) is not None
+                or (proposition["nonce"], self.service._approbateur) in self.service.repondeur._premiers)):
+            return {"ok": False, "say": "This trade's entry is decided.", "state": self.state(plan_id)}
+        name = str(value or "")
+        if name == recs.MARKET:
+            event = {"kind": recs.ENTRY_CHOICE, "name": recs.MARKET}
+        else:
+            o = next((x for x in f["entry_options"]["options"] if x["name"] == name), None)
+            if o is None:
+                return {"ok": False, "say": "No such entry.", "state": self.state(plan_id)}
+            got = self._wait_circuit(f)
+            if isinstance(got, str):
+                return {"ok": False, "say": got[:1].upper() + got[1:] + ".", "state": self.state(plan_id)}
+            raw = json.loads(recs.path_of(Path(self.service._momentum), f["plan_id"]).read_text())
+            x = self._option_figures(raw, o, got["szd"], self._max_leverage(f["instrument"]))
+            if x.get("why"):
+                return {"ok": False, "say": f"{name}: {x['why']}.", "state": self.state(plan_id)}
+            event = {"kind": recs.ENTRY_CHOICE, "name": name, "price": x["price"], "target": x["target"]}
+        with self.service._verrou:
+            recs.note(self.service._momentum, f["plan_id"], dict(event, at_ms=int(self.clock() * 1000)))
+        log.info("web entry %s on %s", name, plan_id)
+        return {"ok": True, "state": self.state(plan_id)}
+
     def entry(self, plan_id, gesture, value) -> dict:
         """THE ENTRY SHEET (M3, lot P4): `entry_price` shows a price's figures; `entry_use` writes it — this trade's
         price, beside the recommendation —, before Approve only; Approve then proposes the sheet at that price."""
         from openinterests.research import recommendations as recs
         f = self._plan(plan_id)
-        if f is None or not (f.get("wait") or f.get("limit_order")) or f["execution"]["state"] == "declared" \
+        #: AN ENTRY CHOSEN AT THE TRADE IS NEVER A PRICE TYPED (Builder cadrage 42, Vincent: no number to type)
+        if f is None or not (f.get("wait") or f.get("limit_order")) or f.get("entry_options") is not None \
+                or f["execution"]["state"] == "declared" \
                 or self._wait_live(f, self._proposal(f)) and self._decided(self._proposal(f)["intention_id"]):
             return {"ok": False, "say": "This trade's price is decided.", "state": self.state(plan_id)}
         try:
@@ -1308,12 +1458,16 @@ class Desk:
             return self.move(plan_id, gesture, value)
         if gesture == CANCEL_GESTURE:
             return self.cancel(plan_id)
+        if gesture == "entry_choose":
+            return self.choose(plan_id, value)
         if gesture in ENTRY_GESTURES:
             return self.entry(plan_id, gesture, value)
         if gesture not in GESTURES:
             return {"ok": False, "say": "Unknown action."}
         f = self._plan(plan_id)
-        if f is not None and (f.get("wait") or f.get("limit_order")) and gesture == "approve" \
+        #: AN ENTRY CHOSEN AT THE TRADE IS PROPOSED THE SAME WAY (Builder cadrage 42): its sheet, under a new number
+        #: unless the proposal open states it already
+        if f is not None and (f.get("wait") or f.get("limit_order") or f.get("entry_chosen")) and gesture == "approve" \
                 and f["execution"]["state"] != "declared":
             #: A WAIT'S FIRST APPROVE PROPOSES IT (M3, lot P4), its card opened in place, silently
             with self.service._verrou, self._muted():

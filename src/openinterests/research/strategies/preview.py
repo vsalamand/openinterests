@@ -87,7 +87,8 @@ _UNIT = {"1h": "1h", "4h": "4h", "Daily": "1D", "1D": "1D", "15m": "15m", "12h":
 
 
 def ema_units(*docs) -> set:
-    """The intraday and 4h units on which the documents read an EMA (the Daily is always read deep: `DAILY_DAYS`)."""
+    """The intraday and 4h units on which the documents read an EMA (the Daily is always read deep: `DAILY_DAYS`) —
+    a version on its units' closes, its Setup's unit: its limits at the trade offer EMA 20 · 50 · 200 there."""
     out = set()
     for d in docs:
         if not d:
@@ -97,6 +98,9 @@ def ema_units(*docs) -> set:
                 out.add((c.get("params") or {}).get("window"))
         cfg = (((d.get("result") or {}).get("composition") or {}).get("configuration") or {})
         if any(x.get("of") == "ema" for x in cfg.get("invalidation") or ()):
+            out.add(_UNIT.get(cfg.get("timeframe")))
+        #: THE LIMITS CHOSEN AT THE TRADE (Builder cadrage 42, § 2): EMA 20 · 50 · 200 on the Setup's unit
+        if cfg.get("timeframe"):
             out.add(_UNIT.get(cfg.get("timeframe")))
     return {u for u in out if u in ("15m", "1h", "4h", "12h")}
 

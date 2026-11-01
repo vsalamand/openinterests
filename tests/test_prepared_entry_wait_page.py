@@ -528,7 +528,9 @@ def test_a_card_replaced_is_folded_and_disarmed_its_confirm_says_its_act(tmp_pat
     assert "· replaced by #2" in first["text"] and first["reply_markup"] is None
 
 
-def test_a_prepared_page_puts_its_trade_first_on_a_phone_and_only_it(tmp_path, sdk_types):
+def test_a_prepared_page_or_one_choosing_its_entry_puts_its_trade_first_on_a_phone(tmp_path, sdk_types):
+    """ONE PHONE LAYOUT FOR MARKET AND LIMIT (independent review of b70bcb7, Builder lot B): a prepared entry's page and
+    a page choosing its entry at the trade, at Market included; a page validated before keeps its own."""
     s = a_wait(tmp_path)
     f = fiche_of(s)
     from openinterests.research.momentum_breakout import telegram as tg
@@ -538,6 +540,10 @@ def test_a_prepared_page_puts_its_trade_first_on_a_phone_and_only_it(tmp_path, s
     plain = trade_view.decide_page({k: v for k, v in f.items() if k != "wait"}, tg.numbers(f, price=None), top={},
                                    p=None, capture=None, now_ms=s.tn.sc.t * 1000, perps=None, base=None)
     assert trade_view.PREPARED_PHONE not in plain
+    chosen = trade_view.decide_page(dict({k: v for k, v in f.items() if k != "wait"}, entry_options={"options": []},
+                                         entry_choice="Market"), tg.numbers(f, price=None), top={}, p=None,
+                                    capture=None, now_ms=s.tn.sc.t * 1000, perps=None, base=None)
+    assert chosen.startswith(trade_view.PREPARED_PHONE)
 
 
 # -- the independent review of 54c1f15a (2026-10-20) ---------------------------------------------------------------------

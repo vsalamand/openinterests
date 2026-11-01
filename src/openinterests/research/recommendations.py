@@ -114,6 +114,30 @@ def entry_price(root, rec_id: str) -> "D | None":
     return D(str(got[-1]["price"])) if got else None
 
 
+#: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42, § 1): Market, or one of the limits the engine priced
+#: (`entry_options`) — written beside the recommendation before Approve, its price at the contract's step
+ENTRY_CHOICE = "entry_choice"
+MARKET = "Market"
+
+
+def choice(events) -> "dict | None":
+    """The last entry chosen on its page, or None: the recommendation's own entry."""
+    got = [e for e in events if e.get("kind") == ENTRY_CHOICE]
+    return got[-1] if got else None
+
+
+def chosen(r: dict, events=()) -> dict:
+    """THE RECORD AT THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): a limit chosen is a limit resting from Confirm —
+    `order` `{"kind": "limit", "price", "level": {"words"}}`, the name of its condition with it — and its Target the one
+    the choice was priced with (a Target in R from that limit; a level's unchanged); Market, or no choice, the record as
+    it is. Only an entry at once is chosen so: a wait's or a strategy's own limit keeps its path."""
+    c = choice(events)
+    if c is None or c.get("name") == MARKET or r.get("waiting") or r.get("order"):
+        return r
+    return dict(r, order={"kind": "limit", "price": str(c["price"]), "level": {"words": c["name"]}, "chosen": True},
+                target=dict(r["target"], price=str(c.get("target") or r["target"]["price"])))
+
+
 def revoke(root, rec_id: str, *, why: str = "cancelled by you", at_ms: int) -> None:
     if not revoked(root, rec_id):
         note(root, rec_id, {"kind": REVOKED, "why": why, "at_ms": at_ms})
@@ -209,6 +233,8 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
     plan of lots 2–5): built from the record at each read, never stored — no plan fiche is written
     or read for a recommendation. Its fields mean what the plan's do: the buy limit is the worst
     entry, the reference capital the size base, `risk_fraction` the strategy's risk per plan."""
+    #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): its limit and its Target, for the circuit as for its page
+    r = chosen(r, events)
     #: A WAIT (M3) is open as a recommendation is, until the wait ends; an ended wait is closed
     open_ = r["status"] in ("open", WAITING) and (now_ms is None or r["valid_until_ms"] > now_ms)
     worst = r["entry"]["worst_entry"]
@@ -287,6 +313,10 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
     iso = lambda ms_: datetime.fromtimestamp(ms_ / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     #: THE PRICE SET ON ITS PAGE, shown (M3, lot P4) — the sealed sheet reads it on its own
     r = priced(r, events)
+    #: THE LIMITS IT CAN BE ENTERED AT, AND THE ONE CHOSEN (Builder cadrage 42) — an entry at once's only
+    options = r.get("entry_options") if not (r.get("waiting") or r.get("order")) else None
+    picked = (choice(events) or {}).get("name") if options is not None else None
+    r = chosen(r, events)
     p = as_plan(r, now_ms, events, attempt)
     fill = p["execution"]["declared"]
     #: B'S TARGET ONCE FILLED (M3, lot P4): its R multiple from the fill, as the trader places it — never its cap's
@@ -342,6 +372,7 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
            if r.get("waiting") else {}),
         #: A · A LIMIT RESTING FROM CONFIRM (M3, lot P4): its exact price, for its page
         **({"limit_order": r["order"]} if r.get("order") and not r.get("waiting") else {}),
+        **({"entry_options": options, "entry_choice": picked or MARKET} if options is not None else {}),
     }
 
 

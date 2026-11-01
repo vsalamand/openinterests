@@ -910,7 +910,8 @@ def card_payload(f: dict, candles: list, *, now_ms: int, tf: str = "4h") -> dict
     if order:
         #: A LIMIT IS AN ORDER, NAMED « LIMIT » AT ITS OWN PRICE (the four journeys' review, 2026-10-29): never the
         #: immediate entry's worst price, never drawn like it
-        p.update(limit=float(order["price"]), limit_label="Limit", limit_role="limit")
+        p.update(limit=float(order["price"]), limit_role="limit",
+                 limit_label=f"Limit · {order['level']['words']}" if order.get("chosen") else "Limit")
     return p
 
 

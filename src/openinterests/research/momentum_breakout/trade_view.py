@@ -103,6 +103,22 @@ CSS = """
 .v6 .ctx .row4 b em{font-style:normal;font-weight:400;font-size:12px;color:#9A9A96;margin-left:6px}
 .v6 .ctx .row4 b.pos,.v6 .ctx .row4 b .pos{color:#4ADE80}.v6 .ctx .row4 b.neg,.v6 .ctx .row4 b .neg{color:#FB7185}.v6 .ctx .row4 b.stale{color:#F0A93B}
 .v6 .ctx .foot{margin-top:8px;padding-top:6px;border-top:1px solid #1F1F24;font-size:12px;color:#6E6E6A}
+/* THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42; Vincent, 2026-11-01): Market buy · Limit buy, the page's most visible
+   decision, the choice in green; on a limit, the Entry row's value a select whose menu lists each limit, its RR, its price */
+.v6 .tb .side{display:flex;gap:6px;margin:0 0 10px}
+.v6 .tb .side button{flex:1;min-height:38px;border-radius:10px;background:transparent;border:1px solid #26262B;color:#9A9A96;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.v6 .tb .side button[aria-pressed=true]{background:rgba(74,222,128,.14);border-color:#4ADE80;color:#4ADE80;font-weight:600}
+.v6 .tb .side[hidden]{display:none}
+.v6 .tb .ef .eb{white-space:nowrap;display:inline-flex;align-items:center;gap:10px;min-height:34px;padding:0 12px;border-radius:10px;cursor:pointer;background:#1A1A1E;border:1px solid #3A3A42;color:#F2F2F0;font:600 15px 'IBM Plex Sans',system-ui,sans-serif}
+.v6 .tb .ef .eb i{font-style:normal;color:#C9C9C5;font-size:14px}
+.v6 .tb .em{margin:0 0 8px;padding:6px;border-radius:12px;background:#17171A;border:1px solid #2A2A30;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.v6 .tb .em[hidden]{display:none}
+.v6 .tb .em .o{display:flex;align-items:baseline;gap:10px;padding:9px 10px;border-radius:8px;color:#F2F2F0;font-size:14.5px;cursor:pointer}
+.v6 .tb .em .o em{margin-left:auto;font-style:normal;color:#9A9A96;font-size:13px;font-variant-numeric:tabular-nums}
+.v6 .tb .em .o b{min-width:76px;text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.v6 .tb .em .o.off{color:#5E5E5A;cursor:default}.v6 .tb .em .o.off b{margin-left:auto;color:#5E5E5A}
+.v6 .tb .em .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px #4ADE80}.v6 .tb .em .o.on span,.v6 .tb .em .o.on b{color:#4ADE80}
+.v6 .tb .em .o small{display:block;font-size:12px;color:#6E6E6A}
 /* THE LAST BLOCK CLEAR OF THE PHONE'S BARS (Vincent, 2026-10-16): the tab bar's height and the home indicator's inset */
 .v6{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 @media(max-width:480px){.v6 .cond .rows{font-size:13px;gap:0 10px}}
@@ -211,6 +227,30 @@ def level_tail(order: dict) -> str:
     return f" · {level['words']}" if level.get("words") else ""
 
 
+def limit_text(order: dict, price) -> str:
+    """A LIMIT'S ENTRY IN WORDS: one chosen at the trade says its type first and its condition (Vincent, 2026-11-01: « est-ce
+    que c'est un limit order ? ») — « Limit · $3.3220 · Fib 50 % »; a strategy's own, as validated — « $182.40 · limit ·
+    Weekly high of 20 Oct »."""
+    if order.get("chosen"):
+        return f"Limit · {price_text(D(str(price)))} · {order['level']['words']}"
+    return f"{price_text(D(str(price)))} · limit{level_tail(order)}"
+
+
+def entry_control(f, entry: str) -> str:
+    """THE ORDER'S TYPE, THE PAGE'S MOST VISIBLE DECISION (Vincent, 2026-11-01: « on doit comprendre en 2 s : Market buy ou
+    Limit buy ; si Limit buy, je peux choisir une option d'entry »): two buttons on top of the Trade block; on a limit, the
+    Entry row's value is a select whose menu lists each limit with its RR and price (`web.ENTRY_JS` draws them from the
+    desk's answer). No text under the price. Once approved, the entry is the one confirmed: the buttons leave."""
+    verb = "sell" if ui.is_short(f) else "buy"
+    lim = (f.get("entry_choice") or "Market") != "Market"
+    side = "".join(f'<button type="button" data-side="{k}" aria-pressed="{"true" if on else "false"}">{h(t)}</button>'
+                   for k, t, on in (("market", f"Market {verb}", not lim), ("limit", f"Limit {verb}", lim)))
+    return (f'<div class="side" data-entry-side>{side}</div>'
+            '<div class="hr ef"><span>Entry</span><b>'
+            '<button type="button" class="eb" data-entry-pick aria-expanded="false" hidden><span></span><i>⌄</i></button>'
+            f'<span data-q="entry">{h(entry)}</span></b></div><div class="em" role="listbox" data-entry-menu hidden></div>')
+
+
 def wait_entry(f, limit) -> str:
     """A WAIT'S ENTRY, ITS PRICE AND ITS WAY (M3, lot P4): B « ≤ $11.41 », its cap; C « $11.30 · limit », its exact
     price. What allows the sending is its own row, Trigger (`wait_trigger`; review of cf158885, 2026-10-21)."""
@@ -270,26 +310,30 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
     wait, rule = f.get("wait"), target_words(f)
     entry = (wait_entry(f, n["limit"]) if wait
              #: A (M3, lot P4): its exact price, a limit — the moment is Confirm's, said by its button
-             else f"{price_text(D(str(f['limit_order']['price'])))} · limit{level_tail(f['limit_order'])}" if f.get("limit_order")
+             else limit_text(f["limit_order"], f["limit_order"]["price"]) if f.get("limit_order")
              else f"{'≥' if short else '≤'} {price_text(D(str(n['limit'])))}")
+    #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): Market buy · Limit buy and the limit's select; its figures
+    #: are the desk's for the entry chosen — the RR at that entry, never streamed at the price now
+    chooser = f.get("entry_options") is not None
     #: A PREPARED ENTRY'S ROW OPENS ITS SHEET (M3, lot P4; Vincent's simplification, 2026-10-19): a chevron, as the
     #: Builder's rows — its price set within the plan before Approve
-    head = (f'<div class="hr"><span>Entry</span><b class=""><span data-q="entry">{h(entry)}</span> <em>›</em></b></div>'
+    head = (entry_control(f, entry) if chooser else
+            f'<div class="hr"><span>Entry</span><b class=""><span data-q="entry">{h(entry)}</span> <em>›</em></b></div>'
             if wait or f.get("limit_order") else _row("Entry", h(entry), attrs=' data-q="entry"'))
+    fixed = wait or f.get("limit_order") or chooser
     #: THE TRIGGER BEFORE ENTRY, while it is awaited (review of cf158885): what allows the sending, then the price
     trig = wait_trigger(f) if wait else ""
     head = (_row("Trigger", h(trig), attrs=' data-q="trigger"') if trig else "") + head
     rows = (head
             + _row("Stop", h(price_text(stop)), attrs=' data-q="stop"')
             #: a prepared entry's Target is said « at the fill » after Confirm (M3, lot P4): only its row is written to
-            + _row("Target", h(rule or price_text(target)),
-                   attrs=' data-q="target"' if wait or f.get("limit_order") else "")
+            + _row("Target", h(rule or price_text(target)), attrs=' data-q="target"' if fixed else "")
             #: THE RULE AFTER THE FILL, before Approve (lot 6b, §0bis.8): approving the trade approves it — a row only
             #: when a rule is added to the stop and the Target (revision 2): a hold's card is today's
             + (_row("Exit rule", h(rule_said(f.get("exit_rule")))) if xr.kind(f.get("exit_rule")) != xr.HOLD else "")
             #: A WAIT'S RR: C's at its limit, fixed — not the price now's; B's is its Target's rule
             + ("" if rule else _row("RR", h(ui.rr_now(f, basis) or "—"), attrs=' data-q="rr"')
-               if wait or f.get("limit_order") else
+               if fixed else
                _row("RR", h(rr) if rr is not None else "—", attrs=" data-fig data-bare")))
     #: THE BOOK AFTER THIS TRADE (swing trader experience mandate, D1): one line, signed, read with the quote — under
     #: this trade's own risk
@@ -305,7 +349,7 @@ def decide_card(f, n, *, base, price=None, funding=None, net: str = "main", own:
                         f"{h(format(n['qty'].normalize(), 'f'))} {h(ui.short(coin))} · ${_q(n['qty'] * basis, '1'):,}",
                         attrs=' data-q="size"'))
     rows += _row("Leverage", "", cls="oi-sk", attrs=' aria-busy="true" data-lev')
-    if f.get("wait") or f.get("limit_order"):
+    if fixed:
         #: A PREPARED ENTRY'S ORDER (M3, lot P4): a row only once it is authorised — Prepared, resting, partly filled,
         #: cancelled —, written by the desk (`web_decide.Desk._prepared_view`)
         rows += '<div class="hr" style="display:none"><span>Order</span><b data-q="order"></b></div>'
@@ -325,7 +369,7 @@ def quote_figures(f, q) -> dict:
     stop = D(str(q.get("stop") or f["initial_stop"]))
     cap = bool(target_words(f))
     return {**({"trigger": wait_trigger(f)} if f.get("wait") else {}),
-            "entry": wait_entry(f, lim) if f.get("wait") else f"{price_text(lim)} · limit{level_tail(f['limit_order'])}"
+            "entry": wait_entry(f, lim) if f.get("wait") else limit_text(f["limit_order"], lim)
             if f.get("limit_order")
             else f"{'≥' if ui.is_short(f) else '≤'} {price_text(lim)}",
             "stop": price_text(stop), "risk": f"${_q(qty * abs(lim - stop)):,}" + (" at most" if cap else ""),
@@ -517,7 +561,9 @@ def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, fundi
     own = own_block(f, top=top)
     #: THE ORDER OF THE ANSWER (Vincent, 2026-10-14): WHY's event and chart with its CVD pane, then the trade card and
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
-    return ((PREPARED_PHONE if f.get("wait") or f.get("limit_order") else "")
+    #: ONE PHONE LAYOUT FOR MARKET AND LIMIT (independent review of b70bcb7, Builder lot B): the Trade block first on a
+    #: trade whose entry is chosen at the trade, at Market as at a limit; a page validated before keeps its layout
+    return ((PREPARED_PHONE if f.get("wait") or f.get("limit_order") or f.get("entry_options") is not None else "")
             + '<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms,
                                                               wait=f.get("wait")) + "</div>"
@@ -640,11 +686,13 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
             + exit_row(f, now_ms, opened_ms)
             + (_row("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}')
                if carry is not None else _row("Fees · Funding", "unknown") if net is not None else "")
+            #: THE POSITION'S VALUE, NEVER READ AS ITS MARGIN (independent review of b70bcb7: « $1,169 margin ✓ » read as a
+            #: margin of $1,169): the value on Size, the margin's state on Leverage, beside the margin it is about
             + _row("Size", f"{h(format(abs(size).normalize(), 'f'))}{planned} {h(ui.short(coin))} · ${_q(value, '1'):,}",
-                   " · ".join(x for x in (h(liq), margin) if x))
+                   h(liq))
             #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
             + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
-                   if hl and hl.get("leverage") else "—")
+                   if hl and hl.get("leverage") else "—", margin)
             #: A PART FILLED (M3, lot P4): its rest, the only order left — its quantity, price and end
             + (_row("Order", h(rest_text(f, now_ms)), attrs=' data-q="order"') if f.get("partial") else ""))
     from .market import net_tag

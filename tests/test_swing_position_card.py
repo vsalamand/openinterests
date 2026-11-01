@@ -1,7 +1,7 @@
 """WHAT DEMANDS MY ATTENTION, LOT 3 · THE POSITION CARD (swing trader experience mandate §1, §2, §7.4): « To the stop »
 in $ and in R of the initial risk, from the price now to the stop that RESTS (none: said in amber, never the plan's);
 « Thesis » read on the engine's fact — « Holds » only on a « thesis_checked » —, with the rule, its unit, the close
-checked, its value, the level and its hour; the margin's three states on Size; filled against planned; the time open
+checked, its value, the level and its hour; the margin's three states beside the leverage; filled against planned; the time open
 in days and hours."""
 from __future__ import annotations
 
@@ -52,10 +52,13 @@ def test_the_exit_rule_and_its_last_checked_state_are_one_row_never_deduced_from
 
 
 def test_the_margin_s_three_states_and_the_quantity_filled_against_planned():
-    assert "margin ✓" in rows(card(facts={"margin": True}))["Size"]
-    assert '<span class="amb">margin not read</span>' in rows(card(facts={"margin": None}))["Size"]
-    assert '<span class="neg">margin at fault</span>' in rows(card(facts={"margin": False}))["Size"]
-    assert "margin" not in rows(card(facts={}))["Size"]
+    #: THE MARGIN'S STATE BESIDE THE LEVERAGE, NEVER BESIDE THE VALUE (independent review of b70bcb7: « $1,169 margin ✓ »
+    #: read as a margin of $1,169)
+    assert "margin ✓" in rows(card(facts={"margin": True}))["Leverage"]
+    assert '<span class="amb">margin not read</span>' in rows(card(facts={"margin": None}))["Leverage"]
+    assert '<span class="neg">margin at fault</span>' in rows(card(facts={"margin": False}))["Leverage"]
+    assert "margin" not in rows(card(facts={}))["Leverage"]
+    assert all("margin" not in rows(card(facts={"margin": m}))["Size"] for m in (True, None, False))
     assert rows(card(facts={"planned": "3"}))["Size"].startswith("2 of 3 SOL")
 
 
