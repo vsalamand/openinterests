@@ -52,10 +52,10 @@ def _open(pw, url, width):
     return b, p
 
 
-def _shot(p, name, width):
+def _shot(p, name, width, full=True):
     if os.environ.get("SHOTS"):
         Path(os.environ["SHOTS"]).mkdir(parents=True, exist_ok=True)
-        p.screenshot(path=str(Path(os.environ["SHOTS"]) / f"{name}-{width}.png"), full_page=True)
+        p.screenshot(path=str(Path(os.environ["SHOTS"]) / f"{name}-{width}.png"), full_page=full)
 
 
 def _row(p, name):
@@ -134,7 +134,7 @@ def test_cancelled_if_under_the_plan_for_a_limit_and_never_at_market(site, width
             p.locator('[data-entry-menu] .o[data-n="Fib 50 %"]').click()
             p.wait_for_selector(".tb .hr.ends", state="visible")
             assert p.locator(".tb .hr.ends").inner_text().replace("\n", " ") == \
-                "Cancelled if 1H close < 3.3 · Target or stop first"
+                "Cancelled if 1H close < 3.3000 · Target or stop first"
             _shot(p, "b4-cancelled-if", width)
         finally:
             b.close()
@@ -152,5 +152,120 @@ def test_market_buy_after_a_limit_goes_back_to_the_entry_at_once(site):
             p.wait_for_function("document.querySelector('[data-entry-pick]').hidden")
             assert [e["name"] for e in recs.events_of(js.sc.root, js.ids["immediate"])
                     if e["kind"] == recs.ENTRY_CHOICE] == ["Fib 50 %", "Market"]
+        finally:
+            b.close()
+
+
+
+def test_the_chart_names_the_limit_chosen_at_once_and_draws_the_ema_it_sits_on(site):
+    """Lot B3's review: the Entry line was named « Limit · Fib 50 % » at the next render only, and the EMA chosen was not
+    drawn (maquette j6). Now at the choice itself; back at Market, the line's own name and no curve."""
+    import playwright.sync_api as playwright
+    js, url = site
+    held = "() => [...document.querySelectorAll('.oiheld')].filter(t => !t.hidden).map(t => t.textContent)"
+    with playwright.sync_playwright() as pw:
+        b, p = _open(pw, url, 1280)
+        try:
+            p.wait_for_function("window.oiCharts && window.oiCharts.length && document.querySelector('.oiheld')")
+            times = sorted(int(t) for t in p.evaluate("() => Object.keys(window.oiCharts[0].oiBarTimes)"))
+            path = recs.path_of(js.sc.root, js.ids["immediate"])
+            r = json.loads(path.read_text())
+            curve = [[t, 3.25 + i * 0.001] for i, t in enumerate(times[-30:])]
+            r["entry_options"]["options"].append({"name": "EMA 50", "price": "3.28", "words": "EMA 50 · Daily",
+                                                  "curve": curve})
+            path.write_text(json.dumps(r))
+            js.render()
+            p.goto(url)
+            p.wait_for_selector('#oidecide button[data-g="approve"]')
+            p.wait_for_function("window.oiCharts && window.oiCharts.length && document.querySelector('.oiheld')")
+            p.wait_for_function("(" + held + ")().join() === 'Max buy'")
+            p.locator("[data-entry-side] button").nth(1).click()
+            p.locator('[data-entry-menu] .o[data-n="Fib 50 %"]').click()
+            p.wait_for_function("(" + held + ")().join() === 'Limit · Fib 50 %'")
+            assert p.evaluate("() => window.oiCharts.some(c => c.oiEma)") is False
+            p.locator("[data-entry-pick]").click()
+            p.locator('[data-entry-menu] .o[data-n="EMA 50"]').click()
+            p.wait_for_function("(" + held + ")().join() === 'Limit · EMA 50'")
+            drawn = p.evaluate("() => window.oiCharts.filter(c => c.oiEma).map(c => c.oiEma.data().length)")
+            assert drawn == [30]
+            _shot(p, "b6-limit-ema-curve", 1280)
+            p.locator("[data-entry-side] button").nth(0).click()
+            p.wait_for_function("(" + held + ")().join() === 'Max buy'")
+            assert p.evaluate("() => window.oiCharts.some(c => c.oiEma)") is False
+        finally:
+            b.close()
+
+
+def test_no_two_names_on_the_chart_laid_over_each_other(site):
+    """A level's name (`oiNamed`) and an order's (`oiHeldNames`) at one height: spaced together, never over each other
+    (maquettes: « Limit · Fib 50 % » over « Weekly · Previous low »)."""
+    import playwright.sync_api as playwright
+    js, url = site
+    with playwright.sync_playwright() as pw:
+        b, p = _open(pw, url, 1280)
+        try:
+            p.wait_for_function("document.querySelector('.oiheld') && document.querySelector('.oiheld').dataset.y")
+            tops = p.evaluate("""() => { const t = document.querySelector('.oiheld'), el = t.parentElement;
+              for (const name of ['Weekly · Previous low', 'Swing low · 28 Sep']) {
+                const n = document.createElement('span'); n.className = 'oinamed'; n.textContent = name;
+                n.dataset.y = t.dataset.y; n.style.top = t.dataset.y + 'px'; el.appendChild(n); }
+              oiSpaceNames(el);
+              return [...el.querySelectorAll('.oiheld,.oinamed')].map(x => parseFloat(x.style.top)).sort((a, b) => a - b); }""")
+            assert len(tops) == 3 and all(y - x >= 16 for x, y in zip(tops, tops[1:]))
+        finally:
+            b.close()
+
+
+def test_the_decision_stays_in_view_when_the_page_scrolls(site):
+    """Maquette j3s (Vincent, 2026-11-01: « le menu doit être sticky quand je scroll »): on a desktop the Trade column held
+    beside the chart; on a phone, the panel's button out of view, a bar at the bottom repeats Market buy · Limit buy, the
+    entry and that button — each press the page's own."""
+    import playwright.sync_api as playwright
+    js, url = site
+    with playwright.sync_playwright() as pw:
+        b, p = _open(pw, url, 1280)
+        try:
+            assert p.evaluate("() => getComputedStyle(document.querySelector('.dside')).position") == "sticky"
+            p.set_viewport_size({"width": 1280, "height": 640})
+            p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            #: THE PANEL'S BUTTON STILL IN VIEW at the bottom of the page
+            box = p.locator('#oidecide button[data-g="approve"]').bounding_box()
+            assert box["y"] >= 0 and box["y"] + box["height"] <= 640, box
+            #: a page whose left column is long (many conditions): the Trade column held under the bar, never scrolled away
+            p.evaluate("document.querySelector('.dchart').insertAdjacentHTML('beforeend', '<div style=\"height:1600px\"></div>')")
+            p.evaluate("window.scrollTo(0, 1200)")
+            assert 0 <= p.evaluate("() => document.querySelector('.dside').getBoundingClientRect().top") <= 80
+            _shot(p, "b6-sticky", 1280, full=False)
+            assert p.evaluate("() => { const d = document.querySelector('[data-dock]');"
+                              " return !d || getComputedStyle(d).display === 'none'; }")
+        finally:
+            b.close()
+        b, p = _open(pw, url, 400)
+        try:
+            #: a phone's height, so the panel's button can scroll out of view on the scene's short page
+            p.set_viewport_size({"width": 400, "height": 560})
+            dock = p.locator("[data-dock]")
+            assert dock.is_hidden()
+            p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            p.wait_for_selector("[data-dock]", state="visible")
+            assert dock.locator(".dsd button").all_inner_texts() == ["Market buy", "Limit buy"]
+            assert dock.locator("[data-dgo]").inner_text() == "Approve trade"
+            assert dock.locator(".deb").inner_text() == "≤ $3.4569"
+            _shot(p, "b6-dock-market", 400, full=False)
+            dock.locator('[data-side="limit"]').click()
+            p.wait_for_selector("[data-entry-menu] .o")
+            assert p.locator("[data-entry-menu]").is_visible()
+            p.locator('[data-entry-menu] .o[data-n="Fib 50 %"]').click()
+            p.wait_for_function("!document.querySelector('[data-entry-pick]').hidden")
+            p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            p.wait_for_function("document.querySelector('[data-dock] [data-dpick]')"
+                                " && !document.querySelector('[data-dock]').hidden")
+            assert dock.locator("[data-dpick]").inner_text().replace("⌄", "").strip() == "Fib 50 % · $3.3000"
+            assert dock.locator('[data-side="limit"]').get_attribute("aria-pressed") == "true"
+            _shot(p, "b6-dock-limit", 400, full=False)
+            dock.locator("[data-dgo]").click()
+            p.wait_for_selector('#oidecide button[data-g="confirm"]')
+            p.wait_for_function("document.querySelector('[data-dock] [data-dgo]').textContent === 'Place order'")
+            assert dock.locator(".dsd").count() == 0
         finally:
             b.close()

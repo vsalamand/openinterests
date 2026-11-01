@@ -614,6 +614,11 @@ ENTRY_JS = r"""
     var cur = e.options.filter(function (o) { return o.name === e.chosen; })[0];
     pick.hidden = !lim; if (text) text.hidden = lim;
     if (lim && cur) pick.firstElementChild.textContent = cur.name + " · " + cur.text;
+    //: THE CHART SAYS THE LIMIT CHOSEN AT ONCE (lot B3's review): its line named « Limit · Fib 50 % » and drawn as a
+    //: limit, the EMA it sits on traced (maquette j6); back at Market, the line's own name and no curve
+    if (window.oiHeldName) window.oiHeldName("Entry", lim && cur ? "Limit · " + cur.name : null, lim && cur ? "limit" : null);
+    if (window.oiEmaCurve) window.oiEmaCurve(lim && cur && cur.curve ? cur.curve : null);
+    if (window.oiDock) window.oiDock();
     menu.innerHTML = e.options.map(function (o) {
       return '<div class="o' + (o.name === e.chosen ? " on" : "") + (o.why ? " off" : "") + '" role="option" data-n="'
         + esc(o.name) + '"' + (o.why ? ' aria-disabled="true"' : "") + "><span>" + esc(o.name)
@@ -634,6 +639,49 @@ ENTRY_JS = r"""
       opened = false; send("entry_choose", o.dataset.n);
     });
   }
+  //: THE DECISION NEVER SCROLLED AWAY ON A PHONE (maquette j3s; Vincent, 2026-11-01: « le menu doit être sticky quand
+  //: je scroll »): once the panel's button is out of view, a bar at the bottom repeats Market buy · Limit buy, the entry
+  //: and that button — each press the page's own (the buttons above, the menu opened in place, the panel's button)
+  var dk = null, away = false;
+  function openMenu() {
+    var tb = document.querySelector(".tb"), pick = tb && tb.querySelector("[data-entry-pick]");
+    if (tb) tb.scrollIntoView({block: "start"});
+    if (pick && !pick.hidden && pick.getAttribute("aria-expanded") !== "true") pick.click();
+  }
+  function dock() {
+    var v6 = document.querySelector(".v6"), tb = document.querySelector(".tb"), panel = document.getElementById("oidecide");
+    if (!v6 || !tb || !panel) return;
+    if (!dk) {
+      dk = document.createElement("div"); dk.className = "ddock"; dk.hidden = true; dk.setAttribute("data-dock", "");
+      v6.appendChild(dk);
+      dk.addEventListener("click", function (ev) {
+        var b = ev.target.closest("button"); if (!b) return;
+        if (b.dataset.side) {
+          var real = tb.querySelector('[data-entry-side] [data-side="' + b.dataset.side + '"]'); if (real) real.click();
+          if (b.dataset.side === "limit") openMenu();
+        } else if (b.hasAttribute("data-dpick")) openMenu();
+        else if (b.hasAttribute("data-dgo")) { var g = panel.querySelector(".row2 button.go"); if (g && !g.disabled) g.click(); }
+      });
+      if (window.IntersectionObserver) new IntersectionObserver(function (es) {
+        es.forEach(function (e) { away = !e.isIntersecting; }); dock(); }).observe(panel);
+      if (window.MutationObserver) new MutationObserver(function () { dock(); }).observe(panel, {childList: true, subtree: true});
+    }
+    var go = panel.querySelector(".row2 button.go"), bar = tb.querySelector("[data-entry-side]"),
+        pick = tb.querySelector("[data-entry-pick]"), text = tb.querySelector('.ef [data-q="entry"]');
+    if (!go) { dk.hidden = true; return; }
+    var side = bar && !bar.hidden ? '<div class="dsd">' + [].slice.call(bar.querySelectorAll("button")).map(function (b) {
+      return '<button type="button" data-side="' + b.dataset.side + '" aria-pressed="' + b.getAttribute("aria-pressed") + '">'
+        + esc(b.textContent) + "</button>"; }).join("") + "</div>" : "";
+    var lim = pick && !pick.hidden;
+    var entry = lim ? '<button type="button" class="deb" data-dpick><span>' + esc(pick.firstElementChild.textContent)
+                      + "</span><i>⌄</i></button>"
+                    : '<span class="deb">' + esc(text ? text.textContent : "") + "</span>";
+    var html = side + '<div class="drow">' + entry + '<button type="button" class="dgo" data-dgo' + (go.disabled ? " disabled" : "")
+      + ">" + esc(go.textContent) + "</button></div>";
+    if (dk.innerHTML !== html) dk.innerHTML = html;
+    dk.hidden = !away;
+  }
+  window.oiDock = dock;
   window.oiEntry = function (s, press) { last = s; send = press; draw(s); };
 })();
 """

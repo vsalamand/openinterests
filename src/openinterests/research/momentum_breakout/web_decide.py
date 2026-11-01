@@ -880,7 +880,9 @@ class Desk:
         for o in f["entry_options"]["options"]:
             x = self._option_figures(raw, o, got["szd"], max_lev)
             out.append({"name": o["name"], "text": x.get("text") or trade_view.price_text(Decimal(str(o["price"]))),
-                        "rr": x.get("rr"), "why": x.get("why")})
+                        "rr": x.get("rr"), "why": x.get("why"),
+                        #: AN EMA'S CURVE, drawn on the chart once it is chosen (maquette j6)
+                        **({"curve": o["curve"]} if o.get("curve") else {})})
         return {"chosen": f["entry_choice"], "short": f.get("direction") == "short", "options": out}
 
     def _ends(self, f) -> dict:

@@ -726,8 +726,20 @@ def cancelled_if(r: dict) -> str:
     Sun 4 Oct 02:00 » (§ 4: no new end applies to it in silence)."""
     ends = r.get("ends") or {}
     if ends.get("contract"):
-        return " · ".join([x["words"] for x in ends.get("fails") or ()] + ["Target or stop first"])
+        return " · ".join([_at_quote(x["words"]) for x in ends.get("fails") or ()] + ["Target or stop first"])
     return f"not filled by {tg._deadline(r['valid_until_ms'], _ms(r['issued_at']))}"
+
+
+def _at_quote(words: str) -> str:
+    """AN END'S LEVEL AS HYPERLIQUID QUOTES IT (lot B4's review: « 1H close < 3.3 » beside a plan in « $3.3000 »): the
+    price that closes the words, at the market's own decimals — « 1H close < 3.3000 »."""
+    from openinterests.research.momentum_breakout import chart
+    head, _, px = words.rpartition(" ")
+    try:
+        x = D(px)
+    except Exception:                                    # noqa: BLE001 — words without a price stay as they are
+        return words
+    return f"{head} {x.quantize(D(1).scaleb(-chart.price_decimals(x)))}"
 
 
 def _contract_words(r: dict) -> str:

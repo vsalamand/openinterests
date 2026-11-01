@@ -99,6 +99,11 @@ def test_the_ema_is_on_the_setup_unit_whole_history_read_and_unknown_when_too_sh
         assert D(got[f"EMA {n}"]["price"]) == ema_by_hand(closes, n).normalize(), n
         assert got[f"EMA {n}"]["words"] == f"EMA {n} · Daily"
     days, hours, fours = scene()
+    #: ITS CURVE, DRAWN WHEN IT IS CHOSEN (maquette j6): the EMA at each Daily candle, its last point the option's price
+    closed = [k for k in days if k["t"] + 86_400_000 <= AT]
+    curve = got["EMA 50"]["curve"]
+    assert len(curve) == eo.CURVE and curve[-1] == [closed[-1]["t"] // 1000, float(D(got["EMA 50"]["price"]))]
+    assert curve[-2] == [closed[-2]["t"] // 1000, float(ema_by_hand(closes[:-1], 50))]
     short = ev.Reading(coin="COIN", signal_candle_ms=AT - 4 * H, at_ms=AT, daily=days[-120:], four_hours=fours,
                        candles={"1h": hours}, closed_at_ms=AT)
     out = eo.compute(doc(), short, record(), at_ms=AT)
