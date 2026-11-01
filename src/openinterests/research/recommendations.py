@@ -273,6 +273,14 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
 NO_END_MS = 4_102_444_800_000                          # 2100-01-01 00:00 UTC
 
 
+#: WATCHING ENDED BY THE TRADER (Builder cadrage 42, § 1: « Watching est une vue facultative … seulement Dismiss »)
+DISMISSED = "dismissed"
+
+
+def dismissed(w: dict) -> bool:
+    return any(e.get("kind") == DISMISSED for e in w.get("events") or ())
+
+
 def endless(r: dict) -> bool:
     """A recommendation of a version in the contract's form: no validity, no « time left »."""
     return bool((r.get("ends") or {}).get("contract"))
@@ -412,7 +420,10 @@ def wait_view(r: dict) -> dict:
             "timeframe": w.get("timeframe") or (r.get("trigger") or {}).get("timeframe"), "order": r.get("order"),
             #: AN IDENTIFIABLE LEVEL, SEALED (M3, revision 4): its chart draws it at its value
             **({"sealed": True, "kind": w.get("kind")} if w.get("sealed") else {}),
-            **({"triggered_ms": int(trig["close_ms"])} if trig else {})}
+            **({"triggered_ms": int(trig["close_ms"])} if trig else {}),
+            #: WATCHING (Builder cadrage 42, § 1): a Setup awaiting its Confirmation, Dismiss alone — dismissed, ended
+            **({"watch_only": True} if w.get("watch_only") else {}),
+            **({"ended": True} if r.get("status") == "ended" else {})}
 
 
 def priced(r: dict, events=()) -> dict:

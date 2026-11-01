@@ -693,10 +693,21 @@ _CHOOSER_JS = (("""    shownAt = s.quote ? s.quote.id : null;
 """),)
 
 
+#: WATCHING'S PANEL (Builder cadrage 42, § 1): Dismiss alone, never Approve; dismissed, nothing more to do — added to the
+#: script of a Watching page only, every validated page's script byte for byte as it was
+_WATCHING_JS = (('''    } else if (s.panel === "rejected") {''',
+                 '''    } else if (s.panel === "watching") { html = s.dismissed ? "" : buttons(null, ["dismiss", "Dismiss"]);
+    } else if (s.panel === "rejected") {'''),)
+
+
 def decision_panel(f) -> str:
     """The panel's place on the page; its state is read live from the desk."""
     chooser = f.get("entry_options") is not None
     js = decide_js(_where(), prepared=bool(f.get("wait") or f.get("limit_order") or chooser))
+    if (f.get("wait") or {}).get("watch_only"):
+        for at, add in _WATCHING_JS:
+            assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it
+            js = js.replace(at, add)
     if chooser:
         for at, add in _CHOOSER_JS:
             assert js.count(at) == 1, at                    # the script moved: the insertion would silently miss it

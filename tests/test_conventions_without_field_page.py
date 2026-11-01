@@ -54,7 +54,8 @@ def test_the_plan_counts_no_candles_and_the_invalidation_is_one_choice(page):  #
 
 def test_the_confirmation_sheet_has_no_wait_and_the_exit_no_time_exit(page):  # noqa: F811
     p, _root = page
-    p.click('#bentry [data-rr="ent-conf"]')
+    #: THE CONFIRMATION'S OWN SECTION (lot B11): its sheet opened by + Add
+    p.click("#badd-entry")
     p.wait_for_selector("#blayer .sheet")
     assert "Wait up to" not in p.inner_text("#blayer")
     _shot(p, "b10-confirmation-no-wait")
