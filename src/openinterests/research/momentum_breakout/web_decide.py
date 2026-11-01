@@ -302,6 +302,12 @@ class Desk:
                      and rt.is_recommendation(l) and rt.rec_id_of(l) == rec_id), None)
         ident = None if last is None else last["intention_id"]
         events = recs.events_of(root, rec_id)
+        if last is not None and not last.get("tif") and (
+                self._decided(ident) is not None
+                or (last["nonce"], self.service._approbateur) in self.service.repondeur._premiers):
+            #: « APPROVE MARKET » DECIDED ON ITS CARD (Builder cadrage 42, § 5): an order at once is Market, whatever
+            #: limit the page had chosen and not proposed — the trader reads it so
+            events = [e for e in events if e.get("kind") != recs.ENTRY_CHOICE]
         #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): its limits, the one chosen — an entry at once's only
         if r.get("entry_options") is not None and not (r.get("waiting") or r.get("order")):
             options, picked = r["entry_options"], (recs.choice(events) or {}).get("name") or recs.MARKET

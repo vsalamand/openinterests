@@ -1758,7 +1758,12 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
     r = json.loads(recs.path_of(root, rid).read_text())    # a wait (M3) is read where it is kept
     if r.get("schema") != recs.SCHEMA:
         raise ValueError(f"{rid} is not a recommendation record")
-    plan = recs.as_plan(r, now_ms, recs.events_of(root, rid), attempt=prop["intention_id"])
+    events = recs.events_of(root, rid)
+    if not prop.get("tif"):
+        #: AN ORDER AT ONCE IS MARKET (Builder cadrage 42, § 5: « Approve Market » on its card): a limit chosen on the
+        #: page and not proposed never sets its plan
+        events = [e for e in events if e.get("kind") != recs.ENTRY_CHOICE]
+    plan = recs.as_plan(r, now_ms, events, attempt=prop["intention_id"])
     if at_send:
         #: THE PROFILE'S ALLOCATED CAPITAL, the one capital (Vincent, 2026-10-19; Mainnet readiness plan, M1b)
         from . import profile
