@@ -742,8 +742,9 @@ class Trader:
         resting = {}
         if prepared:
             from ..machine.l4.approved_order import millisecondes
-            until = millisecondes(prop.get("not_after"))
-            if prop.get("send_after"):
+            #: NO DURATION IN THE CONTRACT'S FORM (Builder cadrage 42, § 2): GTC, its « no end » marker never said « Until »
+            until = None if plan.get("contract") else millisecondes(prop.get("not_after"))
+            if prop.get("send_after") and not plan.get("contract"):
                 try:
                     until = self._now_ms() + int(json.loads(recs.path_of(self.root, rt.rec_id_of(prop)).read_text())
                                                  ["order"]["rests_ms"])

@@ -302,7 +302,8 @@ def test_a_proposal_withdrawn_past_its_stop_says_why_and_offers_no_approve(site,
     path = recs.path_of(js.sc.root, js.ids["immediate"])
     r = json.loads(path.read_text())
     r["ends"] = {"contract": True, "fails": []}
-    r["events"].append({"kind": recs.FAILED, "why": "the stop was reached before the entry · 1H low 3.17 ≤ 3.18"})
+    #: THE ENGINE'S OWN WORDS, AT ITS PRICES' DECIMALS (`engine.fails`, `chart.price_decimals`)
+    r["events"].append({"kind": recs.FAILED, "why": "the stop was reached before the entry · 1H low 3.1700 ≤ 3.1800"})
     path.write_text(json.dumps(r))
     js.render()
     with playwright.sync_playwright() as pw:
@@ -313,6 +314,10 @@ def test_a_proposal_withdrawn_past_its_stop_says_why_and_offers_no_approve(site,
             p.goto(url)
             p.wait_for_function("document.body.innerText.indexOf('the stop was reached before the entry') >= 0")
             assert p.locator('#oidecide button[data-g="approve"]:not([disabled])').count() == 0
+            #: the engine's words alone, and nothing left to choose (the last pass on the Builder)
+            assert p.locator("#oistatus").inner_text() == ("Not takeable · the stop was reached before the entry"
+                                                          " · 1H low 3.1700 ≤ 3.1800")
+            assert not p.locator("[data-entry-side]").is_visible()
             _shot(p, "b9-withdrawn", width, full=False)
         finally:
             b.close()

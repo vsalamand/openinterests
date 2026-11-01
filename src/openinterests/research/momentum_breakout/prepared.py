@@ -50,10 +50,12 @@ def state(root, approval_dir, f, proposition) -> "dict | None":
     qty, px = D(str(proposition["quantity"])), D(str(proposition["limit_px"]))
     out = {"qty": qty, "px": px, "filled": D(0), "why": None, "cancelling": False, "until_ms": None,
            "send_after": proposition.get("send_after"), "rec_id": rec_id, "revoked": revoked}
+    endless = bool(f.get("contract") or f.get("no_end"))
     if not sent:
         if revoked or kinds("no_trade"):
             return dict(out, state=CANCELLED, why=revoked or kinds("no_trade")[-1]["why"], placed=False)
-        return dict(out, state=PREPARED, until_ms=_ms(f["signal_expires_at"]))
+        #: NO DURATION IN THE CONTRACT'S FORM (Builder cadrage 42, § 2): its « no end » marker is never said as « until »
+        return dict(out, state=PREPARED, until_ms=None if endless else _ms(f["signal_expires_at"]))
     filled = D(fills[-1]["filled"]) if fills else D(0)
     out["filled"], out["placed"] = filled, True
     if fills:
@@ -62,7 +64,7 @@ def state(root, approval_dir, f, proposition) -> "dict | None":
         return dict(out, state=CANCELLED, why=(kinds("entry_cancel") or [{}])[-1].get("why") or "not filled")
     if kinds("entry_end") or (f["execution"]["state"] == "declared" and not f.get("partial")):
         return None                                     # the entry ended: the position's own view
-    until = _ms(proposition.get("not_after"))
+    until = None if endless else _ms(proposition.get("not_after"))
     if proposition.get("send_after") and rec_id:
         try:
             until = int(sent[0]["at_ms"]) + int(json.loads(recs.path_of(root, rec_id).read_text())["order"]["rests_ms"])

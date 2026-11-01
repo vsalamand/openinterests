@@ -221,3 +221,76 @@ def test_a_proposal_whose_price_passed_its_stop_or_its_target_is_withdrawn_at_th
     #: a candle still forming says nothing
     _record(tmp_path, id="s--X-4", ends={"contract": True, "fails": []})
     assert engine.fails(tmp_path, now_ms=ISSUED + 2 * H - 60_000, read=read) == {}
+
+
+def test_a_short_is_withdrawn_in_the_mirror(tmp_path):
+    """A Short (stop 3.9 above, Target 3.1 below): a 1H high at or over the stop, or a low at or under the Target."""
+    short = {"direction": "short", "stop": "3.9", "target": {"price": "3.1", "kind": "level"},
+             "ends": {"contract": True, "fails": []}}
+    _record(tmp_path, **short)
+    up = [{"t": ISSUED + i * H, "o": "3.4", "h": h, "l": "3.3", "c": "3.4"} for i, h in enumerate(("3.5", "3.95"))]
+    assert engine.fails(tmp_path, now_ms=ISSUED + 2 * H + 60_000, read=lambda *a, **k: up) == {
+        "s--X-1": "the stop was reached before the entry · 1H high 3.9500 ≥ 3.9000"}
+    _record(tmp_path, id="s--X-2", **short)
+    down = [{"t": ISSUED + i * H, "o": "3.4", "h": "3.5", "l": lo, "c": "3.4"} for i, lo in enumerate(("3.3", "3.05"))]
+    assert engine.fails(tmp_path, now_ms=ISSUED + 2 * H + 60_000, read=lambda *a, **k: down) == {
+        "s--X-2": "the Target was reached before the entry · 1H low 3.0500 ≤ 3.1000"}
+
+
+def _withdrawn(js, why="the stop was reached before the entry · 1H low 3.1700 ≤ 3.1800"):
+    rid = js.ids["immediate"]
+    path = recs.path_of(js.sc.root, rid)
+    r = json.loads(path.read_text())
+    r["events"].append({"kind": recs.FAILED, "why": why})
+    path.write_text(json.dumps(r))
+    return rid, why
+
+
+def test_a_proposal_withdrawn_says_its_reason_alone_and_offers_no_entry_to_choose(js):
+    """The last pass on the Builder (b9-withdrawn): the engine's words alone under Approve — never « Testnet refuses this
+    order now: » before them —, no Market buy · Limit buy, an entry chosen refused in the same words as Approve."""
+    rid, why = _withdrawn(js)
+    s = js.desk.state(rid)
+    assert s["panel"] == "to_decide" and s["refusal"] == why and s["block"] == why
+    assert "entry" not in s and "refuses this order now" not in json.dumps(s, ensure_ascii=False)
+    got = js.desk.press(rid, "entry_choose", value="Fib 50 %")
+    assert not got["ok"] and got["say"] == "The stop was reached before the entry · 1H low 3.1700 ≤ 3.1800."
+    assert not js.desk.press(rid, "approve")["ok"]
+
+
+def test_a_proposal_withdrawn_leaves_the_markets_list(js):
+    """Markets lists the trades to decide, tradable now (ui.py): a proposal withdrawn by the engine is not one of them."""
+    from openinterests.research.momentum_breakout import ui
+    rid, why = _withdrawn(js)
+    r = json.loads(recs.path_of(js.sc.root, rid).read_text())
+    now = js.sc.t * 1000
+    f = recs.as_fiche(r, events=recs.events_of(js.sc.root, rid), now_ms=now)
+    assert f["failed"] == why and not ui.is_candidate(f, now)
+    r["events"] = [e for e in r["events"] if e.get("kind") != recs.FAILED]
+    assert ui.is_candidate(recs.as_fiche(r, events=recs.events_of(js.sc.root, rid), now_ms=now), now)
+
+
+def test_the_engine_withdrawal_past_the_stop_cancels_the_order_resting_in_its_words(js):
+    """#1131 through to the order (independent review of the closure): the engine's pass writes the withdrawal, the
+    trader then cancels the limit still resting, in the engine's words, and a new Approve is refused."""
+    from openinterests.research.momentum_breakout.record import ms
+    rid = _rested(js)
+    issued = ms(json.loads(recs.path_of(js.sc.root, rid).read_text())["close"])
+    hours = [{"t": issued + i * H, "o": "3.4", "h": "3.5", "l": lo, "c": "3.4"} for i, lo in enumerate(("3.3", "3.17"))]
+    why = "the stop was reached before the entry · 1H low 3.1700 ≤ 3.1800"
+    assert engine.fails(js.sc.root, now_ms=issued + 2 * H + 60_000, read=lambda *a, **k: hours) == {rid: why}
+    js.cycle()
+    assert _cancels(js) == [why]
+    assert recs.setup_refusal(recs.as_plan(json.loads(recs.path_of(js.sc.root, rid).read_text()))) == why
+
+
+def test_a_withdrawal_between_confirm_and_the_send_sends_nothing(js):
+    """Confirmed, then withdrawn by the engine before the trader's pass: the trader sends nothing, for that reason."""
+    rid = js.ids["immediate"]
+    js.desk.press(rid, "entry_choose", value="Fib 50 %")
+    js.desk.press(rid, "approve")
+    assert js.desk.press(rid, "confirm", quote_at=js.desk.state(rid)["quote"]["id"])["ok"]
+    rid, why = _withdrawn(js)
+    js.cycle(2)
+    assert not js.s.tn.log("sent")
+    assert [l["why"] for l in js.s.tn.log("no_trade")] == [why]
