@@ -1149,7 +1149,7 @@ def fails(root, *, now_ms: int, read, pacer=None) -> dict:
     out = {}
     for r in recommendations(root):
         facts = (r.get("ends") or {}).get("fails") or ()
-        if not facts or r.get("status") != "open" or any(e.get("kind") == _recs.FAILED for e in r["events"]):
+        if not _recs.endless(r) or r.get("status") != "open" or any(e.get("kind") == _recs.FAILED for e in r["events"]):
             continue
         if any(e.get("kind") == "filled" for e in _recs.events_of(root, r["id"])):
             continue
@@ -1169,6 +1169,31 @@ def fails(root, *, now_ms: int, read, pacer=None) -> dict:
             if k is not None and (hit is None or int(k["t"]) + step < hit[1]):
                 hit = (f"{x['what']} failed · {cf.WORDS[x['unit']]} close {D(str(k['c'])).normalize():f} "
                        f"{'<' if long else '>'} {x['level']}", int(k["t"]) + step)
+        #: A PRICE PAST ITS STOP OR ITS TARGET (Builder cadrage 42, § 2; the self-review of B8: without a validity, a
+        #: proposal past them stayed listed until the next gesture): the first closed 1H candle after its issue whose low
+        #: reaches the stop or whose high reaches the Target (a Short, the mirror) withdraws it — said once, as a failure
+        try:
+            rows = read(r["instrument"], "1h", issued - HOUR, now_ms, pacer=pacer)
+        except Exception as exc:                         # noqa: BLE001 — unread is never « holds »: named, read again
+            out.setdefault(r["id"], f"1h candles not read: {type(exc).__name__}")
+            rows = []
+        stop, target = D(str(r["stop"])), D(str(r["target"]["price"]))
+        from openinterests.research.momentum_breakout import chart as _chart
+        px = lambda x: f"{x.quantize(D(1).scaleb(-_chart.price_decimals(x)))}"   # noqa: E731 — as Hyperliquid quotes it
+        for c in rows:
+            end = int(c["t"]) + HOUR
+            if not issued < end <= now_ms or (hit is not None and end >= hit[1]):
+                continue
+            lo, hi = D(str(c["l"])), D(str(c["h"]))
+            got = ((lo <= stop and f"the stop was reached before the entry · 1H low {px(lo)} ≤ {px(stop)}")
+                   or (hi >= target and f"the Target was reached before the entry · 1H high {px(hi)} ≥ "
+                                        f"{px(target)}")) if long else (
+                   (hi >= stop and f"the stop was reached before the entry · 1H high {px(hi)} ≥ {px(stop)}")
+                   or (lo <= target and f"the Target was reached before the entry · 1H low {px(lo)} ≤ "
+                                        f"{px(target)}"))
+            if got:
+                hit = (got, end)
+                break
         if hit is not None:
             r["events"].append({"at": rec.iso(now_ms), "kind": _recs.FAILED, "why": hit[0], "close_ms": hit[1]})
             (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")

@@ -292,3 +292,27 @@ def test_a_new_form_trade_says_no_validity_and_no_time_left(site, width):
             _shot(p, "b8-no-duration", width, full=False)
         finally:
             b.close()
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_a_proposal_withdrawn_past_its_stop_says_why_and_offers_no_approve(site, width):
+    """Builder cadrage 42, § 2: the engine withdrew it at its pass — its page says the reason, no Approve."""
+    import playwright.sync_api as playwright
+    js, url = site
+    path = recs.path_of(js.sc.root, js.ids["immediate"])
+    r = json.loads(path.read_text())
+    r["ends"] = {"contract": True, "fails": []}
+    r["events"].append({"kind": recs.FAILED, "why": "the stop was reached before the entry · 1H low 3.17 ≤ 3.18"})
+    path.write_text(json.dumps(r))
+    js.render()
+    with playwright.sync_playwright() as pw:
+        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+        p = b.new_page(viewport={"width": width, "height": 900})
+        p.route("**/hyperliquid**", lambda rt_: rt_.fulfill(status=200, content_type="application/json", body="[]"))
+        try:
+            p.goto(url)
+            p.wait_for_function("document.body.innerText.indexOf('the stop was reached before the entry') >= 0")
+            assert p.locator('#oidecide button[data-g="approve"]:not([disabled])').count() == 0
+            _shot(p, "b9-withdrawn", width, full=False)
+        finally:
+            b.close()
