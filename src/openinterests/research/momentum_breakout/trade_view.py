@@ -556,6 +556,29 @@ def own_block(f, *, top) -> "str | None":
     return f"stale data · {when(top['stale_ms'])}" if top.get("stale_ms") else None
 
 
+#: THE DECISION NEVER SCROLLED AWAY (Builder cadrage 42, maquette j3s; Vincent, 2026-11-01: « le menu doit être sticky
+#: quand je scroll »), on a trade whose entry is chosen at the trade: on a desktop the Trade column stays in place beside
+#: the chart and the conditions; on a phone, once the panel's button is out of view, a bar at the bottom repeats Market
+#: buy · Limit buy, the entry and that button (`web.ENTRY_JS`, `oiDock`) — the same gestures, never others
+CHOOSER_CSS = (
+    "<style>@media(min-width:900px){.v6 .dside{position:sticky;top:75px;align-self:start}}"
+    ".v6 .ddock{display:none}"
+    "@media(max-width:899px){.v6 .ddock{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;flex-direction:column;"
+    "gap:8px;padding:10px 16px calc(12px + env(safe-area-inset-bottom));background:#0A0A0B;"
+    "border-top:1px solid rgba(255,255,255,.09)}.v6 .ddock[hidden]{display:none}"
+    ".v6 .ddock .dsd{display:flex;gap:6px}.v6 .ddock .dsd[hidden]{display:none}"
+    ".v6 .ddock .dsd button{flex:1;min-height:38px;border-radius:10px;background:transparent;border:1px solid #26262B;"
+    "color:#9A9A96;font:500 15px 'IBM Plex Sans',system-ui,sans-serif}"
+    ".v6 .ddock .dsd button[aria-pressed=true]{background:rgba(74,222,128,.14);border-color:#4ADE80;color:#4ADE80;"
+    "font-weight:600}.v6 .ddock .drow{display:flex;gap:8px;align-items:center}"
+    ".v6 .ddock .deb{flex:1;min-width:0;display:inline-flex;justify-content:space-between;align-items:center;gap:8px;"
+    "min-height:40px;padding:0 10px;border-radius:10px;background:#1A1A1E;border:1px solid #3A3A42;color:#F2F2F0;"
+    "font:600 14px 'IBM Plex Sans',system-ui,sans-serif;white-space:nowrap;overflow:hidden}"
+    ".v6 .ddock .deb i{font-style:normal;color:#C9C9C5}"
+    ".v6 .ddock .dgo{flex:1;min-height:40px;border:1px solid #4ADE80;border-radius:10px;background:#4ADE80;color:#06210F;"
+    "font:600 15px 'IBM Plex Sans',system-ui,sans-serif}.v6 .ddock .dgo:disabled{opacity:.35}"
+    ".v6{padding-bottom:calc(150px + env(safe-area-inset-bottom))}}</style>")
+
 #: A PREPARED ENTRY ON A PHONE (independent review, 2026-10-20): the Trade block first — its condition, price, risk
 #: and act —, Why and its chart right after, as a position's page reads; a desktop's two columns unchanged
 PREPARED_PHONE = ("<style>@media(max-width:899px){.v6 .dgrid{display:flex;flex-direction:column}"
@@ -568,15 +591,20 @@ def decide_page(f, n, *, top, p, capture, now_ms, perps, base, price=None, fundi
     #: Positioning under it — the side column on a desktop, next on a phone —, then the conditions
     #: ONE PHONE LAYOUT FOR MARKET AND LIMIT (independent review of b70bcb7, Builder lot B): the Trade block first on a
     #: trade whose entry is chosen at the trade, at Market as at a limit; a page validated before keeps its layout
-    return ((PREPARED_PHONE if f.get("wait") or f.get("limit_order") or f.get("entry_options") is not None else "")
+    chooser = f.get("entry_options") is not None
+    #: ON A TRADE WHOSE ENTRY IS CHOSEN AT THE TRADE, the conditions under the chart, the Trade column held beside them
+    #: (maquette j3s); a page validated before keeps its layout
+    cond = conditions(top.get("check"))
+    return ((PREPARED_PHONE if f.get("wait") or f.get("limit_order") or chooser else "")
+            + (CHOOSER_CSS if chooser else "")
             + '<div class="v6">' + header(f, decide_status(f, own=own, now_ms=now_ms))
             + '<div class="dgrid"><div class="dchart">' + why(top.get("sig"), chart_block(p), now_ms=now_ms,
-                                                              wait=f.get("wait")) + "</div>"
+                                                              wait=f.get("wait")) + (cond if chooser else "") + "</div>"
             + '<div class="dside">' + decide_card(f, n, base=base, price=price, funding=funding, net=net, own=own)
             + context(top.get("spot"), perps, venues=top.get("venues") or "—", cvd_source=top.get("cvd_source"),
                       cvd_pair=top.get("cvd_pair"), books=top.get("books"),
                       at_ms=(capture or {}).get("t_ms"), now_ms=now_ms, short=ui.is_short(f)) + "</div></div>"
-            + conditions(top.get("check")) + "</div>")
+            + ("" if chooser else cond) + "</div>")
 
 
 

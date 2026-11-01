@@ -13,7 +13,8 @@ plan's own entry, never listed here.
   level it does not name.
 - **EMA 20 · 50 · 200** — on the Setup's unit, on the whole history read (R4), at its last close before the instant.
 
-Each option is `{"name", "price", "words"}` — `words` its anchors or its origin, said where its price is shown. Whether an
+Each option is `{"name", "price", "words"}` — `words` its anchors or its origin, said where its price is shown; an EMA's
+carries its `curve`, `[[time s, value], …]`, drawn on the chart once it is chosen. Whether an
 option can live (the stop, the price now, the Target) is judged where the price now is read, at the trade. An option its
 candles cannot price is not listed and its reason is kept (`unknown`): never a price guessed.
 Pure: nothing here reads a file or the network."""
@@ -21,7 +22,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import indicators, pivot4h
+from openinterests.research.momentum_breakout import pivot4h
+from openinterests.research.paper.strategy_ema import ema
 
 from . import configuration as cf
 from . import evaluate as ev
@@ -29,6 +31,8 @@ from . import levels as lv
 
 FIBS = ("38.2", "50", "61.8")
 EMAS = (20, 50, 200)
+#: AN EMA'S CURVE ON THE CHART: its last points on the Setup's unit, enough for any frame the page opens on
+CURVE = 150
 #: THE NEAREST KEY REFERENCE, BY SIDE (R5): a Long's limit sits under the price, a Short's above it
 NEAREST = {"long": "Nearest support", "short": "Nearest resistance"}
 _UNIT = {"1h": "1h", "4h": "4h", "Daily": "1D"}
@@ -136,8 +140,11 @@ def compute(doc: dict, r: ev.Reading, record: dict, *, at_ms: int, sz: "int | No
         if isinstance(setup, str) or len(setup) < n:
             unknown[f"EMA {n}"] = setup if isinstance(setup, str) else f"{setup_tf} history too short for EMA {n}"
             continue
-        options.append({"name": f"EMA {n}", "price": _plain(indicators.ema_last(setup, n)),
-                        "words": f"EMA {n} · {setup_tf}"})
+        series = ema([k["c"] for k in setup], n)
+        #: THE CURVE THE LIMIT SITS ON, DRAWN WHEN IT IS CHOSEN (maquette j6): its last points, each at its candle
+        curve = [[int(k["t"]) // 1000, float(v)] for k, v in zip(setup[n - 1:], series)][-CURVE:]
+        options.append({"name": f"EMA {n}", "price": _plain(series[-1]), "words": f"EMA {n} · {setup_tf}",
+                        "curve": curve})
     if sz is not None:
         options = [_on_the_grid(o, record, sz) for o in options]
     return {"at_ms": int(at_ms), "options": options, **({"unknown": unknown} if unknown else {})}

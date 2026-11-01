@@ -40,7 +40,7 @@ def test_a_new_form_recommendation_carries_its_confirmation_failure_a_version_be
     #: THE 6-CANDLE HIGH THE ENTRY CLOSE BROKE (11.1, the scene's flat 1H high), read at the close before it
     assert r["ends"]["contract"] and r["ends"]["fails"] == [
         {"what": "Confirmation", "unit": "1h", "level": "11.1", "words": "1H close < 11.1"}]
-    assert rt.cancelled_if(r) == "1H close < 11.1 · Target or stop first"
+    assert rt.cancelled_if(r) == "1H close < 11.100 · Target or stop first"
 
 
 def test_a_version_before_records_no_contract(root):
@@ -140,10 +140,10 @@ def _rested(js):
     rid = js.ids["immediate"]
     js.desk.press(rid, "entry_choose", value="Fib 50 %")
     s = js.desk.state(rid)
-    assert s["card"]["ends"] == "1H close < 3.3 · Target or stop first"
+    assert s["card"]["ends"] == "1H close < 3.3000 · Target or stop first"
     js.desk.press(rid, "approve")
     p = js.s.proposal(rid)
-    assert "or 1H close < 3.3 · Target or stop first" in p["order_type"]
+    assert "or 1H close < 3.3000 · Target or stop first" in p["order_type"]
     assert js.desk.press(rid, "confirm", quote_at=js.desk.state(rid)["quote"]["id"])["ok"]
     js.cycle(2)
     assert js.s.tn.log("sent") and not js.s.tn.log("entry_cancel")

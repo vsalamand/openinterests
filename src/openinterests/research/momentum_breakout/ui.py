@@ -437,9 +437,10 @@ def file_of(href: str) -> str:
 
 
 def redirect(href: str) -> str:
-    """A former address, sent on to the object's page (Telegram's older links)."""
+    """A former address, sent on to the object's page (Telegram's older links) — its « #limit » with it (Define Entry,
+    lot B5's review: a card proposed again sends its former link through here)."""
     return (f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={h(href)}">'
-            f'<link rel="canonical" href="{h(href)}"><script>location.replace({json.dumps(href)})</script>'
+            f'<link rel="canonical" href="{h(href)}"><script>location.replace({json.dumps(href)} + location.hash)</script>'
             f'<a href="{h(href)}">{h(href)}</a>')
 
 

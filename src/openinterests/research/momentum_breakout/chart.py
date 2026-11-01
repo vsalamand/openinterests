@@ -304,6 +304,15 @@ function oiTriggerLines(c, L, t, bars, tfs) {
     if (to > from) c.addSeries(L.LineSeries, opts).setData([{time: from, value: t.level.price}, {time: to, value: t.level.price}]);
   }
 }
+//: NO TWO NAMES LAID OVER EACH OTHER, WHATEVER THEY NAME (Builder cadrage 42: « Limit · Fib 50 % » over « Weekly ·
+//: Previous low »): the orders' names (`oiHeldNames`) and the levels' (`oiNamed`) spaced together, each from its own
+//: place (`data-y`), the lower pushed down
+function oiSpaceNames(el) {
+  var last = -99;
+  [].slice.call(el.querySelectorAll(".oiheld,.oinamed")).filter(function (t) { return !t.hidden && t.dataset.y !== undefined; })
+    .sort(function (a, b) { return a.dataset.y - b.dataset.y; })
+    .forEach(function (t) { var top = Math.max(+t.dataset.y, last + 16); last = top; t.style.top = top + "px"; });
+}
 //: NAMED IN THE CHART, NEVER IN THE PRICE COLUMN (timeframe mandate §2, checkpoint A): a configuration's B and C on the
 //: charts of a shorter unit, the trigger's level on its own — a dashed line, its name at its price on the left
 function oiNamed(el, c, s, t, tfs) {
@@ -325,7 +334,9 @@ function oiNamed(el, c, s, t, tfs) {
     el.appendChild(n); return n; });
   //: A NAME OUT OF THE FRAME IS HIDDEN, never laid over the timeframes' tabs (M3, revision 4)
   function place() { var hgt = el.clientHeight; xs.forEach(function (x, k) { var y = s.priceToCoordinate(x.price);
-    tags[k].hidden = y === null || y < 17 || y > hgt; if (!tags[k].hidden) tags[k].style.top = Math.round(y - 17) + "px"; }); }
+    tags[k].hidden = y === null || y < 17 || y > hgt;
+    if (!tags[k].hidden) { tags[k].dataset.y = Math.round(y - 17); tags[k].style.top = tags[k].dataset.y + "px"; } });
+    oiSpaceNames(el); }
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
   c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
@@ -358,8 +369,11 @@ function oiHeldNames(el, c, s, xs) {
       return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
       .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
       .forEach(function (q) { var t = tags[q.k];
+        //: A LIMIT CHOSEN AT THE TRADE NAMED AT ONCE (`oiHeldName`), never at the next render only
+        t.textContent = (window.oiHeldNameOf || {})[xs[q.k].key] || xs[q.k].title;
         t.hidden = q.y === null || q.y < 17 || q.y > hgt; if (t.hidden) return;
-        var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.style.top = top + "px"; }); }
+        var top = Math.max(Math.round(q.y + 2), last + 16); last = top; t.dataset.y = top; t.style.top = top + "px"; });
+    oiSpaceNames(el); }
   c.oiPlaceNames = place;
   requestAnimationFrame(function () { requestAnimationFrame(place); });
   setTimeout(place, 400);
@@ -450,6 +464,10 @@ function oiDrawChart(el, p, o) {
   var named = [];
   if (web && p.held) p.held.forEach(function (l) {
     var o = (window.oiHeldOverride || {})[l.title] || {}, price = o.price || l.price, title = o.title || l.title;
+    //: A LIMIT CHOSEN AT THE TRADE (`oiHeldName`) keeps its role across a timeframe switch
+    (c.oiBaseRoles = c.oiBaseRoles || {})[l.title] = l.role || "plan";
+    var r0 = (window.oiHeldRoleOf || {})[l.title] || l.role;
+    l = Object.assign({}, l, {role: r0});
     var role = l.role === "limit" && window.oiOnBookNow ? "placed" : (l.role || "plan"), st = OI_ROLE_STYLE[role];
     c.oiLines.push({price: price, axis: true, title: web ? "" : title});
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
@@ -457,6 +475,9 @@ function oiDrawChart(el, p, o) {
       axisLabelVisible: l.axis !== false, title: web ? "" : title});
     if (l.name) named.push({key: l.title, price: price, title: l.name}); });
   if (named.length) oiHeldNames(el, c, s, named);
+  c.oiBarTimes = {}; p.bars.forEach(function (k) { c.oiBarTimes[k.time] = 1; });
+  //: THE EMA A CHOSEN LIMIT SITS ON, kept across a timeframe switch (`oiEmaCurve`)
+  if (web && window.oiEmaOn) window.oiEmaOn(c);
   (window.oiCharts = window.oiCharts || []).push(c);
   //: THE TIMEFRAME, named on the chart (Vincent, 2026-10-04).
   if (!small && L.createTextWatermark) L.createTextWatermark(c.panes()[0], {horzAlign: "left", vertAlign: "top",
@@ -657,6 +678,34 @@ function oiOnBook(on) {
     var st = OI_ROLE_STYLE[on ? "placed" : "limit"];
     try { c.oiHeld[k].applyOptions({lineStyle: st[0], lineWidth: st[1]}); } catch (e) {} }); });
 }
+//: A LIMIT CHOSEN AT THE TRADE, NAMED AND DRAWN AS A LIMIT AT ONCE (Builder cadrage 42; lot B3's review: the name came at
+//: the next render only): « Limit · Fib 50 % », dashed; `name` null gives the line back its own name and role
+window.oiHeldNameOf = window.oiHeldNameOf || {}; window.oiHeldRoleOf = window.oiHeldRoleOf || {};
+function oiHeldName(key, name, role) {
+  if (name) { window.oiHeldNameOf[key] = name; window.oiHeldRoleOf[key] = role; }
+  else { delete window.oiHeldNameOf[key]; delete window.oiHeldRoleOf[key]; }
+  (window.oiCharts || []).forEach(function (c) { var l = c.oiHeld && c.oiHeld[key];
+    var r = role || (c.oiBaseRoles || {})[key] || "plan";
+    if (l && c.oiRoles) { c.oiRoles[key] = r === "placed" ? "limit" : r;
+      var st = OI_ROLE_STYLE[r === "limit" && window.oiOnBookNow ? "placed" : r];
+      try { l.applyOptions({lineStyle: st[0], lineWidth: st[1]}); } catch (e) {} }
+    if (c.oiPlaceNames) requestAnimationFrame(c.oiPlaceNames); });
+}
+//: THE EMA A CHOSEN LIMIT SITS ON, ITS CURVE DRAWN (maquette j6): its points on the Setup's unit, each at a candle the
+//: chart holds — none on a frame whose candles it does not share; `points` null takes it away
+function oiEmaOn(c) {
+  if (c.oiEma) { try { c.removeSeries(c.oiEma); } catch (e) {} c.oiEma = null; }
+  var pts = (window.oiEmaNow || []).filter(function (x) { return c.oiBarTimes && c.oiBarTimes[x[0]]; });
+  if (pts.length < 2) return;
+  c.oiEma = c.addSeries(LightweightCharts.LineSeries, {color: "#c4a0ff", lineWidth: 1, priceLineVisible: false,
+    lastValueVisible: false, crosshairMarkerVisible: false});
+  c.oiEma.setData(pts.map(function (x) { return {time: x[0], value: x[1]}; }));
+}
+function oiEmaCurve(points) {
+  window.oiEmaNow = points || null;
+  (window.oiCharts || []).forEach(function (c) { try { oiEmaOn(c); } catch (e) {} });   //: a chart removed by a switch
+}
+window.oiHeldName = oiHeldName; window.oiEmaCurve = oiEmaCurve; window.oiEmaOn = oiEmaOn;
 window.oiHeldLine = oiHeldLine; window.oiHeldLines = oiHeldLines; window.oiOnBook = oiOnBook;
 function oiPlanEntry(price) {
   window.oiPlanEntryAt = price;

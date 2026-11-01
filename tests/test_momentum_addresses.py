@@ -40,7 +40,7 @@ def test_every_page_resolves_its_links_from_the_root():
 def test_a_former_address_leads_to_the_new_one():
     page = ui.redirect("/trade/17")
     assert 'http-equiv="refresh" content="0; url=/trade/17"' in page
-    assert 'location.replace("/trade/17")' in page
+    assert 'location.replace("/trade/17" + location.hash)' in page
 
 
 def test_a_number_proposed_again_leads_to_its_plan_s_trade_now(tmp_path):
