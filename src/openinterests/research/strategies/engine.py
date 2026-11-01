@@ -21,6 +21,7 @@ Controls:
 from __future__ import annotations
 
 import json
+import logging
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from . import evaluate as ev
 from . import trade_top
 
 H4, DAY = ev.H4, ev.DAY
+log = logging.getLogger(__name__)
 HOUR = 3_600_000
 DIR = "recommendations"
 CLOSES = "closes.jsonl"
@@ -318,12 +320,25 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
             got["order"] = order
             #: ITS TARGET IN R FROM ITS LIMIT (Vincent, 2026-10-30, option b): the one Target every surface reads
             got["target"] = composer.at_limit(got["direction"], order["price"], got["stop"], got["target"], sizes[coin])
+        if order is None:
+            #: THE LIMITS IT CAN BE ENTERED AT, CHOSEN AT THE TRADE (Builder cadrage 42, § 2): priced at this close
+            got["entry_options"] = _entry_options(d, r, got, close_ms, sizes[coin])
         if order is not None and "level" in order:
             got["trigger"]["named"] = got["trigger"].get("named", []) + [
                 {"price": float(order["price"]), "title": order["level"]["words"],
                  "timeframe": cf.read(d)["entry"]["timeframe"], "kind": "trigger"}]
         out.append(got)
     return out, why
+
+
+def _entry_options(d: dict, r, record: dict, close_ms: int, sz: int) -> dict:
+    """`entry_options.compute`, never in the way of the recommendation: a failure lists no limit and says so."""
+    from . import entry_options
+    try:
+        return entry_options.compute(d, r, record, at_ms=close_ms, sz=sz)
+    except Exception as exc:                            # noqa: BLE001 — Market stays; the limits say why they are not
+        log.exception("entry options of %s", record.get("id"))
+        return {"at_ms": int(close_ms), "options": [], "unknown": {"Limits": f"not computed: {exc}"}}
 
 
 def entry_order(d: dict, r, a: dict, record: dict) -> "dict | str | None":

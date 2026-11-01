@@ -5707,8 +5707,8 @@ ORDER_PATH_MUTATIONS = [
     # -- the independent review of 29cfa67c (M3, lot P4): the plan drawn at the price applied, the condition before the act
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/web_decide.py',
      "what": "the chart keeps the rule's price after Use",
-     "old": '                    "plan_entry": None if isinstance(x, str) else str(x["now"]),',
-     "new": '                    "plan_entry": None,'},
+     "old": '                   "plan_entry": None if isinstance(x, str) else str(x["now"]),',
+     "new": '                   "plan_entry": None,'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/market.py',
      "what": "a prepared entry's box drawn at the plan's price, not its own",
      "old": '            p = dict(p, entry=float(n["basis"]))',

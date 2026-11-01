@@ -885,7 +885,10 @@ def entry_role(f) -> dict:
     at its trigger — « Limit », placed once its order is on the book; an immediate entry's worst price, or B's cap, a
     bound, « Max buy » / « Min sell » — never drawn as an order resting."""
     if f.get("limit_order") or (f.get("wait") or {}).get("order"):
-        return {"role": "placed" if f.get("prepared_state") in ("resting", "partly") else "limit", "name": "Limit"}
+        #: A LIMIT CHOSEN AT THE TRADE NAMES ITS CONDITION (Builder cadrage 42): « Limit · Fib 50 % »
+        o = f.get("limit_order") or {}
+        name = f"Limit · {o['level']['words']}" if o.get("chosen") else "Limit"
+        return {"role": "placed" if f.get("prepared_state") in ("resting", "partly") else "limit", "name": name}
     return {"role": "bound", "name": "Min sell" if ui.is_short(f) else "Max buy"}
 
 
