@@ -1358,7 +1358,10 @@ SCRIPT = r"""
       //: HOW LONG A LIMIT RESTS: the plan's validity, from its placing — set with the order it bounds
       if (part === "order" && o && vn != null) h += field("Rests", numH("evalid", vn, U[e.kind === "trigger" ? e.timeframe : g.timeframe] + " candles"));
       return '<div id="bent">' + h + "</div>"; }
-    function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; t.kind = segVal("etrig") || t.kind;
+    //: ANOTHER TRIGGER STARTS FROM ITS CONVENTION (Builder cadrage 42, § 3): never the former kind's length carried over
+    var NAMED_N = {ema: ["20", "50", "200"], breakout: ["20", "55"]};
+    function read() { e.kind = segVal("ekind") || e.kind; e.timeframe = segVal("etf") || e.timeframe; var k0 = t.kind; t.kind = segVal("etrig") || t.kind;
+      if (t.kind !== k0 && NAMED_N[t.kind] && NAMED_N[t.kind].indexOf(String(t.n)) < 0) t.n = "20";
       t.period = segVal("eper") || t.period; t.level = segVal("elev") || t.level; t.strength = segVal("estr") || t.strength;
       if (segVal("en")) t.n = segVal("en"); if (numVal("ewait")) e.wait = numVal("ewait"); if (numVal("emax")) e.max_over = shift(numVal("emax"), -2);
       var k = segVal("eorder"); if (k === "once") o = null; else if (k === "limit" && !o) o = {kind: "limit", price: prices()[0][0]};

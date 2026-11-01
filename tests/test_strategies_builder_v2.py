@@ -352,6 +352,22 @@ def test_the_entry_sheet_names_the_recognised_lengths_never_a_number_to_type(pag
 
 
 @pytest.mark.render
+def test_another_trigger_starts_from_its_convention_never_the_former_s_length(page):
+    """The saved trigger is a 6-candle breakout: choosing « Close above EMA » starts from EMA 20, pressed — never an
+    EMA 6 carried over from the breakout."""
+    p, root = page
+    p.locator("[data-sec=plan]:visible").first.click()
+    p.locator("#bentry [data-rr=ent-conf]").click()
+    p.wait_for_selector(".sheet")
+    p.locator('#blayer [data-seg="etrig"] button[data-v="ema"]').click()
+    assert p.locator('#blayer [data-seg="en"] [aria-pressed="true"]').all_inner_texts() == ["EMA 20"]
+    p.locator("#blayer [data-sa='1']").click()
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+    [c] = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "entry"]
+    assert (c["element"], c["params"]["n"]) == ("m.close_vs_ema", "20"), c
+
+
+@pytest.mark.render
 def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settings(page):
     """M3, revision 4 (lot N3): beside the N-candle high and the EMA, « Close above B » (a structure's), « Close above a
     key level » (a period and its fixed level alone) and « Close above the last pivot » (its strength) — each written
