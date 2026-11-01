@@ -220,7 +220,7 @@ def test_every_version_saved_from_now_on_is_in_the_contract_s_form_said_before_s
     from openinterests.research.strategies import composition as cp
     from openinterests.research.strategies import editor as ed
     b = route_b()
-    assert "ends" not in cp.read(b) and cf.upgrade_effects(b) == [cf.R1_WORDS]
+    assert "ends" not in cp.read(b) and cf.upgrade_effects(b) == [cf.R1_WORDS, cf.NO_WAIT_WORDS, cf.NO_TIME_EXIT_WORDS]
     up = dict(b, **cf.upgrade(doc.rules(b)))
     assert cp.read(up)["ends"] == cf.CONTRACT and doc.validate(up) == [] and cf.upgrade_effects(up) == []
     store.seed(tmp_path)

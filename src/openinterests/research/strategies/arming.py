@@ -59,11 +59,17 @@ def _broken(doc: dict, r: ev.Reading, cfg: dict, conf: dict, closes: list, long:
     s, k = conf.get("structure"), conf.get("candle")
     ref = s["low"] if s else (k["l"] if long else k["h"])
     word = cf.WORDS[cfg["timeframe"]]
+    #: ITS DEFINITION'S INVALIDATION, A CHOICE IN THE CONTRACT'S FORM (§ 7): written `{"of": "definition"}`; a version
+    #: before keeps it always
+    own = (doc["result"].get("composition") or {}).get("ends") != cf.CONTRACT or any(
+        x.get("of") == "definition" for x in cfg.get("invalidation", []))
     for i, c in enumerate(closes):
-        if (c["c"] < ref) if long else (c["c"] > ref):
+        if own and ((c["c"] < ref) if long else (c["c"] > ref)):
             name = ("C" if long else "C′") if s else "the signal candle"
             return f"{word} close {c['c']} {'under' if long else 'above'} {name} {ref}"
         for x in cfg.get("invalidation", []):
+            if x["of"] == "definition":
+                continue
             if x["of"] == "b":
                 level, name = s["entry"], "B" if long else "B′"
             elif x["of"] == "ema":
@@ -107,7 +113,29 @@ def missing(doc: dict, r: ev.Reading) -> "dict | None":
     return None
 
 
-def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
+def _watched(doc: dict, r: ev.Reading, cfg: dict, last: int, step: int, long: bool, kept: "dict | None"):
+    """THE SETUP WATCHED WITHOUT A WAIT (Builder cadrage 42, § 3; the engine's per-market state, `armed.update`):
+    `[(confirmed_ms, configuration)]` of the Setup still shown at the last close, None once it no longer is — its
+    failure is its criteria's own end (a divergence beyond its second pivot, a level closed back past, a structure
+    under C) —, or why it is undecidable. Its confirmation is the one kept for it; a Setup seen first, the close that
+    first showed it, within the history read; a newer Setup replaces it."""
+    now = _confirmed(doc, r, cfg, last, long)
+    if not isinstance(now, dict):
+        return now
+    if kept and kept.get("id") == now["id"]:
+        return [(int(kept["confirmed_ms"]), now)]
+    hist = r_candles(r, cfg)
+    first = hist[0]["t"] if hist else last
+    c = last
+    while c - step >= first:
+        before = _confirmed(doc, r, cfg, c - step, long)
+        if not isinstance(before, dict) or before["id"] != now["id"]:
+            break
+        c -= step
+    return [(c, now)]
+
+
+def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None, kept: "dict | None" = None) -> dict:
     """The market's state at `r.closed_at_ms` for the version `doc` (one on its units' closes). `sealed`: an
     authorised wait's fixed level — `{"configuration", "index", "level"}` —, the value confirmed its Entry criterion
     at `index` is judged against on that configuration (M3, revision 4): a new value of its definition never
@@ -117,7 +145,8 @@ def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
     long = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
     step, T = cf.STEP[cfg["timeframe"]], r.closed_at_ms
     last = T // step * step
-    n = int(e["wait"]) if e["kind"] == "trigger" else 1
+    #: NO WAIT COUNTED (§ 3, the contract's form): None — its Setup watched until its own end (`_watched`)
+    n = (int(e["wait"]) if "wait" in e else None) if e["kind"] == "trigger" else 1
     #: CONTEXT, ABSTAINS WHEN AND THE UNIVERSE at their last close at T, read whatever the configuration
     rest = [c for c in doc["selection"]["criteria"] if c.get("role") not in ("setup", "entry")]
     context = ev.evaluate(dict(doc, selection=dict(doc["selection"], criteria=rest)), r)
@@ -128,9 +157,26 @@ def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
         return dict(out, state=UNDECIDABLE, reasons=[gap["why"]], missing=gap)
     #: the most recent configuration confirmed within the wait, newest first: confirmed at c when seen at c, not
     #: as the same one at the close before
-    before = _confirmed(doc, r, cfg, last - n * step, long)
-    seen_at = []
-    for j in range(n - 1, -1, -1):
+    if n is None:
+        got = _watched(doc, r, cfg, last, step, long, kept)
+        if isinstance(got, str):
+            return dict(out, state=UNDECIDABLE, reasons=[got])
+        if got is None and kept:
+            #: THE SETUP WATCHED NO LONGER SHOWN: its invalidation, if one is chosen and a close passed it, is said as
+            #: such; otherwise its Setup failed — its watching ends, never a count
+            was = _confirmed(doc, r, cfg, int(kept["confirmed_ms"]), long)
+            if isinstance(was, dict) and was["id"] == kept.get("id") and seen["invalidates"]:
+                closes = [k for k in r_candles(r, cfg) if int(kept["confirmed_ms"]) < k["t"] + step <= T]
+                why = _broken(doc, r, cfg, was, closes, long)
+                if why is not None:
+                    return dict(out, state=INVALIDATED, reasons=[why],
+                                configuration=dict(was, confirmed_ms=int(kept["confirmed_ms"]), kind=cfg["kind"],
+                                                   timeframe=cfg["timeframe"]))
+            return dict(out, reasons=[f"its Setup no longer holds · {cf.WORDS[cfg['timeframe']]}"])
+        seen_at = got or []
+    before = _confirmed(doc, r, cfg, last - n * step, long) if n is not None else None
+    seen_at = seen_at if n is None else []
+    for j in range(n - 1, -1, -1) if n is not None else ():
         c = last - j * step
         now = _confirmed(doc, r, cfg, c, long)
         if isinstance(now, str):
@@ -142,7 +188,7 @@ def state(doc: dict, r: ev.Reading, sealed: "dict | None" = None) -> dict:
         return dict(out, reasons=[f"no setup confirmed · {cf.WORDS[cfg['timeframe']]}"])
     confirmed_ms, conf = seen_at[-1]
     out.update(configuration=dict(conf, confirmed_ms=confirmed_ms, kind=cfg["kind"], timeframe=cfg["timeframe"]),
-               candles_left=n - (last - confirmed_ms) // step)
+               candles_left=None if n is None else n - (last - confirmed_ms) // step)
     after = [k for k in r_candles(r, cfg) if confirmed_ms < k["t"] + step <= T]
     if seen["invalidates"]:
         why = _broken(doc, r, cfg, conf, after, long)

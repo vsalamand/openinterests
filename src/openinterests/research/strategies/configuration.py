@@ -44,10 +44,18 @@ PRICES = ("at_b", "breakout_level", "under_close")
 #: THE PROPOSED WAITS (§3.3): prefilled in the Entry sheet, editable; never read by the engine
 PROPOSED_WAIT = {"structure": "10", "signal": "3"}
 DEFAULT_MAX_OVER = "0.01"
-INVALIDATION_OF = ("b", "ema", "level")
+INVALIDATION_OF = ("b", "ema", "level", "definition")
+#: THE CONVENTIONS WITHOUT A FIELD (Builder cadrage 42, § 3; § 7 « invalidation facultative, None par défaut »), for a
+#: version in the contract's form: no wait counted in candles (its Watching ends on its Setup's failure, a newer Setup,
+#: its invalidation or Dismiss), no time exit (R2), and its definition's invalidation — a close beyond C, or beyond the
+#: signal candle — one choice among the others (`{"close", "of": "definition"}`), none by default
+NO_WAIT_WORDS = "its wait no longer counted in candles: until its Setup fails, a newer Setup, its invalidation or Dismiss"
+NO_TIME_EXIT_WORDS = "its exit after N candles removed: Stop · Target"
 #: A NEW STRATEGY'S PLAN: a 4H signal entered at its confirmation — shown, editable, labelled; it decides nothing
 DEFAULTS = {"direction": "long", "configuration": {"kind": "signal", "timeframe": "4h"},
             "entry": {"kind": "confirmation", "max_over": DEFAULT_MAX_OVER}, "stop": {"kind": "signal_extreme"},
+            #: A NEW STRATEGY IS IN THE CONTRACT'S FORM (Builder cadrage 42): no invalidation until one is chosen (§ 7)
+            "ends": CONTRACT,
             "target": {"kind": "r_multiple", "r": "2"}, "validity": {"kind": "candles", "n": "6"}}
 
 
@@ -83,7 +91,8 @@ def _active(criteria, role) -> list:
 def _invalidation(x, kind: str) -> "str | None":
     if not isinstance(x, dict) or not all(isinstance(v, str) for v in x.values()) or x.get("close") not in ("above", "below"):
         return "a close above or below a reference"
-    shape = {"b": {"close", "of"}, "ema": {"close", "of", "n"}, "level": {"close", "of", "level", "period"}}.get(x.get("of"))
+    shape = {"b": {"close", "of"}, "ema": {"close", "of", "n"}, "level": {"close", "of", "level", "period"},
+             "definition": {"close", "of"}}.get(x.get("of"))
     if shape is None or set(x) != shape:
         return f"a close beyond {', '.join(INVALIDATION_OF)} with its parameter"
     if x["of"] == "b" and kind != "structure":
@@ -159,14 +168,17 @@ def check(comp, criteria=()) -> list:
         if entries:
             errors.append(f"{p}.entry: an Entry criterion needs the trigger entry")
     elif e.get("kind") == "trigger":
-        if set(e) != {"kind", "timeframe", "wait", "max_over"} or e["timeframe"] not in UNITS \
+        if (set(e) | ({"wait"} if comp.get("ends") == CONTRACT else set())) != {"kind", "timeframe", "wait", "max_over"} \
+                or e["timeframe"] not in UNITS \
                 or not _num(e["max_over"], Decimal(0), Decimal("0.2")):
             errors.append(f"{p}.entry: a trigger on 1h, 4h or Daily and a share 0–20 %")
         elif STEP[e["timeframe"]] > STEP[tf]:
             errors.append(f"{p}.entry: the entry's unit equal to or shorter than the configuration's, {WORDS[tf]}")
         elif any(unit(c) != e["timeframe"] for c in entries):
             errors.append(f"{p}.entry: every Entry criterion on the entry's unit, {WORDS[e['timeframe']]}")
-        if not _num(e.get("wait"), 1, 500, whole=True):
+        if comp.get("ends") == CONTRACT and "wait" not in e:
+            pass                                        # no wait counted (§ 3): its events end its Watching
+        elif not _num(e.get("wait"), 1, 500, whole=True):
             errors.append(f"{p}.entry.wait: a whole number of {WORDS[tf]} candles, 1 to 500 — written, never implied")
     else:
         errors.append(f"{p}.entry.kind: {' or '.join(ENTRIES)}")
@@ -188,6 +200,9 @@ def check(comp, criteria=()) -> list:
     if "after_fill" in comp:
         from . import after_fill
         errors += after_fill.check(comp["after_fill"], comp, criteria)
+        #: NO EXIT AFTER N CANDLES IN THE CONTRACT'S FORM (R2, ratified 2026-11-01): no duration of reference
+        if comp.get("ends") == CONTRACT and comp["after_fill"].get("kind") == "time_exit":
+            errors.append(f"{p}.after_fill: no exit after N candles in the contract's form (R2)")
     return errors
 
 
@@ -232,7 +247,9 @@ def read(doc: dict) -> "dict | None":
         cfg = dict(comp["configuration"], invalidation=list(comp["configuration"].get("invalidation", [])))
         e = comp["entry"]
         entry = dict(e) if e["kind"] == "trigger" else dict(e, timeframe=cfg["timeframe"])
-        return {"configuration": cfg, "entry": entry, "invalidates": True}
+        #: AN INVALIDATION ONLY WHEN ONE IS CHOSEN, in the contract's form (§ 7); a version before keeps its definition's
+        return {"configuration": cfg, "entry": entry,
+                "invalidates": comp.get("ends") != CONTRACT or bool(cfg["invalidation"])}
     e = comp["entry"]
     if e["kind"] == "structure":
         cfg = {"kind": "structure", "timeframe": "4h", "invalidation": []}
@@ -253,8 +270,13 @@ def upgrade_effects(rules: dict) -> list:
     res = rules.get("result") or {}
     #: THE CONTRACT'S ENDS ADOPTED AT SAVE (Builder cadrage 42, § 4; R1 ratified 2026-11-01): a plan saved before them
     #: gains them — said before Save, as every conversion
+    comp0 = res.get("composition") or {}
     ends = ([R1_WORDS] if res.get("kind") in ("plan:composed", "plan:4h-structure-long")
-            and (res.get("composition") or {}).get("ends") != CONTRACT else [])
+            and comp0.get("ends") != CONTRACT else [])
+    if ends and (comp0.get("entry") or {}).get("wait"):
+        ends.append(NO_WAIT_WORDS)
+    if ends and (comp0.get("after_fill") or {}).get("kind") == "time_exit":
+        ends.append(NO_TIME_EXIT_WORDS)
     if last_closed(rules):
         return ends
     seen = read({"result": rules["result"], "risk": rules["risk"]}) if rules.get("result") else None
@@ -275,6 +297,43 @@ def upgrade_effects(rules: dict) -> list:
     return out + ends
 
 
+def _contract_form(comp: dict) -> None:
+    """A composition put in the contract's form, in place: its ends; no wait counted; no time exit (R2); a version
+    converted keeps its definition's invalidation as a choice, written — a new one has none (§ 7)."""
+    if comp.get("ends") != CONTRACT:
+        _convert(comp)
+    comp["entry"].pop("wait", None)
+    #: ITS SENSE FOLLOWS THE DIRECTION (§ 7): a Long's definition is a close below, a Short's above
+    for x in comp["configuration"].get("invalidation", []):
+        if x.get("of") == "definition":
+            x["close"] = "below" if comp.get("direction", "long") == "long" else "above"
+
+
+def _convert(comp: dict) -> None:
+    """A version saved before, converted: its ends; no time exit (R2); its definition's invalidation kept, written."""
+    comp["ends"] = CONTRACT
+    comp["entry"].pop("wait", None)
+    if (comp.get("after_fill") or {}).get("kind") == "time_exit":
+        comp["after_fill"] = {"kind": "hold"}
+    cfg = comp["configuration"]
+    inv = list(cfg.get("invalidation", []))
+    if not any(x.get("of") == "definition" for x in inv):
+        cfg["invalidation"] = [{"close": "below" if comp.get("direction", "long") == "long" else "above",
+                                "of": "definition"}] + inv
+
+
+def keep_definition(rules: dict) -> None:
+    """A version converted keeps its definition's invalidation, in place (`_convert`), even after an operation that
+    rewrote its configuration from the version before's view."""
+    comp = (rules.get("result") or {}).get("composition")
+    if not is_v2(comp):
+        return
+    inv = list(comp["configuration"].get("invalidation", []))
+    if not any(x.get("of") == "definition" for x in inv):
+        comp["configuration"]["invalidation"] = [{"close": "below" if comp.get("direction", "long") == "long" else "above",
+                                                  "of": "definition"}] + inv
+
+
 def upgrade(rules: dict) -> dict:
     """A version's rules in this form, for a version written after the mandate: the clock of its units' closes; a
     plan composed of its configuration — its entry of then — entered at the confirmation, its other modules kept;
@@ -290,15 +349,16 @@ def upgrade(rules: dict) -> dict:
     roles.fill(crit, v2=True)
     res = out["result"]
     if res["kind"] == "plan:composed" and is_v2(res.get("composition")):
-        #: EVERY VERSION SAVED FROM NOW ON IS IN THE NEW FORM (Builder cadrage 42, § 4; R1): its contract's ends
-        res["composition"]["ends"] = CONTRACT
+        #: EVERY VERSION SAVED FROM NOW ON IS IN THE NEW FORM (Builder cadrage 42, § 4; R1): its contract's ends — and its
+        #: conventions without a field (§ 3), a version converted keeping its definition's invalidation, said
+        _contract_form(res["composition"])
     if res["kind"] not in ("plan:composed", "plan:4h-structure-long") or is_v2(res.get("composition")):
         return out
     doc = {"result": res, "risk": out["risk"]}
     comp, seen = cp.read(doc), read(doc)
     cfg = {"kind": seen["configuration"]["kind"], "timeframe": seen["configuration"]["timeframe"]}
-    new = dict(comp, configuration=cfg, entry={"kind": "confirmation", "max_over": comp["entry"].get("max_over", DEFAULT_MAX_OVER)},
-               ends=CONTRACT)
+    new = dict(comp, configuration=cfg, entry={"kind": "confirmation", "max_over": comp["entry"].get("max_over", DEFAULT_MAX_OVER)})
+    _contract_form(new)
     #: THE STRUCTURE CRITERION ON ITS UNIT: the engine's 4h one read as the Builder's
     for i, c in enumerate(crit):
         if c.get("element") == "4h.structure_abc":

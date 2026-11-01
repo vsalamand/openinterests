@@ -254,12 +254,15 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
     from . import configuration as cf
     comp = composition.read(d)
     amount, base = _capital(root, d)
+    #: THE ENGINE'S PER-MARKET STATE (`armed.update`): a Setup watched without a wait keeps its confirmation
+    got = armed.load(root, d["id"])
+    kept = ((got or {}).get("markets") or {}) if (got or {}).get("version") == d["version"] else {}
     act = "observation" if observed else "activation"
     activated = _activated_ms(root, d["id"], "observe" if observed else "activate")
     out, why = [], {}
     for coin, r in sorted(readings.items()):
         r = replace(r, closed_at_ms=close_ms)
-        a = arming.state(d, r, sealed=sealed(coin) if sealed else None)
+        a = arming.state(d, r, sealed=sealed(coin) if sealed else None, kept=kept.get(coin))
         if states is not None:
             states[coin] = a
         if a["state"] == arming.INVALIDATED and invalidated is not None:

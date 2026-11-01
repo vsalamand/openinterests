@@ -163,7 +163,8 @@ def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page
     p.wait_for_function("document.querySelector('#bdirseg [data-rdir=short]').getAttribute('aria-pressed') === 'true'")
     comp = draft(root)["result"]["composition"]
     assert (comp["direction"], comp["configuration"], comp["stop"], comp["target"]) == (
-        "short", {"kind": "structure", "timeframe": "4h"}, {"kind": "c"}, {"kind": "key_level"})
+        "short", {"kind": "structure", "timeframe": "4h", "invalidation": [{"close": "above", "of": "definition"}]},
+        {"kind": "c"}, {"kind": "key_level"})
     p.wait_for_function("document.querySelector('#bexits [data-rm=stop] .pv').textContent === 'Above C′'")
     assert "4H close above C′" in p.inner_text('#binv [data-rr="cfg"]')
 
@@ -241,7 +242,8 @@ def test_the_plan_card_its_figures_its_chart_and_every_reason(page):
     #: THE DRAFT ON ITS UNITS' CLOSES (timeframe mandate §6): its configuration Momentum's 4H structure, entered at
     #: the confirmation — written to be executed, never « not the one in service »
     assert (r["composition"]["configuration"], r["composition"]["entry"]) == (
-        {"kind": "structure", "timeframe": "4h"}, {"kind": "confirmation", "max_over": "0.01"})
+        {"kind": "structure", "timeframe": "4h", "invalidation": [{"close": "below", "of": "definition"}]},
+        {"kind": "confirmation", "max_over": "0.01"})
     p.wait_for_function("document.querySelector('#bexits [data-rm=stop] .pv').textContent === 'Low of last 5 candles'")
     run_preview(p, w)
     assert "this composition is not the one in service" not in p.inner_text("body")

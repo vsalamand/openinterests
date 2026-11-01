@@ -430,8 +430,10 @@ def _plan(doc: dict, comp: dict) -> list:
         side = f"{'buy up to' if long_ else 'sell down to'} {_pct(e['max_over'], False)} {'above' if long_ else 'below'}"
         entry = (f"{what} · {cf.WORDS[cfg['timeframe']]}, " + (
             f"entered at the confirmation, {side} its close" if e["kind"] == "confirmation" else
-            f"entered on a {cf.WORDS[e['timeframe']]} trigger within {e['wait']} {cf.WORDS[cfg['timeframe']]} candles "
-            f"({cf.span(e['wait'], cfg['timeframe'])}), {side} its close"))
+            (f"entered on a {cf.WORDS[e['timeframe']]} trigger within {e['wait']} {cf.WORDS[cfg['timeframe']]} candles "
+             f"({cf.span(e['wait'], cfg['timeframe'])}), {side} its close") if "wait" in e else
+            #: NO WAIT COUNTED (§ 3): until its Setup fails, a newer Setup, its invalidation or Dismiss
+            f"entered on a {cf.WORDS[e['timeframe']]} confirmation while its Setup holds, {side} its close"))
     elif e["kind"] == "structure":
         entry = ("a limit buy at Confirm, at most the maximum buy price" if long_ else
                  "a limit sell at Confirm, at least the minimum sell price")

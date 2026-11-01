@@ -63,10 +63,11 @@ def test_the_builder_sets_the_module(tmp_path):
     e = ed.Editor(tmp_path)
     e.create("timed", "Timed")
     e.edit("timed", {"op": "result", "kind": "plan:composed"})
-    e.edit("timed", {"op": "compose", "modules": {"after_fill": {"kind": "time_exit", "n": "12"}}})
-    assert store.draft(tmp_path, "timed")["result"]["composition"]["after_fill"] == {"kind": "time_exit", "n": "12"}
-    with pytest.raises(ed.Refused, match="1 to 500"):
-        e.edit("timed", {"op": "compose", "modules": {"after_fill": {"kind": "time_exit", "n": "0"}}})
+    #: A NEW STRATEGY IS IN THE CONTRACT'S FORM: no exit after N candles (R2, Builder cadrage 42, § 3)
+    with pytest.raises(ed.Refused, match="no exit after N candles"):
+        e.edit("timed", {"op": "compose", "modules": {"after_fill": {"kind": "time_exit", "n": "12"}}})
+    e.edit("timed", {"op": "compose", "modules": {"after_fill": {"kind": "hold"}}})
+    assert store.draft(tmp_path, "timed")["result"]["composition"]["after_fill"] == {"kind": "hold"}
     from openinterests.research.strategies import catalogue
     assert set(catalogue.payload()["composer"]["after_fill"]["kinds"]) == {"hold", "time_exit", "structural_exit"}
 

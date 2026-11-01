@@ -350,14 +350,16 @@ def test_each_row_opens_the_settings_that_decide_it(key_page):
         segs = p.locator("#blayer [data-seg], #blayer [data-num]").evaluate_all("xs => xs.map(x => x.dataset.seg || x.dataset.num)")
         return p.inner_text(".sheeth h3"), segs
 
+    #: THE VERSION BEFORE (its first view): the order, its price rule and how long it rests
     assert opened('#bentry [data-rr="ent-order"]') == ("Order", ["eorder", "eprice", "evalid"])
-    p.fill('#blayer [data-num="evalid"]', "8")
     p.click("#blayer [data-sa='1']")
     closed(p)
-    p.wait_for_function("document.getElementById('binv').innerText.indexOf('Rests 8 1H candles') >= 0")
-    assert store.draft(root, KEY)["result"]["composition"]["validity"] == {"kind": "candles", "n": "8"}
+    #: CONVERTED BY THAT EDIT (Builder cadrage 42, § 2, § 3): in the contract's form, no rest and no wait counted
+    assert store.draft(root, KEY)["result"]["composition"]["ends"] == "contract"
+    assert opened('#bentry [data-rr="ent-order"]') == ("Order", ["eorder", "eprice"])
+    p.click("#blayer [data-sa='0']")
     title, segs = opened('#bentry [data-rr="ent-conf"]')
-    assert title == "Confirmation" and segs[:2] == ["etf", "etrig"] and "ewait" in segs and "eorder" not in segs
+    assert title == "Confirmation" and segs[:2] == ["etf", "etrig"] and "ewait" not in segs and "eorder" not in segs
     p.click("#blayer [data-sa='0']")
     title, segs = opened("#blevel [data-rl]")
     assert (title, segs) == ("Level", ["etrig"])
