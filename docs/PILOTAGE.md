@@ -155,6 +155,13 @@ Opus construit le lot 1 (contrat, sans écran) et présente d'abord les maquette
 Vincent du 2026-11-01** : l'UX est validée (UX-M1) **avant la construction** de toute interface (Markets, page de
 l'asset, préparation, filtres, nouvelles interactions), prototypes sur scène isolée, puis construction autonome et
 vrais écrans en une validation groupée (UX-M2) ; GO Testnet de déploiement après la campagne ; rien de déployé sans ce GO.
+**Avancement (2026-11-01)** : **lot 1 mergé** (#1140, #1141, #1143 ; `main` 15fedb20) — l'enregistrement manuel sans
+stratégie (`research/manual.py`), l'admissibilité à deux branches aux trois points, le dimensionnement sur le max du
+Profil, la fiche « manual <id> », la preuve de bout en bout sur la doublure (quatre combinaisons, remplissage partiel,
+cas de la revue), les fins d'une limite au repos, Journal et Performance « Manual », Notifier aveugle ; 11 mutations
+ciblées tuées ; rien de déployé. **UX-M1 présenté** (https://claude.ai/artifact/4xGrJNt5SdYiDVHRoZfXEP, dossier
+`openinterests-reviews/43-manual-trade-process/ux-m1/`, auto-revue 4/5, revue indépendante 3,5/5 et ses quatre
+objections fermées) : **attend la validation de Vincent et ses réponses aux arbitrages A – H** ; aucune interface avant.
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
