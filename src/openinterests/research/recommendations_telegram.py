@@ -158,8 +158,9 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     side = tg.side_word(r)
     #: THE STRATEGY FIRST, on its own line (Vincent, 2026-10-10: « identifier facilement la stratégie »)
     lines = [_b(esc(r["strategy"]["name"])),
-             _b(f"{label(number)} {coin} · {side}") + esc((f" · {_shown()} order" if _shown() else " · order") if testnet else " · recommendation"),
-             f"⏰ Valid until {_b(tg._deadline(r['valid_until_ms'], _ms(r['issued_at'])))}"]
+             _b(f"{label(number)} {coin} · {side}") + esc((f" · {_shown()} order" if _shown() else " · order") if testnet else " · recommendation")]
+    if not recs.endless(r):                            # no duration (Builder cadrage 42, § 2): no « Valid until »
+        lines.append(f"⏰ Valid until {_b(tg._deadline(r['valid_until_ms'], _ms(r['issued_at'])))}")
     if r.get("status") != "open":
         lines.append(_b("⛔ " + esc(f"Closed: the recommendation {r.get('status')}.")))
     elif testnet:
@@ -390,7 +391,8 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
     if first:
         lines.append(_b(group["moment"]))
         if until is not None:
-            lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
+            if until < recs.NO_END_MS:                 # no duration (Builder cadrage 42, § 2): no « Valid until »
+                lines.append(f"⏰ Valid until {_b(tg._deadline(until, group['at_ms']))}")
         elif not differ and not (group.get("recap") and not rows):  # a recap of Watching alone: nothing to decide
             lines.append(esc("All decided"))
         if common:
@@ -403,10 +405,10 @@ def part_text(group: dict, rows: list, part: list, *, url=None, off: "str | None
         #: ITS UNITS AFTER THE SIDE, compact (designer review, 2026-10-18): « Pullback in a trend · Long · Daily → 1H »
         pair = ui.unit_pair(xs[0]["r"])
         lines += ["", _b(f"{strategy_label(xs[0]['r'])} · {side_name(xs[0]['r'])}" + (f" · {pair}" if pair else ""))
-                  + (esc(f" · until {_until(mine, group['at_ms'])}") if mine != until else "")]
+                  + (esc(f" · until {_until(mine, group['at_ms'])}") if mine != until and mine < recs.NO_END_MS else "")]
         for x in xs:
             r, state = x["r"], tg.STATES.get(x["state"], "")
-            if x["state"] == "to decide" and r["valid_until_ms"] != mine:
+            if x["state"] == "to decide" and r["valid_until_ms"] != mine and r["valid_until_ms"] < recs.NO_END_MS:
                 state = f"until {_until(r['valid_until_ms'], group['at_ms'])}"
             rr = x.get("rr")
             #: A LIMIT FROM CONFIRM SAYS IT ON ITS LINE (the four journeys' review, 2026-10-29), as on Markets
@@ -533,7 +535,7 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
         "not_after": utc(r["valid_until_ms"] // 1000), "not_before": utc(now_s),
         "notional_estimate": str(n["notional"]),
         "objective": (f"recommendation {r['id']} · {s['name']} v{s['version']} {s['sha256'][:12]}"
-                      f" · valid until {r['valid_until']}"
+                      + ("" if recs.endless(r) else f" · valid until {r['valid_until']}")
                       #: AN ENTRY CHOSEN AT THE TRADE (Builder cadrage 42, § 5): its card's « Define Entry » opens its page
                       + (CHOSEN_AT_THE_TRADE if chooses(r) else "")
                       #: A WAIT'S PAGE IS ITS OWN (the four journeys' review, 2026-10-29): its order's messages link it

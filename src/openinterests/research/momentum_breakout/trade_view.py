@@ -191,6 +191,9 @@ def decide_status(f, *, own: "str | None", now_ms: int) -> str:
     until = int(datetime.fromisoformat(f["signal_expires_at"].replace("Z", "+00:00")).timestamp() * 1000)
     from .pages import wait_state_words
     decided = wait_state_words(f)
+    if f.get("no_end"):
+        #: NO DURATION (Builder cadrage 42, § 2; maquette j2): no « valid until », no « left » — its state alone
+        return _sep(f'<b class="ok">{h(decided)}</b>', "") if decided else ""
     if decided:
         #: DECIDED, OR AN ORDER SENT OR ON THE BOOK (the four journeys' review, 2026-10-29): the desk's own words and its
         #: deadline, before the desk answers

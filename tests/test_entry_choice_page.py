@@ -270,3 +270,25 @@ def test_the_decision_stays_in_view_when_the_page_scrolls(site):
             assert dock.locator(".dsd").count() == 0
         finally:
             b.close()
+
+
+@pytest.mark.parametrize("width", [400, 1280])
+def test_a_new_form_trade_says_no_validity_and_no_time_left(site, width):
+    """The cycle without duration (Builder cadrage 42, § 2; maquette j2): the header without « valid until » nor « left »."""
+    import playwright.sync_api as playwright
+    js, url = site
+    path = recs.path_of(js.sc.root, js.ids["immediate"])
+    r = json.loads(path.read_text())
+    r["ends"] = {"contract": True, "fails": [{"what": "Confirmation", "unit": "1h", "level": "3.3",
+                                              "words": "1H close < 3.3"}]}
+    r["valid_until_ms"], r["valid_until"] = recs.NO_END_MS, "2100-01-01T00:00:00.000Z"
+    path.write_text(json.dumps(r))
+    js.render()
+    with playwright.sync_playwright() as pw:
+        b, p = _open(pw, url, width)
+        try:
+            head = p.locator(".dh").inner_text()
+            assert "left" not in head and "valid until" not in head and "2100" not in p.content()
+            _shot(p, "b8-no-duration", width, full=False)
+        finally:
+            b.close()

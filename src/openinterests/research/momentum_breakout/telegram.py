@@ -682,8 +682,9 @@ def plan_card(fiche: dict, number: int, *, page_url=None, price=None, testnet=No
     Mainnet's; `off` says why no order can be sent (no button then); `live_rr`, the RR at that price
     (`trade_lines`)."""
     head = "Testnet order" if testnet else "recommendation"
-    lines = [_b(f"{label(number)} {fiche['instrument']} · {side_word(fiche)}") + esc(f" · {head}"),
-             f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}"]
+    lines = [_b(f"{label(number)} {fiche['instrument']} · {side_word(fiche)}") + esc(f" · {head}")]
+    if not fiche.get("no_end"):                         # no duration (Builder cadrage 42, § 2): no « Valid until »
+        lines.append(f"⏰ Valid until {_b(_deadline(rec.ms(fiche['signal_expires_at']), rec.ms(fiche['entry']['at'])))}")
     state = approval_refusal(fiche, price, testnet=bool(testnet))
     if state and state.startswith("Closed"):
         lines.append(_b("⛔ " + esc(state)))

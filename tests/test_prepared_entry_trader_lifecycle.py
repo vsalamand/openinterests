@@ -370,3 +370,26 @@ def test_a_restart_with_an_order_resting_doubles_nothing_and_ends_what_expired_m
         s.tn.cycle()
     assert "validity ended" in s.tn.log("entry_cancel")[0]["why"]
     assert not any(o["cloid"] == entry for o in s.tn.book.resting.values()) and s.tn.log("closed")
+
+
+def test_an_order_of_the_contract_s_form_has_no_validity_its_events_alone_end_it(tmp_path, sdk_types, monkeypatch):
+    """Builder cadrage 42, § 2, « le cycle sans durée »: a limit of a version in the contract's form is GTC — past what
+    would have been its validity, it still rests; its contract's ends alone cancel it (`test_contract_ends`)."""
+    from openinterests.research.paper.model import utc
+    import tests.test_recommendations_trader as RTT
+    base = RTT.a_rec
+    #: what would have been its validity: an hour after the scene's instant, well within the campaign's GO
+    monkeypatch.setattr(RTT, "a_rec", lambda t, **o: base(
+        t, order={"kind": "limit", "price": "3.30"}, ends={"contract": True, "fails": []},
+        valid_until=utc(t + 3600), valid_until_ms=(t + 3600) * 1000, **o))
+    s = RTT.RecTN(tmp_path)
+    s.confirm()
+    s.tn.cycle(dt=2)
+    p = s.proposal()
+    assert any(o["cloid"] == p["cloid"] for o in s.tn.book.resting.values())
+    from openinterests.research.machine.l4.approved_order import millisecondes
+    s.tn.sc.t = millisecondes(p["not_after"]) // 1000 + 1
+    for _ in range(4):
+        s.tn.cycle(dt=11)
+    assert [x["why"] for x in s.tn.log("entry_cancel")] == []
+    assert any(o["cloid"] == p["cloid"] for o in s.tn.book.resting.values())

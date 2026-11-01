@@ -735,7 +735,8 @@ def plan_page(f, *, rendered_ms: int, candles=(), mark=None, network=None) -> st
         body += ['<div class="lines">'] + [f'<div>{x}</div>' for x in
                                            _decision_lines(f, mark, rendered_ms, network)] + ['</div>']
         body.append(decision_panel(f))
-        body.append(pages.kv("Valid until", pages.at(f["signal_expires_at"])))
+        if not f.get("no_end"):                         # no duration (Builder cadrage 42, § 2)
+            body.append(pages.kv("Valid until", pages.at(f["signal_expires_at"])))
     body.append(pages._fold("Why this plan", f'{len(f["filters"])} ✓',
                             "".join(pages._entry_rows(f)) + pages._criteria_rows(f)
                             + f'<p class="note">Read at {h(pages.at(f["scan_at"]))} from Hyperliquid · '
