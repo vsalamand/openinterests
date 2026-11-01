@@ -35,11 +35,10 @@ H4_MS = 4 * 3600 * 1000
 SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
-#: THE FIFTH TAB, Strategies (Strategy Editor, mandate §1.1), after Vincent's visual validation — named « Playbook »
-#: (Vincent, 2026-10-27: the tab only; « strategy » stays everywhere else)
+#: FOUR TABS (manual trade process mandate §1.6, lot 0): the Playbook — the strategies' list, « Playbook » since
+#: Vincent's 2026-10-27 — is reached from the account menu (`account_menu`), at the same address
 TABS = (("Markets", "index.html"), ("Positions", "positions.html"),
-        ("Journal", "journal.html"), ("Performance", "performance.html"),
-        ("Playbook", "strategies/"))
+        ("Journal", "journal.html"), ("Performance", "performance.html"))
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&display=swap")
 
@@ -268,7 +267,6 @@ TAB_ICONS = {
     "Positions": '<path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path>',
     "Journal": '<path d="M6 4h12v16H6z"></path><path d="M9 9h6M9 13h6"></path>',
     "Performance": '<path d="M6 20v-6M12 20V8M18 20v-10"></path>',
-    "Playbook": '<path d="M5 6h14M5 12h14M5 18h9"></path><circle cx="18" cy="18" r="2"></circle>',
 }
 
 #: LIVE PRICES, READ BY THE BROWSER (Vincent, 2026-10-05): Hyperliquid's public
@@ -464,7 +462,8 @@ def account(address):
 
 def account_menu(network: "str | None") -> str:
     """THE ACCOUNT MENU (Vincent, 2026-10-08 and 2026-10-12): the label at the top right opens the trader's account,
-    shortened, and « Capital and risk » — never a main tab. It names « Testnet » there; on Mainnet (`network` None) no
+    shortened, « Capital and risk », « Notifications » and the Playbook (manual trade process mandate §1.6) — never a
+    main tab. It names « Testnet » there; on Mainnet (`network` None) no
     network is ever named (Vincent, 2026-10-19) and the label is an icon (Vincent, 2026-10-20: « juste un icone suffit
     ici »), so the back button shares its line; the account's short address is inside."""
     from .profile import short_address
@@ -476,7 +475,7 @@ def account_menu(network: "str | None") -> str:
         ident = f'<div class="acctid">{h(short_address(ACCOUNT))}</div>' if ACCOUNT else ""
     return (f'<details class="acctm">{summary}<div class="acctmenu">'
             f'{ident}<a href="profile/capital/">Capital and risk</a>'
-            f'<a href="profile/notifications/">Notifications</a></div></details>')
+            f'<a href="profile/notifications/">Notifications</a><a href="strategies/">Playbook</a></div></details>')
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True) -> str:
