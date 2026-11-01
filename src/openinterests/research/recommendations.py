@@ -261,6 +261,9 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
         "exit_rule": r.get("exit_rule"),
         "exit_events": [e for e in r.get("events") or () if e.get("kind") == "thesis_invalid"],
         **_min_rr(r), **_setup(r),
+        #: THE CONTRACT'S ENDS (R1): written at its issue, never after — said in its sheet's order type, applied by the
+        #: trader to what is not filled
+        **({"contract": True} if (r.get("ends") or {}).get("contract") else {}),
     }
 
 
@@ -268,17 +271,26 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
 SETUP_INVALIDATED = "setup_invalidated"
 
 
+#: THE ENGINE'S RECORD OF A CONTRACT'S FAILURE (Builder cadrage 42, § 2; R1): its Setup or its Confirmation failed
+FAILED = "failed"
+
+
 def _setup(r: dict) -> dict:
     got = next((e for e in r.get("events") or () if e.get("kind") == SETUP_INVALIDATED), None)
-    return {} if got is None else {"setup_invalidated": got["why"]}
+    failed = next((e for e in r.get("events") or () if e.get("kind") == FAILED), None)
+    return {**({} if got is None else {"setup_invalidated": got["why"]}),
+            **({} if failed is None else {"failed": failed["why"]})}
 
 
 def setup_refusal(plan: dict) -> "str | None":
     """WHY APPROVE AND CONFIRM REFUSE A RECOMMENDATION WHOSE CONFIGURATION WAS INVALIDATED (§3.5, in the existing
     control before the order: no new step): « setup invalidated · Daily close 8.95 under C 9.0 ». Only a version on
-    its units' closes is recorded so; a version before never is (§6)."""
+    its units' closes is recorded so; a version before never is (§6). A CONTRACT'S FAILURE (R1) the same way, in its
+    own words: « Confirmation failed · 1H close 3.29 < 3.3 » — and the trader cancels the order still resting on it."""
     why = (plan or {}).get("setup_invalidated")
-    return f"setup invalidated · {why}" if why else None
+    if why:
+        return f"setup invalidated · {why}"
+    return (plan or {}).get("failed") or None
 
 
 def _min_rr(r: dict) -> dict:

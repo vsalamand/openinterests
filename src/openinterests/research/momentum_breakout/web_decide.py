@@ -542,6 +542,9 @@ class Desk:
         price; a limit's leverage, the margin rule's at its price."""
         from . import margin as mg, trade_view, ui
         out = {} if frozen else {"entry": self._entry_view(f)}
+        if card is not None:
+            #: « CANCELLED IF » UNDER THE PLAN, A LIMIT'S ONLY (Builder cadrage 42, § 1): its ends, before Approve
+            card.update(self._ends(f) or {"ends": ""})
         if card is not None and price is not None:
             card["target"] = trade_view.price_text(Decimal(str(f["target"]["price"])))
             card["rr"] = str(ui.rr_now(f, price) or "—")
@@ -689,12 +692,13 @@ class Desk:
             unit = {"1h": "1H", "4h": "4H", "1d": "Daily"}.get(after.get("timeframe"), after.get("timeframe"))
             word = f"Waiting for its {unit} trigger" if after else "Limit being placed"
             return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">{word}{number}</b>', *until),
-                    "card": at_fill, "cancel": "Cancel", "lev": lev}
+                    "card": dict(at_fill, **self._ends(f)), "cancel": "Cancel", "lev": lev}
         busy = ["<span>cancelling</span>"] if s["cancelling"] else []
         return {"panel": "prepared", "head": trade_view._sep(f'<b class="ok">Order resting{number}</b>', *(busy or until)),
                 #: ITS LIMIT ON THE BOOK, drawn so (the four journeys' review, 2026-10-29)
                 "on_book": s["state"] == prepared.RESTING and not s["cancelling"],
-                "card": dict(at_fill, entry=f"{trade_view.price_text(s['px'])} · limit"),
+                "card": dict(at_fill, **self._ends(f), entry=trade_view.limit_text(f["limit_order"], s["px"])
+                             if (f.get("limit_order") or {}).get("chosen") else f"{trade_view.price_text(s['px'])} · limit"),
                 "cancel": None if s["cancelling"] else "Cancel", "lev": conf.get("leverage")}
 
     def _fold_replaced(self, line) -> None:
@@ -872,6 +876,18 @@ class Desk:
             out.append({"name": o["name"], "text": x.get("text") or trade_view.price_text(Decimal(str(o["price"]))),
                         "rr": x.get("rr"), "why": x.get("why")})
         return {"chosen": f["entry_choice"], "short": f.get("direction") == "short", "options": out}
+
+    def _ends(self, f) -> dict:
+        """A LIMIT CHOSEN AT THE TRADE, WHAT ENDS IT NOT FILLED (`recommendations_telegram.cancelled_if`): `{"ends"}`, or
+        {} for any other entry."""
+        from openinterests.research import recommendations as recs
+        from openinterests.research import recommendations_telegram as rt
+        if not (f.get("limit_order") or {}).get("chosen"):
+            return {}
+        try:
+            return {"ends": rt.cancelled_if(json.loads(recs.path_of(Path(self.service._momentum), f["plan_id"]).read_text()))}
+        except (OSError, ValueError, KeyError):
+            return {}
 
     def _max_leverage(self, coin) -> int:
         try:

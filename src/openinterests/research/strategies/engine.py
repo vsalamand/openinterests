@@ -312,6 +312,9 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
                if conf.get("structure") else {}),
             **({"candle": {k: (int(v) if k == "t" else str(v)) for k, v in conf["candle"].items()}}
                if conf.get("candle") else {}))
+        if composition.read(d).get("ends") == cf.CONTRACT:
+            #: THE CONTRACT'S ENDS (R1): what ends its proposal and its order not filled, read from this close
+            got["ends"] = contract_ends(d, r, a, got)
         order = entry_order(d, r, a, got)
         if isinstance(order, str):
             why[coin] = order
@@ -329,6 +332,51 @@ def judge_armed(d: dict, readings: dict, *, root, sizes: dict, daily_full, close
                  "timeframe": cf.read(d)["entry"]["timeframe"], "kind": "trigger"}]
         out.append(got)
     return out, why
+
+
+#: THE CANDLES' UNIT OF A FAILURE, as the engine reads them
+_FAIL_UNITS = {"1h": "1h", "4h": "4h", "Daily": "Daily", "1D": "Daily"}
+
+
+def contract_ends(d: dict, r, a: dict, record: dict) -> dict:
+    """THE CONTRACT'S ENDS OF A RECOMMENDATION (Builder cadrage 42, § 2; R1 ratified 2026-11-01), read at its close: the
+    failures a later close of their unit is judged against — `{"contract": True, "fails": [{"what", "unit", "level",
+    "words"}], "unjudged": [why…]}`:
+    - THE SETUP'S: a divergence fails on a close beyond its second pivot; a swept or crossed level on a close back past
+      it. A structure's (a close beyond C) is the configuration's own invalidation, already judged; a candle's shape has
+      none of its own;
+    - THE CONFIRMATION'S: a close back past the level the entry close passed — a fixed level (a period's, the key
+      level, B, a pivot) or the N-candle high or low it broke, at the close before it. An EMA moves: no fixed level.
+    A Long fails below, a Short above. The Target or the stop reached first is the trader's, on the order's price."""
+    from dataclasses import replace
+    from . import arming
+    long = record["direction"] != "short"
+    sign = "<" if long else ">"
+    fails, unjudged = [], []
+
+    def fact(what, unit, level):
+        u = _FAIL_UNITS.get(unit)
+        if u is None:
+            unjudged.append(f"the {what}'s failure on {unit} closes is not judged")
+            return
+        px = D(str(level)).normalize()
+        fails.append({"what": what, "unit": u, "level": format(px, "f"),
+                      "words": f"{cf.WORDS[u]} close {sign} {format(px, 'f')}"})
+    trig = record.get("trigger") or {}
+    if trig.get("pivots"):
+        fact("Setup", trig.get("pivots_timeframe"), trig["pivots"][1]["price"])
+    if trig.get("level"):
+        fact("Setup", trig["level"].get("timeframe"), trig["level"]["price"])
+    if cf.read(d)["entry"]["kind"] == "trigger" and a.get("entry_ms"):
+        step = cf.STEP[cf.read(d)["entry"]["timeframe"]]
+        k = arming.trigger_level(d, replace(r, closed_at_ms=int(a["entry_ms"]) - step), None)
+        if isinstance(k, dict) and (k.get("sealed") or k.get("element") in ("m.breakout_high", "m.breakdown_low")):
+            fact("Confirmation", cf.read(d)["entry"]["timeframe"], k["level"])
+        elif isinstance(k, dict):
+            unjudged.append("the Confirmation's level moves: no failure of its own")
+        else:
+            unjudged.append(f"the Confirmation's level is not known: {k}")
+    return {"contract": True, "fails": fails, **({"unjudged": unjudged} if unjudged else {})}
 
 
 def _entry_options(d: dict, r, record: dict, close_ms: int, sz: int) -> dict:
@@ -580,6 +628,8 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     armed.retire(root, store.running(root), close_ms=close_ms)
     _expire(root, now_ms)
     exits = watch(root, now_ms=now_ms, read=read, pacer=pacer)
+    #: THE CONTRACT'S FAILURES (R1): judged at every close, as a structural exit is; said in the close's record
+    failed = fails(root, now_ms=now_ms, read=read, pacer=pacer)
     live, looked = active_documents(root), observed_documents(root)
     #: A CLOSE MISSED is recorded, never caught up — a close some version in service judges (`due`): the versions
     #: before only, the 4h closes alone, as before the hourly timer
@@ -596,7 +646,8 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
         if four:
             recheck(root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at)
         entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "strategies": [], "issued": 0,
-                 **({"exit_rules": exits} if exits else {})}
+                 **({"exit_rules": exits} if exits else {}),
+                 **({"failed": failed} if failed else {})}
         _note_close(root, entry)
         _note_next(root, now_ms)
         armed.write_view(root, [])                      # nothing in service: nothing watched
@@ -618,7 +669,8 @@ def pass_close(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, kli
     entry = {"close_ms": close_ms, "close": rec.iso(close_ms), "status": "done", "issued": issued,
              "strategies": [{"id": d["id"], "version": d["version"], "sha256": doc.fingerprint(d),
                              **({"judged": due(d, close_ms) or "pending"} if doc.last_closed(d) else {})} for d in docs],
-             "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {})}
+             "not_issued": {k: v for k, v in why.items() if k not in seen}, **({"exit_rules": exits} if exits else {}),
+                 **({"failed": failed} if failed else {})}
     _note_close(root, entry)
     _note_next(root, now_ms, close_ms if docs else None)
     #: MARKETS' « WATCHING » (lot 5): the armed configurations of the versions in service, for the pages
@@ -1059,6 +1111,43 @@ def _expire(root, now_ms: int) -> None:
 
 #: the candle intervals the reader serves, by the entry's timeframe
 _INTERVALS = {"1h": "1h", "4h": "4h", "Daily": "1d"}
+
+
+def fails(root, *, now_ms: int, read, pacer=None) -> dict:
+    """THE CONTRACT'S FAILURES, JUDGED AT THE CLOSE (Builder cadrage 42, § 2; R1): for each recommendation of a version in
+    the new form, open and not filled, the first close of a failure's unit after its issue beyond its level writes
+    « failed » on it, once — Approve and Confirm then refuse it, and the trader cancels its order resting, what filled
+    meanwhile kept by its stop and Target (`recommendations.setup_refusal`). Mainnet's closed candles; a read that fails
+    writes nothing and is named (`{id: why}`), the next close reads again."""
+    from openinterests.research import recommendations as _recs
+    out = {}
+    for r in recommendations(root):
+        facts = (r.get("ends") or {}).get("fails") or ()
+        if not facts or r.get("status") != "open" or any(e.get("kind") == _recs.FAILED for e in r["events"]):
+            continue
+        if any(e.get("kind") == "filled" for e in _recs.events_of(root, r["id"])):
+            continue
+        issued = rec.ms(r["close"])
+        long = r["direction"] != "short"
+        hit = None
+        for x in facts:
+            step = cf.STEP[x["unit"]]
+            try:
+                rows = read(r["instrument"], _INTERVALS[x["unit"]], issued - step, now_ms, pacer=pacer)
+            except Exception as exc:                     # noqa: BLE001 — unread is never « holds »: named, read again
+                out[r["id"]] = f"{x['unit']} candles not read: {type(exc).__name__}"
+                continue
+            level = D(x["level"])
+            k = next((c for c in rows if issued < int(c["t"]) + step <= now_ms
+                      and (D(str(c["c"])) < level if long else D(str(c["c"])) > level)), None)
+            if k is not None and (hit is None or int(k["t"]) + step < hit[1]):
+                hit = (f"{x['what']} failed · {cf.WORDS[x['unit']]} close {D(str(k['c'])).normalize():f} "
+                       f"{'<' if long else '>'} {x['level']}", int(k["t"]) + step)
+        if hit is not None:
+            r["events"].append({"at": rec.iso(now_ms), "kind": _recs.FAILED, "why": hit[0], "close_ms": hit[1]})
+            (_dir(root) / f"{r['id']}.json").write_text(json.dumps(r, sort_keys=True, indent=1) + "\n")
+            out[r["id"]] = hit[0]
+    return out
 
 
 def watch(root, *, now_ms: int, read, pacer=None) -> dict:

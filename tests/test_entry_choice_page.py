@@ -116,6 +116,30 @@ def test_define_entry_opens_the_page_on_limit_buy_its_menu_open(site):
             b.close()
 
 
+@pytest.mark.parametrize("width", [400, 1280])
+def test_cancelled_if_under_the_plan_for_a_limit_and_never_at_market(site, width):
+    """A version in the new form (R1): the limit's ends in one line under the plan, before Approve; Market has none."""
+    import playwright.sync_api as playwright
+    js, url = site
+    path = recs.path_of(js.sc.root, js.ids["immediate"])
+    r = json.loads(path.read_text())
+    r["ends"] = {"contract": True, "fails": [{"what": "Confirmation", "unit": "1h", "level": "3.3",
+                                              "words": "1H close < 3.3"}]}
+    path.write_text(json.dumps(r))
+    with playwright.sync_playwright() as pw:
+        b, p = _open(pw, url, width)
+        try:
+            assert p.locator(".tb .hr.ends").is_hidden()
+            p.locator("[data-entry-side] button").nth(1).click()
+            p.locator('[data-entry-menu] .o[data-n="Fib 50 %"]').click()
+            p.wait_for_selector(".tb .hr.ends", state="visible")
+            assert p.locator(".tb .hr.ends").inner_text().replace("\n", " ") == \
+                "Cancelled if 1H close < 3.3 · Target or stop first"
+            _shot(p, "b4-cancelled-if", width)
+        finally:
+            b.close()
+
+
 def test_market_buy_after_a_limit_goes_back_to_the_entry_at_once(site):
     import playwright.sync_api as playwright
     js, url = site
