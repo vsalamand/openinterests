@@ -42,8 +42,9 @@ def test_configure_sets_the_configuration_and_its_setup_at_once(tmp_path):
     e.edit(ID, {"op": "configure", "configuration": {"kind": "structure", "timeframe": "4h",
                                                       "invalidation": [{"close": "above", "of": "b"}]}})
     d = rules(e)
-    assert d["result"]["composition"]["configuration"] == {"kind": "structure", "timeframe": "4h",
-                                                           "invalidation": [{"close": "above", "of": "b"}]}
+    #: CONVERTED BY THIS EDIT (Builder cadrage 42, § 4, § 7): its definition's invalidation kept, written, before B
+    assert d["result"]["composition"]["configuration"] == {"kind": "structure", "timeframe": "4h", "invalidation": [
+        {"close": "below", "of": "definition"}, {"close": "above", "of": "b"}]}
     assert [c["params"]["window"] for c in d["selection"]["criteria"] if c.get("role") == "setup"] == ["4h"]
 
 
@@ -54,7 +55,8 @@ def test_the_setup_s_kind_follows_its_rules_and_what_depended_on_it_is_said(tmp_
     e = saved(tmp_path, d)
     got = e.edit(ID, {"op": "remove", "index": 0})                                 # the A–B–C out of the setup
     comp = rules(e)["result"]["composition"]
-    assert comp["configuration"] == {"kind": "signal", "timeframe": "Daily", "invalidation": []}
+    #: CONVERTED (Builder cadrage 42, § 7): its definition's invalidation kept as a choice — beyond the signal candle now
+    assert comp["configuration"] == {"kind": "signal", "timeframe": "Daily", "invalidation": [{"close": "below", "of": "definition"}]}
     assert comp["stop"] == {"kind": "signal_extreme"}
     assert got["changed"] == ["A-B-C no longer in the setup", "the invalidation at B removed",
                               "the stop now beyond the signal candle"]
@@ -76,7 +78,8 @@ def test_enter_sets_the_entry_and_its_criterion_at_once(tmp_path):
                 "criterion": {"element": "m.close_vs_ema", "params": {"n": "21", "window": "1h"},
                               "comparison": "closes_above", "values": []}})
     d = rules(e)
-    assert d["result"]["composition"]["entry"] == {"kind": "trigger", "timeframe": "4h", "wait": "10", "max_over": "0.005"}
+    #: NO WAIT COUNTED IN THE CONTRACT'S FORM (Builder cadrage 42, § 3)
+    assert d["result"]["composition"]["entry"] == {"kind": "trigger", "timeframe": "4h", "max_over": "0.005"}
     assert [c for c in d["selection"]["criteria"] if c.get("role") == "entry"] == [
         {"element": "m.close_vs_ema", "params": {"n": "21", "window": "4h"}, "comparison": "closes_above", "values": [],
          "role": "entry"}]
@@ -272,7 +275,8 @@ def test_a_plan_of_then_sent_for_a_version_before_is_read_in_the_draft_s_form(tm
         "direction": "long", "entry": {"kind": "structure"}, "stop": {"kind": "extreme_n", "n": "5"},
         "target": {"kind": "key_level"}, "validity": {"kind": "hours", "hours": "48"}}})["draft"]
     comp = d["result"]["composition"]
-    assert doc.last_closed(d) and comp["configuration"] == {"kind": "structure", "timeframe": "4h"}
+    assert doc.last_closed(d) and comp["configuration"] == {"kind": "structure", "timeframe": "4h",
+                                                            "invalidation": [{"close": "below", "of": "definition"}]}
     assert (comp["entry"]["kind"], comp["stop"]) == ("confirmation", {"kind": "extreme_n", "n": "5"})
 
 
@@ -328,7 +332,8 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     p.locator("[data-sec=entry]:visible").first.click()
     entry, inv = p.inner_text("#bentry"), p.inner_text("#binv")
     assert "Limit on the level" in entry and "placed at the trigger close" in entry
-    assert "Rests 6 1H candles" in inv and "from its placing · unfilled part then cancelled" in inv
+    #: NO VALIDITY IN THE CONTRACT'S FORM (Builder cadrage 42, § 2): the order is GTC, no row counts its rest
+    assert "Rests" not in inv and "Daily close under C" in inv
 
 
 @pytest.mark.render

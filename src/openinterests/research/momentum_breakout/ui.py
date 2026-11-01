@@ -680,7 +680,7 @@ def watching_section(watching, ctx) -> str:
                     #: DECIDED, SAID IN PLACE (the four journeys' review, 2026-10-29): « Waiting for its 1H trigger · #3 »
                     + (f'<div class="sub"><b class="ok">{h(w["state"])}</b></div>' if w.get("state") else "") +
                     f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
-                    f'<div class="sub">{h(w["waits"])} · {h(w["left"])}</div>'
+                    f'<div class="sub">{h(w["waits"])}{" · " + h(w["left"]) if w["left"] else ""}</div>'
                     + (f'<div class="sub">{h(w["then"])}</div>' if w.get("then") else "") +
                     f'<div class="sub">Invalid if {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
                     f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></{tag}>')

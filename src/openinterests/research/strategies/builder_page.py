@@ -370,8 +370,11 @@ SCRIPT = r"""
     return v; }
   function invWords(comp) {
     var g = comp.configuration, long_ = comp.direction === "long", u = U[g.timeframe];
-    var out = [u + " close " + (long_ ? "under " : "above ") + (g.kind === "structure" ? (long_ ? "C" : "C′") : "the signal candle")];
+    var own = u + " close " + (long_ ? "under " : "above ") + (g.kind === "structure" ? (long_ ? "C" : "C′") : "the signal candle");
+    //: IN THE CONTRACT'S FORM (Builder cadrage 42, § 7): the definition's invalidation a choice, none by default
+    var out = comp.ends === "contract" ? [] : [own];
     (g.invalidation || []).forEach(function (x) {
+      if (x.of === "definition") return out.push(own);
       out.push(u + " close " + x.close + " " + (x.of === "b" ? (long_ ? "B" : "B′") : x.of === "ema" ? "EMA " + x.n : x.period + " " + (K.names[x.level] || x.level))); });
     return out; }
   function span(n, tf) { var h = Number(n) * {"1h": 1, "4h": 4, "Daily": 24}[tf]; return h % 24 === 0 ? (h / 24) + (h === 24 ? " day" : " days") : h + " h"; }
@@ -434,6 +437,8 @@ SCRIPT = r"""
     var price = !inv ? "None" : comp.configuration ? invWords(comp).join(" · ") : derivedWords(g, long_);
     var added = inv && S.draft && S.baseDoc && S.baseDoc.clock !== "unit-closes" ? '<span class="dir d-wait">Added</span>' : "";
     var h = rrow("cfg", "Price", price, "", added);
+    //: NO WAIT, NO VALIDITY IN THE CONTRACT'S FORM (§ 2, § 3): its events end it — no row counts candles
+    if (comp.ends === "contract") return '<div class="rsub">Invalidated if</div><div class="kcardlist rrows r-setup" id="binv">' + h + "</div>";
     if (e.kind === "trigger") h += rrow("ent-conf", "Trigger", "Within " + e.wait + " " + U[g.timeframe] + " candles", "from the setup close");
     else if (v) h += rrow("validity", "Confirm", "Within " + validityWords(v, tfE), "from the setup close");
     if (e.order && v) h += rrow("ent-order", "Order", "Rests " + validityWords(v, tfE), (e.kind === "trigger" ? "from its placing" : "from Confirm") + " · unfilled part then cancelled");
@@ -1170,7 +1175,9 @@ SCRIPT = r"""
   function exitForm(cur, comp) {
     //: 4h or Daily closes only: the engine runs at 4h closes (revision 2) — on a 1h entry, Hold alone
     var onCandles = !!comp.configuration || ["4h", "Daily"].indexOf(exitTf(comp)) >= 0;
-    var h = field("Exit rule", segH("kind", KINDS.after_fill.map(function (k) { return k[0] === "hold" || onCandles ? k : [k[0], k[1], "", true]; }), cur.kind)),
+    //: NO EXIT AFTER N CANDLES IN THE CONTRACT'S FORM (R2): not offered — one saved before stays shown as saved
+    var kinds = KINDS.after_fill.filter(function (k) { return !(k[0] === "time_exit" && comp.ends === "contract" && cur.kind !== "time_exit"); });
+    var h = field("Exit rule", segH("kind", kinds.map(function (k) { return k[0] === "hold" || onCandles ? k : [k[0], k[1], "", true]; }), cur.kind)),
         C = K.cat.composer;
     if (cur.kind === "time_exit") h += field(WN[exitTf(comp)] || exitTf(comp), numH("n", cur.n || "12", "candles"));
     if (cur.kind === "structural_exit") {
@@ -1241,6 +1248,9 @@ SCRIPT = r"""
   function editConfiguration(part) {
     var comp = compOf(), g = JSON.parse(JSON.stringify(comp.configuration)), long_ = comp.direction === "long";
     var x = (g.invalidation || [])[0] || {of: "none", close: long_ ? "above" : "below"};
+    //: IN THE CONTRACT'S FORM (Builder cadrage 42, § 7; maquette b4): one choice — None, the definition (C, the signal
+    //: candle), an EMA, a level —, its sense the direction's: a Long invalidated by a close below
+    var contract = comp.ends === "contract";
     function body() {
       var abc = g.kind === "structure", idx = setupIdx();
       var rules = idx.length ? '<div class="kcardlist">' + idx.map(function (i) { var c = S.doc.selection.criteria[i];
@@ -1249,9 +1259,11 @@ SCRIPT = r"""
         : '<div class="inv bad">Incomplete · no Setup rule</div>';
       var h = part === "inv" ? "" : field("Timeframe", segH("ctf", [["1h", "1H"], ["4h", "4H"], ["Daily", "Daily"]], g.timeframe)) +
         field("Setup rules", rules + '<button class="bbtn kwide kadd" id="baddsetup">+ Add a setup rule</button>');
-      if (idx.length) h += field("Invalidation", '<div class="inv">' + esc(invWords({configuration: {kind: g.kind, timeframe: g.timeframe}, direction: comp.direction})[0]) + "</div>") +
+      if (idx.length && contract) h += field("Invalidated by", segH("cinv", [["none", "None"], ["definition", abc ? (long_ ? "C" : "C′") : "Signal candle"],
+        ["ema", "EMA"], ["level", "Level"]].concat(x.of === "b" ? [["b", "B"]] : []), x.of));
+      else if (idx.length) h += field("Invalidation", '<div class="inv">' + esc(invWords({configuration: {kind: g.kind, timeframe: g.timeframe}, direction: comp.direction})[0]) + "</div>") +
         field("Also invalidated by", segH("cinv", INV.filter(function (o) { return o[0] !== "b" || abc; }), x.of));
-      if (idx.length && x.of !== "none") h += field("Close", segH("cclose", [["above", "Above"], ["below", "Below"]], x.close));
+      if (idx.length && x.of !== "none" && !contract) h += field("Close", segH("cclose", [["above", "Above"], ["below", "Below"]], x.close));
       if (idx.length && x.of === "ema") h += field("EMA", numH("cn", x.n || "50", ""));
       if (idx.length && x.of === "level") { var C = K.cat.composer;
         h += field("Period", segH("cper", C.periods.map(function (y) { return [y, y]; }), x.period || "Weekly")) +
@@ -1268,8 +1280,9 @@ SCRIPT = r"""
         askRemove(+b.dataset.unrule, el("bconfirm")); }; }); }
     function again() { read(); el("bcfg").outerHTML = body(); wire(); }
     sheet(part === "inv" ? "Invalidated if" : "Setup", body(), [["Cancel", closeSheet], ["Done", function () { read();
-      var inv = x.of === "none" ? [] : [x.of === "b" ? {close: x.close, of: "b"} : x.of === "ema" ? {close: x.close, of: "ema", n: String(x.n)}
-        : {close: x.close, of: "level", level: x.level, period: x.period}];
+      if (contract && x.of !== "b") x.close = long_ ? "below" : "above";
+      var inv = x.of === "none" ? [] : [x.of === "definition" ? {close: x.close, of: "definition"} : x.of === "b" ? {close: x.close, of: "b"}
+        : x.of === "ema" ? {close: x.close, of: "ema", n: String(x.n)} : {close: x.close, of: "level", level: x.level, period: x.period}];
       confirmOp({op: "configure", configuration: {kind: g.kind, timeframe: g.timeframe, invalidation: inv}}); }, true]]);
     wire(); }
   //: BEFORE A RULE LEAVES (Vincent, checkpoint A): a dry run of its removal; what it would change — the setup's kind, the
@@ -1345,7 +1358,8 @@ SCRIPT = r"""
         //: ITS SETTINGS ONLY FOR THE CHOICE THAT NEEDS THEM: a period and a fixed level; a pivot's strength
         if (t.kind === "level") h += field("Period", segH("eper", K.cat.levels.periods.map(function (x) { return [x, x]; }), t.period)) +
           field("Level", segH("elev", FIXED.map(function (x) { return [x, {open: "Open", prev_high: "Previous high", prev_low: "Previous low", prev_mid: "Previous mid"}[x]]; }), t.level));
-        h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
+        //: NO WAIT COUNTED IN THE CONTRACT'S FORM (§ 3): its Setup's failure, a newer Setup, its invalidation, Dismiss
+        if (compOf().ends !== "contract") h += field("Wait up to", numH("ewait", e.wait, U[g.timeframe] + " candles · " + span(e.wait || 0, g.timeframe)));
       }
       if (part === "confirmation") return '<div id="bent">' + h + "</div>";
       h += field("Order", segH("eorder", [["once", "At once"], ["limit", "Limit"]], o ? "limit" : "once"));
@@ -1357,7 +1371,8 @@ SCRIPT = r"""
       //: THE CAP ABOVE THE CLOSE DECIDES AN ENTRY AT ONCE; a limit's price is its rule's (independent review, 2026-10-20)
       if (!o) h += field("Max " + (long_ ? "above" : "below") + " the close", numH("emax", pctOf(e.max_over), "%"));
       //: HOW LONG A LIMIT RESTS: the plan's validity, from its placing — set with the order it bounds
-      if (part === "order" && o && vn != null) h += field("Rests", numH("evalid", vn, U[e.kind === "trigger" ? e.timeframe : g.timeframe] + " candles"));
+      //: NO REST COUNTED IN THE CONTRACT'S FORM (§ 2): a limit is GTC, its events end it
+      if (part === "order" && o && vn != null && compOf().ends !== "contract") h += field("Rests", numH("evalid", vn, U[e.kind === "trigger" ? e.timeframe : g.timeframe] + " candles"));
       return '<div id="bent">' + h + "</div>"; }
     //: ANOTHER TRIGGER STARTS FROM ITS CONVENTION (Builder cadrage 42, § 3): never the former kind's length carried over
     var NAMED_N = {ema: ["20", "50", "200"], breakout: ["20", "55"]};

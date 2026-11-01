@@ -277,7 +277,9 @@ def _watching(root, now_ms: int, approval_dir=None) -> list:
         left = -(-(int(w["until_ms"]) - now_ms) // int(w["step_ms"]))
         wait = waits.get((w.get("strategy_id"), w["coin"]))
         state = decided.get(wait["id"]) if wait else None
-        out.append(dict(w, left=f"{left} {w['unit']} candle{'s' if left != 1 else ''} left",
+        #: NO WAIT COUNTED (Builder cadrage 42, § 3): a Setup watched until its own end says no candles left
+        no_count = int(w["until_ms"]) >= 4_102_444_800_000          # `recommendations.NO_END_MS`
+        out.append(dict(w, left="" if no_count else f"{left} {w['unit']} candle{'s' if left != 1 else ''} left",
                         **({"href": ui.wait_href(wait["id"]), "then": _then(wait)} if wait else {}),
                         **({"state": state} if state else {})))
     return out

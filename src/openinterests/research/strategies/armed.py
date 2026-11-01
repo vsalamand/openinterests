@@ -21,6 +21,7 @@ from . import configuration as cf
 from . import document as doc
 
 DIR, LOG = "armed", "arming.jsonl"
+_NO_END = 4_102_444_800_000                             # `recommendations.NO_END_MS`: a wait without a count
 ARMED, REPLACED, EXPIRED, INVALIDATED, CONSUMED, RETIRED, SUPERSEDED = (
     "armed", "replaced", "expired", "invalidated", "consumed", "version retired", "superseded")
 
@@ -220,7 +221,7 @@ def update(root, d: dict, states: dict, *, close_ms: int, consumed=lambda coin, 
     state}); the others are kept until their wait ends. Returns the cycle's events, appended to the log."""
     seen = cf.read(d)
     tf, e = seen["configuration"]["timeframe"], seen["entry"]
-    n = int(e["wait"]) if e["kind"] == "trigger" else 1
+    n = (int(e["wait"]) if "wait" in e else None) if e["kind"] == "trigger" else 1
     got = load(root, d["id"])
     mine = bool(got and got.get("version") == d["version"])
     old, waiting = (got["markets"], dict(got.get("pending") or {})) if mine else ({}, {})
@@ -263,7 +264,9 @@ def update(root, d: dict, states: dict, *, close_ms: int, consumed=lambda coin, 
         if same is None:
             say(coin, conf["id"], ARMED)
         entry = {"id": conf["id"], "confirmed_ms": conf["confirmed_ms"],
-                 "until_ms": conf["confirmed_ms"] + n * cf.STEP[tf], "consumed": bool(same and same.get("consumed"))}
+                 #: NO WAIT COUNTED (§ 3): no end by candles — its Setup's failure, a newer one, its invalidation end it
+                 "until_ms": _NO_END if n is None else conf["confirmed_ms"] + n * cf.STEP[tf],
+                 "consumed": bool(same and same.get("consumed"))}
         if not entry["consumed"] and consumed(coin, conf["id"]):
             entry["consumed"] = True
             say(coin, conf["id"], CONSUMED)

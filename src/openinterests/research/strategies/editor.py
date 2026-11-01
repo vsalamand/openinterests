@@ -272,7 +272,9 @@ class Editor:
         THE TIMEFRAME MANDATE IS ON ITS UNITS' CLOSES (§6): a draft of a version before is upgraded at its first edit
         (`configuration.upgrade`) — the version before itself is never rewritten, and keeps its behaviour until an
         explicit Apply of the new one."""
-        rules = configuration.upgrade(copy.deepcopy(doc.rules(self._base(ident))))
+        before = copy.deepcopy(doc.rules(self._base(ident)))
+        converting = ((before.get("result") or {}).get("composition") or {}).get("ends") != configuration.CONTRACT
+        rules = configuration.upgrade(before)
         crit = rules["selection"]["criteria"]
         kind = op.get("op")
         try:
@@ -354,6 +356,10 @@ class Editor:
         #: A PLAN OF THEN SENT FOR A VERSION BEFORE (its page shown before the first edit): read in this draft's form,
         #: its configuration its entry of then, entered at the confirmation, its other modules as chosen
         rules = configuration.upgrade(rules)
+        if converting:
+            #: A VERSION BEFORE, CONVERTED BY THIS EDIT (Builder cadrage 42, § 4, § 7): its definition's invalidation,
+            #: implied until now, kept written — whatever the operation sends
+            configuration.keep_definition(rules)
         #: ONE ROLE CHOSEN, every other criterion takes its default (lot 6a); none chosen, nothing changes — a version
         #: on its units' closes reads its Setup and Entry: each criterion takes its role (timeframe mandate)
         from . import roles

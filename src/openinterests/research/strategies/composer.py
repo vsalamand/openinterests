@@ -262,7 +262,7 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         return f"the Target {tp.normalize():f} is not beyond the worst allowed entry price {worst.normalize():f}"
     # -- the validity, the size at the worst allowed entry price -------------------------------
     until = close_ms + (int(v["hours"]) * 3_600_000 if v["kind"] == "hours" else int(v["n"]) * STEP_MS[tf])
-    if waiting_level is not None:                           # B and C wait until the wait ends
+    if waiting_level is not None and "wait" in e:           # B and C wait until the wait ends
         until = conf["confirmed_ms"] + int(e["wait"]) * configuration.STEP[conf["timeframe"]]
     size = template.size_at(capital_usd, D(doc["risk"]["risk_per_plan"]), risk_distance, sz)
     if size <= 0:

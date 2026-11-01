@@ -21,6 +21,7 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 - fixture
 def contract(d=None):
     d = d or b_doc()
     d["result"]["composition"]["ends"] = cf.CONTRACT
+    d["result"]["composition"]["after_fill"] = {"kind": "hold"}                    # no time exit in the form (R2)
     return d
 
 
