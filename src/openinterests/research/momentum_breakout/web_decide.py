@@ -411,7 +411,18 @@ class Desk:
         """What the plan's page shows in its decision panel, read now — Testnet's prices for display may serve
         again for a few seconds (`Service.display_reads`); a press always reads them afresh."""
         with self.service.display_reads():
-            return self._state(plan_id)
+            got = self._state(plan_id)
+        #: WITHDRAWN BY THE ENGINE (Builder cadrage 42, § 2; R1): its Setup or its Confirmation failed, or its price passed
+        #: its stop or its Target — the engine's words alone under Approve, and nothing left to choose
+        gone = got.get("panel") == "to_decide" and self._withdrawn(plan_id)
+        if gone:
+            got = {k: v for k, v in got.items() if k not in ("entry", "entry_editable")}
+            got.update(refusal=gone, block=gone)
+        return got
+
+    def _withdrawn(self, plan_id) -> "str | None":
+        from openinterests.research import recommendations as recs
+        return recs.setup_refusal(self._plan(plan_id))
 
     def _state(self, plan_id) -> dict:
         from . import entry_rr
@@ -923,6 +934,9 @@ class Desk:
                 self._decided(proposition["intention_id"]) is not None
                 or (proposition["nonce"], self.service._approbateur) in self.service.repondeur._premiers)):
             return {"ok": False, "say": "This trade's entry is decided.", "state": self.state(plan_id)}
+        gone = recs.setup_refusal(f)
+        if gone:
+            return {"ok": False, "say": gone[:1].upper() + gone[1:] + ".", "state": self.state(plan_id)}
         name = str(value or "")
         if name == recs.MARKET:
             event = {"kind": recs.ENTRY_CHOICE, "name": recs.MARKET}

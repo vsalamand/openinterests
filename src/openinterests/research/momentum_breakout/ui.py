@@ -84,9 +84,11 @@ def left_text(ms_left: int) -> str:
 # -- what the list holds -------------------------------------------------------------
 
 def is_candidate(f, now_ms: int) -> bool:
-    """A plan in its window, still to decide."""
+    """A plan in its window, still to decide — never one the engine withdrew (its configuration invalidated, its
+    contract failed, its price past its stop or its Target: Builder cadrage 42, § 2)."""
     w = f.get("entry_window") or {}
     return (f.get("status") == "active" and f.get("target") is not None
+            and not (f.get("setup_invalidated") or f.get("failed"))
             and w.get("state") in ("waiting", "triggered")
             and f["execution"]["state"] == "not entered"
             and f["decision"]["choice"] == "pending"

@@ -269,7 +269,12 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
 
 #: NO DURATION FOR A VERSION IN THE CONTRACT'S FORM (Builder cadrage 42, § 2, « le cycle sans durée »): its proposal and
 #: its order not filled end by events alone (R1, Reject, the invalidation, a newer proposal) — its record's validity is
-#: this « no end » mark, kept in the field every reader knows, never shown and never reached
+#: this « no end » mark, kept in the field every reader knows, never shown and never reached.
+#: A COMPATIBILITY CONVENTION, NOT A DEADLINE (independent review of the Builder's closure, 2026-11-01): the readers that
+#: compare `valid_until_ms` with the clock (here `open_ones`, `as_plan`; the engine's `_expire`, `live_recommendations`
+#: and its « still open » rule; the pages' and Telegram's lists, `again_refusal`, the upgrade) only ever ask « still
+#: valid? », always yes for it — its proposal's `not_after` likewise. Every surface that would SAY a deadline drops it
+#: (`endless`, `no_end`, a plan's `contract`): proven by `tests/test_no_end_marker.py`
 NO_END_MS = 4_102_444_800_000                          # 2100-01-01 00:00 UTC
 
 
@@ -400,6 +405,8 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         #: a « thesis_checked », « invalid » on a « thesis_invalid »
         "thesis_events": [e for e in r.get("events") or () if e.get("kind") in ("thesis_checked", "thesis_invalid")],
         **_min_rr(r),
+        #: WITHDRAWN BY THE ENGINE (R1, Builder cadrage 42, § 2): Markets lists it no more (`ui.is_candidate`)
+        **_setup(r),
         #: A WAIT REVOKED speaks in the past (independent review, 2026-10-20): no condition still awaited
         **({"wait": dict(wait_view(r), **({"revoked": True} if any(e.get("kind") == REVOKED for e in events) else {}))}
            if r.get("waiting") else {}),

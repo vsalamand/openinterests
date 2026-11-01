@@ -57,6 +57,9 @@ def test_the_confirmation_sheet_has_no_wait_and_the_exit_no_time_exit(page):  # 
     #: THE CONFIRMATION'S OWN SECTION (lot B11): its sheet opened by + Add
     p.click("#badd-entry")
     p.wait_for_selector("#blayer .sheet")
+    #: a rule picked from its group (maquette b2), then its own settings
+    p.locator('#blayer .pick[data-pick="breakout"][data-dir="above"]').click()
+    p.wait_for_selector("#blayer [data-sa='0']")
     assert "Wait up to" not in p.inner_text("#blayer")
     _shot(p, "b10-confirmation-no-wait")
     p.locator("#blayer [data-sa='0']").click()

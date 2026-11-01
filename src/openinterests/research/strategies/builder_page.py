@@ -177,7 +177,7 @@ CSS = ("<style>html{scroll-padding-top:calc(var(--bh,96px) + 8px)}@media(max-wid
        ".radd{margin-left:auto;border:1px dashed;border-radius:10px;padding:6px 12px;font:inherit;font-weight:500;font-size:14px;"
        "background:transparent;cursor:pointer}.rsub{font-size:12.5px;color:#9A9A96;margin:14px 0 6px}"
        "#bsummary[hidden]{display:none}.rrows{border-left:3px solid;margin-bottom:8px}.rsec>.seg{max-width:420px;margin-bottom:10px}"
-       ".kcard.r-setup,.rrows.r-setup{border-left-color:#58A6FF}.rrows.r-entry{border-left-color:#A78BFA}"
+       ".kcard.r-setup,.rrows.r-setup{border-left-color:#58A6FF}.rrows.r-entry,.kcard.r-entry{border-left-color:#A78BFA}"
        ".kcard.r-context{border-left-color:#2DD4BF}.kcard.r-abstain{border-left-color:#FB923C}"
        ".pick .kuse{display:block;color:#9A9A96;font-size:12.5px;font-weight:400}.fixed{display:inline-flex;padding:8px 12px;"
        "border-radius:10px;border:1px solid #1F1F24}@media(max-width:520px){.rtf{flex-direction:column;align-items:stretch;gap:8px}"
@@ -429,6 +429,8 @@ SCRIPT = r"""
       val = sec === "setup" ? w[2] : S.abstains[i] ? w[1] + " · " + S.abstains[i] : m ? cardVal(m, b, w) : w[1] + " · " + w[2];
       if (win && wst(win) !== "computed") tags += ' <span class="dir d-wait">Not computed</span>';
       if (!m) tags += ' <span class="dir d-both">Kept</span>'; }
+    //: A CONFIRMATION RULE'S UNIT AS THE PAGE WRITES IT (« 1H »), never the criterion's own « 1h »
+    if (sec === "entry") val = val.replace(/^(1h|4h)(?= ·)/, function (u) { return U[u]; });
     return '<div class="kcard r-' + sec + (on ? "" : " off") + '" data-' + (lvl ? "li" : "ci") + '="' + i + '" role="button" tabindex="0"><div class="kmid"><div class="knm">' +
       esc(name) + tags + '</div><div class="kval">' + esc(val) + '</div></div><span class="kstate ' + (on ? "on" : "off") + '">' + (on ? "On" : "Paused") +
       '</span><button class="sw" role="switch" aria-checked="' + on + '" aria-label="' + esc(name) + '" data-sw="' + i + '"></button></div>'; }
@@ -1351,7 +1353,10 @@ SCRIPT = r"""
              //: THE RECOGNISED LENGTHS (Builder cadrage 42, § 3): EMA 20 · 50 · 200, the 20- and 55-candle breakout
              n: cur && cur.params.n || "20",
              period: cur && cur.params.period || "Weekly", level: cur && cur.params.level || FIXED[1],
-             strength: cur && cur.params.strength || "2"};
+             strength: cur && cur.params.strength || "2",
+             //: ITS SIDE (maquette b2): a close above or below — the version's side unless the rule says another
+             dir: how && how.dir ? how.dir : cur ? (/below|breakdown/.test(cur.comparison + cur.element) ? "below" : "above") : long_ ? "above" : "below"};
+    if (how && how.pick) t.kind = how.pick;
     if (e.kind !== "trigger") { e = {kind: "confirmation", timeframe: adding && S.ctf ? S.ctf : g.timeframe === "Daily" ? "1h" : g.timeframe, wait: K.cat.composer.waits[g.kind], max_over: e.max_over, order: e.order}; }
     //: OPENED FROM THE RULES' SEGMENT (Vincent, 2026-10-27): the way pressed, ready to set
     if (want) e.kind = want;
@@ -1378,11 +1383,12 @@ SCRIPT = r"""
       if (e.kind === "trigger" && part !== "order") {
         //: ITS UNIT IS THE SECTION'S IN THE CONTRACT'S FORM: set once for all its rules, never per rule
         h += (contractForm() ? "" : field("Timeframe", segH("etf", order.map(function (x) { return [x, U[x], "", order.indexOf(x) > order.indexOf(g.timeframe)]; }), e.timeframe))) +
-          field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
+          //: A RULE PICKED FROM ITS GROUP (maquette b2) has its kind and its side: its settings alone
+          (how && how.pick ? "" : field("Trigger", segH("etrig", (own ? [["keep", S.words.criteria[i][0]]] : []).concat([["breakout", long_ ? "Breakout · N-candle high" : "Breakdown · N-candle low"],
             ["ema", long_ ? "Close above EMA" : "Close below EMA"]]).concat(g.kind === "structure" ? [["b", long_ ? "Close above B" : "Close below B′"]] : [])
             .concat([["key", long_ ? "Close above a key level · automatic" : "Close below a key level · automatic"],
                      ["level", long_ ? "Close above a period level" : "Close below a period level"],
-                     ["pivot", long_ ? "Close above the last pivot" : "Close below the last pivot"]]), t.kind));
+                     ["pivot", long_ ? "Close above the last pivot" : "Close below the last pivot"]]), t.kind)));
         //: NAMED, NEVER A NUMBER TO TYPE (Builder cadrage 42, § 3): a saved length outside them stays as saved
         if (t.kind === "ema") h += field("EMA", segH("en", [["20", "EMA 20"], ["50", "EMA 50"], ["200", "EMA 200"]], t.n));
         if (t.kind === "breakout") h += field(long_ ? "High" : "Low", segH("en", [["20", "20 candles"], ["55", "55 candles"]], t.n));
@@ -1415,17 +1421,33 @@ SCRIPT = r"""
       if (o) { o.price = segVal("eprice") || o.price; if (numVal("epct")) pct = numVal("epct"); }
       if (numVal("evalid")) vn = numVal("evalid"); }
     function again() { read(); el("bent").outerHTML = body(); wireSegs(again); }
+    //: ADD TO CONFIRMATION, TWO GROUPS (maquette b2): « Close above », « Close below », each rule then its own settings
+    if (adding && contractForm() && !how.pick) {
+      var PICK = [["ema", "EMA", "EMA 20 · 50 · 200", "EMA 20 · 50 · 200"], ["level", "Period level", "Open, previous high, low or mid", "Open, previous high, low or mid"],
+                  ["key", "Key level · automatic", "The nearest level of a longer period", "The nearest level of a longer period"],
+                  ["pivot", "Last pivot", "The last swing high", "The last swing low"], ["breakout", "Breakout", "The 20- or 55-candle high", "The 20- or 55-candle low"]];
+      var grp = function (d, title) { return '<div class="grp">' + title + "</div>" + PICK.map(function (x) {
+        var name = d === "below" && x[0] === "breakout" ? "Breakdown" : x[1], use = d === "above" ? x[2] : x[3];
+        return '<button class="pick" data-pick="' + x[0] + '" data-dir="' + d + '" data-name="' + esc((title + " " + name + " " + use).toLowerCase()) +
+          '"><span class="kmid"><span class="knm">' + esc(name) + '</span><small class="kuse">' + esc(use) + '</small></span><span class="chev">›</span></button>'; }).join(""); };
+      sheet("Add to Confirmation · " + U[e.timeframe], '<input class="search" id="bq" placeholder="Search" aria-label="Search">' +
+        grp("above", "Close above") + grp("below", "Close below"), null);
+      el("bq").oninput = function () { var v = el("bq").value.toLowerCase();
+        Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick"), function (p) { p.hidden = !!v && p.dataset.name.indexOf(v) < 0; }); };
+      Array.prototype.forEach.call(document.querySelectorAll("#blayer .pick[data-pick]"), function (p) { p.onclick = function () {
+        editEntry(want, part, {add: true, pick: p.dataset.pick, dir: p.dataset.dir}); }; });
+      return; }
     sheet(adding ? "Add to Confirmation · " + U[e.timeframe] : {confirmation: "Confirmation", level: "Level", order: "Order"}[part] || "Entry", body(), [["Cancel", closeSheet], ["Done", function () { read();
       var entry = e.kind === "confirmation" ? {kind: "confirmation", max_over: e.max_over} : {kind: "trigger", timeframe: e.timeframe, wait: e.wait, max_over: e.max_over};
       if (o) entry.order = o.price === "under_close" ? {kind: "limit", price: o.price, pct: shift(pct, -2)} : {kind: "limit", price: o.price};
-      var w = UW[e.timeframe], cmp = long_ ? "closes_above" : "closes_below", candle = {"1h": "1H", "4h": "4H", "Daily": "1D"}[e.timeframe];
+      var w = UW[e.timeframe], up = t.dir === "above", cmp = up ? "closes_above" : "closes_below", candle = {"1h": "1H", "4h": "4H", "Daily": "1D"}[e.timeframe];
       //: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27): the engine chooses the reference — nothing else to name
       var lc = {b: {kind: "b"}, key: {kind: "key"}, level: {kind: "period", period: t.period, level: t.level},
-                pivot: {kind: "pivot", side: long_ ? "high" : "low", strength: t.strength}}[t.kind];
+                pivot: {kind: "pivot", side: up ? "high" : "low", strength: t.strength}}[t.kind];
       var c = e.kind !== "trigger" || t.kind === "keep" ? null : lc
         ? {element: "level.condition", params: Object.assign({candle: candle}, lc), comparison: cmp, values: []} : t.kind === "ema"
-        ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []}
-        : {element: long_ ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: long_ ? "closes_above" : "closes_below", values: []};
+        ? {element: "m.close_vs_ema", params: {n: String(t.n), window: w}, comparison: cmp, values: []}
+        : {element: up ? "m.breakout_high" : "m.breakdown_low", params: {n: String(t.n), window: w}, comparison: cmp, values: []};
       var rests = v0 && v0.kind === "candles" && String(vn) !== String(v0.n) ? {op: "compose", modules: {validity: {kind: "candles", n: String(vn)}}} : null;
       if (adding && c && entryOf().kind === "trigger") return confirmOp({op: "add", criterion: Object.assign(c, {role: "entry"})});
       confirmOp({op: "enter", entry: entry, criterion: c}, null, rests ? function () { opNow(rests); } : null); }, true]]);

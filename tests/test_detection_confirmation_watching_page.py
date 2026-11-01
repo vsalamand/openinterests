@@ -50,19 +50,28 @@ def test_the_confirmation_is_optional_its_rules_added_on_its_unit_each_a_card(co
     p.click("#badd-entry")
     p.wait_for_selector("#blayer .sheet")
     assert p.inner_text(".sheeth h3") == "Add to Confirmation · 1H"
-    p.locator('#blayer [data-seg="etrig"] [data-v="ema"]').click()
+    #: TWO GROUPS, AS MAQUETTE b2: « Close above », « Close below », each EMA, Period level, Key level, Last pivot
+    assert [x.strip().lower() for x in p.locator("#blayer .grp").all_inner_texts()] == ["close above", "close below"]
+    assert p.locator('#blayer .pick[data-dir="above"]').count() == p.locator('#blayer .pick[data-dir="below"]').count() == 5
+    _shot(p, "b12-add-confirmation-groups")
+    p.locator('#blayer .pick[data-pick="ema"][data-dir="above"]').click()
     p.locator('#blayer [data-seg="en"] [data-v="50"]').click()
     p.locator("#blayer [data-sa='1']").click()
     p.wait_for_function("document.querySelectorAll('#rsec-entry .kcard').length === 1", timeout=10000)
     p.click("#badd-entry")
     p.wait_for_selector("#blayer .sheet")
-    p.locator('#blayer [data-seg="etrig"] [data-v="level"]').click()
+    p.locator('#blayer .pick[data-pick="level"][data-dir="below"]').click()
     p.locator("#blayer [data-sa='1']").click()
     p.wait_for_function("document.querySelectorAll('#rsec-entry .kcard').length === 2", timeout=10000)
     d = store.draft(root, ID)
     assert d["result"]["composition"]["entry"]["kind"] == "trigger"
-    assert [c["element"] for c in d["selection"]["criteria"] if c.get("role") == "entry"] == ["m.close_vs_ema", "level.condition"]
+    got = [(c["element"], c["comparison"]) for c in d["selection"]["criteria"] if c.get("role") == "entry"]
+    assert got == [("m.close_vs_ema", "closes_above"), ("level.condition", "closes_below")]
     assert p.locator("#rsec-entry .kcard [data-sw]").count() == 2                     # each its switch
+    #: THE SECTION'S VIOLET, ITS UNIT « 1H » (the last pass on the Builder: b11 showed green cards and « 1h · »)
+    assert set(p.locator("#rsec-entry .kcard").evaluate_all(
+        "es => es.map(e => getComputedStyle(e).borderLeftColor)")) == {"rgb(167, 139, 250)"}
+    assert all(not v.startswith("1h") for v in p.locator("#rsec-entry .kcard .kval").all_inner_texts())
     p.locator("#rsec-entry").scroll_into_view_if_needed()
     _shot(p, "b11-confirmation-section")
 
