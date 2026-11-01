@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import indicators as ind
 from openinterests.research.strategies import catalogue, document as doc, evaluate as ev, momentum, words
 from tests.test_strategies_timeframes import TFS, close, reading
 
@@ -45,11 +44,12 @@ def test_the_ema_period_is_free_from_2_to_300_and_its_limit_said():
         errs = doc.validate(with_(dict(ok, params={"n": bad, "window": "1D"})))
         assert errs == [f"$.selection.criteria[{at}].params.n: {bad!r} is a whole number from 2 to 300"], bad
     m = next(x for f in catalogue.payload()["families"] for x in f["metrics"] if x["id"] == "m.close_vs_ema")
-    assert m["free"] == {"n": [2, 300]} and "300 closed candles at most" in m["limit"]
+    #: THE EMA ON EVERY CLOSED CANDLE READ (Builder cadrage 42, R4): the note says it, no more « 300 at most »
+    assert m["free"] == {"n": [2, 300]} and "every closed candle read" in m["limit"]
     #: more than the history holds: « history too short », both counts
     got = ev.judge(judge("m.close_vs_ema", n="300", window="1W"), reading("BTC"))
     assert got.state == ev.UNDECIDABLE and got.reason.startswith("history too short: EMA 300 needs 300 closed candles, ")
-    assert got.reason.endswith(f"available ({ind.WINDOW} read at most)")
+    assert got.reason.endswith(" available")
 
 
 def test_the_breakout_over_n_candles_and_a_saved_one_reads_20():

@@ -80,6 +80,27 @@ def candle_intervals(*docs) -> set:
     return out
 
 
+#: THE UNITS AN EMA IS READ ON, read `indicators.EMA_HISTORY` candles deep (Builder cadrage 42, § 3, R4): a criterion's
+#: EMA, an EMA against an EMA, a configuration invalidated by a close beyond an EMA
+EMA_ELEMENTS = ("m.close_vs_ema", "m.ema_vs_ema")
+_UNIT = {"1h": "1h", "4h": "4h", "Daily": "1D", "1D": "1D", "15m": "15m", "12h": "12h"}
+
+
+def ema_units(*docs) -> set:
+    """The intraday and 4h units on which the documents read an EMA (the Daily is always read deep: `DAILY_DAYS`)."""
+    out = set()
+    for d in docs:
+        if not d:
+            continue
+        for c in d["selection"]["criteria"]:
+            if c["element"] in EMA_ELEMENTS and c.get("enabled") is not False:
+                out.add((c.get("params") or {}).get("window"))
+        cfg = (((d.get("result") or {}).get("composition") or {}).get("configuration") or {})
+        if any(x.get("of") == "ema" for x in cfg.get("invalidation") or ()):
+            out.add(_UNIT.get(cfg.get("timeframe")))
+    return {u for u in out if u in ("15m", "1h", "4h", "12h")}
+
+
 def capture_needs(*docs) -> tuple:
     """(the open-interest windows to read in the captures, whether the 24 h funding average is)."""
     cs = [c for d in docs if d for c in d["selection"]["criteria"]]
@@ -135,7 +156,7 @@ def resolve(names, served) -> list:
 
 def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.read, pacer=None,
              oi_at=None, cvd=(), klines=binance.deltas, intraday=(), comparators_4h=False, oi_windows=(),
-             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False, compare=False) -> tuple:
+             funding_24h=False, limit=MAX_INSTRUMENTS, ctx=None, one_thread=False, compare=False, deep=()) -> tuple:
     """({coin: Reading}, {"four_hours", "daily", "read"} instants, the capture itself). The
     engine passes its own `limit` and the capture it already read (`ctx`), read once a close.
 
@@ -198,11 +219,13 @@ def readings(coins: list, *, root, now_ms: int, read=cd.read, contexts=capture.r
             for iv in sorted(intraday):                     # closed by the read instant, the last 300
                 step = cd.INTERVAL_MS[iv]
                 try:
-                    bars[iv] = _closed(read(coin, iv, now_ms - (indicators.WINDOW + 2) * step, now_ms, pacer=pacer), step, now_ms)
+                    depth = max(indicators.WINDOW, indicators.EMA_HISTORY) if iv in deep else indicators.WINDOW
+                    bars[iv] = _closed(read(coin, iv, now_ms - (depth + 2) * step, now_ms, pacer=pacer), step, now_ms)
                 except cd.Unavailable:
                     bars[iv] = f"{iv} candles not served"
             out[coin] = ev.Reading(coin=coin, signal_candle_ms=signal, at_ms=t,
-                                   daily=candles(coin, "1d", DAILY_DAYS), four_hours=candles(coin, "4h", 40),
+                                   daily=candles(coin, "1d", DAILY_DAYS),
+                                   four_hours=candles(coin, "4h", -(-indicators.EMA_HISTORY // 6) if "4h" in deep else 40),
                                    ctx=reads, oi_d3=d3, oi_d1=d1, comparators=comparators, deltas=deltas or None,
                                    candles=bars or None, comparators_4h=four or None,
                                    oi_past={w: (capture.open_interest_at(root, coin, t - {"1h": 1, "4h": 4}[w] * 3_600_000)
@@ -481,7 +504,7 @@ def run(doc: dict, coins: list, *, root, now_ms: int, base: "dict | None" = None
     ctx = contexts(pacer=pacer, sizes=True)
     coins = resolve(coins, (ctx or {}).get("ctx") or {})
     rs, instants, ctx = readings(coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, ctx=ctx,
-                                 oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base),
+                                 oi_at=oi_at, cvd=cvd, klines=klines, intraday=candle_intervals(doc, base), deep=ema_units(doc, base),
                                  compare=needs_comparators(doc, base), comparators_4h=needs_4h_comparators(doc, base),
                                  oi_windows=capture_needs(doc, base)[0], funding_24h=capture_needs(doc, base)[1])
     rows = []

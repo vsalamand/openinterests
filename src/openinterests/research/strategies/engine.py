@@ -753,7 +753,7 @@ def _judge_all(root, docs, *, now_ms, read, contexts, pacer, oi_at, klines, only
         extra = {} if klines is None else {"klines": klines}
         return preview.readings(
             coins, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
-            cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs),
+            cvd=preview.cvd_intervals(*docs), intraday=preview.candle_intervals(*docs), deep=preview.ema_units(*docs),
             comparators_4h=preview.needs_4h_comparators(*docs), oi_windows=preview.capture_needs(*docs)[0],
             funding_24h=preview.capture_needs(*docs)[1], limit=len(coins), ctx=ctx, one_thread=True,
             compare=preview.needs_comparators(*docs), **extra)[0]
@@ -983,7 +983,7 @@ def recheck(root, *, now_ms: int, read, contexts, pacer=None, oi_at=None, readin
         try:
             got, _i, _c = preview.readings(
                 missing, root=root, now_ms=now_ms, read=read, contexts=contexts, pacer=pacer, oi_at=oi_at,
-                intraday=preview.candle_intervals(*ds), compare=preview.needs_comparators(*ds),
+                intraday=preview.candle_intervals(*ds), deep=preview.ema_units(*ds), compare=preview.needs_comparators(*ds),
                 comparators_4h=preview.needs_4h_comparators(*ds),
                 oi_windows=preview.capture_needs(*ds)[0], funding_24h=preview.capture_needs(*ds)[1], limit=len(missing),
                 one_thread=True)

@@ -70,8 +70,8 @@ SYNONYMS = {"m.oi_change": "OI open interest change", "m.close_vs_ema": "EMA mov
             "m.structure_abc_short": "ABC A-B-C structure pivot lower high short downtrend", "m.breakout_high": "breakout high", "m.breakdown_low": "breakdown low short", "m.ema_vs_ema": "EMA cross moving average fast slow",
             "m.relative_strength": "relative strength outperformance BTC ETH"}
 #: WHAT THE DATA ALLOWS, said where a value is free (Builder v3 §1: « EMA libre » never hides it)
-LIMITS = {"m.close_vs_ema": "Computed on the last 300 closed candles at most: an EMA of N needs N of them; "
-                            "fewer, and the criterion reads « history too short ».",
+LIMITS = {"m.close_vs_ema": "Computed on every closed candle read (800 Daily, 1 000 on another unit): an EMA of N "
+                            "needs N of them; fewer, and the criterion reads « history too short ».",
           "m.breakout_high": "The close against the high of the N closed candles before it; fewer than N + 1, "
                              "and the criterion reads « history too short ».",
           "m.breakdown_low": "The close against the low of the N closed candles before it; fewer than N + 1, "

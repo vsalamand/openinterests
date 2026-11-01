@@ -67,7 +67,7 @@ def _broken(doc: dict, r: ev.Reading, cfg: dict, conf: dict, closes: list, long:
             if x["of"] == "b":
                 level, name = s["entry"], "B" if long else "B′"
             elif x["of"] == "ema":
-                hist = [h for h in r_candles(r, cfg) if h["t"] <= c["t"]]
+                hist = [h for h in r_candles(r, cfg, full=True) if h["t"] <= c["t"]]
                 if len(hist) < int(x["n"]):
                     continue
                 level, name = indicators.ema_last(hist, int(x["n"])), f"EMA {x['n']}"
@@ -83,8 +83,9 @@ def _broken(doc: dict, r: ev.Reading, cfg: dict, conf: dict, closes: list, long:
     return None
 
 
-def r_candles(r: ev.Reading, cfg: dict) -> list:
-    got = ev._Facts(r, True).candles(WINDOW[cfg["timeframe"]])
+def r_candles(r: ev.Reading, cfg: dict, full: bool = False) -> list:
+    """The configuration unit's closed candles; `full`, every one read (an EMA's, R4)."""
+    got = ev._Facts(r, True).candles(WINDOW[cfg["timeframe"]], full=full)
     return [] if isinstance(got, str) else got[0]
 
 
@@ -233,7 +234,8 @@ def trigger_level(doc: dict, r: ev.Reading, a: "dict | None" = None) -> "dict | 
     long = (doc["result"].get("composition") or {}).get("direction", "long") == "long"
     estep = cf.STEP[e["timeframe"]]
     at = r.closed_at_ms // estep * estep
-    got = ev._Facts(_at(r, at), True).candles(WINDOW[e["timeframe"]])
+    facts = ev._Facts(_at(r, at), True)
+    got = facts.candles(WINDOW[e["timeframe"]])
     if isinstance(got, str):
         return got
     cs = got[0]
@@ -265,7 +267,8 @@ def trigger_level(doc: dict, r: ev.Reading, a: "dict | None" = None) -> "dict | 
         elif el == "m.breakdown_low" and not long:
             level = min(D(str(k["l"])) for k in cs[-n:])
         elif el == "m.close_vs_ema":
-            level = D(str(indicators.ema_last(cs, n)))
+            whole = facts.candles(WINDOW[e["timeframe"]], full=True)       # an EMA on the whole history read (R4)
+            level = D(str(indicators.ema_last(cs if isinstance(whole, str) else whole[0], n)))
         else:
             continue
         #: A MOBILE FAMILY (revision 3, kept by revision 4): its criterion evolves under the cap frozen at Confirm

@@ -29,6 +29,10 @@ from openinterests.research.paper.strategy_ema import ema
 
 #: Candles read and computed on; at least MIN_CANDLES (the 50 EMA).
 WINDOW = 300
+#: AN EMA'S DEPTH (Builder cadrage 42, § 3, R4 ratified by Vincent 2026-11-01): an EMA is computed on the whole history
+#: read, as StockCharts does (« at least 250 periods » before the value); a unit on which a strategy reads an EMA is
+#: read this many candles deep — an EMA 200's seed then weighs (199/201)^800 ≈ 0.03 %, against ≈ 37 % on 300 candles
+EMA_HISTORY = 1000
 MIN_CANDLES = 50
 HUNDRED = Decimal(100)
 

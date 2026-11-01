@@ -162,8 +162,8 @@ def _dec(x) -> "Decimal | None":
 
 
 #: FREE INTEGER PARAMETERS (Builder v3 §1, Vincent 2026-10-08): any value in the range, the
-#: catalogue's own values only suggestions. The EMA reads at most `indicators.WINDOW` (300)
-#: closed candles; the breakout compares with the N candles before the last.
+#: catalogue's own values only suggestions. The EMA reads every closed candle read (R4, Builder
+#: cadrage 42); its bound 300 kept for saved versions. The breakout compares with the N candles before the last.
 FREE = {("m.close_vs_ema", "n"): (2, 300), ("m.breakout_high", "n"): (2, 299), ("m.breakdown_low", "n"): (2, 299),
         ("m.ema_vs_ema", "fast"): (2, 300), ("m.range_width", "n"): (2, 300), ("m.ema_vs_ema", "slow"): (2, 300),
         #: a sweep's life, in whole candles of its own timeframe (Vincent, 2026-10-12)
