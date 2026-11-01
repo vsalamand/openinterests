@@ -84,8 +84,10 @@ def test_the_strategies_list_says_observed(root):
     store.observe(root, "fade", now=NOW)
     html = pages.catalogue(root)
     row = html[html.index('data-sid="fade"'):]
-    assert '<span class="pill obs">Observed</span>' in row[:row.index("</a>")]
-    assert 's.observed' in html                       # the live list says it too
+    #: NO LABEL ON THE LIST (Builder lot A; Vincent, 2026-11-01): its switch says Inactive; observed, it is listed
+    #: after the active strategies, before the inactive ones — the live list sorts it so too
+    assert "Observed" not in row[:row.index("</a>")] and 'aria-checked="false"' in row[:row.index("</a>")]
+    assert 's.observed' in html
 
 
 def _serve(tmp_path, ident="fade"):

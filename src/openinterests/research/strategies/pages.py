@@ -17,7 +17,17 @@ from . import document as doc
 from . import composition, store, words
 
 h = ui.h
-CSS = ("<style>.row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill.obs{background:#0F1D33;color:#58A6FF}.row .pill:not(.on):not(.draft):not(.obs){background:#1C1C20;color:#9A9A96}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:14px}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
+CSS = ("<style>"
+       #: THE ACTIVE / INACTIVE SWITCH, one look on the Builder and on the list (Builder lot A, 2026-11-01)
+       ".sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}"
+       ".sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#8C8C88;transition:left .15s}"
+       ".sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}"
+       ".actsw{display:inline-flex;align-items:center;gap:8px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;border-radius:999px;"
+       "padding:3px 10px 3px 4px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.actsw .sw{width:34px;height:20px;pointer-events:none}"
+       ".actsw .sw::after{width:14px;height:14px}.actsw.on{color:#4ADE80;border-color:#24432F}.actsw.on .sw{background:#1E5C36}"
+       ".actsw.on .sw::after{left:17px;background:#4ADE80}"
+       "iframe.oisheet{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:80;background:transparent}"
+       ".row .pill.draft{background:#2A2210;color:#FBBF24}.row .pill.obs{background:#0F1D33;color:#58A6FF}.row .pill:not(.on):not(.draft):not(.obs){background:#1C1C20;color:#9A9A96}.vsum{margin:12px 0 4px;display:grid;gap:6px;font-size:14px}.vsum div{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px}.vsum dt{color:#9A9A96}.vsum dd{margin:0;line-height:1.45}.row .sub,.row .end{display:block}.sgroup{margin:18px 16px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;"
        "color:#9A9A96}.crit{display:flex;gap:10px;align-items:baseline;padding:9px 16px;border-top:1px solid #1E1E22}"
        ".crit .dot{width:7px;height:7px;border-radius:50%;background:#4ADE80;font-size:0;flex:none}.crit b{font-weight:500;min-width:104px}.crit .where{color:#6E6E6A;"
        "font-size:12.5px;min-width:44px}.crit .rule{margin-left:auto;text-align:right;color:#D6D6D2}"
@@ -45,6 +55,12 @@ def _versions(root, ident) -> list:
         return []
 
 
+def switch(on: bool) -> str:
+    """The Active / Inactive switch of a list row: the Builder's own look (`.actsw`), a span inside the row's link."""
+    return (f'<span class="actsw{" on" if on else ""}" role="switch" tabindex="0" aria-checked="{"true" if on else "false"}">'
+            f'<span class="sw" aria-hidden="true"></span>{"Active" if on else "Inactive"}</span>')
+
+
 def catalogue(root, *, fiches=()) -> str:
     """TWO SECTIONS (Vincent, 2026-10-15): « Strategies » — a saved version exists — Active, then Observed, then
     Inactive; « Drafts · N » — a draft only. A saved strategy with unsaved changes stays under « Strategies » at its
@@ -65,17 +81,13 @@ def catalogue(root, *, fiches=()) -> str:
         on = sum(1 for c in shown["selection"]["criteria"] if c.get("enabled") is not False)
         comp = composition.read(shown)
         sub = f"{on} condition{'s' if on != 1 else ''}" + (f" · {comp['direction'].capitalize()}" if comp else "")
-        #: A NEWER VERSION SAVED, NOT IN SERVICE (Vincent, 2026-10-12): « Update »
-        update = bool(live and vs and vs[-1]["version"] != live)
-        #: OBSERVED (swing product mandate, lot 3): a state of its own, never « Active »
+        #: OBSERVED (swing product mandate, lot 3): listed after the active ones, before the inactive
         watched = bool(root) and ident in store.observed(root)
-        pills = (([("Active", "on")] if live else []) + ([("Observed", "obs")] if watched else [])
-                 + ([("Update", "draft")] if update else [])
-                 + ([("Draft", "draft")] if d else []) or [("Saved", "")])
         title = next((s["name"] for s in known if s["id"] == ident), shown["name"])
+        #: AN ACTIVE / INACTIVE SWITCH ON EVERY ROW, NO LABEL (Builder lot A; Vincent, 2026-11-01: « je ne veux pas de
+        #: label comme Observed et Draft »): it opens the Builder's own Activate / Deactivate sheet over the list
         (rows[0 if live else 1 if watched else 2] if vs else drafts).append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
-                    f'<div class="sub">{h(sub)}</div></div><div class="end">'
-                    + " ".join(f'<span class="pill {c}">{h(t)}</span>' for t, c in pills) + '</div></a>')
+                    f'<div class="sub">{h(sub)}</div></div><div class="end">{switch(bool(live))}</div></a>')
     #: « + NEW STRATEGY » AT THE VERY TOP (Vincent, 2026-10-15): beside the title on a desktop, right under it on a phone
     new = ('<div class="shead"><div class="ptitle">Strategies</div><div class="row" id="oinew" tabindex="0" '
            'style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
@@ -97,12 +109,22 @@ def catalogue(root, *, fiches=()) -> str:
                'var S=document.getElementById("oisaved"),D=document.getElementById("oidrafts"),H=document.getElementById("oidh"),g=[[],[],[]],d=[];'
                '(j.strategies||[]).forEach(function(s){var a=document.querySelector(\'[data-sid="\'+s.id+\'"]\');if(!a)return;'
                'if(s.archived){a.remove();return;}'
-               'a.querySelector(".name").textContent=s.name;var p=[];if(s.running)p.push(["Active","on"]);if(s.observed)p.push(["Observed","obs"]);var n=s.versions||[];if(s.running&&n.length&&n[n.length-1]!==s.running)p.push(["Update","draft"]);if(s.draft)p.push(["Draft","draft"]);'
-               'if(!p.length)p.push(["Saved",""]);a.querySelector(".end").innerHTML=p.map(function(x){return \'<span class="pill \'+x[1]+\'">\'+x[0]+"</span>";}).join(" ");'
+               'a.querySelector(".name").textContent=s.name;var n=s.versions||[],on=!!s.running,w=a.querySelector(\'[role="switch"]\');'
+               'w.className="actsw"+(on?" on":"");w.setAttribute("aria-checked",on?"true":"false");w.lastChild.textContent=on?"Active":"Inactive";'
                '(n.length?g[s.running?0:s.observed?1:2]:d).push(a);});'
                'g[0].concat(g[1],g[2]).forEach(function(a){S.appendChild(a);});d.forEach(function(a){D.appendChild(a);});'
                'H.textContent="";if(d.length){var e=document.createElement("div");e.className="sgroup";e.textContent="Drafts · "+d.length;H.appendChild(e);}'
-               '}).catch(function(){});}go();window.addEventListener("pageshow",function(e){if(e.persisted)go();});})();</script>')
+               '}).catch(function(){});}go();window.addEventListener("pageshow",function(e){if(e.persisted)go();});'
+               #: THE SWITCH OPENS THE BUILDER'S OWN SHEET OVER THE LIST (lot A): its page, only the sheet shown
+               #: (`builder_page`, ?sheet=switch); closed, the list re-reads its states
+               'function open(t){var a=t.closest(".row");if(!a||document.querySelector("iframe.oisheet"))return;var f=document.createElement("iframe");'
+               'f.className="oisheet";f.title="Activate";f.src="strategies/"+a.dataset.sid+"/edit/?sheet=switch";document.body.appendChild(f);}'
+               'document.addEventListener("click",function(e){var t=e.target.closest(\'.row [role="switch"]\');if(!t)return;e.preventDefault();e.stopPropagation();open(t);},true);'
+               'document.addEventListener("keydown",function(e){var t=e.target.closest&&e.target.closest(\'.row [role="switch"]\');'
+               'if(t&&(e.key==="Enter"||e.key===" ")){e.preventDefault();open(t);}},true);'
+               'window.addEventListener("message",function(e){if(e.origin!==location.origin||e.data!=="oi-sheet-closed")return;'
+               'var f=document.querySelector("iframe.oisheet");if(f)f.remove();go();});'
+               '})();</script>')
     listed = ('<div id="oisaved">' + "".join(rows[0] + rows[1] + rows[2]) + '</div><div id="oidh">'
               + (f'<div class="sgroup">Drafts · {len(drafts)}</div>' if drafts else "") + '</div><div id="oidrafts">'
               + "".join(drafts) + "</div>")

@@ -159,6 +159,10 @@ def rename(root, ident, new: str) -> dict:
         raise StoreRefusal("a strategy needs a name")
     if len(new.strip()) > 60:
         raise StoreRefusal("60 characters at most")
+    #: ONE NAME, ONE STRATEGY (Builder lot A, 2026-11-01): the list, the cards and the pages name a strategy by it
+    taken = next((x["name"] for x in strategies(root) if x["id"] != ident and x["name"].casefold() == new.strip().casefold()), None)
+    if taken:
+        raise StoreRefusal(f"another strategy is already named {taken!r}")
     s = _identity(root, ident)
     s["name"] = new.strip()
     _write(_dir(root, ident) / "strategy.json", s)

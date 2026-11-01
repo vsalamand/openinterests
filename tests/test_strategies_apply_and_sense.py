@@ -66,11 +66,12 @@ def test_a_newer_version_reads_not_live_and_apply_puts_it_in_service(tmp_path):
     got = ed.draft("tst")
     assert (got["running"], got["latest"], got["live"]["version"]) == (1, 2, 1)
     listed = pages.render(tmp_path)["strategies/index.html"]
-    assert '<span class="pill on">Active</span> <span class="pill draft">Update</span>' in listed
+    #: NO « UPDATE » LABEL ON THE LIST (Builder lot A; Vincent, 2026-11-01): the Builder says « Not live » and offers Apply
+    assert 'aria-checked="true"' in listed and "Update</span>" not in listed
     after = ed.apply("tst")
     assert (after["running"], after["live"]) == (2, None)
     assert store.register(tmp_path)[-1]["event"] == "activate" and store.register(tmp_path)[-1]["version"] == 2
-    assert 'pill draft">Update' not in pages.render(tmp_path)["strategies/index.html"]
+    assert 'aria-checked="true"' in pages.render(tmp_path)["strategies/index.html"]
 
 
 def test_apply_on_an_inactive_strategy_is_refused(tmp_path):

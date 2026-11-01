@@ -1,11 +1,13 @@
 """THE STRATEGIES LIST IN TWO SECTIONS (Vincent, 2026-10-15): « Strategies » — every strategy with a saved version,
-Active first, then Observed, then Inactive, each with its state pill — and « Drafts · N » — the strategies that are
-only a draft. No folding, no filter; the rows unchanged; « + New strategy » at the very top — beside the title on a
-desktop, right under it on a phone — before any list; archived strategies are not listed (2026-10-15).
+Active first, then Observed, then Inactive — and « Drafts · N » — the strategies that are only a draft. No folding, no
+filter; « + New strategy » at the very top — beside the title on a desktop, right under it on a phone — before any
+list; archived strategies are not listed (2026-10-15).
 
 A strategy with a saved version AND unsaved changes is a strategy: listed under « Strategies » at its version's
-state (Active, Observed or Inactive), its row as before — its draft's conditions and side, its state pill and
-« Draft » beside it."""
+state (Active, Observed or Inactive), its draft's conditions and side.
+
+EVERY ROW CARRIES AN ACTIVE / INACTIVE SWITCH, NO LABEL (Builder lot A; Vincent, 2026-11-01: « je ne veux pas de
+label comme Observed et Draft »): the order still says Observed, the switch says only whether it is in service."""
 from __future__ import annotations
 
 import json
@@ -55,14 +57,16 @@ def scene(root):
 
 
 def _sections(html):
-    """[(heading, [(id, pills)])] in the page's order; « new » where « + New strategy » sits."""
+    """[(heading, [(id, [its switch's word])])] in the page's order; « new » where « + New strategy » sits."""
     out, cur = [], None
     for m in re.finditer(r'<div class="(ptitle|sgroup)">([^<]*)</div>|<a class="row" data-sid="([^"]+)"[^>]*>(.*?)</a>|(id="oinew")', html):
         if m.group(1):
             cur = (m.group(2), [])
             out.append(cur)
         elif m.group(3):
-            cur[1].append((m.group(3), re.findall(r'<span class="pill[^"]*">([^<]+)</span>', m.group(4))))
+            assert 'class="pill' not in m.group(4)
+            cur[1].append((m.group(3), re.findall(r'role="switch"[^>]*><span class="sw" aria-hidden="true"></span>(Active|Inactive)</span>',
+                                                  m.group(4))))
         else:
             out.append(("new", []))
     return out
@@ -75,19 +79,20 @@ def test_two_sections_active_then_observed_then_inactive_then_drafts_counted(tmp
     assert heads == ["Strategies", "new", "Drafts · 3"]                      # no « Archived » group (2026-10-15)
     strategies = dict(s)["Strategies"]
     assert [i for i, _ in strategies] == ["edited-live", momentum.ID, "ttttt", "watched", "edited", "resting"]
-    assert dict(strategies) == {momentum.ID: ["Active"], "ttttt": ["Active"], "edited-live": ["Active", "Draft"],
-                                "watched": ["Observed"], "resting": ["Saved"], "edited": ["Draft"]}
+    assert dict(strategies) == {momentum.ID: ["Active"], "ttttt": ["Active"], "edited-live": ["Active"],
+                                "watched": ["Inactive"], "resting": ["Inactive"], "edited": ["Inactive"]}
     assert [i for i, _ in dict(s)["Drafts · 3"]] == ["draft-0", "draft-1", "draft-2"]
-    assert all(p == ["Draft"] for _, p in dict(s)["Drafts · 3"])
+    assert all(p == ["Inactive"] for _, p in dict(s)["Drafts · 3"])
 
 
-def test_the_rows_are_unchanged(tmp_path):
+def test_the_rows_are_unchanged_but_for_the_switch(tmp_path):
     scene(tmp_path)
     html = pages.catalogue(tmp_path)
     row = re.search(r'<a class="row" data-sid="draft-0".*?</a>', html).group(0)
     assert row == ('<a class="row" data-sid="draft-0" href="strategies/draft-0/edit/"><div class="mid"><div class="name">'
                    'draft-0</div><div class="sub">7 conditions · Short</div></div><div class="end">'
-                   '<span class="pill draft">Draft</span></a>'.replace("</span></a>", "</span></div></a>"))
+                   '<span class="actsw" role="switch" tabindex="0" aria-checked="false"><span class="sw" aria-hidden="true">'
+                   '</span>Inactive</span></div></a>')
 
 
 def test_no_draft_no_drafts_section(tmp_path):
@@ -178,14 +183,14 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
         p.route("http://oi.test/**", site)
         p.route(re.compile(r"https://.*"), lambda r: r.abort())
         p.goto("http://oi.test/strategies/")
-        p.wait_for_function("document.querySelector('[data-sid=\"draft-0\"] .pill.on')")
+        p.wait_for_function("document.querySelector('[data-sid=\"draft-0\"] .actsw.on')")
         s = _sections(p.content())
         assert [h for h, _ in s] == ["Strategies", "new", "Drafts · 1"]
         assert [i for i, _ in dict(s)["Strategies"]] == [
             momentum.ID, "draft-0", "edited-live", "watched", "ttttt", "resting", "edited"]
         assert dict(dict(s)["Strategies"]) == {momentum.ID: ["Active"], "draft-0": ["Active"],
-                                               "edited-live": ["Active", "Draft"], "watched": ["Observed"],
-                                               "ttttt": ["Saved"], "resting": ["Saved"], "edited": ["Saved"]}
+                                               "edited-live": ["Active"], "watched": ["Inactive"],
+                                               "ttttt": ["Inactive"], "resting": ["Inactive"], "edited": ["Inactive"]}
         assert [i for i, _ in dict(s)["Drafts · 1"]] == ["draft-2"]
         assert p.locator('[data-sid="draft-1"]').count() == 0
         live["strategies"][3]["archived"] = True                               # back from the history: re-read

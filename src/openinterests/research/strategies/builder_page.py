@@ -16,6 +16,9 @@ from openinterests.research.momentum_breakout import chart, market, ui
 from . import catalogue, edit_page, pages
 
 h = ui.h
+#: THE PAGE OVER THE PLAYBOOK LIST (lot A): only the sheet and its status, the list seen behind
+EMBED_CSS = ("<style>html.oiembed,html.oiembed body{background:transparent!important}html.oiembed body *{visibility:hidden}"
+             "html.oiembed #blayer,html.oiembed #blayer *{visibility:visible}#bembedsay{margin:14px 0 0}</style>")
 CSS = ("<style>html{scroll-padding-top:calc(var(--bh,96px) + 8px)}@media(max-width:800px){html{scroll-padding-bottom:64px}}.btop{position:sticky;top:var(--st,0px);z-index:5;background:#0B0B0D;border-bottom:1px solid #1E1E22;"
        "padding:10px 16px}.brow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}.brow h1{flex:1;margin:0;font-size:19px;"
        "font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
@@ -79,9 +82,6 @@ CSS = ("<style>html{scroll-padding-top:calc(var(--bh,96px) + 8px)}@media(max-wid
        ".dir{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:1px 6px;border-radius:5px;white-space:nowrap}"
        ".d-long{background:#13241A;color:#4ADE80}.d-short{background:#2A1418;color:#FB7185}.d-both{background:#1C1C20;color:#9A9A96}"
        ".d-wait{background:#2A2210;color:#FBBF24}"
-       ".sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}"
-       ".sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#8C8C88;transition:left .15s}"
-       ".sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}"
        ".kwide{width:100%;min-height:48px}.kadd{border-style:dashed;color:#58A6FF;border-color:#24364D;background:transparent}"
        ".seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:#111113;border:1px solid #1F1F24}"
        ".seg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font:inherit;font-weight:500;padding:4px 8px;"
@@ -137,10 +137,6 @@ CSS = ("<style>html{scroll-padding-top:calc(var(--bh,96px) + 8px)}@media(max-wid
        ".bbtn.busy{opacity:1;cursor:progress}#bpv.busy .bres{opacity:.35}"
        "#bpv.flash .bres{animation:pvflash 1.2s ease-out}@keyframes pvflash{0%{background:#14281C}100%{background:transparent}}"
        "@media(prefers-reduced-motion:reduce){.spin,#bpv.flash .bres{animation:none}}"
-       ".actsw{display:inline-flex;align-items:center;gap:8px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;border-radius:999px;"
-       "padding:3px 10px 3px 4px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.actsw .sw{width:34px;height:20px;pointer-events:none}"
-       ".actsw .sw::after{width:14px;height:14px}.actsw.on{color:#4ADE80;border-color:#24432F}.actsw.on .sw{background:#1E5C36}"
-       ".actsw.on .sw::after{left:17px;background:#4ADE80}"
        ".bsentence{margin:6px 0 0;font-size:13px;line-height:1.45;color:#C9C9C4}"
        ".bmet small{display:block;color:#9A9A96}.bbadge{display:inline-block;margin:6px 0 0;padding:2px 8px;border:1px solid #2A2A30;"
        "border-radius:999px;font-size:12px;color:#C9C9C4}.bdraw{display:block;color:#9A9A96;margin-top:6px}"
@@ -197,6 +193,10 @@ SCRIPT = r"""
   var K = JSON.parse(document.getElementById("oicat").textContent);
   if (!K.id) { K.id = new URLSearchParams(location.search).get("id") || ""; }
   var api = "/api/strategies/" + K.id, el = function (x) { return document.getElementById(x); };
+  //: THE SWITCH OF THE PLAYBOOK LIST (Builder lot A, 2026-11-01): the list opens this page over itself, only its Activate /
+  //: Deactivate sheet shown — the same sheet, endpoint and refusals; closing it tells the list, which re-reads its states
+  var EMBED = new URLSearchParams(location.search).get("sheet") === "switch";
+  if (EMBED) document.documentElement.classList.add("oiembed");
   var S = {doc: null, words: null, builder: [], draft: false, base: null, running: null, section: "rules", open: {}, menu: false};
   //: RULES · PLAN · RISK · UNIVERSE (Vincent, 2026-10-27): Criteria and Key levels are one page, in the decision's order
   var SECTIONS = [["rules", "Rules"]];
@@ -223,7 +223,10 @@ SCRIPT = r"""
     if (j.base) S.baseDoc = j.base;
     if ("archived" in j) S.archived = j.archived; if (j.name) S.name = j.name; if ("scannable" in j) S.scannable = j.scannable; }
   //: ONE EDITING RULE (usability §2.3): every control sends on change; one polite region says what happened
-  function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : ""); }
+  function status(t, no) { var s = el("bstatus"); s.textContent = t; s.className = "bstatus" + (no ? " no" : "");
+    //: OVER THE PLAYBOOK LIST (lot A), the page hidden: what the sheet's action answered is said in the sheet itself
+    var b = EMBED && document.querySelector("#blayer .sheetb");
+    if (b) { var p = el("bembedsay") || b.appendChild(document.createElement("p")); p.id = "bembedsay"; p.textContent = t; p.className = "bstatus" + (no ? " no" : ""); } }
   function refuse(t) { status("Not saved: " + t, true); }
   //: A VERSION BEFORE, CONVERTED AT ITS FIRST EDIT (the editor's `configuration.upgrade`): what it changes in its
   //: behaviour, from a dry run of the same edit, said before anything is written — Cancel writes nothing
@@ -276,7 +279,8 @@ SCRIPT = r"""
     //: THE UNITS ARE SET WHERE THEY ARE READ (Vincent, 2026-10-27): the Timeframe heads Rules, the Entry's unit is in Entry
     el("bact").onclick = function () {
       var on = !!S.running, verb = on ? "deactivate" : "activate";
-      sheet(on ? "Deactivate" : "Activate", '<div class="bsum">' + el("bsummary").innerHTML + "</div>", [["Cancel", closeSheet], [on ? "Deactivate" : "Activate", function () {
+      //: OVER THE LIST (lot A) the page's name is hidden: the sheet names the strategy it acts on
+      sheet((on ? "Deactivate" : "Activate") + (EMBED ? " · " + el("bname").textContent : ""), '<div class="bsum">' + el("bsummary").innerHTML + "</div>", [["Cancel", closeSheet], [on ? "Deactivate" : "Activate", function () {
         status(on ? "Deactivating…" : "Activating…");
         post(verb).then(function (r) {
           if (r[0] !== 200) return status((on ? "Not deactivated: " : "Not activated: ") + (r[1].say || "nothing written"), true);
@@ -772,7 +776,8 @@ SCRIPT = r"""
     el("bscrim").onclick = closeSheet; el("bsx").onclick = closeSheet; if (back) el("bsback").onclick = back;
     if (actions) Array.prototype.forEach.call(document.querySelectorAll("[data-sa]"), function (b) { b.onclick = actions[+b.dataset.sa][1]; });
   }
-  function closeSheet() { el("blayer").innerHTML = ""; S.virt = false; }
+  function closeSheet() { el("blayer").innerHTML = ""; S.virt = false;
+    if (EMBED && window.parent !== window) window.parent.postMessage("oi-sheet-closed", location.origin); }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
   function segH(name, opts, cur) {
     return '<div class="seg' + (opts.length > 3 ? " many" : "") + '" role="group" data-seg="' + name + '">' + opts.map(function (o) {
@@ -1511,9 +1516,12 @@ SCRIPT = r"""
         if (r[0] !== 200) return status((on ? "Still observed: " : "Not observed: ") + (r[1].say || "nothing written"), true);
         closeSheet(); take(r[1], !!r[1].draft); render(); status((on ? "Inactive · " : "Observed · ") + paris(Date.now(), true)); }); }, true]]); };
   el("bdiscard").onclick = function () { post("discard").then(function () { location.reload(); }); };
+  //: RENAME FROM THE ⋯ MENU (Builder lot A, 2026-11-01): the name's own sheet
+  el("brename").onclick = function () { el("bmenu").hidden = true; el("bname").click(); };
   fetch(api + "/draft").then(function (r) { return r.json(); }).then(function (j) {
     if (!j.words) return say(j.say || "The strategy editor is not running.");
     take(j, !!j.draft); render();
+    if (EMBED) el("bact").click();
   }).catch(function () { say("The strategy editor is not running."); });
 })();
 """
@@ -1534,12 +1542,12 @@ def builder_page(ident: str, name: str) -> str:
          "risk": [list(f) for f in edit_page.RISK]}
     from openinterests.research.momentum_breakout import trade_view
     #: THE TRADE PAGE'S OWN BLOCK STYLE (#746), aligned on the Builder's column
-    body = (pages.CSS + CSS + "<style>" + trade_view.CSS + "#btrade .v6 .tb,#btrade .v6 .sec{margin-left:0;margin-right:0}</style>" + '<div class="btop"><div class="brow">'
+    body = (pages.CSS + CSS + EMBED_CSS + "<style>" + trade_view.CSS + "#btrade .v6 .tb,#btrade .v6 .sec{margin-left:0;margin-right:0}</style>" + '<div class="btop"><div class="brow">'
             f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
-            '<div class="bmenu" id="bmenu" hidden><button id="bdiscard">Discard changes</button>'
+            '<div class="bmenu" id="bmenu" hidden><button id="brename">Rename</button><button id="bdiscard">Discard changes</button>'
             ''
             '<button id="bobserve">Observe</button><button id="barchive">Archive</button></div></div>'
             #: NO TILES (Vincent, 2026-10-27): the sections say it; the four values stay for the Activate and Observe sheets
