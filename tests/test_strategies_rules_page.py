@@ -23,6 +23,8 @@ order), Plan (what ends it before the entry, the exits, the risk) — a role by 
 At 400 and 1 280 px, no page error."""
 from __future__ import annotations
 
+import os
+
 import copy
 import functools
 import threading
@@ -317,6 +319,10 @@ def test_a_version_before_says_what_its_conversion_changes_before_its_first_edit
     said = p.locator("#bconverts .pv").all_inner_texts()
     assert p.inner_text(".sheeth h3") == "Converts to the new rules"
     assert "Invalidated by a 4H close under C" in said and any(x.startswith("Its events judged") for x in said)
+    #: THE CONTRACT'S ENDS GAINED AT THIS CONVERSION (Builder cadrage 42, § 4; R1), said with the rest
+    assert "An order not filled ends on its Setup's or Confirmation's failure, or the Target or the stop first" in said
+    if os.environ.get("SHOTS"):
+        p.screenshot(path=os.path.join(os.environ["SHOTS"], f"b7-converts-r1-{p.viewport_size['width']}.png"))
     assert store.draft(root, momentum.ID) is None                                  # said before anything is written
     p.click("#blayer [data-sa='1']")                                               # « Convert »
     closed(p)
