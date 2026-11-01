@@ -117,7 +117,10 @@ def catalogue(root, *, fiches=()) -> str:
                '}).catch(function(){});}go();window.addEventListener("pageshow",function(e){if(e.persisted)go();});'
                #: THE SWITCH OPENS THE BUILDER'S OWN SHEET OVER THE LIST (lot A): its page, only the sheet shown
                #: (`builder_page`, ?sheet=switch); closed, the list re-reads its states
-               'function open(t){var a=t.closest(".row");if(!a||document.querySelector("iframe.oisheet"))return;var f=document.createElement("iframe");'
+               #: A DRAFT, NO VERSION SAVED (review of #1118): Activate could only answer « Save first » — its switch
+               #: opens its Builder, where Save then Activate are done; never a sheet that can only fail
+               'function open(t){var a=t.closest(".row");if(!a||document.querySelector("iframe.oisheet"))return;'
+               'if(a.closest("#oidrafts")){location.href=a.href;return;}var f=document.createElement("iframe");'
                'f.className="oisheet";f.title="Activate";f.src="strategies/"+a.dataset.sid+"/edit/?sheet=switch";document.body.appendChild(f);}'
                'document.addEventListener("click",function(e){var t=e.target.closest(\'.row [role="switch"]\');if(!t)return;e.preventDefault();e.stopPropagation();open(t);},true);'
                'document.addEventListener("keydown",function(e){var t=e.target.closest&&e.target.closest(\'.row [role="switch"]\');'
