@@ -116,6 +116,8 @@ def read_risk(root) -> "dict | None":
 # -- the risk an order takes (Vincent, 2026-10-12) ---------------------------------------------
 
 NOT_ALLOCATED, NO_MAX = "Allocated capital not set", "Max risk not set"
+#: A MANUAL TRADE'S PLAN (`recommendations.as_plan`): sized on the max alone
+MANUAL = "manual"
 #: A PLAN WITHOUT ITS STRATEGY'S RISK FRACTION HAS NO SIZE (Mainnet readiness plan, M1b): no default fraction
 NO_FRACTION = "Risk per plan not set"
 
@@ -159,6 +161,22 @@ def budget(root, fraction=None) -> "tuple[dict | None, str]":
             "allocated_usd": format(allocated, "f"), "fraction": format(f, "f")}, ""
 
 
+def manual_budget(root) -> "tuple[dict | None, str]":
+    """A MANUAL TRADE'S SIZING BUDGET (manual trade process mandate §1.2, A1): the Profile's max risk per trade, in
+    dollars or as its share of the allocated capital — never a fraction, never a default. Its effective risk is the
+    order's own, quantity × |entry − stop|, at most this budget."""
+    p, r = read_profile(root), read_risk(root)
+    if p is None:
+        return None, NOT_ALLOCATED
+    if r is None:
+        return None, NO_MAX
+    allocated = D(str(p["allocated_usd"]))
+    cap = max_usd(r, allocated)
+    basis = f"max {money(cap)}" if r["mode"] == "usd" else f"max {pct_text(r['value'])} of {money(allocated)}"
+    return {"usd": str(cap.quantize(D("0.01"))), "source": "max", "basis": basis,
+            "max_usd": str(cap.quantize(D("0.01"))), "allocated_usd": format(allocated, "f")}, ""
+
+
 def share_text(plan: dict, risk_usd) -> str:
     """A risk in dollars as a share of the ALLOCATED capital the plan was read with (Vincent, 2026-10-13):
     « 1.25 % of allocated capital »; without one, what is missing — never a share of another capital."""
@@ -183,7 +201,8 @@ def fraction_of(plan: dict) -> "D | None":
 
 def attach(root, plan: dict) -> dict:
     """The plan with the risk its order takes (`risk_budget`), read now — or why none (`risk_unset`)."""
-    b, why = budget(root, fraction_of(plan))
+    #: A MANUAL TRADE (mandate §1.2): the Profile's max alone — a fraction it would carry is never read
+    b, why = manual_budget(root) if plan.get("origin") == MANUAL else budget(root, fraction_of(plan))
     out = {k: v for k, v in plan.items() if k not in ("risk_budget", "risk_unset")}
     out.update({"risk_budget": b} if b else {"risk_unset": why})
     return out

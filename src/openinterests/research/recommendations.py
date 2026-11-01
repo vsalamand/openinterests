@@ -134,8 +134,11 @@ def chosen(r: dict, events=()) -> dict:
     c = choice(events)
     if c is None or c.get("name") == MARKET or r.get("waiting") or r.get("order"):
         return r
+    #: A MANUAL TRADE'S TARGET IS A PRICE, FIXED WHEN ITS ENTRY CHANGES (manual trade process mandate §1.3)
+    target = r["target"] if r.get("origin") == MANUAL \
+        else dict(r["target"], price=str(c.get("target") or r["target"]["price"]))
     return dict(r, order={"kind": "limit", "price": str(c["price"]), "level": {"words": c["name"]}, "chosen": True},
-                target=dict(r["target"], price=str(c.get("target") or r["target"]["price"])))
+                target=target)
 
 
 def revoke(root, rec_id: str, *, why: str = "cancelled by you", at_ms: int) -> None:
@@ -147,10 +150,17 @@ def revoked(root, rec_id: str) -> "str | None":
     return next((e.get("why") or "cancelled" for e in events_of(root, rec_id) if e.get("kind") == REVOKED), None)
 
 
+#: A MANUAL TRADE (manual trade process mandate §1.1): its record's origin and its folder, kept apart as a wait's is
+MANUAL = "manual"
+
+
 def path_of(root, rec_id: str) -> Path:
-    """A record's file: the recommendation's, or — none — the wait's, kept apart (M3)."""
+    """A record's file: the recommendation's, or — none — a manual trade's, or the wait's, each kept apart."""
     p = Path(root) / DIR / f"{rec_id}.json"
-    return p if p.exists() else Path(root) / DIR / WAITING / f"{rec_id}.json"
+    if p.exists():
+        return p
+    m = Path(root) / DIR / MANUAL / f"{rec_id}.json"
+    return m if m.exists() else Path(root) / DIR / WAITING / f"{rec_id}.json"
 
 
 def waiting(root) -> list:
@@ -240,6 +250,10 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
     worst = r["entry"]["worst_entry"]
     ref = r["entry"].get("reference_price") or None            # « » when the engine had none
     fill = next((e for e in reversed(list(events)) if e.get("kind") == "filled"), None)
+    #: A MANUAL TRADE (mandate §1.1, §1.2): no strategy and no fraction — its size base and its risk are the Profile's,
+    #: read where its figures are computed (`profile.attach`) and again at the send
+    manual = r.get("origin") == MANUAL
+    risk = {} if manual else r["risk"]
     return {
         "plan_id": r["id"], "instrument": r["instrument"], "direction": r["direction"],
         "status": "active" if open_ else "closed",
@@ -248,15 +262,15 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
                          "max_basis": r["entry"].get("how", "")},
         "initial_stop": r["stop"],
         "target": {"price": r["target"]["price"], "kind": r["target"]["kind"]},
-        "reference_capital_usd": str(r["risk"]["base_amount"]),
-        "risk_fraction": str(r["risk"]["per_plan"]),
-        "signal_expires_at": r["valid_until"], "size_ref": str(r["risk"]["size"]),
+        "reference_capital_usd": None if manual else str(risk["base_amount"]),
+        **({"origin": MANUAL} if manual else {"risk_fraction": str(risk["per_plan"])}),
+        "signal_expires_at": r["valid_until"], "size_ref": None if manual else str(risk["size"]),
         "execution": {"suggested": {"entry_price": ref or worst},
                       "state": "declared" if fill else "pending",
                       "declared": None if fill is None else {"entry_price": fill["entry_price"], "size": fill["size"],
                                                              "at_ms": fill["at_ms"]}},
         "approval": None if attempt is None else {"intention_id": attempt},
-        "strategy": r["strategy"],
+        **({} if manual else {"strategy": r["strategy"]}),
         #: THE RULE AFTER THE FILL the record carries (lot 6b), and the engine's « thesis invalid »; none: held
         "exit_rule": r.get("exit_rule"),
         "exit_events": [e for e in r.get("events") or () if e.get("kind") == "thesis_invalid"],
