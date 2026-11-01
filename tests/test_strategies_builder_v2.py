@@ -332,6 +332,26 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
 
 
 @pytest.mark.render
+def test_the_entry_sheet_names_the_recognised_lengths_never_a_number_to_type(page):
+    """Builder cadrage 42, § 3: a trigger's EMA is 20 · 50 · 200 (StockCharts), its breakout the 20- or 55-candle high
+    (Faith, Original Turtle Trading Rules) — named buttons, no field."""
+    p, root = page
+    for kind, said, pick, n in (("ema", ["EMA 20", "EMA 50", "EMA 200"], "200", "200"),
+                                ("breakout", ["20 candles", "55 candles"], "55", "55")):
+        p.locator("[data-sec=plan]:visible").first.click()
+        p.locator("#bentry [data-rr=ent-conf]").click()
+        p.wait_for_selector(".sheet")
+        p.locator(f'#blayer [data-seg="etrig"] button[data-v="{kind}"]').click()
+        assert p.locator('#blayer [data-seg="en"] button').all_inner_texts() == said
+        assert p.locator('#blayer [data-num="en"]').count() == 0
+        p.locator(f'#blayer [data-seg="en"] button[data-v="{pick}"]').click()
+        p.locator("#blayer [data-sa='1']").click()
+        p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+        [c] = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "entry"]
+        assert c["params"]["n"] == n, c
+
+
+@pytest.mark.render
 def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settings(page):
     """M3, revision 4 (lot N3): beside the N-candle high and the EMA, « Close above B » (a structure's), « Close above a
     key level » (a period and its fixed level alone) and « Close above the last pivot » (its strength) — each written
@@ -370,10 +390,11 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
     p.locator("#bentry [data-rr=ent-conf]").click()
     p.wait_for_selector(".sheet")
     p.locator('#blayer [data-seg="etrig"] button[data-v="pivot"]').click()
-    assert p.locator('#blayer [data-seg="estr"] button').all_inner_texts() == ["2", "3", "5"]       # fits a phone
+    #: WILLIAMS' 2 CANDLES EACH SIDE, NEVER ASKED (Builder cadrage 42, § 3)
+    assert p.locator('#blayer [data-seg="estr"]').count() == 0
     p.locator("#blayer [data-sa='0']").click()
-    [c] = choose("pivot", ("estr", "3"))
-    assert c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "3"}
+    [c] = choose("pivot")
+    assert c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "2"}
     assert "swing high" in p.inner_text("#blevel").lower()
     #: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27): no setting — the engine chooses the reference
     p.locator("[data-sec=plan]:visible").first.click()
