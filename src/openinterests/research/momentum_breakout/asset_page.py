@@ -224,9 +224,101 @@ def panel(state: dict) -> str:
     return side_summary(state)
 
 
+import re as _re
+
+#: THE PANEL'S FIGURES WHILE A TRADE IS OPEN (Vincent, 2026-11-02): those a decision needs, nothing repeated
+SUMMARY_ROWS = ("P&L", "To the stop", "Size", "Leverage")
+#: THE POSITION TAB'S COLUMNS (Hyperliquid's positions table)
+POSITION_COLS = ("P&L", "Entry", "Stop", "Target", "To the stop", "Size")
+
+
+def _side_word(state) -> str:
+    return "Short" if (state.get("manual") or {}).get("direction") == "short" else "Long"
+
+
+def _held_rows(state, keep) -> list:
+    rows = ((state.get("held") or {}).get("rows")) or []
+    return [r for r in rows if r[0] in keep and r[4] != "raw"]
+
+
 def side_summary(state: dict) -> str:
-    """AFTER CONFIRM (lot 2, L2d): what the desk says of the order or the position, its gestures in a column."""
-    return f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}"><div class="sumh">{h(state.get("say") or "")}</div></div>'
+    """THE RIGHT PANEL WHILE A TRADE IS OPEN (Vincent, 2026-11-02, UX-M1 t2, t4, t5): its state; the figures a decision
+    needs; its gestures in a column, each opening its wizard (K); the one that frees the market last and apart. A limit
+    on the book: its size, its leverage, Cancel order."""
+    side, panel = _side_word(state), state.get("panel")
+    plan = h(state.get("plan_id") or "")
+    out, acts, last = "", [], ""
+    if panel == "prepared":
+        cancelling = "cancelling" in (state.get("head") or "")
+        title = f"{side} · limit order"
+        out += _hr("Size", h(state.get("size") or "—"))
+        lev = state.get("lev")
+        out += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
+        if cancelling:
+            out += '<div class="cif">Cancelling</div>'
+        elif state.get("cancel"):
+            last = '<button type="button" data-go="cancel-order">Cancel order</button>'
+    elif panel == "filled" and state.get("held"):
+        partial = state["held"].get("partial")
+        title = f"{side} · partly filled" if partial else f"{side} position"
+        for k, v, em, cls, _a in _held_rows(state, SUMMARY_ROWS):
+            out += f'<div class="hr"><span>{h(k)}</span><b class="{cls}">{v}' + (f" <em>{em}</em>" if em else "") + "</b></div>"
+        close = state.get("close")
+        if close in ("open", "stalled", "confirming", None):
+            acts = [("move_stop", "Move stop"), ("move_target", "Move Target"), ("reduce", "Reduce")]
+            if partial and state.get("cancel"):
+                acts.append(("cancel-rest", "Cancel the rest"))
+            last = '<button type="button" class="cl" data-go="close">Close position</button>'
+        if state.get("say") and close not in ("open", None):
+            out += f'<div class="cif">{h(state["say"])}</div>'
+    else:
+        title = f"{side} · {'filled' if panel == 'filled' else 'sending'}"
+        if state.get("say"):
+            out += f'<div class="cif">{h(state["say"])}</div>'
+    lst = "".join(f'<button type="button" class="act" data-wz="{k}">{h(w)}<i>›</i></button>' for k, w in acts)
+    held = state.get("held") or {}
+    data = (f' data-net="test" data-kind="held" data-entry="{h(held["held"]["entry"])}"'
+            f' data-size="{h(held["held"]["size"])}" data-risk="{h(held["held"]["risk"])}"'
+            + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
+    pnl = next((r for r in _held_rows(state, ("P&L",))), None)
+    if pnl:
+        data += f' data-estnet="{h(_re.sub(r"<[^>]+>", "", pnl[1]).split(" · ")[0].strip())}"'
+    if state.get("est_fees"):
+        data += f' data-fees="{h(state["est_fees"])}"'
+    return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
+            f'<div class="sumh">{h(title)}</div>{out}' + (f'<div class="acts">{lst}</div>' if lst else "")
+            + (f'<div class="row2">{last}</div>' if last else "") + "</div>")
+
+
+def _table(cols) -> str:
+    """ONE TABLE PER TAB, HYPERLIQUID'S: a column per figure on a desktop; on a phone, the same figures as a list."""
+    head = "".join(f'<span class="th">{h(k)}</span>' for k, _v, _c in cols)
+    cells = "".join(f'<span class="td {c}">{v}</span>' for _k, v, c in cols)
+    return (f'<div class="ptab" style="--n:{len(cols)}">{head}{cells}</div>'
+            '<div class="ptabm">' + "".join(_hr(h(k), v, c) for k, v, c in cols) + "</div>")
+
+
+def orders_tab(state: dict) -> str:
+    """ORDERS: the limit on the book — its type, its price, its stop and Target « at the fill », RR, risk, size."""
+    if state.get("panel") != "prepared" or not state.get("cancel") and "cancelling" not in (state.get("head") or ""):
+        return ""
+    m, card = state.get("manual") or {}, state.get("card") or {}
+    short = m.get("direction") == "short"
+    plain = lambda v: _re.sub(r" · (at the fill|limit)$", "", v or "—")          # noqa: E731
+    return _table([("Type", "Limit sell" if short else "Limit buy", ""), ("Entry", h(plain(card.get("entry"))), ""),
+                   ("Stop at fill", h(plain(card.get("stop"))), ""), ("Target at fill", h(plain(card.get("target"))), ""),
+                   ("RR", h(m.get("rr") or "—"), ""), ("Risk", h(state.get("risk") or "—"), ""),
+                   ("Size", h(state.get("size") or "—"), "")])
+
+
+def position_tab(state: dict) -> str:
+    """POSITION: Hyperliquid's positions table — its gestures stay the panel's, never repeated here."""
+    rows = _held_rows(state, POSITION_COLS)
+    if not rows:
+        return ""
+    by = {r[0]: r for r in rows}
+    return _table([(k, _re.sub(r"\s*·\s*<span data-pct>.*?</span>", "", by[k][1]).strip(), by[k][3])
+                   for k in POSITION_COLS if k in by])
 
 
 # -- the page ------------------------------------------------------------------------------------------------------
@@ -242,11 +334,26 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
                                                  here=coin) + "</aside>"
     f = table.get(coin)
     draft = state.get("draft") or {}
-    side = states.get(coin) if states.get(coin) in ("Long", "Short") else None
+    side = states.get(coin) if states.get(coin) in ("Long", "Short") else (
+        _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
+    m = state.get("manual") or {}
+    if m:
+        #: A TRADE UNDER WAY DRAWS ITS OWN PRICES: its limit (on the book once placed), its stop and Target; filled, the
+        #: fill and what really rests (`market.held_lines`)
+        draft = {"kind": m.get("kind"), "entry": m.get("limit"), "stop": m.get("stop"), "target": m.get("target")}
     p = payload(coin, candles, draft=draft, price=D(state["now"]) if state.get("now") else None, now_ms=now_ms, net=net)
+    held = (state.get("held") or {}).get("lines")
+    if held:
+        p = dict(p, held=held, entry=held[0]["price"])
+    elif state.get("on_book"):
+        p = dict(p, held=[dict(x, role="placed") if x["title"] == "Entry" else x for x in p["held"]])
     oi_total = sum((x["oi"] for x in table.values() if x.get("oi") is not None), D(0))
     from .market import chart_html
-    below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books)})
+    orders, position = orders_tab(state), position_tab(state)
+    active = "Position" if position else "Orders" if orders else "Data"
+    below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books),
+                  "Orders": orders, "Position": position}, active=active,
+                 counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0})
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid">'
@@ -284,15 +391,57 @@ function menu(btn,key){close();M=document.createElement("div");M.className="em p
   M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
   M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))sheet(key);});}
 function act(path,body,btn){var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
-    P.querySelector(".decide").prepend(say);}btn.disabled=true;
+    var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;
   fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
    .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not done";btn.disabled=false;return;}
      location.reload();}).catch(function(){say.textContent="Not done";btn.disabled=false;});}
+//: THE POSITION'S WIZARD (arbitrage K): its price or its part, then the review old → new, then Confirm — the page under
+//: it does not move; Cancel or × sends nothing
+var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_keep",{});}
+function gesture(g,extra){return fetch("/api/"+g,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify(Object.assign({plan:P.dataset.plan},extra))}).then(function(r){return r.json();});}
+function rows(rs){return rs.map(function(r){return '<div class="hr"><span>'+r[0]+'</span><b class="'+(r[2]||"")+'">'+r[1]+"</b></div>";}).join("");}
+function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_target:"Move Target",reduce:"Reduce",close:"Close position"};
+  var steps=kind==="close"?["Review"]:[kind==="reduce"?"Part":"Price","Review"];
+  W=document.createElement("div");W.className="wz";document.body.appendChild(W);
+  function frame(step,inner,primary,danger){W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>'+titles[kind]
+    +'</h3><button type="button" class="x" aria-label="Close">×</button></div><div class="wzs">'+steps.map(function(n,k){
+    return '<span class="'+(k+1===step?"on":k+1<step?"done":"")+'">'+(k+1)+" · "+n+"</span>";}).join("")+'</div><div class="wzc">'+inner
+    +'</div><div class="psay" aria-live="polite"></div><div class="wzf"><button type="button" class="no">'+(step>1?"Back":"Cancel")
+    +'</button><button type="button" class="'+(danger?"cl":"go")+'">'+primary+"</button></div></div>";}
+  function say(t){W.querySelector(".psay").textContent=t||"";}
+  function review(st){var sh=kind==="close"?null:(st.move||{});
+    var rs=kind==="close"?(st.close_rows||[]).concat(P.dataset.estnet?[["Est. net ≈",P.dataset.estnet,""]]:[])
+      .concat(P.dataset.fees?[["Est. fees ≈",P.dataset.fees,""]]:[]):(sh.rows||[]);
+    frame(steps.length,rows(rs),"Confirm",kind==="close");
+    if(sh&&sh.refused){say(sh.refused);W.querySelector(".go").disabled=true;}
+    W.querySelector(".no").onclick=function(){if(kind==="close")return wclose(false);first();};
+    W.querySelector(".x").onclick=function(){wclose(kind!=="close");};W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
+    W.querySelector(".go,.cl").onclick=function(){gesture(kind==="close"?"close_confirm":"move_confirm",{}).then(function(j){
+      if(!j.ok)return say(j.say||"Not done");location.reload();}).catch(function(){say("Not done");});};}
+  function first(){if(kind==="close"){return gesture("close",{}).then(function(j){if(!j.ok){frame(1,"","Confirm",true);return say(j.say);}
+      review(j.state||{});});}
+    var inner=kind==="reduce"?'<div class="seg wzp">'+[["0.25","25%"],["0.5","50%"],["0.75","75%"]].map(function(x,k){
+      return '<button type="button" data-v="'+x[0]+'" class="'+(k?"":"on")+'">'+x[1]+"</button>";}).join("")+"</div>"
+      :'<input class="pin" inputmode="decimal" placeholder="Price">';
+    frame(1,inner,"Next");var v="0.25";
+    W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
+      W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
+    W.querySelector(".no").onclick=function(){wclose(false);};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".go").onclick=function(){var val=kind==="reduce"?v:W.querySelector(".pin").value.trim();
+      gesture(kind,{value:val}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{});})
+      .catch(function(){say("Not done");});};}
+  first();}
 P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     if(a==="cancel")return act("/api/asset/cancel",{coin:coin},g);
-    if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);}
+    if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);
+    if(a==="cancel-order")return act("/api/cancel",{plan:P.dataset.plan},g);
+    if(a==="close")return wizard("close");}
+  var w=t.closest("[data-wz]");if(w){if(w.dataset.wz==="cancel-rest")return act("/api/cancel",{plan:P.dataset.plan},w);
+    return wizard(w.dataset.wz);}
   var s=t.closest("[data-set]");if(s){var c={};c[s.dataset.set]=s.dataset.v;return post(c,P.querySelector(".why"));}
   var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
 document.addEventListener("click",function(e){if(M&&!M.contains(e.target))close();});
@@ -349,7 +498,38 @@ CSS = """
 .psheet .pno{min-height:44px;padding:0 12px;border:0;background:none;color:#F2F2F0;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .psheet .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .row.cr.here{background:#13161D;box-shadow:inset 3px 0 0 #58a6ff}
+.sumr .sumh{font-size:17px;font-weight:600;color:#F2F2F0;padding:2px 0 8px}
+.sumr .acts{display:flex;flex-direction:column;margin:14px 0 10px;border:1px solid #232327;border-radius:12px;overflow:hidden}
+.sumr .act{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 14px;background:none;border:0;
+ border-bottom:1px solid #232327;color:#F2F2F0;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.sumr .act:last-child{border-bottom:0}.sumr .act i{font-style:normal;color:#6E6E6A;font-size:18px}
+.sumr .row2{margin-top:10px}.sumr .row2 button{width:100%;min-height:48px;border-radius:12px;background:none;cursor:pointer;
+ font:600 16px 'IBM Plex Sans',system-ui,sans-serif;border:1px solid #3A3A42;color:#F2F2F0}
+.sumr .row2 button.cl{border-color:rgba(251,113,133,.45);color:#FB7185}
+.ptab{display:grid;grid-template-columns:repeat(var(--n),auto);justify-content:space-between;column-gap:14px;row-gap:10px;padding:14px 0 18px;overflow-x:auto}
+.ptab .th{color:#8A8A93;font-size:12.5px;white-space:nowrap}.ptab .td{color:#F2F2F0;font-size:14px;white-space:nowrap}
+.ptab .td em{font-style:normal;color:#8A8A93}.ptab .td.pos{color:#26a69a}.ptab .td.neg{color:#ef5350}
+.ptabm{display:none}
+.wz .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
+.wzbox{position:fixed;z-index:52;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100vw - 32px);
+ padding:18px;border-radius:16px;background:#141416;border:1px solid #2A2A2F}
+.wzh{display:flex;align-items:center;justify-content:space-between}.wzh h3{margin:0;font-size:18px;color:#F2F2F0}
+.wzh .x{border:0;background:none;color:#9A9A96;font-size:22px;cursor:pointer}
+.wzs{display:flex;gap:14px;margin:10px 0 14px;font-size:13px;color:#6E6E6A}.wzs .on{color:#4ADE80;font-weight:600}.wzs .done{color:#C9C9C5}
+.wzc .hr{display:flex;justify-content:space-between;gap:16px;min-height:42px;padding:10px 0;border-bottom:1px solid #1F1F24;color:#9A9A96;font-size:15px}
+.wzc .hr b{color:#F2F2F0;text-align:right}.wzc .hr b.neg{color:#ef5350}.wzc .hr b.pos{color:#26a69a}.wzc .hr b.amb{color:#F0A93B}
+.wzc .pin{width:100%;min-height:46px;border-radius:12px;border:1px solid #2A2A2F;background:#0F0F11;color:#F2F2F0;
+ font:500 17px 'IBM Plex Sans',system-ui,sans-serif;padding:0 12px}
+.wzc .wzp{display:flex;gap:6px}.wzc .wzp button{flex:1;min-height:42px;border-radius:10px;border:1px solid #2A2A2F;background:none;
+ color:#C9C9C5;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.wzc .wzp button.on{border-color:#4ADE80;color:#4ADE80;background:rgba(74,222,128,.1)}
+.wz .psay{color:#FB7185;font-size:13.5px;margin-top:8px}.wz .psay:empty{display:none}
+.wzf{display:flex;gap:10px;margin-top:16px}.wzf button{flex:1;min-height:46px;border-radius:12px;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.wzf .no{background:none;border:1px solid #3A3A42;color:#F2F2F0}.wzf .go{background:#4ADE80;border:0;color:#06240F}
+.wzf .go:disabled{opacity:.4}.wzf .cl{background:none;border:1px solid rgba(251,113,133,.5);color:#FB7185}
 @media (max-width:899px){.psheet .pbox{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;max-width:none;border-radius:18px 18px 0 0}
+ .wzbox{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;max-width:none;border-radius:18px 18px 0 0}
+ .ptab{display:none}.ptabm{display:block;padding:4px 16px 16px}
  .btabs{padding:0 16px}.clist{padding-left:16px;padding-right:16px}.dh.pf{padding-left:16px;padding-right:16px}}
 @media (min-width:900px){
  .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"chart side" "pos side";column-gap:24px}

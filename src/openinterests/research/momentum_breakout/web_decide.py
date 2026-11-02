@@ -691,7 +691,22 @@ class Desk:
             from . import ui
             plan = recs_plan(m)
             limit = (m.get("order") or {}).get("price")
-            return {"coin": coin, "plan_id": m["id"], **self.state(m["id"]),
+            st = self.state(m["id"])
+            f = self._plan(m["id"])
+            proposition = self._proposal(f) if f else None
+            if st.get("panel") == "filled" and proposition is not None:
+                st["held"] = self._asset_position(f, proposition)
+                held = (st["held"] or {}).get("held") or {}
+                if held.get("size") and held.get("entry"):
+                    #: A CLOSE'S FEES, ESTIMATED (UX-M1, t7b): the taker's 0.045 % on the position's value
+                    st["est_fees"] = f"${abs(Decimal(held['size'])) * Decimal(held['entry']) * Decimal('0.00045'):,.2f}"
+            if st.get("panel") == "prepared" and proposition is not None:
+                from . import quotes, trade_view
+                q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
+                if q.get("qty"):
+                    st["size"] = trade_view.quote_figures(f, q)["size"]
+                    st["risk"] = trade_view.quote_figures(f, q)["risk"]
+            return {"coin": coin, "plan_id": m["id"], **st,
                     #: THE TRADE AS ITS RECORD STATES IT, for the page's words: side, Market or Limit, its prices, its RR
                     "manual": {"direction": m["direction"], "kind": "limit" if limit else "market", "limit": limit,
                                "stop": m["stop"], "target": m["target"]["price"],
@@ -1301,14 +1316,12 @@ class Desk:
         mine = [o for o in orders if o.get("coin") == coin and o.get("reduceOnly")]
         return {"stop": any(o.get("isTrigger") for o in mine), "target": any(not o.get("isTrigger") for o in mine)}
 
-    def _position_view(self, f, proposition) -> dict:
-        """The position's card, rendered by the renderer of the page it replaces in place once both protections
-        rest — a recommendation's v6 trade page by its position page's card and status line (`trade_view`), a
-        Momentum plan's page by `market.position_block` — and its chart lines. ITS OWN KEYS (NIL, 2026-10-16: under
-        `block`, the decision header's status reason, the page wrote the position's HTML as the reason)."""
+    def _held(self, f, proposition) -> "dict | None":
+        """WHAT A POSITION IS READ FROM, once for its card and its asset's page: its fiche (a recommendation's or a
+        manual trade's, its part filled), the position at Testnet's price now, Hyperliquid's own figures, its orders,
+        the trader's journal; None without a position."""
         from openinterests.research import recommendations as recs
-        from . import market, testnet, trade_view, trader, web
-        from . import trades as tr
+        from . import market, testnet, trader, web
         from ..paper.model import signal_number
         root, coin, ident = Path(self.service._momentum), f["instrument"], proposition["intention_id"]
         fiche = f
@@ -1322,7 +1335,7 @@ class Desk:
         mark = None if got is None else Decimal(str(got[0]))
         pos = web.position(fiche, mark)
         if pos is None:
-            return {}
+            return None
         journal = market.read_lines(trader.paths(root)["journal"])
         summary = testnet.by_intention(market.read_lines(trader.paths(root)["trades"]))
         avg = ((summary.get(ident) or {}).get("entry") or {}).get("avg")
@@ -1332,7 +1345,35 @@ class Desk:
                                                                     "user": self._account()}))
         except Exception:                                   # noqa: BLE001 — the block without Hyperliquid's figures
             acct = None
-        hl = (acct or {}).get("positions", {}).get(coin)
+        return {"fiche": fiche, "pos": pos, "hl": (acct or {}).get("positions", {}).get(coin), "orders": orders,
+                "journal": journal}
+
+    def _asset_position(self, f, proposition) -> "dict | None":
+        """THE ASSET PAGE'S POSITION (lot 2): its rows (`trade_view.position_figures`, the trade page's card's own),
+        what the live P&L is computed from, its chart lines; None without a position."""
+        from . import market, trade_view
+        from . import trades as tr
+        got = self._held(f, proposition)
+        if got is None:
+            return None
+        fiche, pos, hl, orders = got["fiche"], got["pos"], got["hl"], got["orders"]
+        net = market.provisional_net(pos, hl, orders, tr.fills(Path(self.service._momentum), None, got["journal"]))
+        rows, held = trade_view.position_figures(fiche, pos, hl, orders, net=net, now_ms=int(self.clock() * 1000))
+        return {"rows": [list(r) for r in rows], "held": {k: None if v is None else str(v) for k, v in held.items()},
+                "lines": market.held_lines(pos, orders, fiche), "partial": bool(fiche.get("partial"))}
+
+    def _position_view(self, f, proposition) -> dict:
+        """The position's card, rendered by the renderer of the page it replaces in place once both protections
+        rest — a recommendation's v6 trade page by its position page's card and status line (`trade_view`), a
+        Momentum plan's page by `market.position_block` — and its chart lines. ITS OWN KEYS (NIL, 2026-10-16: under
+        `block`, the decision header's status reason, the page wrote the position's HTML as the reason)."""
+        from . import market, trade_view
+        from . import trades as tr
+        got = self._held(f, proposition)
+        if got is None:
+            return {}
+        fiche, pos, hl, orders, journal = got["fiche"], got["pos"], got["hl"], got["orders"], got["journal"]
+        root, coin = Path(self.service._momentum), f["instrument"]
         lines = market.held_lines(pos, orders, fiche)
         if fiche.get("rec_signal") is None:
             return {"position": market.position_block(fiche, pos, hl, orders, coin=coin), "lines": lines}

@@ -31,7 +31,8 @@ def scene(tmp_path, mark="10.5"):
 
 
 def text(html: str) -> str:
-    return " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<script.*?</script>", "", html)).split())
+    from html import unescape
+    return unescape(" ".join(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<script.*?</script>", "", html)).split()))
 
 
 def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types):
@@ -126,6 +127,10 @@ class Served:
                     return self._send(200, desk.cancel_asset(body.get("coin")))
                 if self.path == "/api/confirm":
                     return self._send(200, desk.press(body.get("plan"), "confirm", quote_at=body.get("quote_at")))
+                g = self.path[5:]
+                if g in ("cancel", "move_stop", "move_target", "reduce", "move_confirm", "move_keep", "close",
+                         "close_confirm"):
+                    return self._send(200, desk.press(body.get("plan"), g, value=body.get("value")))
                 return self._send(404, {})
 
         sock = socket.socket()
@@ -213,4 +218,62 @@ def test_cancel_before_confirm_gives_the_preparation_back(tmp_path, sdk_types, b
     p.wait_for_selector('[data-go="approve"]:not([disabled])')
     assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None
     assert manual.draft(s.root, "AVAX")["entry"] == "10.2" and "Risk $50.00" in text(p.inner_html("#oiprep"))
+    srv.server.shutdown()
+
+
+def _confirmed(s):
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    st = s.desk.approve_asset("AVAX")["state"]
+    assert s.desk.press(st["plan_id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    s.tn.cycle(dt=2)
+    s.tn.cycle()
+    return st["plan_id"]
+
+
+def test_a_limit_on_the_book_its_panel_its_orders_tab_and_cancel_order(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    _confirmed(s)
+    page = s.desk.asset_page("avax")
+    panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
+    assert panel.startswith("Long · limit order Size 250 AVAX · $2,550 Leverage") and "Cancel order" in panel
+    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
+    assert "Type Entry Stop at fill Target at fill RR Risk Size Limit buy $10.200 $10.000 $12.000 9.0 $50.00 250 AVAX" in orders
+    assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
+    assert '<span class="pill side">Long</span>' in page
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-go="cancel-order"]')
+    p.wait_for_selector('[data-go="cancel-order"]', state="detached")
+    srv.server.shutdown()
+
+
+def test_a_position_its_gestures_in_a_column_and_the_wizard(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    page = s.desk.asset_page("avax")
+    panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
+    assert panel.startswith("Long position P&L") and "Move stop › Move Target › Reduce › Close position" in panel
+    assert '<button type="button" data-tab="Position" class="on">' in page
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-wz="move_stop"]')
+    p.fill(".wz .pin", "10.1")
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    assert "$10.000 → $10.100" in text(p.inner_html(".wz .wzc"))
+    p.click(".wz .go")
+    p.wait_for_selector(".wz", state="detached")
+    from openinterests.research.machine.l4 import registry
+    moves = registry.read(s.desk._moves_path())["lines"]
+    assert moves[-1]["stop"] == "10.1"
+    #: CLOSE POSITION: its review, estimates said so, then Confirm
+    p.click('[data-go="close"]')
+    p.wait_for_selector(".wz .cl")
+    review = text(p.inner_html(".wz .wzc"))
+    assert review.startswith("Close 250 AVAX · Long · limit 1") and "Est. fees ≈ $1.15" in review
     srv.server.shutdown()
