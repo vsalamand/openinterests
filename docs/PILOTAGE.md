@@ -170,9 +170,12 @@ révision 6 (§0quinquies). **Budget révisé ratifié par Vincent le 2026-11-02
 - les vrais écrans en PR brouillon #1146 → #1164, page https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs, dossier
   `openinterests-reviews/43-manual-trade-process/ux-m2/` ;
 - les arbitrages A à I sont reportés au mandat (révision 7, §0sexies) ;
-- en cours : l'alignement « Review order → Place order » (H), le réépinglage unique des références, puis une PR
-  consolidée dont la tête exacte attend la ratification de Vincent avant le merge ;
-- rien de déployé.
+- **mergé** : PR consolidée #1166, tête 6942c25b ratifiée par Vincent (« Ok go »), merge 9015e663 ; elle porte
+  l'alignement « Review order → Place order » (H) et les références réépinglées une fois ; les brouillons #1147 →
+  #1164 sont fermés comme intégrés ;
+- **rien de déployé** ;
+- **ensuite** : la PR de finition « 2.3% » (C) ; l'installation de la passe horaire et le déploiement attendent le GO
+  de Vincent (G).
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
