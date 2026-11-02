@@ -221,3 +221,10 @@ def tagged(d: "dict | None") -> bool:
     """MARKETS' « MANUAL » TAG (arbitrage B, ratified 2026-11-02): born at the first price set — Limit chosen, a stop
     or a Target; looking at an asset, choosing Long or Short, keeping Market does not make it."""
     return bool(d) and (d.get("kind") == "limit" or bool(d.get("stop")) or bool(d.get("target")))
+
+
+def tagged_markets(root, approval_dir=None) -> set:
+    """THE MARKETS MARKETS CALLS « MANUAL » (arbitrage B): a preparation from its first price (`tagged`), then its
+    record under way — approved, awaiting its Confirm — until what the market holds says more (Limit, Long, Short)."""
+    return ({c for c, d in drafts(root).items() if tagged(d)}
+            | {m["instrument"] for m in read(root) if m["status"] == "open" and not ended(root, approval_dir, m)})

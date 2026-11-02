@@ -277,3 +277,14 @@ def test_a_position_its_gestures_in_a_column_and_the_wizard(tmp_path, sdk_types,
     review = text(p.inner_html(".wz .wzc"))
     assert review.startswith("Close 250 AVAX · Long · limit 1") and "Est. fees ≈ $1.15" in review
     srv.server.shutdown()
+
+
+def test_a_manual_trade_awaiting_its_confirm_is_still_tagged_manual(tmp_path, sdk_types):
+    """Arbitrage B (« Manual » from its first price): after Approve the preparation is its record, awaiting Confirm —
+    the market still says « Manual » on the asset page's list until its order exists."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    assert s.desk.approve_asset("AVAX")["ok"]
+    assert manual.draft(s.root, "AVAX") is None                     # the draft became its record
+    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
+    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', left)
