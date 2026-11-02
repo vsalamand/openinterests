@@ -8,6 +8,7 @@ latest capture and the asset's state — no page per asset written every minute.
 explanatory text."""
 from __future__ import annotations
 
+import json as _json
 from decimal import Decimal
 
 from . import chart, columns, ui
@@ -184,7 +185,7 @@ def prepare_panel(state: dict) -> str:
     def menu(key: str, value) -> str:
         if not value:
             return f'<button type="button" class="set" data-menu="{key}">Set<i>›</i></button>'
-        return (f'<button type="button" class="eb" data-menu="{key}" aria-expanded="false">'
+        return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}" aria-expanded="false">'
                 f'{h(ui.price_text(D(value)))}<i>⌄</i></button>')
     now = state.get("now")
     if limit:
@@ -210,7 +211,10 @@ def prepare_panel(state: dict) -> str:
     go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
           + f'<div class="row2"><button type="button" class="go" data-go="approve"{"" if ready else " disabled"}>'
           f'{REVIEW}</button></div></div></div>')
-    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}">{out}{go}</div>'
+    #: ITS ASSISTED PRICES' OPTIONS, for the page to recompute them at their units' closes (§1.3, until Confirm)
+    opts = {k: d[f"{k}_opt"] for k in ("entry", "stop") if d.get(f"{k}_opt") and (k != "entry" or limit)}
+    data = f" data-opts='{h(_json.dumps(opts))}'" if opts else ""
+    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{data}>{out}{go}</div>'
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
@@ -466,7 +470,8 @@ function menu(btn,key){close();M=document.createElement("div");M.className="em p
   var r=btn.getBoundingClientRect();document.body.appendChild(M);
   M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
   M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
-    var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;post(c,null);}});
+    var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;
+      if(key!=="target")c[key+"_opt"]={name:o.dataset.n,unit:o.dataset.u,close_ms:+o.dataset.c};post(c,null);}});
   var u=unitNow();fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,unit:u})}).then(function(r){return r.json();}).then(function(j){
     if(!M)return;var sk=M.querySelector(".oi-sk");var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
@@ -474,15 +479,32 @@ function menu(btn,key){close();M=document.createElement("div");M.className="em p
     if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
     html+='<div class="g">'+label+" \u00b7 "+U+(key==="stop"?" \u00b7 one price step beyond":"")+"</div>";
     if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
-    xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)+'"><span>'
+    xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
+      +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"><span>'
       +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":o.level?"<small>level "+esc(o.level)+"</small>":"")+"</span>"
       +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(o.price)+"</b></div>";});
     sk.outerHTML=html;}).catch(function(){var sk=M&&M.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
 function act(path,body,btn){var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
     var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;
   fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
-   .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not done";btn.disabled=false;return;}
+   .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not done";btn.disabled=false;
+       if(j.stale)refresh();return;}
      location.reload();}).catch(function(){say.textContent="Not done";btn.disabled=false;});}
+//: THE ASSISTED PRICES RECOMPUTED AT THEIR UNITS' CLOSES (mandate §1.3: until Confirm, on each option's own unit,
+//: whatever the chart shows): at the page's read when one is older than its close, and at each close while it is open
+var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
+function opts(){try{return JSON.parse(P.dataset.opts||"{}");}catch(e){return {};}}
+function stale(){var o=opts();return Object.keys(o).some(function(k){var s=STEP[o[k].unit];return Math.floor(Date.now()/s)*s>o[k].close_ms;});}
+function refresh(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,refresh:true})}).then(function(r){return r.json();}).then(function(j){var c={},f=j.refresh||{};
+    Object.keys(f).forEach(function(k){if(f[k].price!==undefined){c[k]=f[k].price;c[k+"_from"]=f[k].words;
+      c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};}
+      //: AN OPTION GONE OR NOW ON THE WRONG SIDE: its price kept, as typed — never a guess
+      else{var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v)c[k]=b.dataset.v;}});
+    if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
+if(P.dataset.opts){if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
+  return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
+  if(next!==undefined)setTimeout(refresh,next+5000);}
 //: THE POSITION'S WIZARD (arbitrage K): its price or its part, then the review old → new, then Confirm — the page under
 //: it does not move; Cancel or × sends nothing
 var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_keep",{});}

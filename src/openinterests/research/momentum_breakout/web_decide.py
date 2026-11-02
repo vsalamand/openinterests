@@ -884,6 +884,17 @@ class Desk:
                 "strategy": {"name": ui.strategy_name(f), "at": (f.get("entry") or {}).get("at"),
                              "until": f.get("signal_expires_at")}}
 
+    def _stale_manual(self, plan_id) -> "tuple | None":
+        """`(coin, unit)` when `plan_id` is a manual trade whose assisted price is older than its unit's last close."""
+        from openinterests.research import manual
+        path = manual.folder(Path(self.service._momentum)) / f"{plan_id}.json"
+        try:
+            m = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None
+        late = manual.stale(m.get("assisted") or {}, int(self.clock() * 1000))
+        return (m["instrument"], late) if late else None
+
     def approve_asset(self, coin) -> dict:
         """APPROVE ON AN ASSET'S PAGE (§0quinquies.8, lot 2): its manual trade written from its preparation
         (`manual.create`, refused in its own words), proposed and shown as a prepared entry is — the fresh quote, the
@@ -903,10 +914,15 @@ class Desk:
             if st.get("why") or not fig.get("qty"):
                 return {"ok": False, "say": st.get("why") or "Set the stop and the Target first.", "state": st}
             price = d.get("entry") if d.get("kind") == "limit" else st.get("now")
+            #: AN ASSISTED PRICE OLDER THAN ITS UNIT'S LAST CLOSE is recomputed first (§1.3: until Confirm)
+            options = manual.assisted(d)
+            late = manual.stale(options, int(self.clock() * 1000))
+            if late:
+                return {"ok": False, "say": f"Updated at the {late} close", "stale": True, "state": st}
             try:
                 m = manual.create(root, coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": price},
                                   stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000),
-                                  approval_dir=self.service._approval_dir)
+                                  approval_dir=self.service._approval_dir, assisted_prices=options or None)
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)
@@ -926,9 +942,12 @@ class Desk:
             self.press(m["id"], "reject")
         recs.revoke(root, m["id"], at_ms=int(self.clock() * 1000))
         limit = (m.get("order") or {}).get("price")
-        manual.save_draft(root, coin, {"direction": m["direction"], "kind": "limit" if limit else "market",
-                                       "entry": limit, "stop": m["stop"], "target": m["target"]["price"]},
-                          now_ms=int(self.clock() * 1000))
+        #: GIVEN BACK AS IT WAS, each assisted price with its origin (recomputed at the page's next read)
+        given = {"direction": m["direction"], "kind": "limit" if limit else "market", "entry": limit, "stop": m["stop"],
+                 "target": m["target"]["price"]}
+        for k, o in (m.get("assisted") or {}).items():
+            given.update({f"{k}_from": o.get("words") or o["name"], f"{k}_opt": o})
+        manual.save_draft(root, coin, given, now_ms=int(self.clock() * 1000))
         return {"ok": True, "state": self.asset(coin)}
 
     def prepare(self, coin, changes) -> dict:
@@ -1917,6 +1936,14 @@ class Desk:
         from . import testnet as tn
         if gesture == AGAIN_GESTURE:
             return self.again(plan_id)
+        if gesture == "confirm":
+            #: A MANUAL TRADE'S ASSISTED PRICE OLDER THAN ITS UNIT'S LAST CLOSE: Confirm gives the preparation back to be
+            #: recomputed (§1.3: until Confirm, frozen after it)
+            late = self._stale_manual(plan_id)
+            if late:
+                coin = late[0]
+                self.cancel_asset(coin)
+                return {"ok": False, "say": f"Updated at the {late[1]} close", "stale": True, "state": self.asset(coin)}
         if gesture in CLOSE_GESTURES:
             return self.close(plan_id, gesture)
         if gesture in MOVE_GESTURES:

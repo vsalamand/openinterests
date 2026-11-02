@@ -538,8 +538,9 @@ def test_a_market_order_is_placed_by_place_order_too(tmp_path, sdk_types):
     assert re.search(r'data-go="confirm"[^>]*>Place order</button>', page) and "Confirm trade" not in page
 
 
-def _venue(s, low=9):
-    """The scene's venue with candles: a fall to a swing low near `low`, then a rise to 11 (the assisted prices' scene)."""
+def _venue(s, low=9, moving=False):
+    """The scene's venue with candles: a fall to a swing low near `low`, then a rise to 11 (the assisted prices' scene);
+    `moving`, each candle also by its own time — a new close moves the levels."""
     H4 = 14_400_000
 
     def bars(interval, n, step):
@@ -547,6 +548,7 @@ def _venue(s, low=9):
         for i in range(n):
             c = 12 - (12 - low) * i / (n * 0.75) if i <= n * 0.75 else low + (11 - low) * (i - n * 0.75) / (n * 0.25)
             t = s.now_ms() // step * step - (n - i) * step
+            c += 0.013 * ((t // step) % 17) if moving else 0
             out.append({"t": t, "T": t + step - 1, "o": str(c), "h": str(c + 0.05),
                         "l": str(c - 0.05), "c": str(c), "v": "1", "n": 1, "s": "AVAX", "i": interval})
         return out
@@ -621,4 +623,93 @@ def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_sto
     p.click(".wz .go")
     p.wait_for_selector(".wz", state="detached")
     assert D(_moves(s)[-1]["stop"]) == D(first["price"])
+    srv.server.shutdown()
+
+
+def test_an_assisted_price_is_recomputed_on_its_own_unit_at_each_close_until_confirm(tmp_path, sdk_types):
+    """Objection 2 (mandate §1.3, lot 2b): an option applied keeps its origin — « EMA 50 · 4H » — and is recomputed at
+    each close of ITS unit, whatever unit the chart shows, until Confirm; a typed price and the Target stay as set;
+    Approve and Confirm refuse a price older than its unit's last close; after Confirm nothing moves."""
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")                                 # the price above its EMAs: they are admissible
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.3", "stop": "10", "target": "12"})
+    got = levels({"coin": "AVAX", "unit": "4h"})
+    ema = next(o for o in got["entry"] if o["name"] == "EMA 50 · 4H" and not o.get("why"))
+    s.desk.prepare("AVAX", {"entry": ema["price"], "entry_from": ema["words"],
+                            "entry_opt": {"name": ema["name"], "unit": "4h", "close_ms": ema["close_ms"]}})
+    assert manual.draft(s.root, "AVAX")["entry_opt"]["close_ms"] == s.now_ms() // H4 * H4
+    #: THE NEXT 4H CLOSE: the price applied is older than its unit's close — Approve refuses it, said so
+    s.tn.cycle(dt=H4 // 1000)                                       # the next 4H close, the trader awake
+    out = s.desk.approve_asset("AVAX")
+    assert not out["ok"] and out["say"] == "Updated at the 4H close"
+    #: RECOMPUTED ON ITS OWN UNIT, the chart on 1H: the same option at the new close
+    fresh = levels({"coin": "AVAX", "unit": "1h", "refresh": True})["refresh"]
+    now = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H")
+    assert fresh["entry"]["unit"] == "4h" and fresh["entry"]["price"] == now["price"] != ema["price"]
+    assert "stop" not in fresh                                       # a typed stop stays as typed
+    s.desk.prepare("AVAX", {"entry": fresh["entry"]["price"], "entry_from": fresh["entry"]["words"],
+                            "entry_opt": {k: fresh["entry"][k] for k in ("name", "unit", "close_ms")}})
+    d = manual.draft(s.root, "AVAX")
+    assert (d["stop"], d["target"]) == ("10", "12")                  # the Target fixed, the typed stop kept
+    st = s.desk.approve_asset("AVAX")
+    assert st["ok"], st.get("say")
+    [m] = manual.read(s.root)
+    assert m["order"]["price"] == fresh["entry"]["price"] and m["assisted"]["entry"]["close_ms"] == fresh["entry"]["close_ms"]
+    #: A CLOSE BETWEEN APPROVE AND CONFIRM: Confirm refuses, the preparation given back with its origin
+    s.tn.cycle(dt=H4 // 1000)                                       # the next 4H close, the trader awake
+    out = s.desk.press(m["id"], "confirm", quote_at=st["state"]["quote"]["id"])
+    assert not out["ok"] and out["say"] == "Updated at the 4H close"
+    back = manual.draft(s.root, "AVAX")
+    assert back["entry_opt"]["name"] == "EMA 50 · 4H" and back["entry"] == fresh["entry"]["price"]
+    #: RECOMPUTED, APPROVED, CONFIRMED: frozen — the next close changes nothing sent
+    fresh = levels({"coin": "AVAX", "unit": "4h", "refresh": True})["refresh"]
+    s.desk.prepare("AVAX", {"entry": fresh["entry"]["price"], "entry_from": fresh["entry"]["words"],
+                            "entry_opt": {k: fresh["entry"][k] for k in ("name", "unit", "close_ms")}})
+    st = s.desk.approve_asset("AVAX")
+    assert s.desk.press(st["state"]["plan_id"], "confirm", quote_at=st["state"]["quote"]["id"])["ok"]
+    s.tn.cycle(dt=2)
+    [order] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
+    assert D(str(order["limit"])) == D(fresh["entry"]["price"])
+    s.tn.cycle(dt=H4 // 1000)
+    assert D(str(next(o for o in s.tn.book.resting.values() if not o["reduce_only"])["limit"])) == D(fresh["entry"]["price"])
+
+
+def test_the_page_recomputes_an_assisted_price_older_than_its_close(tmp_path, sdk_types, browser):
+    """Objection 2 in the browser: the Entry chosen in its menu keeps its option; the page read after its unit's next
+    close recomputes it on that unit and shows the new price — the chart's line, the panel and the order alike."""
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.3", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path, assisted=levels)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    from datetime import datetime, timezone
+    at = lambda: datetime.fromtimestamp(s.now_ms() / 1000, timezone.utc)      # noqa: E731 — the browser at the scene's time
+    p.clock.set_fixed_time(at())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.click('.em.pm [data-n="EMA 50 · 4H"]')
+    p.wait_for_function("document.querySelector('[data-menu=\"entry\"]') && document.querySelector('[data-menu=\"entry\"]').dataset.v && document.querySelector('#oiprep').dataset.opts")
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry_from"].startswith("EMA 50 · 4H")
+    old = d["entry"]
+    s.tn.cycle(dt=H4 // 1000)                                       # the next 4H close
+    p.clock.set_fixed_time(at())
+    p.goto(srv.url())
+    p.wait_for_function(f"document.querySelector('[data-menu=\"entry\"]').dataset.v !== '{old}'")
+    d = manual.draft(s.root, "AVAX")
+    want = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H")
+    assert d["entry"] == want["price"] != old and d["entry_opt"]["close_ms"] == s.now_ms() // H4 * H4
+    assert p.get_attribute('[data-menu="entry"]', "data-v") == want["price"]
+    #: THE CHART'S LIMIT LINE AT THE SAME PRICE
+    assert f'{{"price":{float(want["price"])},"title":"Entry"' in s.desk.asset_page("avax")
+    assert (d["stop"], d["target"]) == ("10", "12")
     srv.server.shutdown()

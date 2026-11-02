@@ -95,9 +95,12 @@ def _text(x: D) -> str:
 
 
 def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms: int,
-           approval_dir=None) -> dict:
-    """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market. Refused, nothing written."""
+           approval_dir=None, assisted_prices=None) -> dict:
+    """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market — with its assisted prices'
+    options, recomputed until Confirm (§1.3). Refused, nothing written."""
     m = build(coin=coin, direction=direction, entry=entry, stop=stop, target=target, now_ms=now_ms)
+    if assisted_prices:
+        m["assisted"] = assisted_prices
     if live(root, coin, approval_dir) is not None:
         raise Refused(f"a manual trade on {coin} is already prepared")
     d = folder(root)
@@ -201,6 +204,9 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
             #: ITS ORIGIN, when chosen in its menu (« EMA 50 · 4H »): said in the menu only; a price typed has none
             src = str(changes.get(f"{k}_from") or "").strip()[:60]
             d[f"{k}_from"] = src or None
+            #: AN ASSISTED ENTRY OR STOP KEEPS ITS OPTION — its name, its unit, the close it was computed at — to be
+            #: recomputed at each close of that unit until Confirm (§1.3); a typed price and the Target keep none
+            d[f"{k}_opt"] = _option(changes.get(f"{k}_opt")) if k != "target" and src else None
     if d["kind"] == "market":
         d.pop("entry", None)
         d.pop("entry_from", None)
@@ -212,6 +218,39 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     tmp.write_text(json.dumps(d, sort_keys=True, indent=1) + "\n")
     os.replace(tmp, p)
     return d
+
+
+#: THE UNITS AN ASSISTED PRICE IS COMPUTED ON (A7), their period
+UNIT_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+
+
+def _option(o) -> "dict | None":
+    if not isinstance(o, dict) or o.get("unit") not in UNIT_MS:
+        return None
+    try:
+        return {"name": str(o["name"])[:60], "unit": o["unit"], "close_ms": int(o["close_ms"])}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def last_close(unit: str, now_ms: int) -> int:
+    """The last close of `unit` at `now_ms`."""
+    return int(now_ms) // UNIT_MS[unit] * UNIT_MS[unit]
+
+
+def assisted(d: dict) -> dict:
+    """THE ASSISTED PRICES OF A PREPARATION OR A RECORD, `{key: option}` — an Entry only for a limit."""
+    if "assisted" in d:
+        return dict(d["assisted"] or {})
+    return {k: dict(d[f"{k}_opt"], words=d.get(f"{k}_from")) for k in ("entry", "stop")
+            if d.get(f"{k}_opt") and (k != "entry" or d.get("kind") == "limit")}
+
+
+def stale(options: dict, now_ms: int) -> "str | None":
+    """THE UNIT WHOSE CLOSE CAME AFTER AN ASSISTED PRICE WAS COMPUTED (« 4H »), or None: Approve and Confirm wait for
+    its recomputation (§1.3, until Confirm)."""
+    late = [o["unit"] for o in options.values() if last_close(o["unit"], now_ms) > int(o["close_ms"])]
+    return {"1h": "1H", "4h": "4H", "1d": "1D"}[late[0]] if late else None
 
 
 def drop_draft(root, coin: str) -> None:
