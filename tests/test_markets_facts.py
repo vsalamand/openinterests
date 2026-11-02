@@ -99,3 +99,19 @@ def test_the_pass_writes_every_market_and_reads_back(tmp_path):
                  perps_rows=perps_rows)
     assert set(doc["markets"]) == {"AVAX", "SOL"} and mf.load(tmp_path)["t_ms"] == NOW
     assert mf.load(tmp_path / "none") == {}
+
+
+def test_the_unit_s_script_finds_its_package_without_pythonpath(tmp_path):
+    """The VPS unit runs the script with the venv's python from the checkout, no PYTHONPATH (2026-11-02: the first
+    pass failed on « No module named 'openinterests' »): the script puts `src` on its path, as the engine's does."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env.update(OI_MOMENTUM_DIR=str(tmp_path), OI_NETWORK="testnet")
+    out = subprocess.run([sys.executable, str(root / "scripts" / "machine" / "markets_facts.py")], cwd=tmp_path,
+                         env=env, capture_output=True, text=True, timeout=120)
+    assert "ModuleNotFoundError" not in out.stderr, out.stderr[-400:]
+    assert out.returncode == 1 and "no capture" in out.stderr
