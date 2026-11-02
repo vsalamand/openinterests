@@ -1,0 +1,174 @@
+"""ONE PAGE PER ASSET (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): rendered on demand by the
+desk for any market of the capture — its origin column on the left, its current row marked; the header, the chart, the
+tabs, Data's list; the trade panel of its preparation, « — » until its prices are set, Approve disabled until then; its
+gestures kept by the desk and the page read again. On the Testnet double; Hyperliquid unreachable in the browser."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+import pytest
+
+from openinterests.research import manual
+from openinterests.research.momentum_breakout import capture, chart, ui
+from tests.manual_scene import Manual
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+def scene(tmp_path, mark="10.5"):
+    s = Manual(tmp_path, mark=mark)
+    t = s.now_ms()
+    ctx = {"AVAX": ["2000000", mark, mark, "-0.00001", "50000000"], "BTC": ["30000", "100000", "100000", "0.00001", "3e9"]}
+    capture.append(s.root, {"t_ms": t - 60_000, "ctx": ctx, "prev_day": {"AVAX": "10", "BTC": "98000"}})
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    s.desk = Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
+    return s
+
+
+def text(html: str) -> str:
+    return " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<script.*?</script>", "", html)).split())
+
+
+def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax")
+    assert page and '<div class="page wide tri">' in page and "AVAX-USD" in page
+    assert s.desk.asset_page("nothing") is None
+
+
+def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax", "0")
+    left = page.split('<aside class="lp">')[1].split("</aside>")[0]
+    assert '<span class="ctn">Open interest $</span>' in left
+    assert re.search(r'<a class="row cr here" href="/asset/avax/\?from=0"[^>]*data-coin="AVAX"', left)
+
+
+def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax")
+    panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
+    t = text(panel)
+    assert "Long Short Market buy Limit buy Entry ≤ $10.605 Stop Set › Target Set ›" in t
+    assert "RR — Risk — At the stops after — Size — Leverage —" in t
+    assert 'data-go="approve" disabled' in panel
+
+
+def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    page = s.desk.asset_page("avax")
+    panel = text(page.split('id="oiprep"')[1].split("</div></div></div></div>")[0])
+    assert "Limit buy" in panel and "Entry $10.200" in panel and "Stop $10.000" in panel and "Target $12.000" in panel
+    assert "Risk $50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if Target or stop first" in panel
+    assert 'data-go="approve" disabled' not in page
+    #: THE CHART DRAWS THE PRICES SET: the limit dashed, named « Limit »; the stop; the Target; their box
+    p = json.loads(re.search(r'oiTimeframes\(document.getElementById\("oichart"\),document.getElementById\("oitf"\),(\{.*?\})\);',
+                             page).group(1))
+    assert [(x["title"], x["price"]) for x in p["held"]] == [("Entry", 10.2), ("Stop", 10.0), ("Target", 12.0)]
+    assert p["entry"] == 10.2 and p["stop"] == 10.0 and p["target"] == 12.0
+
+
+def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
+    assert "Price % · 24h +5.0%" in data
+    assert "Open interest $ $21.0M" in data and "Funding rate % −0.0010%/h −8.8%/yr" in data
+    assert "Volume %" not in data                               # no capture 24 hours before: nothing said
+
+
+# -- in a real browser -----------------------------------------------------------------------------------------------
+
+class Served:
+    def __init__(self, s, tmp_path):
+        site = tmp_path / "site"
+        site.mkdir()
+        for k, v in ui.assets().items():
+            (site / k).write_text(v)
+        (site / chart.LIBRARY_FILE).write_text(chart.library())
+        desk = s.desk
+
+        class H(SimpleHTTPRequestHandler):
+            def __init__(self, *a, **k):
+                super().__init__(*a, directory=str(site), **k)
+
+            def log_message(self, *a):
+                return
+
+            def _send(self, code, body, kind="application/json"):
+                data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                u = urlparse(self.path)
+                m = re.match(r"^/asset/([a-z0-9-]+)/$", u.path)
+                if m:
+                    q = dict(x.split("=") for x in u.query.split("&") if x)
+                    return self._send(200, desk.asset_page(m.group(1), q.get("from")), "text/html")
+                return super().do_GET()
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/asset/prepare":
+                    return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                return self._send(404, {})
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        self.port = sock.getsockname()[1]
+        sock.close()
+        self.server = ThreadingHTTPServer(("127.0.0.1", self.port), H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def url(self, slug="avax"):
+        return f"http://127.0.0.1:{self.port}/asset/{slug}/"
+
+
+@pytest.fixture
+def browser():
+    pw_ = pytest.importorskip("playwright.sync_api")
+    with pw_.sync_playwright() as pw:
+        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+        yield b
+        b.close()
+
+
+def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    #: LIMIT, then its price typed in its sheet — Save keeps it, the page says it
+    p.click('[data-set="kind"][data-v="limit"]')
+    p.wait_for_selector('[data-menu="entry"]')
+    assert manual.draft(s.root, "AVAX")["kind"] == "limit"
+    p.click('[data-menu="entry"]')
+    p.click("[data-typed]")
+    p.fill(".pin", "10.2")
+    p.click(".pgo")
+    p.wait_for_selector('[data-menu="entry"].eb')
+    for key, v in (("stop", "10"), ("target", "12")):
+        p.click(f'[data-menu="{key}"]')
+        p.click("[data-typed]")
+        p.fill(".pin", v)
+        p.click(".pgo")
+        p.wait_for_selector(f'[data-menu="{key}"].eb')
+    assert "Risk $50.00" in text(p.inner_html("#oiprep")) and p.is_enabled('[data-go="approve"]')
+    #: A PRICE THAT IS NO NUMBER: the sheet says why, nothing written
+    p.click('[data-menu="stop"]')
+    p.click("[data-typed]")
+    p.fill(".pin", "ten")
+    p.click(".pgo")
+    p.wait_for_selector(".psay:not(:empty)")
+    assert manual.draft(s.root, "AVAX")["stop"] == "10"
+    srv.server.shutdown()

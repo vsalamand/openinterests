@@ -30,6 +30,8 @@ RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
 _FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders/(\d+))?)?/?(?:[?#].*)?$")
 #: A MARKET'S PAGE AND ITS FORMER FILE (until 2026-10-16), whatever an earlier render left there
 _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^/]+\.html)(?:[?#].*)?$")
+#: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): rendered on demand by the desk
+_ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
 
 
 def former_address(path: str):
@@ -85,6 +87,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/api/"):
+            return self._forward("GET")
+        m = _ASSET.match(self.path)
+        if m:
+            self.path = f"/api/page/asset?slug={m.group(1)}" + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET")
         #: A FORMER ADDRESS (Telegram's older links) leads to its object's address now — before any file left there
         now = former_address(self.path)

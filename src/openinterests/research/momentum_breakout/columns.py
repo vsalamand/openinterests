@@ -309,7 +309,8 @@ def tag(words: str) -> str:
     return f'<span class="stag{" sh" if words == "Short" else ""}">{h(words)}</span>' if words else ""
 
 
-def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" = None, oi_total=None) -> str:
+def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" = None, oi_total=None,
+        here: bool = False) -> str:
     """A COLUMN'S ROW: logo; the name and its state's tag; the price under them, live; the column's value on the
     right, large, its level small under it — the open interest's share of every market for « Open interest $ »."""
     m = spec["metric"]
@@ -320,14 +321,15 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
     elif m == "oi" and oi_total:
         under = pct(v / oi_total * 100)
     tag_ = "a" if href else "div"
-    return (f'<{tag_} class="row cr"{f" href={chr(34)}{h(href)}{chr(34)}" if href else ""} data-net="main"'
+    return (f'<{tag_} class="row cr{" here" if here else ""}"{f" href={chr(34)}{h(href)}{chr(34)}" if href else ""} data-net="main"'
             f' data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid"><div class="name">{ui.name(coin)}{tag(state)}</div>'
             f'<div class="sub cp" data-px>{h(ui.price_text(f["mark"]))}</div></div>'
             f'<div class="end"><div class="px cv{tone(m, v)}">{h(value_text(m, v))}</div>'
             + (f'<div class="sub lv">{h(under)}</div>' if under else "") + f'</div></{tag_}>')
 
 
-def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False) -> str:
+def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
+           here: "str | None" = None) -> str:
     """ONE COLUMN: its header — its title and menu, its window or unit, its filter (outlined when it filters), its
     order — then its first `TOP` rows and its foot (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A
     named column keeps its title's line whole, its drop-down under it."""
@@ -346,7 +348,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else ""))
     #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
     body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
-                       oi_total=oi_total) for c, f in rows[:TOP])
+                       oi_total=oi_total, here=c == here) for c, f in rows[:TOP])
     n = len(rows)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") + f" · {SOURCE}"
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'

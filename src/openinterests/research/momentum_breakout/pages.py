@@ -955,6 +955,18 @@ def _with_trader_account(render):
 
 
 @_with_trader_account
+def _write_states(root, words: dict, hrefs: dict) -> None:
+    """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
+    page (manual trade process, lot 2); written whole, never half."""
+    import os
+    if root is None:
+        return
+    p = Path(root) / "markets-states.json"
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps({"words": words, "hrefs": hrefs}, separators=(",", ":")))
+    os.replace(tmp, p)
+
+
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
                 strategy_dexes=None, top=None, read_book=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
@@ -1007,6 +1019,9 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: own positions too
     from . import columns
     from openinterests.research import manual
+    #: WHAT MARKETS SAYS OF EACH MARKET, for the asset's page the desk renders on demand (lot 2)
+    words, hrefs_ = ui.market_states(former + recos, held=acct["positions"] if acct else {})
+    _write_states(root, words, hrefs_)
     files.update(ui.pages(
         former + recos, capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms,
         held=acct["positions"] if acct else {},

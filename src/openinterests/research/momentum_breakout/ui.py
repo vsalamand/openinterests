@@ -300,13 +300,13 @@ window.oiSpot={cvd:cvd,band:band,msig:msig};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var s=c.vol>0?r0(c.usd/c.vol*100):null;
-    oiSk.fill(e,msig(c.usd)+(s!==null?" <em>"+sg(s)+Math.abs(s)+" % of volume</em>":""),tone(c.usd));
+    oiSk.fill(e,msig(c.usd)+(s!==null?" <em>"+sg(s)+Math.abs(s)+"% of volume</em>":""),tone(c.usd));
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
     var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
-    var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+" %",tone(im));
+    var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 })();
 (function(){
@@ -651,7 +651,8 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 
 def assets() -> dict:
     from . import columns, market
-    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS, SCRIPT_FILE: LIVE_JS}
+    from . import asset_page
+    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + asset_page.CSS, SCRIPT_FILE: LIVE_JS}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, prepared=()) -> dict:

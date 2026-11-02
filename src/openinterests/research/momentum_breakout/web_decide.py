@@ -109,6 +109,9 @@ NOTIFICATIONS_PATH = "/api/profile/notifications"
 COLUMNS_PATH = "/api/markets/columns"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH = "/api/asset", "/api/asset/prepare"
+ASSET_PAGE_PATH = "/api/page/asset"
+#: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
+MARKET_STATES = "markets-states.json"
 #: What the page says of a close, at each step the trader reports.
 CLOSING = "Closing…"
 UNKNOWN = "Outcome unknown — protection kept; nothing new until Testnet confirms"
@@ -209,6 +212,11 @@ class _Muted:
 
     def __getattr__(self, name):
         return getattr(self.inner, name)
+
+
+def ui_slug(coin: str) -> str:
+    from .ui import slug
+    return slug(coin)
 
 
 def ui_short(coin: str) -> str:
@@ -669,6 +677,44 @@ class Desk:
             return dict(out, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
         return dict(out, figures=fig, why=fig.get("why"))
+
+    def coin_of(self, slug) -> "str | None":
+        """THE ASSET A PAGE'S ADDRESS NAMES (`ui.asset_href`): the market of the latest capture whose slug it is."""
+        from . import capture
+        root = Path(self.service._momentum)
+        cap = capture.latest(root, now_ms=int(self.clock() * 1000)) or {}
+        return next((c for c in sorted(cap.get("ctx", {})) if ui_slug(c) == slug), None)
+
+    def asset_page(self, slug, origin=None) -> "str | None":
+        """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
+        minute's render says of each market, the asset's state; None for an address that names no market."""
+        from openinterests.research import manual
+        from openinterests.research.spot import lists
+        from . import asset_page, capture, chart, columns, network
+        root = Path(self.service._momentum)
+        coin = self.coin_of(slug)
+        if coin is None:
+            return None
+        now_ms = int(self.clock() * 1000)
+        cap = capture.latest(root, now_ms=now_ms)
+        bases = {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()}
+        try:
+            seen = json.loads((root / MARKET_STATES).read_text())
+        except (OSError, ValueError):
+            seen = {}
+        states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
+        for c, d in manual.drafts(root).items():
+            if manual.tagged(d):
+                states.setdefault(c, "Manual")
+        books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
+        try:
+            o = int(origin) if origin not in (None, "") else None
+        except (TypeError, ValueError):
+            o = None
+        return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
+                               hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
+                               now_ms=now_ms, net="test" if network.shown() else "main",
+                               cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
 
     def prepare(self, coin, changes) -> dict:
         """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
@@ -1692,8 +1738,28 @@ def _handler(desk: Desk):
                 return {}
             return got if isinstance(got, dict) else {}
 
+        def _html(self, code, text):
+            data = text.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_GET(self):
             url = urlparse(self.path)
+            if url.path == ASSET_PAGE_PATH:
+                q = parse_qs(url.query)
+                try:
+                    with desk.service._verrou:
+                        text = desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0])
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web asset page %s", url.query)
+                    return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
+                if text is None:
+                    return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
+                return self._html(200, text)
             if url.path == ASSET_PATH:
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
                 try:
