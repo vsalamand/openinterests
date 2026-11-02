@@ -1,0 +1,177 @@
+"""MARKETS' COLUMNS IN A REAL BROWSER (manual trade process mandate, revision 6, §0quinquies.1 to .5, lot 5): the page's
+script redraws exactly what the server wrote; each gesture — order, window, filter, a combined and named column,
+« + Column », Remove — is kept on the server through the desk, and the next render writes what the script drew.
+Hyperliquid unreachable: the scene's figures only."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from openinterests.research.momentum_breakout import columns, ui
+from tests.test_markets_columns import BASES, CAP
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+
+class Scene:
+    """The site's Markets rendered from the configuration kept in `root`, served with the desk's endpoint."""
+
+    def __init__(self, tmp_path):
+        from openinterests.research.momentum_breakout.web_decide import Desk
+        self.root, self.site = tmp_path / "root", tmp_path / "site"
+        self.root.mkdir()
+        self.site.mkdir()
+        self.desk = Desk.__new__(Desk)
+        self.desk.service = type("S", (), {"_momentum": self.root})()
+        self.desk.clock = lambda: CAP["t_ms"] / 1000
+        self.render()
+
+    def render(self) -> str:
+        files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, config=columns.load(self.root))
+        for k, v in files.items():
+            (self.site / k).write_text(v)
+        return files["index.html"]
+
+    def serve(self):
+        scene = self
+
+        class H(SimpleHTTPRequestHandler):
+            def __init__(self, *a, **k):
+                super().__init__(*a, directory=str(scene.site), **k)
+
+            def log_message(self, *a):
+                return
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                code, out = scene.desk.set_columns(body)
+                data = json.dumps(out).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return f"http://127.0.0.1:{port}/index.html"
+
+
+@pytest.fixture
+def browser():
+    with playwright.sync_playwright() as pw:
+        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+        yield b
+        b.close()
+
+
+def _open(browser, url, width=1280):
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(url)
+    return p
+
+
+def _board(p) -> str:
+    """The board as the browser holds it; a logo hidden by its own error (Hyperliquid unreachable here) aside."""
+    return re.sub(r' style="visibility: hidden;"', "", p.evaluate("document.querySelector('.board').innerHTML"))
+
+
+def _server_board(scene) -> str:
+    return re.search(r'<div class="board">(.*?)</div><script id="oidata"', scene.render(), re.S).group(1)
+
+
+def _same_as_the_server(p, scene):
+    """What the script drew, parsed by the browser, against the server's next render parsed by the same browser."""
+    drawn = _board(p)
+    q = p.context.browser.new_page()
+    q.route(re.compile(r".*"), lambda r: r.abort())
+    q.set_content(f'<div class="board">{_server_board(scene)}</div>')
+    assert drawn == _board(q)
+    q.close()
+
+
+def test_the_script_redraws_exactly_what_the_server_wrote(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    before = _board(p)
+    p.evaluate("oiColumns.draw()")
+    assert _board(p) == before and before.count('class="row cr"') > 0
+
+
+def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    #: THE ORDER: Funding rate % lowest first → highest first
+    p.click('[data-col="3"] [data-act="order"]')
+    p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
+    assert columns.load(scene.root)["columns"][3]["order"] == "highest"
+    _same_as_the_server(p, scene)
+    #: THE WINDOW: Open interest % 1h
+    p.click('[data-col="2"] [data-act="window"]')
+    p.click('.cpop [data-w="1h"]')
+    p.wait_for_selector('[data-col="2"] .dd:text("1h")')
+    _same_as_the_server(p, scene)
+    #: THE FILTER: Volume % at least 50 — outlined, three markets dropped
+    p.click('[data-col="1"] [data-act="filter"]')
+    p.click('.cpop [data-op="at_least"]')
+    p.fill(".cpop .pv", "50")
+    p.click(".cpop .pgo")
+    p.wait_for_selector('[data-col="1"] .cbtn.on')
+    assert columns.load(scene.root)["columns"][1]["filter"] == {"op": "at_least", "v": ["50"]}
+    assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="1"]')) == ["WIF"]
+    _same_as_the_server(p, scene)
+    #: A COMBINED COLUMN, NAMED: its name only once a condition is there
+    p.click('[data-col="1"] [data-act="menu"]')
+    assert p.locator(".cpop .pname").count() == 0
+    p.click(".cpop .padd")
+    p.select_option(".cpop .cond .co", "below")
+    p.fill(".cpop .cond .pv", "0")
+    p.fill(".cpop .pname", "Squeeze watch")
+    p.click(".cpop .pgo")
+    p.wait_for_selector('[data-col="1"] .ctn:text("Squeeze watch")')
+    assert p.inner_text('[data-col="1"] .chd2 .dd') == "Volume % · 24h"
+    _same_as_the_server(p, scene)
+    #: « + COLUMN » where the width holds a fifth (1 600 px; at 1 280 px four fill it, as validated), then REMOVE
+    assert not p.is_visible('[data-act="add"]')
+    p.set_viewport_size({"width": 1600, "height": 900})
+    p.click('[data-act="add"]')
+    p.click(".cpop .pgo")
+    p.wait_for_selector('[data-col="4"]')
+    assert columns.load(scene.root)["columns"][4]["metric"] == "price_change"
+    p.click('[data-col="4"] [data-act="menu"]')
+    p.click(".cpop .pdel")
+    p.wait_for_selector('[data-col="4"]', state="detached")
+    _same_as_the_server(p, scene)
+
+
+def test_a_refusal_keeps_the_menu_open_and_says_why(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    p.click('[data-col="1"] [data-act="filter"]')
+    p.fill(".cpop .pv", "a lot")
+    p.click(".cpop .pgo")
+    p.wait_for_selector(".cpop .psay:not(:empty)")
+    assert "number" in p.inner_text(".cpop .psay") and columns.load(scene.root) == columns.default()
+
+
+def test_a_phone_shows_one_column_and_its_menu_is_a_sheet(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), width=400)
+    shown = [i for i in range(4) if p.is_visible(f'[data-col="{i}"]')]
+    assert shown == [0] and not p.is_visible('[data-act="add"]')
+    p.click('[data-col="0"] [data-act="menu"]')
+    p.click('.cpop [data-m="funding"]')
+    p.click(".cpop .pgo")
+    p.wait_for_selector('[data-col="0"] .ctn:text("Funding rate %")')
+    assert p.evaluate("getComputedStyle(document.querySelector('.cpop')||document.body).position") in ("static", "fixed")

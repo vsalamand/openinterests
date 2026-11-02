@@ -642,7 +642,7 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 
 def assets() -> dict:
     from . import columns, market
-    return {STYLE_FILE: CSS + market.CSS + columns.CSS, SCRIPT_FILE: LIVE_JS}
+    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS, SCRIPT_FILE: LIVE_JS}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None) -> dict:

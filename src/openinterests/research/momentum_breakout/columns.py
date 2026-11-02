@@ -379,7 +379,8 @@ CSS = """
 .wrap:has(.page.wide){max-width:none}.page.wide{max-width:none}
 .rhead{display:flex;align-items:center;gap:10px;margin:12px 16px 0}.rhead .cap{font-size:13px;color:#9A9A96}
 .board{display:grid;grid-template-columns:minmax(0,1fr);margin-top:6px}
-.board>.rd{display:none}.board>.rd.ph{display:block}
+.board>.rd{display:none}
+@media(max-width:899px){.board>.rd.ph{display:block}}
 .rd{min-width:0;position:relative}
 .chd{display:flex;align-items:center;gap:4px;min-width:0;padding:10px 12px 10px 16px;border-bottom:1px solid #1F1F24}
 .chd.named{border-bottom:0;padding-bottom:2px}.chd.named .ctitle{max-width:78%}
@@ -407,21 +408,188 @@ CSS = """
 @media(min-width:900px){
  .page.wide{padding:0 12px}
  .board{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
- .board>.rd:nth-child(-n+3){display:block}.board>.rd.ph:nth-child(n+4){display:none}
+ .board>.rd:nth-child(-n+3){display:block}
 }
 @media(min-width:1180px){.board{grid-template-columns:repeat(4,minmax(0,1fr))}.board>.rd:nth-child(4){display:block}}
 @media(min-width:1500px){.board{grid-template-columns:repeat(5,minmax(0,1fr))}.board>.rd:nth-child(5){display:block}}
 """
 
 
+#: THE PAGE'S SCRIPT (lot 5): it redraws the columns from the page's facts exactly as `column` writes them — the same
+#: ranking, statuses and texts —, opens a column's menu, its window, its filter, its order, « + Column », and keeps the
+#: configuration on the server (`/api/markets/columns`); refused, the menu stays open and says why
+SCRIPT = r"""(function(){
+var E=document.getElementById("oidata");if(!E)return;var D=JSON.parse(E.textContent),C=D.config,F=D.facts,M=D.metrics;
+var B=document.querySelector(".board"),CHEV='@CHEV@',FUN='@FUN@',DN='@DOWN@',UPA='@UP@';
+var LEVEL={"oi_change":1,"volume_change":1};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
+function key(m,w){return m+"|"+(w||"");}
+function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
+  var m=/^(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)$/.exec(s);if(!m)return null;return +m[1]*({"":1,K:1e3,M:1e6,B:1e9})[m[2].toUpperCase()];}
+function holds(x,op,v){var a=num(v[0]);if(op==="above")return x>a;if(op==="below")return x<a;if(op==="at_least")return x>=a;
+  if(op==="at_most")return x<=a;return a<=x&&x<=num(v[1]);}
+function conds(s){var o=[];if(s.filter)o.push([s.metric,s.window,s.filter.op,s.filter.v]);
+  (s.where||[]).forEach(function(c){o.push([c.metric,c.window,c.op,c.v]);});return o;}
+function status(f,s){if(s.metric==="oi"&&(s.type||"All")!=="All"&&f.type!==s.type)return "failed";
+  var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])];return x==null?null:holds(x,c[2],c[3]);});
+  if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
+function ranked(s){var k=key(s.metric,s.window),sg=(s.order||"highest")==="highest"?-1:1,r=[];
+  Object.keys(F).forEach(function(c){if(status(F[c],s)==="in")r.push(c);});
+  r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
+function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
+function row(c,s){var f=F[c],k=key(s.metric,s.window),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c],t=href?"a":"div";
+  var tone=(s.metric==="oi"||!x)?"":(x>0?" pos":" neg"),u=f.u[s.metric]||"";
+  return "<"+t+' class="row cr"'+(href?' href="'+esc(href)+'"':"")+' data-net="main" data-coin="'+esc(c)+'">'
+   +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
+   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":"")+'">'+esc(st)+"</span>":"")+"</div>"
+   +'<div class="sub cp" data-px>'+esc(f.px)+'</div></div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
+   +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
+function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest";
+  var dd=w?'<button type="button" class="dd" data-act="window">'+esc(w)+CHEV+"</button>":"";
+  var h='<div class="chd'+(named?" named":"")+'"><button type="button" class="ctitle" data-act="menu"><span class="ctn">'
+   +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"+(named?"":dd)+'<span class="grow"></span>'
+   +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
+   +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
+   +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
+  var n=r.length,foot=(n>D.top?D.top+" of "+n:n+" market"+(n!==1?"s":""))+" · Hyperliquid";
+  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,D.top).map(function(c){return row(c,s);}).join("")
+   +'<div class="rfoot">'+esc(foot)+"</div></section>";}
+function draw(){B.innerHTML=C.columns.map(column).join("")+(C.columns.length<D.max[0]?
+  '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");}
+window.oiColumns={draw:draw,ranked:ranked,status:status,config:function(){return C;}};
+var P=null,S=null;
+function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
+function save(next,say){fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify(next)}).then(function(r){return r.json();}).then(function(j){if(!j.ok){if(say)say.textContent=j.say||"Not saved";return;}
+  C={columns:j.columns,phone:j.phone};draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
+function copy(){return JSON.parse(JSON.stringify(C));}
+function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
+  P.addEventListener("click",function(e){e.stopPropagation();});
+  if(window.innerWidth<900){S=document.createElement("div");S.className="cscrim";S.onclick=close;document.body.appendChild(S);
+    P.classList.add("sheet");document.body.appendChild(P);return P;}
+  var r=anchor.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
+  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
+function foot(){return '<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
+  +'<button type="button" class="pgo">Save</button></div>';}
+function chips(list,on,attr){return '<div class="pchips">'+list.map(function(x){return '<button type="button" '+attr+'="'+esc(x[0])
+  +'" class="'+(x[0]===on?"on":"")+'">'+esc(x[1])+"</button>";}).join("")+"</div>";}
+function selectOf(cls,list,on){return '<select class="'+cls+'">'+list.map(function(x){return '<option value="'+esc(x[0])+'"'
+  +(x[0]===on?" selected":"")+">"+esc(x[1])+"</option>";}).join("")+"</select>";}
+var OPS=Object.keys(D.ops).map(function(k){return [k,D.ops[k]];});
+function values(op,v){v=v||[];return '<div class="pvals"><input class="pv" inputmode="decimal" value="'+esc(v[0]||"")+'" placeholder="Value">'
+  +(op==="between"?'<span>–</span><input class="pv" inputmode="decimal" value="'+esc(v[1]||"")+'" placeholder="To">':"")+"</div>";}
+function windowMenu(btn,i){var s=C.columns[i],list=s.metric==="oi"?D.types:M[s.metric].windows,on=s.metric==="oi"?(s.type||"All"):s.window;
+  var p=open(btn,'<div class="plist">'+list.map(function(w){return '<button type="button" data-w="'+esc(w)+'" class="'+(w===on?"on":"")+'">'
+   +esc(w)+"</button>";}).join("")+'</div><div class="psay" aria-live="polite"></div>');
+  p.onclick=function(e){var b=e.target.closest("[data-w]");if(!b)return;var n=copy();
+    if(s.metric==="oi")n.columns[i].type=b.dataset.w;else n.columns[i].window=b.dataset.w;n.phone=i;save(n,p.querySelector(".psay"));};}
+function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},op=f.op;
+  var p=open(btn,'<div class="ph3">'+esc(M[s.metric].name)+(wword(s)&&!s.name?" · "+esc(wword(s)):"")+"</div>"
+   +'<div class="pop">'+chips(OPS,op,"data-op")+values(op,f.v)+"</div>"+foot());
+  function paint(){p.querySelector(".pop").innerHTML=chips(OPS,op,"data-op")+values(op,
+    Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value;}));}
+  p.onclick=function(e){var o=e.target.closest("[data-op]");if(o){op=o.dataset.op;paint();return;}
+    if(e.target.closest(".pno"))return close();if(!e.target.closest(".pgo"))return;
+    var v=Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value.trim();}),n=copy();
+    if(!v[0])delete n.columns[i].filter;else n.columns[i].filter={op:op,v:v};n.phone=i;save(n,p.querySelector(".psay"));};}
+function condRow(c){var m=M[c.metric],w=m.windows.length?selectOf("cw",m.windows.map(function(x){return [x,x];}),c.window||m.windows[m.windows.length-1]):"";
+  return '<div class="cond"><div class="cl1">'+selectOf("cm",Object.keys(M).map(function(k){return [k,M[k].name];}),c.metric)+w
+   +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'+selectOf("co",OPS,c.op)+values(c.op,c.v)+"</div></div>";}
+function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
+  var p=open(btn,'<div class="ph3">Column</div><div class="pmenu"></div>'+foot()+'<div class="prm"></div>');
+  function read(){where=Array.prototype.map.call(p.querySelectorAll(".cond"),function(r){var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;});
+    var cw=r.querySelector(".cw");return {metric:r.querySelector(".cm").value,window:cw?cw.value:undefined,op:r.querySelector(".co").value,v:v};});
+    var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
+  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'
+     +chips(Object.keys(M).map(function(k){return [k,M[k].name];}),s.metric,"data-m")
+     +'<div class="pl">Combined with</div>'+where.map(condRow).join('<div class="pand">AND</div>')
+     +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
+     +(where.length?'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="Name">':"")
+     +'<div class="pl">Source</div><div class="pseg"><button type="button" class="on">Hyperliquid</button>'
+     +'<button type="button" disabled>Binance</button><button type="button" disabled>Coinbase</button></div>';
+    p.querySelector(".prm").innerHTML=(!draft&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
+     +(!draft&&C.columns.length>1?'<button type="button" class="pdel">Remove this column</button>':"");}
+  paint();
+  p.onchange=function(e){if(e.target.closest(".cm,.co")){read();paint();}};
+  p.onclick=function(e){var t=e.target,n;
+    var m=t.closest("[data-m]");if(m){read();if(s.metric!==m.dataset.m){s.metric=m.dataset.m;delete s.filter;
+      var ws=M[s.metric].windows;if(ws.length)s.window=ws[ws.length-1];else delete s.window;if(s.metric==="oi")s.type="All";else delete s.type;}paint();return;}
+    if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
+    var x=t.closest(".cx");if(x){read();where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cx"),x),1);paint();return;}
+    if(t.closest(".pno"))return close();
+    if(t.closest(".preset")){n=copy();n.columns[i]=JSON.parse(JSON.stringify(D["default"][i]));n.phone=i;return save(n,p.querySelector(".psay"));}
+    if(t.closest(".pdel")){n=copy();n.columns.splice(i,1);n.phone=Math.min(n.phone,n.columns.length-1);return save(n,p.querySelector(".psay"));}
+    if(!t.closest(".pgo"))return;
+    read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length){delete s.where;delete s.name;}
+    n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
+B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
+  if(a==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
+  var i=+b.closest("[data-col]").dataset.col;
+  if(a==="order"){var n=copy();n.columns[i].order=n.columns[i].order==="lowest"?"highest":"lowest";n.phone=i;return save(n,null);}
+  if(a==="window")return windowMenu(b,i);if(a==="filter")return filterMenu(b,i);if(a==="menu")return menu(b,i,null);});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+document.addEventListener("click",function(e){if(P&&!P.contains(e.target)&&!e.target.closest("[data-act]"))close();});
+})();""".replace("@CHEV@", CHEV.replace("'", "\\'")).replace("@FUN@", FUNNEL).replace("@DOWN@", DOWN).replace("@UP@", UP)
+
+#: THE MENUS' STYLE: anchored under their control on a desktop, a sheet from the bottom on a phone
+POP_CSS = """
+.cpop{position:absolute;z-index:40;width:340px;max-width:calc(100vw - 16px);padding:14px;border-radius:14px;background:#141416;
+ border:1px solid #2A2A2F;box-shadow:0 16px 40px rgba(0,0,0,.55);font-size:14.5px;color:#F2F2F0}
+.cpop:has(.cond){width:380px}
+.cpop.sheet{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:86vh;overflow:auto;
+ border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.cscrim{position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.5)}
+.cpop .ph3{font-size:17px;font-weight:600;padding-bottom:10px;border-bottom:1px solid #232327;margin-bottom:6px}
+.cpop .pl{color:#9A9A96;font-size:13.5px;margin:12px 0 8px}
+.pchips{display:flex;flex-wrap:wrap;gap:8px}
+.pchips button,.plist button,.pseg button{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid #2A2A2F;background:none;
+ color:#F2F2F0;font:500 14px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.pchips button.on,.plist button.on{border-color:#4ADE80;color:#4ADE80;background:rgba(74,222,128,.08)}
+.plist{display:flex;flex-direction:column;gap:6px}.plist button{text-align:left}
+.pvals{display:flex;align-items:center;gap:8px;margin-top:10px}.pvals span{color:#9A9A96}
+.cpop input,.cpop select{min-height:40px;border-radius:10px;border:1px solid #2A2A2F;background:#0F0F11;color:#F2F2F0;
+ font:500 15px 'IBM Plex Sans',system-ui,sans-serif;padding:0 10px}
+.cpop .pv,.cpop .pname{flex:1;min-width:0;width:100%}
+.cond{display:flex;flex-direction:column;gap:8px}.cond .cl1,.cond .cl2{display:flex;align-items:center;gap:8px}
+.cond .cl2 .pvals{flex:1;margin:0}.cond .cx{margin-left:auto;width:32px;height:32px;border:0;background:none;color:#9A9A96;font-size:20px;cursor:pointer}
+.pand{color:#6E6E6A;font-size:12px;letter-spacing:.08em;margin:10px 0}
+.padd{margin-top:10px;min-height:40px;padding:0 14px;border-radius:10px;border:1px dashed #3A3A42;background:none;color:#C9C9C5;
+ font:500 14px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.pseg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;border:1px solid #2A2A2F}.pseg button{border:0}
+.pseg button.on{background:#232327}.pseg button:disabled{color:#5A5A58;cursor:default}
+.psay{color:#FB7185;font-size:13.5px;min-height:0;margin-top:8px}.psay:empty{display:none}
+.pfoot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #232327}
+.pfoot .pno{min-height:44px;padding:0 12px;border:0;background:none;color:#F2F2F0;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.pfoot .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.prm{display:flex;justify-content:space-between;margin-top:8px}.prm:empty{display:none}
+.prm button{min-height:40px;border:0;background:none;color:#9A9A96;font:500 14.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.prm .pdel{color:#FB7185}
+"""
+
+
 def data(table: dict, config: dict, *, states: dict, hrefs: dict) -> str:
-    """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): the facts, the configuration, the states — as JSON in the page."""
-    def j(x):
-        return None if x is None else float(x)
-    rows = {c: {"mark": j(f["mark"]), "oi": j(f["oi"]), "volume": j(f["volume"]), "funding": j(f["funding"]),
-                "type": f["type"], **{m: {w: j(x) for w, x in f[m].items()} for m in ("oi_change", "volume_change",
-                                                                                    "price_change")}}
-            for c, f in table.items()}
-    doc = json.dumps({"facts": rows, "config": config, "states": states, "hrefs": hrefs}, separators=(",", ":"))
+    """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
+    — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
+    shows; the configuration; the states and their pages. JSON in the page."""
+    oi_total = sum((f["oi"] for f in table.values() if f.get("oi") is not None), D(0))
+    out = {}
+    for coin, f in table.items():
+        vals, texts = {}, {}
+        for m, spec in METRICS.items():
+            for w in spec["windows"] or (None,):
+                x = value(f, m, w)
+                key = f"{m}|{w or ''}"
+                vals[key] = None if x is None else float(x)
+                if x is not None:
+                    texts[key] = value_text(m, x)
+        under = {m: ui.money_short(f[l]) for m, l in LEVEL.items() if f.get(l) is not None}
+        if oi_total and f.get("oi") is not None:
+            under["oi"] = pct(f["oi"] / oi_total * 100)
+        out[coin] = {"v": vals, "t": texts, "u": under, "type": f["type"], "name": ui.name(coin),
+                     "px": ui.price_text(f["mark"])}
+    doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
+                      "metrics": {m: {"name": x["name"], "windows": list(x["windows"])} for m, x in METRICS.items()},
+                      "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
+                      "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME]}, separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
-    return f'<script id="oidata" type="application/json">{safe}</script>'
+    return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'
