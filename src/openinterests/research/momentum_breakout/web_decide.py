@@ -107,6 +107,8 @@ ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
 NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
+#: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
+ASSET_PATH, PREPARE_PATH = "/api/asset", "/api/asset/prepare"
 #: What the page says of a close, at each step the trader reports.
 CLOSING = "Closing…"
 UNKNOWN = "Outcome unknown — protection kept; nothing new until Testnet confirms"
@@ -597,6 +599,89 @@ class Desk:
             return True                                 # unread: the proposal stands, its own refusals apply
         return rt.wait_sheet_current(proposition, got["w"], now_s=int(self.clock()), account=got["account"],
                                      sz_decimals=got["szd"], root=Path(self.service._momentum))
+
+    def _circuit(self, coin):
+        """What an order on `coin` is written with now — the trader's account, the contract's size decimals — or why
+        it cannot be, in the notifier's words and order: orders off, the campaign closed, Testnet unread, the market
+        not listed."""
+        from . import trader
+        s = self.service
+        state = trader.read_state(s._momentum, int(self.clock() * 1000))
+        if not state:
+            return f"{_pre()}orders are off"
+        if not state.get("open"):
+            return f"the {_pre()}campaign is not open"
+        try:
+            sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
+        except Exception:                                   # noqa: BLE001
+            return f"{_where()} could not be read"
+        if coin not in sizes:
+            return f"{coin} is not listed on {_where()}"
+        return {"account": state["account"], "szd": sizes[coin]}
+
+    # -- an asset's preparation (manual trade process mandate, revision 6, §0quinquies.8, lot 2) -------------------
+
+    def _manual_figures(self, m: dict, price: Decimal, szd: int) -> dict:
+        """THE PREPARATION'S FIGURES, its record's (`manual.build`) at `price`: RR, Risk — the effective risk, size ×
+        |entry − stop| (§1.2) —, At the stops after, Size, Leverage; or why there is no size."""
+        from openinterests.research import recommendations as recs
+        from . import margin as mg, profile, testnet as tn, ui
+        plan = profile.attach(self.service._momentum, recs.as_plan(m))
+        short, stop = m["direction"] == "short", Decimal(m["stop"])
+        out = {"rr": str(ui.rr_now(plan, price) or "—")}
+        qty, no = tn.size_at(plan, price, szd)
+        if qty is None:
+            return dict(out, why=no)
+        lev = mg.leverage(price, stop, self._max_leverage(m["instrument"]), short=short)
+        if lev is None:
+            return dict(out, why="no leverage keeps the liquidation beyond the stop")
+        q = Decimal(str(qty))
+        return dict(out, qty=f"{q.normalize():f}", lev=lev,
+                    risk=f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}",
+                    value=f"${(q * price).quantize(Decimal(1)):,}",
+                    after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}))
+
+    def asset(self, coin) -> dict:
+        """AN ASSET'S PAGE, ITS STATE (lot 2): its manual trade under way, as the desk follows it (`state`); else its
+        preparation — side, Market or Limit, the prices set — with the figures they give and the reason Approve
+        refuses, if any. A figure not computable yet is « — » (arbitrage C)."""
+        from openinterests.research import manual
+        root = Path(self.service._momentum)
+        m = manual.live(root, coin, self.service._approval_dir)
+        if m is not None:
+            return {"coin": coin, "plan_id": m["id"], **self.state(m["id"])}
+        d = manual.draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"}
+        got = self.service._prix_testnet(coin)
+        now = None if got is None else Decimal(str(got[0]))
+        price = Decimal(d["entry"]) if d.get("kind") == "limit" and d.get("entry") else (
+            now if d.get("kind") == "market" else None)
+        out = {"coin": coin, "panel": "prepare", "draft": d, "now": None if now is None else str(now),
+               "figures": None, "why": None}
+        if price is None or not d.get("stop") or not d.get("target"):
+            return out
+        try:
+            rec = manual.build(coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": str(price)},
+                               stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000))
+        except manual.Refused as exc:
+            return dict(out, why=str(exc)[:1].upper() + str(exc)[1:])
+        circuit = self._circuit(coin)
+        if isinstance(circuit, str):
+            return dict(out, why=circuit[:1].upper() + circuit[1:])
+        fig = self._manual_figures(rec, price, circuit["szd"])
+        return dict(out, figures=fig, why=fig.get("why"))
+
+    def prepare(self, coin, changes) -> dict:
+        """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
+        under way is not prepared again; a price refused is said, nothing written."""
+        from openinterests.research import manual
+        root = Path(self.service._momentum)
+        if not isinstance(coin, str) or not coin or manual.live(root, coin, self.service._approval_dir) is not None:
+            return {"ok": False, "say": "Nothing to prepare.", "state": self.asset(coin) if coin else {}}
+        try:
+            manual.save_draft(root, coin, changes if isinstance(changes, dict) else {}, now_ms=int(self.clock() * 1000))
+        except manual.Refused as exc:
+            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": self.asset(coin)}
+        return {"ok": True, "state": self.asset(coin)}
 
     def _wait_circuit(self, f):
         """What a wait's proposal is written with — its record, the trader's account, the contract's size decimals —
@@ -1609,6 +1694,14 @@ def _handler(desk: Desk):
 
         def do_GET(self):
             url = urlparse(self.path)
+            if url.path == ASSET_PATH:
+                coin = (parse_qs(url.query).get("coin") or [""])[0]
+                try:
+                    with desk.service._verrou:
+                        return self._send(200, desk.asset(coin))
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web asset %s", coin)
+                    return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
             if url.path != "/api/state":
                 return self._send(404, {"say": "Not found."})
             plan = (parse_qs(url.query).get("plan") or [""])[0]
@@ -1633,6 +1726,9 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:
                 return self._send(*desk.set_columns(body))
+            if url.path == PREPARE_PATH:
+                with desk.service._verrou:
+                    return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
             if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
                                                     and url.path[5:] != AGAIN_GESTURE
                                                     and url.path[5:] not in CLOSE_GESTURES

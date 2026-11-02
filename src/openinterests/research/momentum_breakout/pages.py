@@ -1006,11 +1006,13 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: MARKETS LISTS THE PLANS TRADABLE NOW (Vincent, 2026-10-13): none on a market in position — the account's
     #: own positions too
     from . import columns
+    from openinterests.research import manual
     files.update(ui.pages(
         former + recos, capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms,
         held=acct["positions"] if acct else {},
         bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
-        config=columns.load(root)))
+        config=columns.load(root),
+        prepared={c for c, d in manual.drafts(root).items() if manual.tagged(d)}))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

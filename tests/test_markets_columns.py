@@ -146,7 +146,9 @@ def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
     sui = re.search(r'<a class="row cr" href="/trade/7-sui" data-net="main" data-coin="SUI">.*?</a>', page).group(0)
     assert '<span class="stag">Limit</span>' in sui and '<div class="sub cp" data-px>$3.4475</div>' in sui
     assert '<span class="stag sh">Short</span>' in page
-    assert '<div class="row cr" data-net="main" data-coin="BTC">' in page
+    #: every other row opens its asset's page, its column the left pane (lot 2)
+    assert '<a class="row cr" href="/asset/btc/?from=0" data-net="main" data-coin="BTC">' in page
+    assert '<a class="row cr" href="/asset/btc/?from=1" data-net="main" data-coin="BTC">' in page
 
 
 def test_the_page_carries_its_facts_and_configuration_for_its_script():
@@ -202,11 +204,11 @@ def test_the_desk_keeps_the_columns_and_refuses_a_bad_one(tmp_path):
     assert code == 400 and out["ok"] is False
 
 
-def test_market_states_position_limit_and_the_account_s_own():
+def test_market_states_position_limit_the_account_s_own_and_a_preparation():
     long_ = {"instrument": "SUI", "status": "open", "direction": "long", "approval": {"number": 7},
              "execution": {"state": "entered"}}
-    words, _hrefs = ui.market_states([long_], held={"BTC": {"size": D("-0.5")}})
-    assert words["BTC"] == "Short"
+    words, _hrefs = ui.market_states([long_], held={"BTC": {"size": D("-0.5")}}, prepared={"BTC", "WIF"})
+    assert words["BTC"] == "Short" and words["WIF"] == "Manual"
 
 
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():

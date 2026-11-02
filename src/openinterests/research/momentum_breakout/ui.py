@@ -415,6 +415,12 @@ def trade_href(coin: str, number: int) -> str:
     return f"/trade/{int(number)}"
 
 
+def asset_href(coin: str, origin: "int | None" = None) -> str:
+    """AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): one per asset, whatever the way in;
+    `origin`, the Markets column it was opened from — its left pane (`?from=`)."""
+    return f"/asset/{slug(coin)}/" + (f"?from={int(origin)}" if origin is not None else "")
+
+
 def wait_href(rec_id: str) -> str:
     """A WAIT'S PAGE (Mainnet readiness plan, M3, lot P4): its own address, from its identity — it has no number
     before its first proposal, and keeps this address after."""
@@ -587,7 +593,7 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def market_states(fiches, *, held=None) -> "tuple[dict, dict]":
+def market_states(fiches, *, held=None, prepared=()) -> "tuple[dict, dict]":
     """WHAT EACH MARKET HOLDS (mandate §1.5, revision 6 §0quinquies.1), `({coin: words}, {coin: href})`: its position
     — « Long », « Short », « Partly filled » while its rest rests —, else its limit on the book — « Limit » —, each
     opening its trade's page; a position the account holds (`held`, `{coin: {"size": …}}`) without a trade of ours,
@@ -603,6 +609,9 @@ def market_states(fiches, *, held=None) -> "tuple[dict, dict]":
     for coin, p in (held or {}).items():
         if coin not in words:
             words[coin] = "Short" if D(str(p["size"])) < 0 else "Long"
+    #: A PREPARATION, FROM ITS FIRST PRICE (arbitrage B): « Manual », on a market holding nothing else
+    for coin in prepared:
+        words.setdefault(coin, "Manual")
     return words, {c: x for c, x in hrefs.items() if x}
 
 
@@ -645,14 +654,14 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None) -> dict:
+def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, prepared=()) -> dict:
     """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
     Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
     `trades.pages`' — one source (2026-10-13)."""
     from . import columns
-    words, hrefs = market_states(fiches, held=held)
+    words, hrefs = market_states(fiches, held=held, prepared=prepared)
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs=hrefs, config=config,
                                                      now_ms=now_ms), wide=True)
     return {**assets(), "index.html": home, "screener.html": home,

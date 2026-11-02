@@ -344,8 +344,9 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'{FUNNEL}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{"Highest" if order == "highest" else "Lowest"} first">'
             f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else ""))
-    body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c), oi_total=oi_total)
-                   for c, f in rows[:TOP])
+    #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
+    body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
+                       oi_total=oi_total) for c, f in rows[:TOP])
     n = len(rows)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") + f" · {SOURCE}"
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
@@ -437,7 +438,8 @@ function ranked(s){var k=key(s.metric,s.window),sg=(s.order||"highest")==="highe
   Object.keys(F).forEach(function(c){if(status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
 function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
-function row(c,s){var f=F[c],k=key(s.metric,s.window),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c],t=href?"a":"div";
+function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
+function row(c,s,i){var f=F[c],k=key(s.metric,s.window),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
   var tone=(s.metric==="oi"||!x)?"":(x>0?" pos":" neg"),u=f.u[s.metric]||"";
   return "<"+t+' class="row cr"'+(href?' href="'+esc(href)+'"':"")+' data-net="main" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
@@ -452,7 +454,7 @@ function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highe
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
    +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
   var n=r.length,foot=(n>D.top?D.top+" of "+n:n+" market"+(n!==1?"s":""))+" · Hyperliquid";
-  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,D.top).map(function(c){return row(c,s);}).join("")
+  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,D.top).map(function(c){return row(c,s,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 function draw(){B.innerHTML=C.columns.map(column).join("")+(C.columns.length<D.max[0]?
   '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");}
