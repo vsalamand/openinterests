@@ -74,7 +74,7 @@ def test_a_closed_trade_is_the_trade_block_with_its_real_exit_and_fees(tmp_path)
     assert '<div class="held off loss" data-kind="closed">' in page and '<span class="tag">Closed · stop</span>' in block
     assert "<b>−$1.96</b><em>−1.1R</em>" in block
     for k, v in (("Size", "0.5 AAVE · $91"), ("Entry → Exit", "$181.57 → $177.82"),
-                 ("TP", "$207.77 · +$4.19 · +0.8 %"), ("SL", "$177.91 · −$1.83 · −0.4 %"),
+                 ("TP", "$207.77 · +$4.19 · +0.8%"), ("SL", "$177.91 · −$1.83 · −0.4%"),
                  ("Fees", "−$0.08"), ("Period", "4 Oct 08:04 → 23:20")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
     assert 'class="posblk' not in page and "RR" not in block and "Orders" not in page and "/orders/" not in page
@@ -111,7 +111,7 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
 
 def test_positions_list_the_open_trades_with_their_p_and_l():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
-    assert "Positions" in body and "Price · PnL" in body and "● Open" in body and "+0.55 %" in body
+    assert "Positions" in body and "Price · PnL" in body and "● Open" in body and "+0.55%" in body
     held = copy.deepcopy(AAVE)
     held["status"] = "closed"
     assert "No position open." in trades.positions_body([held], marks={}, capture=None)

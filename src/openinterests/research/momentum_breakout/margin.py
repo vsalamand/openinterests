@@ -73,7 +73,7 @@ def choose(*, notional, limit, stop, short: bool, free, max_leverage) -> "tuple[
         #: THE FREE MARGIN NEVER ROUNDED UP (grouped validation, 2026-10-15): the figures read from this sentence
         #: (`figures`) refuse as the rule refused
         return None, (f"the free margin ${free.quantize(D('0.01'), rounding=ROUND_FLOOR):f} does not cover the "
-                      f"${notional:.2f} position even at {lev}× isolated, 2 % kept")
+                      f"${notional:.2f} position even at {lev}× isolated, 2% kept")
     return lev, ""
 
 

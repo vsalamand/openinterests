@@ -24,7 +24,7 @@ for _c, _r in zip(ROLED["selection"]["criteria"], ("context", "trigger", "contex
 
 #: the record's groups: the words travel with it, the card reads no strategy code
 GROUPS = [["Context", ["Trend D close > EMA 50", "OI vs 72h rising"]], ["Trigger", ["A-B-C confirmed · 4h"]],
-          ["Abstains when", ["Funding ≥ 0.01 %/h"]]]
+          ["Abstains when", ["Funding ≥ 0.01%/h"]]]
 
 
 def text(page):
@@ -50,12 +50,12 @@ def test_with_roles_the_conditions_show_context_then_abstains_when():
     check = _check(ROLED)
     assert check["grouped"] is True
     assert [(x["role"], x["label"], x["rule"], x["now"], x["state"]) for x in check["rows"]] == [
-        ("context", "Trend", "D close > EMA 50", "+35.0 %", "pass"),               # no universe volume row (lot 1)
-        ("context", "OI vs 72h", "rising", "−3.5 %", "fail"),
-        ("abstain", "Funding", "≥ 0.01 %/h", "−0.0016 %/h", "pass")]                 # not abstaining: white
+        ("context", "Trend", "D close > EMA 50", "+35.0%", "pass"),               # no universe volume row (lot 1)
+        ("context", "OI vs 72h", "rising", "−3.5%", "fail"),
+        ("abstain", "Funding", "≥ 0.01%/h", "−0.0016%/h", "pass")]                 # not abstaining: white
     t = text(trade_view.conditions(check))
     assert t[:4] == ["Conditions", "Detection", "Now · 15:40", "Context"] and "Vol 24h" not in " ".join(t)
-    assert t[t.index("Abstains when"):] == ["Abstains when", "Funding · ≥ 0.01 %/h", "—", "−0.0016 %/h"]
+    assert t[t.index("Abstains when"):] == ["Abstains when", "Funding · ≥ 0.01%/h", "—", "−0.0016%/h"]
     #: the trigger is WHY's event card: no « Trigger » group, no event row on the page
     assert "A-B-C" not in " ".join(t) and "Trigger" not in t
     #: the funding at 0.02 %/h: the strategy abstains now — the row red
@@ -80,7 +80,7 @@ def test_the_engine_records_the_groups_of_a_version_with_roles_only(root):  # no
     assert "roles" not in got["plain"]
     assert got["roled"]["roles"] == [
         ["Context", ["Trend D close > EMA 50", "RSI D 55–75", "ADX D > 22", "Strength 7d > BTC or ETH", "OI vs 72h rising"]],
-        ["Trigger", ["A-B-C confirmed · 4h"]], ["Abstains when", ["Δ 24h > +30 %", "Δ 7d > +60 %", "Funding ≥ 0.01 %/h"]]]
+        ["Trigger", ["A-B-C confirmed · 4h"]], ["Abstains when", ["Δ 24h > +30%", "Δ 7d > +60%", "Funding ≥ 0.01%/h"]]]
 
 
 def test_the_card_of_a_version_without_roles_is_unchanged_and_with_roles_says_its_three_lines():
@@ -91,5 +91,5 @@ def test_the_card_of_a_version_without_roles_is_unchanged_and_with_roles_says_it
         got = rt.card(dict(r, roles=GROUPS), 7, off="Testnet orders are off", page_url="https://x/t")
         before, link = plain.rsplit("\n\n", 1)
         assert got == "\n".join([before, "", "<b>Context</b> Trend D close &gt; EMA 50 · OI vs 72h rising",
-                                 "<b>Trigger</b> A-B-C confirmed · 4h", "<b>Abstains when</b> Funding ≥ 0.01 %/h",
+                                 "<b>Trigger</b> A-B-C confirmed · 4h", "<b>Abstains when</b> Funding ≥ 0.01%/h",
                                  "", link])

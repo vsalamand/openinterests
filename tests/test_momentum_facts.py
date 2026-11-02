@@ -26,7 +26,7 @@ def test_the_list_line_is_breakout_volume_7_day_outperformance_and_24_hour_oi():
     """Vincent, 2026-10-01: the breakout candle's volume over the 20 previous
     Daily candles, the 7-day outperformance in points against the comparator
     the score retained, the change of open interest over 24 hours."""
-    assert why.deltas(CANDIDATE) == "breakout vol 2.1× · vs ETH +19 pts/7d · ΔOI 24h +8 %"
+    assert why.deltas(CANDIDATE) == "breakout vol 2.1× · vs ETH +19 pts/7d · ΔOI 24h +8%"
 
 
 def test_a_missing_value_reads_not_available_never_made_up():
@@ -36,15 +36,15 @@ def test_a_missing_value_reads_not_available_never_made_up():
 
 
 def test_a_falling_open_interest_keeps_its_sign():
-    assert why.deltas(dict(CANDIDATE, oi_now="931000")).endswith("ΔOI 24h −5 %")
+    assert why.deltas(dict(CANDIDATE, oi_now="931000")).endswith("ΔOI 24h −5%")
 
 
 def test_the_card_states_every_criterion_in_four_groups():
     assert why.criteria(EXAMPLE) == [
-        "Market: vol 24 h $41.2M · price 24 h +12 % · 7 d +31 %",
-        "Breakout: close 3.52 > 20-day high 3.41 · volume 2.3× · body 75 % · upper wick 15 %",
+        "Market: vol 24 h $41.2M · price 24 h +12% · 7 d +31%",
+        "Breakout: close 3.52 > 20-day high 3.41 · volume 2.3× · body 75% · upper wick 15%",
         "Trend: close > EMA 50 (3.02) · RSI 66 · ADX 29 · beats BTC by +8.1 pts 24 h, +21.0 pts 7 d",
-        "Perpetual: OI 72 h +6 % (filter: rising) · funding 0.004 %/h"]
+        "Perpetual: OI 72 h +6% (filter: rising) · funding 0.004%/h"]
 
 
 def test_a_plan_without_recorded_gaps_says_only_whom_it_beats():

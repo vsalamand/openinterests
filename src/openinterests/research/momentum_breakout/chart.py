@@ -307,7 +307,7 @@ function oiTriggerLines(c, L, t, bars, tfs) {
     if (to > from) c.addSeries(L.LineSeries, opts).setData([{time: from, value: t.level.price}, {time: to, value: t.level.price}]);
   }
 }
-//: NO TWO NAMES LAID OVER EACH OTHER, WHATEVER THEY NAME (Builder cadrage 42: « Limit · Fib 50 % » over « Weekly ·
+//: NO TWO NAMES LAID OVER EACH OTHER, WHATEVER THEY NAME (Builder cadrage 42: « Limit · Fib 50% » over « Weekly ·
 //: Previous low »): the orders' names (`oiHeldNames`) and the levels' (`oiNamed`) spaced together, each from its own
 //: place (`data-y`), the lower pushed down
 function oiSpaceNames(el) {
@@ -717,7 +717,7 @@ function oiOnBook(on) {
     try { c.oiHeld[k].applyOptions({lineStyle: st[0], lineWidth: st[1]}); } catch (e) {} }); });
 }
 //: A LIMIT CHOSEN AT THE TRADE, NAMED AND DRAWN AS A LIMIT AT ONCE (Builder cadrage 42; lot B3's review: the name came at
-//: the next render only): « Limit · Fib 50 % », dashed; `name` null gives the line back its own name and role
+//: the next render only): « Limit · Fib 50% », dashed; `name` null gives the line back its own name and role
 window.oiHeldNameOf = window.oiHeldNameOf || {}; window.oiHeldRoleOf = window.oiHeldRoleOf || {};
 function oiHeldName(key, name, role) {
   if (name) { window.oiHeldNameOf[key] = name; window.oiHeldRoleOf[key] = role; }

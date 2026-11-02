@@ -55,7 +55,7 @@ def test_a_position_shows_its_p_and_l_since_the_fill_at_testnet_s_price():
                                  marks={"AAVE": D("182.565")})
     assert rows(body) == ["AAVE"] and "● Open" in body
     assert "$182.57" in body or "$182.565" in body
-    assert "+0.55 %" in body and 'data-net="test"' in body
+    assert "+0.55%" in body and 'data-net="test"' in body
 
 
 def test_an_ended_plan_or_one_already_decided_is_not_a_candidate():
@@ -106,7 +106,7 @@ def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):
     assert files["index.html"] == files["screener.html"]
     assert "Updated 09:59" in files["index.html"] and "$10.5M Vol" in files["positions.html"]
     assert {"search.html", "positions.html"} <= set(files)
-    assert 'href="positions.html"' in files["index.html"] and "+0.55 %" in files["positions.html"]
+    assert 'href="positions.html"' in files["index.html"] and "+0.55%" in files["positions.html"]
 
 
 def test_the_latest_capture_is_today_s_last_one_or_none(tmp_path):

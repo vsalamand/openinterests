@@ -281,11 +281,11 @@ def _capital(amount: str) -> str:
 
 def _stop_distance(v: dict) -> str:
     entry, stop = Decimal(v["entry"]), Decimal(v["stop"])
-    return f"−{((entry - stop) / entry * 100).quantize(Decimal('0.01'))} %"
+    return f"−{((entry - stop) / entry * 100).quantize(Decimal('0.01'))}%"
 
 
 def _signed(x: Decimal) -> str:
-    return f"{'+' if x >= 0 else '−'}{abs(x).quantize(Decimal('0.01'))} %"
+    return f"{'+' if x >= 0 else '−'}{abs(x).quantize(Decimal('0.01'))}%"
 
 
 def _price(v: dict, price) -> str:
@@ -395,7 +395,7 @@ def _card(v: dict, number: int, price=None, window=None) -> str:
         f"⏰ Valid until {_b(_deadline(v['expires_ms'], v['ref_ms']))}", "",
         _price(v, price), f"Entry ≈ {_b(esc(v['entry']))}",
         f"SL {_b(esc(v['stop']))} " + esc(f"({_stop_distance(v)})"),
-        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · " + (v.get("share") or f"{v['risk_pct']} % of capital")),
+        esc(f"Risk −{_dollars(v['risk_ref_usd'])} · " + (v.get("share") or f"{v['risk_pct']}% of capital")),
         f"+2R {_b(esc(v['plus_2r']))}: " + esc(PLUS_2R_EFFECT)]
     if v.get("page_url"):
         lines.append(f'<a href="{esc(v["page_url"])}">Plan ›</a>')
@@ -513,7 +513,7 @@ def risk_basis(fiche: dict, risk) -> str:
         return fiche["risk_budget"]["basis"]
     if fiche.get("risk_unset"):
         return fiche["risk_unset"]
-    return f"{risk_pct_text(fiche, risk)} %"
+    return f"{risk_pct_text(fiche, risk)}%"
 
 
 def risk_pct_text(fiche: dict, risk) -> str:
@@ -645,7 +645,7 @@ def prepared_lines(fiche: dict, n: dict) -> list:
 
 
 def _signed_pct(x: Decimal) -> str:
-    return f"{'+' if x >= 0 else '−'}{abs(x)} %"
+    return f"{'+' if x >= 0 else '−'}{abs(x)}%"
 
 
 def no_order_reason(proposee: dict) -> str:

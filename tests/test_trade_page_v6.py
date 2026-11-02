@@ -65,14 +65,14 @@ def test_to_decide_the_answer_first_then_why_then_context(tmp_path):
     ctx = t[t.index("Positioning"):]
     #: THE CVD'S REAL COVERAGE (Vincent, 2026-10-14): Binance spot alone, named; the book's venues apart
     #: NOT IN THE CACHE: two skeletons the page fills from the venues (2026-10-14, `tests/test_skeleton.py`)
-    assert ctx[:3] == ["Positioning", "CVD 24h", "OB depth ±5 %"]
+    assert ctx[:3] == ["Positioning", "CVD 24h", "OB depth ±5%"]
     assert 'data-sk="cvd" data-pair="IOUSDT"' in page and 'data-sk="book" data-books="binance-spot:IOUSDT coinbase:IO-USD"' in page
     assert "OI · 24h" in ctx and "Funding · longs pay" in ctx
     assert ctx[-1] == "CVD · Binance spot · OB depth · Binance, Coinbase · Perps · Hyperliquid · 15:40"
     #: price, side and RR once; no Signal line, no alert line, no folding, no Why this plan
     assert page.count("data-fig") == 1 and t.count("Short") == 1 and "<details" not in page.split('class="v6"')[1]
     assert "Why this plan" not in page and 'class="sig"' not in page and 'class="flags"' not in page
-    rows = {"at_ms": NOW, "rows": [{"label": "OI vs 72h", "rule": "rising", "detection": "+8.8 %", "now": "−3.5 %",
+    rows = {"at_ms": NOW, "rows": [{"label": "OI vs 72h", "rule": "rising", "detection": "+8.8%", "now": "−3.5%",
                                      "state": "fail"}]}
     assert 'class="v now fail"' in trade_view.conditions(rows)                 # a failing condition in red
 
@@ -107,7 +107,7 @@ def test_a_position_s_page(tmp_path):
     assert t.index("P&L") < t.index("Why") and page.index('class="decide"') < page.index('class="sec">Why')
     assert t.index("Why") < t.index("Positioning")
     card = t[t.index("P&L"):t.index("Why")]
-    assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3 %", "Entry", "$0.16000", "13 Oct 08:40",
+    assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3%", "Entry", "$0.16000", "13 Oct 08:40",
                     "Stop", "$0.17951", "resting ✓", "Target", "$0.13022", "resting ✓",
                     #: TO THE STOP (swing trader experience mandate §1): −1 × 300 × (0.17951 − 0.15), 1.5 initial risks
                     "To the stop", "−$8.85 · −1.5R",
@@ -137,7 +137,7 @@ def test_a_closed_trade_s_page_detection_alone(tmp_path):
 
 
 def test_a_rule_s_bound_reads_without_a_trailing_zero_and_the_card_s_figures_keep_their_colour():
-    assert trade_top._rule({"element": "4h.change_24h", "comparison": "at_most", "values": ["0.30"]}) == "≤ +30 %"
+    assert trade_top._rule({"element": "4h.change_24h", "comparison": "at_most", "values": ["0.30"]}) == "≤ +30%"
     assert ".v6 .tb .hr>span{" in trade_view.CSS and ".v6 .tb .hr span{" not in trade_view.CSS
 
 
@@ -165,18 +165,18 @@ def test_the_colour_describes_the_datum_and_the_funding_reads_by_its_sign():
             "book": {"imbalance": "0.23", "at_ms": NOW, "bids": "1", "asks": "1"}}
     perps = {"oi_usd": D("79700000"), "oi_24h_pct": D("-6.1"), "funding_h_pct": D("0.0012"), "funding_yr_pct": D("10.512")}
     page = trade_view.context(spot, perps, venues="Binance", at_ms=NOW, now_ms=NOW, short=False)
-    assert '<b class="neg">−$2.0M <em>−10 % of volume</em></b>' in page and '<b class="pos">+23 %</b>' in page
-    assert '<b class="">$79.7M · <span class="neg">−6.1 %</span></b>' in page              # the amount neutral
+    assert '<b class="neg">−$2.0M <em>−10% of volume</em></b>' in page and '<b class="pos">+23%</b>' in page
+    assert '<b class="">$79.7M · <span class="neg">−6.1%</span></b>' in page              # the amount neutral
     #: the annualized rate first, the hourly one small beside it (Vincent, 2026-10-14)
     #: THE FUNDING COLOURED BY ITS SIGN (Vincent, 2026-10-14: « négatif = rouge, positif = vert »), whatever the side
-    assert '<b class="pos">11 %/yr <em>0.0012 %/h</em></b>' in page
+    assert '<b class="pos">11%/yr <em>0.0012%/h</em></b>' in page
     short = trade_view.context(spot, perps, venues="Binance", at_ms=NOW, now_ms=NOW, short=True)
-    assert '<b class="pos">11 %/yr <em>0.0012 %/h</em></b>' in short
+    assert '<b class="pos">11%/yr <em>0.0012%/h</em></b>' in short
     neg = dict(perps, funding_h_pct=D("-0.0016"), funding_yr_pct=D("-14.016"))
-    assert '<b class="neg">−14 %/yr <em>−0.0016 %/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=True)
-    assert '<b class="neg">−14 %/yr <em>−0.0016 %/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=False)
+    assert '<b class="neg">−14%/yr <em>−0.0016%/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=True)
+    assert '<b class="neg">−14%/yr <em>−0.0016%/h</em></b>' in trade_view.context(spot, neg, venues="B", at_ms=NOW, now_ms=NOW, short=False)
     zero = dict(perps, funding_h_pct=D("0"), funding_yr_pct=D("0"))
-    assert '<b class="">0 %/yr <em>0.0000 %/h</em></b>' in trade_view.context(spot, zero, venues="B", at_ms=NOW, now_ms=NOW)
+    assert '<b class="">0%/yr <em>0.0000%/h</em></b>' in trade_view.context(spot, zero, venues="B", at_ms=NOW, now_ms=NOW)
     assert not hasattr(trade_view, "funding_tone")
 
 

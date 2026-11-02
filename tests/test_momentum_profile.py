@@ -84,7 +84,7 @@ def test_only_a_positive_amount_is_stored(tmp_path, bad):
 
 def test_the_hero_is_the_max_risk_in_percent_of_the_allocated_capital(tmp_path):
     t = text(render(tmp_path, allocated="400"))
-    assert "Max risk per trade $4 1 % of allocated capital Change max risk" in t
+    assert "Max risk per trade $4 1% of allocated capital Change max risk" in t
     assert "IN USE" not in t and "FUTURE RULE" not in t and "Risk base" not in t
 
 
@@ -95,7 +95,7 @@ def test_the_hero_is_the_max_risk_as_a_fixed_amount(tmp_path):
 
 def test_the_max_risk_not_set_or_without_its_base_is_a_dash(tmp_path):
     assert "Max risk per trade — Change max risk" in text(render(tmp_path, allocated="400", risk=None))
-    assert "Max risk per trade — 1 % of allocated capital" in text(render(tmp_path / "b", risk=("pct", "1")))
+    assert "Max risk per trade — 1% of allocated capital" in text(render(tmp_path / "b", risk=("pct", "1")))
 
 
 def test_allocated_above_the_account(tmp_path):
@@ -348,11 +348,11 @@ def _set(root, allocated="400", risk=("pct", "1")):
 
 
 @pytest.mark.parametrize("allocated, risk, fraction, usd, source, basis", [
-    ("400", ("usd", "5"), "0.01", "4.00", "strategy", "1 % of $400"),         # strategy 1 % = $4 < max $5
+    ("400", ("usd", "5"), "0.01", "4.00", "strategy", "1% of $400"),         # strategy 1 % = $4 < max $5
     ("400", ("usd", "3"), "0.01", "3.00", "max", "max $3"),                   # max $3 < strategy $4
-    ("400", ("pct", "1"), "0.02", "4.00", "max", "max 1 % of $400"),         # strategy 2 % = $8 > max 1 % = $4
-    ("400", ("pct", "3"), "0.02", "8.00", "strategy", "2 % of $400"),         # strategy 2 % = $8 < max 3 % = $12
-    ("81.03", ("usd", "5"), "0.01", "0.81", "strategy", "1 % of $81.03"),
+    ("400", ("pct", "1"), "0.02", "4.00", "max", "max 1% of $400"),         # strategy 2 % = $8 > max 1 % = $4
+    ("400", ("pct", "3"), "0.02", "8.00", "strategy", "2% of $400"),         # strategy 2 % = $8 < max 3 % = $12
+    ("81.03", ("usd", "5"), "0.01", "0.81", "strategy", "1% of $81.03"),
 ])
 def test_the_risk_is_the_smaller_of_the_strategy_and_the_max(tmp_path, allocated, risk, fraction, usd, source, basis):
     _set(tmp_path, allocated, risk)
@@ -536,7 +536,7 @@ def test_the_strategy_s_share_decides_when_under_the_max(tmp_path, sdk_types):
     tn.notify()
     tn.sc.press("a", PID)
     [shown] = _quotes(tn, "shown")
-    assert (shown["qty"], shown["risk_source"], shown["risk_basis"]) == ("14", "strategy", "1 % of $400")
+    assert (shown["qty"], shown["risk_source"], shown["risk_basis"]) == ("14", "strategy", "1% of $400")
     tn.sc.press("c", PID)
     tn.cycle(dt=2)
     [order] = tn.orders(buy=True)

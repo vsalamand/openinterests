@@ -41,13 +41,13 @@ CSS = ("<style>.erow{display:flex;gap:10px;align-items:baseline;padding:12px 16p
        "text-align:left;padding:6px 8px}.oimx td{padding:6px 8px;border-top:1px solid #1E1E22;cursor:pointer}.oimx small{display:block;"
        "color:#9A9A96;font-size:11.5px}.oimx td.on{color:#58A6FF;background:#17171A}@media(hover:hover){.oimx td:hover{background:#17171A}}</style>")
 
-def _bound(name: str, unit: str = " %") -> str:
+def _bound(name: str, unit: str = "%") -> str:
     """What the trader executes today for this field (`limits.EXECUTION`): any value may be saved."""
     got = limits.EXECUTION.get(name.replace("exposure_", "exposure."))
     if got is None:
         return "any positive value"
     limit, how = got
-    shown = f"{(D(str(limit)) * 100).normalize():f} %" if unit == " %" else f"{limit}{unit}"
+    shown = f"{(D(str(limit)) * 100).normalize():f}%" if unit == "%" else f"{limit}{unit}"
     return f"executed today: {shown}, {how}; any positive value may be saved in a draft"
 
 
@@ -193,7 +193,7 @@ SCRIPT = r"""
   function riskValue(risk, f) { var p = f.split("."); return p.length === 2 ? risk[p[0]][p[1]] : risk[f]; }
   function riskShown(spec, v) {
     if (spec[2] === "choice") { return spec[5].filter(function (o) { return o[0] === v; })[0][1]; }
-    return spec[2] === "pct" ? shift(String(v), 2) + " %" : spec[2] === "hours" ? v + " h" : String(v);
+    return spec[2] === "pct" ? shift(String(v), 2) + "%" : spec[2] === "hours" ? v + " h" : String(v);
   }
   function riskRows(risk) {                    // the draft's risk rules, each set within the code's bounds
     return K.risk.map(function (spec) {

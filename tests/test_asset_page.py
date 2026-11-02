@@ -590,7 +590,7 @@ def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path
     p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
     review = text(p.inner_html(".wz .wzc"))
     #: 125 × (10.6 − 10.2) = 50.00; fees 125 × (10.2 + 10.6) × 0.045 % = 1.17
-    assert "Reduce 125 AVAX · 50 %" in review and "Est. net ≈ +$48.83 · excl. funding" in review, review
+    assert "Reduce 125 AVAX · 50%" in review and "Est. net ≈ +$48.83 · excl. funding" in review, review
     p.click(".wz .cl")
     p.wait_for_selector(".wz", state="detached")
     assert any(str(v) == "0.5" for v in _moves(s)[-1].values()), _moves(s)[-1]

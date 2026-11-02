@@ -92,11 +92,11 @@ def test_an_abstain_criterion_undecidable_blocks_as_unknown_never_as_a_pass():
 
 @pytest.mark.parametrize("c, said", [
     (crit("daily.adx", "above", "22", n="14"), "ADX D ≤ 22"),
-    (crit("4h.change_24h", "at_most", "0.30"), "Δ 24h > +30 %"),
-    (crit("ctx.funding", "below", "0.0001"), "Funding ≥ 0.01 %/h"),
-    (crit("m.change", "at_least", "-0.12", window="24h"), "Δ 24h < −12 %"),
+    (crit("4h.change_24h", "at_most", "0.30"), "Δ 24h > +30%"),
+    (crit("ctx.funding", "below", "0.0001"), "Funding ≥ 0.01%/h"),
+    (crit("m.change", "at_least", "-0.12", window="24h"), "Δ 24h < −12%"),
     (crit("m.adx", "below", "25", window="1D"), "ADX D ≥ 25"),
-    (crit("m.funding", "below", "0.0003", window="24h avg"), "Funding 24h avg ≥ 0.03 %/h")])
+    (crit("m.funding", "below", "0.0003", window="24h avg"), "Funding 24h avg ≥ 0.03%/h")])
 def test_an_abstention_reads_as_the_exact_complement_of_what_is_stored(c, said):
     from openinterests.research.strategies import trade_top
     assert "abstain" in roles.allowed(c) and trade_top.abstains_when(c) == said

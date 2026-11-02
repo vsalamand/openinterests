@@ -76,7 +76,7 @@ function paint(){var d=B.dataset,acct=d.account===""?null:+d.account,a=d.allocat
   var m=document.getElementById("pfmax"),sub=document.getElementById("pfmaxsub");
   if(!d.mode){m.textContent="—";sub.textContent="";return;}
   if(d.mode==="usd"){m.textContent=money(+d.value);sub.textContent="Fixed";}
-  else{m.textContent=a===null?"—":money(Math.round(a*d.value)/100);sub.textContent=d.value+" % of allocated capital";}}
+  else{m.textContent=a===null?"—":money(Math.round(a*d.value)/100);sub.textContent=d.value+"% of allocated capital";}}
 function sheet(title,inner,save){document.body.setAttribute("data-still","");
   L.innerHTML='<div class="scrim" id="pfscrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="'+title+'">'+
     '<div class="sheeth"><h3>'+title+'</h3><button id="pfx" aria-label="Close">×</button></div>'+
@@ -162,7 +162,7 @@ def capital_page(*, profile, risk, account: dict, strategy_dexes: set) -> str:
         big, sub = money(risk["value"]), "Fixed"
     else:
         big = "—" if alloc is None else money(max_usd(risk, alloc).quantize(D("0.01")))
-        sub = f"{D(risk['value']).normalize():f} % of allocated capital"
+        sub = f"{D(risk['value']).normalize():f}% of allocated capital"
     hero = (f'<div class="pbig" id="pfmax">{big}</div><div class="psub" id="pfmaxsub">{ui.h(sub)}</div>'
             f'<button class="pbtn" id="pfrisk">Change max risk</button>')
     # -- 2. the budget: the allocated capital, the base every order's risk is taken on

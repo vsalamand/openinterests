@@ -116,7 +116,7 @@ def _r(x) -> str:
 
 
 def _pct(x) -> str:
-    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)} %'
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)}%'
 
 
 def _cls(x) -> str:
@@ -242,7 +242,7 @@ def _trade_block(f, p) -> list:
              f'<div>Stop loss <b>{h(_px(f, p["stop"]))}</b> · {stop_pct} · resting on the exchange</div>',
              f'<div>Target <b>{h(_px(f, p["target"]))}</b> · {h(t["kind"])} · sell all</div>',
              f'<div>Risk <b>{h(_money(-p["risk"]))}</b> · '
-             f'{(p["risk"] / base * 100).quantize(D("0.01"))} % of '
+             f'{(p["risk"] / base * 100).quantize(D("0.01"))}% of '
              f'${base:,.0f} at the stop</div>', '</div>']
     #: NO TRAILING STOP (Vincent, 2026-10-07): the Target or the stop ends the trade
     return lines
@@ -421,7 +421,7 @@ DECIDE_JS = r"""
   }
   function ask(kind, s) {
     if (kind === "reduce") return '<div class="row3">' + ["0.25", "0.5", "0.75"].map(function (q) {
-      return '<button class="mv" data-g="reduce" data-v="' + q + '">' + (q * 100) + " %</button>"; }).join("") + "</div>";
+      return '<button class="mv" data-g="reduce" data-v="' + q + '">' + (q * 100) + "%</button>"; }).join("") + "</div>";
     return '<div class="mvin"><input type="number" step="any" inputmode="decimal" id="oimv" aria-label="'
       + (kind === "stop" ? "New stop" : "New Target") + '"><button class="go" data-g="' + (kind === "stop" ? "move_stop" : "move_target")
       + '" data-in="1">Review</button></div>';
@@ -614,7 +614,7 @@ ENTRY_JS = r"""
     var cur = e.options.filter(function (o) { return o.name === e.chosen; })[0];
     pick.hidden = !lim; if (text) text.hidden = lim;
     if (lim && cur) pick.firstElementChild.textContent = cur.name + " · " + cur.text;
-    //: THE CHART SAYS THE LIMIT CHOSEN AT ONCE (lot B3's review): its line named « Limit · Fib 50 % » and drawn as a
+    //: THE CHART SAYS THE LIMIT CHOSEN AT ONCE (lot B3's review): its line named « Limit · Fib 50% » and drawn as a
     //: limit, the EMA it sits on traced (maquette j6); back at Market, the line's own name and no curve
     if (window.oiHeldName) window.oiHeldName("Entry", lim && cur ? "Limit · " + cur.name : null, lim && cur ? "limit" : null);
     if (window.oiEmaCurve) window.oiEmaCurve(lim && cur && cur.curve ? cur.curve : null);

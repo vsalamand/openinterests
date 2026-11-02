@@ -50,7 +50,7 @@ def _sig(text, n: int = 5) -> str:
 
 def _pct(x: Decimal) -> str:
     """A fraction as a signed whole percentage: 0.124 → +12 %."""
-    return f"{'+' if x >= 0 else '−'}{_q(abs(x) * 100)} %"
+    return f"{'+' if x >= 0 else '−'}{_q(abs(x) * 100)}%"
 
 
 def _change(now, before) -> str:
@@ -137,7 +137,7 @@ def criteria_v3(fiche: dict) -> list:
         f"price 24 h {_pct(D(_filter(fiche, '24 h change')))} · "
         f"7 d {_pct(D(_filter(fiche, '7-day change')))}",
         f"Perpetual: OI 72 h {_pct(oi_now / oi_before - 1)} (filter: rising) · "
-        f"funding {_q(D(_filter(fiche, 'funding')) * 100, '0.001')} %/h",
+        f"funding {_q(D(_filter(fiche, 'funding')) * 100, '0.001')}%/h",
     ]
 
 
@@ -160,5 +160,5 @@ def criteria(fiche: dict) -> list:
         f"Trend: close > EMA 50 ({ema}) · RSI {_q(D(_filter(fiche, 'RSI')))} · "
         f"ADX {_q(D(_filter(fiche, 'ADX')))} · {_beats(fiche)}",
         f"Perpetual: OI 72 h {_pct(oi_now / oi_before - 1)} (filter: rising) · "
-        f"funding {funding} %/h",
+        f"funding {funding}%/h",
     ]

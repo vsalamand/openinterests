@@ -53,12 +53,12 @@ def test_positions_lists_a_short_with_the_gain_of_a_short():
     body = trades.positions_body([short_position()], marks={"AVAX": D("3.40")}, capture=None)
     assert rows(body) == ["AVAX"] and 'data-side="short"' in body
     #: (3.40 / 3.4431 − 1) = −1.25 %: a gain for a short
-    assert '<div class="fig pos" data-fig>+1.25 %</div>' in body
+    assert '<div class="fig pos" data-fig>+1.25%</div>' in body
 
 
 def test_positions_lists_a_long_as_before():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
-    assert 'data-side="long"' in body and '<div class="fig pos" data-fig>+0.55 %</div>' in body
+    assert 'data-side="long"' in body and '<div class="fig pos" data-fig>+0.55%</div>' in body
 
 
 def test_the_browser_inverts_a_short_s_change_and_computes_its_rr():
@@ -125,11 +125,11 @@ def test_the_quote_carries_the_isolated_leverage_of_the_margin_rule(tmp_path):
     assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="50", max_leverage=5) == \
         "the leverage is now 5× isolated, not 10×"
     assert quotes.sendable(q, plan, book="100", sz_decimals=2, free="7", max_leverage=10) == (
-        "the free margin $7.00 does not cover the $76.15 position even at 10× isolated, 2 % kept")
+        "the free margin $7.00 does not cover the $76.15 position even at 10× isolated, 2% kept")
     #: none fits: no quote
     q, why = quotes.quote(plan, book="100", sz_decimals=2, limit_px="101", free="5", max_leverage=10)
     assert q is None and why == ("the free margin $5.00 does not cover the $76.15 position even at 10× "
-                                 "isolated, 2 % kept")
+                                 "isolated, 2% kept")
 
 
 def test_a_short_s_quote_steps_its_leverage_down_until_the_liquidation_is_above_its_stop(tmp_path):

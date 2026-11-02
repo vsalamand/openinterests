@@ -59,7 +59,7 @@ def plan_page(f=None) -> str:
 def test_the_first_level_reads_the_plan_in_capital():
     top = first_level(plan_page())
     for text in ("Entry", "3.500", "Stop", "3.180",
-                 "0.75 % of allocated capital · 1R $75", "+2R", "4.140",
+                 "0.75% of allocated capital · 1R $75", "+2R", "4.140",
                  "Trailing", "not active", "Valid until", "Sun 4 Oct, 02:00"):
         assert text in top, text
 
@@ -219,7 +219,7 @@ def test_the_fiche_keeps_the_reference_outcome_and_your_trade_apart():
     assert "+1.60 R" in ref and "Plan's reference outcome" in ref and "final" in ref
     assert "trailing stop" in ref and "Thu 8 Oct, 06:00" in ref
     assert "3.512" in mine and "250.00" in mine
-    assert "0.83 % of allocated capital · $83.00" in mine
+    assert "0.83% of allocated capital · $83.00" in mine
     assert "provisional" in mine and "+1.51 R" not in mine    # no final trade R yet
     assert "funding 2026-10-08 06:00" in mine                 # the missing data, named
 

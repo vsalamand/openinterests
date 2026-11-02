@@ -48,7 +48,7 @@ KINDS = {"plan:4h-structure-long": "Plan · 4h structure long", "watch": "Watch"
 
 def _pct(x, sign: bool = True) -> str:
     v = (D(x) * 100).normalize()
-    return f"{'+' if sign and v > 0 else ''}{v:f} %"
+    return f"{'+' if sign and v > 0 else ''}{v:f}%"
 
 
 def _money(x) -> str:
@@ -63,7 +63,7 @@ HOURS_A_YEAR = 24 * 365
 
 def yearly(hourly) -> str:
     """« ≈ 87.6 % a year, indicative » for an hourly rate of 0.0001."""
-    return f"≈ {(D(str(hourly)) * HOURS_A_YEAR * 100).quantize(D('0.1')).normalize():f} % a year, indicative"
+    return f"≈ {(D(str(hourly)) * HOURS_A_YEAR * 100).quantize(D('0.1')).normalize():f}% a year, indicative"
 
 
 def rule(c: dict) -> str:
@@ -85,11 +85,11 @@ def rule(c: dict) -> str:
         hours = "72 h" if e.endswith("72h") else "24 h"
         return f"{'higher' if cmp == 'rising' else 'lower'} than {hours} before"
     if e == "ctx.funding":
-        return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f} %/h ({yearly(v[0])})"
+        return f"{'under' if cmp == 'below' else 'over'} {(D(v[0]) * 100).normalize():f}%/h ({yearly(v[0])})"
     if e == "level.key":
         from .levels import NAMES
         how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
-               "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f} % of"
+               "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f}% of"
         return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
     if e == "m.breakout_high":
         return f"close above the high of the {c['params'].get('n', '20')} candles before"
@@ -369,21 +369,21 @@ def shown(element: str, value) -> str:
     if element in ("daily.rsi", "daily.adx"):
         return f"{D(v).quantize(D('0.1')):f}"
     if element in ("daily.change_24h", "daily.change_7d", "4h.change_24h", "4h.change_7d"):
-        return _signed(D(v) * 100, 1, " %")
+        return _signed(D(v) * 100, 1, "%")
     if element in ("daily.body", "daily.upper_wick"):
-        return f"{(D(v) * 100).quantize(D(1)):f} % of the range"
+        return f"{(D(v) * 100).quantize(D(1)):f}% of the range"
     if element == "daily.close_above_20d_high":
         return f"20-day high {D(v).normalize():f}"
     if element.startswith("daily.relative_strength"):
         return "beats none" if v == "none" else f"beats {v}"
     if element == "ctx.funding":
-        return f"{(D(v) * 100).normalize():f} %/h ({yearly(v)})"
+        return f"{(D(v) * 100).normalize():f}%/h ({yearly(v)})"
     if element == "daily.close_vs_ema":
         a, b = _pair(v)
         return f"{a:f} {'›' if a > b else '‹'} EMA {_like(b, a):f}"
     if element in ("ctx.oi_vs_72h", "ctx.oi_vs_24h"):
         a, b = _pair(v)
-        return f"{_short(a)} {'›' if a > b else '‹'} {_short(b)} ({_signed((a / b - 1) * 100, 1, ' %')})"
+        return f"{_short(a)} {'›' if a > b else '‹'} {_short(b)} ({_signed((a / b - 1) * 100, 1, '%')})"
     if element == "level.key":
         a, b = _pair(v)
         return f"{a:f} {'›' if a > b else '‹' if a < b else '='} {b:f}"

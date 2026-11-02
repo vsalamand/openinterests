@@ -63,11 +63,11 @@ def _check(tmp_path, detected, again):
 
 #: THE RULE NAMED ONCE, ONE FIGURE A COLUMN (designer review, 2026-10-18): the fast EMA's gap to the slow one —
 #: 0.00402 / 0.00391 − 1 = +2.8 %
-WANT = [("EMA D", "21 > 50", "+2.8 %", "+3.1 %", "pass"),
-        ("EMA D", "50 > 200", "+6.3 %", "−1.3 %", "fail"),
+WANT = [("EMA D", "21 > 50", "+2.8%", "+3.1%", "pass"),
+        ("EMA D", "50 > 200", "+6.3%", "−1.3%", "fail"),
         ("ADX D", "≤ 20", "31.2", "29.8", "pass"),
-        ("Δ 24h", "> +12 %", "−4.1 %", "−6.4 %", "pass"),
-        ("Δ 24h", "< −12 %", "−4.1 %", "−6.4 %", "pass")]
+        ("Δ 24h", "> +12%", "−4.1%", "−6.4%", "pass"),
+        ("Δ 24h", "< −12%", "−4.1%", "−6.4%", "pass")]
 
 
 def test_each_ema_crossing_shows_its_own_values_from_the_criterion_s_place(tmp_path):
