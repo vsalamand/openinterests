@@ -7,25 +7,31 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "19dedb86058bef6b7f30415642d88f200d0ed6ea7cc5793fa4b5eb84c8d4978a",
-  "journeys-wait-page-b": "304b72e41522f8c4b82e542699b09063239520e553ddba9217298810088821bd",
-  "journeys-wait-page-c": "9a00506510f949934e120e56f6045d05dcca1139e74c64cce2a6acc83d42cf5c"
+  "journeys-positions-orders": "441d6f9d6d5d12736dde50ae5e293383788938f86d6dd2e89324ea3fc0438a76",
+  "journeys-wait-page-b": "b54bef37a4f16346384a28f4500432435770fcb36846594ca77e88bf0786198c",
+  "journeys-wait-page-c": "48c4e8823096efabbba1633a602de68cc612a253d994fd69fa4f29e69cc3de49"
  },
  "validated": {
   "by": "Vincent",
-  "at": "2026-10-30",
-  "words": "« OK »",
-  "from": "a limit's Target in R from its limit (option b, Vincent 2026-10-30): the B wait page's Target now the engine's own, $4.2450 (was a hand-written $4.2400) — #1113 at 60cb8b7a",
+  "at": "2026-11-02",
+  "words": "« ok validé »",
+  "from": "UX-M2 of the manual trade process (mandate revision 7 §0sexies, arbitrages A to I): the real screens on the test scene after two independent review passes, https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs (openinterests-reviews 43-manual-trade-process/ux-m2); this re-pin carries the three tabs, Markets in columns, Search to the asset page and « Review order » then « Place order »",
   "previous": {
    "by": "Vincent",
    "at": "2026-10-30",
-   "words": "« Ok »",
-   "from": "the Notifications (framing reviews 40-notifications rev 2.1, GO Vincent 2026-10-29): the account menu's « Notifications » line and Profile › Notifications, validated as built at #1108 549f34cd, #1109 a4744236",
+   "words": "« OK »",
+   "from": "a limit's Target in R from its limit (option b, Vincent 2026-10-30): the B wait page's Target now the engine's own, $4.2450 (was a hand-written $4.2400) — #1113 at 60cb8b7a",
    "previous": {
     "by": "Vincent",
-    "at": "2026-10-29",
-    "words": "« Ok validé »",
-    "from": "the four entry journeys (review relayed by Vincent, 2026-10-29) — immediate, a limit from Confirm, an authorisation then at once, an authorisation then a limit — validated together at #1103 ec6e44ad, #1104 4224a4fd, #1105 a593532b"
+    "at": "2026-10-30",
+    "words": "« Ok »",
+    "from": "the Notifications (framing reviews 40-notifications rev 2.1, GO Vincent 2026-10-29): the account menu's « Notifications » line and Profile › Notifications, validated as built at #1108 549f34cd, #1109 a4744236",
+    "previous": {
+     "by": "Vincent",
+     "at": "2026-10-29",
+     "words": "« Ok validé »",
+     "from": "the four entry journeys (review relayed by Vincent, 2026-10-29) — immediate, a limit from Confirm, an authorisation then at once, an authorisation then a limit — validated together at #1103 ec6e44ad, #1104 4224a4fd, #1105 a593532b"
+    }
    }
   }
  }

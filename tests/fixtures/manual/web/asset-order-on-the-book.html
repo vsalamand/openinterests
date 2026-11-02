@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>AVAX · OpenInterests</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body><div class="wrap"><div class="top"><nav class="desk"><a class="on" href="index.html">Markets</a><a class="" href="positions.html">Positions</a><a class="" href="journal.html">Journal</a></nav><span class="grow"></span><details class="acctm"><summary>Testnet<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg></summary><div class="acctmenu"><div class="acctid">Testnet</div><a href="profile/capital/">Capital and risk</a><a href="profile/notifications/">Notifications</a><a href="strategies/">Playbook</a></div></details></div><div class="page wide tri"><aside class="lp"><section class="rd" data-col="0"><div class="chd"><button type="button" class="ctitle" data-act="menu"><span class="ctn">Open interest $</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><button type="button" class="dd" data-act="window">All<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button><span class="grow"></span><button type="button" class="cbtn" data-act="filter" aria-label="Filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg></button><button type="button" class="cbtn srt" data-act="order" aria-label="Highest first"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button></div><a class="row cr" href="/asset/btc/?from=0" data-net="main" data-coin="BTC"><img class="logo" src="https://app.hyperliquid.xyz/coins/BTC.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="mid"><div class="name">BTC</div><div class="sub cp" data-px>$100,000</div></div><div class="end"><div class="px cv">$3.0B</div><div class="sub lv">99.3%</div></div></a><a class="row cr here" href="/asset/avax/?from=0" data-net="main" data-coin="AVAX"><img class="logo" src="https://app.hyperliquid.xyz/coins/AVAX.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="mid"><div class="name">AVAX<span class="stag">Manual</span></div><div class="sub cp" data-px>$10.500</div></div><div class="end"><div class="px cv">$21.0M</div><div class="sub lv">0.7%</div></div></a><div class="rfoot">2 markets · Hyperliquid</div></section></aside><div data-net="test" data-coin="AVAX"><div class="v6"><div class="dgrid"><div class="dchart"><div class="dh pf"><div class="hrow"><img class="logo" src="https://app.hyperliquid.xyz/coins/AVAX.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div class="nm"><div class="name">AVAX-USD<span class="pill side">Long</span></div></div><div class="kst"><div><em>Mark</em><b class="big"><span data-px>$10.500</span> </b></div><div><em>24h volume</em><b>$50.0M</b></div><div><em>Open interest</em><b>$21.0M</b></div><div><em>Funding</em><b>−0.0010% <span class="neg">(−8.8% APR)</span></b></div><div><em>Next funding</em><b data-funding>—</b></div></div></div></div><div class="chartcard"><div class="tfbar" id="oitf"><button type="button" data-tf="15m" data-s="900">15M</button><button type="button" data-tf="1h" data-s="3600">1H</button><button type="button" data-tf="4h" data-s="14400" class="on">4H</button><button type="button" data-tf="1d" data-s="86400">1D</button><button type="button" data-tf="1w" data-s="604800">1W</button></div><div class="chartbox" id="oichart"></div><script src="lwc.js"></script><script>oiTimeframes(document.getElementById("oichart"),document.getElementById("oitf"),{"coin":"AVAX","mode":"pre","bars":[],"tf":"4H","tf_s":14400,"stop":10.0,"target":12.0,"target_kind":"price","entry":10.2,"entry_label":"Entry","limit":null,"from":1790899200,"dec":3,"levels":[],"keys":[],"abc":[],"fills":[],"net":"test","held":[{"price":10.2,"title":"Entry","color":"#58a6ff","role":"placed","name":"Limit"},{"price":10.0,"title":"Stop","color":"#ef5350"},{"price":12.0,"title":"Target","color":"#26a69a"}],"legend":true});</script></div></div><div class="dside"><div class="tb prep sumr" id="oiprep" data-coin="AVAX" data-plan="manual-AVAX-1790899251000"><div class="sumh">Long · limit order</div><div class="hr"><span>Size</span><b class="">250 AVAX · $2,550</b></div><div class="hr"><span>Leverage</span><b class="">10× isolated</b></div><div class="row2"><button type="button" data-go="cancel-order">Cancel order</button></div></div></div><div class="dpos"><div class="btabs"><button type="button" data-tab="Data" class="">Data</button><button type="button" data-tab="Position" class="">Position</button><button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span></button><button type="button" data-tab="History" class="">History</button></div><div class="bpanel" data-panel="Data" hidden><div class="clist"><div class="cr"><span>Open interest $</span><span class="cv"><b>$21.0M</b><i>0.7% of all</i></span></div><div class="cr"><span>Funding rate %</span><span class="cv"><b class="neg">−0.0010%/h</b><i>−8.8%/yr</i></span></div><div class="cr"><span>CVD Spot $ · 24h</span><span class="cv"><b class="oi-sk" data-sk="cvd" data-pair="AVAXUSDT" aria-busy="true"></b></span></div><div class="cr"><span>OB depth ±5%</span><span class="cv"><b class="oi-sk" data-sk="book" data-books="binance-spot:AVAXUSDT coinbase:AVAX-USD" aria-busy="true"></b></span></div><div class="cfoot">Updated 01:59</div></div></div><div class="bpanel" data-panel="Position" hidden></div><div class="bpanel" data-panel="Orders"><div class="ptab" style="--n:7"><span class="th">Type</span><span class="th">Entry</span><span class="th">Stop at fill</span><span class="th">Target at fill</span><span class="th">RR</span><span class="th">Risk</span><span class="th">Size</span><span class="td ">Limit buy</span><span class="td ">$10.200</span><span class="td ">$10.000</span><span class="td ">$12.000</span><span class="td ">9.0</span><span class="td ">$50.00</span><span class="td ">250 AVAX · $2,550</span></div><div class="ptabm"><div class="hr"><span>Type</span><b class="">Limit buy</b></div><div class="hr"><span>Entry</span><b class="">$10.200</b></div><div class="hr"><span>Stop at fill</span><b class="">$10.000</b></div><div class="hr"><span>Target at fill</span><b class="">$12.000</b></div><div class="hr"><span>RR</span><b class="">9.0</b></div><div class="hr"><span>Risk</span><b class="">$50.00</b></div><div class="hr"><span>Size</span><b class="">250 AVAX · $2,550</b></div></div></div><div class="bpanel" data-panel="History" hidden></div></div></div></div></div><div class="adock" hidden><button type="button" class="go"></button></div><script>(function(){
+document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
+  document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
+  document.querySelectorAll("[data-panel]").forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
+function post(changes,say){return fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify({coin:coin,changes:changes})}).then(function(r){return r.json();}).then(function(j){
+  if(!j.ok){if(say)say.textContent=j.say||"Not saved";return false;}location.reload();return true;})
+  .catch(function(){if(say)say.textContent="Not saved";return false;});}
+var M=null;function close(){if(M){M.remove();M=null;}}
+function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  M=document.createElement("div");M.className="psheet";M.setAttribute("role","dialog");
+  M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>'+label+'</h3><input class="pin" inputmode="decimal" placeholder="Price">'
+   +'<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
+   +'<button type="button" class="pgo">Save</button></div></div>';document.body.appendChild(M);
+  var i=M.querySelector(".pin");i.focus();
+  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest(".pno")||e.target.classList.contains("scrim"))return close();
+    if(!e.target.closest(".pgo"))return;var c={};c[key]=i.value.trim();post(c,M.querySelector(".psay"));});
+  i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});}
+//: A PRICE'S MENU (lot 2b): « Type a price », the level chosen, then the assisted prices on the chart's unit — the
+//: admissible by proximity, the others greyed with their reason; a choice sets this price alone
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
+function menu(btn,key){close();M=document.createElement("div");M.className="em pm";M.setAttribute("role","listbox");
+  var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  M.innerHTML='<div class="o typed" role="option" data-typed="1"><span>Type a price</span><b>›</b></div><div class="g oi-sk blk"></div>';
+  var r=btn.getBoundingClientRect();document.body.appendChild(M);
+  M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
+  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
+    var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;
+      if(key!=="target")c[key+"_opt"]={name:o.dataset.n,unit:o.dataset.u,close_ms:+o.dataset.c};post(c,null);}});
+  var u=unitNow();fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,unit:u})}).then(function(r){return r.json();}).then(function(j){
+    if(!M)return;var sk=M.querySelector(".oi-sk");var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
+    var why=(j.unknown||{})["*"];var html="";
+    if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
+    html+='<div class="g">'+label+" \u00b7 "+U+(key==="stop"?" \u00b7 one price step beyond":"")+"</div>";
+    if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+    xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
+      +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"><span>'
+      +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":o.level?"<small>level "+esc(o.level)+"</small>":"")+"</span>"
+      +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(o.price)+"</b></div>";});
+    sk.outerHTML=html;}).catch(function(){var sk=M&&M.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+function act(path,body,btn){var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
+    var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;
+  fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
+   .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not done";btn.disabled=false;
+       if(j.stale)refresh();return;}
+     location.reload();}).catch(function(){say.textContent="Not done";btn.disabled=false;});}
+//: THE ASSISTED PRICES RECOMPUTED AT THEIR UNITS' CLOSES (mandate §1.3: until Confirm, on each option's own unit,
+//: whatever the chart shows): at the page's read when one is older than its close, and at each close while it is open
+var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
+function opts(){try{return JSON.parse(P.dataset.opts||"{}");}catch(e){return {};}}
+function stale(){var o=opts();return Object.keys(o).some(function(k){var s=STEP[o[k].unit];return Math.floor(Date.now()/s)*s>o[k].close_ms;});}
+function refresh(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,refresh:true})}).then(function(r){return r.json();}).then(function(j){var c={},f=j.refresh||{};
+    var o=opts();
+    Object.keys(f).forEach(function(k){if(f[k].price!==undefined){c[k]=f[k].price;c[k+"_from"]=f[k].words;
+      c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};}
+      //: AN OPTION NOT USABLE AT THIS CLOSE (not read, gone, wrong side): its choice and its price kept, why said —
+      //: never turned into a typed price; the trader chooses another option or types one
+      else if(o[k]){var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v){c[k]=b.dataset.v;c[k+"_from"]=o[k].words||o[k].name;
+        c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};c[k+"_why"]=f[k].why;}}});
+    if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
+if(P.dataset.opts){if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
+  return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
+  if(next!==undefined)setTimeout(refresh,next+5000);}
+//: THE POSITION'S WIZARD (arbitrage K): its price or its part, then the review old → new, then Confirm — the page under
+//: it does not move; Cancel or × sends nothing
+var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_keep",{});}
+function gesture(g,extra){return fetch("/api/"+g,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify(Object.assign({plan:P.dataset.plan},extra))}).then(function(r){return r.json();});}
+function rows(rs){return rs.map(function(r){return '<div class="hr"><span>'+r[0]+'</span><b class="'+(r[2]||"")+'">'+r[1]+"</b></div>";}).join("");}
+function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+//: A GESTURE'S WIZARD (mandate §0quinquies.9; UX-M1 t6, t7): Close and Reduce choose their part first — Close's 100%
+//: is the product's close, 25 to 75% its existing Reduce —, Move stop a typed price or an assisted level, each with its
+//: At the stop; then the review, then Confirm. The page under it does not move.
+function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_target:"Move Target",reduce:"Reduce",close:"Close position"};
+  var parted=kind==="close"||kind==="reduce",steps=[parted?"Part":"Price","Review"];
+  W=document.createElement("div");W.className="wz";document.body.appendChild(W);
+  function frame(step,inner,primary,danger){W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>'+titles[kind]
+    +'</h3><button type="button" class="x" aria-label="Close">×</button></div><div class="wzs">'+steps.map(function(n,k){
+    return '<span class="'+(k+1===step?"on":k+1<step?"done":"")+'">'+(k+1)+" · "+n+"</span>";}).join("")+'</div><div class="wzc">'+inner
+    +'</div><div class="psay" aria-live="polite"></div><div class="wzf"><button type="button" class="no">'+(step>1?"Back":"Cancel")
+    +'</button><button type="button" class="'+(danger?"cl":"go")+'">'+primary+"</button></div></div>";}
+  function say(t){W.querySelector(".psay").textContent=t||"";}
+  function review(st,whole){var sh=whole?null:(st.move||{});var rs=whole?(st.close_rows||[]):(sh.rows||[]);
+    frame(2,rows(rs),"Confirm",kind==="close");
+    if(sh&&sh.refused){say(sh.refused);W.querySelector(".go,.cl").disabled=true;}
+    W.querySelector(".no").onclick=function(){if(whole)gesture("close_keep",{}).catch(function(){});else gesture("move_keep",{}).catch(function(){});first();};
+    //: × AND THE SCRIM WITHDRAW WHAT THIS REVIEW HOLDS: a close's confirmation (`close_keep`), a move's (`move_keep`)
+    W.querySelector(".x").onclick=function(){if(W){W.remove();W=null;}gesture(whole?"close_keep":"move_keep",{}).catch(function(){});};
+    W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
+    W.querySelector(".go,.cl").onclick=function(){gesture(whole?"close_confirm":"move_confirm",{}).then(function(j){
+      if(!j.ok)return say(j.say||"Not done");location.reload();}).catch(function(){say("Not done");});};}
+  function first(){var parts=kind==="close"?[["0.25","25%"],["0.5","50%"],["0.75","75%"],["1","100%"]]:[["0.25","25%"],["0.5","50%"],["0.75","75%"]];
+    var v=kind==="close"?"1":"0.25";
+    var inner=parted?'<div class="seg wzp">'+parts.map(function(x){
+      return '<button type="button" data-v="'+x[0]+'" class="'+(x[0]===v?"on":"")+'">'+x[1]+"</button>";}).join("")+"</div>"
+      :'<input class="pin" inputmode="decimal" placeholder="Price">'+(kind==="move_stop"?'<div class="wzl"><div class="g oi-sk blk"></div></div>':"");
+    frame(1,inner,"Next",false);
+    W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
+      W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
+    if(kind==="move_stop")levels();
+    W.querySelector(".no").onclick=function(){wclose(false);};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".go").onclick=function(){
+      if(kind==="close"&&v==="1")return gesture("close",{}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},true);})
+        .catch(function(){say("Not done");});
+      var val=parted?v:W.querySelector(".pin").value.trim();
+      gesture(parted?"reduce":kind,{value:val}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},false);})
+      .catch(function(){say("Not done");});};}
+  //: MOVE STOP'S ASSISTED LEVELS on the chart's unit (the strategy editor's process, as the preparation's Stop): from
+  //: the price now, one price step beyond, each with its At the stop for this position; the wrong side greyed
+  function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitNow();
+    fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+      body:JSON.stringify({coin:coin,unit:u,direction:sh?"short":"long",reference:"price"})}).then(function(r){return r.json();}).then(function(j){
+      var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">Stop · '+U+"</div>";
+      if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+      (j.stop||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
+        html+='<div class="o'+(o.why?" off":"")+'" data-pr="'+esc(o.price)+'"><span>'+esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>"
+          :"<small>At the stop "+money(at)+"</small>")+"</span><b>"+esc(o.price)+"</b></div>";});
+      L.innerHTML=html;
+      L.querySelectorAll(".o[data-pr]:not(.off)").forEach(function(o){o.onclick=function(){W.querySelector(".pin").value=o.dataset.pr;
+        L.querySelectorAll(".o").forEach(function(x){x.classList.toggle("on",x===o);});};});
+    }).catch(function(){L.innerHTML='<div class="o off"><span>Not read</span></div>';});}
+  first();}
+P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
+  var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
+    if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
+    if(a==="confirm"&&!P.dataset.plan)return;
+    if(a==="cancel")return act("/api/asset/cancel",{coin:coin},g);
+    if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);
+    if(a==="cancel-order")return act("/api/cancel",{plan:P.dataset.plan},g);
+    if(a==="close")return wizard("close");}
+  var w=t.closest("[data-wz]");if(w){if(w.dataset.wz==="cancel-rest")return act("/api/cancel",{plan:P.dataset.plan},w);
+    return wizard(w.dataset.wz);}
+  var s=t.closest("[data-set]");if(s){var c={};c[s.dataset.set]=s.dataset.v;return post(c,P.querySelector(".why"));}
+  var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
+document.addEventListener("click",function(e){if(M&&!M.contains(e.target))close();});
+var G=P.querySelector(".go"),K=document.querySelector(".adock");
+if(G&&K&&window.IntersectionObserver){var KB=K.querySelector("button");KB.textContent=G.textContent;KB.disabled=G.disabled;
+  KB.addEventListener("click",function(){G.click();});
+  //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not
+  new IntersectionObserver(function(es){K.hidden=G.disabled||es[0].isIntersecting||window.innerWidth>=900;}).observe(G);}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+})();</script></div></div><nav class="tabs"><a class="on" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="" href="positions.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path></svg>Positions</a><a class="" href="journal.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6z"></path><path d="M9 9h6M9 13h6"></path></svg>Journal</a></nav><script src="oi.js"></script></body></html>

@@ -237,10 +237,12 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
     assert "+0.3R" in s["plan-after-the-fill"]
     assert "+0.55 %" in s["positions"] and "● Open" in s["positions"]
-    #: the Screener (frozen UX): AAVE held is on Positions only (Vincent, 2026-10-13),
-    #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
-    assert "● Open" not in s["screener"] and 'data-coin="AAVE"' not in s["screener"]
-    assert "RR 5.9" in s["screener-0601"] and "$182.23" in s["screener-0601"]
+    #: MARKETS IN COLUMNS (UX-M2 validated, 2026-11-02): AAVE held says « Long » on its row, which opens its asset's
+    #: page — the position itself on Positions; no plan to decide in Markets (A4: a recommendation lives in Telegram)
+    import re as _re
+    assert "● Open" not in s["screener"]
+    assert _re.search(r'href="/asset/aave/[^"]*" data-net="main" data-coin="AAVE">.*?<span class="stag">Long</span>', s["screener"])
+    assert "RR 5.9" not in s["screener-0601"] and 'data-coin="AAVE"' in s["screener-0601"]
 
 
 def _snap():

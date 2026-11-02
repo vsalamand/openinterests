@@ -1,0 +1,17 @@
+{
+ "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
+ "states": {
+  "asset-confirm": "5179df134810b96360aa372e1096453b2e1baa8477976a5e820114896013908c",
+  "asset-empty": "ded47945a6518f1891fc7ba906e3c4408fc48dbc07ef27367371c1fd84c8c58b",
+  "asset-history": "3f155e58a7cabcf31d6eae4f1f8f204dbfde965f7a767f04fbd118a5ca6c9c43",
+  "asset-order-on-the-book": "723aab8e5267d7caee8a02301c011aee357cab7d8590e271128d7c1c25fcea27",
+  "asset-position": "fb133226288779698881aa00f258fc021f066abe585d25bed06966f26e63bb50",
+  "asset-prepared": "9bc8829316d737bc69fba7d697b2bdb01924ff53dc554ef75e6dd3be35d43fc3"
+ },
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-11-02",
+  "words": "« ok validé »",
+  "from": "UX-M2 of the manual trade process (mandate revision 7 §0sexies, arbitrages A to I): the real screens on the test scene after two independent review passes, https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs (openinterests-reviews 43-manual-trade-process/ux-m2); this re-pin carries the three tabs, Markets in columns, Search to the asset page and « Review order » then « Place order »"
+ }
+}
