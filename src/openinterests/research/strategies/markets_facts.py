@@ -1,7 +1,8 @@
 """MARKETS' HOURLY FACTS PASS — manual trade process mandate §1.5 and lot 3 (revision 6, §0quinquies.1, .11, .12): for
 every market of the latest capture, each Context metric Markets offers, at each of its windows, valued by THE BUILDER'S
 OWN FUNCTIONS (`evaluate.judge` on a `Reading`, as the engine and the preview read one) — never a definition of its own.
-Written whole to `markets-facts.json` under the root; the minute's render and the desk read it.
+Written to `markets-facts.json` under the root as the pass goes, each market with its own time, the markets
+never valued and the oldest first (`run`); the minute's render and the desk read it.
 
 What it reads (measured, A5 — `openinterests-reviews/43-manual-trade-process/A5-MEASURE.md`): Hyperliquid's closed 1h,
 4h and 12h candles of each market, kept per market and interval (`KEEP`) and read again from their last candle only once
@@ -26,9 +27,17 @@ FILE = "markets-facts.json"
 #: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300)
 KEEP = 320
 CACHE = Path("markets-facts") / "candles"
-#: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said
+#: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said — at most `RENEW_PER_PASS` markets a pass, so the
+#: renewal of a universe filled in one evening spreads over the passes instead of weighing on one
 REFRESH_MS = 7 * 86_400_000
+RENEW_PER_PASS = 30
 H = 3_600_000
+#: COVERAGE (review of 2026-11-02): a market's facts are fresh for `FRESH_MS` from their own time — Markets'
+#: `columns.FACTS_FRESH_MS`, the same —; a market without fresh facts for `LATE_MS` is late, and the pass says it
+FRESH_MS = 2 * H
+LATE_MS = 3 * H
+#: THE DOCUMENT IS PUBLISHED EVERY `PUBLISH_EVERY` MARKETS, so that an interrupted pass keeps what it read
+PUBLISH_EVERY = 25
 #: THE METRICS, each the Builder's criterion and the windows Markets offers (the Builder's own windows; 15M left out by
 #: its cost, A5)
 METRICS = {
@@ -70,14 +79,15 @@ def _save(root, coin, interval, rows: list, full_ms: int) -> None:
     os.replace(tmp, p)
 
 
-def kept(root, coin: str, interval: str, *, now_ms: int, read) -> list:
+def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = True) -> list:
     """THE CLOSED CANDLES OF `coin` ON `interval`, the last `KEEP`: from the series kept when its last candle is the one
     closed last; its tail read and appended once a newer one has closed (the overlap must be the same candles, else the
-    whole series is read again); read whole when missing or a week old. A read that fails raises `cd.Unavailable`."""
+    whole series is read again); read whole when missing or a week old (`renew`; otherwise its tail still serves). A
+    read that fails raises `cd.Unavailable`."""
     step = cd.INTERVAL_MS[interval]
     last_closed = now_ms // step * step - step
     doc = _load(root, coin, interval)
-    if doc and doc["rows"] and now_ms - doc["full_ms"] < REFRESH_MS:
+    if doc and doc["rows"] and (not renew or now_ms - doc["full_ms"] < REFRESH_MS):
         rows = doc["rows"]
         if rows[-1]["t"] >= last_closed:
             return rows
@@ -146,8 +156,17 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
     return out, why
 
 
+def renewal_due(root, coin: str, *, now_ms: int) -> bool:
+    """Is one of the market's kept series a week old (`REFRESH_MS`)?"""
+    for iv in ("1h", "4h", "12h"):
+        doc = _load(root, coin, iv)
+        if doc and doc["rows"] and now_ms - doc["full_ms"] >= REFRESH_MS:
+            return True
+    return False
+
+
 def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows,
-            perps_rows=None) -> tuple:
+            perps_rows=None, renew: bool = True) -> tuple:
     """`(Reading, perps)`: one market's candles — Hyperliquid's 1h, 4h, 12h kept (`kept`), its Daily from the engine's
     cache —, Binance's spot rows and USDⓈ-M rows; a read that fails is its reason, never a guess."""
     H4 = 4 * H
@@ -157,7 +176,7 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
             return fn(*a, **k)
         except (cd.Unavailable, binance.Unavailable) as exc:
             return str(exc)
-    c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read) for iv in ("1h", "4h", "12h"))
+    c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read, renew=renew) for iv in ("1h", "4h", "12h"))
     daily = get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms)
     #: THE BUILDER'S SPOT CRITERIA READ THE SPOT 1H CANDLES ALONE (`evaluate._spot`): two days serve every window
     spot = {"1h": get(spot_rows, coin, "1h", now_ms - 3 * 86_400_000, now_ms)}
@@ -180,15 +199,48 @@ def asked(config: dict) -> dict:
 
 
 def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None,
-        sources=None, readers=None) -> dict:
-    """THE PASS: every market's facts, written whole to `markets-facts.json`; returned. `sources`, `{source: metrics}`
-    (`asked`): those metrics read on that source too (`markets_sources`), under `src`."""
+        sources=None, readers=None, stop=lambda: False, progress=lambda coin: None,
+        renew_per_pass: int = RENEW_PER_PASS) -> dict:
+    """THE PASS, over the whole universe hour after hour (review of 2026-11-02): the markets never valued first, then
+    the oldest; each market's facts with their own time (`at`), published every `PUBLISH_EVERY` markets and at the end;
+    no new market once `stop()` says so. The document says which markets have no fresh facts (`pending`), which have
+    none for `LATE_MS` (`late`), and whether this pass valued the whole universe (`complete`); a value read and
+    unavailable stays in `unknown` with its reason, never pending. `sources`, `{source: metrics}` (`asked`): those
+    metrics read on that source too (`markets_sources`), under `src`."""
     from . import markets_sources as ms
     readers = readers or ms.READERS
-    markets, unknown = {}, {}
-    for coin in coins:
+    coins = list(dict.fromkeys(coins))
+    prev = load(root)
+    #: A DOCUMENT WRITTEN BEFORE THE TIMES PER MARKET: its markets at its time
+    at = prev.get("at") if "at" in prev else {c: prev.get("t_ms") for c in {**(prev.get("markets") or {}),
+                                                                           **(prev.get("unknown") or {})}}
+    at = {c: int(t) for c, t in (at or {}).items() if c in coins and t is not None}
+    markets = {c: v for c, v in (prev.get("markets") or {}).items() if c in coins}
+    unknown = {c: v for c, v in (prev.get("unknown") or {}).items() if c in coins}
+    seen = {c: int(t) for c, t in (prev.get("seen") or {}).items() if c in coins}
+    for c in coins:
+        seen.setdefault(c, int(now_ms))
+    state = {"renewals": 0, "done": 0, "complete": True}
+
+    def publish() -> dict:
+        doc = {"t_ms": int(now_ms), "markets": markets, "unknown": unknown, "at": at, "seen": seen,
+               "universe": len(coins), "complete": state["complete"],
+               "pending": sorted(c for c in coins if c not in at or now_ms - at[c] > FRESH_MS),
+               "late": sorted(c for c in coins if now_ms - at.get(c, seen[c]) > LATE_MS)}
+        p = Path(root) / FILE
+        tmp = p.with_name(f".{p.name}.tmp")
+        tmp.write_text(json.dumps(doc, separators=(",", ":")))
+        os.replace(tmp, p)
+        return doc
+
+    for coin in sorted(coins, key=lambda c: (at.get(c, -1), c)):
+        if stop():
+            state["complete"] = False
+            break
+        renew = state["renewals"] < renew_per_pass and renewal_due(root, coin, now_ms=now_ms)
+        state["renewals"] += renew
         r, perps = reading(root, coin, now_ms=now_ms, read=read, daily_read=daily_read, spot_rows=spot_rows,
-                           perps_rows=perps_rows)
+                           perps_rows=perps_rows, renew=renew)
         got, why = facts_of(r, perps)
         for src, want in (sources or {}).items():
             try:
@@ -198,16 +250,28 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
             if o["values"]:
                 got.setdefault("src", {})[src] = o["values"]
             why.update({f"{src}:{k}": v for k, v in o["unknown"].items()})
+        markets.pop(coin, None)
+        unknown.pop(coin, None)
         if got:
             markets[coin] = got
         if why:
             unknown[coin] = why
-    doc = {"t_ms": int(now_ms), "markets": markets, "unknown": unknown}
-    p = Path(root) / FILE
-    tmp = p.with_name(f".{p.name}.tmp")
-    tmp.write_text(json.dumps(doc, separators=(",", ":")))
-    os.replace(tmp, p)
-    return doc
+        at[coin] = int(now_ms)
+        state["done"] += 1
+        progress(coin)
+        if state["done"] % PUBLISH_EVERY == 0:
+            publish()
+    return publish()
+
+
+def verdict(doc: dict, *, valued: int, seconds: float) -> tuple:
+    """`(exit code, line)` for the unit: what this pass valued and what the universe's coverage is; 1 — the unit's
+    alert — when a market has had no fresh facts for `LATE_MS`, the coverage durably incomplete."""
+    late = doc.get("late") or []
+    line = (f"valued {valued} of {doc.get('universe', 0)} markets in {seconds:.0f} s, this pass "
+            f"{'complete' if doc.get('complete') else 'incomplete'}; {len(doc.get('pending') or [])} pending; "
+            f"{len(late)} late" + (f": {', '.join(late[:10])}" if late else ""))
+    return (1 if late else 0), line
 
 
 def load(root) -> dict:
