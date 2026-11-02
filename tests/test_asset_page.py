@@ -78,9 +78,13 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
 def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     s = scene(tmp_path)
     data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
-    assert "Price % · 24h +5.0%" in data
     assert "Open interest $ $21.0M" in data and "Funding rate % −0.0010%/h −8.8%/yr" in data
-    assert "Volume %" not in data                               # no capture 24 hours before: nothing said
+    assert "Volume %" not in data and "Price %" not in data and "RSI" not in data       # no facts pass: nothing said
+    #: THE HOURLY FACTS PASS (the Builder's values): Price %, RSI 14 · 4H, ADX 14 · 4H
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
+        "price_change": {"24h": "5"}, "rsi": {"4h": "63.46"}, "adx": {"4h": "21.2"}}}}))
+    data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
+    assert "Price % · 24h +5.0%" in data and "RSI 14 · 4H 63.5" in data and "ADX 14 · 4H 21.2" in data
 
 
 # -- in a real browser -----------------------------------------------------------------------------------------------

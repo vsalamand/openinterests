@@ -955,6 +955,15 @@ def _with_trader_account(render):
 
 
 @_with_trader_account
+def _markets_facts(root) -> dict:
+    """THE HOURLY FACTS PASS'S LAST DOCUMENT (`strategies.markets_facts`), read as a file — nothing on the order path
+    imports the strategies package; {} before any."""
+    try:
+        return json.loads((Path(root) / "markets-facts.json").read_text())
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
@@ -1030,7 +1039,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         held=acct["positions"] if acct else {},
         bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
         config=columns.load(root),
-        prepared={c for c, d in manual.drafts(root).items() if manual.tagged(d)}))
+        prepared={c for c, d in manual.drafts(root).items() if manual.tagged(d)},
+        extra=_markets_facts(root)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

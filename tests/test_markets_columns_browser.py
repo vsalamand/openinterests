@@ -14,7 +14,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from openinterests.research.momentum_breakout import columns, ui
-from tests.test_markets_columns import BASES, CAP
+from tests.test_markets_columns import BASES, CAP, FACTS
 
 playwright = pytest.importorskip("playwright.sync_api")
 
@@ -33,7 +33,8 @@ class Scene:
         self.render()
 
     def render(self) -> str:
-        files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, config=columns.load(self.root))
+        files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, config=columns.load(self.root),
+                         extra=FACTS)
         for k, v in files.items():
             (self.site / k).write_text(v)
         return files["index.html"]

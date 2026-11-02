@@ -215,6 +215,13 @@ class _Muted:
         return getattr(self.inner, name)
 
 
+def _facts_doc(root) -> dict:
+    try:
+        return json.loads((Path(root) / "markets-facts.json").read_text())
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def recs_plan(m: dict) -> dict:
     from openinterests.research import recommendations as recs
     return recs.as_plan(m)
@@ -802,7 +809,7 @@ class Desk:
         except (TypeError, ValueError):
             chosen = None
         return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
-                               history=self._history(coin), trade=chosen,
+                               history=self._history(coin), trade=chosen, extra=_facts_doc(root),
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main",
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)

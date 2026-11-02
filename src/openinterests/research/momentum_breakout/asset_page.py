@@ -132,6 +132,10 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     if fr is not None:
         rows.append(("Funding rate %", f'<b class="{cls(fr)}">{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h</b>'
                                        f'<i>{columns.pct(fr * 24 * 365 * 100)}/yr</i>'))
+    for m, label in (("rsi", "RSI 14 · 4H"), ("adx", "ADX 14 · 4H")):
+        x = (f.get(m) or {}).get("4h")
+        if x is not None:
+            rows.append((label, f"<b>{x.quantize(D('0.1'))}</b>"))
     if cvd_pair:
         rows.append(("CVD Spot $ · 24h", f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>'))
     if books:
@@ -364,10 +368,10 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
 
 
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
-         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None) -> str:
+         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None, extra=None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
     header, chart, tabs —, the trade panel on the right."""
-    table = columns.facts(capture, bases)
+    table = columns.facts(capture, bases, extra)
     cfg = config or columns.default()
     i = origin if origin is not None and 0 <= origin < len(cfg["columns"]) else 0
     left = '<aside class="lp">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs, index=i,

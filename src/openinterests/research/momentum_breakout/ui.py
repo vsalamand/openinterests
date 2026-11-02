@@ -655,7 +655,7 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + asset_page.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, prepared=()) -> dict:
+def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, prepared=(), extra=None) -> dict:
     """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
@@ -665,6 +665,6 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, p
     words, hrefs = market_states(fiches, held=held, prepared=prepared)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
-                                                     now_ms=now_ms), wide=True)
+                                                     now_ms=now_ms, extra=extra), wide=True)
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}

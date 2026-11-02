@@ -25,12 +25,28 @@ D = Decimal
 #: Binance's, %/yr annualised), on the last rate paid; Open interest $ its asset type instead (Hyperliquid's own
 #: categories, `perpCategories`)
 METRICS = {
-    "oi": {"name": "Open interest $", "windows": ()},
-    "volume_change": {"name": "Volume %", "windows": ("24h",)},
-    "oi_change": {"name": "Open interest %", "windows": ("1h", "4h", "24h", "72h")},
-    "funding": {"name": "Funding rate %", "windows": ("%/h", "%/8h", "%/yr")},
-    "price_change": {"name": "Price %", "windows": ("24h",)},
+    "oi": {"name": "Open interest $", "windows": (), "source": "Hyperliquid"},
+    "spot_cvd": {"name": "CVD Spot $", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
+    "funding": {"name": "Funding rate %", "windows": ("%/h", "%/8h", "%/yr"), "default": "%/yr", "source": "Hyperliquid"},
+    "oi_change": {"name": "Open interest %", "windows": ("1h", "4h", "24h", "72h"), "default": "24h",
+                  "source": "Hyperliquid"},
+    "volume_change": {"name": "Volume %", "windows": ("1h", "4h", "12h", "24h"), "default": "24h",
+                      "source": "Hyperliquid"},
+    "price_change": {"name": "Price %", "windows": ("1h", "4h", "24h", "7d", "30d"), "default": "24h",
+                     "source": "Hyperliquid"},
+    "cvd_perps": {"name": "CVD Perps $", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
+    "spot_volume_change": {"name": "Spot volume %", "windows": ("1h", "4h", "12h", "24h"), "default": "24h",
+                           "source": "Binance"},
+    "spot_cvd_pct": {"name": "CVD Spot %", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
+    "rsi": {"name": "RSI", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
+    "adx": {"name": "ADX", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
 }
+#: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
+FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx")
+#: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
+FACTS_FRESH_MS = 2 * 3_600_000
+#: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active
+SOURCES = ("Hyperliquid", "Binance", "Coinbase")
 WINDOW_MS = {"1h": 3_600_000, "4h": 4 * 3_600_000, "24h": 24 * 3_600_000, "72h": 72 * 3_600_000}
 FUNDING_HOURS = {"%/h": 1, "%/8h": 8, "%/yr": 24 * 365}
 #: HYPERLIQUID'S ASSET TYPES, its own words (`perpCategories`); a market of the first DEX unlisted there is Crypto
@@ -48,7 +64,6 @@ TOP = 50
 MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME = 8, 4, 32
 #: A CHANGE'S LEVEL, small and grey under its % (Vincent, 2026-11-02): the open interest, the 24h volume, in dollars
 LEVEL = {"oi_change": "oi", "volume_change": "volume"}
-SOURCE = "Hyperliquid"
 #: A CAPTURE EVERY 5 MINUTES (deploy/openinterests-momentum-capture.timer)
 CAPTURE_MS = 5 * 60_000
 OI, MARK, FUNDING, DAY_NOTIONAL = 0, 1, 3, 4
@@ -73,7 +88,12 @@ def category_of(coin: str, categories: dict) -> str:
     return "Crypto" if ":" not in coin else None
 
 
-def facts(capture, bases=None) -> dict:
+def default_window(metric: str) -> "str | None":
+    m = METRICS[metric]
+    return m.get("default") or (m["windows"][-1] if m["windows"] else None)
+
+
+def facts(capture, bases=None, extra=None) -> dict:
     """`{coin: {...}}` for every market of `capture`: its mark, its open interest in dollars (contracts × mark), its
     24h volume, its hourly funding, its type; and each window's change — the open interest's against the capture that
     window earlier (`bases`, `{"1h": {coin: values}, …}`, `capture.ctx_at`), the 24h volume's against the capture 24
@@ -92,9 +112,14 @@ def facts(capture, bases=None) -> dict:
             "mark": mark, "oi": oi_units * mark, "volume": vol, "funding": _d(v[FUNDING]),
             "type": category_of(coin, cats),
             "oi_change": {w: _change(oi_units, base(w, OI)) for w in METRICS["oi_change"]["windows"]},
-            "volume_change": {"24h": _change(vol, base("24h", DAY_NOTIONAL))},
-            "price_change": {"24h": _change(mark, _d(prev.get(coin)))},
         }
+    #: THE HOURLY FACTS PASS (`strategies.markets_facts`): the Builder's values, fresh or not read at all
+    fresh = extra and (capture or {}).get("t_ms") and abs(capture["t_ms"] - int(extra.get("t_ms") or 0)) <= FACTS_FRESH_MS
+    for coin, f in out.items():
+        got = ((extra or {}).get("markets") or {}).get(coin) or {} if fresh else {}
+        for m in FROM_FACTS:
+            f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
+    del prev
     return out
 
 
@@ -104,7 +129,7 @@ def value(f: dict, metric: str, window: "str | None" = None) -> "Decimal | None"
         return f.get(metric)
     if metric == "funding":
         return None if f.get("funding") is None else f["funding"] * FUNDING_HOURS[window or "%/yr"] * 100
-    return (f.get(metric) or {}).get(window or METRICS[metric]["windows"][-1])
+    return (f.get(metric) or {}).get(window or default_window(metric))
 
 
 # -- the conditions ----------------------------------------------------------------------------------------------
@@ -196,7 +221,7 @@ def _clean_cond(c, *, own: "str | None" = None) -> dict:
         out["metric"] = metric
         w = c.get("window")
         if METRICS[metric]["windows"]:
-            out["window"] = w if w in METRICS[metric]["windows"] else METRICS[metric]["windows"][-1]
+            out["window"] = w if w in METRICS[metric]["windows"] else default_window(metric)
     return out
 
 
@@ -215,7 +240,7 @@ def clean(doc) -> dict:
         col = {"metric": m, "order": "lowest" if c.get("order") == "lowest" else "highest"}
         wins = METRICS[m]["windows"]
         if wins:
-            col["window"] = c.get("window") if c.get("window") in wins else wins[-1]
+            col["window"] = c.get("window") if c.get("window") in wins else default_window(m)
         if m == "oi":
             col["type"] = c.get("type") if c.get("type") in TYPES else "All"
         if c.get("filter"):
@@ -273,14 +298,18 @@ def pct(x, places="0.1") -> str:
 def value_text(metric: str, x) -> str:
     if metric in ("oi", "volume"):
         return ui.money_short(x)
-    if metric == "funding":
-        return pct(x)
+    if metric in ("spot_cvd", "cvd_perps"):
+        return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
+    if metric in ("rsi", "adx"):
+        return f"{D(str(x)).quantize(D('0.1'))}"
+    if metric in ("funding", "spot_cvd_pct"):
+        return ("+" if metric == "spot_cvd_pct" and x > 0 else "") + pct(x)
     q = D(str(x)).quantize(D("0.1"))
     return ("↑ " if q > 0 else "↓ " if q < 0 else "") + f"{abs(q)}%"
 
 
 def tone(metric: str, x) -> str:
-    if metric in ("oi", "volume") or x is None or x == 0:
+    if metric in ("oi", "volume", "rsi", "adx") or x is None or x == 0:
         return ""
     return " pos" if x > 0 else " neg"
 
@@ -350,12 +379,13 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
                        oi_total=oi_total, here=c == here) for c, f in rows[:TOP])
     n = len(rows)
-    foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") + f" · {SOURCE}"
+    foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") + f" · {METRICS[spec['metric']]['source']}"
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
 
 
-def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: "int | None" = None) -> str:
+def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: "int | None" = None,
+          extra=None) -> str:
     """MARKETS' BODY: the search, the capture's instant and the next one, then the columns side by side — as many
     as the width holds on a desktop, the phone's column alone on a phone. Nothing captured yet: the placeholder,
     never a word."""
@@ -367,7 +397,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
             f'{h(clock(nxt - now_ms) if now_ms is not None else "")}</span></span>' if t else ui.skeleton("span", cls="cap"))
     head = (f'<div class="rhead"><a class="iconbtn" href="search.html" aria-label="Search">{ui.ICON_SEARCH}</a>'
             f'<span class="grow"></span>{when}</div>')
-    table = facts(capture, bases)
+    table = facts(capture, bases, extra)
     cols = "".join(column(table, s, states=states or {}, hrefs=hrefs or {}, index=i, phone=i == config["phone"])
                    for i, s in enumerate(config["columns"]))
     add = ('<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>'
@@ -442,7 +472,7 @@ function ranked(s){var k=key(s.metric,s.window),sg=(s.order||"highest")==="highe
 function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||!x)?"":(x>0?" pos":" neg"),u=f.u[s.metric]||"";
+  var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),u=f.u[s.metric]||"";
   return "<"+t+' class="row cr"'+(href?' href="'+esc(href)+'"':"")+' data-net="main" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
    +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":"")+'">'+esc(st)+"</span>":"")+"</div>"
@@ -455,7 +485,7 @@ function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highe
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
    +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
-  var n=r.length,foot=(n>D.top?D.top+" of "+n:n+" market"+(n!==1?"s":""))+" · Hyperliquid";
+  var n=r.length,foot=(n>D.top?D.top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+M[s.metric].source;
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,D.top).map(function(c){return row(c,s,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 function draw(){B.innerHTML=C.columns.map(column).join("")+(C.columns.length<D.max[0]?
@@ -497,7 +527,7 @@ function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},o
     if(e.target.closest(".pno"))return close();if(!e.target.closest(".pgo"))return;
     var v=Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value.trim();}),n=copy();
     if(!v[0])delete n.columns[i].filter;else n.columns[i].filter={op:op,v:v};n.phone=i;save(n,p.querySelector(".psay"));};}
-function condRow(c){var m=M[c.metric],w=m.windows.length?selectOf("cw",m.windows.map(function(x){return [x,x];}),c.window||m.windows[m.windows.length-1]):"";
+function condRow(c){var m=M[c.metric],w=m.windows.length?selectOf("cw",m.windows.map(function(x){return [x,x];}),c.window||m["default"]):"";
   return '<div class="cond"><div class="cl1">'+selectOf("cm",Object.keys(M).map(function(k){return [k,M[k].name];}),c.metric)+w
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'+selectOf("co",OPS,c.op)+values(c.op,c.v)+"</div></div>";}
 function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
@@ -510,15 +540,15 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
      +'<div class="pl">Combined with</div>'+where.map(condRow).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +(where.length?'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="Name">':"")
-     +'<div class="pl">Source</div><div class="pseg"><button type="button" class="on">Hyperliquid</button>'
-     +'<button type="button" disabled>Binance</button><button type="button" disabled>Coinbase</button></div>';
+     +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
+       return x===M[s.metric].source?'<button type="button" class="on">'+x+"</button>":'<button type="button" disabled>'+x+"</button>";}).join("")+"</div>";
     p.querySelector(".prm").innerHTML=(!draft&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
      +(!draft&&C.columns.length>1?'<button type="button" class="pdel">Remove this column</button>':"");}
   paint();
   p.onchange=function(e){if(e.target.closest(".cm,.co")){read();paint();}};
   p.onclick=function(e){var t=e.target,n;
     var m=t.closest("[data-m]");if(m){read();if(s.metric!==m.dataset.m){s.metric=m.dataset.m;delete s.filter;
-      var ws=M[s.metric].windows;if(ws.length)s.window=ws[ws.length-1];else delete s.window;if(s.metric==="oi")s.type="All";else delete s.type;}paint();return;}
+      var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];else delete s.window;if(s.metric==="oi")s.type="All";else delete s.type;}paint();return;}
     if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
     var x=t.closest(".cx");if(x){read();where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cx"),x),1);paint();return;}
     if(t.closest(".pno"))return close();
@@ -593,7 +623,8 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict) -> str:
         out[coin] = {"v": vals, "t": texts, "u": under, "type": f["type"], "name": ui.name(coin),
                      "px": ui.price_text(f["mark"])}
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
-                      "metrics": {m: {"name": x["name"], "windows": list(x["windows"])} for m, x in METRICS.items()},
+                      "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
+                                      "default": default_window(m)} for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME]}, separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
