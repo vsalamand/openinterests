@@ -61,7 +61,7 @@ def test_the_detection_sends_one_list_that_says_no_order_can_be_sent(tmp_path):
     assert text.startswith("<b>Momentum Breakout · 4h close · 02:00 Paris</b>")
     assert "⛔ Recommendations only: no order can be sent (Testnet orders are off)." in text
     #: the RR at the detection's mark 3.450, then three of the strategy's indicators
-    assert "<b>COINA</b> · RR 0.6 · vs BTC +19.0 pts · ADX 28 · OI 72h +6 %" in text
+    assert "<b>COINA</b> · RR 0.6 · vs BTC +19.0 pts · ADX 28 · OI 72h +6%" in text
     assert "<i>" not in text
 
 
@@ -71,7 +71,7 @@ CARD = """<b>#1 COINA · 🟢 Long</b> · recommendation
 
 Price <b>3.4500</b> · 02:00 · Mainnet
 Entry <b>≤ 3.5333</b>
-Stop loss <b>3.1800</b> · −7.8 %
+Stop loss <b>3.1800</b> · −7.8%
 Target <b>3.6200</b> · weekly swing high
 RR <b>0.6</b> · from the detection price 3.4500
 Size <b>≈ 370.37 COINA</b> · $1,278"""

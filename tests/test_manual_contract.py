@@ -104,7 +104,7 @@ def test_a_manual_plan_is_sized_on_the_profile_s_max(tmp_path):
     #: A FRACTION SMUGGLED INTO A MANUAL PLAN IS NEVER READ
     assert profile.attach(tmp_path, dict(recs.as_plan(m, NOW), risk_fraction="0.0001"))["risk_budget"]["usd"] == "5.00"
     set_profile(tmp_path, "500", risk=("pct", "2"))
-    assert profile.attach(tmp_path, recs.as_plan(m, NOW))["risk_budget"]["basis"] == "max 2 % of $500"
+    assert profile.attach(tmp_path, recs.as_plan(m, NOW))["risk_budget"]["basis"] == "max 2% of $500"
 
 
 @pytest.mark.parametrize("setup, why", [
@@ -167,6 +167,6 @@ def test_an_entry_chosen_never_moves_a_manual_target(tmp_path):
     """THE TARGET IS A PRICE, FIXED WHEN THE ENTRY CHANGES (mandate §1.3): a limit chosen keeps the manual Target — never
     the one a strategy's option was priced with (its R from that limit)."""
     m = _make(tmp_path, kind="market")
-    choice = {"kind": recs.ENTRY_CHOICE, "name": "Fib 50 %", "price": "99.5", "target": "99.9"}
+    choice = {"kind": recs.ENTRY_CHOICE, "name": "Fib 50%", "price": "99.5", "target": "99.9"}
     assert recs.chosen(m, [choice])["order"]["price"] == "99.5"
     assert recs.as_plan(m, NOW, [choice])["target"]["price"] == recs.chosen(m, [choice])["target"]["price"] == "101"

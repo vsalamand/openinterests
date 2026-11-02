@@ -138,18 +138,18 @@ def test_positioning_waits_then_shows_the_server_s_figures(tmp_path):
     with playwright.sync_playwright() as pw:
         site = Site(pw, tmp_path, hold=("spot", "state"))
         p = site.open()
-        assert _cell(p, "CVD 24h") == ["oi-sk", "", "true"] and _cell(p, "OB depth ±5 %") == ["oi-sk", "", "true"]
+        assert _cell(p, "CVD 24h") == ["oi-sk", "", "true"] and _cell(p, "OB depth ±5%") == ["oi-sk", "", "true"]
         assert p.evaluate("getComputedStyle(document.querySelector('.ctx .oi-sk')).animationName") == "oisk"
         p.wait_for_timeout(500)
         site.shot("1-positioning-skeleton", ".ctx")
         site.release()
         p.wait_for_function("!document.querySelector('.ctx .oi-sk')")
-        cvd, book = _cell(p, "CVD 24h"), _cell(p, "OB depth ±5 %")
+        cvd, book = _cell(p, "CVD 24h"), _cell(p, "OB depth ±5%")
         site.shot("2-positioning-filled", ".ctx")
         site.close()
     want = server_cells(site.s, site.now_ms)
     assert (cvd[0], cvd[1]) == want["CVD 24h"] and cvd[2] is None
-    assert (book[0], book[1]) == want["OB depth ±5 %"]
+    assert (book[0], book[1]) == want["OB depth ±5%"]
 
 
 def test_a_venue_down_says_not_read_as_the_server_does(tmp_path):
@@ -158,7 +158,7 @@ def test_a_venue_down_says_not_read_as_the_server_does(tmp_path):
         site = Site(pw, tmp_path, fail=("spot",))
         p = site.open()
         p.wait_for_function("!document.querySelector('.ctx .oi-sk')")
-        assert _cell(p, "CVD 24h")[:2] == ["abs", "— not read"] and _cell(p, "OB depth ±5 %")[:2] == ["abs", "— not read"]
+        assert _cell(p, "CVD 24h")[:2] == ["abs", "— not read"] and _cell(p, "OB depth ±5%")[:2] == ["abs", "— not read"]
         p.wait_for_function("document.getElementById('oicvd').hidden")             # the pane hidden, as before
         assert not p.evaluate("document.getElementById('oicvd').classList.contains('oi-sk')")
         site.close()

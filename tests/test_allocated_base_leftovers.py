@@ -28,7 +28,7 @@ def test_the_position_block_s_risk_line_is_a_share_of_the_allocated_capital():
          "rr": "0.6", "plus_2r": D("3.99"), "at": "2026-10-03T08:00:00.000Z", "mark": None, "pnl": None,
          "r": None, "sign": 1}
     line = next(x for x in web._trade_block(f, p) if "Risk" in x)
-    assert "0.94 % of $400 at the stop" in line and "$500" not in line
+    assert "0.94% of $400 at the stop" in line and "$500" not in line
 
 
 def test_the_trade_again_sum_is_a_share_of_the_allocated_capital():
@@ -40,7 +40,7 @@ def test_the_trade_again_sum_is_a_share_of_the_allocated_capital():
     n = {"qty": D("10"), "basis": D("3.45"), "stop": D("3.18")}
     said = market.again_block(f, n, {"i3": {"closed": {"pnl_usd": "-2.30"}}})
     #: −2.30 − 10 × 0.27 = −5.00 → 1.3 % of $400 (1.0 % of $500 before)
-    assert re.search(r"1\.3 % of the \$400 capital", said)
+    assert re.search(r"1\.3% of the \$400 capital", said)
 
 
 def test_a_recommendation_s_testnet_proposal_states_the_allocated_capital_and_its_risk(tmp_path):

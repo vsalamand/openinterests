@@ -30,7 +30,7 @@ def test_the_conditions_of_a_version_with_roles(tmp_path, monkeypatch):
     assert cond[:4] == ["Conditions", "Detection", "Now · 15:40", "Context"]
     ctx, abst = cond[cond.index("Context"):cond.index("Abstains when")], cond[cond.index("Abstains when"):]
     assert "Strength 7d · vs BTC" in ctx and "Strength 7d · vs ETH" in ctx                 # the strength: Context
-    assert [x for x in abst if " · " in x] == ["Δ 24h · > +30 %", "Δ 7d · > +60 %", "Funding · ≥ 0.01 %/h"]
+    assert [x for x in abst if " · " in x] == ["Δ 24h · > +30%", "Δ 7d · > +60%", "Funding · ≥ 0.01%/h"]
     assert "Vol 24h" not in " ".join(cond) and "Trigger" not in cond
     pinned("rec-trade-page-conditions-roles.html", page, "web")
 

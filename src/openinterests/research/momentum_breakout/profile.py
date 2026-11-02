@@ -79,7 +79,7 @@ def write_risk(root, mode: str, value, *, at_ms: int) -> dict:
         raise ValueError("the max risk is a dollar amount or a percentage")
     v = _positive(value, "the max risk is a positive value")
     if mode == "pct" and v > 100:
-        raise ValueError("the max risk is at most 100 % of the allocated capital")
+        raise ValueError("the max risk is at most 100% of the allocated capital")
     doc = {**_doc(root), "risk": {"mode": mode, "value": format(v, "f")}, "set_at": iso(at_ms)}
     _atomic(Path(root) / PROFILE, doc)
     return doc
@@ -128,7 +128,7 @@ def money(x) -> str:
 
 
 def pct_text(x) -> str:
-    return f"{D(str(x)).normalize():f} %"
+    return f"{D(str(x)).normalize():f}%"
 
 
 def max_usd(risk: dict, allocated) -> D:
@@ -184,7 +184,7 @@ def share_text(plan: dict, risk_usd) -> str:
     if not b:
         return plan.get("risk_unset") or NOT_ALLOCATED
     pct = (D(str(risk_usd)) / D(str(b["allocated_usd"])) * 100).quantize(D("0.01"))
-    return f"{pct:f} % of allocated capital"
+    return f"{pct:f}% of allocated capital"
 
 
 def fraction_of(plan: dict) -> "D | None":

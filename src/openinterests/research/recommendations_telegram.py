@@ -120,11 +120,11 @@ def figures(r: dict, quote: "dict | None" = None) -> dict:
             "risk_pct": (D(r["risk"]["per_plan"]) * 100).normalize(),
             #: WHAT THE RISK IS MEASURED ON: once quoted, the order's own basis (« 1 % of $400 », « max $5 »,
             #: Vincent 2026-10-12); before, the recommendation's share of its base
-            "basis": (quote or {}).get("risk_basis") or f"{(D(r['risk']['per_plan']) * 100).normalize():f} %"}
+            "basis": (quote or {}).get("risk_basis") or f"{(D(r['risk']['per_plan']) * 100).normalize():f}%"}
 
 
 def _signed_pct(x: D) -> str:
-    return f"{'+' if x >= 0 else '−'}{abs(x)} %"
+    return f"{'+' if x >= 0 else '−'}{abs(x)}%"
 
 
 def strategy_name_of(proposee: dict) -> str:
@@ -548,7 +548,7 @@ def proposal(r: dict, number: int, now_s: int, *, off: str, url=None) -> dict:
         "cloid": client_id(key, r["instrument"], number, "open"), "coin": r["instrument"],
         "exposure_after": "none",
         "expected_return": f"Target {r['target']['price']} · {r['target']['kind']}",
-        "fees": "taker 0.045 % at entry and at exit (estimate)",
+        "fees": "taker 0.045% at entry and at exit (estimate)",
         "funded_capital": str(r["risk"]["base_amount"]),
         "funding": "hourly funding, as Hyperliquid pays it",
         "hash": "", "intention_id": intention_id(number, now_s, PREFIX),
@@ -637,13 +637,13 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
     risk = D(str(plan["risk_budget"]["usd"])).quantize(D("0.01"))
     #: WHAT THE SIZE IS TAKEN ON: a strategy's share of the base re-read; A MANUAL TRADE's, the Profile's max (§1.2)
     sized = (f"sized at most ${risk:,.2f} at risk ({plan['risk_budget']['basis']})" if r.get("origin") == recs.MANUAL
-             else f"sized {(D(r['risk']['per_plan']) * 100).normalize():f} % at risk")
+             else f"sized {(D(r['risk']['per_plan']) * 100).normalize():f}% at risk")
     fiche = dict(base, hash="")
     fiche.update({
         "account": account, "network": _circuit(),
-        "order_type": ((f"limit IOC 0.2 % under the {_where()} bid read when the order leaves, at least the sell "
+        "order_type": ((f"limit IOC 0.2% under the {_where()} bid read when the order leaves, at least the sell "
                         if r["direction"] == "short" else
-                        f"limit IOC 0.2 % over the {_where()} ask read when the order leaves, at most the buy ")
+                        f"limit IOC 0.2% over the {_where()} ask read when the order leaves, at most the buy ")
                        + f"limit; {sized} at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),

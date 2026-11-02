@@ -279,7 +279,7 @@ window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("ari
   fail:function(e,text){oiSk.done(e);e.classList.add("abs");e.textContent=text||"\u2014";}};
 //: POSITIONING THE SPOT CACHE DID NOT HOLD (2026-10-14): read here from the public venues, the server's definitions
 //: (`spot.live`): CVD 24h, the six 4h candles closed, Σ (2 × taker buy quote − quote volume), its share of the volume;
-//: OB depth ±5 %, (bids − asks) ÷ (bids + asks) within 5 % of each venue's own mid, the venues summed
+//: OB depth ±5%, (bids − asks) ÷ (bids + asks) within 5% of each venue's own mid, the venues summed
 (function(){
 var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbol=%s&limit=1000",
   "coinbase":"https://api.exchange.coinbase.com/products/%s/book?level=2"};
@@ -300,13 +300,13 @@ window.oiSpot={cvd:cvd,band:band,msig:msig};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var s=c.vol>0?r0(c.usd/c.vol*100):null;
-    oiSk.fill(e,msig(c.usd)+(s!==null?" <em>"+sg(s)+Math.abs(s)+" % of volume</em>":""),tone(c.usd));
+    oiSk.fill(e,msig(c.usd)+(s!==null?" <em>"+sg(s)+Math.abs(s)+"% of volume</em>":""),tone(c.usd));
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
     var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
-    var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+" %",tone(im));
+    var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 })();
 (function(){
@@ -322,11 +322,11 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
     var pre=f.hasAttribute("data-bare")?"":"RR ";
     f.textContent=sh?(p<s?pre+((p-t)/(s-p)).toFixed(1):pre+"—"):(p>s?pre+((t-p)/(p-s)).toFixed(1):pre+"—");}
   else if(r.dataset.kind==="position"){var e=+r.dataset.entry,c=(sh?-1:1)*(p/e-1)*100;
-    f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+" %";
+    f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+"%";
     f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
   //: THE DISTANCE TO THE STOP FOLLOWS THE PRICE TOO (2026-10-13, the trade page's Signal line)
   if(r.dataset.kind==="plan")r.querySelectorAll("[data-stopd]").forEach(function(e){var s=+r.dataset.stop,
-    d=(r.dataset.side==="short"?s-p:p-s)/p;e.textContent=d>0?"stop −"+(d*100).toFixed(1)+" %":"stop —";});
+    d=(r.dataset.side==="short"?s-p:p-s)/p;e.textContent=d>0?"stop −"+(d*100).toFixed(1)+"%":"stop —";});
 });}
 function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){
   var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size+(+b.dataset.carry||0),k=+b.dataset.risk;
@@ -334,7 +334,7 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   if(q)q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
   if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
   var g=b.querySelector("[data-pct]");if(g){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1);
-    g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+" %";}
+    g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";}
   b.classList.toggle("loss",pnl<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
@@ -561,7 +561,7 @@ def money_short(x) -> str:
 def signed_pct(x, places="0.1") -> str:
     """« −4.6 % », « +12.8 % »: a change already in percent, its sign spelled."""
     x = D(str(x)).quantize(D(places), rounding=ROUND_HALF_UP)
-    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)} %'
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)}%'
 
 
 def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None, sub_html=None,

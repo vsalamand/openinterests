@@ -37,14 +37,14 @@ def test_it_is_offered_on_daily_and_4h_with_below_and_above_in_percent():
 
 def test_its_words_in_the_builder_and_in_the_conditions():
     c = crit(E, "below", "0.12", n="20", window="1D")
-    assert words.criterion(c) == ("Range width", "20D", "under 12 %")
-    assert words.criterion(crit(E, "above", "0.06", n="12", window="4h")) == ("Range width", "12×4h", "over 6 %")
-    assert f"{trade_top.named(c)} · {trade_top._rule(c)}" == "Range 20D · < 12 %"
+    assert words.criterion(c) == ("Range width", "20D", "under 12%")
+    assert words.criterion(crit(E, "above", "0.06", n="12", window="4h")) == ("Range width", "12×4h", "over 6%")
+    assert f"{trade_top.named(c)} · {trade_top._rule(c)}" == "Range 20D · < 12%"
     assert trade_top.named(crit(E, "above", "0.06", n="12", window="4h")) == "Range 12×4h"
     #: an abstention as its author set it: stored « below 25 % », it reads « ≥ 25 % »
     stored = dict(crit(E, "below", "0.25", n="20", window="1D"), role=roles.ABSTAIN)
-    assert trade_top.abstains_when(stored) == "Range 20D ≥ 25 %"
-    assert trade_top._value(c, "0.09371", short=True) == "9.4 %"
+    assert trade_top.abstains_when(stored) == "Range 20D ≥ 25%"
+    assert trade_top._value(c, "0.09371", short=True) == "9.4%"
 
 
 def test_on_recorded_candles_by_hand_daily_and_4h():

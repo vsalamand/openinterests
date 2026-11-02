@@ -65,7 +65,7 @@ def _d(x) -> Decimal:
 
 def pct(x, signed=True) -> str:
     v = _d(x) * 100
-    return f"{v:+.1f} %" if signed else f"{v:.1f} %"
+    return f"{v:+.1f}%" if signed else f"{v:.1f}%"
 
 
 def usd_m(x) -> str:
@@ -427,18 +427,18 @@ def _checks(c) -> str:
     lo, hi = c["volume_bounds"]
     rows = [
         ("24 h volume", f"{usd_m(c['day_notional'])}", "> $5 M"),
-        ("24 h change", pct(d["change_24h"]), "+8 to +30 %"),
-        ("7-day change", pct(d["change_7d"]), "+15 to +60 %"),
+        ("24 h change", pct(d["change_24h"]), "+8 to +30%"),
+        ("7-day change", pct(d["change_7d"]), "+15 to +60%"),
         ("Breakout", f"close {d['close']}", f"> {d['high_20']}"),
         ("Breakout volume", f"{_d(lo):.2f}–{_d(hi):.2f}×", "≥ 1.8×"),
-        ("Body", f"{_d(d['body']) * 100:.0f} %", "≥ 60 %"),
-        ("Upper wick", f"{_d(d['upper_wick']) * 100:.0f} %", "≤ 30 %"),
+        ("Body", f"{_d(d['body']) * 100:.0f}%", "≥ 60%"),
+        ("Upper wick", f"{_d(d['upper_wick']) * 100:.0f}%", "≤ 30%"),
         ("Trend", f"above EMA 50 {_d(d['ema_50']):.4g}", ""),
         ("RSI 14", f"{_d(d['rsi_14']):.0f}", "55–75"),
         ("ADX 14", f"{_d(d['adx_14']):.0f}", "> 22"),
         ("Outperformance", f"beats {s['comparator']}", "24 h and 7 d"),
         ("Open interest", pct(_d(c["oi_now"]) / _d(c["oi_d3"]) - 1), "vs 72 h ago"),
-        ("Funding", f"{_d(c['funding']) * 100:+.4f} %/h", "< +0.01 %"),
+        ("Funding", f"{_d(c['funding']) * 100:+.4f}%/h", "< +0.01%"),
     ]
     return "".join(
         f'<div class="kv"><span class="k"><span class="ok">✓</span>{h(k)}</span>'
@@ -509,7 +509,7 @@ def page_strategy(rendered_ms) -> str:
         '<p class="note">v2 since 30 Sep 2026: no market-cap criterion, every Hyperliquid '
         'market scanned. Each scan and plan names the version that produced it.</p>',
         '<div class="kpis"><div><b>3</b><span>scans a day</span></div>'
-        '<div><b>12</b><span>criteria</span></div><div><b>0.75 %</b><span>risk at stop</span></div></div>',
+        '<div><b>12</b><span>criteria</span></div><div><b>0.75%</b><span>risk at stop</span></div></div>',
         _rules("When it scans", [
             ("Asia open", f"{s['asia'][3]:%H:%M} Tokyo · Mon–Fri"),
             ("London open", f"{s['london'][3]:%H:%M} London · Mon–Fri"),
@@ -523,13 +523,13 @@ def page_strategy(rendered_ms) -> str:
                  "being listed is no guarantee of quality."),
         _rules("Criteria", [
             ("24 h volume", "> $5 M on the Hyperliquid contract"),
-            ("24 h change", "+8 % to +30 %"), ("7-day change", "+15 % to +60 %"),
+            ("24 h change", "+8% to +30%"), ("7-day change", "+15% to +60%"),
             ("Breakout", "close > 20-day high"), ("Breakout volume", "≥ 1.8× 20-day average"),
-            ("Body · upper wick", "≥ 60 % · ≤ 30 %"), ("Trend", "close above EMA 50"),
+            ("Body · upper wick", "≥ 60% · ≤ 30%"), ("Trend", "close above EMA 50"),
             ("RSI 14", "55 to 75"), ("ADX 14", "> 22"),
             ("Outperformance", "beats BTC or ETH, 24 h and 7 d"),
             ("Open interest", "up vs 72 hours earlier"),
-            ("Funding", "< +0.01 %/h (+0.015 %: extreme)")]),
+            ("Funding", "< +0.01%/h (+0.015%: extreme)")]),
         _rules("Score", [
             ("Relative volume", "25"), ("Cleanliness", "20"), ("Outperformance", "20"),
             ("ADX", "15"), ("Open-interest rise", "10"), ("Funding", "10"),
@@ -537,14 +537,14 @@ def page_strategy(rendered_ms) -> str:
             note="The score ranks setups; it is not a probability."),
         _rules("Entry, stop, exit", [
             ("Entry", "confirmed after the breakout"), ("Retest", "within 48 hours"),
-            ("Stop", "below the breakout low, ≤ 10 %"),
+            ("Stop", "below the breakout low, ≤ 10%"),
             ("+2R", "activates the trailing stop; nothing is sold"),
             ("Trailing", "from +2R, the stop is the higher of the 4h 10 EMA and the "
                          "lowest low of the last three closed 4h candles; it is never "
                          "lowered"),
             ("Exit", "the stop, or 14 days · no target")]),
         _rules("Risk", [
-            ("At the stop", "0.75 % of reference capital · 1R")],
+            ("At the stop", "0.75% of reference capital · 1R")],
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),
         _rules("Sources", [
@@ -570,7 +570,7 @@ def page_strategy_v3(rendered_ms) -> str:
         'It gives more plans, an earlier entry and closer stops than v2; it is not shown to be '
         'more profitable. Each detection and plan names the version that produced it.</p>',
         '<div class="kpis"><div><b>6</b><span>detections a day</span></div>'
-        '<div><b>1 %</b><span>risk at stop</span></div><div><b>All</b><span>sold at the '
+        '<div><b>1%</b><span>risk at stop</span></div><div><b>All</b><span>sold at the '
         'Target</span></div></div>',
         _rules("When it detects", [
             ("After each 4h close", "00, 04, 08, 12, 16, 20 UTC · every day"),
@@ -590,21 +590,21 @@ def page_strategy_v3(rendered_ms) -> str:
                       "second after has closed"),
             ("One plan", "per structure (contract, B, C); several per contract; a stop on "
                          "one plan blocks no other"),
-            ("24 h · 7-day change", "at most +30 % · +60 %"),
+            ("24 h · 7-day change", "at most +30% · +60%"),
             ("24 h volume", "> $5 M on the Hyperliquid contract"),
             ("Open interest", "up vs 72 hours earlier"),
-            ("Funding", "< +0.01 %/h (+0.015 %: extreme)")]),
+            ("Funding", "< +0.01%/h (+0.015%: extreme)")]),
         _rules("Entry", [
             ("At Confirm", "a limit order executed at once, at the buy limit at most; what does "
                            "not fill is cancelled; no crossing of B is required"),
-            ("Buy limit", "the lowest of the price where the stop would lie 10 % away, one "
+            ("Buy limit", "the lowest of the price where the stop would lie 10% away, one "
                           "step under a credible resistance, and the price that leaves 2R to the "
                           "Target: any fill at or under it keeps RR ≥ 2 (Vincent, 2026-10-03)"),
             ("RR", "one per plan, the same on the list, the card and this page: (Target − "
                    "price) / (price − stop), to a tenth, from the detection price — or from "
                    "the buy limit when the detection price was above it; once filled, from "
                    "the fill"),
-            ("Size", "1 % of the allocated capital at risk at the buy limit, at most the max risk; "
+            ("Size", "1% of the allocated capital at risk at the buy limit, at most the max risk; "
                      "a fill lower risks less"),
             ("Reference", "the plan's reference outcome enters at the first price at or under "
                           "the buy limit, as an order at Confirm would"),
@@ -615,10 +615,10 @@ def page_strategy_v3(rendered_ms) -> str:
             ("Your execution", "declared in the Journal: it sets your risk, size and +2R; a "
                                "fill outside the plan is recorded, marked off-plan")]),
         _rules("Stop, Target and exit", [
-            ("Stop", "one tick below C; the buy limit keeps it within 10 %"),
+            ("Stop", "one tick below C; the buy limit keeps it within 10%"),
             ("B", "recognises the structure A–B–C only: never the Target, never a crossing "
                   "required, never the base of an R"),
-            ("Target", "the nearest credible resistance above the zone and at least 2 % above B "
+            ("Target", "the nearest credible resistance above the zone and at least 2% above B "
                        "(a high never closed above since it formed); else the structure's "
                        "projection C + k × (B − A) on its confirmed anchors; none: no plan. "
                        "Obstacles are always shown"),
@@ -626,15 +626,15 @@ def page_strategy_v3(rendered_ms) -> str:
             ("Exit", "at the Target or at the stop · no trailing stop, no time limit"),
             ("Shown while it runs", "time held and funding paid so far")]),
         _rules("Risk", [
-            ("At the stop", "1 % of allocated capital, at most the max risk · 1R, after the size is rounded down"),
+            ("At the stop", "1% of allocated capital, at most the max risk · 1R, after the size is rounded down"),
             ("Mainnet risk alerts" if _names_mainnet() else "Risk alerts",
-             "1.5 % per instrument, 3 % overall — benchmarks, never a "
+             "1.5% per instrument, 3% overall — benchmarks, never a "
                                     "refusal; positions and plans waiting shown apart")],
             note="That is the risk at the stop before fees, funding and gaps; "
                  "it is not a maximum net loss."),
         _rules("No longer in v3", [
             ("Close > 20-day high", "replaced by the 4h structure, before the move"),
-            ("24 h ≥ +8 % · 7 d ≥ +15 %", "lower bounds dropped; upper bounds kept"),
+            ("24 h ≥ +8% · 7 d ≥ +15%", "lower bounds dropped; upper bounds kept"),
             ("Breakout volume and candle", "dropped: unknown when the plan is sent"),
             ("24 h outperformance", "dropped; 7-day kept"),
             ("Score", "none; every structure is a plan, the most liquid listed first "
@@ -643,7 +643,7 @@ def page_strategy_v3(rendered_ms) -> str:
             ("14-day exit", "dropped — no trade duration limit"),
             ("14-day wait after a stop", "dropped — a new structure may follow at once"),
             ("Target", "new: a third at the nearest credible resistance above the zone, "
-                       "at least 2 % above B")]),
+                       "at least 2% above B")]),
         '<div class="tail"></div>',
     ]
     return shell("Strategy", "".join(body), rendered_ms)
@@ -1626,7 +1626,7 @@ def fiche_page(f, snap, ctx) -> str:
         body.append(kv("Execution declared", f'{at(d["at"])} · {d["entry_price"]} · '
                                              f'{d["size"]} {coin}'))
         body.append(kv("Venue", d["venue"]))
-        body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]} % of allocated capital · '
+        body.append(kv("Risk taken at stop", f'{ex["risk_taken_pct"]}% of allocated capital · '
                                              f'${_d(ex["risk_taken_usd"]):,.2f}, {BEFORE_FEES}'))
         stop = _d(f["initial_stop"])
         fill = _d(d["entry_price"])

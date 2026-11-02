@@ -70,7 +70,7 @@ def test_the_position_is_first_as_hyperliquid_states_it():
     top = block[:block.index('class="hrs"')]
     assert "Long · 10× cross" in top and "+$1.28" in top and "+0.3R" in top
     for k, v in (("Size", "164.2 SUI · $198"), ("Entry → Mark", "$1.1987 → <span data-px>$1.2065</span>"),
-                 ("TP", "$1.2923 · +$5.12 · +1.0 % <span class=\"ok\">✓</span>"), ("SL", "$1.1763 · −$3.68 · −0.7 % <span class=\"ok\">✓</span>"),
+                 ("TP", "$1.2923 · +$5.12 · +1.0% <span class=\"ok\">✓</span>"), ("SL", "$1.1763 · −$3.68 · −0.7% <span class=\"ok\">✓</span>"),
                  ("Liq. · Margin", "$0.70411 · $19.81 cross")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
     assert "<span>Funding</span>" in block and 'class="more"' not in block and "Details" not in block

@@ -77,7 +77,7 @@ def test_the_margin_at_the_chosen_leverage_two_percent_kept():
     kw = dict(notional="700", limit="3.4569", stop="3.18", short=False, max_leverage=10)
     assert mg.choose(free="102.05", **kw) == (7, "")
     assert mg.choose(free="102.04", **kw) == (None, "the free margin $102.04 does not cover the $700.00 "
-                                                    "position even at 7× isolated, 2 % kept")
+                                                    "position even at 7× isolated, 2% kept")
     assert mg.choose(free="0", **kw)[0] is None and mg.choose(free="-5", **kw)[0] is None
     #: the leverage never rises to fit the margin: 7× is the rule's, whatever the free margin
     assert mg.choose(free="100000", **kw) == (7, "")
@@ -189,7 +189,7 @@ def test_no_fit_is_no_trade_and_nothing_is_set():
     got, why = isolate(ex, free=D("100"))           # 1247.94 / 7 = $178.28 of margin, $98 may be used
     assert got is None and ex.calls == []
     assert why == ("the free margin $100.00 does not cover the $1247.94 position even at 7× isolated, "
-                   "2 % kept")
+                   "2% kept")
 
 
 def test_no_leverage_beyond_the_stop_is_no_trade_before_anything_is_set():
@@ -210,7 +210,7 @@ def test_a_short_s_leverage_puts_its_liquidation_above_its_stop():
     ex = Exchange()
     got, why = isolate(ex, notional=D("1339.3659"), limit=D("3.4431"), stop=D("3.70"), short=True,
                        free=D("150"))
-    assert got is None and ex.calls == [] and why.endswith("even at 7× isolated, 2 % kept")
+    assert got is None and ex.calls == [] and why.endswith("even at 7× isolated, 2% kept")
 
 
 def test_a_confirmed_leverage_other_than_the_rule_s_is_refused_never_set():

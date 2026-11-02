@@ -76,10 +76,10 @@ def test_saved_versions_keep_their_fingerprints():
 
 
 @pytest.mark.parametrize("cmp,values,state,rule", [
-    ("at_least", ["0.05"], ev.PASS, "at least +5 % against 1h before"),
-    ("at_least", ["0.10"], ev.FAIL, "at least +10 % against 1h before"),
-    ("at_most", ["-0.05"], ev.FAIL, "at most -5 % against 1h before"),
-    ("between", ["0.05", "0.10"], ev.PASS, "+5 % to +10 % against 1h before"),
+    ("at_least", ["0.05"], ev.PASS, "at least +5% against 1h before"),
+    ("at_least", ["0.10"], ev.FAIL, "at least +10% against 1h before"),
+    ("at_most", ["-0.05"], ev.FAIL, "at most -5% against 1h before"),
+    ("between", ["0.05", "0.10"], ev.PASS, "+5% to +10% against 1h before"),
 ])
 def test_open_interest_by_magnitude(cmp, values, state, rule):
     """1 080 against 1 000 an hour before: +8 %."""

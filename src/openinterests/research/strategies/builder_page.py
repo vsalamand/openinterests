@@ -353,7 +353,7 @@ SCRIPT = r"""
     bearish: "Bearish", bullish: "Bullish", fast_above: "Fast above slow", fast_below: "Fast below slow"};
   var OPT = {rsi: "RSI", cvd: "CVD", both: "Both", either: "Either"};
   var HIDDEN = {pivot: 1, bound: 1, cvd: 1};                                  // a technical setting, kept at its value, never shown
-  function yearly(h) { var x = parseFloat(String(h).replace(",", ".")); return isNaN(x) ? "" : (Math.round(x * 8760 * 10) / 10) + " %/yr"; }
+  function yearly(h) { var x = parseFloat(String(h).replace(",", ".")); return isNaN(x) ? "" : (Math.round(x * 8760 * 10) / 10) + "%/yr"; }
   function dirOf(m, c) {
     if (!m) return "both";
     if (m.id === "divergence") return c.comparison === "bearish" ? "short" : "long";
@@ -463,7 +463,7 @@ SCRIPT = r"""
       h += '<button class="prow" data-rc="' + i + '"><span class="pk">Candle</span><span class="pv">' + esc(w[0] + " · " + w[2]) + "<small>" +
         esc("the " + U[g.timeframe] + " setup candle") + '</small></span><span class="chev">›</span></button>'; });
     h += e.order ? rrow("ent-order", "Order", "Limit " + priceWords(e.order, long_), trig ? "placed at the trigger close" : "placed at Confirm")
-      : rrow("ent-order", "Order", "At once · max " + pctOf(e.max_over || "0.01") + " % " + (long_ ? "above" : "below") + " the close");
+      : rrow("ent-order", "Order", "At once · max " + pctOf(e.max_over || "0.01") + "% " + (long_ ? "above" : "below") + " the close");
     return seg + '<div class="kcardlist rrows r-entry" id="bentry">' + h + "</div>"; }
   //: THE PAGE IN THE TRADER'S REASONING (Playbook v15, Vincent 2026-10-27; SMB Capital's framework as reference, our
   //: words kept): Context → Setup (the movement and the level it relates to) → Entry (the confirmation, then the
@@ -532,7 +532,7 @@ SCRIPT = r"""
     if (!o) words = "At once";
     else if (o.price === "breakout_level" && trig) { op = level; words = "Limit on the level"; }
     else if (o.price === "at_b") { op = level != null ? level : 10; words = "Limit at B" + P; }
-    else { op = closeP - (closeP - stop) * 0.3; words = "Limit " + pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
+    else { op = closeP - (closeP - stop) * 0.3; words = "Limit " + pctOf(o.pct || "0.01") + "% " + (long_ ? "under" : "above") + " the close"; }
     var FX = CX + 190, entry = op == null ? [CX + 20, closeP] : [FX, op];
     var ep = entry[1], tp = ep + R * Math.max(ep - stop, 0.6);
     //: THE FILL, HYPOTHETICAL: from the close, a little further, then back to the order — never a gain drawn
@@ -829,8 +829,8 @@ SCRIPT = r"""
           Object.keys(p.params || {}).every(function (x) { return String(c.params[x]) === String(p.params[x]); })) return k; }
     return -1; }
   var EX = {
-    "m.body": [["Body 91 %", 1, [22, 74], [18, 78]], ["Body 14 %", 0, [44, 52], [10, 92]]],
-    "m.upper_wick": [["Wick 5 %", 1, [14, 60], [12, 86]], ["Wick 60 %", 0, [56, 80], [10, 86]]]};
+    "m.body": [["Body 91%", 1, [22, 74], [18, 78]], ["Body 14%", 0, [44, 52], [10, 92]]],
+    "m.upper_wick": [["Wick 5%", 1, [14, 60], [12, 86]], ["Wick 60%", 0, [56, 80], [10, 86]]]};
   function example(id) {
     return EX[id] ? '<div class="ex">' + EX[id].map(function (e) { var col = e[1] ? "#26a69a" : "#8C8C88";
       return '<figure class="' + (e[1] ? "yes" : "no") + '"><svg viewBox="0 0 60 100" width="60" height="100" aria-hidden="true"><line x1="30" x2="30" y1="' + e[3][0] +
@@ -1046,7 +1046,7 @@ SCRIPT = r"""
   }
   function riskVal(f) { var r = S.doc.risk, parts = f[0].split("."); return parts.length === 2 ? r[parts[0]][parts[1]] : r[f[0]]; }
   //: AN OPTIONAL RULE NOT SET (minimum RR at entry, Vincent 2026-10-16): « Off », typed empty
-  function riskShown(f, v) { if (v == null) return "Off"; return f[2] === "choice" ? (f[5].filter(function (o) { return o[0] === v; })[0] || [v, v])[1] : f[2] === "pct" ? pctOf(v) + " %" : f[2] === "hours" ? v + " h" : String(v); }
+  function riskShown(f, v) { if (v == null) return "Off"; return f[2] === "choice" ? (f[5].filter(function (o) { return o[0] === v; })[0] || [v, v])[1] : f[2] === "pct" ? pctOf(v) + "%" : f[2] === "hours" ? v + " h" : String(v); }
   function risk() {
     el("brisk").innerHTML = '<div class="kcardlist">' + K.risk.map(function (f) {
       var v = riskVal(f), lim = K.cat.limits[f[0]], tag = "";
@@ -1087,7 +1087,7 @@ SCRIPT = r"""
       return rules.length ? [rules.join(" + "), "invalidation · " + invWords(comp).join(" · "), "Setup · " + u]
         : ["Incomplete · no setup rule", "", "Setup · " + u, "bad"]; }
     if (m === "entry") {
-      var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + " % max", lim = e.order ? "limit " + priceWords(e.order, long_) : "";
+      var mx = (long_ ? "+" : "−") + pctOf(e.max_over) + "% max", lim = e.order ? "limit " + priceWords(e.order, long_) : "";
       if (e.kind === "confirmation") return ["At Confirm · " + (lim || mx), "", "Entry · " + u];
       return [triggerWords(comp), waitWords(comp) + " · " + (lim || mx), "Entry · " + U[e.timeframe]]; }
     if (m === "stop" && ["c", "signal_extreme", "extreme_n"].indexOf(comp.stop.kind) >= 0) return [modVal(comp, "stop").replace(" candles", "") + " · " + u, ""];
@@ -1108,14 +1108,14 @@ SCRIPT = r"""
   function modVal(comp, m) {
     var long_ = comp.direction === "long", e = comp.entry, s = comp.stop, t = comp.target, v = comp.validity;
     if (m === "direction") return long_ ? "Long" : "Short";
-    if (m === "entry") return e.kind === "structure" ? (long_ ? "Structure A-B-C" : "Structure A′-B′-C′") : "Signal close " + (WN[e.timeframe] || e.timeframe) + " · " + (long_ ? "+" : "−") + pctOf(e.max_over) + " % max";
+    if (m === "entry") return e.kind === "structure" ? (long_ ? "Structure A-B-C" : "Structure A′-B′-C′") : "Signal close " + (WN[e.timeframe] || e.timeframe) + " · " + (long_ ? "+" : "−") + pctOf(e.max_over) + "% max";
     if (m === "stop" && s.kind === "signal_extreme" && swept()) return long_ ? "Under the wick" : "Above the wick";
     if (m === "stop") return {c: long_ ? "Under C" : "Above C′", signal_extreme: long_ ? "Under the signal candle" : "Above the signal candle", extreme_n: (long_ ? "Low" : "High") + " of last " + s.n + " candles",
-      level: s.period + " " + (K.names[s.level] || s.level), share: pctOf(s.share) + " % from entry"}[s.kind];
+      level: s.period + " " + (K.names[s.level] || s.level), share: pctOf(s.share) + "% from entry"}[s.kind];
     if (m === "target") return {key_level: "Key level", r_multiple: t.r + " R", level: t.period + " " + (K.names[t.level] || t.level)}[t.kind];
     if (m === "validity") return v.kind === "hours" ? v.hours + " h" : v.n + " candles";
     if (m === "after_fill") return exitVal(comp);
-    return pctOf(S.doc.risk.risk_per_plan) + " % · " + (S.doc.risk.capital_base === "reference" ? "allocated capital" : "account"); }
+    return pctOf(S.doc.risk.risk_per_plan) + "% · " + (S.doc.risk.capital_base === "reference" ? "allocated capital" : "account"); }
   //: THE RULE AFTER THE FILL (lot 6b): « Stop · Target », « 12 × 4h », « 4h close < C »
   function exitTf(comp) { if (comp.configuration) return U[comp.configuration.timeframe];
     return comp.entry.kind === "structure" ? "4h" : (comp.entry.timeframe || "4h"); }
@@ -1326,11 +1326,11 @@ SCRIPT = r"""
       el("bkeep").onclick = function () { box.innerHTML = ""; };
       el("bdoremove").onclick = function () { confirmOp({op: "remove", index: i}, "Removed"); };
       box.scrollIntoView({block: "nearest"}); }); }
-  //: A LIMIT'S PRICE IN THE TRADER'S WORDS (M3, lot P4): « at B », « at the breakout level », « 1 % under the close »
+  //: A LIMIT'S PRICE IN THE TRADER'S WORDS (M3, lot P4): « at B », « at the breakout level », « 1% under the close »
   function priceWords(o, long_) {
     if (o.price === "at_b") return long_ ? "at B" : "at B′";
     if (o.price === "breakout_level") return "on the level";
-    return pctOf(o.pct || "0.01") + " % " + (long_ ? "under" : "above") + " the close"; }
+    return pctOf(o.pct || "0.01") + "% " + (long_ ? "under" : "above") + " the close"; }
   //: A ROW OPENS ITS OWN SETTINGS (Playbook v15 review): « confirmation » — its unit, trigger and wait; « level » — the
   //: level; « order » — the order, its price rule and how long it rests; none — the whole sheet
   function editEntry(want, part, how) {

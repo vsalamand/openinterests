@@ -483,7 +483,7 @@ def share_of_volume(delta, volume) -> "str | None":
     if v <= 0:
         return None
     x = (D(str(delta)) / v * 100).quantize(D(1), rounding=ROUND_HALF_UP)
-    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)} %"
+    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)}%"
 
 
 def tone(x) -> str:
@@ -525,13 +525,13 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
         return f'<div><span>{h(name)}</span>{ui.skeleton(attrs=attrs)}</div>'
     covered = spot.get("covered") is True
     cvd_cell = waits("CVD 24h", f' data-sk="cvd" data-pair="{h(cvd_pair)}"') if covered and c is None and cvd_pair else None
-    book_cell = (waits("OB depth ±5 %", ' data-sk="book" data-books="' + h(" ".join(f"{v}:{p}" for v, p in books)) + '"')
+    book_cell = (waits("OB depth ±5%", ' data-sk="book" data-books="' + h(" ".join(f"{v}:{p}" for v, p in books)) + '"')
                  if covered and b is None and books else None)
     cells = [cvd_cell or cell("CVD 24h",
                   (h(money_signed(c["usd"])) + (f" <em>{h(share)} of volume</em>" if share else "")) if c else None,
                   bool(c) and c["close_ms"] < now_ms // (4 * H) * (4 * H), why_, cls=tone(c["usd"]) if c else "",
                   raw=True),
-             book_cell or cell("OB depth ±5 %", pct_signed(b["imbalance"]) if b else None,
+             book_cell or cell("OB depth ±5%", pct_signed(b["imbalance"]) if b else None,
                                bool(b) and b["at_ms"] < now_ms - fresh, why_, cls=tone(b["imbalance"]) if b else "")]
     if perps:
         ch, fh = perps["oi_24h_pct"], perps["funding_h_pct"]
@@ -540,7 +540,7 @@ def context(spot: "dict | None", perps: "dict | None", *, venues: str, at_ms: "i
         cells += [cell("OI · 24h", h(money_short(perps["oi_usd"])) + change, old, raw=True),
                   #: THE ANNUALIZED RATE FIRST, the hourly one small beside it (Vincent, 2026-10-14)
                   cell(f"Funding · {'shorts pay' if fh < 0 else 'longs pay'}",
-                       f'{h(signed_whole(perps["funding_yr_pct"]))} %/yr <em>{"−" if fh < 0 else ""}{abs(fh):.4f} %/h</em>',
+                       f'{h(signed_whole(perps["funding_yr_pct"]))}%/yr <em>{"−" if fh < 0 else ""}{abs(fh):.4f}%/h</em>',
                        old, cls=tone(fh), raw=True)]
     else:
         cells += [cell("OI · 24h", None, why="not captured"), cell("Funding", None, why="not captured")]

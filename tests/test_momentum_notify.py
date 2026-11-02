@@ -154,7 +154,7 @@ def test_the_view_read_from_the_proposal_is_the_plans():
 def test_the_card_is_the_short_momentum_card_on_its_instrument():
     card = REND.texte_initial(proposee())
     assert card.startswith("<b>#7 COINA · LONG</b>\n⏰ Valid until <b>Sun 4 Oct, 02:00</b>\n")
-    assert ("Entry ≈ <b>3.500</b>\nSL <b>3.180</b> (−9.14 %)\nRisk −$75 · 0.75 % of capital\n"
+    assert ("Entry ≈ <b>3.500</b>\nSL <b>3.180</b> (−9.14%)\nRisk −$75 · 0.75% of capital\n"
             "+2R <b>4.140</b>: trailing stop starts, nothing sold") in card
     assert "<pre>" not in card and "234.37" not in card
     assert "BTC-PERP" not in card and not FORBIDDEN.search(card)
@@ -206,7 +206,7 @@ def test_a_followed_plan_is_listed_and_proposed_on_the_list_no_card_pushed(tmp_p
     assert out["proposed"] == [EXAMPLE["plan_id"]]
     [liste] = scene.texts()
     assert liste.startswith("<b>Momentum Breakout · Asia open · 02:00 Paris</b>")
-    assert "<b>COINA</b> · breakout vol 2.3× · vs BTC +21 pts/7d · ΔOI 24h +8 %" in liste
+    assert "<b>COINA</b> · breakout vol 2.3× · vs BTC +21 pts/7d · ΔOI 24h +8%" in liste
     assert "Entry" not in liste
     f = scene.fiche()
     assert f["approval"]["number"] == 1 and f["events"][-1]["kind"] == "sent"
@@ -224,7 +224,7 @@ def test_plans_and_candidates_are_one_list_by_score(tmp_path):
     b["score"] = dict(b["score"], total="49.0")
     scene = Scene(tmp_path, plan(), b,
                   others=[("COINC", "41.0", "plan"), ("COIND", "30.2", "candidate")],
-                  withheld={"COINC": "stop beyond 10 %"})
+                  withheld={"COINC": "stop beyond 10%"})
     scene.run()
     [liste] = scene.texts()
     assert liste.index("<b>COINA</b>") < liste.index("<b>COINB</b>")
@@ -237,7 +237,7 @@ def test_plans_and_candidates_are_one_list_by_score(tmp_path):
 def test_a_scan_with_candidates_and_no_plan_sends_nothing(tmp_path):
     """Vincent, 2026-09-30: only plans one can act on reach Telegram."""
     scene = Scene(tmp_path, others=[("COINC", "41.0", "plan")],
-                  withheld={"COINC": "stop beyond 10 %"})
+                  withheld={"COINC": "stop beyond 10%"})
     scene.run()
     assert scene.texts() == []
 
@@ -693,7 +693,7 @@ def test_the_opened_card_shows_the_follows_latest_mark(tmp_path):
     scene.run()
     scene.open()
     text = scene.double.envoyes[scene.card()]["text"]
-    assert "Price <b>3.6205</b> at " in text and "· +3.44 % vs entry" in text
+    assert "Price <b>3.6205</b> at " in text and "· +3.44% vs entry" in text
 
 
 def test_an_opening_says_where_its_time_went(tmp_path, caplog):

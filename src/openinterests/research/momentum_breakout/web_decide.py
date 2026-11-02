@@ -528,7 +528,7 @@ class Desk:
                 facts = self._move_facts(f)
                 #: ITS PRICE BOUND, AS EXECUTION APPLIES IT (review, 2026-10-18): an IOC limit 1 % from the mid
                 from ..machine.hl_transport import SLIPPAGE
-                bound = f"limit {Decimal(str(SLIPPAGE)) * 100:.0f} % from mid"
+                bound = f"limit {Decimal(str(SLIPPAGE)) * 100:.0f}% from mid"
                 got["close_rows"] = ([["Close", f"{abs(facts['qty']).normalize():f} {ui_short(facts['coin'])} · "
                                        f"{'Short' if facts['short'] else 'Long'} · {bound}", ""]]
                                      + close_estimates(facts, Decimal(1)) if facts else
@@ -1702,7 +1702,7 @@ class Desk:
             rest = abs(x["qty"]) - part
             side = -1 if x["short"] else 1
             at = None if x["stop"] is None else side * rest * (x["stop"] - x["entry"])
-            rows = [["Reduce", f"{part.normalize():f} {unit} · {int(Decimal(str(value)) * 100)} %".strip(), ""],
+            rows = [["Reduce", f"{part.normalize():f} {unit} · {int(Decimal(str(value)) * 100)}%".strip(), ""],
                     ["Left", f"{rest.normalize():f} {unit}".rstrip(), ""],
                     ["At the stop", "No stop resting" if at is None else money(at),
                      "amb" if at is None else "neg" if at < 0 else "pos"]]

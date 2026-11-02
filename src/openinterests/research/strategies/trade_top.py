@@ -155,13 +155,13 @@ _MONEY = ("universe", "m.volume")
 
 
 def _pct(x, sign=True) -> str:
-    return ui.signed_pct(D(str(x)) * 100) if sign else f"{(D(str(x)) * 100).quantize(D('0.1'))} %"
+    return ui.signed_pct(D(str(x)) * 100) if sign else f"{(D(str(x)) * 100).quantize(D('0.1'))}%"
 
 
 def _pct_rule(x) -> str:
     """A rule's bound in %: « +30 % », « −1 % », « +2.5 % » — no trailing zero."""
     v = (D(str(x)) * 100).normalize()
-    return f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):f} %"
+    return f"{'+' if v > 0 else '−' if v < 0 else ''}{abs(v):f}%"
 
 
 def _money(x) -> str:
@@ -189,7 +189,7 @@ def _value(c: dict, raw, *, short: bool) -> str:
             return _pct(raw, sign=False)
         if e in _FUND:
             f = D(raw) * 100
-            return ("−" if f < 0 else "") + f"{abs(f):.4f} %/h"
+            return ("−" if f < 0 else "") + f"{abs(f):.4f}%/h"
         if e == "m.spot_cvd":                         # signed, as the trade page's « CVD 24h » (lot C)
             x = D(raw)
             return ("+" if x > 0 else "−" if x < 0 else "") + _money(abs(x)) + " · Binance spot"
@@ -222,10 +222,10 @@ def _rule(c: dict, floor=None) -> str:
     if cmp in ("rising", "falling"):
         return cmp
     if e == "m.range_width":                            # a width has no sign: « < 12 % »
-        fmt = lambda x: f"{(D(str(x)) * 100).normalize():f} %"      # noqa: E731
+        fmt = lambda x: f"{(D(str(x)) * 100).normalize():f}%"      # noqa: E731
         return {"below": lambda: f"< {fmt(v[0])}", "above": lambda: f"> {fmt(v[0])}",
                 "at_most": lambda: f"≤ {fmt(v[0])}", "at_least": lambda: f"≥ {fmt(v[0])}"}[cmp]()
-    fmt = (lambda x: _pct_rule(x)) if e in _PCT else (lambda x: ("−" if D(x) < 0 else "") + f"{abs(D(x)) * 100:.2f} %/h") \
+    fmt = (lambda x: _pct_rule(x)) if e in _PCT else (lambda x: ("−" if D(x) < 0 else "") + f"{abs(D(x)) * 100:.2f}%/h") \
         if e in _FUND else (lambda x: words._money(x)) if e in _MONEY else (lambda x: f"{D(x).normalize():f}")
     try:
         return {"between": lambda: f"{fmt(v[0])}–{fmt(v[1])}", "above": lambda: f"> {fmt(v[0])}",

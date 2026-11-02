@@ -36,7 +36,7 @@ def test_a_role_chosen_gives_the_others_their_default_and_the_saved_version_conf
     assert (stored["comparison"], stored["values"], stored["role"]) == ("at_most", ["0.30"], "abstain")   # its complement
     assert [c["role"] for c in got["draft"]["selection"]["criteria"]] == [
         "context", "context", "context", "context", "setup", "abstain", "context", "context", "context"]
-    assert got["abstains"][5] == "> +30 %" and got["abstains"][0] is None          # shown: what the author set
+    assert got["abstains"][5] == "> +30%" and got["abstains"][0] is None          # shown: what the author set
     assert (got["builder"][5]["comparison"], got["builder"][5]["values"]) == ("above", ["0.30"])   # the sheet's
     c0 = got["draft"]["selection"]["criteria"][0]
     got = e.edit("copy", {"op": "replace", "index": 5, "criterion": {k: said[k] for k in said if k != "role"}})
@@ -86,7 +86,7 @@ def test_in_a_browser_the_author_sets_the_abstention_and_the_complement_is_store
             assert p.input_value('#blayer [data-val="0"]') == "30"
             p.click('#blayer [data-sa="1"]')
             converted(p)                                               # Momentum's v6: its conversion said, first
-            p.wait_for_function("document.querySelector('.kcard[data-ci=\"5\"]').textContent.indexOf('> +30 %') >= 0")
+            p.wait_for_function("document.querySelector('.kcard[data-ci=\"5\"]').textContent.indexOf('> +30%') >= 0")
             c = store.draft(root, momentum.ID)["selection"]["criteria"][5]
             assert (c["comparison"], c["role"]) == ("at_most", "abstain") and float(c["values"][0]) == 0.3
             b.close()

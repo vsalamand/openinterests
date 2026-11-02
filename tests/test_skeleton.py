@@ -40,7 +40,7 @@ def test_the_design_system_has_one_skeleton():
 def test_positioning_missing_from_the_cache_is_a_skeleton_the_page_fills():
     html = _ctx({"covered": True, "cvd": None, "book": None}, cvd_pair="ZROUSDT", books=BOOKS)
     assert _cell(html, "CVD 24h") == '<b class="oi-sk" aria-busy="true" data-sk="cvd" data-pair="ZROUSDT"></b>'
-    assert _cell(html, "OB depth ±5 %") == ('<b class="oi-sk" aria-busy="true" data-sk="book" '
+    assert _cell(html, "OB depth ±5%") == ('<b class="oi-sk" aria-busy="true" data-sk="book" '
                                             'data-books="binance-spot:ZROUSDT coinbase:ZRO-USD"></b>')
     assert "not read" not in html
 
@@ -50,7 +50,7 @@ def test_positioning_the_server_has_is_never_a_skeleton():
             "book": {"imbalance": "-0.0100", "at_ms": NOW, "bids": "1", "asks": "1"}}
     with_data = _ctx(spot, cvd_pair="ZROUSDT", books=BOOKS)
     assert with_data == _ctx(spot) and 'oi-sk' not in with_data
-    assert _cell(with_data, "CVD 24h") == '<b class="neg">−$6.0M <em>−100 % of volume</em></b>'
+    assert _cell(with_data, "CVD 24h") == '<b class="neg">−$6.0M <em>−100% of volume</em></b>'
 
 
 def test_a_market_no_spot_venue_covers_says_so_as_before():

@@ -84,5 +84,5 @@ def test_the_conditions_of_momentum_v6_the_strength_in_two_rows_one_failing(tmp_
     assert "Strength 7d · vs BTC" in cond and "Strength 7d · vs ETH" in cond
     assert cond[cond.index("Strength 7d · vs BTC") + 1:cond.index("Strength 7d · vs BTC") + 3] == ["+0.1 pts", "+0.1 pts"]
     assert cond[cond.index("Strength 7d · vs ETH") + 1:cond.index("Strength 7d · vs ETH") + 3] == ["+5.2 pts", "+5.2 pts"]
-    assert re.findall(r'<span class="v now fail">([^<]*)</span>', page) == ["−3.5 %"]          # one failing: the OI
+    assert re.findall(r'<span class="v now fail">([^<]*)</span>', page) == ["−3.5%"]          # one failing: the OI
     pinned("rec-trade-page-conditions.html", page, "web")

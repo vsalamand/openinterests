@@ -73,9 +73,9 @@ def test_the_conditions_hold_the_re_readable_rules_only_failing_or_stale():
     check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=now_doc, oi_72h={"ZRO": D("38342693")},
                              detection_volume=D("42800000"), now_ms=NOW)
     assert [(x["label"], x["rule"], x["detection"], x["now"], x["state"]) for x in check["rows"]] == [
-        ("Trend", "D close > EMA 50", "—", "+35.0 %", "pass"),
-        ("OI vs 72h", "rising", "+8.8 %", "−3.5 %", "fail"),
-        ("Funding", "< 0.01 %/h", "—", "−0.0016 %/h", "pass")]                    # the A-B-C event is not a row
+        ("Trend", "D close > EMA 50", "—", "+35.0%", "pass"),
+        ("OI vs 72h", "rising", "+8.8%", "−3.5%", "fail"),
+        ("Funding", "< 0.01%/h", "—", "−0.0016%/h", "pass")]                    # the A-B-C event is not a row
     capture["ctx"]["ZRO"][0] = "40000000"
     old = dict(now_doc, close_ms=last - H4)
     check = signal.checklist(f, MOMENTUM, capture=capture, now_doc=old, oi_72h={"ZRO": D("38342693")}, now_ms=NOW)

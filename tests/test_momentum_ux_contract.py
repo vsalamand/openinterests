@@ -351,7 +351,7 @@ def test_the_buy_limit_keeps_two_r_without_being_the_rr_shown():
         assert (t - lim) / (lim - s) >= 2
     for target, stop, top, step in ((87471, 83845, 92000, 1), (0.13096, 0.10161, 0.2, 0.00001),
                                     (101, 99, 100.9, 0.01), (5000, 1, 10000, 1)):
-        lim, _ = plans.buy_limit(D(str(top)), "10 % stop limit", target=target, stop=stop,
+        lim, _ = plans.buy_limit(D(str(top)), "10% stop limit", target=target, stop=stop,
                                  step=D(str(step)))
         assert (D(str(target)) - lim) / (lim - D(str(stop))) >= plans.MIN_R_AT_LIMIT
     above = copy.deepcopy(BTC)

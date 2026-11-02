@@ -115,7 +115,7 @@ def scene(root, *, open_=False, closed=False) -> str:
 def test_the_scene_carries_the_rows_that_broke_on_a_phone(tmp_path):
     page = scene(tmp_path)
     #: the EMA row named once, its value one figure since the designer review (2026-10-18): 0.00391 / 0.00368 − 1
-    assert "EMA D · 50 &gt; 200" in page and "+6.3 %" in page and "ADX D · ≤ 20" in page
+    assert "EMA D · 50 &gt; 200" in page and "+6.3%" in page and "ADX D · ≤ 20" in page
     assert page.count("Δ 24h · ") == 2 and ">Abstains when<" in page and ">Context<" in page
 
 

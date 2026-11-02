@@ -154,7 +154,7 @@ def test_no_other_file_beside_the_records_is_ever_read_as_one(tmp_path):
 def test_the_list_s_no_order_line_only_when_no_recommendation_of_it_is_an_order():
     """Vincent, 2026-10-11: the lists said « no order can be sent » while their cards were Testnet orders."""
     paper = {"network": "paper", "order_type": "none — the Testnet campaign is not open"}
-    order = {"network": "testnet", "order_type": "limit IOC 0.2 % over the Testnet ask …"}
+    order = {"network": "testnet", "order_type": "limit IOC 0.2% over the Testnet ask …"}
     assert rt._list_off([paper, paper]) == "the Testnet campaign is not open"
     assert rt._list_off([paper, order]) is None and rt._list_off([order]) is None and rt._list_off([]) is None
 

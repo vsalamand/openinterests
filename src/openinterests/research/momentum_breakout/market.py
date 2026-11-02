@@ -279,7 +279,7 @@ def r_text(x) -> str:
 
 def pct_text(x, places="0.1") -> str:
     x = _q(x, places)
-    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)} %'
+    return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)}%'
 
 
 def market_name(coin: str) -> str:
@@ -360,7 +360,7 @@ def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
               "" if change is None else "pos" if change > 0 else "neg" if change < 0 else ""),
              ("24h volume", volume_text(ntl).replace(" Vol", ""), ""),
              ("Open interest", volume_text(oi * mark).replace(" Vol", ""), ""),
-             ("Funding", f"{fund} %", "pos" if fund >= 0 else "neg"),
+             ("Funding", f"{fund}%", "pos" if fund >= 0 else "neg"),
              ("Countdown", f"{left // 3_600_000:02d}:{left // 60_000 % 60:02d}:{left // 1000 % 60:02d}", ""))
     #: THE MARKET IN ONE STRIP UNDER ITS NAME (Vincent, 2026-10-06: « le bloc marché n'est
     #: pas au niveau ou mal placé »), as Hyperliquid's bar: one line, scrolled sideways
@@ -373,10 +373,10 @@ def stats(coin: str, capture: "dict | None", *, now_ms: int) -> str:
 CRITERIA = {"24 h volume": ("24h volume", "over $5M"), "trend": ("Trend", "Daily close above the 50 EMA"),
             "RSI": ("RSI", "Daily, 55 to 75"), "ADX": ("ADX", "Daily, over 22"),
             "relative strength": ("Strength", "outperforms BTC or ETH over 7 days"),
-            "structure": ("4h structure", ""), "24 h change": ("24h change", "at most +30 %"),
-            "7-day change": ("7-day change", "at most +60 %"),
+            "structure": ("4h structure", ""), "24 h change": ("24h change", "at most +30%"),
+            "7-day change": ("7-day change", "at most +60%"),
             "open interest": ("Open interest", "higher than 72 h before"),
-            "funding": ("Funding", "under 0.01 %/h")}
+            "funding": ("Funding", "under 0.01%/h")}
 
 
 def _detected(n: str, v: str) -> str:
@@ -390,16 +390,16 @@ def _detected(n: str, v: str) -> str:
         return f"{float(v):.1f}"
     if n == "relative strength":
         who, x = v.split("beats ")[1].split(" by ")
-        return f"{float(x.split()[0]) * 100:+.1f} % vs {who}"
+        return f"{float(x.split()[0]) * 100:+.1f}% vs {who}"
     if n == "structure":
         return "confirmed"
     if n in ("24 h change", "7-day change"):
-        return f"{float(v) * 100:+.1f} %"
+        return f"{float(v) * 100:+.1f}%"
     if n == "open interest":
         a, b = v.split(" vs ")
-        return f"{float(a) / float(b.split()[0]) * 100 - 100:+.1f} %"
+        return f"{float(a) / float(b.split()[0]) * 100 - 100:+.1f}%"
     if n == "funding":
-        return f"{float(v) * 100:.4f} %/h"
+        return f"{float(v) * 100:.4f}%/h"
     return v
 
 
@@ -415,12 +415,12 @@ def criteria_now(f, *, capture, scan, root=None, now_ms=None) -> dict:
         out["24 h volume"] = (volume_text(ntl).replace(" Vol", ""), at)
         change = cap.day_change(capture, coin)
         if change is not None:
-            out["24 h change"] = (f"{float(change) * 100:+.1f} %", at)
-        out["funding"] = (f"{float(funding) * 100:.4f} %/h", at)
+            out["24 h change"] = (f"{float(change) * 100:+.1f}%", at)
+        out["funding"] = (f"{float(funding) * 100:.4f}%/h", at)
         if root is not None:
             then = cap.open_interest_at(root, coin, at - cap.D_MINUS_3_MS)
             if then and D(str(then[0])) > 0:
-                out["open interest"] = (f"{float(oi) / float(then[0]) * 100 - 100:+.1f} %", at)
+                out["open interest"] = (f"{float(oi) / float(then[0]) * 100 - 100:+.1f}%", at)
     cand = next((c for c in (scan or {}).get("candidates") or () if c.get("coin") == coin), None)
     if cand:
         sat, ctx, facts = scan["decision_ms"], cand.get("context") or {}, cand.get("facts") or {}
@@ -431,10 +431,10 @@ def criteria_now(f, *, capture, scan, root=None, now_ms=None) -> dict:
             if ctx.get(key):
                 out[k] = (f"{float(ctx[key]):.1f}", sat)
         if cand.get("outperformance_7d") is not None:
-            out["relative strength"] = (f"{float(cand['outperformance_7d']) * 100:+.1f} % vs "
+            out["relative strength"] = (f"{float(cand['outperformance_7d']) * 100:+.1f}% vs "
                                         f"{cand.get('comparator', '')}".strip(), sat)
         if facts.get("change_7d") is not None:
-            out["7-day change"] = (f"{float(facts['change_7d']) * 100:+.1f} %", sat)
+            out["7-day change"] = (f"{float(facts['change_7d']) * 100:+.1f}%", sat)
         out["structure"] = ("confirmed" if facts.get("structure") else "—", sat)
     return out
 
@@ -670,7 +670,7 @@ def again_block(f, n, summary) -> str:
         capital = _base(f)
         said += (f" With the {'closed trade' if k == 1 else f'{k} closed trades'} ({money(done)}), a stop "
                  f"on this one would make {money(total)} on plan #{first}, "
-                 f"{_q(abs(total) / capital * 100, '0.1')} % of the ${capital.normalize():f} capital.")
+                 f"{_q(abs(total) / capital * 100, '0.1')}% of the ${capital.normalize():f} capital.")
     #: A SUM IS NEVER CUT after its sign: the word joiner keeps « −$1.96 » whole.
     return (f'<div class="why again"><h4>{h(title)}</h4>'
             f'<p>{h(said).replace("−$", "−&#8288;$")}</p></div>')
@@ -698,8 +698,8 @@ def _tp_sl(f, *, entry, size, stop, sale_qty, rested=(False, False), q=None) -> 
     loss = abs(D(str(size))) * abs(D(str(entry)) - D(str(stop)))
     #: « ✓ » ON A PROTECTION RESTING ON TESTNET (Vincent, 2026-10-12: Stop ✓ · Target ✓ kept in the position)
     ok = lambda on: ' <span class="ok">✓</span>' if on else ""
-    return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')} %{ok(rested[0])}")
-            + _row("SL", f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')} %{ok(rested[1])}"))
+    return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')}%{ok(rested[0])}")
+            + _row("SL", f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')}%{ok(rested[1])}"))
 
 
 def _side(lev, f=None) -> str:
@@ -806,7 +806,7 @@ def money_signed(x) -> str:
 def pct_signed(share) -> str:
     """A share (0.3712) as a whole signed percentage: « +37 % »; « 0 % » when it rounds to none."""
     x = (D(str(share)) * 100).quantize(D(1), rounding=ROUND_HALF_UP)
-    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)} %"
+    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x)}%"
 
 
 def money_short(x) -> str:

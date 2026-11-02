@@ -46,7 +46,7 @@ def test_a_level_the_contract_cannot_have_is_undecidable():
 
 def test_the_level_criterion_is_in_the_catalogue_and_said_in_the_editor_s_words():
     assert words.criterion(level("closes_below")) == ("Level", "4h close", "below Monthly · Previous High")
-    assert words.rule(level("within_pct", "2", timeframe="Weekly", element="open")) == "within 2 % of Weekly · Open"
+    assert words.rule(level("within_pct", "2", timeframe="Weekly", element="open")) == "within 2% of Weekly · Open"
     errors = []
     doc._criterion(level("closes_below", timeframe="Hourly"), "$", errors)
     assert errors and "timeframe" in errors[0]
