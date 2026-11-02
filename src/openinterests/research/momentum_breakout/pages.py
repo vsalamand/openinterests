@@ -1041,6 +1041,9 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         config=columns.load(root),
         prepared={c for c, d in manual.drafts(root).items() if manual.tagged(d)},
         extra=_markets_facts(root)))
+
+
+        prepared=manual.tagged_markets(root, approval_dir)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

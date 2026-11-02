@@ -604,7 +604,8 @@ def market_states(fiches, *, held=None, prepared=()) -> "tuple[dict, dict]":
         if is_open(f):
             words[coin] = "Partly filled" if f.get("partial") else "Short" if is_short(f) else "Long"
             hrefs[coin] = page_href(f)
-        elif f.get("limit_order") and coin not in words:
+        #: « LIMIT » ONCE ITS ORDER IS ON THE BOOK (`prepared_state`), never at Approve: `limit_order` is the entry's kind
+        elif f.get("limit_order") and f.get("prepared_state") in ("resting", "partly") and coin not in words:
             words[coin], hrefs[coin] = "Limit", page_href(f)
     for coin, p in (held or {}).items():
         if coin not in words:
