@@ -1,10 +1,14 @@
-"""MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1 and .4, lot 0): every market of the
-capture read by one function; each column ranked by its metric, highest or lowest first; a market whose value is not
-read is undetermined — never shown, kept apart from a failure; the product's default set; each row its state."""
+"""MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1 to .5, lots 0 and 5): every market of
+the capture read by one function; each column ranked by its metric and window, highest or lowest first; its filter and
+its conditions all to hold; a market whose value is not read is undetermined — never shown, kept apart from a failure;
+the product's default set; the user's columns kept on the server; each row its state."""
 from __future__ import annotations
 
+import json
 import re
 from decimal import Decimal as D
+
+import pytest
 
 from openinterests.research.momentum_breakout import columns, ui
 
@@ -13,98 +17,142 @@ CAP = {"t_ms": 1_793_000_000_000, "ctx": {
     "BTC": ["30000", "100000", "100000", "0.0000125", "3000000000"],
     "SUI": ["90000000", "3.4475", "3.45", "-0.000008", "400000000"],
     "WIF": ["95000000", "0.815", "0.815", "-0.000021", "73000000"],
-    "JUP": ["50000000", "0.495", "0.495", "-0.000003", "20000000"]},
-    "prev_day": {"BTC": "98000", "SUI": "3.3", "WIF": "0.80"}}
-BEFORE = {"BTC": ["29000", "99000", "99000", "0.00001", "2500000000"],
-          "SUI": ["86000000", "3.3", "3.3", "-0.00001", "400000000"],
-          "WIF": ["90000000", "0.8", "0.8", "-0.00002", "40000000"]}
+    "JUP": ["50000000", "0.495", "0.495", "-0.000003", "20000000"],
+    "xyz:GOLD": ["1000", "4000", "4000", "0.00001", "50000000"]},
+    "prev_day": {"BTC": "98000", "SUI": "3.3", "WIF": "0.80"},
+    "categories": {"xyz:GOLD": "commodities"}}
+DAY_BEFORE = {"BTC": ["29000", "99000", "99000", "0.00001", "2500000000"],
+              "SUI": ["86000000", "3.3", "3.3", "-0.00001", "400000000"],
+              "WIF": ["90000000", "0.8", "0.8", "-0.00002", "40000000"]}
+BASES = {"24h": DAY_BEFORE, "1h": {"SUI": ["89000000", "3.4", "3.4", "0", "1"]}}
+SQUEEZE = {"metric": "volume_change", "order": "highest", "window": "24h", "name": "Squeeze watch",
+           "filter": {"op": "at_least", "v": ["50"]},
+           "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]},
+                     {"metric": "oi", "op": "below", "v": ["300M"]}]}
 
 
 def text(html: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", " ", html).split())
 
 
+def board(**k):
+    return columns.board(CAP, bases=BASES, **k)
+
+
 def test_each_fact_is_its_definition_on_the_capture():
-    t = columns.facts(CAP, BEFORE)
+    t = columns.facts(CAP, BASES)
     assert t["BTC"]["oi"] == D("30000") * D("100000")
-    assert t["SUI"]["oi_change"] == (D("90000000") / D("86000000") - 1) * 100
-    assert t["WIF"]["volume_change"] == (D("73000000") / D("40000000") - 1) * 100
-    assert t["BTC"]["price_change"] == (D("100000") / D("98000") - 1) * 100
-    assert t["SUI"]["funding"] == D("-0.000008")
+    assert t["SUI"]["oi_change"]["24h"] == (D("90000000") / D("86000000") - 1) * 100
+    assert t["SUI"]["oi_change"]["1h"] == (D("90000000") / D("89000000") - 1) * 100
+    assert t["WIF"]["volume_change"]["24h"] == (D("73000000") / D("40000000") - 1) * 100
+    assert t["BTC"]["price_change"]["24h"] == (D("100000") / D("98000") - 1) * 100
+    #: Funding in its display unit: the hourly rate × the unit's hours × 100
+    assert columns.value(t["WIF"], "funding", "%/yr") == D("-0.000021") * 8760 * 100
+    assert columns.value(t["WIF"], "funding", "%/8h") == D("-0.000021") * 8 * 100
 
 
 def test_a_value_not_read_is_none_never_zero():
-    t = columns.facts(CAP, BEFORE)
-    #: JUP: no capture 24 hours before, no previous day price — its changes not read
-    assert t["JUP"]["oi_change"] is None and t["JUP"]["volume_change"] is None and t["JUP"]["price_change"] is None
-    #: the volume of 24 hours before unchanged: 0.0, a value read
-    assert t["SUI"]["volume_change"] == 0
-    assert columns.facts(CAP)["BTC"]["oi_change"] is None
+    t = columns.facts(CAP, BASES)
+    assert t["JUP"]["oi_change"]["24h"] is None and t["JUP"]["volume_change"]["24h"] is None
+    assert t["BTC"]["oi_change"]["4h"] is None                       # no capture 4 hours before
+    assert t["SUI"]["volume_change"]["24h"] == 0                       # unchanged: 0, a value read
+
+
+def test_hyperliquid_s_asset_types_a_first_dex_market_unlisted_is_crypto():
+    t = columns.facts(CAP)
+    assert t["BTC"]["type"] == "Crypto" and t["xyz:GOLD"]["type"] == "Commodities"
+    assert columns.category_of("km:XYZ", {}) is None                   # unlisted elsewhere: never guessed
 
 
 def test_three_statuses_failed_apart_from_unknown():
-    values = {"funding": D("-1"), "volume_change": None, "oi": D("5")}
-    below0 = ("funding", lambda x: x < 0)
-    at_least_50 = ("volume_change", lambda x: x >= 50)
-    under_3 = ("oi", lambda x: x < 3)
-    #: one condition read and failed decides, whatever is unread
-    assert columns.status("oi", values, [below0, at_least_50, under_3]) == "failed"
-    #: none failed, one unread: undetermined, never in
-    assert columns.status("oi", values, [below0, at_least_50]) == "unknown"
-    assert columns.status("oi", values, [below0]) == "in"
-    #: the ranking value itself unread
-    assert columns.status("volume_change", values) == "unknown"
+    f = {"funding": D("-0.00001"), "volume_change": {"24h": None}, "oi": D("400000000"), "type": "Crypto"}
+    spec = dict(SQUEEZE)
+    #: one condition read and failed (open interest above $300M) decides, whatever is unread
+    assert columns.status(f, spec) == "failed"
+    #: none failed, the ranking value unread: undetermined, never in
+    assert columns.status(dict(f, oi=D("1")), spec) == "unknown"
+    assert columns.status(dict(f, oi=D("1"), volume_change={"24h": D("60")}), spec) == "in"
 
 
-def test_a_column_ranks_by_its_metric_both_ways_and_keeps_the_unread_apart():
-    t = columns.facts(CAP, BEFORE)
-    rows, unknown = columns.ranked(t, "volume_change", "highest")
-    assert [c for c, _ in rows] == ["WIF", "BTC", "SUI"] and unknown == ["JUP"]
-    rows, _ = columns.ranked(t, "funding", "lowest")
-    assert [c for c, _ in rows] == ["WIF", "SUI", "JUP", "BTC"]
+def test_the_squeeze_column_ranks_what_holds_everything():
+    t = columns.facts(CAP, BASES)
+    rows, unknown = columns.ranked(t, SQUEEZE)
+    #: WIF holds all three; SUI's volume did not move (0 < 50); BTC's and GOLD's funding is positive; JUP undetermined
+    assert [c for c, _ in rows] == ["WIF"] and unknown == ["JUP"]
+
+
+def test_the_comparisons_are_the_builder_s():
+    assert columns.holds(D("5"), "above", ["4"]) and not columns.holds(D("4"), "above", ["4"])
+    assert columns.holds(D("4"), "at_least", ["4"]) and columns.holds(D("4"), "at_most", ["4"])
+    assert columns.holds(D("3"), "below", ["4"]) and columns.holds(D("4"), "between", ["4", "5"])
+    assert columns.number("300M") == D("300000000") and columns.number("−2.5") == D("-2.5")
+    assert columns.number("x") is None
+
+
+def test_a_column_ranks_both_ways_by_its_window():
+    t = columns.facts(CAP, BASES)
+    rows, _ = columns.ranked(t, {"metric": "funding", "order": "lowest", "window": "%/h"})
+    assert [c for c, _ in rows] == ["WIF", "SUI", "JUP", "xyz:GOLD", "BTC"]
+    rows, unknown = columns.ranked(t, {"metric": "oi_change", "order": "highest", "window": "1h"})
+    assert [c for c, _ in rows] == ["SUI"] and "BTC" in unknown
 
 
 def test_the_default_set_open_interest_first_each_title_its_unit_and_window():
-    page = columns.board(CAP, before=BEFORE, now_ms=CAP["t_ms"] + 139_000)
-    heads = re.findall(r'<span class="ctn">([^<]+)</span>.*?(?:<button type="button" class="dd">([^<]*)<|<span class="grow">)',
-                       page)
+    page = board(now_ms=CAP["t_ms"] + 139_000)
+    heads = re.findall(r'<span class="ctn">([^<]+)</span>.*?(?:class="dd" data-act="window">([^<]*)<|<span class="grow">)', page)
     assert [x[0] for x in heads] == ["Open interest $", "Volume %", "Open interest %", "Funding rate %"]
-    assert [x[1] for x in heads] == ["", "24h", "24h", "%/yr"]
-    #: Funding lowest first; the others highest first
+    assert [x[1] for x in heads] == ["All", "24h", "24h", "%/yr"]
     assert page.count('aria-label="Lowest first"') == 1 and page.count('aria-label="Highest first"') == 3
     assert "Updated " in page and '>2:41<' in page
+    assert page.count('data-act="add"') == 1
 
 
-def test_the_open_interest_column_lists_every_market_by_open_interest_its_share_under():
-    page = columns.board(CAP, before=BEFORE)
+def test_the_open_interest_column_lists_every_market_its_share_under_and_its_type_keeps_its_own():
+    page = board()
     first = page.split('data-col="1"')[0]
-    assert re.findall(r'data-coin="([^"]+)"', first) == ["BTC", "SUI", "WIF", "JUP"]
-    assert "4 markets · Hyperliquid" in text(first)
+    assert re.findall(r'data-coin="([^"]+)"', first) == ["BTC", "SUI", "WIF", "JUP", "xyz:GOLD"]
+    assert "5 markets · Hyperliquid" in text(first)
     total = sum(D(v[0]) * D(v[1]) for v in CAP["ctx"].values())
     assert columns.pct(D("30000") * D("100000") / total * 100) in first
+    gold = board(config={"columns": [{"metric": "oi", "order": "highest", "type": "Commodities"}], "phone": 0})
+    assert re.findall(r'data-coin="([^"]+)"', gold.split('<script id="oidata"')[0]) == ["xyz:GOLD"]
 
 
 def test_figures_as_the_market_shows_them_no_space_before_percent():
-    page = columns.board(CAP, before=BEFORE)
-    funding = page.split('data-col="3"')[1]
-    #: −0.000021 an hour × 8 760 × 100 = −18.4% a year, the minus spelled
+    page = board()
+    funding = page.split('data-col="3"')[1].split('<script')[0]
     assert "−18.4%" in funding and not re.search(r"\d %", text(funding))
     volume = page.split('data-col="1"')[1].split('data-col="2"')[0]
     assert "↑ 82.5%" in volume and "$73.0M" in volume
 
 
+def test_a_named_column_says_its_name_and_its_metric_under_it():
+    page = board(config={"columns": [SQUEEZE], "phone": 0})
+    assert '<span class="ctn">Squeeze watch</span>' in page
+    assert '<div class="chd2"><button type="button" class="dd" data-act="window">Volume % · 24h' in page
+    assert '<button type="button" class="cbtn on" data-act="filter"' in page
+    assert "1 market · Hyperliquid" in text(page.split('<script id="oidata"')[0])
+
+
 def test_fifty_rows_at_most_the_count_beside():
     ctx = {f"C{i:03d}": [str(100 + i), "1", "1", "0.00001", "1000"] for i in range(60)}
-    page = columns.board({"t_ms": 1, "ctx": ctx}, specs=({"metric": "oi", "order": "highest"},))
+    page = columns.board({"t_ms": 1, "ctx": ctx}, config={"columns": [columns.DEFAULT[0]], "phone": 0})
     assert page.count('class="row cr"') == 50 and "50 of 60 · Hyperliquid" in page
 
 
 def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
-    page = columns.board(CAP, before=BEFORE, states={"SUI": "Limit", "WIF": "Short"}, hrefs={"SUI": "/trade/7-sui"})
+    page = board(states={"SUI": "Limit", "WIF": "Short"}, hrefs={"SUI": "/trade/7-sui"})
     sui = re.search(r'<a class="row cr" href="/trade/7-sui" data-net="main" data-coin="SUI">.*?</a>', page).group(0)
     assert '<span class="stag">Limit</span>' in sui and '<div class="sub cp" data-px>$3.4475</div>' in sui
     assert '<span class="stag sh">Short</span>' in page
     assert '<div class="row cr" data-net="main" data-coin="BTC">' in page
+
+
+def test_the_page_carries_its_facts_and_configuration_for_its_script():
+    page = board(states={"SUI": "Limit"})
+    doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page).group(1))
+    assert doc["config"] == columns.default() and doc["states"] == {"SUI": "Limit"}
+    assert doc["facts"]["WIF"]["volume_change"]["24h"] == pytest.approx(82.5)
 
 
 def test_nothing_captured_a_placeholder_and_no_row():
@@ -112,17 +160,64 @@ def test_nothing_captured_a_placeholder_and_no_row():
     assert 'class="row cr"' not in page and "oi-sk" in page and "Updated" not in page
 
 
+# -- the configuration, kept on the server ---------------------------------------------------------------------------
+
+def test_a_configuration_is_cleaned_and_a_name_needs_a_condition():
+    got = columns.clean({"columns": [dict(SQUEEZE), {"metric": "oi_change", "name": "Mine", "window": "2d"}],
+                         "phone": 1})
+    assert got["columns"][0]["name"] == "Squeeze watch" and got["columns"][0]["where"][1] == {
+        "op": "below", "v": ["300M"], "metric": "oi"}
+    assert "name" not in got["columns"][1] and got["columns"][1]["window"] == "72h" and got["phone"] == 1
+
+
+@pytest.mark.parametrize("bad", [{"columns": []}, {"columns": [{"metric": "rsi"}]},
+                                 {"columns": [{"metric": "oi", "filter": {"op": "near", "v": ["1"]}}]},
+                                 {"columns": [{"metric": "oi", "filter": {"op": "above", "v": ["a lot"]}}]},
+                                 {"columns": [{"metric": "oi"}] * 9}])
+def test_anything_else_is_refused(bad):
+    with pytest.raises(ValueError):
+        columns.clean(bad)
+
+
+def test_kept_in_the_profile_and_read_back_the_default_without(tmp_path):
+    assert columns.load(tmp_path) == columns.default()
+    columns.save(tmp_path, {"columns": [SQUEEZE], "phone": 0}, at_ms=5)
+    doc = json.loads((tmp_path / "profile.json").read_text())
+    assert doc["markets"]["set_at_ms"] == 5 and columns.load(tmp_path)["columns"][0]["name"] == "Squeeze watch"
+    (tmp_path / "profile.json").write_text(json.dumps({"markets": {"columns": "?"}}))
+    assert columns.load(tmp_path) == columns.default()
+
+
+def test_the_desk_keeps_the_columns_and_refuses_a_bad_one(tmp_path):
+    from openinterests.research.momentum_breakout.web_decide import Desk
+    desk = Desk.__new__(Desk)
+    desk.service = type("S", (), {"_momentum": tmp_path})()
+    desk.clock = lambda: 7
+    assert desk.set_columns({"columns": [SQUEEZE], "phone": 0})[0] == 200
+    assert columns.load(tmp_path)["columns"][0]["metric"] == "volume_change"
+    code, out = desk.set_columns({"columns": [{"metric": "oi", "where": [{"metric": "oi", "op": "x", "v": ["1"]}]}]})
+    assert code == 400 and out["ok"] is False
+
+
 def test_market_states_position_limit_and_the_account_s_own():
     long_ = {"instrument": "SUI", "status": "open", "direction": "long", "approval": {"number": 7},
              "execution": {"state": "entered"}}
-    page = ui.market_states([long_], held={"BTC": {"size": D("-0.5")}})
-    assert page[0]["BTC"] == "Short"
+    words, _hrefs = ui.market_states([long_], held={"BTC": {"size": D("-0.5")}})
+    assert words["BTC"] == "Short"
 
 
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
-    files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, before=BEFORE)
+    files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES)
     home = files["index.html"]
-    assert '<div class="page wide">' in home and home.count('<section class="rd"') == 4
+    assert '<div class="page wide">' in home and home.count('<section class="rd') == 4
     for gone in ("Last scan", "Next scan", "Watching", "RR "):
         assert gone not in home
     assert files["screener.html"] == home
+
+
+def test_the_capture_reads_hyperliquid_s_categories_and_none_unread():
+    from openinterests.research.momentum_breakout import capture
+    assert capture.categories(lambda body: [["xyz:GOLD", "commodities"], ["bad"]]) == {"xyz:GOLD": "commodities"}
+    def down(body):
+        raise OSError("down")
+    assert capture.categories(down) == {}

@@ -173,11 +173,26 @@ def read(*, post=post_json, clock=time.time, sizes: bool = False, pacer=None) ->
         raise Unavailable(f"{SOURCE}: no market could be read")
     t_ms = int(clock() * 1000)
     out = {"t_ms": t_ms, "source": SOURCE, "ctx": ctx, "invalid": sorted(invalid),
-           "markets": names, "unread": unread, "prev_day": prev}
+           "markets": names, "unread": unread, "prev_day": prev, "categories": categories(post, pacer)}
     if sizes:
         out["sizes"] = size
         out["fees"] = fee
     return out
+
+
+def categories(post=post_json, pacer=None) -> dict:
+    """`{market: category}` AS HYPERLIQUID CLASSES ITS MARKETS (`perpCategories`: crypto, stocks, commodities, indices,
+    fx, preipo, rates) — Markets' asset types (manual trade process mandate, revision 6); {} unread, never guessed."""
+    if pacer is not None:
+        pacer.spend(INFO_WEIGHT)
+    try:
+        answer = post({"type": "perpCategories"})
+    except Exception:                                   # noqa: BLE001
+        return {}
+    if not isinstance(answer, list):
+        return {}
+    return {x[0]: x[1] for x in answer
+            if isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) and isinstance(x[1], str)}
 
 
 def _day(t_ms: int) -> str:

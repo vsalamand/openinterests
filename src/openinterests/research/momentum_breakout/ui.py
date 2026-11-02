@@ -645,14 +645,15 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS + columns.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, capture, now_ms: int, held=None, before=None) -> dict:
+def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None) -> dict:
     """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
-    §0quinquies.1, lot 0): every market of the latest capture, the product's default set; no strategy's plan, no
-    Watching (A4) — a recommendation lives in Telegram and its page. `before`: `{coin: values}` of the capture 24 hours
-    earlier (`capture.ctx_at`). And the search. Positions is `trades.pages`' — one source (2026-10-13)."""
+    §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
+    the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
+    Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
+    `trades.pages`' — one source (2026-10-13)."""
     from . import columns
     words, hrefs = market_states(fiches, held=held)
-    home = shell("Markets", "Markets", columns.board(capture, before=before, states=words, hrefs=hrefs, now_ms=now_ms),
-                 wide=True)
+    home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs=hrefs, config=config,
+                                                     now_ms=now_ms), wide=True)
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}
