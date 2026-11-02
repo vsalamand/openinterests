@@ -855,3 +855,21 @@ def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(t
     p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
     assert "Not now" not in p.inner_text(".wz .psay")
     srv.server.shutdown()
+
+
+
+def test_on_a_phone_a_data_row_keeps_its_value_whole_its_share_under_it(tmp_path, sdk_types, browser):
+    """Found by the UX-M2 pass: « CVD Spot $ · 24h » broke its value at the minus sign on a phone (« − » alone on its
+    line). The value stays whole on the name's line; its share and source go under it."""
+    s = scene(tmp_path)
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
+        "spot_cvd": {"24h": "-537800"}, "spot_cvd_pct": {"24h": "-8.4"}}}}))
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 860})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    row = p.locator('.clist .cr:has-text("CVD Spot $")')
+    b, name = row.locator(".cv b"), row.locator("span").first
+    assert b.inner_text() == "−$537.8K" and b.bounding_box()["height"] < 30          # one line
+    assert abs(b.bounding_box()["y"] - name.bounding_box()["y"]) < 12                 # on the name's line
+    srv.server.shutdown()

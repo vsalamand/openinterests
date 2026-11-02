@@ -621,7 +621,9 @@ CSS = """
 .bpanel{padding-top:10px}
 .clist{padding:6px 0 14px}.clist .cr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:40px;padding:9px 0;
  border-bottom:1px solid #1F1F24;color:#9A9A96;font-size:14.5px}
-.clist .cv{display:flex;align-items:baseline;gap:10px;text-align:right}.clist .cv b{color:#F2F2F0;font-weight:600}
+.clist .cv{display:flex;align-items:baseline;gap:10px;text-align:right}.clist .cv b{color:#F2F2F0;font-weight:600;white-space:nowrap}
+.clist .cr>span:first-child{white-space:nowrap}
+@media (max-width:899px){.clist .cv{flex-wrap:wrap;justify-content:flex-end;row-gap:2px}.clist .cv i{flex-basis:100%}}
 .clist .cv b.pos{color:#26a69a}.clist .cv b.neg{color:#ef5350}.clist .cv i{font-style:normal;color:#8A8A93;font-size:13px}
 .clist .cv b em{font-style:normal;font-weight:400;color:#8A8A93;margin-left:8px}
 .clist .cfoot{padding-top:10px;color:#6E6E6A;font-size:12.5px}
