@@ -240,75 +240,9 @@ def _excluded_rows(record, *, hidden) -> str:
     return "".join(rows)
 
 
-#: THE ENGINE'S NEXT PASS, written by each of its passes (`strategies.engine.NEXT_FILE`) — read here as a file:
-#: nothing on the order path imports the strategies package
-NEXT_PASS = Path("recommendations") / "next-pass.json"
-
-
-def _last_pass(root) -> "int | None":
-    """The last close a pass of the engine judged a strategy in service at (Markets' « Last scan »), as written; None
-    before any."""
-    try:
-        return int(json.loads((Path(root) / NEXT_PASS).read_text())["last_ms"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-
-
-def _watching(root, now_ms: int, approval_dir=None) -> list:
-    """Markets' « Watching » rows, as the engine's last pass wrote them (`strategies.armed.VIEW` — the pages read no
-    strategy document): those still within their wait at `now_ms`, their candles left; none unread."""
-    try:
-        rows = json.loads((Path(root) / "recommendations" / "watching.json").read_text())["rows"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return []
-    #: A ROW WAITING FOR ITS TRIGGER OPENS ITS WAIT'S PAGE (Mainnet readiness plan, M3, lot P4)
-    waits = {(w["strategy"]["id"], w["instrument"]): w for w in _waits(root)}
-    #: A WAIT DECIDED SAYS SO ON ITS ROW (the four journeys' review, 2026-10-29): its state and number, the desk's words
-    decided = {}
-    if approval_dir:
-        for f in wait_fiches(root, approval_dir, now_ms):
-            words = wait_state_words(f)
-            if words:
-                decided[f["plan_id"]] = words
-    out = []
-    for w in rows:
-        if int(w["until_ms"]) <= now_ms:
-            continue
-        left = -(-(int(w["until_ms"]) - now_ms) // int(w["step_ms"]))
-        wait = waits.get((w.get("strategy_id"), w["coin"]))
-        state = decided.get(wait["id"]) if wait else None
-        #: NO WAIT COUNTED (Builder cadrage 42, § 3): a Setup watched until its own end says no candles left
-        no_count = int(w["until_ms"]) >= 4_102_444_800_000          # `recommendations.NO_END_MS`
-        out.append(dict(w, left="" if no_count else f"{left} {w['unit']} candle{'s' if left != 1 else ''} left",
-                        **({"href": ui.wait_href(wait["id"]), "then": _then(wait)} if wait else {}),
-                        **({"state": state} if state else {})))
-    return out
-
-
-def _then(wait: dict) -> "str | None":
-    """WHAT A WAIT DOES AT ITS TRIGGER, ON ITS WATCHING ROW (the four journeys' review, 2026-10-29): B « Then at once ≤
-    $3.5350 », its cap tried at once; C « Then limit $3.5000 », resting on the book at its exact price; unread, nothing."""
-    try:
-        if wait.get("order"):
-            return f"Then limit {ui.price_text(Decimal(str(wait['order']['price'])))}"
-        side = "≥" if wait.get("direction") == "short" else "≤"
-        return f"Then at once {side} {ui.price_text(Decimal(str(wait['entry']['worst_entry'])))}"
-    except (KeyError, TypeError, ArithmeticError, ValueError):
-        return None
-
-
-def _waits(root) -> list:
-    """The waits still waiting for their trigger; none unread."""
-    from openinterests.research import recommendations as recs
-    try:
-        return [w for w in recs.waiting(root) if w.get("status") == recs.WAITING]
-    except (OSError, ValueError):
-        return []
-
-
 def wait_fiches(root, approval_dir, now_ms: int, label=None) -> list:
     """EACH WAIT'S PAGE (Mainnet readiness plan, M3, lot P4): a wait still waiting, at its own address
-    (`ui.wait_href`) — opened from Watching, never a row of Markets —, with its latest proposal's number; one whose
+    (`ui.wait_href`) — opened from its Telegram card, never a row of Markets —, with its latest proposal's number; one whose
     trade runs, as a recommendation's."""
     from openinterests.research import recommendations as recs
     from openinterests.research import recommendations_telegram as rt
@@ -360,16 +294,6 @@ def wait_state_words(f) -> "str | None":
             "sending": "Sending", "resting": "Order resting", "partly": "Partly filled"}.get(f.get("prepared_state"))
     n = (f.get("approval") or {}).get("number")
     return f"{word}{f' · #{n}' if n else ''}" if word else None
-
-
-def _next_close(root, now_ms: int) -> "int | None":
-    """The next close a pass judges a strategy in service at, as the engine's last pass wrote it, if still ahead;
-    None otherwise — the next 4h close then, as before."""
-    try:
-        got = int(json.loads((Path(root) / NEXT_PASS).read_text())["close_ms"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return got if got > now_ms else None
 
 
 def _next_scan(after_ms: int) -> str:
@@ -1082,12 +1006,9 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: MARKETS LISTS THE PLANS TRADABLE NOW (Vincent, 2026-10-13): none on a market in position — the account's
     #: own positions too
     files.update(ui.pages(
-        former + recos, scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None,
-        capture=capture.latest(root, now_ms=rendered_ms), testnet_marks=marks or {},
-        now_ms=rendered_ms, held=set(acct["positions"]) if acct else set(),
-        oi_before=capture.open_interests_at(root, rendered_ms - capture.D_MINUS_1_MS),
-        next_close_ms=_next_close(root, rendered_ms), last_scan_ms=_last_pass(root),
-        watching=_watching(root, rendered_ms, approval_dir)))
+        former + recos, capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms,
+        held=acct["positions"] if acct else {},
+        before=capture.ctx_at(root, rendered_ms - capture.D_MINUS_1_MS)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

@@ -34,10 +34,10 @@ def write(root, *rs):
         (d / f"{r['id']}.json").write_text(json.dumps(r))
 
 
-def test_a_recommendation_is_a_markets_row_and_the_frozen_trade_page_like_a_momentum_plan(tmp_path):
-    """Vincent, 2026-10-11: no page of its own — Momentum's trade path, common to every strategy: the same
-    Markets row (by strategy name, its RR), the same trade page (chart, trade block, Approve then Confirm,
-    Testnet), at its trade's address; no `rec-` page any more."""
+def test_a_recommendation_has_the_frozen_trade_page_like_a_momentum_plan(tmp_path):
+    """Vincent, 2026-10-11: no page of its own — Momentum's trade path, common to every strategy: the same trade
+    page (chart, trade block, Approve then Confirm, Testnet), at its trade's address; no `rec-` page any more. No
+    Markets row: Markets lists markets, not plans (manual trade process mandate, revision 6, A4)."""
     from openinterests.research import recommendations_telegram as rt
     from openinterests.research.machine.l4.proposal import Proposer
     from openinterests.research.momentum_breakout import market, pages as mpages
@@ -51,9 +51,9 @@ def test_a_recommendation_is_a_markets_row_and_the_frozen_trade_page_like_a_mome
     fs = mpages.rec_fiches(tmp_path, approval, NOW)
     #: one plan per (strategy, market): the proposed one; the expired one and the one never proposed gone
     assert [(f["instrument"], f["plan_id"], f["approval"]["number"]) for f in fs] == [("AVAX", avax["id"], 7)]
-    files = ui.pages(fs, scan=None, capture=None, testnet_marks={"AVAX": "11.2"}, now_ms=NOW)
+    files = ui.pages(fs, capture=None, now_ms=NOW)
     home = files["screener.html"]
-    assert home.count('data-kind="plan"') == 1 and "Divergence fade" in home and 'data-kind="recommendation"' not in home
+    assert 'data-kind="plan"' not in home and "Divergence fade" not in home
     assert not [k for k in files if k.startswith("rec-")]
     page = market.pages(fs, root=None, capture=None, marks={"AVAX": "11.2"}, scan=None, now_ms=NOW)[
         ui.file_of(ui.trade_href("AVAX", 7))]

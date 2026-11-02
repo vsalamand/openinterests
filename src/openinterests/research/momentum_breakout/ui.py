@@ -141,7 +141,7 @@ body{margin:0;background:#0A0A0B;color:#F2F2F0;font:15px/1.4 'IBM Plex Sans',sys
  -webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 a{color:inherit;text-decoration:none}
 body.detail{padding-bottom:0}
-.wrap{max-width:1180px;margin:0 auto}
+.wrap{max-width:1180px;margin:0 auto}.wrap:has(.page.wide){max-width:none}
 .sec{color:#9A9A96}.mut{color:#6E6E6A}.pos{color:#4ADE80}.neg{color:#FB7185}
 .oi-sk{display:inline-block;min-width:4.5em;min-height:1em;border-radius:6px;color:transparent!important;vertical-align:middle;
  background:linear-gradient(90deg,#1C1C20 0%,#26262B 50%,#1C1C20 100%);background-size:200% 100%;animation:oisk 1.4s ease-in-out infinite}
@@ -348,6 +348,10 @@ if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliq
 function tick(){var n=document.getElementById("nextscan");if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
   n.textContent="Next scan in "+(m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min");}
 tick();setInterval(tick,30000);
+//: THE NEXT CAPTURE'S COUNTDOWN on Markets (manual trade process, lot 0): « next in 2:41 », every second
+function cap(){var n=document.getElementById("nextcap");if(!n)return;var s=Math.max(0,Math.floor((+n.dataset.at-Date.now())/1000));
+  n.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+cap();setInterval(cap,1000);
 function fund(){var fd=document.querySelector("[data-funding]");if(!fd)return;var l=3600000-Date.now()%3600000,p=function(x){return String(x).padStart(2,"0");};
   fd.textContent=p(Math.floor(l/3600000))+":"+p(Math.floor(l/60000)%60)+":"+p(Math.floor(l/1000)%60);}
 fund();setInterval(fund,1000);
@@ -477,7 +481,8 @@ def account_menu(network: "str | None") -> str:
             f'<a href="profile/notifications/">Notifications</a><a href="strategies/">Playbook</a></div></details>')
 
 
-def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True) -> str:
+def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
+          wide: bool = False) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). The account menu names the circuit's network
     (Mainnet readiness plan, M1): « Testnet », never Mainnet (Vincent, 2026-10-19)."""
@@ -494,7 +499,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
             f'{account_menu(network)}</div>'
-            f'<div class="page">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
+            f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 
 
@@ -553,27 +558,6 @@ def signed_pct(x, places="0.1") -> str:
     return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)} %'
 
 
-def plan_cols(f, *, values, before, price, volume, figure, fig_class) -> str:
-    """MARKETS' DESKTOP COLUMNS (Vincent, 2026-10-13, Markets by OI level): Open interest · OI 24h · Funding ·
-    24h vol · Last price · Target · RR — « — » where a figure is not read, never a zero."""
-    oi = change = fund = None
-    if values:
-        oi = D(values[0]) * D(values[1])
-        if before is not None and D(str(before)) > 0:
-            change = (D(values[0]) / D(str(before)) - 1) * 100
-        fund = (D(values[3]) * 100).quantize(D("0.0001"))
-    tone = lambda x: "" if x is None or x == 0 else " pos" if x > 0 else " neg"          # noqa: E731
-    target = price_text(f["target"]["price"]) if f.get("target") else ""
-    #: FUNDING AS HYPERLIQUID SHOWS IT: per hour, the minus spelled, red when negative
-    fund_text = "—" if fund is None else ("−" if fund < 0 else "") + f"{abs(fund)} %"
-    return (f'<span class="col n">{h(money_short(oi)) if oi is not None else "—"}</span>'
-            f'<span class="col n{tone(change)}">{h(signed_pct(change)) if change is not None else "—"}</span>'
-            f'<span class="col n{" neg" if fund is not None and fund < 0 else ""}">{h(fund_text)}</span>'
-            f'<span class="col n">{h(volume.replace(" Vol", "")) if volume else "—"}</span>'
-            f'<span class="col n" data-px>{h(price)}</span><span class="col n">{h(target)}</span>'
-            f'<span class="col n {fig_class}" data-fig>{h(figure)}</span>')
-
-
 def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_cols=None, sub=None, sub_html=None,
          way=None):
     extra_cols = extra_cols if extra_cols is not None else _cols(f, kind, price=price, volume=volume, figure=figure,
@@ -603,89 +587,23 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def screener_body(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
-                  next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None, watching=()) -> str:
-    """The home page's body: header, then the plans tradable now (Vincent, 2026-10-13): no position — Positions
-    lists them —, no plan whose stop the price has crossed, none on a market where a position is open, whatever
-    its strategy (one trade per market): the open plans' and recommendations' and `held`, the account's.
-    ORDERED BY OPEN INTEREST IN DOLLARS (Vincent, 2026-10-13, never by RR), a Long before a Short at equal level;
-    `oi_before`: `{coin: open interest}` of the capture 24 hours before, the OI 24h column's base."""
-    ctx = (capture or {}).get("ctx", {})
-    #: THE LAST PASS OF THE ENGINE THAT JUDGED A STRATEGY IN SERVICE (timeframe mandate §5, lot 6), given; the
-    #: latest detection's otherwise
-    last = last_scan_ms if last_scan_ms is not None else (scan.get("signal_close_ms") or scan.get("decision_ms") if scan else None)
-    #: THE NEXT PASS THAT JUDGES A STRATEGY IN SERVICE (timeframe mandate §4), given; the next 4h close otherwise
-    nxt = next_scan_ms(now_ms) if next_close_ms is None else next_close_ms + SCAN_DELAY_MS
-    head = (f'<div class="stratrow"><span class="grow"></span>'
-            f'<a class="iconbtn" href="search.html" aria-label="Search">{ICON_SEARCH}</a></div>'
-            f'<div class="scanline"><span><i class="dot"></i>Last scan '
-            f'{paris(last) + " Paris" if last else "—"}</span><span class="grow"></span>'
-            f'<span id="nextscan" data-at="{nxt}">Next scan in {left_text(nxt - now_ms)}</span></div>'
-            '<div class="lh m"><span>Asset · Open interest</span><span>Last price · RR</span></div>'
-            '<div class="lh d"><span class="grow">Asset</span><span class="col n">Open interest</span>'
-            '<span class="col n">OI 24h</span><span class="col n">Funding</span>'
-            '<span class="col n">24h vol</span><span class="col n">Last price</span>'
-            '<span class="col n">Target</span><span class="col n">RR</span></div>')
-    in_position = set(held) | {f["instrument"] for f in fiches if is_open(f)}
-    rows = []
-    for f in (f for f in fiches if is_candidate(f, now_ms) and f["instrument"] not in in_position):
-        values = ctx.get(f["instrument"])
-        price = D(values[1]) if values else D(f["execution"]["suggested"]["entry_price"])
-        #: A LIMIT RESTING FROM CONFIRM (M3, lot P4): its RR at its limit, fixed — not the price now's
-        at = D(str(f["limit_order"]["price"])) if f.get("limit_order") else price
-        rr = rr_now(f, at)
-        if rr is None:                                  # its stop crossed: not tradable now
-            continue
-        #: UNDER THE STRATEGY'S MINIMUM RR AT ENTRY (Vincent, 2026-10-16): listed, greyed like a row Testnet cannot take
-        grey = not executable(f, testnet_marks) or entry_rr.rr_refusal(f, at) is not None
-        oi = D(values[0]) * D(values[1]) if values else None
-        volume = volume_text(values[4]) if values else ""
-        #: THE RR COLOURED (Vincent, 2026-10-14); a row Testnet cannot take stays grey
-        figure, cls = f"RR {rr}", "mut" if grey else "pos"
-        cols = plan_cols(f, values=values, before=(oi_before or {}).get(f["instrument"]), price=price_text(price),
-                         volume=volume, figure=figure, fig_class=cls)
-        key = (oi is None, -(oi or 0), is_short(f), f["instrument"])
-        row = _row(f, "plan", price=price_text(price), volume=volume, figure=figure, fig_class=cls,
-                   grey=grey, href=page_href(f), net="main", extra_cols=cols,
-                   sub=f"OI {money_short(oi) if oi is not None else '—'}",
-                   #: A LIMIT FROM CONFIRM SAYS IT ON ITS ROW (the four journeys' review, 2026-10-29): the order it rests
-                   #: at, beside its strategy — never read as an immediate entry
-                   way=f"Limit {price_text(D(str(f['limit_order']['price'])))}" if f.get("limit_order") else None)
-        rows.append((key, row.replace(" data-fig>", ">") if f.get("limit_order") else row))
-    body = head + ("".join(r for _k, r in sorted(rows, key=lambda x: x[0])) if rows else
-                   f'<div class="empty">No trade candidate. Next scan {paris(nxt - SCAN_DELAY_MS)} Paris.</div>')
-    return body + watching_section(watching, ctx)
-
-
-def _listed(x) -> list:
-    return list(x) if isinstance(x, (list, tuple)) else [x]
-
-
-def watching_section(watching, ctx) -> str:
-    """« WATCHING · WAITING FOR THE ENTRY » (swing trader experience mandate, lot 5, D3): under the tradable plans, one
-    row per armed configuration — the strategy and its units, what it waits for and its candles left, its
-    invalidation —, by open interest in dollars; nothing when nothing is armed."""
-    if not watching:
-        return ""
-    def oi(w):
-        v = ctx.get(w["coin"])
-        return D(v[0]) * D(v[1]) if v else None
-    rows = []
-    for w in sorted(watching, key=lambda w: (oi(w) is None, -(oi(w) or 0), w["coin"], w["strategy"])):
-        o = oi(w)
-        tag = "a" if w.get("href") else "div"
-        rows.append(f'<{tag} class="row watch"' + (f' href="{h(w["href"])}"' if w.get("href") else "")
-                    + f' data-coin="{h(w["coin"])}">{logo(w["coin"])}<div class="mid">'
-                    f'<div class="name">{h(short(w["coin"]))}</div>'
-                    #: DECIDED, SAID IN PLACE (the four journeys' review, 2026-10-29): « Waiting for its 1H trigger · #3 »
-                    + (f'<div class="sub"><b class="ok">{h(w["state"])}</b></div>' if w.get("state") else "") +
-                    f'<div class="sub">{h(w["strategy"])} · {h(w["pair"])}</div>'
-                    f'<div class="sub">{h(w["waits"])}{" · " + h(w["left"]) if w["left"] else ""}</div>'
-                    + (f'<div class="sub">{h(w["then"])}</div>' if w.get("then") else "") +
-                    f'<div class="sub">Invalid if {h(" or ".join(_listed(w["invalidation"])))}</div></div>'
-                    f'<div class="end"><div class="sub">OI {money_short(o) if o is not None else "—"}</div></div></{tag}>')
-    return ('<div class="lh watchsec"><span>Watching</span><span>Open interest</span></div>'
-            + "".join(rows))
+def market_states(fiches, *, held=None) -> "tuple[dict, dict]":
+    """WHAT EACH MARKET HOLDS (mandate §1.5, revision 6 §0quinquies.1), `({coin: words}, {coin: href})`: its position
+    — « Long », « Short », « Partly filled » while its rest rests —, else its limit on the book — « Limit » —, each
+    opening its trade's page; a position the account holds (`held`, `{coin: {"size": …}}`) without a trade of ours,
+    its side alone. A market absent holds nothing."""
+    words, hrefs = {}, {}
+    for f in fiches:
+        coin = f["instrument"]
+        if is_open(f):
+            words[coin] = "Partly filled" if f.get("partial") else "Short" if is_short(f) else "Long"
+            hrefs[coin] = page_href(f)
+        elif f.get("limit_order") and coin not in words:
+            words[coin], hrefs[coin] = "Limit", page_href(f)
+    for coin, p in (held or {}).items():
+        if coin not in words:
+            words[coin] = "Short" if D(str(p["size"])) < 0 else "Long"
+    return words, {c: x for c, x in hrefs.items() if x}
 
 
 def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
@@ -723,17 +641,18 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 
 
 def assets() -> dict:
-    from . import market
-    return {STYLE_FILE: CSS + market.CSS, SCRIPT_FILE: LIVE_JS}
+    from . import columns, market
+    return {STYLE_FILE: CSS + market.CSS + columns.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, scan, capture, testnet_marks: dict, now_ms: int, held=frozenset(), oi_before=None,
-          next_close_ms: "int | None" = None, last_scan_ms: "int | None" = None, watching=()) -> dict:
-    """The pages of the frozen UX this delivery writes: the Screener at the home page and at its former
-    address, and the search. Positions is `trades.pages`' — one source (2026-10-13)."""
-    home = shell("Markets", "Markets", screener_body(fiches, scan=scan, capture=capture,
-                                                       testnet_marks=testnet_marks, now_ms=now_ms, held=held,
-                                                       oi_before=oi_before, next_close_ms=next_close_ms,
-                                                       last_scan_ms=last_scan_ms, watching=watching))
+def pages(fiches, *, capture, now_ms: int, held=None, before=None) -> dict:
+    """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
+    §0quinquies.1, lot 0): every market of the latest capture, the product's default set; no strategy's plan, no
+    Watching (A4) — a recommendation lives in Telegram and its page. `before`: `{coin: values}` of the capture 24 hours
+    earlier (`capture.ctx_at`). And the search. Positions is `trades.pages`' — one source (2026-10-13)."""
+    from . import columns
+    words, hrefs = market_states(fiches, held=held)
+    home = shell("Markets", "Markets", columns.board(capture, before=before, states=words, hrefs=hrefs, now_ms=now_ms),
+                 wide=True)
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}

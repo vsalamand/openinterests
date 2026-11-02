@@ -44,18 +44,13 @@ def card(s):
     return trade_view.decide_card(f, n, base=None)
 
 
-def test_a_watching_row_opens_its_wait_s_page_and_markets_lists_no_wait(tmp_path, sdk_types):
+def test_a_wait_has_its_own_page_and_markets_lists_no_wait(tmp_path, sdk_types):
+    """Its page at its own address (opened from its card; Watching left Markets: revision 6, A4)."""
     s = a_wait(tmp_path)
     root = s.tn.sc.root
-    view = {"rows": [{"coin": "COINA", "strategy": "Fade", "strategy_id": s.w["strategy"]["id"], "pair": "4H → 1H",
-                      "waits": WORDS["words"], "invalidation": WORDS["invalid"], "until_ms": s.tn.sc.t * 1000 + 9 * 3_600_000,
-                      "unit": "4H", "step_ms": 14_400_000}]}
-    (root / "recommendations" / "watching.json").write_text(json.dumps(view))
-    [row] = pages._watching(root, s.tn.sc.t * 1000)
-    assert row["href"] == ui.wait_href(s.w["id"]) == "/wait/fade-coina-cfg1-w"
-    assert f'href="{row["href"]}"' in ui.watching_section([row], {})
     f = fiche_of(s)
-    assert f["href"] == row["href"] and f["approval"] is None                       # no number before its proposal
+    assert f["href"] == ui.wait_href(s.w["id"]) == "/wait/fade-coina-cfg1-w"
+    assert f["approval"] is None                                                     # no number before its proposal
     assert pages.rec_fiches(root, s.tn.sc.approval, s.tn.sc.t * 1000) == []          # never a row of Markets
 
 
@@ -440,17 +435,6 @@ def test_a_part_filled_reads_partly_filled_on_its_one_message_until_its_entry_en
             "stop": "3.18", "target_px": "3.62", "target_qty": "4"}
     assert "Partly filled" in tnm.cycle(7, "COINA", dict(base, stage="protected"))
     assert "Position open" in tnm.cycle(7, "COINA", dict(base, stage="protected", filled="416"))
-
-
-def test_markets_says_a_limit_s_rr_at_its_limit_fixed(tmp_path, sdk_types):
-    from openinterests.research.momentum_breakout import profile
-    s = a_wait(tmp_path)
-    w = {k: v for k, v in s.w.items() if k != "waiting"}
-    f = profile.attach(s.tn.sc.root, recs.as_fiche(dict(w, status="open", order={"kind": "limit", "price": "3.30"}),
-                                                    attempt="x-y-1", number=1, now_ms=s.tn.sc.t * 1000))
-    html = ui.pages([f], scan=None, capture={"ctx": {"COINA": ["1", "3.45", "3.45", "0", "1"]}}, testnet_marks={},
-                    now_ms=s.tn.sc.t * 1000)["index.html"]
-    assert f"RR {ui.rr_now(f, D('3.30'))}" in html and "data-fig>RR" not in html
 
 
 # -- the independent review of b75f560d (2026-10-20): a part filled is a position; a protection said on facts --------------
