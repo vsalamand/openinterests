@@ -1,0 +1,133 @@
+"""THE FACTS PASS COVERS THE WHOLE UNIVERSE, HOUR AFTER HOUR (review of 2026-11-02, IMPORTANT: the first pass on the VPS
+was cut by its unit's limit after 205 of 346 markets and published nothing).
+
+- Each market's facts carry their own time; the pass publishes as it goes, so an interrupted pass keeps what it read.
+- A pass starts with the markets never valued, then the oldest: an interruption never leaves the same markets behind.
+- The pass stops starting markets at its deadline, before its unit's limit; what is not reached is « pending », never
+  confused with a value really unavailable (read, with its reason).
+- The weekly whole re-read is spread over passes, a few markets each.
+- A market without fresh facts for longer than `LATE_MS` is « late », and the pass says it (its unit's alert).
+"""
+from __future__ import annotations
+
+import json
+
+from openinterests.research.momentum_breakout import columns
+from openinterests.research.strategies import markets_facts as mf
+from tests.test_markets_facts import NOW, Reader, perps_rows, spot_rows
+
+H = 3_600_000
+COINS = ["A", "B", "C", "D", "E"]
+
+
+def _run(root, coins=COINS, now=NOW, stop_after=None, read=None):
+    done = []
+
+    def stop():
+        return stop_after is not None and len(done) >= stop_after
+    read = read or Reader()
+    return mf.run(root, coins, now_ms=now, read=read, daily_read=read, spot_rows=spot_rows, perps_rows=perps_rows,
+                  stop=stop, progress=done.append)
+
+
+def test_an_interrupted_pass_publishes_what_it_read_and_says_the_rest_is_pending(tmp_path):
+    doc = _run(tmp_path, stop_after=2)
+    assert sorted(doc["at"]) == ["A", "B"] and doc["at"]["A"] == NOW
+    assert doc["pending"] == ["C", "D", "E"]
+    assert doc["complete"] is False
+    assert mf.load(tmp_path)["pending"] == ["C", "D", "E"]
+
+
+def test_the_next_pass_starts_with_the_markets_never_valued_then_the_oldest(tmp_path):
+    _run(tmp_path, stop_after=2)
+    order = []
+    doc = mf.run(tmp_path, COINS, now_ms=NOW + H, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+                 perps_rows=perps_rows, stop=lambda: len(order) >= 3, progress=order.append)
+    assert order == ["C", "D", "E"]
+    assert doc["complete"] is False and doc["pending"] == []        # A and B still fresh: nothing pending
+    order.clear()
+    mf.run(tmp_path, COINS, now_ms=NOW + 2 * H, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+           perps_rows=perps_rows, stop=lambda: False, progress=order.append)
+    assert order[:2] == ["A", "B"]                                    # the oldest first
+
+
+def test_a_complete_pass_covers_every_market(tmp_path):
+    doc = _run(tmp_path)
+    assert doc["complete"] is True and doc["pending"] == [] and doc["late"] == []
+    assert sorted(doc["at"]) == COINS
+
+
+def test_a_value_really_unavailable_is_read_with_its_reason_not_pending(tmp_path):
+    from openinterests.research.momentum_breakout import candles as cd
+
+    class Failing(Reader):
+        def __call__(self, coin, interval, start, now):
+            if coin == "C":
+                raise cd.Unavailable("C: candles not served")
+            return super().__call__(coin, interval, start, now)
+    doc = _run(tmp_path, read=Failing())
+    assert "C" in doc["at"] and "C" not in doc["pending"]
+    assert any("not served" in why for why in doc["unknown"]["C"].values())
+
+
+def test_a_market_left_unvalued_too_long_is_late(tmp_path):
+    _run(tmp_path, stop_after=2)
+    doc = mf.run(tmp_path, COINS, now_ms=NOW + mf.LATE_MS + H, read=Reader(), daily_read=Reader(),
+                 spot_rows=spot_rows, perps_rows=perps_rows, stop=lambda: True)
+    assert doc["late"] == COINS                                       # nothing valued since: every market late
+
+
+def test_a_market_that_left_the_universe_leaves_the_document(tmp_path):
+    _run(tmp_path)
+    doc = _run(tmp_path, coins=["A", "B"], now=NOW + H)
+    assert sorted(doc["at"]) == ["A", "B"] and "C" not in doc["markets"]
+
+
+def test_the_weekly_whole_re_read_is_spread_over_passes(tmp_path):
+    _run(tmp_path)
+    read = Reader()
+    later = NOW + mf.REFRESH_MS + H
+    mf.run(tmp_path, COINS, now_ms=later, read=read, daily_read=Reader(), spot_rows=spot_rows, perps_rows=perps_rows,
+           renew_per_pass=2)
+    step12 = 12 * H
+    assert len([s for (iv, s) in read.calls if iv == "12h" and s <= later - 300 * step12]) == 2
+
+
+def test_markets_shows_a_market_s_facts_by_its_own_time(tmp_path):
+    """Markets takes each market's values when THEIR time is fresh, not the document's."""
+    capture = {"t_ms": NOW + 3 * H, "ctx": {}}
+    extra = {"t_ms": NOW + 3 * H, "at": {"A": NOW + 3 * H, "B": NOW - H},
+             "markets": {"A": {"rsi": {"1h": "55"}}, "B": {"rsi": {"1h": "40"}}}}
+    assert columns._facts_of(extra, capture, "A") == {"rsi": {"1h": "55"}}
+    assert columns._facts_of(extra, capture, "B") == {}
+    #: a document written before the times per market: the document's time, as before
+    old = {"t_ms": NOW + 3 * H, "markets": {"B": {"rsi": {"1h": "40"}}}}
+    assert columns._facts_of(old, capture, "B") == {"rsi": {"1h": "40"}}
+
+
+def test_the_pass_and_markets_share_one_freshness():
+    assert mf.FRESH_MS == columns.FACTS_FRESH_MS
+
+
+def test_the_pass_says_its_coverage_and_alerts_only_on_late_markets(tmp_path):
+    doc = _run(tmp_path, stop_after=2)
+    code, line = mf.verdict(doc, valued=2, seconds=2100)
+    assert code == 0 and "valued 2 of 5 markets" in line and "incomplete" in line and "3 pending" in line
+    late = mf.run(tmp_path, COINS, now_ms=NOW + mf.LATE_MS + H, read=Reader(), daily_read=Reader(),
+                  spot_rows=spot_rows, perps_rows=perps_rows, stop=lambda: True)
+    code, line = mf.verdict(late, valued=0, seconds=1)
+    assert code == 1 and "5 late" in line and "A" in line
+    code, line = mf.verdict(_run(tmp_path / "full"), valued=5, seconds=60)
+    assert code == 0 and "complete" in line and "incomplete" not in line
+
+
+def test_the_deadline_ends_the_pass_before_its_unit_s_limit():
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    unit = (root / "deploy" / "openinterests-markets-facts.service").read_text()
+    limit = int(re.search(r"TimeoutStartSec=(\d+)", unit).group(1))
+    src = (root / "scripts" / "machine" / "markets_facts.py").read_text()
+    deadline = eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1))
+    #: room for the last market, paced, and the document's writing
+    assert deadline + 5 * 60 <= limit

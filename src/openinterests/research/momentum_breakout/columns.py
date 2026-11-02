@@ -120,10 +120,8 @@ def facts(capture, bases=None, extra=None) -> dict:
             "type": category_of(coin, cats),
             "oi_change": {w: _change(oi_units, base(w, OI)) for w in METRICS["oi_change"]["windows"]},
         }
-    #: THE HOURLY FACTS PASS (`strategies.markets_facts`): the Builder's values, fresh or not read at all
-    fresh = extra and (capture or {}).get("t_ms") and abs(capture["t_ms"] - int(extra.get("t_ms") or 0)) <= FACTS_FRESH_MS
     for coin, f in out.items():
-        got = ((extra or {}).get("markets") or {}).get(coin) or {} if fresh else {}
+        got = _facts_of(extra, capture, coin)
         for m in FROM_FACTS:
             f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
         #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
@@ -131,6 +129,18 @@ def facts(capture, bases=None, extra=None) -> dict:
                     for src, ms in (got.get("src") or {}).items()}
     del prev
     return out
+
+
+def _facts_of(extra, capture, coin: str) -> dict:
+    """THE HOURLY FACTS PASS (`strategies.markets_facts`): the Builder's values of `coin`, when THEIR time — the
+    market's own (`at`), else the document's — is fresh against the capture; otherwise not read at all."""
+    t = (capture or {}).get("t_ms")
+    if not extra or not t:
+        return {}
+    own = (extra.get("at") or {}).get(coin) if "at" in extra else extra.get("t_ms")
+    if own is None or abs(int(t) - int(own)) > FACTS_FRESH_MS:
+        return {}
+    return (extra.get("markets") or {}).get(coin) or {}
 
 
 def value(f: dict, metric: str, window: "str | None" = None, source: "str | None" = None) -> "Decimal | None":

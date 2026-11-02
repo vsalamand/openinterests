@@ -18,6 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 #: ITS CEILING IN THE SHARED MINUTE (A5): it reads only while the whole VPS spent less than this in the last minute
 CEILING = 600
+#: IT STARTS NO MARKET AFTER THIS (review of 2026-11-02): it ends before its unit's limit (TimeoutStartSec=2700) and
+#: before the next pass at :20; the next pass starts with what this one did not reach
+DEADLINE_S = 35 * 60
 
 
 def main() -> int:
@@ -34,11 +37,13 @@ def main() -> int:
     read = lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer)     # noqa: E731
     from openinterests.research.momentum_breakout import columns
     #: THE OTHER SOURCES MARKETS' COLUMNS ASK (§0quinquies.12), read for those metrics only
+    t0, valued = time.monotonic(), []
     doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
-                 sources=mf.asked(columns.load(root)))
-    logging.info("facts of %d markets, %d with a value not read, weight %s", len(doc["markets"]), len(doc["unknown"]),
-                 getattr(pacer, "total", "?"))
-    return 0
+                 sources=mf.asked(columns.load(root)), stop=lambda: time.monotonic() - t0 > DEADLINE_S,
+                 progress=valued.append)
+    code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
+    (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
+    return code
 
 
 if __name__ == "__main__":
