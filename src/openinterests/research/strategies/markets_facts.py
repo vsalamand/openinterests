@@ -1,0 +1,195 @@
+"""MARKETS' HOURLY FACTS PASS — manual trade process mandate §1.5 and lot 3 (revision 6, §0quinquies.1, .11, .12): for
+every market of the latest capture, each Context metric Markets offers, at each of its windows, valued by THE BUILDER'S
+OWN FUNCTIONS (`evaluate.judge` on a `Reading`, as the engine and the preview read one) — never a definition of its own.
+Written whole to `markets-facts.json` under the root; the minute's render and the desk read it.
+
+What it reads (measured, A5 — `openinterests-reviews/43-manual-trade-process/A5-MEASURE.md`): Hyperliquid's closed 1h,
+4h and 12h candles of each market, kept per market and interval (`KEEP`) and read again from their last candle only once
+it has closed — one request each, about 20 of the shared quota's weight —; its Daily candles from the engine's own
+cache (`daily_cache`); Binance's spot candles (the spot CVD and volume) and USDⓈ-M candles (the perps' CVD), one request
+per interval. Paced by the shared pacer, below the engine (never its priority). A value not read is absent, its reason
+kept: never zero, never guessed."""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+from decimal import Decimal as D
+from pathlib import Path
+
+from openinterests.research.momentum_breakout import candles as cd
+
+from . import binance
+from . import evaluate as ev
+
+FILE = "markets-facts.json"
+#: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300)
+KEEP = 320
+CACHE = Path("markets-facts") / "candles"
+#: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said
+REFRESH_MS = 7 * 86_400_000
+H = 3_600_000
+#: THE METRICS, each the Builder's criterion and the windows Markets offers (the Builder's own windows; 15M left out by
+#: its cost, A5)
+METRICS = {
+    "price_change": ("m.change", ("1h", "4h", "24h", "7d", "30d")),
+    "volume_change": ("m.volume_change", ("1h", "4h", "12h", "24h")),
+    "rsi": ("m.rsi", ("1h", "4h", "12h", "1D")),
+    "adx": ("m.adx", ("1h", "4h", "12h", "1D")),
+    "spot_cvd": ("m.spot_cvd", ("4h", "24h")),
+    "spot_volume_change": ("m.spot_volume_change", ("1h", "4h", "12h", "24h")),
+}
+#: THE PERPS' CVD (Binance USDⓈ-M), in dollars: Σ (2 × taker buy quote − quote volume) over the window's candles
+PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("4h", 6)}
+
+
+# -- the candles kept ----------------------------------------------------------------------------------------------
+
+def _path(root, coin: str, interval: str) -> Path:
+    from openinterests.research.momentum_breakout.chart import _safe
+    return Path(root) / CACHE / interval / f"{_safe(coin)}.json.gz"
+
+
+def _load(root, coin, interval) -> "dict | None":
+    try:
+        with gzip.open(_path(root, coin, interval), "rt") as f:
+            doc = json.load(f)
+        doc["rows"] = [{k: (D(v) if k in "ohlcv" else v) for k, v in r.items()} for r in doc["rows"]]
+        return doc
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _save(root, coin, interval, rows: list, full_ms: int) -> None:
+    p = _path(root, coin, interval)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    with gzip.open(tmp, "wt") as f:
+        json.dump({"full_ms": full_ms, "rows": [{k: (str(v) if k in "ohlcv" else v) for k, v in r.items()}
+                                                for r in rows[-KEEP:]]}, f, separators=(",", ":"))
+    os.replace(tmp, p)
+
+
+def kept(root, coin: str, interval: str, *, now_ms: int, read) -> list:
+    """THE CLOSED CANDLES OF `coin` ON `interval`, the last `KEEP`: from the series kept when its last candle is the one
+    closed last; its tail read and appended once a newer one has closed (the overlap must be the same candles, else the
+    whole series is read again); read whole when missing or a week old. A read that fails raises `cd.Unavailable`."""
+    step = cd.INTERVAL_MS[interval]
+    last_closed = now_ms // step * step - step
+    doc = _load(root, coin, interval)
+    if doc and doc["rows"] and now_ms - doc["full_ms"] < REFRESH_MS:
+        rows = doc["rows"]
+        if rows[-1]["t"] >= last_closed:
+            return rows
+        tail = read(coin, interval, rows[-1]["t"], now_ms)
+        same = {r["t"]: r for r in tail}
+        if rows[-1]["t"] in same and same[rows[-1]["t"]] == rows[-1]:
+            rows = rows + [r for r in tail if r["t"] > rows[-1]["t"]]
+            _save(root, coin, interval, rows, doc["full_ms"])
+            return rows[-KEEP:]
+    rows = read(coin, interval, now_ms - (KEEP + 2) * step, now_ms)
+    _save(root, coin, interval, rows, now_ms)
+    return rows[-KEEP:]
+
+
+# -- one market's facts --------------------------------------------------------------------------------------------
+
+def _perps_usd(rows: dict, interval: str, n: int, end_ms: int) -> "D | None":
+    step = binance.STEP[interval]
+    want = [end_ms // step * step - (i + 1) * step for i in range(n)]
+    if not all(t in rows for t in want):
+        return None
+    return sum((rows[t] for t in want), D(0))
+
+
+def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
+    """`({metric: {window: value}}, {metric|window: why})` for one market's reading: each value the Builder's judge
+    gives for its criterion — the same number a version's condition compares —; the perps' CVD in dollars."""
+    out, why = {}, {}
+    for m, (element, windows) in METRICS.items():
+        for w in windows:
+            v = ev.judge({"element": element, "comparison": "above", "values": ["-1e30"], "params": {"window": w}}, r)
+            if v.value is None:
+                why[f"{m}|{w}"] = v.reason or "not read"
+                continue
+            try:
+                x = D(str(v.value))
+            except Exception:                               # noqa: BLE001 — a value that is no number: not kept
+                why[f"{m}|{w}"] = "not a number"
+                continue
+            #: A CHANGE IN PERCENT, as Markets says it (the Builder compares fractions)
+            out.setdefault(m, {})[w] = str(x * 100 if m.endswith("_change") else x)
+    #: SPOT CVD AS A SHARE OF THE SPOT VOLUME (arbitrage I, ratified 2026-11-02; `trade_view.share_of_volume`): the same
+    #: hours the Builder's spot CVD sums, its delta over their quote volume
+    rows = (r.spot or {}).get("1h")
+    for w in ("4h", "24h"):
+        if not isinstance(rows, dict) or f"spot_cvd|{w}" in why:
+            why[f"spot_cvd_pct|{w}"] = why.get(f"spot_cvd|{w}", "not read")
+            continue
+        n, end = ev.SPOT_HOURS[w], (r.closed_at_ms or r.at_ms) // H * H
+        want = [end - (i + 1) * H for i in range(n)]
+        vol = sum((rows[t][1] for t in want), D(0))
+        if not vol:
+            why[f"spot_cvd_pct|{w}"] = "no spot volume in the window"
+            continue
+        out.setdefault("spot_cvd_pct", {})[w] = str(sum((rows[t][2] for t in want), D(0)) / vol * 100)
+    if isinstance(perps, dict):
+        for w, (iv, n) in PERPS_WINDOWS.items():
+            got = _perps_usd(perps.get(iv) or {}, iv, n, r.at_ms) if isinstance(perps.get(iv), dict) else None
+            if got is None:
+                why[f"cvd_perps|{w}"] = perps.get(iv) if isinstance(perps.get(iv), str) else "not read"
+            else:
+                out.setdefault("cvd_perps", {})[w] = str(got)
+    else:
+        for w in PERPS_WINDOWS:
+            why[f"cvd_perps|{w}"] = perps
+    return out, why
+
+
+def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows,
+            perps_rows=None) -> tuple:
+    """`(Reading, perps)`: one market's candles — Hyperliquid's 1h, 4h, 12h kept (`kept`), its Daily from the engine's
+    cache —, Binance's spot rows and USDⓈ-M rows; a read that fails is its reason, never a guess."""
+    H4 = 4 * H
+
+    def get(fn, *a, **k):
+        try:
+            return fn(*a, **k)
+        except (cd.Unavailable, binance.Unavailable) as exc:
+            return str(exc)
+    c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read) for iv in ("1h", "4h", "12h"))
+    daily = get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms)
+    #: THE BUILDER'S SPOT CRITERIA READ THE SPOT 1H CANDLES ALONE (`evaluate._spot`): two days serve every window
+    spot = {"1h": get(spot_rows, coin, "1h", now_ms - 3 * 86_400_000, now_ms)}
+    perps = {iv: get(perps_rows or binance.deltas_usd, coin, iv, now_ms - days * 86_400_000, now_ms)
+             for iv, days in (("1h", 2), ("4h", 3))}
+    r = ev.Reading(coin=coin, signal_candle_ms=now_ms // H4 * H4 - H4, at_ms=now_ms, daily=daily, four_hours=c4,
+                   candles={"1h": c1, "12h": c12}, spot=spot, closed_at_ms=now_ms // H * H)
+    return r, perps
+
+
+def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None) -> dict:
+    """THE PASS: every market's facts, written whole to `markets-facts.json`; returned."""
+    markets, unknown = {}, {}
+    for coin in coins:
+        r, perps = reading(root, coin, now_ms=now_ms, read=read, daily_read=daily_read, spot_rows=spot_rows,
+                           perps_rows=perps_rows)
+        got, why = facts_of(r, perps)
+        if got:
+            markets[coin] = got
+        if why:
+            unknown[coin] = why
+    doc = {"t_ms": int(now_ms), "markets": markets, "unknown": unknown}
+    p = Path(root) / FILE
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps(doc, separators=(",", ":")))
+    os.replace(tmp, p)
+    return doc
+
+
+def load(root) -> dict:
+    """The last pass's facts; `{}` before any or unreadable — every value then not read."""
+    try:
+        return json.loads((Path(root) / FILE).read_text())
+    except (OSError, ValueError):
+        return {}

@@ -1,0 +1,16 @@
+[Unit]
+# MARKETS' HOURLY FACTS PASS (manual trade process, lot 3): every market's Context metrics by the Builder's functions,
+# for Markets' columns and their conditions. Public reads only, no key, no message; paced under the engine (A5).
+Description=OpenInterests - Markets facts pass (one run)
+OnFailure=openinterests-alert@%n.service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=OI_NETWORK=testnet
+Type=oneshot
+WorkingDirectory=/root/openinterests
+Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
+ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/markets_facts.py
+TimeoutStartSec=2700
+MemoryMax=300M

@@ -1,0 +1,9 @@
+[Unit]
+Description=OpenInterests - Markets facts pass, every hour at 20 past (after the engine's pass)
+
+[Timer]
+OnCalendar=*-*-* *:20:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
