@@ -375,3 +375,18 @@ def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_pa
     assert levels({"coin": "AVAX", "unit": "4h"})["chosen"] == {"stop": swing["words"]}
     assert levels({"coin": "AVAX", "unit": "15m"})["unknown"] == {"*": "not available on this unit"}
     assert levels({"coin": "NOPE", "unit": "4h"})["unknown"] == {"*": "NOPE is not listed"}
+
+
+def test_a_manual_trade_awaiting_its_confirm_is_still_tagged_manual(tmp_path, sdk_types):
+    """Arbitrage B (« Manual » from its first price): after Approve the preparation is its record, awaiting Confirm —
+    the market still says « Manual » on the asset page's list until its order exists."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    assert s.desk.approve_asset("AVAX")["ok"]
+    assert manual.draft(s.root, "AVAX") is None                     # the draft became its record
+    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
+    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', left)
+    #: and on Markets, the minute's render holding it (lot 2: a manual trade renders no plan page)
+    from openinterests.research.momentum_breakout import pages
+    files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
+    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', files["index.html"])

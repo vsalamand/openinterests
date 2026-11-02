@@ -788,9 +788,8 @@ class Desk:
         except (OSError, ValueError):
             seen = {}
         states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
-        for c, d in manual.drafts(root).items():
-            if manual.tagged(d):
-                states.setdefault(c, "Manual")
+        for c in manual.tagged_markets(root, self.service._approval_dir):
+            states.setdefault(c, "Manual")
         books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
         try:
             o = int(origin) if origin not in (None, "") else None
