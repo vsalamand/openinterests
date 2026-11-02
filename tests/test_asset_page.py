@@ -214,3 +214,14 @@ def test_cancel_before_confirm_gives_the_preparation_back(tmp_path, sdk_types, b
     assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None
     assert manual.draft(s.root, "AVAX")["entry"] == "10.2" and "Risk $50.00" in text(p.inner_html("#oiprep"))
     srv.server.shutdown()
+
+
+def test_a_manual_trade_awaiting_its_confirm_is_still_tagged_manual(tmp_path, sdk_types):
+    """Arbitrage B (« Manual » from its first price): after Approve the preparation is its record, awaiting Confirm —
+    the market still says « Manual » on the asset page's list until its order exists."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    assert s.desk.approve_asset("AVAX")["ok"]
+    assert manual.draft(s.root, "AVAX") is None                     # the draft became its record
+    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
+    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', left)
