@@ -53,6 +53,10 @@ def test_the_stop_is_one_price_step_under_its_level_and_admissible_under_the_ent
     assert D(swing["level"]) == D("89.0") and D(swing["price"]) == D("88.99") and "why" not in swing
     _cs, got = run(entry="88", step=lambda v: D("0.01"))
     assert next(o for o in got["stop"] if o["name"] == "Swing low · 4H")["why"] == "above the entry"
+    #: A STOP ON THE ENTRY'S OWN LEVEL is no stop (UX-M2 scene, 2026-11-02: an Entry on Weekly · Previous low offered
+    #: that level one price step under it as the first Stop, RR 2219): the level itself must be beyond the entry
+    _cs, got = run(entry="89.0", step=lambda v: D("0.01"))
+    assert next(o for o in got["stop"] if o["name"] == "Swing low · 4H")["why"] == "at the entry"
 
 
 def test_a_short_mirrors_and_a_target_says_its_rr():
