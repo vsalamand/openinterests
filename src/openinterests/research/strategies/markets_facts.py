@@ -220,9 +220,10 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
     seen = {c: int(t) for c, t in (prev.get("seen") or {}).items() if c in coins}
     for c in coins:
         seen.setdefault(c, int(now_ms))
-    state = {"renewals": 0, "done": 0, "complete": True}
+    state = {"renewals": 0, "done": 0, "complete": False}
 
     def publish() -> dict:
+        #: « complete » only at the end of a pass that valued the whole universe: never while it runs
         doc = {"t_ms": int(now_ms), "markets": markets, "unknown": unknown, "at": at, "seen": seen,
                "universe": len(coins), "complete": state["complete"],
                "pending": sorted(c for c in coins if c not in at or now_ms - at[c] > FRESH_MS),
@@ -235,7 +236,6 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
 
     for coin in sorted(coins, key=lambda c: (at.get(c, -1), c)):
         if stop():
-            state["complete"] = False
             break
         renew = state["renewals"] < renew_per_pass and renewal_due(root, coin, now_ms=now_ms)
         state["renewals"] += renew
@@ -261,6 +261,7 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         progress(coin)
         if state["done"] % PUBLISH_EVERY == 0:
             publish()
+    state["complete"] = state["done"] == len(coins)
     return publish()
 
 

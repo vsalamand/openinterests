@@ -131,3 +131,18 @@ def test_the_deadline_ends_the_pass_before_its_unit_s_limit():
     deadline = eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1))
     #: room for the last market, paced, and the document's writing
     assert deadline + 5 * 60 <= limit
+
+
+def test_a_publication_during_the_pass_never_says_complete(tmp_path, monkeypatch):
+    """Seen on the VPS (2026-11-02 22:28 UTC): a publication every 25 markets said « complete » with 146 pending."""
+    monkeypatch.setattr(mf, "PUBLISH_EVERY", 2)
+    seen = []
+    real = mf.os.replace
+
+    def spy(src, dst):
+        real(src, dst)
+        if str(dst).endswith(mf.FILE):
+            seen.append(mf.load(tmp_path)["complete"])
+    monkeypatch.setattr(mf.os, "replace", spy)
+    _run(tmp_path)
+    assert seen[:-1] and not any(seen[:-1]) and seen[-1] is True
