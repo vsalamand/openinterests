@@ -275,7 +275,10 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
     for o in out_s:
         st = step(o["level"]) if step else D(0)
         o["price"] = o["level"] + st if short else o["level"] - st
-        if not side_of(o["price"], e, not short):
+        #: THE LEVEL ITSELF BEYOND THE ENTRY: a stop one step past the entry's own level protects nothing
+        if o["level"] == e:
+            o["why"] = "at the entry"
+        elif not side_of(o["level"], e, not short):
             o["why"] = "under the entry" if short else "above the entry"
     # -- target --------------------------------------------------------------------------------------------------------
     out_t = []
