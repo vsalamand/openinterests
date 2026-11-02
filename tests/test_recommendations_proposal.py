@@ -63,7 +63,7 @@ def test_an_open_circuit_gives_a_testnet_order_proposal_the_runner_can_read(tmp_
 
 @pytest.mark.parametrize("state, r, why", [
     (None, SOL, "Testnet orders are off"),
-    ({"open": False, "account": "0x1"}, SOL, "the Testnet campaign is not open"),
+    ({"open": False, "account": "0x1"}, SOL, "Testnet orders are not authorized"),
     (OPEN, rec("DOGE", "0.2", "0.19", "0.22", "250", "2.5"), "DOGE is not listed on Testnet"),
 ])
 def test_why_no_order_in_momentum_s_order(tmp_path, state, r, why):

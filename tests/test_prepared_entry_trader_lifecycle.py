@@ -249,7 +249,7 @@ def test_a_resting_order_ends_with_the_go(tmp_path, sdk_types, monkeypatch):
     from openinterests.research.paper.model import utc
     s = _resting(tmp_path, monkeypatch)
     s.tn.write_go(not_after=utc(s.tn.sc.t + 5))
-    _ends(s, "campaign is not open")
+    _ends(s, "orders are not authorized")
 
 
 def test_a_resting_order_ends_with_its_version_out_of_service(tmp_path, sdk_types, monkeypatch):

@@ -46,7 +46,7 @@ def test_a_recommendation_has_the_frozen_trade_page_like_a_momentum_plan(tmp_pat
     approval = tmp_path / "approval"
     approval.mkdir()
     w = Proposer(approval / "intentions.jsonl", strategy_id="rec:fade")
-    w.propose(rt.proposal(avax, 7, NOW // 1000, off="the Testnet campaign is not open"), boundary=7)
+    w.propose(rt.proposal(avax, 7, NOW // 1000, off="Testnet orders are not authorized"), boundary=7)
     w.close()
     fs = mpages.rec_fiches(tmp_path, approval, NOW)
     #: one plan per (strategy, market): the proposed one; the expired one and the one never proposed gone

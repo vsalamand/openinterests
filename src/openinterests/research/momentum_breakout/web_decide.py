@@ -678,7 +678,7 @@ class Desk:
         if not state:
             return f"{_pre()}orders are off"
         if not state.get("open"):
-            return f"the {_pre()}campaign is not open"
+            return f"{_pre()}orders are not authorized"
         try:
             sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
         except Exception:                                   # noqa: BLE001
@@ -982,7 +982,7 @@ class Desk:
         if not state:
             return f"{_pre()}orders are off"
         if not state.get("open"):
-            return f"the {_pre()}campaign is not open"
+            return f"{_pre()}orders are not authorized"
         try:
             sizes = {a["name"]: int(a["szDecimals"]) for a in s._testnet_info({"type": "meta"})["universe"]}
         except Exception:                                   # noqa: BLE001
@@ -1561,7 +1561,7 @@ class Desk:
         if why is None:
             state = T.read_state(root, now_ms)
             why = (f"{_pre()}orders are off" if not state else
-                   None if state.get("open") else f"the {_pre()}campaign is not open")
+                   None if state.get("open") else f"{_pre()}orders are not authorized")
         if why is None and ":" in f["instrument"]:
             why = f"builder-deployed markets are not executed on {_where()} yet"
         last = handled.get(asked[-1]["request_id"]) if asked else None

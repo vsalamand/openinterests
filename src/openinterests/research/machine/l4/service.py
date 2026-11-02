@@ -323,7 +323,7 @@ class Service:
         if state is None:
             return "the trader is not running"
         if not state.get("open"):
-            return f"the campaign is not open ({state.get('why') or 'no GO'})"
+            return f"orders are not authorized ({state.get('why') or 'no authorization'})"
         return state.get("busy", {}).get(proposition.get("coin"))
 
     def _fenetre(self, proposition):

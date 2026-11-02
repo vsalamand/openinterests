@@ -67,7 +67,7 @@ def test_the_go_over_ends_it(tmp_path, sdk_types):
     s.tn.write_go(not_after=utc(s.tn.sc.t + 5))
     for _ in range(4):
         s.tn.cycle()
-    assert len(_cancels(s)) == 1 and "campaign is not open" in _cancels(s)[0] and not _rests(s, line)
+    assert len(_cancels(s)) == 1 and "orders are not authorized" in _cancels(s)[0] and not _rests(s, line)
 
 
 def test_a_profile_that_no_longer_gives_its_size_ends_it_never_resized(tmp_path, sdk_types):
