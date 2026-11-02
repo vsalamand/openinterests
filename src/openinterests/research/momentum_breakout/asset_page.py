@@ -437,7 +437,8 @@ function menu(btn,key){close();M=document.createElement("div");M.className="em p
   M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
   M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
     var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;post(c,null);}});
-  var u=unitNow();fetch("/api/asset/levels?coin="+encodeURIComponent(coin)+"&unit="+u).then(function(r){return r.json();}).then(function(j){
+  var u=unitNow();fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,unit:u})}).then(function(r){return r.json();}).then(function(j){
     if(!M)return;var sk=M.querySelector(".oi-sk");var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
     var why=(j.unknown||{})["*"];var html="";
     if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";

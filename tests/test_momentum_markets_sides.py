@@ -82,8 +82,8 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     assert any(e["kind"] == "filled" for e in recs.events_of(s.tn.sc.root, r["id"]))
     files = s.site()
     assert re.findall(r'data-coin="([^"]+)" data-kind="position"', files["positions.html"]) == ["COINB"]
-    #: and Markets says it on its market's row, opening its trade's page (revision 6)
-    assert re.search(r'<a class="row cr" href="/trade/[^"]+" data-net="main" data-coin="COINB">.*?<span class="stag">Long</span>',
+    #: and Markets says it on its market's row, opening its asset's page, its trade followed there (arbitrages G, L)
+    assert re.search(r'<a class="row cr" href="/asset/coinb/[^"]*" data-net="main" data-coin="COINB">.*?<span class="stag">Long</span>',
                      files["index.html"])
 
 
