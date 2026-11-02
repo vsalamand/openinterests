@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -195,6 +195,51 @@ par Vincent le 2026-11-02**.
     donne pas la métrique est grisée. RSI et ADX en colonnes et en conditions, sous réserve de la mesure A5.
 13. **Mots** : aucun texte explicatif ; « 2.3% » sans espace ; Save · Cancel ; « Confirm » réservé aux gestes qui
     engagent un trade.
+
+## 0sexies · UX-M2 validé par Vincent (2026-11-02) : les arbitrages A à I (révision 7)
+
+**Mots de Vincent** : « ok validé ». Ils valident les vrais écrans, après deux passes de revue indépendante fermées, et
+les recommandations A à I. Dossier : `openinterests-reviews/43-manual-trade-process/ux-m2/` (`REVIEW.md`,
+`REPONSE-REVUE-1.md`, `REPONSE-REVUE-2.md`) ; page https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs. Cette section
+prime sur toute ligne contraire du §0quinquies et des §1 à §8. Elle ne change ni le contrat d'ordre, ni les
+protections, ni les checkpoints, ni l'autorité.
+
+**A. Taille.** La PR de Markets en colonnes est acceptée telle quelle, au-dessus du refus de 450 lignes, avec sa
+cohésion dite.
+
+**B. Fenêtre 15M.** RSI et ADX dans Markets se lisent en 1H · 4H · 12H · 1D. 15M est retirée de Markets pour son coût
+mesuré (A5) ; le Builder la garde. Cela remplace le « 15M » de l'arbitrage J.
+
+**C. « 2.3% ».** Le balayage de tout le produit est une PR de finition distincte, après le merge de la chaîne. Il n'est
+pas présenté comme fait avant elle.
+
+**D. Telegram.** Les alertes critiques « ⚠️ » partent pour un trade manuel ; aucun autre message (§0quinquies.10).
+
+**E. Cancel à Confirm.** Le bouton rend la préparation intacte.
+
+**F. Trade d'une stratégie.** Sa page de trade reste joignable depuis Telegram, à côté de la page de son asset, avec
+le même trade, les mêmes chiffres et le même état.
+
+**G. Passe horaire des faits de Markets.**
+- Elle est un nouveau processus, en lectures publiques seulement, sous un plafond de 600 de poids par minute partagée.
+- Elle est épinglée dans l'empreinte de production.
+- Son installation est un déploiement qui attend le GO.
+
+**H. Les mots des deux étapes.**
+- « Review order », puis « Place order », sur la page d'un asset, sur la page de trade d'une stratégie et dans
+  Telegram (« Review Market » à côté de « Define Entry »).
+- « Prepare trade » reste le mot de l'autorisation d'une attente, qui n'envoie encore rien.
+
+**I. Sources, restrictions de périmètre.**
+- Les CVD se lisent sur Binance seul, faute de part acheteuse publiée par Coinbase.
+- RSI et ADX se lisent sur Hyperliquid seul, la mesure A5 ne couvrant que ses bougies.
+- Leurs autres sources sont grisées.
+
+**Corrections des deux revues, ratifiées avec les écrans :**
+- une préparation assistée se recalcule sur son unité d'origine à chaque clôture jusqu'à Confirm, puis se fige ;
+- un choix devenu inutilisable garde son identité et sa raison, et Approve attend un choix explicite ;
+- Close se fait en part de 25 à 100 % ; une part est le Reduce existant ;
+- l'estimation de clôture déduit les frais de l'aller-retour.
 
 ## 1 · Le contrat qui borne le code
 

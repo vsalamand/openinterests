@@ -166,12 +166,13 @@ une seule page par asset, wizard des gestes, Performance supprimée, aucun Teleg
 révision 6 (§0quinquies). **Budget révisé ratifié par Vincent le 2026-11-02** (4 500 – 5 750 lignes, 23 – 27 PR,
 15,5 – 20 jours, arrêt au jour 29 compté du 2026-11-01 : le 2026-11-29 ; §6). Opus construit les interfaces (lots 0, 2,
 2b, 3, 4, 5), PR en brouillon, puis présente les vrais écrans en une validation groupée (UX-M2) ; rien de déployé.
-**UX-M2 livré le 2026-11-02, attend la validation groupée de Vincent** : interfaces construites en PR brouillon #1146 →
-#1158 (tête `manual/lot2-finish` 2fd2c2d5 ; 2 593 lignes de production), parcours continu sur scène de test à 400 et
-1 280 px (https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs, dossier `openinterests-reviews/43-manual-trade-process/ux-m2/`,
-auto-revue 4/5) ; 23 références épinglées changent (18 par la navigation seule), réépinglées après la validation ;
-arbitrages A – G à trancher (#1147 à 681 lignes, 15M hors Markets, balayage « 2.3% », alertes ⚠️, Cancel au Confirm,
-page de trade d'une stratégie, GO d'installation de la passe horaire).
+**UX-M2 validé par Vincent le 2026-11-02** (« ok validé ») après deux passes de revue indépendante fermées :
+- les vrais écrans en PR brouillon #1146 → #1164, page https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs, dossier
+  `openinterests-reviews/43-manual-trade-process/ux-m2/` ;
+- les arbitrages A à I sont reportés au mandat (révision 7, §0sexies) ;
+- en cours : l'alignement « Review order → Place order » (H), le réépinglage unique des références, puis une PR
+  consolidée dont la tête exacte attend la ratification de Vincent avant le merge ;
+- rien de déployé.
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
