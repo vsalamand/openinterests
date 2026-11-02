@@ -94,6 +94,9 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
 # -- the tabs ------------------------------------------------------------------------------------------------------
 
 TABS = ("Data", "Position", "Orders", "History")
+#: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »): the
+#: preparation is reviewed, then its order placed — market or limit, Hyperliquid's own word; a wait keeps its own
+REVIEW, PLACE = "Review order", "Place order"
 
 
 def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
@@ -167,7 +170,7 @@ DASH = '<span class="dash">—</span>'
 def prepare_panel(state: dict) -> str:
     """THE TRADE PANEL OF A PREPARATION (§0quinquies.8; arbitrages B, C, F): Long · Short; Market buy · Limit buy (sell
     for a short); Entry, Stop and Target, each a menu that shows its price alone, « Set › » until it is set; RR, Risk,
-    At the stops after, Size, Leverage, « — » until the prices are set (C); for a limit, what ends it; Approve trade,
+    At the stops after, Size, Leverage, « — » until the prices are set (C); for a limit, what ends it; Review order,
     disabled with its reason until the order can be proposed."""
     d = state.get("draft") or {}
     short, limit = d.get("direction") == "short", d.get("kind") == "limit"
@@ -206,7 +209,7 @@ def prepare_panel(state: dict) -> str:
     ready = bool(fig.get("qty")) and not why
     go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
           + f'<div class="row2"><button type="button" class="go" data-go="approve"{"" if ready else " disabled"}>'
-          f'Approve trade</button></div></div></div>')
+          f'{REVIEW}</button></div></div></div>')
     return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}">{out}{go}</div>'
 
 
@@ -234,7 +237,7 @@ def confirm_panel(state: dict) -> str:
         rows += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
     pending = state.get("panel") == "confirming"
     why = state.get("refusal")
-    label = (state.get("confirm_label") or ("Place order" if limit else "Confirm trade")) if pending else "Approve trade"
+    label = (state.get("confirm_label") or PLACE) if pending else REVIEW
     act = "confirm" if pending else "approve"
     quote = (state.get("quote") or {}).get("id")
     go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")

@@ -405,9 +405,12 @@ def test_on_a_phone_approve_stays_in_reach_once_the_panel_leaves_the_screen(tmp_
     p.goto(srv.url())
     p.evaluate("window.scrollTo(0, 0)")
     p.wait_for_selector(".adock:not([hidden])")
-    assert p.inner_text(".adock .go") == "Approve trade"
+    #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »):
+    #: Review order, then Place order — never two « Place order » in a row
+    assert p.inner_text(".adock .go") == "Review order"
     p.click(".adock .go")
     p.wait_for_selector('#oiprep [data-go="confirm"]')
+    assert p.inner_text('#oiprep [data-go="confirm"]') == "Place order"
     p.set_viewport_size({"width": 1280, "height": 900})
     assert not p.is_visible(".adock")
     srv.server.shutdown()
@@ -467,3 +470,13 @@ def registry_ident(s) -> str:
     from openinterests.research.machine.l4 import registry
     from openinterests.research.momentum_breakout import trader
     return next(l["intention_id"] for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
+
+
+def test_a_market_order_is_placed_by_place_order_too(tmp_path, sdk_types):
+    """Vincent, 2026-11-02: « Place order » at Confirm, a market order as a limit (Hyperliquid's own word)."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    assert '>Review order</button>' in s.desk.asset_page("avax")
+    assert s.desk.approve_asset("AVAX")["ok"]
+    page = s.desk.asset_page("avax")
+    assert re.search(r'data-go="confirm"[^>]*>Place order</button>', page) and "Confirm trade" not in page
