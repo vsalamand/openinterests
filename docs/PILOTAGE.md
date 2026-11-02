@@ -62,26 +62,28 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-11-01)
+## 2 · Position actuelle (2026-11-02)
 
-**Campagne Testnet `qualification-testnet-2026-10-30` OUVERTE** (GO Vincent `/checkpoint` 2026-10-30) sur
-`4fb1dfd6e62623514c9d943de4cf8d6182c85d7a` : ouverture effective **2026-10-30 10:23:14 UTC**, fin du GO **2026-11-06
-10:06 UTC**. Compte `0x…6ba7`, Testnet, clé d'agent existante (rôle `agent` de ce compte relu publiquement avant le GO ;
-porte de retrait `refused_permission` rejouée par le négociant à l'ouverture) ; désarmement opérateur autorisé par
-Vincent pour cette seule campagne. Compte relu à plat à l'ouverture (51,880723 USDC, aucune position, aucun ordre).
-Scénarios V1 – V19 (`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md`, révision 2), limite « à B » exclue et
-non qualifiée ; Vincent active les versions et fait Approve, Confirm et les gestes ; aucun trade forcé. **GO réépinglé sur
-`0a3dcdf0` le 2026-11-01** (même fenêtre et mêmes bornes ; aucun bilan de campagne demandé par Vincent). Négociant
-démarré à la main, jamais `enable`. La campagne précédente (`validation-testnet-2026-10-21`) a été annulée le 2026-10-27.
+**Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 : les campagnes de
+qualification sont abandonnées, ni campagne ni bilan ne sont plus des prérequis). Vincent choisit ses trades et ses gestes
+quand il le souhaite, sans fenêtre, sans liste imposée et sans nouveau GO à chaque changement de code. Mécanisme (#1169,
+`docs/machine/MOMENTUM-TESTNET.md` §6) : une **autorisation permanente** `testnet-standing-2026-11-02` (réseau Testnet,
+compte `0x…6ba7`, aucune fenêtre ni empreinte) ; désarmement opérateur à son nom ; le négociant n'ouvre que sur un
+commit intact, journalise `code_running` (commit et empreinte du chemin d'ordre) et n'ouvre plus rien si son code change
+sous lui, jusqu'au redémarrage. Inchangés : Approve et Confirm sur chaque ordre, le risque du Profil, les protections
+des positions, le disjoncteur, le contrôle de retrait. Mainnet garde son GO de campagne ; l'autorisation permanente ne
+l'ouvre jamais. La campagne `qualification-testnet-2026-10-30` est close le 2026-11-02 (disjoncteur armé à son nom, GO
+archivé `go-2026-11-01-0a3dcdf0-closed-2026-11-02.json`).
 
-**En service sur le VPS : `0a3dcdf0`** (déploiement du 2026-11-01 19:00 UTC sur le « Go, déploie » de Vincent, bundle
-du commit exact, avance rapide ; GO de la campagne réépinglé : seule l'empreinte change, 188 → 189 fichiers,
-`e50f8fc9…` → `ce1e822d…`, recalculée identique sur le Mac et le VPS ; ancien GO archivé
-`go-2026-10-30-4fb1dfd6.json` ; disjoncteur armé pendant l'opération puis désarmé pour cette campagne ; porte de
-retrait `refused_permission` seq 321, `campaign_open` seq 322 ; compte relu à plat, 51,880723 USDC ; passe du
-moteur de 19:00 sans erreur ; registre d'activations inchangé, 29 lignes). Déploiements de la phase : `e0d01e2b`
-le 2026-10-27, `739cb167` et `1afa5561` le 2026-10-29, `87668a37` et `4fb1dfd6` le 2026-10-30, `0a3dcdf0` le
-2026-11-01. Ce qui est en service :
+**En service sur le VPS : `9dfbc8ec`** (2026-11-02, opérations autorisées explicitement par Vincent ; bundle du commit
+exact, avance rapide). Compte relu à plat avant les opérations (51,880723 USDC, aucune position, aucun ordre).
+Autorisation écrite et désarmement à son nom ; négociant redémarré à la main, jamais `enable` : `code_running`
+`9dfbc8ec` (seq 326), contrôle de retrait `refused_permission` (seq 327), `campaign_open` `testnet-standing-2026-11-02`
+(seq 328). Services longs redémarrés, pages qui répondent. **Passe horaire des faits de Markets** installée et activée
+(`openinterests-markets-facts.timer`, à :20) ; **sa première passe n'a pas abouti** : arrêtée par la limite de 45 min de son unité à 21:37:59 UTC, 205 marchés sur 346 lus et gardés, aucun `markets-facts.json` écrit encore. La première passe relit les séries entières (environ 39 000 de poids, estimés « sur une heure environ » par la mesure A5) sous le plafond de 600 par minute : la limite de l'unité est sous sa propre estimation. En régime (fins de séries seulement) la mesure donne environ 16 min par heure. Décision de Vincent attendue (mandat §10, A5). Ce déploiement porte le processus de trading manuel
+(#1166), « 2.3% » (#1168), l'autorisation permanente (#1169) et le chemin du script des faits (#1170, sa première passe
+avait échoué sur « No module named 'openinterests' »). Déploiements précédents de la phase : `e0d01e2b` le 2026-10-27,
+`739cb167` et `1afa5561` le 2026-10-29, `87668a37` et `4fb1dfd6` le 2026-10-30, `0a3dcdf0` le 2026-11-01. Ce qui est en service :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
   clôture, sinon le plus proche devant ; ordre de la stratégie conservé (option B) ; une période non couverte
   ou une bougie manquante = « Unknown », jamais une absence prouvée. **Limite produit conservée** : environ
@@ -107,12 +109,9 @@ le 2026-10-27, `739cb167` et `1afa5561` le 2026-10-29, `87668a37` et `4fb1dfd6` 
   limite**, « 2 R bruts au prix limite », pour A et C (#1113 ; B depuis le remplissage, l'entrée immédiate depuis
   le prix maximum) : décisions de Vincent du 2026-10-30.
 
-**Le chemin d'ordre n'est pas qualifié sur un compte réel.** Le plan chiffré, la page d'attente et les quatre
-parcours ont été vus seulement sur des scènes de test (`tests/journey_scene.py`) ; la copie isolée a été arrêtée et
-effacée le 2026-10-30. Le checkpoint qui les qualifie est **la campagne en cours** :
-`docs/machine/CHECKPOINT-TESTNET-2026-10-30-PREPARATION.md` (révision 2 ; tête candidate `4fb1dfd6`, déploiement
-compris, scénarios V1 – V19, bornes et arrêts ; mutations au niveau Testnet vérifiées, campagne complète = pièce 2
-du dossier Mainnet).
+**Le chemin d'ordre n'est pas encore vu sur un compte réel.** Le plan chiffré, la page d'attente, les quatre
+parcours et le trade manuel n'ont été vus que sur des scènes de test ; ils se constatent désormais sur Testnet, au
+choix de Vincent, sans campagne.
 
 **Déployé le 2026-11-01 (`0a3dcdf0`) — le chantier Builder, clos** (cadrage
 `openinterests-reviews/42-builder-cadrage`, règles R1 – R5 ratifiées le 2026-11-01, auto-revues dans `lot-b/` et
@@ -174,13 +173,12 @@ révision 6 (§0quinquies). **Budget révisé ratifié par Vincent le 2026-11-02
   l'alignement « Review order → Place order » (H) et les références réépinglées une fois ; les brouillons #1147 →
   #1164 sont fermés comme intégrés ;
 - **rien de déployé** ;
-- **ensuite** : la PR de finition « 2.3% » (C) ; l'installation de la passe horaire et le déploiement attendent le GO
-  de Vincent (G).
+- **ensuite** : « 2.3% » mergé (#1168) ; tout est déployé le 2026-11-02 avec la passe horaire (G).
 **Prises par Vincent le 2026-10-30 et intégrées** : la Target d'une limite depuis son prix limite (#1113) ;
 signaler les attentes seules en « At each close » (#1112).
 
-**En cours : la campagne de qualification Testnet** (jusqu'au 2026-11-06 10:06 UTC). Prochaine décision : le
-bilan de campagne, puis la suite du plan Mainnet.
+**Testnet, environnement permanent (depuis le 2026-11-02)** : Vincent y choisit ses trades et ses gestes ; aucun
+trade forcé pour démontrer. Prochaine décision : la suite du plan Mainnet, quand Vincent la reprend.
 
 **Gardés derrière leur propre GO :** la suite
 du plan Mainnet (`docs/machine/MAINNET-READINESS-PLAN.md` : scénarios V8 – V13, campagne complète de
