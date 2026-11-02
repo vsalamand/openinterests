@@ -716,3 +716,141 @@ def test_the_page_recomputes_an_assisted_price_older_than_its_close(tmp_path, sd
     assert f'{{"price":{float(want["price"])},"title":"Entry"' in s.desk.asset_page("avax")
     assert (d["stop"], d["target"]) == ("10", "12")
     srv.server.shutdown()
+
+
+
+def _unread_at_the_next_close(s, info):
+    """The venue's candles not served from now on (the next close's read fails)."""
+    def broken(body):
+        if body.get("type") == "candleSnapshot":
+            raise OSError("candles not served")
+        return info(body)
+    return broken
+
+
+def test_an_assisted_price_not_usable_at_the_next_close_keeps_its_choice_and_waits(tmp_path, sdk_types):
+    """Independent review of UX-M2 (second pass), point 1: an Entry or a Stop chosen in its menu that cannot be read, or
+    is gone or on the wrong side, at its unit's next close keeps its choice and says why — never turned into a typed
+    price: Approve waits until it is usable again, or the trader types a price or chooses another option."""
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    reading = {"post": info}
+    levels = manual_assist.assisted(s.root, post=lambda b: reading["post"](b), clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.9", "stop": "10", "target": "12"})
+    e = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H" and not o.get("why"))
+    s.desk.prepare("AVAX", {"entry": e["price"], "entry_from": e["words"],
+                            "entry_opt": {"name": e["name"], "unit": "4h", "close_ms": e["close_ms"]}})
+    st = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["stop"] if not o.get("why"))     # under the new entry
+    s.desk.prepare("AVAX", {"stop": st["price"], "stop_from": st["words"],
+                            "stop_opt": {"name": st["name"], "unit": "4h", "close_ms": st["close_ms"]}})
+    #: THE NEXT 4H CLOSE, ITS CANDLES NOT READ: the choices kept, why said, Approve refused until resolved
+    s.tn.cycle(dt=H4 // 1000)
+    reading["post"] = _unread_at_the_next_close(s, info)
+    fresh = levels({"coin": "AVAX", "refresh": True})["refresh"]
+    assert set(fresh) == {"entry", "stop"} and all("not read" in fresh[k]["why"] for k in fresh)
+    d = manual.draft(s.root, "AVAX")
+    for k in ("entry", "stop"):                                       # what the page posts: the choice, its why
+        s.desk.prepare("AVAX", {k: d[k], f"{k}_from": d[f"{k}_from"],
+                                f"{k}_opt": dict(d[f"{k}_opt"], close_ms=fresh[k]["close_ms"]), f"{k}_why": fresh[k]["why"]})
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry_from"] == e["words"] and d["entry"] == e["price"]
+    assert manual.stale(manual.assisted(d), s.now_ms()) is None       # checked at this close: not stale — unusable
+    out = s.desk.approve_asset("AVAX")
+    assert not out["ok"] and out["say"].startswith("EMA 50 · 4H: ") and "not read" in out["say"]
+    assert s.desk.asset("AVAX")["why"] == out["say"]
+    #: THE NEXT CLOSE READ AGAIN: usable, its price recomputed, the trade resumes
+    s.tn.cycle(dt=H4 // 1000)
+    reading["post"] = info
+    fresh = levels({"coin": "AVAX", "refresh": True})["refresh"]
+    for k in ("entry", "stop"):
+        s.desk.prepare("AVAX", {k: fresh[k]["price"], f"{k}_from": fresh[k]["words"],
+                                f"{k}_opt": {x: fresh[k][x] for x in ("name", "unit", "close_ms")}})
+    assert manual.unusable(manual.draft(s.root, "AVAX")) is None
+    assert s.desk.approve_asset("AVAX")["ok"]
+
+
+def test_a_price_typed_over_an_unusable_choice_is_the_trader_s_explicit_choice(tmp_path, sdk_types):
+    """Point 1: the typed price stays possible — chosen explicitly, it replaces the option and its why."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12",
+                            "entry_from": "EMA 50 · 4H", "entry_opt": {"name": "EMA 50 · 4H", "unit": "4h",
+                                                                       "close_ms": s.now_ms() // 14_400_000 * 14_400_000},
+                            "entry_why": "4h candles not read (OSError)"})
+    assert not s.desk.approve_asset("AVAX")["ok"]
+    s.desk.prepare("AVAX", {"entry": "10.25"})                        # typed: no origin
+    d = manual.draft(s.root, "AVAX")
+    assert "entry_opt" not in d and "entry_why" not in d and d["entry"] == "10.25"
+    assert s.desk.approve_asset("AVAX")["ok"]
+
+
+def test_the_page_says_why_an_assisted_price_is_unusable_and_does_not_type_it(tmp_path, sdk_types, browser):
+    """Point 1 in the browser: read after a close whose candles are not served, the page keeps the choice, says why,
+    keeps Review order closed — and does not reload again and again."""
+    from datetime import datetime, timezone
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    reading = {"post": info}
+    levels = manual_assist.assisted(s.root, post=lambda b: reading["post"](b), clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.9", "stop": "10", "target": "12"})
+    e = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H")
+    s.desk.prepare("AVAX", {"entry": e["price"], "entry_from": e["words"],
+                            "entry_opt": {"name": e["name"], "unit": "4h", "close_ms": e["close_ms"]}})
+    s.tn.cycle(dt=H4 // 1000)
+    reading["post"] = _unread_at_the_next_close(s, info)
+    srv = Served(s, tmp_path, assisted=levels)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.clock.set_fixed_time(datetime.fromtimestamp(s.now_ms() / 1000, timezone.utc))
+    p.goto(srv.url())
+    p.wait_for_selector('#oiprep .why:text-matches("EMA 50 · 4H: .*not read")')
+    assert p.is_disabled('[data-go="approve"]')
+    at = manual.draft(s.root, "AVAX")["at_ms"]
+    p.wait_for_timeout(1500)
+    assert manual.draft(s.root, "AVAX")["at_ms"] == at                 # written once, no loop
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry"] == e["price"]
+    srv.server.shutdown()
+
+
+def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(tmp_path, sdk_types, browser):
+    """Point 2: × or the scrim on a whole close's review withdraw ITS confirmation (`close_keep`), never a move's —
+    Move stop and Reduce open at once after it; a part's review is a Reduce's and withdraws a move's."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    for leave in (".wz .x", ".wz .scrim"):
+        p.click('[data-go="close"]')
+        p.click(".wz .go")                                              # 100%: the whole position
+        p.wait_for_selector(".wz .cl")
+        p.click(leave, position={"x": 5, "y": 5}) if leave.endswith("scrim") else p.click(leave)
+        p.wait_for_selector(".wz", state="detached")
+        p.click('[data-wz="move_stop"]')
+        p.fill(".wz .pin", "10.1")
+        p.click(".wz .go")
+        p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+        assert "Not now" not in p.inner_text(".wz .psay") and "$10.000 → $10.100" in text(p.inner_html(".wz .wzc"))
+        p.click(".wz .x")
+        p.wait_for_selector(".wz", state="detached")
+    #: A PART'S REVIEW (a Reduce): × withdraws it as a move's; Reduce opens again at once
+    p.click('[data-go="close"]')
+    p.click('.wz .wzp [data-v="0.5"]')
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    p.click(".wz .x")
+    p.wait_for_selector(".wz", state="detached")
+    p.click('[data-wz="reduce"]')
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    assert "Not now" not in p.inner_text(".wz .psay")
+    srv.server.shutdown()

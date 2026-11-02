@@ -80,9 +80,14 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             opt = d.get(f"{k}_opt")
             if not opt or opt.get("unit") not in eo.MANUAL_UNITS or (k == "entry" and d.get("kind") != "limit"):
                 continue
-            o = next((x for x in options(coin, opt["unit"], d, mid, sizes, now_ms)[k] if x["name"] == opt["name"]), None)
+            out = options(coin, opt["unit"], d, mid, sizes, now_ms)
+            o = next((x for x in out[k] if x["name"] == opt["name"]), None)
             if o is None or o.get("why"):
-                got[k] = {"name": opt["name"], "unit": opt["unit"], "why": (o or {}).get("why") or "not available now"}
+                #: NOT USABLE AT THIS CLOSE — not read, gone, or now on the wrong side: the choice kept, why said, its
+                #: close the one it was checked at; never turned into a typed price (independent review of UX-M2)
+                why = (o or {}).get("why") or next(iter((out.get("unknown") or {}).values()), None) or "not available now"
+                got[k] = {"name": opt["name"], "unit": opt["unit"], "why": why,
+                          "close_ms": manual.last_close(opt["unit"], now_ms)}
                 continue
             got[k] = {"price": o["price"], "words": o["words"], "name": o["name"], "unit": o["unit"],
                       "close_ms": o["close_ms"]}

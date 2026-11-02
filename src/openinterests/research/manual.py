@@ -207,6 +207,10 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
             #: AN ASSISTED ENTRY OR STOP KEEPS ITS OPTION — its name, its unit, the close it was computed at — to be
             #: recomputed at each close of that unit until Confirm (§1.3); a typed price and the Target keep none
             d[f"{k}_opt"] = _option(changes.get(f"{k}_opt")) if k != "target" and src else None
+            #: AN ASSISTED PRICE NO LONGER USABLE (not read, gone, wrong side at its unit's last close): its choice kept,
+            #: why said — Approve waits until it is usable again or the trader chooses otherwise
+            why = str(changes.get(f"{k}_why") or "").strip()[:80]
+            d[f"{k}_why"] = why if why and d[f"{k}_opt"] else None
     if d["kind"] == "market":
         d.pop("entry", None)
         d.pop("entry_from", None)
@@ -244,6 +248,14 @@ def assisted(d: dict) -> dict:
         return dict(d["assisted"] or {})
     return {k: dict(d[f"{k}_opt"], words=d.get(f"{k}_from")) for k in ("entry", "stop")
             if d.get(f"{k}_opt") and (k != "entry" or d.get("kind") == "limit")}
+
+
+def unusable(d: dict) -> "str | None":
+    """« EMA 50 · 4H: above the price » — the first assisted price of the preparation no longer usable, or None."""
+    for k in ("entry", "stop"):
+        if d.get(f"{k}_why") and d.get(f"{k}_opt") and (k != "entry" or d.get("kind") == "limit"):
+            return f"{d[f'{k}_opt']['name']}: {d[f'{k}_why']}"
+    return None
 
 
 def stale(options: dict, now_ms: int) -> "str | None":

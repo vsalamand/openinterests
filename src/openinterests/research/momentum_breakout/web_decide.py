@@ -748,7 +748,8 @@ class Desk:
         if isinstance(circuit, str):
             return dict(out, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
-        return dict(out, figures=fig, why=fig.get("why"))
+        #: AN ASSISTED PRICE NO LONGER USABLE says why first: Review order waits for the trader's choice
+        return dict(out, figures=fig, why=manual.unusable(d) or fig.get("why"))
 
     def coin_of(self, slug) -> "str | None":
         """THE ASSET A PAGE'S ADDRESS NAMES (`ui.asset_href`): the market of the latest capture whose slug it is."""

@@ -212,7 +212,8 @@ def prepare_panel(state: dict) -> str:
           + f'<div class="row2"><button type="button" class="go" data-go="approve"{"" if ready else " disabled"}>'
           f'{REVIEW}</button></div></div></div>')
     #: ITS ASSISTED PRICES' OPTIONS, for the page to recompute them at their units' closes (§1.3, until Confirm)
-    opts = {k: d[f"{k}_opt"] for k in ("entry", "stop") if d.get(f"{k}_opt") and (k != "entry" or limit)}
+    opts = {k: dict(d[f"{k}_opt"], words=d.get(f"{k}_from")) for k in ("entry", "stop")
+            if d.get(f"{k}_opt") and (k != "entry" or limit)}
     data = f" data-opts='{h(_json.dumps(opts))}'" if opts else ""
     return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{data}>{out}{go}</div>'
 
@@ -502,10 +503,13 @@ function opts(){try{return JSON.parse(P.dataset.opts||"{}");}catch(e){return {};
 function stale(){var o=opts();return Object.keys(o).some(function(k){var s=STEP[o[k].unit];return Math.floor(Date.now()/s)*s>o[k].close_ms;});}
 function refresh(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,refresh:true})}).then(function(r){return r.json();}).then(function(j){var c={},f=j.refresh||{};
+    var o=opts();
     Object.keys(f).forEach(function(k){if(f[k].price!==undefined){c[k]=f[k].price;c[k+"_from"]=f[k].words;
       c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};}
-      //: AN OPTION GONE OR NOW ON THE WRONG SIDE: its price kept, as typed — never a guess
-      else{var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v)c[k]=b.dataset.v;}});
+      //: AN OPTION NOT USABLE AT THIS CLOSE (not read, gone, wrong side): its choice and its price kept, why said —
+      //: never turned into a typed price; the trader chooses another option or types one
+      else if(o[k]){var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v){c[k]=b.dataset.v;c[k+"_from"]=o[k].words||o[k].name;
+        c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};c[k+"_why"]=f[k].why;}}});
     if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
 if(P.dataset.opts){if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
   return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
@@ -533,7 +537,9 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
     frame(2,rows(rs),"Confirm",kind==="close");
     if(sh&&sh.refused){say(sh.refused);W.querySelector(".go,.cl").disabled=true;}
     W.querySelector(".no").onclick=function(){if(whole)gesture("close_keep",{}).catch(function(){});else gesture("move_keep",{}).catch(function(){});first();};
-    W.querySelector(".x").onclick=function(){wclose(true);};W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
+    //: × AND THE SCRIM WITHDRAW WHAT THIS REVIEW HOLDS: a close's confirmation (`close_keep`), a move's (`move_keep`)
+    W.querySelector(".x").onclick=function(){if(W){W.remove();W=null;}gesture(whole?"close_keep":"move_keep",{}).catch(function(){});};
+    W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
     W.querySelector(".go,.cl").onclick=function(){gesture(whole?"close_confirm":"move_confirm",{}).then(function(j){
       if(!j.ok)return say(j.say||"Not done");location.reload();}).catch(function(){say("Not done");});};}
   function first(){var parts=kind==="close"?[["0.25","25%"],["0.5","50%"],["0.75","75%"],["1","100%"]]:[["0.25","25%"],["0.5","50%"],["0.75","75%"]];
