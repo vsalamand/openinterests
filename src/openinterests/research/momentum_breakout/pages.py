@@ -954,7 +954,6 @@ def _with_trader_account(render):
     return wrapped
 
 
-@_with_trader_account
 def _markets_facts(root) -> dict:
     """THE HOURLY FACTS PASS'S LAST DOCUMENT (`strategies.markets_facts`), read as a file — nothing on the order path
     imports the strategies package; {} before any."""
@@ -976,6 +975,7 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     os.replace(tmp, p)
 
 
+@_with_trader_account
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
                 strategy_dexes=None, top=None, read_book=None) -> dict:
     """Every minute, the pages whose state moves: the plans' pages, the
