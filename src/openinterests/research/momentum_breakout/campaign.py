@@ -103,7 +103,8 @@ KEY_DIR = "/run/openinterests-momentum/"
 #: (`ui.py`, whose formatting `strategies/trade_top.py` uses, stays pinned). Order-path modules import these
 #: only inside a function that shows something — a page's address, a quote's rows, the /scan reply — and no
 #: module that sizes or sends an order imports one at all (tests/test_go_digest_order_path.py).
-RENDERERS = ("research/momentum_breakout/market.py", "research/momentum_breakout/pages.py",
+RENDERERS = ("research/momentum_breakout/asset_page.py",
+             "research/momentum_breakout/market.py", "research/momentum_breakout/pages.py",
              "research/momentum_breakout/profile_page.py", "research/momentum_breakout/trades.py",
              "research/momentum_breakout/web.py", "research/paper/dashboard.py",
              "research/strategies/builder_page.py", "research/strategies/edit_page.py",
