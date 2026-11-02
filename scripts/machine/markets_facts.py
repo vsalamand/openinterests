@@ -30,7 +30,10 @@ def main() -> int:
         return 1
     pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING)
     read = lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer)     # noqa: E731
-    doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read))
+    from openinterests.research.momentum_breakout import columns
+    #: THE OTHER SOURCES MARKETS' COLUMNS ASK (§0quinquies.12), read for those metrics only
+    doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
+                 sources=mf.asked(columns.load(root)))
     logging.info("facts of %d markets, %d with a value not read, weight %s", len(doc["markets"]), len(doc["unknown"]),
                  getattr(pacer, "total", "?"))
     return 0

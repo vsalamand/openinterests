@@ -168,13 +168,36 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
     return r, perps
 
 
-def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None) -> dict:
-    """THE PASS: every market's facts, written whole to `markets-facts.json`; returned."""
+def asked(config: dict) -> dict:
+    """`{source: {metric, …}}`: the other sources Markets' columns ask (§0quinquies.12) — nothing else is read."""
+    from openinterests.research.momentum_breakout import columns
+    out = {}
+    for c in (config or {}).get("columns") or ():
+        src = c.get("source")
+        if src and src != columns.METRICS[c["metric"]]["source"]:
+            out.setdefault(src, set()).add(c["metric"])
+    return out
+
+
+def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None,
+        sources=None, readers=None) -> dict:
+    """THE PASS: every market's facts, written whole to `markets-facts.json`; returned. `sources`, `{source: metrics}`
+    (`asked`): those metrics read on that source too (`markets_sources`), under `src`."""
+    from . import markets_sources as ms
+    readers = readers or ms.READERS
     markets, unknown = {}, {}
     for coin in coins:
         r, perps = reading(root, coin, now_ms=now_ms, read=read, daily_read=daily_read, spot_rows=spot_rows,
                            perps_rows=perps_rows)
         got, why = facts_of(r, perps)
+        for src, want in (sources or {}).items():
+            try:
+                o = readers[src](coin, now_ms, set(want))
+            except ms.Unread as exc:
+                o = {"values": {}, "unknown": {f"{m}|*": str(exc) for m in want}}
+            if o["values"]:
+                got.setdefault("src", {})[src] = o["values"]
+            why.update({f"{src}:{k}": v for k, v in o["unknown"].items()})
         if got:
             markets[coin] = got
         if why:

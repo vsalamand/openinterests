@@ -176,3 +176,23 @@ def test_a_phone_shows_one_column_and_its_menu_is_a_sheet(tmp_path, browser):
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="0"] .ctn:text("Funding rate %")')
     assert p.evaluate("getComputedStyle(document.querySelector('.cpop')||document.body).position") in ("static", "fixed")
+
+
+
+def test_a_source_chosen_in_the_menu_is_kept_and_read_again(tmp_path, browser):
+    """§0quinquies.12 (independent review of UX-M2, objection 1): Funding rate % on Binance — chosen in the column's
+    menu among the sources that give it, saved on the server, its values Binance's, the server's next render the
+    same; Coinbase, which does not give funding, greyed."""
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    p.click('[data-col="3"] [data-act="menu"]')
+    assert p.is_disabled('.cpop [data-src="Coinbase"]') and not p.is_disabled('.cpop [data-src="Binance"]')
+    p.click('.cpop [data-src="Binance"]')
+    p.click(".cpop .pgo")
+    p.wait_for_selector('[data-col="3"] .rfoot:text("· Binance")')
+    assert columns.load(scene.root)["columns"][3]["source"] == "Binance"
+    assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="3"]')) == ["BTC", "WIF"]
+    _same_as_the_server(p, scene)
+    p.reload()
+    p.click('[data-col="3"] [data-act="menu"]')
+    assert p.get_attribute('.cpop [data-src="Binance"]', "class") == "on"

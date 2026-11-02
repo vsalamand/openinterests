@@ -41,6 +41,13 @@ METRICS = {
     "rsi": {"name": "RSI", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
     "adx": {"name": "ADX", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
 }
+#: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
+#: (`strategies.markets_sources`); the others greyed in the menu
+SOURCES_OF = {"oi": ("Hyperliquid", "Binance"), "oi_change": ("Hyperliquid", "Binance"),
+              "funding": ("Hyperliquid", "Binance"), "volume_change": ("Hyperliquid", "Binance"),
+              "price_change": ("Hyperliquid", "Binance", "Coinbase"), "spot_volume_change": ("Binance", "Coinbase")}
+for _m, _x in METRICS.items():
+    _x["sources"] = SOURCES_OF.get(_m, (_x["source"],))
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
@@ -119,12 +126,22 @@ def facts(capture, bases=None, extra=None) -> dict:
         got = ((extra or {}).get("markets") or {}).get(coin) or {} if fresh else {}
         for m in FROM_FACTS:
             f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
+        #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
+        f["src"] = {src: {m: {w: _d(v) for w, v in ws.items()} for m, ws in ms.items()}
+                    for src, ms in (got.get("src") or {}).items()}
     del prev
     return out
 
 
-def value(f: dict, metric: str, window: "str | None" = None) -> "Decimal | None":
-    """A market's value for a column, in the column's unit: dollars, a %, Funding's rate in its display unit."""
+def value(f: dict, metric: str, window: "str | None" = None, source: "str | None" = None) -> "Decimal | None":
+    """A market's value for a column, in the column's unit: dollars, a %, Funding's rate in its display unit — on
+    `source` when it is not the metric's default (§0quinquies.12): the facts pass's read of it, or None."""
+    if source and source != METRICS[metric]["source"]:
+        got = (((f.get("src") or {}).get(source) or {}).get(metric) or {})
+        if metric == "funding":
+            x = got.get("")
+            return None if x is None else x * FUNDING_HOURS[window or "%/yr"] * 100
+        return got.get("") if metric == "oi" else got.get(window or default_window(metric))
     if metric in ("oi", "volume"):
         return f.get(metric)
     if metric == "funding":
@@ -184,7 +201,7 @@ def status(f: dict, spec: dict) -> str:
         held.append(None if x is None else holds(x, op, v))
     if False in held:
         return "failed"
-    if value(f, spec["metric"], spec.get("window")) is None or None in held:
+    if value(f, spec["metric"], spec.get("window"), spec.get("source")) is None or None in held:
         return "unknown"
     return "in"
 
@@ -200,7 +217,7 @@ def ranked(table: dict, spec: dict) -> tuple:
         elif st == "unknown":
             unknown.append(coin)
     sign = -1 if spec.get("order", "highest") == "highest" else 1
-    rows.sort(key=lambda x: (sign * value(x[1], spec["metric"], spec.get("window")), x[0]))
+    rows.sort(key=lambda x: (sign * value(x[1], spec["metric"], spec.get("window"), spec.get("source")), x[0]))
     return rows, sorted(unknown)
 
 
@@ -243,6 +260,11 @@ def clean(doc) -> dict:
             col["window"] = c.get("window") if c.get("window") in wins else default_window(m)
         if m == "oi":
             col["type"] = c.get("type") if c.get("type") in TYPES else "All"
+        src = c.get("source")
+        if src and src != METRICS[m]["source"]:
+            if src not in METRICS[m]["sources"]:
+                raise ValueError(f"{METRICS[m]['name']} is not read on {src}")
+            col["source"] = src
         if c.get("filter"):
             col["filter"] = _clean_cond(c["filter"], own=m)
         where = [_clean_cond(x) for x in (c.get("where") or [])]
@@ -343,9 +365,12 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
     """A COLUMN'S ROW: logo; the name and its state's tag; the price under them, live; the column's value on the
     right, large, its level small under it — the open interest's share of every market for « Open interest $ »."""
     m = spec["metric"]
-    v = value(f, m, spec.get("window"))
+    v = value(f, m, spec.get("window"), spec.get("source"))
     under = ""
-    if m in LEVEL and f.get(LEVEL[m]) is not None:
+    other = spec.get("source") and spec["source"] != METRICS[m]["source"]
+    if other:
+        pass                                            # another source's level is not read: none said under it
+    elif m in LEVEL and f.get(LEVEL[m]) is not None:
         under = ui.money_short(f[LEVEL[m]])
     elif m == "oi" and oi_total:
         under = pct(v / oi_total * 100)
@@ -379,7 +404,8 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
                        oi_total=oi_total, here=c == here) for c, f in rows[:TOP])
     n = len(rows)
-    foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") + f" · {METRICS[spec['metric']]['source']}"
+    foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
+        + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
 
@@ -456,7 +482,7 @@ var E=document.getElementById("oidata");if(!E)return;var D=JSON.parse(E.textCont
 var B=document.querySelector(".board"),CHEV='@CHEV@',FUN='@FUN@',DN='@DOWN@',UPA='@UP@';
 var LEVEL={"oi_change":1,"volume_change":1};
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
-function key(m,w){return m+"|"+(w||"");}
+function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
 function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
   var m=/^(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)$/.exec(s);if(!m)return null;return +m[1]*({"":1,K:1e3,M:1e6,B:1e9})[m[2].toUpperCase()];}
 function holds(x,op,v){var a=num(v[0]);if(op==="above")return x>a;if(op==="below")return x<a;if(op==="at_least")return x>=a;
@@ -465,14 +491,15 @@ function conds(s){var o=[];if(s.filter)o.push([s.metric,s.window,s.filter.op,s.f
   (s.where||[]).forEach(function(c){o.push([c.metric,c.window,c.op,c.v]);});return o;}
 function status(f,s){if(s.metric==="oi"&&(s.type||"All")!=="All"&&f.type!==s.type)return "failed";
   var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])];return x==null?null:holds(x,c[2],c[3]);});
-  if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
-function ranked(s){var k=key(s.metric,s.window),sg=(s.order||"highest")==="highest"?-1:1,r=[];
+  if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
+function ranked(s){var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
   Object.keys(F).forEach(function(c){if(status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
 function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
-function row(c,s,i){var f=F[c],k=key(s.metric,s.window),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),u=f.u[s.metric]||"";
+function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
+  var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
+    u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
   return "<"+t+' class="row cr"'+(href?' href="'+esc(href)+'"':"")+' data-net="main" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
    +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":"")+'">'+esc(st)+"</span>":"")+"</div>"
@@ -485,7 +512,7 @@ function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highe
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
    +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
-  var n=r.length,foot=(n>D.top?D.top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+M[s.metric].source;
+  var n=r.length,foot=(n>D.top?D.top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,D.top).map(function(c){return row(c,s,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 function draw(){B.innerHTML=C.columns.map(column).join("")+(C.columns.length<D.max[0]?
@@ -541,13 +568,16 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +(where.length?'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="Name">':"")
      +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
-       return x===M[s.metric].source?'<button type="button" class="on">'+x+"</button>":'<button type="button" disabled>'+x+"</button>";}).join("")+"</div>";
+       var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
+       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
     p.querySelector(".prm").innerHTML=(!draft&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
      +(!draft&&C.columns.length>1?'<button type="button" class="pdel">Remove this column</button>':"");}
   paint();
   p.onchange=function(e){if(e.target.closest(".cm,.co")){read();paint();}};
   p.onclick=function(e){var t=e.target,n;
-    var m=t.closest("[data-m]");if(m){read();if(s.metric!==m.dataset.m){s.metric=m.dataset.m;delete s.filter;
+    var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
+      else s.source=sb.dataset.src;paint();return;}
+    var m=t.closest("[data-m]");if(m){read();if(s.metric!==m.dataset.m){s.metric=m.dataset.m;delete s.filter;delete s.source;
       var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];else delete s.window;if(s.metric==="oi")s.type="All";else delete s.type;}paint();return;}
     if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
     var x=t.closest(".cx");if(x){read();where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cx"),x),1);paint();return;}
@@ -617,6 +647,10 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict) -> str:
                 vals[key] = None if x is None else float(x)
                 if x is not None:
                     texts[key] = value_text(m, x)
+                for src in spec["sources"][1:] if spec["sources"][0] == spec["source"] else ():
+                    y = value(f, m, w, src)
+                    if y is not None:
+                        vals[f"{key}|{src}"], texts[f"{key}|{src}"] = float(y), value_text(m, y)
         under = {m: ui.money_short(f[l]) for m, l in LEVEL.items() if f.get(l) is not None}
         if oi_total and f.get("oi") is not None:
             under["oi"] = pct(f["oi"] / oi_total * 100)
@@ -624,7 +658,8 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict) -> str:
                      "px": ui.price_text(f["mark"])}
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
-                                      "default": default_window(m)} for m, x in METRICS.items()},
+                                      "sources": list(x["sources"]), "default": default_window(m)}
+                                  for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME]}, separators=(",", ":"))
     safe = doc.replace("</", "<\\/")

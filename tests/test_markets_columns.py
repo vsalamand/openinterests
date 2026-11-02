@@ -29,7 +29,11 @@ BASES = {"24h": DAY_BEFORE, "1h": {"SUI": ["89000000", "3.4", "3.4", "0", "1"]}}
 FACTS = {"t_ms": CAP["t_ms"] - 600_000, "markets": {
     "BTC": {"volume_change": {"24h": "20"}, "price_change": {"24h": "2.04"}, "rsi": {"4h": "61.25"}},
     "SUI": {"volume_change": {"24h": "0"}, "price_change": {"24h": "4.47"}, "spot_cvd": {"24h": "1200000"}},
-    "WIF": {"volume_change": {"24h": "82.5"}, "price_change": {"24h": "1.875"}, "spot_cvd": {"24h": "-2100000"}}}}
+    "WIF": {"volume_change": {"24h": "82.5"}, "price_change": {"24h": "1.875"}, "spot_cvd": {"24h": "-2100000"},
+            "src": {"Binance": {"funding": {"": "0.00003"}}}},
+    }}
+#: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12): Binance's funding of two markets, per hour as Hyperliquid's
+FACTS["markets"]["BTC"]["src"] = {"Binance": {"funding": {"": "0.0000125"}}}
 SQUEEZE = {"metric": "volume_change", "order": "highest", "window": "24h", "name": "Squeeze watch",
            "filter": {"op": "at_least", "v": ["50"]},
            "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]},
@@ -250,3 +254,20 @@ def test_the_facts_pass_s_metrics_their_unit_their_tone_their_source():
     cvd = page.split('data-col="1"')[1]
     assert '<div class="px cv pos">+$1.2M</div>' in cvd and '<div class="px cv neg">−$2.1M</div>' in cvd
     assert "2 markets · Binance" in text(cvd)
+
+
+
+def test_a_column_s_source_is_kept_and_its_values_and_foot_are_that_source_s():
+    """§0quinquies.12: a source that gives the metric is chosen and kept; its values are the facts pass's read of it —
+    no level under them, Hyperliquid's not being theirs; a source that does not give the metric is refused."""
+    spec = columns.clean({"columns": [{"metric": "funding", "source": "Binance", "window": "%/yr"}], "phone": 0})
+    assert spec["columns"][0]["source"] == "Binance"
+    assert "source" not in columns.clean({"columns": [{"metric": "funding", "source": "Hyperliquid"}]})["columns"][0]
+    with pytest.raises(ValueError):
+        columns.clean({"columns": [{"metric": "rsi", "source": "Coinbase"}]})
+    t = columns.facts(CAP, BASES, FACTS)
+    assert columns.value(t["WIF"], "funding", "%/yr", "Binance") == D("0.00003") * 8760 * 100
+    assert columns.value(t["SUI"], "funding", "%/yr", "Binance") is None             # not read there: absent
+    page = board(config={"columns": [dict(spec["columns"][0], order="highest")], "phone": 0})
+    assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"] and "2 markets · Binance" in text(page)
+    assert '<div class="px cv pos">26.3%</div>' in page
