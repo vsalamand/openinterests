@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé proposé (§6)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -136,8 +136,8 @@ Maquettes, captures, preuves et revues : `openinterests-reviews/43-manual-trade-
 
 **Cette section prime sur toute ligne contraire des §1 à §8** ; les lignes directement contredites y sont réécrites et
 renvoient ici. Elle ne change ni le contrat d'ordre (§1.1 à §1.4 : identité, admissibilité, risque, prix, fins), ni les
-protections (§0bis.4), ni les checkpoints, ni l'autorité. Le budget révisé (§6) est **proposé** : il attend la
-ratification de Vincent ; d'ici là, l'enveloppe et la ligne d'arrêt de la révision 5 font foi.
+protections (§0bis.4), ni les checkpoints, ni l'autorité. Le budget révisé (§6) est **ratifié
+par Vincent le 2026-11-02**.
 
 1. **Markets en colonnes** (modèle pump.fun, remplace les « lectures » du §1.7). Une colonne = une métrique qui la
    classe (« Ranked by »), un sens (flèche dans l'en-tête), une fenêtre ou une unité (menu déroulant de l'en-tête), un
@@ -494,11 +494,14 @@ séparé, après le déploiement.
 
 ## 6 · Budget, ligne d'arrêt, coût récurrent
 
-**Révision 6 — budget révisé PROPOSÉ, à ratifier par Vincent** (les décisions de §0quinquies l'élargissent ; la
+**Révision 6 — budget révisé RATIFIÉ par Vincent le 2026-11-02** (mots de Vincent : « Je ratifie le budget révisé du
+chantier « Processus de trading manuel » : estimation de 4 500 à 5 750 lignes, 23 à 27 PR, 15,5 à 20 jours, avec arrêt
+au jour 29 depuis le premier commit du chantier, sans remise à zéro du compteur »). Les décisions de §0quinquies
+l'élargissent ; la
 première estimation, « +80 à +150 lignes au lot 3 », ne comptait que la combinaison et était incomplète). Lot 1 au
 réel : 909 lignes ajoutées en trois PR, un jour.
 
-| Lot | Révision 5 | Révision 6 proposée | Ce qui change | PR | Jours |
+| Lot | Révision 5 | Révision 6 | Ce qui change | PR | Jours |
 |---|---|---|---|---|---|
 | 0 Navigation, composant de colonne, jeu par défaut | 300 – 400 | 450 – 600 | en-tête complet (menu, fenêtre, filtre, sens), colonnes selon la largeur, une colonne au téléphone | 3 | 1,5 – 2 |
 | 1 Contrat du manuel (fait) | 650 – 850 | 909 (réel) | — | 3 (fait) | 1 (fait) |
@@ -509,10 +512,9 @@ réel : 909 lignes ajoutées en trois PR, un jour.
 | 5 Colonnes, mémoire serveur, téléphone | 450 – 600 | 550 – 750 | mémoire serveur, Reset, « + Column », sans plafond | 3 – 4 | 2,5 – 3,5 |
 | **Total** | **3 550 – 4 700** | **4 500 – 5 750** | **+22 à +27 %** | **23 – 27** | **15,5 – 20** |
 
-Cible 300 lignes par PR, refus à 450. Marge 1,5× : **23 – 30 jours** comptés du premier commit du lot 0 ; **ligne
-d'arrêt proposée au jour 29** (révision 5 : 28) : un arrêt et un rapport, jamais une licence. Tant que Vincent n'a pas
-ratifié ce budget, l'enveloppe de 3 550 – 4 700 lignes et la ligne d'arrêt au jour 28 font foi, et leur dépassement
-déclenche le rapport prévu. Les mutations ciblées sont comprises ; la campagne complète de mutations reste au gate de
+Cible 300 lignes par PR, refus à 450. Marge 1,5× : **23 – 30 jours** ; **ligne d'arrêt au jour 29 compté du premier
+commit du chantier** (51cfd1ea, lot 1, 2026-11-01), sans remise à zéro du compteur : **le 2026-11-29** (révision 5 : 28)
+— un arrêt et un rapport, jamais une licence. Les mutations ciblées sont comprises ; la campagne complète de mutations reste au gate de
 capital (`docs/LIVRAISON.md`), hors de ce budget. Coût récurrent : une passe horaire de faits par marché (lectures
 `candleSnapshot` par marché et par fenêtre, plus les sources restaurées, à mesurer par A5 avant le lot 3 : au plus
 l'ordre de grandeur de la passe du moteur actuelle), un rendu à la demande par page d'asset ouverte ; une configuration
