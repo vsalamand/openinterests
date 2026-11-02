@@ -84,9 +84,14 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     assert "Volume %" not in data and "Price %" not in data and "RSI" not in data       # no facts pass: nothing said
     #: THE HOURLY FACTS PASS (the Builder's values): Price %, RSI 14 · 4H, ADX 14 · 4H
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
-        "price_change": {"24h": "5"}, "rsi": {"4h": "63.46"}, "adx": {"4h": "21.2"}}}}))
+        "price_change": {"24h": "5"}, "rsi": {"4h": "63.46"}, "adx": {"4h": "21.2"},
+        "spot_cvd": {"24h": "1200000"}, "spot_cvd_pct": {"24h": "3.04"}}}}))
     data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
     assert "Price % · 24h +5.0%" in data and "RSI 14 · 4H 63.5" in data and "ADX 14 · 4H 21.2" in data
+    #: CVD SPOT, THE SAME NUMBER AS MARKETS' COLUMN (one thing, one place): the facts pass's, in the column's words;
+    #: then the order of the validated mock-up (a6): flows before the indicators
+    assert "CVD Spot $ · 24h +$1.2M +3.0% of volume · Binance" in data
+    assert data.index("CVD Spot $") < data.index("RSI 14")
 
 
 # -- in a real browser -----------------------------------------------------------------------------------------------

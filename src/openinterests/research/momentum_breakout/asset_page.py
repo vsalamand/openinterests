@@ -133,14 +133,22 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     if fr is not None:
         rows.append(("Funding rate %", f'<b class="{cls(fr)}">{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h</b>'
                                        f'<i>{columns.pct(fr * 24 * 365 * 100)}/yr</i>'))
+    #: CVD SPOT, THE SAME NUMBER AS MARKETS' COLUMN (one thing, one place): the facts pass's, in the column's words;
+    #: the browser's own read only without it
+    cv, share = (f.get("spot_cvd") or {}).get("24h"), (f.get("spot_cvd_pct") or {}).get("24h")
+    if cv is not None:
+        rows.append(("CVD Spot $ · 24h", f'<b class="{cls(cv)}">{h(columns.value_text("spot_cvd", cv))}</b><i>'
+                     + (f'{h(columns.value_text("spot_cvd_pct", share))} of volume · ' if share is not None else "")
+                     + "Binance</i>"))
+    elif cvd_pair:
+        rows.append(("CVD Spot $ · 24h", f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>'))
+    if books:
+        rows.append(("OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>'))
+    #: THE INDICATORS AFTER THE FLOWS, as the validated mock-up (a6)
     for m, label in (("rsi", "RSI 14 · 4H"), ("adx", "ADX 14 · 4H")):
         x = (f.get(m) or {}).get("4h")
         if x is not None:
             rows.append((label, f"<b>{x.quantize(D('0.1'))}</b>"))
-    if cvd_pair:
-        rows.append(("CVD Spot $ · 24h", f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>'))
-    if books:
-        rows.append(("OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>'))
     at = (capture or {}).get("t_ms")
     return ('<div class="clist">' + "".join(f'<div class="cr"><span>{k}</span><span class="cv">{v}</span></div>'
                                             for k, v in rows)
