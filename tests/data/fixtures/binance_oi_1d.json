@@ -1,0 +1,72 @@
+[
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "101386.25600000",
+    "sumOpenInterestValue": "6467203161.25703600",
+    "CMCCirculatingSupply": "20054621.00000000",
+    "timestamp": 1783814400000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "100679.52300000",
+    "sumOpenInterestValue": "6418319591.25000000",
+    "CMCCirculatingSupply": "20055071.00000000",
+    "timestamp": 1783900800000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "107308.90400000",
+    "sumOpenInterestValue": "6686095881.52800000",
+    "CMCCirculatingSupply": "20055528.00000000",
+    "timestamp": 1783987200000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "105378.41000000",
+    "sumOpenInterestValue": "6851145712.62700000",
+    "CMCCirculatingSupply": "20055981.00000000",
+    "timestamp": 1784073600000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "102994.60600000",
+    "sumOpenInterestValue": "6666039336.79748900",
+    "CMCCirculatingSupply": "20056475.00000000",
+    "timestamp": 1784160000000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "101759.82200000",
+    "sumOpenInterestValue": "6492865497.45707100",
+    "CMCCirculatingSupply": "20056903.00000000",
+    "timestamp": 1784246400000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "100175.45800000",
+    "sumOpenInterestValue": "6401812818.94800000",
+    "CMCCirculatingSupply": "20057287.00000000",
+    "timestamp": 1784332800000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "101424.44900000",
+    "sumOpenInterestValue": "6572983839.00830000",
+    "CMCCirculatingSupply": "20057687.00000000",
+    "timestamp": 1784419200000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "102374.60800000",
+    "sumOpenInterestValue": "6623104789.63840000",
+    "CMCCirculatingSupply": "20058196.00000000",
+    "timestamp": 1784505600000
+  },
+  {
+    "symbol": "BTCUSDT",
+    "sumOpenInterest": "101264.62600000",
+    "sumOpenInterestValue": "6605274763.29350950",
+    "CMCCirculatingSupply": "20058712.00000000",
+    "timestamp": 1784592000000
+  }
+]

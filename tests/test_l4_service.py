@@ -190,14 +190,14 @@ def test_after_a_restart_a_redelivered_confirm_decides_nothing(tmp_path):
     service = scene.demarrer()
     service.reprendre()
     service.tour()
-    assert "Confirm" in str(scene.double.envoyes[proposee["message_id"]]["reply_markup"])
+    assert "Place order" in str(scene.double.envoyes[proposee["message_id"]]["reply_markup"])
     #: REDÉMARRAGE : un service neuf sur les mêmes registres.
     service = scene.demarrer()
     compte = service.reprendre()
     assert compte["réarmées"] == [proposee["intention_id"]]
     assert compte["échecs"] == []
     #: L'écran initial et le clavier du premier écran sont reposés.
-    assert "Approve trade" in str(scene.double.envoyes[proposee["message_id"]]["reply_markup"])
+    assert "Review order" in str(scene.double.envoyes[proposee["message_id"]]["reply_markup"])
     scene.double.lots = [[scene.appui(AC.CONFIRMER, proposee)]]
     service.tour()
     assert scene.decisions() == []

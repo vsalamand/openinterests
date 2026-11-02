@@ -77,11 +77,15 @@ RATTRAPABLES = (TelegramError, ExecutionRefusal)
 
 #: Les deux boutons du second écran. `Reject` y reste : sans lui, une
 #: demande de confirmation deviendrait un entonnoir.
-BOUTONS_CONFIRMATION = (("Confirm", CONFIRMER), ("Reject", REFUSER))
+#: Son mot dit son effet (arbitrage H, validation groupée de Vincent du 2026-11-02, les mots de la page d'un asset) :
+#: « Place order » envoie l'ordre, « Prepare trade » autorise une attente (`send_after`) sans rien envoyer encore.
+BOUTONS_CONFIRMATION = (("Place order", CONFIRMER), ("Reject", REFUSER))
+ATTENTE = "Prepare trade"
 
 
-def _clavier_confirmation(nonce: str) -> dict:
-    return {"inline_keyboard": [[{"text": libelle,
+def _clavier_confirmation(nonce: str, proposition=None) -> dict:
+    attente = bool((proposition or {}).get("send_after"))
+    return {"inline_keyboard": [[{"text": ATTENTE if attente and geste == CONFIRMER else libelle,
                                   "callback_data": callback_data(geste, nonce)}
                                  for libelle, geste in BOUTONS_CONFIRMATION]]}
 
@@ -272,7 +276,7 @@ class Repondeur:
                 self._transport.answer_callback_query(self._jeton, appui_id, dit)
                 self._transport.edit_message_text(self._jeton, self._chat, message_id, nouvel, html=papiere)
                 self._transport.edit_message_reply_markup(self._jeton, self._chat, message_id,
-                                                          reply_markup=_clavier_confirmation(nonce))
+                                                          reply_markup=_clavier_confirmation(nonce, proposition))
                 return {**verdict, "verdict": REFUSE, "condition": "cotation", "reponse": dit}
 
         #: PREMIER APPUI : aucune ligne. L'écran vient de la proposition
@@ -293,7 +297,7 @@ class Repondeur:
                                               message_id, ecran, html=papiere)
             self._transport.edit_message_reply_markup(
                 self._jeton, self._chat, message_id,
-                reply_markup=_clavier_confirmation(nonce))
+                reply_markup=_clavier_confirmation(nonce, proposition))
             return verdict
 
         #: DÉCISION. Sur une fiche paper, l'appui reçoit IMMÉDIATEMENT un

@@ -14,7 +14,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import re
 import os
 from decimal import Decimal as D
 from pathlib import Path
@@ -105,13 +104,12 @@ def states(root) -> dict:
     capture = {"t_ms": NOW, "ctx": {"AAVE": ["476447.7", "182.3", "182.35", "0.0000010624",
                                              "10488289.26"],
                                     "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]}}
-    screener = ui.shell("Markets", "Markets", ui.screener_body(
-        FICHES, scan=SCAN_08, capture=capture, testnet_marks=marks, now_ms=NOW))
-    screener_0601 = ui.shell("Markets", "Markets", ui.screener_body(
-        [_before_the_trade()], scan=SCAN_04,
-        capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
-                                            "11820334.36"]}),
-        testnet_marks={"AAVE": D("182.2")}, now_ms=1791086460000))
+    #: MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1): the product's default set, as
+    #: the minute's render writes it — no plan, no scan, no Watching (A4)
+    screener = ui.pages(FICHES, capture=capture, now_ms=NOW, held={})["index.html"]
+    screener_0601 = ui.pages([_before_the_trade()], now_ms=1791086460000, held={},
+                             capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
+                                                                 "11820334.36"]}))["index.html"]
     search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture, now_ms=NOW))
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
@@ -124,9 +122,6 @@ def states(root) -> dict:
     nets = {AAVE["approval"]["intention_id"]: testnet.net_result(fills, [], coin="AAVE", stop=AAVE["initial_stop"])}
     journal = ui.shell("Journal", "Journal", trades.journal_body(FICHES, summary=SUMMARY,
                                                                  closes=market.closed_at(lines), nets=nets))
-    #: PERFORMANCE IN THE APP'S SHELL (Vincent, 2026-10-13): the Journal's trades, one source; net, two readings
-    performance = ui.shell("Performance", "Performance", trades.performance_body(
-        FICHES, summary=SUMMARY, closes=market.closed_at(lines), positions=FICHES, nets=nets))
     again = _valid_again()
     monday = 1791196320000                         # Mon 5 Oct 12:32 Paris
     #: AAVE #3's real outcome (−$1.96, −1.07 R at 23:20), here closed by hand: the
@@ -171,7 +166,7 @@ def states(root) -> dict:
             "position-sui": position, "trade-closed": closed_trade,
             "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
-            "scan-0600": scan, "positions": positions, "performance": performance,
+            "scan-0600": scan, "positions": positions,
             **profile_states(root.parent)}
 
 
@@ -212,7 +207,7 @@ def _pinned(text: str) -> str:
                                    "position-sui", "trade-closed",
                                    "screener",
                                    "screener-0601", "search", "journal",
-                                   "scan-0600", "positions", "performance", *PROFILE_STATES])
+                                   "scan-0600", "positions", *PROFILE_STATES])
 def test_each_page_reads_exactly_as_the_reference(root, state):
     text = _pinned(states(root)[state])
     path = HERE / f"{state}.html"
@@ -242,14 +237,12 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
     assert "+0.3R" in s["plan-after-the-fill"]
     assert "+0.55 %" in s["positions"] and "● Open" in s["positions"]
-    #: the Screener (frozen UX): AAVE held is on Positions only (Vincent, 2026-10-13),
-    #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
-    assert "● Open" not in s["screener"] and 'data-coin="AAVE"' not in s["screener"]
-    assert "RR 5.9" in s["screener-0601"] and "$182.23" in s["screener-0601"]
-    #: Performance counts the position Positions shows (one source, 2026-10-13); the plans' reference list is gone
-    perf = " ".join(re.sub(r"<[^>]+>", " ", s["performance"]).split())
-    #: the position is counted in the executed net's summary (UX 1, 2026-10-18)
-    assert "· 1 open" in perf and "rejected by you" not in perf
+    #: MARKETS IN COLUMNS (UX-M2 validated, 2026-11-02): AAVE held says « Long » on its row, which opens its asset's
+    #: page — the position itself on Positions; no plan to decide in Markets (A4: a recommendation lives in Telegram)
+    import re as _re
+    assert "● Open" not in s["screener"]
+    assert _re.search(r'href="/asset/aave/[^"]*" data-net="main" data-coin="AAVE">.*?<span class="stag">Long</span>', s["screener"])
+    assert "RR 5.9" not in s["screener-0601"] and 'data-coin="AAVE"' in s["screener-0601"]
 
 
 def _snap():

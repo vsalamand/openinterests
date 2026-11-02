@@ -380,6 +380,10 @@ def texte_confirmation(proposee, *, confirmer_avant=None, prix=None, fenetre=Non
     et une échéance qu'un humain court se dit à la seconde.
     """
     m = _verifiee(proposee)
+    from ... import recommendations_telegram as rt
+    if rt.is_manual(proposee):
+        #: A MANUAL TRADE HAS NO CARD (arbitrage A, ratified 2026-11-02): its Confirm is on its page alone
+        return ""
     if est_testnet(proposee) and fenetre is not None and fenetre.get("entry_window"):
         #: THE ORDER CONFIRM SENDS, at the Testnet price read now; a recommendation's names its
         #: strategy first (Vincent, 2026-10-10)

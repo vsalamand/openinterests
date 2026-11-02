@@ -59,10 +59,10 @@ def test_the_confirm_buttons_say_no_network(net, tail, tmp_path, sdk_types, monk
         def label(g):
             return p.locator(f'#oidecide button[data-g="{g}"]').inner_text()
         go()
-        assert label("approve") == "Approve trade"                     # Approve sends nothing: no network word
+        assert label("approve") == "Review order"                     # Approve sends nothing: no network word
         p.locator('#oidecide button[data-g="approve"]').click()
         p.wait_for_selector('#oidecide button[data-g="confirm"]')
-        assert label("confirm") == "Confirm trade" + tail
+        assert label("confirm") == "Place order" + tail
         p.locator('#oidecide button[data-g="confirm"]').click()
         p.wait_for_timeout(300)
         s.tn.cycle(dt=2)

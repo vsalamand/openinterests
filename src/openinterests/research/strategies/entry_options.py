@@ -162,3 +162,169 @@ def _on_the_grid(o: dict, record: dict, sz: int) -> dict:
         return dict(o, why="not representable on this contract")
     target = composer.at_limit(record["direction"], px, record["stop"], record["target"], sz)
     return dict(o, price=_plain(px), target=_plain(target["price"]))
+
+
+# -- a manual trade's assisted prices (manual trade process mandate §1.3, lot 2b) ---------------------------------------
+
+#: THE CHART'S UNITS THE MENUS PRICE ON (A7): 15m and 1W have none
+MANUAL_UNITS = {"1h": "1h", "4h": "4h", "1d": "Daily"}
+#: A PERIOD'S LEVELS A MANUAL TRADE IS OFFERED (mandate §1.3): Open, Previous high, Previous low of the periods longer
+#: than the unit
+PERIOD_ELEMENTS = ("open", "prev_high", "prev_low")
+
+
+def _pivot(candles: list, *, step: int, at_ms: int, high: bool) -> "tuple | str":
+    """The last swing low (or high) CONFIRMED on `candles` at `at_ms` — Williams' pivot, `PIVOT_SIDE` candles each side
+    (`pivot4h._pivots`): `(price, candle time)`, or why none."""
+    last = max((i for i, k in enumerate(candles) if k["t"] + step <= at_ms), default=None)
+    if last is None:
+        return "no candle closed"
+    side = "H" if high else "L"
+    piv = [(i, p) for i, p, s in pivot4h._pivots(candles, last) if s == side and i + pivot4h.PIVOT_SIDE <= last]
+    if not piv:
+        return f"no swing {'high' if high else 'low'} confirmed"
+    i, p = piv[-1]
+    return D(str(p)), candles[i]["t"]
+
+
+def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: "list | str", *, unit: str,
+                   at_ms: int, direction: str, price, entry=None, stop=None, step=None, sz=None,
+                   reference: str = "entry") -> dict:
+    """THE ASSISTED PRICES OF A MANUAL TRADE on the chart's unit (`unit`: 1h, 4h, 1d — A7), from the candles CLOSED at
+    `at_ms`, with explicit anchors — no strategy document (mandate §1.3, lot 2b). `{"entry": [...], "stop": [...],
+    "target": [...], "unknown": {name: why}}`, each option `{"name", "price", "words"}` and, when it cannot serve,
+    `why` — listed after the others, never hidden:
+    - ENTRY (a limit): Fib 38.2 · 50 · 61.8 % from the last swing pivot confirmed on the unit (a Long's low, a Short's
+      high) to the opposite extreme since; EMA 20 · 50 · 200 on the unit; the nearest support (resistance) among the
+      key references; the periods' Open, Previous high and Previous low longer than the unit — on the price's own side,
+      by proximity; beyond it, « above the price » (that is Market).
+    - STOP: the last swing low (high) on the unit, the nearest support (resistance), the periods' levels — each ONE PRICE
+      STEP beyond (`step(price)`, the contract's grid), admissible on its side of the entry only, by proximity.
+    - TARGET: the last swing high (low) on the unit, the nearest resistance (support), the periods' levels, beyond the
+      entry, by proximity, each with its RR when the stop is set.
+    Pure: nothing here reads a file or the network."""
+    if unit not in MANUAL_UNITS:
+        return {"entry": [], "stop": [], "target": [], "unknown": {"*": "not available on this unit"}}
+    short = direction == "short"
+    tf = MANUAL_UNITS[unit]
+    words = ui_unit(tf)
+    px = D(str(price))
+    e = D(str(entry)) if entry not in (None, "") else px
+    s = D(str(stop)) if stop not in (None, "") else None
+    unknown = {}
+    levels = []                                         # (value, name, words) of the key and period levels
+    if isinstance(daily, str) or isinstance(four_hours, str):
+        unknown["levels"] = daily if isinstance(daily, str) else four_hours
+    else:
+        m = lv.matrix(daily, four_hours, at_ms=at_ms)
+        for period in lv.KEY_PERIODS[tf]:
+            for el in PERIOD_ELEMENTS:
+                cell = (m.get(period) or {}).get(el) or {}
+                if "value" in cell:
+                    levels.append((D(str(cell["value"])), level_name(period, el), level_name(period, el)))
+    piv_lo = piv_hi = None
+    if isinstance(unit_candles, str):
+        unknown["swing"] = unit_candles
+    else:
+        piv_lo = _pivot(unit_candles, step=cf.STEP[tf], at_ms=at_ms, high=False)
+        piv_hi = _pivot(unit_candles, step=cf.STEP[tf], at_ms=at_ms, high=True)
+
+    def side_of(v, ref, below: bool) -> bool:
+        return v < ref if below else v > ref
+
+    def nearest(below: bool, ref):
+        side = [x for x in levels if side_of(x[0], ref, below)]
+        return (max if below else min)(side, key=lambda x: x[0]) if side else None
+
+    # -- entry ---------------------------------------------------------------------------------------------------------
+    out_e = []
+    if not isinstance(unit_candles, str):
+        got = fib(unit_candles, unit_candles, step=cf.STEP[tf], setup_close_ms=at_ms, short=short)
+        if isinstance(got, str):
+            unknown["Fib"] = got
+        else:
+            low, high, _t = got
+            for x in FIBS:
+                v = low + D(x) / 100 * (high - low) if short else high - D(x) / 100 * (high - low)
+                ends = f"{_plain(high)} → {_plain(low)}" if short else f"{_plain(low)} → {_plain(high)}"
+                out_e.append({"name": f"Fib {x}% · {words}", "price": v, "words": f"Fib {x}% · {words} · {ends}"})
+        for n in EMAS:
+            if len(unit_candles) < n:
+                unknown[f"EMA {n}"] = f"{words} history too short for EMA {n}"
+                continue
+            out_e.append({"name": f"EMA {n} · {words}", "price": D(str(ema([D(str(k["c"])) for k in unit_candles], n)[-1])),
+                          "words": f"EMA {n} · {words}"})
+    near = nearest(not short, px)
+    if near:
+        out_e.append({"name": NEAREST["short" if short else "long"], "price": near[0], "words": near[2]})
+    out_e += [{"name": n, "price": v, "words": w} for v, n, w in levels]
+    for o in out_e:
+        if not side_of(o["price"], px, not short):
+            o["why"] = "under the price" if short else "above the price"
+    # -- stop ----------------------------------------------------------------------------------------------------------
+    out_s = []
+    piv = piv_hi if short else piv_lo
+    if isinstance(piv, tuple):
+        out_s.append({"name": f"Swing {'high' if short else 'low'} · {words}", "level": piv[0],
+                      "words": f"Swing {'high' if short else 'low'} · {words}"})
+    elif piv is not None:
+        unknown["Swing"] = piv
+    near = nearest(not short, e)
+    if near:
+        out_s.append({"name": NEAREST["short" if short else "long"], "level": near[0], "words": near[2]})
+    out_s += [{"name": n, "level": v, "words": w} for v, n, w in levels]
+    for o in out_s:
+        st = step(o["level"]) if step else D(0)
+        o["price"] = o["level"] + st if short else o["level"] - st
+        #: THE LEVEL ITSELF BEYOND THE ENTRY: a stop one step past the entry's own level protects nothing
+        if o["level"] == e:
+            o["why"] = f"at the {reference}"
+        elif not side_of(o["level"], e, not short):
+            o["why"] = f"under the {reference}" if short else f"above the {reference}"
+    # -- target --------------------------------------------------------------------------------------------------------
+    out_t = []
+    piv = piv_lo if short else piv_hi
+    if isinstance(piv, tuple):
+        out_t.append({"name": f"Swing {'low' if short else 'high'} · {words}", "price": piv[0],
+                      "words": f"Swing {'low' if short else 'high'} · {words}"})
+    near = nearest(short, e)
+    if near:
+        out_t.append({"name": NEAREST["long" if short else "short"], "price": near[0], "words": near[2]})
+    out_t += [{"name": n, "price": v, "words": w} for v, n, w in levels]
+    for o in out_t:
+        if not side_of(o["price"], e, short):
+            o["why"] = "above the entry" if short else "under the entry"
+        elif s is not None and s != e:
+            o["rr"] = str(((o["price"] - e) / (e - s)).copy_abs().quantize(D("0.1")))
+
+    #: EACH PRICE ONE THE CONTRACT CAN SEND (`sz`, its size decimals), as the Builder's own options (`_on_the_grid`):
+    #: a buy rounded down, a sell up — the entry the trade's side, its stop and Target the other
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+
+    def grid(xs, side):
+        if sz is None:
+            return xs
+        out = []
+        for o in xs:
+            px = representable_price(float(o["price"]), side=side, sz_decimals=sz, ecart=D(0))
+            out.append(dict(o, price=D(str(px))) if px is not None else dict(o, why="not representable on this contract"))
+        return out
+    out_e = grid(out_e, SELL if short else BUY)
+    out_s, out_t = grid(out_s, BUY if short else SELL), grid(out_t, BUY if short else SELL)
+    #: A TARGET'S RR FROM THE PRICE IT WILL CARRY
+    out_t = [dict(o, rr=str(((o["price"] - e) / (e - s)).copy_abs().quantize(D("0.1")))) if "rr" in o else o for o in out_t]
+
+    def order(xs, ref):
+        seen, out = set(), []
+        for o in sorted(xs, key=lambda o: (bool(o.get("why")), abs(o["price"] - ref))):
+            key = (o["name"], o["price"])
+            if key not in seen:
+                seen.add(key)
+                out.append(dict(o, price=_plain(o["price"]), **({"level": _plain(o["level"])} if "level" in o else {})))
+        return out
+    return {"unit": unit, "entry": order(out_e, px), "stop": order(out_s, e), "target": order(out_t, e),
+            **({"unknown": unknown} if unknown else {})}
+
+
+def ui_unit(tf: str) -> str:
+    return {"1h": "1H", "4h": "4H", "Daily": "1D"}[tf]

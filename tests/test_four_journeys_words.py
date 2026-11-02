@@ -4,9 +4,6 @@ the list, after Confirm and in the header, never one word for two ways. Played t
 entry's path scene (`tests/prepared_entry_scene.py`): Testnet doubles only."""
 from __future__ import annotations
 
-from decimal import Decimal as D
-
-import pytest
 
 from openinterests.research import recommendations as recs
 from openinterests.research.momentum_breakout import pages, trade_view, ui
@@ -44,24 +41,12 @@ def test_after_confirm_each_way_says_what_happens_next(tmp_path, sdk_types):
     assert not any("Prepared" in h for h in heads.values())
 
 
-def test_watching_rows_say_how_each_wait_enters(tmp_path, sdk_types):
-    s, a, b, c = scene(tmp_path)
-    root = s.tn.sc.root
-    rows = {r["coin"]: r for r in pages._watching(root, s.tn.sc.t * 1000)}
-    assert rows["COINA"]["then"] == "Then at once ≤ $3.5350"                      # B: its cap, tried at once
-    assert rows["COINC"]["then"] == "Then limit $3.5000"                           # C: its exact price, on the book
-    html = ui.watching_section(list(rows.values()), {})
-    assert html.count('<div class="sub">Then ') == 2
-
-
-def test_a_limit_from_confirm_says_limit_on_markets_and_on_the_list(tmp_path, sdk_types):
+def test_a_limit_from_confirm_says_limit_on_the_list(tmp_path, sdk_types):
+    """Markets lists markets, no plan (manual trade process mandate, revision 6, A4): the list says it."""
     s, a, b, c = scene(tmp_path)
     out, sent = s.propose()
     [lst] = [m["text"] for _, m in sent if "Markets ›" in m["text"]]
     assert "<b>COINB</b> · Limit 3.4000 · RR " in lst
-    files = s.tn.sc.root and pages.render_live(s.tn.sc.root, pages.load_fiches(s.tn.sc.root), rendered_ms=s.tn.sc.t * 1000,
-                                               marks={"COINB": D("3.45")}, approval_dir=s.tn.sc.approval)
-    assert '<span class="way"> · Limit $3.4000</span>' in files["index.html"]
 
 
 def test_an_order_on_the_book_is_the_header_s_state_before_the_desk_answers(tmp_path, sdk_types):
@@ -83,9 +68,9 @@ def test_an_order_on_the_book_is_the_header_s_state_before_the_desk_answers(tmp_
     assert ">Order resting · #" in d.state(c["id"])["head"]
 
 
-def test_a_wait_decided_says_so_on_its_watching_row_and_its_header_before_the_desk(tmp_path, sdk_types):
-    """Gap 1 of the walkthrough (2026-10-29): authorised, a wait's Watching row looked as before — one had to open
-    Positions › Orders to learn it. Its row and its header now say the desk's words; before a decision « Watching »."""
+def test_a_wait_decided_says_so_in_its_header_before_the_desk(tmp_path, sdk_types):
+    """Gap 1 of the walkthrough (2026-10-29): authorised, a wait looked as before. Its header now says the desk's
+    words; before a decision « Watching ». (Its Watching row left Markets: revision 6, A4.)"""
     s, a, b, c = scene(tmp_path)
     sc = s.tn.sc
     s.propose()
@@ -93,15 +78,11 @@ def test_a_wait_decided_says_so_on_its_watching_row_and_its_header_before_the_de
     now = sc.t * 1000
     [before] = [x for x in pages.wait_fiches(sc.root, sc.approval, now) if x["instrument"] == "COINA"]
     assert "<b>Watching</b>" in trade_view.decide_status(before, own=None, now_ms=now)
-    assert "state" not in {r["coin"]: r for r in pages._watching(sc.root, now, sc.approval)}["COINA"]
     _decide(d, b["id"])
-    rows = {r["coin"]: r for r in pages._watching(sc.root, now, sc.approval)}
-    assert rows["COINA"]["state"].startswith("Waiting for its 1H trigger · #")
-    assert f'<b class="ok">{rows["COINA"]["state"]}</b>' in ui.watching_section(list(rows.values()), {})
     [after] = [x for x in pages.wait_fiches(sc.root, sc.approval, now) if x["instrument"] == "COINA"]
     head = trade_view.decide_status(after, own=None, now_ms=now)
     assert ">Waiting for its 1H trigger · #" in head and "Watching" not in head
-    assert rows["COINA"]["state"] in d.state(b["id"])["head"].replace("</b>", "")
+    assert ">Waiting for its 1H trigger · #" in d.state(b["id"])["head"]
 
 
 def test_c_s_order_resting_links_its_page_as_a_s_does(tmp_path, sdk_types):
@@ -120,31 +101,3 @@ def test_c_s_order_resting_links_its_page_as_a_s_does(tmp_path, sdk_types):
         s.tn.cycle()
     [msg] = [t for t in s.tn.sent if "COINC · Order resting" in t]
     assert msg.endswith(f'<a href="http://dash{ui.wait_href(c["id"])}">View order ›</a>')
-
-
-def test_on_a_desktop_the_markets_row_says_limit_and_an_immediate_one_does_not(tmp_path, sdk_types):
-    """Objection of 2026-10-29: « Limit $3.4000 » showed on a phone and was hidden at 1280 with the row's other
-    sub-lines. Read at 1280 in a real browser, Hyperliquid unreachable: the limit's row says it, the immediate's not."""
-    import re
-    playwright = pytest.importorskip("playwright.sync_api")
-    from openinterests.research.momentum_breakout import chart
-    from tests.test_parcours_common import Path_
-    s = Path_(tmp_path)                                          # COINB and COINA: immediate entries
-    r = dict(s.recs["other"], order={"kind": "limit", "price": "3.40"})
-    s.write(r)                                                   # COINB now a limit from Confirm
-    s.propose()
-    files = s.site()
-    with playwright.sync_playwright() as pw:
-        b = pw.chromium.launch()
-        pg = b.new_page(viewport={"width": 1280, "height": 900})
-        pg.route(re.compile(r"https://.*"), lambda q: q.abort())
-        pg.route(re.compile(r"http://oi\.test/.*"), lambda q: q.fulfill(
-            status=200, body=files.get(q.request.url.split("oi.test/", 1)[1] or "index.html", ""),
-            content_type="text/css" if q.request.url.endswith(".css") else
-            "application/javascript" if q.request.url.endswith(".js") else "text/html"))
-        pg.goto("http://oi.test/index.html")
-        pg.wait_for_timeout(500)
-        rows = {c: pg.locator(f'.row[data-coin="{c}"]').inner_text() for c in ("COINB", "COINA")}
-        b.close()
-    assert "Limit $3.4000" in rows["COINB"]
-    assert "Limit" not in rows["COINA"]

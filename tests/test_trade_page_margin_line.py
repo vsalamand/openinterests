@@ -35,7 +35,7 @@ def test_the_page_says_it_before_the_press_and_approve_waits(tmp_path, sdk_types
 def test_an_order_that_cannot_leave_shows_its_reason_beside_a_neutral_disabled_approve():
     from openinterests.research.momentum_breakout import market, web
     js = web.DECIDE_JS
-    assert "esc(s.short || s.say)" in js and 'buttons(["approve", "Approve trade", true])' in js
+    assert "esc(s.short || s.say)" in js and 'buttons(["approve", "Review order", true])' in js
     assert ".bact .decide .go:disabled" in market.CSS and "#1F1F23" in market.CSS
     #: after the state's other rules: the grey wins over the opacity of every disabled button
     assert market.CSS.index(market.OFF_CSS) > market.CSS.index(".bact .decide button:disabled{opacity:.35")

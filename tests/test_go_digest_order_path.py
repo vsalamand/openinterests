@@ -170,6 +170,8 @@ DATA_WRITERS = {
     "openinterests-momentum-charts.service": "charts/ — the card's picture the notifier sends with the proposal",
     "openinterests-paper.service": "positioning.json — read through the trade's top (strategies/trade_top.py)",
     "openinterests-strategy-editor.service": "strategies/ — the strategies' store the engine reads",
+    #: manual trade process, lot 3: Markets' and the asset page's Context values, which the approval service renders
+    "openinterests-markets-facts.service": "markets-facts.json — the hourly facts pass the approval service shows",
 }
 
 

@@ -1,0 +1,730 @@
+"""ONE PAGE PER ASSET — manual trade process mandate, revision 6, §0quinquies.7 and .8 (UX-M1 validated by Vincent,
+2026-11-02; arbitrages G and L), lot 2.
+
+Pump.fun's coin page: the Markets column it was opened from on the left; in the centre the header on one line (Mark and
+its 24h change, 24h volume, open interest, funding and its APR, the next funding), the chart, then the tabs Data ·
+Position · Orders · History; the Trade panel on the right. Rendered on demand by the approval service's desk, from the
+latest capture and the asset's state — no page per asset written every minute. No Back, no trade number, no
+explanatory text."""
+from __future__ import annotations
+
+import json as _json
+from decimal import Decimal
+
+from . import chart, columns, ui
+from .ui import h
+
+D = Decimal
+H4_MS = 4 * 3_600_000
+
+
+# -- the header ----------------------------------------------------------------------------------------------------
+
+def signal_line(strategy: "dict | None", now_ms: int) -> str:
+    """A STRATEGY'S TRADE, UNDER THE HEADER (UX-M1 v2): its strategy and its signal's age — « Divergence fade · signal
+    1 min ago · 47 h left » —, no end said where its version has none."""
+    if not strategy:
+        return ""
+    from . import trade_view
+    parts = [h(strategy.get("name") or "")]
+    if strategy.get("at"):
+        age = max(0, now_ms - trade_view.ms_of(strategy["at"]))
+        parts.append(f"signal {age // 60_000} min ago" if age < 3_600_000 else f"signal {age // 3_600_000} h ago")
+    until = strategy.get("until")
+    if until and not until.startswith("2100"):
+        left = trade_view.ms_of(until) - now_ms
+        if left > 0:
+            parts.append(f"{left // 3_600_000} h left")
+    return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
+
+
+def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
+    """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
+    volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
+    hour. A value not read: the placeholder."""
+    pill = (f'<span class="pill side{" short" if side == "Short" else ""}">{h(side)}</span>' if side else "")
+    if f is None:
+        stats = ui.skeleton("div", cls="kst")
+    else:
+        ch = (f.get("price_change") or {}).get("24h")
+        chg = ("" if ch is None else
+               f'<span class="chg{" neg" if ch < 0 else ""}">{"↓" if ch < 0 else "↑"} {abs(ch).quantize(D("0.1"))}%</span>')
+        fr = f.get("funding")
+        fund = ("—" if fr is None else
+                f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}% '
+                f'<span class="{"neg" if fr < 0 else "pos"}">({columns.pct(fr * 24 * 365 * 100)} APR)</span>')
+        stats = (f'<div class="kst"><div><em>Mark</em><b class="big"><span data-px>{h(ui.price_text(f["mark"]))}</span> {chg}</b></div>'
+                 f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
+                 f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
+                 f'<div><em>Funding</em><b>{fund}</b></div>'
+                 f'<div><em>Next funding</em><b data-funding>—</b></div></div>')
+    return (f'<div class="dh pf"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
+            f'{ui.name(coin)}-USD{pill}</div></div>{stats}</div></div>')
+
+
+# -- the chart -----------------------------------------------------------------------------------------------------
+
+def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: str) -> dict:
+    """THE CHART OF AN ASSET: its 4h candles kept, if any — else the browser reads them from Hyperliquid —, and the
+    preparation's prices as the trade page draws a plan's: Entry (a limit, dashed until it is on the book; Market's
+    bound), Stop, Target, their box once the three are set."""
+    bars = [{"time": k["t"] // 1000, "open": float(k["o"]), "high": float(k["h"]), "low": float(k["l"]),
+             "close": float(k["c"]), **({"volume": float(k["v"])} if "v" in k else {})}
+            for k in candles if k["t"] + H4_MS <= now_ms]
+    stop = float(draft["stop"]) if draft.get("stop") else None
+    target = float(draft["target"]) if draft.get("target") else None
+    entry = (float(draft["entry"]) if draft.get("kind") == "limit" and draft.get("entry")
+             else float(price) if draft.get("kind") == "market" and price is not None else None)
+    complete = None not in (entry, stop, target)
+    held = []
+    if entry is not None and draft.get("kind") == "limit":
+        held.append({"price": entry, "title": "Entry", "color": "#58a6ff", "role": "limit", "name": "Limit"})
+    if stop is not None:
+        held.append({"price": stop, "title": "Stop", "color": "#ef5350"})
+    if target is not None:
+        held.append({"price": target, "title": "Target", "color": "#26a69a"})
+    ref = entry or (float(price) if price is not None else (bars[-1]["close"] if bars else 1.0))
+    return {"coin": coin, "mode": "pre", "bars": bars, "tf": "4H", "tf_s": 14400,
+            "stop": stop if complete else None, "target": target if complete else None, "target_kind": "price",
+            "entry": entry if complete else None, "entry_label": "Entry", "limit": None,
+            #: THE BOX FROM THE CANDLE FORMING NOW, whatever candles the browser reads (none kept here)
+            "from": now_ms // H4_MS * H4_MS // 1000, "dec": chart.price_decimals(D(str(ref))),
+            "levels": [], "keys": [], "abc": [], "fills": [], "net": net, "held": held, "legend": True}
+
+
+# -- the tabs ------------------------------------------------------------------------------------------------------
+
+TABS = ("Data", "Position", "Orders", "History")
+#: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »): the
+#: preparation is reviewed, then its order placed — market or limit, Hyperliquid's own word; a wait keeps its own
+REVIEW, PLACE = "Review order", "Place order"
+
+
+def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
+    """THE TRADE UNDER THE CHART (Vincent, 2026-11-02, pump.fun's and Hyperliquid's coin page): Data · Position · Orders ·
+    History, a count beside a tab that holds something; nothing written where there is nothing."""
+    counts = counts or {}
+    bar = "".join(f'<button type="button" data-tab="{t}" class="{"on" if t == active else ""}">{t}'
+                  + (f'<span class="tc">{counts[t]}</span>' if counts.get(t) else "") + "</button>" for t in TABS)
+    body = "".join(f'<div class="bpanel" data-panel="{t}"{"" if t == active else " hidden"}>{panels.get(t, "")}</div>'
+                   for t in TABS)
+    return f'<div class="btabs">{bar}</div>{body}'
+
+
+def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str | None", books: "str | None") -> str:
+    """DATA, A LIST (Vincent, 2026-11-02: the name on the left, the value on the right): every metric read now for this
+    asset, in Markets' names and units — the spot CVD and the book's depth read by the browser from the public venues,
+    as the trade page's Positioning reads them. Nothing written where nothing is read."""
+    if f is None:
+        return ""
+    def sg(x):
+        return ("+" if x >= 0 else "−") + f"{abs(x).quantize(D('0.1'))}%"
+    def cls(x):
+        return "pos" if x >= 0 else "neg"
+    rows = []
+    ch = (f.get("price_change") or {}).get("24h")
+    if ch is not None:
+        rows.append(("Price % · 24h", f'<b class="{cls(ch)}">{sg(ch)}</b>'))
+    vc = (f.get("volume_change") or {}).get("24h")
+    if vc is not None:
+        rows.append(("Volume % · 24h", f'<b class="{cls(vc)}">{sg(vc)}</b><i>{h(ui.money_short(f["volume"]))}</i>'))
+    rows.append(("Open interest $", f'<b>{h(ui.money_short(f["oi"]))}</b>'
+                 + (f'<i>{columns.pct(f["oi"] / oi_total * 100)} of all</i>' if oi_total else "")))
+    oc = (f.get("oi_change") or {}).get("24h")
+    if oc is not None:
+        rows.append(("Open interest % · 24h", f'<b class="{cls(oc)}">{sg(oc)}</b>'))
+    fr = f.get("funding")
+    if fr is not None:
+        rows.append(("Funding rate %", f'<b class="{cls(fr)}">{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h</b>'
+                                       f'<i>{columns.pct(fr * 24 * 365 * 100)}/yr</i>'))
+    #: CVD SPOT, THE SAME NUMBER AS MARKETS' COLUMN (one thing, one place): the facts pass's, in the column's words;
+    #: the browser's own read only without it
+    cv, share = (f.get("spot_cvd") or {}).get("24h"), (f.get("spot_cvd_pct") or {}).get("24h")
+    if cv is not None:
+        rows.append(("CVD Spot $ · 24h", f'<b class="{cls(cv)}">{h(columns.value_text("spot_cvd", cv))}</b><i>'
+                     + (f'{h(columns.value_text("spot_cvd_pct", share))} of volume · ' if share is not None else "")
+                     + "Binance</i>"))
+    elif cvd_pair:
+        rows.append(("CVD Spot $ · 24h", f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>'))
+    if books:
+        rows.append(("OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>'))
+    #: THE INDICATORS AFTER THE FLOWS, as the validated mock-up (a6)
+    for m, label in (("rsi", "RSI 14 · 4H"), ("adx", "ADX 14 · 4H")):
+        x = (f.get(m) or {}).get("4h")
+        if x is not None:
+            rows.append((label, f"<b>{x.quantize(D('0.1'))}</b>"))
+    at = (capture or {}).get("t_ms")
+    return ('<div class="clist">' + "".join(f'<div class="cr"><span>{k}</span><span class="cv">{v}</span></div>'
+                                            for k, v in rows)
+            + (f'<div class="cfoot">Updated {ui.paris(at)}</div>' if at else "") + "</div>")
+
+
+# -- the trade panel, a preparation ----------------------------------------------------------------------------------
+
+def _hr(k: str, v: str, cls: str = "", attrs: str = "") -> str:
+    return f'<div class="hr"{attrs}><span>{k}</span><b class="{cls}">{v}</b></div>'
+
+
+DASH = '<span class="dash">—</span>'
+
+
+def prepare_panel(state: dict) -> str:
+    """THE TRADE PANEL OF A PREPARATION (§0quinquies.8; arbitrages B, C, F): Long · Short; Market buy · Limit buy (sell
+    for a short); Entry, Stop and Target, each a menu that shows its price alone, « Set › » until it is set; RR, Risk,
+    At the stops after, Size, Leverage, « — » until the prices are set (C); for a limit, what ends it; Review order,
+    disabled with its reason until the order can be proposed."""
+    d = state.get("draft") or {}
+    short, limit = d.get("direction") == "short", d.get("kind") == "limit"
+    a, b = ("Market sell", "Limit sell") if short else ("Market buy", "Limit buy")
+    side = (f'<div class="lsx"><button type="button" data-set="direction" data-v="long" class="{"" if short else "l"}">Long</button>'
+            f'<button type="button" data-set="direction" data-v="short" class="{"s" if short else ""}">Short</button></div>')
+    kind = (f'<div class="side{" sh" if short else ""}"><button type="button" data-set="kind" data-v="market" '
+            f'aria-pressed="{"false" if limit else "true"}">{a}</button><button type="button" data-set="kind" data-v="limit" '
+            f'aria-pressed="{"true" if limit else "false"}">{b}</button></div>')
+
+    def menu(key: str, value) -> str:
+        if not value:
+            return f'<button type="button" class="set" data-menu="{key}">Set<i>›</i></button>'
+        return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}" aria-expanded="false">'
+                f'{h(ui.price_text(D(value)))}<i>⌄</i></button>')
+    now = state.get("now")
+    if limit:
+        entry = menu("entry", d.get("entry"))
+    elif now is not None:
+        cap = D(now) * (D("0.99") if short else D("1.01"))
+        entry = f'{"≥" if short else "≤"} {h(ui.price_text(cap))}'
+    else:
+        entry = DASH
+    out = side + kind + _hr("Entry", entry, attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
+    out += _hr("Stop", menu("stop", d.get("stop")), attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
+    out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
+    fig = state.get("figures") or {}
+    out += _hr("RR", h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
+    out += _hr("Risk", h(fig["risk"]) if fig.get("risk") else DASH)
+    out += _hr("At the stops after", h(fig["after"]) if fig.get("after") else DASH)
+    out += _hr("Size", f'{h(fig["qty"])} {h(ui.short(state["coin"]))} · {h(fig["value"])}' if fig.get("qty") else DASH)
+    out += _hr("Leverage", f'{int(fig["lev"])}× isolated' if fig.get("lev") else DASH)
+    if limit:
+        out += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
+    why = state.get("why")
+    ready = bool(fig.get("qty")) and not why
+    go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
+          + f'<div class="row2"><button type="button" class="go" data-go="approve"{"" if ready else " disabled"}>'
+          f'{REVIEW}</button></div></div></div>')
+    #: ITS ASSISTED PRICES' OPTIONS, for the page to recompute them at their units' closes (§1.3, until Confirm)
+    opts = {k: dict(d[f"{k}_opt"], words=d.get(f"{k}_from")) for k in ("entry", "stop")
+            if d.get(f"{k}_opt") and (k != "entry" or limit)}
+    data = f" data-opts='{h(_json.dumps(opts))}'" if opts else ""
+    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{data}>{out}{go}</div>'
+
+
+# -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
+
+def confirm_panel(state: dict) -> str:
+    """APPROVE, THEN CONFIRM (UX-M1, t1; independent review, objection 1): the order named first in the product's words
+    — « Buy · Limit », « Sell · Market » —, then the quote's figures, those Confirm submits; Place order for a limit,
+    Confirm trade at Market; Cancel gives the preparation back. Approved but refused now: the reason, the act disabled."""
+    m = state.get("trade") or {}
+    card = state.get("card") or {}
+    short, limit = m.get("direction") == "short", m.get("kind") == "limit"
+    order = f'{"Sell" if short else "Buy"} · {"Limit" if limit else "Market"}'
+    lev = (state.get("quote") or {}).get("leverage") or state.get("lev")
+    rows = _hr("Order", order)
+    rows += _hr("Entry", h(card.get("entry") or "—"))
+    rows += _hr("Stop", h(card.get("stop") or ui.price_text(D(m["stop"])) if m.get("stop") else "—"))
+    rows += _hr("Target", h(ui.price_text(D(m["target"]))) if m.get("target") else DASH)
+    rows += _hr("RR", h(m.get("rr") or "—"))
+    rows += _hr("Risk", h(card.get("risk") or "—"))
+    rows += _hr("At the stops after", h(card["after"]) if card.get("after") else DASH)
+    rows += _hr("Size", h(card.get("size") or "—"))
+    rows += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
+    if limit:
+        rows += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
+    pending = state.get("panel") == "confirming"
+    why = state.get("refusal")
+    label = (state.get("confirm_label") or PLACE) if pending else REVIEW
+    act = "confirm" if pending else "approve"
+    quote = (state.get("quote") or {}).get("id")
+    go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
+          + f'<div class="row2"><button type="button" class="go" data-go="{act}"'
+          + (f' data-quote="{h(quote)}"' if quote else "") + (" disabled" if why else "") + f">{h(label)}</button></div>"
+          + ("" if state.get("is_strategy") else '<button type="button" class="pcancel" data-go="cancel">Cancel</button>')
+          + "</div></div>")
+    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}">'
+            f'{rows}{go}</div>')
+
+
+def panel(state: dict) -> str:
+    """THE RIGHT PANEL BY THE ASSET'S STATE: its preparation; its manual trade approved, to confirm; after Confirm, its
+    order or its position (`side_summary`)."""
+    if state.get("panel") == "prepare":
+        return prepare_panel(state)
+    if state.get("panel") in ("to_decide", "confirming", "not_proposed"):
+        return confirm_panel(state)
+    return side_summary(state)
+
+
+import re as _re
+
+#: THE PANEL'S FIGURES WHILE A TRADE IS OPEN (Vincent, 2026-11-02): those a decision needs, nothing repeated
+SUMMARY_ROWS = ("P&L", "To the stop", "Size", "Leverage")
+#: THE POSITION TAB'S COLUMNS (Hyperliquid's positions table)
+POSITION_COLS = ("P&L", "Entry", "Stop", "Target", "To the stop", "Size")
+
+
+def _side_word(state) -> str:
+    return "Short" if (state.get("trade") or {}).get("direction") == "short" else "Long"
+
+
+def _held_rows(state, keep) -> list:
+    rows = ((state.get("held") or {}).get("rows")) or []
+    return [r for r in rows if r[0] in keep and r[4] != "raw"]
+
+
+def side_summary(state: dict) -> str:
+    """THE RIGHT PANEL WHILE A TRADE IS OPEN (Vincent, 2026-11-02, UX-M1 t2, t4, t5): its state; the figures a decision
+    needs; its gestures in a column, each opening its wizard (K); the one that frees the market last and apart. A limit
+    on the book: its size, its leverage, Cancel order."""
+    side, panel = _side_word(state), state.get("panel")
+    plan = h(state.get("plan_id") or "")
+    out, acts, last = "", [], ""
+    if panel == "prepared":
+        cancelling = "cancelling" in (state.get("head") or "")
+        title = f"{side} · limit order"
+        out += _hr("Size", h(state.get("size") or "—"))
+        lev = state.get("lev")
+        out += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
+        if cancelling:
+            out += '<div class="cif">Cancelling</div>'
+        elif state.get("cancel"):
+            last = '<button type="button" data-go="cancel-order">Cancel order</button>'
+    elif panel == "filled" and state.get("held"):
+        partial = state["held"].get("partial")
+        title = f"{side} · partly filled" if partial else f"{side} position"
+        for k, v, em, cls, _a in _held_rows(state, SUMMARY_ROWS):
+            out += f'<div class="hr"><span>{h(k)}</span><b class="{cls}">{v}' + (f" <em>{em}</em>" if em else "") + "</b></div>"
+        close = state.get("close")
+        if close in ("open", "stalled", "confirming", None):
+            acts = [("move_stop", "Move stop"), ("move_target", "Move Target"), ("reduce", "Reduce")]
+            if partial and state.get("cancel"):
+                acts.append(("cancel-rest", "Cancel the rest"))
+            last = '<button type="button" class="cl" data-go="close">Close position</button>'
+        if state.get("say") and close not in ("open", None):
+            out += f'<div class="cif">{h(state["say"])}</div>'
+    else:
+        title = f"{side} · {'filled' if panel == 'filled' else 'sending'}"
+        if state.get("say"):
+            out += f'<div class="cif">{h(state["say"])}</div>'
+    lst = "".join(f'<button type="button" class="act" data-wz="{k}">{h(w)}<i>›</i></button>' for k, w in acts)
+    held = state.get("held") or {}
+    data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
+            f' data-entry="{h(held["held"]["entry"])}"'
+            f' data-size="{h(held["held"]["size"])}" data-risk="{h(held["held"]["risk"])}"'
+            + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
+    return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
+            f'<div class="sumh">{h(title)}</div>{out}' + (f'<div class="acts">{lst}</div>' if lst else "")
+            + (f'<div class="row2">{last}</div>' if last else "") + "</div>")
+
+
+def _table(cols) -> str:
+    """ONE TABLE PER TAB, HYPERLIQUID'S: a column per figure on a desktop; on a phone, the same figures as a list."""
+    head = "".join(f'<span class="th">{h(k)}</span>' for k, _v, _c in cols)
+    cells = "".join(f'<span class="td {c}">{v}</span>' for _k, v, c in cols)
+    return (f'<div class="ptab" style="--n:{len(cols)}">{head}{cells}</div>'
+            '<div class="ptabm">' + "".join(_hr(h(k), v, c) for k, v, c in cols) + "</div>")
+
+
+def orders_tab(state: dict) -> str:
+    """ORDERS: the limit on the book — its type, its price, its stop and Target « at the fill », RR, risk, size; a part
+    filled, its rest still on the book beside the position (independent review of UX-M2, objection 3): its price, the
+    quantity filled and the quantity left, « Cancelling » once its cancel is asked."""
+    part = ((state.get("held") or {}).get("partial")) if state.get("panel") == "filled" else None
+    if part:
+        m = state.get("trade") or {}
+        unit = ui.short(state.get("coin") or m.get("instrument") or "")
+        filled = D(part["qty"]) - D(part["rest"])
+        return _table([("Type", "Limit sell" if m.get("direction") == "short" else "Limit buy", ""),
+                       ("Price", h(ui.price_text(D(part["px"]))), ""),
+                       ("Filled", f"{filled.normalize():f} {h(unit)}", ""),
+                       ("Left", f"{D(part['rest']).normalize():f} {h(unit)}", ""),
+                       ("Status", "Cancelling" if part.get("cancelling") else "Resting", "")])
+    if state.get("panel") != "prepared" or not state.get("cancel") and "cancelling" not in (state.get("head") or ""):
+        return ""
+    m, card = state.get("trade") or {}, state.get("card") or {}
+    short = m.get("direction") == "short"
+    plain = lambda v: _re.sub(r" · (at the fill|limit)$", "", v or "—")          # noqa: E731
+    return _table([("Type", "Limit sell" if short else "Limit buy", ""), ("Entry", h(plain(card.get("entry"))), ""),
+                   ("Stop at fill", h(plain(card.get("stop"))), ""), ("Target at fill", h(plain(card.get("target"))), ""),
+                   ("RR", h(m.get("rr") or "—"), ""), ("Risk", h(state.get("risk") or "—"), ""),
+                   ("Size", h(state.get("size") or "—"), "")])
+
+
+def position_tab(state: dict) -> str:
+    """POSITION: Hyperliquid's positions table — its gestures stay the panel's, never repeated here."""
+    rows = _held_rows(state, POSITION_COLS)
+    if not rows:
+        return ""
+    by = {r[0]: r for r in rows}
+    return _table([(k, _re.sub(r"\s*·\s*<span data-pct>.*?</span>", "", by[k][1]).strip(), by[k][3])
+                   for k in POSITION_COLS if k in by])
+
+
+# -- the page ------------------------------------------------------------------------------------------------------
+
+def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
+    """HISTORY (UX-M1 t8c): the asset's closed trades, newest first — Closed, Side, Size, Entry, Exit, Net, R, Held; the
+    trade opened from the Journal first and marked, the others after it."""
+    if not rows:
+        return ""
+    rows = sorted(rows, key=lambda r: (r["number"] != chosen, -r["at_ms"]))
+    cols = ("Closed", "Side", "Size", "Entry", "Exit", "Net", "R", "Held")
+    head = "".join(f'<span class="th">{c}</span>' for c in cols)
+    cells = ""
+    phone = ""
+    for k, r in enumerate(rows):
+        sel = " sel" if chosen is not None and r["number"] == chosen else ""
+        from .market import paris_day
+        vals = (paris_day(r["at_ms"]).rsplit(" ", 1)[0], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
+        cells += "".join(f'<span class="td{sel}{" s0" if sel and i == 0 else ""}{" " + r["tone"] if i in (5, 6) and not sel else ""}">'
+                         f'{h(v)}</span>' for i, v in enumerate(vals))
+        #: ON A PHONE (UX-M1 t8c): the trade chosen as a card, figure by figure; the others one line each
+        if sel or chosen is None and k == 0:
+            phone += (f'<div class="hcard{sel}">' + "".join(_hr(c, h(v), r["tone"] if c in ("Net", "R") else "")
+                                                             for c, v in zip(cols, vals)) + "</div>")
+        else:
+            phone += (f'<div class="hrow"><span>{h(vals[0])} · {h(vals[1])}</span>'
+                      f'<b class="{r["tone"]}">{h(vals[5])} · {h(vals[6])}</b></div>')
+    return f'<div class="ptab hist" style="--n:8">{head}{cells}</div><div class="ptabm">{phone}</div>'
+
+
+def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
+         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None, extra=None) -> str:
+    """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
+    header, chart, tabs —, the trade panel on the right."""
+    table = columns.facts(capture, bases, extra)
+    cfg = config or columns.default()
+    i = origin if origin is not None and 0 <= origin < len(cfg["columns"]) else 0
+    left = '<aside class="lp">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs, index=i,
+                                                 here=coin) + "</aside>"
+    f = table.get(coin)
+    draft = state.get("draft") or {}
+    side = states.get(coin) if states.get(coin) in ("Long", "Short") else (
+        _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
+    m = state.get("trade") or {}
+    if m:
+        #: A TRADE UNDER WAY DRAWS ITS OWN PRICES: its limit (on the book once placed), its stop and Target; filled, the
+        #: fill and what really rests (`market.held_lines`)
+        draft = {"kind": m.get("kind"), "entry": m.get("limit"), "stop": m.get("stop"), "target": m.get("target")}
+    p = payload(coin, candles, draft=draft, price=D(state["now"]) if state.get("now") else None, now_ms=now_ms, net=net)
+    held = (state.get("held") or {}).get("lines")
+    if held:
+        p = dict(p, held=held, entry=held[0]["price"])
+    elif state.get("on_book"):
+        p = dict(p, held=[dict(x, role="placed") if x["title"] == "Entry" else x for x in p["held"]])
+    oi_total = sum((x["oi"] for x in table.values() if x.get("oi") is not None), D(0))
+    from .market import chart_html
+    orders, position, hist = orders_tab(state), position_tab(state), history_tab(list(history), chosen=trade)
+    #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
+    active = ("History" if trade is not None and hist else "Position" if position else "Orders" if orders else "Data")
+    below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books),
+                  "Orders": orders, "Position": position, "History": hist}, active=active,
+                 counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)})
+    #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
+    #: the chart, the panel beside them
+    #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History
+    #: then the panel; from anywhere else the panel first (a6)
+    first = " hfirst" if active == "History" else ""
+    body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
+            f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dside">{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
+            #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
+            #: screen, the same button at the bottom, above the tabs — the same press, never another
+            + '<div class="adock" hidden><button type="button" class="go"></button></div>'
+            + f"<script>{SCRIPT}</script>")
+    return ui.shell(f"{ui.short(coin)}", "Markets", body, wide=True).replace('<div class="page wide">',
+                                                                            '<div class="page wide tri">', 1)
+
+
+#: THE PAGE'S SCRIPT: the tabs; the preparation's gestures — Long · Short, Market · Limit, a price's menu (« Type a
+#: price », then its sheet: Cancel · Save) — kept by the desk (`/api/asset/prepare`), then the page read again
+SCRIPT = r"""(function(){
+document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
+  document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
+  document.querySelectorAll("[data-panel]").forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
+function post(changes,say){return fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify({coin:coin,changes:changes})}).then(function(r){return r.json();}).then(function(j){
+  if(!j.ok){if(say)say.textContent=j.say||"Not saved";return false;}location.reload();return true;})
+  .catch(function(){if(say)say.textContent="Not saved";return false;});}
+var M=null;function close(){if(M){M.remove();M=null;}}
+function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  M=document.createElement("div");M.className="psheet";M.setAttribute("role","dialog");
+  M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>'+label+'</h3><input class="pin" inputmode="decimal" placeholder="Price">'
+   +'<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
+   +'<button type="button" class="pgo">Save</button></div></div>';document.body.appendChild(M);
+  var i=M.querySelector(".pin");i.focus();
+  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest(".pno")||e.target.classList.contains("scrim"))return close();
+    if(!e.target.closest(".pgo"))return;var c={};c[key]=i.value.trim();post(c,M.querySelector(".psay"));});
+  i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});}
+//: A PRICE'S MENU (lot 2b): « Type a price », the level chosen, then the assisted prices on the chart's unit — the
+//: admissible by proximity, the others greyed with their reason; a choice sets this price alone
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
+function menu(btn,key){close();M=document.createElement("div");M.className="em pm";M.setAttribute("role","listbox");
+  var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  M.innerHTML='<div class="o typed" role="option" data-typed="1"><span>Type a price</span><b>›</b></div><div class="g oi-sk blk"></div>';
+  var r=btn.getBoundingClientRect();document.body.appendChild(M);
+  M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
+  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
+    var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;
+      if(key!=="target")c[key+"_opt"]={name:o.dataset.n,unit:o.dataset.u,close_ms:+o.dataset.c};post(c,null);}});
+  var u=unitNow();fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,unit:u})}).then(function(r){return r.json();}).then(function(j){
+    if(!M)return;var sk=M.querySelector(".oi-sk");var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
+    var why=(j.unknown||{})["*"];var html="";
+    if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
+    html+='<div class="g">'+label+" \u00b7 "+U+(key==="stop"?" \u00b7 one price step beyond":"")+"</div>";
+    if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+    xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
+      +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"><span>'
+      +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":o.level?"<small>level "+esc(o.level)+"</small>":"")+"</span>"
+      +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(o.price)+"</b></div>";});
+    sk.outerHTML=html;}).catch(function(){var sk=M&&M.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+function act(path,body,btn){var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
+    var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;
+  fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
+   .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not done";btn.disabled=false;
+       if(j.stale)refresh();return;}
+     location.reload();}).catch(function(){say.textContent="Not done";btn.disabled=false;});}
+//: THE ASSISTED PRICES RECOMPUTED AT THEIR UNITS' CLOSES (mandate §1.3: until Confirm, on each option's own unit,
+//: whatever the chart shows): at the page's read when one is older than its close, and at each close while it is open
+var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
+function opts(){try{return JSON.parse(P.dataset.opts||"{}");}catch(e){return {};}}
+function stale(){var o=opts();return Object.keys(o).some(function(k){var s=STEP[o[k].unit];return Math.floor(Date.now()/s)*s>o[k].close_ms;});}
+function refresh(){return fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin,refresh:true})}).then(function(r){return r.json();}).then(function(j){var c={},f=j.refresh||{};
+    var o=opts();
+    Object.keys(f).forEach(function(k){if(f[k].price!==undefined){c[k]=f[k].price;c[k+"_from"]=f[k].words;
+      c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};}
+      //: AN OPTION NOT USABLE AT THIS CLOSE (not read, gone, wrong side): its choice and its price kept, why said —
+      //: never turned into a typed price; the trader chooses another option or types one
+      else if(o[k]){var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v){c[k]=b.dataset.v;c[k+"_from"]=o[k].words||o[k].name;
+        c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};c[k+"_why"]=f[k].why;}}});
+    if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
+if(P.dataset.opts){if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
+  return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
+  if(next!==undefined)setTimeout(refresh,next+5000);}
+//: THE POSITION'S WIZARD (arbitrage K): its price or its part, then the review old → new, then Confirm — the page under
+//: it does not move; Cancel or × sends nothing
+var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_keep",{});}
+function gesture(g,extra){return fetch("/api/"+g,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify(Object.assign({plan:P.dataset.plan},extra))}).then(function(r){return r.json();});}
+function rows(rs){return rs.map(function(r){return '<div class="hr"><span>'+r[0]+'</span><b class="'+(r[2]||"")+'">'+r[1]+"</b></div>";}).join("");}
+function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+//: A GESTURE'S WIZARD (mandate §0quinquies.9; UX-M1 t6, t7): Close and Reduce choose their part first — Close's 100%
+//: is the product's close, 25 to 75% its existing Reduce —, Move stop a typed price or an assisted level, each with its
+//: At the stop; then the review, then Confirm. The page under it does not move.
+function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_target:"Move Target",reduce:"Reduce",close:"Close position"};
+  var parted=kind==="close"||kind==="reduce",steps=[parted?"Part":"Price","Review"];
+  W=document.createElement("div");W.className="wz";document.body.appendChild(W);
+  function frame(step,inner,primary,danger){W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>'+titles[kind]
+    +'</h3><button type="button" class="x" aria-label="Close">×</button></div><div class="wzs">'+steps.map(function(n,k){
+    return '<span class="'+(k+1===step?"on":k+1<step?"done":"")+'">'+(k+1)+" · "+n+"</span>";}).join("")+'</div><div class="wzc">'+inner
+    +'</div><div class="psay" aria-live="polite"></div><div class="wzf"><button type="button" class="no">'+(step>1?"Back":"Cancel")
+    +'</button><button type="button" class="'+(danger?"cl":"go")+'">'+primary+"</button></div></div>";}
+  function say(t){W.querySelector(".psay").textContent=t||"";}
+  function review(st,whole){var sh=whole?null:(st.move||{});var rs=whole?(st.close_rows||[]):(sh.rows||[]);
+    frame(2,rows(rs),"Confirm",kind==="close");
+    if(sh&&sh.refused){say(sh.refused);W.querySelector(".go,.cl").disabled=true;}
+    W.querySelector(".no").onclick=function(){if(whole)gesture("close_keep",{}).catch(function(){});else gesture("move_keep",{}).catch(function(){});first();};
+    //: × AND THE SCRIM WITHDRAW WHAT THIS REVIEW HOLDS: a close's confirmation (`close_keep`), a move's (`move_keep`)
+    W.querySelector(".x").onclick=function(){if(W){W.remove();W=null;}gesture(whole?"close_keep":"move_keep",{}).catch(function(){});};
+    W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
+    W.querySelector(".go,.cl").onclick=function(){gesture(whole?"close_confirm":"move_confirm",{}).then(function(j){
+      if(!j.ok)return say(j.say||"Not done");location.reload();}).catch(function(){say("Not done");});};}
+  function first(){var parts=kind==="close"?[["0.25","25%"],["0.5","50%"],["0.75","75%"],["1","100%"]]:[["0.25","25%"],["0.5","50%"],["0.75","75%"]];
+    var v=kind==="close"?"1":"0.25";
+    var inner=parted?'<div class="seg wzp">'+parts.map(function(x){
+      return '<button type="button" data-v="'+x[0]+'" class="'+(x[0]===v?"on":"")+'">'+x[1]+"</button>";}).join("")+"</div>"
+      :'<input class="pin" inputmode="decimal" placeholder="Price">'+(kind==="move_stop"?'<div class="wzl"><div class="g oi-sk blk"></div></div>':"");
+    frame(1,inner,"Next",false);
+    W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
+      W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
+    if(kind==="move_stop")levels();
+    W.querySelector(".no").onclick=function(){wclose(false);};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
+    W.querySelector(".go").onclick=function(){
+      if(kind==="close"&&v==="1")return gesture("close",{}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},true);})
+        .catch(function(){say("Not done");});
+      var val=parted?v:W.querySelector(".pin").value.trim();
+      gesture(parted?"reduce":kind,{value:val}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},false);})
+      .catch(function(){say("Not done");});};}
+  //: MOVE STOP'S ASSISTED LEVELS on the chart's unit (the strategy editor's process, as the preparation's Stop): from
+  //: the price now, one price step beyond, each with its At the stop for this position; the wrong side greyed
+  function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitNow();
+    fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+      body:JSON.stringify({coin:coin,unit:u,direction:sh?"short":"long",reference:"price"})}).then(function(r){return r.json();}).then(function(j){
+      var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">Stop · '+U+"</div>";
+      if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+      (j.stop||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
+        html+='<div class="o'+(o.why?" off":"")+'" data-pr="'+esc(o.price)+'"><span>'+esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>"
+          :"<small>At the stop "+money(at)+"</small>")+"</span><b>"+esc(o.price)+"</b></div>";});
+      L.innerHTML=html;
+      L.querySelectorAll(".o[data-pr]:not(.off)").forEach(function(o){o.onclick=function(){W.querySelector(".pin").value=o.dataset.pr;
+        L.querySelectorAll(".o").forEach(function(x){x.classList.toggle("on",x===o);});};});
+    }).catch(function(){L.innerHTML='<div class="o off"><span>Not read</span></div>';});}
+  first();}
+P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
+  var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
+    if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
+    if(a==="confirm"&&!P.dataset.plan)return;
+    if(a==="cancel")return act("/api/asset/cancel",{coin:coin},g);
+    if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);
+    if(a==="cancel-order")return act("/api/cancel",{plan:P.dataset.plan},g);
+    if(a==="close")return wizard("close");}
+  var w=t.closest("[data-wz]");if(w){if(w.dataset.wz==="cancel-rest")return act("/api/cancel",{plan:P.dataset.plan},w);
+    return wizard(w.dataset.wz);}
+  var s=t.closest("[data-set]");if(s){var c={};c[s.dataset.set]=s.dataset.v;return post(c,P.querySelector(".why"));}
+  var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
+document.addEventListener("click",function(e){if(M&&!M.contains(e.target))close();});
+var G=P.querySelector(".go"),K=document.querySelector(".adock");
+if(G&&K&&window.IntersectionObserver){var KB=K.querySelector("button");KB.textContent=G.textContent;KB.disabled=G.disabled;
+  KB.addEventListener("click",function(){G.click();});
+  //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not
+  new IntersectionObserver(function(es){K.hidden=G.disabled||es[0].isIntersecting||window.innerWidth>=900;}).observe(G);}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
+})();"""
+
+
+CSS = """
+.page.tri{max-width:none}
+.lp{display:none}
+.dh.pf{border-bottom:1px solid #1F1F24;padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.kst em{white-space:nowrap}
+.sigl{color:#9A9A96;font-size:14px;padding:8px 0 0}
+.tri .tfbar button{min-width:0;min-height:34px;padding:0 10px;border:0;background:none;color:#8A8A93;text-transform:lowercase;font-weight:500}
+.tri .tfbar button.on{background:none;color:#4ADE80;font-weight:600}
+.tri .chartcard{border:0;background:none;padding:0}
+.tri .chartbox{position:relative}
+.ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 12.5px 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
+ color:#9A9A96}.ohlc .pos{color:#26a69a}.ohlc .neg{color:#ef5350}.ohlc .vl{margin-top:3px}
+@media (max-width:899px){.ohlc{font-size:10.5px;left:8px}}
+.dh.pf .name{font-size:20px;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
+.kst em{font-style:normal;color:#8A8A93;font-size:12.5px}.kst b{font-size:14px;font-weight:600;color:#F2F2F0;white-space:nowrap}
+.kst b.big{font-size:20px}.kst .chg{font-size:13px;padding:2px 6px;border-radius:6px;background:rgba(38,166,154,.14);color:#26a69a;margin-left:6px}
+.kst .chg.neg{background:rgba(239,83,80,.14);color:#ef5350}.kst .pos{color:#26a69a}.kst .neg{color:#ef5350}
+.btabs{display:flex;gap:22px;border-bottom:1px solid #1F1F24;padding:0 2px;overflow-x:auto;scrollbar-width:none;margin-top:12px}
+.btabs button{background:none;border:0;padding:14px 0 12px;color:#8A8A93;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;
+ border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}.btabs button.on{color:#F2F2F0;border-bottom-color:#4ADE80}
+.btabs .tc{margin-left:6px;padding:1px 6px;border-radius:6px;background:#1F1F24;font-size:12px;color:#C9C9C5}
+.bpanel{padding-top:10px}
+.clist{padding:6px 0 14px}.clist .cr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:40px;padding:9px 0;
+ border-bottom:1px solid #1F1F24;color:#9A9A96;font-size:14.5px}
+.clist .cv{display:flex;align-items:baseline;gap:10px;text-align:right}.clist .cv b{color:#F2F2F0;font-weight:600;white-space:nowrap}
+.clist .cr>span:first-child{white-space:nowrap}
+@media (max-width:899px){.clist .cv{flex-wrap:wrap;justify-content:flex-end;row-gap:2px}.clist .cv i{flex-basis:100%}}
+.clist .cv b.pos{color:#26a69a}.clist .cv b.neg{color:#ef5350}.clist .cv i{font-style:normal;color:#8A8A93;font-size:13px}
+.clist .cv b em{font-style:normal;font-weight:400;color:#8A8A93;margin-left:8px}
+.clist .cfoot{padding-top:10px;color:#6E6E6A;font-size:12.5px}
+.lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid #232327}
+.lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:#9A9A96;font:600 14.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.lsx button.l{background:rgba(74,222,128,.16);color:#4ADE80}.lsx button.s{background:rgba(251,113,133,.16);color:#FB7185}
+.tb.prep .hr b .set{background:none;border:0;color:#C9C9C5;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}
+.tb.prep .hr b .set i{font-style:normal;color:#6E6E6A;margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
+.tb.prep .eb{cursor:pointer}
+.tb.prep .cif{color:#9A9A96;font-size:13.5px;padding:10px 0 2px}.tb.prep .cif b{color:#F2F2F0;font-weight:600}
+.tb.prep .why{color:#F0A93B;font-size:13.5px;margin:10px 0 0}.tb.prep .why:empty{display:none}
+.tb.prep .pcancel{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:none;color:#9A9A96;
+ font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.em.pm{position:absolute;z-index:40;min-width:240px;padding:6px;border-radius:12px;background:#141416;border:1px solid #2A2A2F;
+ box-shadow:0 16px 40px rgba(0,0,0,.55)}
+.em.pm .o{display:flex;align-items:baseline;gap:10px;padding:10px;border-radius:8px;color:#F2F2F0;font-size:14.5px;cursor:pointer}
+.em.pm{max-height:70vh;overflow:auto;min-width:300px}
+.em.pm .o b{margin-left:auto;color:#F2F2F0;font-weight:500;font-variant-numeric:tabular-nums}.em.pm .o em{margin-left:auto;font-style:normal;color:#9A9A96;font-size:13px}
+.em.pm .o em+b{margin-left:12px}.em.pm .o span{display:flex;flex-direction:column}.em.pm .o small{color:#8A8A93;font-size:12px}
+.em.pm .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px #4ADE80}.em.pm .o.on span{color:#4ADE80}
+.em.pm .o.off{color:#5E5E5A;cursor:default}.em.pm .o.off b{color:#5E5E5A}
+.em.pm .g{padding:8px 10px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6E6E6A}
+.em.pm .g.oi-sk{height:120px;margin:6px}
+.psheet .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
+.psheet .pbox{position:fixed;z-index:51;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;max-width:calc(100vw - 32px);
+ padding:18px;border-radius:16px;background:#141416;border:1px solid #2A2A2F}
+.psheet h3{margin:0 0 12px;font-size:18px;color:#F2F2F0}
+.psheet .pin{width:100%;min-height:46px;border-radius:12px;border:1px solid #2A2A2F;background:#0F0F11;color:#F2F2F0;
+ font:500 17px 'IBM Plex Sans',system-ui,sans-serif;padding:0 12px}
+.psheet .psay{color:#FB7185;font-size:13.5px;margin-top:8px}.psheet .psay:empty{display:none}
+.psheet .pfoot{display:flex;justify-content:space-between;margin-top:16px}
+.psheet .pno{min-height:44px;padding:0 12px;border:0;background:none;color:#F2F2F0;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.psheet .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.row.cr.here{background:#13161D;box-shadow:inset 3px 0 0 #58a6ff}
+.wz .wzl{display:flex;flex-direction:column;gap:2px;margin-top:10px;max-height:260px;overflow:auto}
+.wz .wzl .o{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer}
+.wz .wzl .o span{display:flex;flex-direction:column}.wz .wzl .o small{color:#8A8A93;font-size:12px}
+.wz .wzl .o.on{background:#1B2A20}.wz .wzl .o.off{opacity:.45;cursor:default}.wz .wzl .g{color:#8A8A93;font-size:12px;
+ text-transform:uppercase;letter-spacing:.04em;padding:4px 10px}
+.adock{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:3;padding:10px 16px;
+ background:#0A0A0B;border-top:1px solid rgba(255,255,255,.09)}
+.adock .go{width:100%;min-height:48px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;
+ font:600 16px 'IBM Plex Sans',system-ui,sans-serif}.adock .go:disabled{background:#1F1F23;color:#6E6E6A}
+@media (min-width:900px){.adock{display:none!important}}
+@media (max-width:899px){.dgrid.hfirst{display:flex;flex-direction:column}.dgrid.hfirst .dchart{order:0}
+ .dgrid.hfirst .dpos{order:1}.dgrid.hfirst .dside{order:2}}
+.sumr .sumh{font-size:17px;font-weight:600;color:#F2F2F0;padding:2px 0 8px}
+.sumr .acts{display:flex;flex-direction:column;margin:14px 0 10px;border:1px solid #232327;border-radius:12px;overflow:hidden}
+.sumr .act{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 14px;background:none;border:0;
+ border-bottom:1px solid #232327;color:#F2F2F0;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.sumr .act:last-child{border-bottom:0}.sumr .act i{font-style:normal;color:#6E6E6A;font-size:18px}
+.sumr .row2{margin-top:10px}.sumr .row2 button{width:100%;min-height:48px;border-radius:12px;background:none;cursor:pointer;
+ font:600 16px 'IBM Plex Sans',system-ui,sans-serif;border:1px solid #3A3A42;color:#F2F2F0}
+.sumr .row2 button.cl{border-color:rgba(251,113,133,.45);color:#FB7185}
+.ptab{display:grid;grid-template-columns:repeat(var(--n),auto);justify-content:space-between;column-gap:14px;row-gap:10px;padding:14px 0 18px;overflow-x:auto}
+.ptab .th{color:#8A8A93;font-size:12.5px;white-space:nowrap}.ptab .td{color:#F2F2F0;font-size:14px;white-space:nowrap}
+.ptab .td em{font-style:normal;color:#8A8A93}.ptab .td.pos{color:#26a69a}.ptab .td.neg{color:#ef5350}
+.ptabm{display:none}
+.ptab .td.sel{font-weight:600;color:#F2F2F0}.ptab .td.s0{border-left:2px solid #4ADE80;padding-left:8px}
+.ptabm .hr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;border-bottom:1px solid #1C1C20;
+ color:#9A9A96;font-size:14.5px}.ptabm .hr b{color:#F2F2F0;font-weight:600;text-align:right}
+.ptabm .hr b.pos{color:#26a69a}.ptabm .hr b.neg{color:#ef5350}.ptabm .hr em{font-style:normal;color:#8A8A93}
+.ptabm .hrow{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #1C1C20;
+ color:#C9C9C5;font-size:14.5px}.ptabm .hrow b.pos{color:#26a69a}.ptabm .hrow b.neg{color:#ef5350}
+.ptabm .hcard{padding:4px 0 10px;border-bottom:1px solid #232327}.ptabm .hcard.sel{border-left:2px solid #4ADE80;padding-left:12px;
+ background:rgba(74,222,128,.05);border-radius:4px}
+.wz .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
+.wzbox{position:fixed;z-index:52;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100vw - 32px);
+ padding:18px;border-radius:16px;background:#141416;border:1px solid #2A2A2F}
+.wzh{display:flex;align-items:center;justify-content:space-between}.wzh h3{margin:0;font-size:18px;color:#F2F2F0}
+.wzh .x{border:0;background:none;color:#9A9A96;font-size:22px;cursor:pointer}
+.wzs{display:flex;gap:14px;margin:10px 0 14px;font-size:13px;color:#6E6E6A}.wzs .on{color:#4ADE80;font-weight:600}.wzs .done{color:#C9C9C5}
+.wzc .hr{display:flex;justify-content:space-between;gap:16px;min-height:42px;padding:10px 0;border-bottom:1px solid #1F1F24;color:#9A9A96;font-size:15px}
+.wzc .hr b{color:#F2F2F0;text-align:right}.wzc .hr b.neg{color:#ef5350}.wzc .hr b.pos{color:#26a69a}.wzc .hr b.amb{color:#F0A93B}
+.wzc .pin{width:100%;min-height:46px;border-radius:12px;border:1px solid #2A2A2F;background:#0F0F11;color:#F2F2F0;
+ font:500 17px 'IBM Plex Sans',system-ui,sans-serif;padding:0 12px}
+.wzc .wzp{display:flex;gap:6px}.wzc .wzp button{flex:1;min-height:42px;border-radius:10px;border:1px solid #2A2A2F;background:none;
+ color:#C9C9C5;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.wzc .wzp button.on{border-color:#4ADE80;color:#4ADE80;background:rgba(74,222,128,.1)}
+.wz .psay{color:#FB7185;font-size:13.5px;margin-top:8px}.wz .psay:empty{display:none}
+.wzf{display:flex;gap:10px;margin-top:16px}.wzf button{flex:1;min-height:46px;border-radius:12px;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.wzf .no{background:none;border:1px solid #3A3A42;color:#F2F2F0}.wzf .go{background:#4ADE80;border:0;color:#06240F}
+.wzf .go:disabled{opacity:.4}.wzf .cl{background:none;border:1px solid rgba(251,113,133,.5);color:#FB7185}
+@media (max-width:899px){.psheet .pbox{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;max-width:none;border-radius:18px 18px 0 0}
+ .wzbox{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;max-width:none;border-radius:18px 18px 0 0}
+ .ptab{display:none}.ptabm{display:block;padding:4px 16px 16px}
+ .btabs{padding:0 16px}.clist{padding-left:16px;padding-right:16px}.dh.pf{padding-left:16px;padding-right:16px}}
+@media (min-width:900px){
+ .tri .v6 .dgrid{grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"chart side" "pos side";column-gap:24px}
+ .tri .v6 .dchart{grid-area:chart}.tri .v6 .dside{grid-area:side;position:sticky;top:75px;align-self:start}
+ .tri .v6 .dpos{grid-area:pos}.tri .v6{padding:0 24px 40px}
+ .tri .dside .tb.prep{border:0;background:none;padding:0}
+ .dh.pf .hrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:14px}.dh.pf .hrow::-webkit-scrollbar{display:none}
+ .dh.pf .hrow .logo{flex:none}.kst{flex-wrap:nowrap;margin-left:auto;gap:22px}.kst div{flex:none}
+}
+@media (min-width:1180px){
+ .wrap:has(.page.tri){max-width:none}
+ .page.tri{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;padding:0}
+ .lp{display:block;position:sticky;top:64px;align-self:start;max-height:calc(100vh - 64px);overflow:auto;border-right:1px solid #1F1F24}
+ .lp .rd{display:block}.lp .row{padding-left:6px;padding-right:12px}
+ .tri .chartbox{height:540px}
+ .dh.pf .hrow{flex-wrap:nowrap;gap:14px}.kst{flex-wrap:nowrap;margin-left:auto;gap:22px}
+}
+"""

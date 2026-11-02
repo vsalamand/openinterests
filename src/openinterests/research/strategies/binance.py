@@ -81,6 +81,20 @@ def spot_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get)
         raise Unavailable(f"{SPOT_NAME} {s} klines not served ({type(exc).__name__})") from None
 
 
+def deltas_usd(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get) -> dict:
+    """{candle open ms: net taker delta in dollars} of the USDⓈ-M candles closed by `end_ms` — 2 × taker buy quote −
+    quote volume, the perps' CVD as Markets says it (manual trade process, lot 3). One request."""
+    s = symbol(coin)
+    if s is None:
+        raise Unavailable(f"no {NAME} equivalent")
+    step = STEP[interval]
+    try:
+        rows = get(f"{KLINES}?symbol={s}&interval={interval}&startTime={start_ms}&endTime={end_ms - 1}&limit=1500")
+        return {int(r[0]): 2 * D(r[10]) - D(r[7]) for r in rows if int(r[0]) + step <= end_ms}
+    except (OSError, ValueError, KeyError, IndexError, TypeError, InvalidOperation) as exc:
+        raise Unavailable(f"{NAME} {s} klines not served ({type(exc).__name__})") from None
+
+
 def deltas(coin: str, interval: str, start_ms: int, end_ms: int, *, get=_get) -> dict:
     """{candle open ms: net taker delta in base units} of the candles closed by `end_ms`:
     taker buy base − (volume − taker buy base). One request (at most 1 500 candles)."""

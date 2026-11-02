@@ -251,11 +251,23 @@ class Trader:
         return any(l["event"] == event and l.get("intention_id") == ident
                    for l in self._lines())
 
+    def _manual(self, ident: str) -> bool:
+        """A MANUAL TRADE'S INTENTION (manual trade process mandate, revision 6, §0quinquies.10): its proposal under
+        the manual key. Unread: not manual — a message is never lost to a doubt."""
+        try:
+            lines = registry.read(self.approval / INTENTIONS).get("lines") or ()
+        except Exception:                                   # noqa: BLE001
+            return False
+        return any(l.get("intention_id") == ident and rt.is_manual(l) for l in lines)
+
     def _say(self, key: str, text: str, *, alert: bool = False) -> bool:
         """Noted BEFORE it is sent, its delivery recorded after. A send that
         raised is retried at the next cycle; a note left « sending » (a stop
         before the answer) is « unknown »: a critical alert is then sent
-        again, marked as a possible repeat; another message is not."""
+        again, marked as a possible repeat; another message is not. A MANUAL TRADE SAYS NOTHING ON TELEGRAM (arbitrage
+        A, ratified 2026-11-02): its follow is read on its asset's page; its critical alerts (« ⚠️ ») still leave."""
+        if not text.startswith(("⚠️", REPEAT + "⚠️")) and self._manual(key.split(":", 1)[0]):
+            return False
         states = [l["state"] for l in self._lines()
                   if l["event"] == "message" and l.get("key") == key]
         last = states[-1] if states else None
@@ -283,6 +295,8 @@ class Trader:
         composes the same text. An edit that fails is retried at the stage's
         next call; a message whose id is unknown is sent anew."""
         key = f"{ident}:cycle"
+        if self._manual(ident):
+            return False                                    # arbitrage A: no follow on Telegram for a manual trade
         prior = [l for l in self._lines() if l["event"] == "message" and l.get("key") == key]
         if any(l.get("stage") == stage and l["state"] in ("sent", "edited") for l in prior):
             return False

@@ -507,6 +507,21 @@
   },
   "src/openinterests/research/strategies/preview_page.py::preview_page": {
    "debt": "the Builder's preview — validated on real screens, no pinned reference"
+  },
+  "src/openinterests/research/momentum_breakout/asset_page.py::page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/manual/web/VALIDATED.json",
+     "states": [
+      "asset-confirm",
+      "asset-empty",
+      "asset-history",
+      "asset-order-on-the-book",
+      "asset-position",
+      "asset-prepared"
+     ]
+    }
+   ]
   }
  },
  "rule": "Every function that builds a visible page, and every place that sends or edits a visible Telegram message, is here (tests/test_ux_coverage.py): with its references, each pinned in a manifest Vincent validated — or, for what existed on 2026-10-11 without one, as named debt that can only shrink. A new surface without a validated reference fails the CI (Vincent, 2026-10-11)."

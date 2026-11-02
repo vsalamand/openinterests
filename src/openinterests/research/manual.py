@@ -95,11 +95,27 @@ def _text(x: D) -> str:
 
 
 def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms: int,
-           approval_dir=None) -> dict:
-    """THE RECORD OF A MANUAL TRADE, written once: Long or Short; `entry` `{"kind": "market", "price": <the price
+           approval_dir=None, assisted_prices=None) -> dict:
+    """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market — with its assisted prices'
+    options, recomputed until Confirm (§1.3). Refused, nothing written."""
+    m = build(coin=coin, direction=direction, entry=entry, stop=stop, target=target, now_ms=now_ms)
+    if assisted_prices:
+        m["assisted"] = assisted_prices
+    if live(root, coin, approval_dir) is not None:
+        raise Refused(f"a manual trade on {coin} is already prepared")
+    d = folder(root)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f".{m['id']}.tmp"
+    tmp.write_text(json.dumps(m, sort_keys=True, indent=1) + "\n")
+    os.replace(tmp, d / f"{m['id']}.json")
+    return m
+
+
+def build(*, coin: str, direction: str, entry: dict, stop, target, now_ms: int) -> dict:
+    """THE RECORD OF A MANUAL TRADE, not written: Long or Short; `entry` `{"kind": "market", "price": <the price
     seen>}` — at once, at most 1 % beyond it — or `{"kind": "limit", "price"}` — a limit resting at that exact price,
     one crossing the price accepted (A3); its stop and its Target at prices, on their sides of the entry; its Target a
-    price level, fixed when the entry changes. Refused, nothing written."""
+    price level, fixed when the entry changes. The page's figures are those of this record (lot 2)."""
     from openinterests.research.activations import DIRECTIONS
     if direction not in DIRECTIONS:
         raise Refused(f"{direction} orders are not delivered")
@@ -112,8 +128,6 @@ def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms
         raise Refused(f"the stop {_text(sl)} is not {'above' if short else 'under'} the entry {_text(px)}")
     if (tp >= px) if short else (tp <= px):
         raise Refused(f"the Target {_text(tp)} is not {'under' if short else 'above'} the entry {_text(px)}")
-    if live(root, coin, approval_dir) is not None:
-        raise Refused(f"a manual trade on {coin} is already prepared")
     worst = (px * (1 - MARKET_CAP) if short else px * (1 + MARKET_CAP)) if kind == "market" else px
     m = {"schema": recs.SCHEMA, "origin": ORIGIN, "id": f"manual-{re.sub(r'[^A-Za-z0-9.-]', '-', coin)}-{now_ms}",
          "instrument": coin, "direction": direction, "status": "open", "issued_at": _iso(now_ms),
@@ -124,9 +138,148 @@ def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms
          **({"order": {"kind": "limit", "price": _text(px)}} if kind == "limit" else {}),
          "stop": _text(sl), "target": {"price": _text(tp), "kind": "price"},
          "ends": {"contract": True, "fails": []}, "verdicts": [], "events": []}
-    d = folder(root)
-    d.mkdir(parents=True, exist_ok=True)
-    tmp = d / f".{m['id']}.tmp"
-    tmp.write_text(json.dumps(m, sort_keys=True, indent=1) + "\n")
-    os.replace(tmp, d / f"{m['id']}.json")
     return m
+
+
+# -- the preparation of an asset (manual trade process mandate, revision 6, §0quinquies.8, lot 2) ------------------
+
+#: ONE PREPARATION PER ASSET, kept apart: what the page holds before Approve — its side, Market or Limit, the prices
+#: set so far. It is no manual trade: nothing reads it but the page and Markets' « Manual » tag; Approve writes the
+#: record (`create`) from it.
+DRAFTS = "drafts"
+SIDES = ("long", "short")
+
+
+def _slug(coin: str) -> str:
+    return re.sub(r"[^A-Za-z0-9.-]", "-", coin)
+
+
+def draft_path(root, coin: str) -> Path:
+    return folder(root) / DRAFTS / f"{_slug(coin)}.json"
+
+
+def draft(root, coin: str) -> "dict | None":
+    try:
+        got = json.loads(draft_path(root, coin).read_text())
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) and got.get("coin") == coin else None
+
+
+def drafts(root) -> dict:
+    d = folder(root) / DRAFTS
+    out = {}
+    for p in sorted(d.glob("*.json")) if d.exists() else ():
+        try:
+            got = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(got, dict) and isinstance(got.get("coin"), str):
+            out[got["coin"]] = got
+    return out
+
+
+def _typed(x, what: str) -> "str | None":
+    if x in (None, ""):
+        return None
+    return _text(_price(x, what))
+
+
+def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
+    """THE PREPARATION AS THE PAGE LEAVES IT: `changes` over what was kept — `direction` Long or Short, `kind` Market
+    or Limit, `entry` (a limit's price), `stop`, `target`, each a price or empty; a price not a number refused, nothing
+    written. A Market entry keeps no price: its price is the market's at Approve."""
+    d = dict(draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"})
+    if "direction" in changes:
+        if changes["direction"] not in SIDES:
+            raise Refused("Long or Short")
+        d["direction"] = changes["direction"]
+    if "kind" in changes:
+        if changes["kind"] not in KINDS:
+            raise Refused("Market or Limit")
+        d["kind"] = changes["kind"]
+    for k, what in (("entry", "entry"), ("stop", "stop"), ("target", "Target")):
+        if k in changes:
+            d[k] = _typed(changes[k], what)
+            #: ITS ORIGIN, when chosen in its menu (« EMA 50 · 4H »): said in the menu only; a price typed has none
+            src = str(changes.get(f"{k}_from") or "").strip()[:60]
+            d[f"{k}_from"] = src or None
+            #: AN ASSISTED ENTRY OR STOP KEEPS ITS OPTION — its name, its unit, the close it was computed at — to be
+            #: recomputed at each close of that unit until Confirm (§1.3); a typed price and the Target keep none
+            d[f"{k}_opt"] = _option(changes.get(f"{k}_opt")) if k != "target" and src else None
+            #: AN ASSISTED PRICE NO LONGER USABLE (not read, gone, wrong side at its unit's last close): its choice kept,
+            #: why said — Approve waits until it is usable again or the trader chooses otherwise
+            why = str(changes.get(f"{k}_why") or "").strip()[:80]
+            d[f"{k}_why"] = why if why and d[f"{k}_opt"] else None
+    if d["kind"] == "market":
+        d.pop("entry", None)
+        d.pop("entry_from", None)
+    d = {k: v for k, v in d.items() if v is not None}
+    d["at_ms"] = int(now_ms)
+    p = draft_path(root, coin)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps(d, sort_keys=True, indent=1) + "\n")
+    os.replace(tmp, p)
+    return d
+
+
+#: THE UNITS AN ASSISTED PRICE IS COMPUTED ON (A7), their period
+UNIT_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+
+
+def _option(o) -> "dict | None":
+    if not isinstance(o, dict) or o.get("unit") not in UNIT_MS:
+        return None
+    try:
+        return {"name": str(o["name"])[:60], "unit": o["unit"], "close_ms": int(o["close_ms"])}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def last_close(unit: str, now_ms: int) -> int:
+    """The last close of `unit` at `now_ms`."""
+    return int(now_ms) // UNIT_MS[unit] * UNIT_MS[unit]
+
+
+def assisted(d: dict) -> dict:
+    """THE ASSISTED PRICES OF A PREPARATION OR A RECORD, `{key: option}` — an Entry only for a limit."""
+    if "assisted" in d:
+        return dict(d["assisted"] or {})
+    return {k: dict(d[f"{k}_opt"], words=d.get(f"{k}_from")) for k in ("entry", "stop")
+            if d.get(f"{k}_opt") and (k != "entry" or d.get("kind") == "limit")}
+
+
+def unusable(d: dict) -> "str | None":
+    """« EMA 50 · 4H: above the price » — the first assisted price of the preparation no longer usable, or None."""
+    for k in ("entry", "stop"):
+        if d.get(f"{k}_why") and d.get(f"{k}_opt") and (k != "entry" or d.get("kind") == "limit"):
+            return f"{d[f'{k}_opt']['name']}: {d[f'{k}_why']}"
+    return None
+
+
+def stale(options: dict, now_ms: int) -> "str | None":
+    """THE UNIT WHOSE CLOSE CAME AFTER AN ASSISTED PRICE WAS COMPUTED (« 4H »), or None: Approve and Confirm wait for
+    its recomputation (§1.3, until Confirm)."""
+    late = [o["unit"] for o in options.values() if last_close(o["unit"], now_ms) > int(o["close_ms"])]
+    return {"1h": "1H", "4h": "4H", "1d": "1D"}[late[0]] if late else None
+
+
+def drop_draft(root, coin: str) -> None:
+    try:
+        draft_path(root, coin).unlink()
+    except FileNotFoundError:
+        pass
+
+
+def tagged(d: "dict | None") -> bool:
+    """MARKETS' « MANUAL » TAG (arbitrage B, ratified 2026-11-02): born at the first price set — Limit chosen, a stop
+    or a Target; looking at an asset, choosing Long or Short, keeping Market does not make it."""
+    return bool(d) and (d.get("kind") == "limit" or bool(d.get("stop")) or bool(d.get("target")))
+
+
+def tagged_markets(root, approval_dir=None) -> set:
+    """THE MARKETS MARKETS CALLS « MANUAL » (arbitrage B): a preparation from its first price (`tagged`), then its
+    record under way — approved, awaiting its Confirm — until what the market holds says more (Limit, Long, Short)."""
+    return ({c for c, d in drafts(root).items() if tagged(d)}
+            | {m["instrument"] for m in read(root) if m["status"] == "open" and not ended(root, approval_dir, m)})

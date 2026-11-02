@@ -673,6 +673,20 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     (`testnet.provisional` and the entry's `fees_usd`), the P&L is net so far — the entry's fees and the funding
     accrued counted, its R provisional — and a Fees · Funding row says both (swing product mandate, lot 4)."""
     from . import web
+    from .market import net_tag
+    coin = f["instrument"]
+    rows, held = position_figures(f, pos, hl, orders, net=net, now_ms=now_ms, facts=facts)
+    return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{held["entry"]}" '
+            f'data-size="{held["size"]}" data-risk="{held["risk"]}"'
+            + (f' data-carry="{held["carry"]}"' if held["carry"] is not None else "")
+            + f'>{"".join(r[1] if r[4] == "raw" else _row(r[0], r[1], r[2], r[3], r[4]) for r in rows)}'
+            f'<div class="bact">{web.decision_panel(f)}</div></div>')
+
+
+def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> tuple:
+    """THE POSITION'S ROWS, `(label, value, em, cls, attrs)` each — P&L, Entry, Stop, Target, To the stop, Exit rule,
+    Fees · Funding, Size, Leverage, Order — and what the live P&L is computed from (`held`: entry, signed size, risk,
+    carry): one computation for the trade page's card and the asset page's panel and Position tab (lot 2)."""
     coin = f["instrument"]
     size = hl["size"] if hl else pos["size"]
     entry = hl["entry"] if hl else pos["entry"]
@@ -710,38 +724,42 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     #: FILLED AGAINST PLANNED, when they differ
     planned = (f" of {format(D(str(facts['planned'])).normalize(), 'f')}" if facts.get("planned") is not None
                and D(str(facts["planned"])) != abs(D(str(size))) else "")
-    rows = (_row("P&L", f'<span data-pnl>{h(money(pnl)) if pnl is not None else "—"}</span> '
-                        f'<span data-r>{h(r_text(r)) if r is not None else ""}</span>'
-                        f'{" · " if change is not None else ""}<span data-pct>{h(pct(change)) if change is not None else ""}</span>',
-                 cls=tone)
-            + _row("Entry", h(price_text(entry)), h(when(int(datetime.fromisoformat(
-                f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000))))
+    rows = [("P&L", f'<span data-pnl>{h(money(pnl)) if pnl is not None else "—"}</span> '
+                    f'<span data-r>{h(r_text(r)) if r is not None else ""}</span>'
+                    f'{" · " if change is not None else ""}<span data-pct>{h(pct(change)) if change is not None else ""}</span>',
+             "", tone, ""),
+            ("Entry", h(price_text(entry)), h(when(int(datetime.fromisoformat(
+                f["execution"]["declared"]["at"].replace("Z", "+00:00")).timestamp() * 1000))), "", ""),
             #: THE GREY DISTANCES LEAVE, as on the trade card (Vincent, 2026-10-14); « resting ✓ » stays: a state
-            + _row("Stop", h(price_text(stop)), stop_state(stops, size))
-            + _row("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")))
-            #: TO THE STOP, from the price now to the stop that rests — never the plan's —, in $ and in R of the initial
-            #: risk (swing trader experience mandate §1, lot 3)
-            + (_row("To the stop", '<em class="amb">no stop resting</em>') if not stops else "" if not whole else
-               _row("To the stop", h(money(to_stop)) + ("" if provisional else
-                                                           f" · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}"),
-                    cls="neg" if to_stop < 0 else "pos" if to_stop > 0 else "")
-               if mark is not None and pos["risk"] > 0 else "")
-            + exit_row(f, now_ms, opened_ms)
-            + (_row("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}')
-               if carry is not None else _row("Fees · Funding", "unknown") if net is not None else "")
-            #: THE POSITION'S VALUE, NEVER READ AS ITS MARGIN (independent review of b70bcb7: « $1,169 margin ✓ » read as a
-            #: margin of $1,169): the value on Size, the margin's state on Leverage, beside the margin it is about
-            + _row("Size", f"{h(format(abs(size).normalize(), 'f'))}{planned} {h(ui.short(coin))} · ${_q(value, '1'):,}",
-                   h(liq))
-            #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
-            + _row("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
-                   if hl and hl.get("leverage") else "—", margin)
-            #: A PART FILLED (M3, lot P4): its rest, the only order left — its quantity, price and end
-            + (_row("Order", h(rest_text(f, now_ms)), attrs=' data-q="order"') if f.get("partial") else ""))
-    from .market import net_tag
-    return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}" '
-            f'data-size="{abs(size) * sign}" data-risk="{0 if provisional else pos["risk"]}"'
-            + (f' data-carry="{carry}"' if carry is not None else "") + f'>{rows}<div class="bact">{web.decision_panel(f)}</div></div>')
+            ("Stop", h(price_text(stop)), stop_state(stops, size), "", ""),
+            ("Target", h(price_text(target)), h(rest(bool(sale)).lstrip(" ·")), "", "")]
+    #: TO THE STOP, from the price now to the stop that rests — never the plan's —, in $ and in R of the initial risk
+    #: (swing trader experience mandate §1, lot 3)
+    if not stops:
+        rows.append(("To the stop", '<em class="amb">no stop resting</em>', "", "", ""))
+    elif whole and mark is not None and pos["risk"] > 0:
+        rows.append(("To the stop", h(money(to_stop)) + ("" if provisional else
+                                                         f" · {h(r_text(_q(to_stop / pos['risk'], '0.1')))}"),
+                     "", "neg" if to_stop < 0 else "pos" if to_stop > 0 else "", ""))
+    ex = exit_row(f, now_ms, opened_ms)
+    if ex:
+        rows.append(("", ex, "", "", "raw"))
+    if carry is not None:
+        rows.append(("Fees · Funding", f'{h(money(-net["fees_usd"]))} · {h(money(net["funding_usd"]))}', "", "", ""))
+    elif net is not None:
+        rows.append(("Fees · Funding", "unknown", "", "", ""))
+    #: THE POSITION'S VALUE, NEVER READ AS ITS MARGIN (independent review of b70bcb7: « $1,169 margin ✓ » read as a
+    #: margin of $1,169): the value on Size, the margin's state on Leverage, beside the margin it is about
+    rows.append(("Size", f"{h(format(abs(size).normalize(), 'f'))}{planned} {h(ui.short(coin))} · ${_q(value, '1'):,}",
+                 h(liq), "", ""))
+    #: THE LEVERAGE SET ON THE POSITION, its own row (Vincent, 2026-10-14)
+    rows.append(("Leverage", h(f'{hl["leverage"]}× {"cross" if hl.get("cross") else "isolated"}')
+                 if hl and hl.get("leverage") else "—", margin, "", ""))
+    #: A PART FILLED (M3, lot P4): its rest, the only order left — its quantity, price and end
+    if f.get("partial"):
+        rows.append(("Order", h(rest_text(f, now_ms)), "", "", ' data-q="order"'))
+    sign_size = abs(size) * sign
+    return rows, {"entry": entry, "size": sign_size, "risk": 0 if provisional else pos["risk"], "carry": carry}
 
 
 def stop_state(stops, size) -> str:

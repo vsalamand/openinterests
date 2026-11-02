@@ -33,17 +33,6 @@ def test_next_scan_is_the_next_close_that_judges_a_strategy_in_service(root):
     assert engine.next_close_ms(root, BREAK + 30 * 60_000) == CONF + engine.DAY       # Daily alone: the next 00:00
 
 
-def test_the_engine_writes_its_next_pass_and_the_markets_page_reads_it_as_a_file(root):
-    """The order path imports nothing of the strategies package (`test_strategies_guard`): the engine writes, the
-    pages read a file."""
-    from openinterests.research.momentum_breakout import pages
-    from tests.test_strategies_hourly_engine import pass_at
-    put_in_service(root)
-    pass_at(root, BREAK)
-    assert pages._next_close(root, BREAK + 5 * 60_000) == BREAK + H
-    assert pages._next_close(root, BREAK + 2 * H) is None                            # passed: the 4h close, as before
-
-
 def test_why_says_the_setup_and_the_entry_each_with_its_unit(root):
     """Seen on the checkpoint B replay: SOL's Why read « A-B-C confirmed · 1h » — the setup's rule on the entry's unit.
     It says both moments, the Builder's names."""
@@ -106,22 +95,3 @@ def test_the_units_are_said_from_markets_and_the_telegram_list_on(root):
     assert ui.unit_pair(before) == ""
     text = rt.list_text({"moment": "Close · 06:00 Paris", "at_ms": BREAK}, [{"r": r, "state": "to decide", "rr": "2.1"}], now_ms=BREAK + H)
     assert f"<b>{rt.strategy_label(r)} · Long · Daily → 1H</b>" in text
-
-
-def test_last_scan_is_the_engine_s_last_pass_that_judged_a_strategy_in_service(root):
-    """Timeframe mandate §5, lot 6: Momentum's detection retired, Markets' « Last scan » is the engine's — the last
-    close a pass judged a strategy in service at; an hour that judged none keeps it."""
-    from openinterests.research.momentum_breakout import pages, ui
-    from tests.test_strategies_hourly_engine import pass_at
-    assert pages._last_pass(root) is None
-    put_in_service(root)
-    pass_at(root, CONF)
-    assert pages._last_pass(root) == CONF
-    pass_at(root, BREAK)                                                             # its 1H entry: judged
-    assert pages._last_pass(root) == BREAK
-    from openinterests.research.strategies import store
-    store.deactivate(root, "pullback", now="2026-10-01T00:00:00.000Z")
-    pass_at(root, BREAK + H)                                                         # none in service: kept
-    assert pages._last_pass(root) == BREAK
-    body = ui.screener_body([], scan=None, capture=None, testnet_marks={}, now_ms=BREAK + 2 * H, last_scan_ms=BREAK)
-    assert f"Last scan {ui.paris(BREAK)} Paris" in body

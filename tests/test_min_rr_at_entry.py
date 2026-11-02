@@ -339,14 +339,3 @@ def test_the_page_shows_it_and_approve_is_off(tmp_path, sdk_types, monkeypatch):
 
 
 # -- Markets ------------------------------------------------------------------------------------------------
-
-def test_markets_lists_a_row_under_its_minimum_greyed():
-    now_ms = 1_792_000_000_000
-    rows = {}
-    for minimum in (None, "2"):
-        f = recs.as_fiche(a_rec(**({"min_rr_at_entry": minimum} if minimum else {})), now_ms=now_ms)
-        body = ui.screener_body([f], scan=None, capture={"ctx": {"COINA": ["1000", "3.45", "3.45", "0", "1000000"]}},
-                                testnet_marks={"COINA": "3.45"}, now_ms=now_ms)
-        rows[minimum] = body
-    assert "RR 0.6" in rows[None] and 'class="row grey"' not in rows[None]
-    assert "RR 0.6" in rows["2"] and 'class="row grey"' in rows["2"]

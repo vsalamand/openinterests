@@ -284,7 +284,7 @@ def test_the_button_opens_the_card_once(tmp_path):
     card = scene.double.envoyes[scene.card()]
     assert card["text"].startswith("<b>#1 COINA · LONG</b>\n⏰ Valid until")
     assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == [
-        "Approve trade", "Reject"]
+        "Review order", "Reject"]
     sent = len(scene.double.envoyes)
     again = scene.open()
     assert again["reponse"] == "Card #1 is already open below."
@@ -575,7 +575,7 @@ def test_a_restart_rearms_the_opened_card_and_leaves_the_list(tmp_path):
     assert compte["réarmées"] == [scene.proposal()["intention_id"]] and not compte["échecs"]
     card = scene.double.envoyes[scene.card()]
     assert card["text"].startswith("<b>#1 COINA · LONG</b>")
-    assert card["reply_markup"]["inline_keyboard"][0][0]["text"] == "Approve trade"
+    assert card["reply_markup"]["inline_keyboard"][0][0]["text"] == "Review order"
     assert scene.double.envoyes[scene.proposal()["message_id"]] == liste
 
 
@@ -606,7 +606,7 @@ def test_a_late_confirmation_puts_the_card_back_on_the_card(tmp_path):
     scene.press("c")
     card = scene.double.envoyes[scene.card()]
     assert card["text"].startswith("<b>#1 COINA · LONG</b>")
-    assert card["reply_markup"]["inline_keyboard"][0][0]["text"] == "Approve trade"
+    assert card["reply_markup"]["inline_keyboard"][0][0]["text"] == "Review order"
     assert not scene.lines("decisions.jsonl")
 
 

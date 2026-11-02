@@ -1,0 +1,875 @@
+"""ONE PAGE PER ASSET (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): rendered on demand by the
+desk for any market of the capture — its origin column on the left, its current row marked; the header, the chart, the
+tabs, Data's list; the trade panel of its preparation, « — » until its prices are set, Approve disabled until then; its
+gestures kept by the desk and the page read again. On the Testnet double; Hyperliquid unreachable in the browser."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import socket
+import threading
+from decimal import Decimal as D
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+import pytest
+
+from openinterests.research import manual
+from openinterests.research.momentum_breakout import capture, chart, ui
+from openinterests.research.momentum_breakout.chart import H4_MS
+from tests.manual_scene import Manual
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+def scene(tmp_path, mark="10.5"):
+    s = Manual(tmp_path, mark=mark)
+    t = s.now_ms()
+    ctx = {"AVAX": ["2000000", mark, mark, "-0.00001", "50000000"], "BTC": ["30000", "100000", "100000", "0.00001", "3e9"]}
+    capture.append(s.root, {"t_ms": t - 60_000, "ctx": ctx, "prev_day": {"AVAX": "10", "BTC": "98000"}})
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    s.desk = Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
+    return s
+
+
+def text(html: str) -> str:
+    from html import unescape
+    return unescape(" ".join(re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<script.*?</script>", "", html)).split()))
+
+
+def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax")
+    assert page and '<div class="page wide tri">' in page and "AVAX-USD" in page
+    assert s.desk.asset_page("nothing") is None
+
+
+def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax", "0")
+    left = page.split('<aside class="lp">')[1].split("</aside>")[0]
+    assert '<span class="ctn">Open interest $</span>' in left
+    assert re.search(r'<a class="row cr here" href="/asset/avax/\?from=0"[^>]*data-coin="AVAX"', left)
+
+
+def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax")
+    panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
+    t = text(panel)
+    assert "Long Short Market buy Limit buy Entry ≤ $10.605 Stop Set › Target Set ›" in t
+    assert "RR — Risk — At the stops after — Size — Leverage —" in t
+    assert 'data-go="approve" disabled' in panel
+
+
+def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    page = s.desk.asset_page("avax")
+    panel = text(page.split('id="oiprep"')[1].split("</div></div></div></div>")[0])
+    assert "Limit buy" in panel and "Entry $10.200" in panel and "Stop $10.000" in panel and "Target $12.000" in panel
+    assert "Risk $50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if Target or stop first" in panel
+    assert 'data-go="approve" disabled' not in page
+    #: THE CHART DRAWS THE PRICES SET: the limit dashed, named « Limit »; the stop; the Target; their box
+    p = json.loads(re.search(r'oiTimeframes\(document.getElementById\("oichart"\),document.getElementById\("oitf"\),(\{.*?\})\);',
+                             page).group(1))
+    assert [(x["title"], x["price"]) for x in p["held"]] == [("Entry", 10.2), ("Stop", 10.0), ("Target", 12.0)]
+    assert p["entry"] == 10.2 and p["stop"] == 10.0 and p["target"] == 12.0
+
+
+def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
+    assert "Open interest $ $21.0M" in data and "Funding rate % −0.0010%/h −8.8%/yr" in data
+    assert "Volume %" not in data and "Price %" not in data and "RSI" not in data       # no facts pass: nothing said
+    #: THE HOURLY FACTS PASS (the Builder's values): Price %, RSI 14 · 4H, ADX 14 · 4H
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
+        "price_change": {"24h": "5"}, "rsi": {"4h": "63.46"}, "adx": {"4h": "21.2"},
+        "spot_cvd": {"24h": "1200000"}, "spot_cvd_pct": {"24h": "3.04"}}}}))
+    data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
+    assert "Price % · 24h +5.0%" in data and "RSI 14 · 4H 63.5" in data and "ADX 14 · 4H 21.2" in data
+    #: CVD SPOT, THE SAME NUMBER AS MARKETS' COLUMN (one thing, one place): the facts pass's, in the column's words;
+    #: then the order of the validated mock-up (a6): flows before the indicators
+    assert "CVD Spot $ · 24h +$1.2M +3.0% of volume · Binance" in data
+    assert data.index("CVD Spot $") < data.index("RSI 14")
+
+
+# -- in a real browser -----------------------------------------------------------------------------------------------
+
+class Served:
+    def __init__(self, s, tmp_path, assisted=None):
+        site = tmp_path / "site"
+        site.mkdir()
+        for k, v in ui.assets().items():
+            (site / k).write_text(v)
+        (site / chart.LIBRARY_FILE).write_text(chart.library())
+        desk = s.desk
+
+        class H(SimpleHTTPRequestHandler):
+            def __init__(self, *a, **k):
+                super().__init__(*a, directory=str(site), **k)
+
+            def log_message(self, *a):
+                return
+
+            def _send(self, code, body, kind="application/json"):
+                data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                u = urlparse(self.path)
+                m = re.match(r"^/asset/([a-z0-9-]+)/$", u.path)
+                if m:
+                    q = dict(x.split("=") for x in u.query.split("&") if x)
+                    return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade")), "text/html")
+                return super().do_GET()
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/strategies/assisted" and assisted is not None:
+                    return self._send(200, assisted(body))
+                if self.path == "/api/asset/prepare":
+                    return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                if self.path == "/api/asset/approve":
+                    return self._send(200, desk.approve_asset(body.get("coin")))
+                if self.path == "/api/asset/cancel":
+                    return self._send(200, desk.cancel_asset(body.get("coin")))
+                if self.path == "/api/confirm":
+                    return self._send(200, desk.press(body.get("plan"), "confirm", quote_at=body.get("quote_at")))
+                g = self.path[5:]
+                if g in ("cancel", "move_stop", "move_target", "reduce", "move_confirm", "move_keep", "close",
+                         "close_confirm", "close_keep"):
+                    return self._send(200, desk.press(body.get("plan"), g, value=body.get("value")))
+                return self._send(404, {})
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        self.port = sock.getsockname()[1]
+        sock.close()
+        self.server = ThreadingHTTPServer(("127.0.0.1", self.port), H)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def url(self, slug="avax"):
+        return f"http://127.0.0.1:{self.port}/asset/{slug}/"
+
+
+@pytest.fixture
+def browser():
+    pw_ = pytest.importorskip("playwright.sync_api")
+    with pw_.sync_playwright() as pw:
+        b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+        yield b
+        b.close()
+
+
+def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    #: LIMIT, then its price typed in its sheet — Save keeps it, the page says it
+    p.click('[data-set="kind"][data-v="limit"]')
+    p.wait_for_selector('[data-menu="entry"]')
+    assert manual.draft(s.root, "AVAX")["kind"] == "limit"
+    p.click('[data-menu="entry"]')
+    p.click("[data-typed]")
+    p.fill(".pin", "10.2")
+    p.click(".pgo")
+    p.wait_for_selector('[data-menu="entry"].eb')
+    for key, v in (("stop", "10"), ("target", "12")):
+        p.click(f'[data-menu="{key}"]')
+        p.click("[data-typed]")
+        p.fill(".pin", v)
+        p.click(".pgo")
+        p.wait_for_selector(f'[data-menu="{key}"].eb')
+    assert "Risk $50.00" in text(p.inner_html("#oiprep")) and p.is_enabled('[data-go="approve"]')
+    #: A PRICE THAT IS NO NUMBER: the sheet says why, nothing written
+    p.click('[data-menu="stop"]')
+    p.click("[data-typed]")
+    p.fill(".pin", "ten")
+    p.click(".pgo")
+    p.wait_for_selector(".psay:not(:empty)")
+    assert manual.draft(s.root, "AVAX")["stop"] == "10"
+    srv.server.shutdown()
+
+
+def test_approve_then_place_order_from_the_page_no_message(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    before = len(s.tn.sc.double.envoyes)
+    p.click('[data-go="approve"]')
+    p.wait_for_selector('[data-go="confirm"]')
+    panel = text(p.inner_html("#oiprep"))
+    assert panel.startswith("Order Buy · Limit Entry ") and "Place order" in panel and "Cancelled if Target or stop first" in panel
+    p.click('[data-go="confirm"]')
+    p.wait_for_selector('[data-go="confirm"]', state="detached")
+    s.tn.cycle(dt=2)
+    [o] = s.entries()
+    assert str(o["px"]) in ("10.2", "10.20") and len(s.tn.sc.double.envoyes) == before
+    srv.server.shutdown()
+
+
+def test_cancel_before_confirm_gives_the_preparation_back(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-go="approve"]')
+    p.wait_for_selector('[data-go="cancel"]')
+    p.click('[data-go="cancel"]')
+    p.wait_for_selector('[data-go="approve"]:not([disabled])')
+    assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None
+    assert manual.draft(s.root, "AVAX")["entry"] == "10.2" and "Risk $50.00" in text(p.inner_html("#oiprep"))
+    srv.server.shutdown()
+
+
+def _confirmed(s):
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    st = s.desk.approve_asset("AVAX")["state"]
+    assert s.desk.press(st["plan_id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    s.tn.cycle(dt=2)
+    s.tn.cycle()
+    return st["plan_id"]
+
+
+def test_a_limit_on_the_book_its_panel_its_orders_tab_and_cancel_order(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    _confirmed(s)
+    page = s.desk.asset_page("avax")
+    panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
+    assert panel.startswith("Long · limit order Size 250 AVAX · $2,550 Leverage") and "Cancel order" in panel
+    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
+    assert "Type Entry Stop at fill Target at fill RR Risk Size Limit buy $10.200 $10.000 $12.000 9.0 $50.00 250 AVAX" in orders
+    assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
+    assert '<span class="pill side">Long</span>' in page
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-go="cancel-order"]')
+    p.wait_for_selector('[data-go="cancel-order"]', state="detached")
+    srv.server.shutdown()
+
+
+def test_a_position_its_gestures_in_a_column_and_the_wizard(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    page = s.desk.asset_page("avax")
+    panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
+    assert panel.startswith("Long position P&L") and "Move stop › Move Target › Reduce › Close position" in panel
+    assert '<button type="button" data-tab="Position" class="on">' in page
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-wz="move_stop"]')
+    p.fill(".wz .pin", "10.1")
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    assert "$10.000 → $10.100" in text(p.inner_html(".wz .wzc"))
+    p.click(".wz .go")
+    p.wait_for_selector(".wz", state="detached")
+    from openinterests.research.machine.l4 import registry
+    moves = registry.read(s.desk._moves_path())["lines"]
+    assert moves[-1]["stop"] == "10.1"
+    srv.server.shutdown()
+
+
+def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_path, sdk_types, browser):
+    """Independent review of UX-M2, objection 5: « Est. net » is the P&L at the mark the panel shows, the round trip's
+    taker fees deducted (« Est. fees »), the funding not read said so — one instant, one position."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("10.6", cycles=1)                                     # the mark moves; neither stop nor Target reached
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    assert text(p.inner_html("#oiprep")).split("P&L ")[1].startswith("+$100.00")
+    p.click('[data-go="close"]')
+    p.click(".wz .go")                                              # its part: 100%, the whole position
+    p.wait_for_selector(".wz .cl")
+    review = text(p.inner_html(".wz .wzc"))
+    #: 250 × (10.6 − 10.2) = 100.00; fees 250 × 10.2 × 0.045 % + 250 × 10.6 × 0.045 % = 1.1475 + 1.1925 = 2.34
+    assert review.startswith("Close 250 AVAX · Long · limit 1")
+    assert "Est. net ≈ +$97.66 · excl. funding" in review and "Est. fees ≈ $2.34" in review
+    srv.server.shutdown()
+
+
+def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk_types):
+    """Objection 3: a part filled is a position AND an order — Orders keeps the rest, its filled and left quantities and
+    its price, Cancel the rest in the panel, until the rest is gone."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
+    s.tn.book.fill_part(entry["cloid"], D(str(entry["sz"])) / 2)
+    for _ in range(2):
+        s.tn.cycle()
+    page = s.desk.asset_page("avax")
+    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
+    assert "Limit buy" in orders and "$10.200" in orders
+    assert "Filled 125 AVAX" in orders and "Left 125 AVAX" in orders, orders
+    assert 'data-go="cancel-rest"' in page or 'data-wz="cancel-rest"' in page
+    assert '<button type="button" data-tab="Position" class="on">' in page
+
+
+def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_path, sdk_types, browser):
+    """Objection 4 (UX-M1 t8c): opened on a closed trade, the phone shows History and the trade chosen before the trade
+    panel; a preparation's bar fixed at the bottom only when its act is possible."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 860})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url() + "?trade=1")
+    hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
+    assert hist["y"] < prep["y"]
+    assert not p.is_visible(".adock")                                # nothing to review yet: no bar over the history
+    #: THE TRADE CHOSEN AS A CARD, each figure's name on the left and its value on the right (UX-M1 t8c)
+    k, v = p.locator(".ptabm .hcard.sel .hr").first.locator("span"), p.locator(".ptabm .hcard.sel .hr").first.locator("b")
+    assert v.bounding_box()["x"] - (k.bounding_box()["x"] + k.bounding_box()["width"]) > 40
+    p.goto(srv.url())
+    hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
+    assert prep["y"] < hist["y"]                                     # from Markets: the panel first (UX-M1 a6)
+    srv.server.shutdown()
+
+
+def test_a_closed_trade_in_history_the_one_chosen_first_and_marked(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    assert s.log("closed"), "the Target should have closed it"
+    page = s.desk.asset_page("avax", None, "1")
+    assert '<button type="button" data-tab="History" class="on">History<span class="tc">1</span>' in page
+    hist = text(page.split('data-panel="History"')[1].split("</div></div>")[0])
+    assert "Closed Side Size Entry Exit Net R Held" in hist and "Long · Manual 250 AVAX $10.200" in hist
+    #: ITS NET AND R ARE THE JOURNAL'S (one thing, one place): written by the minute's render from the trade's fills
+    #: and the funding paid (`trades.NETS_FILE`); before it, unknown — never the trader's own gross figure
+    assert "250 AVAX $10.200 $11.990 — — 0 min" in hist
+    from openinterests.research.momentum_breakout import trades
+    (s.root / trades.NETS_FILE).write_text(json.dumps({registry_ident(s): {"net_usd": "472.15", "r_net": "1.89"}}))
+    hist = text(s.desk.asset_page("avax", None, "1").split('data-panel="History"')[1].split("</div></div>")[0])
+    assert "+$472.15" in hist and "+1.9R" in hist
+    assert '<span class="td sel s0">' in page
+
+
+def test_a_manual_trade_s_address_leads_to_its_asset_s_page(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import pages
+    s = scene(tmp_path)
+    _confirmed(s)
+    #: THE MINUTE'S RENDER HOLDS A MANUAL TRADE AT EVERY STAGE (it failed on its plan page before, lot 2): resting,
+    #: filled, closed — its address leads to its asset's page each time
+    for step in (lambda: None, lambda: s.fill_at("10.2"), lambda: s.fill_at("12.1")):
+        step()
+        files = pages.render_live(s.root, pages.load_fiches(s.root), rendered_ms=s.now_ms(),
+                                  approval_dir=s.tn.sc.approval)
+        assert "url=/asset/avax/?trade=1" in files["trade/1/index.html"]
+
+
+def test_the_minute_s_render_holds_a_manual_trade_cancelled_before_its_fill(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import pages
+    s = scene(tmp_path)
+    plan = _confirmed(s)
+    assert s.desk.press(plan, "cancel")["ok"]
+    for _ in range(3):
+        s.tn.cycle()
+    files = pages.render_live(s.root, pages.load_fiches(s.root), rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
+    assert "index.html" in files and s.desk.asset("AVAX")["panel"] == "prepare"
+
+
+
+def test_a_strategy_s_recommendation_on_its_asset_s_page_approve_then_confirm(tmp_path, sdk_types):
+    """THE SAME PAGE FOR A STRATEGY'S TRADE (arbitrages G and L, UX-M1 v2, a preview): its strategy and its signal's age
+    under the header, its trade block and Approve on the right; Approve then Confirm there send its order."""
+    from openinterests.research.momentum_breakout import capture as cap_
+    from tests.test_parcours_common import Path_
+    s = Path_(tmp_path)
+    r = s.recs["other"]
+    s.propose()
+    s.site()
+    d = s.desk()
+    coin = r["instrument"]
+    t = s.tn.sc.t * 1000
+    cap_.append(s.tn.sc.root, {"t_ms": t - 60_000, "ctx": {coin: ["1000", "3.45", "3.45", "0", "1000000"]}})
+    page = d.asset_page(ui.slug(coin))
+    assert '<div class="sigl">Divergence fade · signal' in page and 'data-go="approve"' in page
+    assert 'data-go="cancel"' not in page                      # a recommendation is rejected on its card or its page
+    got = d.approve_asset(coin)
+    assert got["ok"], got.get("say")
+    st = got["state"]
+    assert st["panel"] == "confirming" and st["plan_id"] == r["id"]
+    assert d.press(r["id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    s.tn.cycle(dt=2)
+    assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
+
+
+def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_path, sdk_types):
+    """LOT 2b: the strategy editor's process (`manual_assist`, never the order path) reads the candles of the network
+    the order goes to; a level chosen sets its price and keeps its origin for the menu; Entry and Target stay where
+    they were."""
+    from openinterests.research.strategies import manual_assist
+    s = scene(tmp_path)
+    H4 = 14_400_000
+    t0 = s.now_ms() // H4 * H4 - 300 * H4
+    def bars(interval, n, step):
+        out = []
+        for i in range(n):
+            c = 12 - 3 * i / (n * 0.75) if i <= n * 0.75 else 9 + 2 * (i - n * 0.75) / (n * 0.25)
+            t = s.now_ms() // step * step - (n - i) * step
+            out.append({"t": t, "T": t + step - 1, "o": str(c), "h": str(c + 0.05),
+                        "l": str(c - 0.05), "c": str(c), "v": "1", "n": 1, "s": "AVAX", "i": interval})
+        return out
+    real = s.desk.service._testnet_info
+    def info(body):
+        if body.get("type") == "candleSnapshot":
+            iv = body["req"]["interval"]
+            return bars(iv, 320 if iv == "4h" else 60, {"4h": H4, "1d": 6 * H4}[iv])
+        return real(body)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "target": "12"})
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    got = levels({"coin": "AVAX", "unit": "4h"})
+    assert got["entry"] and got["stop"] and {"unknown"} & set(got) <= {"unknown"}
+    swing = next(o for o in got["stop"] if o["name"].startswith("Swing low"))
+    s.desk.prepare("AVAX", {"stop": swing["price"], "stop_from": swing["words"]})
+    d = manual.draft(s.root, "AVAX")
+    assert d["stop"] == swing["price"] and d["stop_from"] == swing["words"] and d["entry"] == "10.2" and d["target"] == "12"
+    assert levels({"coin": "AVAX", "unit": "4h"})["chosen"] == {"stop": swing["words"]}
+    assert levels({"coin": "AVAX", "unit": "15m"})["unknown"] == {"*": "not available on this unit"}
+    assert levels({"coin": "NOPE", "unit": "4h"})["unknown"] == {"*": "NOPE is not listed"}
+
+
+def test_on_a_phone_approve_stays_in_reach_once_the_panel_leaves_the_screen(tmp_path, sdk_types, browser):
+    """Mandate §7, criterion 3: the same press at the bottom once the panel's button is out of view."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 760})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.evaluate("window.scrollTo(0, 0)")
+    p.wait_for_selector(".adock:not([hidden])")
+    #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »):
+    #: Review order, then Place order — never two « Place order » in a row
+    assert p.inner_text(".adock .go") == "Review order"
+    p.click(".adock .go")
+    p.wait_for_selector('#oiprep [data-go="confirm"]')
+    assert p.inner_text('#oiprep [data-go="confirm"]') == "Place order"
+    p.set_viewport_size({"width": 1280, "height": 900})
+    assert not p.is_visible(".adock")
+    srv.server.shutdown()
+
+
+def test_the_chart_says_the_candle_s_ohlc_its_change_and_its_volume(tmp_path, sdk_types, browser):
+    """UX-M1 a6 (pump.fun's chart): the last closed candle's O H L C, its change from the close before and its volume
+    in the market's units, bars under the candles; the candle under the cursor once one points at it."""
+    s = scene(tmp_path)
+    t = s.now_ms() // H4_MS * H4_MS
+    rows = [{"t": t - (40 - i) * H4_MS, "o": D("10") + D(i) / 100, "h": D("10.6") + D(i) / 100, "l": D("9.8") + D(i) / 100,
+             "c": D("10.1") + D(i) / 100, "v": D(1000 + i)} for i in range(40)]
+    chart.save_candles(s.root, {"AVAX": rows}, close_ms=t)
+    assert chart.load_candles(s.root, "AVAX")[-1]["v"] == D("1039")
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector(".ohlc:not([hidden])")
+    last, before = rows[-1], rows[-2]
+    ch, n = (last["c"] / before["c"] - 1) * 100, chart.price_decimals(D("10.5"))       # the market's own precision
+    assert p.inner_text(".ohlc").split("\n") == [
+        f"O {last['o']:.{n}f} H {last['h']:.{n}f} L {last['l']:.{n}f} C {last['c']:.{n}f} +{ch:.2f}%", "Volume 1.04K AVAX"]
+    #: THE CANDLE UNDER THE CURSOR
+    box = p.locator("#oichart").bounding_box()
+    p.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.5)
+    p.wait_for_function("!document.querySelector('.ohlc').textContent.startsWith('O %s')" % f"{last['o']:.{n}f}")
+    assert re.match(r"O \d+\.\d+ H .* Volume 1\.0[0-3]K AVAX$", p.inner_text(".ohlc").replace("\n", " "))
+    srv.server.shutdown()
+
+
+def test_a_kept_file_without_volume_still_loads(tmp_path):
+    import gzip
+    path = chart._kept(tmp_path, "AVAX", "4h")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(gzip.compress(json.dumps({"coin": "AVAX", "close_ms": 1, "candles": [[0, "1", "2", "0.5", "1.5"]]})
+                                   .encode()))
+    assert chart.load_candles(tmp_path, "AVAX") == [{"t": 0, "o": D(1), "h": D(2), "l": D("0.5"), "c": D("1.5")}]
+
+
+def test_a_manual_trade_awaiting_its_confirm_is_still_tagged_manual(tmp_path, sdk_types):
+    """Arbitrage B (« Manual » from its first price): after Approve the preparation is its record, awaiting Confirm —
+    the market still says « Manual » on the asset page's list until its order exists."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    assert s.desk.approve_asset("AVAX")["ok"]
+    assert manual.draft(s.root, "AVAX") is None                     # the draft became its record
+    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
+    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', left)
+    #: and on Markets, the minute's render holding it (lot 2: a manual trade renders no plan page)
+    from openinterests.research.momentum_breakout import pages
+    files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
+    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', files["index.html"])
+
+
+def registry_ident(s) -> str:
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.momentum_breakout import trader
+    return next(l["intention_id"] for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
+
+
+def test_a_market_order_is_placed_by_place_order_too(tmp_path, sdk_types):
+    """Vincent, 2026-11-02: « Place order » at Confirm, a market order as a limit (Hyperliquid's own word)."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    assert '>Review order</button>' in s.desk.asset_page("avax")
+    assert s.desk.approve_asset("AVAX")["ok"]
+    page = s.desk.asset_page("avax")
+    assert re.search(r'data-go="confirm"[^>]*>Place order</button>', page) and "Confirm trade" not in page
+
+
+def _venue(s, low=9, moving=False):
+    """The scene's venue with candles: a fall to a swing low near `low`, then a rise to 11 (the assisted prices' scene);
+    `moving`, each candle also by its own time — a new close moves the levels."""
+    H4 = 14_400_000
+
+    def bars(interval, n, step):
+        out = []
+        for i in range(n):
+            c = 12 - (12 - low) * i / (n * 0.75) if i <= n * 0.75 else low + (11 - low) * (i - n * 0.75) / (n * 0.25)
+            t = s.now_ms() // step * step - (n - i) * step
+            c += 0.013 * ((t // step) % 17) if moving else 0
+            out.append({"t": t, "T": t + step - 1, "o": str(c), "h": str(c + 0.05),
+                        "l": str(c - 0.05), "c": str(c), "v": "1", "n": 1, "s": "AVAX", "i": interval})
+        return out
+    real = s.desk.service._testnet_info
+
+    def info(body):
+        if body.get("type") == "candleSnapshot":
+            iv = body["req"]["interval"]
+            return bars(iv, 320 if iv in ("4h", "1h") else 60, {"4h": H4, "1h": H4 // 4, "1d": 6 * H4}[iv])
+        return real(body)
+    return info
+
+
+def _moves(s):
+    from openinterests.research.machine.l4 import registry
+    return registry.read(s.desk._moves_path())["lines"]
+
+
+def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path, sdk_types, browser):
+    """Independent review of UX-M2, objection 6 (UX-M1 t7; mandate §0quinquies.9): Close's first step is its part, 25 ·
+    50 · 75 · 100%; 100% is the product's close, a part its existing Reduce — with the same estimates."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("10.6", cycles=1)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-go="close"]')
+    p.wait_for_selector(".wz .wzp")
+    assert p.inner_text(".wz .wzs .on") == "1 · Part" and p.inner_text(".wz .wzp").split() == ["25%", "50%", "75%", "100%"]
+    assert p.inner_text(".wz .wzp .on") == "100%"
+    p.click('.wz .wzp [data-v="0.5"]')
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    review = text(p.inner_html(".wz .wzc"))
+    #: 125 × (10.6 − 10.2) = 50.00; fees 125 × (10.2 + 10.6) × 0.045 % = 1.17
+    assert "Reduce 125 AVAX · 50 %" in review and "Est. net ≈ +$48.83 · excl. funding" in review, review
+    p.click(".wz .cl")
+    p.wait_for_selector(".wz", state="detached")
+    assert any(str(v) == "0.5" for v in _moves(s)[-1].values()), _moves(s)[-1]
+    srv.server.shutdown()
+
+
+def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_stop(tmp_path, sdk_types, browser):
+    """Objection 6 (UX-M1 t6): Move stop's first step — a price typed, or a level of the chart's unit from the price
+    now, one price step beyond, each with its At the stop for this position; the wrong side greyed."""
+    from openinterests.research.strategies import manual_assist
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    info = _venue(s, low=10.1)                                      # a swing low inside the trade's risk
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    srv = Served(s, tmp_path, assisted=levels)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-wz="move_stop"]')
+    p.wait_for_selector(".wz .wzl .o[data-pr]")
+    got = levels({"coin": "AVAX", "unit": "4h", "direction": "long", "reference": "price"})
+    #: THE NEAREST LEVEL WITHIN THE TRADE'S RISK (a wider one is refused at its review: over the risk per trade)
+    first = next(o for o in got["stop"] if not o.get("why") and (D("10.2") - D(o["price"])) * 250 <= 50)
+    row = p.locator(f'.wz .wzl .o[data-pr="{first["price"]}"]').first
+    at = (D(first["price"]) - D("10.2")) * 250
+    assert f"At the stop {'−' if at < 0 else '+'}${abs(at):,.2f}" in row.inner_text()
+    assert p.locator(".wz .wzl .o.off").count() == sum(1 for o in got["stop"] if o.get("why"))
+    row.click()
+    assert p.input_value(".wz .pin") == first["price"]
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    p.click(".wz .go")
+    p.wait_for_selector(".wz", state="detached")
+    assert D(_moves(s)[-1]["stop"]) == D(first["price"])
+    srv.server.shutdown()
+
+
+def test_an_assisted_price_is_recomputed_on_its_own_unit_at_each_close_until_confirm(tmp_path, sdk_types):
+    """Objection 2 (mandate §1.3, lot 2b): an option applied keeps its origin — « EMA 50 · 4H » — and is recomputed at
+    each close of ITS unit, whatever unit the chart shows, until Confirm; a typed price and the Target stay as set;
+    Approve and Confirm refuse a price older than its unit's last close; after Confirm nothing moves."""
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")                                 # the price above its EMAs: they are admissible
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.3", "stop": "10", "target": "12"})
+    got = levels({"coin": "AVAX", "unit": "4h"})
+    ema = next(o for o in got["entry"] if o["name"] == "EMA 50 · 4H" and not o.get("why"))
+    s.desk.prepare("AVAX", {"entry": ema["price"], "entry_from": ema["words"],
+                            "entry_opt": {"name": ema["name"], "unit": "4h", "close_ms": ema["close_ms"]}})
+    assert manual.draft(s.root, "AVAX")["entry_opt"]["close_ms"] == s.now_ms() // H4 * H4
+    #: THE NEXT 4H CLOSE: the price applied is older than its unit's close — Approve refuses it, said so
+    s.tn.cycle(dt=H4 // 1000)                                       # the next 4H close, the trader awake
+    out = s.desk.approve_asset("AVAX")
+    assert not out["ok"] and out["say"] == "Updated at the 4H close"
+    #: RECOMPUTED ON ITS OWN UNIT, the chart on 1H: the same option at the new close
+    fresh = levels({"coin": "AVAX", "unit": "1h", "refresh": True})["refresh"]
+    now = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H")
+    assert fresh["entry"]["unit"] == "4h" and fresh["entry"]["price"] == now["price"] != ema["price"]
+    assert "stop" not in fresh                                       # a typed stop stays as typed
+    s.desk.prepare("AVAX", {"entry": fresh["entry"]["price"], "entry_from": fresh["entry"]["words"],
+                            "entry_opt": {k: fresh["entry"][k] for k in ("name", "unit", "close_ms")}})
+    d = manual.draft(s.root, "AVAX")
+    assert (d["stop"], d["target"]) == ("10", "12")                  # the Target fixed, the typed stop kept
+    st = s.desk.approve_asset("AVAX")
+    assert st["ok"], st.get("say")
+    [m] = manual.read(s.root)
+    assert m["order"]["price"] == fresh["entry"]["price"] and m["assisted"]["entry"]["close_ms"] == fresh["entry"]["close_ms"]
+    #: A CLOSE BETWEEN APPROVE AND CONFIRM: Confirm refuses, the preparation given back with its origin
+    s.tn.cycle(dt=H4 // 1000)                                       # the next 4H close, the trader awake
+    out = s.desk.press(m["id"], "confirm", quote_at=st["state"]["quote"]["id"])
+    assert not out["ok"] and out["say"] == "Updated at the 4H close"
+    back = manual.draft(s.root, "AVAX")
+    assert back["entry_opt"]["name"] == "EMA 50 · 4H" and back["entry"] == fresh["entry"]["price"]
+    #: RECOMPUTED, APPROVED, CONFIRMED: frozen — the next close changes nothing sent
+    fresh = levels({"coin": "AVAX", "unit": "4h", "refresh": True})["refresh"]
+    s.desk.prepare("AVAX", {"entry": fresh["entry"]["price"], "entry_from": fresh["entry"]["words"],
+                            "entry_opt": {k: fresh["entry"][k] for k in ("name", "unit", "close_ms")}})
+    st = s.desk.approve_asset("AVAX")
+    assert s.desk.press(st["state"]["plan_id"], "confirm", quote_at=st["state"]["quote"]["id"])["ok"]
+    s.tn.cycle(dt=2)
+    [order] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
+    assert D(str(order["limit"])) == D(fresh["entry"]["price"])
+    s.tn.cycle(dt=H4 // 1000)
+    assert D(str(next(o for o in s.tn.book.resting.values() if not o["reduce_only"])["limit"])) == D(fresh["entry"]["price"])
+
+
+def test_the_page_recomputes_an_assisted_price_older_than_its_close(tmp_path, sdk_types, browser):
+    """Objection 2 in the browser: the Entry chosen in its menu keeps its option; the page read after its unit's next
+    close recomputes it on that unit and shows the new price — the chart's line, the panel and the order alike."""
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.3", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path, assisted=levels)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    from datetime import datetime, timezone
+    at = lambda: datetime.fromtimestamp(s.now_ms() / 1000, timezone.utc)      # noqa: E731 — the browser at the scene's time
+    p.clock.set_fixed_time(at())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.click('.em.pm [data-n="EMA 50 · 4H"]')
+    p.wait_for_function("document.querySelector('[data-menu=\"entry\"]') && document.querySelector('[data-menu=\"entry\"]').dataset.v && document.querySelector('#oiprep').dataset.opts")
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry_from"].startswith("EMA 50 · 4H")
+    old = d["entry"]
+    s.tn.cycle(dt=H4 // 1000)                                       # the next 4H close
+    p.clock.set_fixed_time(at())
+    p.goto(srv.url())
+    p.wait_for_function(f"document.querySelector('[data-menu=\"entry\"]').dataset.v !== '{old}'")
+    d = manual.draft(s.root, "AVAX")
+    want = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H")
+    assert d["entry"] == want["price"] != old and d["entry_opt"]["close_ms"] == s.now_ms() // H4 * H4
+    assert p.get_attribute('[data-menu="entry"]', "data-v") == want["price"]
+    #: THE CHART'S LIMIT LINE AT THE SAME PRICE
+    assert f'{{"price":{float(want["price"])},"title":"Entry"' in s.desk.asset_page("avax")
+    assert (d["stop"], d["target"]) == ("10", "12")
+    srv.server.shutdown()
+
+
+
+def _unread_at_the_next_close(s, info):
+    """The venue's candles not served from now on (the next close's read fails)."""
+    def broken(body):
+        if body.get("type") == "candleSnapshot":
+            raise OSError("candles not served")
+        return info(body)
+    return broken
+
+
+def test_an_assisted_price_not_usable_at_the_next_close_keeps_its_choice_and_waits(tmp_path, sdk_types):
+    """Independent review of UX-M2 (second pass), point 1: an Entry or a Stop chosen in its menu that cannot be read, or
+    is gone or on the wrong side, at its unit's next close keeps its choice and says why — never turned into a typed
+    price: Approve waits until it is usable again, or the trader types a price or chooses another option."""
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    reading = {"post": info}
+    levels = manual_assist.assisted(s.root, post=lambda b: reading["post"](b), clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.9", "stop": "10", "target": "12"})
+    e = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H" and not o.get("why"))
+    s.desk.prepare("AVAX", {"entry": e["price"], "entry_from": e["words"],
+                            "entry_opt": {"name": e["name"], "unit": "4h", "close_ms": e["close_ms"]}})
+    st = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["stop"] if not o.get("why"))     # under the new entry
+    s.desk.prepare("AVAX", {"stop": st["price"], "stop_from": st["words"],
+                            "stop_opt": {"name": st["name"], "unit": "4h", "close_ms": st["close_ms"]}})
+    #: THE NEXT 4H CLOSE, ITS CANDLES NOT READ: the choices kept, why said, Approve refused until resolved
+    s.tn.cycle(dt=H4 // 1000)
+    reading["post"] = _unread_at_the_next_close(s, info)
+    fresh = levels({"coin": "AVAX", "refresh": True})["refresh"]
+    assert set(fresh) == {"entry", "stop"} and all("not read" in fresh[k]["why"] for k in fresh)
+    assert fresh["entry"]["why"].startswith("4h candles not read")       # its own unit's candles, said first
+    d = manual.draft(s.root, "AVAX")
+    for k in ("entry", "stop"):                                       # what the page posts: the choice, its why
+        s.desk.prepare("AVAX", {k: d[k], f"{k}_from": d[f"{k}_from"],
+                                f"{k}_opt": dict(d[f"{k}_opt"], close_ms=fresh[k]["close_ms"]), f"{k}_why": fresh[k]["why"]})
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry_from"] == e["words"] and d["entry"] == e["price"]
+    assert manual.stale(manual.assisted(d), s.now_ms()) is None       # checked at this close: not stale — unusable
+    out = s.desk.approve_asset("AVAX")
+    assert not out["ok"] and out["say"].startswith("EMA 50 · 4H: ") and "not read" in out["say"]
+    assert s.desk.asset("AVAX")["why"] == out["say"]
+    #: THE NEXT CLOSE READ AGAIN: usable, its price recomputed, the trade resumes
+    s.tn.cycle(dt=H4 // 1000)
+    reading["post"] = info
+    fresh = levels({"coin": "AVAX", "refresh": True})["refresh"]
+    for k in ("entry", "stop"):
+        s.desk.prepare("AVAX", {k: fresh[k]["price"], f"{k}_from": fresh[k]["words"],
+                                f"{k}_opt": {x: fresh[k][x] for x in ("name", "unit", "close_ms")}})
+    assert manual.unusable(manual.draft(s.root, "AVAX")) is None
+    assert s.desk.approve_asset("AVAX")["ok"]
+
+
+def test_a_price_typed_over_an_unusable_choice_is_the_trader_s_explicit_choice(tmp_path, sdk_types):
+    """Point 1: the typed price stays possible — chosen explicitly, it replaces the option and its why."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12",
+                            "entry_from": "EMA 50 · 4H", "entry_opt": {"name": "EMA 50 · 4H", "unit": "4h",
+                                                                       "close_ms": s.now_ms() // 14_400_000 * 14_400_000},
+                            "entry_why": "4h candles not read (OSError)"})
+    assert not s.desk.approve_asset("AVAX")["ok"]
+    s.desk.prepare("AVAX", {"entry": "10.25"})                        # typed: no origin
+    d = manual.draft(s.root, "AVAX")
+    assert "entry_opt" not in d and "entry_why" not in d and d["entry"] == "10.25"
+    assert s.desk.approve_asset("AVAX")["ok"]
+
+
+def test_the_page_says_why_an_assisted_price_is_unusable_and_does_not_type_it(tmp_path, sdk_types, browser):
+    """Point 1 in the browser: read after a close whose candles are not served, the page keeps the choice, says why,
+    keeps Review order closed — and does not reload again and again."""
+    from datetime import datetime, timezone
+    from openinterests.research import manual
+    from openinterests.research.strategies import manual_assist
+    H4 = 14_400_000
+    s = scene(tmp_path, mark="11.2")
+    s.desk.service._testnet_info = info = _venue(s, low=10.1, moving=True)
+    reading = {"post": info}
+    levels = manual_assist.assisted(s.root, post=lambda b: reading["post"](b), clock=lambda: s.now_ms() / 1000)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.9", "stop": "10", "target": "12"})
+    e = next(o for o in levels({"coin": "AVAX", "unit": "4h"})["entry"] if o["name"] == "EMA 50 · 4H")
+    s.desk.prepare("AVAX", {"entry": e["price"], "entry_from": e["words"],
+                            "entry_opt": {"name": e["name"], "unit": "4h", "close_ms": e["close_ms"]}})
+    s.tn.cycle(dt=H4 // 1000)
+    reading["post"] = _unread_at_the_next_close(s, info)
+    srv = Served(s, tmp_path, assisted=levels)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.clock.set_fixed_time(datetime.fromtimestamp(s.now_ms() / 1000, timezone.utc))
+    p.goto(srv.url())
+    p.wait_for_selector('#oiprep .why:text-matches("EMA 50 · 4H: .*not read")')
+    assert p.is_disabled('[data-go="approve"]')
+    at = manual.draft(s.root, "AVAX")["at_ms"]
+    p.wait_for_timeout(1500)
+    assert manual.draft(s.root, "AVAX")["at_ms"] == at                 # written once, no loop
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry_opt"]["name"] == "EMA 50 · 4H" and d["entry"] == e["price"]
+    srv.server.shutdown()
+
+
+def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(tmp_path, sdk_types, browser):
+    """Point 2: × or the scrim on a whole close's review withdraw ITS confirmation (`close_keep`), never a move's —
+    Move stop and Reduce open at once after it; a part's review is a Reduce's and withdraws a move's."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    for leave in (".wz .x", ".wz .scrim"):
+        p.click('[data-go="close"]')
+        p.click(".wz .go")                                              # 100%: the whole position
+        p.wait_for_selector(".wz .cl")
+        p.click(leave, position={"x": 5, "y": 5}) if leave.endswith("scrim") else p.click(leave)
+        p.wait_for_selector(".wz", state="detached")
+        p.click('[data-wz="move_stop"]')
+        p.fill(".wz .pin", "10.1")
+        p.click(".wz .go")
+        p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+        assert "Not now" not in p.inner_text(".wz .psay") and "$10.000 → $10.100" in text(p.inner_html(".wz .wzc"))
+        p.click(".wz .x")
+        p.wait_for_selector(".wz", state="detached")
+    #: A PART'S REVIEW (a Reduce): × withdraws it as a move's; Reduce opens again at once
+    p.click('[data-go="close"]')
+    p.click('.wz .wzp [data-v="0.5"]')
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    p.click(".wz .x")
+    p.wait_for_selector(".wz", state="detached")
+    p.click('[data-wz="reduce"]')
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    assert "Not now" not in p.inner_text(".wz .psay")
+    srv.server.shutdown()
+
+
+
+def test_on_a_phone_a_data_row_keeps_its_value_whole_its_share_under_it(tmp_path, sdk_types, browser):
+    """Found by the UX-M2 pass: « CVD Spot $ · 24h » broke its value at the minus sign on a phone (« − » alone on its
+    line). The value stays whole on the name's line; its share and source go under it."""
+    s = scene(tmp_path)
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
+        "spot_cvd": {"24h": "-537800"}, "spot_cvd_pct": {"24h": "-8.4"}}}}))
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 860})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    row = p.locator('.clist .cr:has-text("CVD Spot $")')
+    b, name = row.locator(".cv b"), row.locator("span").first
+    assert b.inner_text() == "−$537.8K" and b.bounding_box()["height"] < 30          # one line
+    assert abs(b.bounding_box()["y"] - name.bounding_box()["y"]) < 12                 # on the name's line
+    srv.server.shutdown()

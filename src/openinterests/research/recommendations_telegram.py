@@ -136,6 +136,10 @@ def strategy_name_of(proposee: dict) -> str:
 def card(r: dict, number: int, **kw) -> str:
     """The card (`_card`); a recommendation of a version with roles (lot 6a) adds its three lines — « Context »,
     « Trigger », « Abstains when » — before the page's link. Without roles, the card as before."""
+    if r.get("origin") == recs.MANUAL:
+        #: A MANUAL TRADE HAS NO CARD (arbitrage A, ratified 2026-11-02): nothing is written, nothing is sent — its page
+        #: is its only surface
+        return ""
     text, said = _card(r, number, **kw), r.get("roles")
     if said and r.get("waiting"):
         #: A PREPARED ENTRY'S TRIGGER IS ITS OWN LINE (review of 86252c6a): never repeated as « Entry » at its foot

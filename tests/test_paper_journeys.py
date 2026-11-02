@@ -45,7 +45,7 @@ def test_approve_confirm_then_closed_by_the_exit_rule(tmp_path):
     assert carte["text"].startswith("<b>TO APPROVE · #1</b>\nBTC-PERP · LONG")
     assert carte["html"] is True
     assert [b["text"] for b in carte["reply_markup"]["inline_keyboard"][0]] == [
-        "Approve trade", "Reject"]
+        "Review order", "Reject"]
     assert snap["status"]["system"] == "online"
 
     scene.t += 180
@@ -524,7 +524,7 @@ def test_the_first_press_names_the_exact_second_the_window_closes(tmp_path):
     assert f"Confirm before {limite}." in dites[-1][0]
     assert f"⏰ Confirm by <b>{limite}</b>." in scene.double.envoyes[
         scene.sig(1)["message_id"]]["text"]
-    assert _boutons(scene) == ["Confirm", "Reject"]
+    assert _boutons(scene) == ["Place order", "Reject"]
     scene.close()
 
 
@@ -541,7 +541,7 @@ def test_a_confirmation_after_the_window_puts_the_card_back(tmp_path):
     assert _decisions(scene) == b""
     assert scene.double.envoyes[scene.sig(1)["message_id"]]["text"].startswith(
         "<b>TO APPROVE · #1</b>")
-    assert _boutons(scene) == ["Approve trade", "Reject"]
+    assert _boutons(scene) == ["Review order", "Reject"]
     approve(scene)                          # et le parcours reste possible
     scene.close()
 
@@ -573,7 +573,7 @@ def test_a_write_that_fails_says_so_and_gives_the_button_back(tmp_path):
     assert dites[-2][0] == tt.RECEIVED
     message = scene.double.envoyes[scene.sig(1)["message_id"]]
     assert message["text"].endswith(tt.NOT_WRITTEN)
-    assert _boutons(scene) == ["Approve trade", "Reject"]
+    assert _boutons(scene) == ["Review order", "Reject"]
     assert _decisions(scene) == b""
     scene.close()
 

@@ -2,8 +2,9 @@
 Momentum et une autre stratégie, Markets → page de trade avec graphique → Approve → Confirm, puis liste
 Telegram → Open → carte »), on the strict Testnet double, through the real proposer, approval service, web
 desk and trader. Checked for each strategy: the network shown (Testnet on the page, « Testnet order » on the
-card), the chart on the trade page, ONE Markets row per (strategy, market) leading to Momentum's frozen trade
-page — no page of its own —, a list whose every row has its Open button, no list when nothing is to decide,
+card), the chart on the trade page the card's link opens — Momentum's frozen trade page, no page of its own —,
+the market's row in Markets saying its position and leading to that page once the order fills (manual trade
+process mandate, revision 6: Markets lists every market, no plan — A4), a list whose every row has its Open button, no list when nothing is to decide,
 Approve then Confirm writing one decision and the trader sending one order. The visible texts are pinned as
 references (tests/fixtures/strategies/), validated by Vincent (tests/test_ux_coverage.py)."""
 from __future__ import annotations
@@ -187,18 +188,18 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     text = s.tn.sc.double.envoyes[card]["text"]
     assert text.splitlines()[0] == f"<b>{name}</b>" and "· Testnet order" in text.splitlines()[1]
-    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
-    #: MARKETS — one row for this strategy and market, leading to Momentum's frozen trade page
+    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Review order", "Reject"]
+    #: THE CARD'S LINK — the trade's page, Momentum's frozen one (Markets lists no plan any more: A4)
     files = s.site()
     #: no page of its own (2026-10-11): a card's former « Recommendation › » link only leads to the trade's page
     for k in (k for k in files if k.startswith("rec-")):
         assert files[k].startswith("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\"") \
             and 'url=/trade/' in files[k], k
     home = files["index.html"]
-    hrefs = re.findall(r'<a class="row[^"]*" href="([^"]+)"[^>]*data-coin="' + coin + '"', home)
     number = s.proposal(r["id"])["intention_id"].split("-")[2]
-    assert hrefs == [ui.trade_href(coin, int(number))]
-    page = files[ui.file_of(hrefs[0])]
+    href = ui.trade_href(coin, int(number))
+    assert f'href="http://dash{href}"' in text
+    page = files[ui.file_of(href)]
     assert 'id="oichart"' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
     assert '<summary>Testnet<svg' in page and ">Mainnet<" not in page
     assert f'id="oidecide" data-plan="{r["id"]}"' in page
@@ -219,6 +220,12 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert [x["intention_id"] for x in decided] == [s.proposal(r["id"])["intention_id"]]
     s.tn.cycle(dt=2)
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
+    #: MARKETS — once filled, the market's row says its position and opens its asset's page, where the trade is
+    #: followed (arbitrages G and L), in every column
+    home = s.site()["index.html"]
+    rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
+    assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}
+    assert re.search(r'data-coin="' + coin + r'">.*?<span class="stag">Long</span>', home)
     if which == "other" and channel == "web":
         pinned("rec-list-orders-on.html", lst["text"], "telegram")
         pinned("rec-card-order-possible.html", text, "telegram")
@@ -237,8 +244,8 @@ def test_nothing_to_decide_sends_no_list_and_no_row_waits_without_a_button(tmp_p
     out, sent = s.propose()
     assert out["lists"] == [] and _lists(sent) == []                       # nothing to decide: no list
     assert [e["kind"] for e in recs.events_of(s.tn.sc.root, later["id"])] == ["not proposed"]
-    home = s.site()["index.html"]                                          # Markets: still ONE row on COINB
-    assert len(re.findall(r'data-coin="COINB"', home)) == 1
+    home = s.site()["index.html"]                          # Markets: still ONE row on COINB in a column
+    assert len(re.findall(r'data-coin="COINB"', home.split('data-col="1"')[0])) == 1
     for _, m in s.tn.sc.double.envoyes.items():                            # every list row has its button
         if m["text"].startswith("<b>") and "Markets ›" in m["text"]:
             rows = _rows(m["text"])
@@ -247,8 +254,8 @@ def test_nothing_to_decide_sends_no_list_and_no_row_waits_without_a_button(tmp_p
 
 
 def test_no_market_page_every_link_opens_the_trade_page(tmp_path, sdk_types):
-    """Vincent, 2026-10-16: THE STANDALONE MARKET PAGE IS GONE, with every access to it. Markets' row, Search, the
-    Telegram card's link open the concerned Trade page (/trade/N) directly; that same address then shows the position
+    """Vincent, 2026-10-16: THE STANDALONE MARKET PAGE IS GONE, with every access to it. Search and the Telegram
+    card's link open the concerned Trade page (/trade/N) directly (Markets' row, once the trade holds its market); that same address then shows the position
     once filled. No market page, no former market address is written."""
     s = Path_(tmp_path)
     s.propose()
@@ -258,9 +265,9 @@ def test_no_market_page_every_link_opens_the_trade_page(tmp_path, sdk_types):
     for which, r in s.recs.items():
         n = int(s.proposal(r["id"])["intention_id"].split("-")[2])
         href = ui.trade_href(r["instrument"], n)
-        row = re.findall(r'<a class="row[^"]*" href="([^"]+)"[^>]*data-coin="' + r["instrument"] + '"', files["index.html"])
-        assert row == [href], which                                            # Markets → the Trade page
-        assert re.findall(r'href="([^"]+)"[^>]*data-coin="' + r["instrument"] + '"', files["search.html"]) == [href]
+        #: SEARCH OPENS THE ASSET'S PAGE, its trade followed there (revision 6, §0quinquies.7)
+        assert re.findall(r'href="([^"]+)"[^>]*data-coin="' + r["instrument"] + '"', files["search.html"]) == [
+            ui.asset_href(r["instrument"])]
         s.tap("o", s.proposal(r["id"])["message_id"], r["id"])                 # Telegram → the Trade page
         card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
         assert f'href="http://dash{href}"' in s.tn.sc.double.envoyes[card]["text"], which
@@ -290,16 +297,14 @@ def test_the_confirmation_screen_names_the_strategy_and_the_testnet_order(tmp_pa
 
 def test_a_former_momentum_plan_on_the_same_market_is_no_second_row(tmp_path, sdk_types):
     """BRENTOIL three times in Markets (Vincent, 2026-10-11): two former Momentum plans and the recommendation
-    re-issued for one of their structures. A former plan is no plan to decide any more: ONE row per
-    (strategy, market) — the recommendation's."""
+    re-issued for one of their structures. Markets lists markets, not plans (revision 6): ONE row per market in a
+    column."""
     s = Path_(tmp_path)
     s.tn.notify()                                                           # the scene's former plan (COINA), proposed
     s.propose()
     home = s.site()["index.html"]
-    rows = re.findall(r'data-coin="COINA"[^>]*>', home)
+    rows = re.findall(r'data-coin="COINA"[^>]*>', home.split('data-col="1"')[0])
     assert len(rows) == 1
-    r = s.recs["momentum"]
-    assert ui.trade_href("COINA", int(s.proposal(r["id"])["intention_id"].split("-")[2])) in home
 
 
 def _num(pattern, text):
@@ -441,7 +446,7 @@ def test_a_card_opened_before_its_picture_is_drawn_waits_for_it(tmp_path, sdk_ty
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     sent = s.tn.sc.double.envoyes[card]
     assert sent.get("photo") == str(chart.picture_path(s.tn.sc.root, r["id"]))
-    assert [b["text"] for b in sent["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+    assert [b["text"] for b in sent["reply_markup"]["inline_keyboard"][0]] == ["Review order", "Reject"]
     assert chart.picture_path(s.tn.sc.root, r["id"]).name in drawn
     #: a second Open while it is drawn opens nothing more: one card
     assert len([l for l in registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"]]) == 1
