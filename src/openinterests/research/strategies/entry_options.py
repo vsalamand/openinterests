@@ -188,7 +188,8 @@ def _pivot(candles: list, *, step: int, at_ms: int, high: bool) -> "tuple | str"
 
 
 def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: "list | str", *, unit: str,
-                   at_ms: int, direction: str, price, entry=None, stop=None, step=None) -> dict:
+                   at_ms: int, direction: str, price, entry=None, stop=None, step=None, sz=None,
+                   reference: str = "entry") -> dict:
     """THE ASSISTED PRICES OF A MANUAL TRADE on the chart's unit (`unit`: 1h, 4h, 1d — A7), from the candles CLOSED at
     `at_ms`, with explicit anchors — no strategy document (mandate §1.3, lot 2b). `{"entry": [...], "stop": [...],
     "target": [...], "unknown": {name: why}}`, each option `{"name", "price", "words"}` and, when it cannot serve,
@@ -277,9 +278,9 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
         o["price"] = o["level"] + st if short else o["level"] - st
         #: THE LEVEL ITSELF BEYOND THE ENTRY: a stop one step past the entry's own level protects nothing
         if o["level"] == e:
-            o["why"] = "at the entry"
+            o["why"] = f"at the {reference}"
         elif not side_of(o["level"], e, not short):
-            o["why"] = "under the entry" if short else "above the entry"
+            o["why"] = f"under the {reference}" if short else f"above the {reference}"
     # -- target --------------------------------------------------------------------------------------------------------
     out_t = []
     piv = piv_lo if short else piv_hi
@@ -295,6 +296,23 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
             o["why"] = "above the entry" if short else "under the entry"
         elif s is not None and s != e:
             o["rr"] = str(((o["price"] - e) / (e - s)).copy_abs().quantize(D("0.1")))
+
+    #: EACH PRICE ONE THE CONTRACT CAN SEND (`sz`, its size decimals), as the Builder's own options (`_on_the_grid`):
+    #: a buy rounded down, a sell up — the entry the trade's side, its stop and Target the other
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+
+    def grid(xs, side):
+        if sz is None:
+            return xs
+        out = []
+        for o in xs:
+            px = representable_price(float(o["price"]), side=side, sz_decimals=sz, ecart=D(0))
+            out.append(dict(o, price=D(str(px))) if px is not None else dict(o, why="not representable on this contract"))
+        return out
+    out_e = grid(out_e, SELL if short else BUY)
+    out_s, out_t = grid(out_s, BUY if short else SELL), grid(out_t, BUY if short else SELL)
+    #: A TARGET'S RR FROM THE PRICE IT WILL CARRY
+    out_t = [dict(o, rr=str(((o["price"] - e) / (e - s)).copy_abs().quantize(D("0.1")))) if "rr" in o else o for o in out_t]
 
     def order(xs, ref):
         seen, out = set(), []

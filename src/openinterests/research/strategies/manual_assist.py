@@ -48,10 +48,15 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             hit = (time.monotonic(), *(read(unit if iv == "unit" else iv, n) for iv, n in READS))
             cache[(coin, unit)] = hit
         _t, unit_c, daily, four = hit
-        d = manual.draft(root, coin) or {"direction": "long"}
+        #: A POSITION'S MOVE STOP (§0quinquies.9, UX-M1 t6): its side, from the price now — never the preparation's
+        if body.get("reference") == "price":
+            d = {"direction": "short" if body.get("direction") == "short" else "long"}
+        else:
+            d = manual.draft(root, coin) or {"direction": "long"}
         out = eo.manual_options(unit_c, daily, four, unit=unit, at_ms=now_ms, direction=d.get("direction", "long"),
                                 price=Decimal(str(mid)), entry=d.get("entry") if d.get("kind") == "limit" else None,
-                                stop=d.get("stop"), step=lambda v: plans.price_step(Decimal(str(v)), sizes[coin]))
+                                stop=d.get("stop"), step=lambda v: plans.price_step(Decimal(str(v)), sizes[coin]),
+                                sz=sizes[coin], reference="price" if body.get("reference") == "price" else "entry")
         return dict(out, unit=unit,
                     chosen={k: d.get(f"{k}_from") for k in ("entry", "stop", "target") if d.get(f"{k}_from")})
     return run

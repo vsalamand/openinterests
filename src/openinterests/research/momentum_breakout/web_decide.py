@@ -1686,6 +1686,9 @@ class Desk:
                     ["Left", f"{rest.normalize():f} {unit}".rstrip(), ""],
                     ["At the stop", "No stop resting" if at is None else money(at),
                      "amb" if at is None else "neg" if at < 0 else "pos"]]
+            #: ITS ESTIMATES, AS A CLOSE'S (mandate §0quinquies.9: Close in a part of 25 to 100 % is this Reduce)
+            if not why:
+                rows += close_estimates(x, Decimal(str(value)))
         #: THE POSITION NAMED FIRST: during a confirmation the card shows the gesture alone (review, 2026-10-18)
         rows = [["Position", f"{abs(x['qty']).normalize():f} {unit} · {'Short' if x['short'] else 'Long'}".strip(), ""]] + rows
         rows = [[r[0], unbroken(r[1]), r[2]] for r in rows]

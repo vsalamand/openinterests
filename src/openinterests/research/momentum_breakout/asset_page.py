@@ -312,7 +312,8 @@ def side_summary(state: dict) -> str:
             out += f'<div class="cif">{h(state["say"])}</div>'
     lst = "".join(f'<button type="button" class="act" data-wz="{k}">{h(w)}<i>›</i></button>' for k, w in acts)
     held = state.get("held") or {}
-    data = (f' data-net="test" data-kind="held" data-entry="{h(held["held"]["entry"])}"'
+    data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
+            f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(held["held"]["risk"])}"'
             + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
@@ -488,8 +489,12 @@ var W=null;function wclose(keep){if(W){W.remove();W=null;}if(keep)gesture("move_
 function gesture(g,extra){return fetch("/api/"+g,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
   body:JSON.stringify(Object.assign({plan:P.dataset.plan},extra))}).then(function(r){return r.json();});}
 function rows(rs){return rs.map(function(r){return '<div class="hr"><span>'+r[0]+'</span><b class="'+(r[2]||"")+'">'+r[1]+"</b></div>";}).join("");}
+function money(x){var a=Math.abs(x);return (x<0?"−":x>0?"+":"")+"$"+a.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+//: A GESTURE'S WIZARD (mandate §0quinquies.9; UX-M1 t6, t7): Close and Reduce choose their part first — Close's 100%
+//: is the product's close, 25 to 75% its existing Reduce —, Move stop a typed price or an assisted level, each with its
+//: At the stop; then the review, then Confirm. The page under it does not move.
 function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_target:"Move Target",reduce:"Reduce",close:"Close position"};
-  var steps=kind==="close"?["Review"]:[kind==="reduce"?"Part":"Price","Review"];
+  var parted=kind==="close"||kind==="reduce",steps=[parted?"Part":"Price","Review"];
   W=document.createElement("div");W.className="wz";document.body.appendChild(W);
   function frame(step,inner,primary,danger){W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>'+titles[kind]
     +'</h3><button type="button" class="x" aria-label="Close">×</button></div><div class="wzs">'+steps.map(function(n,k){
@@ -497,27 +502,44 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
     +'</div><div class="psay" aria-live="polite"></div><div class="wzf"><button type="button" class="no">'+(step>1?"Back":"Cancel")
     +'</button><button type="button" class="'+(danger?"cl":"go")+'">'+primary+"</button></div></div>";}
   function say(t){W.querySelector(".psay").textContent=t||"";}
-  function review(st){var sh=kind==="close"?null:(st.move||{});
-    var rs=kind==="close"?(st.close_rows||[]):(sh.rows||[]);
-    frame(steps.length,rows(rs),"Confirm",kind==="close");
-    if(sh&&sh.refused){say(sh.refused);W.querySelector(".go").disabled=true;}
-    W.querySelector(".no").onclick=function(){if(kind==="close")return wclose(false);first();};
-    W.querySelector(".x").onclick=function(){wclose(kind!=="close");};W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
-    W.querySelector(".go,.cl").onclick=function(){gesture(kind==="close"?"close_confirm":"move_confirm",{}).then(function(j){
+  function review(st,whole){var sh=whole?null:(st.move||{});var rs=whole?(st.close_rows||[]):(sh.rows||[]);
+    frame(2,rows(rs),"Confirm",kind==="close");
+    if(sh&&sh.refused){say(sh.refused);W.querySelector(".go,.cl").disabled=true;}
+    W.querySelector(".no").onclick=function(){if(whole)gesture("close_keep",{}).catch(function(){});else gesture("move_keep",{}).catch(function(){});first();};
+    W.querySelector(".x").onclick=function(){wclose(true);};W.querySelector(".scrim").onclick=W.querySelector(".x").onclick;
+    W.querySelector(".go,.cl").onclick=function(){gesture(whole?"close_confirm":"move_confirm",{}).then(function(j){
       if(!j.ok)return say(j.say||"Not done");location.reload();}).catch(function(){say("Not done");});};}
-  function first(){if(kind==="close"){return gesture("close",{}).then(function(j){if(!j.ok){frame(1,"","Confirm",true);return say(j.say);}
-      review(j.state||{});});}
-    var inner=kind==="reduce"?'<div class="seg wzp">'+[["0.25","25%"],["0.5","50%"],["0.75","75%"]].map(function(x,k){
-      return '<button type="button" data-v="'+x[0]+'" class="'+(k?"":"on")+'">'+x[1]+"</button>";}).join("")+"</div>"
-      :'<input class="pin" inputmode="decimal" placeholder="Price">';
-    frame(1,inner,"Next");var v="0.25";
+  function first(){var parts=kind==="close"?[["0.25","25%"],["0.5","50%"],["0.75","75%"],["1","100%"]]:[["0.25","25%"],["0.5","50%"],["0.75","75%"]];
+    var v=kind==="close"?"1":"0.25";
+    var inner=parted?'<div class="seg wzp">'+parts.map(function(x){
+      return '<button type="button" data-v="'+x[0]+'" class="'+(x[0]===v?"on":"")+'">'+x[1]+"</button>";}).join("")+"</div>"
+      :'<input class="pin" inputmode="decimal" placeholder="Price">'+(kind==="move_stop"?'<div class="wzl"><div class="g oi-sk blk"></div></div>':"");
+    frame(1,inner,"Next",false);
     W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
       W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
+    if(kind==="move_stop")levels();
     W.querySelector(".no").onclick=function(){wclose(false);};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
     W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
-    W.querySelector(".go").onclick=function(){var val=kind==="reduce"?v:W.querySelector(".pin").value.trim();
-      gesture(kind,{value:val}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{});})
+    W.querySelector(".go").onclick=function(){
+      if(kind==="close"&&v==="1")return gesture("close",{}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},true);})
+        .catch(function(){say("Not done");});
+      var val=parted?v:W.querySelector(".pin").value.trim();
+      gesture(parted?"reduce":kind,{value:val}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},false);})
       .catch(function(){say("Not done");});};}
+  //: MOVE STOP'S ASSISTED LEVELS on the chart's unit (the strategy editor's process, as the preparation's Stop): from
+  //: the price now, one price step beyond, each with its At the stop for this position; the wrong side greyed
+  function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitNow();
+    fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+      body:JSON.stringify({coin:coin,unit:u,direction:sh?"short":"long",reference:"price"})}).then(function(r){return r.json();}).then(function(j){
+      var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">Stop · '+U+"</div>";
+      if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+      (j.stop||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
+        html+='<div class="o'+(o.why?" off":"")+'" data-pr="'+esc(o.price)+'"><span>'+esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>"
+          :"<small>At the stop "+money(at)+"</small>")+"</span><b>"+esc(o.price)+"</b></div>";});
+      L.innerHTML=html;
+      L.querySelectorAll(".o[data-pr]:not(.off)").forEach(function(o){o.onclick=function(){W.querySelector(".pin").value=o.dataset.pr;
+        L.querySelectorAll(".o").forEach(function(x){x.classList.toggle("on",x===o);});};});
+    }).catch(function(){L.innerHTML='<div class="o off"><span>Not read</span></div>';});}
   first();}
 P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
@@ -601,6 +623,11 @@ CSS = """
 .psheet .pno{min-height:44px;padding:0 12px;border:0;background:none;color:#F2F2F0;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .psheet .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .row.cr.here{background:#13161D;box-shadow:inset 3px 0 0 #58a6ff}
+.wz .wzl{display:flex;flex-direction:column;gap:2px;margin-top:10px;max-height:260px;overflow:auto}
+.wz .wzl .o{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer}
+.wz .wzl .o span{display:flex;flex-direction:column}.wz .wzl .o small{color:#8A8A93;font-size:12px}
+.wz .wzl .o.on{background:#1B2A20}.wz .wzl .o.off{opacity:.45;cursor:default}.wz .wzl .g{color:#8A8A93;font-size:12px;
+ text-transform:uppercase;letter-spacing:.04em;padding:4px 10px}
 .adock{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:3;padding:10px 16px;
  background:#0A0A0B;border-top:1px solid rgba(255,255,255,.09)}
 .adock .go{width:100%;min-height:48px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;

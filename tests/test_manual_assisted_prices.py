@@ -70,3 +70,18 @@ def test_fifteen_minutes_and_a_week_are_not_available():
     for unit in ("15m", "1w"):
         got = eo.manual_options([], [], [], unit=unit, at_ms=0, direction="long", price=1)
         assert got == {"entry": [], "stop": [], "target": [], "unknown": {"*": "not available on this unit"}}
+
+
+def test_every_price_is_one_the_contract_can_send_and_a_position_s_reference_is_the_price():
+    """UX-M2 pass (2026-11-02): an EMA or a Fib is no price an order can carry — each option at the contract's grid, as
+    the Builder's own (`representable_price`: a buy rounded down, a sell up); a position's Move stop greys what sits on
+    the wrong side of the price now, said so."""
+    from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
+    _cs, got = run(entry="100.123456", step=lambda v: D("0.01"), sz=2)
+    sides = {"entry": BUY, "stop": SELL, "target": SELL}
+    for key, side in sides.items():
+        for o in got[key]:
+            assert D(o["price"]) == D(str(representable_price(float(D(o["price"])), side=side, sz_decimals=2, ecart=D(0)))), (key, o)
+    assert any(D(o["price"]) != D(o["price"]).quantize(D("0.0001")) or "." in o["price"] for o in got["entry"])
+    _cs, got = run(step=lambda v: D("0.01"), sz=2, reference="price")
+    assert {o["why"] for o in got["stop"] if o.get("why")} <= {"above the price", "at the price"}

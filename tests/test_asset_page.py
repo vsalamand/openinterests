@@ -97,7 +97,7 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
 # -- in a real browser -----------------------------------------------------------------------------------------------
 
 class Served:
-    def __init__(self, s, tmp_path):
+    def __init__(self, s, tmp_path, assisted=None):
         site = tmp_path / "site"
         site.mkdir()
         for k, v in ui.assets().items():
@@ -130,6 +130,8 @@ class Served:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path == "/api/strategies/assisted" and assisted is not None:
+                    return self._send(200, assisted(body))
                 if self.path == "/api/asset/prepare":
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 if self.path == "/api/asset/approve":
@@ -140,7 +142,7 @@ class Served:
                     return self._send(200, desk.press(body.get("plan"), "confirm", quote_at=body.get("quote_at")))
                 g = self.path[5:]
                 if g in ("cancel", "move_stop", "move_target", "reduce", "move_confirm", "move_keep", "close",
-                         "close_confirm"):
+                         "close_confirm", "close_keep"):
                     return self._send(200, desk.press(body.get("plan"), g, value=body.get("value")))
                 return self._send(404, {})
 
@@ -298,6 +300,7 @@ def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_p
     p.goto(srv.url())
     assert text(p.inner_html("#oiprep")).split("P&L ")[1].startswith("+$100.00")
     p.click('[data-go="close"]')
+    p.click(".wz .go")                                              # its part: 100%, the whole position
     p.wait_for_selector(".wz .cl")
     review = text(p.inner_html(".wz .wzc"))
     #: 250 × (10.6 − 10.2) = 100.00; fees 250 × 10.2 × 0.045 % + 250 × 10.6 × 0.045 % = 1.1475 + 1.1925 = 2.34
@@ -533,3 +536,89 @@ def test_a_market_order_is_placed_by_place_order_too(tmp_path, sdk_types):
     assert s.desk.approve_asset("AVAX")["ok"]
     page = s.desk.asset_page("avax")
     assert re.search(r'data-go="confirm"[^>]*>Place order</button>', page) and "Confirm trade" not in page
+
+
+def _venue(s, low=9):
+    """The scene's venue with candles: a fall to a swing low near `low`, then a rise to 11 (the assisted prices' scene)."""
+    H4 = 14_400_000
+
+    def bars(interval, n, step):
+        out = []
+        for i in range(n):
+            c = 12 - (12 - low) * i / (n * 0.75) if i <= n * 0.75 else low + (11 - low) * (i - n * 0.75) / (n * 0.25)
+            t = s.now_ms() // step * step - (n - i) * step
+            out.append({"t": t, "T": t + step - 1, "o": str(c), "h": str(c + 0.05),
+                        "l": str(c - 0.05), "c": str(c), "v": "1", "n": 1, "s": "AVAX", "i": interval})
+        return out
+    real = s.desk.service._testnet_info
+
+    def info(body):
+        if body.get("type") == "candleSnapshot":
+            iv = body["req"]["interval"]
+            return bars(iv, 320 if iv in ("4h", "1h") else 60, {"4h": H4, "1h": H4 // 4, "1d": 6 * H4}[iv])
+        return real(body)
+    return info
+
+
+def _moves(s):
+    from openinterests.research.machine.l4 import registry
+    return registry.read(s.desk._moves_path())["lines"]
+
+
+def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path, sdk_types, browser):
+    """Independent review of UX-M2, objection 6 (UX-M1 t7; mandate §0quinquies.9): Close's first step is its part, 25 ·
+    50 · 75 · 100%; 100% is the product's close, a part its existing Reduce — with the same estimates."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("10.6", cycles=1)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-go="close"]')
+    p.wait_for_selector(".wz .wzp")
+    assert p.inner_text(".wz .wzs .on") == "1 · Part" and p.inner_text(".wz .wzp").split() == ["25%", "50%", "75%", "100%"]
+    assert p.inner_text(".wz .wzp .on") == "100%"
+    p.click('.wz .wzp [data-v="0.5"]')
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    review = text(p.inner_html(".wz .wzc"))
+    #: 125 × (10.6 − 10.2) = 50.00; fees 125 × (10.2 + 10.6) × 0.045 % = 1.17
+    assert "Reduce 125 AVAX · 50 %" in review and "Est. net ≈ +$48.83 · excl. funding" in review, review
+    p.click(".wz .cl")
+    p.wait_for_selector(".wz", state="detached")
+    assert any(str(v) == "0.5" for v in _moves(s)[-1].values()), _moves(s)[-1]
+    srv.server.shutdown()
+
+
+def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_stop(tmp_path, sdk_types, browser):
+    """Objection 6 (UX-M1 t6): Move stop's first step — a price typed, or a level of the chart's unit from the price
+    now, one price step beyond, each with its At the stop for this position; the wrong side greyed."""
+    from openinterests.research.strategies import manual_assist
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    info = _venue(s, low=10.1)                                      # a swing low inside the trade's risk
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    srv = Served(s, tmp_path, assisted=levels)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-wz="move_stop"]')
+    p.wait_for_selector(".wz .wzl .o[data-pr]")
+    got = levels({"coin": "AVAX", "unit": "4h", "direction": "long", "reference": "price"})
+    #: THE NEAREST LEVEL WITHIN THE TRADE'S RISK (a wider one is refused at its review: over the risk per trade)
+    first = next(o for o in got["stop"] if not o.get("why") and (D("10.2") - D(o["price"])) * 250 <= 50)
+    row = p.locator(f'.wz .wzl .o[data-pr="{first["price"]}"]').first
+    at = (D(first["price"]) - D("10.2")) * 250
+    assert f"At the stop {'−' if at < 0 else '+'}${abs(at):,.2f}" in row.inner_text()
+    assert p.locator(".wz .wzl .o.off").count() == sum(1 for o in got["stop"] if o.get("why"))
+    row.click()
+    assert p.input_value(".wz .pin") == first["price"]
+    p.click(".wz .go")
+    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
+    p.click(".wz .go")
+    p.wait_for_selector(".wz", state="detached")
+    assert D(_moves(s)[-1]["stop"]) == D(first["price"])
+    srv.server.shutdown()
