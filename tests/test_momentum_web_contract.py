@@ -104,13 +104,12 @@ def states(root) -> dict:
     capture = {"t_ms": NOW, "ctx": {"AAVE": ["476447.7", "182.3", "182.35", "0.0000010624",
                                              "10488289.26"],
                                     "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]}}
-    screener = ui.shell("Markets", "Markets", ui.screener_body(
-        FICHES, scan=SCAN_08, capture=capture, testnet_marks=marks, now_ms=NOW))
-    screener_0601 = ui.shell("Markets", "Markets", ui.screener_body(
-        [_before_the_trade()], scan=SCAN_04,
-        capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
-                                            "11820334.36"]}),
-        testnet_marks={"AAVE": D("182.2")}, now_ms=1791086460000))
+    #: MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1): the product's default set, as
+    #: the minute's render writes it — no plan, no scan, no Watching (A4)
+    screener = ui.pages(FICHES, capture=capture, now_ms=NOW, held={})["index.html"]
+    screener_0601 = ui.pages([_before_the_trade()], now_ms=1791086460000, held={},
+                             capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
+                                                                 "11820334.36"]}))["index.html"]
     search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture, now_ms=NOW))
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
