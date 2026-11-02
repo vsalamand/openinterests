@@ -598,23 +598,7 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
             + js + (CHIPS_JS if len(names) >= 2 else ""))
 
 
-# -- Performance -------------------------------------------------------------------------
-
-def performance_body(fiches, *, summary, closes, positions, nets=None) -> str:
-    if nets is not None:
-        return performance_net(fiches, summary=summary, closes=closes, positions=positions, nets=nets)
-    return _performance_gross(fiches, summary=summary, closes=closes, positions=positions)
-
-
-def worst_run(rs) -> "D | None":
-    """THE WORST RUN (swing trader experience mandate §2, lot 2): the most negative sum of consecutive R, in R, in the
-    trades' order; None when no run loses."""
-    worst, run = D(0), D(0)
-    for r in rs:
-        run = min(D(0), run + D(str(r)))
-        worst = min(worst, run)
-    return worst if worst < 0 else None
-
+# -- An entry's execution (the closed trade's page) -------------------------------------------
 
 def execution(f, summary) -> dict:
     """THE TWO MEASURES OF AN ENTRY (§1), over the initial risk, « positive = better for the trader »: since signal =
@@ -646,138 +630,6 @@ def r2(x) -> str:
     x = D(str(x)).quantize(D("0.01"))
     return f'{"+" if x > 0 else "−" if x < 0 else ""}{abs(x)}R'
 
-
-def _mean(xs) -> "D | None":
-    return sum(xs, D(0)) / len(xs) if xs else None
-
-
-def _execution_card(trades_, summary) -> str:
-    """« Execution » in two lines, each its label and its value: the mean « since signal » and the mean « limit →
-    fill », with the number of fills measured (2bis: two lines, UX 1)."""
-    ms_ = [execution(f, summary) for f in trades_]
-    since = [m["since_signal"] for m in ms_ if m["since_signal"] is not None]
-    fill = [m["limit_fill"] for m in ms_ if m["limit_fill"] is not None]
-    line = lambda label, v, tail="": (f'<div class="xl"><i>{label}</i><b>{h(r2(v)) if v is not None else "—"}'
-                                       f'</b>{tail}</div>')
-    return ('<div class="acct exec"><div class="xs"><i class="xt">Execution</i>'
-            + line("Since signal", _mean(since))
-            + line("Limit → fill", _mean(fill), f'<span>{len(fill)} fill{"s" if len(fill) != 1 else ""}</span>')
-            + "</div></div>")
-
-
-def _version_rows(name, taken, summary) -> str:
-    """ONE LINE PER VERSION of a strategy (§2): « v1 », the net and the count beside, « avg xR · worst run −yR ·
-    Target 3 · Stop 2 » under."""
-    by = {}
-    for x in taken:
-        #: « MANUAL » HAS NO VERSION (manual trade process mandate §1.6): its group alone, no version line
-        if ui.strategy_name(x[1]) == name and x[1].get("origin") != "manual":
-            by.setdefault(version_of(x[1]), []).append(x)
-    out = ""
-    for v, xs in sorted(by.items(), key=lambda kv: -(kv[0] or 0)):
-        xs = sorted(xs, key=lambda x: x[0])
-        rs = [D(str(x[3])) for x in xs if x[3] is not None]
-        known = [x[2] for x in xs if x[2] is not None]
-        net = sum(known, D(0)) if known else None
-        motifs = {}
-        for x in xs:
-            m = motif(summary, x[1])
-            if m:
-                motifs[m] = motifs.get(m, 0) + 1
-        avg, worst = _mean(rs), worst_run(rs)
-        sub = " · ".join(([f"avg {market.r_text(avg)}"] if avg is not None else [])
-                         + ([f"worst run {market.r_text(worst)}"] if worst is not None else [])
-                         + [f"{k} {n}" for k, n in sorted(motifs.items(), key=lambda kv: (-kv[1], kv[0]))])
-        out += (f'<div class="row ledger vrow"><div class="mid"><div class="name">{"v" + str(v) if v is not None else "—"}</div>'
-                f'<div class="sub">{h(sub)}</div></div><div class="end"><div class="px '
-                f'{"sec" if net is None or net == 0 else "neg" if net < 0 else "pos"}">{h(money(net)) if net is not None else "—"}'
-                f'</div><div class="fig sec">{len(xs)} trade{"s" if len(xs) != 1 else ""}</div></div></div>')
-    return out
-
-
-def performance_net(fiches, *, summary, closes, positions, nets) -> str:
-    """PERFORMANCE NET, PER STRATEGY AND FOR THE PORTFOLIO (swing product mandate, revision 4, lot 4): two readings
-    never summed — the trades executed, net after fills, fees and the funding really paid, and the reference plans
-    followed, net after taker fees and funding —, the count beside every total; the win rate of the executed; the
-    positions open now. No threshold: a few trades never make a strategy a winner."""
-    from . import ledger
-    taken = closed_trades(fiches, summary=summary, closes=closes, nets=nets)
-    executed = [{"strategy": ui.strategy_name(x[1]), "usd": x[2], "r": None if x[3] is None else D(str(x[3]))}
-                for x in taken]
-    got = ledger.readings(executed=executed, reference=reference_rows(fiches))
-    held = sum(1 for f in positions if ui.is_open(f))
-    ex, ref = got["executed"]["portfolio"], got["reference"]["portfolio"]
-    won, lost = ex["won"], ex["n"] - ex["unknown"] - ex["won"]
-
-    def card(label, t, word):
-        v = t["usd"]
-        cls = "" if v is None or v == 0 else "neg" if v < 0 else "pos"
-        return (f'<div class="acct"><div><i>{label}</i><b class="{cls}">{"—" if v is None else money(v)}</b></div>'
-                f'<span>{h(ledger.count_text(t, word))}</span></div>')
-    #: THE ORDER OF THE ANSWER (UX 1, Vincent 2026-10-18): the executed net and a compact summary, then the strategies
-    #: and their versions, then how the entries were made and the reference — its scope and its coverage said
-    ex_card = card("Executed · net", ex, "trade").replace(
-        "</span></div>", f" · {won} won · {lost} lost · {held} open</span></div>", 1).replace(
-        '<div class="acct">', '<div class="acct stack">', 1)
-    body = ('<div class="ptitle">Performance</div>' + ex_card
-            + '<div class="lh"><span>Strategy · Reference</span><span>Executed</span></div>')
-    names = sorted(set(got["executed"]["by_strategy"]) | set(got["reference"]["by_strategy"]),
-                   key=lambda k: (-got["executed"]["by_strategy"].get(k, {"n": 0})["n"], k))
-    none = {"usd": None, "r": None, "n": 0, "unknown": 0, "won": 0}
-    for name in names:
-        e = got["executed"]["by_strategy"].get(name, none)
-        r = got["reference"]["by_strategy"].get(name, none)
-        ref_text = ("Reference " + (money(r["usd"]) + " · " if r["usd"] is not None else "— · ")
-                    + f'{r["n"] - r["unknown"]} of {r["n"]} plans known') if r["n"] else "No reference"
-        v = e["usd"]
-        body += (f'<div class="row ledger"><div class="mid"><div class="name">{h(name)}</div>'
-                 f'<div class="sub">{h(ref_text)}</div></div>'
-                 f'<div class="end"><div class="px {"sec" if v is None else "neg" if v < 0 else "pos" if v > 0 else "sec"}">'
-                 f'{h(money(v)) if v is not None else "—"}</div><div class="fig sec">{h(ledger.count_text(e, "trade"))}'
-                 f'</div></div></div>' + _version_rows(name, taken, summary))
-    if not names:
-        body += '<div class="empty">No trade closed yet.</div>'
-    #: THEN HOW THE ENTRIES WERE MADE, AND THE REFERENCE, second: its scope (the strategies it follows) and how much
-    #: of it is known — never read as a total beside the trades executed
-    scope = " · ".join(sorted(got["reference"]["by_strategy"]))
-    known = ref["n"] - ref["unknown"]
-    body += _execution_card([x[1] for x in taken], summary)
-    body += (f'<div class="acct stack ref"><div><i>Reference · net</i><b class="{"" if ref["usd"] is None or ref["usd"] == 0 else "neg" if ref["usd"] < 0 else "pos"}">'
-             f'{"—" if ref["usd"] is None else money(ref["usd"])}</b></div><span>'
-             + h(" · ".join(x for x in (scope, f"{known} of {ref['n']} plans known",
-                                       market.r_text(ref["r"]) if ref["r"] is not None and known else None) if x))
-             + "</span></div>")
-    return body
-
-
-def _performance_gross(fiches, *, summary, closes, positions) -> str:
-    """PERFORMANCE IN THE CURRENT DESIGN (Vincent, 2026-10-13): the Journal's closed trades (`closed_trades`, one
-    source) — their realized P&L in dollars and R, their win rate —, the positions open now (`positions`, as
-    Positions lists them), and the closed trades split by strategy."""
-    taken = closed_trades(fiches, summary=summary, closes=closes)
-    held = sum(1 for f in positions if ui.is_open(f))
-    won = sum(1 for x in taken if x[2] > 0)
-    rate = f"{round(100 * won / len(taken))} %" if taken else "—"
-    body = ('<div class="ptitle">Performance</div>' + _realized(taken)
-            + f'<div class="acct"><div><i>Win rate</i><b>{rate}</b></div>'
-              f'<span>{won} won · {len(taken) - won} lost</span></div>'
-            + f'<div class="acct"><div><i>Open</i><b>{held}</b></div>'
-              f'<span>{"position" if held == 1 else "positions"}</span></div>'
-            + '<div class="lh"><span>Strategy · Trades</span><span>P&amp;L</span></div>')
-    by = {}
-    for x in taken:
-        by.setdefault(ui.strategy_name(x[1]), []).append(x)
-    for name, xs in sorted(by.items(), key=lambda kv: -len(kv[1])):
-        pnl = sum((x[2] for x in xs), D(0))
-        r = sum((D(str(x[3])) for x in xs if x[3] is not None), D(0))
-        n, w = len(xs), sum(1 for x in xs if x[2] > 0)
-        body += (f'<div class="row ledger"><div class="mid"><div class="name">{h(name)}</div>'
-                 f'<div class="sub">{n} trade{"s" if n != 1 else ""} · {round(100 * w / n)} % won</div></div>'
-                 f'<div class="end"><div class="px {"neg" if pnl < 0 else "pos" if pnl > 0 else "sec"}">'
-                 f'{h(money(pnl))}</div><div class="fig sec">{h(market.r_text(r))}</div></div></div>')
-    if not taken:
-        body += '<div class="empty">No trade closed yet.</div>'
-    return body
 
 
 # -- Trade and Order -----------------------------------------------------------------------
@@ -893,8 +745,9 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
                                                        orders=orders, now_ms=(capture or {}).get("t_ms"))),
              "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes,
                                                                          nets=nets)),
-             "performance.html": ui.shell("Performance", "Performance", performance_body(
-                 listed, summary=summary, closes=closes, positions=positions, nets=nets))}
+             #: PERFORMANCE REMOVED (manual trade process mandate, revision 6, §0quinquies.6): its former address
+             #: sent on to the Journal
+             "performance.html": ui.redirect("journal.html")}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
         coin, n = f["instrument"], f["approval"]["number"]

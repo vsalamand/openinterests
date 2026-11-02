@@ -1,18 +1,20 @@
-"""PLAYBOOK LIVES IN THE ACCOUNT MENU (manual trade process mandate §1.6, lot 0): four tabs — Markets, Positions,
-Journal, Performance — and Playbook beside Capital and risk and Notifications; its address, its pages, versions and
-history unchanged (Vincent, 2026-10-27, « Juste l'onglet »: « strategy » stays everywhere else)."""
+"""THREE TABS, PLAYBOOK IN THE ACCOUNT MENU (manual trade process mandate, revision 6, §0quinquies.6, lot 0): Markets,
+Positions, Journal — the Performance page removed (Vincent, 2026-11-02: « elle est nulle et inutilisable »), its
+former address sent on to the Journal — and Playbook beside Capital and risk and Notifications; its address, its
+pages, versions and history unchanged (Vincent, 2026-10-27, « Juste l'onglet »: « strategy » stays everywhere else)."""
 import re
 
 from openinterests.research.momentum_breakout import ui
 
 
-def test_four_tabs_and_no_playbook_tab():
-    assert [label for label, _ in ui.TABS] == ["Markets", "Positions", "Journal", "Performance"]
+def test_three_tabs_and_no_playbook_nor_performance_tab():
+    assert [label for label, _ in ui.TABS] == ["Markets", "Positions", "Journal"]
     page = ui.shell("Markets", "Markets", "")
     tabs = re.search(r'<nav class="tabs">(.*?)</nav>', page).group(1)
     desk = re.search(r'<nav class="desk">(.*?)</nav>', page).group(1)
-    assert tabs.count("<a ") == 4 and desk.count("<a ") == 4
-    assert "Playbook" not in tabs and "Playbook" not in desk
+    assert tabs.count("<a ") == 3 and desk.count("<a ") == 3
+    for gone in ("Playbook", "Performance", "performance.html"):
+        assert gone not in tabs and gone not in desk
 
 
 def test_playbook_is_in_the_account_menu_after_capital_and_notifications():

@@ -64,9 +64,6 @@ def test_the_journal_says_manual_and_performance_groups_it_without_a_version(tmp
     nets = {line["intention_id"]: {"net_usd": None, "r_net": None}}
     journal = _text(trades.journal_body(fiches, summary=summary, closes=closes, nets=nets))
     assert "Close long · Target · Manual " in journal and "Not taken" in journal and "No plan ended" in journal
-    perf = trades.performance_body(fiches, summary=summary, closes=closes, positions=[], nets=nets)
-    #: ITS GROUP « MANUAL », NO VERSION LINE UNDER IT
-    assert "Manual No reference — 1 trade" in _text(perf) and "vrow" not in perf
 
 
 def test_a_manual_trade_cancelled_before_its_fill_is_never_not_taken(tmp_path, sdk_types):

@@ -14,7 +14,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import re
 import os
 from decimal import Decimal as D
 from pathlib import Path
@@ -124,9 +123,6 @@ def states(root) -> dict:
     nets = {AAVE["approval"]["intention_id"]: testnet.net_result(fills, [], coin="AAVE", stop=AAVE["initial_stop"])}
     journal = ui.shell("Journal", "Journal", trades.journal_body(FICHES, summary=SUMMARY,
                                                                  closes=market.closed_at(lines), nets=nets))
-    #: PERFORMANCE IN THE APP'S SHELL (Vincent, 2026-10-13): the Journal's trades, one source; net, two readings
-    performance = ui.shell("Performance", "Performance", trades.performance_body(
-        FICHES, summary=SUMMARY, closes=market.closed_at(lines), positions=FICHES, nets=nets))
     again = _valid_again()
     monday = 1791196320000                         # Mon 5 Oct 12:32 Paris
     #: AAVE #3's real outcome (−$1.96, −1.07 R at 23:20), here closed by hand: the
@@ -171,7 +167,7 @@ def states(root) -> dict:
             "position-sui": position, "trade-closed": closed_trade,
             "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
-            "scan-0600": scan, "positions": positions, "performance": performance,
+            "scan-0600": scan, "positions": positions,
             **profile_states(root.parent)}
 
 
@@ -212,7 +208,7 @@ def _pinned(text: str) -> str:
                                    "position-sui", "trade-closed",
                                    "screener",
                                    "screener-0601", "search", "journal",
-                                   "scan-0600", "positions", "performance", *PROFILE_STATES])
+                                   "scan-0600", "positions", *PROFILE_STATES])
 def test_each_page_reads_exactly_as_the_reference(root, state):
     text = _pinned(states(root)[state])
     path = HERE / f"{state}.html"
@@ -246,10 +242,6 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     #: and at 06:01 AAVE #3 to decide at RR 5.9 from 182.23 — the card's own figures
     assert "● Open" not in s["screener"] and 'data-coin="AAVE"' not in s["screener"]
     assert "RR 5.9" in s["screener-0601"] and "$182.23" in s["screener-0601"]
-    #: Performance counts the position Positions shows (one source, 2026-10-13); the plans' reference list is gone
-    perf = " ".join(re.sub(r"<[^>]+>", " ", s["performance"]).split())
-    #: the position is counted in the executed net's summary (UX 1, 2026-10-18)
-    assert "· 1 open" in perf and "rejected by you" not in perf
 
 
 def _snap():

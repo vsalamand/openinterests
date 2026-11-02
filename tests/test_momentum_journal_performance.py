@@ -98,50 +98,21 @@ def test_a_trade_page_given_its_own_address_keeps_it():
     assert [v["href"] for v in market.trade_views(f)] == ["/trade/35-aave"]
 
 
-# -- Performance ---------------------------------------------------------------------------------------------------
+# -- Performance, removed ------------------------------------------------------------------------------------------
 
-def test_performance_is_rendered_in_the_current_design_from_the_journal_s_trades(tmp_path, sdk_types):
+def test_the_former_performance_address_is_sent_on_to_the_journal(tmp_path, sdk_types):
+    """PERFORMANCE REMOVED (manual trade process mandate, revision 6, §0quinquies.6): no page of its own any more; a
+    bookmark or an old link lands on the Journal, which carries the net per strategy (its chips, Taken · Not taken)."""
     s = short_closed_at_target(tmp_path)
-    [closed] = s.tn.log("closed")
     files = site(s)
     page = files["performance.html"]
-    #: the current shell: its tabs, Performance active; nothing of the former dashboard
-    assert '<a class="on" href="performance.html">' in page and 'href="strategies/"' in page
-    for gone in ("Screener", "Plans' reference", "Plans&#x27; reference", "Retired paper pilot", "EMA"):
-        assert gone not in page
-    assert market.money(D(closed["pnl_usd"])) in page and market.r_text(D(closed["r"])) in page
-    #: THE SUMMARY UNDER THE EXECUTED NET (UX 1, Vincent 2026-10-18): won, lost, open
-    assert re.search(r"<i>Executed · net</i>.*?<span>[^<]*1 won · 0 lost · 0 open</span>", page)
-    #: split by strategy: the recommendation's
-    assert "Divergence fade" in page
+    assert 'url=journal.html' in page and "<title>" not in page and 'class="tabs"' not in page
+    assert "performance.html" not in files["journal.html"]
 
 
-def test_performance_counts_the_open_positions_of_every_strategy(tmp_path, sdk_types):
-    s = ShortTN(tmp_path)
-    s.confirm()
-    s.tn.cycle(dt=2)
-    s.tn.cycle(dt=11)
-    assert s.tn.held() == -389
-    page = site(s, marks={"COINA": D("3.40")})["performance.html"]
-    assert re.search(r"<span>[^<]* · 1 open</span>", page)
-    assert re.search(r"<i>Executed · net</i><b[^>]*>—</b>", page)        # lot 4: net, two readings
-
-
-def test_performance_body_on_values():
-    ident = AAVE["approval"]["intention_id"]
-    other = dict(AAVE, plan_id="p2", approval=dict(AAVE["approval"], intention_id="i2", number=99),
-                 direction="short", strategy={"id": "fade", "name": "Divergence fade"})
-    summary = {ident: {"closed": {"pnl_usd": "30.00", "r": "1.5", "outcome": "target"}},
-               "i2": {"closed": {"pnl_usd": "-10.00", "r": "-1.0", "outcome": "stop"}}}
-    body = trades.performance_body([AAVE, other], summary=summary, closes={}, positions=[])
-    assert re.search(r"<i>Realized P&amp;L</i><b class=\"pos\">\+\$20\.00</b></div><span>2 trades · \+0\.5R</span>", body)
-    assert re.search(r"<i>Win rate</i><b[^>]*>50 %</b></div><span>1 won · 1 lost</span>", body)
-    assert "Momentum" in body and "Divergence fade" in body
-
-
-def test_the_journal_and_performance_rows_keep_their_line_and_p_and_l_on_the_desktop():
-    """The desktop hides a row's line and its end where Markets has its columns: the Journal's and
-    Performance's rows have none — they showed the asset's name alone at 1280 px."""
+def test_the_journal_rows_keep_their_line_and_p_and_l_on_the_desktop():
+    """The desktop hides a row's line and its end where Markets has its columns: the Journal's rows have none —
+    they showed the asset's name alone at 1280 px."""
     desk = ui.CSS.split("@media(min-width:900px)")[1]
     assert ".row.ledger .sub,.row.ledger .end{display:block}" in desk
     body = trades.journal_body([AAVE], summary={AAVE["approval"]["intention_id"]: {

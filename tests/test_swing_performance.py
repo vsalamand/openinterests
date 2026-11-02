@@ -1,21 +1,15 @@
-"""WHAT HAS PAID, LOT 2 · PERFORMANCE (swing trader experience mandate §1, §2, §7.7): per strategy and version, the
-mean R, the worst run (the most negative sum of consecutive R) and the motifs counted; « Execution » the two mean
-measures, signed « positive = better for the trader », over the initial risk — on a long and a short."""
+"""AN ENTRY'S TWO MEASURES (swing trader experience mandate §1): signed « positive = better for the trader », over the
+initial risk — on a long and a short; read on the closed trade. The Performance page that summed them is removed
+(manual trade process mandate, revision 6, §0quinquies.6)."""
 from __future__ import annotations
 
 import copy
-import re
 from decimal import Decimal
 
 from openinterests.research.momentum_breakout import trades
-from tests.test_journal_performance_net import AAVE, I1, NETS, OTHER, SUMMARY
+from tests.test_journal_performance_net import AAVE, OTHER
 
 D = Decimal
-
-
-def test_the_worst_run_is_the_most_negative_sum_of_consecutive_r():
-    assert trades.worst_run([D("1"), D("-1"), D("-0.5"), D("2"), D("-1.2")]) == D("-1.5")
-    assert trades.worst_run([D("2"), D("0.5")]) is None
 
 
 def _priced(f, *, short, stop, limit, fill, signal=None):
@@ -38,27 +32,3 @@ def test_the_two_measures_are_signed_positive_better_on_a_long_and_a_short():
     #: no signal price recorded (before lot 3): « since signal » unknown, never zero
     f, s = _priced(AAVE, short=False, stop="10.39", limit="11.41", fill="11.38")
     assert trades.execution(f, s)["since_signal"] is None
-
-
-def test_execution_is_two_lines_each_its_label_and_its_value():
-    f, s = _priced(AAVE, short=False, stop="10.39", limit="11.41", fill="11.38", signal="11.34")
-    card = trades._execution_card([f], s)
-    assert re.findall(r'<div class="xl"><i>([^<]+)</i><b>([^<]+)</b>', card) == [
-        ("Since signal", "−0.07R"), ("Limit → fill", "+0.03R")]
-    assert "1 fill" in card
-
-
-def test_each_strategy_says_each_version_its_mean_its_worst_run_and_its_motifs():
-    v1, v2 = copy.deepcopy(OTHER), copy.deepcopy(OTHER)
-    v1["strategy"] = dict(v1["strategy"], version=1)
-    v2["strategy"] = dict(v2["strategy"], version=2)
-    taken = [(1, v1, D("-10"), D("-1.0")), (2, v1, D("5"), D("0.5")), (3, v2, D("8"), D("0.8"))]
-    summary = {OTHER["approval"]["intention_id"]: {"closed": {"outcome": "stop"}}}
-    rows = trades._version_rows("Ttttt", taken, summary)
-    assert re.findall(r'<div class="name">([^<]+)</div><div class="sub">([^<]+)</div>', rows) == [
-        ("v2", "avg +0.8R · Stop 1"), ("v1", "avg −0.3R · worst run −1.0R · Stop 2")]
-
-
-def test_the_performance_page_carries_the_execution_card_and_the_version_lines():
-    body = trades.performance_body([AAVE, OTHER], summary=SUMMARY, closes={I1: 2, "i2": 1}, positions=[], nets=NETS)
-    assert '<i class="xt">Execution</i>' in body and 'class="row ledger vrow"' in body

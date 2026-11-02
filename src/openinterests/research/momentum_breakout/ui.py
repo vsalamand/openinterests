@@ -35,10 +35,10 @@ H4_MS = 4 * 3600 * 1000
 SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
-#: FOUR TABS (manual trade process mandate §1.6, lot 0): the Playbook — the strategies' list, « Playbook » since
-#: Vincent's 2026-10-27 — is reached from the account menu (`account_menu`), at the same address
-TABS = (("Markets", "index.html"), ("Positions", "positions.html"),
-        ("Journal", "journal.html"), ("Performance", "performance.html"))
+#: THREE TABS (manual trade process mandate, revision 6, §0quinquies.6, lot 0): the Playbook — the strategies' list,
+#: « Playbook » since Vincent's 2026-10-27 — is reached from the account menu (`account_menu`), at the same address;
+#: the Performance page is removed (Vincent, 2026-11-02), its net per strategy read in the Journal
+TABS = (("Markets", "index.html"), ("Positions", "positions.html"), ("Journal", "journal.html"))
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&display=swap")
 
@@ -266,7 +266,6 @@ TAB_ICONS = {
     "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
     "Positions": '<path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path>',
     "Journal": '<path d="M6 4h12v16H6z"></path><path d="M9 9h6M9 13h6"></path>',
-    "Performance": '<path d="M6 20v-6M12 20V8M18 20v-10"></path>',
 }
 
 #: LIVE PRICES, READ BY THE BROWSER (Vincent, 2026-10-05): Hyperliquid's public
