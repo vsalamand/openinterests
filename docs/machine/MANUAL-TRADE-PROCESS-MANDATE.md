@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé proposé (§6)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -126,11 +126,81 @@ assistés du lot 2b, les métriques de capture du lot 5, chacun avec ses tests ;
 scène isolée. **Après l'accord** : construction autonome des interfaces dans la grammaire validée, puis UX-M2, une
 validation groupée des vrais écrans, puis l'épinglage des références.
 
+## 0quinquies · UX-M1 validé par Vincent (2026-11-02) : les décisions reportées (révision 6)
+
+**Mots de Vincent** : « OK pour les arbitrages » (arbitrages A à L des maquettes, recommandations retenues), puis, après
+la passe locale demandée par la deuxième revue indépendante (4,5/5) : « c'est seulement dans le cas où on combine des
+metrics pour créer une colonne custom que l'on doit pouvoir saisir un column name. Ensuite go c'est validé ».
+Maquettes, captures, preuves et revues : `openinterests-reviews/43-manual-trade-process/ux-m1/` (`index.html`,
+`shots/`, `REVIEW.md`, `REPONSE-REVUE-2.md`, `REPONSE-REVUE-3.md`) ; page https://claude.ai/artifact/4xGrJNt5SdYiDVHRoZfXEP.
+
+**Cette section prime sur toute ligne contraire des §1 à §8** ; les lignes directement contredites y sont réécrites et
+renvoient ici. Elle ne change ni le contrat d'ordre (§1.1 à §1.4 : identité, admissibilité, risque, prix, fins), ni les
+protections (§0bis.4), ni les checkpoints, ni l'autorité. Le budget révisé (§6) est **proposé** : il attend la
+ratification de Vincent ; d'ici là, l'enveloppe et la ligne d'arrêt de la révision 5 font foi.
+
+1. **Markets en colonnes** (modèle pump.fun, remplace les « lectures » du §1.7). Une colonne = une métrique qui la
+   classe (« Ranked by »), un sens (flèche dans l'en-tête), une fenêtre ou une unité (menu déroulant de l'en-tête), un
+   filtre sur sa seule métrique (bouton filtre ; comparaisons du Builder : Above, Below, At least, At most, Between),
+   une source. Noms avec leur unité : Open interest $, Open interest %, Volume %, Price %, Funding rate % (unités
+   %/h · %/8h · %/yr, sur le dernier taux payé), CVD Spot $, CVD Perps $, Spot volume %, RSI, ADX. **Aucun nombre fixe
+   de colonnes** : à l'ordinateur, autant de colonnes (≥ 290 px) que la largeur en tient et « + Column » ; au
+   téléphone, une colonne, changée par son menu. Jeu par défaut défini par le produit : Open interest $ (toujours la
+   première), Volume % · 24h, Open interest % · 24h, Funding rate %, sans filtre. Chaque colonne garde son top 50 et
+   son compte. Search ouvre sa propre liste par nom.
+2. **Combinaison de métriques dans le menu de la colonne** (§1.7 « combinables (ET) », lot 3 critère « combinaison =
+   intersection ») : « Combined with », des conditions liées par ET, chacune métrique · fenêtre ou unité · comparaison
+   du Builder · valeur ; ajout, modification, retrait. Le filtre de la colonne reste sur sa métrique de classement.
+3. **Nom de colonne — autorisation explicite de Vincent (2026-11-02)**, exception bornée à « aucun nom » (§1.7) et à
+   « recherche nommée » (§8) : seule une colonne **combinée** peut recevoir un nom (« Column name » apparaît avec la
+   première condition). Le nom est le titre de cette colonne et rien d'autre : ni bibliothèque, ni recherche réutilisée
+   ailleurs, ni partage. Une colonne nommée garde sa métrique de classement et sa fenêtre visibles sous le nom (deuxième
+   revue indépendante). Sans nom, le titre est la métrique de classement.
+4. **Donnée non lue** (remplace « ni inclus ni exclu, compté n not read », §1.5 et §1.7) : trois statuts calculés et
+   distincts pour chaque marché d'une colonne — **in** (toutes les conditions lues et tenues), **failed** (une
+   condition lue et manquée, quoi qu'il en soit des autres), **unknown** (aucune manquée, une non lue, ou la métrique
+   de classement non lue). Seuls les « in » s'affichent ; « failed » et « unknown » restent séparés dans le calcul et les
+   tests (`UNKNOWN` n'est jamais `FLAT`) ; aucun compteur affiché (retiré par Vincent).
+5. **Mémoire côté serveur** (arbitrage H, remplace `localStorage`, §1.7) : le produit est sans connexion, il garde une
+   seule configuration de Markets côté serveur, retrouvée au téléphone comme à l'ordinateur ; « Reset to default »
+   rend une colonne au jeu du produit ; un changement ultérieur du jeu du produit n'écrase pas la configuration.
+6. **Navigation** : onglets Markets · Positions · Journal ; **la page Performance est supprimée** (Vincent :
+   « elle est nulle et inutilisable ») ; le net par stratégie se lit dans le Journal (net, R, puces par stratégie, dont
+   « Manual ») ; Playbook reste au menu du compte.
+7. **Une seule page par asset** (arbitrages G et L, remplace les trois volets et le suivi `/trade/<n>`, §1.5, §1.7) :
+   sur la page coin de pump.fun — la colonne d'origine à gauche, au centre l'en-tête sur une ligne (Mark, 24h volume,
+   OI, Funding, Next funding), le graphique, puis les onglets **Data · Position · Orders · History** ; le panneau
+   Trade à droite. Le suivi d'un ordre ou d'une position vit dans ces onglets et dans le panneau ; il n'y a plus de
+   page de suivi distincte (l'ancienne adresse `/trade/<n>` mène à la page de l'asset), plus de Back, aucun numéro
+   de trade affiché. Positions et Journal ouvrent la page de l'asset ; depuis le Journal, l'onglet History s'ouvre sur
+   le trade choisi, en tête et surligné. Même page pour les trades de stratégie (règle commune). Au téléphone :
+   graphique, onglets, puis le panneau. Entre 900 et 1 179 px : deux volets (colonne masquée), forme ordinaire.
+8. **Préparer** (arbitrages B, C, F) : Long · Short en segment ; Entry, Stop et Target ont chacun un menu (« Type a
+   price », puis les niveaux nommés, RR par option, le mauvais côté grisé) ; fermé, un menu ne montre que le prix ;
+   l'étiquette « Manual » naît au premier prix posé ; « — » tant qu'un prix manque, Approve désactivé. **Save ·
+   Cancel** remplacent Use · Keep (mêmes sens : Save applique, Cancel n'écrit rien). Chaque Confirm commence par
+   une ligne « Order » (Buy · Limit, Sell · Market…).
+9. **Gestes sur une position** (arbitrage K) : un wizard par-dessus la page — prix ou part, revue ancien → nouveau,
+   Confirm — sans que la page change, pour les trades manuels et de stratégie ; gestes existants seulement (Move stop,
+   Move Target, Reduce, Close ; Cancel order sur une limite au repos) ; **aucun Close en Limit, aucun Move limit** ;
+   Close = la limite à 1 % du mid existante, en part de 25 à 100 % ; la revue de clôture donne des estimations
+   (« Est. net ≈ », « Est. fees ≈ »), le résultat exécuté se lit au Journal et dans History.
+10. **Telegram** (arbitrage A, remplace §1.6) : aucun message pour un trade manuel, ni carte ni suivi ; le lot 4 ne
+    fait qu'écarter le manuel de l'envoi ; les trades de stratégie gardent leurs messages.
+11. **Spot CVD en pourcentage** (arbitrage I) : la part du volume spot de la fenêtre (CVD ÷ volume spot, mesure
+    existante `trade_view.share_of_volume`), critère nouveau à côté du critère en dollars.
+12. **Sources par colonne** (arbitrage J, exception bornée à « aucune source externe ajoutée », §0bis.9) :
+    Hyperliquid par défaut pour une métrique perp, Binance spot pour une métrique spot ; Binance futures et Coinbase
+    **restaurés depuis le tag `legacy-v4-2026-09-21`** (`docs/BRIQUES.md`), jamais reconstruits ; une source qui ne
+    donne pas la métrique est grisée. RSI et ADX en colonnes et en conditions, sous réserve de la mesure A5.
+13. **Mots** : aucun texte explicatif ; « 2.3% » sans espace ; Save · Cancel ; « Confirm » réservé aux gestes qui
+    engagent un trade.
+
 ## 1 · Le contrat qui borne le code
 
 ### 1.1 Identité et admissibilité
 - Un trade manuel = un enregistrement du schéma `strategy-recommendation/1` écrit par le geste de l'utilisateur,
-  `origin: "manual"`, **sans `strategy`**, numéro d'approbation pris à la création, page `/trade/<n>`.
+  `origin: "manual"`, **sans `strategy`**, numéro d'approbation pris à la création, page `/trade/<n>` (révision 6 : mène à la page de l'asset, §0quinquies.7).
 - `admissible(root, plan)` remplace `activations.not_in_service(root, strategy_of(plan))` aux **trois** points qui
   l'appellent : l'envoi (`trader.py:618`), le service d'approbation avant Confirm (`l4/service.py:364`, lu par
   `web_decide.py:360` et `service.py:354, 499`) et **la fin d'une limite au repos** (`_resting_end_reason`,
@@ -227,13 +297,13 @@ validation groupée des vrais écrans, puis l'épinglage des références.
   (OI en dollars décroissant, sans OI en dernier, puis nom) ; une ligne porte l'état de son asset dans l'espace de la
   sous-ligne : rien (vide) ; « Manual · Long/Short » (préparation) ; « Limit $X » (ordre au carnet, existant) ;
   « Long · #n » / « Short · #n » (position). Plans de stratégie et section Watching retirés (A4).
-- Clic : asset vide ou en préparation → sa page ; ordre au carnet ou position → `/trade/<n>` du trade (le suivi).
+- Clic : asset vide ou en préparation → sa page ; ordre au carnet ou position → la même page de l'asset, onglets Position ou Orders (§0quinquies.7).
 - Filtres : les critères de **Context** du Builder, mêmes libellés, comparaisons, paramètres (longueurs nommées),
   fenêtres (`document.TIMEFRAMES`) et unités, évalués par **les mêmes fonctions** (`strategies/evaluate.py`) sur
   une **passe horaire de faits par marché** ; combinables (ET) ; facultatifs ; aucune recherche nommée ni enregistrée ;
   les filtres appartiennent à leur lecture et sont retenus avec elle par le navigateur (§ 1.7, A8), jamais un fichier
-  serveur. Un marché dont un fait n'est pas lu n'est ni inclus ni
-  exclu : compté « n not read » en pied de liste. Les critères « Not available » du Builder le restent.
+  serveur *(révision 6 : conditions dans le menu de la colonne, mémoire serveur, §0quinquies.2, .5)*. Un marché dont un
+  fait n'est pas lu est **unknown** : absent, distinct d'un échec dans le calcul, sans compteur (§0quinquies.4). Les critères « Not available » du Builder le restent.
 - Instant des faits : les critères issus de la capture (Funding now, Open interest 1h/4h/24h/72h, Volume 24h)
   lisent la dernière capture (5 min) ; les critères sur bougies (Trend, EMA against EMA, RSI, ADX, Price change,
   Range width, Volume 1h/4h/7d, Volume change, Funding 24h avg, Strength, Key level) lisent la dernière clôture 1h ;
@@ -244,14 +314,19 @@ validation groupée des vrais écrans, puis l'épinglage des références.
   suivant sur le VPS.
 
 ### 1.6 Navigation, suivi, Journal, Telegram
-- `ui.TABS` = Markets, Positions, Journal, Performance ; menu du compte = Capital and risk, Notifications,
+- `ui.TABS` = Markets, Positions, Journal (révision 6 : Performance supprimée, §0quinquies.6) ; menu du compte = Capital and risk, Notifications,
   **Playbook** (`/strategies/`, page, versions, historique conservés).
 - Après le fill : carte de position et gestes existants, sans ajout. Journal : « Close long · <motif> · Manual »,
-  durée, net, R net ; puce « Manual » ; Performance : groupe « Manual » sans version.
-- Telegram : aucune carte de proposition manuelle ; messages d'ordre, remplissage, protection, alerte, clôture
-  inchangés, « Manual » à la place du nom de stratégie.
+  durée, net, R net ; puce « Manual » ; le net par stratégie, « Manual » compris, se lit au Journal (Performance supprimée).
+- Telegram : **aucun message pour un trade manuel** (arbitrage A, §0quinquies.10) ; les trades de stratégie gardent
+  les leurs.
 
 ### 1.7 Lectures de Markets et page de l'asset en trois volets (révision 4, RECAP § 7)
+
+*Révision 6 : remplacé par §0quinquies.1 à .7 (colonnes, combinaison dans le menu, nom d'une colonne combinée, statuts,
+mémoire serveur, page unique par asset). Le texte ci-dessous reste pour l'historique ; il ne fait plus foi là où il
+le contredit.*
+
 - Une **lecture** = source · métrique · sens · filtres ; source = « All markets » seule (une source « opportunités
   d'une stratégie » est hors périmètre, le modèle la laisse possible) ; métriques, liste fermée, toutes lues dans la
   dernière capture (`capture.FIELDS`, `PREV_DAY`, `value_at`) : Open interest, OI change 24h, 24h volume, Volume
@@ -280,6 +355,8 @@ validation groupée des vrais écrans, puis l'épinglage des références.
 ## 2 · Les lots, leur contenu minimal, leurs exclusions
 
 **Lot 0 · Navigation et Markets complet** — `ui.py`, `pages.py` (rendus, hors empreinte)
+- *Révision 6* : trois onglets (Performance supprimée) ; composant de colonne de §0quinquies.1 (en-tête : titre et
+  menu, fenêtre, filtre, sens ; lignes ; états), jeu par défaut, colonnes selon la largeur, une colonne au téléphone.
 - Playbook dans le menu du compte, quatre onglets ; Markets = **composant de colonne** (en-tête de lecture, lignes,
   états) avec la seule lecture par défaut « All markets · Open interest », clic vers la page ou le suivi ; plans et
   Watching retirés ; Search réduit au nom ; 21 références ré-épinglées (comme #1099) — **épinglage après
@@ -287,7 +364,7 @@ validation groupée des vrais écrans, puis l'épinglage des références.
 - **Construit après l'accord UX-M1** (§0quater) : ses écrans font partie des maquettes des parcours complets.
 - Exclu : filtres (lot 3), page d'asset (lot 2), lectures multiples et leur mémoire (lot 5).
 
-**Lot 1 · Le contrat du manuel dans le circuit** — `recommendations.py`, `recommendations_telegram.py`,
+**Lot 1 · Le contrat du manuel dans le circuit** (mergé : #1140, #1141, #1143) — `recommendations.py`, `recommendations_telegram.py`,
 `activations.py`, `momentum_breakout/profile.py`, `trader.py`, `trades.py` (Journal), leurs tests
 - Enregistrement manuel (création, révocation, numéro) ; `admissible` à deux branches ; `budget` manuel ; fiche
   scellée « manual <id> » ; fins du §1.4 (`ends: contract` posé à la création, aucune `not_after` de temps — forme
@@ -307,6 +384,9 @@ validation groupée des vrais écrans, puis l'épinglage des références.
 
 **Lot 2 · La page de l'asset et ses gestes** — `web_decide.py`, `trade_view.py`, `web.py`, `market.py`, `chart.py`,
 `scripts/machine/dashboard_server.py`, scène de test
+- *Révision 6* : la page unique de §0quinquies.7 (onglets Data · Position · Orders · History, panneau Trade, suivi
+  absorbé, trades de stratégie compris), les menus Entry · Stop · Target et Save · Cancel (.8), le wizard des gestes
+  (.9) ; mutation ajoutée : « une adresse `/trade/<n>` qui rend une page de suivi distincte ».
 - Adresse par asset rendue à la demande ; côté ; Market buy · Limit buy ; feuilles Entry/Stop/Target réutilisées ;
   lignes du graphique au geste ; Approve désactivé sans prix ; Approve → Confirm existants ; renvoi vers le suivi
   d'un asset occupé ; « Cancelled if », « Rest cancelled if », « Cancel the rest » (existants) ; scène de test
@@ -342,18 +422,26 @@ validation groupée des vrais écrans, puis l'épinglage des références.
 
 **Lot 3 · Les filtres de Markets** — `strategies/` (passe de faits : nouveau module, hors empreinte), `ui.py`,
 `pages.py`, `dashboard_server.py` si filtrage côté serveur
+- *Révision 6* : filtre d'une colonne sur sa métrique ; « Combined with » dans le menu (ET) ; nom d'une colonne
+  combinée ; statuts in · failed · unknown (§0quinquies.2 à .4) ; Spot CVD % (.11) ; sources par colonne restaurées
+  depuis le tag (.12). Preuve : un marché qui tient tout s'affiche ; un marché qui manque une seule condition est
+  « failed » ; un fait non lu donne « unknown », jamais « in » ni « failed » ; le classement est préservé.
 - Mesure du coût d'abord (rapport dans le dossier 43) ; passe horaire de faits par marché avec les évaluateurs
   existants ; barre de filtres (puces, feuille de réglage par critère dans la grammaire du Builder) ; « n not
   read » ; poids de la page Markets comparable à aujourd'hui.
 - Exclu : recherche enregistrée, tri par filtre, critères nouveaux, Setup ou Entry comme filtres.
 
 **Lot 4 · Telegram et finitions** — `momentum_breakout/telegram.py`, `notify.py`, `testnet.py` (textes)
+- *Révision 6* : aucun message pour un trade manuel (§0quinquies.10) : le lot écarte le manuel de l'envoi et le
+  prouve ; les lignes ci-dessous sur « Manual » dans les messages ne s'appliquent plus.
 - « Manual » dans les messages d'ordre, remplissage, protection, clôture ; aucune carte de proposition ; références
   Telegram ré-épinglées après UX-M2.
 - Exclu : tout bouton nouveau.
 
 **Lot 5 · Les lectures de Markets** — `ui.py`, `pages.py` (rendus), `capture.py` (lecture d'une valeur 24 h avant,
 existante), JavaScript de la page (mémoire, sélecteur téléphone)
+- *Révision 6* : colonnes multiples selon la largeur, « + Column », retrait, menu de colonne, Reset to default,
+  mémoire **côté serveur** (§0quinquies.5) ; plus de plafond de trois.
 - Lectures multiples (jusqu'à trois), feuille de réglage (métrique, sens, puces du lot 3), « + lecture », retrait,
   top 50 et compte, « Capture hh:mm Paris », mémoire `localStorage`, sélecteur téléphone, retour avec état.
 - Preuves : chaque métrique égale sa définition sur une capture de scène ; le classement est exact dans les deux
@@ -406,32 +494,40 @@ séparé, après le déploiement.
 
 ## 6 · Budget, ligne d'arrêt, coût récurrent
 
-| Lot | Lignes (tests compris) | PR | Jours |
-|---|---|---|---|
-| 0 Navigation, composant de colonne, lecture par défaut | 300 – 400 | 2 – 3 | 1 – 1,5 |
-| 1 Contrat du manuel, bout en bout, mutations (trois points d'admissibilité, neuf lecteurs ; forme du contrat réutilisée) | 650 – 850 | 3 – 4 | 2,5 – 3,5 |
-| 2 Page de l'asset en trois volets, feuilles, graphique, scène, maquettes | 900 – 1 150 | 5 – 6 | 4 – 5 |
-| 2b Prix assistés sans stratégie, Entry Limit et Stop | 450 – 600 | 3 – 4 | 2 – 3 |
-| 3 Filtres : mesure, passe de faits, barre | 600 – 800 | 3 – 4 | 2 – 3 |
-| 4 Telegram, finitions | 200 – 300 | 2 | 1 |
-| 5 Lectures de Markets, feuille, mémoire, téléphone | 450 – 600 | 3 – 4 | 2 – 3 |
-| **Total** | **3 550 – 4 700** | **21 – 27** | **14,5 – 19,5** |
+**Révision 6 — budget révisé PROPOSÉ, à ratifier par Vincent** (les décisions de §0quinquies l'élargissent ; la
+première estimation, « +80 à +150 lignes au lot 3 », ne comptait que la combinaison et était incomplète). Lot 1 au
+réel : 909 lignes ajoutées en trois PR, un jour.
 
-Cible 300 lignes par PR, refus à 450. Marge 1,5× : **22 – 29 jours**, comptés du premier commit du lot 0 ;
-**ligne d'arrêt au jour 28** (révision 4 : 29 ; révision 3 : 23 ; révision 2 : 22 ; révision 1 : 20) : un arrêt et un rapport, jamais une licence. Les mutations ciblées sont comprises ;
-la campagne complète de mutations reste au gate de capital (`docs/LIVRAISON.md`), hors de ce budget. Coût
-récurrent : une passe horaire de faits par marché (lectures `candleSnapshot` par marché et par fenêtre, à mesurer :
-au plus l'ordre de grandeur de la passe du moteur actuelle), un rendu à la demande par page d'asset ouverte ;
-aucune source nouvelle.
+| Lot | Révision 5 | Révision 6 proposée | Ce qui change | PR | Jours |
+|---|---|---|---|---|---|
+| 0 Navigation, composant de colonne, jeu par défaut | 300 – 400 | 450 – 600 | en-tête complet (menu, fenêtre, filtre, sens), colonnes selon la largeur, une colonne au téléphone | 3 | 1,5 – 2 |
+| 1 Contrat du manuel (fait) | 650 – 850 | 909 (réel) | — | 3 (fait) | 1 (fait) |
+| 2 Page unique par asset, menus, wizard, scène | 900 – 1 150 | 1 150 – 1 500 | onglets, suivi absorbé, trades de stratégie sur la même page, wizard des gestes | 6 – 7 | 5 – 6 |
+| 2b Prix assistés Entry Limit et Stop | 450 – 600 | 450 – 600 | — | 3 – 4 | 2 – 3 |
+| 3 Filtres, combinaison, statuts, sources | 600 – 800 | 900 – 1 250 | combinaison et nom (+80 – 150), sources restaurées du tag (+150 – 250), Spot CVD % (+40 – 80), statuts | 4 – 5 | 3 – 4 |
+| 4 Telegram | 200 – 300 | 100 – 150 | le manuel écarté de l'envoi, plus aucun texte « Manual » | 1 | 0,5 |
+| 5 Colonnes, mémoire serveur, téléphone | 450 – 600 | 550 – 750 | mémoire serveur, Reset, « + Column », sans plafond | 3 – 4 | 2,5 – 3,5 |
+| **Total** | **3 550 – 4 700** | **4 500 – 5 750** | **+22 à +27 %** | **23 – 27** | **15,5 – 20** |
+
+Cible 300 lignes par PR, refus à 450. Marge 1,5× : **23 – 30 jours** comptés du premier commit du lot 0 ; **ligne
+d'arrêt proposée au jour 29** (révision 5 : 28) : un arrêt et un rapport, jamais une licence. Tant que Vincent n'a pas
+ratifié ce budget, l'enveloppe de 3 550 – 4 700 lignes et la ligne d'arrêt au jour 28 font foi, et leur dépassement
+déclenche le rapport prévu. Les mutations ciblées sont comprises ; la campagne complète de mutations reste au gate de
+capital (`docs/LIVRAISON.md`), hors de ce budget. Coût récurrent : une passe horaire de faits par marché (lectures
+`candleSnapshot` par marché et par fenêtre, plus les sources restaurées, à mesurer par A5 avant le lot 3 : au plus
+l'ordre de grandeur de la passe du moteur actuelle), un rendu à la demande par page d'asset ouverte ; une configuration
+de Markets côté serveur.
 
 ## 7 · Critères d'acceptation, téléphone (400 px) et ordinateur (1 280 px)
 
 1. Markets liste tous les marchés de la capture par open interest dans sa lecture par défaut, en lignes compactes,
    avec l'état de chaque asset ; aucun plan ni section de stratégie ; Playbook dans le menu du compte, quatre onglets en bas au
    téléphone, quatre en haut à l'ordinateur.
-2. Les filtres de Context se combinent, se retirent, et rendent exactement les marchés que l'évaluateur rend ;
-   « n not read » dit le reste ; les filtres appartiennent à leur lecture et sont retrouvés avec elle (A8).
-3. Cliquer un asset ouvre sa page : en-tête (asset, côté), graphique, bloc Trade avec Market buy · Limit buy et les
+2. Les conditions d'une colonne (son filtre, et « Combined with » dans son menu) se combinent par ET, se retirent, et
+   rendent exactement les marchés que l'évaluateur rend, classés par la métrique de la colonne ; un marché qui manque
+   une condition est « failed », un fait non lu le rend « unknown », jamais affiché ni compté ; la configuration est
+   retrouvée sur tout appareil (§0quinquies.2 à .5).
+3. *(Révision 6 : page unique, §0quinquies.7.)* Cliquer un asset ouvre sa page : en-tête (asset, côté), graphique, bloc Trade avec Market buy · Limit buy et les
    huit lignes Entry, Stop, Target, RR, Risk, At the stops after, Size, Leverage ; au téléphone, Approve reste
    atteignable sans défiler quand le bloc quitte l'écran ; à l'ordinateur, trois volets à partir de 1 280 px (lecture
    d'origine, graphique dominant, Trade), deux volets entre 900 et 1 279 px.
@@ -449,18 +545,18 @@ aucune source nouvelle.
    graphique, Risk, Size, RR et levier ensemble, et laisse Entry et Target intacts ; le prix tapé reste possible.
 6. Approve → Confirm trade / Place order avec la cotation fraîche ; les refus existants s'appliquent mot pour mot
    (marge, minimum 10 $, un trade par marché, prix au-delà du stop, Target déjà atteinte, campagne fermée).
-7. Un ordre Limit repose « Order resting · #n » avec « Cancelled if · Target or stop first » ; un remplissage
+7. *(Révision 6 : sans numéro affiché, dans l'onglet Orders et le panneau.)* Un ordre Limit repose « Order resting · #n » avec « Cancelled if · Target or stop first » ; un remplissage
    partiel montre « Partly filled », la part protégée, « Rest cancelled if », « Cancel the rest » ; toute sortie annule
    le reste ; une limite n'est jamais annulée par une fin absente du §1.4, ni par un arrêt du négociant, ni par une
    version de stratégie ; « Cancelled » n'apparaît qu'après la lecture terminale.
-8. Un asset en position ou avec un ordre au carnet ouvre son suivi ; Approve y est refusé « one trade per market ».
+8. Un asset en position ou avec un ordre au carnet ouvre sa page, onglet Position ou Orders (révision 6) ; Approve y est refusé « one trade per market ».
 9. Move stop, Move Target, Reduce, Close fonctionnent sur un trade manuel comme sur un trade de stratégie.
-10. La fermeture écrit au Journal « Close long/short · <motif> · Manual », durée, net, R net ; Performance montre
-    un groupe « Manual ».
+10. La fermeture écrit au Journal « Close long/short · <motif> · Manual », durée, net, R net ; le Journal ouvre la
+    page de l'asset sur History, le trade choisi en tête (Performance supprimée).
 11. La preuve de bout en bout : l'enregistrement manuel, sa fiche, sa cotation confirmée et l'ordre reçu par la
     doublure portent les mêmes coin, côté, prix, quantité, stop et Target, pour les quatre combinaisons.
 12. Le test UX de Vincent : trouver un asset, préparer ses prix, comprendre son risque et confirmer, sans aide.
-13. Markets : une à trois lectures, chacune sous son en-tête (métrique, période, sens, filtres), « All markets · Open
+13. *(Révision 6 : colonnes selon la largeur, mémoire serveur, §0quinquies.1, .5.)* Markets : une à trois lectures, chacune sous son en-tête (métrique, période, sens, filtres), « All markets · Open
     interest » toujours présente ; un même asset y porte la même ligne et le même état ; la disposition est retrouvée
     au retour sur le même navigateur ; au téléphone, une lecture à la fois et un sélecteur.
 14. Passer d'un asset à un autre depuis le volet gauche n'emporte aucun prix ; revenir au premier rend sa
@@ -472,8 +568,8 @@ Builder, aide conversationnelle, lots B (reste) et C du cadrage 42 ; tout param�
 sur le trade ; stop suiveur, breakeven, sorties multiples, ajout à une position ; plusieurs limites ; un sélecteur
 d'unité propre au menu des prix assistés, un Fib sur un pivot choisi à la main, le menu assisté dans Move stop après le
 remplissage (le geste validé garde son prix tapé ; extension à cadrer si Vincent la veut) ; entrée après déclencheur (B, C) pour un
-manuel ; recherche nommée ou enregistrée, tri par filtre, favoris ; plus de trois lectures, métriques composées ou libres,
-glisser-déposer, largeurs réglables, synchronisation des lectures entre appareils, lecture « opportunités d'une
-stratégie » ; fil, commentaires, détenteurs, tokens similaires ; critères nouveaux ; Mainnet ;
+manuel ; recherche nommée ou enregistrée (hors le nom d'une colonne combinée, §0quinquies.3), tri par filtre, favoris ;
+métriques composées ou libres, formule libre, logique OU, glisser-déposer, largeurs réglables, lecture « opportunités d'une
+stratégie » ; Close en Limit, Move limit ; fil, commentaires, détenteurs, tokens similaires ; critères nouveaux ; Mainnet ;
 HIP-3 ; accès hors Wi‑Fi ; nettoyage du dépôt ; qualification Testnet (checkpoint distinct) ; campagne complète de
 mutations (gate de capital).
