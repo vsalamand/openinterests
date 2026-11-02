@@ -277,3 +277,40 @@ def test_a_position_its_gestures_in_a_column_and_the_wizard(tmp_path, sdk_types,
     review = text(p.inner_html(".wz .wzc"))
     assert review.startswith("Close 250 AVAX · Long · limit 1") and "Est. fees ≈ $1.15" in review
     srv.server.shutdown()
+
+
+def test_a_closed_trade_in_history_the_one_chosen_first_and_marked(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    assert s.log("closed"), "the Target should have closed it"
+    page = s.desk.asset_page("avax", None, "1")
+    assert '<button type="button" data-tab="History" class="on">History<span class="tc">1</span>' in page
+    hist = text(page.split('data-panel="History"')[1].split("</div></div>")[0])
+    assert "Closed Side Size Entry Exit Net R Held" in hist and "Long · Manual 250 AVAX $10.200" in hist
+    assert '<span class="td sel s0">' in page
+
+
+def test_a_manual_trade_s_address_leads_to_its_asset_s_page(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import pages
+    s = scene(tmp_path)
+    _confirmed(s)
+    #: THE MINUTE'S RENDER HOLDS A MANUAL TRADE AT EVERY STAGE (it failed on its plan page before, lot 2): resting,
+    #: filled, closed — its address leads to its asset's page each time
+    for step in (lambda: None, lambda: s.fill_at("10.2"), lambda: s.fill_at("12.1")):
+        step()
+        files = pages.render_live(s.root, pages.load_fiches(s.root), rendered_ms=s.now_ms(),
+                                  approval_dir=s.tn.sc.approval)
+        assert "url=/asset/avax/?trade=1" in files["trade/1/index.html"]
+
+
+def test_the_minute_s_render_holds_a_manual_trade_cancelled_before_its_fill(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import pages
+    s = scene(tmp_path)
+    plan = _confirmed(s)
+    assert s.desk.press(plan, "cancel")["ok"]
+    for _ in range(3):
+        s.tn.cycle()
+    files = pages.render_live(s.root, pages.load_fiches(s.root), rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
+    assert "index.html" in files and s.desk.asset("AVAX")["panel"] == "prepare"

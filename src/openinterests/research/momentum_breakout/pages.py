@@ -1043,7 +1043,9 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         logging.getLogger(__name__).exception("trade page tops not computed")
         tops = {}
     files.update(market.pages(
-        [profile.attach(root, f) for f in former + recos + waits], root=root, capture=latest, marks=marks or {},
+        #: A MANUAL TRADE HAS NO PLAN PAGE: its page is its asset's, rendered on demand (§0quinquies.7)
+        [profile.attach(root, f) for f in former + recos + waits if f.get("origin") != "manual"], root=root,
+        capture=latest, marks=marks or {},
         tops=tops, funding_rates=funding_rates(root, fiches + recos, rendered_ms),
         scan=max(scans_v3, key=lambda x: x["decision_ms"]) if scans_v3 else None, now_ms=rendered_ms,
         account=account, numbers=card_numbers(approval_dir), held=acct["positions"] if acct else {}))
@@ -1080,6 +1082,12 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: 2026-10-06 — leads to its trade.
     for f in fiches:
         files[f"fiche-{f['plan_id']}.html"] = ui.redirect(ui.page_href(f) or "/")
+    #: A MANUAL TRADE'S PAGE IS ITS ASSET'S (manual trade process mandate, revision 6, §0quinquies.7): its trade's
+    #: address — Positions', the Journal's — leads there, its History on that trade
+    for f in recos + ended:
+        n = (f.get("approval") or {}).get("number")
+        if f.get("origin") == "manual" and n and ui.page_href(f):
+            files[ui.file_of(ui.page_href(f))] = ui.redirect(f"{ui.asset_href(f['instrument'])}?trade={int(n)}")
     return files
 
 

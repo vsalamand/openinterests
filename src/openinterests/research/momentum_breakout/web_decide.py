@@ -738,7 +738,49 @@ class Desk:
         cap = capture.latest(root, now_ms=int(self.clock() * 1000)) or {}
         return next((c for c in sorted(cap.get("ctx", {})) if ui_slug(c) == slug), None)
 
-    def asset_page(self, slug, origin=None) -> "str | None":
+    def _history(self, coin) -> list:
+        """AN ASSET'S CLOSED TRADES, newest first (§0quinquies.7, UX-M1 t8c): every trade the trader closed on it,
+        manual or a strategy's — when, its side and who decided it, its size, its entry, its exit, its net, its R, how
+        long it was held. Its exit price is the entry's moved by the trade's price P&L over its size (the trader logs
+        no exit price); a figure not logged is « — »."""
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from ..paper.model import signal_number
+        from . import testnet as tn, trader
+        from .market import money, r_text
+        root = Path(self.service._momentum)
+        props = {l["intention_id"]: l for l in registry.read(self.service.repondeur._intentions).get("lines", ())
+                 if l.get("event") == "proposée" and l.get("coin") == coin}
+        lines = registry.read(trader.paths(root)["trades"]).get("lines", ())
+        summary = tn.by_intention(list(lines))
+        out = []
+        for l in lines:
+            ident = l.get("intention_id")
+            if l.get("event") != "closed" or ident not in props:
+                continue
+            entry = (summary.get(ident) or {}).get("entry")
+            if not entry:
+                continue
+            p = props[ident]
+            short = str(p.get("side")) == "sell"
+            avg, qty = Decimal(str(entry["avg"])), Decimal(str(entry["filled"]))
+            pnl = Decimal(str(l["pnl_usd"])) if l.get("pnl_usd") is not None else None
+            exit_ = (avg + (pnl / qty) * (-1 if short else 1)) if pnl is not None and qty else None
+            net = Decimal(str(l["net_usd"])) if l.get("net_usd") is not None else None
+            r = l.get("r_net") or l.get("r")
+            held = max(0, int(l.get("at_ms") or 0) - int(entry.get("at_ms") or 0)) // 60_000
+            who = "Manual" if rt.is_manual(p) else (rt.strategy_name_of(p) or "Strategy")
+            from . import ui
+            out.append({"at_ms": int(l.get("at_ms") or 0), "number": signal_number(ident),
+                        "side": f"{'Short' if short else 'Long'} · {who}", "size": f"{qty.normalize():f} {ui.short(coin)}",
+                        "entry": ui.price_text(avg), "exit": ui.price_text(exit_) if exit_ is not None else "—",
+                        "net": money(net) if net is not None else "—",
+                        "tone": "" if net is None or net == 0 else "pos" if net > 0 else "neg",
+                        "r": r_text(Decimal(str(r))) if r is not None else "—",
+                        "held": f"{held // 1440} d" if held >= 1440 else f"{held // 60} h" if held >= 60 else f"{held} min"})
+        return sorted(out, key=lambda x: -x["at_ms"])
+
+    def asset_page(self, slug, origin=None, trade=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market."""
         from openinterests.research import manual
@@ -764,7 +806,12 @@ class Desk:
             o = int(origin) if origin not in (None, "") else None
         except (TypeError, ValueError):
             o = None
+        try:
+            chosen = int(trade) if trade not in (None, "") else None
+        except (TypeError, ValueError):
+            chosen = None
         return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
+                               history=self._history(coin), trade=chosen,
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main",
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
@@ -1888,7 +1935,8 @@ def _handler(desk: Desk):
                 q = parse_qs(url.query)
                 try:
                     with desk.service._verrou:
-                        text = desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0])
+                        text = desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
+                                               (q.get("trade") or [None])[0])
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset page %s", url.query)
                     return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")

@@ -323,8 +323,29 @@ def position_tab(state: dict) -> str:
 
 # -- the page ------------------------------------------------------------------------------------------------------
 
+def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
+    """HISTORY (UX-M1 t8c): the asset's closed trades, newest first — Closed, Side, Size, Entry, Exit, Net, R, Held; the
+    trade opened from the Journal first and marked, the others after it."""
+    if not rows:
+        return ""
+    rows = sorted(rows, key=lambda r: (r["number"] != chosen, -r["at_ms"]))
+    cols = ("Closed", "Side", "Size", "Entry", "Exit", "Net", "R", "Held")
+    head = "".join(f'<span class="th">{c}</span>' for c in cols)
+    cells = ""
+    phone = ""
+    for k, r in enumerate(rows):
+        sel = " sel" if chosen is not None and r["number"] == chosen else ""
+        from .market import paris_day
+        vals = (paris_day(r["at_ms"]).rsplit(" ", 1)[0], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
+        cells += "".join(f'<span class="td{sel}{" s0" if sel and i == 0 else ""}{" " + r["tone"] if i in (5, 6) and not sel else ""}">'
+                         f'{h(v)}</span>' for i, v in enumerate(vals))
+        phone += (f'<div class="hcard{sel}">' + "".join(_hr(c, h(v), r["tone"] if c in ("Net", "R") else "")
+                                                         for c, v in zip(cols, vals)) + "</div>")
+    return f'<div class="ptab hist" style="--n:8">{head}{cells}</div><div class="ptabm">{phone}</div>'
+
+
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
-         candles: list, now_ms: int, net: str, cvd_pair=None, books=None) -> str:
+         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
     header, chart, tabs —, the trade panel on the right."""
     table = columns.facts(capture, bases)
@@ -349,11 +370,12 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
         p = dict(p, held=[dict(x, role="placed") if x["title"] == "Entry" else x for x in p["held"]])
     oi_total = sum((x["oi"] for x in table.values() if x.get("oi") is not None), D(0))
     from .market import chart_html
-    orders, position = orders_tab(state), position_tab(state)
-    active = "Position" if position else "Orders" if orders else "Data"
+    orders, position, hist = orders_tab(state), position_tab(state), history_tab(list(history), chosen=trade)
+    #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
+    active = ("History" if trade is not None and hist else "Position" if position else "Orders" if orders else "Data")
     below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books),
-                  "Orders": orders, "Position": position}, active=active,
-                 counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0})
+                  "Orders": orders, "Position": position, "History": hist}, active=active,
+                 counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)})
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid">'
@@ -510,6 +532,9 @@ CSS = """
 .ptab .th{color:#8A8A93;font-size:12.5px;white-space:nowrap}.ptab .td{color:#F2F2F0;font-size:14px;white-space:nowrap}
 .ptab .td em{font-style:normal;color:#8A8A93}.ptab .td.pos{color:#26a69a}.ptab .td.neg{color:#ef5350}
 .ptabm{display:none}
+.ptab .td.sel{font-weight:600;color:#F2F2F0}.ptab .td.s0{border-left:2px solid #4ADE80;padding-left:8px}
+.ptabm .hcard{padding:4px 0 10px;border-bottom:1px solid #232327}.ptabm .hcard.sel{border-left:2px solid #4ADE80;padding-left:12px;
+ background:rgba(74,222,128,.05);border-radius:4px}
 .wz .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
 .wzbox{position:fixed;z-index:52;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100vw - 32px);
  padding:18px;border-radius:16px;background:#141416;border:1px solid #2A2A2F}

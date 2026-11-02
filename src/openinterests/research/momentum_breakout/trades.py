@@ -750,6 +750,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
              "performance.html": ui.redirect("journal.html")}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
+        if f.get("origin") == "manual":
+            continue                                    # its page is its asset's (§0quinquies.7): the render leads there
         coin, n = f["instrument"], f["approval"]["number"]
         t = summary.get(f["approval"]["intention_id"]) or {}
         entry = t.get("entry") or {}
