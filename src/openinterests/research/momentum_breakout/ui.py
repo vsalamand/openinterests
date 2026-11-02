@@ -616,20 +616,14 @@ def market_states(fiches, *, held=None, prepared=()) -> "tuple[dict, dict]":
 
 
 def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
-    """Every market of the strategy's universe (the latest capture), by 24h volume,
-    filtered as one types. NO MARKET PAGE (Vincent, 2026-10-16): a market with a position, or a plan to decide
-    (`now_ms`), opens that trade's page; the others open none."""
+    """SEARCH, ITS OWN LIST (UX-M1 m7; Vincent, 2026-11-02: never a column's filter): every market of the latest
+    capture, by 24h volume, filtered as one types; each opens its asset's page (manual trade process mandate, revision
+    6, §0quinquies.7) — its trade, if any, followed there."""
     ctx = (capture or {}).get("ctx", {})
-    trades = {}
-    for f in fiches:
-        if is_open(f) or (now_ms is not None and is_candidate(f, now_ms)):
-            href = page_href(f)
-            if href and (f["instrument"] not in trades or is_open(f)):
-                trades[f["instrument"]] = href
     rows = []
     for coin, values in sorted(ctx.items(), key=lambda kv: -D(kv[1][4])):
-        href = trades.get(coin)
-        tag = "a" if href else "div"
+        href = asset_href(coin)
+        tag = "a"
         rows.append(f'<{tag} class="row" data-name="{h(short(coin).lower())}"'
                     + (f' href="{h(href)}"' if href else "")
                     + f' data-net="main" data-coin="{h(coin)}">{logo(coin)}<div class="mid">'

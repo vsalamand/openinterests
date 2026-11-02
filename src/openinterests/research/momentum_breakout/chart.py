@@ -65,7 +65,10 @@ def save_candles(root, by_coin: dict, *, close_ms: int, interval: str = "4h") ->
     folder = Path(root) / CANDLES_DIR
     folder.mkdir(parents=True, exist_ok=True)
     for coin, candles in by_coin.items():
-        rows = [[k["t"], str(k["o"]), str(k["h"]), str(k["l"]), str(k["c"])] for k in candles]
+        #: ITS VOLUME TOO when read (Hyperliquid's `v`, the market's units): the asset page's volume bars (manual trade
+        #: process, UX-M1 a6); a file kept before has five columns and still loads
+        rows = [[k["t"], str(k["o"]), str(k["h"]), str(k["l"]), str(k["c"])] + ([str(k["v"])] if "v" in k else [])
+                for k in candles]
         path = _kept(root, coin, interval)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_bytes(gzip.compress(json.dumps(
@@ -81,8 +84,8 @@ def load_candles(root, coin: str, interval: str = "4h") -> list:
         doc = json.loads(gzip.decompress(path.read_bytes()))
     except (OSError, ValueError):
         return []
-    return [{"t": t, "o": Decimal(o), "h": Decimal(h), "l": Decimal(l), "c": Decimal(c)}
-            for t, o, h, l, c in doc["candles"]]
+    return [dict({"t": r[0], "o": Decimal(r[1]), "h": Decimal(r[2]), "l": Decimal(r[3]), "c": Decimal(r[4])},
+                 **({"v": Decimal(r[5])} if len(r) > 5 else {})) for r in doc["candles"]]
 
 
 def kept_close(root, coin: str) -> "int | None":
@@ -379,6 +382,40 @@ function oiHeldNames(el, c, s, xs) {
   setTimeout(place, 400);
   c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
 }
+//: THE ASSET PAGE'S LEGEND AND VOLUME (manual trade process, UX-M1 a6; pump.fun's chart), on that page alone (`legend`):
+//: the open, high, low and close of the candle under the cursor, else the last, its change from the close before; its
+//: volume in the market's own units (Hyperliquid's `v`), bars under the candles
+function oiLegend(el, c, s, p) {
+  var L = LightweightCharts, bars = p.bars || [], unit = p.coin.split(":").pop(), dec = p.dec === undefined ? 4 : p.dec;
+  var vols = bars.filter(function (k) { return k.volume !== undefined; });
+  if (vols.length && L.HistogramSeries) {
+    var v = c.addSeries(L.HistogramSeries, {priceScaleId: "vol", priceFormat: {type: "volume"}, lastValueVisible: false,
+      priceLineVisible: false});
+    c.priceScale("vol").applyOptions({scaleMargins: {top: .87, bottom: 0}, visible: false});
+    v.setData(vols.map(function (k) { return {time: k.time, value: k.volume,
+      color: k.close >= k.open ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)"}; }));
+  }
+  var box = el.querySelector(".ohlc");
+  if (!box) { box = document.createElement("div"); box.className = "ohlc"; el.appendChild(box); }
+  function f(x) { return (+x).toFixed(dec); }
+  function vol(x) { var a = Math.abs(x), u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
+    for (var i = 0; i < u.length; i++) if (a >= u[i][0]) return (x / u[i][0]).toFixed(2) + u[i][1];
+    return (+x).toFixed(a >= 10 ? 0 : 2); }
+  var index = {}, hover = null;
+  bars.forEach(function (k, i) { index[k.time] = i; });
+  function show() {
+    var d = s.data(), i = hover === null ? d.length - 1 : hover, b = d[i], a = d[i - 1], k = bars[i] || {};
+    if (!b) { box.hidden = true; return; }
+    box.hidden = false;
+    var ch = a ? (b.close / a.close - 1) * 100 : null, cls = ch === null || ch >= 0 ? "pos" : "neg";
+    box.innerHTML = '<div class="' + cls + '">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " C " + f(b.close)
+      + (ch === null ? "" : " " + (ch >= 0 ? "+" : "\u2212") + Math.abs(ch).toFixed(2) + "%") + "</div>"
+      + (k.volume === undefined ? "" : '<div class="vl">Volume ' + vol(k.volume) + " " + unit + "</div>"); }
+  c.subscribeCrosshairMove(function (q) {
+    hover = q && q.time !== undefined && index[q.time] !== undefined ? index[q.time] : null; show(); });
+  c.oiLegend = show;
+  show();
+}
 function oiDrawChart(el, p, o) {
   o = o || {};
   var L = LightweightCharts, H4 = 14400, small = !!o.small, web = !!o.web;
@@ -406,6 +443,7 @@ function oiDrawChart(el, p, o) {
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
   //: fixed decimals read every kPEPE price « 0.00 » on its card)
   if (p.dec !== undefined) s.applyOptions({priceFormat: {type: "price", precision: p.dec, minMove: Math.pow(10, -p.dec)}});
+  if (web && p.legend) oiLegend(el, c, s, p);
   c.oiLines = []; c.oiLast = web && !p.to; c.oiSeries = s; c.oiNet = p.net || "main";
   function Box(p0, p1, color) { this.p0 = p0; this.p1 = p1; this.color = color; }
   Box.prototype.attached = function (a) { this.a = a; };
@@ -742,6 +780,7 @@ function oiTimeframes(el, bar, p) {
     if (e.detail.net !== (p.net || "main") || v === undefined || !chart || p.to) return;
     var d = chart.oiSeries.data(), k = d[d.length - 1], x = +v;
     if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
+    if (k && chart.oiLegend) chart.oiLegend();
   });
   var buttons = bar.querySelectorAll("button");
   //: THE TAB SAYS THE UNIT DRAWN (independent review, 2026-10-20): a unit whose read failed never stays selected over
@@ -762,7 +801,7 @@ function oiTimeframes(el, bar, p) {
         .then(function (r) { return r.json(); })
         .then(function (cs) {
           if (!Array.isArray(cs) || !cs.length) throw "no candles";
-          var bars = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })
+          var bars = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; })
                        .filter(function (k) { return last === null || k.time <= last; });
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
@@ -786,7 +825,7 @@ function oiTimeframes(el, bar, p) {
     body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: "4h", startTime: last, endTime: Date.now()}})})
     .then(function (r) { return r.json(); })
     .then(function (cs) {
-      var fresh = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c}; })
+      var fresh = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; })
                     .filter(function (k) { return k.time * 1000 >= last; });
       if (!fresh.length) return;
       base = base.filter(function (k) { return k.time * 1000 < last; }).concat(fresh);

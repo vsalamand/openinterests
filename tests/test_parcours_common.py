@@ -265,7 +265,9 @@ def test_no_market_page_every_link_opens_the_trade_page(tmp_path, sdk_types):
     for which, r in s.recs.items():
         n = int(s.proposal(r["id"])["intention_id"].split("-")[2])
         href = ui.trade_href(r["instrument"], n)
-        assert re.findall(r'href="([^"]+)"[^>]*data-coin="' + r["instrument"] + '"', files["search.html"]) == [href]
+        #: SEARCH OPENS THE ASSET'S PAGE, its trade followed there (revision 6, §0quinquies.7)
+        assert re.findall(r'href="([^"]+)"[^>]*data-coin="' + r["instrument"] + '"', files["search.html"]) == [
+            ui.asset_href(r["instrument"])]
         s.tap("o", s.proposal(r["id"])["message_id"], r["id"])                 # Telegram → the Trade page
         card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
         assert f'href="http://dash{href}"' in s.tn.sc.double.envoyes[card]["text"], which

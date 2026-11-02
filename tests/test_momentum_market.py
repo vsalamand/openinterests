@@ -143,7 +143,8 @@ def test_every_trade_has_its_page_no_market_has_one_and_the_library_is_served_on
     assert all("TradingView Lightweight Charts" not in page for name, page in files.items() if name.endswith(".html"))
 
 
-def test_the_search_opens_the_trade_page_of_a_market_that_has_one_and_no_market_page():
+def test_the_search_opens_every_asset_s_page_and_no_market_page():
+    """Search opens the asset's page, one per asset (manual trade process mandate, revision 6, §0quinquies.7)."""
     body = ui.search_body([before_the_trade()], capture=CAPTURE, now_ms=SUN_0601)
-    assert 'href="/trade/3"' in body and "/market/" not in body
-    assert '<div class="row" data-name="btc"' in body                     # no plan, no position: no page to open
+    assert 'href="/asset/aave/"' in body and "/market/" not in body
+    assert '<a class="row" data-name="btc" href="/asset/btc/"' in body

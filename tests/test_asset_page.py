@@ -9,6 +9,7 @@ import os
 import re
 import socket
 import threading
+from decimal import Decimal as D
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -16,6 +17,7 @@ import pytest
 
 from openinterests.research import manual
 from openinterests.research.momentum_breakout import capture, chart, ui
+from openinterests.research.momentum_breakout.chart import H4_MS
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -379,3 +381,56 @@ def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_pa
     assert levels({"coin": "AVAX", "unit": "4h"})["chosen"] == {"stop": swing["words"]}
     assert levels({"coin": "AVAX", "unit": "15m"})["unknown"] == {"*": "not available on this unit"}
     assert levels({"coin": "NOPE", "unit": "4h"})["unknown"] == {"*": "NOPE is not listed"}
+
+
+def test_on_a_phone_approve_stays_in_reach_once_the_panel_leaves_the_screen(tmp_path, sdk_types, browser):
+    """Mandate §7, criterion 3: the same press at the bottom once the panel's button is out of view."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 760})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.evaluate("window.scrollTo(0, 0)")
+    p.wait_for_selector(".adock:not([hidden])")
+    assert p.inner_text(".adock .go") == "Approve trade"
+    p.click(".adock .go")
+    p.wait_for_selector('#oiprep [data-go="confirm"]')
+    p.set_viewport_size({"width": 1280, "height": 900})
+    assert not p.is_visible(".adock")
+    srv.server.shutdown()
+
+
+def test_the_chart_says_the_candle_s_ohlc_its_change_and_its_volume(tmp_path, sdk_types, browser):
+    """UX-M1 a6 (pump.fun's chart): the last closed candle's O H L C, its change from the close before and its volume
+    in the market's units, bars under the candles; the candle under the cursor once one points at it."""
+    s = scene(tmp_path)
+    t = s.now_ms() // H4_MS * H4_MS
+    rows = [{"t": t - (40 - i) * H4_MS, "o": D("10") + D(i) / 100, "h": D("10.6") + D(i) / 100, "l": D("9.8") + D(i) / 100,
+             "c": D("10.1") + D(i) / 100, "v": D(1000 + i)} for i in range(40)]
+    chart.save_candles(s.root, {"AVAX": rows}, close_ms=t)
+    assert chart.load_candles(s.root, "AVAX")[-1]["v"] == D("1039")
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector(".ohlc:not([hidden])")
+    last, before = rows[-1], rows[-2]
+    ch, n = (last["c"] / before["c"] - 1) * 100, chart.price_decimals(D("10.5"))       # the market's own precision
+    assert p.inner_text(".ohlc").split("\n") == [
+        f"O {last['o']:.{n}f} H {last['h']:.{n}f} L {last['l']:.{n}f} C {last['c']:.{n}f} +{ch:.2f}%", "Volume 1.04K AVAX"]
+    #: THE CANDLE UNDER THE CURSOR
+    box = p.locator("#oichart").bounding_box()
+    p.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.5)
+    p.wait_for_function("!document.querySelector('.ohlc').textContent.startsWith('O %s')" % f"{last['o']:.{n}f}")
+    assert re.match(r"O \d+\.\d+ H .* Volume 1\.0[0-3]K AVAX$", p.inner_text(".ohlc").replace("\n", " "))
+    srv.server.shutdown()
+
+
+def test_a_kept_file_without_volume_still_loads(tmp_path):
+    import gzip
+    path = chart._kept(tmp_path, "AVAX", "4h")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(gzip.compress(json.dumps({"coin": "AVAX", "close_ms": 1, "candles": [[0, "1", "2", "0.5", "1.5"]]})
+                                   .encode()))
+    assert chart.load_candles(tmp_path, "AVAX") == [{"t": 0, "o": D(1), "h": D(2), "l": D("0.5"), "c": D("1.5")}]

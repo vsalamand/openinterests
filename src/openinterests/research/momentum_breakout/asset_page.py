@@ -68,7 +68,8 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
     preparation's prices as the trade page draws a plan's: Entry (a limit, dashed until it is on the book; Market's
     bound), Stop, Target, their box once the three are set."""
     bars = [{"time": k["t"] // 1000, "open": float(k["o"]), "high": float(k["h"]), "low": float(k["l"]),
-             "close": float(k["c"])} for k in candles if k["t"] + H4_MS <= now_ms]
+             "close": float(k["c"]), **({"volume": float(k["v"])} if "v" in k else {})}
+            for k in candles if k["t"] + H4_MS <= now_ms]
     stop = float(draft["stop"]) if draft.get("stop") else None
     target = float(draft["target"]) if draft.get("target") else None
     entry = (float(draft["entry"]) if draft.get("kind") == "limit" and draft.get("entry")
@@ -87,7 +88,7 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
             "entry": entry if complete else None, "entry_label": "Entry", "limit": None,
             #: THE BOX FROM THE CANDLE FORMING NOW, whatever candles the browser reads (none kept here)
             "from": now_ms // H4_MS * H4_MS // 1000, "dec": chart.price_decimals(D(str(ref))),
-            "levels": [], "keys": [], "abc": [], "fills": [], "net": net, "held": held}
+            "levels": [], "keys": [], "abc": [], "fills": [], "net": net, "held": held, "legend": True}
 
 
 # -- the tabs ------------------------------------------------------------------------------------------------------
@@ -404,6 +405,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid">'
             f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside">{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
+            #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
+            #: screen, the same button at the bottom, above the tabs — the same press, never another
+            + '<div class="adock" hidden><button type="button" class="go"></button></div>'
             + f"<script>{SCRIPT}</script>")
     return ui.shell(f"{ui.short(coin)}", "Markets", body, wide=True).replace('<div class="page wide">',
                                                                             '<div class="page wide tri">', 1)
@@ -508,6 +512,10 @@ P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
   var s=t.closest("[data-set]");if(s){var c={};c[s.dataset.set]=s.dataset.v;return post(c,P.querySelector(".why"));}
   var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
 document.addEventListener("click",function(e){if(M&&!M.contains(e.target))close();});
+var G=P.querySelector(".go"),K=document.querySelector(".adock");
+if(G&&K&&window.IntersectionObserver){var KB=K.querySelector("button");KB.textContent=G.textContent;KB.disabled=G.disabled;
+  KB.addEventListener("click",function(){G.click();});
+  new IntersectionObserver(function(es){K.hidden=es[0].isIntersecting||window.innerWidth>=900;}).observe(G);}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 })();"""
 
@@ -521,6 +529,10 @@ CSS = """
 .tri .tfbar button{min-width:0;min-height:34px;padding:0 10px;border:0;background:none;color:#8A8A93;text-transform:lowercase;font-weight:500}
 .tri .tfbar button.on{background:none;color:#4ADE80;font-weight:600}
 .tri .chartcard{border:0;background:none;padding:0}
+.tri .chartbox{position:relative}
+.ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 12.5px 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
+ color:#9A9A96}.ohlc .pos{color:#26a69a}.ohlc .neg{color:#ef5350}.ohlc .vl{margin-top:3px}
+@media (max-width:899px){.ohlc{font-size:10.5px;left:8px}}
 .dh.pf .name{font-size:20px;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:#8A8A93;font-size:12.5px}.kst b{font-size:14px;font-weight:600;color:#F2F2F0;white-space:nowrap}
@@ -568,6 +580,11 @@ CSS = """
 .psheet .pno{min-height:44px;padding:0 12px;border:0;background:none;color:#F2F2F0;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .psheet .pgo{min-height:44px;padding:0 22px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;font:600 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .row.cr.here{background:#13161D;box-shadow:inset 3px 0 0 #58a6ff}
+.adock{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));z-index:3;padding:10px 16px;
+ background:#0A0A0B;border-top:1px solid rgba(255,255,255,.09)}
+.adock .go{width:100%;min-height:48px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;
+ font:600 16px 'IBM Plex Sans',system-ui,sans-serif}.adock .go:disabled{background:#1F1F23;color:#6E6E6A}
+@media (min-width:900px){.adock{display:none!important}}
 .sumr .sumh{font-size:17px;font-weight:600;color:#F2F2F0;padding:2px 0 8px}
 .sumr .acts{display:flex;flex-direction:column;margin:14px 0 10px;border:1px solid #232327;border-radius:12px;overflow:hidden}
 .sumr .act{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 14px;background:none;border:0;

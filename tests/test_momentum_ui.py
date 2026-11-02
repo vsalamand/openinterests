@@ -75,14 +75,14 @@ def test_the_next_scan_is_the_detection_timer_s(now, nxt):
     assert ui.next_scan_ms(ms(now.replace("Z", ".000Z"))) == ms(nxt.replace("Z", ".000Z"))
 
 
-def test_the_search_lists_every_market_by_volume_and_opens_only_a_trade_s_page():
-    """NO MARKET PAGE (Vincent, 2026-10-16): a market with a plan to decide or a position opens that trade's page."""
+def test_the_search_lists_every_market_by_volume_and_opens_its_asset_s_page():
+    """NO MARKET PAGE (Vincent, 2026-10-16): each market opens its asset's page (revision 6, §0quinquies.7)."""
     f = before_the_trade()
     body = ui.search_body([f], capture=capture_of(
         BTC=("86004", 2.06e9), AAVE=("179.28", 1.3e7), BNB=("788.19", 1.05e7)),
         now_ms=ms(f["signal_expires_at"]) - 60_000)
     assert rows(body) == ["BTC", "AAVE", "BNB"]
-    assert body.count("<a class=\"row\"") == 1 and f'href="{ui.page_href(f)}"' in body and "/market/" not in body
+    assert body.count("<a class=\"row\"") == 3 and 'href="/asset/aave/"' in body and "/market/" not in body
     assert 'id="q" type="search"' in body and 'href="index.html">Cancel' in body
 
 
