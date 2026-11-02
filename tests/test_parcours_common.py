@@ -220,9 +220,12 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert [x["intention_id"] for x in decided] == [s.proposal(r["id"])["intention_id"]]
     s.tn.cycle(dt=2)
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
-    #: MARKETS — once filled, the market's row says its position and opens the trade's page, in every column
-    rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">.*?</a>', s.site()["index.html"])
-    assert rows and set(rows) == {href}
+    #: MARKETS — once filled, the market's row says its position and opens its asset's page, where the trade is
+    #: followed (arbitrages G and L), in every column
+    home = s.site()["index.html"]
+    rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
+    assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}
+    assert re.search(r'data-coin="' + coin + r'">.*?<span class="stag">Long</span>', home)
     if which == "other" and channel == "web":
         pinned("rec-list-orders-on.html", lst["text"], "telegram")
         pinned("rec-card-order-possible.html", text, "telegram")

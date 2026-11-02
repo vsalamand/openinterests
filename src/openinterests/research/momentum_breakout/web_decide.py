@@ -691,26 +691,16 @@ class Desk:
             from . import ui
             plan = recs_plan(m)
             limit = (m.get("order") or {}).get("price")
-            st = self.state(m["id"])
-            f = self._plan(m["id"])
-            proposition = self._proposal(f) if f else None
-            if st.get("panel") == "filled" and proposition is not None:
-                st["held"] = self._asset_position(f, proposition)
-                held = (st["held"] or {}).get("held") or {}
-                if held.get("size") and held.get("entry"):
-                    #: A CLOSE'S FEES, ESTIMATED (UX-M1, t7b): the taker's 0.045 % on the position's value
-                    st["est_fees"] = f"${abs(Decimal(held['size'])) * Decimal(held['entry']) * Decimal('0.00045'):,.2f}"
-            if st.get("panel") == "prepared" and proposition is not None:
-                from . import quotes, trade_view
-                q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
-                if q.get("qty"):
-                    st["size"] = trade_view.quote_figures(f, q)["size"]
-                    st["risk"] = trade_view.quote_figures(f, q)["risk"]
-            return {"coin": coin, "plan_id": m["id"], **st,
+            return {"coin": coin, "plan_id": m["id"], **self._follow(m["id"]),
                     #: THE TRADE AS ITS RECORD STATES IT, for the page's words: side, Market or Limit, its prices, its RR
-                    "manual": {"direction": m["direction"], "kind": "limit" if limit else "market", "limit": limit,
-                               "stop": m["stop"], "target": m["target"]["price"],
-                               "rr": str(ui.rr_now(plan, Decimal(limit or m["entry"]["reference_price"])) or "—")}}
+                    "trade": {"direction": m["direction"], "kind": "limit" if limit else "market", "limit": limit,
+                              "stop": m["stop"], "target": m["target"]["price"],
+                              "rr": str(ui.rr_now(plan, Decimal(limit or m["entry"]["reference_price"])) or "—")}}
+        sp = self._strategy_plan(coin)
+        if sp is not None:
+            got = self._strategy_view(coin, sp)
+            if got is not None:
+                return got
         d = manual.draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"}
         got = self.service._prix_testnet(coin)
         now = None if got is None else Decimal(str(got[0]))
@@ -816,6 +806,52 @@ class Desk:
                                now_ms=now_ms, net="test" if network.shown() else "main",
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
 
+    def _follow(self, plan_id) -> dict:
+        """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's
+        rows and a close's estimated fees once filled, its size and risk while its limit rests."""
+        st = self.state(plan_id)
+        f = self._plan(plan_id)
+        proposition = self._proposal(f) if f else None
+        if st.get("panel") == "filled" and proposition is not None:
+            st["held"] = self._asset_position(f, proposition)
+            held = (st["held"] or {}).get("held") or {}
+            if held.get("size") and held.get("entry"):
+                #: A CLOSE'S FEES, ESTIMATED (UX-M1, t7b): the taker's 0.045 % on the position's value
+                st["est_fees"] = f"${abs(Decimal(held['size'])) * Decimal(held['entry']) * Decimal('0.00045'):,.2f}"
+        if st.get("panel") == "prepared" and proposition is not None:
+            from . import quotes, trade_view
+            q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
+            if q.get("qty"):
+                fig = trade_view.quote_figures(f, q)
+                st["size"], st["risk"] = fig["size"], fig["risk"]
+        return st
+
+    def _strategy_plan(self, coin) -> "str | None":
+        """THE STRATEGY'S TRADE A MARKET HOLDS, as the minute's render wrote it (`markets-states.json`): a plan to
+        decide, its order or its position; None."""
+        try:
+            return (json.loads((Path(self.service._momentum) / MARKET_STATES).read_text()).get("plans") or {}).get(coin)
+        except (OSError, ValueError, AttributeError):
+            return None
+
+    def _strategy_view(self, coin, plan_id) -> "dict | None":
+        """A STRATEGY'S TRADE ON ITS ASSET'S PAGE (arbitrages G and L, UX-M1 v2 — a preview, the strategy pages' detail
+        later): its decision and its follow in the same panel as a manual trade's; its name and its signal's age under
+        the header. None when the desk has nothing to show for it."""
+        from . import ui
+        st = self._follow(plan_id)
+        f = self._plan(plan_id)
+        if f is None or st.get("panel") in (None, "none", "closed", "rejected"):
+            return None
+        limit = (f.get("limit_order") or {}).get("price")
+        basis = Decimal(str(limit or f["execution"]["suggested"]["entry_price"]))
+        return {"coin": coin, "plan_id": plan_id, **st, "is_strategy": True,
+                "trade": {"direction": f.get("direction") or "long", "kind": "limit" if limit else "market",
+                          "limit": limit, "stop": f["initial_stop"], "target": f["target"]["price"],
+                          "rr": str(ui.rr_now(f, basis) or "—")},
+                "strategy": {"name": ui.strategy_name(f), "at": (f.get("entry") or {}).get("at"),
+                             "until": f.get("signal_expires_at")}}
+
     def approve_asset(self, coin) -> dict:
         """APPROVE ON AN ASSET'S PAGE (§0quinquies.8, lot 2): its manual trade written from its preparation
         (`manual.create`, refused in its own words), proposed and shown as a prepared entry is — the fresh quote, the
@@ -824,6 +860,11 @@ class Desk:
         from openinterests.research import manual
         root = Path(self.service._momentum)
         m = manual.live(root, coin, self.service._approval_dir)
+        sp = self._strategy_plan(coin) if m is None else None
+        if sp is not None and self._strategy_view(coin, sp) is not None:
+            #: A STRATEGY'S TRADE: its own Approve, as on its card and its trade page
+            out = self.press(sp, "approve")
+            return {**out, "state": self.asset(coin)}
         if m is None:
             st = self.asset(coin)
             d, fig = st.get("draft") or {}, st.get("figures") or {}

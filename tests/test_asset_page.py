@@ -314,3 +314,29 @@ def test_the_minute_s_render_holds_a_manual_trade_cancelled_before_its_fill(tmp_
         s.tn.cycle()
     files = pages.render_live(s.root, pages.load_fiches(s.root), rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
     assert "index.html" in files and s.desk.asset("AVAX")["panel"] == "prepare"
+
+
+
+def test_a_strategy_s_recommendation_on_its_asset_s_page_approve_then_confirm(tmp_path, sdk_types):
+    """THE SAME PAGE FOR A STRATEGY'S TRADE (arbitrages G and L, UX-M1 v2, a preview): its strategy and its signal's age
+    under the header, its trade block and Approve on the right; Approve then Confirm there send its order."""
+    from openinterests.research.momentum_breakout import capture as cap_
+    from tests.test_parcours_common import Path_
+    s = Path_(tmp_path)
+    r = s.recs["other"]
+    s.propose()
+    s.site()
+    d = s.desk()
+    coin = r["instrument"]
+    t = s.tn.sc.t * 1000
+    cap_.append(s.tn.sc.root, {"t_ms": t - 60_000, "ctx": {coin: ["1000", "3.45", "3.45", "0", "1000000"]}})
+    page = d.asset_page(ui.slug(coin))
+    assert '<div class="sigl">Divergence fade · signal' in page and 'data-go="approve"' in page
+    assert 'data-go="cancel"' not in page                      # a recommendation is rejected on its card or its page
+    got = d.approve_asset(coin)
+    assert got["ok"], got.get("say")
+    st = got["state"]
+    assert st["panel"] == "confirming" and st["plan_id"] == r["id"]
+    assert d.press(r["id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    s.tn.cycle(dt=2)
+    assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]

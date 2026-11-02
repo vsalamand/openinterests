@@ -19,6 +19,24 @@ H4_MS = 4 * 3_600_000
 
 # -- the header ----------------------------------------------------------------------------------------------------
 
+def signal_line(strategy: "dict | None", now_ms: int) -> str:
+    """A STRATEGY'S TRADE, UNDER THE HEADER (UX-M1 v2): its strategy and its signal's age — « Divergence fade · signal
+    1 min ago · 47 h left » —, no end said where its version has none."""
+    if not strategy:
+        return ""
+    from . import trade_view
+    parts = [h(strategy.get("name") or "")]
+    if strategy.get("at"):
+        age = max(0, now_ms - trade_view.ms_of(strategy["at"]))
+        parts.append(f"signal {age // 60_000} min ago" if age < 3_600_000 else f"signal {age // 3_600_000} h ago")
+    until = strategy.get("until")
+    if until and not until.startswith("2100"):
+        left = trade_view.ms_of(until) - now_ms
+        if left > 0:
+            parts.append(f"{left // 3_600_000} h left")
+    return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
+
+
 def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
@@ -185,7 +203,7 @@ def confirm_panel(state: dict) -> str:
     """APPROVE, THEN CONFIRM (UX-M1, t1; independent review, objection 1): the order named first in the product's words
     — « Buy · Limit », « Sell · Market » —, then the quote's figures, those Confirm submits; Place order for a limit,
     Confirm trade at Market; Cancel gives the preparation back. Approved but refused now: the reason, the act disabled."""
-    m = state.get("manual") or {}
+    m = state.get("trade") or {}
     card = state.get("card") or {}
     short, limit = m.get("direction") == "short", m.get("kind") == "limit"
     order = f'{"Sell" if short else "Buy"} · {"Limit" if limit else "Market"}'
@@ -209,7 +227,8 @@ def confirm_panel(state: dict) -> str:
     go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
           + f'<div class="row2"><button type="button" class="go" data-go="{act}"'
           + (f' data-quote="{h(quote)}"' if quote else "") + (" disabled" if why else "") + f">{h(label)}</button></div>"
-          '<button type="button" class="pcancel" data-go="cancel">Cancel</button></div></div>')
+          + ("" if state.get("is_strategy") else '<button type="button" class="pcancel" data-go="cancel">Cancel</button>')
+          + "</div></div>")
     return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}">'
             f'{rows}{go}</div>')
 
@@ -233,7 +252,7 @@ POSITION_COLS = ("P&L", "Entry", "Stop", "Target", "To the stop", "Size")
 
 
 def _side_word(state) -> str:
-    return "Short" if (state.get("manual") or {}).get("direction") == "short" else "Long"
+    return "Short" if (state.get("trade") or {}).get("direction") == "short" else "Long"
 
 
 def _held_rows(state, keep) -> list:
@@ -302,7 +321,7 @@ def orders_tab(state: dict) -> str:
     """ORDERS: the limit on the book — its type, its price, its stop and Target « at the fill », RR, risk, size."""
     if state.get("panel") != "prepared" or not state.get("cancel") and "cancelling" not in (state.get("head") or ""):
         return ""
-    m, card = state.get("manual") or {}, state.get("card") or {}
+    m, card = state.get("trade") or {}, state.get("card") or {}
     short = m.get("direction") == "short"
     plain = lambda v: _re.sub(r" · (at the fill|limit)$", "", v or "—")          # noqa: E731
     return _table([("Type", "Limit sell" if short else "Limit buy", ""), ("Entry", h(plain(card.get("entry"))), ""),
@@ -357,7 +376,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     draft = state.get("draft") or {}
     side = states.get(coin) if states.get(coin) in ("Long", "Short") else (
         _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
-    m = state.get("manual") or {}
+    m = state.get("trade") or {}
     if m:
         #: A TRADE UNDER WAY DRAWS ITS OWN PRICES: its limit (on the book once placed), its stop and Target; filled, the
         #: fill and what really rests (`market.held_lines`)
@@ -379,7 +398,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid">'
-            f'<div class="dchart">{head(coin, f, side=side)}{chart_html(p)}</div>'
+            f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside">{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
             + f"<script>{SCRIPT}</script>")
     return ui.shell(f"{ui.short(coin)}", "Markets", body, wide=True).replace('<div class="page wide">',
@@ -458,6 +477,7 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
 P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
+    if(a==="confirm"&&!P.dataset.plan)return;
     if(a==="cancel")return act("/api/asset/cancel",{coin:coin},g);
     if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);
     if(a==="cancel-order")return act("/api/cancel",{plan:P.dataset.plan},g);
@@ -476,6 +496,7 @@ CSS = """
 .lp{display:none}
 .dh.pf{border-bottom:1px solid #1F1F24;padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .kst em{white-space:nowrap}
+.sigl{color:#9A9A96;font-size:14px;padding:8px 0 0}
 .tri .tfbar button{min-width:0;min-height:34px;padding:0 10px;border:0;background:none;color:#8A8A93;text-transform:lowercase;font-weight:500}
 .tri .tfbar button.on{background:none;color:#4ADE80;font-weight:600}
 .tri .chartcard{border:0;background:none;padding:0}

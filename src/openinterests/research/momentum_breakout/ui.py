@@ -663,7 +663,8 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, p
     `trades.pages`' — one source (2026-10-13)."""
     from . import columns
     words, hrefs = market_states(fiches, held=held, prepared=prepared)
-    home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs=hrefs, config=config,
+    #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
+    home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
                                                      now_ms=now_ms), wide=True)
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}

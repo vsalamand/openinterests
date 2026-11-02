@@ -955,7 +955,7 @@ def _with_trader_account(render):
 
 
 @_with_trader_account
-def _write_states(root, words: dict, hrefs: dict) -> None:
+def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
     import os
@@ -963,7 +963,7 @@ def _write_states(root, words: dict, hrefs: dict) -> None:
         return
     p = Path(root) / "markets-states.json"
     tmp = p.with_name(f".{p.name}.tmp")
-    tmp.write_text(json.dumps({"words": words, "hrefs": hrefs}, separators=(",", ":")))
+    tmp.write_text(json.dumps({"words": words, "hrefs": hrefs, "plans": plans or {}}, separators=(",", ":")))
     os.replace(tmp, p)
 
 
@@ -1021,7 +1021,10 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     from openinterests.research import manual
     #: WHAT MARKETS SAYS OF EACH MARKET, for the asset's page the desk renders on demand (lot 2)
     words, hrefs_ = ui.market_states(former + recos, held=acct["positions"] if acct else {})
-    _write_states(root, words, hrefs_)
+    #: THE STRATEGY'S TRADE EACH MARKET HOLDS — a plan to decide, its order, its position — for its asset's page
+    plans = {f["instrument"]: f["plan_id"] for f in former + recos + waits if f.get("origin") != "manual"
+             and (ui.is_open(f) or ui.is_candidate(f, rendered_ms) or f.get("limit_order") or f.get("wait"))}
+    _write_states(root, words, hrefs_, plans)
     files.update(ui.pages(
         former + recos, capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms,
         held=acct["positions"] if acct else {},
