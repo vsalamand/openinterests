@@ -115,3 +115,18 @@ def test_a_refusal_names_the_criterion_never_the_document_s_structure(editor):
     with pytest.raises(ed.Refused) as got:
         editor.edit(momentum.ID, {"op": "risk", "field": "risk_per_plan", "value": "-0.05"})
     assert "$" not in str(got.value) and str(got.value).startswith("Risk per plan: ")
+
+
+def test_a_manual_trade_s_assisted_prices_are_the_editor_s_route_behind_the_press_header(editor):
+    """Manual trade process, lot 2b: the asset page asks the editor's process, never the order path, for its assisted
+    prices (`manual_assist`) — read only, behind the same header as every POST."""
+    asked = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(editor, assisted=lambda b: asked.append(b) or {"entry": []}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    try:
+        assert _call(port, "POST", "/api/strategies/assisted", {"coin": "AVAX", "unit": "4h"}, header=False)[0] == 403
+        assert _call(port, "POST", "/api/strategies/assisted", {"coin": "AVAX", "unit": "4h"}) == (200, {"entry": []})
+        assert asked == [{"coin": "AVAX", "unit": "4h"}]
+    finally:
+        server.shutdown()

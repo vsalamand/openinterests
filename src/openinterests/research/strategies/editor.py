@@ -522,7 +522,7 @@ class Editor:
 ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan))?)?$")
 
 
-def handler(editor: Editor, *, preview=None, levels=None):
+def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
     """The editor process's HTTP handler: reads open, every write behind the press header."""
 
     class API(BaseHTTPRequestHandler):
@@ -574,6 +574,9 @@ def handler(editor: Editor, *, preview=None, levels=None):
                     return self._send(200, preview(body))
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
+                #: A MANUAL TRADE'S ASSISTED PRICES (`manual_assist`): read only, nothing written
+                if path == "/api/strategies/assisted" and assisted is not None:
+                    return self._send(200, assisted(body))
                 m = ROUTE.match(path)
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
                                                     "scan", "observe", "unobserve"):

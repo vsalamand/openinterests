@@ -1,0 +1,57 @@
+"""A MANUAL TRADE'S ASSISTED PRICES, SERVED BY THE STRATEGY EDITOR'S PROCESS (manual trade process mandate §1.3, lot 2b):
+Entry Limit, Stop, Target on the chart's unit (`entry_options.manual_options`, the Builder's own levels, Fib, EMAs and
+swings), from the candles of the network the order goes to, closed now and kept a minute; the preparation's own prices as
+anchors. Here and not in the approval service: no order path imports the strategies package (`test_strategies_guard`) —
+a price offered is only typed into the preparation, which the desk then sizes and gates as any typed price."""
+from __future__ import annotations
+
+import time
+from decimal import Decimal
+
+from openinterests.research import manual
+from openinterests.research.momentum_breakout import candles as cd, plans
+
+from . import entry_options as eo
+
+#: THE CANDLES READ PER UNIT: the unit's own for its swings and EMAs, the Daily and 4h for the key levels
+READS = (("unit", 320), ("1d", 800), ("4h", 60))
+KEEP_S = 60
+
+
+def assisted(root, *, post, clock=time.time, pacer=None):
+    """`run(body)` for `/api/strategies/assisted`: `{coin, unit}` → `{entry, stop, target, unknown, chosen}`, or why none
+    in `unknown["*"]` — never a guessed price."""
+    cache = {}
+
+    def run(body: dict) -> dict:
+        coin, unit = str(body.get("coin") or ""), str(body.get("unit") or "")
+        none = {"unit": unit, "entry": [], "stop": [], "target": []}
+        if unit not in eo.MANUAL_UNITS:
+            return dict(none, unknown={"*": "not available on this unit"})
+        try:
+            sizes = {a["name"]: int(a["szDecimals"]) for a in post({"type": "meta"})["universe"]}
+            mid = post({"type": "allMids"}).get(coin)
+        except Exception as exc:                            # noqa: BLE001 — not read: said, never guessed
+            return dict(none, unknown={"*": f"market not read ({type(exc).__name__})"})
+        if coin not in sizes:
+            return dict(none, unknown={"*": f"{coin} is not listed"})
+        if mid is None:
+            return dict(none, unknown={"*": "no price read"})
+        now_ms = int(clock() * 1000)
+        hit = cache.get((coin, unit))
+        if hit is None or time.monotonic() - hit[0] > KEEP_S:
+            def read(interval, n):
+                try:
+                    return cd.read(coin, interval, now_ms - n * cd.INTERVAL_MS[interval], now_ms, post=post, pacer=pacer)
+                except Exception as exc:                    # noqa: BLE001 — not read: said, never guessed
+                    return f"{interval} candles not read ({type(exc).__name__})"
+            hit = (time.monotonic(), *(read(unit if iv == "unit" else iv, n) for iv, n in READS))
+            cache[(coin, unit)] = hit
+        _t, unit_c, daily, four = hit
+        d = manual.draft(root, coin) or {"direction": "long"}
+        out = eo.manual_options(unit_c, daily, four, unit=unit, at_ms=now_ms, direction=d.get("direction", "long"),
+                                price=Decimal(str(mid)), entry=d.get("entry") if d.get("kind") == "limit" else None,
+                                stop=d.get("stop"), step=lambda v: plans.price_step(Decimal(str(v)), sizes[coin]))
+        return dict(out, unit=unit,
+                    chosen={k: d.get(f"{k}_from") for k in ("entry", "stop", "target") if d.get(f"{k}_from")})
+    return run

@@ -110,7 +110,6 @@ COLUMNS_PATH = "/api/markets/columns"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH = "/api/asset", "/api/asset/prepare"
 ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
-LEVELS_PATH = "/api/asset/levels"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
 MARKET_STATES = "markets-states.json"
 #: What the page says of a close, at each step the trader reports.
@@ -899,45 +898,6 @@ class Desk:
                                        "entry": limit, "stop": m["stop"], "target": m["target"]["price"]},
                           now_ms=int(self.clock() * 1000))
         return {"ok": True, "state": self.asset(coin)}
-
-    def levels(self, coin, unit) -> dict:
-        """THE ASSISTED PRICES ON THE CHART'S UNIT (mandate §1.3, lot 2b): Entry Limit, Stop, Target — from the candles
-        of the network the order goes to (its chart's), closed now, kept a minute; the preparation's own prices as
-        anchors; or why none."""
-        import time as _t
-        from openinterests.research import manual
-        from openinterests.research.strategies import entry_options as eo
-        from . import candles as cd, plans
-        root = Path(self.service._momentum)
-        now_ms = int(self.clock() * 1000)
-        if unit not in eo.MANUAL_UNITS:
-            return {"unit": unit, "entry": [], "stop": [], "target": [], "unknown": {"*": "not available on this unit"}}
-        circuit = self._circuit(coin)
-        if isinstance(circuit, str):
-            return {"unit": unit, "entry": [], "stop": [], "target": [], "unknown": {"*": circuit}}
-        cache = self.__dict__.setdefault("_levels_cache", {})
-        key = (coin, unit)
-        hit = cache.get(key)
-        if hit is None or _t.monotonic() - hit[0] > 60:
-            def read(interval, n):
-                try:
-                    return cd.read(coin, interval, now_ms - n * cd.INTERVAL_MS[interval], now_ms,
-                                   post=self.service._testnet_info)
-                except Exception as exc:                    # noqa: BLE001 — not read: said, never guessed
-                    return f"{interval} candles not read ({type(exc).__name__})"
-            hit = (_t.monotonic(), read(unit, 320), read("1d", 800), read("4h", 60))
-            cache[key] = hit
-        _t0, unit_c, daily, four = hit
-        d = manual.draft(root, coin) or {"direction": "long"}
-        got = self.service._prix_testnet(coin)
-        price = Decimal(str(got[0])) if got else None
-        if price is None:
-            return {"unit": unit, "entry": [], "stop": [], "target": [], "unknown": {"*": "no price read"}}
-        entry = d.get("entry") if d.get("kind") == "limit" else None
-        out = eo.manual_options(unit_c, daily, four, unit=unit, at_ms=now_ms, direction=d.get("direction", "long"),
-                                price=price, entry=entry, stop=d.get("stop"),
-                                step=lambda v: plans.price_step(Decimal(str(v)), circuit["szd"]))
-        return dict(out, chosen={k: d.get(f"{k}_from") for k in ("entry", "stop", "target") if d.get(f"{k}_from")})
 
     def prepare(self, coin, changes) -> dict:
         """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
@@ -2024,13 +1984,6 @@ def _handler(desk: Desk):
                 if text is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                 return self._html(200, text)
-            if url.path == LEVELS_PATH:
-                q = parse_qs(url.query)
-                try:
-                    return self._send(200, desk.levels((q.get("coin") or [""])[0], (q.get("unit") or [""])[0]))
-                except Exception as exc:                    # noqa: BLE001
-                    log.exception("web levels %s", url.query)
-                    return self._send(500, {"say": f"Levels unreadable ({type(exc).__name__})."})
             if url.path == ASSET_PATH:
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
                 try:
