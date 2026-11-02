@@ -109,7 +109,7 @@ NOTIFICATIONS_PATH = "/api/profile/notifications"
 COLUMNS_PATH = "/api/markets/columns"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH = "/api/asset", "/api/asset/prepare"
-ASSET_PAGE_PATH = "/api/page/asset"
+ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
 MARKET_STATES = "markets-states.json"
 #: What the page says of a close, at each step the trader reports.
@@ -212,6 +212,35 @@ class _Muted:
 
     def __getattr__(self, name):
         return getattr(self.inner, name)
+
+
+def recs_plan(m: dict) -> dict:
+    from openinterests.research import recommendations as recs
+    return recs.as_plan(m)
+
+
+class _Blind:
+    """THE TRANSPORT OF A MANUAL TRADE'S PRESSES (arbitrage A, ratified 2026-11-02: no Telegram message for a manual
+    trade): nothing reaches Telegram — its card is recorded under a number of its own, never sent; the press's answer
+    is kept for the page."""
+
+    #: A CARD NUMBER NO TELEGRAM MESSAGE HAS: far above any message of the chat, one per card
+    BASE = 1_000_000_000
+
+    def __init__(self, inner):
+        self.inner, self.answers = inner, []
+
+    def answer_callback_query(self, jeton, appui_id, texte, *, alert=False):
+        self.answers.append(texte)
+        return {"ok": True}
+
+    def send_message(self, *a, **k):
+        return {"message_id": self.BASE + int(time.time() * 1000) % 1_000_000_000}
+
+    send_photo = send_message
+
+    def __getattr__(self, name):
+        return lambda *a, **k: {}
 
 
 def ui_slug(coin: str) -> str:
@@ -335,6 +364,8 @@ class Desk:
         v["approval"] = None if ident is None else {"intention_id": ident, "number": signal_number(ident)}
         v["entry"] = {"at": r["issued_at"]}
         v["is_recommendation"] = True
+        #: A MANUAL TRADE (lot 2): proposed at its Approve, as a prepared entry is; no Telegram ever (arbitrage A)
+        v["is_manual"] = r.get("origin") == recs.MANUAL
         if r.get("waiting"):
             v["wait"] = recs.wait_view(r)
         elif r.get("order"):
@@ -479,7 +510,7 @@ class Desk:
                     got.update(self._position_view(f, proposition))
             return got
         proposition = self._proposal(f)
-        prepared_ = bool(f.get("wait") or f.get("limit_order"))
+        prepared_ = bool(f.get("wait") or f.get("limit_order") or f.get("is_manual"))
         #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): Market buy · Limit buy, and the limit chosen — never a
         #: price typed on its sheet
         chooser = f.get("entry_options") is not None
@@ -657,7 +688,14 @@ class Desk:
         root = Path(self.service._momentum)
         m = manual.live(root, coin, self.service._approval_dir)
         if m is not None:
-            return {"coin": coin, "plan_id": m["id"], **self.state(m["id"])}
+            from . import ui
+            plan = recs_plan(m)
+            limit = (m.get("order") or {}).get("price")
+            return {"coin": coin, "plan_id": m["id"], **self.state(m["id"]),
+                    #: THE TRADE AS ITS RECORD STATES IT, for the page's words: side, Market or Limit, its prices, its RR
+                    "manual": {"direction": m["direction"], "kind": "limit" if limit else "market", "limit": limit,
+                               "stop": m["stop"], "target": m["target"]["price"],
+                               "rr": str(ui.rr_now(plan, Decimal(limit or m["entry"]["reference_price"])) or "—")}}
         d = manual.draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"}
         got = self.service._prix_testnet(coin)
         now = None if got is None else Decimal(str(got[0]))
@@ -715,6 +753,48 @@ class Desk:
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main",
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
+
+    def approve_asset(self, coin) -> dict:
+        """APPROVE ON AN ASSET'S PAGE (§0quinquies.8, lot 2): its manual trade written from its preparation
+        (`manual.create`, refused in its own words), proposed and shown as a prepared entry is — the fresh quote, the
+        figures Confirm then submits —, without any Telegram message (arbitrage A); the preparation then lives in the
+        record."""
+        from openinterests.research import manual
+        root = Path(self.service._momentum)
+        m = manual.live(root, coin, self.service._approval_dir)
+        if m is None:
+            st = self.asset(coin)
+            d, fig = st.get("draft") or {}, st.get("figures") or {}
+            if st.get("why") or not fig.get("qty"):
+                return {"ok": False, "say": st.get("why") or "Set the stop and the Target first.", "state": st}
+            price = d.get("entry") if d.get("kind") == "limit" else st.get("now")
+            try:
+                m = manual.create(root, coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": price},
+                                  stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000),
+                                  approval_dir=self.service._approval_dir)
+            except manual.Refused as exc:
+                return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
+            manual.drop_draft(root, coin)
+        out = self.press(m["id"], "approve")
+        return {**out, "state": self.asset(coin)}
+
+    def cancel_asset(self, coin) -> dict:
+        """CANCEL BEFORE CONFIRM (lot 2): the manual trade approved but not confirmed is withdrawn — its proposal
+        rejected, its record revoked — and its preparation given back as it was; after Confirm, Cancel order is the
+        order's own gesture (`cancel`)."""
+        from openinterests.research import manual, recommendations as recs
+        root = Path(self.service._momentum)
+        m = manual.live(root, coin, self.service._approval_dir)
+        if m is None or self.state(m["id"]).get("panel") not in ("to_decide", "confirming", "not_proposed"):
+            return {"ok": False, "say": "Nothing to cancel here.", "state": self.asset(coin)}
+        if self.state(m["id"]).get("panel") == "confirming":
+            self.press(m["id"], "reject")
+        recs.revoke(root, m["id"], at_ms=int(self.clock() * 1000))
+        limit = (m.get("order") or {}).get("price")
+        manual.save_draft(root, coin, {"direction": m["direction"], "kind": "limit" if limit else "market",
+                                       "entry": limit, "stop": m["stop"], "target": m["target"]["price"]},
+                          now_ms=int(self.clock() * 1000))
+        return {"ok": True, "state": self.asset(coin)}
 
     def prepare(self, coin, changes) -> dict:
         """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
@@ -787,7 +867,9 @@ class Desk:
                 return None, str(exc)
             self._fold_replaced(line)
         if line["intention_id"] not in cartes_ouvertes(registry.read(s._cartes.path)):
-            rendu = r._transport.send_message(r._jeton, r._chat, r._ecran_initial(line), reply_markup=None, html=True)
+            #: A MANUAL TRADE'S CARD IS NEVER WRITTEN NOR SENT (arbitrage A): recorded under its own number alone
+            text = "" if rt.is_manual(line) else r._ecran_initial(line)
+            rendu = r._transport.send_message(r._jeton, r._chat, text, reply_markup=None, html=True)
             mid = _identifiant(rendu)
             s._cartes.enregistrer(line["intention_id"], line["nonce"], mid, instant=s._now())
             r._emetteur.armer({**line, "message_id": mid})
@@ -1591,6 +1673,17 @@ class Desk:
         finally:
             r._transport, r._emetteur._transport = saved
 
+    @contextmanager
+    def _blind(self):
+        r = self.service.repondeur
+        blind = _Blind(r._transport)
+        saved = (r._transport, r._emetteur._transport)
+        r._transport = r._emetteur._transport = blind
+        try:
+            yield blind
+        finally:
+            r._transport, r._emetteur._transport = saved
+
     def _card(self, proposition, muted) -> "int | None":
         """The plan's Telegram card, opened now — without a notification — if
         it was not: every web press lands on it, so Telegram shows it too."""
@@ -1675,12 +1768,13 @@ class Desk:
         if gesture not in GESTURES:
             return {"ok": False, "say": "Unknown action."}
         f = self._plan(plan_id)
+        quiet = self._blind if f is not None and f.get("is_manual") else self._muted
         #: AN ENTRY CHOSEN AT THE TRADE IS PROPOSED THE SAME WAY (Builder cadrage 42): its sheet, under a new number
         #: unless the proposal open states it already
-        if f is not None and (f.get("wait") or f.get("limit_order") or f.get("entry_chosen")) and gesture == "approve" \
-                and f["execution"]["state"] != "declared":
+        if f is not None and (f.get("wait") or f.get("limit_order") or f.get("entry_chosen") or f.get("is_manual")) \
+                and gesture == "approve" and f["execution"]["state"] != "declared":
             #: A WAIT'S FIRST APPROVE PROPOSES IT (M3, lot P4), its card opened in place, silently
-            with self.service._verrou, self._muted():
+            with self.service._verrou, quiet():
                 proposition, why = self._wait_proposal(f)
             if proposition is None:
                 return {"ok": False, "say": why, "state": self.state(plan_id)}
@@ -1692,7 +1786,7 @@ class Desk:
         if not est_testnet(proposition):
             #: MAINNET IS OUT OF THIS MANDATE, and a recommendation sends nothing.
             return {"ok": False, "say": "Recommendation only: no order can be sent from here."}
-        with self.service._verrou, self._muted() as muted:
+        with self.service._verrou, quiet() as muted:
             card = self._card(proposition, muted)
             if card is None:
                 return {"ok": False, "say": "The Telegram card could not be opened; nothing "
@@ -1792,6 +1886,10 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:
                 return self._send(*desk.set_columns(body))
+            if url.path == APPROVE_ASSET_PATH:
+                return self._send(200, desk.approve_asset(body.get("coin")))
+            if url.path == CANCEL_ASSET_PATH:
+                return self._send(200, desk.cancel_asset(body.get("coin")))
             if url.path == PREPARE_PATH:
                 with desk.service._verrou:
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))

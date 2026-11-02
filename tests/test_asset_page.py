@@ -120,6 +120,12 @@ class Served:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/asset/prepare":
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                if self.path == "/api/asset/approve":
+                    return self._send(200, desk.approve_asset(body.get("coin")))
+                if self.path == "/api/asset/cancel":
+                    return self._send(200, desk.cancel_asset(body.get("coin")))
+                if self.path == "/api/confirm":
+                    return self._send(200, desk.press(body.get("plan"), "confirm", quote_at=body.get("quote_at")))
                 return self._send(404, {})
 
         sock = socket.socket()
@@ -171,4 +177,40 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
     p.click(".pgo")
     p.wait_for_selector(".psay:not(:empty)")
     assert manual.draft(s.root, "AVAX")["stop"] == "10"
+    srv.server.shutdown()
+
+
+def test_approve_then_place_order_from_the_page_no_message(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    before = len(s.tn.sc.double.envoyes)
+    p.click('[data-go="approve"]')
+    p.wait_for_selector('[data-go="confirm"]')
+    panel = text(p.inner_html("#oiprep"))
+    assert panel.startswith("Order Buy · Limit Entry ") and "Place order" in panel and "Cancelled if Target or stop first" in panel
+    p.click('[data-go="confirm"]')
+    p.wait_for_selector('[data-go="confirm"]', state="detached")
+    s.tn.cycle(dt=2)
+    [o] = s.entries()
+    assert str(o["px"]) in ("10.2", "10.20") and len(s.tn.sc.double.envoyes) == before
+    srv.server.shutdown()
+
+
+def test_cancel_before_confirm_gives_the_preparation_back(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-go="approve"]')
+    p.wait_for_selector('[data-go="cancel"]')
+    p.click('[data-go="cancel"]')
+    p.wait_for_selector('[data-go="approve"]:not([disabled])')
+    assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None
+    assert manual.draft(s.root, "AVAX")["entry"] == "10.2" and "Risk $50.00" in text(p.inner_html("#oiprep"))
     srv.server.shutdown()

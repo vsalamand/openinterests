@@ -179,6 +179,56 @@ def prepare_panel(state: dict) -> str:
     return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}">{out}{go}</div>'
 
 
+# -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
+
+def confirm_panel(state: dict) -> str:
+    """APPROVE, THEN CONFIRM (UX-M1, t1; independent review, objection 1): the order named first in the product's words
+    — « Buy · Limit », « Sell · Market » —, then the quote's figures, those Confirm submits; Place order for a limit,
+    Confirm trade at Market; Cancel gives the preparation back. Approved but refused now: the reason, the act disabled."""
+    m = state.get("manual") or {}
+    card = state.get("card") or {}
+    short, limit = m.get("direction") == "short", m.get("kind") == "limit"
+    order = f'{"Sell" if short else "Buy"} · {"Limit" if limit else "Market"}'
+    lev = (state.get("quote") or {}).get("leverage") or state.get("lev")
+    rows = _hr("Order", order)
+    rows += _hr("Entry", h(card.get("entry") or "—"))
+    rows += _hr("Stop", h(card.get("stop") or ui.price_text(D(m["stop"])) if m.get("stop") else "—"))
+    rows += _hr("Target", h(ui.price_text(D(m["target"]))) if m.get("target") else DASH)
+    rows += _hr("RR", h(m.get("rr") or "—"))
+    rows += _hr("Risk", h(card.get("risk") or "—"))
+    rows += _hr("At the stops after", h(card["after"]) if card.get("after") else DASH)
+    rows += _hr("Size", h(card.get("size") or "—"))
+    rows += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
+    if limit:
+        rows += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
+    pending = state.get("panel") == "confirming"
+    why = state.get("refusal")
+    label = (state.get("confirm_label") or ("Place order" if limit else "Confirm trade")) if pending else "Approve trade"
+    act = "confirm" if pending else "approve"
+    quote = (state.get("quote") or {}).get("id")
+    go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
+          + f'<div class="row2"><button type="button" class="go" data-go="{act}"'
+          + (f' data-quote="{h(quote)}"' if quote else "") + (" disabled" if why else "") + f">{h(label)}</button></div>"
+          '<button type="button" class="pcancel" data-go="cancel">Cancel</button></div></div>')
+    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}">'
+            f'{rows}{go}</div>')
+
+
+def panel(state: dict) -> str:
+    """THE RIGHT PANEL BY THE ASSET'S STATE: its preparation; its manual trade approved, to confirm; after Confirm, its
+    order or its position (`side_summary`)."""
+    if state.get("panel") == "prepare":
+        return prepare_panel(state)
+    if state.get("panel") in ("to_decide", "confirming", "not_proposed"):
+        return confirm_panel(state)
+    return side_summary(state)
+
+
+def side_summary(state: dict) -> str:
+    """AFTER CONFIRM (lot 2, L2d): what the desk says of the order or the position, its gestures in a column."""
+    return f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}"><div class="sumh">{h(state.get("say") or "")}</div></div>'
+
+
 # -- the page ------------------------------------------------------------------------------------------------------
 
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
@@ -201,7 +251,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: the chart, the panel beside them
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid">'
             f'<div class="dchart">{head(coin, f, side=side)}{chart_html(p)}</div>'
-            f'<div class="dside">{prepare_panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
+            f'<div class="dside">{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
             + f"<script>{SCRIPT}</script>")
     return ui.shell(f"{ui.short(coin)}", "Markets", body, wide=True).replace('<div class="page wide">',
                                                                             '<div class="page wide tri">', 1)
@@ -233,7 +283,16 @@ function menu(btn,key){close();M=document.createElement("div");M.className="em p
   var r=btn.getBoundingClientRect();document.body.appendChild(M);
   M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
   M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))sheet(key);});}
+function act(path,body,btn){var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
+    P.querySelector(".decide").prepend(say);}btn.disabled=true;
+  fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
+   .then(function(r){return r.json();}).then(function(j){if(!j.ok){say.textContent=j.say||"Not done";btn.disabled=false;return;}
+     location.reload();}).catch(function(){say.textContent="Not done";btn.disabled=false;});}
 P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
+  var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
+    if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
+    if(a==="cancel")return act("/api/asset/cancel",{coin:coin},g);
+    if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);}
   var s=t.closest("[data-set]");if(s){var c={};c[s.dataset.set]=s.dataset.v;return post(c,P.querySelector(".why"));}
   var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
 document.addEventListener("click",function(e){if(M&&!M.contains(e.target))close();});
@@ -272,7 +331,9 @@ CSS = """
 .tb.prep .hr b .set i{font-style:normal;color:#6E6E6A;margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
 .tb.prep .eb{cursor:pointer}
 .tb.prep .cif{color:#9A9A96;font-size:13.5px;padding:10px 0 2px}.tb.prep .cif b{color:#F2F2F0;font-weight:600}
-.tb.prep .why{color:#F0A93B;font-size:13.5px;margin:10px 0 0}
+.tb.prep .why{color:#F0A93B;font-size:13.5px;margin:10px 0 0}.tb.prep .why:empty{display:none}
+.tb.prep .pcancel{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:none;color:#9A9A96;
+ font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .em.pm{position:absolute;z-index:40;min-width:240px;padding:6px;border-radius:12px;background:#141416;border:1px solid #2A2A2F;
  box-shadow:0 16px 40px rgba(0,0,0,.55)}
 .em.pm .o{display:flex;align-items:baseline;gap:10px;padding:10px;border-radius:8px;color:#F2F2F0;font-size:14.5px;cursor:pointer}

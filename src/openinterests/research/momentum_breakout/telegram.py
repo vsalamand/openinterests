@@ -346,7 +346,7 @@ def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | Non
         if t and mark <= Decimal(t["price"]):
             return (f"Not executable now: the price here, {mark}, is at or under the Target {t['price']}."
                     if testnet else f"Target {t['price']} reached (price {mark}): the occasion is closed.")
-        if mark < Decimal(w["max_price"]):
+        if mark < Decimal(w["max_price"]) and not fiche.get("manual_limit"):
             return (f"Price {mark} is under the sell limit {w['max_price']}: Approve is refused "
                     f"while it stays there.")
         return entry_rr.rr_refusal(fiche, mark)
@@ -362,7 +362,8 @@ def approval_refusal(fiche: dict, price, *, testnet: bool = False) -> "str | Non
         return f"Price {mark} at or under the stop {fiche['initial_stop']}: invalidated."
     if t and mark >= Decimal(t["price"]):
         return f"Target {t['price']} reached (price {mark}): the occasion is closed."
-    if mark > Decimal(w["max_price"]):
+    #: A MANUAL LIMIT (A3, ratified 2026-11-01): it rests at its own price, a limit crossing the price accepted
+    if mark > Decimal(w["max_price"]) and not fiche.get("manual_limit"):
         return (f"Price {mark} is above the buy limit {w['max_price']}: Approve is refused "
                 f"while it stays there.")
     #: THE STRATEGY'S MINIMUM RR AT ENTRY, at this price (Vincent, 2026-10-16); none set, no control.
