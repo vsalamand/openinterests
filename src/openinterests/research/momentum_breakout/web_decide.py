@@ -221,6 +221,27 @@ def _facts_doc(root) -> dict:
         return {}
 
 
+#: THE TAKER'S FEE A CLOSE ESTIMATES ON EACH LEG (Hyperliquid, verified 2026-08-31: 0.045 %)
+TAKER = Decimal("0.00045")
+
+
+def close_estimates(facts: dict, part: Decimal) -> list:
+    """A CLOSE'S ESTIMATES (mandate §0quinquies.9; independent review of UX-M2, objection 5), for `part` of the position
+    at the mark its panel shows (`facts`, the same read): « Est. net ≈ » its P&L less the round trip's taker fees, the
+    funding not read said so; « Est. fees ≈ » those fees. No mark: none — never a guess."""
+    from .market import money
+    mark, entry = facts.get("mark"), facts.get("entry")
+    if mark is None or entry is None:
+        return [["Est. net ≈", "—", ""]]
+    qty = abs(Decimal(str(facts["qty"]))) * part
+    mark, entry = Decimal(str(mark)), Decimal(str(entry))
+    pnl = qty * (mark - entry) * (-1 if facts["short"] else 1)
+    fees = qty * (entry + mark) * TAKER
+    net = pnl - fees
+    return [["Est. net ≈", f"{money(net)} · excl. funding", "pos" if net > 0 else "neg" if net < 0 else ""],
+            ["Est. fees ≈", f"${fees.quantize(Decimal('0.01')):,}", ""]]
+
+
 def recs_plan(m: dict) -> dict:
     from openinterests.research import recommendations as recs
     return recs.as_plan(m)
@@ -509,7 +530,8 @@ class Desk:
                 from ..machine.hl_transport import SLIPPAGE
                 bound = f"limit {Decimal(str(SLIPPAGE)) * 100:.0f} % from mid"
                 got["close_rows"] = ([["Close", f"{abs(facts['qty']).normalize():f} {ui_short(facts['coin'])} · "
-                                       f"{'Short' if facts['short'] else 'Long'} · {bound}", ""]] if facts else
+                                       f"{'Short' if facts['short'] else 'Long'} · {bound}", ""]]
+                                     + close_estimates(facts, Decimal(1)) if facts else
                                      [["Close", "Size not read", "amb"]])
             if steps:
                 got["steps"] = steps
@@ -828,9 +850,6 @@ class Desk:
         if st.get("panel") == "filled" and proposition is not None:
             st["held"] = self._asset_position(f, proposition)
             held = (st["held"] or {}).get("held") or {}
-            if held.get("size") and held.get("entry"):
-                #: A CLOSE'S FEES, ESTIMATED (UX-M1, t7b): the taker's 0.045 % on the position's value
-                st["est_fees"] = f"${abs(Decimal(held['size'])) * Decimal(held['entry']) * Decimal('0.00045'):,.2f}"
         if st.get("panel") == "prepared" and proposition is not None:
             from . import quotes, trade_view
             q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
@@ -1461,7 +1480,7 @@ class Desk:
         net = market.provisional_net(pos, hl, orders, tr.fills(Path(self.service._momentum), None, got["journal"]))
         rows, held = trade_view.position_figures(fiche, pos, hl, orders, net=net, now_ms=int(self.clock() * 1000))
         return {"rows": [list(r) for r in rows], "held": {k: None if v is None else str(v) for k, v in held.items()},
-                "lines": market.held_lines(pos, orders, fiche), "partial": bool(fiche.get("partial"))}
+                "lines": market.held_lines(pos, orders, fiche), "partial": fiche.get("partial") or None}
 
     def _position_view(self, f, proposition) -> dict:
         """The position's card, rendered by the renderer of the page it replaces in place once both protections

@@ -315,11 +315,6 @@ def side_summary(state: dict) -> str:
     data = (f' data-net="test" data-kind="held" data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(held["held"]["risk"])}"'
             + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
-    pnl = next((r for r in _held_rows(state, ("P&L",))), None)
-    if pnl:
-        data += f' data-estnet="{h(_re.sub(r"<[^>]+>", "", pnl[1]).split(" · ")[0].strip())}"'
-    if state.get("est_fees"):
-        data += f' data-fees="{h(state["est_fees"])}"'
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
             f'<div class="sumh">{h(title)}</div>{out}' + (f'<div class="acts">{lst}</div>' if lst else "")
             + (f'<div class="row2">{last}</div>' if last else "") + "</div>")
@@ -334,7 +329,19 @@ def _table(cols) -> str:
 
 
 def orders_tab(state: dict) -> str:
-    """ORDERS: the limit on the book — its type, its price, its stop and Target « at the fill », RR, risk, size."""
+    """ORDERS: the limit on the book — its type, its price, its stop and Target « at the fill », RR, risk, size; a part
+    filled, its rest still on the book beside the position (independent review of UX-M2, objection 3): its price, the
+    quantity filled and the quantity left, « Cancelling » once its cancel is asked."""
+    part = ((state.get("held") or {}).get("partial")) if state.get("panel") == "filled" else None
+    if part:
+        m = state.get("trade") or {}
+        unit = ui.short(state.get("coin") or m.get("instrument") or "")
+        filled = D(part["qty"]) - D(part["rest"])
+        return _table([("Type", "Limit sell" if m.get("direction") == "short" else "Limit buy", ""),
+                       ("Price", h(ui.price_text(D(part["px"]))), ""),
+                       ("Filled", f"{filled.normalize():f} {h(unit)}", ""),
+                       ("Left", f"{D(part['rest']).normalize():f} {h(unit)}", ""),
+                       ("Status", "Cancelling" if part.get("cancelling") else "Resting", "")])
     if state.get("panel") != "prepared" or not state.get("cancel") and "cancelling" not in (state.get("head") or ""):
         return ""
     m, card = state.get("trade") or {}, state.get("card") or {}
@@ -413,7 +420,10 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
                  counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)})
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
-    body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid">'
+    #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History
+    #: then the panel; from anywhere else the panel first (a6)
+    first = " hfirst" if active == "History" else ""
+    body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside">{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
@@ -488,8 +498,7 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
     +'</button><button type="button" class="'+(danger?"cl":"go")+'">'+primary+"</button></div></div>";}
   function say(t){W.querySelector(".psay").textContent=t||"";}
   function review(st){var sh=kind==="close"?null:(st.move||{});
-    var rs=kind==="close"?(st.close_rows||[]).concat(P.dataset.estnet?[["Est. net ≈",P.dataset.estnet,""]]:[])
-      .concat(P.dataset.fees?[["Est. fees ≈",P.dataset.fees,""]]:[]):(sh.rows||[]);
+    var rs=kind==="close"?(st.close_rows||[]):(sh.rows||[]);
     frame(steps.length,rows(rs),"Confirm",kind==="close");
     if(sh&&sh.refused){say(sh.refused);W.querySelector(".go").disabled=true;}
     W.querySelector(".no").onclick=function(){if(kind==="close")return wclose(false);first();};
@@ -526,7 +535,8 @@ document.addEventListener("click",function(e){if(M&&!M.contains(e.target))close(
 var G=P.querySelector(".go"),K=document.querySelector(".adock");
 if(G&&K&&window.IntersectionObserver){var KB=K.querySelector("button");KB.textContent=G.textContent;KB.disabled=G.disabled;
   KB.addEventListener("click",function(){G.click();});
-  new IntersectionObserver(function(es){K.hidden=es[0].isIntersecting||window.innerWidth>=900;}).observe(G);}
+  //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not
+  new IntersectionObserver(function(es){K.hidden=G.disabled||es[0].isIntersecting||window.innerWidth>=900;}).observe(G);}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 })();"""
 
@@ -596,6 +606,8 @@ CSS = """
 .adock .go{width:100%;min-height:48px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;
  font:600 16px 'IBM Plex Sans',system-ui,sans-serif}.adock .go:disabled{background:#1F1F23;color:#6E6E6A}
 @media (min-width:900px){.adock{display:none!important}}
+@media (max-width:899px){.dgrid.hfirst{display:flex;flex-direction:column}.dgrid.hfirst .dchart{order:0}
+ .dgrid.hfirst .dpos{order:1}.dgrid.hfirst .dside{order:2}}
 .sumr .sumh{font-size:17px;font-weight:600;color:#F2F2F0;padding:2px 0 8px}
 .sumr .acts{display:flex;flex-direction:column;margin:14px 0 10px;border:1px solid #232327;border-radius:12px;overflow:hidden}
 .sumr .act{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 14px;background:none;border:0;

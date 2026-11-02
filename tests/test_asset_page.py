@@ -125,7 +125,7 @@ class Served:
                 m = re.match(r"^/asset/([a-z0-9-]+)/$", u.path)
                 if m:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
-                    return self._send(200, desk.asset_page(m.group(1), q.get("from")), "text/html")
+                    return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade")), "text/html")
                 return super().do_GET()
 
             def do_POST(self):
@@ -282,11 +282,64 @@ def test_a_position_its_gestures_in_a_column_and_the_wizard(tmp_path, sdk_types,
     from openinterests.research.machine.l4 import registry
     moves = registry.read(s.desk._moves_path())["lines"]
     assert moves[-1]["stop"] == "10.1"
-    #: CLOSE POSITION: its review, estimates said so, then Confirm
+    srv.server.shutdown()
+
+
+def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_path, sdk_types, browser):
+    """Independent review of UX-M2, objection 5: « Est. net » is the P&L at the mark the panel shows, the round trip's
+    taker fees deducted (« Est. fees »), the funding not read said so — one instant, one position."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("10.6", cycles=1)                                     # the mark moves; neither stop nor Target reached
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    assert text(p.inner_html("#oiprep")).split("P&L ")[1].startswith("+$100.00")
     p.click('[data-go="close"]')
     p.wait_for_selector(".wz .cl")
     review = text(p.inner_html(".wz .wzc"))
-    assert review.startswith("Close 250 AVAX · Long · limit 1") and "Est. fees ≈ $1.15" in review
+    #: 250 × (10.6 − 10.2) = 100.00; fees 250 × 10.2 × 0.045 % + 250 × 10.6 × 0.045 % = 1.1475 + 1.1925 = 2.34
+    assert review.startswith("Close 250 AVAX · Long · limit 1")
+    assert "Est. net ≈ +$97.66 · excl. funding" in review and "Est. fees ≈ $2.34" in review
+    srv.server.shutdown()
+
+
+def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk_types):
+    """Objection 3: a part filled is a position AND an order — Orders keeps the rest, its filled and left quantities and
+    its price, Cancel the rest in the panel, until the rest is gone."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
+    s.tn.book.fill_part(entry["cloid"], D(str(entry["sz"])) / 2)
+    for _ in range(2):
+        s.tn.cycle()
+    page = s.desk.asset_page("avax")
+    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
+    assert "Limit buy" in orders and "$10.200" in orders
+    assert "Filled 125 AVAX" in orders and "Left 125 AVAX" in orders, orders
+    assert 'data-go="cancel-rest"' in page or 'data-wz="cancel-rest"' in page
+    assert '<button type="button" data-tab="Position" class="on">' in page
+
+
+def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_path, sdk_types, browser):
+    """Objection 4 (UX-M1 t8c): opened on a closed trade, the phone shows History and the trade chosen before the trade
+    panel; a preparation's bar fixed at the bottom only when its act is possible."""
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 860})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url() + "?trade=1")
+    hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
+    assert hist["y"] < prep["y"]
+    assert not p.is_visible(".adock")                                # nothing to review yet: no bar over the history
+    p.goto(srv.url())
+    hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
+    assert prep["y"] < hist["y"]                                     # from Markets: the panel first (UX-M1 a6)
     srv.server.shutdown()
 
 
