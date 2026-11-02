@@ -347,8 +347,10 @@ def test_a_strategy_s_recommendation_on_its_asset_s_page_approve_then_confirm(tm
 
 
 def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_path, sdk_types):
-    """LOT 2b: the desk reads the candles of the network the order goes to; a level chosen sets its price and keeps its
-    origin for the menu; Entry and Target stay where they were."""
+    """LOT 2b: the strategy editor's process (`manual_assist`, never the order path) reads the candles of the network
+    the order goes to; a level chosen sets its price and keeps its origin for the menu; Entry and Target stay where
+    they were."""
+    from openinterests.research.strategies import manual_assist
     s = scene(tmp_path)
     H4 = 14_400_000
     t0 = s.now_ms() // H4 * H4 - 300 * H4
@@ -366,13 +368,14 @@ def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_pa
             iv = body["req"]["interval"]
             return bars(iv, 320 if iv == "4h" else 60, {"4h": H4, "1d": 6 * H4}[iv])
         return real(body)
-    s.desk.service._testnet_info = info
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "target": "12"})
-    got = s.desk.levels("AVAX", "4h")
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: s.now_ms() / 1000)
+    got = levels({"coin": "AVAX", "unit": "4h"})
     assert got["entry"] and got["stop"] and {"unknown"} & set(got) <= {"unknown"}
     swing = next(o for o in got["stop"] if o["name"].startswith("Swing low"))
     s.desk.prepare("AVAX", {"stop": swing["price"], "stop_from": swing["words"]})
     d = manual.draft(s.root, "AVAX")
     assert d["stop"] == swing["price"] and d["stop_from"] == swing["words"] and d["entry"] == "10.2" and d["target"] == "12"
-    assert s.desk.levels("AVAX", "4h")["chosen"] == {"stop": swing["words"]}
-    assert s.desk.levels("AVAX", "15m")["unknown"] == {"*": "not available on this unit"}
+    assert levels({"coin": "AVAX", "unit": "4h"})["chosen"] == {"stop": swing["words"]}
+    assert levels({"coin": "AVAX", "unit": "15m"})["unknown"] == {"*": "not available on this unit"}
+    assert levels({"coin": "NOPE", "unit": "4h"})["unknown"] == {"*": "NOPE is not listed"}

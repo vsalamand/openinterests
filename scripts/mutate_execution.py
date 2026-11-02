@@ -3733,8 +3733,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": M,
      "what": 'la confirmation ne vérifie plus la proposition',
-     "old": '    m = _verifiee(proposee)\n    if est_testnet(proposee) and fenetre is not None and fenetre.get("entry_window"):',
-     "new": '    m = {c: v for c, v in proposee.items() if c in FIELDS}\n    if est_testnet(proposee) and fenetre is not None and fenetre.get("entry_window"):'},
+     "old": '    m = _verifiee(proposee)\n    from ... import recommendations_telegram as rt\n',
+     "new": '    m = {c: v for c, v in proposee.items() if c in FIELDS}\n    from ... import recommendations_telegram as rt\n'},
 
     {"property": "L4", "file": M,
      "what": "le second écran n'annonce plus qu'aucune décision n'existe",
