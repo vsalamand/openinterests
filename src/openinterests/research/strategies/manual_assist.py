@@ -85,7 +85,10 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             if o is None or o.get("why"):
                 #: NOT USABLE AT THIS CLOSE — not read, gone, or now on the wrong side: the choice kept, why said, its
                 #: close the one it was checked at; never turned into a typed price (independent review of UX-M2)
-                why = (o or {}).get("why") or next(iter((out.get("unknown") or {}).values()), None) or "not available now"
+                #: ITS OWN UNIT'S CANDLES FIRST (an EMA, a swing, a Fib read them), then the key levels' (Daily, 4h)
+                unk = out.get("unknown") or {}
+                why = (o or {}).get("why") or unk.get("swing") or unk.get("Fib") or next(iter(unk.values()), None) \
+                    or "not available now"
                 got[k] = {"name": opt["name"], "unit": opt["unit"], "why": why,
                           "close_ms": manual.last_close(opt["unit"], now_ms)}
                 continue

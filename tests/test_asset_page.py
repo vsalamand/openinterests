@@ -751,6 +751,7 @@ def test_an_assisted_price_not_usable_at_the_next_close_keeps_its_choice_and_wai
     reading["post"] = _unread_at_the_next_close(s, info)
     fresh = levels({"coin": "AVAX", "refresh": True})["refresh"]
     assert set(fresh) == {"entry", "stop"} and all("not read" in fresh[k]["why"] for k in fresh)
+    assert fresh["entry"]["why"].startswith("4h candles not read")       # its own unit's candles, said first
     d = manual.draft(s.root, "AVAX")
     for k in ("entry", "stop"):                                       # what the page posts: the choice, its why
         s.desk.prepare("AVAX", {k: d[k], f"{k}_from": d[f"{k}_from"],
