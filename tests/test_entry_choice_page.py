@@ -250,7 +250,7 @@ def test_the_decision_stays_in_view_when_the_page_scrolls(site):
             p.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             p.wait_for_selector("[data-dock]", state="visible")
             assert dock.locator(".dsd button").all_inner_texts() == ["Market buy", "Limit buy"]
-            assert dock.locator("[data-dgo]").inner_text() == "Approve trade"
+            assert dock.locator("[data-dgo]").inner_text() == "Review order"
             assert dock.locator(".deb").inner_text() == "≤ $3.4569"
             _shot(p, "b6-dock-market", 400, full=False)
             dock.locator('[data-side="limit"]').click()

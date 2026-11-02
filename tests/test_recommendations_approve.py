@@ -86,11 +86,11 @@ def test_approve_then_confirm_on_a_recommendation_writes_one_decision(tmp_path):
     s.tap("o", s.proposal()["message_id"])
     mid, card = s.card()
     assert card["text"].splitlines()[:2] == ["<b>Ttttt</b>", "<b>#1 SOL · 🟢 Long</b> · Testnet order"]
-    assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+    assert [b["text"] for b in card["reply_markup"]["inline_keyboard"][0]] == ["Review order", "Reject"]
     s.tap("a", mid)
     text = s.double.envoyes[mid]["text"]
     assert text.splitlines()[:2] == ["<b>Ttttt</b>", "<b>Confirm #1 SOL?</b> · Testnet order"]
-    assert [b["text"] for b in s.double.envoyes[mid]["reply_markup"]["inline_keyboard"][0]] == ["Confirm", "Reject"]
+    assert [b["text"] for b in s.double.envoyes[mid]["reply_markup"]["inline_keyboard"][0]] == ["Place order", "Reject"]
     s.tap("c", mid)
     decisions = [l for l in registry.read(s.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
     assert [d["intention_id"] for d in decisions] == [s.proposal()["intention_id"]]

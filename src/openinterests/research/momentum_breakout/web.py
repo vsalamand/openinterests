@@ -375,7 +375,7 @@ DECIDE_JS = r"""
       //: a plan not confirmed sends nothing.
       var off = status(s) || !!s.refusal;
       html = (s.refusal && !st ? '<p class="why">⛔ ' + esc(s.refusal) + "</p>" : "")
-        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
+        + (s.panel === "to_decide" ? buttons(["approve", "Review order", off]) : buttons(["confirm", "Place order", off]));
       later(5000);
     } else if (s.panel === "approved") {
       rows(s); html = steps(s.steps); later(1500);
@@ -386,7 +386,7 @@ DECIDE_JS = r"""
       later(5000);
     }
     //: NO ORDER CAN LEAVE: the reason in one line beside Approve, unmistakably off (Vincent, 2026-10-13)
-    else if (s.panel === "recommendation") { status(s); html = (st ? "" : '<p class="why">⛔ ' + esc(s.short || s.say) + "</p>") + buttons(["approve", "Approve trade", true]); }
+    else if (s.panel === "recommendation") { status(s); html = (st ? "" : '<p class="why">⛔ ' + esc(s.short || s.say) + "</p>") + buttons(["approve", "Review order", true]); }
     else { html = "<h3>No decision here</h3><p>" + esc(s.say) + "</p>"; }
     //: NO SENTENCE WHEN ALL WENT WELL (Vincent, 2026-10-09 and 2026-10-12): a press's answer shows only when refused
     if (say && bad) html += '<p class="why">' + esc(say) + "</p>";
@@ -520,7 +520,7 @@ _PREPARED_JS = (
 """),
     #: THE ENTRY SHEET OF THE TRADE PAGE (M3, lot P4): before Approve, this trade's price within the plan — the
     #: gestures' grammar: a price, Review, its figures, then Use or Keep
-    ("""        + (s.panel === "to_decide" ? buttons(["approve", "Approve trade", off]) : buttons(["confirm", "Confirm trade", off]));
+    ("""        + (s.panel === "to_decide" ? buttons(["approve", "Review order", off]) : buttons(["confirm", "Place order", off]));
       later(5000);
 """, """      //: THE SHEET REPLACES THE CARD WHILE IT IS OPEN (independent review, 2026-10-20): the change and its effects
       //: alone, as a gesture's confirmation — the card's rows step aside, then come back
@@ -535,7 +535,7 @@ _PREPARED_JS = (
 """, """    if (s.plan_entry && window.oiPlanEntry) window.oiPlanEntry(+s.plan_entry);
 """),
     #: THE ACT, SAID ON ITS BUTTON (independent review, 2026-10-20): « Place order », « Prepare trade »
-    ("""buttons(["confirm", "Confirm trade", off])""", """buttons(["confirm", s.confirm_label || "Confirm trade", off])""",
+    ("""buttons(["confirm", "Place order", off])""", """buttons(["confirm", s.confirm_label || "Place order", off])""",
      "replace"),
     #: NO LEVERAGE BEFORE ITS FIGURES (independent review, 2026-10-20): its row hidden, never « — »
     ("""    //: A FIGURE THE DESK DID NOT GIVE ENDS ITS WAIT the same way: « — », never a skeleton left

@@ -55,7 +55,7 @@ def test_proposer_then_a_decision_then_lire_as_the_runner(tmp_path, capsys):
     intentions = R.read(tmp_path / "approval" / S.INTENTIONS)["lines"]
     assert [l["event"] for l in intentions] == ["proposée"]
     assert intentions[0]["message_id"] == 1001
-    assert "Approve trade" in str(double.envoyes[1001]["reply_markup"])
+    assert "Review order" in str(double.envoyes[1001]["reply_markup"])
 
     assert COMMANDE.main(["lire", "--intention", "telegram-rehearsal-20260921-1"],
                          environ=environ, maintenant=lambda: MAINTENANT) == 1

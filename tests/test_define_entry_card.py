@@ -1,7 +1,7 @@
 """THE CARD OF AN ENTRY CHOSEN AT THE TRADE (Builder cadrage 42, § 5; Vincent, 2026-11-01: « Soit juste on approuve le
 trade en market order, soit on choisit l'entrée … Define Entry … ça ouvre la page web … Soit on n'approuve pas »):
-« Approve Market » · « Define Entry », which opens its page on Limit buy, its menu open (`#limit`) · « Reject » on its own
-line; its Entry says Market and its max, and Approve Market's Confirm repeats them. Approve Market is Market, whatever
+« Review Market » · « Define Entry », which opens its page on Limit buy, its menu open (`#limit`) · « Reject » on its own
+line; its Entry says Market and its max, and Review Market's Confirm repeats them. Review Market is Market, whatever
 limit the page chose and did not propose. Over the four journeys' scene: Telegram's double, no token."""
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def _card(js):
                      if b.get("text") == "Open COIND")
     js.tap(lst, data)
     mid = next(m for m, x in js.sc.double.envoyes.items()
-               if "COIND" in x["text"] and any(b.get("text") in ("Approve Market", "Approve trade")
+               if "COIND" in x["text"] and any(b.get("text") in ("Review Market", "Review order")
                                                for row in (x.get("reply_markup") or {}).get("inline_keyboard") or ()
                                                for b in row))
     return mid, js.sc.double.envoyes[mid], js.s.proposal(rid)
@@ -49,7 +49,7 @@ def _card(js):
 def test_approve_market_define_entry_and_reject_on_its_own_line(js):
     mid, card, p = _card(js)
     kb = card["reply_markup"]["inline_keyboard"]
-    assert [[b["text"] for b in row] for row in kb] == [["Approve Market", "Define Entry"], ["Reject"]]
+    assert [[b["text"] for b in row] for row in kb] == [["Review Market", "Define Entry"], ["Reject"]]
     assert kb[0][0]["callback_data"] == callback_data(APPROUVER, p["nonce"])
     assert kb[1][0]["callback_data"] == callback_data(REFUSER, p["nonce"])
     from openinterests.research import recommendations_telegram as rt
@@ -79,10 +79,10 @@ def test_approve_market_is_market_whatever_limit_the_page_chose(js):
 
 def test_a_card_without_entries_to_choose_keeps_its_validated_buttons():
     assert [b["text"] for b in _clavier("n1", {"objective": "recommendation x · page http://dash/trade/X/1/"})
-            ["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+            ["inline_keyboard"][0]] == ["Review order", "Reject"]
     #: no page named, no Define Entry: never a button that opens nothing
     assert [b["text"] for b in _clavier("n1", {"objective": "recommendation x · entry chosen at the trade"})
-            ["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+            ["inline_keyboard"][0]] == ["Review order", "Reject"]
 
 
 @pytest.mark.render

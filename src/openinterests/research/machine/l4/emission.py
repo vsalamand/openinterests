@@ -48,7 +48,9 @@ VOID = "void — never proposed"
 
 #: Les deux boutons du premier écran. Le second écran et ses réponses
 #: appartiennent à la livraison suivante.
-BOUTONS = (("Approve trade", APPROUVER), ("Reject", REFUSER))
+#: THE FIRST SCREEN'S WORDS, the asset page's (arbitrage H, Vincent's grouped validation of 2026-11-02): the order is
+#: reviewed here, placed at the second screen
+BOUTONS = (("Review order", APPROUVER), ("Reject", REFUSER))
 
 
 #: L'ENTRÉE CHOISIE AU TRADE (Builder cadrage 42, § 5 ; Vincent, 2026-11-01) : « Approve Market », « Define Entry »
@@ -63,14 +65,14 @@ def _clavier(nonce: str, proposee=None) -> dict:
 
     La forme de la donnée de rappel vient du validateur d'appui, importée :
     la recopier ici en ferait deux définitions, qui divergeraient le jour
-    où l'une changerait. Une entrée choisie au trade, sa page nommée : Approve
+    où l'une changerait. Une entrée choisie au trade, sa page nommée : Review
     Market et Define Entry, puis Reject sur sa propre ligne.
     """
     objectif = str((proposee or {}).get("objective", ""))
     page = _PAGE.search(objectif)
     if CHOISIE_AU_TRADE in objectif and page:
         return {"inline_keyboard": [
-            [{"text": "Approve Market", "callback_data": callback_data(APPROUVER, nonce)},
+            [{"text": "Review Market", "callback_data": callback_data(APPROUVER, nonce)},
              {"text": "Define Entry", "url": page.group(1) + "#limit"}],
             [{"text": "Reject", "callback_data": callback_data(REFUSER, nonce)}]]}
     return {"inline_keyboard": [[{"text": libelle,

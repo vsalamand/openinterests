@@ -419,7 +419,7 @@ def test_a_telegram_emitter_proposes_on_the_runs_writer_in_the_safe_order(
     assert len(proposees) == run.plan["proposals_max"]
     for proposee, notee in zip(proposees, _lignes(run, "proposition")):
         assert proposee["message_id"] in double.envoyes
-        assert "Approve trade" in str(
+        assert "Review order" in str(
             double.envoyes[proposee["message_id"]]["reply_markup"])
         assert notee["message_id"] == proposee["message_id"]
     assert double.appels[:2] == ["send_message", "edit_message_reply_markup"]

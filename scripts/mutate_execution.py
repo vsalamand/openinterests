@@ -3829,8 +3829,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": O,
      "what": 'le clavier perd le bouton de refus',
-     "old": 'BOUTONS = (("Approve trade", APPROUVER), ("Reject", REFUSER))',
-     "new": 'BOUTONS = (("Approve trade", APPROUVER),)'},
+     "old": 'BOUTONS = (("Review order", APPROUVER), ("Reject", REFUSER))',
+     "new": 'BOUTONS = (("Review order", APPROUVER),)'},
 
     # ------------------------------------------------------------------
     # RÉPONDRE AUX APPUIS ET AFFICHER LA DÉCISION PUBLIÉE. Ce qui
@@ -3892,8 +3892,8 @@ def _departures(tree) -> list:"""},
 
     {"property": "L4", "file": RC,
      "what": 'le second écran perd Reject',
-     "old": 'BOUTONS_CONFIRMATION = (("Confirm", CONFIRMER), ("Reject", REFUSER))',
-     "new": 'BOUTONS_CONFIRMATION = (("Confirm", CONFIRMER),)'},
+     "old": 'BOUTONS_CONFIRMATION = (("Place order", CONFIRMER), ("Reject", REFUSER))',
+     "new": 'BOUTONS_CONFIRMATION = (("Place order", CONFIRMER),)'},
 
     {"property": "L4", "file": RC,
      "what": "l'alerte se compose après l'écriture",

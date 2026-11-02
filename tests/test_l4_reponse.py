@@ -96,7 +96,7 @@ def test_the_first_approve_press_writes_nothing(tmp_path):
 def test_the_confirmation_screen_keeps_reject(tmp_path):
     a = _Attelage(tmp_path)
     a.presser(AC.APPROUVER)
-    assert _boutons(a.ecran) == ["Confirm", "Reject"]
+    assert _boutons(a.ecran) == ["Place order", "Reject"]
     assert "NOTHING HAS BEEN DECIDED YET." in a.ecran["text"]
 
 
@@ -251,12 +251,12 @@ def test_the_restart_restores_the_initial_screen_of_a_live_intention(tmp_path):
     reprise rend l'écran INITIAL et son clavier."""
     a = _Attelage(tmp_path)
     a.presser(AC.APPROUVER)
-    assert _boutons(a.ecran) == ["Confirm", "Reject"]
+    assert _boutons(a.ecran) == ["Place order", "Reject"]
     a.repondeur = a.nouveau_repondeur()
     compte = a.repondeur.reprendre()
     assert compte["réarmées"] == [a.proposee["intention_id"]]
     assert a.ecran["text"] == REND.texte_initial(a.proposee)
-    assert _boutons(a.ecran) == ["Approve trade", "Reject"]
+    assert _boutons(a.ecran) == ["Review order", "Reject"]
     assert a.presser(AC.APPROUVER)["verdict"] == AC.CONFIRMATION_DEMANDEE
 
 
@@ -376,3 +376,12 @@ def test_a_rearming_that_cannot_reach_the_service_names_its_failure(tmp_path):
     assert compte["réarmées"] == []
     assert [e["intention_id"] for e in compte["échecs"]] == [
         a.proposee["intention_id"]]
+
+
+def test_the_confirmation_says_its_effect_place_order_or_prepare_trade():
+    """Arbitrage H (Vincent's grouped validation of UX-M2, 2026-11-02): the second screen's act says its effect — « Place
+    order » sends the order, « Prepare trade » authorises a wait (`send_after`) that sends nothing yet."""
+    from openinterests.research.machine.l4.reponse import _clavier_confirmation
+    words = lambda kb: [b["text"] for b in kb["inline_keyboard"][0]]       # noqa: E731
+    assert words(_clavier_confirmation("n")) == ["Place order", "Reject"]
+    assert words(_clavier_confirmation("n", {"send_after": {"timeframe": "4h"}})) == ["Prepare trade", "Reject"]

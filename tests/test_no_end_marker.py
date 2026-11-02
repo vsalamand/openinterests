@@ -196,8 +196,8 @@ def test_no_deadline_on_the_telegram_card_and_confirmation_of_a_proposal_days_ol
                     for b in row if b.get("callback_data") and b["text"].startswith(start))
     before = len(double.envoyes)
     ejs.tap(*button("Open COIND"))
-    ejs.tap(*button("Approve"))
+    ejs.tap(*button("Review"))
     texts = [m.get("text") or "" for m in list(double.envoyes.values())[before:]]
     texts += [str(c) for c in double.appels[-6:]]
-    assert any("Confirm" in t for t in texts), texts
+    assert any("Confirm #" in t for t in texts), texts                  # its screen; its button « Place order »
     assert not [t for t in texts if DEADLINE.search(t)]

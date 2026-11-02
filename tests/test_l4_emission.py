@@ -104,7 +104,7 @@ def test_the_keyboard_is_posted_on_that_message_without_a_second_send(tmp_path):
     clavier = double.envoyes[proposee["message_id"]]["reply_markup"]
     libelles = [b["text"] for b in clavier["inline_keyboard"][0]]
     donnees = [b["callback_data"] for b in clavier["inline_keyboard"][0]]
-    assert libelles == ["Approve trade", "Reject"]
+    assert libelles == ["Review order", "Reject"]
     assert donnees == [f"a:{proposee['nonce']}", f"r:{proposee['nonce']}"]
 
 

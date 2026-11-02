@@ -671,7 +671,7 @@ def test_a_price_moved_past_the_limit_at_confirm_shows_new_figures_and_asks_agai
     assert not [l for l in registry.read(s.tn.sc.approval / "decisions.jsonl")["lines"] if l.get("event") == "approuvée"]
     second = _order_line(s.tn.sc.double.envoyes[card]["text"])
     assert second != first and second[1] > D("3.47")
-    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Confirm", "Reject"]
+    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Place order", "Reject"]
     assert s.tap("c", card)["verdict"] == "approuvée"
     s.tn.cycle(dt=2)
     [order] = s.tn.orders(buy=True)

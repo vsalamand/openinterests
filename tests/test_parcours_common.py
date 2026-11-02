@@ -188,7 +188,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     text = s.tn.sc.double.envoyes[card]["text"]
     assert text.splitlines()[0] == f"<b>{name}</b>" and "· Testnet order" in text.splitlines()[1]
-    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+    assert [b["text"] for b in s.tn.sc.double.envoyes[card]["reply_markup"]["inline_keyboard"][0]] == ["Review order", "Reject"]
     #: THE CARD'S LINK — the trade's page, Momentum's frozen one (Markets lists no plan any more: A4)
     files = s.site()
     #: no page of its own (2026-10-11): a card's former « Recommendation › » link only leads to the trade's page
@@ -446,7 +446,7 @@ def test_a_card_opened_before_its_picture_is_drawn_waits_for_it(tmp_path, sdk_ty
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     sent = s.tn.sc.double.envoyes[card]
     assert sent.get("photo") == str(chart.picture_path(s.tn.sc.root, r["id"]))
-    assert [b["text"] for b in sent["reply_markup"]["inline_keyboard"][0]] == ["Approve trade", "Reject"]
+    assert [b["text"] for b in sent["reply_markup"]["inline_keyboard"][0]] == ["Review order", "Reject"]
     assert chart.picture_path(s.tn.sc.root, r["id"]).name in drawn
     #: a second Open while it is drawn opens nothing more: one card
     assert len([l for l in registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"]]) == 1
