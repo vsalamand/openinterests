@@ -750,6 +750,12 @@ class Desk:
                  if l.get("event") == "proposée" and l.get("coin") == coin}
         lines = registry.read(trader.paths(root)["trades"]).get("lines", ())
         summary = tn.by_intention(list(lines))
+        #: ITS NET AND R ARE THE JOURNAL'S (`trades.NETS_FILE`, from its fills and the funding paid); unknown before
+        from .trades import NETS_FILE
+        try:
+            nets = json.loads((root / NETS_FILE).read_text())
+        except (OSError, ValueError):
+            nets = {}
         out = []
         for l in lines:
             ident = l.get("intention_id")
@@ -763,8 +769,9 @@ class Desk:
             avg, qty = Decimal(str(entry["avg"])), Decimal(str(entry["filled"]))
             pnl = Decimal(str(l["pnl_usd"])) if l.get("pnl_usd") is not None else None
             exit_ = (avg + (pnl / qty) * (-1 if short else 1)) if pnl is not None and qty else None
-            net = Decimal(str(l["net_usd"])) if l.get("net_usd") is not None else None
-            r = l.get("r_net") or l.get("r")
+            known = nets.get(ident) or {}
+            net = Decimal(known["net_usd"]) if known.get("net_usd") is not None else None
+            r = known.get("r_net")
             held = max(0, int(l.get("at_ms") or 0) - int(entry.get("at_ms") or 0)) // 60_000
             who = "Manual" if rt.is_manual(p) else (rt.strategy_name_of(p) or "Strategy")
             from . import ui

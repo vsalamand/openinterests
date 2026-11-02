@@ -27,6 +27,9 @@ from .record import ms
 D = Decimal
 h, price_text, money = ui.h, ui.price_text, market.money
 FILLS_FILE = "web-fills.json"
+#: EACH CLOSED TRADE'S NET AS THE JOURNAL SAYS IT (`net_of`), written by the minute's render for the asset page's
+#: History (manual trade process, lot 2): one number in both places
+NETS_FILE = "journal-nets.json"
 
 
 # -- Testnet's fills -------------------------------------------------------------------
@@ -111,6 +114,15 @@ def funding(root, address, *, until_ms: int, now_ms: int, read=None) -> "list | 
         except OSError:
             pass
     return rows
+
+
+def _write_nets(root, nets: dict) -> None:
+    import os
+    keep = {i: {k: str(n[k]) for k in ("net_usd", "r_net") if n.get(k) is not None} for i, n in nets.items()}
+    p = Path(root) / NETS_FILE
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps({i: n for i, n in keep.items() if n}, separators=(",", ":")))
+    os.replace(tmp, p)
 
 
 def net_of(f, orders, known, funding_rows) -> "dict | None":
@@ -736,6 +748,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
             got = net_of(v, market.orders_of(journal, v, entry_avg=((summary[i].get("entry") or {}).get("avg"))),
                          known, funding_rows)
             nets[i] = got or {}
+    if root:
+        _write_nets(root, nets)
     #: WHAT I RISK (swing trader experience mandate, lot 2): the book read on Hyperliquid at each render
     held = [f["instrument"] for f in positions if ui.is_open(f)]
     b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \

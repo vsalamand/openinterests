@@ -300,6 +300,13 @@ def test_a_closed_trade_in_history_the_one_chosen_first_and_marked(tmp_path, sdk
     assert '<button type="button" data-tab="History" class="on">History<span class="tc">1</span>' in page
     hist = text(page.split('data-panel="History"')[1].split("</div></div>")[0])
     assert "Closed Side Size Entry Exit Net R Held" in hist and "Long · Manual 250 AVAX $10.200" in hist
+    #: ITS NET AND R ARE THE JOURNAL'S (one thing, one place): written by the minute's render from the trade's fills
+    #: and the funding paid (`trades.NETS_FILE`); before it, unknown — never the trader's own gross figure
+    assert "250 AVAX $10.200 $11.990 — — 0 min" in hist
+    from openinterests.research.momentum_breakout import trades
+    (s.root / trades.NETS_FILE).write_text(json.dumps({registry_ident(s): {"net_usd": "472.15", "r_net": "1.89"}}))
+    hist = text(s.desk.asset_page("avax", None, "1").split('data-panel="History"')[1].split("</div></div>")[0])
+    assert "+$472.15" in hist and "+1.9R" in hist
     assert '<span class="td sel s0">' in page
 
 
@@ -454,3 +461,9 @@ def test_a_manual_trade_awaiting_its_confirm_is_still_tagged_manual(tmp_path, sd
     from openinterests.research.momentum_breakout import pages
     files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
     assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', files["index.html"])
+
+
+def registry_ident(s) -> str:
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.momentum_breakout import trader
+    return next(l["intention_id"] for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
