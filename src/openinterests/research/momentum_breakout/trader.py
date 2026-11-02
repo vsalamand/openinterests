@@ -231,8 +231,11 @@ class Trader:
         #: {coin: the contract's max leverage on Testnet}, read with the meta (margin.py)
         self._max_leverage = {}
         self.go = None
+        #: THE ORDER PATH'S DIGEST RECORDED AT OPENING under a standing Testnet authorization: a change under the
+        #: running trader opens nothing until a restart journals the new code
+        self._running = None
         self.opened = False
-        self.why_closed = "the campaign is not open"
+        self.why_closed = "orders are not authorized"
 
     # -- the trade log ---------------------------------------------------------------
 
@@ -410,13 +413,16 @@ class Trader:
                                        now_s=self.clock())
         except ExecutionRefusal as exc:
             return self._close_campaign(str(exc))
-        ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
+        ok, why = campaign.disarmed_for(self.ex.journal.read(), campaign.authority(self.go))
         if not ok:
             return self._close_campaign(why)
         why = self._undeclared()
         if why:
             return self._close_campaign(why)
         why = self._elsewhere()
+        if why:
+            return self._close_campaign(why)
+        why = self._code_running()
         if why:
             return self._close_campaign(why)
         why = self._agent_is_the_accounts()
@@ -432,8 +438,22 @@ class Trader:
                                     "why": f"withdrawal gate {issue['outcome']}"})
             return self._close_campaign(f"withdrawal gate {issue['outcome']}: {issue['why']}")
         self.opened, self.why_closed = True, ""
-        self._note("campaign_open", campaign=self.go["campaign"])
+        self._note("campaign_open", campaign=campaign.authority(self.go))
         return {"open": True}
+
+    def _code_running(self) -> "str | None":
+        """UNDER A STANDING TESTNET AUTHORIZATION, THE CODE IS TRACED HERE (Vincent, 2026-11-02): a commit whose
+        tracked files are unchanged, journaled with the order path's digest; otherwise why nothing opens."""
+        if not campaign.standing(self.go):
+            self._running = None
+            return None
+        ident = campaign.code_identity()
+        if ident["why"] or not ident["commit"]:
+            return ident["why"] or "the running commit could not be read"
+        self._running = campaign.modules_digest()
+        self._note("code_running", commit=ident["commit"], modules_sha256=campaign.fingerprint(self._running),
+                   files=len(self._running))
+        return None
 
     def _elsewhere(self) -> "str | None":
         """A TRADE OPEN, OR UNKNOWN, ON THE OTHER NETWORK closes this network's campaign: no new entry here; the
@@ -481,9 +501,12 @@ class Trader:
                                     "why": f"campaign closed: {exc}"})
             self._close_campaign(str(exc))
             return False
-        ok, why = campaign.disarmed_for(self.ex.journal.read(), self.go["campaign"])
+        ok, why = campaign.disarmed_for(self.ex.journal.read(), campaign.authority(self.go))
         if not ok:
             self._close_campaign(why)
+            return False
+        if self._running is not None and campaign.modules_digest() != self._running:
+            self._close_campaign("the code changed since the trader started — restart it to journal the new code")
             return False
         why = self._elsewhere()
         if why:
@@ -616,7 +639,7 @@ class Trader:
     def _send_one(self, prop, number: int, out) -> None:
         ident, coin = prop["intention_id"], prop["coin"]
         if not self._campaign_still_open():
-            return self._no_trade(prop, f"the {_pre()}campaign is not open ({self.why_closed})",
+            return self._no_trade(prop, f"{_pre()}orders are not authorized ({self.why_closed})",
                                   out)
         plan_id = self._plan_id(prop)
         try:
@@ -1073,7 +1096,7 @@ class Trader:
         try:
             campaign.read_go(self.p["go"], account=self.account, now_s=self.clock())
         except ExecutionRefusal as exc:
-            return f"the {_pre()}campaign is not open ({exc})"
+            return f"{_pre()}orders are not authorized ({exc})"
         why = admissible(self.root, plan) or recs.setup_refusal(plan)
         if why:
             return why

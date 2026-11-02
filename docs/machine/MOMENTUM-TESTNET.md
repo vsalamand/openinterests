@@ -28,7 +28,7 @@ The tests that prove each point are in `tests/test_momentum_testnet_trader.py`.
   - the Target is already reached;
   - the price is at or under the stop;
   - nothing fills within the limit;
-  - the campaign is closed;
+  - Testnet orders are not authorized (§6);
   - the contract is busy (see §2);
   - the two networks' prices differ (see §4).
 - **A stale confirmation sends nothing** and asks for a new card. Stale means confirmed while
@@ -141,17 +141,33 @@ the process stopped between the note and the send.
 - Another message is never repeated; its unknown delivery stays recorded.
 - The plan page shows each delivery that is not « sent ».
 
-## 6 · The campaign and the risk
+## 6 · Testnet, the permanent test environment, and the risk
 
-- Nothing is sent before the campaign opens. Opening requires all of:
-  - Vincent's **GO**, a closed-field file naming the campaign, Testnet, the account, the
-    digest of the code that runs, and its window;
-  - the operator's disarming of the journal for that campaign;
+**Vincent, 2026-11-02: qualification campaigns are abandoned.** Testnet is the product's permanent test environment:
+Vincent chooses his trades and gestures when he wants, with no window, no imposed list and no new GO at each change of
+code. A campaign or its review is no longer a prerequisite to anything; the ordinary delivery checks still apply.
+
+- **The standing authorization** (`go.json` in `testnet/`) names three closed fields: `authorization` (its name),
+  `network` (`testnet`) and `account`. No window, no campaign, no digest. Any other field, another account, or the
+  Mainnet network is a refusal (`campaign.read_go`). It never opens Mainnet, whose GO keeps its campaign, digest and
+  window.
+- **Opening still requires all of:**
+  - the standing authorization;
+  - the operator's disarming of the journal, naming that authorization — a disarming never recycles from another;
+  - no active strategy of a direction the circuit cannot confirm, and no trade open or unknown on the other network;
+  - **the code's traceability:** the checkout is a commit whose tracked files under `src/` and `scripts/` are
+    unchanged (`campaign.code_identity`; unread is never clean). The trader journals `code_running` with the commit
+    and the fingerprint of the order path's digest;
+  - the key, an agent of the named account (public `userRole`);
   - the withdrawal gate, replayed: the agent key must be refused a withdrawal.
-- When the GO window ends, the trader arms the breaker. Open trades stay protected,
-  reduce-only.
-- **No Mainnet risk:** a plan executed on Testnet, or approved as a Testnet order, adds
-  nothing to the Mainnet risk counter.
+- **Code changed under the running trader** opens nothing more until the trader is restarted: the restart journals the
+  new commit and digest. A deployment is therefore `deploy/update.sh`, then the trader's restart — no new GO, no
+  re-pinning.
+- **Unchanged:** Approve and Confirm on every order, the Profile's risk and allocated capital, the stop and Target on
+  the exchange, the breaker armed by the withdrawal gate or by an unreadable authorization, the position managed
+  reduce-only when nothing may open.
+- **No Mainnet risk:** a plan executed on Testnet, or approved as a Testnet order, adds nothing to the Mainnet risk
+  counter.
 
 ## 7 · A reboot of the VPS
 

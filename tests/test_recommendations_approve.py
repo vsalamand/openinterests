@@ -112,7 +112,7 @@ def test_a_recommendation_that_is_no_order_keeps_no_button(tmp_path):
     assert s.proposal()["network"] == "paper"
     s.tap("o", s.proposal()["message_id"])
     _, card = s.card()
-    assert card["reply_markup"] is None and "No order can be sent: the Testnet campaign is not open." in card["text"]
+    assert card["reply_markup"] is None and "No order can be sent: Testnet orders are not authorized." in card["text"]
 
 
 def desk(s, tmp_path):
@@ -138,8 +138,8 @@ def test_on_the_page_a_recommendation_that_is_no_order_says_why_and_decides_noth
     s = Scene(tmp_path, state={"open": False, "account": "0x1"})
     d = desk(s, tmp_path)
     st = d.state(SOL["id"])
-    assert st["panel"] == "recommendation" and "campaign is not open" in st["say"]
-    assert st["short"] == "The campaign is not open (no GO)"
+    assert st["panel"] == "recommendation" and "orders are not authorized" in st["say"]
+    assert st["short"] == "Orders are not authorized (no authorization)"
     out = d.press(SOL["id"], "approve")
     assert out["ok"] is False and "Recommendation only" in out["say"]
     assert d.state("nope--X-1") == {"panel": "none"}

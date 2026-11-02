@@ -255,6 +255,8 @@ CARRIED = [
 #: the fixtures.
 ORDER_PATH_SUITES = [
     "tests/test_momentum_testnet_trader.py",
+    #: TESTNET'S STANDING AUTHORIZATION (Vincent, 2026-11-02)
+    "tests/test_testnet_standing.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_end_to_end.py",
@@ -5926,8 +5928,8 @@ ORDER_PATH_MUTATIONS = [
      "new": '        if False:'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a resting order outlives the GO',
-     "old": '            campaign.read_go(self.p["go"], account=self.account, now_s=self.clock())\n        except ExecutionRefusal as exc:\n            return f"the {_pre()}campaign',
-     "new": '            pass\n        except ExecutionRefusal as exc:\n            return f"the {_pre()}campaign'},
+     "old": '            campaign.read_go(self.p["go"], account=self.account, now_s=self.clock())\n        except ExecutionRefusal as exc:\n            return f"{_pre()}orders are not authorized',
+     "new": '            pass\n        except ExecutionRefusal as exc:\n            return f"{_pre()}orders are not authorized'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a resting order outlives its version or its configuration',
      "old": '        why = admissible(self.root, plan) or recs.setup_refusal(plan)\n        if why:\n            return why\n        try:\n            sized',
@@ -6007,6 +6009,34 @@ ORDER_PATH_MUTATIONS = [
      "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
 """,
      "new": ""},
+    # -- Testnet's standing authorization (Vincent, 2026-11-02) ------------------------------------------------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "a standing authorization opens Mainnet",
+     "old": """        if go["network"] != network.TESTNET or network.current() != network.TESTNET:""",
+     "new": """        if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "a standing authorization opens another account",
+     "old": """        if go["account"] != account:
+            raise ExecutionRefusal("the authorization names another account""",
+     "new": """        if False:
+            raise ExecutionRefusal("the authorization names another account"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "a checkout that differs from its commit is read as the commit",
+     "old": """    if changed:
+        return {"commit": commit,""",
+     "new": """    if False:
+        return {"commit": commit,"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the trader opens on code that is not its commit's",
+     "old": """        if ident["why"] or not ident["commit"]:""", "new": """        if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "code changed under the running trader keeps opening orders",
+     "old": """        if self._running is not None and campaign.modules_digest() != self._running:""",
+     "new": """        if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the code an order runs is not journaled",
+     "old": """        self._note("code_running", commit=ident["commit"],""",
+     "new": """        (lambda *a, **k: None)("code_running", commit=ident["commit"],"""},
     # -- the size, on the Profile ------------------------------------------------------------------------------
     {"property": "M2-taille", "file": TN, "what": "the position's value is no longer capped at the allocated capital",
      "old": """    size = min(floor_size(risk / abs(limit - stop), sz_decimals),

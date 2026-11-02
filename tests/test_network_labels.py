@@ -35,7 +35,7 @@ def test_on_mainnet_no_message_nor_menu_names_the_network(monkeypatch):
         shell = ui.shell("Positions", "Positions", "")
     assert f'<summary aria-label="Account">{ui.ICON_ACCOUNT}</summary>' in shell
     assert '<div class="acctid">0x2e50…6ba7</div>' in shell
-    assert "orders are off" in rt.TRANSIENT and "the campaign is not open" in rt.TRANSIENT
+    assert "orders are off" in rt.TRANSIENT and "orders are not authorized" in rt.TRANSIENT
 
 
 def test_a_sentence_true_on_testnet_only_is_not_said_on_mainnet(monkeypatch):

@@ -358,7 +358,7 @@ class Notifier:
         if sizes is not None and f["instrument"] not in sizes:
             return paper(f"{f['instrument']} is not listed on Testnet")
         if not state.get("open"):
-            return paper("the Testnet campaign is not open")
+            return paper("Testnet orders are not authorized")
         if sizes is None:
             return paper("Testnet could not be read")
         szd = sizes[f["instrument"]]
@@ -473,7 +473,7 @@ class Notifier:
 
     #: WHY A RECOMMENDATION WAS ONLY THAT, while it lasted: once Testnet orders are
     #: possible again, the plan is proposed anew as a Testnet order.
-    TRANSIENT = ("Testnet orders are off", "the Testnet campaign is not open",
+    TRANSIENT = ("Testnet orders are off", "Testnet orders are not authorized",
                  "Testnet could not be read")
 
     def _upgrade(self, out) -> None:

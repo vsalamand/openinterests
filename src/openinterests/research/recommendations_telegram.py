@@ -831,7 +831,7 @@ def _prepared_limit(r: dict, plan: dict, cap_px: float, sz_decimals: int, moved=
 #: anew as a Testnet order (Momentum's `notify._upgrade`, BRENTOIL 2026-10-04)
 #: the circuit's network, as each says it (M1; Mainnet never named, Vincent 2026-10-19), and the words of M1 part 4
 TRANSIENT = tuple(x for pre, where in (("Testnet ", "Testnet"), ("", "Hyperliquid"), ("Mainnet ", "Mainnet"))
-                  for x in (f"{pre}orders are off", f"the {pre}campaign is not open", f"{where} could not be read"))
+                  for x in (f"{pre}orders are off", f"{pre}orders are not authorized", f"{where} could not be read"))
 AGAIN = "again-requests.jsonl"
 AGAIN_STATE = "telegram/again.json"
 
@@ -872,7 +872,7 @@ def no_order_reason(root, now_ms: int) -> str:
     if not state:
         return f"{_pre()}orders are off"
     if not state.get("open"):
-        return f"the {_pre()}campaign is not open"
+        return f"{_pre()}orders are not authorized"
     return "the common order circuit is not delivered yet"
 
 
@@ -971,7 +971,7 @@ class Notifier:
         elif sizes is not None and r["instrument"] not in sizes:
             why = f"{r['instrument']} is not listed on {_where()}"
         elif not state.get("open"):
-            why = f"the {_pre()}campaign is not open"
+            why = f"{_pre()}orders are not authorized"
         elif sizes is None:
             why = f"{_where()} could not be read"
         else:

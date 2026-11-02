@@ -134,9 +134,9 @@ def test_a_wait_when_the_campaign_is_closed_says_why_and_proposes_nothing(tmp_pa
     doc = json.loads(st.read_text())
     st.write_text(json.dumps(dict(doc, open=False)))
     got = d.state(s.w["id"])
-    assert got["panel"] == "to_decide" and "campaign is not open" in got["refusal"]
+    assert got["panel"] == "to_decide" and "orders are not authorized" in got["refusal"]
     out = d.press(s.w["id"], "approve")
-    assert not out["ok"] and "campaign is not open" in out["say"]
+    assert not out["ok"] and "orders are not authorized" in out["say"]
     assert not [l for l in registry.read(s.tn.sc.approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
 
 

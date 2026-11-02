@@ -30,6 +30,12 @@ from openinterests.research.machine.l4.canary_plan import modules_digest as mach
 from . import telegram as tg
 
 GO_FIELDS = ("campaign", "network", "account", "modules_sha256", "not_before", "not_after")
+#: TESTNET, THE PRODUCT'S PERMANENT TEST ENVIRONMENT (Vincent, 2026-11-02: qualification campaigns abandoned). A
+#: standing authorization names the network, the account and itself: no window, no campaign, no digest to re-pin at
+#: every change. The code's traceability moves to the trader, which journals the commit and the digest it runs
+#: (`code_identity`, `fingerprint`), refuses a checkout that differs from its commit, and opens nothing once its code
+#: changed under it. Mainnet keeps the GO above: a standing authorization never opens it.
+STANDING_FIELDS = ("authorization", "network", "account")
 _HERE = Path(__file__).resolve().parent
 #: THE MOMENTUM MODULES THAT DECIDE AN ORDER, on top of the execution layer — and the
 #: indicators the detection computes (Vincent, 2026-10-08: the RSI's defect sat outside the
@@ -426,12 +432,20 @@ def read_go(path, *, account: str, now_s: float, digest=None) -> dict:
         go = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ExecutionRefusal(f"no readable GO at {path} ({type(exc).__name__})") from None
+    from . import network
+    if standing(go):
+        if go["network"] != network.TESTNET or network.current() != network.TESTNET:
+            raise ExecutionRefusal("a standing authorization opens Testnet only — no order")
+        if not isinstance(go["authorization"], str) or not go["authorization"].strip():
+            raise ExecutionRefusal("the authorization names no authorization")
+        if go["account"] != account:
+            raise ExecutionRefusal("the authorization names another account than the trader's — no order")
+        return go
     if not isinstance(go, dict) or set(go) != set(GO_FIELDS):
         raise ExecutionRefusal(
             f"the GO names {sorted(go) if isinstance(go, dict) else go!r} instead of "
-            f"{sorted(GO_FIELDS)} — a field too many is an authority nobody read")
+            f"{sorted(GO_FIELDS)} or {sorted(STANDING_FIELDS)} — a field too many is an authority nobody read")
     #: THE GO NAMES THE CIRCUIT'S NETWORK (Mainnet readiness plan, M1): the one the units declare, never another
-    from . import network
     if go["network"] != network.current():
         raise ExecutionRefusal(f"the GO names another network than the trader's ({network.current()}) — no order")
     if not isinstance(go["campaign"], str) or not go["campaign"].strip():
@@ -446,6 +460,40 @@ def read_go(path, *, account: str, now_s: float, digest=None) -> dict:
     if not start <= now_s <= end:
         raise ExecutionRefusal("the GO is outside its window — no new order")
     return go
+
+
+def standing(go) -> bool:
+    """Is this Testnet's standing authorization (rather than a campaign's GO)?"""
+    return isinstance(go, dict) and set(go) == set(STANDING_FIELDS)
+
+
+def authority(go: dict) -> str:
+    """The name the operator's disarming must carry: the campaign's, or the standing authorization's."""
+    return go["authorization"] if standing(go) else go["campaign"]
+
+
+def fingerprint(digest: dict) -> str:
+    """One sha256 for the order path's digest, as journaled: the same files and contents, the same fingerprint."""
+    return hashlib.sha256(json.dumps(digest, sort_keys=True).encode()).hexdigest()
+
+
+def code_identity(repo: "Path | None" = None) -> dict:
+    """The commit the code runs from, and why it is not that commit's code: `{"commit", "why"}`, `why` empty when the
+    tracked files under `src/` and `scripts/` are the commit's. Unread is never a clean checkout."""
+    import subprocess
+    repo = repo or _PACKAGE.parents[1]
+
+    def git(*args) -> str:
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=20,
+                              check=True).stdout.strip()
+    try:
+        commit = git("rev-parse", "HEAD")
+        changed = git("status", "--porcelain", "--untracked-files=no", "--", "src", "scripts")
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"commit": None, "why": f"the running commit could not be read ({type(exc).__name__})"}
+    if changed:
+        return {"commit": commit, "why": f"tracked files differ from the running commit ({changed.splitlines()[0]})"}
+    return {"commit": commit, "why": ""}
 
 
 def disarmed_for(lines: list, campaign: str) -> "tuple[bool, str]":
