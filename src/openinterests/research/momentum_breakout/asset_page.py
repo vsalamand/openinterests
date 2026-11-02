@@ -386,8 +386,13 @@ def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
         vals = (paris_day(r["at_ms"]).rsplit(" ", 1)[0], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
         cells += "".join(f'<span class="td{sel}{" s0" if sel and i == 0 else ""}{" " + r["tone"] if i in (5, 6) and not sel else ""}">'
                          f'{h(v)}</span>' for i, v in enumerate(vals))
-        phone += (f'<div class="hcard{sel}">' + "".join(_hr(c, h(v), r["tone"] if c in ("Net", "R") else "")
-                                                         for c, v in zip(cols, vals)) + "</div>")
+        #: ON A PHONE (UX-M1 t8c): the trade chosen as a card, figure by figure; the others one line each
+        if sel or chosen is None and k == 0:
+            phone += (f'<div class="hcard{sel}">' + "".join(_hr(c, h(v), r["tone"] if c in ("Net", "R") else "")
+                                                             for c, v in zip(cols, vals)) + "</div>")
+        else:
+            phone += (f'<div class="hrow"><span>{h(vals[0])} · {h(vals[1])}</span>'
+                      f'<b class="{r["tone"]}">{h(vals[5])} · {h(vals[6])}</b></div>')
     return f'<div class="ptab hist" style="--n:8">{head}{cells}</div><div class="ptabm">{phone}</div>'
 
 
@@ -670,6 +675,11 @@ CSS = """
 .ptab .td em{font-style:normal;color:#8A8A93}.ptab .td.pos{color:#26a69a}.ptab .td.neg{color:#ef5350}
 .ptabm{display:none}
 .ptab .td.sel{font-weight:600;color:#F2F2F0}.ptab .td.s0{border-left:2px solid #4ADE80;padding-left:8px}
+.ptabm .hr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;border-bottom:1px solid #1C1C20;
+ color:#9A9A96;font-size:14.5px}.ptabm .hr b{color:#F2F2F0;font-weight:600;text-align:right}
+.ptabm .hr b.pos{color:#26a69a}.ptabm .hr b.neg{color:#ef5350}.ptabm .hr em{font-style:normal;color:#8A8A93}
+.ptabm .hrow{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #1C1C20;
+ color:#C9C9C5;font-size:14.5px}.ptabm .hrow b.pos{color:#26a69a}.ptabm .hrow b.neg{color:#ef5350}
 .ptabm .hcard{padding:4px 0 10px;border-bottom:1px solid #232327}.ptabm .hcard.sel{border-left:2px solid #4ADE80;padding-left:12px;
  background:rgba(74,222,128,.05);border-radius:4px}
 .wz .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}

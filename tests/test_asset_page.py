@@ -340,6 +340,9 @@ def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_pat
     hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
     assert hist["y"] < prep["y"]
     assert not p.is_visible(".adock")                                # nothing to review yet: no bar over the history
+    #: THE TRADE CHOSEN AS A CARD, each figure's name on the left and its value on the right (UX-M1 t8c)
+    k, v = p.locator(".ptabm .hcard.sel .hr").first.locator("span"), p.locator(".ptabm .hcard.sel .hr").first.locator("b")
+    assert v.bounding_box()["x"] - (k.bounding_box()["x"] + k.bounding_box()["width"]) > 40
     p.goto(srv.url())
     hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
     assert prep["y"] < hist["y"]                                     # from Markets: the panel first (UX-M1 a6)
