@@ -484,7 +484,8 @@ function windowMenu(btn,i){var s=C.columns[i],list=s.metric==="oi"?D.types:M[s.m
   p.onclick=function(e){var b=e.target.closest("[data-w]");if(!b)return;var n=copy();
     if(s.metric==="oi")n.columns[i].type=b.dataset.w;else n.columns[i].window=b.dataset.w;n.phone=i;save(n,p.querySelector(".psay"));};}
 function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},op=f.op;
-  var p=open(btn,'<div class="ph3">'+esc(M[s.metric].name)+(wword(s)&&!s.name?" · "+esc(wword(s)):"")+"</div>"
+  var w=s.metric==="oi"?(s.type||"All"):s.window;
+  var p=open(btn,'<div class="ph3">'+esc(M[s.metric].name)+(w?" · "+esc(w):"")+"</div>"
    +'<div class="pop">'+chips(OPS,op,"data-op")+values(op,f.v)+"</div>"+foot());
   function paint(){p.querySelector(".pop").innerHTML=chips(OPS,op,"data-op")+values(op,
     Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value;}));}

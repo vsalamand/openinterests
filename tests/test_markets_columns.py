@@ -36,7 +36,8 @@ def text(html: str) -> str:
 
 
 def board(**k):
-    return columns.board(CAP, bases=BASES, **k)
+    """The board as rendered, its data and script aside."""
+    return columns.board(CAP, bases=BASES, **k).split('<script id="oidata"')[0]
 
 
 def test_each_fact_is_its_definition_on_the_capture():
@@ -136,7 +137,7 @@ def test_a_named_column_says_its_name_and_its_metric_under_it():
 
 def test_fifty_rows_at_most_the_count_beside():
     ctx = {f"C{i:03d}": [str(100 + i), "1", "1", "0.00001", "1000"] for i in range(60)}
-    page = columns.board({"t_ms": 1, "ctx": ctx}, config={"columns": [columns.DEFAULT[0]], "phone": 0})
+    page = columns.board({"t_ms": 1, "ctx": ctx}, config={"columns": [columns.DEFAULT[0]], "phone": 0}).split("<script")[0]
     assert page.count('class="row cr"') == 50 and "50 of 60 · Hyperliquid" in page
 
 
@@ -149,14 +150,16 @@ def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
 
 
 def test_the_page_carries_its_facts_and_configuration_for_its_script():
-    page = board(states={"SUI": "Limit"})
+    page = columns.board(CAP, bases=BASES, states={"SUI": "Limit"})
     doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page).group(1))
     assert doc["config"] == columns.default() and doc["states"] == {"SUI": "Limit"}
-    assert doc["facts"]["WIF"]["volume_change"]["24h"] == pytest.approx(82.5)
+    wif = doc["facts"]["WIF"]
+    assert wif["v"]["volume_change|24h"] == pytest.approx(82.5) and wif["t"]["volume_change|24h"] == "↑ 82.5%"
+    assert wif["u"]["volume_change"] == "$73.0M" and wif["px"] == "$0.81500" and doc["facts"]["JUP"]["v"]["oi_change|24h"] is None
 
 
 def test_nothing_captured_a_placeholder_and_no_row():
-    page = columns.board(None)
+    page = columns.board(None).split("<script")[0]
     assert 'class="row cr"' not in page and "oi-sk" in page and "Updated" not in page
 
 
@@ -209,7 +212,7 @@ def test_market_states_position_limit_and_the_account_s_own():
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES)
     home = files["index.html"]
-    assert '<div class="page wide">' in home and home.count('<section class="rd') == 4
+    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 4
     for gone in ("Last scan", "Next scan", "Watching", "RR "):
         assert gone not in home
     assert files["screener.html"] == home
