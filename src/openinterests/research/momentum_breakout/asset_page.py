@@ -426,11 +426,27 @@ function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"
   M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest(".pno")||e.target.classList.contains("scrim"))return close();
     if(!e.target.closest(".pgo"))return;var c={};c[key]=i.value.trim();post(c,M.querySelector(".psay"));});
   i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});}
+//: A PRICE'S MENU (lot 2b): « Type a price », the level chosen, then the assisted prices on the chart's unit — the
+//: admissible by proximity, the others greyed with their reason; a choice sets this price alone
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
 function menu(btn,key){close();M=document.createElement("div");M.className="em pm";M.setAttribute("role","listbox");
-  M.innerHTML='<div class="o typed" role="option" data-typed="1"><span>Type a price</span><b>›</b></div>';
+  var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  M.innerHTML='<div class="o typed" role="option" data-typed="1"><span>Type a price</span><b>›</b></div><div class="g oi-sk blk"></div>';
   var r=btn.getBoundingClientRect();document.body.appendChild(M);
   M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
-  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))sheet(key);});}
+  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
+    var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;post(c,null);}});
+  var u=unitNow();fetch("/api/asset/levels?coin="+encodeURIComponent(coin)+"&unit="+u).then(function(r){return r.json();}).then(function(j){
+    if(!M)return;var sk=M.querySelector(".oi-sk");var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
+    var why=(j.unknown||{})["*"];var html="";
+    if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
+    html+='<div class="g">'+label+" \u00b7 "+U+(key==="stop"?" \u00b7 one price step beyond":"")+"</div>";
+    if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+    xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)+'"><span>'
+      +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":o.level?"<small>level "+esc(o.level)+"</small>":"")+"</span>"
+      +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(o.price)+"</b></div>";});
+    sk.outerHTML=html;}).catch(function(){var sk=M&&M.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
 function act(path,body,btn){var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
     var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;
   fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
@@ -529,7 +545,13 @@ CSS = """
 .em.pm{position:absolute;z-index:40;min-width:240px;padding:6px;border-radius:12px;background:#141416;border:1px solid #2A2A2F;
  box-shadow:0 16px 40px rgba(0,0,0,.55)}
 .em.pm .o{display:flex;align-items:baseline;gap:10px;padding:10px;border-radius:8px;color:#F2F2F0;font-size:14.5px;cursor:pointer}
-.em.pm .o b{margin-left:auto;color:#9A9A96}
+.em.pm{max-height:70vh;overflow:auto;min-width:300px}
+.em.pm .o b{margin-left:auto;color:#F2F2F0;font-weight:500;font-variant-numeric:tabular-nums}.em.pm .o em{margin-left:auto;font-style:normal;color:#9A9A96;font-size:13px}
+.em.pm .o em+b{margin-left:12px}.em.pm .o span{display:flex;flex-direction:column}.em.pm .o small{color:#8A8A93;font-size:12px}
+.em.pm .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px #4ADE80}.em.pm .o.on span{color:#4ADE80}
+.em.pm .o.off{color:#5E5E5A;cursor:default}.em.pm .o.off b{color:#5E5E5A}
+.em.pm .g{padding:8px 10px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6E6E6A}
+.em.pm .g.oi-sk{height:120px;margin:6px}
 .psheet .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
 .psheet .pbox{position:fixed;z-index:51;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;max-width:calc(100vw - 32px);
  padding:18px;border-radius:16px;background:#141416;border:1px solid #2A2A2F}

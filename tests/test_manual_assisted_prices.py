@@ -1,0 +1,68 @@
+"""A MANUAL TRADE'S ASSISTED PRICES (manual trade process mandate §1.3, lot 2b): each option's price equals its
+definition recomputed from the scene's candles on the chart's unit — Fib from the last confirmed swing pivot, EMA on the
+unit, the stop one price step beyond its level — admissible on its side only, the others greyed with their reason;
+15m and 1W « not available on this unit »."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+from openinterests.research.paper.strategy_ema import ema
+from openinterests.research.strategies import entry_options as eo
+
+H4 = 14_400_000
+T0 = 1_790_000_000_000 // H4 * H4
+
+
+def candles(n=260, low_at=200):
+    """Down from 120 to a swing low of 90 at `low_at`, then up to 110: one clear pivot low, its highs above."""
+    out = []
+    for i in range(n):
+        c = 120 - 30 * i / low_at if i <= low_at else 90 + 20 * (i - low_at) / (n - 1 - low_at)
+        out.append({"t": T0 + i * H4, "o": c, "h": c + 0.5, "l": c - 0.5 if i != low_at else 89.0, "c": c})
+    return out
+
+
+def run(**k):
+    cs = candles()
+    at = cs[-1]["t"] + H4
+    return cs, eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=at,
+                                 direction=k.pop("direction", "long"), price=k.pop("price", 110), **k)
+
+
+def test_fib_is_its_definition_from_the_confirmed_swing_low_on_the_unit():
+    cs, got = run()
+    low, high = D("89.0"), max(D(str(k["h"])) for k in cs[200:])
+    fibs = {o["name"]: D(o["price"]) for o in got["entry"] if o["name"].startswith("Fib")}
+    for x in ("38.2", "50", "61.8"):
+        assert fibs[f"Fib {x}% · 4H"] == high - D(x) / 100 * (high - low)
+
+
+def test_ema_is_the_unit_s_and_its_side_is_said():
+    cs, got = run()
+    e50 = next(o for o in got["entry"] if o["name"] == "EMA 50 · 4H")
+    assert D(e50["price"]) == D(str(ema([D(str(k["c"])) for k in cs], 50)[-1]))
+    _cs, got = run(price=100)
+    e200 = next(o for o in got["entry"] if o["name"] == "EMA 200 · 4H")
+    assert D(e200["price"]) > 100 and e200.get("why") == "above the price"     # above the price: that is Market
+    assert got["entry"][-1].get("why")                                          # the greyed after the others
+
+
+def test_the_stop_is_one_price_step_under_its_level_and_admissible_under_the_entry_only():
+    _cs, got = run(entry="100", step=lambda v: D("0.01"))
+    swing = next(o for o in got["stop"] if o["name"] == "Swing low · 4H")
+    assert D(swing["level"]) == D("89.0") and D(swing["price"]) == D("88.99") and "why" not in swing
+    _cs, got = run(entry="88", step=lambda v: D("0.01"))
+    assert next(o for o in got["stop"] if o["name"] == "Swing low · 4H")["why"] == "above the entry"
+
+
+def test_a_short_mirrors_and_a_target_says_its_rr():
+    _cs, got = run(direction="short", price=110, entry="110", stop="115")
+    assert all(o.get("why") != "under the price" for o in got["entry"] if D(o["price"]) > 110)
+    swing_low = next(o for o in got["target"] if o["name"] == "Swing low · 4H")
+    assert D(swing_low["price"]) == D("89.0") and swing_low["rr"] == str(((D("89.0") - 110) / (110 - D(115))).quantize(D("0.1")))
+
+
+def test_fifteen_minutes_and_a_week_are_not_available():
+    for unit in ("15m", "1w"):
+        got = eo.manual_options([], [], [], unit=unit, at_ms=0, direction="long", price=1)
+        assert got == {"entry": [], "stop": [], "target": [], "unknown": {"*": "not available on this unit"}}

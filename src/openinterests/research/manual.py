@@ -198,8 +198,12 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     for k, what in (("entry", "entry"), ("stop", "stop"), ("target", "Target")):
         if k in changes:
             d[k] = _typed(changes[k], what)
+            #: ITS ORIGIN, when chosen in its menu (« EMA 50 · 4H »): said in the menu only; a price typed has none
+            src = str(changes.get(f"{k}_from") or "").strip()[:60]
+            d[f"{k}_from"] = src or None
     if d["kind"] == "market":
         d.pop("entry", None)
+        d.pop("entry_from", None)
     d = {k: v for k, v in d.items() if v is not None}
     d["at_ms"] = int(now_ms)
     p = draft_path(root, coin)

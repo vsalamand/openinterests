@@ -340,3 +340,35 @@ def test_a_strategy_s_recommendation_on_its_asset_s_page_approve_then_confirm(tm
     assert d.press(r["id"], "confirm", quote_at=st["quote"]["id"])["ok"]
     s.tn.cycle(dt=2)
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
+
+
+def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_path, sdk_types):
+    """LOT 2b: the desk reads the candles of the network the order goes to; a level chosen sets its price and keeps its
+    origin for the menu; Entry and Target stay where they were."""
+    s = scene(tmp_path)
+    H4 = 14_400_000
+    t0 = s.now_ms() // H4 * H4 - 300 * H4
+    def bars(interval, n, step):
+        out = []
+        for i in range(n):
+            c = 12 - 3 * i / (n * 0.75) if i <= n * 0.75 else 9 + 2 * (i - n * 0.75) / (n * 0.25)
+            t = s.now_ms() // step * step - (n - i) * step
+            out.append({"t": t, "T": t + step - 1, "o": str(c), "h": str(c + 0.05),
+                        "l": str(c - 0.05), "c": str(c), "v": "1", "n": 1, "s": "AVAX", "i": interval})
+        return out
+    real = s.desk.service._testnet_info
+    def info(body):
+        if body.get("type") == "candleSnapshot":
+            iv = body["req"]["interval"]
+            return bars(iv, 320 if iv == "4h" else 60, {"4h": H4, "1d": 6 * H4}[iv])
+        return real(body)
+    s.desk.service._testnet_info = info
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "target": "12"})
+    got = s.desk.levels("AVAX", "4h")
+    assert got["entry"] and got["stop"] and {"unknown"} & set(got) <= {"unknown"}
+    swing = next(o for o in got["stop"] if o["name"].startswith("Swing low"))
+    s.desk.prepare("AVAX", {"stop": swing["price"], "stop_from": swing["words"]})
+    d = manual.draft(s.root, "AVAX")
+    assert d["stop"] == swing["price"] and d["stop_from"] == swing["words"] and d["entry"] == "10.2" and d["target"] == "12"
+    assert s.desk.levels("AVAX", "4h")["chosen"] == {"stop": swing["words"]}
+    assert s.desk.levels("AVAX", "15m")["unknown"] == {"*": "not available on this unit"}
