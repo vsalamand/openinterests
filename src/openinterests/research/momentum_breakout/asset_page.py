@@ -237,7 +237,9 @@ def confirm_panel(state: dict) -> str:
     order = f'{"Sell" if short else "Buy"} · {"Limit" if limit else "Market"}'
     lev = (state.get("quote") or {}).get("leverage") or state.get("lev")
     rows = _hr("Order", order)
-    rows += _hr("Entry", h(card.get("entry") or "—"))
+    #: A MARKET ORDER CONFIRMED AT THE PRICE NOW, as it was prepared (independent review of df7f6d4b: the « ≥ » bound
+    #: came back at Review order) — the page's live price
+    rows += _hr("Entry", h(card.get("entry") or "—") if limit else ui.skeleton("span", attrs=" data-px"))
     rows += _hr("Stop", h(card.get("stop") or ui.price_text(D(m["stop"])) if m.get("stop") else "—"))
     rows += _hr("Target", h(ui.price_text(D(m["target"]))) if m.get("target") else DASH)
     rows += _hr("RR", h(m.get("rr") or "—"))
@@ -673,7 +675,7 @@ P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
 //: A REAL TAP OUTSIDE CLOSES A MENU — never a click the chart's redraw makes itself (its unit's button)
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
 //: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
-setInterval(view,60000);
+setInterval(function(){view();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
 if(P.querySelector("[data-menu]"))fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},

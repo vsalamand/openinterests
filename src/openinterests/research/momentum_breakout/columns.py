@@ -282,9 +282,10 @@ def clean(doc) -> dict:
             raise ValueError(f"at most {MAX_CONDITIONS} conditions")
         if where:
             col["where"] = where
-            name = " ".join(str(c.get("name") or "").split())[:MAX_NAME]
-            if name:
-                col["name"] = name
+        #: ANY COLUMN NAMED (Vincent's test, 2026-11-03: « on ne peut pas renommer cette colonne »), combined or not
+        name = " ".join(str(c.get("name") or "").split())[:MAX_NAME]
+        if name:
+            col["name"] = name
         out.append(col)
     phone = (doc or {}).get("phone", 0)
     return {"columns": out, "phone": phone if isinstance(phone, int) and 0 <= phone < len(out) else 0}
@@ -587,7 +588,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
      +chips(Object.keys(M).map(function(k){return [k,M[k].name];}),s.metric,"data-m")
      +'<div class="pl">Combined with</div>'+where.map(condRow).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
-     +(where.length?'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="Name">':"")
+     +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(M[s.metric].name)+'">'
      +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
        var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
        return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
@@ -606,7 +607,8 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(t.closest(".preset")){n=copy();n.columns[i]=JSON.parse(JSON.stringify(D["default"][i]));n.phone=i;return save(n,p.querySelector(".psay"));}
     if(t.closest(".pdel")){n=copy();n.columns.splice(i,1);n.phone=Math.min(n.phone,n.columns.length-1);return save(n,p.querySelector(".psay"));}
     if(!t.closest(".pgo"))return;
-    read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length){delete s.where;delete s.name;}
+    read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length)delete s.where;
+    if(!(s.name||"").trim())delete s.name;
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
   if(a==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});

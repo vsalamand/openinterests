@@ -132,9 +132,8 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     assert columns.load(scene.root)["columns"][1]["filter"] == {"op": "at_least", "v": ["50"]}
     assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="1"]')) == ["WIF"]
     _same_as_the_server(p, scene)
-    #: A COMBINED COLUMN, NAMED: its name only once a condition is there
+    #: A COMBINED COLUMN, NAMED
     p.click('[data-col="1"] [data-act="menu"]')
-    assert p.locator(".cpop .pname").count() == 0
     p.click(".cpop .padd")
     p.select_option(".cpop .cond .co", "below")
     p.fill(".cpop .cond .pv", "0")

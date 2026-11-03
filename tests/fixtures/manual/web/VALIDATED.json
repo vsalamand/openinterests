@@ -1,18 +1,18 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "ebfcb9add591937bfa4c20e371c99c88ec15825afdef5b63e4acd258e6573b3d",
-  "asset-empty": "ca777a394ded499e472f3fe3bb4892db484193ea66f9c08e81dc2b1367b8b9d0",
-  "asset-history": "7b4cf374f160b48bfdf1c47186b4eba18bc4df102d9e474f00077687b56f89fa",
-  "asset-order-on-the-book": "3010218132a4e7bb4d48164e4de1a5d85fee22d30f2eb229ef3f90c3117119f9",
-  "asset-position": "4c0357a8c314543ef4c5d1b18fcd245e989e648d2c6ed1b99f7ef1700f5cfd16",
-  "asset-prepared": "0b270cb8b06126406f03d3e7c52b50b29bb496f04c2e0ea666ac16ebc0092a45"
+  "asset-confirm": "40cf216a9ffd3e750918c3f592d57c71ad92825a1e0629ac31036c36bb697684",
+  "asset-empty": "c1a8ba5c3ae4a8774bebdcc32fc8ea89a406730c098b8500b8b5b95d417a81d3",
+  "asset-history": "acafc8dd44b65c0e3187a404dbe4be0200a16334cc2fe289381ba8c10ce1d5b7",
+  "asset-order-on-the-book": "1ebaa62afb35b0d7bd21db71537508303dc0d9862519f7cf544090bba39d4be3",
+  "asset-position": "e9eed40915d638d26a91c5fd5bd5b99fd2db08e6173af4aa4eb8da85748ec1df",
+  "asset-prepared": "a4457d98ca473b6390873266b22d3e3cc7ba519d2c8b1db617574236c2e880f9"
  },
  "validated": {
   "by": "Vincent",
   "at": "2026-11-03",
   "words": "(the exact head ratified on the PR)",
-  "from": "Vincent's tests, 2026-11-03: the chart kept and only its lines moved; the lines named « Entry », « Stop loss », « Target »; a market entry at the price now, live; the price chosen in a centred window on a computer, its chevron aligned; the left pane's column working as Markets' and going on past fifty",
+  "from": "Vincent's tests, 2026-11-03: the chart kept and only its lines moved; the lines named « Entry », « Stop loss », « Target »; a market entry at the price now, live, prepared and confirmed; the price chosen in a centred window on a computer, its chevron aligned; any column named; the left pane's column working as Markets' and going on past fifty",
   "previous": {
    "by": "Vincent",
    "at": "2026-11-03",

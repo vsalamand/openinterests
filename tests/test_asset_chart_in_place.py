@@ -117,3 +117,66 @@ def test_the_left_pane_s_menus_work_as_markets_and_the_asset_stays_marked(tmp_pa
     p.wait_for_selector(".cpop .pmenu")
     assert p.locator(".cpop .pdel").count() == 0                      # one column here: never removed from it
     srv.server.shutdown()
+
+
+def test_a_market_order_is_confirmed_at_the_price_now_live(tmp_path, sdk_types, browser):
+    """Independent review of df7f6d4b: the « ≥ » bound came back at Review order."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
+    srv, p = _open(s, tmp_path, browser)
+    p.tap('[data-go="approve"]')
+    p.wait_for_selector("#oiprep.conf")
+    entry = p.locator('#oiprep .hr:has-text("Entry")')
+    assert entry.locator("[data-px]").count() == 1 and "≥" not in entry.inner_text() and "≤" not in entry.inner_text()
+    srv.server.shutdown()
+
+
+def test_the_candles_go_on_on_the_same_chart(tmp_path, sdk_types, browser):
+    """Independent review of df7f6d4b: the chart no longer drawn again each minute, its candles must still go on — a
+    tick of a new period opens its candle; the minute's read brings the candles since the last one, on the same chart."""
+    import json
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
+    _candles(s)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    now = s.now_ms()
+    later = []
+    def info(route):
+        body = json.loads(route.request.post_data or "{}")
+        if body.get("type") == "candleSnapshot" and later:
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps(later))
+        return route.abort()
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.route(re.compile(r"^https://api\.hyperliquid(-testnet)?\.xyz/info$"), info)
+    p.clock.install(time=now / 1000)
+    p.goto(srv.url())
+    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
+    p.evaluate("window.oiChartAtOpen = document.getElementById('oichart').oiChart")
+    t_last = p.evaluate("(() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 1].time; })()")
+    p.clock.set_system_time((t_last + 4 * 3600 + 60))
+    #: THE CHART'S OWN NETWORK'S TICK (Testnet's candles unread here, the chart is Mainnet's)
+    for net in ("main", "test"):
+        p.evaluate(f"document.dispatchEvent(new CustomEvent('oi-mid', {{detail: {{net: {net!r}, mids: {{AVAX: '10.9'}}}}}}))")
+    got = p.evaluate("(() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 1]; })()")
+    assert got["time"] == t_last + 4 * 3600 and got["open"] == got["close"] == 10.9
+    t2 = (t_last + 4 * 3600) * 1000
+    later.append({"t": t2, "T": t2 + 14_399_999, "o": "10.9", "h": "11.4", "l": "10.8", "c": "11.2", "v": "5",
+                  "i": "4h", "s": "AVAX", "n": 3})
+    p.evaluate("document.getElementById('oichart').oiFresh()")
+    p.wait_for_function("() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 1].close === 11.2; }")
+    assert p.evaluate("document.getElementById('oichart').oiChart === window.oiChartAtOpen")
+    srv.server.shutdown()
+
+
+def test_a_line_s_name_is_never_over_the_legend(tmp_path, sdk_types, browser):
+    """Independent review of df7f6d4b: on a phone, « Target » sat over the OHLC legend."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12.45"})
+    srv, p = _open(s, tmp_path, browser)
+    p.wait_for_function("() => [...document.querySelectorAll('#oichart .oiheld')].some(n => !n.hidden)", timeout=5000)
+    p.wait_for_timeout(500)
+    legend = p.locator("#oichart .ohlc").bounding_box()
+    for n in p.locator("#oichart .oiheld:not([hidden])").all():
+        assert n.bounding_box()["y"] >= legend["y"] + legend["height"]
+    srv.server.shutdown()

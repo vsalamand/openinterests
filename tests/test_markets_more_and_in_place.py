@@ -62,3 +62,16 @@ def test_the_minute_s_figures_are_drawn_in_place_the_scroll_and_rows_kept(tmp_pa
     p.clock.run_for(62_000)
     p.wait_for_function("() => document.querySelector('[data-coin=\"C000\"] [data-px]').textContent === '$3.7500'")
     assert p.evaluate("window.oiSamePage") == 1 and _rows(p) == 100 and p.evaluate("window.scrollY") == y
+
+
+def test_any_column_is_named_from_its_menu(tmp_path, browser):
+    """Vincent's test, 2026-11-03: « on ne peut pas renommer cette colonne » — a name without any condition."""
+    scene = Big(tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(scene.serve())
+    p.click('[data-col="0"] [data-act="menu"]')
+    p.fill(".cpop .pname", "Big money")
+    p.click(".cpop .pgo")
+    p.wait_for_selector('[data-col="0"] .ctn:text("Big money")')
+    assert columns.load(scene.root)["columns"][0]["name"] == "Big money"
