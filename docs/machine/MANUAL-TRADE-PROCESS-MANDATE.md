@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 8 du 2026-11-03 : décisions après le premier vrai trade (§0septies) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -240,6 +240,78 @@ le même trade, les mêmes chiffres et le même état.
 - un choix devenu inutilisable garde son identité et sa raison, et Approve attend un choix explicite ;
 - Close se fait en part de 25 à 100 % ; une part est le Reduce existant ;
 - l'estimation de clôture déduit les frais de l'aller-retour.
+
+## 0septies · Décisions de Vincent après le premier vrai trade (2026-11-03) (révision 8)
+
+**Source** : la revue produit et UX du 2026-11-03 (`openinterests-reviews/44-asset-page-ux-review/`, `RECAP.md` et
+`REVIEW-INDEPENDANTE.md`), l'avis consolidé du relecteur, puis les décisions de Vincent sur ses six arbitrages, dont
+celle-ci : « Intègre ces décisions au mandat et avance en autonomie dans ses permissions et budgets. Regroupe les
+maquettes du parcours dans une seule présentation. Pas de demande de validation pour chaque correction ou étape
+ordinaire. »
+
+Cette section prime sur toute ligne contraire des sections précédentes. Elle ne change ni les protections, ni l'autorité
+de `docs/LIVRAISON.md` : une PR qui touche une exclusion, références validées comprises, attend toujours la
+ratification de sa tête exacte. Ces ratifications sont groupées aux checkpoints ci-dessous.
+
+**1. Prix.**
+- Un seul format partout : $, séparateur de milliers, et la précision de Hyperliquid propre au marché (cinq chiffres
+  significatifs, `6 − szDecimals` décimales au plus).
+- Cela vaut pour l'en-tête, le bloc de trade, les prix proposés, les assistants, l'axe et les étiquettes du graphique,
+  Markets et Positions.
+- Pas de deux décimales imposées au BTC ; les petits prix gardent leurs décimales.
+- Une saisie avec séparateur (« 76,541 ») est lue.
+
+**2. Envoi en un seul appui.**
+- Le bloc présente un plan cohérent avant l'appui : le reste du plan correspond à la cotation présentée, et le prix
+  Market reste une estimation, dite comme telle.
+- L'appui vérifie les chiffres. S'ils ont changé, aucun ordre ne part : les nouveaux chiffres s'affichent et
+  demandent un nouvel appui explicite.
+- Aucun ordre doublé.
+- Même principe pour Move stop, Move Target et Reduce.
+- Remplace les deux étapes du §0sexies H (« Review order », puis « Place order ») sur la page d'un actif. Telegram ne
+  porte plus de trade manuel (point 6).
+
+**3. Bloc de trade permanent.**
+- Entry, Stop, Target, RR, Risk, Size et Leverage restent au même endroit, de la préparation à la fermeture.
+- Le titre dit l'état. P&L et To the stop s'ajoutent en position.
+- Le bloc montre les valeurs exécutées, les protections réellement présentes à l'exchange, et le reliquat d'un partiel.
+- Maquettes groupées, téléphone et ordinateur, présentées ensemble avant toute construction (§0quater).
+
+**4. Markets.**
+- « Long » ou « Short » dès le premier remplissage.
+- « Order » pour un ordre au carnet sans position.
+- Cette information reste visible.
+
+**5. VPS.**
+- Passage à 2 vCPU et 4 Go : migration et coût préparés, puis exécutés dans l'enveloppe d'hébergement déjà autorisée.
+- Seul un dépassement de cette enveloppe remonte à Vincent.
+- Les corrections logicielles de performance se poursuivent : premier affichage sans lecture réseau, lectures
+  d'affichage hors du verrou des appuis, caches, prix proposés précalculés.
+
+**6. Telegram et erreurs techniques.**
+- Sur Testnet, Telegram ne porte que les recommandations des stratégies. Cela remplace le §0sexies D.
+- Les anomalies d'un trade se lisent dans Trade et dans Positions.
+- Les erreurs techniques sont détectées, analysées et suivies jusqu'à leur résolution. Les enregistrer sans les
+  examiner ne suffit pas.
+
+**Ordre de travail.**
+- **D0, fait :** les défauts d'exécution, #1188, déployés en 1db51e00.
+- **D1 :** Telegram limité aux recommandations, avec le registre des erreurs techniques et son examen.
+- **D2 :** les corrections ordinaires visibles (prix, étiquette Markets, colonne de gauche au prix du réseau de
+  l'ordre, noms des lignes en position, prix proposés dans Move Target).
+- **D3 :** la performance.
+- **D4 :** les maquettes groupées des points 2 et 3.
+- **D5 :** leur construction après validation.
+- **Le VPS** avance en parallèle.
+
+**Checkpoints.**
+- **C1 :** maquettes groupées (D4), présentées avec les vrais écrans de D2 et D3, et la ratification groupée de leurs
+  références.
+- **C2 :** les vrais écrans de D5.
+- Aucun autre arrêt pour une correction ordinaire.
+
+**Budget.** Ces travaux entrent dans la ligne d'arrêt du §6 (le 2026-11-29) ; un dépassement s'annonce avant, jamais
+après.
 
 ## 1 · Le contrat qui borne le code
 
