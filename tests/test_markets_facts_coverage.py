@@ -188,3 +188,9 @@ def test_the_pass_yields_to_the_engine_reading(tmp_path):
     waits, busy = [], iter([True, True, False])
     read = mf.yielding(lambda *a, **k: "read", busy=lambda: next(busy), sleep=waits.append, stop=lambda: False)
     assert read("A", "1h", 0, 1) == "read" and len(waits) == 2
+
+
+def test_a_market_valued_is_published_within_a_few_markets():
+    """Measured on the VPS (2026-11-03 01:20 – 01:35): Markets' stale count fell by steps of 25, the markets already
+    valued waiting for the next publication; a market valued is published within five."""
+    assert mf.PUBLISH_EVERY <= 5
