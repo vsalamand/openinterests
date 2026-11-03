@@ -55,12 +55,6 @@ def test_a_price_that_is_no_number_writes_nothing(tmp_path, sdk_types):
     assert got["ok"] is False and manual.draft(s.root, "AVAX") is None
 
 
-def test_the_manual_tag_is_born_at_the_first_price():
-    assert not manual.tagged(None) and not manual.tagged({"direction": "short", "kind": "market"})
-    assert manual.tagged({"kind": "limit"}) and manual.tagged({"kind": "market", "stop": "1"})
-    assert manual.tagged({"kind": "market", "target": "2"})
-
-
 def test_one_preparation_per_asset_nothing_travels(tmp_path, sdk_types):
     s = Manual(tmp_path, mark="10.5")
     d = desk(s)

@@ -4,6 +4,7 @@ the trader browses (`/api/warm`, from the pages); a press always reads Testnet a
 never reaches another's press."""
 from __future__ import annotations
 
+import json
 import threading
 
 from openinterests.research.machine.l4 import service as S
@@ -98,3 +99,42 @@ def test_the_bases_of_the_changes_are_read_once_a_minute(tmp_path, sdk_types, mo
     s.tn.sc.t += 61
     s.desk.asset_page("avax")
     assert len(reads) == 2 * n
+
+
+def test_a_press_reads_each_testnet_answer_once(tmp_path, sdk_types):
+    """Review order took about 7 s on Vincent's phone (2026-11-03): 24 Testnet reads one after the other, the same ones
+    again — the account's book three times. A press reads each answer once, afresh, and shares it while it lasts;
+    the next press reads again."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    svc = s.desk.service
+    seen = []
+    real = svc._reader
+    svc._reader = lambda body: (seen.append(json.dumps(body, sort_keys=True)), real(body))[1]
+    with svc.press_reads():
+        assert s.desk.approve_asset("AVAX")["ok"]
+    assert seen and len(seen) == len(set(seen)), [b for b in set(seen) if seen.count(b) > 1]
+    n = len(seen)
+    with svc.press_reads():
+        s.desk.asset("AVAX")
+    assert len(seen) > n                                        # a new press reads again
+
+
+def test_through_the_real_handler_a_press_reads_each_testnet_answer_once(tmp_path, sdk_types):
+    """Independent review of 1616b18b (not verified there): the press scope as the real HTTP handler applies it —
+    Review order posted to the desk's own server reads each Testnet answer once."""
+    from openinterests.research.momentum_breakout import web_decide as W
+    from tests.test_momentum_web_decide import _call
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    svc = s.desk.service
+    seen = []
+    real = svc._reader
+    svc._reader = lambda body: (seen.append(json.dumps(body, sort_keys=True)), real(body))[1]
+    server = W.serve(s.desk, 0)
+    try:
+        status, got, _ = _call(server.server_address[1], W.APPROVE_ASSET_PATH, body={"coin": "AVAX"})
+    finally:
+        server.shutdown()
+    assert got["ok"], got.get("say")
+    assert seen and len(seen) == len(set(seen)), [b for b in set(seen) if seen.count(b) > 1]

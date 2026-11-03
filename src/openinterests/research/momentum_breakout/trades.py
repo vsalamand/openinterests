@@ -203,8 +203,11 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
             return None, exc
     asked = {(d, t): {"type": t, "user": address, **({"dex": d} if d else {})}
              for d in dexes for t in ("clearinghouseState", "frontendOpenOrders")}
+    import contextvars
     with ThreadPoolExecutor(max_workers=len(asked)) as pool:
-        got = dict(zip(asked, pool.map(ask, asked.values())))
+        #: EACH READ IN ITS CALLER'S CONTEXT (2026-11-03): a press's shared reads reach the pool's threads too
+        futures = [pool.submit(contextvars.copy_context().run, ask, body) for body in asked.values()]
+        got = dict(zip(asked, (f.result() for f in futures)))
     for d in dexes:
         try:
             (state, e1), (orders, e2) = got[(d, "clearinghouseState")], got[(d, "frontendOpenOrders")]

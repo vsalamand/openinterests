@@ -216,16 +216,17 @@ def test_the_desk_keeps_the_columns_and_refuses_a_bad_one(tmp_path):
     assert code == 400 and out["ok"] is False
 
 
-def test_market_states_position_limit_the_account_s_own_and_a_preparation():
+def test_market_states_say_a_position_or_a_limit_never_a_preparation():
+    """Vincent, 2026-11-03: « pourquoi c'est marqué Manual […] il n'y a aucune raison » — a preparation is not tagged;
+    a position, a limit resting say what the market holds."""
     long_ = {"instrument": "SUI", "status": "open", "direction": "long", "approval": {"number": 7},
              "execution": {"state": "entered"}}
-    words, _hrefs = ui.market_states([long_], held={"BTC": {"size": D("-0.5")}}, prepared={"BTC", "WIF"})
-    assert words["BTC"] == "Short" and words["WIF"] == "Manual"
+    words, _hrefs = ui.market_states([long_], held={"BTC": {"size": D("-0.5")}})
+    assert words["BTC"] == "Short" and "WIF" not in words and "Manual" not in words.values()
     #: « LIMIT » ONCE THE ORDER RESTS, never at Approve (UX-M2 scene): `limit_order` is the entry's kind only
     plan = {"instrument": "ENA", "status": "active", "direction": "long", "approval": {"number": 8},
             "execution": {"state": "not entered"}, "limit_order": {"kind": "limit", "price": "0.6"}}
     assert "ENA" not in ui.market_states([plan])[0]
-    assert ui.market_states([plan], prepared={"ENA"})[0]["ENA"] == "Manual"
     assert ui.market_states([dict(plan, prepared_state="resting")])[0]["ENA"] == "Limit"
 
 

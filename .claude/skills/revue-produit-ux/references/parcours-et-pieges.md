@@ -87,3 +87,23 @@ référence. Vérifier l'admissibilité et les fins à l'instant montré.
 - Une EMA calculée sur plus d'historique peut changer les signaux d'une version inchangée. Le poids de l'amorce n'est pas
   l'erreur sur le prix. Documenter l'exception à la compatibilité et mesurer les écarts.
 - Le défaut d'une plateforme, la définition d'un auteur et une preuve de rentabilité sont trois affirmations distinctes.
+
+## Interfaces mises à jour sur place
+
+Principes tirés des défauts de la page de l'asset (novembre 2026). Ils valent pour toute page qui se met à jour sans
+rechargement :
+
+- **Un refus ne laisse rien d'enregistré à moitié.** Une action refusée rend l'état d'avant, intact, avec sa raison.
+- **Les écritures sont sérialisées et font foi.** Une seule en vol ; les gestes faits pendant ce temps sont fusionnés,
+  le dernier gagnant, et envoyés ensuite. La réponse de l'écriture est l'état enregistré.
+- **Une lecture ne démarre pas pendant une écriture** ; elle est reportée après. Chaque lecture est numérotée et seule la
+  plus récente demandée s'affiche.
+- **Les actions dépendantes attendent** : un bouton de décision reste indisponible tant qu'un changement est en cours.
+- **Un élément persistant suit l'état courant** : un bouton fixe reflète l'action actuelle du panneau, ou disparaît ;
+  il revient avec l'action suivante.
+- **Le contexte de lecture survit au redessin** : l'unité de temps consultée, un menu ouvert, une saisie en cours.
+- **Seul un geste réel de l'utilisateur ferme ou annule** ; un événement produit par le code (un clic simulé par un
+  redessin) ne compte pas comme tel.
+- **Le retour est immédiat, la vérité vient du serveur** : le choix s'affiche au toucher, puis l'état enregistré le
+  confirme ou le corrige ; un échec réseau relit l'état réel.
+

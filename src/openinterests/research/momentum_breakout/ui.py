@@ -299,15 +299,17 @@ window.addEventListener("pageshow",function(){document.documentElement.classList
 //: A PRESS ON THE ASSET'S PANEL WORKS VISIBLY (Vincent, 2026-11-03: « Review order » showed nothing for seconds, and
 //: its refusal was said in the panel, off the phone's screen): the panel's button and its twin at the bottom busy while
 //: the desk answers; a refusal said above the bottom button too
-(function(){var P=document.getElementById("oiprep"),G=P&&P.querySelector(".go");if(!G)return;
+(function(){var P=document.getElementById("oiprep");if(!P||!P.querySelector(".go"))return;
+  //: THE PANEL'S BUTTON READ EACH TIME: the preparation's answers replace the panel in place (2026-11-03)
+  function G(){return P.querySelector(".go");}
   var K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),pressed=false;
-  function mark(on){[G,KB].forEach(function(b){if(!b)return;if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");});}
-  document.addEventListener("click",function(e){if(G.disabled)return;
-    if(e.target.closest&&(e.target.closest("#oiprep .go")===G||(KB&&e.target.closest(".adock .go")===KB))){pressed=true;mark(true);}},true);
-  new MutationObserver(function(){if(!pressed||G.disabled)return;pressed=false;mark(false);
+  function mark(on){[G(),KB].forEach(function(b){if(!b)return;if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");});}
+  document.addEventListener("click",function(e){var g=G();if(!g||g.disabled)return;
+    if(e.target.closest&&(e.target.closest("#oiprep .go")===g||(KB&&e.target.closest(".adock .go")===KB))){pressed=true;mark(true);}},true);
+  new MutationObserver(function(){var g=G();if(!pressed||!g||g.disabled)return;pressed=false;mark(false);
     var say=P.querySelector(".why"),t=say?say.textContent:"";if(!K)return;var k=K.querySelector(".why");
     if(!k){k=document.createElement("div");k.className="why";K.prepend(k);}k.textContent=t;})
-    .observe(G,{attributes:true,attributeFilter:["disabled"]});})();
+    .observe(P,{attributes:true,childList:true,subtree:true,attributeFilter:["disabled"]});})();
 //: THE SKELETON'S HELPER (the design system's, 2026-10-14): the value in place of its skeleton, or « — » on a failure
 window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("aria-busy");},
   fill:function(e,html,cls){oiSk.done(e);e.innerHTML=html;(cls||"").split(" ").forEach(function(c){if(c)e.classList.add(c);});},
@@ -406,7 +408,9 @@ function again(){if(document.querySelector("[data-still]"))return setTimeout(aga
     served=nw.innerHTML;pg.innerHTML=served;
     ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();
   }).catch(function(){}).then(function(){setTimeout(again,60000);});}
-if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!/^\/trade\//.test(location.pathname))
+//: AN ASSET'S PAGE NEVER RELOADS EITHER (independent review of 1616b18b): it reads its own view in place each minute
+if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!document.getElementById("oiprep")
+   &&!/^\/trade\//.test(location.pathname))
   setTimeout(again,60000);
 document.addEventListener("click",function(e){document.querySelectorAll("details.acctm[open]").forEach(function(d){
   if(!d.contains(e.target))d.removeAttribute("open");});});
@@ -628,7 +632,7 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def market_states(fiches, *, held=None, prepared=()) -> "tuple[dict, dict]":
+def market_states(fiches, *, held=None) -> "tuple[dict, dict]":
     """WHAT EACH MARKET HOLDS (mandate §1.5, revision 6 §0quinquies.1), `({coin: words}, {coin: href})`: its position
     — « Long », « Short », « Partly filled » while its rest rests —, else its limit on the book — « Limit » —, each
     opening its trade's page; a position the account holds (`held`, `{coin: {"size": …}}`) without a trade of ours,
@@ -645,9 +649,8 @@ def market_states(fiches, *, held=None, prepared=()) -> "tuple[dict, dict]":
     for coin, p in (held or {}).items():
         if coin not in words:
             words[coin] = "Short" if D(str(p["size"])) < 0 else "Long"
-    #: A PREPARATION, FROM ITS FIRST PRICE (arbitrage B): « Manual », on a market holding nothing else
-    for coin in prepared:
-        words.setdefault(coin, "Manual")
+    #: NO TAG FOR A PREPARATION (Vincent, 2026-11-03: « Manual » said nothing worth a tag): a market's word is what it
+    #: holds — a position, a limit resting
     return words, {c: x for c, x in hrefs.items() if x}
 
 
@@ -685,14 +688,14 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + asset_page.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, prepared=(), extra=None) -> dict:
+def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None) -> dict:
     """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
     Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
     `trades.pages`' — one source (2026-10-13)."""
     from . import columns
-    words, hrefs = market_states(fiches, held=held, prepared=prepared)
+    words, hrefs = market_states(fiches, held=held)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
                                                      now_ms=now_ms, extra=extra), wide=True)

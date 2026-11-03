@@ -126,6 +126,9 @@ class Served:
                 if m:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade")), "text/html")
+                if u.path == "/api/asset/view":
+                    q = dict(x.split("=") for x in u.query.split("&") if x)
+                    return self._send(200, desk.asset_view(q.get("coin")))
                 return super().do_GET()
 
             def do_POST(self):
@@ -529,19 +532,19 @@ def test_a_kept_file_without_volume_still_loads(tmp_path):
     assert chart.load_candles(tmp_path, "AVAX") == [{"t": 0, "o": D(1), "h": D(2), "l": D("0.5"), "c": D("1.5")}]
 
 
-def test_a_manual_trade_awaiting_its_confirm_is_still_tagged_manual(tmp_path, sdk_types):
-    """Arbitrage B (« Manual » from its first price): after Approve the preparation is its record, awaiting Confirm —
-    the market still says « Manual » on the asset page's list until its order exists."""
+def test_a_preparation_or_a_manual_trade_awaiting_confirm_is_never_tagged(tmp_path, sdk_types):
+    """Vincent, 2026-11-03: « pourquoi c'est marqué Manual […] Je ne veux pas qu'on marque ce genre de choses qui ne
+    servent à rien » — no « Manual » on Markets nor on the asset page's list, prepared or approved."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    assert s.desk.approve_asset("AVAX")["ok"]
-    assert manual.draft(s.root, "AVAX") is None                     # the draft became its record
     left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
-    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', left)
-    #: and on Markets, the minute's render holding it (lot 2: a manual trade renders no plan page)
+    assert ">Manual<" not in left
+    assert s.desk.approve_asset("AVAX")["ok"]
+    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
+    assert ">Manual<" not in left
     from openinterests.research.momentum_breakout import pages
     files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
-    assert re.search(r'data-coin="AVAX">.*?<span class="stag[^"]*">Manual</span>', files["index.html"])
+    assert ">Manual<" not in files["index.html"]
 
 
 def registry_ident(s) -> str:
