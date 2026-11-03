@@ -324,6 +324,9 @@ def side_summary(state: dict) -> str:
         title = f"{side} · {'filled' if panel == 'filled' else 'sending'}"
         if state.get("say"):
             out += f'<div class="cif">{h(state["say"])}</div>'
+    if state.get("anomaly"):
+        at, said = state["anomaly"]
+        out += f'<div class="cif anom"><em class="amb">{h(ui.paris(at))} · {h(said)}</em></div>'
     lst = "".join(f'<button type="button" class="act" data-wz="{k}">{h(w)}<i>›</i></button>' for k, w in acts)
     held = state.get("held") or {}
     data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'

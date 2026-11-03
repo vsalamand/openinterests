@@ -884,6 +884,12 @@ class Desk:
             if q.get("qty"):
                 fig = trade_view.quote_figures(f, q)
                 st["size"], st["risk"] = fig["size"], fig["risk"]
+        #: ITS LAST ANOMALY, DATED (manual trade mandate §0septies.6): what Telegram no longer says
+        if proposition is not None:
+            from . import trader
+            seen = trader.anomalies(Path(self.service._momentum)).get(proposition["intention_id"])
+            if seen:
+                st["anomaly"] = seen[-1]
         return st
 
     def _strategy_plan(self, coin) -> "str | None":

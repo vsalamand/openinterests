@@ -106,41 +106,47 @@ JOURNAL = ["Starting x", "Traceback (most recent call last):", "RuntimeError: th
 
 
 def _send(m, tmp_path, double, now):
-    return m.main([TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL,
-                  transport=double, clock=lambda: now)
+    del double                                              # nothing is sent: kept to show it
+    return m.main([TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL, clock=lambda: now)
 
 
-def test_a_failed_unit_is_formatted_and_sent_through_the_sender(tmp_path):
+def _incidents(tmp_path):
+    import json
+    path = tmp_path / "alerts" / "incidents.jsonl"
+    return [json.loads(l) for l in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_a_failed_unit_is_recorded_for_its_analysis_and_never_sent_to_telegram(tmp_path):
+    """Vincent, 2026-11-03 (manual trade mandate §0septies.6): « Telegram : recommandations uniquement sur Testnet …
+    Les erreurs techniques sont détectées, analysées et suivies jusqu'à résolution ». A failed unit is written to the
+    incident register with what its analysis needs — its words, its result, its last error, its journal's tail."""
     double = TelegramDouble(jeton=JETON, chat=CHAT)
     assert _send(_load("momentum_unit_alert"), tmp_path, double, 1_800_000_000) == 0
-    [sent] = [x["text"] for x in double.envoyes.values()]
-    assert sent == ("⚠️ <b>OpenInterests - Momentum Breakout Testnet trader failed</b>\n"
-                    "Result: exit-code · RuntimeError: the transport refused")
+    assert double.envoyes == {}
+    [i] = _incidents(tmp_path)
+    assert (i["unit"], i["at_ms"], i["result"]) == (TRADER, 1_800_000_000_000, "exit-code")
+    assert i["text"] == ("OpenInterests - Momentum Breakout Testnet trader failed\n"
+                         "Result: exit-code · RuntimeError: the transport refused")
+    assert i["error"] == "RuntimeError: the transport refused" and i["journal"][-1].endswith("'exit-code'.")
 
 
-def test_a_unit_failing_every_minute_is_said_once_an_hour(tmp_path):
+def test_a_unit_failing_every_minute_is_recorded_each_time(tmp_path):
     m, double = _load("momentum_unit_alert"), TelegramDouble(jeton=JETON, chat=CHAT)
     t0 = 1_800_000_000
     for minute in range(60):
         assert _send(m, tmp_path, double, t0 + 60 * minute) == 0
-    assert len(double.envoyes) == 1
-    assert _send(m, tmp_path, double, t0 + 3600) == 0
-    assert len(double.envoyes) == 2
-    #: another unit is never silenced by the first one's hour
-    assert m.main(["openinterests-approval.service"], env(tmp_path), show=lambda u: SHOW, journal=lambda u: [],
-                  transport=double, clock=lambda: t0 + 3601) == 0
-    assert len(double.envoyes) == 3
+    assert len(_incidents(tmp_path)) == 60 and double.envoyes == {}
 
 
-def test_a_throttle_it_cannot_write_never_silences_the_alert(tmp_path):
+def test_a_register_it_cannot_write_fails_the_alert_and_says_it_in_the_journal(tmp_path, capsys):
+    """Never silent: the alert's unit fails, which `systemctl --failed` shows to the next analysis, and the incident's
+    words are in its journal."""
     blocked = tmp_path / "file"
     blocked.write_text("not a directory")
-    double = TelegramDouble(jeton=JETON, chat=CHAT)
     m = _load("momentum_unit_alert")
-    for _ in range(2):
-        assert m.main([TRADER], {**env(), "OI_ALERT_STATE": str(blocked / "alerts")}, show=lambda u: SHOW,
-                      journal=lambda u: JOURNAL, transport=double, clock=lambda: 1_800_000_000) == 0
-    assert len(double.envoyes) == 2
+    assert m.main([TRADER], {**env(), "OI_ALERT_STATE": str(blocked / "alerts")}, show=lambda u: SHOW,
+                  journal=lambda u: JOURNAL, clock=lambda: 1_800_000_000) == 1
+    assert "RuntimeError: the transport refused" in capsys.readouterr().err
 
 
 # -- the external heartbeat ------------------------------------------------------------------------
@@ -201,29 +207,13 @@ def test_the_heartbeat_units_are_optional_light_and_alert_too():
     assert "OnCalendar=*-*-* *:04/5:00 UTC" in timer
 
 
-# -- review of 2026-10-15: the hour is stamped only once the message is out ------------------------
+# -- a dry run records nothing ------------------------------------------------------------------------
 
-def test_a_failed_send_never_silences_the_next_hour(tmp_path):
-    """The stamp was written BEFORE the send: a Telegram outage at the first failure silenced the unit for an
-    hour. Now the hour starts only once Telegram took the message."""
-    from tests.l4_telegram_double import PanneTelegram
+def test_a_dry_run_records_nothing(tmp_path, capsys):
     m = _load("momentum_unit_alert")
-    down = TelegramDouble(jeton=JETON, chat=CHAT, pannes={"send_message": "telegram down"})
-    with pytest.raises(PanneTelegram):
-        _send(m, tmp_path, down, 1_800_000_000)
-    assert not (tmp_path / "alerts" / f"{TRADER}.said").exists()
-    up = TelegramDouble(jeton=JETON, chat=CHAT)
-    assert _send(m, tmp_path, up, 1_800_000_060) == 0
-    assert len(up.envoyes) == 1
-    assert (tmp_path / "alerts" / f"{TRADER}.said").read_text().strip() == "1800000060"
-
-
-def test_a_dry_run_never_starts_the_hour(tmp_path):
-    m, double = _load("momentum_unit_alert"), TelegramDouble(jeton=JETON, chat=CHAT)
     assert m.main(["--dry-run", TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL,
-                  transport=double, clock=lambda: 1_800_000_000) == 0
-    assert _send(m, tmp_path, double, 1_800_000_010) == 0
-    assert len(double.envoyes) == 1
+                  clock=lambda: 1_800_000_000) == 0
+    assert _incidents(tmp_path) == [] and "Testnet trader failed" in capsys.readouterr().out
 
 
 # -- review of 2026-10-15: a unit restarting in a loop must end FAILED, or no one hears it ----------

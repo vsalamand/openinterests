@@ -41,30 +41,6 @@
     }
    ]
   },
-  "scripts/machine/momentum_trader_watch.py::main": {
-   "refs": [
-    {
-     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
-     "states": [
-      "trader-stopped"
-     ]
-    }
-   ]
-  },
-  "scripts/machine/momentum_trader_watch.py::send": {
-   "refs": [
-    {
-     "manifest": "tests/fixtures/momentum/ux/VALIDATED.json",
-     "states": [
-      "trader-stopped",
-      "alert-not-protected"
-     ]
-    }
-   ]
-  },
-  "scripts/machine/momentum_unit_alert.py::main": {
-   "debt": "a unit's failure alert — no pinned text yet"
-  },
   "src/openinterests/research/machine/l4/emission.py::_void": {
    "debt": "a card that could not be recorded is marked void — no pinned text"
   },

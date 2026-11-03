@@ -47,14 +47,17 @@ def env(**more):
     return {"OI_TG_TOKEN_AGENT": JETON, "OI_TG_CHAT_AGENT": str(CHAT), **more}
 
 
-def test_the_failed_detection_names_its_close_and_its_last_error():
-    double = TelegramDouble(jeton=JETON, chat=CHAT)
+def _recorded(tmp_path):
+    import json
+    return [json.loads(l)["text"] for l in (tmp_path / "alerts" / "incidents.jsonl").read_text().splitlines()]
+
+
+def test_the_failed_detection_names_its_close_and_its_last_error(tmp_path):
     m = script()
-    assert m.main(["openinterests-momentum-detect.service"], env(),
-                  show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600,
-                  transport=double) == 0
-    [sent] = [x["text"] for x in double.envoyes.values()]
-    assert sent.startswith("⚠️ <b>Momentum detection failed</b> · 4h close of 18:00 Paris")
+    assert m.main(["openinterests-momentum-detect.service"], env(OI_ALERT_STATE=str(tmp_path / "alerts")),
+                  show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600) == 0
+    [sent] = _recorded(tmp_path)
+    assert sent.startswith("Momentum detection failed · 4h close of 18:00 Paris")
     assert "3 attempts failed: no plan comes from this close." in sent
     assert "Last error: FileNotFoundError: [Errno 2]" in sent
     assert sent.endswith("· each failure is logged.")
@@ -87,11 +90,8 @@ def test_the_notifier_says_its_failure_and_the_installer_installs_the_alert():
 
 
 def test_a_dry_run_sends_nothing(capsys):
-    double = TelegramDouble(jeton=JETON, chat=CHAT)
     assert script().main(["--dry-run", "openinterests-momentum-detect.service"], env(),
-                         show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600,
-                         transport=double) == 0
-    assert double.envoyes == {}
+                         show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600) == 0
     assert "Momentum detection failed" in capsys.readouterr().out
 
 
@@ -165,12 +165,12 @@ def test_a_failed_engine_pass_names_its_close_what_it_wrote_and_its_last_error(t
     for coin, close in (("ETH", "2026-10-12T12:00:00.000Z"), ("SOL", "2026-10-12T12:00:00.000Z"), ("BTC", "2026-10-12T08:00:00.000Z")):
         (recs / f"x--{coin}.json").write_text(json.dumps({"schema": "strategy-recommendation/1", "close": close}))
     (recs / "x--ETH.events.jsonl").write_text("{}\n")
-    double = TelegramDouble(jeton=JETON, chat=CHAT)
     show = {"Result": "exit-code", "ExecMainStartTimestamp": "@1791808920", "Description": "OpenInterests - engine"}
-    assert script().main(["openinterests-strategies-engine.service"], env(OI_MOMENTUM_DIR=str(tmp_path)),
-                         show=lambda u: show, journal=lambda u: ["RuntimeError: the read failed"], transport=double) == 0
-    [sent] = [x["text"] for x in double.envoyes.values()]
-    assert sent.splitlines() == ["⚠️ <b>Strategy engine failed</b> · close of 14:00 Paris",
+    assert script().main(["openinterests-strategies-engine.service"],
+                         env(OI_MOMENTUM_DIR=str(tmp_path), OI_ALERT_STATE=str(tmp_path / "alerts")),
+                         show=lambda u: show, journal=lambda u: ["RuntimeError: the read failed"]) == 0
+    [sent] = _recorded(tmp_path)
+    assert sent.splitlines() == ["Strategy engine failed · close of 14:00 Paris",
                                  "3 attempts failed · 2 recommendations written; the rest of this close is not judged.",
                                  "Last error: RuntimeError: the read failed"]
 

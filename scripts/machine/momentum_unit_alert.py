@@ -1,25 +1,21 @@
 #!/usr/bin/env python3
-"""THE ALERT WHEN A MOMENTUM UNIT FAILS — systemd `OnFailure=`, without any key.
+"""THE INCIDENT WHEN A UNIT FAILS — systemd `OnFailure=`, without any key.
 
-    python scripts/machine/momentum_unit_alert.py openinterests-momentum-detect.service
+    python scripts/machine/momentum_unit_alert.py openinterests-strategies-engine.service
 
-Vincent, 2026-10-02: a failed 4h detection retried nothing and told no one
-(the 16:00 UTC one, that day): the close was lost silently. Started by
-systemd when the unit fails, this says it in Telegram once — which close
-issued no plan, the unit's result and its last error line. Since
-2026-10-03 the detection retries by itself: this runs only once its
-attempts are spent, and every failed attempt is kept by
-`momentum_unit_failure_log.py`. It reads systemd and the unit's journal only,
-refuses to run next to anything that names a key, and sends one message.
-`--dry-run` prints the message instead of sending it (a check on the VPS
-without a false alarm). Exit 0 once sent, 2 when refused.
-
-Since 2026-10-15 every production unit names it (`openinterests-alert@.service`):
-a unit failing every minute is said ONCE AN HOUR, by a stamp per unit under
-`OI_ALERT_STATE`; a stamp it cannot read or write never silences an alert.
+Vincent, 2026-10-02: a failed 4h detection retried nothing and told no one. Since 2026-10-15 every production unit
+names this script (`openinterests-alert@.service`). Since 2026-11-03 (manual trade mandate §0septies.6: « Telegram :
+recommandations uniquement sur Testnet ; les erreurs techniques sont détectées, analysées et suivies jusqu'à
+résolution »), a failure is no longer sent to Telegram: it is written, each time, to the incident register
+`$OI_ALERT_STATE/incidents.jsonl` — its words, its result, its last error and its journal's tail — where it is
+analysed and followed to its resolution (`scripts/machine/incidents.py`). It reads systemd and the unit's journal
+only and refuses to run next to anything that names a key. `--dry-run` prints the incident instead of recording it.
+Exit 0 once recorded, 1 when the register cannot be written (the words then go to the journal), 2 when refused.
 """
 from __future__ import annotations
 
+import html
+import json
 import os
 import re
 import subprocess
@@ -29,12 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.research.paper.model import local_time  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.research.paper.telegram_text import _b, esc  # noqa: E402
 
-NAMES = ("OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT")
 DETECT = "openinterests-momentum-detect.service"
 ENGINE = "openinterests-strategies-engine.service"
 #: where the engine writes its recommendations (the alert unit has no OI_MOMENTUM_DIR of its own)
@@ -45,31 +39,6 @@ ATTEMPTS = 3
 _ERROR = re.compile(r"(Error|Exception|Refused|refused|Failed|failed)\b")
 #: A UNIT IS SAID AT MOST ONCE PER HOUR (a timer every minute would otherwise say it sixty times)
 QUIET_S = 3600
-
-
-def said_lately(state, unit: str, now: float) -> bool:
-    """True when this unit was SAID — sent and taken by Telegram — less than an hour ago. Reads only. No
-    state, or a state it cannot read: False — the alert goes out."""
-    if not state:
-        return False
-    try:
-        stamp = Path(state) / f"{unit}.said"
-        return stamp.is_file() and now - float(stamp.read_text().strip() or 0) < QUIET_S
-    except (OSError, ValueError):
-        return False
-
-
-def mark_said(state, unit: str, now: float) -> None:
-    """Starts the unit's quiet hour — called only once the message is sent. A stamp it cannot write is
-    said on stderr and never fails the alert already sent."""
-    if not state:
-        return
-    try:
-        stamp = Path(state) / f"{unit}.said"
-        stamp.parent.mkdir(parents=True, exist_ok=True)
-        stamp.write_text(f"{now:.0f}\n")
-    except OSError as exc:
-        print(f"quiet hour not recorded for {unit}: {type(exc).__name__}", file=sys.stderr)
 
 
 def systemd_show(unit: str) -> dict:
@@ -137,8 +106,7 @@ def text(unit: str, info: dict, error: "str | None", *, root=MOMENTUM_DIR) -> st
     return "\n".join(lines)
 
 
-def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail,
-         transport=None, clock=None) -> int:
+def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail, clock=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
     dry = "--dry-run" in argv
@@ -147,27 +115,35 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail,
         refuse_keys(dict(environ))
         if len(argv) != 1 or not argv[0].startswith("openinterests-"):
             raise PilotRefusal("one argument: the failed openinterests unit")
-        missing = [n for n in NAMES if not environ.get(n)]
-        if missing:
-            raise PilotRefusal(f"missing {missing}")
-        chat = int(environ["OI_TG_CHAT_AGENT"])
     except (PilotRefusal, ValueError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     unit = argv[0]
-    message = text(unit, show(unit), last_error(journal(unit)), root=environ.get("OI_MOMENTUM_DIR") or MOMENTUM_DIR)
+    info, tail = show(unit), journal(unit)
+    error = last_error(tail)
+    message = text(unit, info, error, root=environ.get("OI_MOMENTUM_DIR") or MOMENTUM_DIR)
     if dry:
         print(message, flush=True)
         return 0
-    state, now = environ.get("OI_ALERT_STATE"), (clock or time.time)()
-    if said_lately(state, unit, now):
-        print(f"{unit} already said within the hour: nothing sent", flush=True)
-        return 0
-    (transport or TransportTelegram()).send_message(environ["OI_TG_TOKEN_AGENT"], chat,
-                                                    message, html=True)
-    #: THE HOUR STARTS ONLY ONCE THE MESSAGE IS OUT: a failed send leaves the next failure free to speak
-    mark_said(state, unit, now)
-    print(f"alert sent for {unit}", flush=True)
+    #: TELEGRAM CARRIES RECOMMENDATIONS ONLY (Vincent, 2026-11-03, manual trade mandate §0septies.6): a failed unit is
+    #: written to the incident register with what its analysis needs, then analysed and followed to its resolution
+    #: (`scripts/machine/incidents.py`); never sent. A register it cannot write fails this unit — `systemctl --failed`
+    #: shows it to the next analysis — and the incident's words stay in its journal
+    now = (clock or time.time)()
+    plain = html.unescape(re.sub(r"<[^>]+>", "", message)).replace("⚠️ ", "")
+    row = {"at_ms": int(now * 1000), "unit": unit, "name": info.get("Description") or unit,
+           "result": info.get("Result") or "unknown", "error": error, "text": plain, "journal": list(tail)[-40:]}
+    try:
+        state = Path(environ.get("OI_ALERT_STATE") or "")
+        if not str(state) or str(state) == ".":
+            raise OSError("OI_ALERT_STATE is not set")
+        state.mkdir(parents=True, exist_ok=True)
+        with (state / "incidents.jsonl").open("a") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        print(f"incident NOT recorded ({exc}): {plain}", file=sys.stderr, flush=True)
+        return 1
+    print(f"incident recorded for {unit}", flush=True)
     return 0
 
 
