@@ -2144,7 +2144,9 @@ def _handler(desk: Desk):
         def do_POST(self):
             #: ONE PRESS, ITS READS SHARED (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads): each
             #: answer read afresh once while the press lasts
-            with desk.service.press_reads():
+            import contextlib
+            scope = getattr(desk.service, "press_reads", None)
+            with (scope() if scope else contextlib.nullcontext()):
                 return self._post()
 
         def _post(self):
