@@ -1419,9 +1419,10 @@ class Desk:
                 or f["execution"]["state"] == "declared" \
                 or self._wait_live(f, self._proposal(f)) and self._decided(self._proposal(f)["intention_id"]):
             return {"ok": False, "say": "This trade's price is decided.", "state": self.state(plan_id)}
-        try:
-            price = Decimal(str(value))
-        except Exception:                                   # noqa: BLE001
+        #: A PRICE AS IT IS SHOWN IS READ (« 76,541 », manual trade mandate §0septies.1)
+        from openinterests.research import manual
+        price = manual.read_price(value)
+        if price is None:
             return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
         with self.service._verrou:
             sheet = self._entry_sheet(f, price)
@@ -1810,10 +1811,14 @@ class Desk:
             if self._close_view(f)["close"] not in ("open", "stalled"):
                 return {"ok": False, "say": "Not now: the position is being closed.", "state": self.state(plan_id)}
             if gesture in MOVE_KINDS:
-                try:
-                    value = Decimal(str(value)) if gesture != "reduce" else str(value)
-                except Exception:                           # noqa: BLE001
-                    return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
+                if gesture != "reduce":
+                    #: A PRICE AS IT IS SHOWN IS READ (« 76,541 », manual trade mandate §0septies.1)
+                    from openinterests.research import manual
+                    value = manual.read_price(value)
+                    if value is None:
+                        return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
+                else:
+                    value = str(value)
                 self._move_first[ident] = (now, MOVE_KINDS[gesture], value)
                 return {"ok": True, "say": "", "state": self.state(plan_id)}
             first = self._move_first.pop(ident, None)

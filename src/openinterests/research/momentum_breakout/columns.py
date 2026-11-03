@@ -366,13 +366,12 @@ UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6
 
 
 def tag(words: str) -> str:
-    """A MARKET'S STATE AS A TAG beside its name (« Manual », « Limit », « Partly filled », « Long », « Short »); a
-    short's in red."""
+    """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « Order »); a short's in red."""
     return f'<span class="stag{" sh" if words == "Short" else ""}">{h(words)}</span>' if words else ""
 
 
 def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" = None, oi_total=None,
-        here: bool = False) -> str:
+        here: bool = False, net: str = "main") -> str:
     """A COLUMN'S ROW: logo; the name and its state's tag; the price under them, live; the column's value on the
     right, large, its level small under it — the open interest's share of every market for « Open interest $ »."""
     m = spec["metric"]
@@ -386,15 +385,19 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
     elif m == "oi" and oi_total:
         under = pct(v / oi_total * 100)
     tag_ = "a" if href else "div"
-    return (f'<{tag_} class="row cr{" here" if here else ""}"{f" href={chr(34)}{h(href)}{chr(34)}" if href else ""} data-net="main"'
-            f' data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid"><div class="name">{ui.name(coin)}{tag(state)}</div>'
-            f'<div class="sub cp" data-px>{h(ui.price_text(f["mark"]))}</div></div>'
+    #: ON ANOTHER NETWORK THAN THE CAPTURE'S (the asset page's left pane, Testnet): its price blurred until the live one,
+    #: never the capture's (review 44, D1)
+    px = (f'<div class="sub cp" data-px>{h(ui.price_text(f["mark"]))}</div>' if net == "main"
+          else '<div class="sub cp oi-sk" data-px aria-busy="true"></div>')
+    return (f'<{tag_} class="row cr{" here" if here else ""}"{f" href={chr(34)}{h(href)}{chr(34)}" if href else ""}'
+            f' data-net="{h(net)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid"><div class="name">{ui.name(coin)}'
+            f'{tag(state)}</div>{px}</div>'
             f'<div class="end"><div class="px cv{tone(m, v)}">{h(value_text(m, v))}</div>'
             + (f'<div class="sub lv">{h(under)}</div>' if under else "") + f'</div></{tag_}>')
 
 
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
-           here: "str | None" = None) -> str:
+           here: "str | None" = None, net: str = "main") -> str:
     """ONE COLUMN: its header — its title and menu, its window or unit, its filter (outlined when it filters), its
     order — then its first `TOP` rows and its foot (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A
     named column keeps its title's line whole, its drop-down under it."""
@@ -413,7 +416,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else ""))
     #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
     body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
-                       oi_total=oi_total, here=c == here) for c, f in rows[:TOP])
+                       oi_total=oi_total, here=c == here, net=net) for c, f in rows[:TOP])
     n = len(rows)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
         + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
@@ -511,10 +514,12 @@ function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
   var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
     u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
-  return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="main" data-coin="'+esc(c)+'">'
+  var net=D.net||"main",px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
+   :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
+  return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
    +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":"")+'">'+esc(st)+"</span>":"")+"</div>"
-   +'<div class="sub cp" data-px>'+esc(f.px)+'</div></div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
+   +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
 var N={};function shown(i){return N[i]||D.top;}
@@ -656,7 +661,7 @@ POP_CSS = """
 
 
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
-         here: "str | None" = None) -> str:
+         here: "str | None" = None, net: str = "main") -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page."""
@@ -685,7 +690,8 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                                       "sources": list(x["sources"]), "default": default_window(m)}
                                   for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
-                      "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here},
+                      "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
+                      "net": net},
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'

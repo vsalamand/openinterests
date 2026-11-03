@@ -643,18 +643,19 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
 
 def market_states(fiches, *, held=None) -> "tuple[dict, dict]":
     """WHAT EACH MARKET HOLDS (mandate §1.5, revision 6 §0quinquies.1), `({coin: words}, {coin: href})`: its position
-    — « Long », « Short », « Partly filled » while its rest rests —, else its limit on the book — « Limit » —, each
+    — « Long », « Short », from its first fill —, else its order on the book — « Order » —, each
     opening its trade's page; a position the account holds (`held`, `{coin: {"size": …}}`) without a trade of ours,
     its side alone. A market absent holds nothing."""
     words, hrefs = {}, {}
     for f in fiches:
         coin = f["instrument"]
-        if is_open(f):
-            words[coin] = "Partly filled" if f.get("partial") else "Short" if is_short(f) else "Long"
+        #: LONG OR SHORT FROM THE FIRST FILL (Vincent, 2026-11-03, manual trade mandate §0septies.4: #323, partly
+        #: filled, said « Limit »); « ORDER » for an order resting without a position, never at Approve
+        if is_open(f) or f.get("limit_order") and f.get("prepared_state") == "partly":
+            words[coin] = "Short" if is_short(f) else "Long"
             hrefs[coin] = page_href(f)
-        #: « LIMIT » ONCE ITS ORDER IS ON THE BOOK (`prepared_state`), never at Approve: `limit_order` is the entry's kind
-        elif f.get("limit_order") and f.get("prepared_state") in ("resting", "partly") and coin not in words:
-            words[coin], hrefs[coin] = "Limit", page_href(f)
+        elif f.get("limit_order") and f.get("prepared_state") == "resting" and coin not in words:
+            words[coin], hrefs[coin] = "Order", page_href(f)
     for coin, p in (held or {}).items():
         if coin not in words:
             words[coin] = "Short" if D(str(p["size"])) < 0 else "Long"

@@ -513,13 +513,15 @@ def test_the_chart_says_the_candle_s_ohlc_its_change_and_its_volume(tmp_path, sd
     p.wait_for_selector(".ohlc:not([hidden])")
     last, before = rows[-1], rows[-2]
     ch, n = (last["c"] / before["c"] - 1) * 100, chart.price_decimals(D("10.5"))       # the market's own precision
+    #: AS EVERY PRICE (manual trade mandate §0septies.1): $, the thousands' separator, the market's precision
     assert p.inner_text(".ohlc").split("\n") == [
-        f"O {last['o']:.{n}f} H {last['h']:.{n}f} L {last['l']:.{n}f} C {last['c']:.{n}f} +{ch:.2f}%", "Volume 1.04K AVAX"]
+        f"O ${last['o']:,.{n}f} H ${last['h']:,.{n}f} L ${last['l']:,.{n}f} C ${last['c']:,.{n}f} +{ch:.2f}%",
+        "Volume 1.04K AVAX"]
     #: THE CANDLE UNDER THE CURSOR
     box = p.locator("#oichart").bounding_box()
     p.mouse.move(box["x"] + box["width"] * 0.3, box["y"] + box["height"] * 0.5)
-    p.wait_for_function("!document.querySelector('.ohlc').textContent.startsWith('O %s')" % f"{last['o']:.{n}f}")
-    assert re.match(r"O \d+\.\d+ H .* Volume 1\.0[0-3]K AVAX$", p.inner_text(".ohlc").replace("\n", " "))
+    p.wait_for_function("!document.querySelector('.ohlc').textContent.startsWith('O $%s')" % f"{last['o']:,.{n}f}")
+    assert re.match(r"O \$\d+\.\d+ H .* Volume 1\.0[0-3]K AVAX$", p.inner_text(".ohlc").replace("\n", " "))
     srv.server.shutdown()
 
 

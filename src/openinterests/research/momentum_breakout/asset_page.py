@@ -420,6 +420,10 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
     p = payload(coin, candles, draft=draft, price=D(state["now"]) if state.get("now") else None, now_ms=now_ms, net=net)
     held = (state.get("held") or {}).get("lines")
     if held:
+        #: EACH LINE SAYS WHAT IT IS, IN POSITION TOO (Vincent, 2026-11-03: « stop loss, target ou entry »): the entry
+        #: filled, its stop and its Target; a part still resting keeps its own name
+        names = {"Entry": "Entry", "Stop": "Stop loss", "Target": "Target"}
+        held = [dict(l, name=names[l["title"]]) if l["title"] in names else l for l in held]
         p = dict(p, held=held, entry=held[0]["price"])
     elif state.get("on_book"):
         p = dict(p, held=[dict(x, role="placed") if x["title"] == "Entry" else x for x in p["held"]])
@@ -435,9 +439,10 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     i = origin if origin is not None and 0 <= origin < len(cfg["columns"]) else 0
     #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
     #: marchent pas »): Markets' script, this one column, its next rows on scroll
+    #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
     left = ('<aside class="lp"><div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
-                                                                     index=i, here=coin)
-            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin) + "</aside>")
+                                                                     index=i, here=coin, net=net)
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net) + "</aside>")
     f = table.get(coin)
     side = states.get(coin) if states.get(coin) in ("Long", "Short") else (
         _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
@@ -574,7 +579,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true;
     xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
       +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"><span>'
       +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":o.level?"<small>level "+esc(o.level)+"</small>":"")+"</span>"
-      +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(o.price)+"</b></div>";});
+      +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(window.oiPrice?oiPrice(o.price):o.price)+"</b></div>";});
     sk.outerHTML=html;}).catch(function(){var sk=M===me&&me.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read
@@ -637,11 +642,11 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
     var v=kind==="close"?"1":"0.25";
     var inner=parted?'<div class="seg wzp">'+parts.map(function(x){
       return '<button type="button" data-v="'+x[0]+'" class="'+(x[0]===v?"on":"")+'">'+x[1]+"</button>";}).join("")+"</div>"
-      :'<input class="pin" inputmode="decimal" placeholder="Price">'+(kind==="move_stop"?'<div class="wzl"><div class="g oi-sk blk"></div></div>':"");
+      :'<input class="pin" inputmode="decimal" placeholder="Price">'+(kind==="move_stop"||kind==="move_target"?'<div class="wzl"><div class="g oi-sk blk"></div></div>':"");
     frame(1,inner,"Next",false);
     W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
       W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
-    if(kind==="move_stop")levels();
+    if(kind==="move_stop"||kind==="move_target")levels();
     W.querySelector(".no").onclick=function(){wclose(false);};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
     W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
     W.querySelector(".go").onclick=function(){
@@ -652,14 +657,17 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
       .catch(function(){say("Not done");});};}
   //: MOVE STOP'S ASSISTED LEVELS on the chart's unit (the strategy editor's process, as the preparation's Stop): from
   //: the price now, one price step beyond, each with its At the stop for this position; the wrong side greyed
+  //: THE PROPOSED PRICES OF A MOVE, STOP AS TARGET (Vincent, 2026-11-03: « Move Target […] les mêmes infos que quand je
+  //: set la target »): the chart's unit from the price now, each with what it gives this position at it
   function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitNow();
+    var key=kind==="move_target"?"target":"stop",word=key==="target"?"Target":"Stop";
     fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
       body:JSON.stringify({coin:coin,unit:u,direction:sh?"short":"long",reference:"price"})}).then(function(r){return r.json();}).then(function(j){
-      var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">Stop · '+U+"</div>";
+      var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">'+word+' · '+U+"</div>";
       if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
-      (j.stop||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
+      (j[key]||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
         html+='<div class="o'+(o.why?" off":"")+'" data-pr="'+esc(o.price)+'"><span>'+esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>"
-          :"<small>At the stop "+money(at)+"</small>")+"</span><b>"+esc(o.price)+"</b></div>";});
+          :"<small>At the "+(key==="target"?"Target":"stop")+" "+money(at)+"</small>")+"</span><b>"+esc(window.oiPrice?oiPrice(o.price):o.price)+"</b></div>";});
       L.innerHTML=html;
       L.querySelectorAll(".o[data-pr]:not(.off)").forEach(function(o){o.onclick=function(){W.querySelector(".pin").value=o.dataset.pr;
         L.querySelectorAll(".o").forEach(function(x){x.classList.toggle("on",x===o);});};});

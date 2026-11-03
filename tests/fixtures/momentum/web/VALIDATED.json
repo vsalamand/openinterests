@@ -239,8 +239,8 @@
   "profile-capital-unknown": "d8ea14ba591ae323692755ac1d93d08b73a98750cf893290f682517689092edc",
   "profile-capital-within": "65a590649945d366b2226fe286e2396d8311568487b730389fe5309c8c5f3e4a",
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
-  "screener-0601": "b272aeb6c5d5e2b73e32b867531cd3803671deef28f20730a797d072105ca117",
-  "screener": "74970b20dc6fa0c16791f93f9dd5c6afc9a32551d172f0bc5ab3fd805df5cf7b",
+  "screener-0601": "0eacffb1f6cc4830f63332179fcf4a12a0a2a870154b33337cec114e3b7de125",
+  "screener": "bcecdc373c10c8fc08255dbd49557468a34657b7ce46642642ac4dfabde4831b",
   "search": "4ff9e8cff9ec1b0820f420e14fa57c34b683924879c84a9997360ab253cad273",
   "trade-closed": "d2df6bfe097171ecb9268c1e2e0faa2822b88067664ffd6209e528ca3485462d",
   "profile-notifications-close": "f94e8256548983edfc9f9e6888f507799007bbebc8a84a56fcf1113fa31857e8",
@@ -334,6 +334,17 @@
    "words": "(the exact head ratified on PR #1187)",
    "why": "Vincent's tests, 2026-11-03: Markets' inlined columns script — the next fifty when a column's end comes into view, the left pane's one-column mode, the minute's figures drawn in place, any column named (« on ne peut pas renommer cette colonne »); the served page's text unchanged apart from that script and the page's shared style",
    "from": "PR #1187 ux/asset-chart-in-place",
+   "states": [
+    "screener",
+    "screener-0601"
+   ]
+  },
+  {
+   "at": "2026-11-03",
+   "by": "Vincent",
+   "words": "(the exact head ratified on the PR)",
+   "why": "manual trade mandate §0septies.1 and .4 (Vincent, 2026-11-03): Markets' inlined columns script carries the network of its rows (the asset page's left pane at the price of the order's network, blurred until it is read); the market's tag says Order, Long or Short; the served page's text otherwise unchanged",
+   "from": "PR ux/prices-tags-moves",
    "states": [
     "screener",
     "screener-0601"
