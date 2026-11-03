@@ -1173,6 +1173,7 @@ class Trader:
             for o in live:
                 if o["cloid"] != fits[0]["cloid"]:
                     self._cancel(o["cloid"])
+            self._drop_attached(t)
             return True
         k = 1 + sum(1 for l in self.ex.journal.read() if l.get("event") == "target"
                     and l.get("intent") == "protect" and l["cloid"] in t["own"])
@@ -1186,6 +1187,7 @@ class Trader:
             self._cycle(ident, number, coin, f"protected:{moves}" if moves else "protected", stop=want)
             for o in live:
                 self._cancel(o["cloid"])
+            self._drop_attached(t)
             return True
         if live:
             self._say(f"{ident}:replace_failed", tn.alert(number, coin, (
@@ -1204,6 +1206,18 @@ class Trader:
             except ExecutionRefusal as exc:
                 log.error("close of %s refused: %s", ident, exc)
         return False
+
+    def _drop_attached(self, t) -> None:
+        """ONE STOP PER POSITION (Vincent's BTC #323, 2026-11-03: two stops of the whole position at one price): once the
+        entry has ended and the trader's own stop rests, the stop attached to the entry is cancelled — beside a stop
+        moved down on the page, the attached one, higher, would close the position first. Called only once the
+        trader's stop is placed and accepted, or found fitting: the position is never left without a stop."""
+        if not any(l["event"] == "entry_end" for l in t["log"]):
+            return
+        for c, o in self.ex.orders().items():
+            if (c in t["own"] and o.get("intent") == "attached_stop" and not o["closed"]
+                    and o["phase"] != RECONCILED and o["oid"] is not None):
+                self._cancel(c)
 
     @staticmethod
     def _remainder(orders) -> list:
@@ -1307,6 +1321,15 @@ class Trader:
             log.warning("target sale of %s not read: %s", ident, exc)
             return
         if resting or held <= 0:
+            return
+        #: NEVER ABOVE THE POSITION THE EXECUTOR KNOWS (Vincent's BTC #323, 2026-11-03): a fill landing between its
+        #: journal and this read asked a Target the executor refused — an alert, the part filled without a Target until
+        #: the order filled completely. The part it knows first; the next cycle's growth places the rest
+        known = self.ex.exposure().get(coin, 0.0)
+        if known is UNDETERMINED:
+            return
+        held = min(held, D(str(abs(known))))
+        if held <= 0:
             return
         share, _why = tn.target_share(held, self._target_plan(t, plan), szd)
         if share is None:
