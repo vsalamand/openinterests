@@ -260,6 +260,8 @@ ORDER_PATH_SUITES = [
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
+    #: A RESTING ENTRY FILLED IN PARTS (Vincent's BTC #323, 2026-11-03)
+    "tests/test_execution_partial_fills.py",
     "tests/test_manual_end_to_end.py",
     "tests/test_manual_ends.py",
     "tests/test_manual_journal.py",
@@ -1279,13 +1281,18 @@ MUTATIONS = [
 
     {"property": "L4", "file": N,
      "what": "les deux contraintes de précision ne se composent plus",
-     "old": """    decimales = min(max(SIGNIFICANT - entiers, 0), DECIMAL_BUDGET - sz_decimals)""",
-     "new": """    decimales = max(max(SIGNIFICANT - entiers, 0), DECIMAL_BUDGET - sz_decimals)"""},
+     "old": """    decimales = min(max(SIGNIFICANT - chiffres, 0), DECIMAL_BUDGET - sz_decimals)""",
+     "new": """    decimales = max(max(SIGNIFICANT - chiffres, 0), DECIMAL_BUDGET - sz_decimals)"""},
 
     {"property": "L4", "file": N,
      "what": "un entier cesse d'être admis",
-     "old": """    entiers = len(str(int(brut))) if brut >= ONE else 0""",
-     "new": """    entiers = 0"""},
+     "old": """    decimales = min(max(SIGNIFICANT - chiffres, 0), DECIMAL_BUDGET - sz_decimals)""",
+     "new": """    decimales = min(SIGNIFICANT - chiffres, DECIMAL_BUDGET - sz_decimals)"""},
+
+    {"property": "L4", "file": N,
+     "what": "les zéros de tête redeviennent des chiffres significatifs",
+     "old": """    chiffres = brut.adjusted() + 1""",
+     "new": """    chiffres = max(brut.adjusted() + 1, 0)"""},
 
     {"property": "L4", "file": N,
      "what": "l'écart de proposition disparaît",
@@ -6160,6 +6167,20 @@ def this_trade"""},
     {"property": "M2-réseau", "file": LAUNCH, "what": "the Mainnet transport is built without its consent",
      "old": """                    i_know_this_is_real=net == network.MAINNET,""",
      "new": """                    i_know_this_is_real=False,"""},
+    {"property": "M3-partiel", "file": TR, "what": "the Target is asked above the position the executor knows",
+     "old": """        held = min(held, D(str(abs(known))))""",
+     "new": """        held = held"""},
+    {"property": "M3-partiel", "file": TR, "what": "the stop attached to the entry stays beside the trader's own",
+     "old": """        if not any(l["event"] == "entry_end" for l in t["log"]):
+            return
+        for c, o in self.ex.orders().items():""",
+     "new": """        return
+        for c, o in self.ex.orders().items():"""},
+    {"property": "M3-partiel", "file": TR, "what": "the attached stop is cancelled before the entry has ended",
+     "old": """        if not any(l["event"] == "entry_end" for l in t["log"]):
+            return
+        for c, o in self.ex.orders().items():""",
+     "new": """        for c, o in self.ex.orders().items():"""},
     {"property": "M2-réseau", "file": TR, "what": "a manual trade is matched against Mainnet's price at its send",
      "old": """        on_testnet = _said() == "Testnet" and plan.get("origin") != recs.MANUAL""",
      "new": '        on_testnet = _said() == "Testnet"'},

@@ -96,8 +96,13 @@ def representable_price(mark_px, *, side, sz_decimals, ecart=SPREAD):
     # LES DEUX CONTRAINTES SE COMPOSENT, elles ne se remplacent pas : le
     # nombre de décimales admis est le plus SERRÉ des deux, et un entier
     # passe toujours — c'est ce que `max(..., 0)` dit.
-    entiers = len(str(int(brut))) if brut >= ONE else 0
-    decimales = min(max(SIGNIFICANT - entiers, 0), DECIMAL_BUDGET - sz_decimals)
+    # LES ZÉROS DE TÊTE NE SONT PAS DES CHIFFRES (trade BTC #323 de Vincent,
+    # 2026-11-03, revue indépendante) : les cinq chiffres significatifs se
+    # comptent depuis le premier chiffre non nul — 0.003925 en a quatre ;
+    # compter ses zéros le rendait 0.00392, et un stop posé un pas au-delà
+    # d'un niveau retombait sur le niveau.
+    chiffres = brut.adjusted() + 1
+    decimales = min(max(SIGNIFICANT - chiffres, 0), DECIMAL_BUDGET - sz_decimals)
     # DECIMAL, PAS UN FLOTTANT AVEC UNE TOLÉRANCE. Un `floor` sur un
     # binaire descend d'un pas entier quand la valeur exacte s'y trouve
     # déjà, et une tolérance qui corrige ce cas en casse un autre. Ici
