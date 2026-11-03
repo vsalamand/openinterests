@@ -1039,7 +1039,6 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         held=acct["positions"] if acct else {},
         bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
         config=columns.load(root),
-        prepared=manual.tagged_markets(root, approval_dir),
         extra=_markets_facts(root)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)

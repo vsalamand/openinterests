@@ -630,7 +630,7 @@ def _row(f, kind, *, price, volume, figure, fig_class, grey, href, net, extra_co
             f'{data}>{inner}</{tag}>')
 
 
-def market_states(fiches, *, held=None, prepared=()) -> "tuple[dict, dict]":
+def market_states(fiches, *, held=None) -> "tuple[dict, dict]":
     """WHAT EACH MARKET HOLDS (mandate §1.5, revision 6 §0quinquies.1), `({coin: words}, {coin: href})`: its position
     — « Long », « Short », « Partly filled » while its rest rests —, else its limit on the book — « Limit » —, each
     opening its trade's page; a position the account holds (`held`, `{coin: {"size": …}}`) without a trade of ours,
@@ -647,9 +647,8 @@ def market_states(fiches, *, held=None, prepared=()) -> "tuple[dict, dict]":
     for coin, p in (held or {}).items():
         if coin not in words:
             words[coin] = "Short" if D(str(p["size"])) < 0 else "Long"
-    #: A PREPARATION, FROM ITS FIRST PRICE (arbitrage B): « Manual », on a market holding nothing else
-    for coin in prepared:
-        words.setdefault(coin, "Manual")
+    #: NO TAG FOR A PREPARATION (Vincent, 2026-11-03: « Manual » said nothing worth a tag): a market's word is what it
+    #: holds — a position, a limit resting
     return words, {c: x for c, x in hrefs.items() if x}
 
 
@@ -687,14 +686,14 @@ def assets() -> dict:
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + asset_page.CSS, SCRIPT_FILE: LIVE_JS}
 
 
-def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, prepared=(), extra=None) -> dict:
+def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None) -> dict:
     """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
     Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
     `trades.pages`' — one source (2026-10-13)."""
     from . import columns
-    words, hrefs = market_states(fiches, held=held, prepared=prepared)
+    words, hrefs = market_states(fiches, held=held)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
                                                      now_ms=now_ms, extra=extra), wide=True)

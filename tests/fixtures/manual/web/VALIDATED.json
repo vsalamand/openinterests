@@ -1,18 +1,18 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "abed195aa712d55151285d24b064da50c7d9d0be4633b936c530fa55b4a3b738",
-  "asset-empty": "9f6e8680cdbc307e6bfa13332ab18f43c6c1a290f5cfd7e40cc734e930116d78",
-  "asset-history": "5b1eb247c503f60c7201291041cc0126b8a2ba4fecdf72a8ff6549fd2e862e50",
-  "asset-order-on-the-book": "f48a53aad18707691576d80384bcb9ba938a92cdaa294830fabd94796e9154a8",
-  "asset-position": "1acd0d1343e5ad4595944a445617374c76deeaf053f851600fed5f9c8581ca80",
-  "asset-prepared": "f09c44daee467c3363c54866d76a3d26bba890988e07a28989d89de796508415"
+  "asset-confirm": "40b007b848ffee501a1914c8bb78b2d677db217355806d5284e6da3cfe30fbd7",
+  "asset-empty": "9caf8ec9ecf9080033f09cba3a3e5c2d26b333f957163b80a511a2bb267483e6",
+  "asset-history": "2a82b59b23a2b53f455f891dea48badaa01c42ed3f491776eb434b4cff3f71cf",
+  "asset-order-on-the-book": "9d566c252f9b23b02a8efbe06ba6d2235bce164fe4656a1dd626e71bd591ee37",
+  "asset-position": "2dc3e3a2ffddced92d2e35b534dcc6e2b41eec851dba2dd63262fd650638f809",
+  "asset-prepared": "bfab8d33a212d81c215191e9e793f48a976cf11f0ee10fd4bcbaca44b4c8b928"
  },
  "validated": {
   "by": "Vincent",
   "at": "2026-11-03",
   "words": "(the exact head ratified on the PR)",
-  "from": "the preparation answering in place (Vincent's screen recording, 2026-11-03): the page's script alone — the panel and the chart redrawn without reloading, the tap shown at once; the states at rest unchanged",
+  "from": "Vincent's screen recording and screenshot, 2026-11-03: the preparation and the acts answering in place (no reload; the tap shown at once; one change in flight, the last choice kept; the chart's unit kept), and no « Manual » tag on the asset page's list (« je ne veux pas qu'on marque ce genre de choses »)",
   "previous": {
    "by": "Vincent",
    "at": "2026-11-03",

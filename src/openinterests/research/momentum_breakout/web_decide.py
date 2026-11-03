@@ -109,6 +109,7 @@ NOTIFICATIONS_PATH = "/api/profile/notifications"
 COLUMNS_PATH = "/api/markets/columns"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
+ASSET_VIEW_PATH = "/api/asset/view"
 #: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
 STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
 ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
@@ -851,8 +852,6 @@ class Desk:
         except (OSError, ValueError):
             seen = {}
         states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
-        for c in manual.tagged_markets(root, self.service._approval_dir):
-            states.setdefault(c, "Manual")
         books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
         try:
             o = int(origin) if origin not in (None, "") else None
@@ -1021,15 +1020,23 @@ class Desk:
         return {"ok": True, **self._answer_view(coin)}
 
     def _answer_view(self, coin) -> dict:
-        """THE PREPARATION'S ANSWER, FOR THE PAGE TO REDRAW IN PLACE (Vincent's screen recording, 2026-11-03): the state,
-        its panel rendered and the chart's prices — read as a display (the few-seconds prices cache), never a press."""
+        return self.asset_view(coin)
+
+    def asset_view(self, coin) -> dict:
+        """AN ASSET'S PAGE, WHAT CHANGES WITH ITS TRADE, FOR THE PAGE TO REDRAW IN PLACE (Vincent, 2026-11-03: « il faut
+        que ça se fasse directement dans la page »): the state, its panel rendered, the chart's prices, the Orders,
+        Position and History tabs and their counts — read as a display (the few-seconds prices cache), never a press."""
         from . import asset_page, chart, network
         with self.service.display_reads():
             st = self.asset(coin)
+        history = list(self._history(coin))
+        orders, position = asset_page.orders_tab(st), asset_page.position_tab(st)
         return {"state": st, "panel": asset_page.panel(st),
                 "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
                                                   now_ms=int(self.clock() * 1000),
-                                                  net="test" if network.shown() else "main")}
+                                                  net="test" if network.shown() else "main"),
+                "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history)},
+                "counts": {"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)}}
 
     def _wait_circuit(self, f):
         """What a wait's proposal is written with — its record, the trader's account, the contract's size decimals —
@@ -2122,6 +2129,14 @@ def _handler(desk: Desk):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 return None
+            if url.path == ASSET_VIEW_PATH:
+                coin = (parse_qs(url.query).get("coin") or [""])[0]
+                try:
+                    with desk.service._verrou:
+                        return self._send(200, desk.asset_view(coin))
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web asset view %s", coin)
+                    return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
             if url.path == ASSET_PATH:
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
                 try:

@@ -49,3 +49,87 @@ def test_a_tap_shows_its_choice_before_the_desk_answers(tmp_path, sdk_types, bro
         document.getElementById('oiprep').getAttribute('aria-busy')]""") == [True, "true"]
     assert manual.draft(s.root, "AVAX") is None or manual.draft(s.root, "AVAX").get("direction") != "short"
     srv.server.shutdown()
+
+
+def test_review_order_place_order_and_the_order_on_the_book_without_reloading(tmp_path, sdk_types, browser):
+    """Vincent, 2026-11-03: « il faut que ça se fasse directement dans la page » — Review order, Place order, then the
+    order resting: the panel, the chart and the tabs follow in place."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv, p = _open(s, tmp_path, browser)
+    p.click('[data-go="approve"]')
+    p.wait_for_selector('#oiprep [data-go="confirm"]')
+    assert p.evaluate("window.oiSamePage") == 1
+    p.click('#oiprep [data-go="confirm"]')
+    p.wait_for_selector('#oiprep [data-go="confirm"]', state="detached")
+    s.tn.cycle(dt=2)
+    #: the page follows by itself: the order resting shows in Orders, its count beside the tab
+    p.wait_for_selector('.btabs [data-tab="Orders"] .tc', timeout=20000)
+    assert p.evaluate("window.oiSamePage") == 1
+    srv.server.shutdown()
+
+
+def test_quick_changes_with_a_slow_answer_end_on_the_last_choice(tmp_path, sdk_types, browser):
+    """Review of #1185 (IMPORTANT): an older answer could replace the panel of the last choice. One change in flight;
+    the taps meanwhile merged, the last winning, sent next — the desk's preparation ends on the last choice, and Review
+    order waits."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
+    srv, p = _open(s, tmp_path, browser)
+    held, sent = [], []
+    def hold_first(route):
+        sent.append(route.request.post_data)
+        if len(sent) == 1:
+            held.append(route)
+        else:
+            route.continue_()
+    p.route("**/api/asset/prepare", hold_first)
+    p.tap('[data-set="direction"][data-v="short"]')
+    p.tap('[data-set="kind"][data-v="limit"]')
+    p.tap('[data-set="kind"][data-v="market"]')
+    p.tap('[data-set="kind"][data-v="limit"]')
+    assert p.is_disabled("#oiprep .go")                          # Review order waits while changes are under way
+    while not held:
+        p.wait_for_timeout(50)
+    held[0].continue_()
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    assert len(sent) == 2 and '"kind": "limit"' in sent[1].replace('":"', '": "')
+    d = manual.draft(s.root, "AVAX")
+    assert (d["direction"], d["kind"]) == ("short", "limit")
+    assert p.get_attribute('[data-set="kind"][data-v="limit"]', "aria-pressed") == "true"
+    assert p.get_attribute('[data-set="direction"][data-v="short"]', "class") == "s"
+    srv.server.shutdown()
+
+
+def test_a_network_failure_reads_the_desk_s_state_back(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
+    srv, p = _open(s, tmp_path, browser)
+    p.route("**/api/asset/prepare", lambda r: r.abort())
+    p.tap('[data-set="direction"][data-v="short"]')
+    p.wait_for_selector('[data-set="direction"][data-v="long"].l')    # the desk's preparation, still long, read back
+    assert manual.draft(s.root, "AVAX")["direction"] == "long"
+    srv.server.shutdown()
+
+
+def test_the_unit_read_is_kept_when_a_price_is_set(tmp_path, sdk_types, browser):
+    """Review of #1185 (IMPORTANT): the chart went back to 4H at each answer."""
+    import json as _json
+    import time as _time
+    s = scene(tmp_path)
+    srv, p = _open(s, tmp_path, browser)
+    now = int(_time.time() * 1000) // 3_600_000 * 3_600_000
+    bars = [{"t": now - (60 - i) * 3_600_000, "T": now - (59 - i) * 3_600_000 - 1, "o": "10.4", "h": "10.6", "l": "10.3",
+             "c": "10.5", "v": "100", "n": 1, "s": "AVAX", "i": "1h"} for i in range(60)]
+    p.route("https://api.hyperliquid*.xyz/info", lambda r: r.fulfill(status=200, content_type="application/json",
+                                                                       headers={"Access-Control-Allow-Origin": "*"},
+                                                                       body=_json.dumps(bars)))
+    p.tap('#oitf [data-tf="1h"]')
+    p.wait_for_function("() => document.querySelector('#oitf button.on').dataset.tf === '1h'")
+    p.tap('[data-menu="stop"]')
+    p.fill(".pm.full .pin", "10")
+    p.tap(".pm.full .pgo")
+    p.wait_for_selector('[data-menu="stop"].eb')
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    assert p.get_attribute('#oitf button.on', "data-tf") == "1h"
+    srv.server.shutdown()
