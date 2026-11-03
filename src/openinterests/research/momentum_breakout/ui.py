@@ -134,6 +134,11 @@ def side_pill(f) -> str:
 # -- the page ------------------------------------------------------------------------
 
 CSS = """
+html.oi-nav::before{content:"";position:fixed;top:0;left:0;height:3px;width:100%;z-index:50;
+ background:linear-gradient(90deg,transparent,#4ADE80,transparent);background-size:40% 100%;background-repeat:no-repeat;
+ animation:oinav 1s linear infinite}
+@keyframes oinav{from{background-position:-40% 0}to{background-position:140% 0}}
+a.oi-pressed{opacity:.55}
 :root{color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -273,6 +278,27 @@ TAB_ICONS = {
 #: row keeps its last price if the stream stops. A plan's RR and a position's
 #: P&L follow the price. The next-scan countdown follows the clock.
 LIVE_JS = r"""
+//: A TAP SAYS AT ONCE THAT THE PAGE IS OPENING (Vincent, 2026-11-03: a page rendered on demand took seconds, the tap
+//: showed nothing): the bar at the top, the link pressed — never on a new tab, a modifier, a link to the same page
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");
+  if(!a||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target||a.hasAttribute("download"))return;
+  var u;try{u=new URL(a.href,location.href);}catch(x){return;}
+  if(u.origin!==location.origin||(u.pathname===location.pathname&&u.search===location.search))return;
+  document.documentElement.classList.add("oi-nav");a.classList.add("oi-pressed");});
+window.addEventListener("pageshow",function(){document.documentElement.classList.remove("oi-nav");
+  document.querySelectorAll(".oi-pressed").forEach(function(a){a.classList.remove("oi-pressed");});});
+//: A PRESS ON THE ASSET'S PANEL WORKS VISIBLY (Vincent, 2026-11-03: « Review order » showed nothing for seconds, and
+//: its refusal was said in the panel, off the phone's screen): the panel's button and its twin at the bottom busy while
+//: the desk answers; a refusal said above the bottom button too
+(function(){var P=document.getElementById("oiprep"),G=P&&P.querySelector(".go");if(!G)return;
+  var K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),pressed=false;
+  function mark(on){[G,KB].forEach(function(b){if(!b)return;if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");});}
+  document.addEventListener("click",function(e){if(G.disabled)return;
+    if(e.target.closest&&(e.target.closest("#oiprep .go")===G||(KB&&e.target.closest(".adock .go")===KB))){pressed=true;mark(true);}},true);
+  new MutationObserver(function(){if(!pressed||G.disabled)return;pressed=false;mark(false);
+    var say=P.querySelector(".why"),t=say?say.textContent:"";if(!K)return;var k=K.querySelector(".why");
+    if(!k){k=document.createElement("div");k.className="why";K.prepend(k);}k.textContent=t;})
+    .observe(G,{attributes:true,attributeFilter:["disabled"]});})();
 //: THE SKELETON'S HELPER (the design system's, 2026-10-14): the value in place of its skeleton, or « — » on a failure
 window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("aria-busy");},
   fill:function(e,html,cls){oiSk.done(e);e.innerHTML=html;(cls||"").split(" ").forEach(function(c){if(c)e.classList.add(c);});},

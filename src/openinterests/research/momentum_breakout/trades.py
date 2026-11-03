@@ -191,10 +191,25 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
     except (OSError, ValueError):
         kept = {}
     out = {"dexes": {}, "positions": {}, "stops": {}, "now_ms": now_ms}
-    for d in sorted(set(DEXES) | {_dex(c) for c in coins}):
-        q = {"user": address, **({"dex": d} if d else {})}
+    dexes = sorted(set(DEXES) | {_dex(c) for c in coins})
+    #: EVERY DEX'S TWO READS AT ONCE (Vincent, 2026-11-03: a page waited on each read in turn, seconds on the VPS):
+    #: the same reads, the same answers, each failure its own
+    from concurrent.futures import ThreadPoolExecutor
+
+    def ask(body):
         try:
-            state, orders = post({"type": "clearinghouseState", **q}), post({"type": "frontendOpenOrders", **q})
+            return post(body), None
+        except Exception as exc:                        # noqa: BLE001 — said per DEX below
+            return None, exc
+    asked = {(d, t): {"type": t, "user": address, **({"dex": d} if d else {})}
+             for d in dexes for t in ("clearinghouseState", "frontendOpenOrders")}
+    with ThreadPoolExecutor(max_workers=len(asked)) as pool:
+        got = dict(zip(asked, pool.map(ask, asked.values())))
+    for d in dexes:
+        try:
+            (state, e1), (orders, e2) = got[(d, "clearinghouseState")], got[(d, "frontendOpenOrders")]
+            if e1 or e2:
+                raise e1 or e2
             usable = D(str(state["withdrawable"]))
             rows = [r["position"] for r in state.get("assetPositions") or ()]
         except Exception:                               # noqa: BLE001 — unread: said, never zero

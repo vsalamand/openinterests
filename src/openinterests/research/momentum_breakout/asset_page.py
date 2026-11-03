@@ -667,6 +667,9 @@ CSS = """
  background:#0A0A0B;border-top:1px solid rgba(255,255,255,.09)}
 .adock .go{width:100%;min-height:48px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;
  font:600 16px 'IBM Plex Sans',system-ui,sans-serif}.adock .go:disabled{background:#1F1F23;color:#6E6E6A}
+.adock .why{color:#F0A93B;font-size:13.5px;margin:0 2px 8px}.adock .why:empty{display:none}
+.go[aria-busy=true],.adock .go[aria-busy=true]{background:#4ADE80;color:#06210F;opacity:.6;animation:oibusy 1s ease-in-out infinite}
+@keyframes oibusy{50%{opacity:.35}}
 @media (min-width:900px){.adock{display:none!important}}
 @media (max-width:899px){.dgrid.hfirst{display:flex;flex-direction:column}.dgrid.hfirst .dchart{order:0}
  .dgrid.hfirst .dpos{order:1}.dgrid.hfirst .dside{order:2}}
