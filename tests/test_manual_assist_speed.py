@@ -1,0 +1,43 @@
+"""THE ASSISTED PRICES OPEN FAST (Vincent's test, 2026-11-03: « ça met trop de temps à charger le contenu des prix
+proposés »): each opening read the market twice (meta, then allMids) and, every minute, three series of candles again.
+Now one read of the market per opening, and the candles kept until their unit's next close — closed candles do not
+change before it."""
+from __future__ import annotations
+
+from openinterests.research.strategies import manual_assist
+from tests.test_asset_page import scene
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+H4 = 14_400_000
+
+
+def test_an_opening_reads_the_market_once_and_the_candles_once_per_close(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    clock = {"t": s.now_ms() / 1000}
+
+    def bars(interval, n, step):
+        now = int(clock["t"] * 1000)
+        return [{"t": now // step * step - (n - i) * step, "T": now // step * step - (n - i - 1) * step - 1,
+                 "o": "10", "h": "10.2", "l": "9.8", "c": str(10 + (i % 7) / 100), "v": "1", "n": 1, "s": "AVAX",
+                 "i": interval} for i in range(n)]
+    reads = []
+    real = s.desk.service._testnet_info
+    def info(body):
+        reads.append(body["type"])
+        if body.get("type") == "candleSnapshot":
+            iv = body["req"]["interval"]
+            return bars(iv, 320 if iv in ("4h", "1h") else 60, {"1h": 3_600_000, "4h": H4, "1d": 6 * H4}[iv])
+        return real(body)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "target": "12"})
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: clock["t"])
+    levels({"coin": "AVAX", "unit": "4h"})
+    first = list(reads)
+    reads.clear()
+    clock["t"] += 120                                           # two minutes later, the same 4h candle forming
+    levels({"coin": "AVAX", "unit": "4h"})
+    assert reads == ["metaAndAssetCtxs"], reads                # one read of the market, no candle again
+    assert first.count("candleSnapshot") == 3 and "allMids" not in first and "meta" not in first
+    reads.clear()
+    clock["t"] += 4 * 3600                                     # past the next 4h close
+    levels({"coin": "AVAX", "unit": "4h"})
+    assert reads.count("candleSnapshot") >= 1

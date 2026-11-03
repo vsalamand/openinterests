@@ -196,3 +196,21 @@ def test_a_source_chosen_in_the_menu_is_kept_and_read_again(tmp_path, browser):
     p.reload()
     p.click('[data-col="3"] [data-act="menu"]')
     assert p.get_attribute('.cpop [data-src="Binance"]', "class") == "on"
+
+def test_an_open_menu_is_never_closed_by_the_minute(tmp_path, browser):
+    """Vincent's test (2026-11-03): « au bout d'un moment, quand j'ouvre un filtre ou une colonne, la window se ferme
+    toute seule » — a custom column lost. The page's minute refresh waits while a menu is open."""
+    scene = Scene(tmp_path)
+    url = scene.serve()
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.clock.install()
+    p.goto(url)
+    p.evaluate("window.oiSamePage = 1")
+    p.click('[data-col="1"] [data-act="menu"]')
+    p.wait_for_selector(".cpop")
+    index = scene.site / "index.html"
+    index.write_text(index.read_text().replace('<div class="board">', '<div class="board"><!-- the next minute -->', 1))
+    p.clock.run_for(62_000)
+    p.wait_for_timeout(800)
+    assert p.evaluate("window.oiSamePage") == 1 and p.locator(".cpop").count() == 1

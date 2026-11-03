@@ -15,7 +15,9 @@ from . import entry_options as eo
 
 #: THE CANDLES READ PER UNIT: the unit's own for its swings and EMAs, the Daily and 4h for the key levels
 READS = (("unit", 320), ("1d", 800), ("4h", 60))
-KEEP_S = 60
+#: CLOSED CANDLES DO NOT CHANGE BEFORE THEIR UNIT'S NEXT CLOSE (Vincent's test, 2026-11-03: the menu was slow to fill):
+#: kept until it, an hour at most
+KEEP_S = 3600
 UNIT_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 
 
@@ -51,8 +53,11 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         if unit not in eo.MANUAL_UNITS and not body.get("refresh"):
             return dict(none, unknown={"*": "not available on this unit"})
         try:
-            sizes = {a["name"]: int(a["szDecimals"]) for a in post({"type": "meta"})["universe"]}
-            mid = post({"type": "allMids"}).get(coin)
+            #: ONE READ OF THE MARKET PER OPENING (2026-11-03): the contracts' steps and the mid together
+            meta, ctxs = post({"type": "metaAndAssetCtxs"})
+            sizes = {a["name"]: int(a["szDecimals"]) for a in meta["universe"]}
+            ctx = next((c for a, c in zip(meta["universe"], ctxs) if a["name"] == coin), {})
+            mid = ctx.get("midPx") or ctx.get("markPx")
         except Exception as exc:                            # noqa: BLE001 — not read: said, never guessed
             return dict(none, unknown={"*": f"market not read ({type(exc).__name__})"})
         if coin not in sizes:

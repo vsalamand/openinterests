@@ -664,8 +664,9 @@ class Trader:
         except Exception as exc:                            # noqa: BLE001
             return self._no_trade(prop, f"the state could not be read ({type(exc).__name__})",
                                   out)
-        #: THE TWO NETWORKS' PRICE MATCH IS TESTNET'S OWN RULE (Mainnet readiness plan, M1): on Mainnet, one price
-        on_testnet = _said() == "Testnet"
+        #: THE TWO NETWORKS' PRICE MATCH IS TESTNET'S OWN RULE (Mainnet readiness plan, M1): on Mainnet, one price.
+        #: A MANUAL TRADE'S PRICES ARE TESTNET'S OWN (Vincent's test, 2026-11-03, SOL): no Mainnet level to match
+        on_testnet = _said() == "Testnet" and plan.get("origin") != recs.MANUAL
         main = self._mainnet_mid(coin) if on_testnet else None
         in_flight = [c for c, o in orders.items() if o["coin"] == coin
                      and o["closed"] is None and o["phase"] != RECONCILED]
@@ -972,8 +973,8 @@ class Trader:
     def _divergence(self, t, mark) -> None:
         """An open trade whose Testnet price drifts more than 2 % from
         Mainnet's: one alert per episode, the levels unchanged. Testnet's own rule: on Mainnet, one price (M1)."""
-        if _said() != "Testnet":
-            return
+        if _said() != "Testnet" or (t.get("ident") and self._manual(t["ident"])):
+            return                                          # a manual trade's levels are Testnet's own
         main = self._mainnet_mid(t["coin"])
         if main is None or mark is None:
             return
