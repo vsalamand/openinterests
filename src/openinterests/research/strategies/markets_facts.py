@@ -200,9 +200,10 @@ def asked(config: dict) -> dict:
 
 def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None,
         sources=None, readers=None, stop=lambda: False, progress=lambda coin: None,
-        renew_per_pass: int = RENEW_PER_PASS) -> dict:
+        renew_per_pass: int = RENEW_PER_PASS, clock=None) -> dict:
     """THE PASS, over the whole universe hour after hour (review of 2026-11-02): the markets never valued first, then
-    the oldest; each market's facts with their own time (`at`), published every `PUBLISH_EVERY` markets and at the end;
+    the oldest; each market valued at its own instant (`clock()`, ms; `now_ms` without one) on the candles closed
+    then, its facts fresh from that instant (`at`), published every `PUBLISH_EVERY` markets and at the end;
     no new market once `stop()` says so. The document says which markets have no fresh facts (`pending`), which have
     none for `LATE_MS` (`late`), and whether this pass valued the whole universe (`complete`); a value read and
     unavailable stays in `unknown` with its reason, never pending. `sources`, `{source: metrics}` (`asked`): those
@@ -222,12 +223,16 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         seen.setdefault(c, int(now_ms))
     state = {"renewals": 0, "done": 0, "complete": False}
 
+    def instant() -> int:
+        return int(clock()) if clock else int(now_ms)
+
     def publish() -> dict:
+        cur = instant()
         #: « complete » only at the end of a pass that valued the whole universe: never while it runs
         doc = {"t_ms": int(now_ms), "markets": markets, "unknown": unknown, "at": at, "seen": seen,
                "universe": len(coins), "complete": state["complete"],
-               "pending": sorted(c for c in coins if c not in at or now_ms - at[c] > FRESH_MS),
-               "late": sorted(c for c in coins if now_ms - at.get(c, seen[c]) > LATE_MS)}
+               "pending": sorted(c for c in coins if c not in at or cur - at[c] > FRESH_MS),
+               "late": sorted(c for c in coins if cur - at.get(c, seen[c]) > LATE_MS)}
         p = Path(root) / FILE
         tmp = p.with_name(f".{p.name}.tmp")
         tmp.write_text(json.dumps(doc, separators=(",", ":")))
@@ -237,14 +242,15 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
     for coin in sorted(coins, key=lambda c: (at.get(c, -1), c)):
         if stop():
             break
-        renew = state["renewals"] < renew_per_pass and renewal_due(root, coin, now_ms=now_ms)
+        t = instant()
+        renew = state["renewals"] < renew_per_pass and renewal_due(root, coin, now_ms=t)
         state["renewals"] += renew
-        r, perps = reading(root, coin, now_ms=now_ms, read=read, daily_read=daily_read, spot_rows=spot_rows,
+        r, perps = reading(root, coin, now_ms=t, read=read, daily_read=daily_read, spot_rows=spot_rows,
                            perps_rows=perps_rows, renew=renew)
         got, why = facts_of(r, perps)
         for src, want in (sources or {}).items():
             try:
-                o = readers[src](coin, now_ms, set(want))
+                o = readers[src](coin, t, set(want))
             except ms.Unread as exc:
                 o = {"values": {}, "unknown": {f"{m}|*": str(exc) for m in want}}
             if o["values"]:
@@ -256,13 +262,50 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
             markets[coin] = got
         if why:
             unknown[coin] = why
-        at[coin] = int(now_ms)
+        at[coin] = t
         state["done"] += 1
         progress(coin)
         if state["done"] % PUBLISH_EVERY == 0:
             publish()
     state["complete"] = state["done"] == len(coins)
     return publish()
+
+
+def engine_reading(root, *, now_s: float, who: str = "strategies", within_s: float = 60) -> bool:
+    """HAS THE ENGINE READ IN THE LAST MINUTE? — its pass or a scan asked from the page (the shared read ledger,
+    `candles.SharedPacer`): the facts pass yields to it entirely (review of 2026-11-02, the engine's priority)."""
+    import time as _time
+    folder = Path(root) / "reads"
+    for day in sorted({_time.strftime("%Y-%m-%d", _time.gmtime(now_s - within_s)),
+                       _time.strftime("%Y-%m-%d", _time.gmtime(now_s))}):
+        try:
+            with open(folder / f"reads-{day}.jsonl", "rb") as f:
+                f.seek(0, 2)
+                start = max(0, f.tell() - 65_536)
+                f.seek(start)
+                #: a line cut by the seek is dropped
+                tail = f.read().decode("utf-8", "replace").splitlines()[1 if start else 0:]
+        except OSError:
+            continue
+        for line in reversed(tail):
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("t", 0) < now_s - within_s:
+                break
+            if d.get("who") == who:
+                return True
+    return False
+
+
+def yielding(read, *, busy, sleep, stop, every_s: float = 5):
+    """`read`, waiting while `busy()` — the engine reading — unless the pass must stop."""
+    def wrapped(*a, **k):
+        while busy() and not stop():
+            sleep(every_s)
+        return read(*a, **k)
+    return wrapped
 
 
 def verdict(doc: dict, *, valued: int, seconds: float) -> tuple:

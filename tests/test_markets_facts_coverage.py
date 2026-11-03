@@ -146,3 +146,45 @@ def test_a_publication_during_the_pass_never_says_complete(tmp_path, monkeypatch
     monkeypatch.setattr(mf.os, "replace", spy)
     _run(tmp_path)
     assert seen[:-1] and not any(seen[:-1]) and seen[-1] is True
+
+
+def test_each_market_is_valued_at_its_own_instant_on_the_candles_closed_then(tmp_path):
+    """Measured on the VPS (2026-11-03 00:20): a pass can run past the next close; a market valued after it reads the
+    candles closed by then, and its facts are fresh from that instant — never from the pass's start."""
+    times = iter([NOW, NOW + 10 * 60_000, NOW + 50 * 60_000, NOW + 51 * 60_000, NOW + 52 * 60_000] + [NOW + H] * 9)
+    read = Reader()
+    calls = []
+    doc = mf.run(tmp_path, ["A", "B", "C"], now_ms=NOW, read=read, daily_read=Reader(), spot_rows=spot_rows,
+                 perps_rows=perps_rows, clock=lambda: next(times), progress=calls.append)
+    assert doc["at"] == {"A": NOW, "B": NOW + 10 * 60_000, "C": NOW + 50 * 60_000}
+
+
+def test_a_heavy_pass_s_leftovers_are_the_markets_valued_last_and_go_first_next(tmp_path):
+    clock = iter(range(NOW, NOW + 10 ** 9, 60_000))
+    mf.run(tmp_path, COINS, now_ms=NOW, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+           perps_rows=perps_rows, clock=lambda: next(clock))
+    order = []
+    mf.run(tmp_path, COINS, now_ms=NOW + H, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+           perps_rows=perps_rows, stop=lambda: len(order) >= 3, progress=order.append)
+    assert order == ["A", "B", "C"]                     # valued first last time: first again
+    order2 = []
+    mf.run(tmp_path, COINS, now_ms=NOW + 2 * H, read=Reader(), daily_read=Reader(), spot_rows=spot_rows,
+           perps_rows=perps_rows, progress=order2.append)
+    assert order2[:2] == ["D", "E"]                     # left over: first now
+
+
+def test_the_pass_yields_to_the_engine_reading(tmp_path):
+    import time as _t
+    ledger = tmp_path / "reads"
+    ledger.mkdir()
+    now = 1_793_700_000.0
+    day = _t.strftime("%Y-%m-%d", _t.gmtime(now))
+    (ledger / f"reads-{day}.jsonl").write_text(
+        json.dumps({"t": now - 30, "w": 21, "who": "strategies"}) + "\n"
+        + json.dumps({"t": now - 5, "w": 21, "who": "markets-facts"}) + "\n")
+    assert mf.engine_reading(tmp_path, now_s=now)
+    assert not mf.engine_reading(tmp_path, now_s=now + 61)
+    assert not mf.engine_reading(tmp_path / "none", now_s=now)
+    waits, busy = [], iter([True, True, False])
+    read = mf.yielding(lambda *a, **k: "read", busy=lambda: next(busy), sleep=waits.append, stop=lambda: False)
+    assert read("A", "1h", 0, 1) == "read" and len(waits) == 2
