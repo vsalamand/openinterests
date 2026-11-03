@@ -57,7 +57,7 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     page = s.desk.asset_page("avax")
     panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
     t = text(panel)
-    assert "Long Short Market buy Limit buy Entry ≤ $10.605 Stop Set › Target Set ›" in t
+    assert "Long Short Market buy Limit buy Entry $10.500 Stop Set › Target Set ›" in t
     assert "RR — Risk — At the stops after — Size — Leverage —" in t
     assert 'data-go="approve" disabled' in panel
 
@@ -135,6 +135,9 @@ class Served:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path == "/api/strategies/assisted" and assisted is not None:
                     return self._send(200, assisted(body))
+                if self.path == "/api/markets/columns":
+                    code, out = desk.set_columns(body)
+                    return self._send(code, out)
                 if self.path == "/api/asset/prepare":
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 if self.path == "/api/asset/approve":
@@ -180,20 +183,17 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
     p.wait_for_selector('[data-menu="entry"]')
     assert manual.draft(s.root, "AVAX")["kind"] == "limit"
     p.click('[data-menu="entry"]')
-    p.click("[data-typed]")
     p.fill(".pin", "10.2")
     p.click(".pgo")
     p.wait_for_selector('[data-menu="entry"].eb')
     for key, v in (("stop", "10"), ("target", "12")):
         p.click(f'[data-menu="{key}"]')
-        p.click("[data-typed]")
         p.fill(".pin", v)
         p.click(".pgo")
         p.wait_for_selector(f'[data-menu="{key}"].eb')
     assert "Risk $50.00" in text(p.inner_html("#oiprep")) and p.is_enabled('[data-go="approve"]')
     #: A PRICE THAT IS NO NUMBER: the sheet says why, nothing written
     p.click('[data-menu="stop"]')
-    p.click("[data-typed]")
     p.fill(".pin", "ten")
     p.click(".pgo")
     p.wait_for_selector(".psay:not(:empty)")

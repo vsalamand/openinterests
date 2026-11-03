@@ -282,9 +282,10 @@ def clean(doc) -> dict:
             raise ValueError(f"at most {MAX_CONDITIONS} conditions")
         if where:
             col["where"] = where
-            name = " ".join(str(c.get("name") or "").split())[:MAX_NAME]
-            if name:
-                col["name"] = name
+        #: ANY COLUMN NAMED (Vincent's test, 2026-11-03: « on ne peut pas renommer cette colonne »), combined or not
+        name = " ".join(str(c.get("name") or "").split())[:MAX_NAME]
+        if name:
+            col["name"] = name
         out.append(col)
     phone = (doc or {}).get("phone", 0)
     return {"columns": out, "phone": phone if isinstance(phone, int) and 0 <= phone < len(out) else 0}
@@ -510,24 +511,35 @@ function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
   var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
     u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
-  return "<"+t+' class="row cr"'+(href?' href="'+esc(href)+'"':"")+' data-net="main" data-coin="'+esc(c)+'">'
+  return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="main" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
    +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":"")+'">'+esc(st)+"</span>":"")+"</div>"
    +'<div class="sub cp" data-px>'+esc(f.px)+'</div></div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
-function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest";
+//: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
+var N={};function shown(i){return N[i]||D.top;}
+function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest",top=shown(i);
   var dd=w?'<button type="button" class="dd" data-act="window">'+esc(w)+CHEV+"</button>":"";
   var h='<div class="chd'+(named?" named":"")+'"><button type="button" class="ctitle" data-act="menu"><span class="ctn">'
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"+(named?"":dd)+'<span class="grow"></span>'
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
    +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
-  var n=r.length,foot=(n>D.top?D.top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
-  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,D.top).map(function(c){return row(c,s,i);}).join("")
+  var n=r.length,foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
+  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,s,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
-function draw(){B.innerHTML=C.columns.map(column).join("")+(C.columns.length<D.max[0]?
-  '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");}
-window.oiColumns={draw:draw,ranked:ranked,status:status,config:function(){return C;}};
+//: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
+function draw(){B.innerHTML=D.only!=null?column(C.columns[D.only],D.only):C.columns.map(column).join("")+(C.columns.length<D.max[0]?
+  '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");watch();}
+var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
+  var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(!s||ranked(s).length<=shown(i))return;
+  N[i]=shown(i)+D.top;IO.unobserve(e.target);var t=document.createElement("div");t.innerHTML=column(s,i);
+  sec.parentNode.replaceChild(t.firstChild,sec);watch();});}):null;
+function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.observe(f);});}
+//: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;C=nd.config;draw();}
+window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,config:function(){return C;}};
+watch();
 var P=null,S=null;
 function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
 function save(next,say){fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
@@ -576,12 +588,12 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
      +chips(Object.keys(M).map(function(k){return [k,M[k].name];}),s.metric,"data-m")
      +'<div class="pl">Combined with</div>'+where.map(condRow).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
-     +(where.length?'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="Name">':"")
+     +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(M[s.metric].name)+'">'
      +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
        var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
        return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
     p.querySelector(".prm").innerHTML=(!draft&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
-     +(!draft&&C.columns.length>1?'<button type="button" class="pdel">Remove this column</button>':"");}
+     +(!draft&&C.columns.length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");}
   paint();
   p.onchange=function(e){if(e.target.closest(".cm,.co")){read();paint();}};
   p.onclick=function(e){var t=e.target,n;
@@ -595,7 +607,8 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(t.closest(".preset")){n=copy();n.columns[i]=JSON.parse(JSON.stringify(D["default"][i]));n.phone=i;return save(n,p.querySelector(".psay"));}
     if(t.closest(".pdel")){n=copy();n.columns.splice(i,1);n.phone=Math.min(n.phone,n.columns.length-1);return save(n,p.querySelector(".psay"));}
     if(!t.closest(".pgo"))return;
-    read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length){delete s.where;delete s.name;}
+    read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length)delete s.where;
+    if(!(s.name||"").trim())delete s.name;
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
   if(a==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
@@ -642,7 +655,8 @@ POP_CSS = """
 """
 
 
-def data(table: dict, config: dict, *, states: dict, hrefs: dict) -> str:
+def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
+         here: "str | None" = None) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page."""
@@ -671,6 +685,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict) -> str:
                                       "sources": list(x["sources"]), "default": default_window(m)}
                                   for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
-                      "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME]}, separators=(",", ":"))
+                      "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here},
+                     separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'

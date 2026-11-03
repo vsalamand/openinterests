@@ -348,6 +348,8 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
 })();
 (function(){
 var last={main:null,test:null};
+//: A PART DRAWN AGAIN READS THE LAST PRICE AT ONCE (2026-11-03: the panel's Entry and the header never two prices)
+window.oiRepaint=function(){["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
 function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
 function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
@@ -406,6 +408,11 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim"))return 
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;
+    //: MARKETS' NEW FIGURES DRAWN IN PLACE (Vincent's test, 2026-11-03): its columns' rows loaded and the scroll kept
+    var od=nw.querySelector("#oidata");
+    if(od&&window.oiColumns&&window.oiColumns.refresh){served=nw.innerHTML;var rh=nw.querySelector(".rhead"),mh=pg.querySelector(".rhead");
+      if(rh&&mh)mh.innerHTML=rh.innerHTML;try{window.oiColumns.refresh(JSON.parse(od.textContent));}catch(e){}
+      ["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});tick();return;}
     if(nw.innerHTML.indexOf("<script")>=0){location.reload();return;}
     served=nw.innerHTML;pg.innerHTML=served;
     ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();

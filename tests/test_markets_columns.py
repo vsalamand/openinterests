@@ -179,12 +179,13 @@ def test_nothing_captured_a_placeholder_and_no_row():
 
 # -- the configuration, kept on the server ---------------------------------------------------------------------------
 
-def test_a_configuration_is_cleaned_and_a_name_needs_a_condition():
+def test_a_configuration_is_cleaned_and_any_column_keeps_its_name():
     got = columns.clean({"columns": [dict(SQUEEZE), {"metric": "oi_change", "name": "Mine", "window": "2d"}],
                          "phone": 1})
     assert got["columns"][0]["name"] == "Squeeze watch" and got["columns"][0]["where"][1] == {
         "op": "below", "v": ["300M"], "metric": "oi"}
-    assert "name" not in got["columns"][1] and got["columns"][1]["window"] == "24h" and got["phone"] == 1
+    #: ANY COLUMN NAMED (Vincent's test, 2026-11-03), combined or not
+    assert got["columns"][1]["name"] == "Mine" and got["columns"][1]["window"] == "24h" and got["phone"] == 1
 
 
 @pytest.mark.parametrize("bad", [{"columns": []}, {"columns": [{"metric": "macd"}]},

@@ -367,7 +367,8 @@ function oiHeldNames(el, c, s, xs) {
     el.appendChild(n); return n; });
   //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the
   //: « Limit » of its rest, one under the other
-  function place() { var hgt = el.clientHeight, last = -99;
+  //: NEVER OVER THE LEGEND (independent review of df7f6d4b: « Target » over the OHLC line on a phone): under it
+  function place() { var hgt = el.clientHeight, lg = el.querySelector(".ohlc"), last = lg ? lg.offsetTop + lg.offsetHeight - 14 : -99;
     xs.map(function (x, k) { var o = (window.oiHeldOverride || {})[x.key];
       return {k: k, y: s.priceToCoordinate(o && o.price ? o.price : x.price)}; })
       .sort(function (a, b) { return (a.y === null ? 1e9 : a.y) - (b.y === null ? 1e9 : b.y); })
@@ -389,7 +390,7 @@ function oiLegend(el, c, s, p) {
   var L = LightweightCharts, bars = p.bars || [], unit = p.coin.split(":").pop(), dec = p.dec === undefined ? 4 : p.dec;
   var vols = bars.filter(function (k) { return k.volume !== undefined; });
   if (vols.length && L.HistogramSeries) {
-    var v = c.addSeries(L.HistogramSeries, {priceScaleId: "vol", priceFormat: {type: "volume"}, lastValueVisible: false,
+    var v = c.oiVol = c.addSeries(L.HistogramSeries, {priceScaleId: "vol", priceFormat: {type: "volume"}, lastValueVisible: false,
       priceLineVisible: false});
     c.priceScale("vol").applyOptions({scaleMargins: {top: .87, bottom: 0}, visible: false});
     v.setData(vols.map(function (k) { return {time: k.time, value: k.volume,
@@ -431,9 +432,14 @@ function oiDrawChart(el, p, o) {
     priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
-    autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
-      var tg = p.target_rule ? p.stop : p.target;
-      var top = Math.max(r.priceRange.maxValue, tg, p.stop), low = Math.min(r.priceRange.minValue, p.stop, tg);
+    autoscaleInfoProvider: function (orig) { var r = orig(), pp = c.oiP || p; if (!r) return r;
+      //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
+      if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return r;
+        var hi = r.priceRange.maxValue, lo = r.priceRange.minValue;
+        pp.held.forEach(function (l) { hi = Math.max(hi, l.price); lo = Math.min(lo, l.price); });
+        return {priceRange: {minValue: lo, maxValue: hi}}; }
+      var tg = pp.target_rule ? pp.stop : pp.target;
+      var top = Math.max(r.priceRange.maxValue, tg, pp.stop), low = Math.min(r.priceRange.minValue, pp.stop, tg);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
@@ -459,7 +465,13 @@ function oiDrawChart(el, p, o) {
                             : (x1 + ts.options().barSpacing / 2 - x0) * sc.horizontalPixelRatio;
         g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
           w, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
-  if (p.entry !== null) {
+  //: THE PLAN'S BOXES AND LINES, REPLAYABLE ON THE SAME CHART (Vincent's test, 2026-11-03: « le chart se recharge alors
+  //: que c'est le même chart »): `c.oiReplan(p)` takes the old ones away and draws the new — the candles, the zoom and
+  //: the scroll stay
+  function boxes(p) {
+    (c.oiBoxes || []).forEach(function (b) { if (b) { try { s.detachPrimitive(b); } catch (e) {} } });
+    c.oiBoxes = null;
+    if (p.entry === null || p.entry === undefined) return;
     //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
     var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
     c.oiBoxes = [null, new Box(p.stop, e0, "rgba(239,83,80,.2)")];
@@ -467,6 +479,8 @@ function oiDrawChart(el, p, o) {
     if (!p.target_rule) c.oiBoxes[0] = new Box(e0, p.target, "rgba(38,166,154,.16)");
     c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
+  c.oiP = p;
+  boxes(p);
   //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
   //: the Target and the buy limit are read on the box and named on the axis;
   //: only the key levels keep their horizontal line.
@@ -495,6 +509,10 @@ function oiDrawChart(el, p, o) {
   //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
   //: EACH LINE BY ITS ROLE, MOVED IN PLACE (2026-10-12): the Entry line follows the order's figures (its limit) until the fill, then
   //: sits at the fill — `oiHeldLine`, kept across a timeframe switch
+  function heldLines(p) {
+  Object.keys(c.oiHeld || {}).forEach(function (k) { try { s.removePriceLine(c.oiHeld[k]); } catch (e) {} });
+  c.oiLines = (c.oiLines || []).filter(function (x) { return !x.held; });
+  [].slice.call(el.querySelectorAll(".oiheld")).forEach(function (n) { n.remove(); });
   c.oiHeld = {}; c.oiRoles = {};
   //: FOUR THINGS NEVER DRAWN ALIKE (the four journeys' review, 2026-10-29): the planned prices (stop, Target) dashed;
   //: an immediate entry's worst price, a BOUND, sparse dots, named « Max buy » / « Min sell »; a LIMIT, dashed until it
@@ -507,12 +525,15 @@ function oiDrawChart(el, p, o) {
     var r0 = (window.oiHeldRoleOf || {})[l.title] || l.role;
     l = Object.assign({}, l, {role: r0});
     var role = l.role === "limit" && window.oiOnBookNow ? "placed" : (l.role || "plan"), st = OI_ROLE_STYLE[role];
-    c.oiLines.push({price: price, axis: true, title: web ? "" : title});
+    c.oiLines.push({price: price, axis: true, title: web ? "" : title, held: true});
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
       axisLabelVisible: l.axis !== false, title: web ? "" : title});
     if (l.name) named.push({key: l.title, price: price, title: l.name}); });
   if (named.length) oiHeldNames(el, c, s, named);
+  }
+  heldLines(p);
+  c.oiReplan = function (np) { c.oiP = np; boxes(np); heldLines(np); };
   c.oiBarTimes = {}; p.bars.forEach(function (k) { c.oiBarTimes[k.time] = 1; });
   //: THE EMA A CHOSEN LIMIT SITS ON, kept across a timeframe switch (`oiEmaCurve`)
   if (web && window.oiEmaOn) window.oiEmaOn(c);
@@ -753,6 +774,12 @@ function oiPlanEntry(price) {
   oiHeldLine("Entry", price);
 }
 window.oiPlanEntry = oiPlanEntry;
+//: THE PLAN IN FORCE, MOVED IN PLACE (2026-11-03): every chart of the page replays it; a timeframe switch draws it too
+function oiReplan(plan) {
+  window.oiPlanP = plan;
+  (window.oiCharts || []).forEach(function (c) { if (c.oiReplan) { try { c.oiReplan(Object.assign({}, c.oiP, plan)); } catch (e) {} } });
+}
+window.oiReplan = oiReplan;
 function oiTimeframes(el, bar, p) {
   //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
   //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).
@@ -765,7 +792,9 @@ function oiTimeframes(el, bar, p) {
   //: every timeframe — the chart drew its watermark alone): Testnet's answer EMPTY or unread, the chart is Mainnet's —
   //: its kept 4h candles, else Mainnet's read — at every timeframe, its watermark naming Hyperliquid (Mainnet)
   function mainnet() { p = Object.assign({}, p, {net: "main"}); info = MAIN; base = kept; }
-  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE});
+  function draw(q) { if (window.oiPlanP) q = Object.assign({}, q, window.oiPlanP);
+    if (chart) { window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; }); chart.remove(); }
+    chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE}); chart.oiTfS = q.tf_s || 14400;
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
     //: a closed trade's pane ends with its period, as its chart does
     if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,
@@ -778,10 +807,59 @@ function oiTimeframes(el, bar, p) {
   document.addEventListener("oi-mid", function (e) {
     var v = e.detail.mids[p.coin];
     if (e.detail.net !== (p.net || "main") || v === undefined || !chart || p.to) return;
-    var d = chart.oiSeries.data(), k = d[d.length - 1], x = +v;
-    if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
+    var d = chart.oiSeries.data(), k = d[d.length - 1], x = +v, sec = chart.oiTfS || 14400;
+    //: A NEW PERIOD OPENS ITS CANDLE (independent review of df7f6d4b: the chart is no longer drawn again each minute) —
+    //: a week's candle aside, its start Hyperliquid's own
+    var t0 = Math.floor(Date.now() / 1000 / sec) * sec;
+    if (k && sec < 604800 && t0 > k.time) chart.oiSeries.update({time: t0, open: x, high: x, low: x, close: x});
+    else if (k) chart.oiSeries.update({time: k.time, open: k.open, high: Math.max(k.high, x), low: Math.min(k.low, x), close: x});
     if (k && chart.oiLegend) chart.oiLegend();
   });
+  //: THE CANDLES SINCE THE LAST ONE DRAWN, READ AGAIN ON THE SAME CHART (independent review of df7f6d4b): the page
+  //: asks it each minute — the unit, the zoom and the plan's lines kept
+  el.oiFresh = function () {
+    var c = chart, tab = drawnTab;
+    if (!c || p.to || !tab) return;
+    var d = c.oiSeries.data(), k = d[d.length - 1];
+    if (!k) return;
+    //: FROM THE CANDLE BEFORE THE LAST (review of 7e47e538): a live tick may have opened the new one — the candle just
+    //: closed is read again, its final values in place of its provisional ones
+    var from = (d.length > 1 ? d[d.length - 2] : k).time;
+    fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tab.dataset.tf, startTime: from * 1000, endTime: Date.now()}})})
+      .then(function (r) { return r.json(); })
+      .then(function (cs) {
+        if (!Array.isArray(cs) || c !== chart || tab !== drawnTab) return;
+        var got = cs.map(function (q) { return {time: Math.floor(q.t / 1000), open: +q.o, high: +q.h, low: +q.l, close: +q.c,
+                                                v: q.v === undefined ? undefined : +q.v}; })
+                    .filter(function (q) { return q.time >= from; });
+        if (!got.length) return;
+        var dd = c.oiSeries.data(), last = dd[dd.length - 1];
+        function vol(q) { return {time: q.time, value: q.v, color: q.close >= q.open ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)"}; }
+        if (got[0].time < last.time) {
+          //: A CANDLE BEFORE THE LAST REWRITTEN: the series set again with it, the zoom kept
+          var ts = c.timeScale(), zoom = ts.getVisibleLogicalRange(), by = {};
+          got.forEach(function (q) { by[q.time] = q; });
+          var bars = dd.map(function (x) { var q = by[x.time]; return q ? {time: q.time, open: q.open, high: q.high, low: q.low, close: q.close} : x; });
+          got.forEach(function (q) { if (q.time > last.time) bars.push({time: q.time, open: q.open, high: q.high, low: q.low, close: q.close}); });
+          c.oiSeries.setData(bars);
+          //: EVERY VOLUME READ, set again with the prices (review of aae5a2a4: the volume of a candle a live tick had
+          //: opened was never inserted)
+          if (c.oiVol) {
+            var vb = {};
+            c.oiVol.data().forEach(function (x) { vb[x.time] = x; });
+            got.forEach(function (q) { if (q.v !== undefined) vb[q.time] = vol(q); });
+            c.oiVol.setData(Object.keys(vb).map(Number).sort(function (a, b) { return a - b; }).map(function (t) { return vb[t]; }));
+          }
+          if (zoom) ts.setVisibleLogicalRange(zoom);
+        } else {
+          got.forEach(function (q) {
+            c.oiSeries.update({time: q.time, open: q.open, high: q.high, low: q.low, close: q.close});
+            if (c.oiVol && q.v !== undefined) c.oiVol.update(vol(q)); });
+        }
+        if (c.oiLegend) c.oiLegend(); })
+      .catch(function () {});
+  };
   var buttons = bar.querySelectorAll("button");
   //: THE TAB SAYS THE UNIT DRAWN (independent review, 2026-10-20): a unit whose read failed never stays selected over
   //: another unit's candles — the selection goes back to the one shown
