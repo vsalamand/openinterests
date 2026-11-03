@@ -36,8 +36,9 @@ H = 3_600_000
 #: `columns.FACTS_FRESH_MS`, the same —; a market without fresh facts for `LATE_MS` is late, and the pass says it
 FRESH_MS = 2 * H
 LATE_MS = 3 * H
-#: THE DOCUMENT IS PUBLISHED EVERY `PUBLISH_EVERY` MARKETS, so that an interrupted pass keeps what it read
-PUBLISH_EVERY = 25
+#: THE DOCUMENT IS PUBLISHED EVERY `PUBLISH_EVERY` MARKETS, so that an interrupted pass keeps what it read and a market
+#: valued is in Markets within minutes (measured 2026-11-03: by 25, the stale count fell in steps of 25)
+PUBLISH_EVERY = 5
 #: THE METRICS, each the Builder's criterion and the windows Markets offers (the Builder's own windows; 15M left out by
 #: its cost, A5)
 METRICS = {
