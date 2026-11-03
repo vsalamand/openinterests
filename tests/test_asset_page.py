@@ -892,3 +892,19 @@ def test_on_a_phone_a_data_row_keeps_its_value_whole_its_share_under_it(tmp_path
     assert b.inner_text() == "−$537.8K" and b.bounding_box()["height"] < 30          # one line
     assert abs(b.bounding_box()["y"] - name.bounding_box()["y"]) < 12                 # on the name's line
     srv.server.shutdown()
+
+
+def test_a_review_order_refused_leaves_nothing_and_gives_the_preparation_back(tmp_path, sdk_types):
+    """Seen on Vincent's phone (2026-11-03 09:54 UTC, HYPE): Review order refused — « the Testnet bid 79.474 is under
+    the sell limit 83.52 » — left a manual trade written and the preparation gone: the Stop then listed a long's
+    levels, Save said « Nothing to prepare ». A refusal now leaves nothing written and the preparation as it was."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "market", "stop": "11", "target": "9"})
+    before = {k: manual.draft(s.root, "AVAX")[k] for k in ("direction", "kind", "stop", "target")}
+    say = "the Testnet bid 79.474 is under the sell limit 83.52"
+    s.desk.press = lambda plan, gesture, **_k: {"ok": False, "say": say}
+    got = s.desk.approve_asset("AVAX")
+    assert not got["ok"] and got["say"] == say
+    assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None
+    assert {k: manual.draft(s.root, "AVAX")[k] for k in before} == before
+    assert got["state"]["panel"] == "prepare"
