@@ -42,13 +42,15 @@ def test_on_a_phone_the_stop_is_chosen_on_a_full_screen(tmp_path, sdk_types, bro
     srv.server.shutdown()
 
 
-def test_a_computer_keeps_its_menu(tmp_path, sdk_types, browser):
+def test_a_computer_chooses_in_the_same_window_with_its_price_field(tmp_path, sdk_types, browser):
+    """Vincent's test, 2026-11-03: « il faudrait que ce soit plutôt aussi un wizard comme sur mobile » — the same window,
+    centred, its typed price in it."""
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.click('[data-menu="stop"]')
-    p.wait_for_selector(".em.pm")
-    assert p.locator(".pm.full").count() == 0 and p.locator(".em.pm [data-typed]").count() == 1
+    p.wait_for_selector(".em.pm.full")
+    assert p.locator(".em.pm [data-typed]").count() == 0 and p.locator(".pm.full .pmt .pin").count() == 1
     srv.server.shutdown()

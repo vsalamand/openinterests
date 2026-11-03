@@ -431,9 +431,14 @@ function oiDrawChart(el, p, o) {
     priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
-    autoscaleInfoProvider: function (orig) { var r = orig(); if (!r || p.stop === null) return r;
-      var tg = p.target_rule ? p.stop : p.target;
-      var top = Math.max(r.priceRange.maxValue, tg, p.stop), low = Math.min(r.priceRange.minValue, p.stop, tg);
+    autoscaleInfoProvider: function (orig) { var r = orig(), pp = c.oiP || p; if (!r) return r;
+      //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
+      if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return r;
+        var hi = r.priceRange.maxValue, lo = r.priceRange.minValue;
+        pp.held.forEach(function (l) { hi = Math.max(hi, l.price); lo = Math.min(lo, l.price); });
+        return {priceRange: {minValue: lo, maxValue: hi}}; }
+      var tg = pp.target_rule ? pp.stop : pp.target;
+      var top = Math.max(r.priceRange.maxValue, tg, pp.stop), low = Math.min(r.priceRange.minValue, pp.stop, tg);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
@@ -459,7 +464,13 @@ function oiDrawChart(el, p, o) {
                             : (x1 + ts.options().barSpacing / 2 - x0) * sc.horizontalPixelRatio;
         g.fillStyle = me.color; g.fillRect(x0 * sc.horizontalPixelRatio, Math.min(y0, y1) * sc.verticalPixelRatio,
           w, Math.abs(y1 - y0) * sc.verticalPixelRatio); }); }}; }}]; };
-  if (p.entry !== null) {
+  //: THE PLAN'S BOXES AND LINES, REPLAYABLE ON THE SAME CHART (Vincent's test, 2026-11-03: « le chart se recharge alors
+  //: que c'est le même chart »): `c.oiReplan(p)` takes the old ones away and draws the new — the candles, the zoom and
+  //: the scroll stay
+  function boxes(p) {
+    (c.oiBoxes || []).forEach(function (b) { if (b) { try { s.detachPrimitive(b); } catch (e) {} } });
+    c.oiBoxes = null;
+    if (p.entry === null || p.entry === undefined) return;
     //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
     var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
     c.oiBoxes = [null, new Box(p.stop, e0, "rgba(239,83,80,.2)")];
@@ -467,6 +478,8 @@ function oiDrawChart(el, p, o) {
     if (!p.target_rule) c.oiBoxes[0] = new Box(e0, p.target, "rgba(38,166,154,.16)");
     c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
+  c.oiP = p;
+  boxes(p);
   //: NO LINE DOUBLES THE POSITION (Vincent, 2026-10-04): the entry, the stop,
   //: the Target and the buy limit are read on the box and named on the axis;
   //: only the key levels keep their horizontal line.
@@ -495,6 +508,10 @@ function oiDrawChart(el, p, o) {
   //: Testnet and the Target sale — read from the orders, named, as on Hyperliquid.
   //: EACH LINE BY ITS ROLE, MOVED IN PLACE (2026-10-12): the Entry line follows the order's figures (its limit) until the fill, then
   //: sits at the fill — `oiHeldLine`, kept across a timeframe switch
+  function heldLines(p) {
+  Object.keys(c.oiHeld || {}).forEach(function (k) { try { s.removePriceLine(c.oiHeld[k]); } catch (e) {} });
+  c.oiLines = (c.oiLines || []).filter(function (x) { return !x.held; });
+  [].slice.call(el.querySelectorAll(".oiheld")).forEach(function (n) { n.remove(); });
   c.oiHeld = {}; c.oiRoles = {};
   //: FOUR THINGS NEVER DRAWN ALIKE (the four journeys' review, 2026-10-29): the planned prices (stop, Target) dashed;
   //: an immediate entry's worst price, a BOUND, sparse dots, named « Max buy » / « Min sell »; a LIMIT, dashed until it
@@ -507,12 +524,15 @@ function oiDrawChart(el, p, o) {
     var r0 = (window.oiHeldRoleOf || {})[l.title] || l.role;
     l = Object.assign({}, l, {role: r0});
     var role = l.role === "limit" && window.oiOnBookNow ? "placed" : (l.role || "plan"), st = OI_ROLE_STYLE[role];
-    c.oiLines.push({price: price, axis: true, title: web ? "" : title});
+    c.oiLines.push({price: price, axis: true, title: web ? "" : title, held: true});
     c.oiRoles[l.title] = l.role === "placed" ? "limit" : (l.role || "plan");
     c.oiHeld[l.title] = s.createPriceLine({price: price, color: l.color, lineWidth: st[1], lineStyle: st[0], lineVisible: true,
       axisLabelVisible: l.axis !== false, title: web ? "" : title});
     if (l.name) named.push({key: l.title, price: price, title: l.name}); });
   if (named.length) oiHeldNames(el, c, s, named);
+  }
+  heldLines(p);
+  c.oiReplan = function (np) { c.oiP = np; boxes(np); heldLines(np); };
   c.oiBarTimes = {}; p.bars.forEach(function (k) { c.oiBarTimes[k.time] = 1; });
   //: THE EMA A CHOSEN LIMIT SITS ON, kept across a timeframe switch (`oiEmaCurve`)
   if (web && window.oiEmaOn) window.oiEmaOn(c);
@@ -753,6 +773,12 @@ function oiPlanEntry(price) {
   oiHeldLine("Entry", price);
 }
 window.oiPlanEntry = oiPlanEntry;
+//: THE PLAN IN FORCE, MOVED IN PLACE (2026-11-03): every chart of the page replays it; a timeframe switch draws it too
+function oiReplan(plan) {
+  window.oiPlanP = plan;
+  (window.oiCharts || []).forEach(function (c) { if (c.oiReplan) { try { c.oiReplan(Object.assign({}, c.oiP, plan)); } catch (e) {} } });
+}
+window.oiReplan = oiReplan;
 function oiTimeframes(el, bar, p) {
   //: A TESTNET TRADE'S CHART IS TESTNET'S (2026-10-06, SUI #17: its header, its position
   //: and Hyperliquid's own Testnet screen read 1.2065; Mainnet's candles, 1.1940).
@@ -765,7 +791,8 @@ function oiTimeframes(el, bar, p) {
   //: every timeframe — the chart drew its watermark alone): Testnet's answer EMPTY or unread, the chart is Mainnet's —
   //: its kept 4h candles, else Mainnet's read — at every timeframe, its watermark naming Hyperliquid (Mainnet)
   function mainnet() { p = Object.assign({}, p, {net: "main"}); info = MAIN; base = kept; }
-  function draw(q) { if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE});
+  function draw(q) { if (window.oiPlanP) q = Object.assign({}, q, window.oiPlanP);
+    if (chart) chart.remove(); chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE});
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
     //: a closed trade's pane ends with its period, as its chart does
     if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,

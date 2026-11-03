@@ -78,11 +78,12 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
     complete = None not in (entry, stop, target)
     held = []
     if entry is not None and draft.get("kind") == "limit":
-        held.append({"price": entry, "title": "Entry", "color": "#58a6ff", "role": "limit", "name": "Limit"})
+        held.append({"price": entry, "title": "Entry", "color": "#58a6ff", "role": "limit", "name": "Entry"})
+    #: EACH LINE SAYS WHAT IT IS (Vincent's test, 2026-11-03: « afficher un petit code qui dit stop loss ou target »)
     if stop is not None:
-        held.append({"price": stop, "title": "Stop", "color": "#ef5350"})
+        held.append({"price": stop, "title": "Stop", "color": "#ef5350", "name": "Stop loss"})
     if target is not None:
-        held.append({"price": target, "title": "Target", "color": "#26a69a"})
+        held.append({"price": target, "title": "Target", "color": "#26a69a", "name": "Target"})
     ref = entry or (float(price) if price is not None else (bars[-1]["close"] if bars else 1.0))
     return {"coin": coin, "mode": "pre", "bars": bars, "tf": "4H", "tf_s": 14400,
             "stop": stop if complete else None, "target": target if complete else None, "target_kind": "price",
@@ -168,6 +169,11 @@ def _hr(k: str, v: str, cls: str = "", attrs: str = "") -> str:
 DASH = '<span class="dash">—</span>'
 
 
+#: THE MENU'S CHEVRON, DRAWN, CENTRED ON ITS PRICE (Vincent's test, 2026-11-03: « la petite icône n'est pas alignée »)
+CHEV = ('<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" '
+        'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
 def prepare_panel(state: dict) -> str:
     """THE TRADE PANEL OF A PREPARATION (§0quinquies.8; arbitrages B, C, F): Long · Short; Market buy · Limit buy (sell
     for a short); Entry, Stop and Target, each a menu that shows its price alone, « Set › » until it is set; RR, Risk,
@@ -186,13 +192,14 @@ def prepare_panel(state: dict) -> str:
         if not value:
             return f'<button type="button" class="set" data-menu="{key}">Set<i>›</i></button>'
         return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}" aria-expanded="false">'
-                f'{h(ui.price_text(D(value)))}<i>⌄</i></button>')
+                f'{h(ui.price_text(D(value)))}<i>{CHEV}</i></button>')
     now = state.get("now")
     if limit:
         entry = menu("entry", d.get("entry"))
     elif now is not None:
-        cap = D(now) * (D("0.99") if short else D("1.01"))
-        entry = f'{"≥" if short else "≤"} {h(ui.price_text(cap))}'
+        #: A MARKET ORDER IS AT THE PRICE NOW (Vincent's test, 2026-11-03: « je comprends pas cet écart »): the page's live
+        #: price, never the 1 % bound the order carries
+        entry = f'<span data-px>{h(ui.price_text(D(now)))}</span>'
     else:
         entry = DASH
     out = side + kind + _hr("Entry", entry, attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
@@ -421,8 +428,11 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     table = columns.facts(capture, bases, extra)
     cfg = config or columns.default()
     i = origin if origin is not None and 0 <= origin < len(cfg["columns"]) else 0
-    left = '<aside class="lp">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs, index=i,
-                                                 here=coin) + "</aside>"
+    #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
+    #: marchent pas »): Markets' script, this one column, its next rows on scroll
+    left = ('<aside class="lp"><div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
+                                                                     index=i, here=coin)
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin) + "</aside>")
     f = table.get(coin)
     side = states.get(coin) if states.get(coin) in ("Long", "Short") else (
         _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
@@ -471,20 +481,17 @@ function busyP(on){if(on)P.setAttribute("aria-busy","true");else P.removeAttribu
 function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t.firstElementChild;if(!n)return false;
   Array.from(P.attributes).forEach(function(a){if(a.name!=="id"&&a.name!=="aria-busy")P.removeAttribute(a.name);});
   Array.from(n.attributes).forEach(function(a){if(a.name!=="id")P.setAttribute(a.name,a.value);});
-  P.innerHTML=n.innerHTML;G=P.querySelector(".go");dock();
+  P.innerHTML=n.innerHTML;G=P.querySelector(".go");dock();if(window.oiRepaint)window.oiRepaint();
   return true;}
 //: THE BOTTOM BUTTON IS THE PANEL'S ACT OR NOTHING (review of 5001f57e): an order resting, a position — no act, no button;
 //: the next act brings it back, its words and its state
 function dock(){if(!K||!KB)return;if(IO)IO.disconnect();delete KB.dataset.held;KB.removeAttribute("aria-busy");
   if(!G){K.hidden=true;KB.disabled=true;return;}
   KB.textContent=G.textContent;KB.disabled=G.disabled;if(IO)IO.observe(G);}
-//: THE UNIT THE TRADER READS IS KEPT (review of #1185): the chart redrawn with its new prices, on the unit shown
-function redraw(p){var el=document.getElementById("oichart"),bar=document.getElementById("oitf");
-  if(!p||!el||!bar||!window.oiTimeframes)return;var on=bar.querySelector("button.on"),tf=on?on.dataset.tf:"4h";
-  var nb=bar.cloneNode(true);bar.parentNode.replaceChild(nb,bar);
-  nb.querySelectorAll("button").forEach(function(x){x.classList.toggle("on",x.dataset.tf===tf);});
-  el.innerHTML="";window.oiCharts=[];window.oiHeldOverride={};
-  try{window.oiTimeframes(el,nb,Object.assign({},p,{open_tf:tf}));}catch(e){}}
+//: THE CHART STAYS, ITS LINES MOVE (Vincent's test, 2026-11-03: « le chart se recharge alors que c'est le même chart »):
+//: the plan's prices replayed on the chart shown — its candles, its unit, its zoom kept
+function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
+  window.oiReplan({stop:p.stop,target:p.target,entry:p.entry,entry_label:p.entry_label,target_rule:p.target_rule,held:p.held});}
 //: A WHOLE VIEW APPLIED: the panel, the chart's prices, the Orders, Position and History tabs and their counts
 function apply(j){if(j.panel&&swap(j.panel))redraw(j.chart);
   Object.keys(j.panes||{}).forEach(function(t){var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
@@ -534,7 +541,7 @@ function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp
 function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
 //: ON A PHONE, A FULL SCREEN (Vincent, 2026-11-03: « un wizard plein écran »): its name and × on top, the price typed
 //: there with Save, the same levels under it; the page under it holds still. A computer keeps the menu by its row.
-function menu(btn,key){close();M=document.createElement("div");var full=window.innerWidth<900;
+function menu(btn,key){close();M=document.createElement("div");var full=true;
   M.className="em pm"+(full?" full":"");M.setAttribute("role",full?"dialog":"listbox");
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
   M.innerHTML=full?'<div class="pmh"><h3>'+label+'</h3><button type="button" class="x" aria-label="Close">×</button></div>'
@@ -667,6 +674,10 @@ P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
 //: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
 setInterval(view,60000);
+//: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
+//: candles read once at the page's opening, so that the menu opens on them
+if(P.querySelector("[data-menu]"))fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+  body:JSON.stringify({coin:coin,unit:unitNow()})}).catch(function(){});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",function(){if(G&&!G.disabled)G.click();});
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
@@ -743,6 +754,9 @@ CSS = """
 .pm.full .o b{min-width:5.2em;text-align:right}
 .pm.full .o+.o{border-top:1px solid #1C1C20}
 html.oi-modal,html.oi-modal body{overflow:hidden}
+@media (min-width:900px){.em.pm.full{inset:auto;left:50%;top:10vh;transform:translateX(-50%);width:460px;max-height:78vh;
+ border:1px solid #2A2A2F;border-radius:16px;background:#141416;padding:18px 20px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}}
+.tb.prep .eb i{display:inline-flex;align-items:center;line-height:0}
 .psheet .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
 .psheet .pbox{position:fixed;z-index:51;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;max-width:calc(100vw - 32px);
  padding:18px;border-radius:16px;background:#141416;border:1px solid #2A2A2F}
@@ -824,7 +838,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .wrap:has(.page.tri){max-width:none}
  .page.tri{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;padding:0}
  .lp{display:block;position:sticky;top:64px;align-self:start;max-height:calc(100vh - 64px);overflow:auto;border-right:1px solid #1F1F24}
- .lp .rd{display:block}.lp .row{padding-left:6px;padding-right:12px}
+ .lp .board{display:block;margin-top:0}.lp .rd,.lp .board>.rd{display:block}.lp .row{padding-left:6px;padding-right:12px}
  .tri .chartbox{height:540px}
  .dh.pf .hrow{flex-wrap:nowrap;gap:14px}.kst{flex-wrap:nowrap;margin-left:auto;gap:22px}
 }
