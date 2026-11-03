@@ -1,28 +1,34 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "931a173e8a5990e6bda36edd06593536bcaad122bceb1de6fcb8f9dfb0bbb27b",
-  "asset-empty": "d2dd9e6a6d1aa7ee7c2f4363cb0a8f638c9b1f1ca0f1ceebf06622519c69393e",
-  "asset-history": "e7b5049d8335ff8232784d31dfbe3c62528caa9d989c1d5f9d4292b0536b5e1d",
-  "asset-order-on-the-book": "f361975505559eb334f3c22a2c8cbae029ca4b465be77de760f97e958b9e3782",
-  "asset-position": "eabb6c6c81136cfb874e485100946f2a6df4b15ac3ac884fc54e8bb160229e0e",
-  "asset-prepared": "1fb791c9c9cc2a815542d629e57752d95c26dedac6c90dd954eaadfbf0e7686b"
+  "asset-confirm": "abed195aa712d55151285d24b064da50c7d9d0be4633b936c530fa55b4a3b738",
+  "asset-empty": "9f6e8680cdbc307e6bfa13332ab18f43c6c1a290f5cfd7e40cc734e930116d78",
+  "asset-history": "5b1eb247c503f60c7201291041cc0126b8a2ba4fecdf72a8ff6549fd2e862e50",
+  "asset-order-on-the-book": "f48a53aad18707691576d80384bcb9ba938a92cdaa294830fabd94796e9154a8",
+  "asset-position": "1acd0d1343e5ad4595944a445617374c76deeaf053f851600fed5f9c8581ca80",
+  "asset-prepared": "f09c44daee467c3363c54866d76a3d26bba890988e07a28989d89de796508415"
  },
  "validated": {
   "by": "Vincent",
   "at": "2026-11-03",
-  "words": "« Ok »",
-  "from": "the price chosen on a full screen on a phone (#1183): Entry, Stop and Target, under 900 px; shown on his phone's screenshots, 2026-11-03",
+  "words": "(the exact head ratified on the PR)",
+  "from": "the preparation answering in place (Vincent's screen recording, 2026-11-03): the page's script alone — the panel and the chart redrawn without reloading, the tap shown at once; the states at rest unchanged",
   "previous": {
    "by": "Vincent",
-   "at": "2026-11-02",
-   "words": "« ok validé »",
-   "from": "arbitrage C of UX-M2 (mandate revision 7 §0sexies): « 2.3% » without a space before %, swept across the product's display layers in its own finishing PR; its exact head ratified by Vincent before the merge",
+   "at": "2026-11-03",
+   "words": "« Ok »",
+   "from": "the price chosen on a full screen on a phone (#1183): Entry, Stop and Target, under 900 px; shown on his phone's screenshots, 2026-11-03",
    "previous": {
     "by": "Vincent",
     "at": "2026-11-02",
     "words": "« ok validé »",
-    "from": "UX-M2 of the manual trade process (mandate revision 7 §0sexies, arbitrages A to I): the real screens on the test scene after two independent review passes, https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs (openinterests-reviews 43-manual-trade-process/ux-m2); this re-pin carries the three tabs, Markets in columns, Search to the asset page and « Review order » then « Place order »"
+    "from": "arbitrage C of UX-M2 (mandate revision 7 §0sexies): « 2.3% » without a space before %, swept across the product's display layers in its own finishing PR; its exact head ratified by Vincent before the merge",
+    "previous": {
+     "by": "Vincent",
+     "at": "2026-11-02",
+     "words": "« ok validé »",
+     "from": "UX-M2 of the manual trade process (mandate revision 7 §0sexies, arbitrages A to I): the real screens on the test scene after two independent review passes, https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs (openinterests-reviews 43-manual-trade-process/ux-m2); this re-pin carries the three tabs, Markets in columns, Search to the asset page and « Review order » then « Place order »"
+    }
    }
   }
  }

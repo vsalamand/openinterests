@@ -185,6 +185,7 @@ TESTNET_FRESH_MS = 5_000
 #: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`)
 WARM_MS = 3_000
 _DISPLAY: "ContextVar[bool]" = ContextVar("openinterests_display", default=False)
+_PRESS: "ContextVar[dict | None]" = ContextVar("openinterests_press", default=None)
 
 
 class Service:
@@ -203,7 +204,10 @@ class Service:
         self.draw, self._dessinateur = draw, None
         #: LA LECTURE PUBLIQUE DE HYPERLIQUID TESTNET (aucune clé) : le prix
         #: d'une carte d'ordre Testnet, lu à l'appui.
-        self._testnet_info = testnet_info or testnet_reader()
+        #: THE READER, AND WHAT A PRESS SHARES (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads, the
+        #: same again and again): within one press (`press_reads`), each answer read once, afresh; never across presses
+        self._reader = testnet_info or testnet_reader()
+        self._testnet_info = self._read_testnet
         self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
         #: A WEB CONFIRM's figures, as the page showed them: `(intention, at_ms)` during its press, or None
         self.web_quote = None
@@ -474,6 +478,29 @@ class Service:
             finally:
                 warming.discard(key)
         return job
+
+    def _read_testnet(self, body):
+        """Testnet's public info; within a press, each body read once and shared while the press lasts."""
+        shared = _PRESS.get()
+        if shared is None:
+            return self._reader(body)
+        key = json.dumps(body, sort_keys=True)
+        if key not in shared:
+            shared[key] = self._reader(body)
+        return shared[key]
+
+    def press_reads(self):
+        """ONE PRESS'S READS: each Testnet answer read afresh once, then shared until the press ends."""
+        import contextlib
+
+        @contextlib.contextmanager
+        def scope():
+            token = _PRESS.set({})
+            try:
+                yield
+            finally:
+                _PRESS.reset(token)
+        return scope()
 
     def display_reads(self):
         """The web panel's state read: Testnet's prices may serve again for TESTNET_FRESH_MS (never a press's)."""

@@ -299,15 +299,17 @@ window.addEventListener("pageshow",function(){document.documentElement.classList
 //: A PRESS ON THE ASSET'S PANEL WORKS VISIBLY (Vincent, 2026-11-03: « Review order » showed nothing for seconds, and
 //: its refusal was said in the panel, off the phone's screen): the panel's button and its twin at the bottom busy while
 //: the desk answers; a refusal said above the bottom button too
-(function(){var P=document.getElementById("oiprep"),G=P&&P.querySelector(".go");if(!G)return;
+(function(){var P=document.getElementById("oiprep");if(!P||!P.querySelector(".go"))return;
+  //: THE PANEL'S BUTTON READ EACH TIME: the preparation's answers replace the panel in place (2026-11-03)
+  function G(){return P.querySelector(".go");}
   var K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),pressed=false;
-  function mark(on){[G,KB].forEach(function(b){if(!b)return;if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");});}
-  document.addEventListener("click",function(e){if(G.disabled)return;
-    if(e.target.closest&&(e.target.closest("#oiprep .go")===G||(KB&&e.target.closest(".adock .go")===KB))){pressed=true;mark(true);}},true);
-  new MutationObserver(function(){if(!pressed||G.disabled)return;pressed=false;mark(false);
+  function mark(on){[G(),KB].forEach(function(b){if(!b)return;if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");});}
+  document.addEventListener("click",function(e){var g=G();if(!g||g.disabled)return;
+    if(e.target.closest&&(e.target.closest("#oiprep .go")===g||(KB&&e.target.closest(".adock .go")===KB))){pressed=true;mark(true);}},true);
+  new MutationObserver(function(){var g=G();if(!pressed||!g||g.disabled)return;pressed=false;mark(false);
     var say=P.querySelector(".why"),t=say?say.textContent:"";if(!K)return;var k=K.querySelector(".why");
     if(!k){k=document.createElement("div");k.className="why";K.prepend(k);}k.textContent=t;})
-    .observe(G,{attributes:true,attributeFilter:["disabled"]});})();
+    .observe(P,{attributes:true,subtree:true,attributeFilter:["disabled"]});})();
 //: THE SKELETON'S HELPER (the design system's, 2026-10-14): the value in place of its skeleton, or « — » on a failure
 window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("aria-busy");},
   fill:function(e,html,cls){oiSk.done(e);e.innerHTML=html;(cls||"").split(" ").forEach(function(c){if(c)e.classList.add(c);});},

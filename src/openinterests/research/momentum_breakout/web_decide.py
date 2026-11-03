@@ -1017,8 +1017,19 @@ class Desk:
         try:
             manual.save_draft(root, coin, changes if isinstance(changes, dict) else {}, now_ms=int(self.clock() * 1000))
         except manual.Refused as exc:
-            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": self.asset(coin)}
-        return {"ok": True, "state": self.asset(coin)}
+            return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], **self._answer_view(coin)}
+        return {"ok": True, **self._answer_view(coin)}
+
+    def _answer_view(self, coin) -> dict:
+        """THE PREPARATION'S ANSWER, FOR THE PAGE TO REDRAW IN PLACE (Vincent's screen recording, 2026-11-03): the state,
+        its panel rendered and the chart's prices — read as a display (the few-seconds prices cache), never a press."""
+        from . import asset_page, chart, network
+        with self.service.display_reads():
+            st = self.asset(coin)
+        return {"state": st, "panel": asset_page.panel(st),
+                "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
+                                                  now_ms=int(self.clock() * 1000),
+                                                  net="test" if network.shown() else "main")}
 
     def _wait_circuit(self, f):
         """What a wait's proposal is written with — its record, the trader's account, the contract's size decimals —
@@ -2131,6 +2142,12 @@ def _handler(desk: Desk):
             return self._send(200, state)
 
         def do_POST(self):
+            #: ONE PRESS, ITS READS SHARED (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads): each
+            #: answer read afresh once while the press lasts
+            with desk.service.press_reads():
+                return self._post()
+
+        def _post(self):
             url = urlparse(self.path)
             if self.headers.get(HEADER) != "1":
                 return self._send(403, {"say": "Refused."})
