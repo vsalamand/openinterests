@@ -839,7 +839,13 @@ class Desk:
         from . import asset_page, capture, chart, columns, network
         now_ms = int(self.clock() * 1000)
         cap = capture.latest(root, now_ms=now_ms)
-        bases = {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()}
+        #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
+        #: 1 h, 4 h, 24 h and 72 h ago moves with the captures, every five minutes
+        minute = now_ms // 60_000
+        kept = getattr(self, "_bases", None)
+        if kept is None or kept[0] != minute:
+            kept = self._bases = (minute, {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()})
+        bases = kept[1]
         try:
             seen = json.loads((root / MARKET_STATES).read_text())
         except (OSError, ValueError):
