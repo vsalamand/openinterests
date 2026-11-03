@@ -843,10 +843,13 @@ function oiTimeframes(el, bar, p) {
           var bars = dd.map(function (x) { var q = by[x.time]; return q ? {time: q.time, open: q.open, high: q.high, low: q.low, close: q.close} : x; });
           got.forEach(function (q) { if (q.time > last.time) bars.push({time: q.time, open: q.open, high: q.high, low: q.low, close: q.close}); });
           c.oiSeries.setData(bars);
+          //: EVERY VOLUME READ, set again with the prices (review of aae5a2a4: the volume of a candle a live tick had
+          //: opened was never inserted)
           if (c.oiVol) {
-            var vs = c.oiVol.data().map(function (x) { var q = by[x.time]; return q && q.v !== undefined ? vol(q) : x; });
-            got.forEach(function (q) { if (q.time > last.time && q.v !== undefined) vs.push(vol(q)); });
-            c.oiVol.setData(vs);
+            var vb = {};
+            c.oiVol.data().forEach(function (x) { vb[x.time] = x; });
+            got.forEach(function (q) { if (q.v !== undefined) vb[q.time] = vol(q); });
+            c.oiVol.setData(Object.keys(vb).map(Number).sort(function (a, b) { return a - b; }).map(function (t) { return vb[t]; }));
           }
           if (zoom) ts.setVisibleLogicalRange(zoom);
         } else {

@@ -220,11 +220,76 @@ def test_the_candle_just_closed_takes_its_final_values(tmp_path, sdk_types, brow
     p.wait_for_function("() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 2].close === 10.75; }")
     closed = p.evaluate("(() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 2]; })()")
     assert closed["time"] == t_last and (closed["high"], closed["low"]) == (11.6, 10.1)
-    vol = p.evaluate(f"window.oiChartAtOpen.oiVol.data().find(x => x.time === {t_last}).value")
-    assert vol == 9
+    vols = p.evaluate("Object.fromEntries(window.oiChartAtOpen.oiVol.data().map(x => [x.time, x.value]))")
+    #: BOTH VOLUMES (review of aae5a2a4): the candle just closed's final one, and the new candle's, inserted
+    assert vols[str(t_last)] == 9 and vols[str(t_last + 4 * 3600)] == 1
+    #: THE NEXT PERIOD AGAIN: a tick opens it, the read gives both candles' final prices and volumes
+    t3 = (t_last + 8 * 3600) * 1000
+    p.clock.set_system_time(t_last + 8 * 3600 + 60)
+    for net in ("main", "test"):
+        p.evaluate(f"document.dispatchEvent(new CustomEvent('oi-mid', {{detail: {{net: {net!r}, mids: {{AVAX: '11.0'}}}}}}))")
+    later[1] = dict(later[1], h="11.1", c="11.05", v="7")
+    later.append({"t": t3, "T": t3 + 14_399_999, "o": "11.05", "h": "11.1", "l": "11.0", "c": "11.0", "v": "2",
+                  "i": "4h", "s": "AVAX", "n": 1})
+    p.evaluate("document.getElementById('oichart').oiFresh()")
+    p.wait_for_function("() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 2].close === 11.05; }")
+    vols = p.evaluate("Object.fromEntries(window.oiChartAtOpen.oiVol.data().map(x => [x.time, x.value]))")
+    assert vols[str(t_last + 4 * 3600)] == 7 and vols[str(t_last + 8 * 3600)] == 2
     last = p.evaluate("(() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 1]; })()")
-    assert last["time"] == t_last + 4 * 3600 and last["close"] == 10.9
+    assert last["time"] == t_last + 8 * 3600 and last["close"] == 11.0
     assert p.evaluate("document.getElementById('oichart').oiChart === window.oiChartAtOpen")
     assert p.evaluate("window.oiChartAtOpen.timeScale().getVisibleLogicalRange()") == zoom
     assert p.inner_text("#oitf button.on") == "4h"
+    srv.server.shutdown()
+
+
+def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
+    """Review of aae5a2a4: Stop opened, then Target before Stop's proposed prices came — Stop's levels filled Target's
+    menu and their choice was sent as the Target. An answer fills the menu that asked it, never another, even the same
+    price's menu opened again."""
+    import json
+    from tests.inplace_harness import Held
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
+    _candles(s)
+    def opt(name, price):
+        return {"name": name, "price": price, "words": f"{name} {price}", "unit": "4h", "close_ms": 0}
+    def body(stop, target):
+        return json.dumps({"entry": [], "stop": [opt("Swing low", stop)], "target": [opt("Prior high", target)],
+                           "unknown": {}, "unit": "4h", "chosen": {}})
+    srv = Served(s, tmp_path, assisted=lambda b: json.loads(body("9.50", "13.00")))
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    held = Held(p, re.compile(r".*/api/strategies/assisted$"), count=None)
+    p.goto(srv.url())
+    held.wait(p, 1)
+    held.release(0)                                                     # the page's own read at its opening
+    p.click('[data-menu="stop"]')
+    held.wait(p, 2)
+    p.click(".pm.full .x")
+    p.click('[data-menu="target"]')
+    held.wait(p, 3)
+    held.answer(1, body("9.50", "13.00"))                               # Stop's answer, late
+    p.wait_for_timeout(400)
+    assert p.locator(".pm.full [data-pr]").count() == 0                 # Target's menu still waits for its own
+    held.answer(2, body("9.40", "13.20"))
+    p.wait_for_selector('.pm.full [data-pr="13.20"]')
+    assert p.locator('.pm.full [data-pr="9.40"]').count() == 0 and p.locator('.pm.full [data-pr="9.50"]').count() == 0
+    p.click('.pm.full [data-pr="13.20"]')
+    p.wait_for_selector('[data-menu="target"][data-v="13.2"]')
+    from openinterests.research import manual
+    assert manual.draft(s.root, "AVAX")["target"] in ("13.2", "13.20") and manual.draft(s.root, "AVAX")["stop"] == "10"
+    #: CLOSED AND OPENED AGAIN: the first opening's answer never fills the second
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    p.click('[data-menu="stop"]')
+    held.wait(p, 4)
+    p.click(".pm.full .x")
+    p.click('[data-menu="stop"]')
+    held.wait(p, 5)
+    held.answer(3, body("9.11", "13.00"))
+    p.wait_for_timeout(400)
+    assert p.locator('.pm.full [data-pr]').count() == 0
+    held.answer(4, body("9.22", "13.00"))
+    p.wait_for_selector('.pm.full [data-pr="9.22"]')
+    assert p.locator('.pm.full [data-pr="9.11"]').count() == 0
     srv.server.shutdown()
