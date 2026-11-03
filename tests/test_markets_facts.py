@@ -31,7 +31,7 @@ class Reader:
     def __init__(self):
         self.calls = []
 
-    def __call__(self, coin, interval, start, now):
+    def __call__(self, coin, interval, start, now, **_k):
         self.calls.append((interval, start))
         return [k for k in series(interval, end=now) if k["t"] >= start]
 

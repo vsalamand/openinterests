@@ -27,10 +27,11 @@ FILE = "markets-facts.json"
 #: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300)
 KEEP = 320
 CACHE = Path("markets-facts") / "candles"
-#: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said — at most `RENEW_PER_PASS` markets a pass, so the
-#: renewal of a universe filled in one evening spreads over the passes instead of weighing on one
+#: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said — at most `RENEW_PER_PASS` markets a pass, its Daily
+#: included, so the renewal of a universe filled in one evening spreads over about 35 passes instead of weighing on one
+#: (the heavy hour's simulation, `tests/test_markets_facts_heavy_hour.py`: 30 left 0.8 minute of margin, 10 leaves 3)
 REFRESH_MS = 7 * 86_400_000
-RENEW_PER_PASS = 30
+RENEW_PER_PASS = 10
 H = 3_600_000
 #: COVERAGE (review of 2026-11-02): a market's facts are fresh for `FRESH_MS` from their own time — Markets'
 #: `columns.FACTS_FRESH_MS`, the same —; a market without fresh facts for `LATE_MS` is late, and the pass says it
@@ -158,12 +159,15 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
 
 
 def renewal_due(root, coin: str, *, now_ms: int) -> bool:
-    """Is one of the market's kept series a week old (`REFRESH_MS`)?"""
+    """Is one of the market's kept series a week old (`REFRESH_MS`) — its Daily too, in the engine's cache
+    (`daily_cache.REFRESH_DAYS`)?"""
     for iv in ("1h", "4h", "12h"):
         doc = _load(root, coin, iv)
         if doc and doc["rows"] and now_ms - doc["full_ms"] >= REFRESH_MS:
             return True
-    return False
+    from . import daily_cache
+    kept = daily_cache._load(root, coin)
+    return bool(kept and now_ms // daily_cache.DAY - kept["full_day"] >= daily_cache.REFRESH_DAYS)
 
 
 def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows,
@@ -178,7 +182,9 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
         except (cd.Unavailable, binance.Unavailable) as exc:
             return str(exc)
     c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read, renew=renew) for iv in ("1h", "4h", "12h"))
-    daily = get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms)
+    #: A DAILY RENEWAL BEYOND THE PASS'S BUDGET waits for a later pass, its week-old series serving its tail
+    daily = (get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms) if renew else
+             get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms, renew=False))
     #: THE BUILDER'S SPOT CRITERIA READ THE SPOT 1H CANDLES ALONE (`evaluate._spot`): two days serve every window
     spot = {"1h": get(spot_rows, coin, "1h", now_ms - 3 * 86_400_000, now_ms)}
     perps = {iv: get(perps_rows or binance.deltas_usd, coin, iv, now_ms - days * 86_400_000, now_ms)
@@ -245,9 +251,13 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
             break
         t = instant()
         renew = state["renewals"] < renew_per_pass and renewal_due(root, coin, now_ms=t)
+        try:
+            r, perps = reading(root, coin, now_ms=t, read=read, daily_read=daily_read, spot_rows=spot_rows,
+                               perps_rows=perps_rows, renew=renew)
+        except Interrupted:
+            #: THE DEADLINE CAME WHILE THE ENGINE READ: this market keeps what was published, the pass ends
+            break
         state["renewals"] += renew
-        r, perps = reading(root, coin, now_ms=t, read=read, daily_read=daily_read, spot_rows=spot_rows,
-                           perps_rows=perps_rows, renew=renew)
         got, why = facts_of(r, perps)
         for src, want in (sources or {}).items():
             try:
@@ -300,10 +310,18 @@ def engine_reading(root, *, now_s: float, who: str = "strategies", within_s: flo
     return False
 
 
+class Interrupted(Exception):
+    """The pass's deadline reached while it yielded to the engine: the market being valued is left as it was — never a
+    source unavailable (`cd.Unavailable` is a reason; this is not)."""
+
+
 def yielding(read, *, busy, sleep, stop, every_s: float = 5):
-    """`read`, waiting while `busy()` — the engine reading — unless the pass must stop."""
+    """`read`, waiting while `busy()` — the engine reading; the deadline reached meanwhile (`stop()`) reads nothing
+    and raises `Interrupted` (review of 2026-11-03: the engine's priority holds to the end)."""
     def wrapped(*a, **k):
-        while busy() and not stop():
+        while busy():
+            if stop():
+                raise Interrupted("the pass's deadline came while the engine was reading")
             sleep(every_s)
         return read(*a, **k)
     return wrapped

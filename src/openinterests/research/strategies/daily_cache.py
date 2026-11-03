@@ -85,7 +85,8 @@ def _same(a: list, b: list) -> bool:
 def reader(root, read):
     """`read`'s signature, its Daily candles kept under `root` (`DIR`); every other interval read by `read`."""
 
-    def cached(coin: str, interval: str, start_ms: int, now_ms: int, *, pacer=None, **kw) -> list:
+    def cached(coin: str, interval: str, start_ms: int, now_ms: int, *, pacer=None, renew: bool = True,
+               **kw) -> list:
         if interval != "1d" or kw:
             return read(coin, interval, start_ms, now_ms, pacer=pacer, **kw)
         first, end = start_ms // DAY, now_ms // DAY
@@ -93,8 +94,10 @@ def reader(root, read):
         #: A SERIES THAT STARTS AFTER ITS READ'S FIRST DAY holds the market's whole history (the venue serves every
         #: candle from that day): a longer window reads nothing more
         whole = kept is not None and kept["rows"] and kept["rows"][0]["t"] > kept["from_day"] * DAY
+        #: `renew=False` (Markets' facts pass, its weekly renewals spread over passes): a week-old series still serves
+        #: its tail; the engine keeps the default
         fresh = (kept is not None and (kept["from_day"] <= first or whole)
-                 and end - kept["full_day"] < REFRESH_DAYS)
+                 and (end - kept["full_day"] < REFRESH_DAYS or not renew))
         if fresh and kept["to_day"] >= end:
             return _copy([k for k in kept["rows"] if k["t"] < end * DAY], first)          # a hit: nothing read
         if fresh and end - TAIL_DAYS < kept["to_day"] and kept["rows"]:

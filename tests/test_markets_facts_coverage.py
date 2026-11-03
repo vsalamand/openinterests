@@ -61,7 +61,7 @@ def test_a_value_really_unavailable_is_read_with_its_reason_not_pending(tmp_path
     from openinterests.research.momentum_breakout import candles as cd
 
     class Failing(Reader):
-        def __call__(self, coin, interval, start, now):
+        def __call__(self, coin, interval, start, now, **_k):
             if coin == "C":
                 raise cd.Unavailable("C: candles not served")
             return super().__call__(coin, interval, start, now)
@@ -196,16 +196,50 @@ def test_a_market_valued_is_published_within_a_few_markets():
     assert mf.PUBLISH_EVERY <= 5
 
 
-def test_the_heavy_hour_fits_its_window():
-    """Measured on the VPS (2026-11-03 00:20): when the 1h, 4h, 12h and Daily candles close together, a pass needs
-    about 3.8 reads of 21 a market — about 27 400 weight for 346 markets — at about 536 a minute under its ceiling.
-    The window, the engine's minutes set aside (its pass at :02 read for 3.1 minutes at the median and 8.2 at most
-    over 48 hours, plus the minute the pass waits after it), covers most of it; what it does not reach is taken
-    first at the next pass, before it expires."""
-    import re
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1]
-    src = (root / "scripts" / "machine" / "markets_facts.py").read_text()
-    deadline_min = eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1)) / 60
-    usable = deadline_min - (8.2 + 1)
-    assert usable * 536 >= 0.85 * 27_400
+def test_the_deadline_reached_while_yielding_to_the_engine_reads_nothing(tmp_path):
+    """Review of 2026-11-03: the engine busy and the deadline reached, the reader was called anyway. Now the market
+    being valued is left as it was — its facts published before kept, its instant unchanged, never « unavailable » —
+    and the pass ends."""
+    _run(tmp_path)                                           # every market valued at NOW
+    before = mf.load(tmp_path)
+    calls, state = [], {"n": 0}
+
+    def read(coin, interval, start, now):
+        calls.append(coin)
+        return Reader()(coin, interval, start, now)
+
+    def stop():
+        return state["n"] >= 1                               # the deadline falls while the engine reads
+
+    def busy():
+        state["n"] += 1
+        return True
+    yielding = mf.yielding(read, busy=busy, sleep=lambda s: None, stop=stop)
+    doc = mf.run(tmp_path, COINS, now_ms=NOW + mf.FRESH_MS - 1, read=yielding, daily_read=yielding,
+                 spot_rows=spot_rows, perps_rows=perps_rows, stop=lambda: False)
+    assert calls == []
+    assert doc["complete"] is False
+    assert doc["at"] == before["at"] and doc["markets"] == before["markets"] and doc["unknown"] == before["unknown"]
+
+
+def test_a_week_old_daily_series_beyond_the_budget_serves_its_tail(tmp_path):
+    from openinterests.research.strategies import daily_cache
+    calls = []
+
+    def read(coin, interval, start, now, **_k):
+        calls.append((start, now))
+        return Reader()(coin, interval, start, now)
+    cached = daily_cache.reader(tmp_path, read)
+    day = daily_cache.DAY
+    cached("A", "1d", NOW - 800 * day, NOW)
+    kept = daily_cache._load(tmp_path, "A")
+    daily_cache._save(tmp_path, "A", from_day=kept["from_day"], to_day=kept["to_day"],
+                      full_day=kept["full_day"] - daily_cache.REFRESH_DAYS, rows=kept["rows"])
+    later = NOW + day
+    calls.clear()
+    cached("A", "1d", later - 800 * day, later, renew=False)
+    assert len(calls) == 1 and calls[0][0] >= later - 4 * day          # its tail only
+    assert mf.renewal_due(tmp_path, "A", now_ms=later)
+    calls.clear()
+    cached("A", "1d", later - 800 * day, later)                         # the engine's default: whole again
+    assert calls[0][0] <= later - 800 * day
