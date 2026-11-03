@@ -133,3 +133,80 @@ def test_the_unit_read_is_kept_when_a_price_is_set(tmp_path, sdk_types, browser)
     p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
     assert p.get_attribute('#oitf button.on', "data-tf") == "1h"
     srv.server.shutdown()
+
+
+def test_an_older_view_never_replaces_a_newer_one(tmp_path, sdk_types, browser):
+    """Review of 5001f57e (IMPORTANT): an older answer of `view()` could replace the newer state. Every read is numbered;
+    only the latest asked is drawn — here an act's read held, a follow-up's newer one drawn, then the older arriving
+    last with the state before the act: it is not drawn."""
+    import json as _json
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    before = _json.dumps(s.desk.asset_view("AVAX"))           # the state before Review order: an older answer
+    srv, p = _open(s, tmp_path, browser)
+    held = []
+    def first_held(route):
+        if not held:
+            held.append(route)
+        else:
+            route.continue_()
+    p.route("**/api/asset/view*", first_held)
+    p.click('[data-go="approve"]')                              # its read held; its follow-ups go on
+    p.wait_for_selector('#oiprep [data-go="confirm"]', timeout=20000)
+    newer = p.inner_html("#oiprep")
+    held[0].fulfill(status=200, content_type="application/json", body=before)
+    p.wait_for_timeout(600)
+    assert p.inner_html("#oiprep") == newer and p.locator('#oiprep [data-go="confirm"]').count() == 1
+    srv.server.shutdown()
+
+
+def test_on_a_phone_the_bottom_button_follows_the_trade_from_review_to_a_new_preparation(tmp_path, sdk_types, browser):
+    """Review of 5001f57e (IMPORTANT): once the panel held no act, « Place order » stayed at the bottom and its press
+    failed. From the bottom button, each state offers its own act only, never a button left over, never an error."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 760}, has_touch=True, is_mobile=True)
+    errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.evaluate("window.oiSamePage = 1; window.scrollTo(0, 0)")
+    dock = ".adock:not([hidden]) .go"
+
+    def dock_shows(word):
+        p.evaluate("window.scrollTo(0, 0)")
+        p.wait_for_function("w => { const b = document.querySelector('.adock:not([hidden]) .go'); return b && b.textContent === w; }",
+                            arg=word, timeout=20000)
+
+    def no_dock():
+        p.evaluate("window.scrollTo(0, 0)")
+        p.wait_for_function("() => !document.querySelector('.adock:not([hidden]) .go')", timeout=20000)
+
+    dock_shows("Review order")
+    p.click(dock)
+    dock_shows("Place order")
+    p.click(dock)
+    p.wait_for_selector('#oiprep [data-go="confirm"]', state="detached")
+    s.tn.cycle(dt=2)
+    s.tn.cycle()
+    p.wait_for_selector('.btabs [data-tab="Orders"] .tc', timeout=20000)    # the order resting: no act at the bottom
+    no_dock()
+    s.fill_at("10.2")
+    p.wait_for_selector('[data-wz="close"], [data-go="close"]', timeout=20000)    # the position
+    no_dock()
+    p.click('[data-go="close"], [data-wz="close"]')
+    p.click(".wz .go")
+    p.wait_for_selector(".wz .cl")
+    p.click(".wz .cl")
+    p.wait_for_selector(".wz", state="detached")
+    for _ in range(3):
+        s.tn.cycle()
+    p.wait_for_selector('[data-set="direction"]', timeout=30000)               # a new preparation
+    p.evaluate("window.scrollTo(0, 0)")
+    no_dock()                                                                    # nothing to review yet
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    p.tap('[data-set="kind"][data-v="limit"]')                                  # the page reads its preparation
+    dock_shows("Review order")
+    assert p.evaluate("window.oiSamePage") == 1 and errors == []
+    srv.server.shutdown()
