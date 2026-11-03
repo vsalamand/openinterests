@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "a293b3584e93a1a2087749b5566f73952ecc8715d36eb03218c81ca236e855cc",
+  "rec-markets": "2d54363e595ac86f66bcf3d8902e02fc27e045308a0610d591dfcc0950044889",
   "rec-trade-page-conditions-roles": "33809cbf3bbf911cca00d221e6078e44a1dba18e7dbdc5854e632510312f5139",
   "rec-trade-page-conditions": "e990a66009c8869f5edc1640e04221ebc0e9edc9202623f623fc6fcb07147b38",
   "rec-trade-page-thesis-exit": "36cbf3ba601c08c987b3477a4721c8f64b23cdd3780fc3fd302861839fdf0e1a",
@@ -257,6 +257,16 @@
   {
    "at": "2026-10-27",
    "why": "2026-10-27: the fifth tab renamed « Playbook » — Vincent validated it (« Juste l'onglet », 2026-10-27); each re-pinned page differs from its validated reference by the tab's label only (« Strategies » → « Playbook »), nothing else"
+  },
+  {
+   "at": "2026-11-03",
+   "by": "Vincent",
+   "words": "(the exact head ratified on PR #1187)",
+   "why": "Vincent's tests, 2026-11-03: Markets' inlined columns script — the next fifty when a column's end comes into view, the left pane's one-column mode, the minute's figures drawn in place, any column named (« on ne peut pas renommer cette colonne »); the served page's text unchanged apart from that script and the page's shared style",
+   "from": "PR #1187 ux/asset-chart-in-place",
+   "states": [
+    "rec-markets"
+   ]
   }
  ]
 }
