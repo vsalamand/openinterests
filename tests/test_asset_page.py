@@ -394,9 +394,10 @@ def test_the_minute_s_render_holds_a_manual_trade_cancelled_before_its_fill(tmp_
 
 
 
-def test_a_strategy_s_recommendation_on_its_asset_s_page_approve_then_confirm(tmp_path, sdk_types):
-    """THE SAME PAGE FOR A STRATEGY'S TRADE (arbitrages G and L, UX-M1 v2, a preview): its strategy and its signal's age
-    under the header, its trade block and Approve on the right; Approve then Confirm there send its order."""
+def test_a_strategy_s_proposal_is_not_presented_on_its_asset_s_page(tmp_path, sdk_types):
+    """ONLY THE MANUAL TRADES ARE PRESENTED (Vincent, 2026-11-03: « arrêter de présenter les trades de stratégies, on
+    affiche que les trades manuels »): a market a strategy proposes on shows the manual preparation, and Review order
+    there writes the manual trade — never the strategy's."""
     from openinterests.research.momentum_breakout import capture as cap_
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
@@ -408,15 +409,28 @@ def test_a_strategy_s_recommendation_on_its_asset_s_page_approve_then_confirm(tm
     t = s.tn.sc.t * 1000
     cap_.append(s.tn.sc.root, {"t_ms": t - 60_000, "ctx": {coin: ["1000", "3.45", "3.45", "0", "1000000"]}})
     page = d.asset_page(ui.slug(coin))
-    assert '<div class="sigl">Divergence fade · signal' in page and 'data-go="approve"' in page
-    assert 'data-go="cancel"' not in page                      # a recommendation is rejected on its card or its page
-    got = d.approve_asset(coin)
-    assert got["ok"], got.get("say")
-    st = got["state"]
-    assert st["panel"] == "confirming" and st["plan_id"] == r["id"]
-    assert d.press(r["id"], "confirm", quote_at=st["quote"]["id"])["ok"]
-    s.tn.cycle(dt=2)
-    assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
+    assert '<div class="sigl">' not in page and 'data-set="kind"' in page
+    assert d.asset(coin)["panel"] == "prepare" and not d.asset(coin).get("is_strategy")
+    assert not d.approve_asset(coin)["ok"]                     # nothing prepared yet: the manual's own refusal
+
+
+def test_a_strategy_s_trade_once_engaged_stays_on_its_asset_s_page(tmp_path, sdk_types):
+    """Never a hidden exposure: a strategy's trade approved elsewhere (its card, its trade page) is shown on its
+    asset's page, its follow and its gestures, as before."""
+    from openinterests.research.momentum_breakout import capture as cap_
+    from tests.test_parcours_common import Path_
+    s = Path_(tmp_path)
+    r = s.recs["other"]
+    s.propose()
+    s.site()
+    d = s.desk()
+    coin = r["instrument"]
+    t = s.tn.sc.t * 1000
+    cap_.append(s.tn.sc.root, {"t_ms": t - 60_000, "ctx": {coin: ["1000", "3.45", "3.45", "0", "1000000"]}})
+    assert d.press(r["id"], "approve")["ok"]
+    st = d.asset(coin)
+    assert st.get("is_strategy") and st["plan_id"] == r["id"] and st["panel"] == "confirming"
+    assert '<div class="sigl">' in d.asset_page(ui.slug(coin))
 
 
 def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_path, sdk_types):

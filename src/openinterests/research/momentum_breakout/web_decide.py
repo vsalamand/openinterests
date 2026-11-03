@@ -109,6 +109,8 @@ NOTIFICATIONS_PATH = "/api/profile/notifications"
 COLUMNS_PATH = "/api/markets/columns"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH = "/api/asset", "/api/asset/prepare"
+#: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
+STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
 ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
 MARKET_STATES = "markets-states.json"
@@ -875,6 +877,11 @@ class Desk:
         st = self._follow(plan_id)
         f = self._plan(plan_id)
         if f is None or st.get("panel") in (None, "none", "closed", "rejected"):
+            return None
+        #: ONLY THE MANUAL TRADES ARE PRESENTED (Vincent, 2026-11-03): a strategy's proposal is not shown — the market
+        #: shows its manual preparation —; its trade once engaged (approved, on the book, held) stays, never a hidden
+        #: exposure
+        if st.get("panel") in STRATEGY_PROPOSALS:
             return None
         limit = (f.get("limit_order") or {}).get("price")
         basis = Decimal(str(limit or f["execution"]["suggested"]["entry_price"]))
