@@ -194,3 +194,18 @@ def test_a_market_valued_is_published_within_a_few_markets():
     """Measured on the VPS (2026-11-03 01:20 – 01:35): Markets' stale count fell by steps of 25, the markets already
     valued waiting for the next publication; a market valued is published within five."""
     assert mf.PUBLISH_EVERY <= 5
+
+
+def test_the_heavy_hour_fits_its_window():
+    """Measured on the VPS (2026-11-03 00:20): when the 1h, 4h, 12h and Daily candles close together, a pass needs
+    about 3.8 reads of 21 a market — about 27 400 weight for 346 markets — at about 536 a minute under its ceiling.
+    The window, the engine's minutes set aside (its pass at :02 read for 3.1 minutes at the median and 8.2 at most
+    over 48 hours, plus the minute the pass waits after it), covers most of it; what it does not reach is taken
+    first at the next pass, before it expires."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    src = (root / "scripts" / "machine" / "markets_facts.py").read_text()
+    deadline_min = eval(re.search(r"^DEADLINE_S = (.+)$", src, re.M).group(1)) / 60
+    usable = deadline_min - (8.2 + 1)
+    assert usable * 536 >= 0.85 * 27_400

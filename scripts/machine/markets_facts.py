@@ -18,9 +18,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 #: ITS CEILING IN THE SHARED MINUTE (A5): it reads only while the whole VPS spent less than this in the last minute
 CEILING = 600
-#: IT STARTS NO MARKET AFTER THIS (review of 2026-11-02): it ends before its unit's limit (TimeoutStartSec=2700) and
-#: before the next pass at :20; the next pass starts with what this one did not reach
-DEADLINE_S = 35 * 60
+#: IT STARTS NO MARKET AFTER THIS (review of 2026-11-02): it ends before its unit's limit (TimeoutStartSec=3540) and
+#: before the next pass at :20; the next pass starts with what this one did not reach. Measured 2026-11-03: the hour
+#: when the 1h, 4h, 12h and Daily candles close together needs about 27 400 weight at about 536 a minute; the pass
+#: yields to the engine (:02) and runs until :14
+DEADLINE_S = 54 * 60
 
 
 def main() -> int:

@@ -12,5 +12,6 @@ Type=oneshot
 WorkingDirectory=/root/openinterests
 Environment=OI_MOMENTUM_DIR=/var/lib/openinterests/momentum-breakout
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/markets_facts.py
-TimeoutStartSec=2700
+# THE PASS STARTS NO MARKET AFTER 54 MINUTES (scripts/machine/markets_facts.py, DEADLINE_S): this limit leaves it five
+TimeoutStartSec=3540
 MemoryMax=300M
