@@ -59,16 +59,14 @@ def test_one_request_s_display_never_reaches_another_s_press(tmp_path, sdk_types
 
 def test_browsing_keeps_the_prices_warm_without_flooding(tmp_path, sdk_types):
     s = scene(tmp_path)
-    svc = s.desk.service
-    ran = []
-    svc._background = lambda job: (ran.append(1), job())
+    s.desk._background = lambda job: job()
     calls = _count(s)
-    assert svc.warm_display() is True and calls.count("metaAndAssetCtxs") == 1
-    assert svc.warm_display() is False                          # fresh: nothing more read
+    assert s.desk.warm() is True and calls.count("metaAndAssetCtxs") == 1
+    assert s.desk.warm() is False                               # fresh: nothing more read
     s.desk.asset_page("avax")
     assert calls.count("metaAndAssetCtxs") == 1                 # the page served from it
     s.tn.sc.t += S.WARM_MS // 1000 + 1
-    assert svc.warm_display() is True and calls.count("metaAndAssetCtxs") == 2
+    assert s.desk.warm() is True and calls.count("metaAndAssetCtxs") == 2
 
 
 def test_a_page_with_markets_asks_the_desk_to_keep_prices_warm(tmp_path, sdk_types, browser):

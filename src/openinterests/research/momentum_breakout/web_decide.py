@@ -809,6 +809,19 @@ class Desk:
                         "held": f"{held // 1440} d" if held >= 1440 else f"{held // 60} h" if held >= 60 else f"{held} min"})
         return sorted(out, key=lambda x: -x["at_ms"])
 
+    def _background(self, job) -> None:
+        import threading
+        threading.Thread(target=job, daemon=True).start()
+
+    def warm(self, dex: "str | None" = None) -> bool:
+        """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03): the service's read, run in the background when
+        due (`Service.warm_job`); True when one was started."""
+        job = self.service.warm_job(dex)
+        if job is None:
+            return False
+        self._background(job)
+        return True
+
     def asset_page(self, slug, origin=None, trade=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market."""
@@ -2076,7 +2089,7 @@ def _handler(desk: Desk):
             if url.path == WARM_PATH:
                 #: THE PAGES KEEP THE PRICES WARM WHILE BROWSED: a background read at most every few seconds
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
-                desk.service.warm_display(coin.split(":", 1)[0] if ":" in coin else None)
+                desk.warm(coin.split(":", 1)[0] if ":" in coin else None)
                 self.send_response(204)
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

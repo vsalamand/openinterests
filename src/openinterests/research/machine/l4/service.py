@@ -54,8 +54,8 @@ from decimal import Decimal as D
 import json
 import logging
 import signal
-import threading
 import time
+from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from ....notify.telegram import TelegramError
@@ -184,6 +184,7 @@ TESTNET_FRESH_MS = 5_000
 #: THE PAGES KEEP THE DISPLAY'S PRICES WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: « c'est trop long encore
 #: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`)
 WARM_MS = 3_000
+_DISPLAY: "ContextVar[bool]" = ContextVar("openinterests_display", default=False)
 
 
 class Service:
@@ -443,27 +444,26 @@ class Service:
         return {"ok": phase == "show", "quote": line, "why": "" if phase == "show" else "the price moved"}
 
     #: THE DISPLAY'S SCOPE IS THE REQUEST'S OWN (2026-11-03): one page's display read never serves another thread's press
+    #: — a context variable, each thread its own, no thread here (§2quater.6)
     @property
     def _display(self) -> bool:
-        return getattr(self.__dict__.setdefault("_display_local", threading.local()), "on", False)
+        return _DISPLAY.get()
 
     @_display.setter
     def _display(self, on: bool) -> None:
-        self.__dict__.setdefault("_display_local", threading.local()).on = on
+        _DISPLAY.set(on)
 
-    def _background(self, job) -> None:
-        threading.Thread(target=job, daemon=True).start()
-
-    def warm_display(self, dex: "str | None" = None) -> bool:
-        """THE DISPLAY'S PRICES KEPT WARM (Vincent, 2026-11-03): Testnet's markets read again in the background when the
-        cache is older than WARM_MS, one read at a time; True when one was started. A press never uses this cache."""
+    def warm_job(self, dex: "str | None" = None):
+        """THE DISPLAY'S PRICES KEPT WARM (Vincent, 2026-11-03): the read to run in the background when the cache of
+        Testnet's markets is older than WARM_MS and none is under way, else None; its caller runs it (the web desk,
+        which holds the threads). A press never uses this cache."""
         from ...paper.model import parse_utc
         body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key)
         warming = self.__dict__.setdefault("_warming", set())
         if (got is not None and now_ms - got[0] <= WARM_MS) or key in warming:
-            return False
+            return None
         warming.add(key)
 
         def job():
@@ -473,8 +473,7 @@ class Service:
                 log.warning("warming Testnet's prices failed", exc_info=True)
             finally:
                 warming.discard(key)
-        self._background(job)
-        return True
+        return job
 
     def display_reads(self):
         """The web panel's state read: Testnet's prices may serve again for TESTNET_FRESH_MS (never a press's)."""
