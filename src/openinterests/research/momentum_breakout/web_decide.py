@@ -954,6 +954,7 @@ class Desk:
             #: A STRATEGY'S TRADE: its own Approve, as on its card and its trade page
             out = self.press(sp, "approve")
             return {**out, "state": self.asset(coin)}
+        created = m is None
         if m is None:
             st = self.asset(coin)
             d, fig = st.get("draft") or {}, st.get("figures") or {}
@@ -973,6 +974,10 @@ class Desk:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)
         out = self.press(m["id"], "approve")
+        if created and not out.get("ok"):
+            #: A REVIEW ORDER REFUSED LEAVES NOTHING WRITTEN (Vincent's phone, 2026-11-03, HYPE): the trade just written
+            #: is withdrawn and its preparation given back as it was, the refusal said
+            self._give_back(m)
         return {**out, "state": self.asset(coin)}
 
     def cancel_asset(self, coin) -> dict:
@@ -984,17 +989,23 @@ class Desk:
         m = manual.live(root, coin, self.service._approval_dir)
         if m is None or self.state(m["id"]).get("panel") not in ("to_decide", "confirming", "not_proposed"):
             return {"ok": False, "say": "Nothing to cancel here.", "state": self.asset(coin)}
+        self._give_back(m)
+        return {"ok": True, "state": self.asset(coin)}
+
+    def _give_back(self, m) -> None:
+        """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN: its proposal rejected if pressed, its record revoked, its preparation
+        given back as it was — each assisted price with its origin (recomputed at the page's next read)."""
+        from openinterests.research import manual, recommendations as recs
+        root = Path(self.service._momentum)
         if self.state(m["id"]).get("panel") == "confirming":
             self.press(m["id"], "reject")
         recs.revoke(root, m["id"], at_ms=int(self.clock() * 1000))
         limit = (m.get("order") or {}).get("price")
-        #: GIVEN BACK AS IT WAS, each assisted price with its origin (recomputed at the page's next read)
         given = {"direction": m["direction"], "kind": "limit" if limit else "market", "entry": limit, "stop": m["stop"],
                  "target": m["target"]["price"]}
         for k, o in (m.get("assisted") or {}).items():
             given.update({f"{k}_from": o.get("words") or o["name"], f"{k}_opt": o})
-        manual.save_draft(root, coin, given, now_ms=int(self.clock() * 1000))
-        return {"ok": True, "state": self.asset(coin)}
+        manual.save_draft(root, m["instrument"], given, now_ms=int(self.clock() * 1000))
 
     def prepare(self, coin, changes) -> dict:
         """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
