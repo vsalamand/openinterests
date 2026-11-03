@@ -82,3 +82,19 @@ def test_a_page_with_markets_asks_the_desk_to_keep_prices_warm(tmp_path, sdk_typ
     p.wait_for_timeout(300)
     assert warm and "coin=AVAX" in warm[0]
     srv.server.shutdown()
+
+
+def test_the_bases_of_the_changes_are_read_once_a_minute(tmp_path, sdk_types, monkeypatch):
+    """Measured on the VPS (2026-11-03): the market's state 1 h, 4 h, 24 h and 72 h ago, read from the captures' files
+    at each page, took 0.55 s; they change with the captures, every five minutes."""
+    from openinterests.research.momentum_breakout import capture
+    s = scene(tmp_path)
+    real, reads = capture.ctx_at, []
+    monkeypatch.setattr(capture, "ctx_at", lambda *a, **k: (reads.append(1), real(*a, **k))[1])
+    s.desk.asset_page("avax")
+    n = len(reads)
+    s.desk.asset_page("avax")
+    assert n and len(reads) == n
+    s.tn.sc.t += 61
+    s.desk.asset_page("avax")
+    assert len(reads) == 2 * n
