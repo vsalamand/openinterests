@@ -34,13 +34,17 @@ def main() -> int:
         logging.error("no capture: nothing to read")
         return 1
     pacer = cd.pacer_for(root, "markets-facts", budget_per_min=CEILING)
-    read = lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer)     # noqa: E731
+    t0, valued = time.monotonic(), []
+    stop = lambda: time.monotonic() - t0 > DEADLINE_S                                         # noqa: E731
+    #: THE ENGINE FIRST (review of 2026-11-02): no read while it has read in the last minute, its pass or a scan
+    read = mf.yielding(lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer),
+                       busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep, stop=stop)
     from openinterests.research.momentum_breakout import columns
     #: THE OTHER SOURCES MARKETS' COLUMNS ASK (§0quinquies.12), read for those metrics only
-    t0, valued = time.monotonic(), []
+    #: EACH MARKET AT ITS OWN INSTANT, on the candles closed then
     doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
-                 sources=mf.asked(columns.load(root)), stop=lambda: time.monotonic() - t0 > DEADLINE_S,
-                 progress=valued.append)
+                 sources=mf.asked(columns.load(root)), stop=stop, progress=valued.append,
+                 clock=lambda: int(time.time() * 1000))
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code
