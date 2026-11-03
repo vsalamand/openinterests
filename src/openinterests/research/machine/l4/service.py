@@ -54,6 +54,7 @@ from decimal import Decimal as D
 import json
 import logging
 import signal
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -180,6 +181,9 @@ def testnet_reader():
 
 #: A Testnet price read serves again this long (the web's panel and the card's refusals read it together)
 TESTNET_FRESH_MS = 5_000
+#: THE PAGES KEEP THE DISPLAY'S PRICES WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: « c'est trop long encore
+#: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`)
+WARM_MS = 3_000
 
 
 class Service:
@@ -437,6 +441,40 @@ class Service:
         line = quotes.record(self._approval_dir, ident, q, quotes.SHOWN, via="press", now_ms=now_ms)
         #: CONFIRM AGAIN: the figures shown could not be sent as they are; the new ones are shown
         return {"ok": phase == "show", "quote": line, "why": "" if phase == "show" else "the price moved"}
+
+    #: THE DISPLAY'S SCOPE IS THE REQUEST'S OWN (2026-11-03): one page's display read never serves another thread's press
+    @property
+    def _display(self) -> bool:
+        return getattr(self.__dict__.setdefault("_display_local", threading.local()), "on", False)
+
+    @_display.setter
+    def _display(self, on: bool) -> None:
+        self.__dict__.setdefault("_display_local", threading.local()).on = on
+
+    def _background(self, job) -> None:
+        threading.Thread(target=job, daemon=True).start()
+
+    def warm_display(self, dex: "str | None" = None) -> bool:
+        """THE DISPLAY'S PRICES KEPT WARM (Vincent, 2026-11-03): Testnet's markets read again in the background when the
+        cache is older than WARM_MS, one read at a time; True when one was started. A press never uses this cache."""
+        from ...paper.model import parse_utc
+        body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
+        key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
+        got = self._testnet_seen.get(key)
+        warming = self.__dict__.setdefault("_warming", set())
+        if (got is not None and now_ms - got[0] <= WARM_MS) or key in warming:
+            return False
+        warming.add(key)
+
+        def job():
+            try:
+                self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
+            except Exception:                               # noqa: BLE001 — the next page reads it itself
+                log.warning("warming Testnet's prices failed", exc_info=True)
+            finally:
+                warming.discard(key)
+        self._background(job)
+        return True
 
     def display_reads(self):
         """The web panel's state read: Testnet's prices may serve again for TESTNET_FRESH_MS (never a press's)."""
