@@ -108,7 +108,7 @@ NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
-ASSET_PATH, PREPARE_PATH = "/api/asset", "/api/asset/prepare"
+ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
 #: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
 STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
 ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
@@ -809,19 +809,43 @@ class Desk:
                         "held": f"{held // 1440} d" if held >= 1440 else f"{held // 60} h" if held >= 60 else f"{held} min"})
         return sorted(out, key=lambda x: -x["at_ms"])
 
+    def _background(self, job) -> None:
+        import threading
+        threading.Thread(target=job, daemon=True).start()
+
+    def warm(self, dex: "str | None" = None) -> bool:
+        """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03): the service's read, run in the background when
+        due (`Service.warm_job`); True when one was started."""
+        job = self.service.warm_job(dex)
+        if job is None:
+            return False
+        self._background(job)
+        return True
+
     def asset_page(self, slug, origin=None, trade=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market."""
-        from openinterests.research import manual
-        from openinterests.research.spot import lists
-        from . import asset_page, capture, chart, columns, network
         root = Path(self.service._momentum)
         coin = self.coin_of(slug)
         if coin is None:
             return None
+        #: THE PAGE IS A DISPLAY (Vincent, 2026-11-03): Testnet's prices from the few-seconds cache the pages keep warm
+        with self.service.display_reads():
+            return self._asset_page(coin, root, origin, trade)
+
+    def _asset_page(self, coin, root, origin, trade) -> str:
+        from openinterests.research import manual
+        from openinterests.research.spot import lists
+        from . import asset_page, capture, chart, columns, network
         now_ms = int(self.clock() * 1000)
         cap = capture.latest(root, now_ms=now_ms)
-        bases = {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()}
+        #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
+        #: 1 h, 4 h, 24 h and 72 h ago moves with the captures, every five minutes
+        minute = now_ms // 60_000
+        kept = getattr(self, "_bases", None)
+        if kept is None or kept[0] != minute:
+            kept = self._bases = (minute, {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()})
+        bases = kept[1]
         try:
             seen = json.loads((root / MARKET_STATES).read_text())
         except (OSError, ValueError):
@@ -2068,6 +2092,14 @@ def _handler(desk: Desk):
                 if text is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                 return self._html(200, text)
+            if url.path == WARM_PATH:
+                #: THE PAGES KEEP THE PRICES WARM WHILE BROWSED: a background read at most every few seconds
+                coin = (parse_qs(url.query).get("coin") or [""])[0]
+                desk.warm(coin.split(":", 1)[0] if ":" in coin else None)
+                self.send_response(204)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return None
             if url.path == ASSET_PATH:
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
                 try:

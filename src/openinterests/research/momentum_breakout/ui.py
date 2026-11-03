@@ -287,6 +287,15 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
   document.documentElement.classList.add("oi-nav");a.classList.add("oi-pressed");});
 window.addEventListener("pageshow",function(){document.documentElement.classList.remove("oi-nav");
   document.querySelectorAll(".oi-pressed").forEach(function(a){a.classList.remove("oi-pressed");});});
+//: THE PRICES KEPT WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: an asset's page waited a second on Testnet's
+//: prices): a page with markets or an asset's panel asks the desk now and every 4 s while seen and used, never after
+//: two idle minutes — the desk reads at most once in a few seconds, in the background
+(function(){var P=document.getElementById("oiprep");if(!P&&!document.querySelector('a[href^="/asset/"]'))return;
+  var url="/api/warm"+(P&&P.dataset.coin?"?coin="+encodeURIComponent(P.dataset.coin):""),used=Date.now();
+  ["touchstart","scroll","click","keydown"].forEach(function(k){addEventListener(k,function(){used=Date.now();},{passive:true});});
+  function ask(){if(document.visibilityState!=="visible"||Date.now()-used>120000)return;
+    fetch(url,{cache:"no-store"}).catch(function(){});}
+  ask();setInterval(ask,4000);})();
 //: A PRESS ON THE ASSET'S PANEL WORKS VISIBLY (Vincent, 2026-11-03: « Review order » showed nothing for seconds, and
 //: its refusal was said in the panel, off the phone's screen): the panel's button and its twin at the bottom busy while
 //: the desk answers; a refusal said above the bottom button too
