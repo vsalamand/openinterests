@@ -456,7 +456,7 @@ function post(changes,say){return fetch("/api/asset/prepare",{method:"POST",head
   body:JSON.stringify({coin:coin,changes:changes})}).then(function(r){return r.json();}).then(function(j){
   if(!j.ok){if(say)say.textContent=j.say||"Not saved";return false;}location.reload();return true;})
   .catch(function(){if(say)say.textContent="Not saved";return false;});}
-var M=null;function close(){if(M){M.remove();M=null;}}
+var M=null;function close(){if(M){M.remove();M=null;}document.documentElement.classList.remove("oi-modal");}
 function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
   M=document.createElement("div");M.className="psheet";M.setAttribute("role","dialog");
   M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>'+label+'</h3><input class="pin" inputmode="decimal" placeholder="Price">'
@@ -470,12 +470,22 @@ function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"
 //: admissible by proximity, the others greyed with their reason; a choice sets this price alone
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
-function menu(btn,key){close();M=document.createElement("div");M.className="em pm";M.setAttribute("role","listbox");
+//: ON A PHONE, A FULL SCREEN (Vincent, 2026-11-03: « un wizard plein écran »): its name and × on top, the price typed
+//: there with Save, the same levels under it; the page under it holds still. A computer keeps the menu by its row.
+function menu(btn,key){close();M=document.createElement("div");var full=window.innerWidth<900;
+  M.className="em pm"+(full?" full":"");M.setAttribute("role",full?"dialog":"listbox");
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
-  M.innerHTML='<div class="o typed" role="option" data-typed="1"><span>Type a price</span><b>›</b></div><div class="g oi-sk blk"></div>';
+  M.innerHTML=full?'<div class="pmh"><h3>'+label+'</h3><button type="button" class="x" aria-label="Close">×</button></div>'
+    +'<div class="pmt"><input class="pin" inputmode="decimal" placeholder="Type a price"><button type="button" class="pgo">Save</button></div>'
+    +'<div class="psay" aria-live="polite"></div><div class="g oi-sk blk"></div>'
+    :'<div class="o typed" role="option" data-typed="1"><span>Type a price</span><b>›</b></div><div class="g oi-sk blk"></div>';
   var r=btn.getBoundingClientRect();document.body.appendChild(M);
-  M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";
+  if(full){document.documentElement.classList.add("oi-modal");var i=M.querySelector(".pin");
+    i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});}
+  else{M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";}
   M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
+    if(e.target.closest(".pmh .x"))return close();
+    if(e.target.closest(".pmt .pgo")){var t={};t[key]=M.querySelector(".pin").value.trim();return post(t,M.querySelector(".psay"));}
     var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;
       if(key!=="target")c[key+"_opt"]={name:o.dataset.n,unit:o.dataset.u,close_ms:+o.dataset.c};post(c,null);}});
   var u=unitNow();fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
@@ -647,6 +657,22 @@ CSS = """
 .em.pm .o.off{color:#5E5E5A;cursor:default}.em.pm .o.off b{color:#5E5E5A}
 .em.pm .g{padding:8px 10px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#6E6E6A}
 .em.pm .g.oi-sk{height:120px;margin:6px}
+.em.pm.full{position:fixed;inset:0;z-index:60;max-height:none;min-width:0;border:0;border-radius:0;background:#0B0B0C;
+ padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));overflow:auto;-webkit-overflow-scrolling:touch}
+.pm.full .pmh{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px}
+.pm.full .pmh h3{margin:0;font-size:20px;color:#F2F2F0}
+.pm.full .pmh .x{min-width:44px;min-height:44px;border:0;background:none;color:#9A9A96;font-size:26px;cursor:pointer}
+.pm.full .pmt{display:flex;gap:10px}
+.pm.full .pin{flex:1;min-height:50px;border-radius:12px;border:1px solid #2A2A2F;background:#141416;color:#F2F2F0;
+ font:500 16px 'IBM Plex Sans',system-ui,sans-serif;padding:0 14px}
+.pm.full .pgo{min-height:50px;padding:0 20px;border:0;border-radius:12px;background:#4ADE80;color:#06210F;
+ font:600 16px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.pm.full .psay{color:#FB7185;font-size:13.5px;margin:8px 2px 0}.pm.full .psay:empty{display:none}
+.pm.full .g{padding:18px 2px 6px}.pm.full .o{padding:14px 4px;border-radius:0;font-size:16px}
+.pm.full,.pm.full *,#oiprep [data-menu]{-webkit-tap-highlight-color:transparent}
+.pm.full .o b{min-width:5.2em;text-align:right}
+.pm.full .o+.o{border-top:1px solid #1C1C20}
+html.oi-modal,html.oi-modal body{overflow:hidden}
 .psheet .scrim{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.5)}
 .psheet .pbox{position:fixed;z-index:51;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;max-width:calc(100vw - 32px);
  padding:18px;border-radius:16px;background:#141416;border:1px solid #2A2A2F}
