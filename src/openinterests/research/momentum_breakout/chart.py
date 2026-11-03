@@ -822,17 +822,38 @@ function oiTimeframes(el, bar, p) {
     if (!c || p.to || !tab) return;
     var d = c.oiSeries.data(), k = d[d.length - 1];
     if (!k) return;
+    //: FROM THE CANDLE BEFORE THE LAST (review of 7e47e538): a live tick may have opened the new one — the candle just
+    //: closed is read again, its final values in place of its provisional ones
+    var from = (d.length > 1 ? d[d.length - 2] : k).time;
     fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tab.dataset.tf, startTime: k.time * 1000, endTime: Date.now()}})})
+      body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tab.dataset.tf, startTime: from * 1000, endTime: Date.now()}})})
       .then(function (r) { return r.json(); })
       .then(function (cs) {
         if (!Array.isArray(cs) || c !== chart || tab !== drawnTab) return;
-        cs.forEach(function (q) {
-          var t = Math.floor(q.t / 1000), dd = c.oiSeries.data(), last = dd[dd.length - 1];
-          if (last && t < last.time) return;
-          c.oiSeries.update({time: t, open: +q.o, high: +q.h, low: +q.l, close: +q.c});
-          if (c.oiVol && q.v !== undefined) c.oiVol.update({time: t, value: +q.v,
-            color: +q.c >= +q.o ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)"}); });
+        var got = cs.map(function (q) { return {time: Math.floor(q.t / 1000), open: +q.o, high: +q.h, low: +q.l, close: +q.c,
+                                                v: q.v === undefined ? undefined : +q.v}; })
+                    .filter(function (q) { return q.time >= from; });
+        if (!got.length) return;
+        var dd = c.oiSeries.data(), last = dd[dd.length - 1];
+        function vol(q) { return {time: q.time, value: q.v, color: q.close >= q.open ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)"}; }
+        if (got[0].time < last.time) {
+          //: A CANDLE BEFORE THE LAST REWRITTEN: the series set again with it, the zoom kept
+          var ts = c.timeScale(), zoom = ts.getVisibleLogicalRange(), by = {};
+          got.forEach(function (q) { by[q.time] = q; });
+          var bars = dd.map(function (x) { var q = by[x.time]; return q ? {time: q.time, open: q.open, high: q.high, low: q.low, close: q.close} : x; });
+          got.forEach(function (q) { if (q.time > last.time) bars.push({time: q.time, open: q.open, high: q.high, low: q.low, close: q.close}); });
+          c.oiSeries.setData(bars);
+          if (c.oiVol) {
+            var vs = c.oiVol.data().map(function (x) { var q = by[x.time]; return q && q.v !== undefined ? vol(q) : x; });
+            got.forEach(function (q) { if (q.time > last.time && q.v !== undefined) vs.push(vol(q)); });
+            c.oiVol.setData(vs);
+          }
+          if (zoom) ts.setVisibleLogicalRange(zoom);
+        } else {
+          got.forEach(function (q) {
+            c.oiSeries.update({time: q.time, open: q.open, high: q.high, low: q.low, close: q.close});
+            if (c.oiVol && q.v !== undefined) c.oiVol.update(vol(q)); });
+        }
         if (c.oiLegend) c.oiLegend(); })
       .catch(function () {});
   };

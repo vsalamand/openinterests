@@ -180,3 +180,51 @@ def test_a_line_s_name_is_never_over_the_legend(tmp_path, sdk_types, browser):
     for n in p.locator("#oichart .oiheld:not([hidden])").all():
         assert n.bounding_box()["y"] >= legend["y"] + legend["height"]
     srv.server.shutdown()
+
+
+def test_the_candle_just_closed_takes_its_final_values(tmp_path, sdk_types, browser):
+    """Review of 7e47e538: once a live tick opened the new candle, the minute's read began at it — the candle just
+    closed kept its provisional values. It is read again: its final values, volume with them, on the same chart, the
+    unit and the zoom kept."""
+    import json
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
+    _candles(s)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    later = []
+    def info(route):
+        body = json.loads(route.request.post_data or "{}")
+        if body.get("type") == "candleSnapshot" and later:
+            start = body["req"]["startTime"]
+            return route.fulfill(status=200, content_type="application/json",
+                                 body=json.dumps([k for k in later if k["t"] >= start]))
+        return route.abort()
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.route(re.compile(r"^https://api\.hyperliquid(-testnet)?\.xyz/info$"), info)
+    p.clock.install(time=s.now_ms() / 1000)
+    p.goto(srv.url())
+    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
+    p.evaluate("window.oiChartAtOpen = document.getElementById('oichart').oiChart")
+    t_last = p.evaluate("(() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 1].time; })()")
+    p.evaluate("window.oiChartAtOpen.timeScale().setVisibleLogicalRange({from: 10, to: 38})")
+    p.wait_for_function("() => Math.round(window.oiChartAtOpen.timeScale().getVisibleLogicalRange().to) === 38")
+    zoom = p.evaluate("window.oiChartAtOpen.timeScale().getVisibleLogicalRange()")
+    p.clock.set_system_time(t_last + 4 * 3600 + 60)
+    for net in ("main", "test"):
+        p.evaluate(f"document.dispatchEvent(new CustomEvent('oi-mid', {{detail: {{net: {net!r}, mids: {{AVAX: '10.9'}}}}}}))")
+    t1, t2 = t_last * 1000, (t_last + 4 * 3600) * 1000
+    later.extend([{"t": t1, "T": t2 - 1, "o": "10.39", "h": "11.6", "l": "10.1", "c": "10.75", "v": "9", "i": "4h", "s": "AVAX", "n": 9},
+                  {"t": t2, "T": t2 + 14_399_999, "o": "10.75", "h": "10.95", "l": "10.7", "c": "10.9", "v": "1", "i": "4h", "s": "AVAX", "n": 1}])
+    p.evaluate("document.getElementById('oichart').oiFresh()")
+    p.wait_for_function("() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 2].close === 10.75; }")
+    closed = p.evaluate("(() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 2]; })()")
+    assert closed["time"] == t_last and (closed["high"], closed["low"]) == (11.6, 10.1)
+    vol = p.evaluate(f"window.oiChartAtOpen.oiVol.data().find(x => x.time === {t_last}).value")
+    assert vol == 9
+    last = p.evaluate("(() => { const d = window.oiChartAtOpen.oiSeries.data(); return d[d.length - 1]; })()")
+    assert last["time"] == t_last + 4 * 3600 and last["close"] == 10.9
+    assert p.evaluate("document.getElementById('oichart').oiChart === window.oiChartAtOpen")
+    assert p.evaluate("window.oiChartAtOpen.timeScale().getVisibleLogicalRange()") == zoom
+    assert p.inner_text("#oitf button.on") == "4h"
+    srv.server.shutdown()
