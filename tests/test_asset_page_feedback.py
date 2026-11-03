@@ -1,0 +1,77 @@
+"""WHAT A PRESS SAYS AT ONCE, AND HOW FAST A PAGE OPENS (Vincent's test on his phone, 2026-11-03: « il ne se passe rien
+quand je clique », then the page opens seconds later; a « Review order » refused at 06:53 UTC whose reason he never saw).
+
+- A tap on a link says at once that the page is opening: the bar at the top, the row pressed.
+- « Review order » shows it is working on both its buttons — the panel's and the phone's bottom one — and a refusal is
+  said beside the button pressed.
+- The account's book is read DEX by DEX at once, not one after the other (the page waited on each read in turn).
+"""
+from __future__ import annotations
+
+import re
+import time
+from decimal import Decimal as D
+
+from openinterests.research.momentum_breakout import trades
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+def test_review_order_works_visibly_and_a_refusal_is_said_beside_the_bottom_button(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 760})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    held = []
+    p.route("**/api/asset/approve", lambda r: held.append(r))
+    p.goto(srv.url())
+    p.evaluate("window.scrollTo(0, 0)")
+    p.wait_for_selector(".adock:not([hidden])")
+    p.click(".adock .go")
+    p.wait_for_timeout(150)
+    assert p.get_attribute("#oiprep .go", "aria-busy") == "true"
+    assert p.get_attribute(".adock .go", "aria-busy") == "true"
+    while not held:
+        p.wait_for_timeout(50)
+    held[0].fulfill(status=200, content_type="application/json",
+                    body='{"ok": false, "say": "Testnet refuses this order now: the price is at or under the stop"}')
+    p.wait_for_selector(".adock .why:not(:empty)")
+    assert "at or under the stop" in p.inner_text(".adock .why")
+    assert p.get_attribute(".adock .go", "aria-busy") != "true" and p.is_enabled(".adock .go")
+    srv.server.shutdown()
+
+
+def test_a_tap_on_a_link_says_at_once_that_the_page_is_opening(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 760}, has_touch=True, is_mobile=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.evaluate("""() => { const a = Array.from(document.querySelectorAll('a[href="index.html"]'))
+        .find(x => x.offsetParent !== null); a.id = 'oi-tapped'; }""")
+    #: read in the same task as the tap, after the page's own handler: what the screen shows from the first frame
+    p.evaluate("""() => { window.addEventListener('click', e => { if (e.target.closest('#oi-tapped')) { e.preventDefault();
+        window.oiAfter = [document.documentElement.classList.contains('oi-nav'),
+                          document.getElementById('oi-tapped').classList.contains('oi-pressed')]; } }); }""")
+    p.tap("#oi-tapped")
+    assert p.evaluate("window.oiAfter") == [True, True]
+    srv.server.shutdown()
+
+
+def test_the_book_reads_its_dexes_at_once(monkeypatch):
+    calls = []
+
+    def post(q):
+        calls.append(q["type"])
+        time.sleep(0.3)
+        if q["type"] == "clearinghouseState":
+            return {"withdrawable": "10", "assetPositions": [
+                {"position": {"coin": "BTC" if not q.get("dex") else "xyz:GOLD", "szi": "1", "entryPx": "2"}}]}
+        return []
+    t = time.time()
+    b = trades.book(None, "0xabc", now_ms=1, post=post)
+    took = time.time() - t
+    assert sorted(calls) == ["clearinghouseState"] * 2 + ["frontendOpenOrders"] * 2
+    assert took < 0.9, f"read one after the other ({took:.2f}s)"
+    assert b["dexes"][""]["usable"] == D("10") and set(b["positions"]) == {"BTC", "xyz:GOLD"}
