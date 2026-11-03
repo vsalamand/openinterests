@@ -309,7 +309,7 @@ window.addEventListener("pageshow",function(){document.documentElement.classList
   new MutationObserver(function(){var g=G();if(!pressed||!g||g.disabled)return;pressed=false;mark(false);
     var say=P.querySelector(".why"),t=say?say.textContent:"";if(!K)return;var k=K.querySelector(".why");
     if(!k){k=document.createElement("div");k.className="why";K.prepend(k);}k.textContent=t;})
-    .observe(P,{attributes:true,subtree:true,attributeFilter:["disabled"]});})();
+    .observe(P,{attributes:true,childList:true,subtree:true,attributeFilter:["disabled"]});})();
 //: THE SKELETON'S HELPER (the design system's, 2026-10-14): the value in place of its skeleton, or « — » on a failure
 window.oiSk={done:function(e){e.classList.remove("oi-sk");e.removeAttribute("aria-busy");},
   fill:function(e,html,cls){oiSk.done(e);e.innerHTML=html;(cls||"").split(" ").forEach(function(c){if(c)e.classList.add(c);});},
@@ -408,7 +408,9 @@ function again(){if(document.querySelector("[data-still]"))return setTimeout(aga
     served=nw.innerHTML;pg.innerHTML=served;
     ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();
   }).catch(function(){}).then(function(){setTimeout(again,60000);});}
-if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!/^\/trade\//.test(location.pathname))
+//: AN ASSET'S PAGE NEVER RELOADS EITHER (independent review of 1616b18b): it reads its own view in place each minute
+if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!document.getElementById("oiprep")
+   &&!/^\/trade\//.test(location.pathname))
   setTimeout(again,60000);
 document.addEventListener("click",function(e){document.querySelectorAll("details.acctm[open]").forEach(function(d){
   if(!d.contains(e.target))d.removeAttribute("open");});});

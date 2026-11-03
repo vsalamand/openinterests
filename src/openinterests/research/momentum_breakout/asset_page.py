@@ -463,7 +463,7 @@ var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySel
 //: and the chart's prices redrawn — never the page reloaded. ONE CHANGE IN FLIGHT AT A TIME (review of #1185): the taps
 //: made meanwhile are merged, the last winning, and sent next — the desk applies them in order, so its preparation ends
 //: on the last choice; only the last send's answer is drawn; Review order waits while a change is under way.
-var pending={},dones=[],inflight=false,gen=0,later=false;
+var pending={},dones=[],inflight=false,gen=0,later=false,acting=false,lastSay=null;
 function hold(on){busyP(on);[G,KB].forEach(function(b){if(!b)return;
   if(on){if(b.dataset.held===undefined)b.dataset.held=b.disabled?"1":"0";b.disabled=true;}
   else if(b.dataset.held!==undefined){b.disabled=b.dataset.held==="1";delete b.dataset.held;}});}
@@ -475,7 +475,7 @@ function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t
   return true;}
 //: THE BOTTOM BUTTON IS THE PANEL'S ACT OR NOTHING (review of 5001f57e): an order resting, a position — no act, no button;
 //: the next act brings it back, its words and its state
-function dock(){if(!K||!KB)return;if(IO)IO.disconnect();delete KB.dataset.held;
+function dock(){if(!K||!KB)return;if(IO)IO.disconnect();delete KB.dataset.held;KB.removeAttribute("aria-busy");
   if(!G){K.hidden=true;KB.disabled=true;return;}
   KB.textContent=G.textContent;KB.disabled=G.disabled;if(IO)IO.observe(G);}
 //: THE UNIT THE TRADER READS IS KEPT (review of #1185): the chart redrawn with its new prices, on the unit shown
@@ -494,22 +494,27 @@ function apply(j){if(j.panel&&swap(j.panel))redraw(j.chart);
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
 //: then the read goes
-function view(){if(inflight||Object.keys(pending).length){later=true;return Promise.resolve();}
+function view(){if(inflight||acting||Object.keys(pending).length){later=true;return Promise.resolve();}
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin),{cache:"no-store"})
   .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j);}).catch(function(){});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
+//: A REFUSAL SAID WHERE THE TRADER LOOKS (independent review of 1616b18b): the sheet still open that sent the last
+//: change, else the panel
+function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".why");
+  if(!el){el=document.createElement("div");el.className="why";var d=P.querySelector(".decide");if(d)d.prepend(el);else P.appendChild(el);}
+  el.textContent=t;}
 function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
-  if(done)dones.push(done);if(say)say.textContent="";hold(true);if(!inflight)send(say);}
-function send(say){var c=pending;pending={};inflight=true;var my=++gen;
+  if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
+function send(){var c=pending;pending={};inflight=true;var my=++gen;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
-    if(Object.keys(pending).length){if(!j.ok&&say)say.textContent=j.say||"Not saved";return send(say);}
+    if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
-    if(!j.ok){if(j.panel&&latest)apply(j);hold(false);if(say)say.textContent=j.say||"Not saved";return after();}
+    if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
     ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);hold(false);after();})
-  .catch(function(){inflight=false;pending={};dones=[];hold(false);if(say)say.textContent="Not saved";later=false;view();});}
+  .catch(function(){inflight=false;pending={};dones=[];hold(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
@@ -557,14 +562,17 @@ function menu(btn,key){close();M=document.createElement("div");var full=window.i
       +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":o.level?"<small>level "+esc(o.level)+"</small>":"")+"</span>"
       +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(o.price)+"</b></div>";});
     sk.outerHTML=html;}).catch(function(){var sk=M&&M.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
-function act(path,body,btn){if(inflight||Object.keys(pending).length)return;
+//: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
+//: ignored — its button never offered again by an earlier read
+function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
   var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
-    var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);
+    var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);acting=true;++gen;
   fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
-   .then(function(r){return r.json();}).then(function(j){if(!j.ok){busyP(false);say.textContent=j.say||"Not done";btn.disabled=false;
-       if(j.stale)refresh();return;}
+   .then(function(r){return r.json();}).then(function(j){acting=false;
+     if(!j.ok){busyP(false);say.textContent=j.say||"Not done";btn.disabled=false;if(j.stale)refresh();return after();}
      //: IN PLACE (Vincent, 2026-11-03): the asset's whole view read, then followed while the trader acts
-     follow();return view().then(function(){busyP(false);});}).catch(function(){busyP(false);say.textContent="Not done";btn.disabled=false;});}
+     later=false;follow();return view().then(function(){busyP(false);});})
+   .catch(function(){acting=false;busyP(false);say.textContent="Not done";btn.disabled=false;after();});}
 //: THE ASSISTED PRICES RECOMPUTED AT THEIR UNITS' CLOSES (mandate §1.3: until Confirm, on each option's own unit,
 //: whatever the chart shows): at the page's read when one is older than its close, and at each close while it is open
 var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
@@ -657,6 +665,8 @@ P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
   var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
 //: A REAL TAP OUTSIDE CLOSES A MENU — never a click the chart's redraw makes itself (its unit's button)
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
+//: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
+setInterval(view,60000);
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",function(){if(G&&!G.disabled)G.click();});
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the

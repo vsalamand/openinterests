@@ -232,3 +232,80 @@ def test_a_follow_up_during_a_save_ends_on_the_saved_preparation(tmp_path, sdk_t
     assert manual.draft(s.root, "AVAX")["stop"] == "9.9"
     assert p.is_enabled("#oiprep .go")
     srv.server.shutdown()
+
+
+def _phone(s, tmp_path, browser, clock=False):
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 760}, has_touch=True, is_mobile=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    if clock:
+        p.clock.install()
+    p.goto(srv.url())
+    p.evaluate("window.oiSamePage = 1")
+    return srv, p
+
+
+def test_the_asset_page_never_reloads_itself_with_the_minute(tmp_path, sdk_types, browser):
+    """Independent review of 1616b18b (BLOCKER, demonstrated): the lists' minute refresh reloaded the asset page once its
+    HTML had changed in place — the unit, an open menu and a typed price lost. The page refreshes itself in place."""
+    s = scene(tmp_path)
+    srv, p = _phone(s, tmp_path, browser, clock=True)
+    p.tap('[data-set="direction"][data-v="short"]')
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    p.tap('[data-menu="stop"]')
+    p.fill(".pm.full .pin", "12")
+    p.clock.run_for(62_000)
+    p.wait_for_timeout(500)
+    assert p.evaluate("window.oiSamePage") == 1
+    assert p.input_value(".pm.full .pin") == "12"
+    srv.server.shutdown()
+
+
+def test_the_bottom_button_is_not_left_busy_after_review_order(tmp_path, sdk_types, browser):
+    """Independent review of 1616b18b (IMPORTANT, demonstrated): after Review order from the bottom button, « Place
+    order » there stayed busy (pulsing) — the act awaiting the trader looked under way."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv, p = _phone(s, tmp_path, browser)
+    p.evaluate("window.scrollTo(0, 0)")
+    p.wait_for_selector(".adock:not([hidden]) .go")
+    p.click(".adock .go")
+    p.wait_for_function("() => document.querySelector('.adock .go').textContent === 'Place order'")
+    p.wait_for_timeout(300)
+    assert p.get_attribute(".adock .go", "aria-busy") is None
+    srv.server.shutdown()
+
+
+def test_place_order_in_flight_is_never_offered_again_by_an_older_read(tmp_path, sdk_types, browser):
+    """Independent review of 1616b18b (IMPORTANT, demonstrated in the harness): Review order's follow-up read could
+    draw an enabled Place order while Place order was being sent. No read while an act is in flight; older ones ignored."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv, p = _phone(s, tmp_path, browser, clock=True)
+    p.click('#oiprep [data-go="approve"]')
+    p.wait_for_selector('#oiprep [data-go="confirm"]')
+    held = Held(p, "**/api/confirm")
+    p.click('#oiprep [data-go="confirm"]')
+    held.wait(p)
+    p.clock.run_for(3_000)                                       # Review order's follow-up comes due
+    p.wait_for_timeout(500)
+    assert p.locator('#oiprep [data-go="confirm"]:not([disabled])').count() == 0
+    held.release()
+    p.wait_for_selector('#oiprep [data-go="confirm"]', state="detached")
+    srv.server.shutdown()
+
+
+def test_a_refusal_in_merged_taps_is_said_where_the_trader_looks(tmp_path, sdk_types, browser):
+    """Independent review of 1616b18b (MINOR): a refusal of merged taps went to a detached element. It is said in the
+    sheet still open, else in the panel."""
+    s = scene(tmp_path)
+    srv, p = _phone(s, tmp_path, browser)
+    held = Held(p, "**/api/asset/prepare")
+    p.tap('[data-set="direction"][data-v="short"]')
+    held.wait(p)
+    p.tap('[data-menu="stop"]')
+    p.fill(".pm.full .pin", "ten")
+    p.tap(".pm.full .pgo")                                       # merged with nothing in flight yet: waits
+    held.release()
+    p.wait_for_selector(".pm.full .psay:not(:empty)", timeout=5000)
+    srv.server.shutdown()
