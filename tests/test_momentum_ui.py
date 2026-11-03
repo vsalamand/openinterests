@@ -92,7 +92,9 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     assert "wss://api.hyperliquid.xyz/ws" in script and "wss://api.hyperliquid-testnet.xyz/ws" in script
     #: the one read from the VPS is the page's own new version (the in-place refresh, 2026-10-13), never a price; the
     #: others are the public spot venues' (Positioning the cache lacked, 2026-10-14) through one helper
-    assert "allMids" in script and script.count("fetch(") == 2 and "fetch(location.href" in script
+    #: and the prices-warm signal (2026-11-03), which reads nothing back: a 204 asked, never a body read
+    assert "allMids" in script and script.count("fetch(") == 3 and "fetch(location.href" in script
+    assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
     assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}
     assert "OpenInterests</span>" not in page and "<summary>Testnet<svg" in page
