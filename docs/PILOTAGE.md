@@ -80,7 +80,13 @@ exact, avance rapide). Compte relu à plat avant les opérations (51,880723 USDC
 Autorisation écrite et désarmement à son nom ; négociant redémarré à la main, jamais `enable` : `code_running`
 `9dfbc8ec` (seq 326), contrôle de retrait `refused_permission` (seq 327), `campaign_open` `testnet-standing-2026-11-02`
 (seq 328). Services longs redémarrés, pages qui répondent. **Passe horaire des faits de Markets** installée et activée
-(`openinterests-markets-facts.timer`, à :20) ; **sa première passe n'a pas abouti** : arrêtée par la limite de 45 min de son unité à 21:37:59 UTC, 205 marchés sur 346 lus et gardés, aucun `markets-facts.json` écrit encore. La première passe relit les séries entières (environ 39 000 de poids, estimés « sur une heure environ » par la mesure A5) sous le plafond de 600 par minute : la limite de l'unité est sous sa propre estimation. En régime (fins de séries seulement) la mesure donne environ 16 min par heure. Décision de Vincent attendue (mandat §10, A5). Ce déploiement porte le processus de trading manuel
+(`openinterests-markets-facts.timer`, à :20) ; **corrigée et mesurée** (#1172 – #1175, déployés ; revue de Vincent du 2026-11-02) : chaque marché évalué à son propre
+instant et publié tous les cinq, reprise par les plus anciens, fin propre avant la limite, « pending » distinct d'une
+valeur indisponible, renouvellement hebdomadaire étalé, alerte si un marché reste trois heures sans faits frais, aucune
+lecture pendant celles du moteur. Mesuré : régime 346/346 en 14 min (7 573 de poids) ; heure lourde de 00:20 (1h, 4h,
+12h et Daily ensemble, environ 27 400 de poids) 236/346 en 35 min, le reste repris en tête à 01:20 ; plafond de la passe
+jamais dépassé. **L'élargissement de sa fenêtre à :14 (#1176, `deploy/`, tête `02c6d6d1`) attend la ratification de
+Vincent. Ce déploiement porte le processus de trading manuel
 (#1166), « 2.3% » (#1168), l'autorisation permanente (#1169) et le chemin du script des faits (#1170, sa première passe
 avait échoué sur « No module named 'openinterests' »). Déploiements précédents de la phase : `e0d01e2b` le 2026-10-27,
 `739cb167` et `1afa5561` le 2026-10-29, `87668a37` et `4fb1dfd6` le 2026-10-30, `0a3dcdf0` le 2026-11-01. Ce qui est en service :
