@@ -440,8 +440,9 @@ class Desk:
             return f"{_where()} could not be read"
         if got is None:
             return f"{f['instrument']} is not listed on {_where()}"
-        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
-        on_testnet = _said() == "Testnet"
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check; a manual trade's
+        #: prices are Testnet's own (Vincent's test, 2026-11-03, SOL)
+        on_testnet = _said() == "Testnet" and not f.get("is_manual")
         mainnet = self._mainnet(f) if on_testnet else None
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
@@ -473,8 +474,9 @@ class Desk:
             return None
         if got is None:
             return None
-        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
-        on_testnet = _said() == "Testnet"
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check; a manual trade's
+        #: prices are Testnet's own (Vincent's test, 2026-11-03, SOL)
+        on_testnet = _said() == "Testnet" and not f.get("is_manual")
         mainnet = self._mainnet(f) if on_testnet else None
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,

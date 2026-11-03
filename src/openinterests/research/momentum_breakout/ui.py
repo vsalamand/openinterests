@@ -400,7 +400,9 @@ fund();setInterval(fund,1000);
 //: background; unchanged, nothing moves; changed, its content is swapped in place (the scroll kept, the last
 //: prices applied again); a content holding its own script (the Profile's sheets) still reloads, only when changed
 var pg=document.querySelector(".page"),served=pg?pg.innerHTML:null;
-function again(){if(document.querySelector("[data-still]"))return setTimeout(again,60000);
+//: A MENU OPEN HOLDS IT TOO (Vincent's test, 2026-11-03: a column being made, lost to the minute's reload): Markets'
+//: menus and sheets (`.cpop`), whatever page holds them
+function again(){if(document.querySelector("[data-still],.cpop,.cscrim"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;

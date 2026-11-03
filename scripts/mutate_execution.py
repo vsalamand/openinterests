@@ -259,6 +259,7 @@ ORDER_PATH_SUITES = [
     "tests/test_testnet_standing.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
+    "tests/test_manual_networks.py",
     "tests/test_manual_end_to_end.py",
     "tests/test_manual_ends.py",
     "tests/test_manual_journal.py",
@@ -6159,25 +6160,30 @@ def this_trade"""},
     {"property": "M2-réseau", "file": LAUNCH, "what": "the Mainnet transport is built without its consent",
      "old": """                    i_know_this_is_real=net == network.MAINNET,""",
      "new": """                    i_know_this_is_real=False,"""},
+    {"property": "M2-réseau", "file": TR, "what": "a manual trade is matched against Mainnet's price at its send",
+     "old": """        on_testnet = _said() == "Testnet" and plan.get("origin") != recs.MANUAL""",
+     "new": '        on_testnet = _said() == "Testnet"'},
     {"property": "M2-réseau", "file": TR, "what": "the drift alert runs on Mainnet too",
-     "old": """        if _said() != "Testnet":
-            return
+     "old": """        if _said() != "Testnet" or (t.get("ident") and self._manual(t["ident"])):
+            return                                          # a manual trade's levels are Testnet's own
         main = self._mainnet_mid(t["coin"])""", "new": """        main = self._mainnet_mid(t["coin"])"""},
     {"property": "M2-réseau", "file": TR, "what": "the two networks' price match refuses every Mainnet send",
      "old": """                              divergence=SEND_DIVERGENCE if on_testnet else None,""",
      "new": """                              divergence=SEND_DIVERGENCE,"""},
     {"property": "M2-réseau", "file": f"{MB}/web_decide.py", "what": "the desk refuses every Mainnet plan",
      "old": '''            return f"{f['instrument']} is not listed on {_where()}"
-        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
-        on_testnet = _said() == "Testnet"
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check; a manual trade's
+        #: prices are Testnet's own (Vincent's test, 2026-11-03, SOL)
+        on_testnet = _said() == "Testnet" and not f.get("is_manual")
         mainnet = self._mainnet(f) if on_testnet else None
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
                                mainnet=None if mainnet is None else mainnet[0],
                                divergence=DIVERGENCE if on_testnet else None)''',
      "new": '''            return f"{f['instrument']} is not listed on {_where()}"
-        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check
-        on_testnet = _said() == "Testnet"
+        #: TESTNET'S OWN RULE (M1): on Mainnet, one price — no second price read, no match to check; a manual trade's
+        #: prices are Testnet's own (Vincent's test, 2026-11-03, SOL)
+        on_testnet = _said() == "Testnet" and not f.get("is_manual")
         mainnet = self._mainnet(f) if on_testnet else None
         return tn.why_no_trade(plan=f, mark=got[0], positions=[], open_orders=[],
                                undetermined=False, in_flight=[], listed=True,
