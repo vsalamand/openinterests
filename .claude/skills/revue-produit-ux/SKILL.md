@@ -1,6 +1,6 @@
 ---
 name: revue-produit-ux
-description: "Auto-revue produit et UX du builder AVANT de présenter un cadrage, des maquettes ou des écrans construits à Vincent : besoin réel, parcours complets dans la peau de l'utilisateur, simplicité, cohérence entre surfaces, fidélité des calculs et schémas, preuves, note argumentée sur cinq. Utiliser pour toute livraison d'écrans ou de parcours destinée à validation, pour traiter une revue reçue (objections, note) ou quand Vincent demande de prendre de la hauteur ou de se mettre à la place de l'utilisateur. Ne pas utiliser pour un statut, une revue de code sans enjeu de parcours ou une opération."
+description: "Revue produit et UX AVANT de présenter un cadrage, des maquettes ou des écrans construits à Vincent : l'auto-revue du builder (besoin réel, parcours complets dans la peau de l'utilisateur, simplicité, cohérence entre surfaces, transitions d'une interface mise à jour sans rechargement, fidélité des calculs, preuves, note sur cinq), puis une revue indépendante par un agent à contexte neuf. Utiliser pour toute livraison destinée à validation, pour traiter une revue reçue (objections, note) ou quand Vincent demande de prendre de la hauteur. Ne pas utiliser pour un statut, une revue de code sans enjeu de parcours ou une opération."
 ---
 
 # Auto-revue produit et UX — avant de présenter
@@ -64,6 +64,29 @@ Relever les allers-retours, les ressaisies, les dépendances cachées et les cap
   et ratifiés.
 - **Une contradiction de scène est un BLOCKER.** Relire la règle dans le code, pas seulement la capture.
 
+## 4 bis. Interfaces mises à jour sans rechargement
+
+Une page qui se met à jour en place multiplie les états intermédiaires. Partir des **garanties de l'utilisateur**, puis
+chercher ce qui les casse :
+
+- **Garanties :** une réponse dépassée ne remplace jamais l'état récent ; chaque bouton visible correspond à une action
+  encore disponible ; un choix n'est jamais perdu en silence ; ce qui est affiché est ce qui est enregistré.
+- **Contre-cas à chercher :** une réponse retardée ou inversée ; une nouvelle action pendant une lecture ; une lecture
+  pendant une écriture ; un échec réseau ; une transition automatique (rafraîchissement programmé, minuterie, clic
+  produit par le code lui-même) pendant une interaction.
+- **Éléments persistants :** suivre chacun sur le cycle complet de l'objet — par exemple préparation → confirmation →
+  ordre → position → clôture → nouvelle préparation. Un bouton fixe, un menu ouvert ou un contrôle dont l'action disparaît
+  doivent suivre l'état, pas l'écran de départ.
+- **Vérifier deux choses :** le résultat visible et l'état enregistré côté serveur, pas seulement la réussite des
+  requêtes.
+- **Chaque défaut démontré devient un test de régression qui échoue avant la correction**, et qui contrôle le temps
+  plutôt que de l'attendre : retenir une réponse, la libérer plus tard ou la rejouer avec un état ancien
+  (`tests/inplace_harness.py`). Un test qui ne passe que parce qu'un rafraîchissement ultérieur rattrape l'écran ne
+  prouve rien : exiger l'état attendu dans un délai plus court que ce rattrapage.
+
+Principes de conception qui en découlent : [parcours-et-pieges.md](references/parcours-et-pieges.md), « Interfaces
+mises à jour sur place ».
+
 ## 5. Prouver au bon stade
 
 Dire pour chaque affirmation ce qui la porte : maquette, produit construit, scène de test (« TEST SCENE ») ou exécution
@@ -110,3 +133,23 @@ les écrans :
 - **Regrouper les vrais arbitrages** dans un seul retour, avec une recommandation chacun : changement matériel de
   parcours, règle économique, budget, GO.
 - **S'arrêter** quand les preuves suffisent à la décision. Pas de campagne de finition, pas d'objectif artificiel de 5/5.
+
+## 8. Revue indépendante avant présentation
+
+Après l'auto-revue et avant de présenter à validation, confier la revue à un **agent distinct, à contexte neuf**, dans
+les budgets et limites du mandat. Consigne type : [revue-independante.md](references/revue-independante.md).
+
+- **Ce qu'il reçoit :** le besoin de l'utilisateur, les décisions ratifiées, le mandat et les sources d'autorité, les
+  artefacts sur la tête exacte (code, captures, tests). Il forme son premier avis **avant** de lire l'auto-revue.
+- **Ce qu'il fait :** il reconstruit le parcours et les garanties attendues, puis examine le besoin produit, le contrat,
+  la cohérence entre surfaces, le fonctionnement et la solidité des preuves. Pour chaque promesse importante, il cherche
+  un contre-exemple réaliste et vérifie que les preuves couvrent réellement la promesse. Il distingue fait démontré,
+  hypothèse et information non vérifiée.
+- **Ce qu'il rend :** seulement les constats qui peuvent changer la décision. Aucun quota d'objections, aucun objectif
+  de 5/5.
+- **Ensuite, le builder :** vérifie chaque objection (un rapport d'agent est une déclaration), corrige en autonomie les
+  défauts ordinaires fondés avec leur test, regroupe les preuves. Respecter §7 : ne pas rejouer les surfaces inchangées,
+  ne pas relancer de cycle de finition.
+- **Ce que voit Vincent :** un résultat consolidé et ses limites restantes, jamais les échanges internes. Ses validations
+  UX et ses décisions matérielles restent celles du mandat.
+

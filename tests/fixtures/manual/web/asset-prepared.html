@@ -8,7 +8,7 @@ var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySel
 //: and the chart's prices redrawn — never the page reloaded. ONE CHANGE IN FLIGHT AT A TIME (review of #1185): the taps
 //: made meanwhile are merged, the last winning, and sent next — the desk applies them in order, so its preparation ends
 //: on the last choice; only the last send's answer is drawn; Review order waits while a change is under way.
-var pending={},dones=[],inflight=false,gen=0;
+var pending={},dones=[],inflight=false,gen=0,later=false;
 function hold(on){busyP(on);[G,KB].forEach(function(b){if(!b)return;
   if(on){if(b.dataset.held===undefined)b.dataset.held=b.disabled?"1":"0";b.disabled=true;}
   else if(b.dataset.held!==undefined){b.disabled=b.dataset.held==="1";delete b.dataset.held;}});}
@@ -37,8 +37,12 @@ function apply(j){if(j.panel&&swap(j.panel))redraw(j.chart);
     if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});}
 //: EVERY READ NUMBERED, ONLY THE LATEST ASKED DRAWN (review of 5001f57e): an older answer arriving last — a refresh asked
 //: before an act's, a follow-up's before the next — never replaces a newer state
-function view(){var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin),{cache:"no-store"})
+//: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
+//: then the read goes
+function view(){if(inflight||Object.keys(pending).length){later=true;return Promise.resolve();}
+  var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin),{cache:"no-store"})
   .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j);}).catch(function(){});}
+function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
 function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
@@ -48,9 +52,9 @@ function send(say){var c=pending;pending={};inflight=true;var my=++gen;
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     if(Object.keys(pending).length){if(!j.ok&&say)say.textContent=j.say||"Not saved";return send(say);}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
-    if(!j.ok){if(j.panel&&latest)apply(j);hold(false);if(say)say.textContent=j.say||"Not saved";return;}
-    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);hold(false);})
-  .catch(function(){inflight=false;pending={};dones=[];hold(false);if(say)say.textContent="Not saved";view();});}
+    if(!j.ok){if(j.panel&&latest)apply(j);hold(false);if(say)say.textContent=j.say||"Not saved";return after();}
+    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);hold(false);after();})
+  .catch(function(){inflight=false;pending={};dones=[];hold(false);if(say)say.textContent="Not saved";later=false;view();});}
 function choose(btn){var v=btn.dataset.v;btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}

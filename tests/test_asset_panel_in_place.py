@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from openinterests.research import manual
+from tests.inplace_harness import Held
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -144,17 +145,11 @@ def test_an_older_view_never_replaces_a_newer_one(tmp_path, sdk_types, browser):
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     before = _json.dumps(s.desk.asset_view("AVAX"))           # the state before Review order: an older answer
     srv, p = _open(s, tmp_path, browser)
-    held = []
-    def first_held(route):
-        if not held:
-            held.append(route)
-        else:
-            route.continue_()
-    p.route("**/api/asset/view*", first_held)
+    held = Held(p, "**/api/asset/view*")
     p.click('[data-go="approve"]')                              # its read held; its follow-ups go on
     p.wait_for_selector('#oiprep [data-go="confirm"]', timeout=20000)
     newer = p.inner_html("#oiprep")
-    held[0].fulfill(status=200, content_type="application/json", body=before)
+    held.answer(0, before)
     p.wait_for_timeout(600)
     assert p.inner_html("#oiprep") == newer and p.locator('#oiprep [data-go="confirm"]').count() == 1
     srv.server.shutdown()
@@ -209,4 +204,31 @@ def test_on_a_phone_the_bottom_button_follows_the_trade_from_review_to_a_new_pre
     p.tap('[data-set="kind"][data-v="limit"]')                                  # the page reads its preparation
     dock_shows("Review order")
     assert p.evaluate("window.oiSamePage") == 1 and errors == []
+    srv.server.shutdown()
+
+
+def test_a_follow_up_during_a_save_ends_on_the_saved_preparation(tmp_path, sdk_types, browser):
+    """Review of 53a90d31 (IMPORTANT): a follow-up read started while a price was being saved took a later number — its
+    answer ignored while saving, the save's answer then ignored as outnumbered, Review order given back on the old
+    figures. A read never starts during a save: it waits, the save's answer is drawn, then the read."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    srv, p = _open(s, tmp_path, browser)
+    p.click('[data-go="approve"]')
+    p.wait_for_selector('#oiprep [data-go="confirm"]')
+    p.click('#oiprep [data-go="cancel"]')                       # back to the preparation; its follow-ups at 2, 6, 15 s
+    p.wait_for_selector('[data-menu="stop"]')
+    held = Held(p, "**/api/asset/prepare")
+    p.tap('[data-menu="stop"]')
+    p.fill(".pm.full .pin", "9.9")
+    p.tap(".pm.full .pgo")
+    held.wait(p)
+    p.wait_for_timeout(2600)                                     # a follow-up comes due while the price is saved
+    assert p.is_disabled("#oiprep .go")
+    held.release()
+    #: the saved preparation drawn at once — not by a later follow-up (the next is 6 s after the act)
+    p.wait_for_selector('[data-menu="stop"][data-v="9.9"]', timeout=1500)
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')", timeout=1500)
+    assert manual.draft(s.root, "AVAX")["stop"] == "9.9"
+    assert p.is_enabled("#oiprep .go")
     srv.server.shutdown()
