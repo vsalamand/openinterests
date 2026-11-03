@@ -412,6 +412,11 @@ def test_a_strategy_s_proposal_is_not_presented_on_its_asset_s_page(tmp_path, sd
     assert '<div class="sigl">' not in page and 'data-set="kind"' in page
     assert d.asset(coin)["panel"] == "prepare" and not d.asset(coin).get("is_strategy")
     assert not d.approve_asset(coin)["ok"]                     # nothing prepared yet: the manual's own refusal
+    #: AND NOTHING OF IT IS READ (a page waited on its quote's Testnet reads to drop it, 2026-11-03)
+    def read(*_a, **_k):
+        raise AssertionError("a proposal's follow was computed")
+    d._follow = read
+    assert d.asset(coin)["panel"] == "prepare"
 
 
 def test_a_strategy_s_trade_once_engaged_stays_on_its_asset_s_page(tmp_path, sdk_types):

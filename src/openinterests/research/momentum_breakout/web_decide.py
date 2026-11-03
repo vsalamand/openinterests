@@ -869,14 +869,28 @@ class Desk:
         except (OSError, ValueError, AttributeError):
             return None
 
+    def _engaged(self, f) -> bool:
+        """A STRATEGY'S TRADE ENGAGED — filled, its proposal decided, or its first press awaiting its confirmation —,
+        read from the records alone (no network): what an asset's page still presents of a strategy."""
+        if f["execution"]["state"] == "declared":
+            return True
+        p = self._proposal(f)
+        if p is None:
+            return False
+        return (self._decided(p["intention_id"]) is not None
+                or (p["nonce"], self.service._approbateur) in self.service.repondeur._premiers)
+
     def _strategy_view(self, coin, plan_id) -> "dict | None":
         """A STRATEGY'S TRADE ON ITS ASSET'S PAGE (arbitrages G and L, UX-M1 v2 — a preview, the strategy pages' detail
         later): its decision and its follow in the same panel as a manual trade's; its name and its signal's age under
         the header. None when the desk has nothing to show for it."""
         from . import ui
-        st = self._follow(plan_id)
         f = self._plan(plan_id)
-        if f is None or st.get("panel") in (None, "none", "closed", "rejected"):
+        #: A PROPOSAL IS NOT EVEN READ (2026-11-03: the page waited on its quote's Testnet reads to drop it)
+        if f is None or not self._engaged(f):
+            return None
+        st = self._follow(plan_id)
+        if st.get("panel") in (None, "none", "closed", "rejected"):
             return None
         #: ONLY THE MANUAL TRADES ARE PRESENTED (Vincent, 2026-11-03): a strategy's proposal is not shown — the market
         #: shows its manual preparation —; its trade once engaged (approved, on the book, held) stays, never a hidden
