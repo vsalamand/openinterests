@@ -71,6 +71,39 @@ def test_browsing_keeps_the_prices_warm_without_flooding(tmp_path, sdk_types):
     assert s.desk.warm() is True and calls.count("metaAndAssetCtxs") == 2
 
 
+def test_browsing_keeps_all_the_page_s_reads_warm(tmp_path, sdk_types):
+    """Profiled on the VPS (2026-11-04): an asset's page took 1.0 s, 0.67 s of it waiting on its four Testnet reads —
+    the markets, their contracts, the account's position and its orders, none of them the asset's own. Browsing keeps
+    the four warm, as fresh as the display allows: the next page reads nothing."""
+    s = scene(tmp_path)
+    s.desk._background = lambda job: job()
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    s.tn.sc.t += S.TESTNET_FRESH_MS // 1000 + 1                 # what the preparation read is no longer fresh
+    calls = _count(s)
+    assert s.desk.warm() is True
+    assert {"metaAndAssetCtxs", "meta", "clearinghouseState", "frontendOpenOrders"} <= set(calls)
+    n = len(calls)
+    s.desk.asset_page("avax")
+    assert len(calls) == n, calls[n:]                           # the page read nothing itself
+    assert s.desk.warm() is False and len(calls) == n           # fresh: nothing more read
+
+
+def test_a_cold_page_asks_all_its_reads_together(tmp_path, sdk_types, monkeypatch):
+    """The same page, nothing warm: its reads — the xyz DEX's position and orders too, read after the others until
+    then, one more wait — are all asked at its start, together, each once."""
+    from openinterests.research.momentum_breakout import web_decide
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    s.tn.sc.t += S.TESTNET_FRESH_MS // 1000 + 1
+    calls = _count(s)
+    primed = []
+    real = web_decide.Desk._prime
+    monkeypatch.setattr(web_decide.Desk, "_prime", lambda self, coin: (real(self, coin), primed.append(len(calls)))[0])
+    s.desk.asset_page("avax")
+    assert primed == [len(calls)], calls[primed[0]:]           # nothing read after the start's reads
+    assert len(calls) == 6 and sorted(set(calls)) == ["clearinghouseState", "frontendOpenOrders", "meta", "metaAndAssetCtxs"]
+
+
 def test_a_page_with_markets_asks_the_desk_to_keep_prices_warm(tmp_path, sdk_types, browser):
     import re
     from tests.test_asset_page import Served

@@ -457,12 +457,12 @@ class Service:
     def _display(self, on: bool) -> None:
         _DISPLAY.set(on)
 
-    def warm_job(self, dex: "str | None" = None):
+    def warm_job(self, dex: "str | None" = None, *, body: "dict | None" = None):
         """THE DISPLAY'S PRICES KEPT WARM (Vincent, 2026-11-03): the read to run in the background when the cache of
-        Testnet's markets is older than WARM_MS and none is under way, else None; its caller runs it (the web desk,
-        which holds the threads). A press never uses this cache."""
+        Testnet's markets — or of `body`, another display read — is older than WARM_MS and none is under way, else
+        None; its caller runs it (the web desk, which holds the threads). A press never uses this cache."""
         from ...paper.model import parse_utc
-        body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
+        body = body or {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key)
         warming = self.__dict__.setdefault("_warming", set())
