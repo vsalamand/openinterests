@@ -825,6 +825,19 @@ class Desk:
         self._background(job)
         return True
 
+    def prime_display(self, coin) -> None:
+        """AN ASSET PAGE'S READS, ASKED BEFORE THE PRESS LOCK (manual trade mandate §0septies.5, « lectures d'affichage
+        hors du verrou des appuis »; 2026-11-04: a page and its view waited 0.3–0.7 s on Testnet under the lock, a
+        press meanwhile waited for them): into the display's few-seconds cache, which the page reads under the lock.
+        Never raises — the page reads again and says why."""
+        if not coin:
+            return
+        try:
+            with self.service.display_reads():
+                self._prime(coin)
+        except Exception:                                   # noqa: BLE001
+            log.warning("priming %s's page failed", coin, exc_info=True)
+
     #: THE READS EVERY ASSET PAGE MAKES (Vincent, 2026-11-04: « lectures réseau … concurrence »): the market, its
     #: contracts, the account's position and its orders — asked together at the page's start, into the display's cache
     def _prime(self, coin) -> None:
@@ -2148,6 +2161,7 @@ def _handler(desk: Desk):
             if url.path == ASSET_PAGE_PATH:
                 q = parse_qs(url.query)
                 try:
+                    desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
                     with desk.service._verrou:
                         page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
                                                        (q.get("trade") or [None])[0])
@@ -2172,6 +2186,7 @@ def _handler(desk: Desk):
                 q = parse_qs(url.query)
                 coin = (q.get("coin") or [""])[0]
                 try:
+                    desk.prime_display(coin)
                     with desk.service._verrou:
                         #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS itself):
                         #: `profile=1` writes this request's costliest functions to the service's journal
