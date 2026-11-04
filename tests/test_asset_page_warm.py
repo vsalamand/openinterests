@@ -14,8 +14,9 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 
 def _count(s):
     calls = []
-    real = s.desk.service._testnet_info
-    s.desk.service._testnet_info = lambda body: (calls.append(body["type"]), real(body))[1]
+    #: THE NETWORK ITSELF (`_reader`): a display's answers are cached before it (2026-11-03, every display read)
+    real = s.desk.service._reader
+    s.desk.service._reader = lambda body: (calls.append(body["type"]), real(body))[1]
     return calls
 
 

@@ -1029,9 +1029,10 @@ class Desk:
         que ça se fasse directement dans la page »): the state, its panel rendered, the chart's prices, the Orders,
         Position and History tabs and their counts — read as a display (the few-seconds prices cache), never a press."""
         from . import asset_page, chart, network
+        #: THE WHOLE VIEW IS A DISPLAY (2026-11-03): its history and its tabs read with its state, each answer once
         with self.service.display_reads():
             st = self.asset(coin)
-        history = list(self._history(coin))
+            history = list(self._history(coin))
         orders, position = asset_page.orders_tab(st), asset_page.position_tab(st)
         return {"state": st, "panel": asset_page.panel(st),
                 "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
