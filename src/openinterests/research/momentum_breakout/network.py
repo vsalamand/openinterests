@@ -93,7 +93,9 @@ def _post_kept(url: str, payload: bytes, timeout: float):
     for attempt in (1, 2):
         with _POOL_LOCK:
             idle = _POOL.get(u.netloc) or []
-            conn = idle.pop() if idle else None
+            #: THE SECOND ATTEMPT OPENS A NEW CONNECTION (VPS, 2026-11-04 16:19 UTC: three kept connections, all closed
+            #: by the server after a pause; the retry took the next one, closed too — « market not read »)
+            conn = idle.pop() if idle and attempt == 1 else None
         fresh = conn is None
         if fresh:
             conn = _https(u.hostname, u.port or 443, timeout=timeout)
@@ -106,6 +108,10 @@ def _post_kept(url: str, payload: bytes, timeout: float):
             conn.close()
             if fresh or attempt == 2:
                 raise
+            with _POOL_LOCK:                                # idle as long as this one: closed too, likely
+                stale = _POOL.pop(u.netloc, [])
+            for other in stale:
+                other.close()
             continue
         if answer.status != 200:
             conn.close()
