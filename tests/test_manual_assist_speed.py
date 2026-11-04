@@ -62,3 +62,21 @@ def test_the_market_is_read_once_for_a_few_seconds(tmp_path, sdk_types):
     clock["t"] += manual_assist.MARKET_KEEP_S + 1
     levels({"coin": "AVAX", "unit": "4h"})
     assert reads.count("metaAndAssetCtxs") == 2
+
+
+def test_a_unit_s_first_opening_reads_its_three_series_together(tmp_path, sdk_types):
+    """Profiled on the VPS (2026-11-04): a unit's first opening read its three candle series one after the other,
+    0.38 s each — 1.2–1.6 s. They are asked together: one series' wait."""
+    import time as _time
+    s = scene(tmp_path)
+    clock = {"t": s.now_ms() / 1000}
+    real = s.desk.service._testnet_info
+    def info(body):
+        if body.get("type") == "candleSnapshot":
+            _time.sleep(0.2)
+            return []
+        return real(body)
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: clock["t"])
+    t0 = _time.perf_counter()
+    levels({"coin": "AVAX", "unit": "4h"})
+    assert _time.perf_counter() - t0 < 0.45                      # three reads one after the other took 0.6 s
