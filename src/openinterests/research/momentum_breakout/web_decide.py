@@ -2166,9 +2166,14 @@ def _handler(desk: Desk):
                 self.end_headers()
                 return None
             if url.path == ASSET_VIEW_PATH:
-                coin = (parse_qs(url.query).get("coin") or [""])[0]
+                q = parse_qs(url.query)
+                coin = (q.get("coin") or [""])[0]
                 try:
                     with desk.service._verrou:
+                        #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS itself):
+                        #: `profile=1` writes this request's costliest functions to the service's journal
+                        if (q.get("profile") or [""])[0] == "1":
+                            return self._send(200, _profiled(f"asset view {coin}", lambda: desk.asset_view(coin)))
                         return self._send(200, desk.asset_view(coin))
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset view %s", coin)
@@ -2238,6 +2243,24 @@ def _handler(desk: Desk):
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})
             return self._send(200, out)
     return API
+
+
+def _profiled(what: str, call):
+    """`call()`, its costliest functions said in the journal — wall time, and the time spent waiting on the network
+    apart — for a request asked `profile=1`."""
+    import cProfile
+    import io
+    import pstats
+    pr = cProfile.Profile()
+    t0 = time.perf_counter()
+    pr.enable()
+    try:
+        return call()
+    finally:
+        pr.disable()
+        buf = io.StringIO()
+        pstats.Stats(pr, stream=buf).sort_stats("cumulative").print_stats(25)
+        log.info("profile %s: %.0f ms\n%s", what, (time.perf_counter() - t0) * 1000, buf.getvalue()[-6000:])
 
 
 def serve(desk: Desk, port: int) -> ThreadingHTTPServer:

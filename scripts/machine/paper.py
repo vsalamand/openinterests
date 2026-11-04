@@ -108,7 +108,8 @@ def render_live(snap, paper_dir) -> None:
         _render_live(snap, paper_dir)
     with _timed("spot"):
         refresh_spot()
-    logging.getLogger(__name__).info("render cpu: %s", " · ".join(f"{k} {v:.1f}s" for k, v in TIMES.items()))
+    #: SAID IN THE UNIT'S JOURNAL (2026-11-04: logged at INFO, the run's logging kept it silent)
+    print("render cpu: " + " · ".join(f"{k} {v:.1f}s" for k, v in TIMES.items()), flush=True)
 
 
 def refresh_spot() -> None:
