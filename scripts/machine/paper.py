@@ -224,6 +224,31 @@ def _replay(chemin, dashboard_url=None) -> int:
     return 0 if rendu["identical"] else 1
 
 
+#: ONE RUN PROFILED ON DEMAND (Vincent, 2026-11-04: measure on the VPS without installing anything): a file of this
+#: name in the paper directory makes the next run say its costliest functions in its journal; the run removes it
+PROFILE_NEXT = "profile-next"
+
+
+def profiled_once(paper_dir, call):
+    """`call()`, profiled when `PROFILE_NEXT` is there (then removed): its 30 costliest functions printed."""
+    flag = Path(paper_dir) / PROFILE_NEXT
+    if not flag.exists():
+        return call()
+    flag.unlink(missing_ok=True)
+    import cProfile
+    import io
+    import pstats
+    pr = cProfile.Profile()
+    pr.enable()
+    try:
+        return call()
+    finally:
+        pr.disable()
+        buf = io.StringIO()
+        pstats.Stats(pr, stream=buf).sort_stats("cumulative").print_stats(30)
+        print("profile of this run:\n" + buf.getvalue()[-8000:], flush=True)
+
+
 def main(argv=None, *, environ=None, transport=None, market=None, render=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     verbes = parser.add_subparsers(dest="verbe", required=True)
@@ -271,8 +296,8 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
             print(f"demonstration requested: {chemin} — sent at the next run")
             return 0
         cote = None if args.verbe == "run" else (1 if args.side == "long" else -1)
-        snap = pilote(config, transport=transport, market=market,
-                      render=render or render_live).run(inject_side=cote)
+        snap = profiled_once(config["paper_dir"], lambda: pilote(config, transport=transport, market=market,
+                                                                 render=render or render_live).run(inject_side=cote))
         #: THE DEMONSTRATION PILOT, after the product's, in its own journal:
         #: it runs only once the admin has asked for a demonstration.
         if args.verbe == "run" and (Path(config["paper_dir"]) / DEMO_DIR).exists():

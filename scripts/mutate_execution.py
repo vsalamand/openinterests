@@ -262,6 +262,8 @@ ORDER_PATH_SUITES = [
     "tests/test_manual_networks.py",
     #: A RESTING ENTRY FILLED IN PARTS (Vincent's BTC #323, 2026-11-03)
     "tests/test_execution_partial_fills.py",
+    #: A PAGE READS EACH REGISTRY ONCE, A PRESS IN FULL (2026-11-04)
+    "tests/test_registry_shared_reads.py",
     "tests/test_manual_end_to_end.py",
     "tests/test_manual_ends.py",
     "tests/test_manual_journal.py",
@@ -1163,6 +1165,11 @@ MUTATIONS = [
     # ------------------------------------------------------------------
     # LE JOURNAL SÉCURISÉ (L4a-1 T1b-i) — une mutation par propriété.
     # ------------------------------------------------------------------
+
+    {"property": "L4", "file": J,
+     "what": "a display's copy of a registry ignores a line appended",
+     "old": """        cle = (str(chemin), st.st_mtime_ns, st.st_size)""",
+     "new": """        cle = str(chemin)"""},
 
     {"property": "L4", "file": J,
      "what": "le verrou attend son tour au lieu de refuser",

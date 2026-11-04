@@ -518,7 +518,9 @@ class Service:
             before = self._display
             self._display = True
             try:
-                yield
+                #: AND EACH REGISTRY READ ONCE WHILE IT IS UNCHANGED (2026-11-04)
+                with registry.shared_reads():
+                    yield
             finally:
                 self._display = before
         return scope()
