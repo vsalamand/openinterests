@@ -62,34 +62,43 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-11-02)
+## 2 · Position actuelle (2026-11-04)
 
-**Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 : les campagnes de
-qualification sont abandonnées, ni campagne ni bilan ne sont plus des prérequis). Vincent choisit ses trades et ses gestes
-quand il le souhaite, sans fenêtre, sans liste imposée et sans nouveau GO à chaque changement de code. Mécanisme (#1169,
-`docs/machine/MOMENTUM-TESTNET.md` §6) : une **autorisation permanente** `testnet-standing-2026-11-02` (réseau Testnet,
-compte `0x…6ba7`, aucune fenêtre ni empreinte) ; désarmement opérateur à son nom ; le négociant n'ouvre que sur un
-commit intact, journalise `code_running` (commit et empreinte du chemin d'ordre) et n'ouvre plus rien si son code change
-sous lui, jusqu'au redémarrage. Inchangés : Approve et Confirm sur chaque ordre, le risque du Profil, les protections
-des positions, le disjoncteur, le contrôle de retrait. Mainnet garde son GO de campagne ; l'autorisation permanente ne
-l'ouvre jamais. La campagne `qualification-testnet-2026-10-30` est close le 2026-11-02 (disjoncteur armé à son nom, GO
-archivé `go-2026-11-01-0a3dcdf0-closed-2026-11-02.json`).
+**Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 ; les campagnes de
+qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TESTNET.md` §6) :
+- une autorisation permanente `testnet-standing-2026-11-02`, sur le réseau Testnet et le compte `0x…6ba7` seulement ;
+- le négociant n'ouvre que sur un commit intact, journalise `code_running` et n'ouvre plus rien si son code change.
 
-**En service sur le VPS : `9dfbc8ec`** (2026-11-02, opérations autorisées explicitement par Vincent ; bundle du commit
-exact, avance rapide). Compte relu à plat avant les opérations (51,880723 USDC, aucune position, aucun ordre).
-Autorisation écrite et désarmement à son nom ; négociant redémarré à la main, jamais `enable` : `code_running`
-`9dfbc8ec` (seq 326), contrôle de retrait `refused_permission` (seq 327), `campaign_open` `testnet-standing-2026-11-02`
-(seq 328). Services longs redémarrés, pages qui répondent. **Passe horaire des faits de Markets** installée et activée
-(`openinterests-markets-facts.timer`, à :20) ; **corrigée et mesurée** (#1172 – #1175, déployés ; revue de Vincent du 2026-11-02) : chaque marché évalué à son propre
-instant et publié tous les cinq, reprise par les plus anciens, fin propre avant la limite, « pending » distinct d'une
-valeur indisponible, renouvellement hebdomadaire étalé, alerte si un marché reste trois heures sans faits frais, aucune
-lecture pendant celles du moteur. Mesuré : régime 346/346 en 14 min (7 573 de poids) ; heure lourde de 00:20 (1h, 4h,
-12h et Daily ensemble, environ 27 400 de poids) 236/346 en 35 min, le reste repris en tête à 01:20 ; plafond de la passe
-jamais dépassé. **L'élargissement de sa fenêtre à :14 (#1176, `deploy/`, tête `02c6d6d1`) attend la ratification de
-Vincent. Ce déploiement porte le processus de trading manuel
-(#1166), « 2.3% » (#1168), l'autorisation permanente (#1169) et le chemin du script des faits (#1170, sa première passe
-avait échoué sur « No module named 'openinterests' »). Déploiements précédents de la phase : `e0d01e2b` le 2026-10-27,
-`739cb167` et `1afa5561` le 2026-10-29, `87668a37` et `4fb1dfd6` le 2026-10-30, `0a3dcdf0` le 2026-11-01. Ce qui est en service :
+Inchangés : la confirmation par l'utilisateur de chaque ordre, le risque du Profil, les protections, le disjoncteur et
+le contrôle de retrait. Mainnet garde son propre GO.
+
+**Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
+les stratégies en pause.
+
+**En service sur le VPS : `1db51e00`** (2026-11-03, GO de Vincent). Le négociant tourne sur ce commit, démarré à la
+main, jamais activé au redémarrage du serveur. Ce déploiement porte :
+- la page de l'actif mise à jour sur place, sans rechargement (#1185, #1187) : le graphique garde ses bougies et ses
+  lignes se déplacent, nommées ; Market au prix courant ; colonne de gauche fonctionnelle ; listes au-delà de 50 ;
+- un trade manuel exempté de la concordance de prix avec Mainnet ;
+- les trois défauts d'exécution du premier vrai trade, BTC #323 (#1188) : la Target d'un remplissage partiel, le stop
+  attaché en double (annulé au premier cycle), et la grille de prix sous 1 $.
+
+**Le premier vrai trade manuel** est passé le 2026-11-03 : BTC long, limite remplie en huit parts. La position a été
+vérifiée ensuite sur Testnet : un stop, une Target.
+
+**La passe horaire des faits de Markets, observée en réel** (nuit du 2026-11-03 au 04, observateur retiré ensuite) :
+- Markets n'a montré aucune valeur périmée ni en attente entre 00:00 et 02:00 UTC ;
+- la passe lourde de 00:20 a pris 54 min et s'est arrêtée à sa limite avec 345 marchés sur 347 ; elle a surtout
+  attendu le plafond de lectures, pour 37 s de calcul ;
+- les deux marchés restants ont été repris par la passe suivante (347 sur 347 en 645 s) ;
+- les passes ordinaires durent environ 13 min ;
+- la fenêtre élargie (#1176) est en service.
+
+**Le VPS sature** (1 vCPU, 961 Mo). Il échange en continu avec la mémoire de disque, 300 à 500 pages par seconde depuis
+au moins le 2026-11-02, avec des pics de charge à 20–28. Toutes les tâches en échec depuis le 2026-11-02 sont des
+dépassements de délai. Décision de Vincent : passer à 2 vCPU et 4 Go (§4).
+
+Ce qui est en service depuis les phases précédentes :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
   clôture, sinon le plus proche devant ; ordre de la stratégie conservé (option B) ; une période non couverte
   ou une bougie manquante = « Unknown », jamais une absence prouvée. **Limite produit conservée** : environ
@@ -144,12 +153,42 @@ sans décision explicite.
 
 ## 3 · Pourquoi cette étape
 
-Les retours de Vincent du 2026-10-27 portaient sur l'usage quotidien : comprendre et régler une stratégie
-(Playbook), distinguer ce qu'une entrée attend, ce qu'elle autorise et ce qui s'est passé (quatre parcours),
-la lenteur et la fréquence de Telegram. Le produit en service doit être lisible avant toute nouvelle
-campagne d'ordres.
+Le premier vrai trade manuel (BTC #323, 2026-11-03) a fait apparaître ce que les scènes de test ne montraient pas :
+- des défauts d'exécution sur un remplissage partiel, corrigés et déployés ;
+- une page qui change de forme à chaque état du trade ;
+- des prix écrits de quatre façons ;
+- une lenteur liée au serveur ;
+- un Telegram encombré d'alertes techniques.
+
+Vincent a tranché six points le 2026-11-03. La phase rend la page de l'actif fiable et lisible pour trader tous les
+jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
+
+**Phase en cours (depuis le 2026-11-03) : les six décisions de Vincent après le premier vrai trade**, intégrées au
+mandat du trade manuel (révision 8, §0septies, #1189) :
+- prix au format Hyperliquid partout ;
+- envoi en un seul appui, sans ordre sur des chiffres changés ;
+- bloc de trade permanent ;
+- Markets en « Long » / « Short » dès le premier remplissage, « Order » sinon ;
+- VPS en 2 vCPU et 4 Go ;
+- Telegram réservé aux recommandations, et les erreurs techniques suivies jusqu'à leur résolution.
+
+Revue de référence : `openinterests-reviews/44-asset-page-ux-review`.
+
+Avancement :
+- **D1, #1190, tête `726a5543`** : registre d'incidents et Telegram limité aux recommandations. Attend la ratification
+  de Vincent (elle touche le registre des surfaces visibles).
+- **D2, #1191, tête `4156e29e`, empilée sur D1** : prix, étiquettes, colonne de gauche au réseau de l'ordre, lignes
+  nommées en position, Move Target. Attend la ratification de Vincent (références réépinglées).
+- **D3, vitesse de la page, et D4, maquettes groupées du bloc permanent et de l'envoi en un appui** : en cours, jusqu'au
+  checkpoint C1.
+- **D5, construction des maquettes validées** : checkpoint C2.
+
+Pour le VPS, il manque deux informations : l'hébergeur ou l'offre actuelle (l'adresse appartient à Limestone Networks),
+et le montant de l'enveloppe d'hébergement autorisée. Aucune n'est documentée dans le dépôt.
+
+Ligne d'arrêt du chantier : le 2026-11-29.
 
 **Prises par Vincent le 2026-11-01 et intégrées** : les règles R1 – R5 du Builder (lots A et B mergés).
 **Ratifié par Vincent le 2026-11-01 : le mandat « Processus de trading manuel »** (révision 5, base 512cc276,
