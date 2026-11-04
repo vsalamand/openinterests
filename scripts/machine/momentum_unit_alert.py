@@ -26,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.paper.model import local_time  # noqa: E402
+from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
 from openinterests.research.paper.telegram_text import _b, esc  # noqa: E402
 
@@ -39,6 +40,49 @@ ATTEMPTS = 3
 _ERROR = re.compile(r"(Error|Exception|Refused|refused|Failed|failed)\b")
 #: A UNIT IS SAID AT MOST ONCE PER HOUR (a timer every minute would otherwise say it sixty times)
 QUIET_S = 3600
+
+
+def said_lately(state, unit: str, now: float) -> bool:
+    """True when this unit was SAID — sent and taken by Telegram — less than an hour ago. Reads only. No
+    state, or a state it cannot read: False — the alert goes out."""
+    if not state:
+        return False
+    try:
+        stamp = Path(state) / f"{unit}.said"
+        return stamp.is_file() and now - float(stamp.read_text().strip() or 0) < QUIET_S
+    except (OSError, ValueError):
+        return False
+
+
+def mark_said(state, unit: str, now: float) -> None:
+    """Starts the unit's quiet hour — called only once the message is sent. A stamp it cannot write is
+    said on stderr and never fails the alert already sent."""
+    if not state:
+        return
+    try:
+        stamp = Path(state) / f"{unit}.said"
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text(f"{now:.0f}\n")
+    except OSError as exc:
+        print(f"quiet hour not recorded for {unit}: {type(exc).__name__}", file=sys.stderr)
+
+
+#: THE DEPLOYMENT'S NETWORK, as its trader's unit declares it (`OI_NETWORK`): the alert's own unit names none
+TRADER_UNIT = "openinterests-momentum-trader.service"
+
+
+def deployment_network(environ) -> "str | None":
+    """`testnet` or `mainnet` — the alert's environment, else the trader's unit; None when neither says it."""
+    said = (environ.get("OI_NETWORK") or "").strip().lower()
+    if said:
+        return said
+    try:
+        out = subprocess.run(["systemctl", "show", TRADER_UNIT, "-p", "Environment"], capture_output=True,
+                             text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"\bOI_NETWORK=(\w+)", out)
+    return m.group(1).lower() if m else None
 
 
 def systemd_show(unit: str) -> dict:
@@ -106,7 +150,8 @@ def text(unit: str, info: dict, error: "str | None", *, root=MOMENTUM_DIR) -> st
     return "\n".join(lines)
 
 
-def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail, clock=None) -> int:
+def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail, clock=None, transport=None,
+         network_of=deployment_network) -> int:
     argv = sys.argv[1:] if argv is None else argv
     environ = os.environ if environ is None else environ
     dry = "--dry-run" in argv
@@ -144,6 +189,22 @@ def main(argv=None, environ=None, *, show=systemd_show, journal=journal_tail, cl
         print(f"incident NOT recorded ({exc}): {plain}", file=sys.stderr, flush=True)
         return 1
     print(f"incident recorded for {unit}", flush=True)
+    #: MAINNET'S PERIMETER KEPT (review of 726a5543): beside the register, its alert still goes to Telegram, once an
+    #: hour per unit — and when the network cannot be read, as before
+    if network_of(environ) == "testnet":
+        return 0
+    missing = [n for n in ("OI_TG_TOKEN_AGENT", "OI_TG_CHAT_AGENT") if not environ.get(n)]
+    if missing:
+        print(f"alert not sent: missing {missing}", file=sys.stderr)
+        return 0
+    if said_lately(environ.get("OI_ALERT_STATE"), unit, now):
+        print(f"{unit} already said within the hour: nothing sent", flush=True)
+        return 0
+    (transport or TransportTelegram()).send_message(environ["OI_TG_TOKEN_AGENT"], int(environ["OI_TG_CHAT_AGENT"]),
+                                                    message, html=True)
+    #: THE HOUR STARTS ONLY ONCE THE MESSAGE IS OUT: a failed send leaves the next failure free to speak
+    mark_said(environ.get("OI_ALERT_STATE"), unit, now)
+    print(f"alert sent for {unit}", flush=True)
     return 0
 
 

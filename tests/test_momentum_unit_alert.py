@@ -55,7 +55,7 @@ def _recorded(tmp_path):
 def test_the_failed_detection_names_its_close_and_its_last_error(tmp_path):
     m = script()
     assert m.main(["openinterests-momentum-detect.service"], env(OI_ALERT_STATE=str(tmp_path / "alerts")),
-                  show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600) == 0
+                  show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600, network_of=lambda e: "testnet") == 0
     [sent] = _recorded(tmp_path)
     assert sent.startswith("Momentum detection failed · 4h close of 18:00 Paris")
     assert "3 attempts failed: no plan comes from this close." in sent
@@ -91,7 +91,7 @@ def test_the_notifier_says_its_failure_and_the_installer_installs_the_alert():
 
 def test_a_dry_run_sends_nothing(capsys):
     assert script().main(["--dry-run", "openinterests-momentum-detect.service"], env(),
-                         show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600) == 0
+                         show=lambda u: SHOW_1600, journal=lambda u: JOURNAL_1600, network_of=lambda e: "testnet") == 0
     assert "Momentum detection failed" in capsys.readouterr().out
 
 
@@ -168,7 +168,8 @@ def test_a_failed_engine_pass_names_its_close_what_it_wrote_and_its_last_error(t
     show = {"Result": "exit-code", "ExecMainStartTimestamp": "@1791808920", "Description": "OpenInterests - engine"}
     assert script().main(["openinterests-strategies-engine.service"],
                          env(OI_MOMENTUM_DIR=str(tmp_path), OI_ALERT_STATE=str(tmp_path / "alerts")),
-                         show=lambda u: show, journal=lambda u: ["RuntimeError: the read failed"]) == 0
+                         show=lambda u: show, journal=lambda u: ["RuntimeError: the read failed"],
+                         network_of=lambda e: "testnet") == 0
     [sent] = _recorded(tmp_path)
     assert sent.splitlines() == ["Strategy engine failed · close of 14:00 Paris",
                                  "3 attempts failed · 2 recommendations written; the rest of this close is not judged.",

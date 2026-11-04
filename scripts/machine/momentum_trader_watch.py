@@ -7,8 +7,8 @@
 When the trader stopped answering (a reboot of the VPS takes its key away),
 it reads the Testnet account publicly and records once, in the incident
 register, what is held and whether a stop protects it; once more when the
-trader runs again (`momentum_breakout/watch.py`). Since 2026-11-03 nothing is
-sent to Telegram (manual trade mandate §0septies.6). It refuses to run next to
+trader runs again (`momentum_breakout/watch.py`). Since 2026-11-03, on Testnet,
+nothing is sent to Telegram (manual trade mandate §0septies.6); on Mainnet, as before. It refuses to run next to
 anything that names a key. `--dry-run` prints instead. Exit 2 when refused.
 """
 from __future__ import annotations
@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.machine.l4.service import testnet_reader  # noqa: E402
+from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.research.momentum_breakout import watch  # noqa: E402
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
 
@@ -44,9 +45,14 @@ def main(argv=None, environ=None, *, transport=None, read=None, clock=time.time)
     except (PilotRefusal, ValueError) as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    del transport                                           # Telegram carries recommendations only (§0septies.6)
     if "--dry-run" in argv:
         send = print
+    elif (environ.get("OI_NETWORK") or "").strip().lower() != "testnet":
+        #: MAINNET'S PERIMETER KEPT (review of 726a5543): the watch says it on Telegram, as before
+        telegram = transport or TransportTelegram()
+
+        def send(text):
+            telegram.send_message(environ["OI_TG_TOKEN_AGENT"], int(environ["OI_TG_CHAT_AGENT"]), text, html=True)
     else:
         #: A TRADER THAT STOPPED ANSWERING IS A TECHNICAL INCIDENT (Vincent, 2026-11-03, manual trade mandate
         #: §0septies.6): written to the register where it is analysed and followed to its resolution — never sent

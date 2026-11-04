@@ -1,7 +1,7 @@
 """NO TELEGRAM MESSAGE FOR A MANUAL TRADE (arbitrage A, ratified by Vincent 2026-11-02; manual trade process mandate,
 revision 6, §0quinquies.10, lot 4): neither a card nor its follow — the order sent, filled, protected, the Target sale,
-the exit —; its follow is read on its asset's page. The trader's critical alerts (« ⚠️ ») no longer leave either since 2026-11-03 (§0septies.6): they are
-noted on the trade as anomalies its pages show. A strategy's trade keeps every message. On the
+the exit —; its follow is read on its asset's page. Every trade's critical alert (« ⚠️ ») is also noted on it as an anomaly its pages show; on Testnet the process
+keeps every message of the trader from Telegram (§0septies.6, `test_momentum_trader_messages`). On the
 Testnet double."""
 from __future__ import annotations
 
@@ -20,23 +20,23 @@ def test_a_manual_trade_from_its_order_to_its_exit_says_nothing_on_telegram(tmp_
     assert s.tn.sent == [] and s.tn.edits == []
 
 
-def test_a_critical_alert_of_a_manual_trade_is_recorded_on_its_trade_never_sent(tmp_path, sdk_types):
+def test_a_critical_alert_is_noted_on_its_trade_and_kept_from_telegram_on_testnet(tmp_path, sdk_types):
     """Vincent, 2026-11-03 (manual trade mandate §0septies.6): « Telegram : recommandations uniquement sur Testnet. Les
-    anomalies des trades restent visibles dans Trade et Positions. » A manual trade's critical alert is noted on its
-    trade, as an anomaly its pages show; nothing leaves on Telegram."""
+    anomalies des trades restent visibles dans Trade et Positions. » A critical alert is noted once on its trade, as an
+    anomaly its pages show; the trader hands it to its `send` as on Mainnet, and on Testnet the process's `send` keeps it
+    from Telegram (`test_momentum_trader_messages`)."""
     s = Manual(tmp_path, mark="10.5")
     m = s.create(kind="limit", price="10.2", stop="10", target="12")
     line, _q = s.confirm(m)
     tr = s.tn.trader
-    assert tr._say(f"{line['intention_id']}:unprotected", "⚠️ <b>#1 AVAX · no stop resting</b>", alert=True) is False
-    assert s.tn.sent == []
+    assert tr._say(f"{line['intention_id']}:unprotected", "⚠️ <b>#1 AVAX · no stop resting</b>", alert=True) is True
     [a] = s.log("anomaly")
     assert (a["intention_id"], a["key"], a["text"]) == (line["intention_id"], f"{line['intention_id']}:unprotected",
                                                           "#1 AVAX · no stop resting")
     #: the same anomaly said again is noted once
     tr._say(f"{line['intention_id']}:unprotected", "⚠️ <b>#1 AVAX · no stop resting</b>", alert=True)
     assert len(s.log("anomaly")) == 1
-    assert tr._say(f"{line['intention_id']}:exit", "<b>#1 AVAX · Closed</b>") is False and s.tn.sent == []
+    assert tr._say(f"{line['intention_id']}:exit", "<b>#1 AVAX · Closed</b>") is False      # its follow: never
 
 
 def test_the_anomaly_is_shown_dated_on_trade_and_positions(tmp_path, sdk_types):

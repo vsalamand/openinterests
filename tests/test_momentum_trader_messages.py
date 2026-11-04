@@ -106,7 +106,8 @@ def test_the_process_hands_the_trader_both_verbs(tmp_path, sdk_types):
         mid = trader.send("<b>x</b>")
         assert isinstance(mid, int) and trader.edit is not None
         trader.edit(mid, "<b>y</b>")
-        assert tg.envoyes[mid]["text"] == "<b>y</b>"
+        #: ON TESTNET, KEPT FROM TELEGRAM (§0septies.6): both verbs wired, nothing sent
+        assert tg.envoyes == {}
     finally:
         trader.close()
 
@@ -202,3 +203,25 @@ def test_the_ask_and_the_limit_stay_in_the_trader_s_log(tmp_path, sdk_types):
     f = tn.sc.store.load(PID)
     sent = testnet.by_intention(list(tn.log()))[f["approval"]["intention_id"]]
     assert (sent["ask"], sent["limit"]) == ("3.45", "3.4569")
+
+def test_on_testnet_the_process_keeps_every_trade_message_from_telegram():
+    """Vincent, 2026-11-03 (manual trade mandate §0septies.6): « Telegram : recommandations uniquement sur Testnet » —
+    review of 726a5543: a strategy's alert still left through `_say`. On Testnet the process's two verbs write to the
+    trader's journal, whatever the trade's origin; on Mainnet they send as before."""
+    m = _script()
+    tg = TelegramDouble(jeton="t", chat=1)
+    send, edit = m.messages_for("testnet", tg, "t", 1)
+    first = send("⚠️ <b>#7 SUI · Target sale not resting</b>")
+    edit(first, "<b>#7 SUI · Filled</b>")
+    assert first != send("<b>#7 SUI · Order sent</b>") and tg.envoyes == {}
+    send, edit = m.messages_for("mainnet", tg, "t", 1)
+    sent = send("<b>#7 SUI · Order sent</b>")
+    assert [x["text"] for x in tg.envoyes.values()] == ["<b>#7 SUI · Order sent</b>"] and sent in tg.envoyes
+
+
+def test_a_strategy_trade_s_critical_alert_is_an_anomaly_on_its_trade(tmp_path, sdk_types):
+    tn = opened(tmp_path)
+    ident = tn.trader._trades()[0]["ident"]
+    assert tn.trader._say(f"{ident}:unprotected", "⚠️ <b>#1 COINA · no stop resting</b>", alert=True) is True
+    [a] = tn.log("anomaly")
+    assert (a["intention_id"], a["text"]) == (ident, "#1 COINA · no stop resting")

@@ -288,15 +288,15 @@ class Trader:
         raised is retried at the next cycle; a note left « sending » (a stop
         before the answer) is « unknown »: a critical alert is then sent
         again, marked as a possible repeat; another message is not. A MANUAL TRADE SAYS NOTHING ON TELEGRAM (arbitrage
-        A, ratified 2026-11-02): its follow is read on its asset's page; since 2026-11-03 (manual trade mandate
-        §0septies.6: « Telegram : recommandations uniquement »), its critical alerts neither: each is noted once on the
-        trade as an ANOMALY, which its pages show (Trade, Positions)."""
+        A, ratified 2026-11-02): its follow is read on its asset's page; its critical alerts (« ⚠️ ») still leave.
+        EVERY TRADE'S CRITICAL ALERT IS ALSO AN ANOMALY ITS PAGES SHOW (manual trade mandate §0septies.6, 2026-11-03),
+        noted once; on Testnet the process's `send` keeps every message from Telegram (`momentum_trader.kept`)."""
         ident = key.split(":", 1)[0]
-        if self._manual(ident):
-            if text.startswith(("⚠️", REPEAT + "⚠️")) and not any(
-                    l["event"] == "anomaly" and l.get("key") == key for l in self._lines()):
-                plain = html.unescape(re.sub(r"<[^>]+>", "", text.replace(REPEAT, "", 1))).replace("⚠️", "", 1).strip()
-                self._note("anomaly", intention_id=ident, key=key, text=plain)
+        alert_text = text.startswith(("⚠️", REPEAT + "⚠️"))
+        if alert_text and not any(l["event"] == "anomaly" and l.get("key") == key for l in self._lines()):
+            plain = html.unescape(re.sub(r"<[^>]+>", "", text.replace(REPEAT, "", 1))).replace("⚠️", "", 1).strip()
+            self._note("anomaly", intention_id=ident, key=key, text=plain)
+        if not alert_text and self._manual(ident):
             return False
         states = [l["state"] for l in self._lines()
                   if l["event"] == "message" and l.get("key") == key]

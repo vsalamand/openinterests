@@ -2,6 +2,7 @@
 """THE INCIDENT REGISTER — technical errors detected, analysed and followed to their resolution.
 
     python scripts/machine/incidents.py list
+    python scripts/machine/incidents.py check            # at each work session's opening and each deployment
     python scripts/machine/incidents.py note <unit> "<what the analysis found>"
     python scripts/machine/incidents.py resolve <unit> "<what resolved it: a commit, a change>"
 
@@ -10,7 +11,9 @@ erreurs techniques sont détectées, analysées et suivies jusqu'à résolution 
 suffit pas. » A failed unit (`momentum_unit_alert.py`) and a trader that stopped answering (`momentum_trader_watch.py`)
 append their incident to `$OI_ALERT_STATE/incidents.jsonl`. This reads it: an incident is a unit's failures since its
 last resolution; it stays OPEN until a resolution is written with its words, and a failure after it opens it again.
-Each analysis is noted beside it. Nothing here restarts, changes or sends anything.
+Each analysis is noted beside it. `check` — run at the opening of each work session and at each deployment (manual
+trade mandate §0septies.6) — lists the open incidents and fails while one open for more than a day has no analysis
+written. Nothing here restarts, changes or sends anything.
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+DAY_MS = 24 * 3600 * 1000
 REGISTER = Path(os.environ.get("OI_ALERT_STATE") or "/var/lib/openinterests/alerts") / "incidents.jsonl"
 
 
@@ -75,7 +79,7 @@ def _utc(ms: int) -> str:
 
 def main(argv=None, *, reg: Path = REGISTER, clock=time.time) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if not argv or argv[0] not in ("list", "note", "resolve"):
+    if not argv or argv[0] not in ("list", "check", "note", "resolve"):
         print(__doc__, file=sys.stderr)
         return 2
     if argv[0] == "list":
@@ -88,6 +92,15 @@ def main(argv=None, *, reg: Path = REGISTER, clock=time.time) -> int:
                 print(f"     analysis: {note}")
         print(f"{len(found)} open incident{'s' if len(found) != 1 else ''}")
         return 0
+    if argv[0] == "check":
+        #: EXAMINED WITHIN A DAY: an incident open for more than DAY_MS without an analysis fails the check
+        now_ms = int(clock() * 1000)
+        late = [g for g in open_incidents(reg) if not g["analysis"] and now_ms - g["first_ms"] > DAY_MS]
+        for g in open_incidents(reg):
+            print(f"{'LATE' if g in late else 'OPEN'} {g['unit']} · {g['count']} · since {_utc(g['first_ms'])}"
+                  + (f" · analysis: {g['analysis'][-1]}" if g["analysis"] else " · no analysis yet"))
+        print(f"{len(late)} open for more than a day without analysis")
+        return 1 if late else 0
     if len(argv) != 3 or not argv[2].strip():
         print(f"{argv[0]}: a unit and its words", file=sys.stderr)
         return 2

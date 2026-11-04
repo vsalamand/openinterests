@@ -105,9 +105,9 @@ JOURNAL = ["Starting x", "Traceback (most recent call last):", "RuntimeError: th
            "openinterests-momentum-trader.service: Failed with result 'exit-code'."]
 
 
-def _send(m, tmp_path, double, now):
-    del double                                              # nothing is sent: kept to show it
-    return m.main([TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL, clock=lambda: now)
+def _send(m, tmp_path, double, now, net="testnet"):
+    return m.main([TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL, clock=lambda: now,
+                  transport=double, network_of=lambda e: net)
 
 
 def _incidents(tmp_path):
@@ -145,7 +145,7 @@ def test_a_register_it_cannot_write_fails_the_alert_and_says_it_in_the_journal(t
     blocked.write_text("not a directory")
     m = _load("momentum_unit_alert")
     assert m.main([TRADER], {**env(), "OI_ALERT_STATE": str(blocked / "alerts")}, show=lambda u: SHOW,
-                  journal=lambda u: JOURNAL, clock=lambda: 1_800_000_000) == 1
+                  journal=lambda u: JOURNAL, clock=lambda: 1_800_000_000, network_of=lambda e: "testnet") == 1
     assert "RuntimeError: the transport refused" in capsys.readouterr().err
 
 
@@ -209,10 +209,31 @@ def test_the_heartbeat_units_are_optional_light_and_alert_too():
 
 # -- a dry run records nothing ------------------------------------------------------------------------
 
+@pytest.mark.parametrize("net", ["mainnet", None])
+def test_on_mainnet_or_an_unread_network_the_alert_is_also_sent_once_an_hour(tmp_path, net):
+    """Review of 726a5543: Mainnet's perimeter kept — beside the register, the alert goes to Telegram once an hour per
+    unit, as before; a network that cannot be read is treated so."""
+    m, double = _load("momentum_unit_alert"), TelegramDouble(jeton=JETON, chat=CHAT)
+    t0 = 1_800_000_000
+    for minute in range(60):
+        assert _send(m, tmp_path, double, t0 + 60 * minute, net=net) == 0
+    assert len(double.envoyes) == 1 and len(_incidents(tmp_path)) == 60
+    [sent] = [x["text"] for x in double.envoyes.values()]
+    assert sent == ("⚠️ <b>OpenInterests - Momentum Breakout Testnet trader failed</b>\n"
+                    "Result: exit-code · RuntimeError: the transport refused")
+    assert _send(m, tmp_path, double, t0 + 3600, net=net) == 0
+    assert len(double.envoyes) == 2
+
+
+def test_the_network_is_the_alert_s_own_else_its_trader_unit_s():
+    m = _load("momentum_unit_alert")
+    assert m.deployment_network({"OI_NETWORK": "Mainnet"}) == "mainnet"
+
+
 def test_a_dry_run_records_nothing(tmp_path, capsys):
     m = _load("momentum_unit_alert")
     assert m.main(["--dry-run", TRADER], env(tmp_path), show=lambda u: SHOW, journal=lambda u: JOURNAL,
-                  clock=lambda: 1_800_000_000) == 0
+                  clock=lambda: 1_800_000_000, network_of=lambda e: "testnet") == 0
     assert _incidents(tmp_path) == [] and "Testnet trader failed" in capsys.readouterr().out
 
 
