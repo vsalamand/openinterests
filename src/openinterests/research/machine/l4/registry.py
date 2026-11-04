@@ -141,8 +141,17 @@ def _read_fresh(path) -> dict:
         lignes, precedent, debut = list(deja[2]), (deja[2][-1]["sha"] if deja[2] else GENESIS), deja[0]
     else:
         lignes, precedent, debut = [], GENESIS, 0
+    #: LE TEXTE TENU UNE FOIS (2026-11-04 : la lecture du journal papier, 32 Mo, culminait à 246 Mo pour 110 Mo de
+    #: lignes — octets, texte et lignes de texte tenus ensemble pendant l'analyse ; l'exécution papier touchait sa limite
+    #: de 200 Mo à chaque minute) : chacun est lâché dès qu'il a servi, le découpage et les contrôles restent les mêmes
+    taille, empreinte = len(octets), hashlib.sha256(octets).digest()
     brut = octets[debut:].decode("utf-8", errors="replace")
-    for numero, texte in enumerate(brut.splitlines(keepends=True), start=len(lignes)):
+    del octets
+    textes = brut.splitlines(keepends=True)
+    del brut
+    for rang in range(len(textes)):
+        numero, texte = len(lignes), textes[rang]
+        textes[rang] = None
         if not texte.endswith("\n"):
             return {"verdict": INDETERMINE, "lines": tuple(lignes),
                     "why": f"fin tronquée à la ligne {numero}"}
@@ -162,8 +171,9 @@ def _read_fresh(path) -> dict:
                     "why": f"ligne {numero} : empreinte fausse"}
         lignes.append(ligne)
         precedent = ligne["sha"]
-    _VERIFIED[str(chemin)] = (len(octets), hashlib.sha256(octets).digest(), tuple(lignes))
-    return {"verdict": INTACT, "lines": tuple(lignes), "why": ""}
+    lignes = tuple(lignes)
+    _VERIFIED[str(chemin)] = (taille, empreinte, lignes)
+    return {"verdict": INTACT, "lines": lignes, "why": ""}
 
 
 class Writer:
