@@ -20,6 +20,8 @@ class Conn:
         Conn.made.append(self)
 
     def request(self, method, path, body=None, headers=None):
+        if getattr(self, "dead", None):
+            raise self.dead
         if Conn.fail_next:
             raise Conn.fail_next.pop(0)
         self.requests += 1
@@ -74,3 +76,19 @@ def test_a_new_connection_that_fails_is_never_retried(conns):
     with pytest.raises(OSError):
         read({"type": "meta"})
     assert len(conns.made) == 1
+
+
+def test_several_kept_connections_the_server_closed_do_not_fail_the_read(conns):
+    """VPS, 2026-11-04 16:19 UTC: after a pause, the proposed prices answered « market not read (RemoteDisconnected) ».
+    Their three series asked together had left three kept connections, all closed by the server since; the read tried
+    one, then another — closed too. The second attempt opens a new connection; the stale ones are dropped."""
+    import http.client
+    read = network.reader("testnet")
+    stale = [Conn("api.hyperliquid-testnet.xyz", 443, 5) for _ in range(3)]
+    for c in stale:
+        c.dead = http.client.RemoteDisconnected("closed by the server")
+    network._POOL["api.hyperliquid-testnet.xyz"] = list(stale)
+    assert read({"type": "metaAndAssetCtxs"}) == {"ok": "metaAndAssetCtxs"}
+    assert len(conns.made) == 4                                  # the three stale, then one new
+    assert all(c.closed for c in stale)                          # the stale ones are not served again
+    assert network._POOL["api.hyperliquid-testnet.xyz"] == [conns.made[-1]]
