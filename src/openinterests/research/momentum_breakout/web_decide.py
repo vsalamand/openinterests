@@ -2149,8 +2149,11 @@ def _handler(desk: Desk):
                 q = parse_qs(url.query)
                 try:
                     with desk.service._verrou:
-                        text = desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                               (q.get("trade") or [None])[0])
+                        page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
+                                                       (q.get("trade") or [None])[0])
+                        #: `profile=1` writes this page's costliest functions to the service's journal
+                        text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
+                                if (q.get("profile") or [""])[0] == "1" else page())
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset page %s", url.query)
                     return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
