@@ -431,10 +431,12 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
 
 
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
-         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None, extra=None) -> str:
+         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None, extra=None,
+         left=None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
-    header, chart, tabs —, the trade panel on the right."""
-    table = columns.facts(capture, bases, extra)
+    header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
+    capture, the bases and the facts hold."""
+    table, per = left if left is not None else (columns.facts(capture, bases, extra), None)
     cfg = config or columns.default()
     i = origin if origin is not None and 0 <= origin < len(cfg["columns"]) else 0
     #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
@@ -442,7 +444,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
     left = ('<aside class="lp"><div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
                                                                      index=i, here=coin, net=net)
-            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net) + "</aside>")
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per)
+            + "</aside>")
     f = table.get(coin)
     side = states.get(coin) if states.get(coin) in ("Long", "Short") else (
         _side_word(state) if state.get("panel") in ("prepared", "filled") else None)

@@ -661,10 +661,26 @@ POP_CSS = """
 
 
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
-         here: "str | None" = None, net: str = "main") -> str:
+         here: "str | None" = None, net: str = "main", per: "dict | None" = None) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
-    shows; the configuration; the states and their pages. JSON in the page."""
+    shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
+    out = per if per is not None else per_market(table)
+    doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
+                      "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
+                                      "sources": list(x["sources"]), "default": default_window(m)}
+                                  for m, x in METRICS.items()},
+                      "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
+                      "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
+                      "net": net},
+                     separators=(",", ":"))
+    safe = doc.replace("</", "<\\/")
+    return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'
+
+
+def per_market(table: dict) -> dict:
+    """Every market's values as numbers, their texts, what goes under them and its price text: the heavy part of `data`,
+    the same for every page while its table holds (2026-11-04: 0.12 s of a warm asset page)."""
     oi_total = sum((f["oi"] for f in table.values() if f.get("oi") is not None), D(0))
     out = {}
     for coin, f in table.items():
@@ -685,13 +701,4 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
             under["oi"] = pct(f["oi"] / oi_total * 100)
         out[coin] = {"v": vals, "t": texts, "u": under, "type": f["type"], "name": ui.name(coin),
                      "px": ui.price_text(f["mark"])}
-    doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
-                      "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
-                                      "sources": list(x["sources"]), "default": default_window(m)}
-                                  for m, x in METRICS.items()},
-                      "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
-                      "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
-                      "net": net},
-                     separators=(",", ":"))
-    safe = doc.replace("</", "<\\/")
-    return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'
+    return out
