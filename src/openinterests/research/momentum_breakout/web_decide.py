@@ -758,9 +758,7 @@ class Desk:
 
     def coin_of(self, slug) -> "str | None":
         """THE ASSET A PAGE'S ADDRESS NAMES (`ui.asset_href`): the market of the latest capture whose slug it is."""
-        from . import capture
-        root = Path(self.service._momentum)
-        cap = capture.latest(root, now_ms=int(self.clock() * 1000)) or {}
+        cap = self.service._capture_now(int(self.clock() * 1000)) or {}
         return next((c for c in sorted(cap.get("ctx", {})) if ui_slug(c) == slug), None)
 
     def _history(self, coin) -> list:
@@ -891,7 +889,8 @@ class Desk:
         from openinterests.research.spot import lists
         from . import asset_page, capture, chart, columns, network
         now_ms = int(self.clock() * 1000)
-        cap = capture.latest(root, now_ms=now_ms)
+        #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
+        cap = self.service._capture_now(now_ms)
         #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
         #: 1 h, 4 h, 24 h and 72 h ago moves with the captures, every five minutes
         minute = now_ms // 60_000

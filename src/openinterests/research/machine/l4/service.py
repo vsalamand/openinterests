@@ -530,12 +530,17 @@ class Service:
         decompressed twice per page (0.3 s on the VPS)."""
         from pathlib import Path as _Path
         from ...momentum_breakout import capture
-        day = _Path(self._momentum) / f"{capture.PREFIX}{capture._day(now_ms)}{capture.SUFFIX}"
-        try:
-            st = day.stat()
+        #: TODAY'S FILE, ELSE YESTERDAY'S — the one `capture.latest` reads (2026-11-04: without today's, every page read
+        #: yesterday's again)
+        key = None
+        for day_ms in (now_ms, now_ms - 86_400_000):
+            day = _Path(self._momentum) / f"{capture.PREFIX}{capture._day(day_ms)}{capture.SUFFIX}"
+            try:
+                st = day.stat()
+            except OSError:
+                continue
             key = (str(day), st.st_mtime_ns, st.st_size)
-        except OSError:
-            key = None
+            break
         if key is None or self._capture_seen[0] != key:
             self._capture_seen = (key, capture.latest(self._momentum, now_ms=now_ms))
         return self._capture_seen[1]
