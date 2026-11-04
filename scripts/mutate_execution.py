@@ -265,7 +265,7 @@ ORDER_PATH_SUITES = [
     #: A PAGE READS EACH REGISTRY ONCE, A PRESS IN FULL (2026-11-04)
     "tests/test_registry_shared_reads.py",
     #: A REGISTRY VERIFIED ONCE PER PROCESS, THEN BY ITS NEW LINES (2026-11-04)
-    "tests/test_registry_incremental.py",
+    "tests/test_registry_incremental.py", "tests/test_registry_read_memory.py",
     "tests/test_manual_end_to_end.py",
     "tests/test_manual_ends.py",
     "tests/test_manual_journal.py",
