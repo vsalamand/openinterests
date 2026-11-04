@@ -111,6 +111,10 @@ def read(path) -> dict:
     return dict(partage[cle])
 
 
+#: `{chemin: (octets vérifiés, leur empreinte, leurs lignes)}` — un journal INTACT seulement, dans ce processus
+_VERIFIED: dict = {}
+
+
 def _read_fresh(path) -> dict:
     """L'état du journal : `{"verdict", "lines", "why"}`, et rien de plus.
 
@@ -125,9 +129,20 @@ def _read_fresh(path) -> dict:
     chemin = physical(path)
     if not chemin.is_file():
         return {"verdict": ABSENT, "lines": (), "why": f"aucun fichier en {chemin}"}
-    brut = chemin.read_text(encoding="utf-8", errors="replace")
-    lignes, precedent = [], GENESIS
-    for numero, texte in enumerate(brut.splitlines(keepends=True)):
+    octets = chemin.read_bytes()
+    #: VÉRIFIÉ UNE FOIS PAR PROCESSUS, PUIS PAR SES LIGNES NOUVELLES (Vincent, 2026-11-04 : le journal du pilote papier,
+    #: 19 600 lignes, relu et revérifié 19 fois par minute — 372 804 empreintes) : les octets déjà vérifiés se
+    #: reconnaissent à leur empreinte ; identiques, seules les lignes qui les suivent sont lues et vérifiées, chaînées
+    #: depuis la dernière. Le moindre changement de ces octets — une ligne altérée, même à longueur égale, un fichier
+    #: raccourci — fait tout revérifier
+    deja = _VERIFIED.get(str(chemin))
+    if (deja is not None and len(octets) >= deja[0]
+            and hashlib.sha256(octets[:deja[0]]).digest() == deja[1]):
+        lignes, precedent, debut = list(deja[2]), (deja[2][-1]["sha"] if deja[2] else GENESIS), deja[0]
+    else:
+        lignes, precedent, debut = [], GENESIS, 0
+    brut = octets[debut:].decode("utf-8", errors="replace")
+    for numero, texte in enumerate(brut.splitlines(keepends=True), start=len(lignes)):
         if not texte.endswith("\n"):
             return {"verdict": INDETERMINE, "lines": tuple(lignes),
                     "why": f"fin tronquée à la ligne {numero}"}
@@ -147,6 +162,7 @@ def _read_fresh(path) -> dict:
                     "why": f"ligne {numero} : empreinte fausse"}
         lignes.append(ligne)
         precedent = ligne["sha"]
+    _VERIFIED[str(chemin)] = (len(octets), hashlib.sha256(octets).digest(), tuple(lignes))
     return {"verdict": INTACT, "lines": tuple(lignes), "why": ""}
 
 

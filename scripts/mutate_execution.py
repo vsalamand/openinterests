@@ -264,6 +264,8 @@ ORDER_PATH_SUITES = [
     "tests/test_execution_partial_fills.py",
     #: A PAGE READS EACH REGISTRY ONCE, A PRESS IN FULL (2026-11-04)
     "tests/test_registry_shared_reads.py",
+    #: A REGISTRY VERIFIED ONCE PER PROCESS, THEN BY ITS NEW LINES (2026-11-04)
+    "tests/test_registry_incremental.py",
     "tests/test_manual_end_to_end.py",
     "tests/test_manual_ends.py",
     "tests/test_manual_journal.py",
@@ -1165,6 +1167,16 @@ MUTATIONS = [
     # ------------------------------------------------------------------
     # LE JOURNAL SÉCURISÉ (L4a-1 T1b-i) — une mutation par propriété.
     # ------------------------------------------------------------------
+
+    {"property": "L4", "file": J,
+     "what": "a registry's verified bytes are trusted by their length alone",
+     "old": """            and hashlib.sha256(octets[:deja[0]]).digest() == deja[1]):""",
+     "new": """            ):"""},
+
+    {"property": "L4", "file": J,
+     "what": "a registry's new lines are chained from the genesis, not from its last verified line",
+     "old": """        lignes, precedent, debut = list(deja[2]), (deja[2][-1]["sha"] if deja[2] else GENESIS), deja[0]""",
+     "new": """        lignes, precedent, debut = list(deja[2]), GENESIS, deja[0]"""},
 
     {"property": "L4", "file": J,
      "what": "a display's copy of a registry ignores a line appended",
