@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 
 from openinterests.research.momentum_breakout import web_decide
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
 def test_a_profiled_call_answers_as_usual_and_says_its_costliest_functions(caplog):
@@ -41,3 +42,26 @@ def test_the_proposed_prices_are_profiled_when_asked(caplog):
         assert not [r for r in caplog.records if "profile assisted" in r.getMessage()]
         assert run({"coin": "LINK", "unit": "4h", "profile": True}) == {"stop": [], "coin": "LINK"}
     assert [r for r in caplog.records if r.getMessage().startswith("profile assisted LINK: ")]
+
+
+def test_an_asset_page_is_profiled_when_asked(tmp_path, sdk_types, caplog):
+    """Measured in the browser (2026-11-04): nothing shows before the page's HTML, 0.83–1.57 s from the VPS; transfer
+    and parsing take under 0.1 s. Its making is profiled on demand, as the view's."""
+    import http.client
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    server = web_decide.serve(s.desk, 0)
+    try:
+        port = server.server_address[1]
+        with caplog.at_level(logging.INFO, logger=web_decide.log.name):
+            for query in ("slug=avax", "slug=avax&profile=1"):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+                c.request("GET", f"{web_decide.ASSET_PAGE_PATH}?{query}")
+                answer = c.getresponse()
+                assert answer.status == 200 and b"AVAX" in answer.read()
+                c.close()
+                if query == "slug=avax":
+                    assert not [r for r in caplog.records if r.getMessage().startswith("profile asset page")]
+    finally:
+        server.shutdown()
+    assert [r for r in caplog.records if r.getMessage().startswith("profile asset page avax: ")]
