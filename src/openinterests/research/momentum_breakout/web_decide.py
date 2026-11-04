@@ -912,8 +912,23 @@ class Desk:
             chosen = int(trade) if trade not in (None, "") else None
         except (TypeError, ValueError):
             chosen = None
+        #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, the
+        #: minute's bases, the facts file
+        extra = _facts_doc(root)
+        try:
+            st_facts = (root / "markets-facts.json").stat()
+            facts_key = (st_facts.st_mtime_ns, st_facts.st_size)
+        except OSError:
+            facts_key = None
+        key = (self.service._capture_seen[0], kept[0], facts_key)
+        left = getattr(self, "_left", None)
+        if key[0] is None or left is None or left[0] != key:
+            table = columns.facts(cap, bases, extra)
+            left = (key, (table, columns.per_market(table)))
+            if key[0] is not None:
+                self._left = left
         return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
-                               history=self._history(coin), trade=chosen, extra=_facts_doc(root),
+                               history=self._history(coin), trade=chosen, extra=extra, left=left[1],
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main",
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
