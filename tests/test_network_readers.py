@@ -50,6 +50,20 @@ def test_every_reading_goes_to_the_circuit_s_network(what, net, monkeypatch):
         seen.append(req.full_url)
         return io.BytesIO(json.dumps({} if "allMids" in req.data.decode() else []).encode())
     monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
+    class Kept:
+        """The one reader's kept connection (2026-11-04): where it goes, caught before it leaves."""
+        def __init__(self, host, port, timeout):
+            self.host = host
+
+        def request(self, method, path, body=None, headers=None):
+            seen.append(f"https://{self.host}{path}")
+            raise ConnectionRefusedError("caught")
+
+        def close(self):
+            pass
+    monkeypatch.setattr(network, "_https", Kept)
+    network._POOL.clear()
     try:
         READS[what]()
     except Exception:                                   # noqa: BLE001 — the answer's shape is not the point here
