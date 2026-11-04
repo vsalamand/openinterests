@@ -75,13 +75,13 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `1db51e00`** (2026-11-03, GO de Vincent). Le négociant tourne sur ce commit, démarré à la
-main, jamais activé au redémarrage du serveur. Ce déploiement porte :
-- la page de l'actif mise à jour sur place, sans rechargement (#1185, #1187) : le graphique garde ses bougies et ses
-  lignes se déplacent, nommées ; Market au prix courant ; colonne de gauche fonctionnelle ; listes au-delà de 50 ;
-- un trade manuel exempté de la concordance de prix avec Mainnet ;
-- les trois défauts d'exécution du premier vrai trade, BTC #323 (#1188) : la Target d'un remplissage partiel, le stop
-  attaché en double (annulé au premier cycle), et la grille de prix sous 1 $.
+**En service sur le VPS : `e0279b80`** (2026-11-04, déploiement Testnet autonome). Le négociant tourne sur ce commit,
+démarré à la main, jamais activé au redémarrage du serveur. En plus de `1db51e00` (page de l'actif sur place #1185,
+#1187 ; défauts d'exécution du premier vrai trade #1188), il porte :
+- D1 (#1190) : Telegram réservé aux recommandations sur Testnet, registre d'incidents, anomalies dans Trade et Positions ;
+- D2 (#1191) : un format de prix, Markets en Long / Short / Order, colonne de gauche au réseau de l'ordre ;
+- D3, la vitesse, sur le serveur actuel (#1194 – #1209) : une page d'actif servie en 0,06–0,11 s au lieu de 1,0 s,
+  affichée en 0,2–0,4 s ; une modification du plan en 0,1 s ; l'exécution paper à 7 s de calcul au lieu de 14–17 s.
 
 **Le premier vrai trade manuel** est passé le 2026-11-03 : BTC long, limite remplie en huit parts. La position a été
 vérifiée ensuite sur Testnet : un stop, une Target.
@@ -94,9 +94,14 @@ vérifiée ensuite sur Testnet : un stop, une Target.
 - les passes ordinaires durent environ 13 min ;
 - la fenêtre élargie (#1176) est en service.
 
-**Le VPS sature** (1 vCPU, 961 Mo). Il échange en continu avec la mémoire de disque, 300 à 500 pages par seconde depuis
-au moins le 2026-11-02, avec des pics de charge à 20–28. Toutes les tâches en échec depuis le 2026-11-02 sont des
-dépassements de délai. Décision de Vincent : passer à 2 vCPU et 4 Go (§4).
+**Le VPS ne sature plus** (1 vCPU, 961 Mo ; mesures du 2026-11-04 après D3) : charge sous 0,6, aucun échange avec le
+disque (300 à 500 pages par seconde avant), environ 200 Mo disponibles, aucune tâche en échec depuis 14:04 UTC.
+**Le changement de VPS est reporté** (Vincent, 2026-11-04) : dernier recours, aucun achat ni changement d'offre. Les
+lenteurs restantes viennent du réseau vers Hyperliquid (0,23–0,35 s par réponse depuis le VPS), que la taille du VPS ne
+change pas. Bilan : `openinterests-reviews/45-trade-block/` et https://claude.ai/artifact/G9Ysj5AwvVfxKGDmNM3Qbc.
+
+**Incidents ouverts : 0** (`scripts/machine/incidents.py check`, 2026-11-04 18:45 UTC ; celui de l'exécution paper de
+14:04 analysé puis clos par #1198).
 
 Ce qui est en service depuis les phases précédentes :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
@@ -171,22 +176,19 @@ mandat du trade manuel (révision 8, §0septies, #1189) :
 - envoi en un seul appui, sans ordre sur des chiffres changés ;
 - bloc de trade permanent ;
 - Markets en « Long » / « Short » dès le premier remplissage, « Order » sinon ;
-- VPS en 2 vCPU et 4 Go ;
+- VPS en 2 vCPU et 4 Go, **reporté** par Vincent le 2026-11-04 (dernier recours) ;
 - Telegram réservé aux recommandations, et les erreurs techniques suivies jusqu'à leur résolution.
 
 Revue de référence : `openinterests-reviews/44-asset-page-ux-review`.
 
 Avancement :
-- **D1, #1190, tête `726a5543`** : registre d'incidents et Telegram limité aux recommandations. Attend la ratification
-  de Vincent (elle touche le registre des surfaces visibles).
-- **D2, #1191, tête `4156e29e`, empilée sur D1** : prix, étiquettes, colonne de gauche au réseau de l'ordre, lignes
-  nommées en position, Move Target. Attend la ratification de Vincent (références réépinglées).
-- **D3, vitesse de la page, et D4, maquettes groupées du bloc permanent et de l'envoi en un appui** : en cours, jusqu'au
-  checkpoint C1.
-- **D5, construction des maquettes validées** : checkpoint C2.
-
-Pour le VPS, il manque deux informations : l'hébergeur ou l'offre actuelle (l'adresse appartient à Limestone Networks),
-et le montant de l'enveloppe d'hébergement autorisée. Aucune n'est documentée dans le dépôt.
+- **D1 (#1190) et D2 (#1191)** : ratifiés, mergés et déployés.
+- **D3, la vitesse sur le serveur actuel** : faite et déployée (`e0279b80`).
+- **D4, maquettes groupées du bloc permanent et de l'envoi en un appui** : présentées au **checkpoint C1** avec le bilan
+  de vitesse (`openinterests-reviews/45-trade-block/`, auto-revue 4/5 et revue indépendante traitées). Attendent la
+  validation de Vincent et ses trois choix (A : bouton du bas au téléphone ; B : retirer les onglets Position et
+  Orders de la page d'un actif ; C : ce qu'un appui vérifie pour Move stop, Move Target et Reduce).
+- **D5, construction des maquettes validées** : après C1 ; vrais écrans au checkpoint C2.
 
 Ligne d'arrêt du chantier : le 2026-11-29.
 
