@@ -14,3 +14,15 @@ def test_a_profiled_call_answers_as_usual_and_says_its_costliest_functions(caplo
     assert got == [999, 998, 997]
     [rec] = [r for r in caplog.records if r.getMessage().startswith("profile asset view BTC: ")]
     assert "cumulative" in rec.getMessage() or "cumtime" in rec.getMessage()
+
+
+def test_one_paper_run_is_profiled_when_asked_and_the_flag_is_spent(tmp_path, capsys):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("paper", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "paper.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert m.profiled_once(tmp_path, lambda: 7) == 7 and "profile of this run" not in capsys.readouterr().out
+    (tmp_path / m.PROFILE_NEXT).write_text("")
+    assert m.profiled_once(tmp_path, lambda: sum(range(10_000))) == sum(range(10_000))
+    assert "profile of this run" in capsys.readouterr().out and not (tmp_path / m.PROFILE_NEXT).exists()

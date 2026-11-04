@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -72,7 +74,44 @@ def _sha(ligne: dict) -> str:
                    separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+#: A PAGE READS EACH REGISTRY ONCE (Vincent, 2026-11-04 : la vue de SOL relisait les registres 17 fois, 0,52 s sur
+#: 1,35 s, chaîne vérifiée à chaque fois) : dans la portée d'un affichage (`shared_reads`), un journal inchangé depuis
+#: sa lecture — même taille, même date — sert à nouveau ; une ligne ajoutée le fait relire. Hors de cette portée, un
+#: appui, toute lecture est entière. Une variable de contexte, chaque requête la sienne, aucun fil ici.
+_SHARED: "ContextVar[dict | None]" = ContextVar("openinterests_registry_reads", default=None)
+
+
+@contextmanager
+def shared_reads():
+    """La portée d'un affichage : chaque journal lu une fois tant qu'il ne change pas ; une portée dans une autre
+    garde celle d'avant."""
+    if _SHARED.get() is not None:
+        yield
+        return
+    jeton = _SHARED.set({})
+    try:
+        yield
+    finally:
+        _SHARED.reset(jeton)
+
+
 def read(path) -> dict:
+    """`_read_fresh`, ou, dans la portée d'un affichage, sa lecture précédente du même journal inchangé."""
+    partage = _SHARED.get()
+    if partage is None:
+        return _read_fresh(path)
+    chemin = physical(path)
+    try:
+        st = chemin.stat()
+        cle = (str(chemin), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return _read_fresh(path)
+    if cle not in partage:
+        partage[cle] = _read_fresh(path)
+    return dict(partage[cle])
+
+
+def _read_fresh(path) -> dict:
     """L'état du journal : `{"verdict", "lines", "why"}`, et rien de plus.
 
     ABSENT N'EST PAS VIDE. « Je n'ai pas pu lire » et « il n'y a rien »
