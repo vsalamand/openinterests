@@ -14,6 +14,9 @@ decides.
 from __future__ import annotations
 
 import argparse
+import email.utils
+import gzip
+import os
 import re
 import functools
 import http.client
@@ -22,6 +25,12 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide")
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
+#: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
+#: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
+COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
+COMPRESS_ABOVE = 1024
+#: A STATIC PAGE COMPRESSED ONCE PER VERSION: `{path: ((mtime_ns, size), gzipped)}`, the last few
+_GZIPPED: dict = {}
 
 
 #: THE FORMER ADDRESSES (until 2026-10-12, Telegram's older links): a market and a trade were under the first
@@ -71,12 +80,60 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.dumps({"say": "The strategy editor is not running." if port == self.strategies_port
                                else "Decisions here are unavailable now — Telegram still works."}).encode()
             status, headers = 502, [("Content-Type", "application/json")]
+        kind = dict(headers).get("Content-Type") or ""
+        if self._gzip_accepted() and len(data) > COMPRESS_ABOVE and ("json" in kind or "text/" in kind
+                                                                       or "javascript" in kind):
+            data = gzip.compress(data, 5)
+            headers = headers + [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
         self.send_response(status)
         for k, v in headers:
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _gzip_accepted(self) -> bool:
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
+    def _static_gzipped(self) -> bool:
+        """A static page sent compressed, or False to let the base class send it as it is (absent, small, a
+        directory listing, a client that does not accept gzip). Revalidation kept: unchanged since → 304."""
+        if not self._gzip_accepted():
+            return False
+        path = self.translate_path(self.path)
+        if os.path.isdir(path):
+            path = os.path.join(path, "index.html")
+        if not path.endswith(COMPRESSED) or not os.path.isfile(path):
+            return False
+        st = os.stat(path)
+        if st.st_size <= COMPRESS_ABOVE:
+            return False
+        since = self.headers.get("If-Modified-Since")
+        if since:
+            try:
+                if int(st.st_mtime) <= email.utils.parsedate_to_datetime(since).timestamp():
+                    self.send_response(304)
+                    self.end_headers()
+                    return True
+            except (TypeError, ValueError, IndexError, OverflowError):
+                pass
+        key = (st.st_mtime_ns, st.st_size)
+        got = _GZIPPED.get(path)
+        if got is None or got[0] != key:
+            with open(path, "rb") as f:
+                got = (key, gzip.compress(f.read(), 6))
+            if len(_GZIPPED) > 64:
+                _GZIPPED.clear()
+            _GZIPPED[path] = got
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(path))
+        self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(got[1])))
+        self.send_header("Last-Modified", self.date_time_string(st.st_mtime))
+        self.end_headers()
+        self.wfile.write(got[1])
+        return True
 
     def end_headers(self):
         #: EVERY PAGE REVALIDATED (Vincent, 2026-10-10: the list showed states of an older copy):
@@ -99,6 +156,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Location", now)
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return None
+        if self._static_gzipped():
             return None
         return super().do_GET()
 

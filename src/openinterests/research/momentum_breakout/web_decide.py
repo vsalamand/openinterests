@@ -825,6 +825,26 @@ class Desk:
         self._background(job)
         return True
 
+    #: THE READS EVERY ASSET PAGE MAKES (Vincent, 2026-11-04: « lectures réseau … concurrence »): the market, its
+    #: contracts, the account's position and its orders — asked together at the page's start, into the display's cache
+    def _prime(self, coin) -> None:
+        import contextvars
+        from concurrent.futures import ThreadPoolExecutor
+        dex = coin.split(":", 1)[0] if ":" in coin else None
+        bodies = [{"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}, {"type": "meta"}]
+        account = self._account()
+        if account:
+            bodies += [{"type": "clearinghouseState", "user": account}, {"type": "frontendOpenOrders", "user": account}]
+
+        def ask(body):
+            try:
+                self.service._testnet_info(body)
+            except Exception:                               # noqa: BLE001 — the page reads it again and says why
+                pass
+        with ThreadPoolExecutor(max_workers=len(bodies)) as pool:
+            for body in bodies:
+                pool.submit(contextvars.copy_context().run, ask, body)
+
     def asset_page(self, slug, origin=None, trade=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market."""
@@ -834,6 +854,7 @@ class Desk:
             return None
         #: THE PAGE IS A DISPLAY (Vincent, 2026-11-03): Testnet's prices from the few-seconds cache the pages keep warm
         with self.service.display_reads():
+            self._prime(coin)
             return self._asset_page(coin, root, origin, trade)
 
     def _asset_page(self, coin, root, origin, trade) -> str:
@@ -1037,6 +1058,7 @@ class Desk:
         from . import asset_page, chart, network
         #: THE WHOLE VIEW IS A DISPLAY (2026-11-03): its history and its tabs read with its state, each answer once
         with self.service.display_reads():
+            self._prime(coin)
             st = self.asset(coin)
             history = list(self._history(coin))
         orders, position = asset_page.orders_tab(st), asset_page.position_tab(st)

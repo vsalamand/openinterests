@@ -81,13 +81,34 @@ def pilote(config, *, transport=None, market=None, render=None, demo=False) -> P
                  retire_ema=not demo)
 
 
+#: EACH PART OF THE MINUTE'S RENDER, TIMED (Vincent, 2026-11-04: « concurrence entre tâches »: this run took 12 s
+#: of the VPS's one processor every minute): `{part: seconds}`, said in the unit's journal once a run
+TIMES: dict = {}
+
+
+def _timed(part):
+    import contextlib
+
+    @contextlib.contextmanager
+    def scope():
+        t0 = time.process_time()
+        try:
+            yield
+        finally:
+            TIMES[part] = TIMES.get(part, 0.0) + time.process_time() - t0
+    return scope()
+
+
 def render_live(snap, paper_dir) -> None:
     """The pilot's render: the five pages of the live snapshot, now — its capture reads sharing one
     decompression per day file (`capture.memo`)."""
     from openinterests.research.momentum_breakout import capture
+    TIMES.clear()
     with capture.memo():
         _render_live(snap, paper_dir)
-    refresh_spot()
+    with _timed("spot"):
+        refresh_spot()
+    logging.getLogger(__name__).info("render cpu: %s", " · ".join(f"{k} {v:.1f}s" for k, v in TIMES.items()))
 
 
 def refresh_spot() -> None:
@@ -105,14 +126,17 @@ def refresh_spot() -> None:
 def _render_live(snap, paper_dir) -> None:
     brut = driver_path().read_bytes()
     site = Path(paper_dir) / "site"
-    fiches = momentum_fiches()
+    with _timed("fiches"):
+        fiches = momentum_fiches()
     maintenant = time.time()
-    live = momentum_live(fiches, now_ms=int(maintenant * 1000))
-    ctx = dashboard.context(rendered=maintenant,
-                            driver_sha=hashlib.sha256(brut).hexdigest(),
-                            screener=(site / "screener.html").exists(),
-                            momentum=live["fiches"] if live else fiches, momentum_live=live)
-    fichiers = dashboard.render(snap, ctx)
+    with _timed("live"):
+        live = momentum_live(fiches, now_ms=int(maintenant * 1000))
+    with _timed("paper"):
+        ctx = dashboard.context(rendered=maintenant,
+                                driver_sha=hashlib.sha256(brut).hexdigest(),
+                                screener=(site / "screener.html").exists(),
+                                momentum=live["fiches"] if live else fiches, momentum_live=live)
+        fichiers = dashboard.render(snap, ctx)
     #: THE PLAN PAGES AND THE SCREENER FOLLOW THEIR FICHE every minute (the
     #: trade, the trailing state, the live price) — with their Testnet trade.
     if live:
@@ -120,13 +144,14 @@ def _render_live(snap, paper_dir) -> None:
             from openinterests.research.momentum_breakout import capture
             from openinterests.research.strategies import engine, trade_top, words
             dexes = engine.tradable_dexes(live["root"], capture.latest(live["root"], now_ms=int(maintenant * 1000)))
-            fichiers.update(mb_pages.render_live(live["root"], live["fiches"],
-                                                 rendered_ms=int(maintenant * 1000),
-                                                 marks=live["marks"], strategy_dexes=dexes,
-                                                 label=lambda e: (words.LABELS.get(e) or (e,))[0],
-                                                 top=trade_top.tops,
-                                                 #: WHAT I RISK, read on Hyperliquid (swing trader experience mandate, lot 2)
-                                                 read_book=mb_trades.read_book))
+            with _timed("momentum"):
+                fichiers.update(mb_pages.render_live(live["root"], live["fiches"],
+                                                     rendered_ms=int(maintenant * 1000),
+                                                     marks=live["marks"], strategy_dexes=dexes,
+                                                     label=lambda e: (words.LABELS.get(e) or (e,))[0],
+                                                     top=trade_top.tops,
+                                                     #: WHAT I RISK, read on Hyperliquid (swing trader experience mandate, lot 2)
+                                                     read_book=mb_trades.read_book))
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("momentum live pages not rendered")
         #: THE STRATEGIES PAGES (Strategy Editor): the store read, never written; reached at
@@ -134,12 +159,13 @@ def _render_live(snap, paper_dir) -> None:
         try:
             from openinterests.research.momentum_breakout import ui as mb_ui
             from openinterests.research.strategies import pages as strategy_pages
-            with mb_ui.account(mb_pages.trader_account(live["root"])):      # the account menu's address
+            with mb_ui.account(mb_pages.trader_account(live["root"])), _timed("strategies"):  # the account menu's address
                 fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
                                                       now_ms=int(maintenant * 1000)))
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("strategies pages not rendered")
-    dashboard.write_site(fichiers, site)
+    with _timed("write"):
+        dashboard.write_site(fichiers, site)
 
 
 def momentum_live(fiches, *, now_ms=None) -> "dict | None":
