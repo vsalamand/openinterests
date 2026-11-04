@@ -26,8 +26,8 @@ def test_the_chart_s_axis_and_legend_write_prices_as_everywhere_else(tmp_path, s
     _candles(s)
     srv, p = _page(s, tmp_path, browser)
     fmt = "x => window.oiCharts[window.oiCharts.length - 1].options().localization.priceFormatter(x)"
-    assert p.evaluate(f"({fmt})(10.5)") == "$10.500"                       # AVAX: Hyperliquid's three decimals
-    assert p.evaluate(f"({fmt})(12345.6)") == "$12,345.600"                 # the thousands' separator
+    assert p.evaluate(f"({fmt})(10.5)") == "$10.500"                       # Hyperliquid's five significant figures
+    assert p.evaluate(f"({fmt})(12345.6)") == "$12,346"                     # the thousands' separator, each price its own
     p.wait_for_selector("#oichart .ohlc")
     assert re.search(r"O \$\d+\.\d{3} H \$", p.inner_text("#oichart .ohlc"))
     srv.server.shutdown()
@@ -90,4 +90,22 @@ def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_ty
     p.click(".wz .go")
     p.wait_for_selector(".wz", state="detached")
     assert D(_moves(s)[-1]["target"]) == D(first["price"])
+    srv.server.shutdown()
+
+
+def test_a_price_keeps_its_figures_across_an_order_of_magnitude_on_every_surface(tmp_path, sdk_types, browser):
+    """Review of 4156e29e: 0.099999 read « $0.099999 » in the menu and « $0.10000 » on a chart fixed at five decimals.
+    Every surface writes each price at its own precision — Hyperliquid's five significant figures —, so an executable
+    price keeps its figures on the panel, the menu and the chart, either side of a power of ten."""
+    from openinterests.research.momentum_breakout import ui
+    from tests.test_asset_chart_in_place import _candles
+    s = scene(tmp_path)
+    _candles(s)
+    srv, p = _page(s, tmp_path, browser)
+    chart = "x => window.oiCharts[window.oiCharts.length - 1].options().localization.priceFormatter(x)"
+    for price, shown in ((0.099999, "$0.099999"), (0.1, "$0.10000"), (9.9999, "$9.9999"), (10.5, "$10.500"),
+                         (99999, "$99,999"), (100500, "$100,500")):
+        assert ui.price_text(D(str(price))) == shown                                   # the panel's
+        assert p.evaluate(f"oiPrice({price})") == shown                                # the menu's
+        assert p.evaluate(f"({chart})({price})") == shown                              # the chart's axis and labels
     srv.server.shutdown()
