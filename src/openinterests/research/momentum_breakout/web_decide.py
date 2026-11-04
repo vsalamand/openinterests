@@ -2249,6 +2249,10 @@ def _handler(desk: Desk):
             #: ONE PRESS, ITS READS SHARED (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads): each
             #: answer read afresh once while the press lasts
             import contextlib
+            #: A PLAN CHANGE IS A DISPLAY (2026-11-04: 0.36–0.76 s, Testnet read afresh under the press lock): it keeps the
+            #: draft and shows the block — nothing sent; the press verifies the figures again (§0septies.2)
+            if urlparse(self.path).path == PREPARE_PATH:
+                return self._post()
             scope = getattr(desk.service, "press_reads", None)
             with (scope() if scope else contextlib.nullcontext()):
                 return self._post()
@@ -2271,6 +2275,7 @@ def _handler(desk: Desk):
             if url.path == CANCEL_ASSET_PATH:
                 return self._send(200, desk.cancel_asset(body.get("coin")))
             if url.path == PREPARE_PATH:
+                desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
                 with desk.service._verrou:
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
             if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
