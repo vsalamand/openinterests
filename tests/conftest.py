@@ -41,6 +41,9 @@ def _the_network_is_sealed(monkeypatch):
         raise OSError("network sealed in tests — inject a fetcher seam")
 
     monkeypatch.setattr(urllib.request, "urlopen", _no_network)
+    #: AND THE ONE READER'S KEPT CONNECTIONS (2026-11-04, `network._post_kept`): no HTTPS connection either
+    import http.client
+    monkeypatch.setattr(http.client.HTTPSConnection, "connect", _no_network)
 
 
 @pytest.fixture(autouse=True)

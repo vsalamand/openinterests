@@ -14,9 +14,14 @@ Nothing here chooses for the caller: an unset or unknown network is a refusal, n
 """
 from __future__ import annotations
 
+import gzip
+import http.client
 import json
 import os
+import threading
+import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 ENV = "OI_NETWORK"
 TESTNET, MAINNET = "testnet", "mainnet"
@@ -73,14 +78,51 @@ def info_url(network: str) -> str:
     return ENDPOINTS[network] + "/info"
 
 
+#: THE CONNECTIONS KEPT (Vincent, 2026-11-04: « lectures réseau »): opening a TLS connection took 0.1–0.18 s of a
+#: 0.34–0.42 s read from the VPS, up to 0.9 s when it was busy, and its one processor each time. Idle HTTPS connections
+#: per host, shared by the service's request threads (one thread per request: a thread's own would never serve twice)
+_POOL: dict = {}
+_POOL_LOCK = threading.Lock()
+_https = http.client.HTTPSConnection
+
+
+def _post_kept(url: str, payload: bytes, timeout: float):
+    """`url`'s JSON answer to `payload` over a kept connection: a kept one the server closed is opened again once; a
+    new one that fails is never retried. Asked compressed; a status other than 200 raises, as urllib's did."""
+    u = urlsplit(url)
+    for attempt in (1, 2):
+        with _POOL_LOCK:
+            idle = _POOL.get(u.netloc) or []
+            conn = idle.pop() if idle else None
+        fresh = conn is None
+        if fresh:
+            conn = _https(u.hostname, u.port or 443, timeout=timeout)
+        try:
+            conn.request("POST", u.path, body=payload,
+                         headers={"Content-Type": "application/json", "Accept-Encoding": "gzip"})
+            answer = conn.getresponse()
+            data = answer.read()
+        except (OSError, http.client.HTTPException):
+            conn.close()
+            if fresh or attempt == 2:
+                raise
+            continue
+        if answer.status != 200:
+            conn.close()
+            raise urllib.error.HTTPError(url, answer.status, answer.reason, None, None)
+        with _POOL_LOCK:
+            _POOL.setdefault(u.netloc, []).append(conn)
+        if (answer.getheader("Content-Encoding") or "").lower() == "gzip":
+            data = gzip.decompress(data)
+        return json.loads(data)
+
+
 def reader(network: "str | None" = None, *, timeout: float = 10):
     """`body → json` against the network's public `info`: no key. THE ONE READER of the account's network, built
-    here once — the approval service, the pages, the notifier and the watch all read through it."""
+    here once — the approval service, the pages, the notifier and the watch all read through it, over connections
+    kept open (`_post_kept`)."""
     url = info_url(network or current())
 
     def read(body):
-        request = urllib.request.Request(url, data=json.dumps(body).encode(),
-                                         headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=timeout) as answer:
-            return json.load(answer)
+        return _post_kept(url, json.dumps(body).encode(), timeout)
     return read
