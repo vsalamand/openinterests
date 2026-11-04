@@ -817,12 +817,20 @@ class Desk:
         threading.Thread(target=job, daemon=True).start()
 
     def warm(self, dex: "str | None" = None) -> bool:
-        """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03): the service's read, run in the background when
-        due (`Service.warm_job`); True when one was started."""
-        job = self.service.warm_job(dex)
-        if job is None:
+        """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03), AND ALL A PAGE READS (2026-11-04: 0.67 s of an
+        asset's page waiting on its four reads, none of them the asset's own): each read due run in the background
+        (`Service.warm_job`), together; True when one was started."""
+        jobs = [j for j in (self.service.warm_job(body=b) for b in self._page_bodies(dex)) if j is not None]
+        if not jobs:
             return False
-        self._background(job)
+
+        def together():
+            import contextvars
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+                for job in jobs:
+                    pool.submit(contextvars.copy_context().run, job)
+        self._background(together if len(jobs) > 1 else jobs[0])
         return True
 
     def prime_display(self, coin) -> None:
@@ -838,16 +846,24 @@ class Desk:
         except Exception:                                   # noqa: BLE001
             log.warning("priming %s's page failed", coin, exc_info=True)
 
+    def _page_bodies(self, dex: "str | None") -> list:
+        """The market, its contracts, the account's positions and its orders on each DEX the book reads
+        (`trades.book`): the Testnet reads every page makes."""
+        from . import trades
+        bodies = [{"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}, {"type": "meta"}]
+        account = self._account()
+        if account:
+            for d in sorted(set(trades.DEXES) | {dex or ""}):
+                bodies += [{"type": kind, "user": account, **({"dex": d} if d else {})}
+                           for kind in ("clearinghouseState", "frontendOpenOrders")]
+        return bodies
+
     #: THE READS EVERY ASSET PAGE MAKES (Vincent, 2026-11-04: « lectures réseau … concurrence »): the market, its
     #: contracts, the account's position and its orders — asked together at the page's start, into the display's cache
     def _prime(self, coin) -> None:
         import contextvars
         from concurrent.futures import ThreadPoolExecutor
-        dex = coin.split(":", 1)[0] if ":" in coin else None
-        bodies = [{"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}, {"type": "meta"}]
-        account = self._account()
-        if account:
-            bodies += [{"type": "clearinghouseState", "user": account}, {"type": "frontendOpenOrders", "user": account}]
+        bodies = self._page_bodies(coin.split(":", 1)[0] if ":" in coin else None)
 
         def ask(body):
             try:
