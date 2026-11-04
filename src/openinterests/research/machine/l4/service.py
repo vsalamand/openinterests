@@ -383,7 +383,7 @@ class Service:
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
         if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
-            got = (now_ms, self._testnet_info(body))
+            got = (now_ms, self._reader(body))
             self._testnet_seen[key] = got
         return got[1]
 
@@ -483,6 +483,11 @@ class Service:
         """Testnet's public info; within a press, each body read once and shared while the press lasts."""
         shared = _PRESS.get()
         if shared is None:
+            #: A PAGE READS EACH ANSWER ONCE (manual trade mandate §0septies.5, 2026-11-03: six reads in a row for a
+            #: position's page, three the same twice): while a page reads its state (`display_reads`), every answer
+            #: serves again for TESTNET_FRESH_MS — a press never, it has its own scope
+            if self._display:
+                return self._display_read(body)
             return self._reader(body)
         key = json.dumps(body, sort_keys=True)
         if key not in shared:
@@ -508,11 +513,14 @@ class Service:
 
         @contextlib.contextmanager
         def scope():
+            #: A SCOPE INSIDE ANOTHER GIVES BACK THE ONE BEFORE IT (2026-11-03): ended, an inner page read turned the
+            #: outer one's reads uncached — the same answers read twice
+            before = self._display
             self._display = True
             try:
                 yield
             finally:
-                self._display = False
+                self._display = before
         return scope()
 
     def _capture_now(self, now_ms: int):
