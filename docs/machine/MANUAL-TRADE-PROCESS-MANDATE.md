@@ -294,6 +294,22 @@ ratification de sa tête exacte. Ces ratifications sont groupées aux checkpoint
 - Les erreurs techniques sont détectées, analysées et suivies jusqu'à leur résolution. Les enregistrer sans les
   examiner ne suffit pas.
 
+**Comment, sur Testnet** (revue de D1, 2026-11-04 ; Mainnet garde son périmètre) :
+- **Le négociant.** Son `send` garde chaque message de trade dans son journal, quelle que soit l'origine du trade
+  (`scripts/machine/momentum_trader.py`, `kept`). Toute alerte critique est notée sur son trade comme une anomalie
+  datée, lue dans Trade et dans Positions.
+- **Les erreurs techniques.** Une tâche en échec et un négociant qui ne répond plus s'écrivent dans le registre
+  d'incidents `$OI_ALERT_STATE/incidents.jsonl`.
+- **Qui et quand.** Le builder lance `scripts/machine/incidents.py check` sur le VPS à l'ouverture de chaque séance de
+  travail et à chaque déploiement :
+  - le contrôle échoue tant qu'un incident ouvert depuis plus d'un jour n'a pas d'analyse écrite ;
+  - chaque incident ouvert reçoit son analyse (`note`), puis sa correction et sa clôture (`resolve`, avec ce qui l'a
+    résolu) ;
+  - une nouvelle erreur après la clôture rouvre l'incident.
+- **Suivi.** Le nombre d'incidents ouverts est reporté dans `docs/PILOTAGE.md` à chaque mise à jour.
+- **Mainnet**, ou un réseau qui ne se lit pas : l'alerte part aussi sur Telegram, au plus une fois par heure par
+  tâche, comme avant.
+
 **Ordre de travail.**
 - **D0, fait :** les défauts d'exécution, #1188, déployés en 1db51e00.
 - **D1 :** Telegram limité aux recommandations, avec le registre des erreurs techniques et son examen.

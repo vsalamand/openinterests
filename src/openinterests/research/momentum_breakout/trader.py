@@ -59,6 +59,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import html
 import re
 import time
 from decimal import Decimal
@@ -143,6 +144,25 @@ FRESH_MS = 120_000
 #: trade beyond 2 % raises an alert (Vincent's objection, 2026-10-02).
 SEND_DIVERGENCE, ALERT_DIVERGENCE = Decimal("0.01"), Decimal("0.02")
 REPEAT = "(sent again after a restart — it may repeat an earlier message) "
+
+
+def anomalies(root, net: "str | None" = None) -> dict:
+    """THE ANOMALIES OF EACH MANUAL TRADE (manual trade mandate §0septies.6, 2026-11-03), `{intention_id: [(at_ms,
+    text), …]}` oldest first, read from the trades log: what its critical alerts said, shown on Trade and Positions
+    instead of Telegram. Unreadable: none."""
+    out: dict = {}
+    try:
+        lines = paths(root, net)["trades"].read_text().splitlines()
+    except OSError:
+        return out
+    for raw in lines:
+        try:
+            l = json.loads(raw)
+        except ValueError:
+            continue
+        if l.get("event") == "anomaly" and l.get("intention_id"):
+            out.setdefault(l["intention_id"], []).append((int(l.get("at_ms") or 0), str(l.get("text") or "")))
+    return out
 
 
 def paths(root, net: "str | None" = None) -> dict:
@@ -268,8 +288,15 @@ class Trader:
         raised is retried at the next cycle; a note left « sending » (a stop
         before the answer) is « unknown »: a critical alert is then sent
         again, marked as a possible repeat; another message is not. A MANUAL TRADE SAYS NOTHING ON TELEGRAM (arbitrage
-        A, ratified 2026-11-02): its follow is read on its asset's page; its critical alerts (« ⚠️ ») still leave."""
-        if not text.startswith(("⚠️", REPEAT + "⚠️")) and self._manual(key.split(":", 1)[0]):
+        A, ratified 2026-11-02): its follow is read on its asset's page; its critical alerts (« ⚠️ ») still leave.
+        EVERY TRADE'S CRITICAL ALERT IS ALSO AN ANOMALY ITS PAGES SHOW (manual trade mandate §0septies.6, 2026-11-03),
+        noted once; on Testnet the process's `send` keeps every message from Telegram (`momentum_trader.kept`)."""
+        ident = key.split(":", 1)[0]
+        alert_text = text.startswith(("⚠️", REPEAT + "⚠️"))
+        if alert_text and not any(l["event"] == "anomaly" and l.get("key") == key for l in self._lines()):
+            plain = html.unescape(re.sub(r"<[^>]+>", "", text.replace(REPEAT, "", 1))).replace("⚠️", "", 1).strip()
+            self._note("anomaly", intention_id=ident, key=key, text=plain)
+        if not alert_text and self._manual(ident):
             return False
         states = [l["state"] for l in self._lines()
                   if l["event"] == "message" and l.get("key") == key]

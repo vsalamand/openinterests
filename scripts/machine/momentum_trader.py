@@ -45,6 +45,7 @@ NAMES = ("OI_MOMENTUM_DIR", "OI_APPROVAL_DIR", "OI_TG_TOKEN_AGENT", "OI_TG_CHAT_
 #: it must be REFUSED (the agent key is never the master key); 1 USDC, as
 #: the canary's gate.
 GATE_WITHDRAWAL_USDC = 1.0
+log = logging.getLogger("momentum_trader")
 
 
 def messages(telegram, jeton, chat):
@@ -57,6 +58,27 @@ def messages(telegram, jeton, chat):
     def edit(message_id, text):
         telegram.edit_message_text(jeton, chat, message_id, text, html=True)
     return send, edit
+
+
+def kept():
+    """THE TRADER'S TWO VERBS ON TESTNET (Vincent, 2026-11-03, manual trade mandate §0septies.6: « Telegram :
+    recommandations uniquement sur Testnet »; review of 726a5543: a strategy's alert still left): every message is
+    written to the trader's journal and never sent, whatever the trade's origin; its alerts are the anomalies its
+    pages show (`trader._say`). `send` returns an id of its own, so that a trade's stages still edit one message."""
+    ids = iter(range(1, 10 ** 9))
+
+    def send(text):
+        log.info("kept from Telegram (Testnet): %s", text.replace("\n", " · ")[:300])
+        return next(ids)
+
+    def edit(message_id, text):
+        log.info("kept from Telegram (Testnet), message %s: %s", message_id, text.replace("\n", " · ")[:300])
+    return send, edit
+
+
+def messages_for(net, telegram, jeton, chat):
+    """Telegram on Mainnet, unchanged; the trader's journal on Testnet (`kept`)."""
+    return messages(telegram, jeton, chat) if net == network.MAINNET else kept()
 
 
 def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
@@ -73,7 +95,7 @@ def build(environ, *, telegram=None, signer=None, http=None, clock=time.time):
     telegram = telegram or TransportTelegram()
     jeton, chat = environ["OI_TG_TOKEN_AGENT"], int(environ["OI_TG_CHAT_AGENT"])
 
-    send, edit = messages(telegram, jeton, chat)
+    send, edit = messages_for(net, telegram, jeton, chat)
     return T.Trader(root=root, approval_dir=environ["OI_APPROVAL_DIR"], executor=executor,
                     send=send, edit=edit, clock=clock, gate=wiring.gate,
                     pacer=cd.pacer_for(root, "trader"), agent_address=wiring.agent_address, network=net)

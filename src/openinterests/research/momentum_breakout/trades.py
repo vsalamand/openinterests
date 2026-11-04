@@ -377,7 +377,7 @@ def _risk_cards(held, b, marks=None, orders=()) -> str:
     return risk + f'<div class="acct usable"><i>Usable</i>{lines}</div>'
 
 
-def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None) -> str:
+def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None, anomalies=None) -> str:
     """POSITIONS. Given `book` (`book()`, swing trader experience mandate, lot 2): « At the stops » and « Usable » first,
     each row its « to the stop » — « no stop resting » in amber —, and on a desktop Stop, At the stop and To the
     stop; without, as before."""
@@ -415,6 +415,10 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None)
             extra = (ui._cols(f, "position", price=price, volume=volume, figure=figure, fig_class=fig_class)
                      + f'<span class="col">{h(price_text(stop)) if stop is not None else _amber("none")}</span>'
                      + cell(at) + cell(to))
+        #: ITS LAST ANOMALY, DATED (manual trade mandate §0septies.6): what Telegram no longer says
+        seen = (anomalies or {}).get(f["approval"]["intention_id"]) if f.get("approval") else None
+        if seen:
+            sub = (sub + " · " if sub else "") + _amber(f"{ui.paris(seen[-1][0])} · {seen[-1][1]}")
         body += ui._row(f, "position", price=price, volume=volume, figure=figure, fig_class=fig_class,
                         grey=False, href=ui.page_href(f), net=market.net_tag(), extra_cols=extra, sub_html=sub)
     if not held:
@@ -736,6 +740,17 @@ def ms_now() -> int:
     return int(time.time() * 1000)
 
 
+def _anomalies(root) -> dict:
+    """The manual trades' anomalies (`trader.anomalies`), none without a root or a network declared."""
+    if not root:
+        return {}
+    from . import trader
+    try:
+        return trader.anomalies(root)
+    except Exception:                                       # noqa: BLE001 — Positions never fails on its notes
+        return {}
+
+
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
           journal=None, tops=None, read_funding=None, read_book=None, orders=()) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
@@ -774,7 +789,8 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
         if address and read_book is not None else None
     files = {"positions.html": ui.shell("Positions", "Positions",
                                         positions_body(positions, marks=marks, capture=capture, book=b,
-                                                       orders=orders, now_ms=(capture or {}).get("t_ms"))),
+                                                       orders=orders, now_ms=(capture or {}).get("t_ms"),
+                                                       anomalies=_anomalies(root))),
              "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes,
                                                                          nets=nets)),
              #: PERFORMANCE REMOVED (manual trade process mandate, revision 6, §0quinquies.6): its former address
