@@ -386,6 +386,14 @@ function oiHeldNames(el, c, s, xs) {
 //: THE ASSET PAGE'S LEGEND AND VOLUME (manual trade process, UX-M1 a6; pump.fun's chart), on that page alone (`legend`):
 //: the open, high, low and close of the candle under the cursor, else the last, its change from the close before; its
 //: volume in the market's own units (Hyperliquid's `v`), bars under the candles
+//: A PRICE AS EVERY SURFACE WRITES IT (`ui.price_text`): $, the thousands' separator, `dec` decimals — else
+//: Hyperliquid's five significant figures, six decimals at most
+function oiPrice(x, dec) {
+  x = +x;
+  if (dec === undefined || dec === null) { var a = Math.abs(x); dec = a ? Math.max(0, Math.min(6, 4 - Math.floor(Math.log10(a)))) : 2; }
+  return (x < 0 ? "−" : "") + "$" + Math.abs(x).toLocaleString("en-US", {minimumFractionDigits: dec, maximumFractionDigits: dec});
+}
+window.oiPrice = oiPrice;
 function oiLegend(el, c, s, p) {
   var L = LightweightCharts, bars = p.bars || [], unit = p.coin.split(":").pop(), dec = p.dec === undefined ? 4 : p.dec;
   var vols = bars.filter(function (k) { return k.volume !== undefined; });
@@ -398,7 +406,7 @@ function oiLegend(el, c, s, p) {
   }
   var box = el.querySelector(".ohlc");
   if (!box) { box = document.createElement("div"); box.className = "ohlc"; el.appendChild(box); }
-  function f(x) { return (+x).toFixed(dec); }
+  function f(x) { return oiPrice(x); }
   function vol(x) { var a = Math.abs(x), u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
     for (var i = 0; i < u.length; i++) if (a >= u[i][0]) return (x / u[i][0]).toFixed(2) + u[i][1];
     return (+x).toFixed(a >= 10 ? 0 : 2); }
@@ -421,6 +429,11 @@ function oiDrawChart(el, p, o) {
   o = o || {};
   var L = LightweightCharts, H4 = 14400, small = !!o.small, web = !!o.web;
   var c = L.createChart(el, {autoSize: true,
+    //: ONE FORMAT FOR EVERY PRICE (manual trade mandate §0septies.1, 2026-11-03): $, the thousands' separator,
+    //: the market's precision — the axis and the price labels as the page writes them
+    //: EACH PRICE AT ITS OWN PRECISION (review of 4156e29e: 0.099999 read « $0.10000 » on a chart fixed at five
+    //: decimals) — Hyperliquid's five significant figures, as the panel and the menu write it
+    localization: web ? {priceFormatter: function (x) { return oiPrice(x); }} : {},
     layout: {background: {color: o.bg || "#0b0e13"}, textColor: "#8b98a7", fontSize: o.font || 11, attributionLogo: !small},
     grid: {vertLines: {visible: false}, horzLines: {color: small ? "transparent" : "#161c25"}},
     //: the bottom margin leaves room for a letter under the lowest candle (A, C) — never clipped

@@ -76,11 +76,30 @@ def ended(root, approval_dir, m: dict) -> bool:
         return False
 
 
-def _price(text, what: str) -> D:
+#: A PRICE AS IT IS SHOWN (manual trade mandate §0septies.1, 2026-11-03): « $76,541 » typed back is read — the
+#: dollar sign, and commas between groups of three digits; nothing else (« 76.541,5 » is no price here)
+_SHOWN = re.compile(r"\$?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
+
+
+def read_price(text) -> "D | None":
+    """A price typed or shown, positive and finite, or None."""
+    m = _SHOWN.fullmatch(str(text if text is not None else "").strip())
+    if not m:
+        return None
     try:
+        x = D(m.group(1).replace(",", "") + (m.group(2) or ""))
+    except InvalidOperation:
+        return None
+    return x if x.is_finite() and x > 0 else None
+
+
+def _price(text, what: str) -> D:
+    if isinstance(text, D):
+        x = text
+    elif isinstance(text, (int, float)) and not isinstance(text, bool):
         x = D(str(text))
-    except (InvalidOperation, TypeError, ValueError):
-        x = None
+    else:
+        x = read_price(text)
     if x is None or not x.is_finite() or x <= 0:
         raise Refused(f"the {what} is not a price")
     return x

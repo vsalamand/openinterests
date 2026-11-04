@@ -224,11 +224,11 @@ def test_market_states_say_a_position_or_a_limit_never_a_preparation():
              "execution": {"state": "entered"}}
     words, _hrefs = ui.market_states([long_], held={"BTC": {"size": D("-0.5")}})
     assert words["BTC"] == "Short" and "WIF" not in words and "Manual" not in words.values()
-    #: « LIMIT » ONCE THE ORDER RESTS, never at Approve (UX-M2 scene): `limit_order` is the entry's kind only
+    #: « ORDER » ONCE THE ORDER RESTS, never at Approve (§0septies.4): `limit_order` is the entry's kind only
     plan = {"instrument": "ENA", "status": "active", "direction": "long", "approval": {"number": 8},
             "execution": {"state": "not entered"}, "limit_order": {"kind": "limit", "price": "0.6"}}
     assert "ENA" not in ui.market_states([plan])[0]
-    assert ui.market_states([dict(plan, prepared_state="resting")])[0]["ENA"] == "Limit"
+    assert ui.market_states([dict(plan, prepared_state="resting")])[0]["ENA"] == "Order"
 
 
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
