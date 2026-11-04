@@ -172,3 +172,16 @@ def test_through_the_real_handler_a_press_reads_each_testnet_answer_once(tmp_pat
         server.shutdown()
     assert got["ok"], got.get("say")
     assert seen and len(seen) == len(set(seen)), [b for b in set(seen) if seen.count(b) > 1]
+
+
+def test_the_latest_capture_is_decoded_once_while_its_file_is_unchanged(tmp_path, sdk_types, monkeypatch):
+    """Profiled on the VPS (2026-11-04): a warm asset page took 0.35 s, 0.16 s of it decompressing today's capture file
+    — 418 members — twice, to find its last capture. The service keeps it until the file changes (every five minutes)."""
+    from openinterests.research.momentum_breakout import capture
+    s = scene(tmp_path)
+    real, reads = capture.latest, []
+    monkeypatch.setattr(capture, "latest", lambda *a, **k: (reads.append(1), real(*a, **k))[1])
+    s.desk.coin_of("avax")
+    s.desk.asset_page("avax")
+    s.desk.asset_page("avax")
+    assert len(reads) <= 1, len(reads)
