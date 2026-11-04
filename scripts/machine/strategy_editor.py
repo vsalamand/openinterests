@@ -61,13 +61,33 @@ log = logging.getLogger("strategy-editor")
 
 
 def _testnet(body: dict) -> dict:
-    import json
-    import urllib.request
-    from openinterests.research.momentum_breakout import market
-    req = urllib.request.Request(market.circuit_info(), data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=5) as r:
-        return json.loads(r.read())
+    """The circuit's network's public `info`, through THE ONE READER and its kept connections (2026-11-04: a proposed
+    prices' opening paid a new TLS connection each time)."""
+    from openinterests.research.momentum_breakout import network
+    return network.reader(timeout=5)(body)
+
+
+def profiled(run):
+    """The proposed prices' service, profiled on demand (2026-11-04: 0.73–1.0 s an opening on the VPS, its market
+    read cached): a request carrying `profile` writes its costliest functions to the editor's journal."""
+    def wrapped(body: dict) -> dict:
+        if not body.get("profile"):
+            return run(body)
+        import cProfile
+        import io
+        import pstats
+        pr = cProfile.Profile()
+        t0 = time.perf_counter()
+        pr.enable()
+        try:
+            return run(body)
+        finally:
+            pr.disable()
+            buf = io.StringIO()
+            pstats.Stats(pr, stream=buf).sort_stats("cumulative").print_stats(25)
+            log.info("profile assisted %s: %.0f ms\n%s", body.get("coin"), (time.perf_counter() - t0) * 1000,
+                     buf.getvalue()[-6000:])
+    return wrapped
 
 
 def account(root, *, pacer=None, post=_testnet, clock=time.time) -> "dict | None":
@@ -181,7 +201,7 @@ def main(argv=None) -> int:
     pacer = cd.pacer_for(root, "strategy-editor")
     from openinterests.research.strategies import manual_assist
     api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer),
-                     assisted=manual_assist.assisted(root, post=_testnet, pacer=pacer))
+                     assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)))
     log.info("strategy editor on 127.0.0.1:%s", args.port)
     ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()
     return 0

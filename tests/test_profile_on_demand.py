@@ -26,3 +26,18 @@ def test_one_paper_run_is_profiled_when_asked_and_the_flag_is_spent(tmp_path, ca
     (tmp_path / m.PROFILE_NEXT).write_text("")
     assert m.profiled_once(tmp_path, lambda: sum(range(10_000))) == sum(range(10_000))
     assert "profile of this run" in capsys.readouterr().out and not (tmp_path / m.PROFILE_NEXT).exists()
+
+
+def test_the_proposed_prices_are_profiled_when_asked(caplog):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("strategy_editor",
+                                                  Path(__file__).resolve().parents[1] / "scripts" / "machine" / "strategy_editor.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    run = m.profiled(lambda body: {"stop": [], "coin": body["coin"]})
+    with caplog.at_level(logging.INFO, logger="strategy-editor"):
+        assert run({"coin": "LINK", "unit": "4h"}) == {"stop": [], "coin": "LINK"}
+        assert not [r for r in caplog.records if "profile assisted" in r.getMessage()]
+        assert run({"coin": "LINK", "unit": "4h", "profile": True}) == {"stop": [], "coin": "LINK"}
+    assert [r for r in caplog.records if r.getMessage().startswith("profile assisted LINK: ")]
