@@ -41,3 +41,24 @@ def test_an_opening_reads_the_market_once_and_the_candles_once_per_close(tmp_pat
     clock["t"] += 4 * 3600                                     # past the next 4h close
     levels({"coin": "AVAX", "unit": "4h"})
     assert reads.count("candleSnapshot") >= 1
+
+
+def test_the_market_is_read_once_for_a_few_seconds(tmp_path, sdk_types):
+    """Vincent, 2026-11-04 (« charger les prix proposés »): the menu, opened twice within seconds — Entry then Stop —
+    read the market twice (0.3–0.5 s each from the VPS). The market's read serves again for MARKET_KEEP_S."""
+    s = scene(tmp_path)
+    clock = {"t": s.now_ms() / 1000}
+    reads = []
+    real = s.desk.service._testnet_info
+    def info(body):
+        reads.append(body["type"])
+        if body.get("type") == "candleSnapshot":
+            return []
+        return real(body)
+    levels = manual_assist.assisted(s.root, post=info, clock=lambda: clock["t"])
+    levels({"coin": "AVAX", "unit": "4h"})
+    levels({"coin": "AVAX", "unit": "4h"})
+    assert reads.count("metaAndAssetCtxs") == 1
+    clock["t"] += manual_assist.MARKET_KEEP_S + 1
+    levels({"coin": "AVAX", "unit": "4h"})
+    assert reads.count("metaAndAssetCtxs") == 2

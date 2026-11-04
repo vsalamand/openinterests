@@ -18,6 +18,9 @@ READS = (("unit", 320), ("1d", 800), ("4h", 60))
 #: CLOSED CANDLES DO NOT CHANGE BEFORE THEIR UNIT'S NEXT CLOSE (Vincent's test, 2026-11-03: the menu was slow to fill):
 #: kept until it, an hour at most
 KEEP_S = 3600
+#: THE MARKET READ ONCE FOR A FEW SECONDS (Vincent, 2026-11-04: « charger les prix proposés »): Entry then Stop opened
+#: within seconds read it twice; its mid only says which side of the price now an option stands — Confirm reads afresh
+MARKET_KEEP_S = 5
 UNIT_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 
 
@@ -53,8 +56,13 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         if unit not in eo.MANUAL_UNITS and not body.get("refresh"):
             return dict(none, unknown={"*": "not available on this unit"})
         try:
-            #: ONE READ OF THE MARKET PER OPENING (2026-11-03): the contracts' steps and the mid together
-            meta, ctxs = post({"type": "metaAndAssetCtxs"})
+            #: ONE READ OF THE MARKET PER OPENING (2026-11-03): the contracts' steps and the mid together, kept a few
+            #: seconds (2026-11-04)
+            seen = cache.get("market")
+            if seen is None or clock() - seen[0] > MARKET_KEEP_S:
+                seen = (clock(), post({"type": "metaAndAssetCtxs"}))
+                cache["market"] = seen
+            meta, ctxs = seen[1]
             sizes = {a["name"]: int(a["szDecimals"]) for a in meta["universe"]}
             ctx = next((c for a, c in zip(meta["universe"], ctxs) if a["name"] == coin), {})
             mid = ctx.get("midPx") or ctx.get("markPx")
