@@ -177,8 +177,9 @@ def test_the_page_reads_testnet_once_for_a_few_seconds_and_the_capture_once_per_
     from openinterests.research.momentum_breakout import capture
     s = Scene(tmp_path)
     calls = []
-    real = s.service._testnet_info
-    s.service._testnet_info = lambda body: (calls.append(body["type"]), real(body))[1]
+    #: THE NETWORK ITSELF (`_reader`): a display's answers are cached before it (2026-11-03, every display read)
+    real = s.service._reader
+    s.service._reader = lambda body: (calls.append(body["type"]), real(body))[1]
     d = desk(s, tmp_path)
     d.state(SOL["id"]); d.state(SOL["id"])
     assert calls.count("metaAndAssetCtxs") == 1
@@ -203,8 +204,9 @@ def test_a_press_always_reads_testnet_afresh(tmp_path):
     """The display's cache never serves a press: Confirm a second after Approve reads Testnet again."""
     s = Scene(tmp_path)
     calls = []
-    real = s.service._testnet_info
-    s.service._testnet_info = lambda body: (calls.append(body["type"]), real(body))[1]
+    #: THE NETWORK ITSELF (`_reader`): a display's answers are cached before it (2026-11-03, every display read)
+    real = s.service._reader
+    s.service._reader = lambda body: (calls.append(body["type"]), real(body))[1]
     d = desk(s, tmp_path)
     d.state(SOL["id"])
     n = calls.count("metaAndAssetCtxs")
