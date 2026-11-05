@@ -57,7 +57,7 @@ def test_a_plan_change_reads_as_a_display_and_a_press_still_reads_afresh(tmp_pat
     from tests.test_asset_page_warm import _count
     s = scene(tmp_path)
     s.desk._background = lambda job: job()
-    s.desk.warm()
+    s.desk.warm(coin="AVAX")
     calls = _count(s)
     server = web_decide.serve(s.desk, 0)
     try:

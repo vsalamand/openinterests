@@ -113,8 +113,12 @@ ASSET_VIEW_PATH = "/api/asset/view"
 #: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
 STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
 ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
+#: ONE PRESS SENDS THE FIGURES SHOWN (§0octies): the block's quote, named
+PLACE_ASSET_PATH = "/api/asset/place"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
 MARKET_STATES = "markets-states.json"
+#: A PRESS ON FIGURES NOT SHOWN — or no longer — sends nothing; the new ones are shown (the service's own words)
+NEW_FIGURES = "New figures — confirm again."
 #: What the page says of a close, at each step the trader reports.
 CLOSING = "Closing…"
 UNKNOWN = "Outcome unknown — protection kept; nothing new until Testnet confirms"
@@ -753,8 +757,103 @@ class Desk:
         if isinstance(circuit, str):
             return dict(out, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
+        if fig.get("qty"):
+            #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
+            #: read for the page — what one press sends, as it is, or nothing
+            q = self._draft_quote(coin, rec, d)
+            if q is not None:
+                lim, est, qty = Decimal(q["limit_px"]), Decimal(q["book"]), Decimal(q["qty"])
+                at = lim if d.get("kind") == "limit" else est
+                fig = dict(fig, quote=q, qty=f"{qty.normalize():f}", lev=q["leverage"],
+                           risk=f"${Decimal(q['risk_usd']):,}", value=f"${(qty * at).quantize(Decimal(1)):,}")
         #: AN ASSISTED PRICE NO LONGER USABLE says why first: Review order waits for the trader's choice
         return dict(out, figures=fig, why=manual.unusable(d) or fig.get("why"))
+
+    #: THE QUOTES THE BLOCK SHOWED, by coin, kept a little while: one press sends the one it names (§0octies)
+    SHOWN_KEPT_MS, SHOWN_KEPT_N = 120_000, 16
+
+    @staticmethod
+    def _draft_key(d: dict) -> tuple:
+        return tuple(str(d.get(k) or "") for k in ("direction", "kind", "entry", "stop", "target"))
+
+    def _draft_quote(self, coin, rec, d) -> "dict | None":
+        """THE PREPARATION'S QUOTE: its sheet as Approve would propose it (`prepared_sheet`), its plan as the send reads
+        it (`trader.plan_of`, at the send), quoted by the trader's rule (`quotes.quote`) on the reads the page holds —
+        a Market's estimate (the book) and ceiling (its limit), the size at the ceiling, the isolated leverage. Kept
+        under its id for the press; None when it cannot be computed (the block then says why, nothing is kept)."""
+        import uuid
+        from openinterests.research import recommendations as recs, recommendations_telegram as rt
+        from . import profile, quotes
+        root = Path(self.service._momentum)
+        now_ms = int(self.clock() * 1000)
+        account = self._account()
+        if not account:
+            return None
+        try:
+            circuit = self._circuit(coin)
+            if isinstance(circuit, str):
+                return None
+            fiche, _why = rt.prepared_sheet(rec, 0, now_ms // 1000, account=account, sz_decimals=circuit["szd"],
+                                            root=root)
+            if fiche is None:
+                return None
+            cap = profile.allocated(root)
+            if not cap:
+                return None
+            plan = recs.as_plan(rec, now_ms, (), attempt=None)
+            plan["reference_capital_usd"] = cap["amount"]
+            plan = profile.attach(root, plan)
+            if plan.get("risk_unset"):
+                return None
+            got = self.service.quote_inputs(coin, plan, self.service._read_testnet)
+            if isinstance(got, str):
+                return None
+            book, szd, top, free = got
+            q, _why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
+                                   max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
+        except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent
+            return None
+        if q is None:
+            return None
+        q = dict(q, id=uuid.uuid4().hex)
+        kept = self.__dict__.setdefault("_shown", {}).setdefault(coin, {})
+        kept[q["id"]] = (q, self._draft_key(d), now_ms)
+        for old in [k for k, (_q, _d, at) in kept.items() if now_ms - at > self.SHOWN_KEPT_MS]:
+            kept.pop(old, None)
+        while len(kept) > self.SHOWN_KEPT_N:
+            kept.pop(next(iter(kept)))
+        return q
+
+    def place(self, coin, quote_id) -> dict:
+        """ONE PRESS (manual trade mandate §0septies.2, §0octies): the figures the block showed (`quote_id`), sent as
+        they are while they can be (`quotes.sendable`, at Confirm); else nothing is sent and the new figures are shown,
+        for the next press. A quote not known — older, another preparation's, the service restarted — sends nothing:
+        the block shows its figures again. A trade already live is never sent twice."""
+        from openinterests.research import manual
+        from . import quotes
+        root = Path(self.service._momentum)
+        if not isinstance(coin, str) or not coin:
+            return {"ok": False, "say": "Nothing to place.", "state": {}}
+        if manual.live(root, coin, self.service._approval_dir) is not None:
+            return {"ok": False, "say": "Already placed.", "state": self.asset(coin)}
+        d = manual.draft(root, coin) or {}
+        got = ((self.__dict__.get("_shown") or {}).get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
+        if got is None or got[1] != self._draft_key(d) or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS:
+            return {"ok": False, "say": NEW_FIGURES, "state": self.asset(coin)}
+        shown = got[0]
+        out = self.approve_asset(coin)
+        st = out.get("state") or {}
+        f = self._plan(st["plan_id"]) if out.get("ok") and st.get("plan_id") else None
+        proposition = self._proposal(f) if f else None
+        if proposition is None:
+            return out
+        #: THE FIGURES THE BLOCK SHOWED, recorded as shown under their own id: Confirm sends them as they are, or
+        #: shows new ones (`Service.coter`)
+        quotes.record(self.service._approval_dir, proposition["intention_id"], shown, quotes.SHOWN, via="press",
+                      now_ms=int(self.clock() * 1000))
+        self.__dict__["_shown"][coin].pop(quote_id, None)
+        sent = self.press(st["plan_id"], "confirm", quote_at=shown["id"])
+        return {**sent, "state": self.asset(coin)}
 
     def coin_of(self, slug) -> "str | None":
         """THE ASSET A PAGE'S ADDRESS NAMES (`ui.asset_href`): the market of the latest capture whose slug it is."""
@@ -814,11 +913,11 @@ class Desk:
         import threading
         threading.Thread(target=job, daemon=True).start()
 
-    def warm(self, dex: "str | None" = None) -> bool:
+    def warm(self, dex: "str | None" = None, *, coin: "str | None" = None) -> bool:
         """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03), AND ALL A PAGE READS (2026-11-04: 0.67 s of an
         asset's page waiting on its four reads, none of them the asset's own): each read due run in the background
         (`Service.warm_job`), together; True when one was started."""
-        jobs = [j for j in (self.service.warm_job(body=b) for b in self._page_bodies(dex)) if j is not None]
+        jobs = [j for j in (self.service.warm_job(body=b) for b in self._page_bodies(dex, coin)) if j is not None]
         if not jobs:
             return False
 
@@ -844,7 +943,7 @@ class Desk:
         except Exception:                                   # noqa: BLE001
             log.warning("priming %s's page failed", coin, exc_info=True)
 
-    def _page_bodies(self, dex: "str | None") -> list:
+    def _page_bodies(self, dex: "str | None", coin: "str | None" = None) -> list:
         """The market, its contracts, the account's positions and its orders on each DEX the book reads
         (`trades.book`): the Testnet reads every page makes."""
         from . import trades
@@ -854,6 +953,9 @@ class Desk:
             for d in sorted(set(trades.DEXES) | {dex or ""}):
                 bodies += [{"type": kind, "user": account, **({"dex": d} if d else {})}
                            for kind in ("clearinghouseState", "frontendOpenOrders")]
+        if coin:
+            #: THE ASSET'S BOOK: the block's quote is computed on it (§0octies)
+            bodies.append({"type": "l2Book", "coin": coin})
         return bodies
 
     #: THE READS EVERY ASSET PAGE MAKES (Vincent, 2026-11-04: « lectures réseau … concurrence »): the market, its
@@ -861,7 +963,7 @@ class Desk:
     def _prime(self, coin) -> None:
         import contextvars
         from concurrent.futures import ThreadPoolExecutor
-        bodies = self._page_bodies(coin.split(":", 1)[0] if ":" in coin else None)
+        bodies = self._page_bodies(coin.split(":", 1)[0] if ":" in coin else None, coin)
 
         def ask(body):
             try:
@@ -2207,7 +2309,7 @@ def _handler(desk: Desk):
             if url.path == WARM_PATH:
                 #: THE PAGES KEEP THE PRICES WARM WHILE BROWSED: a background read at most every few seconds
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
-                desk.warm(coin.split(":", 1)[0] if ":" in coin else None)
+                desk.warm(coin.split(":", 1)[0] if ":" in coin else None, coin=coin or None)
                 self.send_response(204)
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
@@ -2270,6 +2372,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:
                 return self._send(*desk.set_columns(body))
+            if url.path == PLACE_ASSET_PATH:
+                return self._send(200, desk.place(body.get("coin"), body.get("quote")))
             if url.path == APPROVE_ASSET_PATH:
                 return self._send(200, desk.approve_asset(body.get("coin")))
             if url.path == CANCEL_ASSET_PATH:

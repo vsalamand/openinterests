@@ -265,7 +265,7 @@ ORDER_PATH_SUITES = [
     #: A PAGE READS EACH REGISTRY ONCE, A PRESS IN FULL (2026-11-04)
     "tests/test_registry_shared_reads.py",
     #: A REGISTRY VERIFIED ONCE PER PROCESS, THEN BY ITS NEW LINES (2026-11-04)
-    "tests/test_registry_incremental.py", "tests/test_registry_read_memory.py",
+    "tests/test_registry_incremental.py", "tests/test_registry_read_memory.py", "tests/test_one_press_send.py",
     "tests/test_manual_end_to_end.py",
     "tests/test_manual_ends.py",
     "tests/test_manual_journal.py",
@@ -5798,8 +5798,8 @@ ORDER_PATH_MUTATIONS = [
      "new": '    return True'},
     {"property": "M3-vie", "file": 'src/openinterests/research/machine/l4/service.py',
      "what": 'a Confirm ignores the margin the authorisations engage',
-     "old": '            free -= engaged',
-     "new": '            free -= 0'},
+     "old": '        return book, szd, top, free - engaged',
+     "new": '        return book, szd, top, free - 0'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a send ignores the margin the authorisations engage',
      "old": '            free -= engaged',

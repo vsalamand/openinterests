@@ -387,6 +387,27 @@ class Service:
             self._testnet_seen[key] = got
         return got[1]
 
+    def quote_inputs(self, coin, plan, read, *, exclude=None):
+        """WHAT A QUOTE IS COMPUTED FROM, read with `read` (a press's fresh reads, or a display's): the book's price on
+        the order's side, the contract's size decimals and maximum leverage, the free margin less what the prepared
+        authorisations hold — `(book, szd, top, free)`, or why not. Raises on a read that fails."""
+        from ...momentum_breakout import margin as mb_margin, quotes, testnet as tn, trader as mb_trader
+        meta, _ctx = read({"type": "metaAndAssetCtxs"})
+        asset = next(a for a in meta["universe"] if a["name"] == coin)
+        szd, top = int(asset["szDecimals"]), int(asset.get("maxLeverage") or 0)
+        levels = read({"type": "l2Book", "coin": coin})["levels"]
+        book = D(str(levels[0][0]["px"] if tn.is_short(plan) else levels[1][0]["px"]))
+        #: THE QUOTE'S ISOLATED LEVERAGE (Vincent, 2026-10-13): on the account's free margin, read as the
+        #: trader reads it before the order (`trader._free_margin`)
+        account = json.loads(mb_trader.paths(self._momentum)["state"].read_text())["account"]
+        #: ON THE ORDER'S DEX (swing trader experience mandate, lot 1b), as the trader reads it (`margin.state_query`)
+        free = D(str(read(mb_margin.state_query(account, coin))["withdrawable"]))
+        #: THE AUTHORISATIONS NOTHING HOLDS YET (M3): their margin taken from the free margin; unread, no figures
+        engaged = quotes.engaged_margin(self._approval_dir, root=self._momentum, exclude=exclude)
+        if engaged is None:
+            return "the authorisations prepared could not be read"
+        return book, szd, top, free - engaged
+
     def coter(self, proposition, phase: str) -> dict:
         """SHOWN = SENT (Vincent, 2026-10-12): a Testnet order's figures by the trader's own rule.
         `phase`: « peek » (the page before Approve: computed, not recorded), « show » (Approve: recorded as
@@ -400,23 +421,10 @@ class Service:
             plan = mb_trader.plan_of(self._momentum, mb_record.Store(self._momentum), proposition, now_ms,
                                      at_send=True)
             read = self._display_read if phase == "peek" else self._testnet_info
-            meta, _ctx = read({"type": "metaAndAssetCtxs"})
-            asset = next(a for a in meta["universe"] if a["name"] == coin)
-            szd, top = int(asset["szDecimals"]), int(asset.get("maxLeverage") or 0)
-            levels = read({"type": "l2Book", "coin": coin})["levels"]
-            book = D(str(levels[0][0]["px"] if tn.is_short(plan) else levels[1][0]["px"]))
-            #: THE QUOTE'S ISOLATED LEVERAGE (Vincent, 2026-10-13): on the account's free margin, read as the
-            #: trader reads it before the order (`trader._free_margin`)
-            account = json.loads(mb_trader.paths(self._momentum)["state"].read_text())["account"]
-            #: ON THE ORDER'S DEX (swing trader experience mandate, lot 1b), as the trader reads it (`margin.state_query`)
-            from ...momentum_breakout import margin as mb_margin
-            free = D(str(read(mb_margin.state_query(account, coin))["withdrawable"]))
-            #: THE AUTHORISATIONS NOTHING HOLDS YET (M3): their margin taken from the free margin; unread, no figures
-            engaged = quotes.engaged_margin(self._approval_dir, root=self._momentum,
-                                            exclude=proposition["intention_id"])
-            if engaged is None:
-                return {"ok": False, "quote": None, "why": "the authorisations prepared could not be read"}
-            free -= engaged
+            got = self.quote_inputs(coin, plan, read, exclude=proposition["intention_id"])
+            if isinstance(got, str):
+                return {"ok": False, "quote": None, "why": got}
+            book, szd, top, free = got
         except mb_trader.BaseUnread as exc:                 # the reference amount, said as the trader says it
             return {"ok": False, "quote": None, "why": str(exc)}
         except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm
