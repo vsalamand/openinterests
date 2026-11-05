@@ -265,7 +265,7 @@ ORDER_PATH_SUITES = [
     #: A PAGE READS EACH REGISTRY ONCE, A PRESS IN FULL (2026-11-04)
     "tests/test_registry_shared_reads.py",
     #: A REGISTRY VERIFIED ONCE PER PROCESS, THEN BY ITS NEW LINES (2026-11-04)
-    "tests/test_registry_incremental.py", "tests/test_registry_read_memory.py", "tests/test_one_press_send.py",
+    "tests/test_registry_incremental.py", "tests/test_registry_read_memory.py", "tests/test_one_press_send.py", "tests/test_gestures_one_press.py",
     "tests/test_manual_end_to_end.py",
     "tests/test_manual_ends.py",
     "tests/test_manual_journal.py",
@@ -6190,13 +6190,13 @@ def this_trade"""},
      "old": """        held = min(held, D(str(abs(known))))""",
      "new": """        held = held"""},
     {"property": "M3-partiel", "file": TR, "what": "the stop attached to the entry stays beside the trader's own",
-     "old": """        if not any(l["event"] == "entry_end" for l in t["log"]):
+     "old": """        if not moved and not any(l["event"] == "entry_end" for l in t["log"]):
             return
         for c, o in self.ex.orders().items():""",
      "new": """        return
         for c, o in self.ex.orders().items():"""},
     {"property": "M3-partiel", "file": TR, "what": "the attached stop is cancelled before the entry has ended",
-     "old": """        if not any(l["event"] == "entry_end" for l in t["log"]):
+     "old": """        if not moved and not any(l["event"] == "entry_end" for l in t["log"]):
             return
         for c, o in self.ex.orders().items():""",
      "new": """        for c, o in self.ex.orders().items():"""},
