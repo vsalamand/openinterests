@@ -75,7 +75,7 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `66a581ae`** (2026-11-05, déploiement Testnet après la ratification de C2). Le négociant
+**En service sur le VPS : `41c48f93`** (2026-11-05, déploiement Testnet après la ratification de C2 et de #1216). Le négociant
 tourne sur ce commit, démarré à la main, jamais activé au redémarrage du serveur. En plus de `1db51e00` (page de
 l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #1188), il porte :
 - D1 (#1190) : Telegram réservé aux recommandations sur Testnet, registre d'incidents, anomalies dans Trade et Positions ;
@@ -84,8 +84,9 @@ l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #11
   affichée en 0,2–0,4 s ; une modification du plan en 0,1 s ; l'exécution paper à 7 s de calcul au lieu de 14–17 s ;
 - D5, le bloc de trade permanent et l'envoi en un appui (#1212, #1213, #1214) : la cotation affichée est celle qui part,
   sinon les nouveaux chiffres s'affichent et l'appui suivant envoie ; le même bloc de la préparation à la position, ses
-  protections telles que l'exchange les tient ; Move stop, Move Target et Reduce en un appui revérifié ; plus d'onglets
-  Position et Orders ; Market sans ligne Entry (commentaire de Vincent à C2). Page servie en 0,12 s à chaud,
+  protections telles que l'exchange les tient ; Move stop, Move Target et Reduce en un appui revérifié ; Market sans
+  ligne Entry (commentaire de Vincent à C2). Les onglets Position et Orders restent : leur retrait, recommandé par la
+  revue GPT et jamais demandé par Vincent, a été annulé (#1216). Page servie en 0,12 s à chaud,
   0,36–0,47 s au premier actif ; la recote d'un Market toutes les 10 s coûte 15 ms.
 
 **Le premier vrai trade manuel** est passé le 2026-11-03 : BTC long, limite remplie en huit parts. La position a été
@@ -192,7 +193,7 @@ Avancement :
   avec les choix A, B et C (mandat révision 9, §0octies).
 - **D5, construction** : vrais écrans ratifiés au **checkpoint C2** le 2026-11-05 (tête 7855effa ; page
   https://claude.ai/artifact/J1KfCVbXqxeZYNxMaB9Ts5, `openinterests-reviews/45-trade-block/` §10), mergée et déployée
-  sur Testnet (`66a581ae`). Limites dites à C2 : après Move Target, le ✓ peut viser l'ancienne vente quelques
+  sur Testnet (`66a581ae`, puis `41c48f93` avec les onglets). Limites dites à C2 : après Move Target, le ✓ peut viser l'ancienne vente quelques
   secondes ; après un stop déplacé pendant un partiel, ce qui se remplit ensuite est couvert au cycle suivant du
   négociant (environ 11 s) ; l'écart du carnet ne se voit qu'en réel.
 - **Ensuite** : l'usage réel sur Testnet ; les six décisions du 2026-11-03 sont toutes traitées (la cinquième, le VPS,
