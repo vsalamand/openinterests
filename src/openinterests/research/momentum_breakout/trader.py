@@ -1239,7 +1239,12 @@ class Trader:
         entry has ended and the trader's own stop rests, the stop attached to the entry is cancelled — beside a stop
         moved down on the page, the attached one, higher, would close the position first. Called only once the
         trader's stop is placed and accepted, or found fitting: the position is never left without a stop."""
-        if not any(l["event"] == "entry_end" for l in t["log"]):
+        #: A STOP MOVED ON THE PAGE WHILE THE LIMIT STILL FILLS (manual trade mandate §0octies): the attached stop, at
+        #: the former price, would wake at the entry's complete fill beside the moved one — cancelled as soon as the
+        #: trader's own stop at the new price is accepted; until the entry ends it protects nothing (`_stops`), and
+        #: each new fill is covered by the trader's own stop, resized on the position
+        moved = any(l["event"] == "level" and l.get("set") for l in t["log"])
+        if not moved and not any(l["event"] == "entry_end" for l in t["log"]):
             return
         for c, o in self.ex.orders().items():
             if (c in t["own"] and o.get("intent") == "attached_stop" and not o["closed"]
