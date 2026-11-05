@@ -2,8 +2,8 @@
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
   "asset-confirm": "c024161ced56754be6752920132e20765da2ab54ad2584292acd2b837e89b89f",
-  "asset-empty": "21774f7ded85067e8eafeea31f22888a9c86b96d71afe6faa75862b7d0d8d58e",
-  "asset-history": "e7e249bff9ceeb44394712d9db4988a06651a6ec122e62d83ee550e4c2e36d19",
+  "asset-empty": "db70203f4d520523c40912993f869001f38090ea151149c969c1ae457ba41c51",
+  "asset-history": "631be4b1843c6208863b3eeade140fd8fc8aa33127634887d6f0ef1188151684",
   "asset-order-on-the-book": "c0bf48a812aab298fd955a812fbb193cbdd7292eaa9845fccddfd47137ed1106",
   "asset-position": "a398f0a1601d9764ee41db5a3cdd5515cbda865782feb8cccb38d62780b7fcf9",
   "asset-prepared": "031c65df73006d370491d8ebaf7a03a544fadfdce07c1c247cbee3aec25dc523"

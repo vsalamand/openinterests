@@ -57,7 +57,7 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     page = s.desk.asset_page("avax")
     panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
     t = text(panel)
-    assert "Long Short Market buy Limit buy Entry $10.500 Stop Set › Target Set ›" in t
+    assert "Long Short Market buy Limit buy Stop Set › Target Set ›" in t          # a Market: no Entry line
     #: « At the stops after » only when it says something (manual trade mandate §0octies); one press, closed till set
     assert "RR — Risk — Size — Leverage —" in t and "At the stops after" not in t
     assert 'data-go="place" disabled' in panel
@@ -995,3 +995,17 @@ def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, m
     with open(journal, "a") as f:                                    # the exchange accepts a protection since
         f.write(_json.dumps({"event": "ack", "cloid": stop["cloid"], "coin": "AVAX", "t": at / 1000 + 5}) + "\n")
     assert 'class="cif anom"' not in s.desk.asset_page("avax")
+
+
+def test_a_market_has_no_entry_line(tmp_path, sdk_types):
+    """Vincent on the C2 page (2026-11-05): a Market buys at the price now, its fill the book's — not a figure to show.
+    Market buy · Market sell carry no Entry line; RR at the price now (≈), Risk bounded (≤), as ratified."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    for side in ("long", "short"):
+        s.desk.prepare("AVAX", {"kind": "market", "direction": side, "stop": "10" if side == "long" else "11",
+                                "target": "12" if side == "long" else "9"})
+        t = text(asset_page.panel(s.desk.asset("AVAX")))
+        assert "Entry" not in t and "max $" not in t and "RR ≈" in t and "Risk ≤ $" in t, t
+    s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
+    assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))

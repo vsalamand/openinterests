@@ -340,8 +340,9 @@ gardé ; aucune série de validations intermédiaires n'est ajoutée. Cette sect
 - **Risque d'un partiel.** Risk est le risque engagé (la quantité tenue jusqu'au stop) ; la ligne du reste porte son
   risque potentiel (« 150 at $10.200 · +$30.00 risk ») ; P&L et To the stop se lisent en R du risque engagé. Risk
   suit la quantité tenue après annulation du reste, remplissage supplémentaire ou réduction.
-- **Entrée Market.** Le bloc montre l'estimation et le plafond de la même cotation (« ≈ $10.500 · max $10.521 ») ;
-  RR à l'estimation (≈), Risk au plafond (≤, ce que le Profil borne), taille exacte. Aucun chiffre d'un autre instant.
+- **Entrée Market.** Pas de ligne Entry en Market buy · Market sell (Vincent, page C2, 2026-11-05 : « on dit juste
+  qu'on achète au prix actuel » ; le prix obtenu dépend du carnet et de l'écart). RR à l'estimation du carnet (≈), Risk
+  au plafond (≤, ce que le Profil borne), taille exacte, d'une même cotation. Aucun chiffre d'un autre instant.
 - **A.** Au téléphone, le bouton fixe est une navigation, « Go to order ↑ », en style secondaire : il ramène au bloc ;
   l'envoi part du bouton du bloc, sous les chiffres.
 - **B.** Les onglets Position et Orders quittent la page d'un actif ; leurs informations et leurs actions sont reprises

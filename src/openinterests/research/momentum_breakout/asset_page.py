@@ -195,21 +195,13 @@ def prepare_panel(state: dict) -> str:
             return f'<button type="button" class="set" data-menu="{key}">Set<i>›</i></button>'
         return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}" aria-expanded="false">'
                 f'{h(ui.price_text(D(value)))}<i>{CHEV}</i></button>')
-    now = state.get("now")
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
+    out = side + kind
+    #: A MARKET HAS NO ENTRY LINE (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »):
+    #: Market buy says it; its fill is the book's at the press, not a figure to show — its RR (≈) and Risk (≤) say the rest
     if limit:
-        entry = menu("entry", d.get("entry"))
-    elif q:
-        #: A MARKET'S QUOTE, ONE INSTANT (§0octies, ratified 2026-11-05): its estimate — the book read — and its ceiling
-        entry = f'≈ {h(ui.price_text(D(q["book"])))} · max {h(ui.price_text(D(q["limit_px"])))}'
-    elif now is not None:
-        #: A MARKET ORDER IS AT THE PRICE NOW (Vincent's test, 2026-11-03: « je comprends pas cet écart »): the page's live
-        #: price, never the 1 % bound the order carries
-        entry = f'<span data-px>{h(ui.price_text(D(now)))}</span>'
-    else:
-        entry = DASH
-    out = side + kind + _hr("Entry", entry, attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
+        out += _hr("Entry", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Stop", menu("stop", d.get("stop")), attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     est = "≈ " if q and not limit else ""
@@ -256,13 +248,13 @@ def _usd(x, *, sign: bool = False) -> str:
 
 
 def _quote_lines(q: dict, m: dict, coin: str) -> dict:
-    """A QUOTE'S LINES as the block shows them (§0octies): a limit at its price; a Market's estimate and ceiling, its RR
-    at the estimate (≈), its risk at the ceiling (≤); the size, the leverage."""
+    """A QUOTE'S LINES as the block shows them (§0octies): a limit at its price; a Market's RR at the book's estimate (≈),
+    its risk at the ceiling (≤) — its entry not shown; the size, the leverage."""
     limit = m.get("kind") == "limit"
     lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
     est = D(str(q.get("book") or q["limit_px"]))
     at = lim if limit else est
-    return {"Entry": ui.price_text(lim) if limit else f"≈ {ui.price_text(est)} · max {ui.price_text(lim)}",
+    return {"Entry": ui.price_text(lim),
             "RR": ("" if limit else "≈ ") + _rr_text(at, m.get("stop"), m.get("target")),
             "Risk": ("" if limit else "≤ ") + (_usd(q["risk_usd"]) if q.get("risk_usd") else "—"),
             "Size": f"{qty.normalize():f} {ui.short(coin)} · {'' if limit else '≈ '}${(qty * at).quantize(D(1)):,}",
@@ -323,7 +315,7 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
     now = _quote_lines(q, m, coin)
     was = _quote_lines(state["was"], m, coin) if state.get("was") else {}
     short = m.get("direction") == "short"
-    rows = _chg_hr("Entry", now["Entry"], was.get("Entry"))
+    rows = _chg_hr("Entry", now["Entry"], was.get("Entry")) if m.get("kind") == "limit" else ""
     rows += _hr("Stop", h(ui.price_text(D(str(m["stop"])))) if m.get("stop") else DASH)
     rows += _hr("Target", h(ui.price_text(D(str(m["target"])))) if m.get("target") else DASH)
     for k in ("RR", "Risk", "Size", "Leverage"):
