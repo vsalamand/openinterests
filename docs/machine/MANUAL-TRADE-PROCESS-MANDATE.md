@@ -345,8 +345,9 @@ gardé ; aucune série de validations intermédiaires n'est ajoutée. Cette sect
   au plafond (≤, ce que le Profil borne), taille exacte, d'une même cotation. Aucun chiffre d'un autre instant.
 - **A.** Au téléphone, le bouton fixe est une navigation, « Go to order ↑ », en style secondaire : il ramène au bloc ;
   l'envoi part du bouton du bloc, sous les chiffres.
-- **B.** Les onglets Position et Orders quittent la page d'un actif ; leurs informations et leurs actions sont reprises
-  dans le bloc. Data et History restent ; Positions garde tous les trades.
+- **B.** ~~Les onglets Position et Orders quittent la page d'un actif.~~ **Annulé par Vincent le 2026-11-05** : il n'a
+  jamais demandé ni validé ce retrait (c'était une recommandation de la revue GPT, appliquée à tort). Les onglets Data,
+  Position, Orders et History restent, à côté du bloc.
 - **C.** L'appui d'un geste vérifie le prix choisi (du bon côté du prix courant) et la position ; pour Reduce, la part
   et la quantité. Jamais d'égalité sur le net estimé. Si quelque chose a changé, rien ne part et un nouvel appui est
   demandé.

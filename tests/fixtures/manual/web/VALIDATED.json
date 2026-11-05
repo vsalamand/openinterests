@@ -1,18 +1,18 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "c024161ced56754be6752920132e20765da2ab54ad2584292acd2b837e89b89f",
-  "asset-empty": "db70203f4d520523c40912993f869001f38090ea151149c969c1ae457ba41c51",
-  "asset-history": "631be4b1843c6208863b3eeade140fd8fc8aa33127634887d6f0ef1188151684",
-  "asset-order-on-the-book": "c0bf48a812aab298fd955a812fbb193cbdd7292eaa9845fccddfd47137ed1106",
-  "asset-position": "a398f0a1601d9764ee41db5a3cdd5515cbda865782feb8cccb38d62780b7fcf9",
-  "asset-prepared": "031c65df73006d370491d8ebaf7a03a544fadfdce07c1c247cbee3aec25dc523"
+  "asset-confirm": "377f908572c1f69aec172d32b5b12e36bdae539d5e415d5bdc601cda06683073",
+  "asset-empty": "be6c2fa594353103313d7f6686e14ece22ceae902fadc6ebbe4948bf5a2d8f2c",
+  "asset-history": "0a2baa2a9d8b5a48ddc4c6fec68e08d869c6cf16c964d56c409c98d7c9973a5c",
+  "asset-order-on-the-book": "f787c64a89daa1027f7509789c300d8a964b79bcd4362998e7d8cc662a416ac3",
+  "asset-position": "dcd081d0783e9c70de2f0fdd9bfddf2f8dcb6e6a3dca1cd30e34ed1b46718383",
+  "asset-prepared": "a34a67913a0d7e6106502fd6baf2cfa4ccf2794a3bf711e96fd2b7d451f240db"
  },
  "validated": {
   "by": "Vincent",
   "at": "2026-11-05",
   "words": "(the exact head ratified on the PR, checkpoint C2)",
-  "from": "Manual trade mandate §0septies.2–.3 and §0octies (D4 mock-ups ratified 2026-11-05): the permanent trade block — Entry, Stop, Target, RR, Risk, Size, Leverage in every state, the title its state, P&L and To the stop on top in position; one press sends the quote shown; a Market's estimate and ceiling; a partial fill's risk engaged; the Stop's and Target's prices moved in place; the Position and Orders tabs gone; « Order » in the header; « Go to order ↑ » on a phone",
+  "from": "Manual trade mandate §0septies.2–.3 and §0octies (D4 mock-ups ratified 2026-11-05): the permanent trade block — Entry, Stop, Target, RR, Risk, Size, Leverage in every state, the title its state, P&L and To the stop on top in position; one press sends the quote shown; a Market without an Entry line; a partial fill's risk engaged; the Stop's and Target's prices moved in place; the Position and Orders tabs kept (Vincent, 2026-11-05); « Order » in the header; « Go to order ↑ » on a phone",
   "previous": {
    "by": "Vincent",
    "at": "2026-11-03",

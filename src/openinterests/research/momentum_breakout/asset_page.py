@@ -95,17 +95,16 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
 
 # -- the tabs ------------------------------------------------------------------------------------------------------
 
-#: DATA AND HISTORY (manual trade mandate §0octies, B): the Position and Orders tabs repeated the trade block's lines
-TABS = ("Data", "History")
+TABS = ("Data", "Position", "Orders", "History")
 #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »): the
 #: preparation is reviewed, then its order placed — market or limit, Hyperliquid's own word; a wait keeps its own
 REVIEW, PLACE = "Review order", "Place order"
 
 
 def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
-    """THE TRADE UNDER THE CHART (Vincent, 2026-11-02, pump.fun's and Hyperliquid's coin page): Data · History (the
-    trade itself is the block's, §0octies), a count beside a tab that holds something; nothing written where there is
-    nothing."""
+    """THE TRADE UNDER THE CHART (Vincent, 2026-11-02, pump.fun's and Hyperliquid's coin page): Data · Position · Orders ·
+    History, a count beside a tab that holds something; nothing written where there is nothing. The tabs stay beside
+    the trade block (Vincent, 2026-11-05: never asked to remove them)."""
     counts = counts or {}
     bar = "".join(f'<button type="button" data-tab="{t}" class="{"on" if t == active else ""}">{t}'
                   + (f'<span class="tc">{counts[t]}</span>' if counts.get(t) else "") + "</button>" for t in TABS)
@@ -717,13 +716,12 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
     oi_total = sum((x["oi"] for x in table.values() if x.get("oi") is not None), D(0))
     from .market import chart_html
-    hist = history_tab(list(history), chosen=trade)
+    orders, position, hist = orders_tab(state), position_tab(state), history_tab(list(history), chosen=trade)
     #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
-    active = "History" if trade is not None and hist else "Data"
-    #: ONE THING, ONE PLACE (§0octies, B): the Position and Orders tabs repeated the block's lines — gone; their
-    #: information and their gestures are the block's
+    active = ("History" if trade is not None and hist else "Position" if position else "Orders" if orders else "Data")
     below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books),
-                  "History": hist}, active=active, counts={"History": len(history)})
+                  "Orders": orders, "Position": position, "History": hist}, active=active,
+                 counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)})
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
     #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History

@@ -255,7 +255,7 @@ def _confirmed(s):
 
 def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_types, browser):
     """The trade block keeps its plan on the book (§0septies.3, §0octies): Entry, Stop and Target at fill, RR, Risk,
-    Size, Leverage, what ends it; the header says « Order » — no Orders tab any more."""
+    Size, Leverage, what ends it; the header says « Order »; the Orders tab beside it, open."""
     s = scene(tmp_path)
     _confirmed(s)
     page = s.desk.asset_page("avax")
@@ -263,7 +263,8 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
     assert panel.startswith("Long · order on the book Entry $10.200 Stop $10.000 at fill Target $12.000 at fill RR 9.0 "
                             "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated Cancelled if Target or stop first "
                             "Cancel order"), panel
-    assert 'data-tab="Orders"' not in page and '<span class="pill side">Order</span>' in page
+    assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
+    assert '<span class="pill side">Order</span>' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -283,7 +284,7 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     assert panel.startswith("Long P&L") and "Entry $10.200 Stop $10.000 ✓ Target $12.000 ✓ RR 9.0 Risk $50.00" in panel
-    assert "Reduce › Close position" in panel and 'data-tab="Position"' not in page
+    assert "Reduce › Close position" in panel and '<button type="button" data-tab="Position" class="on">' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -327,7 +328,7 @@ def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_p
 
 def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk_types):
     """Objection 3: a part filled is a position AND an order — the trade block holds the rest (manual trade mandate
-    §0octies, B: the Orders tab is gone, its lines are the block's), its quantity, its price and its risk, and Cancel
+    §0octies), its quantity, its price and its risk, and Cancel
     the rest, until the rest is gone; the risk is the risk engaged."""
     s = scene(tmp_path)
     _confirmed(s)
@@ -342,7 +343,7 @@ def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk
     assert "Risk $25.00 Size 125 of 250 AVAX · $1,275" in block, block
     assert "Order 125 at $10.200 · +$25.00 risk" in block, block
     assert 'data-wz="cancel-rest"' in page
-    assert 'data-tab="Orders"' not in page and 'data-tab="Position"' not in page
+    assert '<button type="button" data-tab="Position" class="on">' in page
 
 
 def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_path, sdk_types, browser):
@@ -1009,3 +1010,29 @@ def test_a_market_has_no_entry_line(tmp_path, sdk_types):
         assert "Entry" not in t and "max $" not in t and "RR ≈" in t and "Risk ≤ $" in t, t
     s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
     assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))
+
+
+def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
+    """Vincent, 2026-11-05: « je n'ai jamais validé ou demandé d'enlever les onglets Position et Orders ». The tabs stay
+    as validated at UX-M2 — Data · Position · Orders · History, a count beside a tab that holds something, the trade's
+    tab open — beside the trade block."""
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax")
+    assert all(f'data-tab="{t}"' in page for t in ("Data", "Position", "Orders", "History"))
+    _confirmed(s)
+    page = s.desk.asset_page("avax")
+    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
+    assert "Type Entry Stop at fill Target at fill RR Risk Size Limit buy $10.200 $10.000 $12.000 9.0 $50.00 250 AVAX" in orders
+    assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
+    [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
+    s.tn.book.fill_part(entry["cloid"], D("125"), D("10.2"))
+    for _ in range(2):
+        s.tn.cycle()
+    page = s.desk.asset_page("avax")
+    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
+    assert "Limit buy" in orders and "Filled 125 AVAX" in orders and "Left 125 AVAX" in orders, orders
+    assert '<button type="button" data-tab="Position" class="on">' in page
+    s.fill_at("10.2")
+    page = s.desk.asset_page("avax")
+    assert '<button type="button" data-tab="Position" class="on">' in page
+    assert text(page.split('data-panel="Position"')[1].split('data-panel="Orders"')[0]).strip()
