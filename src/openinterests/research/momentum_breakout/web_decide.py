@@ -1987,7 +1987,9 @@ class Desk:
                         return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
                 else:
                     value = str(value)
-                self._move_first[ident] = (now, MOVE_KINDS[gesture], value)
+                #: THE POSITION AS THE CHOICE SHOWED IT (manual trade mandate §0octies, C): checked again at the press
+                facts = self._move_facts(f)
+                self._move_first[ident] = (now, MOVE_KINDS[gesture], value, abs(facts["qty"]) if facts else None)
                 return {"ok": True, "say": "", "state": self.state(plan_id)}
             first = self._move_first.pop(ident, None)
             if gesture == "move_keep":
@@ -1998,6 +2000,11 @@ class Desk:
             sheet = self._move_sheet(facts, first[1], first[2]) if facts else {"refused": "the position is not read"}
             if sheet["refused"]:
                 return {"ok": False, "say": sheet["refused"], "state": self.state(plan_id)}
+            if abs(facts["qty"]) != first[3]:
+                #: THE POSITION CHANGED SINCE THE CHOICE (a fill, a close): nothing sent; its new figures shown, and the
+                #: next press sends them
+                self._move_first[ident] = (now, first[1], first[2], abs(facts["qty"]))
+                return {"ok": False, "say": NEW_FIGURES, "state": self.state(plan_id)}
             if self._moves is None:
                 self._moves = registry.Writer(self._moves_path())
             event, key = {"stop": (mv.STOP_MOVE, "stop"), "target": (mv.TARGET_MOVE, "target"),
