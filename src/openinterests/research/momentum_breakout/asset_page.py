@@ -95,15 +95,17 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
 
 # -- the tabs ------------------------------------------------------------------------------------------------------
 
-TABS = ("Data", "Position", "Orders", "History")
+#: DATA AND HISTORY (manual trade mandate §0octies, B): the Position and Orders tabs repeated the trade block's lines
+TABS = ("Data", "History")
 #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »): the
 #: preparation is reviewed, then its order placed — market or limit, Hyperliquid's own word; a wait keeps its own
 REVIEW, PLACE = "Review order", "Place order"
 
 
 def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
-    """THE TRADE UNDER THE CHART (Vincent, 2026-11-02, pump.fun's and Hyperliquid's coin page): Data · Position · Orders ·
-    History, a count beside a tab that holds something; nothing written where there is nothing."""
+    """THE TRADE UNDER THE CHART (Vincent, 2026-11-02, pump.fun's and Hyperliquid's coin page): Data · History (the
+    trade itself is the block's, §0octies), a count beside a tab that holds something; nothing written where there is
+    nothing."""
     counts = counts or {}
     bar = "".join(f'<button type="button" data-tab="{t}" class="{"on" if t == active else ""}">{t}'
                   + (f'<span class="tc">{counts[t]}</span>' if counts.get(t) else "") + "</button>" for t in TABS)
@@ -193,39 +195,78 @@ def prepare_panel(state: dict) -> str:
             return f'<button type="button" class="set" data-menu="{key}">Set<i>›</i></button>'
         return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}" aria-expanded="false">'
                 f'{h(ui.price_text(D(value)))}<i>{CHEV}</i></button>')
-    now = state.get("now")
+    fig = state.get("figures") or {}
+    q = fig.get("quote") or {}
+    out = side + kind
+    #: A MARKET HAS NO ENTRY LINE (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »):
+    #: Market buy says it; its fill is the book's at the press, not a figure to show — its RR (≈) and Risk (≤) say the rest
     if limit:
-        entry = menu("entry", d.get("entry"))
-    elif now is not None:
-        #: A MARKET ORDER IS AT THE PRICE NOW (Vincent's test, 2026-11-03: « je comprends pas cet écart »): the page's live
-        #: price, never the 1 % bound the order carries
-        entry = f'<span data-px>{h(ui.price_text(D(now)))}</span>'
-    else:
-        entry = DASH
-    out = side + kind + _hr("Entry", entry, attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
+        out += _hr("Entry", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Stop", menu("stop", d.get("stop")), attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
-    fig = state.get("figures") or {}
-    out += _hr("RR", h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
-    out += _hr("Risk", h(fig["risk"]) if fig.get("risk") else DASH)
-    out += _hr("At the stops after", h(fig["after"]) if fig.get("after") else DASH)
-    out += _hr("Size", f'{h(fig["qty"])} {h(ui.short(state["coin"]))} · {h(fig["value"])}' if fig.get("qty") else DASH)
+    est = "≈ " if q and not limit else ""
+    out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
+    #: A MARKET'S RISK AT ITS CEILING (≤): what the Profile bounds
+    out += _hr("Risk", ("≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH)
+    #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
+    if fig.get("after"):
+        out += _hr("At the stops after", h(fig["after"]))
+    out += _hr("Size", f'{h(fig["qty"])} {h(ui.short(state["coin"]))} · {est}{h(fig["value"])}' if fig.get("qty") else DASH)
     out += _hr("Leverage", f'{int(fig["lev"])}× isolated' if fig.get("lev") else DASH)
     if limit:
         out += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why
+    #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
+    press = (f'data-go="place" data-quote="{h(q["id"])}"' if q.get("id") else 'data-go="place"')
     go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
-          + f'<div class="row2"><button type="button" class="go" data-go="approve"{"" if ready else " disabled"}>'
-          f'{REVIEW}</button></div></div></div>')
+          + f'<div class="row2"><button type="button" class="go" {press}{"" if ready and q.get("id") else " disabled"}>'
+          f'{PLACE}</button></div></div></div>')
     #: ITS ASSISTED PRICES' OPTIONS, for the page to recompute them at their units' closes (§1.3, until Confirm)
     opts = {k: dict(d[f"{k}_opt"], words=d.get(f"{k}_from")) for k in ("entry", "stop")
             if d.get(f"{k}_opt") and (k != "entry" or limit)}
     data = f" data-opts='{h(_json.dumps(opts))}'" if opts else ""
-    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{data}>{out}{go}</div>'
+    #: A MARKET'S QUOTE STAYS NEAR THE PRICE SHOWN ABOVE IT (Vincent, 2026-11-03: never two prices): requoted every few
+    #: seconds while the page is seen — the reads the page keeps warm, no more
+    requote = ' data-requote="1"' if q and not limit else ""
+    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{data}{requote}>{out}{go}</div>'
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
+
+def _rr_text(entry, stop, target) -> str:
+    if entry is None or stop is None or target is None or entry == stop:
+        return "—"
+    from decimal import ROUND_HALF_UP
+    return str((abs(D(str(target)) - D(str(entry))) / abs(D(str(entry)) - D(str(stop)))).quantize(D("0.1"), ROUND_HALF_UP))
+
+
+def _usd(x, *, sign: bool = False) -> str:
+    from decimal import ROUND_HALF_UP
+    q = D(str(x)).quantize(D("0.01"), ROUND_HALF_UP)
+    return ("−" if q < 0 else "+" if sign and q > 0 else "") + f"${abs(q):,}"
+
+
+def _quote_lines(q: dict, m: dict, coin: str) -> dict:
+    """A QUOTE'S LINES as the block shows them (§0octies): a limit at its price; a Market's RR at the book's estimate (≈),
+    its risk at the ceiling (≤) — its entry not shown; the size, the leverage."""
+    limit = m.get("kind") == "limit"
+    lim, qty = D(str(q["limit_px"])), D(str(q["qty"]))
+    est = D(str(q.get("book") or q["limit_px"]))
+    at = lim if limit else est
+    return {"Entry": ui.price_text(lim),
+            "RR": ("" if limit else "≈ ") + _rr_text(at, m.get("stop"), m.get("target")),
+            "Risk": ("" if limit else "≤ ") + (_usd(q["risk_usd"]) if q.get("risk_usd") else "—"),
+            "Size": f"{qty.normalize():f} {ui.short(coin)} · {'' if limit else '≈ '}${(qty * at).quantize(D(1)):,}",
+            "Leverage": f'{int(q["leverage"])}× isolated' if q.get("leverage") else "—"}
+
+
+def _chg_hr(k: str, new: str, old: "str | None" = None) -> str:
+    """A LINE, ITS NEW VALUE MARKED when it differs from the one shown before (amber, the former struck)."""
+    if old is None or old == new:
+        return _hr(k, h(new))
+    return f'<div class="hr chg"><span>{k}</span><b><s>{h(old)}</s>{h(new)}</b></div>'
+
 
 def confirm_panel(state: dict) -> str:
     """APPROVE, THEN CONFIRM (UX-M1, t1; independent review, objection 1): the order named first in the product's words
@@ -234,6 +275,9 @@ def confirm_panel(state: dict) -> str:
     m = state.get("trade") or {}
     card = state.get("card") or {}
     short, limit = m.get("direction") == "short", m.get("kind") == "limit"
+    full = state.get("quote_full")
+    if full and not state.get("is_strategy"):
+        return _confirm_block(state, m, full)
     order = f'{"Sell" if short else "Buy"} · {"Limit" if limit else "Market"}'
     lev = (state.get("quote") or {}).get("leverage") or state.get("lev")
     rows = _hr("Order", order)
@@ -263,6 +307,210 @@ def confirm_panel(state: dict) -> str:
             f'{rows}{go}</div>')
 
 
+def _confirm_block(state: dict, m: dict, q: dict) -> str:
+    """NEW FIGURES SHOWN AFTER A PRESS (§0septies.2, §0octies): the preparation's block, its lines from the new quote,
+    those that changed since the block showed the former marked; one press sends them, or Cancel gives the preparation
+    back. Nothing was sent."""
+    coin = state["coin"]
+    now = _quote_lines(q, m, coin)
+    was = _quote_lines(state["was"], m, coin) if state.get("was") else {}
+    short = m.get("direction") == "short"
+    rows = _chg_hr("Entry", now["Entry"], was.get("Entry")) if m.get("kind") == "limit" else ""
+    rows += _hr("Stop", h(ui.price_text(D(str(m["stop"])))) if m.get("stop") else DASH)
+    rows += _hr("Target", h(ui.price_text(D(str(m["target"])))) if m.get("target") else DASH)
+    for k in ("RR", "Risk", "Size", "Leverage"):
+        rows += _chg_hr(k, now[k], was.get(k))
+    if m.get("kind") == "limit":
+        rows += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
+    why = state.get("refusal")
+    go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
+          + f'<div class="row2"><button type="button" class="go" data-go="confirm" data-quote="{h(q["id"])}"'
+          + (" disabled" if why else "") + f">{PLACE}</button></div>"
+          + '<button type="button" class="pcancel" data-go="cancel">Cancel</button></div></div>')
+    limit = m.get("kind") == "limit"
+    mk, lk = ("Market sell", "Limit sell") if short else ("Market buy", "Limit buy")
+    side = (f'<div class="lsx"><button type="button" class="{"" if short else "l"}" disabled>Long</button>'
+            f'<button type="button" class="{"s" if short else ""}" disabled>Short</button></div>'
+            f'<div class="side{" sh" if short else ""}"><button type="button" aria-pressed="{"false" if limit else "true"}" '
+            f'disabled>{mk}</button><button type="button" aria-pressed="{"true" if limit else "false"}" disabled>{lk}</button></div>')
+    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}">'
+            f'{side}{rows}{go}</div>')
+
+
+# -- the permanent trade block (manual trade mandate §0septies.3, §0octies) -----------------------------------------
+
+def _eb(key: str, value, words: str) -> str:
+    return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(str(value))}" aria-expanded="false">'
+            f'{words}<i>{CHEV}</i></button>')
+
+
+def _ehr(k: str, v: str, cls: str = "") -> str:
+    """A line whose value is a gesture (the stop's or the Target's price): the preparation's editable line."""
+    return f'<div class="hr ef{(" " + cls) if cls else ""}" data-row="{k.lower()}"><span>{k}</span><b>{v}</b></div>'
+
+
+def _sized(q: D) -> str:
+    return f"{q.normalize():f}"
+
+
+def _stop_mark(b: dict, held: D) -> str:
+    """WHAT THE EXCHANGE HOLDS AS STOPS, as the decision needs it (§0septies.3, §0octies): ✓ when the position is
+    covered; in amber, covered in part or not at all, and every order named when more than one rests (the entry's
+    attached stop beside the trader's own while the limit fills)."""
+    own = [D(x) for x in b.get("stop_sizes") or ()]
+    att = [D(x) for x in b.get("attached_sizes") or ()]
+    if not own:
+        return '<em class="amb">not resting</em>'
+    sizes = sorted(own + att, reverse=True)
+    many = f' · {len(sizes)} orders: {" + ".join(_sized(x) for x in sizes)}' if len(sizes) > 1 else ""
+    covered = min(sum(own), held)
+    if covered < held:
+        return f'<em class="amb">✓ {_sized(covered)} of {_sized(held)}{many}</em>'
+    return f'<em class="{"amb" if many else "ok"}">✓{many}</em>'
+
+
+def _target_mark(b: dict) -> str:
+    return '<em class="ok">✓</em>' if b.get("sale") else '<em class="amb">not resting</em>'
+
+
+def _block_position(state: dict) -> "tuple[str, list, str]":
+    """THE BLOCK OF A POSITION, PARTLY FILLED OR WHOLE: its lines, its gestures, its last button. A gesture chosen and
+    not sent (`pending`) shows what follows, marked, above its one press and the way back."""
+    held = state["held"]
+    rows_by = {r[0]: r for r in held.get("rows") or ()}
+    b, part = held.get("block") or {}, held.get("partial")
+    hd = held.get("held") or {}
+    coin = ui.short(state["coin"])
+    short = _side_word(state) == "Short"
+    sign = D(-1) if short else D(1)
+    entry, size = D(hd["entry"]), abs(D(hd["size"]))
+    stop = D(b["stop"]) if b.get("stop") else None
+    target = D(b["target"]) if b.get("target") else None
+    mark = D(b["mark"]) if b.get("mark") else None
+    own = [D(x) for x in b.get("stop_sizes") or ()]
+    covered = sum(own, D(0))
+    #: THE RISK ENGAGED (§0octies): the quantity held to the stop that rests
+    risk = size * abs(entry - stop) if stop is not None else None
+    #: THE TRADE'S R (§0octies): the quantity held at its initial stop — while the limit fills, after a reduce; a stop
+    #: moved changes the risk, never the R
+    first = D(b["initial_stop"]) if b.get("initial_stop") else stop
+    unit = size * abs(entry - first) if first is not None else None
+
+    def r_of(x):
+        #: THE PRODUCT'S R, ROUNDED AS EVERYWHERE ELSE (`market.r_text`)
+        from .market import r_text
+        return "" if unit is None or unit <= 0 else r_text(x / unit)
+
+    def unbounded(q):
+        """No figure the exchange does not hold (independent review of C2): no stop resting, or one covering a part."""
+        if not own:
+            return '<em class="amb">no stop resting</em>'
+        if covered < q:
+            return f'<em class="amb">covers {_sized(covered)} of {_sized(q)}</em>'
+        return None
+
+    def to_stop(q, at, proposed=False):
+        if not proposed and unbounded(q):
+            return unbounded(q)
+        if at is None:
+            return '<em class="amb">no stop resting</em>'
+        if mark is None:
+            return ui.skeleton("span")                  # the price not read: unknown, never « no stop »
+        x = sign * q * (at - mark)
+        return f"{_usd(x)} · {r_of(x)}"
+
+    pend = state.get("pending") or {}
+    kind, value = pend.get("kind"), pend.get("value")
+    new_stop = D(value) if kind == "stop" else stop
+    new_target = D(value) if kind == "target" else target
+    new_size = size * (1 - D(value)) if kind == "reduce" else size
+    out = ""
+    pnl = rows_by.get("P&L")
+    if pnl:
+        v = pnl[1]
+        if part and mark is not None and "<span data-r></span>" in v:
+            v = v.replace("<span data-r></span>", f"<span data-r>{h(r_of(sign * size * (mark - entry)))}</span>")
+        out += f'<div class="hr"><span>P&amp;L</span><b class="{pnl[3]}">{v}</b></div>'
+    if kind in ("stop", "reduce"):
+        out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
+                f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
+    else:
+        out += f'<div class="hr"><span>To the stop</span><b class="neg">{to_stop(size, stop)}</b></div>'
+    out += _hr("Entry", h(ui.price_text(entry)))
+    if kind == "stop":
+        out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
+    else:
+        out += _ehr("Stop", (_eb("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + " " + _stop_mark(b, size))
+    if kind == "target":
+        out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
+    else:
+        out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else DASH)
+                    + " " + _target_mark(b))
+    out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
+    new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
+    if kind in ("stop", "reduce"):
+        out += _chg_hr("Risk", _usd(new_risk) if new_risk is not None else "—", _usd(risk) if risk is not None else "—")
+    else:
+        out += _hr("Risk", unbounded(size) or (h(_usd(risk)) if risk is not None else DASH))
+    planned = f" of {_sized(D(part['qty']))}" if part else ""
+    size_text = lambda q: f"{_sized(q)}{planned} {coin} · ${(q * entry).quantize(D(1)):,}"     # noqa: E731
+    out += _chg_hr("Size", size_text(new_size), size_text(size) if kind == "reduce" else None)
+    #: THE LEVERAGE HYPERLIQUID HOLDS (§0octies), never the preparation's; not read, the placeholder
+    out += _hr("Leverage", h(f'{b["leverage"]}× {"cross" if b.get("cross") else "isolated"}') if b.get("leverage")
+               else ui.skeleton("span"))
+    if part:
+        rest, px = D(part["rest"]), D(part["px"])
+        extra = f" · +{_usd(rest * abs(px - stop))} risk" if stop is not None else ""
+        out += _hr("Order", h(f"{_sized(rest)} at {ui.price_text(px)}{extra}"), attrs=' data-q="order"')
+    for e in pend.get("estimates") or ():
+        out += _hr(h(e[0]), h(e[1]), e[2])
+    if state.get("anomaly"):
+        at, said = state["anomaly"]
+        #: THE PAGE NAMES THE TRADE AND THE NETWORK ALREADY: the alert's own words
+        said = _re.sub(r"^#\d+ [^·]+ · ", "", said)
+        said = _re.sub(r" · (Testnet|Mainnet)$", "", said)
+        out += f'<div class="cif anom"><em class="amb">{h(ui.paris(at))} · {h(said)}</em></div>'
+    if kind:
+        if pend.get("refused"):
+            out += f'<div class="why">{h(pend["refused"])}</div>'
+        word = {"stop": "Move stop", "target": "Move Target"}.get(kind) or f"Reduce {int(D(value) * 100)}%"
+        keep = {"stop": f"Keep {ui.price_text(stop)}" if stop is not None else "Keep",
+                "target": f"Keep {ui.price_text(target)}" if target is not None else "Keep"}.get(kind, "Keep the position")
+        last = (f'<button type="button" class="go" data-go="move_confirm"{" disabled" if pend.get("refused") else ""}>'
+                f'{h(word)}</button><button type="button" class="back" data-go="move_keep">{h(keep)}</button>')
+        return out, [], last
+    acts, last = [], ""
+    close = state.get("close")
+    if close in ("open", "stalled", "confirming", None):
+        acts = [("reduce", "Reduce")]
+        if part and state.get("cancel"):
+            acts.append(("cancel-rest", "Cancel the rest"))
+        last = '<button type="button" class="cl" data-go="close">Close position</button>'
+    elif state.get("say"):
+        out += f'<div class="cif">{h(state["say"])}</div>'
+    return out, acts, last
+
+
+def _block_on_book(state: dict) -> "tuple[str, str]":
+    """AN ORDER ON THE BOOK, ITS PLAN WHOLE (§0septies.3): Entry, Stop and Target at fill, RR, Risk, Size, Leverage,
+    what ends it; Cancel order."""
+    t = state.get("trade") or {}
+    out = _hr("Entry", h(ui.price_text(D(str(t["limit"])))) if t.get("limit") else DASH)
+    out += _hr("Stop", (h(ui.price_text(D(str(t["stop"])))) + " <em>at fill</em>") if t.get("stop") else DASH)
+    out += _hr("Target", (h(ui.price_text(D(str(t["target"])))) + " <em>at fill</em>") if t.get("target") else DASH)
+    out += _hr("RR", h(t.get("rr") or "—"))
+    out += _hr("Risk", h(state.get("risk") or "—"))
+    out += _hr("Size", h(state.get("size") or "—"))
+    lev = state.get("lev")
+    out += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
+    if "cancelling" in (state.get("head") or ""):
+        out += '<div class="cif">Cancelling</div>'
+        return out, ""
+    out += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
+    last = '<button type="button" class="cl" data-go="cancel-order">Cancel order</button>' if state.get("cancel") else ""
+    return out, last
+
+
 def panel(state: dict) -> str:
     """THE RIGHT PANEL BY THE ASSET'S STATE: its preparation; its manual trade approved, to confirm; after Confirm, its
     order or its position (`side_summary`)."""
@@ -290,6 +538,14 @@ def _held_rows(state, keep) -> list:
     return [r for r in rows if r[0] in keep and r[4] != "raw"]
 
 
+def _live_risk(held: dict) -> str:
+    """THE R THE LIVE P&L IS COUNTED IN: the initial risk; while the limit still fills, the risk engaged (§0octies)."""
+    hd, b = held.get("held") or {}, held.get("block") or {}
+    if held.get("partial") and b.get("stop"):
+        return str(abs(D(hd["size"])) * abs(D(hd["entry"]) - D(b["stop"])))
+    return str(hd.get("risk"))
+
+
 def side_summary(state: dict) -> str:
     """THE RIGHT PANEL WHILE A TRADE IS OPEN (Vincent, 2026-11-02, UX-M1 t2, t4, t5): its state; the figures a decision
     needs; its gestures in a column, each opening its wizard (K); the one that frees the market last and apart. A limit
@@ -297,7 +553,14 @@ def side_summary(state: dict) -> str:
     side, panel = _side_word(state), state.get("panel")
     plan = h(state.get("plan_id") or "")
     out, acts, last = "", [], ""
-    if panel == "prepared":
+    if panel == "prepared" and not state.get("is_strategy"):
+        title = f"{side} · order on the book"
+        out, last = _block_on_book(state)
+    elif panel == "filled" and state.get("held") and not state.get("is_strategy"):
+        partial = state["held"].get("partial")
+        title = f"{side} · partly filled" if partial else side
+        out, acts, last = _block_position(state)
+    elif panel == "prepared":
         cancelling = "cancelling" in (state.get("head") or "")
         title = f"{side} · limit order"
         out += _hr("Size", h(state.get("size") or "—"))
@@ -324,14 +587,14 @@ def side_summary(state: dict) -> str:
         title = f"{side} · {'filled' if panel == 'filled' else 'sending'}"
         if state.get("say"):
             out += f'<div class="cif">{h(state["say"])}</div>'
-    if state.get("anomaly"):
+    if state.get("anomaly") and not (panel == "filled" and state.get("held") and not state.get("is_strategy")):
         at, said = state["anomaly"]
         out += f'<div class="cif anom"><em class="amb">{h(ui.paris(at))} · {h(said)}</em></div>'
     lst = "".join(f'<button type="button" class="act" data-wz="{k}">{h(w)}<i>›</i></button>' for k, w in acts)
     held = state.get("held") or {}
     data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
             f' data-entry="{h(held["held"]["entry"])}"'
-            f' data-size="{h(held["held"]["size"])}" data-risk="{h(held["held"]["risk"])}"'
+            f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
             + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
             f'<div class="sumh">{h(title)}</div>{out}' + (f'<div class="acts">{lst}</div>' if lst else "")
@@ -447,17 +710,20 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per)
             + "</aside>")
     f = table.get(coin)
-    side = states.get(coin) if states.get(coin) in ("Long", "Short") else (
-        _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
+    #: AN ORDER WITHOUT A POSITION IS « Order » (§0septies.4), in the header as in Markets
+    side = ("Order" if states.get(coin) == "Order" or (state.get("panel") == "prepared" and not state.get("is_strategy"))
+            else states.get(coin) if states.get(coin) in ("Long", "Short")
+            else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
     oi_total = sum((x["oi"] for x in table.values() if x.get("oi") is not None), D(0))
     from .market import chart_html
-    orders, position, hist = orders_tab(state), position_tab(state), history_tab(list(history), chosen=trade)
+    hist = history_tab(list(history), chosen=trade)
     #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
-    active = ("History" if trade is not None and hist else "Position" if position else "Orders" if orders else "Data")
+    active = "History" if trade is not None and hist else "Data"
+    #: ONE THING, ONE PLACE (§0octies, B): the Position and Orders tabs repeated the block's lines — gone; their
+    #: information and their gestures are the block's
     below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books),
-                  "Orders": orders, "Position": position, "History": hist}, active=active,
-                 counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)})
+                  "History": hist}, active=active, counts={"History": len(history)})
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
     #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History
@@ -468,7 +734,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
             f'<div class="dside">{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
-            + '<div class="adock" hidden><button type="button" class="go"></button></div>'
+            #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
+            + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
             + f"<script>{SCRIPT}</script>")
     return ui.shell(f"{ui.short(coin)}", "Markets", body, wide=True).replace('<div class="page wide">',
                                                                             '<div class="page wide tri">', 1)
@@ -498,9 +765,11 @@ function swap(html){var t=document.createElement("div");t.innerHTML=html;var n=t
   return true;}
 //: THE BOTTOM BUTTON IS THE PANEL'S ACT OR NOTHING (review of 5001f57e): an order resting, a position — no act, no button;
 //: the next act brings it back, its words and its state
-function dock(){if(!K||!KB)return;if(IO)IO.disconnect();delete KB.dataset.held;KB.removeAttribute("aria-busy");
-  if(!G){K.hidden=true;KB.disabled=true;return;}
-  KB.textContent=G.textContent;KB.disabled=G.disabled;if(IO)IO.observe(G);}
+//: A NAVIGATION, NEVER THE SEND (manual trade mandate §0octies, A): « Go to order ↑ » brings the block back on screen;
+//: the send is the block's own button, under its figures
+function dock(){if(!K||!KB)return;if(IO)IO.disconnect();
+  if(!G){K.hidden=true;return;}if(IO)IO.observe(G);}
+function toBlock(){P.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
 //: THE CHART STAYS, ITS LINES MOVE (Vincent's test, 2026-11-03: « le chart se recharge alors que c'est le même chart »):
 //: the plan's prices replayed on the chart shown — its candles, its unit, its zoom kept
 function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
@@ -567,13 +836,22 @@ function menu(btn,key){close();M=document.createElement("div");var full=true;
   else{M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";}
   M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
     if(e.target.closest(".pmh .x"))return close();
+    //: ON A POSITION, A PRICE CHOSEN IS A MOVE (§0octies): the block then shows what follows, above its one press
+    if(P.dataset.plan&&(key==="stop"||key==="target")){var moved=e.target.closest(".pmt .pgo")?M.querySelector(".pin").value.trim():null;
+      var oo=e.target.closest("[data-pr]");if(oo&&!oo.classList.contains("off"))moved=oo.dataset.pr;
+      if(moved){close();return act("/api/"+(key==="stop"?"move_stop":"move_target"),{plan:P.dataset.plan,value:moved},btn);}return;}
     if(e.target.closest(".pmt .pgo")){var t={};t[key]=M.querySelector(".pin").value.trim();return post(t,M.querySelector(".psay"),close);}
     var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;
       if(key!=="target")c[key+"_opt"]={name:o.dataset.n,unit:o.dataset.u,close_ms:+o.dataset.c};close();post(c,null);}});
   //: THE ANSWER FILLS THE MENU THAT ASKED IT (review of aae5a2a4: Stop's levels filled Target's menu, opened before they
   //: came, and were sent as the Target) — never another, even the same price's menu opened again
-  var me=M,u=unitNow();fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:coin,unit:u})}).then(function(r){return r.json();}).then(function(j){
+  //: A MOVE'S LEVELS FROM THE PRICE NOW (Move stop's, Move Target's): the position's side, and each level with what it
+  //: gives this position there (UX-M1 t6, objection 6: « At the stop » beside each level)
+  function at(o){if(!P.dataset.plan||!P.dataset.size)return "";var sh=P.dataset.dir==="short",x=(sh?-1:1)*Math.abs(+P.dataset.size)*(+o.price-(+P.dataset.entry));
+    return "<small>At the "+(key==="target"?"Target":"stop")+" "+money(x)+"</small>";}
+  var me=M,u=unitNow(),mv=P.dataset.plan?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};
+  fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){return r.json();}).then(function(j){
     if(M!==me)return;var sk=me.querySelector(".oi-sk");if(!sk)return;var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
     var why=(j.unknown||{})["*"];var html="";
     if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
@@ -581,7 +859,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true;
     if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
     xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
       +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"><span>'
-      +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":o.level?"<small>level "+esc(o.level)+"</small>":"")+"</span>"
+      +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":at(o)||(o.level?"<small>level "+esc(o.level)+"</small>":""))+"</span>"
       +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(window.oiPrice?oiPrice(o.price):o.price)+"</b></div>";});
     sk.outerHTML=html;}).catch(function(){var sk=M===me&&me.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
@@ -589,12 +867,17 @@ function menu(btn,key){close();M=document.createElement("div");var full=true;
 function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
   var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
     var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);acting=true;++gen;
+  //: THE SEND UNDER WAY SAYS SO (mock-up m3, ratified 2026-11-05): « Sending… », its word back if refused
+  var word=btn.textContent;if(/place$|confirm$/.test(path)){btn.textContent="Sending…";}
+  function back(){if(btn.isConnected)btn.textContent=word;}
   fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body)})
    .then(function(r){return r.json();}).then(function(j){acting=false;
-     if(!j.ok){busyP(false);say.textContent=j.say||"Not done";btn.disabled=false;if(j.stale)refresh();return after();}
+     //: A PRESS REFUSED ON NEW FIGURES (§0septies.2): nothing sent; the new figures drawn, said, and on screen
+     if(!j.ok&&j.state&&!j.stale){var t=j.say||"Not done";later=false;return view().then(function(){busyP(false);tell(t);toBlock();});}
+     if(!j.ok){back();busyP(false);say.textContent=j.say||"Not done";btn.disabled=false;if(j.stale)refresh();return after();}
      //: IN PLACE (Vincent, 2026-11-03): the asset's whole view read, then followed while the trader acts
      later=false;follow();return view().then(function(){busyP(false);});})
-   .catch(function(){acting=false;busyP(false);say.textContent="Not done";btn.disabled=false;after();});}
+   .catch(function(){acting=false;back();busyP(false);say.textContent="Not done";btn.disabled=false;after();});}
 //: THE ASSISTED PRICES RECOMPUTED AT THEIR UNITS' CLOSES (mandate §1.3: until Confirm, on each option's own unit,
 //: whatever the chart shows): at the page's read when one is older than its close, and at each close while it is open
 var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
@@ -676,15 +959,32 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
         L.querySelectorAll(".o").forEach(function(x){x.classList.toggle("on",x===o);});};});
     }).catch(function(){L.innerHTML='<div class="o off"><span>Not read</span></div>';});}
   first();}
+//: REDUCE'S PART (UX-M2's validated sheet, its first step): 25, 50 or 75 %, then the block shows what follows above its
+//: one press (§0octies, C)
+function part(btn){if(W)W.remove();W=document.createElement("div");W.className="wz";document.body.appendChild(W);var v="0.5";
+  W.innerHTML='<div class="scrim"></div><div class="wzbox" role="dialog"><div class="wzh"><h3>Reduce</h3><button type="button" class="x" aria-label="Close">×</button></div>'
+    +'<div class="wzc"><div class="seg wzp">'+[["0.25","25%"],["0.5","50%"],["0.75","75%"]].map(function(x){
+      return '<button type="button" data-v="'+x[0]+'" class="'+(x[0]===v?"on":"")+'">'+x[1]+"</button>";}).join("")+'</div></div>'
+    +'<div class="psay" aria-live="polite"></div><div class="wzf"><button type="button" class="no">Cancel</button><button type="button" class="go">Next</button></div></div>';
+  W.querySelectorAll(".wzp button").forEach(function(b){b.onclick=function(){v=b.dataset.v;
+    W.querySelectorAll(".wzp button").forEach(function(x){x.classList.toggle("on",x===b);});};});
+  W.querySelector(".no").onclick=function(){W.remove();W=null;};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
+  W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
+  W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
 P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
+    //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
+    if(a==="place")return act("/api/asset/place",{coin:coin,quote:g.dataset.quote||null},g);
+    //: A GESTURE CHOSEN: its one press, or the way back (§0octies, C)
+    if(a==="move_confirm"||a==="move_keep")return act("/api/"+a,{plan:P.dataset.plan},g);
     if(a==="confirm"&&!P.dataset.plan)return;
     if(a==="cancel")return act("/api/asset/cancel",{coin:coin},g);
     if(a==="confirm")return act("/api/confirm",{plan:P.dataset.plan,quote_at:g.dataset.quote||null},g);
     if(a==="cancel-order")return act("/api/cancel",{plan:P.dataset.plan},g);
     if(a==="close")return wizard("close");}
   var w=t.closest("[data-wz]");if(w){if(w.dataset.wz==="cancel-rest")return act("/api/cancel",{plan:P.dataset.plan},w);
+    if(w.dataset.wz==="reduce")return part(w);
     return wizard(w.dataset.wz);}
   var s=t.closest("[data-set]");if(s){var c={};c[s.dataset.set]=s.dataset.v;choose(s);return post(c,P.querySelector(".why"));}
   var m=t.closest("[data-menu]");if(m)return menu(m,m.dataset.menu);});
@@ -692,20 +992,32 @@ P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
 document.addEventListener("click",function(e){if(M&&e.isTrusted&&!M.contains(e.target))close();});
 //: THE PAGE READS ITSELF EACH MINUTE, IN PLACE (the lists' reload no longer reaches it)
 setInterval(function(){view();var el=document.getElementById("oichart");if(el&&el.oiFresh)el.oiFresh();},60000);
+setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
 if(P.querySelector("[data-menu]"))fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
   body:JSON.stringify({coin:coin,unit:unitNow()})}).catch(function(){});
 if(K&&KB&&window.IntersectionObserver){
-  KB.addEventListener("click",function(){if(G&&!G.disabled)G.click();});
+  KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
   //: page opens on, so that a later act (a new preparation after a position) brings it back
-  IO=new IntersectionObserver(function(es){K.hidden=!G||G.disabled||es[0].isIntersecting||window.innerWidth>=900;});dock();}
+  //: A PREPARATION'S ONLY: on a position the block's gestures are where the trader chose them
+  IO=new IntersectionObserver(function(es){K.hidden=!G||G.disabled||P.classList.contains("sumr")||es[0].isIntersecting||window.innerWidth>=900;});dock();}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 })();"""
 
 
 CSS = """
+/* THE PERMANENT TRADE BLOCK (§0septies.3, §0octies): a value changed — after a press refused, or a gesture chosen — in
+   amber, the former struck before it (on a phone, the new value alone); the exchange's marks; the way back */
+.tb .hr.chg>b{color:#F0C541}.tb .hr.chg>b s{color:#8A8A93;font-weight:400;margin-right:8px}
+.tb .hr.chg .eb{border-color:#F0C541;color:#F0C541}.tb .hr.chg .eb s{color:#8A8A93;font-weight:400;margin-right:6px}
+@media (max-width:600px){.tb .hr.chg>b s,.tb .hr.chg .eb s{display:none}}
+.tb .hr>b>em{font-style:normal;font-weight:400;color:#9A9A96;margin-left:8px}.tb .hr>b>em.ok{color:#4ADE80}
+.tb .hr>b>em.amb{color:#F0C541}
+.tb .row2 .back{display:block;width:100%;min-height:40px;margin-top:8px;border:0;background:none;color:#9A9A96;
+  font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.adock .go.nav{background:#1A1A1E;color:#F2F2F0;border:1px solid #3A3A42}
 .page.tri{max-width:none}
 .lp{display:none}
 .dh.pf{border-bottom:1px solid #1F1F24;padding:10px 0 14px;margin-bottom:0}.dh.pf .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:10px}

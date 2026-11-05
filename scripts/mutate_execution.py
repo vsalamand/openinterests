@@ -6141,13 +6141,13 @@ ORDER_PATH_MUTATIONS = [
      "old": """    loss = max(D(0), -_side(short) * qty * (new - entry))""", "new": """    loss = qty * abs(new - entry)"""},
     {"property": "M2-gestes", "file": MV, "what": "a Target on the wrong side of the price is accepted",
      "old": """    if mark is not None and ((new >= D(str(mark))) if short else (new <= D(str(mark)))):
-        return f"wrong side of the price {D(str(mark))}"
+        return f"wrong side of the price {_px(mark)}"
     return None
 
 
 def this_trade""",
      "new": """    if mark is not None and ((new <= D(str(mark))) if short else (new >= D(str(mark)))):
-        return f"wrong side of the price {D(str(mark))}"
+        return f"wrong side of the price {_px(mark)}"
     return None
 
 

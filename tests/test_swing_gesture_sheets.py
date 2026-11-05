@@ -47,7 +47,7 @@ def test_a_refused_figure_disables_confirm_and_keep_sends_nothing(tmp_path, sdk_
     tn.cycle()
     d = desk(tn)
     st = d.press(PID, "move_stop", value="3.60")["state"]       # above the price: it would sell at once
-    assert st["move"]["refused"] == "Wrong side of the price 3.45"
+    assert st["move"]["refused"] == "Wrong side of the price $3.4500"
     assert not d.press(PID, "move_confirm")["ok"] and requests(tn) == []
     d.press(PID, "move_target", value="3.90")
     assert d.press(PID, "move_keep")["ok"] and requests(tn) == []

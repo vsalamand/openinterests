@@ -57,9 +57,10 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     page = s.desk.asset_page("avax")
     panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
     t = text(panel)
-    assert "Long Short Market buy Limit buy Entry $10.500 Stop Set › Target Set ›" in t
-    assert "RR — Risk — At the stops after — Size — Leverage —" in t
-    assert 'data-go="approve" disabled' in panel
+    assert "Long Short Market buy Limit buy Stop Set › Target Set ›" in t          # a Market: no Entry line
+    #: « At the stops after » only when it says something (manual trade mandate §0octies); one press, closed till set
+    assert "RR — Risk — Size — Leverage —" in t and "At the stops after" not in t
+    assert 'data-go="place" disabled' in panel
 
 
 def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_types):
@@ -140,6 +141,8 @@ class Served:
                     return self._send(code, out)
                 if self.path == "/api/asset/prepare":
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                if self.path == "/api/asset/place":
+                    return self._send(200, desk.place(body.get("coin"), body.get("quote")))
                 if self.path == "/api/asset/approve":
                     return self._send(200, desk.approve_asset(body.get("coin")))
                 if self.path == "/api/asset/cancel":
@@ -191,7 +194,7 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
         p.fill(".pin", v)
         p.click(".pgo")
         p.wait_for_selector(f'[data-menu="{key}"].eb')
-    assert "Risk $50.00" in text(p.inner_html("#oiprep")) and p.is_enabled('[data-go="approve"]')
+    assert "Risk $50.00" in text(p.inner_html("#oiprep")) and p.is_enabled('[data-go="place"]')
     #: A PRICE THAT IS NO NUMBER: the sheet says why, nothing written
     p.click('[data-menu="stop"]')
     p.fill(".pin", "ten")
@@ -201,7 +204,9 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
     srv.server.shutdown()
 
 
-def test_approve_then_place_order_from_the_page_no_message(tmp_path, sdk_types, browser):
+def test_one_press_places_the_order_from_the_page_no_message(tmp_path, sdk_types, browser):
+    """Manual trade mandate §0septies.2 (ratified 2026-11-05): « Place order » sends the figures the block shows, at
+    once — no review screen, no message."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     srv = Served(s, tmp_path)
@@ -209,31 +214,33 @@ def test_approve_then_place_order_from_the_page_no_message(tmp_path, sdk_types, 
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     before = len(s.tn.sc.double.envoyes)
-    p.click('[data-go="approve"]')
-    p.wait_for_selector('[data-go="confirm"]')
-    panel = text(p.inner_html("#oiprep"))
-    assert panel.startswith("Order Buy · Limit Entry ") and "Place order" in panel and "Cancelled if Target or stop first" in panel
-    p.click('[data-go="confirm"]')
-    p.wait_for_selector('[data-go="confirm"]', state="detached")
+    assert "Cancelled if Target or stop first" in text(p.inner_html("#oiprep"))
+    p.click('[data-go="place"]')
+    p.wait_for_selector('[data-go="place"]', state="detached")
     s.tn.cycle(dt=2)
     [o] = s.entries()
     assert str(o["px"]) in ("10.2", "10.20") and len(s.tn.sc.double.envoyes) == before
     srv.server.shutdown()
 
 
-def test_cancel_before_confirm_gives_the_preparation_back(tmp_path, sdk_types, browser):
+def test_new_figures_then_cancel_gives_the_preparation_back(tmp_path, sdk_types, browser):
+    """The price moved past the Market's ceiling before the press: nothing sent, the new figures shown — what changed
+    marked — and Cancel gives the preparation back (§0septies.2)."""
     s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12"})
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    p.click('[data-go="approve"]')
-    p.wait_for_selector('[data-go="cancel"]')
+    s.tn.book.marks["AVAX"] = D("10.6")
+    s.tn.main.mids["AVAX"] = "10.6"
+    p.click('[data-go="place"]')
+    p.wait_for_selector('[data-go="confirm"]')
+    assert s.entries() == []
+    assert p.inner_text("#oiprep .why") == "New figures — confirm again." and p.query_selector("#oiprep .hr.chg")
     p.click('[data-go="cancel"]')
-    p.wait_for_selector('[data-go="approve"]:not([disabled])')
-    assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None
-    assert manual.draft(s.root, "AVAX")["entry"] == "10.2" and "Risk $50.00" in text(p.inner_html("#oiprep"))
+    p.wait_for_selector('[data-go="place"]:not([disabled])')
+    assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None and manual.draft(s.root, "AVAX")["kind"] == "market"
     srv.server.shutdown()
 
 
@@ -246,16 +253,17 @@ def _confirmed(s):
     return st["plan_id"]
 
 
-def test_a_limit_on_the_book_its_panel_its_orders_tab_and_cancel_order(tmp_path, sdk_types, browser):
+def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_types, browser):
+    """The trade block keeps its plan on the book (§0septies.3, §0octies): Entry, Stop and Target at fill, RR, Risk,
+    Size, Leverage, what ends it; the header says « Order » — no Orders tab any more."""
     s = scene(tmp_path)
     _confirmed(s)
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
-    assert panel.startswith("Long · limit order Size 250 AVAX · $2,550 Leverage") and "Cancel order" in panel
-    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
-    assert "Type Entry Stop at fill Target at fill RR Risk Size Limit buy $10.200 $10.000 $12.000 9.0 $50.00 250 AVAX" in orders
-    assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
-    assert '<span class="pill side">Long</span>' in page
+    assert panel.startswith("Long · order on the book Entry $10.200 Stop $10.000 at fill Target $12.000 at fill RR 9.0 "
+                            "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated Cancelled if Target or stop first "
+                            "Cancel order"), panel
+    assert 'data-tab="Orders"' not in page and '<span class="pill side">Order</span>' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
@@ -265,25 +273,30 @@ def test_a_limit_on_the_book_its_panel_its_orders_tab_and_cancel_order(tmp_path,
     srv.server.shutdown()
 
 
-def test_a_position_its_gestures_in_a_column_and_the_wizard(tmp_path, sdk_types, browser):
+def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, browser):
+    """The position keeps the plan's lines (§0septies.3): P&L and To the stop on top, then Entry, Stop and Target — their
+    prices the gestures —, RR, Risk, Size, Leverage; Reduce and Close below. A stop chosen shows what follows in the
+    block, marked, above « Move stop » and the way back; one press asks it (§0octies, C)."""
     s = scene(tmp_path)
     _confirmed(s)
     s.fill_at("10.2")
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
-    assert panel.startswith("Long position P&L") and "Move stop › Move Target › Reduce › Close position" in panel
-    assert '<button type="button" data-tab="Position" class="on">' in page
+    assert panel.startswith("Long P&L") and "Entry $10.200 Stop $10.000 ✓ Target $12.000 ✓ RR 9.0 Risk $50.00" in panel
+    assert "Reduce › Close position" in panel and 'data-tab="Position"' not in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    p.click('[data-wz="move_stop"]')
-    p.fill(".wz .pin", "10.1")
-    p.click(".wz .go")
-    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
-    assert "$10.000 → $10.100" in text(p.inner_html(".wz .wzc"))
-    p.click(".wz .go")
-    p.wait_for_selector(".wz", state="detached")
+    p.click('#oiprep [data-menu="stop"]')
+    p.fill(".pm .pin", "10.1")
+    p.click(".pm .pgo")
+    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
+    block = text(p.inner_html("#oiprep"))
+    #: the stop $10.000 → $10.100: RR (12 − 10.2) ÷ 0.1 = 18.0, Risk 250 × 0.1 = $25.00
+    assert "RR 9.0 18.0" in block and "Risk $50.00 $25.00" in block and "Keep $10.000" in block, block
+    p.click('#oiprep [data-go="move_confirm"]')
+    p.wait_for_selector('#oiprep [data-go="move_confirm"]', state="detached")
     from openinterests.research.machine.l4 import registry
     moves = registry.read(s.desk._moves_path())["lines"]
     assert moves[-1]["stop"] == "10.1"
@@ -313,8 +326,9 @@ def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_p
 
 
 def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk_types):
-    """Objection 3: a part filled is a position AND an order — Orders keeps the rest, its filled and left quantities and
-    its price, Cancel the rest in the panel, until the rest is gone."""
+    """Objection 3: a part filled is a position AND an order — the trade block holds the rest (manual trade mandate
+    §0octies, B: the Orders tab is gone, its lines are the block's), its quantity, its price and its risk, and Cancel
+    the rest, until the rest is gone; the risk is the risk engaged."""
     s = scene(tmp_path)
     _confirmed(s)
     [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
@@ -322,11 +336,13 @@ def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk
     for _ in range(2):
         s.tn.cycle()
     page = s.desk.asset_page("avax")
-    orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
-    assert "Limit buy" in orders and "$10.200" in orders
-    assert "Filled 125 AVAX" in orders and "Left 125 AVAX" in orders, orders
-    assert 'data-go="cancel-rest"' in page or 'data-wz="cancel-rest"' in page
-    assert '<button type="button" data-tab="Position" class="on">' in page
+    block = text(page.split('id="oiprep"')[1].split('<div class="dpos">')[0])
+    assert block.split(">", 1)[1].strip().startswith("Long · partly filled P&L"), block
+    #: 125 held at $10.200, stop $10.000: $25.00 engaged; the rest, 125 at $10.200, $25.00 more if it fills
+    assert "Risk $25.00 Size 125 of 250 AVAX · $1,275" in block, block
+    assert "Order 125 at $10.200 · +$25.00 risk" in block, block
+    assert 'data-wz="cancel-rest"' in page
+    assert 'data-tab="Orders"' not in page and 'data-tab="Position"' not in page
 
 
 def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_path, sdk_types, browser):
@@ -476,8 +492,10 @@ def test_the_assisted_prices_on_the_chart_s_unit_from_the_order_s_network(tmp_pa
     assert levels({"coin": "NOPE", "unit": "4h"})["unknown"] == {"*": "NOPE is not listed"}
 
 
-def test_on_a_phone_approve_stays_in_reach_once_the_panel_leaves_the_screen(tmp_path, sdk_types, browser):
-    """Mandate §7, criterion 3: the same press at the bottom once the panel's button is out of view."""
+def test_on_a_phone_the_block_stays_in_reach_once_it_leaves_the_screen(tmp_path, sdk_types, browser):
+    """Mandate §7, criterion 3, and §0octies, A (ratified 2026-11-05): once the block's button is out of view, a button
+    at the bottom brings the block back — a navigation, never the send: the send is the block's own, under its
+    figures."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     srv = Served(s, tmp_path)
@@ -486,12 +504,11 @@ def test_on_a_phone_approve_stays_in_reach_once_the_panel_leaves_the_screen(tmp_
     p.goto(srv.url())
     p.evaluate("window.scrollTo(0, 0)")
     p.wait_for_selector(".adock:not([hidden])")
-    #: THE WORDS OF THE TWO STEPS (Vincent, 2026-11-02, on UX-M2: « Place order » rather than « Approve trade »):
-    #: Review order, then Place order — never two « Place order » in a row
-    assert p.inner_text(".adock .go") == "Review order"
+    assert p.inner_text(".adock .go") == "Go to order ↑"
     p.click(".adock .go")
-    p.wait_for_selector('#oiprep [data-go="confirm"]')
-    assert p.inner_text('#oiprep [data-go="confirm"]') == "Place order"
+    p.wait_for_selector(".adock", state="hidden")                    # the block's own button on screen
+    assert p.inner_text('#oiprep [data-go="place"]') == "Place order"
+    assert s.entries() == [] and manual.live(s.root, "AVAX", s.tn.sc.approval) is None   # nothing sent
     p.set_viewport_size({"width": 1280, "height": 900})
     assert not p.is_visible(".adock")
     srv.server.shutdown()
@@ -559,7 +576,8 @@ def test_a_market_order_is_placed_by_place_order_too(tmp_path, sdk_types):
     """Vincent, 2026-11-02: « Place order » at Confirm, a market order as a limit (Hyperliquid's own word)."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12"})
-    assert '>Review order</button>' in s.desk.asset_page("avax")
+    #: ONE PRESS (manual trade mandate §0septies.2): « Place order » sends the quote the block shows
+    assert re.search(r'data-go="place" data-quote="[0-9a-f]{32}">Place order</button>', s.desk.asset_page("avax"))
     assert s.desk.approve_asset("AVAX")["ok"]
     page = s.desk.asset_page("avax")
     assert re.search(r'data-go="confirm"[^>]*>Place order</button>', page) and "Confirm trade" not in page
@@ -634,21 +652,20 @@ def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_sto
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    p.click('[data-wz="move_stop"]')
-    p.wait_for_selector(".wz .wzl .o[data-pr]")
+    #: THE STOP'S PRICE IS THE GESTURE (§0octies): the same menu as at the preparation, from the price now
+    p.click('#oiprep [data-menu="stop"]')
+    p.wait_for_selector(".pm .o[data-pr]")
     got = levels({"coin": "AVAX", "unit": "4h", "direction": "long", "reference": "price"})
-    #: THE NEAREST LEVEL WITHIN THE TRADE'S RISK (a wider one is refused at its review: over the risk per trade)
+    #: THE NEAREST LEVEL WITHIN THE TRADE'S RISK (a wider one is refused at its press: over the risk per trade)
     first = next(o for o in got["stop"] if not o.get("why") and (D("10.2") - D(o["price"])) * 250 <= 50)
-    row = p.locator(f'.wz .wzl .o[data-pr="{first["price"]}"]').first
+    row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first
     at = (D(first["price"]) - D("10.2")) * 250
     assert f"At the stop {'−' if at < 0 else '+'}${abs(at):,.2f}" in row.inner_text()
-    assert p.locator(".wz .wzl .o.off").count() == sum(1 for o in got["stop"] if o.get("why"))
+    assert p.locator(".pm .o.off").count() == sum(1 for o in got["stop"] if o.get("why"))
     row.click()
-    assert p.input_value(".wz .pin") == first["price"]
-    p.click(".wz .go")
-    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
-    p.click(".wz .go")
-    p.wait_for_selector(".wz", state="detached")
+    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
+    p.click('#oiprep [data-go="move_confirm"]')
+    p.wait_for_selector('#oiprep [data-go="move_confirm"]', state="detached")
     assert D(_moves(s)[-1]["stop"]) == D(first["price"])
     srv.server.shutdown()
 
@@ -835,7 +852,7 @@ def test_the_page_says_why_an_assisted_price_is_unusable_and_does_not_type_it(tm
     p.clock.set_fixed_time(datetime.fromtimestamp(s.now_ms() / 1000, timezone.utc))
     p.goto(srv.url())
     p.wait_for_selector('#oiprep .why:text-matches("EMA 50 · 4H: .*not read")')
-    assert p.is_disabled('[data-go="approve"]')
+    assert p.is_disabled('[data-go="place"]')
     at = manual.draft(s.root, "AVAX")["at_ms"]
     p.wait_for_timeout(1500)
     assert manual.draft(s.root, "AVAX")["at_ms"] == at                 # written once, no loop
@@ -860,13 +877,13 @@ def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(t
         p.wait_for_selector(".wz .cl")
         p.click(leave, position={"x": 5, "y": 5}) if leave.endswith("scrim") else p.click(leave)
         p.wait_for_selector(".wz", state="detached")
-        p.click('[data-wz="move_stop"]')
-        p.fill(".wz .pin", "10.1")
-        p.click(".wz .go")
-        p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
-        assert "Not now" not in p.inner_text(".wz .psay") and "$10.000 → $10.100" in text(p.inner_html(".wz .wzc"))
-        p.click(".wz .x")
-        p.wait_for_selector(".wz", state="detached")
+        p.click('#oiprep [data-menu="stop"]')
+        p.fill(".pm .pin", "10.1")
+        p.click(".pm .pgo")
+        p.wait_for_selector('#oiprep [data-go="move_keep"]')
+        assert "Not now" not in text(p.inner_html("#oiprep")) and "$10.100" in text(p.inner_html("#oiprep"))
+        p.click('#oiprep [data-go="move_keep"]')
+        p.wait_for_selector('#oiprep [data-go="move_keep"]', state="detached")
     #: A PART'S REVIEW (a Reduce): × withdraws it as a move's; Reduce opens again at once
     p.click('[data-go="close"]')
     p.click('.wz .wzp [data-v="0.5"]')
@@ -875,9 +892,9 @@ def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(t
     p.click(".wz .x")
     p.wait_for_selector(".wz", state="detached")
     p.click('[data-wz="reduce"]')
-    p.click(".wz .go")
-    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
-    assert "Not now" not in p.inner_text(".wz .psay")
+    p.click(".wz .go")                                              # its part (50 %), then the block
+    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
+    assert "Not now" not in text(p.inner_html("#oiprep")) and "Reduce 50%" in p.inner_text('#oiprep [data-go="move_confirm"]')
     srv.server.shutdown()
 
 
@@ -913,3 +930,82 @@ def test_a_review_order_refused_leaves_nothing_and_gives_the_preparation_back(tm
     assert manual.live(s.root, "AVAX", s.tn.sc.approval) is None
     assert {k: manual.draft(s.root, "AVAX")[k] for k in before} == before
     assert got["state"]["panel"] == "prepare"
+
+
+def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sdk_types):
+    """§0septies.3: the block shows the protections really present — the Target's sale not resting is said in amber,
+    never a ✓ left over; a stop covering part of the position says how much; R rounded as the product's."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    st = s.desk.asset("AVAX")
+    st["held"]["block"]["sale"] = False
+    t = text(asset_page.panel(st))
+    assert "Target $12.000 not resting" in t, t
+    st["held"]["block"]["stop_sizes"] = ["100"]
+    assert "✓ 100 of 250" in text(asset_page.panel(st))
+    st["held"]["block"]["mark"] = "10.5"
+    st["pending"] = {"kind": "reduce", "value": "0.5", "refused": None, "estimates": []}
+    #: 125 × (10 − 10.5) = −62.50, ÷ the initial risk 50 = −1.25 → −1.3R (half up, as everywhere)
+    assert "−$62.50 · −1.3R" in text(asset_page.panel(st))
+
+
+def test_no_loss_figure_the_exchange_does_not_hold(tmp_path, sdk_types):
+    """Independent review of C2 (BLOCKER, IMPORTANT): without a stop resting, or with one covering a part, the block
+    computed To the stop and Risk for the whole size — a bounded loss that did not exist; a price not read was said
+    « no stop resting ». Now: no stop, said; a part covered, said; a price not read, the placeholder."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    st = s.desk.asset("AVAX")
+    st["held"]["block"]["stop_sizes"] = []
+    t = text(asset_page.panel(st))
+    assert "To the stop no stop resting" in t and "Risk no stop resting" in t and "−$" not in t.split("Entry")[0], t
+    st["held"]["block"]["stop_sizes"] = ["100"]
+    t = text(asset_page.panel(st))
+    assert "To the stop covers 100 of 250" in t and "Risk covers 100 of 250" in t, t
+    st["held"]["block"]["stop_sizes"] = ["250"]
+    st["held"]["block"]["mark"] = None
+    panel = asset_page.panel(st)
+    assert "no stop resting" not in text(panel) and 'class="oi-sk"' in panel.split("To the stop")[1].split("</div>")[0]
+
+
+def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, monkeypatch):
+    """Independent review of C2 (IMPORTANT): the last alert stayed beside a ✓ for ever. It shows until the exchange
+    accepts a protection of the trade after it (the executor's acknowledgement, on the service's one clock) — the
+    page naming the trade and the network already, the alert's own words."""
+    import json as _json
+    from openinterests.research.momentum_breakout import market, trader
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    plan_id = s.desk.asset("AVAX")["plan_id"]
+    ident = s.desk._proposal(s.desk._plan(plan_id))["intention_id"]
+    journal = trader.paths(s.root)["journal"]
+    last = max(float(e["t"]) for e in market.read_lines(journal) if e.get("event") == "ack")
+    at = int(last * 1000) + 60_000                                   # after every acknowledgement so far
+    monkeypatch.setattr(trader, "anomalies", lambda root, net=None: {ident: [(at, "#1 AVAX · Target sale not resting · "
+                                                                              "NOT placed again (refused) · Testnet")]})
+    page = s.desk.asset_page("avax")
+    words = text(page.split('class="cif anom"')[1].split("</div>")[0])
+    assert "Target sale not resting · NOT placed again (refused)" in words and "#1" not in words and "Testnet" not in words
+    stop = next(e for e in market.read_lines(journal) if e.get("event") == "target" and e.get("intent") == "protect")
+    with open(journal, "a") as f:                                    # the exchange accepts a protection since
+        f.write(_json.dumps({"event": "ack", "cloid": stop["cloid"], "coin": "AVAX", "t": at / 1000 + 5}) + "\n")
+    assert 'class="cif anom"' not in s.desk.asset_page("avax")
+
+
+def test_a_market_has_no_entry_line(tmp_path, sdk_types):
+    """Vincent on the C2 page (2026-11-05): a Market buys at the price now, its fill the book's — not a figure to show.
+    Market buy · Market sell carry no Entry line; RR at the price now (≈), Risk bounded (≤), as ratified."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    for side in ("long", "short"):
+        s.desk.prepare("AVAX", {"kind": "market", "direction": side, "stop": "10" if side == "long" else "11",
+                                "target": "12" if side == "long" else "9"})
+        t = text(asset_page.panel(s.desk.asset("AVAX")))
+        assert "Entry" not in t and "max $" not in t and "RR ≈" in t and "Risk ≤ $" in t, t
+    s.desk.prepare("AVAX", {"kind": "limit", "direction": "long", "entry": "10.2", "stop": "10", "target": "12"})
+    assert "Entry $10.200" in text(asset_page.panel(s.desk.asset("AVAX")))
