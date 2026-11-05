@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 8 du 2026-11-03 : décisions après le premier vrai trade (§0septies) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 9 du 2026-11-05 : maquettes D4 ratifiées, construction (§0octies) — révision 8 du 2026-11-03 : décisions après le premier vrai trade (§0septies) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -328,6 +328,43 @@ ratification de sa tête exacte. Ces ratifications sont groupées aux checkpoint
 
 **Budget.** Ces travaux entrent dans la ligne d'arrêt du §6 (le 2026-11-29) ; un dépassement s'annonce avant, jamais
 après.
+
+## 0octies · Maquettes D4 ratifiées, construction D5 (2026-11-05) (révision 9)
+
+**Ratifié par Vincent le 2026-11-05** (« Ensuite c'est bon ratifie et go »), après une passe unique sur les deux
+objections de la revue GPT (4/5, favorable sous conditions). Maquettes, auto-revue et revue indépendante :
+`openinterests-reviews/45-trade-block/` (page https://claude.ai/artifact/G9Ysj5AwvVfxKGDmNM3Qbc). Le VPS actuel est
+gardé ; aucune série de validations intermédiaires n'est ajoutée. Cette section prime sur toute ligne contraire.
+
+**Ce qui est décidé, en plus du §0septies.2 et .3 :**
+- **Risque d'un partiel.** Risk est le risque engagé (la quantité tenue jusqu'au stop) ; la ligne du reste porte son
+  risque potentiel (« 150 at $10.200 · +$30.00 risk ») ; P&L et To the stop se lisent en R du risque engagé. Risk
+  suit la quantité tenue après annulation du reste, remplissage supplémentaire ou réduction.
+- **Entrée Market.** Le bloc montre l'estimation et le plafond de la même cotation (« ≈ $10.500 · max $10.521 ») ;
+  RR à l'estimation (≈), Risk au plafond (≤, ce que le Profil borne), taille exacte. Aucun chiffre d'un autre instant.
+- **A.** Au téléphone, le bouton fixe est une navigation, « Go to order ↑ », en style secondaire : il ramène au bloc ;
+  l'envoi part du bouton du bloc, sous les chiffres.
+- **B.** Les onglets Position et Orders quittent la page d'un actif ; leurs informations et leurs actions sont reprises
+  dans le bloc. Data et History restent ; Positions garde tous les trades.
+- **C.** L'appui d'un geste vérifie le prix choisi (du bon côté du prix courant) et la position ; pour Reduce, la part
+  et la quantité. Jamais d'égalité sur le net estimé. Si quelque chose a changé, rien ne part et un nouvel appui est
+  demandé.
+
+**Lots de construction (D5), dans cet ordre :**
+1. **Chemin d'ordre** (niveau Testnet : tests qui tombent sans le changement, mutations ciblées tuées) :
+   - l'appui unique : le premier appui envoie quand la cotation fraîche est celle affichée (même taille, même levier,
+     plafond encore exécutable : la règle de `quotes.sendable`) ; sinon la nouvelle cotation est enregistrée comme
+     montrée, affichée, et l'appui suivant la confirme ;
+   - aucun ordre doublé ;
+   - Move stop, Move Target et Reduce en un appui, selon C ;
+   - un stop déplacé remplace tous les stops du trade, le nouveau accepté avant l'ancien annulé, y compris pendant un
+     partiel (stop attaché à l'entrée compris) : jamais d'ancien stop contradictoire, jamais d'interruption ;
+   - le levier lu à l'exchange.
+2. **Le bloc permanent** (interface) : tous les états des maquettes m1 à m13, A, B, l'en-tête « Order » pour un ordre
+   sans position, « At the stops after » masquée quand elle est vide.
+3. **Références** (`tests/fixtures/manual/web/`) réépinglées une fois, avec les vrais écrans au **checkpoint C2**.
+
+**Déploiement** sur Testnet après la ratification de C2. Budget et ligne d'arrêt inchangés (§6, le 2026-11-29).
 
 ## 1 · Le contrat qui borne le code
 
