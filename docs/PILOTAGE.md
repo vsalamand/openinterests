@@ -62,7 +62,7 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-11-04)
+## 2 · Position actuelle (2026-11-05)
 
 **Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 ; les campagnes de
 qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TESTNET.md` §6) :
@@ -75,13 +75,18 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `e0279b80`** (2026-11-04, déploiement Testnet autonome). Le négociant tourne sur ce commit,
-démarré à la main, jamais activé au redémarrage du serveur. En plus de `1db51e00` (page de l'actif sur place #1185,
-#1187 ; défauts d'exécution du premier vrai trade #1188), il porte :
+**En service sur le VPS : `66a581ae`** (2026-11-05, déploiement Testnet après la ratification de C2). Le négociant
+tourne sur ce commit, démarré à la main, jamais activé au redémarrage du serveur. En plus de `1db51e00` (page de
+l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #1188), il porte :
 - D1 (#1190) : Telegram réservé aux recommandations sur Testnet, registre d'incidents, anomalies dans Trade et Positions ;
 - D2 (#1191) : un format de prix, Markets en Long / Short / Order, colonne de gauche au réseau de l'ordre ;
 - D3, la vitesse, sur le serveur actuel (#1194 – #1209) : une page d'actif servie en 0,06–0,11 s au lieu de 1,0 s,
-  affichée en 0,2–0,4 s ; une modification du plan en 0,1 s ; l'exécution paper à 7 s de calcul au lieu de 14–17 s.
+  affichée en 0,2–0,4 s ; une modification du plan en 0,1 s ; l'exécution paper à 7 s de calcul au lieu de 14–17 s ;
+- D5, le bloc de trade permanent et l'envoi en un appui (#1212, #1213, #1214) : la cotation affichée est celle qui part,
+  sinon les nouveaux chiffres s'affichent et l'appui suivant envoie ; le même bloc de la préparation à la position, ses
+  protections telles que l'exchange les tient ; Move stop, Move Target et Reduce en un appui revérifié ; plus d'onglets
+  Position et Orders ; Market sans ligne Entry (commentaire de Vincent à C2). Page servie en 0,12 s à chaud,
+  0,36–0,47 s au premier actif ; la recote d'un Market toutes les 10 s coûte 15 ms.
 
 **Le premier vrai trade manuel** est passé le 2026-11-03 : BTC long, limite remplie en huit parts. La position a été
 vérifiée ensuite sur Testnet : un stop, une Target.
@@ -100,8 +105,7 @@ disque (300 à 500 pages par seconde avant), environ 200 Mo disponibles, aucune 
 lenteurs restantes viennent du réseau vers Hyperliquid (0,23–0,35 s par réponse depuis le VPS), que la taille du VPS ne
 change pas. Bilan : `openinterests-reviews/45-trade-block/` et https://claude.ai/artifact/G9Ysj5AwvVfxKGDmNM3Qbc.
 
-**Incidents ouverts : 0** (`scripts/machine/incidents.py check`, 2026-11-04 18:45 UTC ; celui de l'exécution paper de
-14:04 analysé puis clos par #1198).
+**Incidents ouverts : 0** (`scripts/machine/incidents.py check`, 2026-11-05 14:05 UTC, après le déploiement).
 
 Ce qui est en service depuis les phases précédentes :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
@@ -184,11 +188,15 @@ Revue de référence : `openinterests-reviews/44-asset-page-ux-review`.
 Avancement :
 - **D1 (#1190) et D2 (#1191)** : ratifiés, mergés et déployés.
 - **D3, la vitesse sur le serveur actuel** : faite et déployée (`e0279b80`).
-- **D4, maquettes groupées du bloc permanent et de l'envoi en un appui** : présentées au **checkpoint C1** avec le bilan
-  de vitesse (`openinterests-reviews/45-trade-block/`, auto-revue 4/5 et revue indépendante traitées). Attendent la
-  validation de Vincent et ses trois choix (A : bouton du bas au téléphone ; B : retirer les onglets Position et
-  Orders de la page d'un actif ; C : ce qu'un appui vérifie pour Move stop, Move Target et Reduce).
-- **D5, construction des maquettes validées** : après C1 ; vrais écrans au checkpoint C2.
+- **D4, maquettes du bloc permanent et de l'envoi en un appui** : ratifiées par Vincent au checkpoint C1 le 2026-11-05,
+  avec les choix A, B et C (mandat révision 9, §0octies).
+- **D5, construction** : vrais écrans ratifiés au **checkpoint C2** le 2026-11-05 (tête 7855effa ; page
+  https://claude.ai/artifact/J1KfCVbXqxeZYNxMaB9Ts5, `openinterests-reviews/45-trade-block/` §10), mergée et déployée
+  sur Testnet (`66a581ae`). Limites dites à C2 : après Move Target, le ✓ peut viser l'ancienne vente quelques
+  secondes ; après un stop déplacé pendant un partiel, ce qui se remplit ensuite est couvert au cycle suivant du
+  négociant (environ 11 s) ; l'écart du carnet ne se voit qu'en réel.
+- **Ensuite** : l'usage réel sur Testnet ; les six décisions du 2026-11-03 sont toutes traitées (la cinquième, le VPS,
+  reportée).
 
 Ligne d'arrêt du chantier : le 2026-11-29.
 
