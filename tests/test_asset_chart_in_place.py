@@ -5,6 +5,7 @@ entry shows the price now, live; on a computer the price is chosen in a centred 
 from __future__ import annotations
 
 import re
+from decimal import Decimal as D
 
 from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -60,33 +61,27 @@ def test_the_lines_say_stop_loss_and_target(tmp_path, sdk_types, browser):
     srv.server.shutdown()
 
 
-def test_a_market_entry_is_the_price_now_live(tmp_path, sdk_types, browser):
+def test_a_market_entry_is_its_quote_requoted_while_seen(tmp_path, sdk_types, browser):
+    """Manual trade mandate §0octies (ratified 2026-11-05): a Market's Entry is its quote's — the estimate and the ceiling
+    of one instant —, never a live price beside figures of another; requoted every 10 s while seen, so that it stays by
+    the header's live price (Vincent, 2026-11-03: never two prices)."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
     _candles(s)
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 400, "height": 860}, has_touch=True, is_mobile=True)
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    #: THE NETWORK'S LIVE PRICES, OURS: one tick, 9.8765, apart from the price the server reads
-    socks = []
-    def live(ws):
-        socks.append(ws)
-        ws.on_message(lambda m: None)
-    p.route_web_socket(re.compile(r".*"), live)
+    p.clock.install()
+    views = []
+    p.on("request", lambda r: views.append(r.url) if "/api/asset/view" in r.url else None)
     p.goto(srv.url())
-    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
-    p.wait_for_function("() => document.readyState === 'complete'")
-    for ws in socks:
-        ws.send('{"channel":"allMids","data":{"mids":{"AVAX":"9.8765"}}}')
-    p.wait_for_function("() => document.querySelector('.kst [data-px]').textContent === '$9.8765'")
     entry = p.inner_text('#oiprep [data-row="entry"] b')
-    assert "≤" not in entry and "≥" not in entry and entry.startswith("$")
-    assert p.locator('#oiprep [data-row="entry"] [data-px]').count() == 1         # the page's live price
-    #: THE PANEL DRAWN AGAIN READS THE LAST LIVE PRICE AT ONCE: the header and the Entry never two prices
-    assert p.inner_text('#oiprep [data-row="entry"] [data-px]') == "$9.8765"
-    p.tap('[data-set="direction"][data-v="short"]')
-    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
-    assert p.inner_text('#oiprep [data-row="entry"] [data-px]') == "$9.8765"     # drawn again, the live price kept
+    assert re.fullmatch(r"≈ \$10\.500 · max \$10\.521", entry), entry
+    assert p.locator('#oiprep [data-row="entry"] [data-px]').count() == 0     # no live price among the quote's
+    n = len(views)
+    p.clock.run_for(10_500)
+    p.wait_for_timeout(300)
+    assert len(views) > n                                                    # requoted
     srv.server.shutdown()
 
 
@@ -119,15 +114,18 @@ def test_the_left_pane_s_menus_work_as_markets_and_the_asset_stays_marked(tmp_pa
     srv.server.shutdown()
 
 
-def test_a_market_order_is_confirmed_at_the_price_now_live(tmp_path, sdk_types, browser):
-    """Independent review of df7f6d4b: the « ≥ » bound came back at Review order."""
+def test_new_figures_of_a_market_are_its_new_quote_s(tmp_path, sdk_types, browser):
+    """Independent review of df7f6d4b, and §0octies: a Market's new figures after a press say their estimate and their
+    ceiling — no bound alone."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
     srv, p = _open(s, tmp_path, browser)
-    p.tap('[data-go="approve"]')
+    s.tn.book.marks["AVAX"] = D("10.6")
+    s.tn.main.mids["AVAX"] = "10.6"
+    p.tap('[data-go="place"]')
     p.wait_for_selector("#oiprep.conf")
-    entry = p.locator('#oiprep .hr:has-text("Entry")')
-    assert entry.locator("[data-px]").count() == 1 and "≥" not in entry.inner_text() and "≤" not in entry.inner_text()
+    entry = p.locator('#oiprep .hr:has-text("Entry")').inner_text()
+    assert "≈ $10.600" in entry and "max $10.6" in entry, entry
     srv.server.shutdown()
 
 

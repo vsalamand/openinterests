@@ -1044,19 +1044,79 @@ class Desk:
         if st.get("panel") == "filled" and proposition is not None:
             st["held"] = self._asset_position(f, proposition)
             held = (st["held"] or {}).get("held") or {}
+            #: A GESTURE CHOSEN, NOT SENT (manual trade mandate §0octies): the block shows what follows, and its press
+            pending = self._pending_move(f, proposition)
+            if pending:
+                st["pending"] = pending
         if st.get("panel") == "prepared" and proposition is not None:
             from . import quotes, trade_view
             q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
             if q.get("qty"):
                 fig = trade_view.quote_figures(f, q)
                 st["size"], st["risk"] = fig["size"], fig["risk"]
+        if st.get("panel") == "confirming" and proposition is not None:
+            #: NEW FIGURES SHOWN AFTER A PRESS (§0septies.2): the quote in full, and the one the block showed before
+            shown = self._shown_lines(proposition["intention_id"])
+            if shown:
+                st["quote_full"] = shown[-1]
+                if len(shown) > 1:
+                    st["was"] = shown[-2]
         #: ITS LAST ANOMALY, DATED (manual trade mandate §0septies.6): what Telegram no longer says
         if proposition is not None:
             from . import trader
             seen = trader.anomalies(Path(self.service._momentum)).get(proposition["intention_id"])
-            if seen:
+            #: WHILE IT HOLDS (independent review of C2): a protection the exchange accepted since — a stop, a Target —
+            #: ends it; the block then says what rests, never an old alert beside a ✓
+            if seen and not self._protected_since(f, seen[-1][0]):
                 st["anomaly"] = seen[-1]
         return st
+
+    def _protected_since(self, f, at_ms) -> bool:
+        """Whether a protection of this trade — a stop, a Target's sale — was accepted by the exchange after `at_ms`."""
+        from . import market, trader
+        n = (f.get("approval") or {}).get("number")
+        if n is None:
+            return False
+        ours, acked = set(), []
+        for e in market.read_lines(trader.paths(Path(self.service._momentum))["journal"]):
+            if e.get("event") == "target" and e.get("intent") in ("protect", "take_profit") \
+                    and (e.get("boundary") == n or (e.get("boundary") or 0) // 1000 == n):
+                ours.add(e.get("cloid"))
+            elif e.get("event") == "ack" and e.get("cloid") in ours:
+                acked.append(int(float(e.get("t") or 0) * 1000))
+        return any(t > at_ms for t in acked)
+
+    def _shown_lines(self, ident) -> list:
+        """The quotes shown for an intention, in order (`quotes.SHOWN`)."""
+        from . import quotes
+        try:
+            text = (Path(self.service._approval_dir) / quotes.FILE).read_text(encoding="utf-8")
+        except OSError:
+            return []
+        out = []
+        for raw in text.splitlines():
+            try:
+                l = json.loads(raw)
+            except ValueError:
+                continue
+            if l.get("intention_id") == ident and l.get("event") == quotes.SHOWN:
+                out.append(l)
+        return out
+
+    def _pending_move(self, f, proposition) -> "dict | None":
+        """THE GESTURE CHOSEN AND NOT SENT (`_move_first`, a minute): its kind and price or part, why it cannot be sent
+        if so, and a Reduce's estimates — what the block shows above its press."""
+        first = self._move_first.get(proposition["intention_id"])
+        if first is None or self.clock() - first[0] > CLOSE_CONFIRM_S:
+            return None
+        facts = self._move_facts(f)
+        if facts is None:
+            return None
+        sheet = self._move_sheet(facts, first[1], first[2])
+        out = {"kind": first[1], "value": str(first[2]), "refused": sheet["refused"]}
+        if first[1] == "reduce" and not sheet["refused"]:
+            out["estimates"] = close_estimates(facts, Decimal(str(first[2])))
+        return out
 
     def _strategy_plan(self, coin) -> "str | None":
         """THE STRATEGY'S TRADE A MARKET HOLDS, as the minute's render wrote it (`markets-states.json`): a plan to
@@ -1750,8 +1810,23 @@ class Desk:
         fiche, pos, hl, orders = got["fiche"], got["pos"], got["hl"], got["orders"]
         net = market.provisional_net(pos, hl, orders, tr.fills(Path(self.service._momentum), None, got["journal"]))
         rows, held = trade_view.position_figures(fiche, pos, hl, orders, net=net, now_ms=int(self.clock() * 1000))
+        #: THE TRADE BLOCK'S FACTS (manual trade mandate §0octies): the stop and Target as they stand — a Target moved on
+        #: the page, the trader's own —, each stop order resting, the Target's sale, the leverage Hyperliquid holds
+        fx = {k: held.pop(k) for k in ("stop", "target", "mark", "stop_sizes", "attached_sizes", "sale", "leverage",
+                                       "cross", "initial_stop")}
+        from . import trader as tr_
+        moved = [l for l in market.read_lines(tr_.paths(Path(self.service._momentum))["trades"])
+                 if l.get("event") == "target_level" and l.get("intention_id") == proposition["intention_id"]]
+        if moved:
+            fx["target"] = Decimal(str(moved[-1]["target"]))
+        block = {"stop": None if fx["stop"] is None else str(fx["stop"]), "target": str(fx["target"]),
+                 "mark": None if fx["mark"] is None else str(fx["mark"]),
+                 "stop_sizes": [str(x) for x in fx["stop_sizes"]], "attached_sizes": [str(x) for x in fx["attached_sizes"]],
+                 "sale": fx["sale"], "leverage": fx["leverage"], "cross": fx["cross"],
+                 "initial_stop": None if fx["initial_stop"] is None else str(fx["initial_stop"])}
         return {"rows": [list(r) for r in rows], "held": {k: None if v is None else str(v) for k, v in held.items()},
-                "lines": market.held_lines(pos, orders, fiche), "partial": fiche.get("partial") or None}
+                "lines": market.held_lines(pos, orders, fiche), "partial": fiche.get("partial") or None,
+                "block": block}
 
     def _position_view(self, f, proposition) -> dict:
         """The position's card, rendered by the renderer of the page it replaces in place once both protections

@@ -303,9 +303,10 @@ window.addEventListener("pageshow",function(){document.documentElement.classList
   //: THE PANEL'S BUTTON READ EACH TIME: the preparation's answers replace the panel in place (2026-11-03)
   function G(){return P.querySelector(".go");}
   var K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),pressed=false;
-  function mark(on){[G(),KB].forEach(function(b){if(!b)return;if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");});}
+  //: THE BLOCK'S OWN BUTTON ONLY: the bottom one is a navigation (manual trade mandate §0octies, A), never under way
+  function mark(on){[G()].forEach(function(b){if(!b)return;if(on)b.setAttribute("aria-busy","true");else b.removeAttribute("aria-busy");});}
   document.addEventListener("click",function(e){var g=G();if(!g||g.disabled)return;
-    if(e.target.closest&&(e.target.closest("#oiprep .go")===g||(KB&&e.target.closest(".adock .go")===KB))){pressed=true;mark(true);}},true);
+    if(e.target.closest&&e.target.closest("#oiprep .go")===g){pressed=true;mark(true);}},true);
   new MutationObserver(function(){var g=G();if(!pressed||!g||g.disabled)return;pressed=false;mark(false);
     var say=P.querySelector(".why"),t=say?say.textContent:"";if(!K)return;var k=K.querySelector(".why");
     if(!k){k=document.createElement("div");k.className="why";K.prepend(k);}k.textContent=t;})

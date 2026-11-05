@@ -299,8 +299,17 @@ class Book:
         else:
             available = entry / D(lev) - entry * l        # per unit of size
             liq = str(entry - side * available / (1 - l * side))
+        #: AS HYPERLIQUID STATES IT, WHOLE (2026-11-05: without these the pages could not read the position — its
+        #: leverage said « — »): its value at the mark, its unrealized P&L, its return on the margin, the margin used,
+        #: the funding paid since it opened
+        mark = D(str(self.marks.get(coin, entry)))
+        value = abs(D(str(net))) * mark
+        margin = abs(D(str(net))) * entry / D(lev)
+        pnl = D(str(net)) * (mark - entry)
         return {"coin": coin, "szi": str(net), "entryPx": str(entry), "liquidationPx": liq,
-                "leverage": {"type": mode, "value": lev}}
+                "leverage": {"type": mode, "value": lev}, "positionValue": str(value), "unrealizedPnl": str(pnl),
+                "returnOnEquity": str(pnl / margin if margin else D(0)), "marginUsed": str(margin),
+                "cumFunding": {"allTime": "0", "sinceOpen": "0", "sinceChange": "0"}}
 
     def update_leverage(self, leverage, name, is_cross):
         self.calls.append({"verb": "update_leverage", "leverage": leverage, "coin": name,

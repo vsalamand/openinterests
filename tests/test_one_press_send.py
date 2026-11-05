@@ -134,3 +134,36 @@ def test_a_quote_kept_past_its_time_sends_nothing(tmp_path, sdk_types, monkeypat
     assert got["ok"] is False and got["say"] == web_decide.NEW_FIGURES
     _send(s)
     assert s.entries() == []
+
+
+def test_two_presses_at_once_never_two_orders(tmp_path, sdk_types):
+    """Independent review of C2 (2026-11-05): two presses at the same instant — two tabs, two devices — each found no
+    trade live and wrote one. One press at a time: the second finds the first's trade."""
+    import threading
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    q = _shown(s)
+    real, inside, go = s.desk.asset, threading.Event(), threading.Event()
+    first = []
+
+    def slow(coin):
+        #: the first press waits inside its own reads, as on the VPS while the network answers
+        if not first:
+            first.append(1)
+            inside.set()
+            go.wait(5)
+        return real(coin)
+    s.desk.asset = slow
+    out = []
+    t = threading.Thread(target=lambda: out.append(s.desk.place("AVAX", q["id"])))
+    t.start()
+    inside.wait(5)
+    second = threading.Thread(target=lambda: out.append(s.desk.place("AVAX", q["id"])))
+    second.start()
+    second.join(0.5)
+    go.set()
+    t.join(10)
+    second.join(10)
+    s.desk.asset = real
+    _send(s)
+    assert len(s.entries()) == 1 and sorted(o["ok"] for o in out) == [False, True], out

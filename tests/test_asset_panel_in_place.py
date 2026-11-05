@@ -4,6 +4,7 @@ once; the desk's answer replaces the panel and redraws the chart's prices — th
 from __future__ import annotations
 
 import re
+from decimal import Decimal as D
 
 from openinterests.research import manual
 from tests.inplace_harness import Held
@@ -52,20 +53,18 @@ def test_a_tap_shows_its_choice_before_the_desk_answers(tmp_path, sdk_types, bro
     srv.server.shutdown()
 
 
-def test_review_order_place_order_and_the_order_on_the_book_without_reloading(tmp_path, sdk_types, browser):
-    """Vincent, 2026-11-03: « il faut que ça se fasse directement dans la page » — Review order, Place order, then the
-    order resting: the panel, the chart and the tabs follow in place."""
+def test_one_press_then_the_order_on_the_book_without_reloading(tmp_path, sdk_types, browser):
+    """Vincent, 2026-11-03: « il faut que ça se fasse directement dans la page » — one press (§0septies.2), then the order
+    resting: the block, the chart follow in place."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     srv, p = _open(s, tmp_path, browser)
-    p.click('[data-go="approve"]')
-    p.wait_for_selector('#oiprep [data-go="confirm"]')
-    assert p.evaluate("window.oiSamePage") == 1
-    p.click('#oiprep [data-go="confirm"]')
-    p.wait_for_selector('#oiprep [data-go="confirm"]', state="detached")
+    p.click('#oiprep [data-go="place"]')
+    p.wait_for_selector('#oiprep [data-go="place"]', state="detached")
     s.tn.cycle(dt=2)
-    #: the page follows by itself: the order resting shows in Orders, its count beside the tab
-    p.wait_for_selector('.btabs [data-tab="Orders"] .tc', timeout=20000)
+    s.tn.cycle()
+    #: the page follows by itself: the order resting in the block
+    p.wait_for_selector('#oiprep .sumh:has-text("order on the book")', timeout=20000)
     assert p.evaluate("window.oiSamePage") == 1
     srv.server.shutdown()
 
@@ -143,21 +142,24 @@ def test_an_older_view_never_replaces_a_newer_one(tmp_path, sdk_types, browser):
     import json as _json
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    before = _json.dumps(s.desk.asset_view("AVAX"))           # the state before Review order: an older answer
+    before = _json.dumps(s.desk.asset_view("AVAX"))           # the state before the press: an older answer
     srv, p = _open(s, tmp_path, browser)
     held = Held(p, "**/api/asset/view*")
-    p.click('[data-go="approve"]')                              # its read held; its follow-ups go on
-    p.wait_for_selector('#oiprep [data-go="confirm"]', timeout=20000)
+    p.click('#oiprep [data-go="place"]')                        # its read held; its follow-ups go on
+    s.tn.cycle(dt=2)
+    s.tn.cycle()
+    p.wait_for_selector('#oiprep .sumh', timeout=20000)
     newer = p.inner_html("#oiprep")
     held.answer(0, before)
     p.wait_for_timeout(600)
-    assert p.inner_html("#oiprep") == newer and p.locator('#oiprep [data-go="confirm"]').count() == 1
+    assert p.inner_html("#oiprep") == newer and p.locator('#oiprep [data-go="place"]').count() == 0
     srv.server.shutdown()
 
 
 def test_on_a_phone_the_bottom_button_follows_the_trade_from_review_to_a_new_preparation(tmp_path, sdk_types, browser):
-    """Review of 5001f57e (IMPORTANT): once the panel held no act, « Place order » stayed at the bottom and its press
-    failed. From the bottom button, each state offers its own act only, never a button left over, never an error."""
+    """Review of 5001f57e (IMPORTANT), and §0octies, A: the bottom button is « Go to order ↑ » only while the block has
+    an act to make out of view; an order resting, a position — no act, no button; never a button left over, never an
+    error."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     srv = Served(s, tmp_path)
@@ -167,42 +169,41 @@ def test_on_a_phone_the_bottom_button_follows_the_trade_from_review_to_a_new_pre
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.evaluate("window.oiSamePage = 1; window.scrollTo(0, 0)")
-    dock = ".adock:not([hidden]) .go"
 
-    def dock_shows(word):
+    def dock_shows():
         p.evaluate("window.scrollTo(0, 0)")
-        p.wait_for_function("w => { const b = document.querySelector('.adock:not([hidden]) .go'); return b && b.textContent === w; }",
-                            arg=word, timeout=20000)
+        p.wait_for_function("() => { const b = document.querySelector('.adock:not([hidden]) .go'); return b && b.textContent === 'Go to order ↑'; }",
+                            timeout=20000)
 
     def no_dock():
         p.evaluate("window.scrollTo(0, 0)")
         p.wait_for_function("() => !document.querySelector('.adock:not([hidden]) .go')", timeout=20000)
 
-    dock_shows("Review order")
-    p.click(dock)
-    dock_shows("Place order")
-    p.click(dock)
-    p.wait_for_selector('#oiprep [data-go="confirm"]', state="detached")
+    dock_shows()
+    p.click(".adock .go")
+    p.wait_for_selector(".adock", state="hidden")                          # the block on screen
+    p.click('#oiprep [data-go="place"]')
+    p.wait_for_selector('#oiprep [data-go="place"]', state="detached")
     s.tn.cycle(dt=2)
     s.tn.cycle()
-    p.wait_for_selector('.btabs [data-tab="Orders"] .tc', timeout=20000)    # the order resting: no act at the bottom
+    p.wait_for_selector('#oiprep .sumh:has-text("order on the book")', timeout=20000)
     no_dock()
     s.fill_at("10.2")
-    p.wait_for_selector('[data-wz="close"], [data-go="close"]', timeout=20000)    # the position
+    p.wait_for_selector('#oiprep [data-go="close"]', timeout=20000)     # the position
     no_dock()
-    p.click('[data-go="close"], [data-wz="close"]')
+    p.click('#oiprep [data-go="close"]')
     p.click(".wz .go")
     p.wait_for_selector(".wz .cl")
     p.click(".wz .cl")
     p.wait_for_selector(".wz", state="detached")
     for _ in range(3):
         s.tn.cycle()
-    p.wait_for_selector('[data-set="direction"]', timeout=30000)               # a new preparation
+    p.wait_for_selector('[data-set="direction"]', timeout=30000)        # a new preparation
     p.evaluate("window.scrollTo(0, 0)")
-    no_dock()                                                                    # nothing to review yet
+    no_dock()                                                          # nothing to place yet
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    p.tap('[data-set="kind"][data-v="limit"]')                                  # the page reads its preparation
-    dock_shows("Review order")
+    p.tap('[data-set="kind"][data-v="limit"]')                         # the page reads its preparation
+    dock_shows()
     assert p.evaluate("window.oiSamePage") == 1 and errors == []
     srv.server.shutdown()
 
@@ -212,9 +213,11 @@ def test_a_follow_up_during_a_save_ends_on_the_saved_preparation(tmp_path, sdk_t
     answer ignored while saving, the save's answer then ignored as outnumbered, Review order given back on the old
     figures. A read never starts during a save: it waits, the save's answer is drawn, then the read."""
     s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12"})
     srv, p = _open(s, tmp_path, browser)
-    p.click('[data-go="approve"]')
+    s.tn.book.marks["AVAX"] = D("10.6")                         # the press finds new figures: nothing sent
+    s.tn.main.mids["AVAX"] = "10.6"
+    p.click('#oiprep [data-go="place"]')
     p.wait_for_selector('#oiprep [data-go="confirm"]')
     p.click('#oiprep [data-go="cancel"]')                       # back to the preparation; its follow-ups at 2, 6, 15 s
     p.wait_for_selector('[data-menu="stop"]')
@@ -261,37 +264,34 @@ def test_the_asset_page_never_reloads_itself_with_the_minute(tmp_path, sdk_types
     srv.server.shutdown()
 
 
-def test_the_bottom_button_is_not_left_busy_after_review_order(tmp_path, sdk_types, browser):
-    """Independent review of 1616b18b (IMPORTANT, demonstrated): after Review order from the bottom button, « Place
-    order » there stayed busy (pulsing) — the act awaiting the trader looked under way."""
+def test_the_bottom_button_navigates_and_is_never_left_busy(tmp_path, sdk_types, browser):
+    """Independent review of 1616b18b (IMPORTANT), and §0octies, A: the bottom button never looks under way — it brings
+    the block back, it sends nothing."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     srv, p = _phone(s, tmp_path, browser)
     p.evaluate("window.scrollTo(0, 0)")
     p.wait_for_selector(".adock:not([hidden]) .go")
     p.click(".adock .go")
-    p.wait_for_function("() => document.querySelector('.adock .go').textContent === 'Place order'")
     p.wait_for_timeout(300)
-    assert p.get_attribute(".adock .go", "aria-busy") is None
+    assert p.get_attribute(".adock .go", "aria-busy") is None and s.entries() == []
     srv.server.shutdown()
 
 
 def test_place_order_in_flight_is_never_offered_again_by_an_older_read(tmp_path, sdk_types, browser):
-    """Independent review of 1616b18b (IMPORTANT, demonstrated in the harness): Review order's follow-up read could
-    draw an enabled Place order while Place order was being sent. No read while an act is in flight; older ones ignored."""
+    """Independent review of 1616b18b (IMPORTANT, demonstrated in the harness): a read could draw an enabled Place order
+    while it was being sent. No read while an act is in flight; older ones ignored."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     srv, p = _phone(s, tmp_path, browser, clock=True)
-    p.click('#oiprep [data-go="approve"]')
-    p.wait_for_selector('#oiprep [data-go="confirm"]')
-    held = Held(p, "**/api/confirm")
-    p.click('#oiprep [data-go="confirm"]')
+    held = Held(p, "**/api/asset/place")
+    p.click('#oiprep [data-go="place"]')
     held.wait(p)
-    p.clock.run_for(3_000)                                       # Review order's follow-up comes due
+    p.clock.run_for(61_000)                                       # the page's own minute read comes due
     p.wait_for_timeout(500)
-    assert p.locator('#oiprep [data-go="confirm"]:not([disabled])').count() == 0
+    assert p.locator('#oiprep [data-go="place"]:not([disabled])').count() == 0
     held.release()
-    p.wait_for_selector('#oiprep [data-go="confirm"]', state="detached")
+    p.wait_for_selector('#oiprep [data-go="place"]', state="detached")
     srv.server.shutdown()
 
 

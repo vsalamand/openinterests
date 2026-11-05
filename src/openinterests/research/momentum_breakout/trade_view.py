@@ -759,7 +759,16 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     if f.get("partial"):
         rows.append(("Order", h(rest_text(f, now_ms)), "", "", ' data-q="order"'))
     sign_size = abs(size) * sign
-    return rows, {"entry": entry, "size": sign_size, "risk": 0 if provisional else pos["risk"], "carry": carry}
+    #: THE FACTS THE ASSET'S TRADE BLOCK IS DRAWN FROM (manual trade mandate §0octies): the stop and the Target as they
+    #: stand, each stop order resting by its size — the entry's attached one apart —, the Target's sale resting or not
+    attached = [o for o in orders if o.get("intent") == "attached_stop" and o.get("open")]
+    sale_px = next((D(str(o["limit"])) for o in reversed(sale) if o.get("limit")), None)
+    return rows, {"entry": entry, "size": sign_size, "risk": 0 if provisional else pos["risk"], "carry": carry,
+                  "stop": stop, "target": sale_px or target, "mark": mark, "initial_stop": pos["stop"],
+                  "stop_sizes": [D(str(o["qty"])) for o in stops if o.get("qty") is not None],
+                  "attached_sizes": [D(str(o["qty"])) for o in attached if o.get("qty") is not None],
+                  "sale": bool(sale), "leverage": (hl or {}).get("leverage"),
+                  "cross": bool((hl or {}).get("cross"))}
 
 
 def stop_state(stops, size) -> str:

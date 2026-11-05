@@ -77,18 +77,17 @@ def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_ty
     usable = [o for o in got["target"] if not o.get("why")]
     assert usable
     srv, p = _page(s, tmp_path, browser, assisted=levels)
-    p.click('[data-wz="move_target"]')
-    p.wait_for_selector(".wz .wzl .o[data-pr]")
+    #: THE TARGET'S PRICE IS THE GESTURE (§0octies): the same menu as at the preparation, each level with its gain
+    p.click('#oiprep [data-menu="target"]')
+    p.wait_for_selector(".pm .o[data-pr]")
     first = usable[0]
-    row = p.locator(f'.wz .wzl .o[data-pr="{first["price"]}"]').first
+    row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first
     gain = (D(first["price"]) - D("10.2")) * 250
     assert f"At the Target +${gain:,.2f}" in row.inner_text()
     row.click()
-    assert p.input_value(".wz .pin") == first["price"]
-    p.click(".wz .go")
-    p.wait_for_selector('.wz .wzs .on:text("2 · Review")')
-    p.click(".wz .go")
-    p.wait_for_selector(".wz", state="detached")
+    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
+    p.click('#oiprep [data-go="move_confirm"]')
+    p.wait_for_selector('#oiprep [data-go="move_confirm"]', state="detached")
     assert D(_moves(s)[-1]["target"]) == D(first["price"])
     srv.server.shutdown()
 
