@@ -80,12 +80,13 @@ def test_browsing_keeps_all_the_page_s_reads_warm(tmp_path, sdk_types):
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     s.tn.sc.t += S.TESTNET_FRESH_MS // 1000 + 1                 # what the preparation read is no longer fresh
     calls = _count(s)
-    assert s.desk.warm() is True
-    assert {"metaAndAssetCtxs", "meta", "clearinghouseState", "frontendOpenOrders"} <= set(calls)
+    #: the page names its asset (`/api/warm?coin=AVAX`): its book too, which the block's quote reads (§0octies)
+    assert s.desk.warm(coin="AVAX") is True
+    assert {"metaAndAssetCtxs", "meta", "clearinghouseState", "frontendOpenOrders", "l2Book"} <= set(calls)
     n = len(calls)
     s.desk.asset_page("avax")
     assert len(calls) == n, calls[n:]                           # the page read nothing itself
-    assert s.desk.warm() is False and len(calls) == n           # fresh: nothing more read
+    assert s.desk.warm(coin="AVAX") is False and len(calls) == n    # fresh: nothing more read
 
 
 def test_a_cold_page_asks_all_its_reads_together(tmp_path, sdk_types, monkeypatch):
@@ -101,7 +102,8 @@ def test_a_cold_page_asks_all_its_reads_together(tmp_path, sdk_types, monkeypatc
     monkeypatch.setattr(web_decide.Desk, "_prime", lambda self, coin: (real(self, coin), primed.append(len(calls)))[0])
     s.desk.asset_page("avax")
     assert primed == [len(calls)], calls[primed[0]:]           # nothing read after the start's reads
-    assert len(calls) == 6 and sorted(set(calls)) == ["clearinghouseState", "frontendOpenOrders", "meta", "metaAndAssetCtxs"]
+    assert len(calls) == 7 and sorted(set(calls)) == ["clearinghouseState", "frontendOpenOrders", "l2Book", "meta",
+                                                      "metaAndAssetCtxs"]
 
 
 def test_a_page_with_markets_asks_the_desk_to_keep_prices_warm(tmp_path, sdk_types, browser):

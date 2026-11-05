@@ -30,8 +30,11 @@ def test_the_figures_are_the_record_s_on_the_profile_s_max(tmp_path, sdk_types):
     assert d.prepare("AVAX", {"stop": "10"})["state"]["figures"] is None          # no Target yet: « — »
     got = d.prepare("AVAX", {"target": "12"})["state"]
     f = got["figures"]
-    #: max $50 a trade, |10.5 − 10| = 0.5 → 100 AVAX; the effective risk 100 × 0.5
-    assert f["qty"] == "100" and f["risk"] == "$50.00" and f["rr"] == "3.0" and f["value"] == "$1,050"
+    #: THE BLOCK SHOWS ITS QUOTE (§0octies, 2026-11-05): max $50 a trade at the Market's ceiling, 0.2 % beyond the book
+    #: ($10.521), |10.521 − 10| = 0.521 → 95.96 AVAX; the risk at the ceiling 95.96 × 0.521 ≈ $50.00; its value at the
+    #: estimate, 95.96 × 10.5; the RR at the estimate
+    assert f["qty"] == "95.96" and f["risk"] == "$50.00" and f["rr"] == "3.0" and f["value"] == "$1,008"
+    assert f["quote"]["limit_px"] == "10.521" and f["quote"]["book"] == "10.5"
     assert isinstance(f["lev"], int) and f["lev"] >= 1 and got["why"] is None
 
 
