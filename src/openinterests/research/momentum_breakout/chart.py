@@ -878,11 +878,38 @@ function oiTimeframes(el, bar, p) {
   //: another unit's candles — the selection goes back to the one shown
   var drawnTab = bar.querySelector('[data-tf="4h"]');
   function back(b) { b.classList.remove("on"); if (drawnTab) drawnTab.classList.add("on"); }
+  //: EACH UNIT'S CANDLES READ ONCE (Vincent's test, 2026-11-06: « le chart met plusieurs secondes à se mettre à jour
+  //: quand on change de timeframe »): a unit read is drawn again at once, the minute's read bringing it up to date —
+  //: `{tf: {info, at, bars}}`, its network's, five minutes at most
+  var CS = {};
+  function bars_of(cs) { return cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; }); }
+  function read(tf, sec) {
+    var end = Date.now();
+    return fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: end - sec * 1000 * 160, endTime: end}})})
+      .then(function (r) { return r.json(); })
+      .then(function (cs) { if (!Array.isArray(cs) || !cs.length) throw "no candles"; var bs = bars_of(cs);
+        CS[tf] = {info: info, at: Date.now(), bars: bs}; return bs; });
+  }
+  //: THE OTHER UNITS READ ONCE THE PAGE SHOWS, one after the other — never on a closed trade's chart, framed on its period
+  function ahead() {
+    if (p.to) return;
+    var todo = [].slice.call(buttons).filter(function (b) { return !(b.dataset.tf === "4h" && base.length) && !CS[b.dataset.tf]; });
+    (function next() { var b = todo.shift(); if (!b) return;
+      read(b.dataset.tf, +b.dataset.s).catch(function () {}).then(function () { setTimeout(next, 150); }); })();
+  }
+  setTimeout(ahead, 1200);
   buttons.forEach(function (b) {
     b.addEventListener("click", function () {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
+      var hit = !p.to && CS[tf];
+      if (hit && hit.info === info && Date.now() - hit.at < 300000) {
+        drawnTab = b; draw(Object.assign({}, p, {tf: b.textContent, tf_s: sec, bars: hit.bars, frame: null}));
+        if (el.oiFresh) el.oiFresh();
+        return;
+      }
       var end = Date.now(), start = end - sec * 1000 * 160, last = null;
       //: A CLOSED CHART OPENS ON ITS PERIOD (2026-10-08, AVAX #25): sixteen candles before
       //: its start, none after the candle of its end — never up to now, never the 4h frame
@@ -892,8 +919,8 @@ function oiTimeframes(el, bar, p) {
         .then(function (r) { return r.json(); })
         .then(function (cs) {
           if (!Array.isArray(cs) || !cs.length) throw "no candles";
-          var bars = cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; })
-                       .filter(function (k) { return last === null || k.time <= last; });
+          var bars = bars_of(cs).filter(function (k) { return last === null || k.time <= last; });
+          if (last === null) CS[tf] = {info: info, at: Date.now(), bars: bars};
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
           drawnTab = b;

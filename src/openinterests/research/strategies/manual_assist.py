@@ -52,6 +52,10 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         close = manual.last_close(unit, now_ms)
         for k in ("entry", "stop", "target"):
             out[k] = [dict(o, unit=unit, close_ms=close) for o in out.get(k) or ()]
+        #: A MARKET WITHOUT CANDLES ON THIS UNIT SAYS SO (Vincent's test, 2026-11-06: ZEC's windows empty on Testnet,
+        #: its reasons kept but never shown) — the window's one line, never an empty list
+        if isinstance(unit_c, list) and not unit_c and not any(out[k] for k in ("entry", "stop", "target")):
+            out["unknown"] = dict(out.get("unknown") or {}, **{"*": f"No {eo.ui_unit(eo.MANUAL_UNITS[unit])} candles for {coin}"})
         return out
 
     def run(body: dict) -> dict:

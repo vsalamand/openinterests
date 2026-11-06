@@ -212,8 +212,6 @@ def prepare_panel(state: dict) -> str:
         out += _hr("At the stops after", h(fig["after"]))
     out += _hr("Size", f'{h(fig["qty"])} {h(ui.short(state["coin"]))} · {est}{h(fig["value"])}' if fig.get("qty") else DASH)
     out += _hr("Leverage", f'{int(fig["lev"])}× isolated' if fig.get("lev") else DASH)
-    if limit:
-        out += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
@@ -290,8 +288,6 @@ def confirm_panel(state: dict) -> str:
     rows += _hr("At the stops after", h(card["after"]) if card.get("after") else DASH)
     rows += _hr("Size", h(card.get("size") or "—"))
     rows += _hr("Leverage", f"{int(lev)}× isolated" if lev else DASH)
-    if limit:
-        rows += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
     pending = state.get("panel") == "confirming"
     why = state.get("refusal")
     label = (state.get("confirm_label") or PLACE) if pending else REVIEW
@@ -319,8 +315,6 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
     rows += _hr("Target", h(ui.price_text(D(str(m["target"])))) if m.get("target") else DASH)
     for k in ("RR", "Risk", "Size", "Leverage"):
         rows += _chg_hr(k, now[k], was.get(k))
-    if m.get("kind") == "limit":
-        rows += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
     why = state.get("refusal")
     go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
           + f'<div class="row2"><button type="button" class="go" data-go="confirm" data-quote="{h(q["id"])}"'
@@ -505,7 +499,6 @@ def _block_on_book(state: dict) -> "tuple[str, str]":
     if "cancelling" in (state.get("head") or ""):
         out += '<div class="cif">Cancelling</div>'
         return out, ""
-    out += '<div class="cif">Cancelled if <b>Target or stop first</b></div>'
     last = '<button type="button" class="cl" data-go="cancel-order">Cancel order</button>' if state.get("cancel") else ""
     return out, last
 
@@ -800,7 +793,7 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
     if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
-    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);hold(false);after();})
+    ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();hold(false);after();})
   .catch(function(){inflight=false;pending={};dones=[];hold(false);tell("Not saved");later=false;view();});}
 function choose(btn){var v=btn.dataset.v;btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
@@ -819,6 +812,15 @@ function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"
 //: admissible by proximity, the others greyed with their reason; a choice sets this price alone
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
+//: THE PROPOSED PRICES READ ONCE, SHOWN AT ONCE (Vincent's test, 2026-11-06: « on avait dit de les charger pendant
+//: l'ouverture de la page, pas au moment d'afficher la fenêtre »): the opening's read is the windows' — kept a minute,
+//: forgotten at each change of the preparation (its side, its stop: what the levels are computed from)
+var LV={};function mvNow(){return P.dataset.plan?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};}
+function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||""),h=LV[k];if(h&&Date.now()-h.t<60000)return h.p;
+  var q=fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){if(!r.ok)throw r.status;return r.json();});
+  q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}
+function warm(){if(P.querySelector("[data-menu]"))lv(unitNow(),mvNow()).catch(function(){});}
 //: ON A PHONE, A FULL SCREEN (Vincent, 2026-11-03: « un wizard plein écran »): its name and × on top, the price typed
 //: there with Save, the same levels under it; the page under it holds still. A computer keeps the menu by its row.
 function menu(btn,key){close();M=document.createElement("div");var full=true;
@@ -847,9 +849,8 @@ function menu(btn,key){close();M=document.createElement("div");var full=true;
   //: gives this position there (UX-M1 t6, objection 6: « At the stop » beside each level)
   function at(o){if(!P.dataset.plan||!P.dataset.size)return "";var sh=P.dataset.dir==="short",x=(sh?-1:1)*Math.abs(+P.dataset.size)*(+o.price-(+P.dataset.entry));
     return "<small>At the "+(key==="target"?"Target":"stop")+" "+money(x)+"</small>";}
-  var me=M,u=unitNow(),mv=P.dataset.plan?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};
-  fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){return r.json();}).then(function(j){
+  var me=M,u=unitNow();
+  lv(u,mvNow()).then(function(j){
     if(M!==me)return;var sk=me.querySelector(".oi-sk");if(!sk)return;var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
     var why=(j.unknown||{})["*"];var html="";
     if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
@@ -945,8 +946,7 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
   //: set la target »): the chart's unit from the price now, each with what it gives this position at it
   function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitNow();
     var key=kind==="move_target"?"target":"stop",word=key==="target"?"Target":"Stop";
-    fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-      body:JSON.stringify({coin:coin,unit:u,direction:sh?"short":"long",reference:"price"})}).then(function(r){return r.json();}).then(function(j){
+    lv(u,{direction:sh?"short":"long",reference:"price"}).then(function(j){
       var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">'+word+' · '+U+"</div>";
       if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
       (j[key]||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
@@ -993,8 +993,9 @@ setInterval(function(){view();var el=document.getElementById("oichart");if(el&&e
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
-if(P.querySelector("[data-menu]"))fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify({coin:coin,unit:unitNow()})}).catch(function(){});
+warm();
+//: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them
+var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){if(e.target.closest("button"))setTimeout(warm,0);});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
