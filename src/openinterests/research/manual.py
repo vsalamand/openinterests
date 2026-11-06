@@ -212,6 +212,12 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     if "direction" in changes:
         if changes["direction"] not in SIDES:
             raise Refused("Long or Short")
+        #: A CHANGE OF SIDE EMPTIES THE OTHER SIDE'S PRICES (Vincent, 2026-11-06, HYPE: a short's stop and Target kept
+        #: under « Market buy »): a limit's entry, the stop and the Target, their origins with them
+        if changes["direction"] != d.get("direction"):
+            for k in ("entry", "stop", "target"):
+                for x in (k, f"{k}_from", f"{k}_opt", f"{k}_why"):
+                    d.pop(x, None)
         d["direction"] = changes["direction"]
     if "kind" in changes:
         if changes["kind"] not in KINDS:

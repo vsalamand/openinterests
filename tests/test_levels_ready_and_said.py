@@ -111,3 +111,19 @@ def test_a_unit_read_once_is_drawn_again_without_a_read(tmp_path, sdk_types, bro
     p.wait_for_function("() => document.getElementById('oichart').oiChart.oiTfS === 3600", timeout=1000)
     assert reads[n:] in ([], ["1h"])                          # drawn from what was read; at most its catch-up
     srv.server.shutdown()
+
+
+def test_a_change_of_side_empties_the_prices_of_the_other_side(tmp_path, sdk_types):
+    """Vincent, 2026-11-06 (HYPE: a short's stop and Target kept under « Market buy », the chart drawing a short): « tu
+    resets les champs quand on passe de Long à Short ». A limit's entry, the stop and the Target belong to one side:
+    changing side empties them, their origins with them; choosing the same side again keeps them."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "10.8", "stop": "11", "stop_from": "Swing high · 4H",
+                            "target": "9"})
+    s.desk.prepare("AVAX", {"direction": "short"})
+    assert manual.draft(s.root, "AVAX")["stop"] == "11"
+    s.desk.prepare("AVAX", {"direction": "long"})
+    d = manual.draft(s.root, "AVAX")
+    assert d["direction"] == "long" and d["kind"] == "limit"
+    assert not {"entry", "stop", "target", "stop_from", "stop_opt", "entry_from", "entry_opt"} & set(d), d
