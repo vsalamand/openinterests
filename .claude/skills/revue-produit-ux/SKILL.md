@@ -8,6 +8,10 @@ description: "Revue produit et UX AVANT de présenter un cadrage, des maquettes 
 Question de la première passe : **une personne peut-elle accomplir son objectif, comprendre sa décision et ses
 conséquences, puis retrouver le résultat ?** Des champs présents et des tests verts ne suffisent pas.
 
+**Le point de vue de l'utilisateur passe avant tout le reste** (Vincent, 2026-11-07 : « il faut que ce soit facile à
+utiliser, prends de la hauteur et mets-toi à la place de l'utilisateur. Quel est son besoin ? […] C'est primordial ») :
+la section 0 bis se fait en premier, à chaque revue, et ses conclusions ouvrent le rendu.
+
 Cette revue est celle du constructeur, nommée **auto-revue**. Elle prépare la présentation. Elle ne remplace ni une
 revue indépendante, ni la validation de Vincent. Elle n'autorise aucun développement, merge, déploiement ou opération :
 ces règles restent dans `docs/LIVRAISON.md` (« Revue de product designer », « Merger ») et `CLAUDE.md`.
@@ -17,6 +21,34 @@ ces règles restent dans `docs/LIVRAISON.md` (« Revue de product designer », �
 Nommer le stade : cadrage, maquette, produit construit, scène de test ou exécution réelle. Nommer aussi la tête exacte,
 les surfaces touchées et les références validées dont on part (`docs/LIVRAISON.md`, mémoire du projet). Regarder
 soi-même chaque capture, à 400 et 1 280 px. Un rapport de sous-agent est une déclaration à vérifier, pas une preuve.
+
+## 0 bis. Le point de vue de l'utilisateur, d'abord
+
+Avant de regarder les écrans en détail, et avant toute règle :
+
+1. **Son besoin, en une phrase et dans ses mots** — ce qu'il veut obtenir, jamais la fonction qu'on construit
+   (« je veux le Fib du mouvement que je vois », pas « choisir les pivots d'ancrage »).
+2. **Son modèle mental** — comment pense-t-il la chose ? L'interface suit ce modèle, pas celui de nos données ou de nos
+   calculs (il pense « ce mouvement-là », pas « tel sommet, puis tel creux »).
+3. **Le chemin le plus court** — combien de gestes et de choix pour l'intention la plus courante ? Viser un geste par
+   intention ; chaque choix de plus se justifie par une décision qu'il veut prendre.
+4. **Le défaut juste** — sans rien toucher, le résultat est-il celui qu'il veut le plus souvent ? Le choix manuel est
+   une issue, jamais le chemin.
+5. **Les options** — sait-il laquelle prendre sans réfléchir ? Retirer toute option qui mène à un résultat qu'il ne
+   voudrait jamais ; trois options lisibles valent mieux que dix exactes.
+6. **Ses mots** — chaque mot à l'écran est-il un mot de trader ? Le vocabulaire de construction (pivot, ZigZag, ATR,
+   « passed », anchor, quote) ne s'affiche pas.
+7. **Ce qu'il voit pour décider** — au téléphone, sans le graphique derrière, peut-il encore choisir en sachant ce
+   qu'il choisit ?
+8. **Le signal des règles** — si le comportement demande beaucoup de règles pour être défini, l'interface est trop
+   compliquée : simplifier le modèle avant d'écrire les règles.
+
+L'auto-revue commence par deux lignes : « Le besoin de l'utilisateur » et « Ce que l'écran lui demande » (gestes,
+choix, mots), puis l'écart entre les deux. Un écart qui rend l'intention courante difficile est IMPORTANT, BLOCKER s'il
+la rend impossible ; il se corrige en changeant le modèle, pas en ajoutant une explication.
+
+Exemple vécu (2026-11-07, bornes du Fib) : deux listes de pivots, une mention « passed », six règles — le besoin était
+« le Fib du mouvement que je vois » ; la réponse simple est un seul choix parmi trois mouvements, chacun tracé.
 
 ## 1. Prendre de la hauteur
 
@@ -114,6 +146,7 @@ ordinaire. S'il est matériel, il va dans les arbitrages.
 Joindre l'auto-revue au dossier de revue (`REVIEW.md` dans `openinterests-reviews`), puis la citer dans la PR qui livre
 les écrans :
 
+0. **Le besoin de l'utilisateur et ce que l'écran lui demande** (section 0 bis), l'écart en une ligne.
 1. **Verdict et note sur cinq**, argumentés et bornés au stade revu :
    - 3 : présent mais ambigu ;
    - 4 : parcours principal autonome, limites dites ;
