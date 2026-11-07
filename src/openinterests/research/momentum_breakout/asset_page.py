@@ -1154,6 +1154,7 @@ CSS = """
 .pm.full,.pm.full *,#oiprep [data-menu]{-webkit-tap-highlight-color:transparent}
 .pm.full .o b{min-width:5.2em;text-align:right}
 .pm.full .o+.o{border-top:1px solid #1C1C20}
+.tb.prep.off .lsx,.tb.prep.off .side,.tb.prep.off .hr{opacity:.4;pointer-events:none}
 .pm.full .pmh h3 em{font-style:normal;font-weight:400;color:#9A9A96;font-size:15px;margin-left:6px}
 .pm.full .lvu{display:flex;gap:6px;margin:12px 0 2px}
 .pm.full .lvu button{flex:1;min-height:36px;border:1px solid #2A2A2F;border-radius:8px;background:none;color:#9A9A96;font:500 14px inherit}
