@@ -193,7 +193,8 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;
 function choose(btn){var v=btn.dataset.v;btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
-var M=null;function close(){if(M){M.remove();M=null;}drawOff();originMarks();document.documentElement.classList.remove("oi-modal");}
+var M=null;function close(){if(M){M.remove();M=null;}drawOff();originMarks();document.documentElement.classList.remove("oi-modal");
+  var oh=document.querySelector("#oichart .ohlc");if(oh)oh.style.visibility="";}
 function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
   M=document.createElement("div");M.className="psheet";M.setAttribute("role","dialog");
   M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>'+label+'</h3><input class="pin" inputmode="decimal" placeholder="Price">'
@@ -276,17 +277,23 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   //: ON A COMPUTER THE WINDOW STANDS OVER THE TRADE COLUMN (D2): the chart, its axis and the move drawn left in view
   var col=!phone&&document.querySelector(".dside");
   if(col){var r=col.getBoundingClientRect();M.classList.add("side");M.style.left=r.left+"px";M.style.width=r.width+"px";}
-  else document.documentElement.classList.add("oi-modal");
+  else{
+    //: ON A PHONE THE CHART ABOVE THE SHEET (R3): the page on the chart, its OHLC legend hidden while the price is chosen
+    var ch=document.getElementById("oichart"),oh=ch&&ch.querySelector(".ohlc");if(oh)oh.style.visibility="hidden";
+    if(ch)window.scrollTo(0,ch.getBoundingClientRect().top+window.scrollY-70);
+    document.documentElement.classList.add("oi-modal");}
   var i=M.querySelector(".pin"),tz=M.querySelector(".tz"),me=M;
+  //: THE FIELD WRITES A PRICE AS THE LIST DOES (« 9.0260 »), without its $ and separators
+  function plain(x){return String(pxw(x)).replace(/[$,]/g,"");}
   //: THE WINDOW'S STATE: the answer read, the move in use, the moves' list open, the row taken, the folds open
   var ST={j:null,mi:0,open:false,sel:null,folds:{},rows:[]};
-  if(btn&&btn.dataset.v)i.value=btn.dataset.v;
+  if(btn&&btn.dataset.v)i.value=plain(btn.dataset.v);
   function ref(){var j=ST.j||{};return key==="entry"?j.price:(j.ref||j.price);}
   function set(k){var j=ST.j||{},v=(j.set||{})[k];return v===undefined||v===null||v===""?null:v;}
   //: THE FIELD SAYS ITS PRICE'S DISTANCE, AND ITS RR ONCE THE TWO OTHER PRICES ARE SET, WHATEVER ITS SOURCE (R5)
-  function tag(){var v=i.value.trim();if(!v||!isFinite(+v)||!ST.j){tz.textContent="";return;}
+  function tag(){var v=i.value.trim();if(!v||!isFinite(+v)||!ST.j){tz.textContent="";i.style.paddingRight="";return;}
     var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
-    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");}
+    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
   function chartName(o){return o.words.split(" · ").slice(0,2).join(" · ");}
   function mvOf(){var ms=(ST.j||{}).moves||[];return ms[ST.mi]||null;}
   function rowsOf(){var j=ST.j||{},xs=(j[key]||[]).filter(function(o){return !o.fib;});
@@ -326,7 +333,9 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     redraw();}
   //: WHAT THE CHART SHOWS: the move in use, and the price taken or typed in its role's colour
   function redraw(){if(M!==me)return;var m=mvOf();drawMove(m);var v=i.value.trim(),x=ST.sel;
-    drawLine(v,x&&x.o.price===v?role+" · "+chartName(x.o):role,RC[key]);}
+    //: THE PRICE ALREADY SET IS ITS OWN LINE ON THE CHART: never drawn twice
+    if(btn&&btn.dataset.v&&+btn.dataset.v===+v)return drawLine(null);
+    drawLine(v,x&&+x.o.price===+v?role+" · "+chartName(x.o):role,RC[key]);}
   me.oiRedraw=function(){if(ST.j)redraw();};
   i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});
   //: A PRICE TYPED IS DRAWN WHILE IT IS TYPED (R5)
@@ -355,9 +364,10 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
       if(o&&!o.classList.contains("off"))moved=ST.rows[+o.dataset.i].o.price;
       if(moved){close();return act("/api/"+(key==="stop"?"move_stop":"move_target"),{plan:P.dataset.plan,value:moved},btn);}return;}
     //: A LEVEL TOUCHED IS TAKEN — in the field, ticked, drawn —; Confirm sets it (R5, R10)
-    if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=ST.sel.o.price;return render();}
+    if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);return render();}
     if(e.target.closest(".pmt .pgo")){var c={},v=i.value.trim(),x=ST.sel;c[key]=v;
-      if(x&&x.o.price===v){c[key+"_from"]=x.o.words;
+      //: A LEVEL TAKEN SENDS ITS OWN PRICE, ITS ORIGIN WITH IT
+      if(x&&+x.o.price===+v){c[key]=x.o.price;c[key+"_from"]=x.o.words;
         if(key!=="target"){c[key+"_opt"]={name:x.o.name,unit:x.o.unit,close_ms:+x.o.close_ms};
           //: A FIB'S PRICE KEEPS ITS MOVE (R2): never recomputed
           var m=x.o.fib&&mvOf();if(m)c[key+"_opt"].move={low:m.low,high:m.high,t_low:m.t_low,t_high:m.t_high,unit:m.unit};}}
@@ -373,7 +383,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     if(M!==me||u!==unitNow()&&!phone)return;if(!L.querySelector(".oi-sk"))return;
     ST.j=j;ST.mi=0;ST.open=false;ST.folds={};
     //: THE PRICE SET, ITS ROW TICKED (its origin, the move it was taken on first)
-    var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&x.o.price===i.value;})[0]||null;
+    var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&+x.o.price===+i.value;})[0]||null;
     if(ST.sel)render();})
     .catch(function(){var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
   fill(unitNow());}
