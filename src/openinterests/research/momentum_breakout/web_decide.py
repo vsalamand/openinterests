@@ -1049,7 +1049,7 @@ class Desk:
                 self._left = left
         #: ONE SOURCE OF PRICES FOR A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): its row, its page, the main network's
         live = self._traded_here()
-        off = frozenset(c for c in left[1][0] if c not in live) if live is not None else frozenset()
+        off = frozenset(c for c in (*left[1][0], coin) if c not in live) if live is not None else frozenset()
         return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
                                history=self._history(coin), trade=chosen, extra=extra, left=left[1],
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),

@@ -259,7 +259,7 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
             if any(D(str(k["h"])) > high for k in after) if short else any(D(str(k["l"])) < low for k in after):
                 fib_ends = {"why": "start broken"}
             elif far["t"] == t0:
-                fib_ends = {"why": "one-candle move"}
+                fib_ends = {"why": "one-candle move", "t": t0}
         for x in FIBS if "why" not in fib_ends else ():
             v = low + D(x) / 100 * (high - low) if short else high - D(x) / 100 * (high - low)
             ends = f"{_plain(high)} → {_plain(low)}" if short else f"{_plain(low)} → {_plain(high)}"

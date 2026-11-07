@@ -686,7 +686,8 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
     """THE CHART'S PRICES FOR THE ASSET'S STATE: the preparation's; a trade under way its own — its limit (on the book
     once placed), its stop and Target; filled, the fill and what really rests (`market.held_lines`). The page draws it
     first; the preparation's answers redraw it in place."""
-    draft = state.get("draft") or {}
+    #: A MARKET NOT TRADED HERE DRAWS NO PLAN (independent review, 2026-11-07): its block says « — », its chart nothing
+    draft = {} if state.get("not_traded") else state.get("draft") or {}
     m = state.get("trade") or {}
     if m:
         draft = {"kind": m.get("kind"), "entry": m.get("limit"), "stop": m.get("stop"), "target": m.get("target")}
@@ -839,9 +840,13 @@ function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.da
 //: l'ouverture de la page, pas au moment d'afficher la fenêtre »): the opening's read is the windows' — kept a minute,
 //: forgotten at each change of the preparation (its side, its stop: what the levels are computed from)
 var LV={};function mvNow(){return P.dataset.plan?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};}
-function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||""),h=LV[k];if(h&&Date.now()-h.t<60000)return h.p;
+function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||""),h=LV[k];
+  //: A POSITION'S LEVELS ARE JUDGED FROM THE PRICE NOW: kept a few seconds only (independent review, 2026-11-07)
+  if(h&&Date.now()-h.t<(mv.reference==="price"?5000:60000))return h.p;
   var q=fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){if(!r.ok)throw r.status;return r.json();});
+    body:JSON.stringify(Object.assign({coin:coin,unit:u},mv))}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    //: A FAILURE IS NEVER KEPT: the next window asks again
+    .then(function(j){if(j&&j.unknown&&j.unknown["*"]&&LV[k]&&LV[k].p===q)delete LV[k];return j;});
   q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}
 function warm(){if(P.querySelector("[data-menu]"))lv(unitNow(),mvNow()).catch(function(){});}
 //: ON A PHONE, A FULL SCREEN (Vincent, 2026-11-03: « un wizard plein écran »): its name and × on top, the price typed
@@ -859,8 +864,8 @@ var FD=null,PM=null;
 function chartSeries(){var el=document.getElementById("oichart"),c=el&&el.oiChart;return c&&window.LightweightCharts?c.oiSeries:null;}
 function ends(f){return [{time:Math.floor(f.t_low/1000),position:"belowBar",color:"#F0C541",shape:"arrowUp",text:"Low"},
   {time:Math.floor(f.t_high/1000),position:"aboveBar",color:"#F0C541",shape:"arrowDown",text:"High"}].sort(function(a,b){return a.time-b.time;});}
-function fibOff(){if(!FD)return;try{FD.lines.forEach(function(l){FD.s.removePriceLine(l);});if(FD.mk)FD.mk.detach();}catch(e){}FD=null;}
-function fibOn(f,xs){fibOff();var s=chartSeries();if(!s||!f||f.why)return;
+function fibOff(){FW=null;if(!FD)return;try{FD.lines.forEach(function(l){FD.s.removePriceLine(l);});if(FD.mk)FD.mk.detach();}catch(e){}FD=null;}
+function fibOn(f,xs){fibOff();FW=[f,xs];var s=chartSeries();if(!s||!f||f.why)return;
   var lines=xs.map(function(o){return s.createPriceLine({price:+o.price,color:"rgba(240,197,65,.6)",lineWidth:1,lineStyle:2,
     axisLabelVisible:true,title:o.name.split(" · ")[0]});});
   [f.low,f.high].forEach(function(x){lines.push(s.createPriceLine({price:+x,color:"rgba(154,154,150,.5)",lineWidth:1,lineStyle:1,
@@ -868,10 +873,13 @@ function fibOn(f,xs){fibOff();var s=chartSeries();if(!s||!f||f.why)return;
   var mk=null;if(!PM){try{mk=LightweightCharts.createSeriesMarkers(s,ends(f));}catch(e){}}FD={s:s,lines:lines,mk:mk};}
 function fibHot(i){if(!FD)return;FD.lines.forEach(function(l,k){if(k<FD.lines.length-2)l.applyOptions({lineWidth:k===i?2:1,
   color:k===i?"#F0C541":"rgba(240,197,65,.6)"});});}
-function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}
+var FW=null;
+function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}window.oiOriginMarks=null;if(FD&&FD.mk)return;
   var b=P.querySelector('[data-menu="entry"][data-from^="Fib "]');if(!b)return;var u=unitNow(),w=b.dataset.from.split(" · ");
   if(w[1]!==UW[u])return;lv(u,mvNow()).then(function(j){var s=chartSeries();if(PM||!s||!j.fib||j.fib.why)return;
-    try{PM=LightweightCharts.createSeriesMarkers(s,ends(j.fib));}catch(e){}}).catch(function(){});}
+    try{PM=window.oiOriginMarks=LightweightCharts.createSeriesMarkers(s,ends(j.fib));}catch(e){}}).catch(function(){});}
+//: THE CHART DRAWN — at the opening as its candles come, at a unit chosen —: the marks and the window's Fib drawn on it
+var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",function(){originMarks();if(FW&&M)fibOn(FW[0],FW[1]);});
 function menu(btn,key){close();M=document.createElement("div");var full=true,phone=window.innerWidth<900;
   M.className="em pm"+(full?" full":"");M.setAttribute("role",full?"dialog":"listbox");
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
@@ -919,13 +927,16 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     //: THE FIB TOGETHER UNDER ITS TWO ENDS, DATED, IN THE ORDER OF THE MOVE (D2) — or why there is none (D3's guards)
     var fx=xs.filter(function(o){return o.name.indexOf("Fib ")===0;}),rest=xs.filter(function(o){return o.name.indexOf("Fib ")!==0;});
     if(key==="entry"&&j.fib){html+='<div class="g">Fib · '+U+"</div>";
-      if(j.fib.why)html+='<div class="o off"><span>No Fib<small>'+esc(j.fib.why)+"</small></span></div>";
+      if(j.fib.why)html+='<div class="o off"><span>No Fib<small>'+esc(j.fib.why+(j.fib.t?" \u00b7 "+when(j.fib.t):""))+"</small></span></div>";
       else{html+='<div class="fa">'+[["Low",j.fib.low,j.fib.t_low],["High",j.fib.high,j.fib.t_high]].sort(function(a,b){return a[2]-b[2];})
         .map(function(x){return "<span>"+x[0]+" <b>"+esc(pxw(x[1]))+"</b><i>"+esc(when(x[2]))+"</i></span>";}).join("")+"</div>";
         fx.forEach(function(o,k){html+=opt(o,u,k);});}}
     //: THE OTHER LEVELS, ONE ROW PER PRICE (D2): every name at that price on it
-    var by=[],seen={};rest.forEach(function(o){var k=o.price+"|"+(o.why||"");if(seen[k]){seen[k].more.push(o.name);return;}
-      seen[k]={o:o,more:[]};by.push(seen[k]);});
+    //: ITS IDENTITY THE NAMED LEVEL, « Nearest » SAID UNDER IT (independent review, 2026-11-07): chosen, it is followed
+    //: by its own name at each close, never moved to another level by the nearest one
+    var by=[],seen={};rest.forEach(function(o){var k=o.price+"|"+(o.why||""),near=o.name.indexOf("Nearest ")===0;
+      if(!seen[k]){seen[k]={o:o,more:[]};by.push(seen[k]);return;}var g=seen[k];
+      if(g.o.name.indexOf("Nearest ")===0&&!near){g.more.unshift(g.o.name);g.o=o;}else g.more.push(o.name);});
     if(by.length)html+='<div class="g">Levels'+(key==="stop"?" · one price step beyond":"")+"</div>";
     by.forEach(function(x){html+=opt(x.o,u,null,x.more);});
     sk.outerHTML=html;
@@ -1066,8 +1077,7 @@ setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible
 //: candles read once at the page's opening, so that the menu opens on them
 warm();originMarks();
 //: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them; a Fib chosen on it marked again
-var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){if(e.target.closest("button")){setTimeout(warm,0);
-  setTimeout(originMarks,800);}});
+var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){if(e.target.closest("button"))setTimeout(warm,0);});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
@@ -1155,6 +1165,7 @@ CSS = """
 .pm.full .o b{min-width:5.2em;text-align:right}
 .pm.full .o+.o{border-top:1px solid #1C1C20}
 .tb.prep.off .lsx,.tb.prep.off .side,.tb.prep.off .hr{opacity:.4;pointer-events:none}
+.pm.full .o[data-fi]:hover{background:rgba(240,197,65,.10);box-shadow:inset 0 0 0 1px #F0C541}
 .pm.full .pmh h3 em{font-style:normal;font-weight:400;color:#9A9A96;font-size:15px;margin-left:6px}
 .pm.full .lvu{display:flex;gap:6px;margin:12px 0 2px}
 .pm.full .lvu button{flex:1;min-height:36px;border:1px solid #2A2A2F;border-radius:8px;background:none;color:#9A9A96;font:500 14px inherit}

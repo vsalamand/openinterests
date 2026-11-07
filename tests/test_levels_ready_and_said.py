@@ -276,3 +276,81 @@ def test_a_price_chosen_says_its_origin_on_its_line(tmp_path, sdk_types):
     held = asset_page.chart_payload("AVAX", st, [], now_ms=s.now_ms(), net="test")["held"]
     assert [l["name"] for l in held] == ["Entry · Fib 50% · 4H", "Stop loss · Swing low · 4H"]
     assert 'data-from="Fib 50% · 4H · 9.6 → 10.6"' in asset_page.panel(st)
+
+
+def test_a_market_not_traded_draws_no_plan(tmp_path, sdk_types):
+    """Independent review of the real screens (IMPORTANT): a draft prepared before the market was retired — the block
+    says « — », the chart drew its whole plan. Nothing drawn: one thing, one place."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    _listing(s, delisted=("AVAX",))
+    st = s.desk.asset("AVAX")
+    p = asset_page.chart_payload("AVAX", st, [], now_ms=s.now_ms(), net="main")
+    assert p["held"] == [] and p["stop"] is None and p["target"] is None
+
+
+def test_a_row_at_one_price_is_its_named_level(tmp_path, sdk_types, browser):
+    """Independent review (IMPORTANT): one row per price took « Nearest support » as its identity — chosen, the
+    entry followed the nearest level at each close, not the level the trader saw. The row is the named level, the
+    nearest one said under it."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    body = _fib_body()
+    body["entry"].insert(3, {"name": "Nearest support", "price": "10.05", "words": "Daily · Open", "unit": "4h", "close_ms": 0})
+    srv = Served(s, tmp_path, assisted=lambda b: body)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector('.pm.full .o[data-pr="10.05"]')
+    row = p.inner_text('.pm.full .o[data-pr="10.05"] span')
+    assert row.startswith("Daily · Open") and "Nearest support" in row, row
+    p.click('.pm.full .o[data-pr="10.05"]')
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    assert manual.draft(s.root, "AVAX")["entry_opt"]["name"] == "Daily · Open"
+    srv.server.shutdown()
+
+
+def test_a_fib_chosen_keeps_its_ends_marked_when_the_candles_come_late(tmp_path, sdk_types, browser):
+    """Independent review (IMPORTANT): on Testnet the chart is drawn when its candles come — the ends of a Fib chosen
+    were looked for before, and never marked. They are marked once the chart is drawn, however late."""
+    import json as _json
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1",
+                            "entry_from": "Fib 50% · 4H · 9.6 → 10.6"})
+    srv = Served(s, tmp_path, assisted=lambda b: _fib_body())
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    now = s.now_ms()
+
+    def info(route):
+        body = _json.loads(route.request.post_data or "{}")
+        if body.get("type") != "candleSnapshot":
+            return route.abort()
+        import time
+        time.sleep(1.5)
+        step = 14_400_000
+        rows = [{"t": now // step * step - (60 - i) * step, "T": now // step * step - (59 - i) * step - 1, "o": "10",
+                 "h": "10.5", "l": "9.8", "c": "10.2", "v": "1", "i": "4h", "s": "AVAX", "n": 1} for i in range(60)]
+        return route.fulfill(status=200, content_type="application/json", body=_json.dumps(rows))
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.route(re.compile(r"^https://api\.hyperliquid(-testnet)?\.xyz/info$"), info)
+    p.goto(srv.url())
+    p.wait_for_function("() => window.oiOriginMarks && window.oiOriginMarks.markers().length === 2", timeout=8000)
+    srv.server.shutdown()
+
+
+def test_a_one_candle_move_says_its_candle():
+    """Mock-up m2, validated: « one-candle move · Sep 30 22:00 » — the candle, so the trader sees it on the chart."""
+    from tests.test_manual_assisted_prices import H4, candles
+    from openinterests.research.strategies import entry_options as eo
+    cs = candles()
+    for k in cs[201:]:
+        k["h"] = min(k["h"], 89.4)
+        k["o"] = k["c"] = min(k["c"], 89.3)
+        k["l"] = min(k["l"], k["c"] - 0.1)
+    cs[200]["h"] = 95.0
+    got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
+                            direction="long", price=89.35)
+    assert got["fib"] == {"why": "one-candle move", "t": cs[200]["t"]}

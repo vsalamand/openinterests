@@ -808,6 +808,8 @@ function oiTimeframes(el, bar, p) {
   function draw(q) { if (window.oiPlanP) q = Object.assign({}, q, window.oiPlanP);
     if (chart) { window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; }); chart.remove(); }
     chart = el.oiChart = oiDrawChart(el, q, {web: true, bg: OI_SURFACE}); chart.oiTfS = q.tf_s || 14400;
+    //: SAID ONCE DRAWN (independent review, 2026-11-07): what the page marks on it is marked again, however late
+    try { el.dispatchEvent(new Event("oi-drawn")); } catch (e) {}
     //: THE CVD PANE FOLLOWS THE CHART'S TIMEFRAME (2026-10-14): read again from that timeframe's candles
     //: a closed trade's pane ends with its period, as its chart does
     if (p.cvd) oiCvd(document.getElementById("oicvd"), p.cvd.symbol, q.tf || "4H", q.tf_s || 14400, (q.bars || []).length, chart,
