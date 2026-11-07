@@ -115,3 +115,35 @@ def test_no_fib_on_a_one_candle_move_nor_on_a_broken_start():
     got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
                             direction="long", price=95)
     assert not [o for o in got["entry"] if o["name"].startswith("Fib")] and got["fib"]["why"] == "start broken"
+
+
+def _waves():
+    """100 → a low of 80 (candle 40) → 95 (60) → a higher low of 85 (75) → 98 (95) → 83 now (110), below 85, above 80:
+    the 4h candles of a move whose last low broke and whose start holds."""
+    legs = [(0, 100), (40, 80), (60, 95), (75, 85), (95, 98), (110, 83)]
+    out = []
+    for (i0, p0), (i1, p1) in zip(legs, legs[1:]):
+        for i in range(i0, i1):
+            c = p0 + (p1 - p0) * (i - i0) / (i1 - i0)
+            out.append({"t": T0 + i * H4, "o": c, "h": c + 0.4, "l": c - 0.4, "c": c})
+    out.append({"t": T0 + 110 * H4, "o": 83, "h": 83.4, "l": 82.6, "c": 83})
+    return out
+
+
+def test_the_fib_is_drawn_on_the_last_move_whose_start_holds():
+    """D4 (Vincent, 2026-11-07: « les règles de calcul pour le Fib ne sont pas les bonnes […] regarder les standards »):
+    swings as TradingView's Auto Fib Retracement finds them — a ZigZag, a pivot over 10 candles, a turn of at least
+    3 × ATR(10) — and the Fib of a Long from its last swing low still holding to the highest high since: the higher low
+    of 85, broken (83 now), gives way to the low of 80. The five standard levels."""
+    cs = _waves()
+    got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
+                            direction="long", price=83.2)
+    f = got["fib"]
+    assert (D(f["low"]), D(f["high"])) == (D("79.6"), D("98.4")) and f["t_low"] == T0 + 40 * H4 and f["t_high"] == T0 + 95 * H4
+    fibs = {o["name"]: D(o["price"]) for o in got["entry"] if o["name"].startswith("Fib")}
+    assert sorted(fibs) == ["Fib 23.6% · 4H", "Fib 38.2% · 4H", "Fib 50% · 4H", "Fib 61.8% · 4H", "Fib 78.6% · 4H"]
+    assert fibs["Fib 78.6% · 4H"] == D("98.4") - D("0.786") * (D("98.4") - D("79.6"))
+    #: a Short: its last swing high still holding, the lowest low since
+    got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
+                            direction="short", price=83.2)
+    assert (D(got["fib"]["high"]), D(got["fib"]["low"])) == (D("98.4"), D("82.6"))

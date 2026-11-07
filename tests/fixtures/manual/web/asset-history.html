@@ -296,7 +296,9 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
     if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
     //: THE FIB TOGETHER UNDER ITS TWO ENDS, DATED, IN THE ORDER OF THE MOVE (D2) — or why there is none (D3's guards)
-    var fx=xs.filter(function(o){return o.name.indexOf("Fib ")===0;}),rest=xs.filter(function(o){return o.name.indexOf("Fib ")!==0;});
+    //: THE FIB IN THE ORDER OF ITS LEVELS, 23.6 to 78.6 % (D4)
+    var fx=xs.filter(function(o){return o.name.indexOf("Fib ")===0;}).sort(function(a,b){return parseFloat(a.name.slice(4))-parseFloat(b.name.slice(4));}),
+      rest=xs.filter(function(o){return o.name.indexOf("Fib ")!==0;});
     if(key==="entry"&&j.fib){html+='<div class="g">Fib · '+U+"</div>";
       if(j.fib.why)html+='<div class="o off"><span>No Fib<small>'+esc(j.fib.why+(j.fib.t?" \u00b7 "+when(j.fib.t):""))+"</small></span></div>";
       else{html+='<div class="fa">'+[["Low",j.fib.low,j.fib.t_low],["High",j.fib.high,j.fib.t_high]].sort(function(a,b){return a[2]-b[2];})
