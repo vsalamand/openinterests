@@ -931,10 +931,13 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     var by=[],seen={};xs.forEach(function(o){var k=o.price+"|"+(o.why||"");if(!seen[k]){seen[k]={o:o,names:[]};by.push(seen[k]);}
       seen[k].names.push(o.label||o.name);});
     var r=+ref();by.sort(function(a,b){return Math.abs(+a.o.price-r)-Math.abs(+b.o.price-r);});return by;}
-  function chosen(x){if(ST.sel)return ST.sel.o===x.o;var c=((ST.j||{}).chosen||{})[key];return !!c&&x.o.words===c&&!x.o.why;}
+  //: A ROW TICKED ONLY AT THE PRICE IN THE FIELD (independent review: reopened after its level moved, a level was
+  //: ticked by its origin alone — not the price set)
+  function chosen(x){if(ST.sel)return ST.sel.o===x.o;var c=((ST.j||{}).chosen||{})[key],v=i.value.trim();
+    return !!c&&x.o.words===c&&!x.o.why&&!!v&&+x.o.price===+v;}
   function mvRow(m,k,o){var sh=(ST.j||{}).dir==="short",a=sh?m.high:m.low,b=sh?m.low:m.high,ta=sh?m.t_high:m.t_low,tb=sh?m.t_low:m.t_high;
     return '<button type="button" class="mv'+(o.on?" on":"")+'" data-mi="'+k+'"><span class="mt"><span class="m1">'+esc(pxw(a))+" → "+esc(pxw(b))
-      +(m.unit!==unitNow()?'<span class="tag">'+esc(UW[m.unit]||m.unit)+"</span>":(k===0||ST.j.moves[0].frozen&&k===1)&&!m.frozen?'<span class="tag">Latest</span>':"")
+      +(m.unit!==unitNow()?'<span class="tag">'+esc(UW[m.unit]||m.unit)+"</span>":m.latest?'<span class="tag">Latest</span>':"")
       +'</span><span class="m2">'+esc(day(ta))+" → "+esc(day(tb))+'</span></span><span class="sz">'+esc(pctw(b,a))+"</span>"
       +'<span class="cv">'+(o.on&&!o.chev?"✓":o.chev||"")+"</span></button>";}
   function render(){var L=me.querySelector(".lvl"),j=ST.j||{},html="",why=(j.unknown||{})["*"],ms=j.moves||[];
@@ -1007,9 +1010,12 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     return "<small>At the "+(key==="target"?"Target":"stop")+" "+money(x)+"</small>";}
   //: THE ANSWER FILLS THE MENU THAT ASKED IT (review of aae5a2a4: Stop's levels filled Target's menu, opened before they
   //: came, and were sent as the Target) — never another, even the same price's menu opened again
-  function fill(u){var L=me.querySelector(".lvl");L.innerHTML='<div class="g oi-sk blk"></div>';
+  //: THE LAST READ ASKED FILLS THE WINDOW (independent review: 1H then 1D touched on a phone, 1H's answer arriving
+  //: last filled the window under 1D)
+  var asked=0;
+  function fill(u){var L=me.querySelector(".lvl"),my=++asked;L.innerHTML='<div class="g oi-sk blk"></div>';
     lv(u,mvNow()).then(function(j){
-    if(M!==me||u!==unitNow()&&!phone)return;if(!L.querySelector(".oi-sk"))return;
+    if(M!==me||my!==asked||u!==unitNow()&&!phone)return;if(!L.querySelector(".oi-sk"))return;
     ST.j=j;ST.mi=0;ST.open=false;ST.folds={};
     //: THE PRICE SET, ITS ROW TICKED (its origin, the move it was taken on first)
     var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&+x.o.price===+i.value;})[0]||null;

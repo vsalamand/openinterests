@@ -116,10 +116,13 @@ def assisted(root, *, post, clock=time.time, pacer=None):
             v = Decimal(str(d[k]))
             ref = Decimal(str(mid)) if k == "entry" else Decimal(str(d["entry"])) if d.get("kind") == "limit" and d.get("entry") \
                 else Decimal(str(mid))
-            if k == "entry":
+            word = "price" if k == "entry" or d.get("kind") != "limit" else "entry"
+            #: A STOP AT THE ENTRY IS SAID SO, AS THE WINDOW SAYS IT (independent review of the built windows)
+            if k == "stop" and v == ref:
+                why = f"at the {word}"
+            elif k == "entry":
                 why = None if (v > ref if short else v < ref) else ("under the price" if short else "above the price")
             else:
-                word = "entry" if d.get("kind") == "limit" else "price"
                 why = None if (v > ref if short else v < ref) else (f"under the {word}" if short else f"above the {word}")
             close = manual.last_close(opt["unit"], now_ms)
             item = {"name": opt["name"], "unit": opt["unit"], "close_ms": close, **({"move": opt["move"]} if opt.get("move") else {})}

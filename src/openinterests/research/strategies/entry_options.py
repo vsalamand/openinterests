@@ -288,6 +288,15 @@ def fib_moves(candles: list, *, step: int, at_ms: int, short: bool, n: int = MOV
     return out
 
 
+def _rr(entry_px, stop_px, target_px) -> "str | None":
+    """A TRADE'S RR, ONE DECIMAL, HALF UP — as the window's field writes it (independent review: 1.25 read « 1.2 » on its
+    row, « 1.3 » in the field)."""
+    from decimal import ROUND_HALF_UP
+    if None in (entry_px, stop_px, target_px) or entry_px == stop_px:
+        return None
+    return str(((target_px - entry_px) / (entry_px - stop_px)).copy_abs().quantize(D("0.1"), rounding=ROUND_HALF_UP))
+
+
 def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: "list | str", *, unit: str,
                    at_ms: int, direction: str, price, entry=None, stop=None, target=None, sz=None,
                    reference: str = "entry", frozen: "dict | None" = None) -> dict:
@@ -330,10 +339,7 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
     def side_of(v, ref, below: bool) -> bool:
         return v < ref if below else v > ref
 
-    def rr(entry_px, stop_px, target_px) -> "str | None":
-        if None in (entry_px, stop_px, target_px) or entry_px == stop_px:
-            return None
-        return str(((target_px - entry_px) / (entry_px - stop_px)).copy_abs().quantize(D("0.1")))
+    rr = _rr
 
     def entry_why(v) -> "str | None":
         #: THE PRICE'S SIDE FIRST, THEN THE TARGET'S AND THE STOP'S (R5): an entry at or beyond either serves nothing
@@ -349,6 +355,9 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
     moves, fib_ends = [], None
     if not isinstance(unit_candles, str):
         moves = [dict(mv, unit=unit) for mv in fib_moves(unit_candles, step=cf.STEP[tf], at_ms=at_ms, short=short)]
+        #: « LATEST » THE MARKET'S LAST MOVE ON THIS UNIT, KEPT OR NOT (independent review of the built windows)
+        if moves:
+            moves[0]["latest"] = True
         if not moves:
             #: NONE ON OFFER: why, as before (one candle, its start broken, no swing)
             fib_ends = {k: v for k, v in manual_fib(unit_candles, step=cf.STEP[tf], at_ms=at_ms, short=short).items()}
@@ -357,7 +366,8 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
         #: THE MOVE A PRICE WAS TAKEN ON, FIRST, WHATEVER THE UNIT SHOWN (R2): its own unit, never repeated below
         same = [mv for mv in moves if mv["unit"] == kept["unit"] and D(str(mv["low"])) == D(kept["low"])
                 and D(str(mv["high"])) == D(kept["high"])]
-        moves = [dict(kept, low=D(kept["low"]), high=D(kept["high"]), frozen=True)] + [mv for mv in moves if mv not in same]
+        moves = [dict(kept, low=D(kept["low"]), high=D(kept["high"]), frozen=True,
+                      **({"latest": True} if any(mv.get("latest") for mv in same) else {}))] + [mv for mv in moves if mv not in same]
         fib_ends = None
 
     def fib_levels(mv) -> list:
@@ -368,7 +378,7 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
                  "price": low + D(x) / 100 * (high - low) if short else high - D(x) / 100 * (high - low),
                  "words": f"Fib {x}% · {u} · {ends}"} for x in MANUAL_FIBS]
     if moves:
-        fib_ends = {k: (_plain(v) if k in ("low", "high") else v) for k, v in moves[0].items() if k != "frozen"}
+        fib_ends = {k: (_plain(v) if k in ("low", "high") else v) for k, v in moves[0].items() if k not in ("frozen", "latest")}
 
     # -- entry ---------------------------------------------------------------------------------------------------------
     out_e = []

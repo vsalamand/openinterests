@@ -143,3 +143,44 @@ def test_every_move_s_level_carries_its_unit_and_its_close(tmp_path, sdk_types):
     h1 = levels({"coin": "AVAX", "unit": "1h"})
     assert h1["moves"][0]["frozen"] and all(o["unit"] == "4h" for o in h1["moves"][0]["levels"])
     assert {o["unit"] for o in h1["entry"] if o.get("fib")} == {"4h"}
+
+
+def test_latest_says_the_market_s_last_move_even_when_it_is_the_one_kept():
+    """Independent review of the built windows (IMPORTANT): the last move taken and kept moved « Latest » onto the next
+    one — the trader read a new move that is not. « Latest » is the market's last move, kept or not."""
+    kept = {"low": "79.6", "high": "92.4", "t_low": T0 + 85 * H4, "t_high": T0 + 70 * H4, "unit": "4h"}
+    got = run(frozen=kept)
+    assert [(m["high"], bool(m.get("latest"))) for m in got["moves"]] == [("92.4", True), ("96.4", False), ("100.4", False)]
+    got = run(frozen=dict(kept, high="96.4", t_high=T0 + 40 * H4))
+    assert [(m["high"], bool(m.get("latest"))) for m in got["moves"]] == [("96.4", False), ("92.4", True), ("100.4", False)]
+
+
+def test_an_rr_reads_the_same_on_its_row_and_in_the_field():
+    """Independent review (MINOR): the rows rounded half to even (1.25 → « 1.2 »), the field half up (« 1.3 »)."""
+    got = eo.manual_options(stairs(), "Daily candles not read", "4h candles not read", unit="4h",
+                            at_ms=stairs()[-1]["t"] + H4, direction="short", price=82, entry="90", stop="98")
+    t = next(o for o in got["target"] if o["name"] == "Swing low · 4H")       # 79.6: (90 − 79.6)/(98 − 90) = 1.3
+    assert t["rr"] == "1.3"
+    from decimal import ROUND_HALF_UP
+    assert str(D("1.25").quantize(D("0.1"), rounding=ROUND_HALF_UP)) == "1.3"
+    got = eo.manual_options(stairs(), "Daily candles not read", "4h candles not read", unit="4h",
+                            at_ms=stairs()[-1]["t"] + H4, direction="short", price=82, entry="85", stop="89",
+                            target="80")
+    s = next(o for o in got["stop"] if o["name"] == "Swing high · 4H")          # (85 − 80)/(92.4 − 85) = 0.676
+    assert s["rr"] == "0.7"
+    assert eo._rr(D("85"), D("90"), D("78.75")) == "1.3"                        # 6.25 / 5 = 1.25 → 1.3, half up
+
+
+def test_a_stop_at_the_entry_is_said_at_the_entry_at_the_close(tmp_path, sdk_types):
+    """Independent review (MINOR): at its unit's close a stop equal to the entry read « under the entry » — the window
+    says « at the entry »; a stop beyond the entry passes, its price kept."""
+    from tests.test_asset_page import scene
+    from openinterests.research.strategies import manual_assist
+    s = scene(tmp_path, mark="10.6")
+    levels = manual_assist.assisted(s.root, post=s.desk.service._testnet_info, clock=lambda: s.now_ms() / 1000)
+    close = manual.last_close("4h", s.now_ms())
+    for stop, want in (("10.2", "at the entry"), ("10.3", "above the entry"), ("10.1", None)):
+        s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.2", "stop": stop,
+                                "stop_from": "Swing low · 4H", "stop_opt": {"name": "Swing low · 4H", "unit": "4h", "close_ms": close}})
+        got = levels({"coin": "AVAX", "refresh": True})["refresh"]["stop"]
+        assert got.get("why") == want and (want or got["price"] == stop), (stop, got)

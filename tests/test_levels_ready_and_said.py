@@ -388,3 +388,26 @@ def test_a_one_candle_move_says_its_candle():
     got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
                             direction="long", price=89.35)
     assert got["fib"] == {"why": "one-candle move", "t": cs[200]["t"]}
+
+
+def test_reopened_the_row_ticked_is_the_price_set_and_latest_is_the_market_s_last_move(tmp_path, sdk_types, browser):
+    """Independent review of the built windows (IMPORTANT, demonstrated): reopened after its level moved (an EMA at a
+    close, R2 keeping the price), the window ticked the level by its origin alone — a price that is not the one set.
+    A row is ticked only at the price in the field; and « Latest » is said by the answer, on the market's last move."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.06", "entry_from": "DO"})
+    body = _fib_body(chosen={"entry": "DO"})
+    body["moves"][0]["latest"] = False
+    older = dict(body["moves"][0], low="9.2", high="10.6", latest=True)
+    body["moves"].append(older)
+    srv = Served(s, tmp_path, assisted=lambda b: body)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector('.pm.full .lv[data-pr="10.05"]')
+    assert p.input_value(".pm.full .pin") == "10.060" and p.locator(".pm.full .lv.on").count() == 0
+    assert p.locator(".pm.full .mv .tag").count() == 0
+    p.click(".pm.full .mv")
+    assert p.inner_text('.pm.full .mvl [data-mi="1"] .tag').upper() == "LATEST"
+    srv.server.shutdown()
