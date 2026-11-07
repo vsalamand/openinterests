@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 9 du 2026-11-05 : maquettes D4 ratifiées, construction (§0octies) — révision 8 du 2026-11-03 : décisions après le premier vrai trade (§0septies) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 10 du 2026-11-07 : choisir un prix en le voyant, R1–R10 décidées (§0nonies) — révision 9 du 2026-11-05 : maquettes D4 ratifiées, construction (§0octies) — révision 8 du 2026-11-03 : décisions après le premier vrai trade (§0septies) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -367,6 +367,36 @@ gardé ; aucune série de validations intermédiaires n'est ajoutée. Cette sect
 3. **Références** (`tests/fixtures/manual/web/`) réépinglées une fois, avec les vrais écrans au **checkpoint C2**.
 
 **Déploiement** sur Testnet après la ratification de C2. Budget et ligne d'arrêt inchangés (§6, le 2026-11-29).
+
+## 0nonies · Choisir un prix en le voyant (2026-11-07) (révision 10)
+
+**Décidé par Vincent le 2026-11-07** sur la page des maquettes (`openinterests-reviews/47-fib-anchors/`, page
+https://claude.ai/artifact/P8PDX1BdnysACtMbtoQCDz) : R1 à R5, R7 et R8 validées (« ok »), R9 l'option 1 (« Ok pour
+l'option 1 »), R6 et R10 selon ses commentaires. Cette section prime sur toute ligne contraire du §1.3.
+
+- **R1 — les mouvements.** Jusqu'à trois, des derniers sommets (creux pour un Long) du ZigZag encore intacts jusqu'à
+  l'extrême atteint depuis, le plus récent par défaut ; un mouvement d'une seule bougie n'est pas proposé.
+- **R2 — un prix pris ne bouge jamais tout seul.** Ni recalcul à chaque clôture, ni pour un Fib, ni pour une EMA, ni
+  pour un niveau ; à chaque clôture de son unité, son côté est vérifié (l'Entry contre le prix, le Stop contre l'Entry),
+  la raison dite, Approve et Confirm attendent cette vérification comme avant. Un Fib pris garde son mouvement : en tête
+  de la liste des mouvements, coché, avec son unité ; ses deux bornes marquées sur le graphique quelle que soit l'unité.
+- **R3 — le graphique.** Les deux bornes du mouvement (en jaune) et le seul prix pointé, pris ou tapé, dans la couleur
+  de son rôle, son nom court ; cadré sur le mouvement ; le nom d'une ligne posée dans la couleur de son rôle.
+- **R4 — Stop et Target suivent le mouvement.** « Swing high » du Stop (« Swing low » d'un Long) est la borne de départ
+  du mouvement en usage, « Swing low » de la Target sa borne d'arrivée ; sans mouvement, pas de swing, la raison dite.
+- **R5 — tout prix se voit avant d'être pris.** Distance sous chaque prix (Entry depuis le prix actuel, Stop et Target
+  depuis l'entrée), remplacée par « RR x » dès que les deux autres prix sont posés ; le champ porte les deux, quelle que
+  soit la source du prix ; une Entry au stop ou au-delà, à la Target ou au-delà, ne sert pas ; les prix inutilisables
+  repliés, un groupe par raison, la raison pour titre ; un niveau touché va dans le champ, coché ; un prix tapé se trace
+  pendant la frappe. « Nearest support / resistance » n'est plus proposé.
+- **R6 — les noms.** Dans la liste le nom normal (« Weekly Open », « Previous Day High »), plusieurs niveaux au même prix
+  sur une ligne ; sur le graphique le nom court (WO, PDH, P4HH).
+- **R7 — un nom, un prix.** Un stop pris sur un niveau est placé exactement au niveau : plus de pas de cotation au-delà
+  (remplace « one price step under » du §1.3).
+- **R8 — l'en-tête.** Entry dit l'ordre (« Limit sell »), Stop et Target le sens du trade (« Short »).
+- **R9 — une seule liste.** Fib compris, triée par distance au prix, la même dans Entry, Stop et Target ; sans
+  mouvement, ni catégorie ni mention Fib.
+- **R10 — le bouton.** « Confirm » à la place de « Save ».
 
 ## 1 · Le contrat qui borne le code
 
