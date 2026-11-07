@@ -238,16 +238,32 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
 
     # -- entry ---------------------------------------------------------------------------------------------------------
     out_e = []
+    fib_ends = None
     if not isinstance(unit_candles, str):
         got = fib(unit_candles, unit_candles, step=cf.STEP[tf], setup_close_ms=at_ms, short=short)
         if isinstance(got, str):
             unknown["Fib"] = got
+            fib_ends = {"why": got}
         else:
-            low, high, _t = got
-            for x in FIBS:
-                v = low + D(x) / 100 * (high - low) if short else high - D(x) / 100 * (high - low)
-                ends = f"{_plain(high)} → {_plain(low)}" if short else f"{_plain(low)} → {_plain(high)}"
-                out_e.append({"name": f"Fib {x}% · {words}", "price": v, "words": f"Fib {x}% · {words} · {ends}"})
+            low, high, t0 = got
+            #: ITS TWO ENDS AND THEIR CANDLES (D2, Vincent 2026-11-07): the start the confirmed swing, the far end the
+            #: first candle that made the extreme since — said in the window, drawn on the chart
+            closed = [k for k in unit_candles if k["t"] + cf.STEP[tf] <= at_ms]
+            since = [k for k in closed if k["t"] >= t0]
+            far = next(k for k in since if D(str(k["l"] if short else k["h"])) == (low if short else high))
+            fib_ends = {"low": _plain(low), "high": _plain(high),
+                        "t_low": far["t"] if short else t0, "t_high": t0 if short else far["t"]}
+            #: TWO GUARDS (D3, ratified by Vincent 2026-11-07): no Fib on a start broken since — a lower low after a
+            #: Long's low, a higher high after a Short's high — nor on a move within one candle
+            after = [k for k in closed if k["t"] > t0]
+            if any(D(str(k["h"])) > high for k in after) if short else any(D(str(k["l"])) < low for k in after):
+                fib_ends = {"why": "start broken"}
+            elif far["t"] == t0:
+                fib_ends = {"why": "one-candle move"}
+        for x in FIBS if "why" not in fib_ends else ():
+            v = low + D(x) / 100 * (high - low) if short else high - D(x) / 100 * (high - low)
+            ends = f"{_plain(high)} → {_plain(low)}" if short else f"{_plain(low)} → {_plain(high)}"
+            out_e.append({"name": f"Fib {x}% · {words}", "price": v, "words": f"Fib {x}% · {words} · {ends}"})
         for n in EMAS:
             if len(unit_candles) < n:
                 unknown[f"EMA {n}"] = f"{words} history too short for EMA {n}"
@@ -323,7 +339,7 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
                 out.append(dict(o, price=_plain(o["price"]), **({"level": _plain(o["level"])} if "level" in o else {})))
         return out
     return {"unit": unit, "entry": order(out_e, px), "stop": order(out_s, e), "target": order(out_t, e),
-            **({"unknown": unknown} if unknown else {})}
+            **({"fib": fib_ends} if fib_ends else {}), **({"unknown": unknown} if unknown else {})}
 
 
 def ui_unit(tf: str) -> str:

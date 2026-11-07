@@ -662,7 +662,8 @@ def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_sto
     row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first
     at = (D(first["price"]) - D("10.2")) * 250
     assert f"At the stop {'−' if at < 0 else '+'}${abs(at):,.2f}" in row.inner_text()
-    assert p.locator(".pm .o.off").count() == sum(1 for o in got["stop"] if o.get("why"))
+    #: one row per price (D2, 2026-11-07): the options greyed at the same price and for the same reason, one row
+    assert p.locator(".pm .o.off").count() == len({(o["price"], o["why"]) for o in got["stop"] if o.get("why")})
     row.click()
     p.wait_for_selector('#oiprep [data-go="move_confirm"]')
     p.click('#oiprep [data-go="move_confirm"]')

@@ -127,3 +127,152 @@ def test_a_change_of_side_empties_the_prices_of_the_other_side(tmp_path, sdk_typ
     d = manual.draft(s.root, "AVAX")
     assert d["direction"] == "long" and d["kind"] == "limit"
     assert not {"entry", "stop", "target", "stop_from", "stop_opt", "entry_from", "entry_opt"} & set(d), d
+
+
+def _listing(s, *, delisted=(), absent=()):
+    """Testnet's listing as the scene's double gives it, `delisted` retired (isDelisted), `absent` not listed."""
+    real = s.desk.service._testnet_info
+
+    def info(body):
+        got = real(body)
+        if body.get("type") in ("meta", "metaAndAssetCtxs"):
+            meta = got[0] if isinstance(got, list) else got
+            meta["universe"] = [dict(a, **({"isDelisted": True} if a["name"] in delisted else {}))
+                                for a in meta["universe"] if a["name"] not in absent]
+        return got
+    s.desk.service._testnet_info = info
+
+
+def test_a_market_testnet_does_not_trade_says_it_on_its_press(tmp_path, sdk_types):
+    """D1 (Vincent, 2026-11-07): ZEC retired from Testnet, XRP absent — the block stays, greyed: its sides and prices
+    closed, every figure « — », and its press says why, « Not traded on Testnet », in place of « Place order »."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "target": "12"})
+    real = s.desk.service._testnet_info
+    for kw in ({"delisted": ("AVAX",)}, {"absent": ("AVAX",)}):
+        s.desk.service._testnet_info = real
+        _listing(s, **kw)
+        st = s.desk.asset("AVAX")
+        assert st.get("not_traded") is True, st
+        panel = asset_page.panel(st)
+        assert "data-menu" not in panel and "Not traded on Testnet</button>" in panel, panel
+        assert 'disabled data-set="direction"' in panel and "Place order" not in panel
+        assert text(panel).count("—") >= 6
+    s.desk.service._testnet_info = real
+    _listing(s)
+    assert not s.desk.asset("AVAX").get("not_traded")
+
+
+def test_a_listing_not_read_is_never_taken_for_not_traded(tmp_path, sdk_types):
+    """UNKNOWN is never FLAT: Testnet's listing unread, the preparation stays as it is."""
+    s = scene(tmp_path)
+    real = s.desk.service._testnet_info
+
+    def info(body):
+        if body.get("type") == "meta":
+            raise OSError("unread")
+        return real(body)
+    s.desk.service._testnet_info = info
+    assert not s.desk.asset("AVAX").get("not_traded")
+
+
+def test_a_market_not_traded_here_has_one_source_of_prices(tmp_path, sdk_types):
+    """D1: no Testnet price frozen beside the main network's chart — the page of a market Testnet does not trade, its
+    row on the left, its header and its chart, all at the main network's prices."""
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax")                            # listed: Testnet's prices, as before
+    assert re.search(r'data-net="test" data-coin="AVAX"', page.split('<aside class="lp">')[1].split("</aside>")[0])
+    _listing(s, delisted=("AVAX",))
+    page = s.desk.asset_page("avax")
+    left = page.split('<aside class="lp">')[1].split("</aside>")[0]
+    assert re.search(r'data-net="main" data-coin="AVAX"', left)
+    assert re.search(r'<div data-net="main" data-coin="AVAX">', page)
+    assert '"AVAX"' in re.search(r'"off":\[([^]]*)\]', page).group(1)
+    assert s.desk.asset_view("AVAX")["chart"]["net"] == "main"
+
+
+def _fib_body(unit="4h", why=None):
+    t = 1_790_000_000_000
+
+    def opt(name, price, **k):
+        return dict({"name": name, "price": price, "words": f"{name} words", "unit": unit, "close_ms": 0}, **k)
+    fib = {"why": why} if why else {"low": "9.6", "high": "10.6", "t_low": t, "t_high": t + 14_400_000 * 3}
+    entry = [] if why else [opt("Fib 38.2% · 4H", "10.218"), opt("Fib 50% · 4H", "10.1"), opt("Fib 61.8% · 4H", "9.982")]
+    entry += [opt("Daily · Open", "10.05"), opt("Weekly · Open", "10.05"), opt("EMA 20 · 4H", "10.6", why="above the price")]
+    stop = [opt("Swing low · 4H", "9.599", level="9.6")]
+    return {"unit": unit, "entry": entry, "stop": stop, "target": [], "fib": fib, "chosen": {}}
+
+
+def test_the_entry_window_says_the_move_its_fib_comes_from(tmp_path, sdk_types, browser):
+    """D2 (Vincent, 2026-11-07): the window's title says the order; the Fib together under its two ends, dated, in the
+    order of the move, drawn on the chart while the window is open (on a computer); the other levels one row per
+    price, every name at that price on it; no « level » under a stop's price."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    _candles(s)
+    srv = Served(s, tmp_path, assisted=lambda b: _fib_body())
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
+    lines = "() => document.getElementById('oichart').oiChart.oiSeries.priceLines().length"
+    before = p.evaluate(lines)
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector(".pm.full [data-fi]")
+    w = text(p.inner_html(".pm.full"))
+    assert w.startswith("Entry Limit buy") and "Fib · 4H Low $9.6000" in w and "High $10.600" in w, w
+    assert [p.inner_text(f'.pm.full [data-fi="{i}"] span') for i in range(3)] == ["Fib 38.2%", "Fib 50%", "Fib 61.8%"]
+    assert p.locator('.pm.full .o[data-pr="10.05"]').count() == 1
+    assert "Weekly · Open" in p.inner_text('.pm.full .o[data-pr="10.05"]')
+    assert p.evaluate(lines) == before + 5                     # three levels and the two ends
+    p.click(".pm.full .x")
+    assert p.evaluate(lines) == before
+    p.click('[data-menu="stop"]')
+    p.wait_for_selector('.pm.full [data-pr="9.599"]')
+    assert "level" not in p.inner_text(".pm.full")
+    srv.server.shutdown()
+
+
+def test_no_fib_says_why(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    srv = Served(s, tmp_path, assisted=lambda b: _fib_body(why="one-candle move"))
+    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector(".pm.full .o.off")
+    assert "Fib · 4H No Fib one-candle move" in text(p.inner_html(".pm.full"))
+    srv.server.shutdown()
+
+
+def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browser):
+    """D2: on a phone the window covers the chart — its unit chosen in it, the chart's own: 1H there is 1H on the
+    chart, and the levels of 1H."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    asked = []
+    srv = Served(s, tmp_path, assisted=lambda b: (asked.append(b.get("unit")), _fib_body(b.get("unit") or "4h"))[1])
+    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector('.pm.full [data-lu="4h"].on')
+    p.click('.pm.full [data-lu="1h"]')
+    p.wait_for_selector('#oitf [data-tf="1h"].on')
+    p.wait_for_function("() => [...document.querySelectorAll('.pm.full .g')].some(g => g.textContent.includes('1H'))")
+    assert "1h" in asked
+    srv.server.shutdown()
+
+
+def test_a_price_chosen_says_its_origin_on_its_line(tmp_path, sdk_types):
+    """D2: after the choice the chart's line says where its price comes from — « Entry · Fib 50% · 4H »."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "entry_from": "Fib 50% · 4H · 9.6 → 10.6",
+                            "stop": "9.5", "stop_from": "Swing low · 4H"})
+    st = s.desk.asset("AVAX")
+    held = asset_page.chart_payload("AVAX", st, [], now_ms=s.now_ms(), net="test")["held"]
+    assert [l["name"] for l in held] == ["Entry · Fib 50% · 4H", "Stop loss · Swing low · 4H"]
+    assert 'data-from="Fib 50% · 4H · 9.6 → 10.6"' in asset_page.panel(st)

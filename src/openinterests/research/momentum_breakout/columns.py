@@ -397,7 +397,7 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
 
 
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
-           here: "str | None" = None, net: str = "main") -> str:
+           here: "str | None" = None, net: str = "main", off=frozenset()) -> str:
     """ONE COLUMN: its header — its title and menu, its window or unit, its filter (outlined when it filters), its
     order — then its first `TOP` rows and its foot (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A
     named column keeps its title's line whole, its drop-down under it."""
@@ -416,7 +416,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else ""))
     #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
     body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
-                       oi_total=oi_total, here=c == here, net=net) for c, f in rows[:TOP])
+                       oi_total=oi_total, here=c == here, net="main" if c in off else net) for c, f in rows[:TOP])
     n = len(rows)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
         + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
@@ -514,7 +514,7 @@ function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
   var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
     u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
-  var net=D.net||"main",px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
+  var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
@@ -661,7 +661,7 @@ POP_CSS = """
 
 
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
-         here: "str | None" = None, net: str = "main", per: "dict | None" = None) -> str:
+         here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset()) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
@@ -672,7 +672,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                                   for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
-                      "net": net},
+                      "net": net, "off": sorted(off)},
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'

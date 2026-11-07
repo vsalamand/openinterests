@@ -77,13 +77,18 @@ def payload(coin: str, candles: list, *, draft: dict, price, now_ms: int, net: s
              else float(price) if draft.get("kind") == "market" and price is not None else None)
     complete = None not in (entry, stop, target)
     held = []
+
+    def named(word, key):
+        """A PRICE CHOSEN SAYS ITS ORIGIN ON ITS LINE (D2, Vincent 2026-11-07): « Entry · Fib 50% · 4H »."""
+        frm = str(draft.get(f"{key}_from") or "")
+        return f"{word} · " + " · ".join(frm.split(" · ")[:2]) if frm else word
     if entry is not None and draft.get("kind") == "limit":
-        held.append({"price": entry, "title": "Entry", "color": "#58a6ff", "role": "limit", "name": "Entry"})
+        held.append({"price": entry, "title": "Entry", "color": "#58a6ff", "role": "limit", "name": named("Entry", "entry")})
     #: EACH LINE SAYS WHAT IT IS (Vincent's test, 2026-11-03: « afficher un petit code qui dit stop loss ou target »)
     if stop is not None:
-        held.append({"price": stop, "title": "Stop", "color": "#ef5350", "name": "Stop loss"})
+        held.append({"price": stop, "title": "Stop", "color": "#ef5350", "name": named("Stop loss", "stop")})
     if target is not None:
-        held.append({"price": target, "title": "Target", "color": "#26a69a", "name": "Target"})
+        held.append({"price": target, "title": "Target", "color": "#26a69a", "name": named("Target", "target")})
     ref = entry or (float(price) if price is not None else (bars[-1]["close"] if bars else 1.0))
     return {"coin": coin, "mode": "pre", "bars": bars, "tf": "4H", "tf_s": 14400,
             "stop": stop if complete else None, "target": target if complete else None, "target_kind": "price",
@@ -192,8 +197,21 @@ def prepare_panel(state: dict) -> str:
     def menu(key: str, value) -> str:
         if not value:
             return f'<button type="button" class="set" data-menu="{key}">Set<i>›</i></button>'
-        return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}" aria-expanded="false">'
+        frm = d.get(f"{key}_from")
+        return (f'<button type="button" class="eb" data-menu="{key}" data-v="{h(value)}"'
+                + (f' data-from="{h(frm)}"' if frm else "") + ' aria-expanded="false">'
                 f'{h(ui.price_text(D(value)))}<i>{CHEV}</i></button>')
+    if state.get("not_traded"):
+        #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1, Vincent 2026-11-07: « laisser le bloc de trade, en grisé » ;
+        #: « sur le bouton Place order qu'il faut mettre le texte de blocage »): the block as it is, closed — its sides,
+        #: no price to open, every figure « — » — and its press says why
+        from . import network
+        shut = lambda x: x.replace('<button type="button" data-set', '<button type="button" disabled data-set')  # noqa: E731
+        rows = "".join(_hr(k, DASH) for k in (("Entry",) if limit else ()) + ("Stop", "Target", "RR", "Risk", "Size",
+                                                                              "Leverage"))
+        return (f'<div class="tb prep off" id="oiprep" data-coin="{h(state["coin"])}">{shut(side)}{shut(kind)}{rows}'
+                f'<div class="bact"><div class="decide"><div class="row2"><button type="button" class="go" disabled>'
+                f'Not traded on {h(network.where())}</button></div></div></div></div>')
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
     out = side + kind
@@ -687,7 +705,7 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
 
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None, extra=None,
-         left=None) -> str:
+         left=None, off=frozenset()) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
     header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
     capture, the bases and the facts hold."""
@@ -697,10 +715,15 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
     #: marchent pas »): Markets' script, this one column, its next rows on scroll
     #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
+    #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
     left = ('<aside class="lp"><div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
-                                                                     index=i, here=coin, net=net)
-            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per)
+                                                                     index=i, here=coin, net=net, off=off)
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
+                                      off=off)
             + "</aside>")
+    #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
+    if coin in off:
+        net = "main"
     f = table.get(coin)
     #: AN ORDER WITHOUT A POSITION IS « Order » (§0septies.4), in the header as in Markets
     side = ("Order" if states.get(coin) == "Order" or (state.get("panel") == "prepared" and not state.get("is_strategy"))
@@ -766,7 +789,7 @@ function toBlock(){P.scrollIntoView({block:"start",behavior:window.matchMedia("(
 function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
   window.oiReplan({stop:p.stop,target:p.target,entry:p.entry,entry_label:p.entry_label,target_rule:p.target_rule,held:p.held});}
 //: A WHOLE VIEW APPLIED: the panel, the chart's prices, the Orders, Position and History tabs and their counts
-function apply(j){if(j.panel&&swap(j.panel))redraw(j.chart);
+function apply(j){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();}
   Object.keys(j.panes||{}).forEach(function(t){var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
     var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
     if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});}
@@ -798,7 +821,7 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;
 function choose(btn){var v=btn.dataset.v;btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
-var M=null;function close(){if(M){M.remove();M=null;}document.documentElement.classList.remove("oi-modal");}
+var M=null;function close(){if(M){M.remove();M=null;}fibOff();document.documentElement.classList.remove("oi-modal");}
 function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
   M=document.createElement("div");M.className="psheet";M.setAttribute("role","dialog");
   M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>'+label+'</h3><input class="pin" inputmode="decimal" placeholder="Price">'
@@ -823,19 +846,52 @@ function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||""),h=LV[k];
 function warm(){if(P.querySelector("[data-menu]"))lv(unitNow(),mvNow()).catch(function(){});}
 //: ON A PHONE, A FULL SCREEN (Vincent, 2026-11-03: « un wizard plein écran »): its name and × on top, the price typed
 //: there with Save, the same levels under it; the page under it holds still. A computer keeps the menu by its row.
-function menu(btn,key){close();M=document.createElement("div");var full=true;
+//: THE ORDER THE WINDOW PRICES (D2, Vincent 2026-11-07): on a computer it covers the block — its title says the order
+function sideWord(){if(P.dataset.plan)return P.dataset.dir==="short"?"Short":"Long";
+  var k=P.querySelector('[data-set="kind"][aria-pressed="true"]');return k?k.textContent:"";}
+var UW={"1h":"1H","4h":"4H","1d":"1D"};
+function when(ms){var d=new Date(+ms);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "
+  +String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+function pxw(x){return window.oiPrice?oiPrice(x):String(x);}
+//: THE FIB DRAWN WHILE ITS WINDOW IS OPEN (D2): its two ends marked, its three levels on the chart; the row pointed at
+//: stands out. A Fib chosen keeps its two ends marked (`originMarks`)
+var FD=null,PM=null;
+function chartSeries(){var el=document.getElementById("oichart"),c=el&&el.oiChart;return c&&window.LightweightCharts?c.oiSeries:null;}
+function ends(f){return [{time:Math.floor(f.t_low/1000),position:"belowBar",color:"#F0C541",shape:"arrowUp",text:"Low"},
+  {time:Math.floor(f.t_high/1000),position:"aboveBar",color:"#F0C541",shape:"arrowDown",text:"High"}].sort(function(a,b){return a.time-b.time;});}
+function fibOff(){if(!FD)return;try{FD.lines.forEach(function(l){FD.s.removePriceLine(l);});if(FD.mk)FD.mk.detach();}catch(e){}FD=null;}
+function fibOn(f,xs){fibOff();var s=chartSeries();if(!s||!f||f.why)return;
+  var lines=xs.map(function(o){return s.createPriceLine({price:+o.price,color:"rgba(240,197,65,.6)",lineWidth:1,lineStyle:2,
+    axisLabelVisible:true,title:o.name.split(" · ")[0]});});
+  [f.low,f.high].forEach(function(x){lines.push(s.createPriceLine({price:+x,color:"rgba(154,154,150,.5)",lineWidth:1,lineStyle:1,
+    axisLabelVisible:false,title:""}));});
+  var mk=null;if(!PM){try{mk=LightweightCharts.createSeriesMarkers(s,ends(f));}catch(e){}}FD={s:s,lines:lines,mk:mk};}
+function fibHot(i){if(!FD)return;FD.lines.forEach(function(l,k){if(k<FD.lines.length-2)l.applyOptions({lineWidth:k===i?2:1,
+  color:k===i?"#F0C541":"rgba(240,197,65,.6)"});});}
+function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}
+  var b=P.querySelector('[data-menu="entry"][data-from^="Fib "]');if(!b)return;var u=unitNow(),w=b.dataset.from.split(" · ");
+  if(w[1]!==UW[u])return;lv(u,mvNow()).then(function(j){var s=chartSeries();if(PM||!s||!j.fib||j.fib.why)return;
+    try{PM=LightweightCharts.createSeriesMarkers(s,ends(j.fib));}catch(e){}}).catch(function(){});}
+function menu(btn,key){close();M=document.createElement("div");var full=true,phone=window.innerWidth<900;
   M.className="em pm"+(full?" full":"");M.setAttribute("role",full?"dialog":"listbox");
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
-  M.innerHTML=full?'<div class="pmh"><h3>'+label+'</h3><button type="button" class="x" aria-label="Close">×</button></div>'
+  //: ON A PHONE THE UNIT IS CHOSEN HERE (D2): the chart's, the same control; on a computer the chart's tabs, beside it
+  var chips=phone?'<div class="seg lvu">'+["1h","4h","1d"].map(function(x){return '<button type="button" data-lu="'+x+'"'
+    +(x===unitNow()?' class="on"':"")+">"+UW[x]+"</button>";}).join("")+"</div>":"";
+  M.innerHTML='<div class="pmh"><h3>'+label+" <em>"+esc(sideWord())+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
     +'<div class="pmt"><input class="pin" inputmode="decimal" placeholder="Type a price"><button type="button" class="pgo">Save</button></div>'
-    +'<div class="psay" aria-live="polite"></div><div class="g oi-sk blk"></div>'
-    :'<div class="o typed" role="option" data-typed="1"><span>Type a price</span><b>›</b></div><div class="g oi-sk blk"></div>';
-  var r=btn.getBoundingClientRect();document.body.appendChild(M);
-  if(full){document.documentElement.classList.add("oi-modal");var i=M.querySelector(".pin");
-    i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});}
-  else{M.style.top=(window.scrollY+r.bottom+6)+"px";M.style.left=Math.max(8,window.scrollX+r.right-M.offsetWidth)+"px";}
-  M.addEventListener("click",function(e){e.stopPropagation();if(e.target.closest("[data-typed]"))return sheet(key);
+    +'<div class="psay" aria-live="polite"></div>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div>';
+  document.body.appendChild(M);
+  //: ON A COMPUTER THE WINDOW STANDS OVER THE TRADE COLUMN (D2): the chart, its axis and the Fib drawn left in view
+  var col=!phone&&document.querySelector(".dside");
+  if(col){var r=col.getBoundingClientRect();M.classList.add("side");M.style.left=r.left+"px";M.style.width=r.width+"px";}
+  else document.documentElement.classList.add("oi-modal");
+  var i=M.querySelector(".pin");i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});
+  M.addEventListener("mouseover",function(e){var r=e.target.closest("[data-fi]");fibHot(r?+r.dataset.fi:-1);});
+  M.addEventListener("click",function(e){e.stopPropagation();
     if(e.target.closest(".pmh .x"))return close();
+    var lu=e.target.closest("[data-lu]");if(lu){var tb=document.querySelector('#oitf [data-tf="'+lu.dataset.lu+'"]');if(tb)tb.click();
+      M.querySelectorAll("[data-lu]").forEach(function(x){x.classList.toggle("on",x===lu);});return fill(lu.dataset.lu);}
     //: ON A POSITION, A PRICE CHOSEN IS A MOVE (§0octies): the block then shows what follows, above its one press
     if(P.dataset.plan&&(key==="stop"||key==="target")){var moved=e.target.closest(".pmt .pgo")?M.querySelector(".pin").value.trim():null;
       var oo=e.target.closest("[data-pr]");if(oo&&!oo.classList.contains("off"))moved=oo.dataset.pr;
@@ -843,24 +899,39 @@ function menu(btn,key){close();M=document.createElement("div");var full=true;
     if(e.target.closest(".pmt .pgo")){var t={};t[key]=M.querySelector(".pin").value.trim();return post(t,M.querySelector(".psay"),close);}
     var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;
       if(key!=="target")c[key+"_opt"]={name:o.dataset.n,unit:o.dataset.u,close_ms:+o.dataset.c};close();post(c,null);}});
-  //: THE ANSWER FILLS THE MENU THAT ASKED IT (review of aae5a2a4: Stop's levels filled Target's menu, opened before they
-  //: came, and were sent as the Target) — never another, even the same price's menu opened again
   //: A MOVE'S LEVELS FROM THE PRICE NOW (Move stop's, Move Target's): the position's side, and each level with what it
   //: gives this position there (UX-M1 t6, objection 6: « At the stop » beside each level)
   function at(o){if(!P.dataset.plan||!P.dataset.size)return "";var sh=P.dataset.dir==="short",x=(sh?-1:1)*Math.abs(+P.dataset.size)*(+o.price-(+P.dataset.entry));
     return "<small>At the "+(key==="target"?"Target":"stop")+" "+money(x)+"</small>";}
-  var me=M,u=unitNow();
-  lv(u,mvNow()).then(function(j){
-    if(M!==me)return;var sk=me.querySelector(".oi-sk");if(!sk)return;var xs=j[key]||[],U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u;
-    var why=(j.unknown||{})["*"];var html="";
+  function opt(o,u,fi,more){return '<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
+    +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"'+(fi===null?"":' data-fi="'+fi+'"')+"><span>"
+    +esc(fi===null?o.name:o.name.split(" · ")[0])+(more&&more.length?"<small>"+esc(more.join(" · "))+"</small>":"")
+    +(o.why?"<small>"+esc(o.why)+"</small>":at(o))+"</span>"+(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(pxw(o.price))+"</b></div>";}
+  //: THE ANSWER FILLS THE MENU THAT ASKED IT (review of aae5a2a4: Stop's levels filled Target's menu, opened before they
+  //: came, and were sent as the Target) — never another, even the same price's menu opened again
+  var me=M;
+  function fill(u){var L=me.querySelector(".lvl");L.innerHTML='<div class="g oi-sk blk"></div>';fibOff();
+    lv(u,mvNow()).then(function(j){
+    if(M!==me||u!==unitNow()&&!phone)return;var sk=L.querySelector(".oi-sk");if(!sk)return;var xs=j[key]||[],U=UW[u]||u;
+    var why=(j.unknown||{})["*"],html="";
     if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
-    html+='<div class="g">'+label+" \u00b7 "+U+(key==="stop"?" \u00b7 one price step beyond":"")+"</div>";
     if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
-    xs.forEach(function(o){html+='<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
-      +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"><span>'
-      +esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>":at(o)||(o.level?"<small>level "+esc(o.level)+"</small>":""))+"</span>"
-      +(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(window.oiPrice?oiPrice(o.price):o.price)+"</b></div>";});
-    sk.outerHTML=html;}).catch(function(){var sk=M===me&&me.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+    //: THE FIB TOGETHER UNDER ITS TWO ENDS, DATED, IN THE ORDER OF THE MOVE (D2) — or why there is none (D3's guards)
+    var fx=xs.filter(function(o){return o.name.indexOf("Fib ")===0;}),rest=xs.filter(function(o){return o.name.indexOf("Fib ")!==0;});
+    if(key==="entry"&&j.fib){html+='<div class="g">Fib · '+U+"</div>";
+      if(j.fib.why)html+='<div class="o off"><span>No Fib<small>'+esc(j.fib.why)+"</small></span></div>";
+      else{html+='<div class="fa">'+[["Low",j.fib.low,j.fib.t_low],["High",j.fib.high,j.fib.t_high]].sort(function(a,b){return a[2]-b[2];})
+        .map(function(x){return "<span>"+x[0]+" <b>"+esc(pxw(x[1]))+"</b><i>"+esc(when(x[2]))+"</i></span>";}).join("")+"</div>";
+        fx.forEach(function(o,k){html+=opt(o,u,k);});}}
+    //: THE OTHER LEVELS, ONE ROW PER PRICE (D2): every name at that price on it
+    var by=[],seen={};rest.forEach(function(o){var k=o.price+"|"+(o.why||"");if(seen[k]){seen[k].more.push(o.name);return;}
+      seen[k]={o:o,more:[]};by.push(seen[k]);});
+    if(by.length)html+='<div class="g">Levels'+(key==="stop"?" · one price step beyond":"")+"</div>";
+    by.forEach(function(x){html+=opt(x.o,u,null,x.more);});
+    sk.outerHTML=html;
+    if(key==="entry"&&!phone&&j.fib&&!j.fib.why)fibOn(j.fib,fx);})
+    .catch(function(){var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+  fill(unitNow());}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read
 function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
@@ -993,9 +1064,10 @@ setInterval(function(){view();var el=document.getElementById("oichart");if(el&&e
 setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible")view();},10000);
 //: THE PROPOSED PRICES READY BEFORE THEY ARE ASKED (Vincent's test, 2026-11-03: « trop de temps à charger »): the unit's
 //: candles read once at the page's opening, so that the menu opens on them
-warm();
-//: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them
-var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){if(e.target.closest("button"))setTimeout(warm,0);});
+warm();originMarks();
+//: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them; a Fib chosen on it marked again
+var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){if(e.target.closest("button")){setTimeout(warm,0);
+  setTimeout(originMarks,800);}});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
@@ -1082,6 +1154,14 @@ CSS = """
 .pm.full,.pm.full *,#oiprep [data-menu]{-webkit-tap-highlight-color:transparent}
 .pm.full .o b{min-width:5.2em;text-align:right}
 .pm.full .o+.o{border-top:1px solid #1C1C20}
+.pm.full .pmh h3 em{font-style:normal;font-weight:400;color:#9A9A96;font-size:15px;margin-left:6px}
+.pm.full .lvu{display:flex;gap:6px;margin:12px 0 2px}
+.pm.full .lvu button{flex:1;min-height:36px;border:1px solid #2A2A2F;border-radius:8px;background:none;color:#9A9A96;font:500 14px inherit}
+.pm.full .lvu button.on{border-color:#4ADE80;color:#4ADE80;background:rgba(74,222,128,.10)}
+.pm.full .fa{display:flex;flex-direction:column;gap:4px;padding:2px 10px 10px;color:#8A8A93;font-size:13.5px}
+.pm.full .fa span{display:flex;gap:8px;align-items:baseline}.pm.full .fa b{color:#F2F2F0;font-weight:500;margin-left:auto}
+.pm.full .fa i{font-style:normal;color:#6E6E6A;min-width:96px;text-align:right}
+@media (min-width:900px){.em.pm.full.side{transform:none;top:72px;max-height:calc(100vh - 96px);box-shadow:0 0 0 1px #2A2A2F}}
 html.oi-modal,html.oi-modal body{overflow:hidden}
 @media (min-width:900px){.em.pm.full{inset:auto;left:50%;top:10vh;transform:translateX(-50%);width:460px;max-height:78vh;
  border:1px solid #2A2A2F;border-radius:16px;background:#141416;padding:18px 20px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}}

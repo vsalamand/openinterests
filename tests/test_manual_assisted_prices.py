@@ -85,3 +85,33 @@ def test_every_price_is_one_the_contract_can_send_and_a_position_s_reference_is_
     assert any(D(o["price"]) != D(o["price"]).quantize(D("0.0001")) or "." in o["price"] for o in got["entry"])
     _cs, got = run(step=lambda v: D("0.01"), sz=2, reference="price")
     assert {o["why"] for o in got["stop"] if o.get("why")} <= {"above the price", "at the price"}
+
+
+def test_the_fib_says_its_two_ends_and_their_candles():
+    """D2 (Vincent, 2026-11-07): the window shows the move a Fib is drawn on — its low and its high, each with its candle."""
+    cs, got = run()
+    f = got["fib"]
+    high_k = max(cs[200:], key=lambda k: k["h"])
+    assert (D(f["low"]), f["t_low"]) == (D("89.0"), cs[200]["t"])
+    assert (D(f["high"]), f["t_high"]) == (D(str(high_k["h"])), high_k["t"])
+
+
+def test_no_fib_on_a_one_candle_move_nor_on_a_broken_start():
+    """D3 (Vincent, 2026-11-07): the rule stays — the last confirmed swing and the extreme reached since — but no Fib is
+    proposed when that move is one candle (its low and its high the same candle) or when its start is broken (a lower
+    low since a Long's low); the window says why."""
+    cs = candles()
+    for k in cs[201:]:                                         # nothing higher since the low's own candle
+        k["h"] = min(k["h"], 89.4)
+        k["o"] = k["c"] = min(k["c"], 89.3)
+        k["l"] = min(k["l"], k["c"] - 0.1)
+    cs[200]["h"] = 95.0
+    got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
+                            direction="long", price=89.35)
+    assert not [o for o in got["entry"] if o["name"].startswith("Fib")]
+    assert got["fib"]["why"].startswith("one-candle move")
+    cs = candles(n=260, low_at=200)
+    cs[-1]["l"] = 88.0                                         # a lower low since, not yet a confirmed pivot
+    got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
+                            direction="long", price=95)
+    assert not [o for o in got["entry"] if o["name"].startswith("Fib")] and got["fib"]["why"] == "start broken"

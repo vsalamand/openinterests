@@ -84,13 +84,17 @@ def test_a_market_quote_is_requoted_while_seen(tmp_path, sdk_types, browser):
     srv.server.shutdown()
 
 
-def test_on_a_computer_the_price_is_chosen_in_a_centred_window(tmp_path, sdk_types, browser):
+def test_on_a_computer_the_price_is_chosen_over_the_trade_column(tmp_path, sdk_types, browser):
+    """D2 (Vincent, 2026-11-07): on a computer the window stands over the trade column — the chart, its axis and the
+    Fib drawn left in view —, its title says the order."""
     s = scene(tmp_path)
     srv, p = _open(s, tmp_path, browser, width=1280)
     p.click('[data-menu="stop"]')
     p.wait_for_selector(".pm.full")
-    box = p.locator(".pm.full").bounding_box()
-    assert abs((box["x"] + box["width"] / 2) - 640) < 4 and box["width"] < 700 and p.is_visible(".pm.full .x")
+    box, col = p.locator(".pm.full").bounding_box(), p.locator(".dside").bounding_box()
+    assert abs(box["x"] - col["x"]) < 2 and abs(box["width"] - col["width"]) < 2 and p.is_visible(".pm.full .x")
+    assert p.locator("#oichart").bounding_box()["x"] + p.locator("#oichart").bounding_box()["width"] <= box["x"] + 1
+    assert p.inner_text(".pm.full h3") == "Stop Market buy"
     p.keyboard.press("Escape")
     p.wait_for_selector(".pm.full", state="detached")
     srv.server.shutdown()
