@@ -181,17 +181,22 @@ PERIOD_ELEMENTS = ("open", "prev_high", "prev_low")
 def zigzag(candles: list) -> list:
     """THE SWINGS OF `candles` (closed, oldest first), as TradingView's Auto Fib Retracement draws them: `[(index, price,
     "H" | "L")]`, alternating — a candle the highest (lowest) of `ZZ_DEPTH` around it, kept when it turns from the last
-    point by `ZZ_DEVIATION` × its ATR(`ZZ_ATR`) relative to its close, else a more extreme point of the same side moves
-    the last one."""
+    point by `ZZ_DEVIATION` × ATR(`ZZ_ATR`) relative to the close, both read on the candle that confirms it (half the
+    depth later; Wilder's ATR, as `ta.atr`, none before its first `ZZ_ATR` candles: no turn), else a more extreme point
+    of the same side moves the last one."""
     half = ZZ_DEPTH // 2
     hi = [D(str(k["h"])) for k in candles]
     lo = [D(str(k["l"])) for k in candles]
     cl = [D(str(k["c"])) for k in candles]
     tr = [hi[0] - lo[0]] + [max(hi[i] - lo[i], abs(hi[i] - cl[i - 1]), abs(lo[i] - cl[i - 1])) for i in range(1, len(candles))]
+    atr = [None] * len(candles)
+    for j in range(ZZ_ATR - 1, len(candles)):
+        atr[j] = (sum(tr[:ZZ_ATR]) / ZZ_ATR if j == ZZ_ATR - 1
+                  else (atr[j - 1] * (ZZ_ATR - 1) + tr[j]) / ZZ_ATR)
     out = []
     for i in range(half, len(candles) - half):
-        atr = sum(tr[max(0, i - ZZ_ATR + 1):i + 1]) / len(tr[max(0, i - ZZ_ATR + 1):i + 1])
-        turn = atr / cl[i] * ZZ_DEVIATION if cl[i] else D(0)
+        b = i + half                                    # the candle that confirms it
+        turn = atr[b] / cl[b] * ZZ_DEVIATION if atr[b] is not None and cl[b] else None
         for side, px, ok in (("H", hi[i], hi[i] == max(hi[i - half:i + half + 1])),
                              ("L", lo[i], lo[i] == min(lo[i - half:i + half + 1]))):
             if not ok:
@@ -200,7 +205,7 @@ def zigzag(candles: list) -> list:
                 if (px > out[-1][1]) if side == "H" else (px < out[-1][1]):
                     out[-1] = (i, px, side)
                 continue
-            if out and abs(px / out[-1][1] - 1) < turn:
+            if out and (turn is None or abs(px / out[-1][1] - 1) < turn):
                 continue
             out.append((i, px, side))
     return out
@@ -208,8 +213,8 @@ def zigzag(candles: list) -> list:
 
 def manual_fib(candles: list, *, step: int, at_ms: int, short: bool) -> "dict":
     """A MANUAL TRADE'S RETRACEMENT (D4): the last move whose start still holds — a Long's last swing low (`zigzag`) no
-    candle closed below since, to the highest high since; a Short's last swing high no candle closed above since, to the
-    lowest low since. `{"low", "high", "t_low", "t_high"}`, or `{"why"}` (with the candle `t` of a one-candle move)."""
+    closed candle's low under since, to the highest high since; a Short's last swing high no closed candle's high over
+    since, to the lowest low since (its last candle at that extreme). `{"low", "high", "t_low", "t_high"}`, or `{"why"}` (with the candle `t` of a one-candle move)."""
     closed = [k for k in candles if k["t"] + step <= at_ms]
     if not closed:
         return {"why": "no candle closed"}
@@ -220,7 +225,9 @@ def manual_fib(candles: list, *, step: int, at_ms: int, short: bool) -> "dict":
         if any(D(str(k["h"])) > px for k in after) if short else any(D(str(k["l"])) < px for k in after):
             continue
         since = closed[i:]
-        far = (min(since, key=lambda k: D(str(k["l"]))) if short else max(since, key=lambda k: D(str(k["h"]))))
+        #: THE LAST CANDLE AT THE EXTREME: the price back to it later is a move, never « one candle »
+        ext = (min(D(str(k["l"])) for k in since) if short else max(D(str(k["h"])) for k in since))
+        far = next(k for k in reversed(since) if D(str(k["l"] if short else k["h"])) == ext)
         if far is closed[i]:
             return {"why": "one-candle move", "t": closed[i]["t"]}
         end = D(str(far["l"] if short else far["h"]))

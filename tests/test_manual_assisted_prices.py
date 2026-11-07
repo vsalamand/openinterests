@@ -147,3 +147,24 @@ def test_the_fib_is_drawn_on_the_last_move_whose_start_holds():
     got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
                             direction="short", price=83.2)
     assert (D(got["fib"]["high"]), D(got["fib"]["low"])) == (D("98.4"), D("82.6"))
+
+
+def test_the_zigzag_turns_on_the_volatility_of_the_candle_that_confirms_it():
+    """Independent check of the ZigZag (2026-11-07): TradingView reads ta.atr(10) — Wilder's — and the close on the
+    candle that confirms a pivot, five after it. A low after calm candles, confirmed by five wild ones: its turn is
+    measured against their volatility, not the calm one's, and is not kept."""
+    cs = []
+    for i in range(40):
+        #: rising to the high of 103 (candle 20), gently down to the low of 97 (30), five wild candles, rising again —
+        #: no two equal prices, so no other pivot than these
+        c = (100 + 0.01 * i if i < 20 else 100.2 - 0.02 * (i - 20) if i < 30 else 100 + 0.01 * (i - 36) if i > 35 else 100)
+        k = {"t": T0 + i * H4, "o": c, "h": c + 0.1, "l": c - 0.1, "c": c}
+        if i == 20:
+            k["h"] = 103
+        if i == 30:
+            k["l"] = 97
+        if 31 <= i <= 35:
+            k["h"], k["l"] = 108 + 0.01 * i, 98 + 0.01 * i
+        cs.append(k)
+    zz = eo.zigzag(cs)
+    assert (20, D("103"), "H") in zz and not any(z[0] == 30 for z in zz), zz
