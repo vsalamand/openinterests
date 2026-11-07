@@ -84,13 +84,17 @@ def test_a_market_quote_is_requoted_while_seen(tmp_path, sdk_types, browser):
     srv.server.shutdown()
 
 
-def test_on_a_computer_the_price_is_chosen_in_a_centred_window(tmp_path, sdk_types, browser):
+def test_on_a_computer_the_price_is_chosen_over_the_trade_column(tmp_path, sdk_types, browser):
+    """D2 (Vincent, 2026-11-07): on a computer the window stands over the trade column — the chart, its axis and the
+    Fib drawn left in view —, its title says the order."""
     s = scene(tmp_path)
     srv, p = _open(s, tmp_path, browser, width=1280)
     p.click('[data-menu="stop"]')
     p.wait_for_selector(".pm.full")
-    box = p.locator(".pm.full").bounding_box()
-    assert abs((box["x"] + box["width"] / 2) - 640) < 4 and box["width"] < 700 and p.is_visible(".pm.full .x")
+    box, col = p.locator(".pm.full").bounding_box(), p.locator(".dside").bounding_box()
+    assert abs(box["x"] - col["x"]) < 2 and abs(box["width"] - col["width"]) < 2 and p.is_visible(".pm.full .x")
+    assert p.locator("#oichart").bounding_box()["x"] + p.locator("#oichart").bounding_box()["width"] <= box["x"] + 1
+    assert p.inner_text(".pm.full h3") == "Stop Market buy"
     p.keyboard.press("Escape")
     p.wait_for_selector(".pm.full", state="detached")
     srv.server.shutdown()
@@ -242,8 +246,9 @@ def test_the_candle_just_closed_takes_its_final_values(tmp_path, sdk_types, brow
 
 def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
     """Review of aae5a2a4: Stop opened, then Target before Stop's proposed prices came — Stop's levels filled Target's
-    menu and their choice was sent as the Target. An answer fills the menu that asked it, never another, even the same
-    price's menu opened again."""
+    menu and their choice was sent as the Target. Since 2026-11-06 the windows share the page's opening read (Vincent:
+    « les charger pendant l'ouverture de la page »): Stop opened then closed, Target opened before that read came —
+    Target shows the Target's levels when it comes, never the Stop's, and no window asks again."""
     import json
     from tests.inplace_harness import Held
     s = scene(tmp_path)
@@ -259,34 +264,17 @@ def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     held = Held(p, re.compile(r".*/api/strategies/assisted$"), count=None)
     p.goto(srv.url())
-    held.wait(p, 1)
-    held.release(0)                                                     # the page's own read at its opening
+    held.wait(p, 1)                                                     # the page's own read at its opening, held
     p.click('[data-menu="stop"]')
-    held.wait(p, 2)
     p.click(".pm.full .x")
     p.click('[data-menu="target"]')
-    held.wait(p, 3)
-    held.answer(1, body("9.50", "13.00"))                               # Stop's answer, late
     p.wait_for_timeout(400)
-    assert p.locator(".pm.full [data-pr]").count() == 0                 # Target's menu still waits for its own
-    held.answer(2, body("9.40", "13.20"))
+    assert held.seen == 1 and p.locator(".pm.full [data-pr]").count() == 0
+    held.answer(0, body("9.40", "13.20"))
     p.wait_for_selector('.pm.full [data-pr="13.20"]')
-    assert p.locator('.pm.full [data-pr="9.40"]').count() == 0 and p.locator('.pm.full [data-pr="9.50"]').count() == 0
+    assert p.locator('.pm.full [data-pr="9.40"]').count() == 0
     p.click('.pm.full [data-pr="13.20"]')
     p.wait_for_selector('[data-menu="target"][data-v="13.2"]')
     from openinterests.research import manual
     assert manual.draft(s.root, "AVAX")["target"] in ("13.2", "13.20") and manual.draft(s.root, "AVAX")["stop"] == "10"
-    #: CLOSED AND OPENED AGAIN: the first opening's answer never fills the second
-    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
-    p.click('[data-menu="stop"]')
-    held.wait(p, 4)
-    p.click(".pm.full .x")
-    p.click('[data-menu="stop"]')
-    held.wait(p, 5)
-    held.answer(3, body("9.11", "13.00"))
-    p.wait_for_timeout(400)
-    assert p.locator('.pm.full [data-pr]').count() == 0
-    held.answer(4, body("9.22", "13.00"))
-    p.wait_for_selector('.pm.full [data-pr="9.22"]')
-    assert p.locator('.pm.full [data-pr="9.11"]').count() == 0
     srv.server.shutdown()

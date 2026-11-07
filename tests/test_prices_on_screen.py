@@ -45,13 +45,15 @@ def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_
 
 
 def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_types, browser):
-    """Review 44, D1 (BLOCKER): the left pane said Mainnet's $77,546 beside the header's Testnet $76,629."""
+    """Review 44, D1 (BLOCKER): the left pane said Mainnet's $77,546 beside the header's Testnet $76,629. A market
+    Testnet does not trade (D1, 2026-11-07 — BTC is not in the scene double's listing) reads the main network's: one
+    source of prices for each market, never a Testnet price frozen."""
     s = scene(tmp_path)
     page = s.desk.asset_page("avax")
     pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
-    assert 'data-net="test"' in pane and 'data-net="main"' not in pane
+    assert 'data-net="test" data-coin="AVAX"' in pane and 'data-net="main" data-coin="BTC"' in pane
     srv, p = _page(s, tmp_path, browser)
-    assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === 'test')")
+    assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === (r.dataset.coin === 'BTC' ? 'main' : 'test'))")
     srv.server.shutdown()
 
 

@@ -677,6 +677,19 @@ class Desk:
         return rt.wait_sheet_current(proposition, got["w"], now_s=int(self.clock()), account=got["account"],
                                      sz_decimals=got["szd"], root=Path(self.service._momentum))
 
+    def _traded_here(self) -> "frozenset | None":
+        """THE MARKETS THE ORDER'S NETWORK TRADES (D1, Vincent 2026-11-07): on Testnet, its listing less the markets it
+        retired (`isDelisted`, ZEC) — one absent (XRP) is not in it; every market on Mainnet (None); None also when the
+        listing is not read: never taken for « not traded »."""
+        from . import network
+        if not network.shown():
+            return None
+        try:
+            uni = self.service._testnet_info({"type": "meta"})["universe"]
+        except Exception:                                   # noqa: BLE001 — unread: unknown, never « not traded »
+            return None
+        return frozenset(a["name"] for a in uni if not a.get("isDelisted"))
+
     def _circuit(self, coin):
         """What an order on `coin` is written with now — the trader's account, the contract's size decimals — or why
         it cannot be, in the notifier's words and order: orders off, the campaign closed, Testnet unread, the market
@@ -740,6 +753,11 @@ class Desk:
             if got is not None:
                 return got
         d = manual.draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"}
+        live = self._traded_here()
+        if live is not None and coin not in live:
+            #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): the block greyed, its press says why
+            return {"coin": coin, "panel": "prepare", "draft": d, "now": None, "figures": None, "why": None,
+                    "not_traded": True}
         got = self.service._prix_testnet(coin)
         now = None if got is None else Decimal(str(got[0]))
         price = Decimal(d["entry"]) if d.get("kind") == "limit" and d.get("entry") else (
@@ -1029,10 +1047,13 @@ class Desk:
             left = (key, (table, columns.per_market(table)))
             if key[0] is not None:
                 self._left = left
+        #: ONE SOURCE OF PRICES FOR A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): its row, its page, the main network's
+        live = self._traded_here()
+        off = frozenset(c for c in (*left[1][0], coin) if c not in live) if live is not None else frozenset()
         return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
                                history=self._history(coin), trade=chosen, extra=extra, left=left[1],
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
-                               now_ms=now_ms, net="test" if network.shown() else "main",
+                               now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
 
     def _follow(self, plan_id) -> dict:
@@ -1270,7 +1291,7 @@ class Desk:
         return {"state": st, "panel": asset_page.panel(st),
                 "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
                                                   now_ms=int(self.clock() * 1000),
-                                                  net="test" if network.shown() else "main"),
+                                                  net="test" if network.shown() and not st.get("not_traded") else "main"),
                 "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history)},
                 "counts": {"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)}}
 

@@ -30,6 +30,11 @@ from . import evaluate as ev
 from . import levels as lv
 
 FIBS = ("38.2", "50", "61.8")
+#: A MANUAL TRADE'S FIB (D4, Vincent 2026-11-07: « regarder les standards et ce qui se fait »): the standard levels, and
+#: swings as TradingView's Auto Fib Retracement finds them — a ZigZag: a pivot is the extreme of DEPTH candles around it
+#: (half each side), the line turns only on a move of DEVIATION × ATR(ATR_N) from its last point
+MANUAL_FIBS = ("23.6", "38.2", "50", "61.8", "78.6")
+ZZ_DEPTH, ZZ_DEVIATION, ZZ_ATR = 10, 3, 10
 EMAS = (20, 50, 200)
 #: AN EMA'S CURVE ON THE CHART: its last points on the Setup's unit, enough for any frame the page opens on
 CURVE = 150
@@ -173,6 +178,65 @@ MANUAL_UNITS = {"1h": "1h", "4h": "4h", "1d": "Daily"}
 PERIOD_ELEMENTS = ("open", "prev_high", "prev_low")
 
 
+def zigzag(candles: list) -> list:
+    """THE SWINGS OF `candles` (closed, oldest first), as TradingView's Auto Fib Retracement draws them: `[(index, price,
+    "H" | "L")]`, alternating — a candle the highest (lowest) of `ZZ_DEPTH` around it, kept when it turns from the last
+    point by `ZZ_DEVIATION` × ATR(`ZZ_ATR`) relative to the close, both read on the candle that confirms it (half the
+    depth later; Wilder's ATR, as `ta.atr`, none before its first `ZZ_ATR` candles: no turn), else a more extreme point
+    of the same side moves the last one."""
+    half = ZZ_DEPTH // 2
+    hi = [D(str(k["h"])) for k in candles]
+    lo = [D(str(k["l"])) for k in candles]
+    cl = [D(str(k["c"])) for k in candles]
+    tr = [hi[0] - lo[0]] + [max(hi[i] - lo[i], abs(hi[i] - cl[i - 1]), abs(lo[i] - cl[i - 1])) for i in range(1, len(candles))]
+    atr = [None] * len(candles)
+    for j in range(ZZ_ATR - 1, len(candles)):
+        atr[j] = (sum(tr[:ZZ_ATR]) / ZZ_ATR if j == ZZ_ATR - 1
+                  else (atr[j - 1] * (ZZ_ATR - 1) + tr[j]) / ZZ_ATR)
+    out = []
+    for i in range(half, len(candles) - half):
+        b = i + half                                    # the candle that confirms it
+        turn = atr[b] / cl[b] * ZZ_DEVIATION if atr[b] is not None and cl[b] else None
+        for side, px, ok in (("H", hi[i], hi[i] == max(hi[i - half:i + half + 1])),
+                             ("L", lo[i], lo[i] == min(lo[i - half:i + half + 1]))):
+            if not ok:
+                continue
+            if out and out[-1][2] == side:
+                if (px > out[-1][1]) if side == "H" else (px < out[-1][1]):
+                    out[-1] = (i, px, side)
+                continue
+            if out and (turn is None or abs(px / out[-1][1] - 1) < turn):
+                continue
+            out.append((i, px, side))
+    return out
+
+
+def manual_fib(candles: list, *, step: int, at_ms: int, short: bool) -> "dict":
+    """A MANUAL TRADE'S RETRACEMENT (D4): the last move whose start still holds — a Long's last swing low (`zigzag`) no
+    closed candle's low under since, to the highest high since; a Short's last swing high no closed candle's high over
+    since, to the lowest low since (its last candle at that extreme). `{"low", "high", "t_low", "t_high"}`, or `{"why"}` (with the candle `t` of a one-candle move)."""
+    closed = [k for k in candles if k["t"] + step <= at_ms]
+    if not closed:
+        return {"why": "no candle closed"}
+    side = "H" if short else "L"
+    starts = [z for z in zigzag(closed) if z[2] == side]
+    for i, px, _s in reversed(starts):
+        after = closed[i + 1:]
+        if any(D(str(k["h"])) > px for k in after) if short else any(D(str(k["l"])) < px for k in after):
+            continue
+        since = closed[i:]
+        #: THE LAST CANDLE AT THE EXTREME: the price back to it later is a move, never « one candle »
+        ext = (min(D(str(k["l"])) for k in since) if short else max(D(str(k["h"])) for k in since))
+        far = next(k for k in reversed(since) if D(str(k["l"] if short else k["h"])) == ext)
+        if far is closed[i]:
+            return {"why": "one-candle move", "t": closed[i]["t"]}
+        end = D(str(far["l"] if short else far["h"]))
+        low, high = (end, px) if short else (px, end)
+        return {"low": low, "high": high, "t_low": far["t"] if short else closed[i]["t"],
+                "t_high": closed[i]["t"] if short else far["t"]}
+    return {"why": "start broken" if starts else f"no swing {'high' if short else 'low'} on the unit"}
+
+
 def _pivot(candles: list, *, step: int, at_ms: int, high: bool) -> "tuple | str":
     """The last swing low (or high) CONFIRMED on `candles` at `at_ms` — Williams' pivot, `PIVOT_SIDE` candles each side
     (`pivot4h._pivots`): `(price, candle time)`, or why none."""
@@ -238,16 +302,17 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
 
     # -- entry ---------------------------------------------------------------------------------------------------------
     out_e = []
+    fib_ends = None
     if not isinstance(unit_candles, str):
-        got = fib(unit_candles, unit_candles, step=cf.STEP[tf], setup_close_ms=at_ms, short=short)
-        if isinstance(got, str):
-            unknown["Fib"] = got
-        else:
-            low, high, _t = got
-            for x in FIBS:
-                v = low + D(x) / 100 * (high - low) if short else high - D(x) / 100 * (high - low)
-                ends = f"{_plain(high)} → {_plain(low)}" if short else f"{_plain(low)} → {_plain(high)}"
-                out_e.append({"name": f"Fib {x}% · {words}", "price": v, "words": f"Fib {x}% · {words} · {ends}"})
+        #: THE LAST MOVE WHOSE START HOLDS, ITS SWINGS TRADINGVIEW'S (D4, ratified by Vincent 2026-11-07)
+        got = manual_fib(unit_candles, step=cf.STEP[tf], at_ms=at_ms, short=short)
+        fib_ends = {k: (_plain(v) if k in ("low", "high") else v) for k, v in got.items()}
+        if "why" not in got:
+            low, high = got["low"], got["high"]
+        for x in MANUAL_FIBS if "why" not in fib_ends else ():
+            v = low + D(x) / 100 * (high - low) if short else high - D(x) / 100 * (high - low)
+            ends = f"{_plain(high)} → {_plain(low)}" if short else f"{_plain(low)} → {_plain(high)}"
+            out_e.append({"name": f"Fib {x}% · {words}", "price": v, "words": f"Fib {x}% · {words} · {ends}"})
         for n in EMAS:
             if len(unit_candles) < n:
                 unknown[f"EMA {n}"] = f"{words} history too short for EMA {n}"
@@ -323,7 +388,7 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
                 out.append(dict(o, price=_plain(o["price"]), **({"level": _plain(o["level"])} if "level" in o else {})))
         return out
     return {"unit": unit, "entry": order(out_e, px), "stop": order(out_s, e), "target": order(out_t, e),
-            **({"unknown": unknown} if unknown else {})}
+            **({"fib": fib_ends} if fib_ends else {}), **({"unknown": unknown} if unknown else {})}
 
 
 def ui_unit(tf: str) -> str:

@@ -69,7 +69,7 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split("</div></div></div></div>")[0])
     assert "Limit buy" in panel and "Entry $10.200" in panel and "Stop $10.000" in panel and "Target $12.000" in panel
-    assert "Risk $50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if Target or stop first" in panel
+    assert "Risk $50.00" in panel and "Size 250 AVAX · $2,550" in panel and "Cancelled if" not in panel
     assert 'data-go="approve" disabled' not in page
     #: THE CHART DRAWS THE PRICES SET: the limit dashed, named « Limit »; the stop; the Target; their box
     p = json.loads(re.search(r'oiTimeframes\(document.getElementById\("oichart"\),document.getElementById\("oitf"\),(\{.*?\})\);',
@@ -214,7 +214,7 @@ def test_one_press_places_the_order_from_the_page_no_message(tmp_path, sdk_types
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     before = len(s.tn.sc.double.envoyes)
-    assert "Cancelled if Target or stop first" in text(p.inner_html("#oiprep"))
+    assert "Cancelled if" not in text(p.inner_html("#oiprep"))
     p.click('[data-go="place"]')
     p.wait_for_selector('[data-go="place"]', state="detached")
     s.tn.cycle(dt=2)
@@ -261,7 +261,7 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
     assert panel.startswith("Long · order on the book Entry $10.200 Stop $10.000 at fill Target $12.000 at fill RR 9.0 "
-                            "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated Cancelled if Target or stop first "
+                            "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated "
                             "Cancel order"), panel
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
     assert '<span class="pill side">Order</span>' in page
@@ -662,7 +662,8 @@ def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_sto
     row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first
     at = (D(first["price"]) - D("10.2")) * 250
     assert f"At the stop {'−' if at < 0 else '+'}${abs(at):,.2f}" in row.inner_text()
-    assert p.locator(".pm .o.off").count() == sum(1 for o in got["stop"] if o.get("why"))
+    #: one row per price (D2, 2026-11-07): the options greyed at the same price and for the same reason, one row
+    assert p.locator(".pm .o.off").count() == len({(o["price"], o["why"]) for o in got["stop"] if o.get("why")})
     row.click()
     p.wait_for_selector('#oiprep [data-go="move_confirm"]')
     p.click('#oiprep [data-go="move_confirm"]')
