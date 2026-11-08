@@ -778,13 +778,15 @@ class Desk:
         live = self._traded_here()
         if live is not None and coin not in live:
             #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): the block greyed, its press says why
-            return {"coin": coin, "panel": "prepare", "draft": d, "now": None, "figures": None, "why": None,
+            return {"coin": coin, "panel": "prepare", "draft": d, "rev": manual.revision(root, coin), "now": None,
+                    "figures": None, "why": None,
                     "not_traded": True}
         got = self.service._prix_testnet(coin)
         now = None if got is None else Decimal(str(got[0]))
         price = Decimal(d["entry"]) if d.get("kind") == "limit" and d.get("entry") else (
             now if d.get("kind") == "market" else None)
-        out = {"coin": coin, "panel": "prepare", "draft": d, "now": None if now is None else str(now),
+        out = {"coin": coin, "panel": "prepare", "draft": d, "rev": manual.revision(root, coin),
+               "now": None if now is None else str(now),
                "figures": None, "why": None}
         if price is None or not d.get("stop") or not d.get("target"):
             return out
@@ -1342,15 +1344,18 @@ class Desk:
             return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], **self._answer_view(coin)}
         return {"ok": True, **self._answer_view(coin)}
 
-    def leave(self, coin) -> dict:
+    def leave(self, coin, base=None) -> dict:
         """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its
         preparation dropped before any change in it — never a manual trade under way, its order or its position."""
         from openinterests.research import manual
         root = Path(self.service._momentum)
         if not isinstance(coin, str) or not coin or manual.live(root, coin, self.service._approval_dir) is not None:
             return {"ok": False}
-        manual.drop_draft(root, coin)
-        return {"ok": True}
+        #: THE PREPARATION THE VISIT SAW, and no newer one (GPT review of #1223's closure: a late reset dropped it); a
+        #: reset naming none — a page served before — drops nothing (consolidated review of #1227)
+        if base is None or not manual.drop_draft(root, coin, base=base):
+            return {"ok": False, "rev": manual.revision(root, coin)}
+        return {"ok": True, "rev": manual.revision(root, coin)}
 
     def _answer_view(self, coin) -> dict:
         return self.asset_view(coin)
@@ -2648,7 +2653,7 @@ def _handler(desk: Desk):
                 return self._send(200, desk.move_status(str(body.get("plan") or ""), str(body.get("request") or "")))
             if url.path == LEAVE_PATH:
                 with desk.service._verrou:
-                    return self._send(200, desk.leave(body.get("coin")))
+                    return self._send(200, desk.leave(body.get("coin"), body.get("base")))
             if url.path == PREPARE_PATH:
                 desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
                 with desk.service._verrou:

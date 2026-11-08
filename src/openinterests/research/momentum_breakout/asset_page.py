@@ -250,7 +250,8 @@ def prepare_panel(state: dict) -> str:
     requote = ' data-requote="1"' if q and not limit else ""
     #: ITS REVISION, AND WHETHER A VISIT'S END RESETS IT: made in a page, or kept from before revisions (a test's or a
     #: tool's preparation, written by the desk, is kept)
-    rev = f' data-rev="{int(d.get("rev") or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
+    #: THE ASSET'S REVISION, which only grows across drops (GPT review of #1223's closure), the draft's otherwise
+    rev = f' data-rev="{int(state.get("rev", d.get("rev")) or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
     return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
 
 
@@ -1244,8 +1245,12 @@ function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
     if(!ok)tell("Couldn't reset — refresh the page");view();}
   var t=setTimeout(function(){free(false);},5000);
   fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:coin})}).then(function(r){return r.json();})
-    .then(function(){clearTimeout(t);free(true);}).catch(function(){clearTimeout(t);free(false);});}
+    body:JSON.stringify({coin:coin,base:P.dataset.rev||"0"})}).then(function(r){return r.json();})
+    //: THE REVISION AFTER THE RESET, the page's own (a newer preparation made elsewhere kept: the page shows it)
+    //: REFUSED (a newer preparation made elsewhere): hidden until the page has read it — never a gesture on what it
+    //: never showed (consolidated review of #1227); its revision then the view's own
+    .then(function(j){clearTimeout(t);if(j&&j.ok){if(j.rev!=null)BASE=String(j.rev);return free(true);}
+      acting=false;view().then(function(){free(true);});}).catch(function(){clearTimeout(t);free(false);});}
 visit(false);
 window.addEventListener("pageshow",function(e){if(e.persisted)visit(true);});
 if(K&&KB&&window.IntersectionObserver){
