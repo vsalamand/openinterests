@@ -339,6 +339,7 @@ def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, s
     p.click('[data-menu="target"]')
     p.wait_for_selector(".pm.full .pin")
     p.fill(".pm.full .pin", "11.4")
+    p.wait_for_timeout(600)                                                         # drawn after the typing's pause
     assert "Target" in p.evaluate(lines)
     assert p.inner_text(".pm.full .tz").startswith("+12.9%")                       # from the entry, 10.1
     srv.server.shutdown()
@@ -534,32 +535,6 @@ def test_confirm_stays_in_reach_while_the_list_scrolls(tmp_path, sdk_types, brow
     srv.server.shutdown()
 
 
-def test_leaving_an_asset_s_page_resets_its_preparation(tmp_path, sdk_types, browser):
-    """Vincent's test, 2026-11-08 (HYPE: a Market buy blocked by a stop kept from an earlier visit, « la page affiche comme
-    s'il y avait un ordre ») — « à chaque fois que je change de page, il faut reset »: the preparation is kept while the
-    page is open, dropped when the page is left; an order or a position is never touched."""
-    from openinterests.research import manual
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5"})
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
-    assert manual.draft(s.root, "AVAX")["stop"] == "9.5"                 # kept while the page is open
-    p.reload()
-    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
-    p.wait_for_timeout(500)
-    assert manual.draft(s.root, "AVAX")["stop"] == "9.5"                 # a reload of the same page keeps it
-    p.goto(srv.url("btc"))                                               # another page
-    for _ in range(40):
-        if manual.draft(s.root, "AVAX") is None:
-            break
-        p.wait_for_timeout(100)
-    assert manual.draft(s.root, "AVAX") is None
-    srv.server.shutdown()
-
-
 def test_the_chart_s_last_unit_is_the_next_asset_s(tmp_path, sdk_types, browser):
     """Vincent's test, 2026-11-08: « je passe sur 1 day. Quand je change d'asset, je veux que ça reste sur du 1 day » —
     the last unit chosen on a chart is the default of the next one opened."""
@@ -617,46 +592,3 @@ def test_leaving_never_touches_a_trade_under_way(tmp_path, sdk_types):
     assert live is not None and s.desk.leave("AVAX") == {"ok": False}
     assert manual.live(s.root, "AVAX", s.desk.service._approval_dir) is not None
     assert s.desk.leave(None) == {"ok": False}
-
-
-def test_an_older_leave_never_drops_a_newer_preparation(tmp_path, sdk_types):
-    """GPT review of #1223 (IMPORTANT, reproduced): the page left asked the desk to drop the asset's preparation by its
-    coin alone — a preparation saved after (a quick return, another tab) was dropped by the older call. The call names
-    the preparation left (its revision): a newer one is kept; the one left is dropped."""
-    from openinterests.research import manual
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1"})
-    left = manual.draft(s.root, "AVAX")["rev"]
-    s.desk.prepare("AVAX", {"target": "11.4"})                           # saved after the page was left
-    assert s.desk.leave("AVAX", left) == {"ok": False} and manual.draft(s.root, "AVAX")["target"] == "11.4"
-    now = manual.draft(s.root, "AVAX")["rev"]
-    assert now != left and s.desk.leave("AVAX", now) == {"ok": True} and manual.draft(s.root, "AVAX") is None
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1"})
-    assert s.desk.leave("AVAX", None) == {"ok": False} and manual.draft(s.root, "AVAX") is not None
-
-
-def test_a_preparation_left_in_a_closed_tab_is_dropped_at_the_next_visit(tmp_path, sdk_types, browser):
-    """Self-review of #1223 (IMPORTANT): the reset ran only when another page was shown in the same tab — a tab closed
-    (or a phone's app quit) kept the preparation, and the asset's page opened later showed it (Vincent's HYPE case). An
-    asset's page opened in a tab that has not shown it drops the preparation left — by its revision; a reload keeps it."""
-    from openinterests.research import manual
-    s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5", "tab": "a-closed-tab"})
-    srv = Served(s, tmp_path)
-    p = browser.new_page(viewport={"width": 1280, "height": 900})             # a new tab
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url())
-    for _ in range(40):
-        if manual.draft(s.root, "AVAX") is None:
-            break
-        p.wait_for_timeout(100)
-    assert manual.draft(s.root, "AVAX") is None
-    p.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])')            # the page shown again, reset
-    p.click('#oiprep [data-set="kind"][data-v="limit"]')                     # prepared in this tab
-    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
-    s.desk.prepare("AVAX", {"stop": "9.5", "tab": manual.draft(s.root, "AVAX")["tab"]})
-    p.reload()
-    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
-    p.wait_for_timeout(600)
-    assert manual.draft(s.root, "AVAX")["stop"] == "9.5"                       # a reload keeps it
-    srv.server.shutdown()

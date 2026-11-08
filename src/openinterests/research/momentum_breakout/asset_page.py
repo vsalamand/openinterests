@@ -248,7 +248,9 @@ def prepare_panel(state: dict) -> str:
     #: A MARKET'S QUOTE STAYS NEAR THE PRICE SHOWN ABOVE IT (Vincent, 2026-11-03: never two prices): requoted every few
     #: seconds while the page is seen — the reads the page keeps warm, no more
     requote = ' data-requote="1"' if q and not limit else ""
-    rev = (f' data-rev="{int(d["rev"])}"' if d.get("rev") else "") + (f' data-tab="{h(d["tab"])}"' if d.get("tab") else "")
+    #: ITS REVISION, AND WHETHER A VISIT'S END RESETS IT: made in a page, or kept from before revisions (a test's or a
+    #: tool's preparation, written by the desk, is kept)
+    rev = f' data-rev="{int(d.get("rev") or 0)}"' + (' data-reset="1"' if d and (d.get("page") or not d.get("rev")) else "")
     return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
 
 
@@ -816,7 +818,9 @@ function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".w
   el.textContent=t;}
 function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
-function send(){var c=pending;pending={};inflight=true;var my=++gen;c.tab=TAB;
+//: EACH CHANGE NAMES THE REVISION IT CHANGES, AND THE PAGE AS ITS MAKER (independent review of #1223): a preparation
+//: reset by another page is never rebuilt on a default here — refused, the page read again
+function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=P.dataset.rev||"0";c.page=true;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
@@ -824,7 +828,10 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;c.tab=TAB;
     if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
     ds.forEach(function(d){try{d();}catch(e){}});if(latest)apply(j);LV={};warm();hold(false);after();})
   .catch(function(){inflight=false;pending={};dones=[];hold(false);tell("Not saved");later=false;view();});}
-function choose(btn){var v=btn.dataset.v;btn.parentNode.querySelectorAll("button").forEach(function(x){
+function choose(btn){var v=btn.dataset.v;
+  //: A SHORT'S ORDER TYPE RED AT ONCE, never green until the desk answers (independent review of #1223)
+  if(btn.dataset.set==="direction"){var sd=P.querySelector(".side");if(sd)sd.classList.toggle("sh",v==="short");}
+  btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
 var M=null;function close(){if(M){M.remove();M=null;}drawOff();originMarks();document.documentElement.classList.remove("oi-modal");
@@ -842,6 +849,9 @@ function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"
 //: admissible by proximity, the others greyed with their reason; a choice sets this price alone
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function unitNow(){var b=document.querySelector("#oitf button.on");return b?b.dataset.tf:"4h";}
+//: THE WINDOW'S UNIT, ONE THE PROPOSED PRICES HAVE (independent review of #1223: a 15m or 1w chart kept as the default
+//: emptied every window): 15m priced on 1H, 1w on 1D, said in the window
+function unitWin(){var u=unitNow();return {"15m":"1h","1w":"1d"}[u]||u;}
 //: THE PROPOSED PRICES READ ONCE, SHOWN AT ONCE (Vincent's test, 2026-11-06: « on avait dit de les charger pendant
 //: l'ouverture de la page, pas au moment d'afficher la fenêtre »): the opening's read is the windows' — kept a minute,
 //: forgotten at each change of the preparation (its side, its stop: what the levels are computed from)
@@ -854,7 +864,7 @@ function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||""),h=LV[k];
     //: A FAILURE IS NEVER KEPT: the next window asks again
     .then(function(j){if(j&&j.unknown&&j.unknown["*"]&&LV[k]&&LV[k].p===q)delete LV[k];return j;});
   q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}
-function warm(){if(P.querySelector("[data-menu]"))lv(unitNow(),mvNow()).catch(function(){});}
+function warm(){if(P.querySelector("[data-menu]"))lv(unitWin(),mvNow()).catch(function(){});}
 //: ON A PHONE, A SHEET OVER THE LOWER HALF (reviews/47: the chart seen above it, the price drawn on it): its name and ×
 //: on top, the price typed there with Confirm, the levels under it. A computer's stands over the trade column.
 var UW={"1h":"1H","4h":"4H","1d":"1D"};
@@ -906,7 +916,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   var label={entry:"Entry",stop:"Stop",target:"Target"}[key],role={entry:"Entry",stop:"Stop loss",target:"Target"}[key];
   //: ON A PHONE THE UNIT IS CHOSEN HERE (D2): the chart's, the same control; on a computer the chart's tabs, beside it
   var chips=phone?'<div class="seg lvu">'+["1h","4h","1d"].map(function(x){return '<button type="button" data-lu="'+x+'"'
-    +(x===unitNow()?' class="on"':"")+">"+UW[x]+"</button>";}).join("")+"</div>":"";
+    +(x===unitWin()?' class="on"':"")+">"+UW[x]+"</button>";}).join("")+"</div>":"";
   //: ONE STANDARD BUTTON (R10, Vincent 2026-11-07: « un standard comme confirm ou Validate »)
   //: THE TITLE, THE FIELD AND CONFIRM STAY ON TOP WHILE THE LIST SCROLLS (Vincent's test, 2026-11-08: « quand je
   //: scrolle vers le bas dans la liste de prix, je n'ai plus accès au bouton Confirm »)
@@ -949,7 +959,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     return !!c&&x.o.words===c&&!x.o.why&&!!v&&+x.o.price===+v;}
   function mvRow(m,k,o){var sh=(ST.j||{}).dir==="short",a=sh?m.high:m.low,b=sh?m.low:m.high,ta=sh?m.t_high:m.t_low,tb=sh?m.t_low:m.t_high;
     return '<button type="button" class="mv'+(o.on?" on":"")+'" data-mi="'+k+'"><span class="mt"><span class="m1">'+esc(pxw(a))+" → "+esc(pxw(b))
-      +(m.unit!==unitNow()?'<span class="tag">'+esc(UW[m.unit]||m.unit)+"</span>":m.latest?'<span class="tag">Latest</span>':"")
+      +(m.unit!==unitWin()?'<span class="tag">'+esc(UW[m.unit]||m.unit)+"</span>":m.latest?'<span class="tag">Latest</span>':"")
       +'</span><span class="m2">'+esc(day(ta))+" → "+esc(day(tb))+'</span></span><span class="sz">'+esc(pctw(b,a))+"</span>"
       +'<span class="cv">'+(o.on&&!o.chev?"✓":o.chev||"")+"</span></button>";}
   function render(){var L=me.querySelector(".lvl"),j=ST.j||{},html="",why=(j.unknown||{})["*"],ms=j.moves||[];
@@ -983,7 +993,10 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   me.oiRedraw=function(){if(ST.j)redraw();};
   i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});
   //: A PRICE TYPED IS DRAWN WHILE IT IS TYPED (R5)
-  i.addEventListener("input",function(){ST.sel=null;ST.typed=true;me.querySelectorAll(".lvl .o.on").forEach(function(o){o.classList.remove("on");});tag();redraw();});
+  //: THE FRAME WIDENED AFTER A PAUSE IN THE TYPING (independent review of #1223: « 1 », « 10 », « 100 » jolted it)
+  var typing=null;
+  i.addEventListener("input",function(){ST.sel=null;ST.typed=true;me.querySelectorAll(".lvl .o.on").forEach(function(o){o.classList.remove("on");});tag();
+    clearTimeout(typing);typing=setTimeout(redraw,350);});
   //: POINTED ON A COMPUTER, DRAWN BEFORE IT IS TAKEN (R3, R5); a move pointed drawn, the list left: the move in use again
   M.addEventListener("mouseover",function(e){if(phone||!ST.j)return;var mv=e.target.closest(".mvl [data-mi]");
     if(mv){me.querySelectorAll(".mv.hot").forEach(function(x){x.classList.remove("hot");});mv.classList.add("hot");return drawMove(ST.j.moves[+mv.dataset.mi]);}
@@ -1030,7 +1043,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   var asked=0;
   function fill(u){var L=me.querySelector(".lvl"),my=++asked;L.innerHTML='<div class="g oi-sk blk"></div>';
     lv(u,mvNow()).then(function(j){
-    if(M!==me||my!==asked||u!==unitNow()&&!phone)return;if(!L.querySelector(".oi-sk"))return;
+    if(M!==me||my!==asked||u!==unitWin()&&!phone)return;if(!L.querySelector(".oi-sk"))return;
     ST.j=j;ST.mi=0;ST.open=false;ST.folds={};
     //: THE PRICE SET, ITS ROW TICKED (its origin, the move it was taken on first)
     var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&+x.o.price===+i.value;})[0]||null;
@@ -1038,7 +1051,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     //: AN OLDER READ'S FAILURE NEVER TOUCHES THE WINDOW EITHER (GPT review of bad4cbd5: 1H failing late wrote « Not
     //: read » over 1D's read, whose levels were then ignored)
     .catch(function(){if(my!==asked)return;var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
-  fill(unitNow());}
+  fill(unitWin());}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read
 function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
@@ -1123,7 +1136,7 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
   //: the price now, at their level (R7), each with its At the stop for this position; the wrong side greyed
   //: THE PROPOSED PRICES OF A MOVE, STOP AS TARGET (Vincent, 2026-11-03: « Move Target […] les mêmes infos que quand je
   //: set la target »): the chart's unit from the price now, each with what it gives this position at it
-  function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitNow();
+  function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitWin();
     var key=kind==="move_target"?"target":"stop",word=key==="target"?"Target":"Stop";
     lv(u,{direction:sh?"short":"long",reference:"price"}).then(function(j){
       var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">'+word+' · '+U+"</div>";
@@ -1180,20 +1193,16 @@ var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",functio
   if(!b)return;try{localStorage.setItem("oi.tf",b.dataset.tf);}catch(x){}setTimeout(warm,0);});
 try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[data-tf="'+lastTf+'"]');
   if(tb&&!tb.classList.contains("on"))tb.click();}catch(x){}
-//: LEAVING THE PAGE RESETS ITS PREPARATION (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut
-//: reset »): kept while the page is open; an order or a position is never touched (the desk checks)
-//: THIS TAB'S NAME, KEPT ACROSS ITS RELOADS: a preparation saved in another tab (closed, an app quit) is one left —
-//: dropped by its revision, the page read again (self-review of #1223: a closed tab kept it, Vincent's HYPE case)
-var TAB=(function(){try{var t=sessionStorage.getItem("oi.tab");if(!t){t=Math.random().toString(36).slice(2,12);
-  sessionStorage.setItem("oi.tab",t);}return t;}catch(e){return "";}})();
-if(TAB&&P.dataset.tab&&P.dataset.tab!==TAB&&P.dataset.rev)fetch("/api/asset/leave",{method:"POST",
-  headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({coin:coin,rev:P.dataset.rev})})
-  .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)view();}).catch(function(){});
-//: the page left says so; the next page shown drops it (`oi.js`), a reload of this one keeps it
-window.addEventListener("pagehide",function(){var b=document.getElementById("oiprep");
-  try{if(b&&b.dataset.rev)sessionStorage.setItem("oi.left",JSON.stringify({coin:coin,rev:b.dataset.rev}));}catch(x){}});
-//: BACK FROM ANOTHER PAGE, KEPT BY THE BROWSER: read again (its preparation may have been dropped meanwhile)
-window.addEventListener("pageshow",function(e){if(e.persisted)view();});
+//: A NEW VISIT STARTS FRESH (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset » ; the
+//: independent review of #1223: the back button, a closed tab, an older preparation kept it): the page shown — loaded or
+//: restored from the browser's cache — after another page, in a new tab, drops the preparation made in a page before any
+//: change here; a reload of the same page keeps it; a trade under way is never touched (the desk checks)
+window.addEventListener("pageshow",function(e){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
+  sessionStorage.setItem("oi.visit",coin);}catch(x){}
+  if(prev===coin||!P.dataset.reset){if(e.persisted)view();return;}
+  hold(true);acting=true;fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({coin:coin})}).then(function(r){return r.json();})
+    .then(function(){acting=false;hold(false);view();}).catch(function(){acting=false;hold(false);view();});});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the

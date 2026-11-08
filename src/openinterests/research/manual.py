@@ -209,6 +209,10 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     or Limit, `entry` (a limit's price), `stop`, `target`, each a price or empty; a price not a number refused, nothing
     written. A Market entry keeps no price: its price is the market's at Approve."""
     d = dict(draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"})
+    #: THE REVISION A PAGE CHANGES (independent review of #1223): reset by another page since, the change is refused —
+    #: never a preparation rebuilt on a default under the trader's eyes
+    if "base" in changes and str(changes["base"]) != str(int(d.get("rev") or 0)):
+        raise Refused("reset in another page")
     if "direction" in changes:
         if changes["direction"] not in SIDES:
             raise Refused("Long or Short")
@@ -241,10 +245,9 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
         d.pop("entry_from", None)
     d = {k: v for k, v in d.items() if v is not None}
     d["at_ms"] = int(now_ms)
-    #: THE TAB THAT SAVED IT (self-review of #1223): an asset's page opened in another tab — the first one closed, a
-    #: phone's app quit — drops it, as a page left does
-    if isinstance(changes.get("tab"), str) and changes["tab"]:
-        d["tab"] = changes["tab"][:40]
+    #: MADE IN A PAGE: a visit's end resets it (Vincent's test, 2026-11-08)
+    if changes.get("page") is True:
+        d["page"] = True
     #: EACH SAVE ITS REVISION (GPT review of #1223): a page left names the preparation it left, never a newer one
     d["rev"] = int(d.get("rev") or 0) + 1
     p = draft_path(root, coin)

@@ -143,7 +143,7 @@ class Served:
                 if self.path == "/api/asset/prepare":
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
                 if self.path == "/api/asset/leave":
-                    return self._send(200, desk.leave(body.get("coin"), body.get("rev")))
+                    return self._send(200, desk.leave(body.get("coin")))
                 if self.path == "/api/asset/place":
                     return self._send(200, desk.place(body.get("coin"), body.get("quote")))
                 if self.path == "/api/asset/approve":

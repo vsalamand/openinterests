@@ -1,0 +1,128 @@
+"""AN ASSET'S PREPARATION LIVES FOR ITS VISIT (Vincent's test, 2026-11-08, HYPE: a Market buy blocked by a stop kept from
+an earlier visit — « à chaque fois que je change de page, il faut reset ; on peut garder les valeurs tant que je suis sur
+la page »). The independent review of #1223 found the reset at the page's departure missed the back button, a closed
+tab, a preparation older than revisions, and a second tab: the reset is at the visit's start, before any change; each
+change names the revision it changes."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from openinterests.research import manual
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+def _opened(browser, srv, url=None, page=None):
+    p = page or browser.new_page(viewport={"width": 1280, "height": 900})
+    if page is None:
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(url or srv.url())
+    p.wait_for_function("() => document.getElementById('oiprep') && !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    p.wait_for_timeout(400)
+    return p
+
+
+def _page_draft(s):
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5", "page": True})
+
+
+def test_a_reload_keeps_a_new_visit_starts_fresh(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _opened(browser, srv)
+    _page_draft(s)
+    p.reload()
+    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
+    p.wait_for_timeout(500)
+    assert manual.draft(s.root, "AVAX")["stop"] == "9.5"                           # a reload keeps it
+    _opened(browser, srv, srv.url("btc"), p)                                       # another page
+    _opened(browser, srv, srv.url(), p)                                            # a new visit
+    p.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])')
+    assert manual.draft(s.root, "AVAX") is None
+    srv.server.shutdown()
+
+
+def test_the_back_button_starts_a_new_visit(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _opened(browser, srv)
+    _page_draft(s)
+    p.reload()
+    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
+    _opened(browser, srv, srv.url("btc"), p)
+    p.go_back()
+    p.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])', timeout=8000)
+    assert manual.draft(s.root, "AVAX") is None
+    srv.server.shutdown()
+
+
+def test_a_new_tab_starts_a_new_visit(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    _page_draft(s)
+    q = _opened(browser, srv)                                                      # a new tab, the first one closed
+    q.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])')
+    assert manual.draft(s.root, "AVAX") is None
+    srv.server.shutdown()
+
+
+def test_a_preparation_older_than_revisions_is_dropped_one_written_by_the_desk_kept(tmp_path, sdk_types, browser):
+    """IMPORTANT 1: a preparation saved before this change (no revision) was never reset; one the desk wrote for a test
+    or a tool (a revision, no page mark) is kept."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "11", "stop": "11.5"})
+    path = manual.draft_path(s.root, "AVAX")
+    d = json.loads(path.read_text())
+    d.pop("rev")
+    path.write_text(json.dumps(d))
+    srv = Served(s, tmp_path)
+    _opened(browser, srv).wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])')
+    assert manual.draft(s.root, "AVAX") is None
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "11", "stop": "11.5"})
+    _opened(browser, srv).wait_for_selector('#oiprep [data-menu="stop"][data-v]')
+    assert manual.draft(s.root, "AVAX")["stop"] == "11.5"
+    srv.server.shutdown()
+
+
+def test_a_change_on_a_preparation_reset_elsewhere_is_refused_never_rebuilt(tmp_path, sdk_types, browser):
+    """IMPORTANT 2: a second tab's visit reset the preparation the first still showed; a change there rebuilt it on the
+    default (a Short limit became « Long · Market buy »). Each change names its revision: refused, the page read again."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _opened(browser, srv)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "11", "stop": "11.5", "page": True})
+    p.reload()
+    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
+    s.desk.leave("AVAX")                                                           # another tab's new visit
+    p.click('#oiprep [data-set="kind"][data-v="market"]')
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    p.wait_for_timeout(500)
+    assert manual.draft(s.root, "AVAX") is None                                    # nothing rebuilt
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "page": True})
+    rev = manual.draft(s.root, "AVAX")["rev"]
+    with pytest.raises(manual.Refused):
+        manual.save_draft(s.root, "AVAX", {"stop": "11.5", "base": rev - 1}, now_ms=s.now_ms())
+    assert manual.save_draft(s.root, "AVAX", {"stop": "11.5", "base": rev}, now_ms=s.now_ms())["stop"] == "11.5"
+    srv.server.shutdown()
+
+
+def test_a_fifteen_minute_chart_kept_prices_its_windows_on_one_hour(tmp_path, sdk_types, browser):
+    """IMPORTANT 3: a 15m chart kept as the default emptied every window (no proposed prices on 15m, no unit chips on a
+    computer). The window prices on 1H — 1w on 1D."""
+    from tests.test_levels_ready_and_said import _fib_body
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    asked = []
+    srv = Served(s, tmp_path, assisted=lambda b: (asked.append(b.get("unit")), _fib_body(b.get("unit") or "4h"))[1])
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.add_init_script("try{localStorage.setItem('oi.tf','15m')}catch(e){}")
+    p.goto(srv.url())
+    p.wait_for_timeout(800)
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector(".pm.full .lv")
+    assert "1h" in asked and "15m" not in asked
+    srv.server.shutdown()

@@ -93,10 +93,9 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: the one read from the VPS is the page's own new version (the in-place refresh, 2026-10-13), never a price; the
     #: others are the public spot venues' (Positioning the cache lacked, 2026-10-14) through one helper
     #: and the prices-warm signal (2026-11-03), which reads nothing back: a 204 asked, never a body read
-    #: and an asset's page left (2026-11-08): its preparation dropped, nothing read back
-    assert "allMids" in script and script.count("fetch(") == 4 and "fetch(location.href" in script
-    assert 'fetch("/api/asset/leave",{method:"POST",keepalive:true,' in script
-    assert 'body:JSON.stringify({coin:lf.coin,rev:lf.rev})}).catch(function(){})' in script
+    assert "allMids" in script and script.count("fetch(") == 3 and "fetch(location.href" in script
+    #: an asset's visit ended by any other page shown (2026-11-08): a mark in this tab, no read
+    assert 'sessionStorage.setItem("oi.visit","")' in script
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
     assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}

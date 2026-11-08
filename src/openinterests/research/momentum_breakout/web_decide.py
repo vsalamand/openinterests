@@ -1261,7 +1261,8 @@ class Desk:
                  "target": m["target"]["price"]}
         for k, o in (m.get("assisted") or {}).items():
             given.update({f"{k}_from": o.get("words") or o["name"], f"{k}_opt": o})
-        manual.save_draft(root, m["instrument"], given, now_ms=int(self.clock() * 1000))
+        #: given back to the page that cancelled it: a visit's end resets it as any page's preparation
+        manual.save_draft(root, m["instrument"], dict(given, page=True), now_ms=int(self.clock() * 1000))
 
     def prepare(self, coin, changes) -> dict:
         """THE PREPARATION KEPT AS THE PAGE LEAVES IT (`manual.save_draft`), then the asset's state; a manual trade
@@ -1276,16 +1277,12 @@ class Desk:
             return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], **self._answer_view(coin)}
         return {"ok": True, **self._answer_view(coin)}
 
-    def leave(self, coin, rev=None) -> dict:
-        """AN ASSET'S PAGE LEFT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): the
-        preparation it left dropped — by its revision (GPT review of #1223: a preparation saved since is never dropped
-        by the older call) —, never a manual trade under way, its order or its position."""
+    def leave(self, coin) -> dict:
+        """AN ASSET'S NEW VISIT (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut reset »): its
+        preparation dropped before any change in it — never a manual trade under way, its order or its position."""
         from openinterests.research import manual
         root = Path(self.service._momentum)
         if not isinstance(coin, str) or not coin or manual.live(root, coin, self.service._approval_dir) is not None:
-            return {"ok": False}
-        d = manual.draft(root, coin)
-        if d is None or rev is None or str(d.get("rev")) != str(rev):
             return {"ok": False}
         manual.drop_draft(root, coin)
         return {"ok": True}
@@ -2499,7 +2496,7 @@ def _handler(desk: Desk):
                 return self._send(200, desk.cancel_asset(body.get("coin")))
             if url.path == LEAVE_PATH:
                 with desk.service._verrou:
-                    return self._send(200, desk.leave(body.get("coin"), body.get("rev")))
+                    return self._send(200, desk.leave(body.get("coin")))
             if url.path == PREPARE_PATH:
                 desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
                 with desk.service._verrou:
