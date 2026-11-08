@@ -34,7 +34,12 @@
     "status": "FROZEN — stage E (traced exploration) may begin; confirmation strictly post-candidate-T0; dead zone 2026-09-01->T0"
   },
   "machine_v2": {
-    "status": "LIVING since 2026-09-21 (decision Vincent, operating-model reform): the engineering sections of docs/MACHINE-V2.md are a design document revised by ordinary PR, dated in its revision log. What stays frozen by digest: the capital contract (docs/CONTRAT-CAPITAL.md, ex-§2bis with the agent-key invariant, the explicit mainnet consent and the B_acc <= 50 $ cap) and the experimental protocols listed under sha256.",
+    "unpinned": {
+      "date": "2026-11-08",
+      "decision": "Vincent: the freeze of docs/MACHINE-V2.md alone is lifted. Machine (Machine V2) is the former product of the edge-research epoch; the document is history, never an authority for the app. Its digest leaves the sha256 map; the file stays at its path because the reused execution code and docs/CONTRAT-CAPITAL.md refer to its sections. The pin was already stale: the file changed on 2026-10-02 (sha256 c598c060... vs pinned a67f61a2...). Every other pin is unchanged: the capital contract, the experimental protocols, the roadmap drafts and the HL census.",
+      "last_pinned_sha256": "a67f61a21e551ad740ce753a5c0d59985480222fa54077b6a3008ad4f7489cc6"
+    },
+    "status": "HISTORY since 2026-11-08 (unpinned, see unpinned). Before: LIVING since 2026-09-21 (decision Vincent, operating-model reform): the engineering sections of docs/MACHINE-V2.md are a design document revised by ordinary PR, dated in its revision log. What stays frozen by digest: the capital contract (docs/CONTRAT-CAPITAL.md, ex-§2bis with the agent-key invariant, the explicit mainnet consent and the B_acc <= 50 $ cap) and the experimental protocols listed under sha256.",
     "capital_contract": "docs/CONTRAT-CAPITAL.md",
     "last_frozen": {
       "revision": "R9",
@@ -57,7 +62,6 @@
   "protocol": "ROADMAP-V5.2",
   "sha256": {
     "docs/EXPERIMENT-2-PROPOSAL.md": "4bdfc4a4e233a4c599a2c2e280a10b6bacfb907662dcb0031faefbab3cdb8ae3",
-    "docs/MACHINE-V2.md": "a67f61a21e551ad740ce753a5c0d59985480222fa54077b6a3008ad4f7489cc6",
     "docs/EXPERIMENT-3-M1-PROTOCOL.md": "514aa10e4a6eb4aa88dd536a27f147583aa9cc8bc49c74a2a62c7bc4d41bb8d0",
     "docs/ROADMAP-V5.1.md": "701195e563e345c2954eedd6519a0d25a1745d65e087e3bd30aa88e47f1faf55",
     "docs/ROADMAP-V5.2.md": "b1bfee31ba356856c89ef12f2bcef81080f52b9f58764f0c0e08912ad3210ac4",

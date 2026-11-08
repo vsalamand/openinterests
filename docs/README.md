@@ -77,7 +77,7 @@ d'exécution Testnet, circuit d'ordre commun, livraison. Ces documents les
 
 | Document | Ce que c'est |
 |---|---|
-| [`MACHINE-V2.md`](MACHINE-V2.md) 🔒 | La conception de Machine, journal des révisions en tête. Son empreinte reste épinglée dans `v5/FREEZE.json` : protégé comme tout fichier épinglé (exclusion de merge de `LIVRAISON.md`) tant que la contradiction avec sa mention « document vivant » n'est pas clarifiée (Vincent, 2026-11-08) |
+| [`MACHINE-V2.md`](MACHINE-V2.md) | La conception de Machine, journal des révisions en tête. Plus épinglé depuis le 2026-11-08 (décision Vincent) ; gardé à son chemin parce que le code réutilisé et `CONTRAT-CAPITAL.md` renvoient à ses sections |
 | `machine/GATE-CAPITAL-2026-09-22.md`, `PORTE-PRE-LIVE.md`, `CANARY-TESTNET-2026-09-21.md`, `CANARY-MAINNET-2026-09-22.md`, `machine/canary/`, `CANARY-TESTNET-PROTOCOLE.md` | La chaîne de preuve du premier aller-retour réel (canary Testnet puis Mainnet) et de la gate de capital, citée par le plan Mainnet |
 | `machine/L3-PLAN.md`, `L3-PILOT-CONTRACT.md` (+ addendum), `PROBE-AUTHORIZATION.md`, `PLAN-EXECUTION-EXTERNE.md`, `CLOTURE-EXECUTEUR-2026-09-02.md` | Le premier contact Testnet : plan, contrat du pilote de sonde, autorisation de campagne, exécution externe (citée par `CONTRAT-CAPITAL.md`), clôture de l'exécuteur rejeté |
 | `machine/CONTROL-TOWER.md`, `REGISTRY.jsonl`, `MACHINE-FACTS.jsonl`, `DATA-EPOCHS.md`, `E2-DIAGNOSTIC-MANIFEST.md`, `machine/e2/` | La tour de contrôle des candidats de recherche et ses registres, figés au 2026-09-18, lus par le code de la tour |

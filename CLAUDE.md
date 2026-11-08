@@ -33,7 +33,7 @@ le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
 | `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
 | `docs/ROADMAP-V5*.md`, `EXPERIMENT-*`, `PREREGISTRATIONS.jsonl`, `docs/v5/` | 🔒 le registre de recherche, immobile | Empreintes épinglées dans `docs/v5/FREEZE.json` à ces chemins : ne jamais les déplacer ni les modifier. **Jamais une spec produit** |
-| `docs/MACHINE-V2.md` et l'histoire de Machine sous `docs/machine/` | 🔒 Machine, l'ancien produit de la recherche d'edge | **Jamais une autorité pour l'app.** L'empreinte de `MACHINE-V2.md` reste épinglée dans `FREEZE.json` : protégé comme tout fichier épinglé tant que la contradiction avec sa mention « document vivant » n'est pas clarifiée (Vincent 2026-11-08). Ce que l'app en réutilise : `docs/README.md` §3 |
+| `docs/MACHINE-V2.md` et l'histoire de Machine sous `docs/machine/` | ⚫ Machine, l'ancien produit de la recherche d'edge | **Jamais une autorité pour l'app.** `MACHINE-V2.md` n'est plus épinglé (décision Vincent 2026-11-08) : histoire gardée à son chemin, parce que le code réutilisé et le contrat de capital renvoient à ses sections. Ce que l'app en réutilise : `docs/README.md` §3 |
 
 **Époques révolues.** Tout document parlant de briefs, cartes, panel, comex,
 harvest X, confluence, veto = roadmaps v1 → v4 ; la machine de recherche
@@ -50,8 +50,8 @@ conservés pour leur reprise.
 passer un critère. Toute révision est une nouvelle version hashée qui
 **invalide les résultats antérieurs**. Il protège des résultats contre la
 réoptimisation ; il ne s'applique plus aux sections d'ingénierie de Machine
-V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21) — leur
-empreinte reste néanmoins épinglée et protégée (tableau ci-dessus).
+V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21), dont
+l'empreinte a quitté `FREEZE.json` le 2026-11-08.
 
 ---
 
