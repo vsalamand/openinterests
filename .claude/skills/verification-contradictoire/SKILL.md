@@ -48,7 +48,10 @@ changement matériel, présenté à Vincent. Un résultat partiel ne s'annonce j
 - L'assertion porte sur l'état relu, pas sur l'appel.
 - La doublure se comporte comme l'exchange mesuré (essai Testnet, SDK réel) ; sinon le dire, avec ce qui n'est pas
   observé.
-- La garde a sa mutation ciblée, tuée.
+- La garde a sa mutation ciblée, tuée — rejouée comme la campagne la joue (`scripts/mutate_execution.py`, ses
+  exclusions) : le jeu passe sur le code intact, et la mutation fait échouer le test de la garde, pas un test voisin.
+  Une preuve qui ne peut pas échouer ne prouve rien. Un survivant est soit un test manquant, soit une mutation
+  équivalente dite avec sa raison — jamais un « tué » compté.
 
 ## 5. Des conclusions fidèles aux preuves
 
@@ -63,7 +66,10 @@ avant de le dire fermé.
 - « Jamais une position plus grande » : annuler le reste ne retire pas ce qui est déjà rempli. Garantie plus forte que
   sa preuve (étape 5).
 - Sur le correctif lui-même (étape 5) : un remplissage sur le nouvel ordre avant le retour en arrière ; l'annulation
-  du dernier repli répondue sans effet — l'ordre annoncé annulé restait au carnet.
+  du dernier repli répondue sans effet — l'ordre annoncé annulé restait au carnet ; l'annulation immédiate d'un parent
+  en partie rempli emportait son stop attaché — ce qui était rempli restait un cycle sans stop.
+- Sur la preuve (étape 4) : des relectures de mutations incluaient le test de cohérence des ancres, qui échoue dès
+  qu'un fichier est muté — chaque mutation « tuée » sans rien mesurer ; rejouées honnêtement, deux survivaient.
 
 ## Avec la revue indépendante
 
