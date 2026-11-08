@@ -320,4 +320,4 @@ IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 `MVP2-T2-MANDATE.md`, `MVP2-T3-CONVERSATIONAL-CREATION-MANDATE.md`,
 `docs/machine/MVP1-PAPER-CONTRACT.md` · contrat de livraison
 `docs/LIVRAISON.md` · contrat de capital `docs/CONTRAT-CAPITAL.md` ·
-architecture `docs/MACHINE-V2.md` · dossiers de preuve sous `docs/machine/`.*
+histoire de Machine et preuves `docs/README.md` §3.*

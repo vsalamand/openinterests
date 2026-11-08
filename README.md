@@ -50,7 +50,8 @@ src/openinterests/research/momentum_breakout/   l'app : pages (Markets, asset, P
                                                  préparation du trade, risque, négociant, Telegram
 src/openinterests/research/strategies/          faits de Markets, aides de prix, moteur et Builder des
                                                  stratégies (en pause)
-src/openinterests/research/machine/             noyau d'exécution Hyperliquid et ses gardes
+src/openinterests/research/machine/             noyau d'exécution Hyperliquid et chaîne d'approbation, hérités
+                                                 de Machine (l'ancien produit, voir l'histoire)
 src/openinterests/research/manual.py            le trade manuel, sans stratégie
 scripts/machine/                                points d'entrée des services (serveur web, négociant, faits…)
 deploy/                                         unités systemd du VPS et deploy/update.sh
@@ -66,7 +67,11 @@ ne décrivent plus le produit ; leur renommage est un chantier distinct.
 
 Le projet a été successivement un produit éditorial (briefs, cartes), une
 machine de recherche d'edge sous protocole gelé (V5.2, expériences 1 à 3,
-toutes closes), puis un catalogue de spécialistes. Ces époques ne décrivent
+toutes closes) et son exécuteur, **Machine** (« Machine V2 »), puis un
+catalogue de spécialistes. L'app réutilise des composants de Machine — le
+noyau d'exécution, la chaîne d'approbation — mais Machine n'est ni un cadrage
+produit ni une autorité : [`docs/README.md`](docs/README.md) §3 sépare ce qui
+est réutilisé de ce qui est histoire. Ces époques ne décrivent
 plus le produit.
 
 - Le **registre de recherche** reste sur `main`, immobile, parce que des
