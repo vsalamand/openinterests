@@ -345,7 +345,8 @@ function oiNamed(el, c, s, t, tfs) {
   c.timeScale().subscribeVisibleLogicalRangeChange(function () { requestAnimationFrame(place); });
 }
 //: A HELD LINE'S STYLE BY ITS ROLE — [lineStyle, lineWidth]: 0 solid, 2 dashed, 4 sparse dots (the four journeys' review)
-var OI_ROLE_STYLE = {plan: [2, 1], bound: [4, 1], limit: [2, 1], placed: [0, 2]};
+//: A LIMIT ON THE BOOK DRAWN AS THE STOP AND THE TARGET, dashed, their width (Vincent's test, 2026-11-08)
+var OI_ROLE_STYLE = {plan: [2, 1], bound: [4, 1], limit: [2, 1], placed: [2, 1]};
 //: THE REAL FILLS, a mark at the candle of their moment and at their price (the four journeys' review, 2026-10-29)
 function oiFillMarks(fills, bars, tfs) {
   //: ONLY ON ITS OWN CANDLE (Vincent's review, 2026-10-29: a fill at 04:02 was marked on the 00:00 candle — antedated):
@@ -448,18 +449,22 @@ function oiDrawChart(el, p, o) {
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
     autoscaleInfoProvider: function (orig) { var r = orig(), pp = c.oiP || p; if (!r) return r;
+      //: THE PRICE A WINDOW AIMS AT IN THE FRAME TOO, while it is open (Vincent's test, 2026-11-08: a Target far under
+      //: the candles « que le chart se dézoome pour afficher le niveau »): `c.oiAlso`, set and cleared by the window
+      function framed(lo, hi) { (c.oiAlso || []).forEach(function (x) { hi = Math.max(hi, x); lo = Math.min(lo, x); });
+        return {priceRange: {minValue: lo, maxValue: hi}}; }
       //: EVERY LINE OF A PREPARATION IN THE FRAME, its prices not all set yet (2026-11-03: a Target off the chart)
-      if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return r;
+      if (pp.stop === null) { if (!web || !pp.held || !pp.held.length) return framed(r.priceRange.minValue, r.priceRange.maxValue);
         var hi = r.priceRange.maxValue, lo = r.priceRange.minValue;
         pp.held.forEach(function (l) { hi = Math.max(hi, l.price); lo = Math.min(lo, l.price); });
-        return {priceRange: {minValue: lo, maxValue: hi}}; }
+        return framed(lo, hi); }
       var tg = pp.target_rule ? pp.stop : pp.target;
       var top = Math.max(r.priceRange.maxValue, tg, pp.stop), low = Math.min(r.priceRange.minValue, pp.stop, tg);
       (web && p.keys || []).forEach(function (k) { top = Math.max(top, k.price); });
       //: A WAIT'S TRIGGER LEVEL IN THE FRAME on its unit's chart (M3, revision 4): the level the next close must pass
       ((web && p.trigger && p.trigger.named) || []).forEach(function (k) {
         if (k.kind === "trigger" && (k.awaited || k.tf_s === (p.tf_s || H4))) { top = Math.max(top, k.price); low = Math.min(low, k.price); } });
-      return {priceRange: {minValue: low, maxValue: top}}; }});
+      return framed(low, top); }});
   s.setData(p.bars);
   //: THE MARKET'S OWN PRECISION ON THE PAGE AND ON THE CARD'S PICTURE ALIKE (grouped validation, 2026-10-15: two
   //: fixed decimals read every kPEPE price « 0.00 » on its card)

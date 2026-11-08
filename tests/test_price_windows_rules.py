@@ -184,3 +184,18 @@ def test_a_stop_at_the_entry_is_said_at_the_entry_at_the_close(tmp_path, sdk_typ
                                 "stop_from": "Swing low · 4H", "stop_opt": {"name": "Swing low · 4H", "unit": "4h", "close_ms": close}})
         got = levels({"coin": "AVAX", "refresh": True})["refresh"]["stop"]
         assert got.get("why") == want and (want or got["price"] == stop), (stop, got)
+
+
+def test_the_stop_and_the_target_offer_the_emas_too():
+    """Vincent's test, 2026-11-08 (BTC, a Short's Target): « pas non plus les EMAs » — an EMA serves a stop or a Target
+    as well as an entry: the same EMA 20 · 50 · 200 on the unit, each judged against the entry like any level."""
+    cs = stairs()
+    got = run(cs, entry="88", stop="93", target="80")
+    from openinterests.research.paper.strategy_ema import ema
+    for n in (20, 50):
+        want = D(str(ema([D(str(k["c"])) for k in cs], n)[-1]))
+        for key in ("stop", "target"):
+            o = next(o for o in got[key] if o["name"] == f"EMA {n} · 4H")
+            assert D(o["price"]) == want and o["label"] == f"EMA {n} · 4H", (key, o)
+            beyond = want > 88 if key == "stop" else want < 88
+            assert bool(o.get("why")) != beyond, (key, o)

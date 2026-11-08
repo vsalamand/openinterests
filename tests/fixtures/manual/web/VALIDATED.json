@@ -1,53 +1,59 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "1553dfeac5e2a2d142b195ab75d1c25e9d7a7eb34dbaaf2df859d062af43f966",
-  "asset-empty": "481a94eb14022fbd8df2e1b2654eeca852dc240c139649de198595b86494261f",
-  "asset-history": "8b79040a02036784ace9ba5724a5394f6dd33179cb6a8ea3ef4db20e39aef3aa",
-  "asset-order-on-the-book": "f367eb7eb231ca38e89b0c72e31e076553db68b425ec62b56ab306897b2b7095",
-  "asset-position": "ccfc8112e0bd84a2ab7e7fe7246af993400e197c94f369a23e78749df3552029",
-  "asset-prepared": "ee680617b6dfb8a28ff1f2e100ecd31c315303bff33341b282ad4281c3fb32d6"
+  "asset-confirm": "200dc000adf95f494d2d0578d71244fd3bd979021fdd275d6ec73725dcd21946",
+  "asset-empty": "083129fa95e7fd23d62d48ae45d49fa9a30397f6f53601b6840deae6abf0fe96",
+  "asset-history": "290fad15f8841556470c1965b9bae3bdabb26a4af322e2a7223ebf772daacab3",
+  "asset-order-on-the-book": "92c168446a921e6db5756465750611b286e5655457594456e7b87982aca0780e",
+  "asset-position": "ce4bae23f75c8e3bbb99dec1ff71822d4747e7092c391685ddecfdeeb61360e8",
+  "asset-prepared": "c3077b826b43c94e92cb70e8982ef717dc14d4573a2d2f555a56030d91c8d909"
  },
  "validated": {
   "by": "Vincent",
-  "at": "2026-11-07",
+  "at": "2026-11-08",
   "words": "(the exact head ratified on the PR)",
-  "from": "Manual trade mandate §0nonies (reviews/47, R1–R10 decided by Vincent 2026-11-07): the price windows — the move on top and up to three moves, one list by distance with the Fib, the normal names, RR under the price once the two others are set, the unusable folded by reason, « Confirm », Stop and Target saying the trade's side, a price taken never recomputed",
+  "from": "Vincent's tests of 2026-11-08: a price aimed at in a window brought into the chart's frame, however far from the candles; the window's title, field and Confirm kept on top while its list scrolls; the EMAs offered to the Stop and the Target; a limit on the book drawn dashed, as the stop and the Target",
   "previous": {
    "by": "Vincent",
-   "at": "2026-11-05",
-   "words": "(the exact head ratified on the PR, checkpoint C2)",
-   "from": "Manual trade mandate §0septies.2–.3 and §0octies (D4 mock-ups ratified 2026-11-05): the permanent trade block — Entry, Stop, Target, RR, Risk, Size, Leverage in every state, the title its state, P&L and To the stop on top in position; one press sends the quote shown; a Market without an Entry line; a partial fill's risk engaged; the Stop's and Target's prices moved in place; the Position and Orders tabs kept (Vincent, 2026-11-05); « Order » in the header; « Go to order ↑ » on a phone",
+   "at": "2026-11-07",
+   "words": "(the exact head ratified on the PR)",
+   "from": "Manual trade mandate §0nonies (reviews/47, R1–R10 decided by Vincent 2026-11-07): the price windows — the move on top and up to three moves, one list by distance with the Fib, the normal names, RR under the price once the two others are set, the unusable folded by reason, « Confirm », Stop and Target saying the trade's side, a price taken never recomputed",
    "previous": {
     "by": "Vincent",
-    "at": "2026-11-03",
-    "words": "(the exact head ratified on the PR)",
-    "from": "Vincent's decisions of 2026-11-03 (manual trade mandate §0septies.1, .4 and .6): one format for every price — $, the thousands' separator, the market's precision — on the chart's axis and legend, the proposed prices and the moves' levels; the left pane at the price of the order's network; the position's lines named Entry, Stop loss, Target; Move Target with the proposed prices; a manual trade's anomaly dated on its panel",
+    "at": "2026-11-05",
+    "words": "(the exact head ratified on the PR, checkpoint C2)",
+    "from": "Manual trade mandate §0septies.2–.3 and §0octies (D4 mock-ups ratified 2026-11-05): the permanent trade block — Entry, Stop, Target, RR, Risk, Size, Leverage in every state, the title its state, P&L and To the stop on top in position; one press sends the quote shown; a Market without an Entry line; a partial fill's risk engaged; the Stop's and Target's prices moved in place; the Position and Orders tabs kept (Vincent, 2026-11-05); « Order » in the header; « Go to order ↑ » on a phone",
     "previous": {
      "by": "Vincent",
      "at": "2026-11-03",
      "words": "(the exact head ratified on the PR)",
-     "from": "Vincent's tests, 2026-11-03: the chart kept and only its lines moved; the lines named « Entry », « Stop loss », « Target »; a market entry at the price now, live, prepared and confirmed; the price chosen in a centred window on a computer, its chevron aligned; any column named; the left pane's column working as Markets' and going on past fifty",
+     "from": "Vincent's decisions of 2026-11-03 (manual trade mandate §0septies.1, .4 and .6): one format for every price — $, the thousands' separator, the market's precision — on the chart's axis and legend, the proposed prices and the moves' levels; the left pane at the price of the order's network; the position's lines named Entry, Stop loss, Target; Move Target with the proposed prices; a manual trade's anomaly dated on its panel",
      "previous": {
       "by": "Vincent",
       "at": "2026-11-03",
       "words": "(the exact head ratified on the PR)",
-      "from": "Vincent's screen recording and screenshot, 2026-11-03: the preparation and the acts answering in place (no reload; the tap shown at once; one change in flight, the last choice kept; the chart's unit kept), and no « Manual » tag on the asset page's list (« je ne veux pas qu'on marque ce genre de choses »)",
+      "from": "Vincent's tests, 2026-11-03: the chart kept and only its lines moved; the lines named « Entry », « Stop loss », « Target »; a market entry at the price now, live, prepared and confirmed; the price chosen in a centred window on a computer, its chevron aligned; any column named; the left pane's column working as Markets' and going on past fifty",
       "previous": {
        "by": "Vincent",
        "at": "2026-11-03",
-       "words": "« Ok »",
-       "from": "the price chosen on a full screen on a phone (#1183): Entry, Stop and Target, under 900 px; shown on his phone's screenshots, 2026-11-03",
+       "words": "(the exact head ratified on the PR)",
+       "from": "Vincent's screen recording and screenshot, 2026-11-03: the preparation and the acts answering in place (no reload; the tap shown at once; one change in flight, the last choice kept; the chart's unit kept), and no « Manual » tag on the asset page's list (« je ne veux pas qu'on marque ce genre de choses »)",
        "previous": {
         "by": "Vincent",
-        "at": "2026-11-02",
-        "words": "« ok validé »",
-        "from": "arbitrage C of UX-M2 (mandate revision 7 §0sexies): « 2.3% » without a space before %, swept across the product's display layers in its own finishing PR; its exact head ratified by Vincent before the merge",
+        "at": "2026-11-03",
+        "words": "« Ok »",
+        "from": "the price chosen on a full screen on a phone (#1183): Entry, Stop and Target, under 900 px; shown on his phone's screenshots, 2026-11-03",
         "previous": {
          "by": "Vincent",
          "at": "2026-11-02",
          "words": "« ok validé »",
-         "from": "UX-M2 of the manual trade process (mandate revision 7 §0sexies, arbitrages A to I): the real screens on the test scene after two independent review passes, https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs (openinterests-reviews 43-manual-trade-process/ux-m2); this re-pin carries the three tabs, Markets in columns, Search to the asset page and « Review order » then « Place order »"
+         "from": "arbitrage C of UX-M2 (mandate revision 7 §0sexies): « 2.3% » without a space before %, swept across the product's display layers in its own finishing PR; its exact head ratified by Vincent before the merge",
+         "previous": {
+          "by": "Vincent",
+          "at": "2026-11-02",
+          "words": "« ok validé »",
+          "from": "UX-M2 of the manual trade process (mandate revision 7 §0sexies, arbitrages A to I): the real screens on the test scene after two independent review passes, https://claude.ai/artifact/S9C4dvdU55SrthHFn48kWs (openinterests-reviews 43-manual-trade-process/ux-m2); this re-pin carries the three tabs, Markets in columns, Search to the asset page and « Review order » then « Place order »"
+         }
         }
        }
       }

@@ -861,7 +861,10 @@ function chartSeries(){var el=document.getElementById("oichart"),c=el&&el.oiChar
 function chartOf(){var el=document.getElementById("oichart");return el&&el.oiChart;}
 function ends(f){return [{time:Math.floor(f.t_low/1000),position:"belowBar",color:"#F0C541",shape:"arrowUp",text:"Low "+pxw(f.low)},
   {time:Math.floor(f.t_high/1000),position:"aboveBar",color:"#F0C541",shape:"arrowDown",text:"High "+pxw(f.high)}].sort(function(a,b){return a.time-b.time;});}
-function drawOff(){if(!FD)return;try{if(FD.mk)FD.mk.detach();if(FD.line)FD.s.removePriceLine(FD.line);
+function also(px){var c=chartOf();if(!c)return;c.oiAlso=px===null?null:[px];try{c.oiSeries.applyOptions({});}catch(e){}
+  //: THE POSED LINES' NAMES FOLLOW THEIR LINES IN THE NEW FRAME (found on the screen: « Entry » left at its old height)
+  if(c.oiPlaceNames)requestAnimationFrame(function(){requestAnimationFrame(c.oiPlaceNames);});}
+function drawOff(){also(null);if(!FD)return;try{if(FD.mk)FD.mk.detach();if(FD.line)FD.s.removePriceLine(FD.line);
   if(FD.margins)FD.s.priceScale().applyOptions({scaleMargins:FD.margins});}catch(e){}FD=null;}
 function drawStart(){var s=chartSeries();if(!s)return null;if(!FD||FD.s!==s){drawOff();
   var m=null;try{m=s.priceScale().options().scaleMargins;}catch(e){}FD={s:s,mk:null,line:null,margins:m};}return FD;}
@@ -875,7 +878,9 @@ function frame(f){var c=chartOf(),s=chartSeries();if(!c||!s)return;try{var d=s.d
 function drawMove(f){var D=drawStart();if(!D)return;try{if(D.mk)D.mk.detach();D.mk=null;if(PM){PM.detach();PM=null;window.oiOriginMarks=null;}
   if(f&&!f.why){D.mk=LightweightCharts.createSeriesMarkers(D.s,ends(f));frame(f);}window.oiWindowMarks=D.mk;}catch(e){}}
 function drawLine(px,name,color){var D=drawStart();if(!D)return;try{if(D.line)D.s.removePriceLine(D.line);D.line=null;
-  if(px&&isFinite(+px))D.line=D.s.createPriceLine({price:+px,color:color,lineWidth:2,lineStyle:2,axisLabelVisible:true,title:name});}catch(e){}}
+  if(px&&isFinite(+px))D.line=D.s.createPriceLine({price:+px,color:color,lineWidth:2,lineStyle:2,axisLabelVisible:true,title:name});}catch(e){}
+  //: THE PRICE DRAWN IN THE FRAME, HOWEVER FAR FROM THE CANDLES (Vincent's test, 2026-11-08)
+  also(px&&isFinite(+px)?+px:null);}
 //: A FIB'S PRICE TAKEN KEEPS ITS MOVE'S TWO ENDS MARKED, WHATEVER THE UNIT SHOWN (R2, R3)
 function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}window.oiOriginMarks=null;if(FD&&FD.mk)return;
   var o=opts().entry,s=chartSeries();if(!o||!o.move||!s)return;
@@ -898,10 +903,12 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   var chips=phone?'<div class="seg lvu">'+["1h","4h","1d"].map(function(x){return '<button type="button" data-lu="'+x+'"'
     +(x===unitNow()?' class="on"':"")+">"+UW[x]+"</button>";}).join("")+"</div>":"";
   //: ONE STANDARD BUTTON (R10, Vincent 2026-11-07: « un standard comme confirm ou Validate »)
-  M.innerHTML='<div class="pmh"><h3>'+label+" <em>"+esc(sideOf(key))+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
+  //: THE TITLE, THE FIELD AND CONFIRM STAY ON TOP WHILE THE LIST SCROLLS (Vincent's test, 2026-11-08: « quand je
+  //: scrolle vers le bas dans la liste de prix, je n'ai plus accès au bouton Confirm »)
+  M.innerHTML='<div class="pmtop"><div class="pmh"><h3>'+label+" <em>"+esc(sideOf(key))+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
     +'<div class="pmt"><span class="pfield"><input class="pin" inputmode="decimal" placeholder="Type a price"><i class="tz"></i></span>'
     +'<button type="button" class="pgo">Confirm</button></div>'
-    +'<div class="psay" aria-live="polite"></div>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div>';
+    +'<div class="psay" aria-live="polite"></div></div>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div>';
   document.body.appendChild(M);
   //: ON A COMPUTER THE WINDOW STANDS OVER THE TRADE COLUMN (D2): the chart, its axis and the move drawn left in view
   var col=!phone&&document.querySelector(".dside");
@@ -1250,7 +1257,10 @@ CSS = """
 .pm.full .o b{min-width:5.2em;text-align:right}
 .pm.full .o+.o{border-top:1px solid #1C1C20}
 .tb.prep.off .lsx,.tb.prep.off .side,.tb.prep.off .hr{opacity:.4;pointer-events:none}
-.pm.full .pmt{align-items:stretch}.pm.full .pfield{position:relative;flex:1 1 auto;min-width:0;display:flex}
+.pm.full .pmt{align-items:stretch}
+.em.pm.full{--pt:calc(14px + env(safe-area-inset-top))}@media (min-width:900px){.em.pm.full{--pt:18px}}
+.pm.full .pmtop{position:sticky;top:calc(-1 * var(--pt));z-index:3;background:inherit;margin-top:calc(-1 * var(--pt));
+  padding:var(--pt) 0 8px;box-shadow:0 1px 0 #1C1C20}.pm.full .pfield{position:relative;flex:1 1 auto;min-width:0;display:flex}
 .pm.full .pfield .pin{width:100%;min-width:0}
 .pm.full .pfield .tz{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#9A9A96;font-style:normal;font-size:14px;
   font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}

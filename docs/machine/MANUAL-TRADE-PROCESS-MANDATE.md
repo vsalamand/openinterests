@@ -397,6 +397,10 @@ l'option 1 »), R6 et R10 selon ses commentaires. Cette section prime sur toute 
 - **R9 — une seule liste.** Fib compris, triée par distance au prix, la même dans Entry, Stop et Target ; sans
   mouvement, ni catégorie ni mention Fib.
 - **R10 — le bouton.** « Confirm » à la place de « Save ».
+- **Retours de Vincent du 2026-11-08 (premier usage).** Les EMA 20 · 50 · 200 de l'unité sont proposées aussi au Stop
+  et à la Target, jugées contre l'entrée comme tout niveau ; le prix visé par une fenêtre entre dans le cadre du
+  graphique, si loin soit-il des bougies ; le titre, le champ et « Confirm » restent en haut pendant que la liste défile ;
+  la ligne d'une entrée au carnet est tracée comme le Stop et la Target, en pointillé, de leur largeur.
 
 ## 1 · Le contrat qui borne le code
 

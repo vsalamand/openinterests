@@ -47,9 +47,10 @@ def test_a_limit_is_named_limit_and_an_immediate_bound_is_never_drawn_as_it(tmp_
     js = chart.DRAW_JS if hasattr(chart, "DRAW_JS") else next(v for v in pg.values())
     styles = json.loads(re.search(r"var OI_ROLE_STYLE = (\{.*?\});", js).group(1).replace("plan", '"plan"')
                         .replace("bound", '"bound"').replace("limit", '"limit"').replace("placed", '"placed"'))
-    #: a limit not yet on the book is a price planned, as the stop and the Target; on the book, solid and thicker
-    assert styles["limit"] == styles["plan"] and styles["placed"] == [0, 2]
-    assert len({tuple(styles[k]) for k in ("plan", "bound", "placed")}) == 3
+    #: a limit, planned or on the book, drawn as the stop and the Target — dashed, their width (Vincent's test,
+    #: 2026-11-08: « la ligne d'Entry […] dans le même style que Stop et Target […] en pointillé, avec la même largeur »;
+    #: before, on the book solid and thicker); a bound stays its own
+    assert styles["limit"] == styles["plan"] == styles["placed"] and styles["bound"] != styles["plan"]
 
 
 def test_a_limit_on_the_book_is_drawn_placed_and_the_desk_says_so(tmp_path, sdk_types):

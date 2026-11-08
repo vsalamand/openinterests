@@ -404,8 +404,10 @@ def manual_options(unit_candles: "list | str", daily: "list | str", four_hours: 
         out_t.append({"name": tn, "label": tn, "price": end, "words": tn})
     elif fib_ends and "why" in fib_ends:
         unknown["Swing"] = fib_ends["why"]
-    out_s += [{"name": n, "label": la, "price": v, "words": sh} for v, n, la, sh in levels]
-    out_t += [{"name": n, "label": la, "price": v, "words": sh} for v, n, la, sh in levels]
+    #: THE EMAS SERVE A STOP AND A TARGET TOO (Vincent's test, 2026-11-08: « pas non plus les EMAs »)
+    emas = [dict(o) for o in out_e if o["name"].startswith("EMA ")]
+    out_s += [dict(o) for o in emas] + [{"name": n, "label": la, "price": v, "words": sh} for v, n, la, sh in levels]
+    out_t += [dict(o) for o in emas] + [{"name": n, "label": la, "price": v, "words": sh} for v, n, la, sh in levels]
 
     #: EACH PRICE ONE THE CONTRACT CAN SEND (`sz`, its size decimals), as the Builder's own options (`_on_the_grid`):
     #: a buy rounded down, a sell up — the entry the trade's side, its stop and Target the other
