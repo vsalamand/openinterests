@@ -1,124 +1,79 @@
 # OpenInterests
 
-**Une machine de trading directionnel sur Hyperliquid, construite par
-expériences pré-enregistrées sous protocole gelé.**
+**Une app pour aider les traders à suivre facilement un process de trading de
+bout en bout, de la découverte des opportunités à l'exécution, en passant par
+la préparation du trade et la gestion du risque.**
 
-Pas un produit éditorial, pas un assistant, pas un dashboard : un bot qui
-prend des positions directionnelles, et une méthode qui refuse de se mentir
-sur la question de savoir s'il gagne de l'argent.
-
----
-
-## L'idée en une image
-
-```mermaid
-flowchart LR
-    HL["Hyperliquid<br/>API publique"] -->|"archive_hl.py<br/>quotidien"| ARCH[("data/hl/<br/>2,27 M bougies<br/>délistés inclus")]
-    ARCH --> ENG["Moteur de recherche<br/>univers point-in-time<br/>résolution unique<br/>fill + stop pessimistes"]
-    ENG --> EXP["Expérience<br/>pré-enregistrée<br/>et gelée"]
-    EXP --> V{"Verdict"}
-    V -->|GO| LIVE["Micro-live gelé<br/>puis portes de capital"]
-    V -->|KILL| STOP["Arrêt.<br/>Un résultat négatif<br/>EST un résultat"]
-
-    style ARCH fill:#1f2937,stroke:#4b5563,color:#f9fafb
-    style V fill:#78350f,stroke:#b45309,color:#fef3c7
-    style LIVE fill:#064e3b,stroke:#059669,color:#d1fae5
-    style STOP fill:#7f1d1d,stroke:#dc2626,color:#fee2e2
-```
-
-**Le point non négociable :** l'archive tourne tous les jours parce que
-Hyperliquid ne garde qu'une fenêtre glissante. **~1 060 bougies 4h meurent
-définitivement par jour d'archivage manqué.** C'est la seule chose du projet
-qui soit irréversible.
+L'utilisateur décide toujours : l'app cherche, calcule, prépare et suit ;
+aucun ordre ne part sans sa confirmation. Hyperliquid est la première venue
+d'exécution et la première source de données.
 
 ---
 
-## Comment une expérience se déroule
+## Le parcours
 
-Chaque expérience suit la même chaîne. Ce qui la rend honnête : **le nombre
-de fois où l'on a le droit de regarder le résultat est fixé d'avance.**
-
-```mermaid
-flowchart TD
-    P["Pré-enregistrement<br/>hypothèse + seuils + budget<br/>hashés AVANT de calculer"] --> C1
-
-    C1["C1 · Recensement<br/>combien de signaux ?<br/>quel capital minimal ?<br/><b>ne touche jamais R</b>"] -->|"0 regard — gratuit"| C2
-    C1 -.->|"trop peu de signaux"| PIV["PIVOT unique<br/>puis indéterminée"]
-
-    C2["C2 · Écran d'élimination<br/>R_an > 0 et SR > 0,3 ?"] -->|"regard 1"| D
-    C2 -.-> K1["<b>KILL K1</b><br/>aucune hypothèse<br/>ne passe l'écran"]
-
-    D["D · Validité<br/>permutation<br/>invariance de préfixe"] -->|"hors budget"| E
-    D -.-> FUITE["Fuite détectée<br/>retour au moteur"]
-
-    E["E · Portefeuille<br/>gel, puis fenêtres<br/>jamais lues<br/>+ gate économique"] -->|"regard 2"| FGH
-    E -.-> K2["<b>KILL K2</b><br/>dégradation<br/>ou économie non viable"]
-
-    FGH["F/G/H · Exécuteur<br/>7 j testnet → 14 j shadow<br/>→ micro-live 90 j"] --> N3["N3 · Conviction<br/>uniquement sur<br/>holdout + forward"]
-
-    style P fill:#1e3a5f,stroke:#3b82f6,color:#dbeafe
-    style K1 fill:#7f1d1d,stroke:#dc2626,color:#fee2e2
-    style K2 fill:#7f1d1d,stroke:#dc2626,color:#fee2e2
-    style FUITE fill:#7f1d1d,stroke:#dc2626,color:#fee2e2
-    style N3 fill:#064e3b,stroke:#059669,color:#d1fae5
-```
-
-**Pourquoi cette forme.** On ne dispose que d'environ un an de données propres.
-À ce volume, aucun test ne peut *prouver* un edge — il peut seulement en
-*éliminer*. Le protocole assume ça au lieu de le contourner : C2 est un écran
-qui tue, jamais une preuve ; la preuve n'arrive qu'après le live, sur des
-données que personne n'avait encore regardées.
-
----
-
-## Où on en est
-
-| | |
+| Étape | Dans l'app |
 |---|---|
-| **Experiment #1** | ❌ **KILL K1** (2026-08-31). H1 tendance et H2 reversal perdent toutes deux de l'argent — y compris sous un modèle de fill sans friction. Le témoin bête (« long le panier quand `close_1d > SMA50` ») a fait **+100 R/an, SR 1,13** et a écrasé les deux. |
-| **Experiment #2** | ❌ **KILL E2-K1** (2026-08-31, le même jour). L'hypothèse était ce témoin lui-même, discipliné. Sur données propres (2025-09 → 2026-05), il fait **`R_an` −176,9, SR −1,29** : réfuté. Le buy-and-hold du même panier fait −407,7 — le filtre divise la douleur par 2,5, mais **ne crée pas de rendement là où le sous-jacent n'en a pas**. |
-| **Capital engagé** | **0 $.** Aucun ordre réel n'a jamais été passé. |
-| **La question ouverte** | Deux expériences, deux kills. V5.2 §5.5 prévoit ce cas : « il n'y a pas d'edge directionnel simple accessible à cette échelle sur HL » **est un résultat**. Experiment #3 ou clôture — décision de Vincent. |
+| Découvrir | **Markets** : les assets en colonnes et métriques combinables |
+| Comprendre | la **page de l'asset** : graphique, faits, niveaux |
+| Préparer | un trade **Long ou Short**, **Market ou Limit** ; **Entry, Stop et Target** en saisie libre ou par les aides de prix |
+| Dimensionner | la taille découle des réglages **Capital and Risks** du **Profil** |
+| Exécuter | l'ordre part après la décision de l'utilisateur, sur Hyperliquid |
+| Suivre | ordres et positions : modifier les prix, réduire, clôturer |
+| Retrouver | les résultats dans le **Journal** |
 
-→ État courant, prochaines décisions et qui agit : **[`docs/PILOTAGE.md`](docs/PILOTAGE.md)** · détail daté, dette et décisions d'alors : [`docs/ETAT.md`](docs/ETAT.md), photographie historique du 31 août 2026
-
----
-
-## La discipline
-
-Cinq règles qui expliquent la forme de tout le reste :
-
-1. **Affirmation → observable → preuve → horodatage.** Rien n'est vrai parce qu'on le dit.
-2. **Le défaut est de ne pas faire.** Une analyse de plus, c'est un faux positif de plus. La charge de la preuve pèse sur l'ajout.
-3. **Un mauvais résultat économique est un résultat** — jamais une raison de modifier le protocole.
-4. **Le protocole gelé ne bouge pas pour faire passer un critère.** Toute révision est une nouvelle version hashée qui invalide les résultats antérieurs.
-5. **Tout bug corrigé devient un test avant d'être corrigé.**
+**Où on en est** : Testnet est l'environnement de test permanent ; seuls les
+trades manuels sont présentés, les stratégies sont en pause ; Mainnet garde
+ses propres protections et son propre GO. Ce qui est en service, daté, et la
+prochaine décision : **[`docs/PILOTAGE.md`](docs/PILOTAGE.md)**.
 
 ---
 
-## Le repo en 30 secondes
+## Ce qui fait autorité
 
-```
-docs/          la spec, les verdicts, l'histoire   → docs/README.md pour la carte
-src/…/research/exp1/   le moteur de recherche (autonome, zéro import legacy)
-scripts/archive_hl.py  l'archive quotidienne — la seule chose irréversible
-data/hl/               l'archive elle-même (committée : assurance anti-purge)
-tests/test_exp1_golden.py   le jeu doré, écrit AVANT le moteur
-deploy/                surveillance VPS + pipeline v4 en quarantaine
-```
-
-⚠️ **La majeure partie de `src/`, `analysis/` et `deploy/` est du pipeline v4
-en quarantaine** — encore exécuté par les crons du VPS, jamais à utiliser pour
-V5.2+. Les règles exactes sont dans [`CLAUDE.md`](CLAUDE.md).
-
----
-
-## Pour lire plus loin
-
-| Votre question | Le fichier |
+| Question | Source |
 |---|---|
-| Comment lire la spec de 68 ko sans la lire ? | [`docs/GUIDE.md`](docs/GUIDE.md) |
-| Quel fichier de `docs/` est vivant ou mort ? | [`docs/README.md`](docs/README.md) |
-| Où on en est exactement ? | [`docs/PILOTAGE.md`](docs/PILOTAGE.md) |
-| La spécification elle-même | [`docs/ROADMAP-V5.2.md`](docs/ROADMAP-V5.2.md) 🔒 gelée |
-| Les règles de travail dans ce repo | [`CLAUDE.md`](CLAUDE.md) |
+| Où en est le produit, quelle est la prochaine décision ? | [`docs/PILOTAGE.md`](docs/PILOTAGE.md), le seul document de l'état courant |
+| Que doit faire le chantier en cours ? | le mandat que PILOTAGE désigne, sous [`docs/machine/`](docs/machine/) — aujourd'hui [`MANUAL-TRADE-PROCESS-MANDATE.md`](docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md) |
+| Comment livrer, tester, merger, déployer ? | [`docs/LIVRAISON.md`](docs/LIVRAISON.md) |
+| Ce qui protège le compte et le capital | [`docs/CONTRAT-CAPITAL.md`](docs/CONTRAT-CAPITAL.md) (gelé) · [`docs/machine/MOMENTUM-TESTNET.md`](docs/machine/MOMENTUM-TESTNET.md) (exécution sur Testnet) · [`docs/machine/MAINNET-READINESS-PLAN.md`](docs/machine/MAINNET-READINESS-PLAN.md) |
+| Les règles de travail des agents | [`CLAUDE.md`](CLAUDE.md) |
+| Puis-je supprimer ou dois-je reconstruire ce composant ? | [`docs/BRIQUES.md`](docs/BRIQUES.md) |
+| La carte complète de `docs/` | [`docs/README.md`](docs/README.md) |
+
+---
+
+## Le code en 30 secondes
+
+```
+src/openinterests/research/momentum_breakout/   l'app : pages (Markets, asset, Positions, Journal, Profil),
+                                                 préparation du trade, risque, négociant, Telegram
+src/openinterests/research/strategies/          faits de Markets, aides de prix, moteur et Builder des
+                                                 stratégies (en pause)
+src/openinterests/research/machine/             noyau d'exécution Hyperliquid et ses gardes
+src/openinterests/research/manual.py            le trade manuel, sans stratégie
+scripts/machine/                                points d'entrée des services (serveur web, négociant, faits…)
+deploy/                                         unités systemd du VPS et deploy/update.sh
+tests/                                          la suite ; tests/fixtures/ porte les écrans et textes validés
+```
+
+Les noms `research` et `momentum_breakout` viennent d'époques antérieures et
+ne décrivent plus le produit ; leur renommage est un chantier distinct.
+
+---
+
+## L'histoire
+
+Le projet a été successivement un produit éditorial (briefs, cartes), une
+machine de recherche d'edge sous protocole gelé (V5.2, expériences 1 à 3,
+toutes closes), puis un catalogue de spécialistes. Ces époques ne décrivent
+plus le produit.
+
+- Le **registre de recherche** reste sur `main`, immobile, parce que des
+  empreintes et du code l'épinglent à ses chemins : voir
+  [`docs/README.md`](docs/README.md), « Le registre de recherche ».
+- Les **documents retirés de `main` le 2026-11-08** se lisent au tag
+  `docs-before-cleanup-2026-11-08` :
+  `git show docs-before-cleanup-2026-11-08:docs/<chemin>`.
+- Le **produit éditorial v4 et ses collecteurs** vivent au tag
+  `legacy-v4-2026-09-21`.
