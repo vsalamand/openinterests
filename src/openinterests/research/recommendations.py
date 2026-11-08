@@ -141,6 +141,23 @@ def chosen(r: dict, events=()) -> dict:
                 target=target)
 
 
+#: AN ORDER ON THE BOOK MODIFIED (manual trade mandate §0decies, lot B2): written by the trader once the exchange holds
+#: the new limit and its stop — the latest one holds, for every reader of the plan
+ORDER_MODIFIED = "order_modified"
+
+
+def modified(r: dict, events=()) -> dict:
+    """THE RECORD AT ITS LAST MODIFICATION ON THE BOOK, or as it is: its limit's price, its stop, its Target."""
+    got = [e for e in events if e.get("kind") == ORDER_MODIFIED]
+    if not got:
+        return r
+    m = got[-1]
+    out = dict(r, stop=str(m["stop"]), target=dict(r["target"], price=str(m["target"])))
+    if r.get("order") and m.get("price") is not None:
+        out["order"] = dict(r["order"], price=str(m["price"]))
+    return out
+
+
 def revoke(root, rec_id: str, *, why: str = "cancelled by you", at_ms: int) -> None:
     if not revoked(root, rec_id):
         note(root, rec_id, {"kind": REVOKED, "why": why, "at_ms": at_ms})
@@ -244,7 +261,7 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
     or read for a recommendation. Its fields mean what the plan's do: the buy limit is the worst
     entry, the reference capital the size base, `risk_fraction` the strategy's risk per plan."""
     #: THE ENTRY CHOSEN AT THE TRADE (Builder cadrage 42): its limit and its Target, for the circuit as for its page
-    r = chosen(r, events)
+    r = modified(chosen(r, events), events)
     #: A WAIT (M3) is open as a recommendation is, until the wait ends; an ended wait is closed
     open_ = r["status"] in ("open", WAITING) and (now_ms is None or r["valid_until_ms"] > now_ms)
     worst = r["entry"]["worst_entry"]
@@ -368,7 +385,7 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
     #: THE LIMITS IT CAN BE ENTERED AT, AND THE ONE CHOSEN (Builder cadrage 42) — an entry at once's only
     options = r.get("entry_options") if not (r.get("waiting") or r.get("order")) else None
     picked = (choice(events) or {}).get("name") if options is not None else None
-    r = chosen(r, events)
+    r = modified(chosen(r, events), events)
     p = as_plan(r, now_ms, events, attempt)
     fill = p["execution"]["declared"]
     #: B'S TARGET ONCE FILLED (M3, lot P4): its R multiple from the fill, as the trader places it — never its cap's
