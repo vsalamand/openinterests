@@ -432,6 +432,39 @@ class HyperliquidTransport:
                     "why": _redact(f"{type(exc).__name__}: {exc}")[:300]}
         return read_order_answer(answer, verb=CANCEL)
 
+    def modify(self, requests: list) -> list:
+        """MODIFY ORDERS ON THE BOOK, IN ONE `batchModify` (manual trade mandate §0decies; Testnet trial of
+        2026-11-08): each order named by its cloid and keeping it; a stop sent back as the reducing trigger it is, the
+        rest as a resting Gtc limit. One outcome per request, read as `place` reads an order — and the statuses must
+        be exactly one per request, or none is read: two statuses do not say which is ours."""
+        signer = self._signing()
+        sdk = []
+        for r in requests:
+            buys = r["side"] > 0
+            kind = ({"trigger": {"triggerPx": r["trigger_px"], "isMarket": True, "tpsl": "sl"}}
+                    if r.get("trigger_px") is not None else {"limit": {"tif": "Gtc"}})
+            sdk.append({"oid": r["cloid"], "order": {
+                "coin": r["coin"], "is_buy": buys, "sz": r["qty"],
+                "limit_px": r["trigger_px"] if r.get("trigger_px") is not None else r["limit_px"],
+                "order_type": kind, "reduce_only": bool(r.get("reduce_only")), "cloid": r["cloid"]}})
+        try:
+            answer = signer.bulk_modify_orders_new(sdk)
+        except Exception as exc:
+            # After the call, an exception no longer tells « nothing left » from « left, answer lost »: unknown.
+            return [{"outcome": UNKNOWN, "why": _redact(f"{type(exc).__name__}: {exc}")[:300]} for _ in requests]
+        statuses = ((answer.get("response") or {}).get("data") or {}).get("statuses") \
+            if isinstance(answer, dict) and isinstance(answer.get("response"), dict) else None
+        if not isinstance(statuses, list) or len(statuses) != len(requests):
+            if isinstance(answer, dict) and str(answer.get("status")) != "ok":
+                one = read_order_answer(answer, verb=ORDER)
+                return [dict(one) for _ in requests]
+            return [{"outcome": UNKNOWN, "why": _redact(f"statuts de modification illisibles : {statuses!r}")[:300]}
+                    for _ in requests]
+        return [read_order_answer({**answer, "response": {**answer["response"],
+                                                          "data": {**answer["response"]["data"],
+                                                                   "statuses": [st]}}}, verb=ORDER)
+                for st in statuses]
+
     def set_isolated_leverage(self, coin: str, leverage: int) -> dict:
         """Sets the contract to ISOLATED margin at this leverage (Vincent,
         2026-10-08: every new position is isolated, never cross).

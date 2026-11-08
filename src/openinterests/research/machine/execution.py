@@ -105,7 +105,7 @@ _IN_FLIGHT = (TARGET, SUBMITTED, PARTIAL)
 #: relecture ignorerait disparaîtrait de l'état, et l'état décide d'engager
 #: du capital : il est donc refusé à l'écriture ET à la relecture.
 EVENTS = ("target", "ack", "fill", "closed", "undetermined", "reconciled",
-          "stop", "block", "unblock", "neutralise")
+          "stop", "block", "unblock", "neutralise", "modify", "modified")
 
 #: Le genre d'un ordre qui PROTÈGE. Une seule constante, et un seul
 #: prédicat ci-dessous : la couche de sûreté rejetée en avait deux, et le
@@ -630,7 +630,10 @@ def _derive(lines: list) -> dict:
                 "kind": line.get("kind"),
                 "phase": TARGET, "filled": 0.0, "oid": None,
                 "closed": None, "undetermined": False,
-                "neutralised": False}
+                "neutralised": False,
+                #: EVERY OID THE ORDER HAD (manual trade mandate §0decies: a modify gives a new oid under the same
+                #: cloid) — its fills are counted on all of them; and a modify asked, not answered
+                "oids": [], "modifying": None}
             net.setdefault(line.get("coin"), 0.0)
             continue
 
@@ -669,7 +672,32 @@ def _derive(lines: list) -> dict:
                     "attribuable à deux ordres")
             order["oid"] = oid
             by_oid[oid] = cloid
+            if oid not in order["oids"]:
+                order["oids"].append(oid)
             order["phase"] = _at_least(order["phase"], SUBMITTED)
+        elif event == "modify":
+            #: A MODIFY ASKED, journaled before the network call: its size kept for the answer read later
+            order["modifying"] = {"qty": float(line.get("qty") or order["qty"])}
+        elif event == "modified":
+            #: ITS ANSWER. Accepted: the order moves to the new oid under the same cloid — only a journaled modify does
+            #: (an ack naming another oid is still refused above); refused or read unchanged: nothing moves
+            if line.get("outcome") == "accepted":
+                oid = read_oid(line.get("oid"))
+                if oid is None:
+                    raise ExecutionRefusal(
+                        f"journal ligne {n} : modification acceptée sans `oid` exploitable "
+                        f"({line.get('oid')!r})")
+                if by_oid.get(oid, cloid) != cloid:
+                    raise ExecutionRefusal(
+                        f"journal ligne {n} : l'oid {oid} désigne déjà {by_oid[oid]} — une modification ne "
+                        "rattache pas une identité d'exchange à deux intentions")
+                order["oid"] = oid
+                by_oid[oid] = cloid
+                if oid not in order["oids"]:
+                    order["oids"].append(oid)
+                if line.get("qty") is not None:
+                    order["qty"] = float(line["qty"])
+            order["modifying"] = None
         elif event == "fill":
             got = float(line.get("qty") or 0.0)
             total = float(line.get("total") or order["qty"] or 0.0)
@@ -955,6 +983,67 @@ class Executor:
             f"{cloid} : annulation sans réponse — issue INDÉTERMINÉE, "
             "réconcilier avant toute action sur ce coin", outcome=UNKNOWN)
 
+    def modify_orders(self, changes: list) -> list:
+        """MODIFY ORDERS ON THE BOOK, IN ONE CALL (manual trade mandate §0decies; Testnet trial of 2026-11-08: a limit
+        and its attached stop modified together, each keeping its cloid under a new oid).
+
+        `changes`: `{cloid, qty, limit_px[, trigger_px]}` each. Refused before anything is sent: an order not
+        journaled, without an oid, ended, already being modified, or on an undetermined coin. Each modify is journaled
+        BEFORE the network call; then its answer: accepted (the new oid, the new size), refused (nothing moves), or no
+        answer — the coin undetermined until reconciliation reads which oid lives. Never sent twice."""
+        state = _derive(self.journal.read())
+        requests = []
+        for change in changes:
+            cloid = change["cloid"]
+            order = state["orders"].get(cloid)
+            if order is None:
+                raise ExecutionRefusal(f"{cloid} n'a aucune intention journalisée")
+            if order["coin"] in state["undetermined_coins"]:
+                raise ExecutionRefusal(
+                    f"{order['coin']} est INDÉTERMINÉ — rien ne se modifie sur une incertitude")
+            if order["oid"] is None or order["closed"] or order["phase"] == RECONCILED or order["undetermined"]:
+                raise ExecutionRefusal(f"{cloid} n'est pas un ordre vivant connu — rien à modifier")
+            if order["modifying"] is not None:
+                raise ExecutionRefusal(f"{cloid} : une modification attend déjà sa réponse")
+            requests.append({"cloid": cloid, "coin": order["coin"], "side": order["side"],
+                             "qty": float(change["qty"]), "limit_px": float(change["limit_px"]),
+                             "trigger_px": None if change.get("trigger_px") is None else float(change["trigger_px"]),
+                             "reduce_only": order["reduce_only"], "kind": order["kind"]})
+        for r in requests:
+            self.journal.append({"event": "modify", "cloid": r["cloid"], "coin": r["coin"], "qty": r["qty"],
+                                 "limit_px": r["limit_px"], "trigger_px": r["trigger_px"],
+                                 "candidate": self.candidate})
+        try:
+            answers = self.transport.modify([dict(r) for r in requests])
+        except Exception as exc:                            # noqa: BLE001 — after the call, nothing is established
+            answers = [{"outcome": UNKNOWN, "why": f"{type(exc).__name__}"}] * len(requests)
+        if not isinstance(answers, list) or len(answers) != len(requests):
+            answers = [{"outcome": UNKNOWN, "why": "réponse de modification illisible"}] * len(requests)
+        out, unknown = [], False
+        for r, answer in zip(requests, answers):
+            outcome = _outcome(answer)
+            oid = read_oid(answer.get("oid")) if outcome == ACCEPTED else None
+            if outcome == ACCEPTED and oid is not None:
+                self.journal.append({"event": "modified", "cloid": r["cloid"], "coin": r["coin"],
+                                     "outcome": "accepted", "oid": oid, "qty": r["qty"],
+                                     "candidate": self.candidate})
+                out.append({"outcome": ACCEPTED, "cloid": r["cloid"], "oid": oid})
+            elif outcome == REJECTED:
+                self.journal.append({"event": "modified", "cloid": r["cloid"], "coin": r["coin"],
+                                     "outcome": "rejected", "why": str(answer.get("why") or "")[:300],
+                                     "candidate": self.candidate})
+                out.append({"outcome": REJECTED, "cloid": r["cloid"], "why": answer.get("why")})
+            else:
+                unknown = True
+                self.journal.append({"event": "undetermined", "cloid": r["cloid"], "coin": r["coin"],
+                                     "why": "modification sans réponse", "candidate": self.candidate})
+                out.append({"outcome": UNKNOWN, "cloid": r["cloid"]})
+        if unknown:
+            raise ExecutionRefusal(
+                "modification sans réponse — issue INDÉTERMINÉE, réconcilier avant toute action sur ce coin",
+                outcome=UNKNOWN)
+        return out
+
     # -- la consultation ------------------------------------------------
     def order_status(self, cloid: str) -> dict:
         """`orderStatus(user, cloid)` — RETROUVER un ordre par son identité
@@ -995,7 +1084,7 @@ class Executor:
         status = answer.get("status")
         oid = read_oid(answer.get("oid"))
         if oid is not None and order["oid"] is not None \
-                and oid != order["oid"]:
+                and oid != order["oid"] and order.get("modifying") is None:
             # L'association a posteriori CONFIRME celle de l'accusé ; elle
             # ne la remplace pas. Deux `oid` pour une intention signifient
             # qu'on ne sait plus lequel porte la position.
@@ -1100,17 +1189,21 @@ class Executor:
         for cloid, order in sorted(orders.items()):
             if order["phase"] == RECONCILED or self._never_existed(order):
                 continue
-            if order["oid"] is not None and order["oid"] in live:
+            if order["oid"] is not None and order["oid"] in live and order["modifying"] is None:
                 continue                     # l'exchange le montre vivant
+            #: A MODIFY NOT ANSWERED IS ALWAYS ASKED: which oid lives decides its outcome
             consulted[cloid] = self._consult(cloid, order)
 
         # ---- 3. l'annuaire `oid` → intention, complété par ce que la
         #         consultation vient d'apprendre.
-        by_oid, learned = dict(state["by_oid"]), {}
+        by_oid, learned, moved = dict(state["by_oid"]), {}, {}
         for cloid, seen in sorted(consulted.items()):
             oid = seen["oid"]
             if oid is None:
                 continue
+            if orders[cloid]["modifying"] is not None and orders[cloid]["oid"] is not None:
+                #: THE MODIFY'S OUTCOME, READ: the new oid lives (accepted) or the old one (unchanged)
+                moved[cloid] = oid
             if by_oid.get(oid, cloid) != cloid:
                 raise ExecutionRefusal(
                     f"l'oid {oid} désignerait à la fois {by_oid[oid]} et "
@@ -1145,6 +1238,25 @@ class Executor:
 
         # ---- à partir d'ici seulement, on écrit -----------------------
         blocked = set()
+        for cloid, oid in sorted(moved.items()):
+            order = orders[cloid]
+            changed = oid != order["oid"]
+            self.journal.append({
+                "event": "modified", "cloid": cloid, "coin": order["coin"],
+                "outcome": "accepted" if changed else "unchanged",
+                **({"oid": oid, "qty": order["modifying"]["qty"]} if changed else {}),
+                "candidate": self.candidate,
+                "why": "issue de la modification établie par orderStatus(cloid)"})
+            if order["undetermined"] and self._conclusive(order, consulted[cloid]):
+                self.journal.append({"event": "undetermined", "cloid": cloid, "coin": order["coin"],
+                                     "resolved": True, "candidate": self.candidate,
+                                     "why": "modification lue"})
+            if changed:
+                order["oid"] = oid
+                order["oids"] = order["oids"] + [oid]
+                order["undetermined"] = False
+            elif self._conclusive(order, consulted[cloid]):
+                order["undetermined"] = False
         for cloid, oid in sorted(learned.items()):
             self.journal.append({
                 "event": "ack", "cloid": cloid, "coin": orders[cloid]["coin"],
@@ -1169,7 +1281,9 @@ class Executor:
                 continue
             oid = order["oid"] if order["oid"] is not None \
                 else learned.get(cloid)
-            got = got_by_oid.get(oid, 0.0) if oid is not None else 0.0
+            #: EVERY OID OF THE ORDER (a modify gives a new one): its fills on all of them
+            oids = set(order["oids"]) | ({oid} if oid is not None else set())
+            got = sum(got_by_oid.get(o, 0.0) for o in oids)
             if got > order["filled"] + _EPS:
                 self.journal.append({
                     "event": "fill", "cloid": cloid, "coin": order["coin"],

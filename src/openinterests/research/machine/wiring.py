@@ -35,7 +35,7 @@ from .prelive import PreLiveGate
 #: LES TROIS APPELS DU SDK QUI EXIGENT UN `Cloid`, et eux seuls. Le reste
 #: de l'objet — `wallet`, `account_address`, `withdraw_from_bridge`,
 #: `info`, `post` — est délégué sans transformation.
-CONVERTED = ("order", "market_open", "cancel_by_cloid")
+CONVERTED = ("order", "market_open", "cancel_by_cloid", "bulk_orders", "bulk_modify_orders_new")
 
 
 def _cloid(valeur):
@@ -126,6 +126,13 @@ class _CloidSigner:
 
     def cancel_by_cloid(self, name, cloid):
         return self._signataire.cancel_by_cloid(name, _cloid(cloid))
+
+    def bulk_modify_orders_new(self, modify_requests):
+        """MODIFY BY CLOID (manual trade mandate §0decies): the order it names and the one it keeps, both converted —
+        the SDK calls `.to_raw()` on each."""
+        return self._signataire.bulk_modify_orders_new(
+            [{"oid": _cloid(m["oid"]), "order": {**m["order"], "cloid": _cloid(m["order"].get("cloid"))}}
+             for m in modify_requests])
 
 
 class _SignedTransport(HyperliquidTransport):

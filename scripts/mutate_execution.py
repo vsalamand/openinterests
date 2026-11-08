@@ -6248,6 +6248,34 @@ def this_trade"""},
      "new": """    basis = D(plan["initial_stop"])"""},
     {"property": "M2-taille", "file": QT, "what": "a size above the sealed fiche's quantity is quoted",
      "old": """    if sealed_qty is None or D(str(size)) <= D(str(sealed_qty)):""", "new": """    if True:"""},
+    #: MODIFY AN ORDER ON THE BOOK (manual trade mandate §0decies, lot B1)
+    {"property": "M2-modify", "file": f"{MODULE}/execution.py", "what": "an accepted modify without a readable oid is an identity",
+     "old": """            if outcome == ACCEPTED and oid is not None:""", "new": """            if outcome == ACCEPTED:"""},
+    {"property": "M2-modify", "file": f"{MODULE}/execution.py", "what": "a modified order's fills count on its current oid only",
+     "old": """            oids = set(order["oids"]) | ({oid} if oid is not None else set())""",
+     "new": """            oids = {oid} if oid is not None else set()"""},
+    {"property": "M2-modify", "file": f"{MODULE}/execution.py", "what": "a modify goes out on an undetermined coin",
+     "old": """            if order["coin"] in state["undetermined_coins"]:
+                raise ExecutionRefusal(
+                    f"{order['coin']} est INDÉTERMINÉ — rien ne se modifie sur une incertitude")""",
+     "new": """            if False:
+                raise ExecutionRefusal(
+                    f"{order['coin']} est INDÉTERMINÉ — rien ne se modifie sur une incertitude")"""},
+    {"property": "M2-modify", "file": f"{MODULE}/execution.py", "what": "a new oid is taken without a modify asked",
+     "old": """                and oid != order["oid"] and order.get("modifying") is None:""",
+     "new": """                and oid != order["oid"] and False:"""},
+    {"property": "M2-modify", "file": f"{MODULE}/execution.py", "what": "a second modify goes out before the first is answered",
+     "old": """            if order["modifying"] is not None:
+                raise ExecutionRefusal(f"{cloid} : une modification attend déjà sa réponse")""",
+     "new": """            if False:
+                raise ExecutionRefusal(f"{cloid} : une modification attend déjà sa réponse")"""},
+    {"property": "M2-modify", "file": f"{MODULE}/execution.py", "what": "a modify without an answer leaves the coin determined",
+     "old": """                self.journal.append({"event": "undetermined", "cloid": r["cloid"], "coin": r["coin"],
+                                     "why": "modification sans réponse", "candidate": self.candidate})""",
+     "new": """                pass"""},
+    {"property": "M2-modify", "file": f"{MODULE}/hl_transport.py", "what": "a modify answer with fewer statuses is read",
+     "old": """        if not isinstance(statuses, list) or len(statuses) != len(requests):""",
+     "new": """        if not isinstance(statuses, list):"""},
     {"property": "M2-gestes", "file": f"{MODULE}/execution.py", "what": "a reduce sells the whole position",
      "old": """        qty = float((Decimal(str(abs(net))) * Decimal(str(fraction))).quantize(step, rounding=ROUND_FLOOR))""",
      "new": """        qty = float((Decimal(str(abs(net))) * Decimal("1")).quantize(step, rounding=ROUND_FLOOR))"""},
