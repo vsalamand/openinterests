@@ -20,7 +20,10 @@ captures et tests livrés.
 2. Examine le besoin produit, le contrat (règles, décisions), la cohérence entre surfaces, le fonctionnement réel et la
    solidité des preuves.
 3. Pour chaque promesse importante : cherche un contre-exemple réaliste (données, timing, enchaînement d'actions, état
-   précédent) ; vérifie que les tests et captures couvrent réellement la promesse, pas un cas voisin.
+   précédent) ; vérifie que les tests et captures couvrent réellement la promesse, pas un cas voisin. Quand la
+   livraison agit sur l'extérieur (ordres, état enregistré), suis la skill `verification-contradictoire` : échecs,
+   opérations partielles, changements d'état pendant l'action, et chaque repli — l'état où il laisse l'utilisateur,
+   et s'il change le risque ou le contrat annoncé.
 4. Classe chaque constat : **fait démontré** (reproduction, ligne de code, test), **hypothèse** (plausible, non
    reproduit), **non vérifié** (hors de portée).
 5. Ne retiens que ce qui peut changer la décision de présenter ou de valider. Pas de quota, pas de liste de

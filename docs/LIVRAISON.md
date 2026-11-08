@@ -47,6 +47,13 @@ chaque niveau) :
 - **Le résultat observable, pas l'appel.** Le succès s'établit sur l'état relu
   — le carnet de l'exchange, l'état enregistré, le fichier écrit, l'écran —,
   jamais sur une commande lancée ou une demande envoyée.
+- **La garantie, pas l'exemple** (Vincent 2026-11-08). Avant de présenter,
+  chaque garantie annoncée est confrontée aux échecs, aux opérations
+  partielles, aux changements d'état pendant l'action et à ses propres
+  replis ; un repli qui laisse moins de protection ou un autre contrat
+  qu'annoncé se corrige ou se présente comme un changement matériel ; les
+  conclusions ne disent pas plus que les preuves. Méthode : skill
+  `verification-contradictoire`, proportionnée au risque.
 
 ## Le chemin ordinaire
 
