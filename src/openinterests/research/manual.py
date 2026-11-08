@@ -177,6 +177,32 @@ def draft_path(root, coin: str) -> Path:
     return folder(root) / DRAFTS / f"{_slug(coin)}.json"
 
 
+def _rev_path(root, coin: str) -> Path:
+    return folder(root) / DRAFTS / f".{_slug(coin)}.rev"
+
+
+def revision(root, coin: str) -> int:
+    """AN ASSET'S PREPARATION REVISION, WHICH ONLY GROWS (GPT review of #1223's closure: dropped then made again, it
+    restarted at 1 and an old tab's revision 1 changed the new one): kept beside the drafts, across drops."""
+    try:
+        kept = int(_rev_path(root, coin).read_text().strip() or 0)
+    except (OSError, ValueError):
+        kept = 0
+    try:
+        own = int((json.loads(draft_path(root, coin).read_text()) or {}).get("rev") or 0)
+    except (OSError, ValueError, AttributeError):
+        own = 0
+    return max(kept, own)
+
+
+def _set_revision(root, coin: str, rev: int) -> None:
+    p = _rev_path(root, coin)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f"{p.name}.tmp")
+    tmp.write_text(f"{int(rev)}\n")
+    os.replace(tmp, p)
+
+
 def draft(root, coin: str) -> "dict | None":
     try:
         got = json.loads(draft_path(root, coin).read_text())
@@ -210,8 +236,9 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     written. A Market entry keeps no price: its price is the market's at Approve."""
     d = dict(draft(root, coin) or {"coin": coin, "direction": "long", "kind": "market"})
     #: THE REVISION A PAGE CHANGES (independent review of #1223): reset by another page since, the change is refused —
-    #: never a preparation rebuilt on a default under the trader's eyes
-    if "base" in changes and str(changes["base"]) != str(int(d.get("rev") or 0)):
+    #: never a preparation rebuilt on a default under the trader's eyes; the asset's revision, never the draft's alone
+    now_rev = revision(root, coin)
+    if "base" in changes and str(changes["base"]) != str(now_rev):
         raise Refused("changed in another page")
     if "direction" in changes:
         if changes["direction"] not in SIDES:
@@ -249,7 +276,8 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     if changes.get("page") is True:
         d["page"] = True
     #: EACH SAVE ITS REVISION (GPT review of #1223): a page left names the preparation it left, never a newer one
-    d["rev"] = int(d.get("rev") or 0) + 1
+    d["rev"] = now_rev + 1
+    _set_revision(root, coin, d["rev"])
     p = draft_path(root, coin)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.tmp")
@@ -318,8 +346,15 @@ def stale(options: dict, now_ms: int) -> "str | None":
     return {"1h": "1H", "4h": "4H", "1d": "1D"}[late[0]] if late else None
 
 
-def drop_draft(root, coin: str) -> None:
+def drop_draft(root, coin: str, *, base=None) -> bool:
+    """The preparation dropped, its revision grown past it: a page holding it can no longer change what follows. With
+    `base`, only the preparation of that revision (a visit's reset names the one it saw): a newer one is kept."""
+    now_rev = revision(root, coin)
+    if base is not None and str(base) != str(now_rev):
+        return False
     try:
         draft_path(root, coin).unlink()
     except FileNotFoundError:
         pass
+    _set_revision(root, coin, now_rev + 1)
+    return True
