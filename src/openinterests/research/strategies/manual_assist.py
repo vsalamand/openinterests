@@ -47,11 +47,17 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         _t, unit_c, daily, four, _close = hit
         out = eo.manual_options(unit_c, daily, four, unit=unit, at_ms=now_ms, direction=d.get("direction", "long"),
                                 price=Decimal(str(mid)), entry=d.get("entry") if d.get("kind") == "limit" else None,
-                                stop=d.get("stop"), step=lambda v: plans.price_step(Decimal(str(v)), sizes[coin]),
-                                sz=sizes[coin], reference="price" if d.get("reference") == "price" else "entry")
-        close = manual.last_close(unit, now_ms)
+                                stop=d.get("stop"), target=d.get("target"), sz=sizes[coin],
+                                reference="price" if d.get("reference") == "price" else "entry",
+                                #: THE MOVE A FIB'S PRICE WAS TAKEN ON (R2): kept, first, whatever the unit shown
+                                frozen=(d.get("entry_opt") or {}).get("move") if d.get("kind") == "limit" else None)
+        #: EACH OPTION ITS UNIT AND THAT UNIT'S LAST CLOSE — a move's levels their move's (a 4H move kept, read on 1H)
+        def stamped(o):
+            u = o.get("unit") or unit
+            return dict(o, unit=u, close_ms=manual.last_close(u, now_ms))
         for k in ("entry", "stop", "target"):
-            out[k] = [dict(o, unit=unit, close_ms=close) for o in out.get(k) or ()]
+            out[k] = [stamped(o) for o in out.get(k) or ()]
+        out["moves"] = [dict(m, levels=[stamped(o) for o in m.get("levels") or ()]) for m in out.get("moves") or ()]
         #: A MARKET WITHOUT CANDLES ON THIS UNIT SAYS SO (Vincent's test, 2026-11-06: ZEC's windows empty on Testnet,
         #: its reasons kept but never shown) — the window's one line, never an empty list
         if isinstance(unit_c, list) and not unit_c and not any(out[k] for k in ("entry", "stop", "target")):
@@ -89,34 +95,37 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         if body.get("refresh"):
             return {"refresh": refresh(coin, d, mid, sizes, now_ms)}
         out = options(coin, unit, d, mid, sizes, now_ms) if unit in eo.MANUAL_UNITS else dict(none)
+        #: THE PRICES SET, FOR THE FIELD'S RR (R5): a limit's entry, the stop, the Target
         return dict(out, unit=unit,
-                    chosen={k: d.get(f"{k}_from") for k in ("entry", "stop", "target") if d.get(f"{k}_from")})
+                    chosen={k: d.get(f"{k}_from") for k in ("entry", "stop", "target") if d.get(f"{k}_from")},
+                    set={k: d.get(k) for k in ("stop", "target") if d.get(k)}
+                    | ({"entry": d["entry"]} if d.get("kind") == "limit" and d.get("entry") else {}))
 
     def refresh(coin, d, mid, sizes, now_ms) -> dict:
-        """EACH ASSISTED PRICE APPLIED, RECOMPUTED ON ITS OWN UNIT at its last close (mandate §1.3: until Confirm),
-        whatever unit the chart shows — the Entry first, the Stop from it; a typed price and the Target are never
-        here. An option gone or now on the wrong side: why, its price left as it was."""
+        """EACH ASSISTED PRICE TAKEN, CHECKED AT ITS UNIT'S CLOSE (R2, reviews/47, ratified by Vincent 2026-11-07: « un
+        prix pris ne bouge jamais tout seul » — never recomputed): its price kept; its side judged — the Entry against
+        the price now, the Stop against the Entry —, why said when it no longer serves. A typed price and the Target are
+        never here."""
         got = {}
+        short = d.get("direction") == "short"
         for k in ("entry", "stop"):
             opt = d.get(f"{k}_opt")
-            if not opt or opt.get("unit") not in eo.MANUAL_UNITS or (k == "entry" and d.get("kind") != "limit"):
+            if not opt or opt.get("unit") not in eo.MANUAL_UNITS or (k == "entry" and d.get("kind") != "limit") \
+                    or d.get(k) in (None, ""):
                 continue
-            out = options(coin, opt["unit"], d, mid, sizes, now_ms)
-            o = next((x for x in out[k] if x["name"] == opt["name"]), None)
-            if o is None or o.get("why"):
-                #: NOT USABLE AT THIS CLOSE — not read, gone, or now on the wrong side: the choice kept, why said, its
-                #: close the one it was checked at; never turned into a typed price (independent review of UX-M2)
-                #: ITS OWN UNIT'S CANDLES FIRST (an EMA, a swing, a Fib read them), then the key levels' (Daily, 4h)
-                unk = out.get("unknown") or {}
-                #: A FIB NO LONGER PROPOSED (D3's guards): its own reason, never another option's
-                fib_why = (out.get("fib") or {}).get("why") if opt["name"].startswith("Fib ") else None
-                why = (o or {}).get("why") or fib_why or unk.get("swing") or unk.get("Fib") \
-                    or next(iter(unk.values()), None) or "not available now"
-                got[k] = {"name": opt["name"], "unit": opt["unit"], "why": why,
-                          "close_ms": manual.last_close(opt["unit"], now_ms)}
-                continue
-            got[k] = {"price": o["price"], "words": o["words"], "name": o["name"], "unit": o["unit"],
-                      "close_ms": o["close_ms"]}
-            d = dict(d, **{k: o["price"]})
+            v = Decimal(str(d[k]))
+            ref = Decimal(str(mid)) if k == "entry" else Decimal(str(d["entry"])) if d.get("kind") == "limit" and d.get("entry") \
+                else Decimal(str(mid))
+            word = "price" if k == "entry" or d.get("kind") != "limit" else "entry"
+            #: A STOP AT THE ENTRY IS SAID SO, AS THE WINDOW SAYS IT (independent review of the built windows)
+            if k == "stop" and v == ref:
+                why = f"at the {word}"
+            elif k == "entry":
+                why = None if (v > ref if short else v < ref) else ("under the price" if short else "above the price")
+            else:
+                why = None if (v > ref if short else v < ref) else (f"under the {word}" if short else f"above the {word}")
+            close = manual.last_close(opt["unit"], now_ms)
+            item = {"name": opt["name"], "unit": opt["unit"], "close_ms": close, **({"move": opt["move"]} if opt.get("move") else {})}
+            got[k] = dict(item, why=why) if why else dict(item, price=d[k], words=d.get(f"{k}_from") or opt["name"])
         return got
     return run

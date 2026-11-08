@@ -94,7 +94,8 @@ def test_on_a_computer_the_price_is_chosen_over_the_trade_column(tmp_path, sdk_t
     box, col = p.locator(".pm.full").bounding_box(), p.locator(".dside").bounding_box()
     assert abs(box["x"] - col["x"]) < 2 and abs(box["width"] - col["width"]) < 2 and p.is_visible(".pm.full .x")
     assert p.locator("#oichart").bounding_box()["x"] + p.locator("#oichart").bounding_box()["width"] <= box["x"] + 1
-    assert p.inner_text(".pm.full h3") == "Stop Market buy"
+    #: STOP AND TARGET SAY THE TRADE'S SIDE (R8, reviews/47)
+    assert p.inner_text(".pm.full h3") == "Stop Long"
     p.keyboard.press("Escape")
     p.wait_for_selector(".pm.full", state="detached")
     srv.server.shutdown()
@@ -274,6 +275,7 @@ def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
     p.wait_for_selector('.pm.full [data-pr="13.20"]')
     assert p.locator('.pm.full [data-pr="9.40"]').count() == 0
     p.click('.pm.full [data-pr="13.20"]')
+    p.click(".pm.full .pgo")                                            # taken in the field, then Confirm (R5, R10)
     p.wait_for_selector('[data-menu="target"][data-v="13.2"]')
     from openinterests.research import manual
     assert manual.draft(s.root, "AVAX")["target"] in ("13.2", "13.20") and manual.draft(s.root, "AVAX")["stop"] == "10"

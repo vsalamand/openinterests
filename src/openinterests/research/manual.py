@@ -257,9 +257,28 @@ def _option(o) -> "dict | None":
     if not isinstance(o, dict) or o.get("unit") not in UNIT_MS:
         return None
     try:
-        return {"name": str(o["name"])[:60], "unit": o["unit"], "close_ms": int(o["close_ms"])}
+        out = {"name": str(o["name"])[:60], "unit": o["unit"], "close_ms": int(o["close_ms"])}
     except (KeyError, TypeError, ValueError):
         return None
+    #: A FIB'S PRICE KEEPS ITS MOVE (R2, reviews/47): never recomputed, drawn again at the next opening
+    move = frozen_move(o.get("move"))
+    return dict(out, move=move) if move else out
+
+
+def frozen_move(o) -> "dict | None":
+    """A MOVE KEPT WITH THE PRICE TAKEN ON IT (R2, reviews/47, ratified by Vincent 2026-11-07): `{"low", "high",
+    "t_low", "t_high", "unit"}`, its low under its high, or None."""
+    if not isinstance(o, dict) or o.get("unit") not in UNIT_MS:
+        return None
+    try:
+        low, high = D(str(o["low"])), D(str(o["high"]))
+        t_low, t_high = int(o["t_low"]), int(o["t_high"])
+    except (KeyError, TypeError, ValueError, ArithmeticError, InvalidOperation):
+        return None
+    if not (low.is_finite() and high.is_finite() and D(0) < low < high):
+        return None
+    return {"low": format(low.normalize(), "f"), "high": format(high.normalize(), "f"), "t_low": t_low,
+            "t_high": t_high, "unit": o["unit"]}
 
 
 def last_close(unit: str, now_ms: int) -> int:

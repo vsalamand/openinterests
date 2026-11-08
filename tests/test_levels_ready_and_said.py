@@ -192,22 +192,33 @@ def test_a_market_not_traded_here_has_one_source_of_prices(tmp_path, sdk_types):
     assert s.desk.asset_view("AVAX")["chart"]["net"] == "main"
 
 
-def _fib_body(unit="4h", why=None):
+def _fib_body(unit="4h", why=None, chosen=None):
+    """An answer of `/api/strategies/assisted` as `manual_options` writes it (reviews/47): the move in use and its levels,
+    the period levels with their normal name and their short one, the price now 10.5."""
     t = 1_790_000_000_000
 
     def opt(name, price, **k):
-        return dict({"name": name, "price": price, "words": f"{name} words", "unit": unit, "close_ms": 0}, **k)
-    fib = {"why": why} if why else {"low": "9.6", "high": "10.6", "t_low": t, "t_high": t + 14_400_000 * 3}
-    entry = [] if why else [opt("Fib 38.2% · 4H", "10.218"), opt("Fib 50% · 4H", "10.1"), opt("Fib 61.8% · 4H", "9.982")]
-    entry += [opt("Daily · Open", "10.05"), opt("Weekly · Open", "10.05"), opt("EMA 20 · 4H", "10.6", why="above the price")]
-    stop = [opt("Swing low · 4H", "9.599", level="9.6")]
-    return {"unit": unit, "entry": entry, "stop": stop, "target": [], "fib": fib, "chosen": {}}
+        return dict({"name": name, "label": name, "price": price, "words": f"{name} words", "unit": unit, "close_ms": 0}, **k)
+    fibs = [opt(f"Fib {x}% · 4H", p, label=f"Fib {x}%", fib=True, words=f"Fib {x}% · 4H · 9.6 → 10.6")
+            for x, p in (("23.6", "10.364"), ("38.2", "10.218"), ("50", "10.1"), ("61.8", "9.982"), ("78.6", "9.814"))]
+    move = {"low": "9.6", "high": "10.6", "t_low": t, "t_high": t + 14_400_000 * 3, "unit": unit, "levels": fibs}
+    entry = [] if why else list(fibs)
+    entry += [opt("Daily · Open", "10.05", label="Daily Open", words="DO"),
+              opt("Weekly · Open", "10.05", label="Weekly Open", words="WO"),
+              opt("EMA 20 · 4H", "10.6", why="above the price")]
+    stop = [opt("Swing low · 4H", "9.6", rr="2.0"), opt("Weekly · Previous high", "10.8", label="Previous Week High",
+                                                   words="PWH", why="above the entry")]
+    return {"unit": unit, "price": "10.5", "ref": "10.1", "dir": "long", "entry": entry, "stop": stop, "target": [],
+            "moves": [] if why else [move], "fib": {"why": why} if why else {k: move[k] for k in ("low", "high", "t_low", "t_high")},
+            "chosen": chosen or {}, "set": {"entry": "10.1", "target": "11.1"}}
 
 
-def test_the_entry_window_says_the_move_its_fib_comes_from(tmp_path, sdk_types, browser):
-    """D2 (Vincent, 2026-11-07): the window's title says the order; the Fib together under its two ends, dated, in the
-    order of the move, drawn on the chart while the window is open (on a computer); the other levels one row per
-    price, every name at that price on it; no « level » under a stop's price."""
+def test_the_entry_window_says_the_move_and_its_levels_in_one_list(tmp_path, sdk_types, browser):
+    """R1, R3, R6, R9 (reviews/47, decided by Vincent 2026-11-07): the window's title says the order; the move on top,
+    its two prices, its days, its size; its levels in the one list with the others, by distance to the price, one row
+    per price with every normal name on it; on the chart the move's two ends only — a level pointed drawn alone, in the
+    Entry's colour, its short name; the Stop's window says the trade's side (R8), its level at its own price, the
+    wrong side folded under its reason; « Confirm » (R10)."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
     _candles(s)
@@ -219,22 +230,30 @@ def test_the_entry_window_says_the_move_its_fib_comes_from(tmp_path, sdk_types, 
     lines = "() => document.getElementById('oichart').oiChart.oiSeries.priceLines().length"
     before = p.evaluate(lines)
     p.click('[data-menu="entry"]')
-    p.wait_for_selector(".pm.full [data-fi]")
+    p.wait_for_selector(".pm.full .mv")
     w = text(p.inner_html(".pm.full"))
-    assert w.startswith("Entry Limit buy") and "Fib · 4H Low $9.6000" in w and "High $10.600" in w, w
-    assert [p.inner_text(f'.pm.full [data-fi="{i}"] span') for i in range(3)] == ["Fib 38.2%", "Fib 50%", "Fib 61.8%"]
-    assert p.locator('.pm.full .o[data-pr="10.05"]').count() == 1
-    assert "Weekly · Open" in p.inner_text('.pm.full .o[data-pr="10.05"]')
-    assert p.evaluate(lines) == before + 5                     # three levels and the two ends
+    assert w.startswith("Entry Limit buy") and "Fib · 4H $9.6000 → $10.600" in w and "+10.4%" in w, w
+    assert p.inner_text(".pm.full .pgo") == "Confirm"
+    names = p.eval_on_selector_all(".pm.full .lv:not(.off) span:first-child", "xs => xs.map(x => x.textContent)")
+    assert names == ["Fib 23.6%", "Fib 38.2%", "Fib 50%", "Daily Open · Weekly Open", "Fib 61.8%", "Fib 78.6%"], names
+    assert p.evaluate("() => window.oiWindowMarks.markers().length") == 2
+    assert p.evaluate(lines) == before                          # no scale drawn: the move's two ends only
+    p.hover('.pm.full .lv[data-pr="10.05"]')
+    assert p.evaluate(lines) == before + 1
+    assert p.evaluate("() => document.getElementById('oichart').oiChart.oiSeries.priceLines().map(l => l.options().title)").count("DO") == 1
     p.click(".pm.full .x")
     assert p.evaluate(lines) == before
     p.click('[data-menu="stop"]')
-    p.wait_for_selector('.pm.full [data-pr="9.599"]')
-    assert "level" not in p.inner_text(".pm.full")
+    p.wait_for_selector('.pm.full [data-pr="9.6"]')
+    w = text(p.inner_html(".pm.full"))
+    assert w.startswith("Stop Long") and "RR 2.0" in w and "step" not in w and "Above the entry · 1" in w, w
+    assert p.locator(".pm.full .lv.off").count() == 0
     srv.server.shutdown()
 
 
-def test_no_fib_says_why(tmp_path, sdk_types, browser):
+def test_no_move_no_fib_category(tmp_path, sdk_types, browser):
+    """Vincent's comments on the page (2026-11-07): « pas de catégorie fib s'il n'y a pas de fib », « ne pas afficher ça
+    s'il n'y a pas de fib levels » — the levels alone."""
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
     srv = Served(s, tmp_path, assisted=lambda b: _fib_body(why="one-candle move"))
@@ -242,8 +261,9 @@ def test_no_fib_says_why(tmp_path, sdk_types, browser):
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
-    p.wait_for_selector(".pm.full .o.off")
-    assert "Fib · 4H No Fib one-candle move" in text(p.inner_html(".pm.full"))
+    p.wait_for_selector('.pm.full .lv[data-pr="10.05"]')
+    w = text(p.inner_html(".pm.full"))
+    assert "Fib" not in w and "one-candle" not in w, w
     srv.server.shutdown()
 
 
@@ -261,7 +281,8 @@ def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browse
     p.wait_for_selector('.pm.full [data-lu="4h"].on')
     p.click('.pm.full [data-lu="1h"]')
     p.wait_for_selector('#oitf [data-tf="1h"].on')
-    p.wait_for_function("() => [...document.querySelectorAll('.pm.full .g')].some(g => g.textContent.includes('1H'))")
+    p.wait_for_selector('.pm.full [data-lu="1h"].on')
+    p.wait_for_function("() => document.querySelector('.pm.full .mv') !== null")
     assert "1h" in asked
     srv.server.shutdown()
 
@@ -290,39 +311,53 @@ def test_a_market_not_traded_draws_no_plan(tmp_path, sdk_types):
     assert p["held"] == [] and p["stop"] is None and p["target"] is None
 
 
-def test_a_row_at_one_price_is_its_named_level(tmp_path, sdk_types, browser):
-    """Independent review (IMPORTANT): one row per price took « Nearest support » as its identity — chosen, the
-    entry followed the nearest level at each close, not the level the trader saw. The row is the named level, the
-    nearest one said under it."""
+def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, sdk_types, browser):
+    """R5, R10, R2: a level touched goes in the field, ticked, its distance and its RR said; « Confirm » sets it with
+    its origin — a Fib's with its move —; a price typed is drawn while it is typed, its distance in the field."""
     from openinterests.research import manual
     s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
-    body = _fib_body()
-    body["entry"].insert(3, {"name": "Nearest support", "price": "10.05", "words": "Daily · Open", "unit": "4h", "close_ms": 0})
-    srv = Served(s, tmp_path, assisted=lambda b: body)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "stop": "9.5", "target": "11.1"})
+    _candles(s)
+    srv = Served(s, tmp_path, assisted=lambda b: dict(_fib_body(), set={"stop": "9.5", "target": "11.1"}))
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
+    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
     p.click('[data-menu="entry"]')
-    p.wait_for_selector('.pm.full .o[data-pr="10.05"]')
-    row = p.inner_text('.pm.full .o[data-pr="10.05"] span')
-    assert row.startswith("Daily · Open") and "Nearest support" in row, row
-    p.click('.pm.full .o[data-pr="10.05"]')
-    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
-    assert manual.draft(s.root, "AVAX")["entry_opt"]["name"] == "Daily · Open"
+    p.wait_for_selector('.pm.full .lv[data-pr="10.1"]')
+    p.click('.pm.full .lv[data-pr="10.1"]')
+    assert p.input_value(".pm.full .pin") == "10.100"
+    assert p.inner_text('.pm.full .lv.on span').startswith("\u2713 Fib 50%")
+    assert p.inner_text(".pm.full .tz") == "\u22123.8% \u00b7 RR 1.7"            # (10.1/10.5 − 1); (11.1 − 10.1)/(10.1 − 9.5)
+    p.click(".pm.full .pgo")
+    p.wait_for_function("() => !document.querySelector('.pm.full') && !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry"] == "10.1" and d["entry_from"] == "Fib 50% · 4H · 9.6 → 10.6"
+    assert d["entry_opt"]["name"] == "Fib 50% · 4H" and d["entry_opt"]["move"]["low"] == "9.6"
+    #: A PRICE TYPED: drawn while typed, its distance in the field, no origin
+    lines = "() => document.getElementById('oichart').oiChart.oiSeries.priceLines().map(l => l.options().title)"
+    p.click('[data-menu="target"]')
+    p.wait_for_selector(".pm.full .pin")
+    p.fill(".pm.full .pin", "11.4")
+    assert "Target" in p.evaluate(lines)
+    assert p.inner_text(".pm.full .tz").startswith("+12.9%")                       # from the entry, 10.1
     srv.server.shutdown()
 
 
 def test_a_fib_chosen_keeps_its_ends_marked_when_the_candles_come_late(tmp_path, sdk_types, browser):
     """Independent review (IMPORTANT): on Testnet the chart is drawn when its candles come — the ends of a Fib chosen
-    were looked for before, and never marked. They are marked once the chart is drawn, however late."""
+    were looked for before, and never marked. They are marked once the chart is drawn, however late — from the move
+    kept with the price (R2), whatever the unit shown."""
     import json as _json
     s = scene(tmp_path)
-    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1",
-                            "entry_from": "Fib 50% · 4H · 9.6 → 10.6"})
+    now = s.now_ms()
+    step = 14_400_000
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "entry_from": "Fib 50% · 4H · 9.6 → 10.6",
+                            "entry_opt": {"name": "Fib 50% · 4H", "unit": "4h", "close_ms": now // step * step,
+                                          "move": {"low": "9.6", "high": "10.6", "t_low": now // step * step - 20 * step,
+                                                   "t_high": now // step * step - 10 * step, "unit": "4h"}}})
     srv = Served(s, tmp_path, assisted=lambda b: _fib_body())
     p = browser.new_page(viewport={"width": 1280, "height": 900})
-    now = s.now_ms()
 
     def info(route):
         body = _json.loads(route.request.post_data or "{}")
@@ -330,7 +365,6 @@ def test_a_fib_chosen_keeps_its_ends_marked_when_the_candles_come_late(tmp_path,
             return route.abort()
         import time
         time.sleep(1.5)
-        step = 14_400_000
         rows = [{"t": now // step * step - (60 - i) * step, "T": now // step * step - (59 - i) * step - 1, "o": "10",
                  "h": "10.5", "l": "9.8", "c": "10.2", "v": "1", "i": "4h", "s": "AVAX", "n": 1} for i in range(60)]
         return route.fulfill(status=200, content_type="application/json", body=_json.dumps(rows))
@@ -354,3 +388,83 @@ def test_a_one_candle_move_says_its_candle():
     got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
                             direction="long", price=89.35)
     assert got["fib"] == {"why": "one-candle move", "t": cs[200]["t"]}
+
+
+def test_reopened_the_row_ticked_is_the_price_set_and_latest_is_the_market_s_last_move(tmp_path, sdk_types, browser):
+    """Independent review of the built windows (IMPORTANT, demonstrated): reopened after its level moved (an EMA at a
+    close, R2 keeping the price), the window ticked the level by its origin alone — a price that is not the one set.
+    A row is ticked only at the price in the field; and « Latest » is said by the answer, on the market's last move."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.06", "entry_from": "DO"})
+    body = _fib_body(chosen={"entry": "DO"})
+    body["moves"][0]["latest"] = False
+    older = dict(body["moves"][0], low="9.2", high="10.6", latest=True)
+    body["moves"].append(older)
+    srv = Served(s, tmp_path, assisted=lambda b: body)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector('.pm.full .lv[data-pr="10.05"]')
+    assert p.input_value(".pm.full .pin") == "10.060" and p.locator(".pm.full .lv.on").count() == 0
+    assert p.locator(".pm.full .mv .tag").count() == 0
+    p.click(".pm.full .mv")
+    assert p.inner_text('.pm.full .mvl [data-mi="1"] .tag').upper() == "LATEST"
+    srv.server.shutdown()
+
+
+def test_a_move_explored_then_confirm_keeps_the_fib_s_origin(tmp_path, sdk_types, browser):
+    """GPT review of bad4cbd5 (IMPORTANT, reproduced): a Fib set, its window reopened, another move chosen, then Confirm
+    with no level taken nor price typed — the price stayed, its origin and its move were erased, the assisted price
+    turned typed in silence. With nothing new taken or typed, Confirm keeps the price set and its origin."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    t = 1_790_000_000_000
+    move = {"low": "9.6", "high": "10.6", "t_low": t, "t_high": t + 14_400_000 * 3, "unit": "4h"}
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "entry_from": "Fib 50% · 4H · 9.6 → 10.6",
+                            "entry_opt": {"name": "Fib 50% · 4H", "unit": "4h", "close_ms": s.now_ms() // 14_400_000 * 14_400_000,
+                                          "move": move}})
+    body = _fib_body(chosen={"entry": "Fib 50% · 4H · 9.6 → 10.6"})
+    body["moves"].append(dict(body["moves"][0], low="9.2", levels=[dict(o, price="9.9", words="Fib 50% · 4H · 9.2 → 10.6")
+                                                                  for o in body["moves"][0]["levels"][2:3]]))
+    srv = Served(s, tmp_path, assisted=lambda b: body)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector(".pm.full .lv.on")
+    p.click(".pm.full .mv")
+    p.click('.pm.full .mvl [data-mi="1"]')
+    p.click(".pm.full .pgo")
+    p.wait_for_selector(".pm.full", state="detached")
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry"] == "10.1" and d["entry_from"] == "Fib 50% · 4H · 9.6 → 10.6" and d["entry_opt"]["move"]["low"] == "9.6"
+    srv.server.shutdown()
+
+
+def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, sdk_types, browser):
+    """GPT review of bad4cbd5 (IMPORTANT, reproduced): on a phone 1H then 1D asked, 1H failing late, 1D answering —
+    1H's failure wrote « Not read » and 1D's levels were then ignored. An older read, answered or failed, never touches
+    the window of the read asked now."""
+    import json as _json
+    from tests.inplace_harness import Held
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    srv = Served(s, tmp_path, assisted=lambda b: _fib_body(b.get("unit") or "4h"))
+    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    held = Held(p, re.compile(r".*/api/strategies/assisted$"), first=2, count=None)
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector(".pm.full .lv")
+    p.click('.pm.full [data-lu="1h"]')
+    held.wait(p, 1)
+    p.click('.pm.full [data-lu="1d"]')
+    held.wait(p, 2)
+    held.routes[0].fulfill(status=500, content_type="application/json", body="{}")    # 1H fails, late
+    p.wait_for_timeout(300)
+    held.answer(1, _json.dumps(_fib_body("1d")))                                       # 1D answers
+    p.wait_for_selector(".pm.full .lv", timeout=5000)
+    assert "Not read" not in p.inner_text(".pm.full")
+    srv.server.shutdown()

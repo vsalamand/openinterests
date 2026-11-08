@@ -1,6 +1,6 @@
-"""A MANUAL TRADE'S ASSISTED PRICES (manual trade process mandate §1.3, lot 2b): each option's price equals its
-definition recomputed from the scene's candles on the chart's unit — Fib from the last confirmed swing pivot, EMA on the
-unit, the stop one price step beyond its level — admissible on its side only, the others greyed with their reason;
+"""A MANUAL TRADE'S ASSISTED PRICES (manual trade process mandate §1.3, lot 2b; reviews/47): each option's price
+equals its definition recomputed from the scene's candles on the chart's unit — Fib from the move in use, EMA on the
+unit, the stop at its level — admissible on its side only, the others greyed with their reason;
 15m and 1W « not available on this unit »."""
 from __future__ import annotations
 
@@ -47,23 +47,27 @@ def test_ema_is_the_unit_s_and_its_side_is_said():
     assert got["entry"][-1].get("why")                                          # the greyed after the others
 
 
-def test_the_stop_is_one_price_step_under_its_level_and_admissible_under_the_entry_only():
-    _cs, got = run(entry="100", step=lambda v: D("0.01"))
+def test_the_stop_is_at_its_level_and_admissible_under_the_entry_only():
+    """R7 (reviews/47, ratified by Vincent 2026-11-07): a stop taken on a level sits AT it — no price step beyond; R4:
+    the Swing low is the move's start, the one the Fib is drawn from."""
+    _cs, got = run(entry="100")
     swing = next(o for o in got["stop"] if o["name"] == "Swing low · 4H")
-    assert D(swing["level"]) == D("89.0") and D(swing["price"]) == D("88.99") and "why" not in swing
-    _cs, got = run(entry="88", step=lambda v: D("0.01"))
+    assert D(swing["price"]) == D("89.0") and "why" not in swing and D(swing["price"]) == D(got["fib"]["low"])
+    _cs, got = run(entry="88")
     assert next(o for o in got["stop"] if o["name"] == "Swing low · 4H")["why"] == "above the entry"
-    #: A STOP ON THE ENTRY'S OWN LEVEL is no stop (UX-M2 scene, 2026-11-02: an Entry on Weekly · Previous low offered
-    #: that level one price step under it as the first Stop, RR 2219): the level itself must be beyond the entry
-    _cs, got = run(entry="89.0", step=lambda v: D("0.01"))
+    #: A STOP ON THE ENTRY'S OWN LEVEL is no stop (UX-M2 scene, 2026-11-02): the level itself must be beyond the entry
+    _cs, got = run(entry="89.0")
     assert next(o for o in got["stop"] if o["name"] == "Swing low · 4H")["why"] == "at the entry"
 
 
 def test_a_short_mirrors_and_a_target_says_its_rr():
-    _cs, got = run(direction="short", price=110, entry="110", stop="115")
-    assert all(o.get("why") != "under the price" for o in got["entry"] if D(o["price"]) > 110)
+    """A Short's Target: the move's end (R4), its RR from the entry and the stop set."""
+    cs = _waves()
+    got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
+                            direction="short", price=83.2, entry="90", stop="99")
+    assert all(o.get("why") != "under the price" for o in got["entry"] if D(o["price"]) > D("83.2"))
     swing_low = next(o for o in got["target"] if o["name"] == "Swing low · 4H")
-    assert D(swing_low["price"]) == D("89.0") and swing_low["rr"] == str(((D("89.0") - 110) / (110 - D(115))).quantize(D("0.1")))
+    assert D(swing_low["price"]) == D("82.6") and swing_low["rr"] == str(((D("82.6") - 90) / (90 - D(99))).copy_abs().quantize(D("0.1")))
 
 
 def test_fifteen_minutes_and_a_week_are_not_available():
@@ -77,13 +81,13 @@ def test_every_price_is_one_the_contract_can_send_and_a_position_s_reference_is_
     the Builder's own (`representable_price`: a buy rounded down, a sell up); a position's Move stop greys what sits on
     the wrong side of the price now, said so."""
     from openinterests.research.machine.l4.intention import BUY, SELL, representable_price
-    _cs, got = run(entry="100.123456", step=lambda v: D("0.01"), sz=2)
+    _cs, got = run(entry="100.123456", sz=2)
     sides = {"entry": BUY, "stop": SELL, "target": SELL}
     for key, side in sides.items():
         for o in got[key]:
             assert D(o["price"]) == D(str(representable_price(float(D(o["price"])), side=side, sz_decimals=2, ecart=D(0)))), (key, o)
     assert any(D(o["price"]) != D(o["price"]).quantize(D("0.0001")) or "." in o["price"] for o in got["entry"])
-    _cs, got = run(step=lambda v: D("0.01"), sz=2, reference="price")
+    _cs, got = run(sz=2, reference="price")
     assert {o["why"] for o in got["stop"] if o.get("why")} <= {"above the price", "at the price"}
 
 
@@ -108,8 +112,10 @@ def test_no_fib_on_a_one_candle_move_nor_on_a_broken_start():
     cs[200]["h"] = 95.0
     got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,
                             direction="long", price=89.35)
-    assert not [o for o in got["entry"] if o["name"].startswith("Fib")]
+    assert not [o for o in got["entry"] if o["name"].startswith("Fib")] and got["moves"] == []
     assert got["fib"]["why"].startswith("one-candle move")
+    #: NO MOVE, NO SWING (R4: the Stop's and the Target's swings are the move's ends): why said
+    assert not [o for o in got["stop"] if o["name"].startswith("Swing")] and got["unknown"]["Swing"].startswith("one-candle")
     cs = candles(n=260, low_at=200)
     cs[-1]["l"] = 88.0                                         # a lower low since, not yet a confirmed pivot
     got = eo.manual_options(cs, "Daily candles not read", "4h candles not read", unit="4h", at_ms=cs[-1]["t"] + H4,

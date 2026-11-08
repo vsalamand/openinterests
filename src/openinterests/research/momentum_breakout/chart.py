@@ -362,7 +362,9 @@ function oiHeldNames(el, c, s, xs) {
   el.style.position = "relative";
   var tags = xs.map(function (x) {
     var n = document.createElement("span"); n.className = "oiheld"; n.textContent = x.title; n.hidden = true;
-    n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:#9ecbff;" +
+    //: A POSED LINE'S NAME IN ITS ROLE'S COLOUR (R3, reviews/47): Stop loss red, Target green, Entry blue
+    var col = x.key === "Stop" ? "#ff7b72" : x.key === "Target" ? "#56d4b0" : "#9ecbff";
+    n.style.cssText = "position:absolute;left:8px;z-index:3;pointer-events:none;font-size:11px;line-height:15px;color:" + col + ";" +
                       "background:rgba(11,14,19,.78);padding:0 5px;border-radius:4px";
     el.appendChild(n); return n; });
   //: TWO NAMES AT ONE PRICE NEVER LAID OVER EACH OTHER (the four journeys' review, 2026-10-29): « Filled » and the

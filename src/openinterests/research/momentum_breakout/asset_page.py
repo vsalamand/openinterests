@@ -822,7 +822,8 @@ function send(){var c=pending;pending={};inflight=true;var my=++gen;
 function choose(btn){var v=btn.dataset.v;btn.parentNode.querySelectorAll("button").forEach(function(x){
   if(btn.dataset.set==="direction")x.className=x===btn?(v==="short"?"s":"l"):"";
   else x.setAttribute("aria-pressed",x===btn?"true":"false");});}
-var M=null;function close(){if(M){M.remove();M=null;}fibOff();document.documentElement.classList.remove("oi-modal");}
+var M=null;function close(){if(M){M.remove();M=null;}drawOff();originMarks();document.documentElement.classList.remove("oi-modal");
+  var oh=document.querySelector("#oichart .ohlc");if(oh)oh.style.visibility="";}
 function sheet(key){close();var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
   M=document.createElement("div");M.className="psheet";M.setAttribute("role","dialog");
   M.innerHTML='<div class="scrim"></div><div class="pbox"><h3>'+label+'</h3><input class="pin" inputmode="decimal" placeholder="Price">'
@@ -849,101 +850,182 @@ function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||""),h=LV[k];
     .then(function(j){if(j&&j.unknown&&j.unknown["*"]&&LV[k]&&LV[k].p===q)delete LV[k];return j;});
   q.catch(function(){if(LV[k]&&LV[k].p===q)delete LV[k];});LV[k]={t:Date.now(),p:q};return q;}
 function warm(){if(P.querySelector("[data-menu]"))lv(unitNow(),mvNow()).catch(function(){});}
-//: ON A PHONE, A FULL SCREEN (Vincent, 2026-11-03: « un wizard plein écran »): its name and × on top, the price typed
-//: there with Save, the same levels under it; the page under it holds still. A computer keeps the menu by its row.
-//: THE ORDER THE WINDOW PRICES (D2, Vincent 2026-11-07): on a computer it covers the block — its title says the order
-function sideWord(){if(P.dataset.plan)return P.dataset.dir==="short"?"Short":"Long";
-  var k=P.querySelector('[data-set="kind"][aria-pressed="true"]');return k?k.textContent:"";}
+//: ON A PHONE, A SHEET OVER THE LOWER HALF (reviews/47: the chart seen above it, the price drawn on it): its name and ×
+//: on top, the price typed there with Confirm, the levels under it. A computer's stands over the trade column.
 var UW={"1h":"1H","4h":"4H","1d":"1D"};
-function when(ms){var d=new Date(+ms);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "
-  +String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
 function pxw(x){return window.oiPrice?oiPrice(x):String(x);}
-//: THE FIB DRAWN WHILE ITS WINDOW IS OPEN (D2): its two ends marked, its three levels on the chart; the row pointed at
-//: stands out. A Fib chosen keeps its two ends marked (`originMarks`)
-var FD=null,PM=null;
+//: THE MOVE AND THE PRICE DRAWN WHILE A WINDOW IS OPEN (R3, reviews/47): the move's two ends marked in yellow, framed;
+//: the one price pointed, taken or typed, in its role's colour, its short name; never the whole scale
+var FD=null,PM=null,RC={entry:"#58a6ff",stop:"#ef5350",target:"#26a69a"},TS={"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800};
 function chartSeries(){var el=document.getElementById("oichart"),c=el&&el.oiChart;return c&&window.LightweightCharts?c.oiSeries:null;}
-function ends(f){return [{time:Math.floor(f.t_low/1000),position:"belowBar",color:"#F0C541",shape:"arrowUp",text:"Low"},
-  {time:Math.floor(f.t_high/1000),position:"aboveBar",color:"#F0C541",shape:"arrowDown",text:"High"}].sort(function(a,b){return a.time-b.time;});}
-function fibOff(){FW=null;if(!FD)return;try{FD.lines.forEach(function(l){FD.s.removePriceLine(l);});if(FD.mk)FD.mk.detach();}catch(e){}FD=null;}
-function fibOn(f,xs){fibOff();FW=[f,xs];var s=chartSeries();if(!s||!f||f.why)return;
-  var lines=xs.map(function(o){return s.createPriceLine({price:+o.price,color:"rgba(240,197,65,.6)",lineWidth:1,lineStyle:2,
-    axisLabelVisible:true,title:o.name.split(" · ")[0]});});
-  [f.low,f.high].forEach(function(x){lines.push(s.createPriceLine({price:+x,color:"rgba(154,154,150,.5)",lineWidth:1,lineStyle:1,
-    axisLabelVisible:false,title:""}));});
-  var mk=null;if(!PM){try{mk=LightweightCharts.createSeriesMarkers(s,ends(f));}catch(e){}}FD={s:s,lines:lines,mk:mk};}
-function fibHot(i){if(!FD)return;FD.lines.forEach(function(l,k){if(k<FD.lines.length-2)l.applyOptions({lineWidth:k===i?2:1,
-  color:k===i?"#F0C541":"rgba(240,197,65,.6)"});});}
-var FW=null;
+function chartOf(){var el=document.getElementById("oichart");return el&&el.oiChart;}
+function ends(f){return [{time:Math.floor(f.t_low/1000),position:"belowBar",color:"#F0C541",shape:"arrowUp",text:"Low "+pxw(f.low)},
+  {time:Math.floor(f.t_high/1000),position:"aboveBar",color:"#F0C541",shape:"arrowDown",text:"High "+pxw(f.high)}].sort(function(a,b){return a.time-b.time;});}
+function drawOff(){if(!FD)return;try{if(FD.mk)FD.mk.detach();if(FD.line)FD.s.removePriceLine(FD.line);
+  if(FD.margins)FD.s.priceScale().applyOptions({scaleMargins:FD.margins});}catch(e){}FD=null;}
+function drawStart(){var s=chartSeries();if(!s)return null;if(!FD||FD.s!==s){drawOff();
+  var m=null;try{m=s.priceScale().options().scaleMargins;}catch(e){}FD={s:s,mk:null,line:null,margins:m};}return FD;}
+//: FRAMED ON THE MOVE (R3): a few candles before its start to now, a week at least; the room on the right in candles,
+//: the arrival's price never cut by the edge; the two ends' prices clear of the legend and the volume
+function frame(f){var c=chartOf(),s=chartSeries();if(!c||!s)return;try{var d=s.data();if(!d.length)return;
+  var phone=window.innerWidth<900,to=d[d.length-1].time,st=Math.floor(Math.min(f.t_low,f.t_high)/1000),tf=TS[unitNow()]||14400;
+  var from=Math.min(st-Math.max((phone?24:14)*tf,(to-st)*(phone?0.4:0.12)),to-7*86400);
+  s.priceScale().applyOptions({scaleMargins:{top:0.2,bottom:0.22}});
+  c.timeScale().setVisibleRange({from:from,to:to});c.timeScale().applyOptions({rightOffset:phone?9:4});}catch(e){}}
+function drawMove(f){var D=drawStart();if(!D)return;try{if(D.mk)D.mk.detach();D.mk=null;if(PM){PM.detach();PM=null;window.oiOriginMarks=null;}
+  if(f&&!f.why){D.mk=LightweightCharts.createSeriesMarkers(D.s,ends(f));frame(f);}window.oiWindowMarks=D.mk;}catch(e){}}
+function drawLine(px,name,color){var D=drawStart();if(!D)return;try{if(D.line)D.s.removePriceLine(D.line);D.line=null;
+  if(px&&isFinite(+px))D.line=D.s.createPriceLine({price:+px,color:color,lineWidth:2,lineStyle:2,axisLabelVisible:true,title:name});}catch(e){}}
+//: A FIB'S PRICE TAKEN KEEPS ITS MOVE'S TWO ENDS MARKED, WHATEVER THE UNIT SHOWN (R2, R3)
 function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}window.oiOriginMarks=null;if(FD&&FD.mk)return;
-  var b=P.querySelector('[data-menu="entry"][data-from^="Fib "]');if(!b)return;var u=unitNow(),w=b.dataset.from.split(" · ");
-  if(w[1]!==UW[u])return;lv(u,mvNow()).then(function(j){var s=chartSeries();if(PM||!s||!j.fib||j.fib.why)return;
-    try{PM=window.oiOriginMarks=LightweightCharts.createSeriesMarkers(s,ends(j.fib));}catch(e){}}).catch(function(){});}
-//: THE CHART DRAWN — at the opening as its candles come, at a unit chosen —: the marks and the window's Fib drawn on it
-var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",function(){originMarks();if(FW&&M)fibOn(FW[0],FW[1]);});
+  var o=opts().entry,s=chartSeries();if(!o||!o.move||!s)return;
+  try{PM=window.oiOriginMarks=LightweightCharts.createSeriesMarkers(s,ends(o.move));}catch(e){}}
+//: THE CHART DRAWN — at the opening as its candles come, at a unit chosen —: the marks and the window's move drawn on it
+var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",function(){FD=null;originMarks();if(M&&M.oiRedraw)M.oiRedraw();});
+//: A DAY AS THE CHART'S AXIS READS IT (UTC)
+function day(ms){return new Date(+ms).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});}
+function pctw(v,ref){var x=(+v/(+ref)-1)*100;return (x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"%";}
+function rrw(e,s,t){if([e,s,t].some(function(x){return x===null||x===undefined||x===""||!isFinite(+x);})||+e===+s)return "";
+  return (Math.abs(+t-(+e))/Math.abs(+e-(+s))).toFixed(1);}
+//: THE ORDER THE WINDOW PRICES (D2): Entry says the order (« Limit sell »); Stop and Target the trade's side (R8)
+function sideOf(key){if(P.dataset.plan)return P.dataset.dir==="short"?"Short":"Long";
+  if(key!=="entry"){var d=P.querySelector('[data-set="direction"].s,[data-set="direction"].l');return d?d.textContent:"";}
+  var k=P.querySelector('[data-set="kind"][aria-pressed="true"]');return k?k.textContent:"";}
 function menu(btn,key){close();M=document.createElement("div");var full=true,phone=window.innerWidth<900;
   M.className="em pm"+(full?" full":"");M.setAttribute("role",full?"dialog":"listbox");
-  var label={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  var label={entry:"Entry",stop:"Stop",target:"Target"}[key],role={entry:"Entry",stop:"Stop loss",target:"Target"}[key];
   //: ON A PHONE THE UNIT IS CHOSEN HERE (D2): the chart's, the same control; on a computer the chart's tabs, beside it
   var chips=phone?'<div class="seg lvu">'+["1h","4h","1d"].map(function(x){return '<button type="button" data-lu="'+x+'"'
     +(x===unitNow()?' class="on"':"")+">"+UW[x]+"</button>";}).join("")+"</div>":"";
-  M.innerHTML='<div class="pmh"><h3>'+label+" <em>"+esc(sideWord())+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
-    +'<div class="pmt"><input class="pin" inputmode="decimal" placeholder="Type a price"><button type="button" class="pgo">Save</button></div>'
+  //: ONE STANDARD BUTTON (R10, Vincent 2026-11-07: « un standard comme confirm ou Validate »)
+  M.innerHTML='<div class="pmh"><h3>'+label+" <em>"+esc(sideOf(key))+'</em></h3><button type="button" class="x" aria-label="Close">×</button></div>'
+    +'<div class="pmt"><span class="pfield"><input class="pin" inputmode="decimal" placeholder="Type a price"><i class="tz"></i></span>'
+    +'<button type="button" class="pgo">Confirm</button></div>'
     +'<div class="psay" aria-live="polite"></div>'+chips+'<div class="lvl"><div class="g oi-sk blk"></div></div>';
   document.body.appendChild(M);
-  //: ON A COMPUTER THE WINDOW STANDS OVER THE TRADE COLUMN (D2): the chart, its axis and the Fib drawn left in view
+  //: ON A COMPUTER THE WINDOW STANDS OVER THE TRADE COLUMN (D2): the chart, its axis and the move drawn left in view
   var col=!phone&&document.querySelector(".dside");
   if(col){var r=col.getBoundingClientRect();M.classList.add("side");M.style.left=r.left+"px";M.style.width=r.width+"px";}
-  else document.documentElement.classList.add("oi-modal");
-  var i=M.querySelector(".pin");i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});
-  M.addEventListener("mouseover",function(e){var r=e.target.closest("[data-fi]");fibHot(r?+r.dataset.fi:-1);});
+  else{
+    //: ON A PHONE THE CHART ABOVE THE SHEET (R3): the page on the chart, its OHLC legend hidden while the price is chosen
+    var ch=document.getElementById("oichart"),oh=ch&&ch.querySelector(".ohlc");if(oh)oh.style.visibility="hidden";
+    if(ch)window.scrollTo(0,ch.getBoundingClientRect().top+window.scrollY-70);
+    document.documentElement.classList.add("oi-modal");}
+  var i=M.querySelector(".pin"),tz=M.querySelector(".tz"),me=M;
+  //: THE FIELD WRITES A PRICE AS THE LIST DOES (« 9.0260 »), without its $ and separators
+  function plain(x){return String(pxw(x)).replace(/[$,]/g,"");}
+  //: THE WINDOW'S STATE: the answer read, the move in use, the moves' list open, the row taken, the folds open
+  var ST={j:null,mi:0,open:false,sel:null,folds:{},rows:[]};
+  if(btn&&btn.dataset.v)i.value=plain(btn.dataset.v);
+  function ref(){var j=ST.j||{};return key==="entry"?j.price:(j.ref||j.price);}
+  function set(k){var j=ST.j||{},v=(j.set||{})[k];return v===undefined||v===null||v===""?null:v;}
+  //: THE FIELD SAYS ITS PRICE'S DISTANCE, AND ITS RR ONCE THE TWO OTHER PRICES ARE SET, WHATEVER ITS SOURCE (R5)
+  function tag(){var v=i.value.trim();if(!v||!isFinite(+v)||!ST.j){tz.textContent="";i.style.paddingRight="";return;}
+    var e=key==="entry"?v:(set("entry")||ST.j.price),rr=key==="entry"?rrw(v,set("stop"),set("target")):key==="stop"?rrw(e,v,set("target")):rrw(e,set("stop"),v);
+    tz.textContent=pctw(v,ref())+(rr?" · RR "+rr:"");i.style.paddingRight=(tz.offsetWidth+28)+"px";}
+  function chartName(o){return o.words.split(" · ").slice(0,2).join(" · ");}
+  function mvOf(){var ms=(ST.j||{}).moves||[];return ms[ST.mi]||null;}
+  function rowsOf(){var j=ST.j||{},xs=(j[key]||[]).filter(function(o){return !o.fib;});
+    if(key==="entry"&&mvOf())xs=xs.concat(mvOf().levels||[]);
+    //: ONE ROW PER PRICE (R7: one name, one price), every name at that price on it
+    var by=[],seen={};xs.forEach(function(o){var k=o.price+"|"+(o.why||"");if(!seen[k]){seen[k]={o:o,names:[]};by.push(seen[k]);}
+      seen[k].names.push(o.label||o.name);});
+    var r=+ref();by.sort(function(a,b){return Math.abs(+a.o.price-r)-Math.abs(+b.o.price-r);});return by;}
+  //: A ROW TICKED ONLY AT THE PRICE IN THE FIELD (independent review: reopened after its level moved, a level was
+  //: ticked by its origin alone — not the price set)
+  function chosen(x){if(ST.sel)return ST.sel.o===x.o;var c=((ST.j||{}).chosen||{})[key],v=i.value.trim();
+    return !!c&&x.o.words===c&&!x.o.why&&!!v&&+x.o.price===+v;}
+  function mvRow(m,k,o){var sh=(ST.j||{}).dir==="short",a=sh?m.high:m.low,b=sh?m.low:m.high,ta=sh?m.t_high:m.t_low,tb=sh?m.t_low:m.t_high;
+    return '<button type="button" class="mv'+(o.on?" on":"")+'" data-mi="'+k+'"><span class="mt"><span class="m1">'+esc(pxw(a))+" → "+esc(pxw(b))
+      +(m.unit!==unitNow()?'<span class="tag">'+esc(UW[m.unit]||m.unit)+"</span>":m.latest?'<span class="tag">Latest</span>':"")
+      +'</span><span class="m2">'+esc(day(ta))+" → "+esc(day(tb))+'</span></span><span class="sz">'+esc(pctw(b,a))+"</span>"
+      +'<span class="cv">'+(o.on&&!o.chev?"✓":o.chev||"")+"</span></button>";}
+  function render(){var L=me.querySelector(".lvl"),j=ST.j||{},html="",why=(j.unknown||{})["*"],ms=j.moves||[];
+    if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
+    //: THE MOVE ON TOP, ITS LEVELS IN THE ONE LIST (R1, R9); NO MOVE, NO FIB CATEGORY (Vincent's comments, 2026-11-07)
+    if(key==="entry"&&ms.length){html+='<div class="g">Fib'+(phone?"":" · "+esc(UW[mvOf().unit]||""))+"</div>";
+      if(ST.open)html+='<div class="mvl">'+ms.map(function(m,k){return mvRow(m,k,{on:k===ST.mi,chev:""});}).join("")+"</div>";
+      else html+=mvRow(mvOf(),ST.mi,{chev:ms.length>1?"⌄":""});}
+    ST.rows=rowsOf();var ok=ST.rows.filter(function(x){return !x.o.why;}),off=ST.rows.filter(function(x){return x.o.why;});
+    function row(x,k){var on=chosen(x),o=x.o,under=o.why?"":o.rr?"RR "+o.rr:pctw(o.price,ref());
+      return '<div class="o lv'+(o.why?" off":"")+(on?" on":"")+'" role="option" data-i="'+k+'" data-pr="'+esc(o.price)+'" data-n="'+esc(o.name)+'"><span>'
+        +(on?"✓ ":"")+esc(x.names.join(" · "))+(o.why?"":at(o))+'</span><span class="pc"><b>'+esc(pxw(o.price))+"</b>"
+        +(under?'<i class="dz">'+esc(under)+"</i>":"")+"</span></div>";}
+    if(ok.length||off.length)html+='<div class="g">Levels</div>';
+    ok.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});
+    //: ONE FOLD PER REASON, ITS REASON ITS TITLE (Vincent's comment, 2026-11-07: « Under/above entry ici, plutôt que
+    //: répété de partout »): opened on demand
+    var whys=[];off.forEach(function(x){if(whys.indexOf(x.o.why)<0)whys.push(x.o.why);});
+    whys.forEach(function(w){var xs=off.filter(function(x){return x.o.why===w;}),open=!!ST.folds[w];
+      html+='<div class="os'+(open?" open":"")+'" data-why="'+esc(w)+'"><span>'+esc(w.charAt(0).toUpperCase()+w.slice(1))+" · "+xs.length
+        +"</span><span>"+(open?"⌃":"⌄")+"</span></div>";if(open)xs.forEach(function(x){html+=row(x,ST.rows.indexOf(x));});});
+    L.innerHTML=html;tag();
+    //: AT REOPENING, THE LIST ON THE LINE TAKEN (independent review of R9: on a phone, under the half-height sheet's fold)
+    var on=L.querySelector(".o.on");if(on&&phone)me.scrollTop+=on.getBoundingClientRect().top-me.getBoundingClientRect().top-me.clientHeight/2;
+    redraw();}
+  //: WHAT THE CHART SHOWS: the move in use, and the price taken or typed in its role's colour
+  function redraw(){if(M!==me)return;var m=mvOf();drawMove(m);var v=i.value.trim(),x=ST.sel;
+    //: THE PRICE ALREADY SET IS ITS OWN LINE ON THE CHART: never drawn twice
+    if(btn&&btn.dataset.v&&+btn.dataset.v===+v)return drawLine(null);
+    drawLine(v,x&&+x.o.price===+v?role+" · "+chartName(x.o):role,RC[key]);}
+  me.oiRedraw=function(){if(ST.j)redraw();};
+  i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});
+  //: A PRICE TYPED IS DRAWN WHILE IT IS TYPED (R5)
+  i.addEventListener("input",function(){ST.sel=null;ST.typed=true;me.querySelectorAll(".lvl .o.on").forEach(function(o){o.classList.remove("on");});tag();redraw();});
+  //: POINTED ON A COMPUTER, DRAWN BEFORE IT IS TAKEN (R3, R5); a move pointed drawn, the list left: the move in use again
+  M.addEventListener("mouseover",function(e){if(phone||!ST.j)return;var mv=e.target.closest(".mvl [data-mi]");
+    if(mv){me.querySelectorAll(".mv.hot").forEach(function(x){x.classList.remove("hot");});mv.classList.add("hot");return drawMove(ST.j.moves[+mv.dataset.mi]);}
+    var r=e.target.closest(".lv[data-i]:not(.off)");me.querySelectorAll(".lv.pt").forEach(function(x){if(x!==r)x.classList.remove("pt");});
+    if(r){r.classList.add("pt");var x=ST.rows[+r.dataset.i];drawLine(x.o.price,chartName(x.o),RC[key]);}});
+  M.addEventListener("mouseleave",function(){if(ST.j)redraw();});
+  M.addEventListener("mouseout",function(e){if(phone||!ST.j)return;var l=e.target.closest(".mvl");
+    if(l&&!l.contains(e.relatedTarget)){me.querySelectorAll(".mv.hot").forEach(function(x){x.classList.remove("hot");});drawMove(mvOf());}
+    var r=e.target.closest(".lv.pt");if(r&&!r.contains(e.relatedTarget)){r.classList.remove("pt");redraw();}});
   M.addEventListener("click",function(e){e.stopPropagation();
     if(e.target.closest(".pmh .x"))return close();
     var lu=e.target.closest("[data-lu]");if(lu){var tb=document.querySelector('#oitf [data-tf="'+lu.dataset.lu+'"]');if(tb)tb.click();
       M.querySelectorAll("[data-lu]").forEach(function(x){x.classList.toggle("on",x===lu);});return fill(lu.dataset.lu);}
+    var mv=e.target.closest("[data-mi]");if(mv){var k=+mv.dataset.mi;
+      //: THE MOVES' LIST OPENED ON ITS LINE; A MOVE CHOSEN CLOSES IT, ITS LEVELS IN THE LIST (R1)
+      if(!ST.open){ST.open=(ST.j.moves||[]).length>1;return render();}
+      if(k!==ST.mi&&ST.sel&&ST.sel.o.fib){ST.sel=null;}ST.mi=k;ST.open=false;return render();}
+    var f=e.target.closest(".os[data-why]");if(f){ST.folds[f.dataset.why]=!ST.folds[f.dataset.why];return render();}
+    var o=e.target.closest(".lv[data-i]");
     //: ON A POSITION, A PRICE CHOSEN IS A MOVE (§0octies): the block then shows what follows, above its one press
-    if(P.dataset.plan&&(key==="stop"||key==="target")){var moved=e.target.closest(".pmt .pgo")?M.querySelector(".pin").value.trim():null;
-      var oo=e.target.closest("[data-pr]");if(oo&&!oo.classList.contains("off"))moved=oo.dataset.pr;
+    if(P.dataset.plan&&(key==="stop"||key==="target")){var moved=e.target.closest(".pmt .pgo")?i.value.trim():null;
+      if(o&&!o.classList.contains("off"))moved=ST.rows[+o.dataset.i].o.price;
       if(moved){close();return act("/api/"+(key==="stop"?"move_stop":"move_target"),{plan:P.dataset.plan,value:moved},btn);}return;}
-    if(e.target.closest(".pmt .pgo")){var t={};t[key]=M.querySelector(".pin").value.trim();return post(t,M.querySelector(".psay"),close);}
-    var o=e.target.closest("[data-pr]");if(o&&!o.classList.contains("off")){var c={};c[key]=o.dataset.pr;c[key+"_from"]=o.dataset.w;
-      if(key!=="target")c[key+"_opt"]={name:o.dataset.n,unit:o.dataset.u,close_ms:+o.dataset.c};close();post(c,null);}});
+    //: A LEVEL TOUCHED IS TAKEN — in the field, ticked, drawn —; Confirm sets it (R5, R10)
+    if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);return render();}
+    if(e.target.closest(".pmt .pgo")){var c={},v=i.value.trim(),x=ST.sel;c[key]=v;
+      //: NOTHING NEW TAKEN NOR TYPED, NOTHING CHANGED (GPT review of bad4cbd5: a move explored then Confirm turned the
+      //: Fib set into a typed price, its origin and its move erased): the price set keeps its origin
+      if(!x&&!ST.typed)return close();
+      //: A LEVEL TAKEN SENDS ITS OWN PRICE, ITS ORIGIN WITH IT
+      if(x&&+x.o.price===+v){c[key]=x.o.price;c[key+"_from"]=x.o.words;
+        if(key!=="target"){c[key+"_opt"]={name:x.o.name,unit:x.o.unit,close_ms:+x.o.close_ms};
+          //: A FIB'S PRICE KEEPS ITS MOVE (R2): never recomputed
+          var m=x.o.fib&&mvOf();if(m)c[key+"_opt"].move={low:m.low,high:m.high,t_low:m.t_low,t_high:m.t_high,unit:m.unit};}}
+      return post(c,M.querySelector(".psay"),close);}});
   //: A MOVE'S LEVELS FROM THE PRICE NOW (Move stop's, Move Target's): the position's side, and each level with what it
   //: gives this position there (UX-M1 t6, objection 6: « At the stop » beside each level)
   function at(o){if(!P.dataset.plan||!P.dataset.size)return "";var sh=P.dataset.dir==="short",x=(sh?-1:1)*Math.abs(+P.dataset.size)*(+o.price-(+P.dataset.entry));
     return "<small>At the "+(key==="target"?"Target":"stop")+" "+money(x)+"</small>";}
-  function opt(o,u,fi,more){return '<div class="o'+(o.why?" off":"")+'" role="option" data-pr="'+esc(o.price)+'" data-w="'+esc(o.words)
-    +'" data-n="'+esc(o.name)+'" data-u="'+esc(o.unit||u)+'" data-c="'+esc(o.close_ms||0)+'"'+(fi===null?"":' data-fi="'+fi+'"')+"><span>"
-    +esc(fi===null?o.name:o.name.split(" · ")[0])+(more&&more.length?"<small>"+esc(more.join(" · "))+"</small>":"")
-    +(o.why?"<small>"+esc(o.why)+"</small>":at(o))+"</span>"+(o.rr?"<em>RR "+esc(o.rr)+"</em>":"")+"<b>"+esc(pxw(o.price))+"</b></div>";}
   //: THE ANSWER FILLS THE MENU THAT ASKED IT (review of aae5a2a4: Stop's levels filled Target's menu, opened before they
   //: came, and were sent as the Target) — never another, even the same price's menu opened again
-  var me=M;
-  function fill(u){var L=me.querySelector(".lvl");L.innerHTML='<div class="g oi-sk blk"></div>';fibOff();
+  //: THE LAST READ ASKED FILLS THE WINDOW (independent review: 1H then 1D touched on a phone, 1H's answer arriving
+  //: last filled the window under 1D)
+  var asked=0;
+  function fill(u){var L=me.querySelector(".lvl"),my=++asked;L.innerHTML='<div class="g oi-sk blk"></div>';
     lv(u,mvNow()).then(function(j){
-    if(M!==me||u!==unitNow()&&!phone)return;var sk=L.querySelector(".oi-sk");if(!sk)return;var xs=j[key]||[],U=UW[u]||u;
-    var why=(j.unknown||{})["*"],html="";
-    if(j.chosen&&j.chosen[key])html+='<div class="o on" role="option"><span>'+esc(j.chosen[key])+"</span></div>";
-    if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
-    //: THE FIB TOGETHER UNDER ITS TWO ENDS, DATED, IN THE ORDER OF THE MOVE (D2) — or why there is none (D3's guards)
-    //: THE FIB IN THE ORDER OF ITS LEVELS, 23.6 to 78.6 % (D4)
-    var fx=xs.filter(function(o){return o.name.indexOf("Fib ")===0;}).sort(function(a,b){return parseFloat(a.name.slice(4))-parseFloat(b.name.slice(4));}),
-      rest=xs.filter(function(o){return o.name.indexOf("Fib ")!==0;});
-    if(key==="entry"&&j.fib){html+='<div class="g">Fib · '+U+"</div>";
-      if(j.fib.why)html+='<div class="o off"><span>No Fib<small>'+esc(j.fib.why+(j.fib.t?" \u00b7 "+when(j.fib.t):""))+"</small></span></div>";
-      else{html+='<div class="fa">'+[["Low",j.fib.low,j.fib.t_low],["High",j.fib.high,j.fib.t_high]].sort(function(a,b){return a[2]-b[2];})
-        .map(function(x){return "<span>"+x[0]+" <b>"+esc(pxw(x[1]))+"</b><i>"+esc(when(x[2]))+"</i></span>";}).join("")+"</div>";
-        fx.forEach(function(o,k){html+=opt(o,u,k);});}}
-    //: THE OTHER LEVELS, ONE ROW PER PRICE (D2): every name at that price on it
-    //: ITS IDENTITY THE NAMED LEVEL, « Nearest » SAID UNDER IT (independent review, 2026-11-07): chosen, it is followed
-    //: by its own name at each close, never moved to another level by the nearest one
-    var by=[],seen={};rest.forEach(function(o){var k=o.price+"|"+(o.why||""),near=o.name.indexOf("Nearest ")===0;
-      if(!seen[k]){seen[k]={o:o,more:[]};by.push(seen[k]);return;}var g=seen[k];
-      if(g.o.name.indexOf("Nearest ")===0&&!near){g.more.unshift(g.o.name);g.o=o;}else g.more.push(o.name);});
-    if(by.length)html+='<div class="g">Levels'+(key==="stop"?" · one price step beyond":"")+"</div>";
-    by.forEach(function(x){html+=opt(x.o,u,null,x.more);});
-    sk.outerHTML=html;
-    if(key==="entry"&&!phone&&j.fib&&!j.fib.why)fibOn(j.fib,fx);})
-    .catch(function(){var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+    if(M!==me||my!==asked||u!==unitNow()&&!phone)return;if(!L.querySelector(".oi-sk"))return;
+    ST.j=j;ST.mi=0;ST.open=false;ST.folds={};
+    //: THE PRICE SET, ITS ROW TICKED (its origin, the move it was taken on first)
+    var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&+x.o.price===+i.value;})[0]||null;
+    if(ST.sel)render();})
+    //: AN OLDER READ'S FAILURE NEVER TOUCHES THE WINDOW EITHER (GPT review of bad4cbd5: 1H failing late wrote « Not
+    //: read » over 1D's read, whose levels were then ignored)
+    .catch(function(){if(my!==asked)return;var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
   fill(unitNow());}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read
@@ -961,8 +1043,9 @@ function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)ret
      //: IN PLACE (Vincent, 2026-11-03): the asset's whole view read, then followed while the trader acts
      later=false;follow();return view().then(function(){busyP(false);});})
    .catch(function(){acting=false;back();busyP(false);say.textContent="Not done";btn.disabled=false;after();});}
-//: THE ASSISTED PRICES RECOMPUTED AT THEIR UNITS' CLOSES (mandate §1.3: until Confirm, on each option's own unit,
-//: whatever the chart shows): at the page's read when one is older than its close, and at each close while it is open
+//: THE ASSISTED PRICES CHECKED AT THEIR UNITS' CLOSES, NEVER RECOMPUTED (R2, reviews/47; mandate §1.3 until Confirm,
+//: on each option's own unit, whatever the chart shows): at the page's read when one is older than its close, and at
+//: each close while it is open — its price and its move kept, its side judged
 var STEP={"1h":36e5,"4h":144e5,"1d":864e5};
 function opts(){try{return JSON.parse(P.dataset.opts||"{}");}catch(e){return {};}}
 function stale(){var o=opts();return Object.keys(o).some(function(k){var s=STEP[o[k].unit];return Math.floor(Date.now()/s)*s>o[k].close_ms;});}
@@ -970,11 +1053,11 @@ function refresh(){return fetch("/api/strategies/assisted",{method:"POST",header
     body:JSON.stringify({coin:coin,refresh:true})}).then(function(r){return r.json();}).then(function(j){var c={},f=j.refresh||{};
     var o=opts();
     Object.keys(f).forEach(function(k){if(f[k].price!==undefined){c[k]=f[k].price;c[k+"_from"]=f[k].words;
-      c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};}
+      c[k+"_opt"]={name:f[k].name,unit:f[k].unit,close_ms:f[k].close_ms};if(f[k].move)c[k+"_opt"].move=f[k].move;}
       //: AN OPTION NOT USABLE AT THIS CLOSE (not read, gone, wrong side): its choice and its price kept, why said —
       //: never turned into a typed price; the trader chooses another option or types one
       else if(o[k]){var b=P.querySelector('[data-menu="'+k+'"]');if(b&&b.dataset.v){c[k]=b.dataset.v;c[k+"_from"]=o[k].words||o[k].name;
-        c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};c[k+"_why"]=f[k].why;}}});
+        c[k+"_opt"]={name:o[k].name,unit:o[k].unit,close_ms:f[k].close_ms};if(o[k].move)c[k+"_opt"].move=o[k].move;c[k+"_why"]=f[k].why;}}});
     if(Object.keys(c).length)return post(c,null);}).catch(function(){});}
 if(P.dataset.opts){if(stale())refresh();var next=Object.keys(opts()).map(function(k){var s=STEP[opts()[k].unit];
   return (Math.floor(Date.now()/s)+1)*s-Date.now();}).sort(function(a,b){return a-b;})[0];
@@ -1025,7 +1108,7 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
       gesture(parted?"reduce":kind,{value:val}).then(function(j){if(!j.ok)return say(j.say||"Not done");review(j.state||{},false);})
       .catch(function(){say("Not done");});};}
   //: MOVE STOP'S ASSISTED LEVELS on the chart's unit (the strategy editor's process, as the preparation's Stop): from
-  //: the price now, one price step beyond, each with its At the stop for this position; the wrong side greyed
+  //: the price now, at their level (R7), each with its At the stop for this position; the wrong side greyed
   //: THE PROPOSED PRICES OF A MOVE, STOP AS TARGET (Vincent, 2026-11-03: « Move Target […] les mêmes infos que quand je
   //: set la target »): the chart's unit from the price now, each with what it gives this position at it
   function levels(){var L=W.querySelector(".wzl"),entry=+P.dataset.entry,size=+P.dataset.size,sh=P.dataset.dir==="short",u=unitNow();
@@ -1034,7 +1117,7 @@ function wizard(kind){if(W)W.remove();var titles={move_stop:"Move stop",move_tar
       var U={"1h":"1H","4h":"4H","1d":"1D"}[u]||u,why=(j.unknown||{})["*"],html='<div class="g">'+word+' · '+U+"</div>";
       if(why)html+='<div class="o off"><span>'+esc(why)+"</span></div>";
       (j[key]||[]).forEach(function(o){var at=(sh?-1:1)*Math.abs(size)*(+o.price-entry);
-        html+='<div class="o'+(o.why?" off":"")+'" data-pr="'+esc(o.price)+'"><span>'+esc(o.name)+(o.why?"<small>"+esc(o.why)+"</small>"
+        html+='<div class="o'+(o.why?" off":"")+'" data-pr="'+esc(o.price)+'"><span>'+esc(o.label||o.name)+(o.why?"<small>"+esc(o.why)+"</small>"
           :"<small>At the "+(key==="target"?"Target":"stop")+" "+money(at)+"</small>")+"</span><b>"+esc(window.oiPrice?oiPrice(o.price):o.price)+"</b></div>";});
       L.innerHTML=html;
       L.querySelectorAll(".o[data-pr]:not(.off)").forEach(function(o){o.onclick=function(){W.querySelector(".pin").value=o.dataset.pr;
@@ -1167,7 +1250,29 @@ CSS = """
 .pm.full .o b{min-width:5.2em;text-align:right}
 .pm.full .o+.o{border-top:1px solid #1C1C20}
 .tb.prep.off .lsx,.tb.prep.off .side,.tb.prep.off .hr{opacity:.4;pointer-events:none}
-.pm.full .o[data-fi]:hover{background:rgba(240,197,65,.10);box-shadow:inset 0 0 0 1px #F0C541}
+.pm.full .pmt{align-items:stretch}.pm.full .pfield{position:relative;flex:1 1 auto;min-width:0;display:flex}
+.pm.full .pfield .pin{width:100%;min-width:0}
+.pm.full .pfield .tz{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#9A9A96;font-style:normal;font-size:14px;
+  font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+.pm.full .pgo{flex:0 0 auto;white-space:nowrap}
+.pm.full .lvl .o.lv{align-items:flex-start}
+.pm.full .lvl .o.lv .pc{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.pm.full .lvl .o.lv .pc b{margin:0}.pm.full .lvl .o.lv .pc .dz{font-style:normal;color:#9A9A96;font-size:12.5px;font-variant-numeric:tabular-nums}
+.pm.full .o.lv.pt{background:rgba(240,197,65,.10);box-shadow:inset 0 0 0 1px #F0C541}
+.pm.full .os{display:flex;align-items:center;justify-content:space-between;color:#6E6E6A;font-size:14px;padding:12px 10px;cursor:pointer}
+.pm.full .os.open{color:#9A9A96}
+.pm.full .mv{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;background:#17171B;border:1px solid #2A2A2F;
+  border-radius:10px;padding:10px 12px;color:#F2F2F0;font:inherit;text-align:left;cursor:pointer;margin:4px 0 8px}
+.pm.full .mv .mt{display:flex;flex-direction:column;gap:3px;flex:1}
+.pm.full .mv .m1{font-size:15px;font-variant-numeric:tabular-nums}.pm.full .mv .m2{font-size:12.5px;color:#8A8A93}
+.pm.full .mv .sz{font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.pm.full .mv .cv{color:#9A9A96;width:14px;text-align:center}
+.pm.full .mvl{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+.pm.full .mvl .mv{margin:0;background:none}.pm.full .mvl .mv.on{border-color:#4ADE80;background:rgba(74,222,128,.08)}
+.pm.full .mvl .mv.on .cv{color:#4ADE80}.pm.full .mvl .mv.hot{border-color:#F0C541;background:rgba(240,197,65,.10)}
+.pm.full .tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7AB8FF;margin-left:6px}
+@media (max-width:600px){.em.pm.full{top:46vh!important;bottom:0;height:auto;max-height:54vh;overflow:auto;
+  border-radius:16px 16px 0 0;border-top:1px solid #2A2A2F;box-shadow:0 -12px 32px rgba(0,0,0,.6)}}
 .pm.full .pmh h3 em{font-style:normal;font-weight:400;color:#9A9A96;font-size:15px;margin-left:6px}
 .pm.full .lvu{display:flex;gap:6px;margin:12px 0 2px}
 .pm.full .lvu button{flex:1;min-height:36px;border:1px solid #2A2A2F;border-radius:8px;background:none;color:#9A9A96;font:500 14px inherit}
