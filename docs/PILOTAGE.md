@@ -6,61 +6,41 @@ qui agit. Il POINTE vers les sources, il ne les duplique pas. **Il se
 réécrit, il ne s'empile pas** (mandat Vincent 2026-09-18) : le récit des
 phases précédentes se lit par `git log -p docs/PILOTAGE.md`.*
 
-## 1 · Cap (révisé le 2026-09-24, lectures du 2026-09-28 et du 2026-09-29)
+## 1 · Cap (pitch de Vincent, 2026-11-08)
 
-**Déléguer la veille du marché, jamais la décision.** OpenInterests permet
-à un utilisateur de recruter des spécialistes : chacun surveille un univers
-défini, reconnaît un setup précis, explique en faits simples pourquoi il
-mérite l'attention maintenant, montre son plan et son risque, puis attend
-le choix de l'utilisateur, en deux appuis dans Telegram. Un spécialiste ne
-passe jamais un ordre de sa propre initiative ; l'exécution après approbation
-est un contrat distinct (`docs/CONTRAT-CAPITAL.md`, chemin canary). Le
-produit final est mainnet ; le pilote actuel suit ses plans depuis un prix
-de référence, sans ordre.
+**Une app pour aider les traders à suivre facilement un process de trading de
+bout en bout, de la découverte des opportunités à l'exécution, en passant par
+la préparation du trade et la gestion du risque.** Le parcours prioritaire :
+découvrir des assets dans Markets (colonnes et métriques combinables) ; ouvrir
+la page d'un asset ; préparer un trade Long ou Short, Market ou Limit, avec
+Entry, Stop et Target en saisie libre ou par les aides de prix ; le
+dimensionner selon Capital and Risks du Profil ; envoyer l'ordre sur décision
+de l'utilisateur ; suivre l'ordre et la position, modifier les prix, réduire
+ou clôturer ; retrouver les résultats dans le Journal.
 
-Ce que le cap n'est plus (décision Vincent 2026-09-24) : **une machine de
-recherche d'edge.** Les expériences V5.2 (K1), Exp2 (E2-K1) et le candidat
-M1-C1 sont clos et ne se rouvrent pas ; le driver EMA était un banc d'essai
-de la machine, jamais une stratégie. Aucun edge n'est prétendu pour un
-spécialiste : son historique est tenu honnêtement, en deux lectures jamais
-sommées — recommandations émises (résultat de référence) et trades exécutés
-après décision. Pas de moteur de backtest maison, pas de machine à preuves,
-pas de période de qualification, pas d'archive Hyperliquid exhaustive ;
-TradingView ne sert qu'au backtest ponctuel, hors production.
+L'utilisateur décide toujours : aucun ordre ne part de la seule initiative de
+l'app, et l'exécution reste bornée par `docs/CONTRAT-CAPITAL.md`. Aucun edge
+n'est prétendu ; pas de moteur de backtest maison, TradingView ne sert qu'au
+backtest ponctuel, hors production. Les graphiques du produit sont ceux de
+TradingView, jamais un graphique construit par OpenInterests.
 
-Les spécialistes sont construits et réglés par l'équipe avec un **outil
-admin** ; les utilisateurs choisissent dans un **catalogue**, ils ne règlent
-pas de stratégie. Les signaux et les alertes vivent dans OpenInterests.
-Hyperliquid est notre première venue d'exécution et notre première source
-de données, pas une limite permanente. Binance spot et perps et Deribit
-peuvent apporter des observations distinctes, notamment sur le
-positionnement et les options ; leurs connecteurs sont des capacités
-recensées dans `docs/BRIQUES.md`. Derive, notamment v3, reste une venue
-stratégique envisagée, potentiellement aussi pour une future exécution ;
-aucun connecteur n'en existe. Toute intégration est un arbitrage de
-Vincent (précision du 2026-09-28).
+Hyperliquid est notre première venue d'exécution et notre première source de
+données, pas une limite permanente. Binance spot et perps et Deribit peuvent
+apporter des observations distinctes, notamment sur le positionnement et les
+options ; leurs connecteurs sont des capacités recensées dans
+`docs/BRIQUES.md`. Derive, notamment v3, reste une venue stratégique
+envisagée ; aucun connecteur n'en existe. Toute intégration est un arbitrage
+de Vincent (précision du 2026-09-28).
 
-**Lecture du 2026-09-28 (cadrage stratégique, Fable, revue Astra).** Un
-spécialiste vaut par son parcours, pas par sa carte : un phénomène
-économique nommé, l'observable qui le montre dans les données que nous
-avons réellement, ce que ces données ne prouvent pas, une thèse et son
-invalidation, des coûts d'exécution, une place dans le catalogue. La
-compétence économique ne vient ni d'un pattern de prix de manuel ni d'une
-exploration systématique : elle vient d'un mécanisme, confronté aux données
-une fois, sous un plafond visible. Le catalogue se compose par situations
-de marché couvertes, tenues pour des **hypothèses de couverture**, jamais
-par variantes d'un même pari. La création des spécialistes devient
-**conversationnelle** : un assistant quant de l'admin, à deux entrées
-(« J'ai une idée », « Propose-moi des pistes »), qui rend un brouillon
-construit, rejoué et prévisualisé — jamais une preuve d'edge, jamais une
-admission, jamais une activation. L'admission au catalogue reste un
-jugement de Vincent, sans seuil ni période de validation.
+Les stratégies sont en pause dans le parcours présenté à l'utilisateur
+(Vincent, 2026-11-03) ; leur compatibilité future reste voulue, leur code et
+leurs contrats sont conservés (`docs/README.md` §2).
 
-**Lecture du 2026-09-29 (Vincent).** La création conversationnelle est
-abandonnée comme inutilisable ; le builder reste un concept, repris par
-une autre approche : screener et stratégie comme jeu de règles versionné
-(§2). Les graphiques du produit sont ceux de TradingView, jamais un
-graphique construit par OpenInterests.
+Ce que le cap n'est plus : un produit éditorial (roadmaps v1 → v4) ; une
+machine de recherche d'edge (décision Vincent 2026-09-24 : V5.2 K1, E2-K1 et
+M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
+recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
+récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
 ## 2 · Position actuelle (2026-11-08)
 
@@ -282,10 +262,11 @@ vrai ordre).
 compressé sur téléphone, deux formulations du Why d'un déclenchement, le libellé « the allocated capital not
 read: no size ».
 
-**Après la qualification (Vincent, 2026-10-21) :** un nettoyage du dépôt et de sa documentation, à cadrer
-séparément — `research` et `momentum_breakout` ne décrivent plus le produit ; distinguer le code actif à renommer,
-le code abandonné à supprimer (usages et dépendances vérifiés) et les documents historiques à garder comme archives
-ou preuves. Rien n'est supprimé ni réorganisé avant ce cadrage.
+**Nettoyage du dépôt (Vincent, 2026-10-21 ; mandat du 2026-11-08) :** la documentation est rangée
+(`docs/README.md`, PR de nettoyage du 2026-11-08) ; les documents retirés se relisent au tag
+`docs-before-cleanup-2026-11-08`. Reste à cadrer séparément : le code — `research` et `momentum_breakout` ne
+décrivent plus le produit ; distinguer le code actif à renommer et le code abandonné à supprimer (usages et
+dépendances vérifiés).
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la taille minimale du Short A-B-C ; la définition
 du swing failure (checkpoint réservé) ; le sort de Momentum dans le Builder ; une reprise automatique quand une
@@ -329,7 +310,8 @@ contradiction + preuve ; UNCERTAIN → escalade) ; sévérités BLOCKER /
 IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 
 ---
-*Sources : plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
+*Sources : carte de `docs/` `docs/README.md` · mandat en cours
+`docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
 · mandat unité de temps `docs/machine/TIMEFRAME-CONFIGURATION-ENTRY-MANDATE.md`
 · mandat Momentum `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
 · mandat de l'éditeur de stratégies `docs/machine/STRATEGY-EDITOR-MANDATE.md`
@@ -338,5 +320,4 @@ IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 `MVP2-T2-MANDATE.md`, `MVP2-T3-CONVERSATIONAL-CREATION-MANDATE.md`,
 `docs/machine/MVP1-PAPER-CONTRACT.md` · contrat de livraison
 `docs/LIVRAISON.md` · contrat de capital `docs/CONTRAT-CAPITAL.md` ·
-architecture `docs/MACHINE-V2.md` · dossiers de preuve sous `docs/machine/`
-· photographie historique `docs/ETAT.md` (2026-08-31, non tenue à jour).*
+architecture `docs/MACHINE-V2.md` · dossiers de preuve sous `docs/machine/`.*
