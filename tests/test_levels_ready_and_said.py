@@ -633,3 +633,30 @@ def test_an_older_leave_never_drops_a_newer_preparation(tmp_path, sdk_types):
     assert now != left and s.desk.leave("AVAX", now) == {"ok": True} and manual.draft(s.root, "AVAX") is None
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1"})
     assert s.desk.leave("AVAX", None) == {"ok": False} and manual.draft(s.root, "AVAX") is not None
+
+
+def test_a_preparation_left_in_a_closed_tab_is_dropped_at_the_next_visit(tmp_path, sdk_types, browser):
+    """Self-review of #1223 (IMPORTANT): the reset ran only when another page was shown in the same tab — a tab closed
+    (or a phone's app quit) kept the preparation, and the asset's page opened later showed it (Vincent's HYPE case). An
+    asset's page opened in a tab that has not shown it drops the preparation left — by its revision; a reload keeps it."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5", "tab": "a-closed-tab"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})             # a new tab
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    for _ in range(40):
+        if manual.draft(s.root, "AVAX") is None:
+            break
+        p.wait_for_timeout(100)
+    assert manual.draft(s.root, "AVAX") is None
+    p.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])')            # the page shown again, reset
+    p.click('#oiprep [data-set="kind"][data-v="limit"]')                     # prepared in this tab
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    s.desk.prepare("AVAX", {"stop": "9.5", "tab": manual.draft(s.root, "AVAX")["tab"]})
+    p.reload()
+    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
+    p.wait_for_timeout(600)
+    assert manual.draft(s.root, "AVAX")["stop"] == "9.5"                       # a reload keeps it
+    srv.server.shutdown()
