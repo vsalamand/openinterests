@@ -348,3 +348,15 @@ def test_the_strict_double_s_update_leverage_has_the_real_sdk_signature():
     def shape(f):
         return [(p.name, p.default) for p in inspect.signature(f).parameters.values()]
     assert shape(StrictSigner.update_leverage) == shape(Exchange.update_leverage)
+
+
+def test_a_real_modify_carries_the_original_cloid_as_its_target_and_its_own(reel):
+    """MODIFY BY CLOID (manual trade mandate §0decies; Testnet trial of 2026-11-08): `batchModify`, each modify naming
+    the order by its cloid and keeping it — the SDK calls `.to_raw()` on both, a string would die there."""
+    frontiere, envoye, _ = reel
+    frontiere.bulk_modify_orders_new([{"oid": CLOID, "order": {
+        "coin": COIN, "is_buy": True, "sz": 0.0079, "limit_px": 1270.8, "order_type": {"limit": {"tif": "Gtc"}},
+        "reduce_only": False, "cloid": CLOID}}])
+    action = envoye[-1]["action"]
+    assert action["type"] == "batchModify"
+    assert action["modifies"][0]["oid"] == CLOID and action["modifies"][0]["order"]["c"] == CLOID

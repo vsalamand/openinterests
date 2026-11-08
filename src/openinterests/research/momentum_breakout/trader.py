@@ -65,8 +65,8 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from openinterests.research.machine.execution import (_EPS, RECONCILED, UNDETERMINED,
-                                                      ExecutionRefusal, Journal,
+from openinterests.research.machine.execution import (_EPS, ACCEPTED, RECONCILED, UNDETERMINED,
+                                                      UNKNOWN, ExecutionRefusal, Journal,
                                                       client_id, is_a_stop)
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4.approved_order import ApprovedOrderRunner
@@ -979,6 +979,11 @@ class Trader:
         prepared = t["prop"].get("tif") == "Gtc"
         if entry["filled"] <= _EPS:
             if prepared:
+                #: A CHANGE ASKED ON THE PAGE (§0decies): before the ends, which then read the plan it gave
+                if self._order_modify(t, orders, entry, plan, szd, mark):
+                    plan = self._plan_of(t["prop"])
+                if t.pop("modify_filled", False):
+                    return                                  # filled meanwhile: protected next cycle, then ended
                 self._resting_ends(t, entry, plan)
             return self._without_fill(t, entry, plan)
         entry_fill = self._entry(t, entry, plan)
@@ -991,6 +996,8 @@ class Trader:
             #: THE REMAINDER'S END COMES AFTER THE STOP FOR WHAT FILLED (review, 2026-10-20): cancelling a partly
             #: filled parent takes its child with it — whatever the protection's outcome, the end is not held back
             if prepared:
+                #: A CHANGE ASKED AFTER A FILL (§0decies, M4): refused, its reason said — nothing sent
+                self._order_modify(t, orders, entry, plan, szd, mark)
                 self._resting_ends(t, entry, plan)
             if protected and self._margin_holds(t, level, short):
                 self._target_sale(t, orders, entry["filled"], plan, szd)
@@ -1047,7 +1054,7 @@ class Trader:
         if known:
             e = known[-1]
             return D(e["avg"]), D(e["filled"]), e["fill_ms"]
-        fills = [f for f in self._fills() if f.get("oid") == entry["oid"]]
+        fills = [f for f in self._fills() if f.get("oid") in self._oids(entry)]
         if not fills:
             return None
         size = sum(D(f["sz"]) for f in fills)
@@ -1128,21 +1135,226 @@ class Trader:
         why = admissible(self.root, plan) or recs.setup_refusal(plan)
         if why:
             return why
+        #: SEALED, OR AS LAST MODIFIED ON THE BOOK (§0decies): the limit and the size the exchange holds
+        sealed = self._sealed(t)
         try:
             sized = self._plan_of(prop, at_send=True)
-            size, _why = tn.size_at(sized, prop["limit_px"], self._meta()[prop["coin"]][0])
+            size, _why = tn.size_at(sized, sealed["limit_px"], self._meta()[prop["coin"]][0])
         except Exception:                                   # noqa: BLE001 — unread is no reason to cancel
             return None
-        if size is None or D(str(size)) != D(str(prop["quantity"])):
-            return f"the profile no longer gives the sealed size {D(str(prop['quantity'])).normalize():f}"
+        if size is None or D(str(size)) != D(str(sealed["quantity"])):
+            return f"the profile no longer gives the sealed size {D(str(sealed['quantity'])).normalize():f}"
         return None
+
+    @staticmethod
+    def _oids(order) -> set:
+        """Every exchange id an order had (a modify gives a new one under the same cloid)."""
+        return set(order.get("oids") or ()) | ({order["oid"]} if order.get("oid") is not None else set())
+
+    @staticmethod
+    def _sealed(t) -> dict:
+        """THE PROPOSAL AS THE BOOK HOLDS IT: its limit and its size, as last modified (§0decies) or as sealed."""
+        m = next((l for l in reversed(t["log"]) if l["event"] == "entry_modified"), None)
+        return t["prop"] if m is None else dict(t["prop"], limit_px=float(m["limit_px"]), quantity=float(m["quantity"]))
+
+    def _order_modify(self, t, orders, entry, plan, szd, mark) -> bool:
+        """AN ORDER ON THE BOOK MODIFIED (manual trade mandate §0decies, lot B2). The oldest request not answered,
+        once: checked again — asked within two minutes, nothing filled (M4), not being cancelled, on the book, its side
+        of the price, its size the Profile's at the new prices —, noted SENT before the call (never sent twice), then
+        the limit and its attached stop modified together, each keeping its cloid. Accepted: the change is the trade's
+        (`entry_modified`, and the record's `order_modified` every plan reader reads). Refused: its reason. No answer:
+        read once reconciliation says which oid lives. True when the plan changed."""
+        prop, ident = t["prop"], t["ident"]
+        self._modify_settle(t)
+        answered = {l.get("request_id") for l in t["log"]
+                    if l["event"] in ("entry_modify_sent", "entry_modified", "entry_modify_refused")}
+        asks = [r for r in self._position_requests() if r.get("event") == mv.ORDER_MODIFY
+                and r.get("intention_id") == ident and r.get("request_id") not in answered]
+        if not asks:
+            return False
+        r = asks[0]
+
+        def refuse(why) -> bool:
+            t["log"].append(self._note("entry_modify_refused", intention_id=ident, request_id=r["request_id"],
+                                       why=why))
+            return False
+        if self._now_ms() - int(r.get("at_ms") or 0) > 120_000:
+            return refuse("asked too long ago — nothing sent")
+        if entry["filled"] > _EPS or any(f.get("oid") in self._oids(entry) for f in self._fills()):
+            return refuse("filled first — nothing changed")
+        if any(l["event"] == "entry_cancel" for l in t["log"]) or (
+                rt.is_recommendation(prop) and recs.revoked(self.root, rt.rec_id_of(prop))):
+            return refuse("the order is being cancelled")
+        if entry["oid"] is None or entry["closed"] or entry.get("modifying") is not None:
+            return refuse("the order is not on the book")
+        sealed, short = self._sealed(t), tn.is_short(plan)
+        limit = D(str(r.get("limit_px") or sealed["limit_px"]))
+        stop = D(str(r.get("stop") or plan["initial_stop"]))
+        target = D(str(r.get("target") or plan["target"]["price"]))
+        side = -1 if short else 1
+        if side * (limit - D(str(mark))) >= 0:
+            return refuse("the entry is through the price")
+        if side * (stop - limit) >= 0 or side * (target - limit) <= 0:
+            return refuse("the stop and the Target must be either side of the entry")
+        try:
+            sized = dict(self._plan_of(prop, at_send=True), initial_stop=str(stop))
+            size, why = tn.size_at(sized, float(limit), szd)
+        except Exception as exc:                            # noqa: BLE001 — nothing sent on an unread size
+            return refuse(f"the size is not read ({type(exc).__name__})")
+        if size is None:
+            return refuse(why or "no size at these prices")
+        if D(str(size)) != D(str(r.get("quantity"))):
+            return refuse(f"the size changed: {D(str(size)).normalize():f} — confirm again")
+        if limit == D(str(sealed["limit_px"])) and stop == D(str(plan["initial_stop"])):
+            #: THE TARGET ALONE IS NOT ON THE BOOK (Hyperliquid's own; consolidated review of lot B): nothing sent, the
+            #: order keeps its place — the change the trade's
+            t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
+                                       limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+            return self._modify_done(t, r["request_id"], limit, size, stop, target)
+        #: THE ORDER'S LEVERAGE KEEPS THE LIQUIDATION BEYOND THE NEW STOP (consolidated review of lot B, BLOCKER: a stop
+        #: under the liquidation closed the position at its fill) — the leverage set at the send, never changed here
+        held = next((int(l["leverage"]) for l in reversed(t["log"]) if l["event"] == "margin" and l.get("leverage")),
+                    None)
+        allowed = mg.leverage(float(limit), stop, self._max_leverage.get(prop["coin"], 0), short=short)
+        if held is None or allowed is None or held > allowed:
+            return refuse(f"the stop is beyond the liquidation at the order's {held}× leverage — cancel the order "
+                          "and place a new one")
+        child = next((c for c, o in orders.items() if o.get("intent") == "attached_stop" and o["oid"] is not None
+                      and not o["closed"] and o["phase"] != RECONCILED), None)
+        trigger = tn.stop_price(stop, szd, short=short)
+        changes = [{"cloid": prop["cloid"], "qty": float(size), "limit_px": float(limit), "ref": r["request_id"]}]
+        if child is not None:
+            changes.append({"cloid": child, "qty": float(size), "limit_px": trigger, "trigger_px": trigger,
+                            "ref": r["request_id"]})
+        before = self._oids(entry)
+        old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
+               "trigger": tn.stop_price(D(str(plan["initial_stop"])), szd, short=short)}
+        t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
+                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+        try:
+            out = self.ex.modify_orders(changes)
+        except ExecutionRefusal as exc:
+            if getattr(exc, "outcome", None) == UNKNOWN:
+                return False                                # read once reconciled (`_modify_settle`)
+            return refuse(str(exc))
+        return self._modify_outcome(t, r, child, before, [o["outcome"] == ACCEPTED for o in out],
+                                    out[0].get("why") or (out[1].get("why") if len(out) > 1 else None),
+                                    limit, size, stop, target, old=old)
+
+    def _modify_outcome(self, t, r, child, before, accepted, why, limit, size, stop, target, *, old) -> bool:
+        """THE TWO LEGS' OUTCOMES, NEVER APART (GPT review of 65889511): both accepted and nothing filled — done; both
+        refused — nothing changed, said; ONE accepted — it goes back to its old price and size, the order as it was
+        (« not updated »), and if going back is refused too, the order is ended whole, alerted: never an entry without
+        its attached stop, never a stop at another price or size than its limit. A PART FILLED DURING THE CHANGE: the
+        change abandoned, the remainder ended, what filled kept and protected — no forced reduce; and in the
+        established order (review 2026-10-20): the stop for what filled first, the remainder's end after it, since
+        cancelling a partly filled parent takes its attached stop with it."""
+        ident, prop = t["ident"], t["prop"]
+
+        def refuse(text) -> bool:
+            t["log"].append(self._note("entry_modify_refused", intention_id=ident, request_id=r["request_id"],
+                                       why=text))
+            return False
+
+        def end(why, *, now) -> None:
+            #: THE RESTING ORDER'S OWN END (`_resting_ends`): its cancel sent again until the exchange reads it
+            #: terminal — never said cancelled on an answer that proves nothing
+            if not any(l["event"] == "entry_cancel" for l in t["log"]):
+                t["log"].append(self._note("entry_cancel", intention_id=ident, why=why))
+            if now:
+                self._cancel(prop["cloid"])
+                if child is not None:
+                    self._cancel(child)
+        parent_ok = accepted[0]
+        child_ok = accepted[1] if child is not None and len(accepted) > 1 else parent_ok
+        restored = True
+        which = "stop" if parent_ok else "limit"
+        if parent_ok != child_ok:
+            #: ONE LEG ONLY: back to what it was — before anything else, so that the stop matches its limit
+            leg = (prop["cloid"], {"limit_px": float(old["limit"])}) if parent_ok else \
+                (child, {"limit_px": old["trigger"], "trigger_px": old["trigger"]})
+            try:
+                back = self.ex.modify_orders([{"cloid": leg[0], "qty": float(old["qty"]), **leg[1],
+                                               "ref": f"{r['request_id']}:back"}])
+                restored = back[0]["outcome"] == ACCEPTED
+            except ExecutionRefusal:
+                restored = False
+        oids = before | self._oids(self.ex.orders().get(prop["cloid"]) or {})
+        if (parent_ok or child_ok) and any(f.get("oid") in oids for f in self._fills()):
+            #: THE POSITION BRANCH, NEXT CYCLE: its stop for what filled, then this end (`_resting_ends`)
+            end("a part filled during the change — the change is abandoned, the rest cancelled", now=False)
+            t["modify_filled"] = True
+            self._say(f"{ident}:modify-fill:{r['request_id']}", tn.alert(t["number"], prop["coin"], (
+                "a part filled while the order was changed — the change is abandoned, the rest cancelled; what "
+                "filled is kept and protected")), alert=True)
+            return refuse("a part filled during the change — the change is abandoned, the rest cancelled")
+        if parent_ok and child_ok:
+            return self._modify_done(t, r["request_id"], limit, size, stop, target)
+        if not parent_ok and not child_ok:
+            return refuse(f"refused by {_where()}: {why or 'no reason given'}")
+        if restored:
+            return refuse(f"the {which} was refused by {_where()} ({why or 'no reason given'}) — the order is back as "
+                          "it was")
+        end(f"the {which} could not follow the change and the order could not go back", now=True)
+        self._say(f"{ident}:modify-apart:{r['request_id']}", tn.alert(t["number"], prop["coin"], (
+            f"the {which} could not follow the change and the order could not go back — the order is cancelled "
+            "whole; place it again")), alert=True)
+        return refuse(f"the {which} could not follow and the order could not go back — the order is cancelled; "
+                      "place it again")
+
+    def _modify_done(self, t, request_id, limit, size, stop, target) -> bool:
+        prop = t["prop"]
+        t["log"].append(self._note("entry_modified", intention_id=t["ident"], request_id=request_id,
+                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+        if rt.is_recommendation(prop):
+            recs.note(self.root, rt.rec_id_of(prop), {"kind": recs.ORDER_MODIFIED, "price": str(limit),
+                                                      "stop": str(stop), "target": str(target),
+                                                      "at_ms": self._now_ms()})
+        return True
+
+    def _modify_settle(self, t) -> None:
+        """A CHANGE SENT WITHOUT AN ANSWER, READ ONCE RECONCILED: the executor's « modified » after the « modify » of
+        THIS request (its ref), for the limit and its stop — made whole as an answered one (`_modify_outcome`); still
+        pending, nothing."""
+        done = {l.get("request_id") for l in t["log"] if l["event"] in ("entry_modified", "entry_modify_refused")}
+        pending = [l for l in t["log"] if l["event"] == "entry_modify_sent" and l["request_id"] not in done]
+        if not pending:
+            return
+        s_ = pending[-1]
+        lines = self.ex.journal.read()
+        asked = [(i, l["cloid"]) for i, l in enumerate(lines)
+                 if l.get("event") == "modify" and l.get("ref") == s_["request_id"]]
+        if not asked:
+            #: NOTED SENT, NEVER JOURNALED (a stop between the two): the executor journals BEFORE the call — nothing
+            #: left. Never sent again; said, a terminal answer
+            t["log"].append(self._note("entry_modify_refused", intention_id=t["ident"], request_id=s_["request_id"],
+                                       why="not sent — the trader stopped before sending it; change it again"))
+            return
+        outcome = {}
+        for i, cloid in asked:
+            got = next((l for l in lines[i + 1:] if l.get("event") == "modified" and l.get("cloid") == cloid), None)
+            if got is None:
+                return
+            outcome[cloid] = got.get("outcome") == "accepted"
+        parent = t["prop"]["cloid"]
+        child = next((c for _i, c in asked if c != parent), None)
+        before = {int(l["oid"]) for l in lines if l.get("cloid") == parent and l.get("event") in ("ack", "modified")
+                  and l.get("oid") is not None} - {int(l["oid"]) for l in lines if l.get("event") == "modified"
+                                                    and l.get("cloid") == parent and l.get("outcome") == "accepted"}
+        plan, sealed = self._plan_of(t["prop"]), self._sealed(t)
+        old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
+               "trigger": tn.stop_price(D(str(plan["initial_stop"])), self._meta()[t["coin"]][0],
+                                        short=tn.is_short(plan))}
+        self._modify_outcome(t, s_, child, before,
+                             [outcome.get(parent, False)] + ([outcome[child]] if child else []), "not applied",
+                             D(s_["limit_px"]), D(s_["quantity"]), D(s_["stop"]), D(s_["target"]), old=old)
 
     def _entry_resting(self, t, entry, plan) -> "tuple | None":
         """A PREPARED ENTRY'S SUCCESSIVE FILLS (Mainnet readiness plan, M3, lot P2, D1): its fills are read again at each
         cycle and each growth is noted and said; THE END OF THE ENTRY — the order read terminal at the exchange (filled
         complete, cancelled, expired) — is written once, and only then is the entry declared: R and the initial risk
         frozen on the final average and quantity, never on the first fill."""
-        fills = [f for f in self._fills() if f.get("oid") == entry["oid"]]
+        fills = [f for f in self._fills() if f.get("oid") in self._oids(entry)]
         if not fills:
             return None
         size = sum(D(f["sz"]) for f in fills)

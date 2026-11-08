@@ -17,6 +17,9 @@ REQUESTS = "position-requests.jsonl"
 STOP_MOVE = "stop_move_requested"
 TARGET_MOVE = "target_move_requested"
 REDUCE = "reduce_requested"
+#: AN ORDER ON THE BOOK MODIFIED (manual trade mandate §0decies): its new limit, stop or Target, and the size the page
+#: computed at them — checked again by the trader before anything is sent
+ORDER_MODIFY = "order_modify_requested"
 #: REDUCE BY QUARTERS (D2)
 FRACTIONS = ("0.25", "0.5", "0.75")
 

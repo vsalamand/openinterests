@@ -55,6 +55,17 @@ class Book:
         self.cancel_noop: set = set()
         self.triggered_reads = 0
         self.reject_next = None              # an error text for the next order
+        #: A MODIFY REFUSED (« Cannot modify canceled or filled order »), and one without effect on the child
+        self.reject_modify = False
+        self.reject_modify_child = False
+        #: THE LIMIT ALONE REFUSED (« invalid price »), its stop accepted; and a part filled just before the modify
+        self.reject_modify_parent = False
+        self.fill_before_modify = None
+        #: EVERY MODIFY FROM THE N-TH CALL REFUSED (a change going back refused too)
+        self.reject_modify_from_call = None
+        self.modify_calls = 0
+        #: A MODIFY WHOSE ANSWER IS LOST: « applied » (the exchange did it) or « not applied »
+        self.modify_lost = None
         self.candles = candles or {}
         self.calls: list = []
         #: Resting limit orders the price reached without filling them (the
@@ -196,6 +207,58 @@ class Book:
                              "reduce_only": True, "cloid": child["cloid"].to_raw(), "parent": poid}
         self.status[child["cloid"].to_raw()] = ["open", oid, 0]
         return {"status": "ok", "response": {"type": "order", "data": {"statuses": [status, "waitingForFill"]}}}
+
+    def modify(self, requests):
+        """HYPERLIQUID'S MODIFY, AS THE TRIAL OF 2026-11-08 MEASURED IT: each order named by its cloid keeps it under a
+        NEW oid, its size and price the new ones; a child stays attached to its parent (re-pointed to the new oid), but
+        moves only when modified itself. A gone or filled order: « Cannot modify canceled or filled order »."""
+        if self.modify_lost == "not applied":
+            self.modify_lost = None
+            raise ConnectionError("no answer")
+        lost, self.modify_lost = self.modify_lost == "applied", None
+        answer = self._modify(requests)
+        if lost:
+            raise ConnectionError("no answer")
+        return answer
+
+    def _modify(self, requests):
+        self.modify_calls += 1
+        if self.reject_modify_from_call is not None and self.modify_calls >= self.reject_modify_from_call:
+            self.calls.append({"verb": "modify", "requests": []})
+            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+                {"error": "Cannot modify canceled or filled order"} for _ in requests]}}}
+        if self.fill_before_modify is not None:
+            parent = requests[0]["oid"].to_raw()
+            self.fill_part(parent, self.fill_before_modify)
+            self.fill_before_modify = None
+        self.calls.append({"verb": "modify", "requests": [
+            {"cloid": m["oid"].to_raw(), "sz": m["order"]["sz"], "px": m["order"]["limit_px"],
+             "type": m["order"]["order_type"], "reduce_only": m["order"]["reduce_only"]} for m in requests]})
+        statuses = []
+        for m in requests:
+            cloid, order = m["oid"].to_raw(), m["order"]
+            found = next(((k, v) for k, v in self.resting.items() if v["cloid"] == cloid), None)
+            child = found is not None and found[1].get("parent") is not None
+            if found is None or self.reject_modify or (child and self.reject_modify_child) \
+                    or (not child and self.reject_modify_parent):
+                statuses.append({"error": "Cannot modify canceled or filled order"})
+                continue
+            old, o = found
+            size = D(str(order["sz"]))
+            if size != size.quantize(D(1).scaleb(-self.szd[o["coin"]]), rounding=ROUND_FLOOR):
+                statuses.append({"error": "Order has invalid size."})
+                continue
+            trig = (order["order_type"].get("trigger") or {}).get("triggerPx")
+            new = self._oid()
+            del self.resting[old]
+            o.update(sz=size, limit=D(str(order["limit_px"])), trigger=None if trig is None else D(str(trig)))
+            self.resting[new] = o
+            for c in self.resting.values():
+                if c.get("parent") == old:
+                    c["parent"] = new
+            self.status[cloid] = ["open", new, 0]
+            statuses.append({"resting": {"oid": new, "cloid": cloid}})
+        return {"status": "ok", "response": {"type": "order", "data": {"statuses": statuses}}}
 
     def cancel(self, name, cloid):
         self.calls.append({"verb": "cancel", "coin": name, "cloid": cloid})
@@ -358,6 +421,9 @@ class StrictSigner:
 
     def bulk_orders(self, order_requests, builder=None, grouping="na"):
         return self.book.bulk(order_requests, grouping)
+
+    def bulk_modify_orders_new(self, modify_requests):
+        return self.book.modify(modify_requests)
 
     def update_leverage(self, leverage: int, name: str, is_cross: bool = True):
         if isinstance(leverage, bool) or not isinstance(leverage, int):
