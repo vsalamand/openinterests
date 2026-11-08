@@ -158,14 +158,20 @@ les écrans :
 4. **Améliorations nécessaires pour viser 5/5**, et ce qui les démontrerait.
 5. **Non vérifié**, avec le stade de chaque preuve.
 
-## 7. Ne pas boucler
+## 7. Itérer jusqu'à la meilleure note, sans boucler
+
+**La revue s'itère jusqu'à maximiser la note** (Vincent, 2026-11-08 : « l'itération doit être jusqu'à maximiser la
+note ») : corriger, faire relire, recommencer tant qu'un constat fondé empêche la note maximale au stade revu. Se
+présenter avec une note plus basse seulement quand ce qui reste est un vrai arbitrage de Vincent (ci-dessous), dit
+comme tel.
 
 - **Fermer explicitement** chaque objection résolue : « fermée par … ». Ne pas la rouvrir sous une autre forme.
 - **Corriger en autonomie** les défauts ordinaires dans le mandat, avant de présenter. Ne pas demander de validation par
   retouche.
 - **Regrouper les vrais arbitrages** dans un seul retour, avec une recommandation chacun : changement matériel de
   parcours, règle économique, budget, GO.
-- **S'arrêter** quand les preuves suffisent à la décision. Pas de campagne de finition, pas d'objectif artificiel de 5/5.
+- **Ne pas tourner en rond** : chaque tour corrige les constats fondés du tour précédent ; un constat déjà fermé ou une
+  préférence sans effet sur l'usage ne justifie pas un tour de plus. La note maximale reste bornée au stade revu (§6).
 
 ## 8. Revue indépendante avant présentation
 
@@ -178,11 +184,11 @@ les budgets et limites du mandat. Consigne type : [revue-independante.md](refere
   la cohérence entre surfaces, le fonctionnement et la solidité des preuves. Pour chaque promesse importante, il cherche
   un contre-exemple réaliste et vérifie que les preuves couvrent réellement la promesse. Il distingue fait démontré,
   hypothèse et information non vérifiée.
-- **Ce qu'il rend :** seulement les constats qui peuvent changer la décision. Aucun quota d'objections, aucun objectif
-  de 5/5.
+- **Ce qu'il rend :** seulement les constats qui peuvent changer la décision, et sa note. Aucun quota d'objections :
+  le relecteur reste neutre ; c'est le builder qui itère jusqu'à la meilleure note (§7).
 - **Ensuite, le builder :** vérifie chaque objection (un rapport d'agent est une déclaration), corrige en autonomie les
-  défauts ordinaires fondés avec leur test, regroupe les preuves. Respecter §7 : ne pas rejouer les surfaces inchangées,
-  ne pas relancer de cycle de finition.
+  défauts ordinaires fondés avec leur test, regroupe les preuves, puis fait relire la correction par une nouvelle
+  revue, jusqu'à la meilleure note (§7) — sans rejouer les surfaces inchangées.
 - **Ce que voit Vincent :** un résultat consolidé et ses limites restantes, jamais les échanges internes. Ses validations
   UX et ses décisions matérielles restent celles du mandat.
 
