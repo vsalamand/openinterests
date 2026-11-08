@@ -96,15 +96,16 @@ def test_every_order_is_bounded_far_under_the_price_and_cancelled_at_the_end(sdk
         assert D(str(o["limit_px"])) * D(str(o["sz"])) <= 20 and D(str(o["limit_px"])) <= D("1600")
     modifies = [c for c in fake.calls if c[0] == "modify"]
     assert len(modifies) == 2 and all(D(str(sz)) * D(str(px)) <= 20 for _, _, sz, px in modifies)
-    assert fake.book == {} and report["after"]["trial_orders_left"] == []
+    assert fake.book == {} and report["after"]["trial_orders_left"] == [] and report["outcome"] == "clean"
+    assert trial.exit_code(report) == 0
     assert [s["step"].split(" ")[0] for s in report["steps"]] == ["place", "modify", "modify"]
 
 
 def test_a_failure_still_cancels_everything_of_the_trial_and_nothing_else(sdk_types):
     fake = Fake(fail_at="modify")
     fake.book["mine"] = {"coin": "BTC", "oid": 7, "cloid": "0xother", "limitPx": "1", "sz": "1"}
-    with pytest.raises(RuntimeError):
-        _run(fake)
+    report = _run(fake)
+    assert report["error"] == "RuntimeError" and report["outcome"] == "clean"
     assert list(fake.book) == ["mine"]                                  # the trial's gone, the rest untouched
 
 
@@ -112,3 +113,70 @@ def test_the_report_never_holds_a_key(sdk_types, monkeypatch):
     monkeypatch.setenv("HL_AGENT_KEY", "0x" + "ab" * 32)
     report = json.dumps(_run(Fake()), default=str)
     assert "ab" * 32 not in report
+
+
+class Refusing(Fake):
+    """An exchange refusing every cancel: the order stays, the answer says so."""
+
+    def cancel(self, coin, oid):
+        self.calls.append(("cancel", oid))
+        return {"status": "ok", "response": {"type": "cancel", "data": {"statuses": [{"error": "Order was never placed"}]}}}
+
+
+class Filling(Fake):
+    """An exchange filling the trial's limit at once: a position the trial must close and say."""
+
+    def __init__(self, close_ok=True, **kw):
+        super().__init__(**kw)
+        self.close_ok = close_ok
+
+    def bulk_orders(self, orders, builder, grouping):
+        out = super().bulk_orders(orders, builder, grouping)
+        self.position = str(orders[0]["sz"])
+        del self.book[orders[0]["cloid"].to_raw()]
+        return out
+
+    def market_close(self, coin, *a, **k):
+        self.calls.append(("close", coin))
+        if self.close_ok:
+            self.position = "0"
+        return {"status": "ok"}
+
+
+def test_a_cancel_refused_is_an_exposure_never_a_success(sdk_types):
+    """GPT review of #1226 (IMPORTANT): a refused cancel left two orders, no error, no failure. What is read after
+    decides: the orders left listed, the outcome « exposure »."""
+    fake = Refusing()
+    report = _run(fake)
+    assert report["outcome"] == "exposure" and len(report["after"]["trial_orders_left"]) == 2, report
+    assert len([c for c in fake.calls if c[0] == "cancel"]) >= 4                   # tried again before saying it
+
+
+def test_a_fill_is_closed_and_said_and_a_close_refused_is_an_exposure(sdk_types):
+    """GPT review of #1226: « never filled » is no guarantee. A fill is closed reduce-only and said; a close that leaves
+    a position is an exposure."""
+    report = _run(Filling())
+    assert report["outcome"] == "clean" and report["filled"] and report["after"]["position"] == ["0"], report
+    report = _run(Filling(close_ok=False))
+    assert report["outcome"] == "exposure" and report["after"]["position"] != ["0"], report
+
+
+def test_a_failure_midway_is_reported_never_a_success(sdk_types):
+    report = _run(Fake(fail_at="modify"))
+    assert report["outcome"] == "clean" and report["error"] == "RuntimeError", report      # cleaned, the error said
+    assert trial.exit_code(report) != 0
+
+
+def test_a_book_not_read_at_the_end_is_unknown_never_clean(sdk_types):
+    fake = Fake()
+    real, reads = fake.info, {"n": 0}
+
+    def info(body):
+        if body["type"] == "frontendOpenOrders":
+            reads["n"] += 1
+            if reads["n"] > 4:                                  # the steps' reads pass, the cleanup's fail
+                raise OSError("timeout")
+        return real(body)
+    fake.info = info
+    report = _run(fake)
+    assert report["outcome"] == "unknown" and trial.exit_code(report) == 5, report

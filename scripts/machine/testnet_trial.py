@@ -8,9 +8,12 @@ l'ordre »).
 
 The key reaches the process from the trader's own EnvironmentFile through systemd — never read, printed or written
 here. Its bounds are in the code, not in a flag: Testnet only; a market holding no order and no position of the
-account; every order at most $20 and at least 20 % from the price (it never fills); every order of the trial cancelled
-at the end, whatever happened; a report of what the exchange answered and held — prices, sizes, statuses — never a
-secret. It refuses rather than guesses."""
+account; every order at most $20 and at least 20 % from the price. At the end, whatever happened, what the book and
+the account HOLD decides — never a cancel sent: the trial's orders cancelled and read again (three tries), a fill
+closed reduce-only and read again. The outcome says it: « clean » (nothing of the trial left, no position),
+« exposure » (orders or a position left, listed), « unknown » (not read) — and an error midway is said beside it. A
+report of what the exchange answered and held, never a secret; a non-zero exit for anything but a clean, complete
+trial."""
 from __future__ import annotations
 
 import argparse
@@ -88,7 +91,7 @@ def modify_attached(ex, info, *, account: str, coin: str, network: str, pause=la
             raise Refused(f"bounds not met at {px} × {sz} (price {mark}): nothing sent")
     from hyperliquid.utils.types import Cloid
     parent, child = _cloid(), _cloid()
-    report = {"network": network, "coin": coin, "mark": str(mark), "steps": []}
+    report = {"network": network, "coin": coin, "mark": str(mark), "steps": [], "filled": False}
 
     def step(name, answer):
         pause()
@@ -108,19 +111,56 @@ def modify_attached(ex, info, *, account: str, coin: str, network: str, pause=la
             Cloid.from_str(child), coin, False, float(z2), float(s2),
             {"trigger": {"triggerPx": float(s2), "isMarket": True, "tpsl": "sl"}}, reduce_only=True,
             cloid=Cloid.from_str(child)))
-    finally:
-        #: EVERYTHING OF THE TRIAL CANCELLED, whatever happened — by the book read now, ours only
-        for o in _ours(info({"type": "frontendOpenOrders", "user": account}), coin):
-            try:
-                ex.cancel(coin, int(o["oid"]))
-            except Exception as exc:                        # noqa: BLE001 — said in the report, never hidden
-                report.setdefault("cancel_errors", []).append(f"{o.get('oid')}: {type(exc).__name__}")
-        pause()
-        left = _ours(info({"type": "frontendOpenOrders", "user": account}), coin)
-        state = info({"type": "clearinghouseState", "user": account})
-        held = [p["position"]["szi"] for p in state.get("assetPositions", []) if p["position"]["coin"] == coin]
-        report["after"] = {"trial_orders_left": _seen(left, coin), "position": held}
+    except Exception as exc:                                # noqa: BLE001 — said, then cleaned, never a success
+        report["error"] = type(exc).__name__
+    report.update(_clean(ex, info, account=account, coin=coin, pause=pause, report=report))
     return report
+
+
+def _position(info, account, coin) -> D:
+    state = info({"type": "clearinghouseState", "user": account})
+    return sum((D(str(p["position"]["szi"])) for p in state.get("assetPositions", []) if p["position"]["coin"] == coin),
+               D(0))
+
+
+def _clean(ex, info, *, account, coin, pause, report) -> dict:
+    """WHAT IS LEFT DECIDES (GPT review of #1226: a refused cancel left two orders and nothing said it): the trial's
+    orders cancelled and READ again, up to three times; a position — the trial's own, the market held none — closed
+    reduce-only and read again. « clean », « exposure » or « unknown », never assumed."""
+    left, held = None, None
+    try:
+        for _ in range(3):
+            left = _ours(info({"type": "frontendOpenOrders", "user": account}), coin)
+            if not left:
+                break
+            for o in left:
+                try:
+                    report.setdefault("cancels", []).append(str(ex.cancel(coin, int(o["oid"])))[:200])
+                except Exception as exc:                    # noqa: BLE001 — the read after decides
+                    report.setdefault("cancels", []).append(f"{o.get('oid')}: {type(exc).__name__}")
+            pause()
+        left = _ours(info({"type": "frontendOpenOrders", "user": account}), coin)
+        held = _position(info, account, coin)
+        if held != 0:
+            #: A FILL (20 % away is no guarantee): the trial's position closed reduce-only, then read again
+            report["filled"] = True
+            try:
+                report["close"] = str(ex.market_close(coin))[:200]
+            except Exception as exc:                        # noqa: BLE001
+                report["close"] = type(exc).__name__
+            pause()
+            held = _position(info, account, coin)
+    except Exception as exc:                                # noqa: BLE001 — not read: never « clean »
+        return {"outcome": "unknown", "after": {"read_error": type(exc).__name__,
+                                                "trial_orders_left": _seen(left or [], coin) if left is not None else None,
+                                                "position": None if held is None else [f"{held.normalize():f}"]}}
+    outcome = "clean" if not left and held == 0 else "exposure"
+    return {"outcome": outcome, "after": {"trial_orders_left": _seen(left, coin), "position": [f"{held.normalize():f}"]}}
+
+
+def exit_code(report: dict) -> int:
+    """0 only for a clean, complete trial; 4 an exposure left; 5 not read; 6 cleaned after an error midway."""
+    return {"exposure": 4, "unknown": 5}.get(report.get("outcome"), 6 if report.get("error") else 0)
 
 
 def main(argv=None) -> int:
@@ -152,7 +192,7 @@ def main(argv=None) -> int:
     except OSError:
         pass
     print(text)
-    return 0
+    return exit_code(report)
 
 
 if __name__ == "__main__":
