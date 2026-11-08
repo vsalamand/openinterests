@@ -81,7 +81,8 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
 def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     s = scene(tmp_path)
     data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
-    assert "Open interest $ $21.0M" in data and "Funding rate % −0.0010%/h −8.8%/yr" in data
+    #: the value on the right, its detail before it (Vincent's test, 2026-11-08)
+    assert "Open interest $ 0.7% of all $21.0M" in data and "Funding rate % −8.8%/yr −0.0010%/h" in data
     assert "Volume %" not in data and "Price %" not in data and "RSI" not in data       # no facts pass: nothing said
     #: THE HOURLY FACTS PASS (the Builder's values): Price %, RSI 14 · 4H, ADX 14 · 4H
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
@@ -91,7 +92,7 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     assert "Price % · 24h +5.0%" in data and "RSI 14 · 4H 63.5" in data and "ADX 14 · 4H 21.2" in data
     #: CVD SPOT, THE SAME NUMBER AS MARKETS' COLUMN (one thing, one place): the facts pass's, in the column's words;
     #: then the order of the validated mock-up (a6): flows before the indicators
-    assert "CVD Spot $ · 24h +$1.2M +3.0% of volume · Binance" in data
+    assert "CVD Spot $ · 24h +3.0% of volume · Binance +$1.2M" in data
     assert data.index("CVD Spot $") < data.index("RSI 14")
 
 
@@ -141,6 +142,8 @@ class Served:
                     return self._send(code, out)
                 if self.path == "/api/asset/prepare":
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
+                if self.path == "/api/asset/leave":
+                    return self._send(200, desk.leave(body.get("coin")))
                 if self.path == "/api/asset/place":
                     return self._send(200, desk.place(body.get("coin"), body.get("quote")))
                 if self.path == "/api/asset/approve":

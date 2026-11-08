@@ -161,6 +161,10 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
         if x is not None:
             rows.append((label, f"<b>{x.quantize(D('0.1'))}</b>"))
     at = (capture or {}).get("t_ms")
+    #: THE VALUE ON THE RIGHT, ITS DETAIL BEFORE IT (Vincent's test, 2026-11-08: « toutes les métriques en gras sur la
+    #: droite, alignées à droite […] les petites infos en grisé à gauche du prix »)
+    import re as _re
+    rows = [(k, _re.sub(r"(?s)^(<b[^>]*>.*?</b>)(<i>.*</i>)$", r"\2\1", v)) for k, v in rows]
     return ('<div class="clist">' + "".join(f'<div class="cr"><span>{k}</span><span class="cv">{v}</span></div>'
                                             for k, v in rows)
             + (f'<div class="cfoot">Updated {ui.paris(at)}</div>' if at else "") + "</div>")
@@ -1169,7 +1173,18 @@ setInterval(function(){if(P.dataset.requote&&document.visibilityState==="visible
 //: candles read once at the page's opening, so that the menu opens on them
 warm();originMarks();
 //: A UNIT CHOSEN ON THE CHART: its levels read then, before a window asks them; a Fib chosen on it marked again
-var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){if(e.target.closest("button"))setTimeout(warm,0);});
+//: THE LAST UNIT CHOSEN IS THE NEXT CHART'S (Vincent's test, 2026-11-08: « c'est le dernier choix que j'ai fait sur le
+//: chart qui devient la valeur par défaut »): kept in this browser, applied at the opening
+var TF=document.getElementById("oitf");if(TF)TF.addEventListener("click",function(e){var b=e.target.closest("button[data-tf]");
+  if(!b)return;try{localStorage.setItem("oi.tf",b.dataset.tf);}catch(x){}setTimeout(warm,0);});
+try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[data-tf="'+lastTf+'"]');
+  if(tb&&!tb.classList.contains("on"))tb.click();}catch(x){}
+//: LEAVING THE PAGE RESETS ITS PREPARATION (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut
+//: reset »): kept while the page is open; an order or a position is never touched (the desk checks)
+//: the page left says so; the next page shown drops it (`oi.js`), a reload of this one keeps it
+window.addEventListener("pagehide",function(){try{sessionStorage.setItem("oi.left",coin);}catch(x){}});
+//: BACK FROM ANOTHER PAGE, KEPT BY THE BROWSER: read again (its preparation may have been dropped meanwhile)
+window.addEventListener("pageshow",function(e){if(e.persisted)view();});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
@@ -1215,9 +1230,9 @@ CSS = """
 .bpanel{padding-top:10px}
 .clist{padding:6px 0 14px}.clist .cr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;min-height:40px;padding:9px 0;
  border-bottom:1px solid #1F1F24;color:#9A9A96;font-size:14.5px}
-.clist .cv{display:flex;align-items:baseline;gap:10px;text-align:right}.clist .cv b{color:#F2F2F0;font-weight:600;white-space:nowrap}
+.clist .cv{display:flex;align-items:baseline;justify-content:flex-end;gap:10px;text-align:right}.clist .cv b{color:#F2F2F0;font-weight:600;white-space:nowrap}
 .clist .cr>span:first-child{white-space:nowrap}
-@media (max-width:899px){.clist .cv{flex-wrap:wrap;justify-content:flex-end;row-gap:2px}.clist .cv i{flex-basis:100%}}
+@media (max-width:899px){.clist .cv{flex-wrap:wrap;justify-content:flex-end;row-gap:2px}.clist .cv i{flex-basis:100%;order:2}}
 .clist .cv b.pos{color:#26a69a}.clist .cv b.neg{color:#ef5350}.clist .cv i{font-style:normal;color:#8A8A93;font-size:13px}
 .clist .cv b em{font-style:normal;font-weight:400;color:#8A8A93;margin-left:8px}
 .clist .cfoot{padding-top:10px;color:#6E6E6A;font-size:12.5px}
@@ -1258,6 +1273,7 @@ CSS = """
 .pm.full .o+.o{border-top:1px solid #1C1C20}
 .tb.prep.off .lsx,.tb.prep.off .side,.tb.prep.off .hr{opacity:.4;pointer-events:none}
 .pm.full .pmt{align-items:stretch}
+.v6 .tb .side.sh button[aria-pressed=true]{background:rgba(251,113,133,.14);border-color:#FB7185;color:#FB7185}
 .em.pm.full{--pt:calc(14px + env(safe-area-inset-top))}@media (min-width:900px){.em.pm.full{--pt:18px}}
 .pm.full .pmtop{position:sticky;top:calc(-1 * var(--pt));z-index:3;background:inherit;margin-top:calc(-1 * var(--pt));
   padding:var(--pt) 0 8px;box-shadow:0 1px 0 #1C1C20}.pm.full .pfield{position:relative;flex:1 1 auto;min-width:0;display:flex}

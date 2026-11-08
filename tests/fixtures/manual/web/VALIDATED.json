@@ -1,18 +1,18 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "200dc000adf95f494d2d0578d71244fd3bd979021fdd275d6ec73725dcd21946",
-  "asset-empty": "083129fa95e7fd23d62d48ae45d49fa9a30397f6f53601b6840deae6abf0fe96",
-  "asset-history": "290fad15f8841556470c1965b9bae3bdabb26a4af322e2a7223ebf772daacab3",
-  "asset-order-on-the-book": "92c168446a921e6db5756465750611b286e5655457594456e7b87982aca0780e",
-  "asset-position": "ce4bae23f75c8e3bbb99dec1ff71822d4747e7092c391685ddecfdeeb61360e8",
-  "asset-prepared": "c3077b826b43c94e92cb70e8982ef717dc14d4573a2d2f555a56030d91c8d909"
+  "asset-confirm": "bfcb0da6a28b5beeb0dcfe98a9595e42199ee40058818ad95f78a509e0a9ece4",
+  "asset-empty": "40acf612a58b7839727c45e0d681ab46c5068e2ab2ed2a4102e1c144a0b0e47b",
+  "asset-history": "ad660fedff34facd56d749de7bc9738409f949b1f400ab96d4e45c5e62f0bd22",
+  "asset-order-on-the-book": "1ef70be741b375b3acaf3d6d2b59ead484887c46ef540138a27f21064ac9624b",
+  "asset-position": "a3c298d432c85c96853e7a74f2a0859ed09603f14f9b3cc11e915fb724d43cb0",
+  "asset-prepared": "3d5a6c9e6b2344c20bcef5a98c5231dcb2345bc3d4b0d1256f7464b619e0ca82"
  },
  "validated": {
   "by": "Vincent",
   "at": "2026-11-08",
   "words": "(the exact head ratified on the PR)",
-  "from": "Vincent's tests of 2026-11-08: a price aimed at in a window brought into the chart's frame, however far from the candles; the window's title, field and Confirm kept on top while its list scrolls; the EMAs offered to the Stop and the Target; a limit on the book drawn dashed, as the stop and the Target",
+  "from": "Vincent's tests of 2026-11-08: a price aimed at in a window brought into the chart's frame; Confirm kept on top while the list scrolls; the EMAs offered to the Stop and the Target; a limit on the book drawn dashed; the preparation reset when the page is left; the chart's last unit the next one's; a Short's Market sell and Limit sell in red; in Data, the value on the right, its detail before it",
   "previous": {
    "by": "Vincent",
    "at": "2026-11-07",

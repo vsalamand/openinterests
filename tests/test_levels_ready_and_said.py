@@ -520,6 +520,7 @@ def test_confirm_stays_in_reach_while_the_list_scrolls(tmp_path, sdk_types, brow
                        "unit": "4h", "close_ms": 0} for k in range(1, 30)]
     srv = Served(s, tmp_path, assisted=lambda b: body)
     for width, height in ((1280, 700), (400, 860)):
+        s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})       # the page left resets it
         p = browser.new_page(viewport={"width": width, "height": height}, is_mobile=width < 900, has_touch=width < 900)
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         p.goto(srv.url())
@@ -531,3 +532,88 @@ def test_confirm_stays_in_reach_while_the_list_scrolls(tmp_path, sdk_types, brow
         assert box["y"] >= win["y"] - 1 and box["y"] + box["height"] <= min(win["y"] + win["height"], height), (width, box, win)
         p.close()
     srv.server.shutdown()
+
+
+def test_leaving_an_asset_s_page_resets_its_preparation(tmp_path, sdk_types, browser):
+    """Vincent's test, 2026-11-08 (HYPE: a Market buy blocked by a stop kept from an earlier visit, « la page affiche comme
+    s'il y avait un ordre ») — « à chaque fois que je change de page, il faut reset »: the preparation is kept while the
+    page is open, dropped when the page is left; an order or a position is never touched."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5"})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
+    assert manual.draft(s.root, "AVAX")["stop"] == "9.5"                 # kept while the page is open
+    p.reload()
+    p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
+    p.wait_for_timeout(500)
+    assert manual.draft(s.root, "AVAX")["stop"] == "9.5"                 # a reload of the same page keeps it
+    p.goto(srv.url("btc"))                                               # another page
+    for _ in range(40):
+        if manual.draft(s.root, "AVAX") is None:
+            break
+        p.wait_for_timeout(100)
+    assert manual.draft(s.root, "AVAX") is None
+    srv.server.shutdown()
+
+
+def test_the_chart_s_last_unit_is_the_next_asset_s(tmp_path, sdk_types, browser):
+    """Vincent's test, 2026-11-08: « je passe sur 1 day. Quand je change d'asset, je veux que ça reste sur du 1 day » —
+    the last unit chosen on a chart is the default of the next one opened."""
+    import json as _json
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    now = s.now_ms()
+
+    def info(route):
+        body = _json.loads(route.request.post_data or "{}")
+        if body.get("type") != "candleSnapshot":
+            return route.abort()
+        step = 86_400_000
+        rows = [{"t": now // step * step - (60 - i) * step, "T": now // step * step - (59 - i) * step - 1, "o": "10",
+                 "h": "10.5", "l": "9.8", "c": "10.2", "v": "1", "i": "1d", "s": "AVAX", "n": 1} for i in range(60)]
+        return route.fulfill(status=200, content_type="application/json", body=_json.dumps(rows))
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.route(re.compile(r"^https://api\.hyperliquid(-testnet)?\.xyz/info$"), info)
+    p.goto(srv.url())
+    p.click('#oitf [data-tf="1d"]')
+    p.wait_for_selector('#oitf [data-tf="1d"].on')
+    p.goto(srv.url().replace("/asset/avax/", "/asset/btc/"))
+    p.wait_for_selector('#oitf [data-tf="1d"].on', timeout=5000)
+    srv.server.shutdown()
+
+
+def test_a_short_s_market_sell_and_limit_sell_are_red(tmp_path, sdk_types):
+    """Vincent's test, 2026-11-08: « ce serait mieux d'avoir du rouge plutôt que du vert […] pour les market sell et limit
+    sell »: a Short's order type chosen in red, as its side."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit"})
+    page = s.desk.asset_page("avax")
+    assert '<div class="side sh">' in asset_page.panel(s.desk.asset("AVAX"))
+    assert page and re.search(r"\.tb \.side\.sh button\[aria-pressed=true\]\{[^}]*#FB7185", asset_page.CSS)
+
+
+def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, sdk_types):
+    """Vincent's test, 2026-11-08: « toutes les métriques en gras sur la droite, alignées à droite […] les petites infos
+    en grisé à gauche du prix »."""
+    page = scene(tmp_path).desk.asset_page("avax")
+    row = re.search(r'<span>Open interest \$</span><span class="cv">(.*?)</span></div>', page).group(1)
+    assert row.index("<i>") < row.index("<b"), row
+
+
+def test_leaving_never_touches_a_trade_under_way(tmp_path, sdk_types):
+    """The preparation dropped on leaving — never a manual trade under way: its order on the book stays, the desk says
+    it did nothing."""
+    from openinterests.research import manual
+    from tests.test_asset_page import _confirmed
+    s = scene(tmp_path)
+    _confirmed(s)
+    live = manual.live(s.root, "AVAX", s.desk.service._approval_dir)
+    assert live is not None and s.desk.leave("AVAX") == {"ok": False}
+    assert manual.live(s.root, "AVAX", s.desk.service._approval_dir) is not None
+    assert s.desk.leave(None) == {"ok": False}

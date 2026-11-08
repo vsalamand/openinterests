@@ -400,7 +400,10 @@ l'option 1 »), R6 et R10 selon ses commentaires. Cette section prime sur toute 
 - **Retours de Vincent du 2026-11-08 (premier usage).** Les EMA 20 · 50 · 200 de l'unité sont proposées aussi au Stop
   et à la Target, jugées contre l'entrée comme tout niveau ; le prix visé par une fenêtre entre dans le cadre du
   graphique, si loin soit-il des bougies ; le titre, le champ et « Confirm » restent en haut pendant que la liste défile ;
-  la ligne d'une entrée au carnet est tracée comme le Stop et la Target, en pointillé, de leur largeur.
+  la ligne d'une entrée au carnet est tracée comme le Stop et la Target, en pointillé, de leur largeur ; quitter la page
+  d'un actif pour une autre page remet sa préparation à zéro (jamais un trade en cours ; la même page rechargée ou
+  rouverte la garde) ; la dernière unité choisie sur un graphique devient celle des suivants ; Market sell et Limit sell
+  en rouge sur un Short ; dans Data, la valeur à droite, son détail grisé avant elle.
 
 ## 1 · Le contrat qui borne le code
 
