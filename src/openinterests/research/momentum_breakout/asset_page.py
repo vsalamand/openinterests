@@ -250,7 +250,8 @@ def prepare_panel(state: dict) -> str:
     requote = ' data-requote="1"' if q and not limit else ""
     #: ITS REVISION, AND WHETHER A VISIT'S END RESETS IT: made in a page, or kept from before revisions (a test's or a
     #: tool's preparation, written by the desk, is kept)
-    rev = f' data-rev="{int(d.get("rev") or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
+    #: THE ASSET'S REVISION, which only grows across drops (GPT review of #1223's closure), the draft's otherwise
+    rev = f' data-rev="{int(state.get("rev", d.get("rev")) or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
     return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
 
 
@@ -372,23 +373,20 @@ def _sized(q: D) -> str:
 
 
 def _stop_mark(b: dict, held: D) -> str:
-    """WHAT THE EXCHANGE HOLDS AS STOPS, as the decision needs it (§0septies.3, §0octies): ✓ when the position is
-    covered; in amber, covered in part or not at all, and every order named when more than one rests (the entry's
-    attached stop beside the trader's own while the limit fills)."""
+    """WHAT THE EXCHANGE DOES NOT HOLD, and only that (§0septies.3; Vincent, 2026-11-08: « je ne veux pas la petite
+    checkbox », no orange message beside a price that holds): a stop covering the position says nothing — the field's
+    value is what holds; not resting, or covering a part, is said in amber (a loss not bounded is never silent)."""
     own = [D(x) for x in b.get("stop_sizes") or ()]
-    att = [D(x) for x in b.get("attached_sizes") or ()]
     if not own:
         return '<em class="amb">not resting</em>'
-    sizes = sorted(own + att, reverse=True)
-    many = f' · {len(sizes)} orders: {" + ".join(_sized(x) for x in sizes)}' if len(sizes) > 1 else ""
     covered = min(sum(own), held)
     if covered < held:
-        return f'<em class="amb">✓ {_sized(covered)} of {_sized(held)}{many}</em>'
-    return f'<em class="{"amb" if many else "ok"}">✓{many}</em>'
+        return f'<em class="amb">{_sized(covered)} of {_sized(held)}</em>'
+    return ""
 
 
 def _target_mark(b: dict) -> str:
-    return '<em class="ok">✓</em>' if b.get("sale") else '<em class="amb">not resting</em>'
+    return "" if b.get("sale") else '<em class="amb">not resting</em>'
 
 
 def _block_position(state: dict) -> "tuple[str, list, str]":
@@ -458,12 +456,12 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
     else:
-        out += _ehr("Stop", (_eb("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + " " + _stop_mark(b, size))
+        out += _ehr("Stop", (_eb("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + (" " + _stop_mark(b, size)).rstrip())
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
         out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else DASH)
-                    + " " + _target_mark(b))
+                    + (" " + _target_mark(b)).rstrip())
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
     if kind in ("stop", "reduce"):
@@ -510,12 +508,13 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
 
 
 def _block_on_book(state: dict) -> "tuple[str, str]":
-    """AN ORDER ON THE BOOK, ITS PLAN WHOLE (§0septies.3): Entry, Stop and Target at fill, RR, Risk, Size, Leverage,
+    """AN ORDER ON THE BOOK, ITS PLAN WHOLE (§0septies.3): Entry, Stop and Target, RR, Risk, Size, Leverage,
     what ends it; Cancel order."""
     t = state.get("trade") or {}
     out = _hr("Entry", h(ui.price_text(D(str(t["limit"])))) if t.get("limit") else DASH)
-    out += _hr("Stop", (h(ui.price_text(D(str(t["stop"])))) + " <em>at fill</em>") if t.get("stop") else DASH)
-    out += _hr("Target", (h(ui.price_text(D(str(t["target"])))) + " <em>at fill</em>") if t.get("target") else DASH)
+    #: NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
+    out += _hr("Stop", h(ui.price_text(D(str(t["stop"])))) if t.get("stop") else DASH)
+    out += _hr("Target", h(ui.price_text(D(str(t["target"])))) if t.get("target") else DASH)
     out += _hr("RR", h(t.get("rr") or "—"))
     out += _hr("Risk", h(state.get("risk") or "—"))
     out += _hr("Size", h(state.get("size") or "—"))
@@ -626,29 +625,27 @@ def _table(cols) -> str:
             '<div class="ptabm">' + "".join(_hr(h(k), v, c) for k, v, c in cols) + "</div>")
 
 
-def orders_tab(state: dict) -> str:
-    """ORDERS: the limit on the book — its type, its price, its stop and Target « at the fill », RR, risk, size; a part
-    filled, its rest still on the book beside the position (independent review of UX-M2, objection 3): its price, the
-    quantity filled and the quantity left, « Cancelling » once its cancel is asked."""
-    part = ((state.get("held") or {}).get("partial")) if state.get("panel") == "filled" else None
-    if part:
-        m = state.get("trade") or {}
-        unit = ui.short(state.get("coin") or m.get("instrument") or "")
-        filled = D(part["qty"]) - D(part["rest"])
-        return _table([("Type", "Limit sell" if m.get("direction") == "short" else "Limit buy", ""),
-                       ("Price", h(ui.price_text(D(part["px"]))), ""),
-                       ("Filled", f"{filled.normalize():f} {h(unit)}", ""),
-                       ("Left", f"{D(part['rest']).normalize():f} {h(unit)}", ""),
-                       ("Status", "Cancelling" if part.get("cancelling") else "Resting", "")])
-    if state.get("panel") != "prepared" or not state.get("cancel") and "cancelling" not in (state.get("head") or ""):
+def orders_tab(state: dict, orders=()) -> str:
+    """ORDERS, THE ASSET'S ORDER HISTORY (manual trade mandate §0decies, M5; Hyperliquid's Order History): every order
+    sent on it, newest first — Time, Type, Entry, Stop, Target, Size, Status —; a replaced or cancelled one stays,
+    « Cancelled », at its time. On a phone the newest as a card, the others one line each (as History)."""
+    if not orders:
         return ""
-    m, card = state.get("trade") or {}, state.get("card") or {}
-    short = m.get("direction") == "short"
-    plain = lambda v: _re.sub(r" · (at the fill|limit)$", "", v or "—")          # noqa: E731
-    return _table([("Type", "Limit sell" if short else "Limit buy", ""), ("Entry", h(plain(card.get("entry"))), ""),
-                   ("Stop at fill", h(plain(card.get("stop"))), ""), ("Target at fill", h(plain(card.get("target"))), ""),
-                   ("RR", h(m.get("rr") or "—"), ""), ("Risk", h(state.get("risk") or "—"), ""),
-                   ("Size", h(state.get("size") or "—"), "")])
+    from .market import paris_day
+    cols = ("Time", "Type", "Entry", "Stop", "Target", "Size", "Status")
+    head = "".join(f'<span class="th">{c}</span>' for c in cols)
+    cells, phone = "", ""
+    for k, o in enumerate(orders):
+        when = paris_day(o["at_ms"])
+        vals = (when, o["type"], o["entry"], o["stop"], o["target"], o["size"], o["status"])
+        mute = "" if o["open"] or o["status"].startswith("Filled") else " mute"
+        cells += "".join(f'<span class="td{mute}">{h(v)}</span>' for v in vals)
+        if k == 0:
+            phone += '<div class="hcard">' + "".join(_hr(c, h(v)) for c, v in zip(cols, vals)) + "</div>"
+        else:
+            phone += (f'<div class="hrow"><span>{h(when)} · {h(o["type"])} {h(o["entry"])}</span>'
+                      f'<b class="{mute.strip()}">{h(o["status"])}</b></div>')
+    return f'<div class="ptab" style="--n:{len(cols)}">{head}{cells}</div><div class="ptabm">{phone}</div>'
 
 
 def position_tab(state: dict) -> str:
@@ -712,7 +709,7 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
 
 
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
-         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), trade=None, extra=None,
+         candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset()) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
     header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
@@ -740,12 +737,14 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
     oi_total = sum((x["oi"] for x in table.values() if x.get("oi") is not None), D(0))
     from .market import chart_html
-    orders, position, hist = orders_tab(state), position_tab(state), history_tab(list(history), chosen=trade)
+    rows = list(orders)
+    orders, position, hist = orders_tab(state, rows), position_tab(state), history_tab(list(history), chosen=trade)
     #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
-    active = ("History" if trade is not None and hist else "Position" if position else "Orders" if orders else "Data")
+    active = ("History" if trade is not None and hist else "Position" if position else "Orders" if any(o["open"] for o in rows) else "Data")
     below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books),
                   "Orders": orders, "Position": position, "History": hist}, active=active,
-                 counts={"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)})
+                 counts={"Orders": sum(1 for o in rows if o["open"]), "Position": 1 if position else 0,
+                         "History": len(history)})
     #: ON A PHONE: the header and the chart, the trade panel, then the tabs (UX-M1, a6); on a desktop the tabs under
     #: the chart, the panel beside them
     #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History
@@ -1019,10 +1018,13 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
       if(k!==ST.mi&&ST.sel&&ST.sel.o.fib){ST.sel=null;}ST.mi=k;ST.open=false;return render();}
     var f=e.target.closest(".os[data-why]");if(f){ST.folds[f.dataset.why]=!ST.folds[f.dataset.why];return render();}
     var o=e.target.closest(".lv[data-i]");
-    //: ON A POSITION, A PRICE CHOSEN IS A MOVE (§0octies): the block then shows what follows, above its one press
-    if(P.dataset.plan&&(key==="stop"||key==="target")){var moved=e.target.closest(".pmt .pgo")?i.value.trim():null;
-      if(o&&!o.classList.contains("off"))moved=ST.rows[+o.dataset.i].o.price;
-      if(moved){close();return act("/api/"+(key==="stop"?"move_stop":"move_target"),{plan:P.dataset.plan,value:moved},btn);}return;}
+    //: ON A POSITION, CONFIRM SENDS THE MOVE (§0decies, M7: no old → new step): a level touched goes in the field, as
+    //: at the preparation; Confirm loads until the exchange holds it, then a toast says it (M3, the web's standard)
+    if(P.dataset.plan&&P.dataset.size&&(key==="stop"||key==="target")){
+      if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);return render();}
+      var go=e.target.closest(".pmt .pgo");if(!go)return;var v=i.value.trim();
+      if(ST.sel&&+ST.sel.o.price===+v)v=ST.sel.o.price;if(!v)return;
+      return moveNow(key,v,go);}
     //: A LEVEL TOUCHED IS TAKEN — in the field, ticked, drawn —; Confirm sets it (R5, R10)
     if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);return render();}
     if(e.target.closest(".pmt .pgo")){var c={},v=i.value.trim(),x=ST.sel;c[key]=v;
@@ -1057,6 +1059,36 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   fill(unitWin());}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read
+//: A CHANGE OF STATE, AS THE WEB SAYS IT (§0decies, M3; Vincent, 2026-11-08: « utilise les standards du web »): the
+//: pressed button loads; the answer a toast — bottom right on a desktop, top on a phone —, on the price window's surface
+function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
+  t.innerHTML='<i></i><div><b>'+esc(title)+'</b><span>'+esc(line||"")+'</span></div>';document.body.appendChild(t);
+  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
+function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
+  //: ONE CHANGE AT A TIME (§0decies, M3; independent review of #1225): the page's own, the desk's too
+  if(window.oiMoving)return toast(false,name+" not updated","A change is under way.");
+  if(b.disabled)return;var w=b.innerHTML;window.oiMoving=true;b.disabled=true;b.innerHTML='<span class="oisp"></span>'+w;
+  function back(){window.oiMoving=false;b.disabled=false;b.innerHTML=w;}
+  //: THE ANSWER CLOSES ITS OWN WINDOW, never one opened since
+  function done(ok,title,line){window.oiMoving=false;if(M===mine)close();
+    return view().then(function(){toast(ok,title,typeof line==="function"?line():line);});}
+  function held(){var e=P.querySelector('[data-row="'+key+'"] .eb');return e?pxw(e.dataset.v):"not read";}
+  function call(path,body){return fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.json();});}
+  call("/api/move_"+key,{plan:P.dataset.plan,value:v,shown:String(P.dataset.size).replace("-","")}).then(function(j){
+    //: REFUSED AT THE PRESS (its side, the risk, the position changed since, a change under way): nothing sent
+    if(!j.ok){back();if(j.state)view();return toast(false,name+" not updated",j.say||"Not done");}
+    //: NO ANSWER FROM THE TRADER IN 30 S, OR FROM THE EXCHANGE IN 60 S (M3): the page reads what is held and says it —
+    //: never a success it did not see, never a button loading for ever (a failed read counts the time too)
+    var t0=Date.now(),wait=window.oiMoveWait||30000,answered=false;
+    function late(){return Date.now()-t0>(answered?2*wait:wait);}
+    function timeout(){done(false,name+" not updated yet",function(){return "No answer yet. "+name+" held: "+held()+".";});}
+    (function poll(){setTimeout(function(){call("/api/move_status",{plan:P.dataset.plan,request:j.request}).then(function(s){
+      if(s.state==="done")return done(true,name+" updated",name+" "+pxw(s.price||v));
+      if(s.state==="refused")return done(false,name+" not updated",s.say);
+      answered=answered||!!s.answered;if(late())return timeout();poll();
+    }).catch(function(){if(late())return timeout();poll();});},2000);})();
+  }).catch(function(){back();toast(false,name+" not updated","No answer. Check the page before trying again.");});}
 function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
   var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
     var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);acting=true;++gen;
@@ -1213,8 +1245,12 @@ function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
     if(!ok)tell("Couldn't reset — refresh the page");view();}
   var t=setTimeout(function(){free(false);},5000);
   fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:coin})}).then(function(r){return r.json();})
-    .then(function(){clearTimeout(t);free(true);}).catch(function(){clearTimeout(t);free(false);});}
+    body:JSON.stringify({coin:coin,base:P.dataset.rev||"0"})}).then(function(r){return r.json();})
+    //: THE REVISION AFTER THE RESET, the page's own (a newer preparation made elsewhere kept: the page shows it)
+    //: REFUSED (a newer preparation made elsewhere): hidden until the page has read it — never a gesture on what it
+    //: never showed (consolidated review of #1227); its revision then the view's own
+    .then(function(j){clearTimeout(t);if(j&&j.ok){if(j.rev!=null)BASE=String(j.rev);return free(true);}
+      acting=false;view().then(function(){free(true);});}).catch(function(){clearTimeout(t);free(false);});}
 visit(false);
 window.addEventListener("pageshow",function(e){if(e.persisted)visit(true);});
 if(K&&KB&&window.IntersectionObserver){
@@ -1282,6 +1318,12 @@ CSS = """
  box-shadow:0 16px 40px rgba(0,0,0,.55)}
 .em.pm .o{display:flex;align-items:baseline;gap:10px;padding:10px;border-radius:8px;color:#F2F2F0;font-size:14.5px;cursor:pointer}
 .em.pm{max-height:70vh;overflow:auto;min-width:300px}
+.oitoast{position:fixed;z-index:120;right:24px;bottom:24px;width:340px;display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:#17171A;border:1px solid #2A2A30;box-shadow:0 12px 32px rgba(0,0,0,.5);color:#F2F2F0;font-size:14px;line-height:1.4;transition:opacity .4s}
+.oitoast.out{opacity:0}.oitoast b{display:block;font-weight:600}.oitoast span{display:block;color:#9A9A96;margin-top:2px}
+.oitoast>i{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;background:#4ADE80 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.6' stroke='%230B0B0D' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
+.oitoast.no>i{background:#F87171 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat}
+@media (max-width:899px){.oitoast{left:16px;right:16px;bottom:auto;top:calc(12px + env(safe-area-inset-top));width:auto}}
+@keyframes oirot{to{transform:rotate(360deg)}}.oisp{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-3px;margin-right:8px;animation:oirot .8s linear infinite}
 .em.pm .o b{margin-left:auto;color:#F2F2F0;font-weight:500;font-variant-numeric:tabular-nums}.em.pm .o em{margin-left:auto;font-style:normal;color:#9A9A96;font-size:13px}
 .em.pm .o em+b{margin-left:12px}.em.pm .o span{display:flex;flex-direction:column}.em.pm .o small{color:#8A8A93;font-size:12px}
 .em.pm .o.on{background:rgba(74,222,128,.14);box-shadow:inset 0 0 0 1px #4ADE80}.em.pm .o.on span{color:#4ADE80}
@@ -1380,6 +1422,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .sumr .row2{margin-top:10px}.sumr .row2 button{width:100%;min-height:48px;border-radius:12px;background:none;cursor:pointer;
  font:600 16px 'IBM Plex Sans',system-ui,sans-serif;border:1px solid #3A3A42;color:#F2F2F0}
 .sumr .row2 button.cl{border-color:rgba(251,113,133,.45);color:#FB7185}
+.ptab .td.mute,.ptabm b.mute{color:#8C8C88}
 .ptab{display:grid;grid-template-columns:repeat(var(--n),auto);justify-content:space-between;column-gap:14px;row-gap:10px;padding:14px 0 18px;overflow-x:auto}
 .ptab .th{color:#8A8A93;font-size:12.5px;white-space:nowrap}.ptab .td{color:#F2F2F0;font-size:14px;white-space:nowrap}
 .ptab .td em{font-style:normal;color:#8A8A93}.ptab .td.pos{color:#26a69a}.ptab .td.neg{color:#ef5350}
