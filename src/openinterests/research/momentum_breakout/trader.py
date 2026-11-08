@@ -1251,6 +1251,13 @@ class Trader:
             t["log"].append(self._note("entry_modify_refused", intention_id=ident, request_id=r["request_id"],
                                        why=text))
             return False
+
+        def end(why) -> None:
+            #: THE RESTING ORDER'S OWN END (`_resting_ends`): its cancel sent again until the exchange reads it
+            #: terminal — never said cancelled on an answer that proves nothing
+            if not any(l["event"] == "entry_cancel" for l in t["log"]):
+                t["log"].append(self._note("entry_cancel", intention_id=ident, why=why))
+            self._cancel(prop["cloid"])
         parent_ok = accepted[0]
         child_ok = accepted[1] if child is not None and len(accepted) > 1 else parent_ok
         #: A FILL ON ANY OF ITS ORDERS, OLD OR NEW, BEFORE ANYTHING GOES BACK: going back to the old size on an order
@@ -1258,7 +1265,7 @@ class Trader:
         now_oids = before | self._oids(self.ex.orders().get(prop["cloid"]) or {})
         filled = any(f.get("oid") in (before if parent_ok and child_ok else now_oids) for f in self._fills())
         if parent_ok and filled or (parent_ok != child_ok and filled):
-            self._cancel(prop["cloid"])
+            end("a part filled during the change — the change is abandoned, the rest cancelled")
             if child is not None:
                 self._cancel(child)
             self._say(f"{ident}:modify-fill:{r['request_id']}", tn.alert(t["number"], prop["coin"], (
@@ -1282,7 +1289,7 @@ class Trader:
         if restored:
             return refuse(f"the {which} was refused by {_where()} ({why or 'no reason given'}) — the order is back as "
                           "it was")
-        self._cancel(prop["cloid"])
+        end(f"the {which} could not follow the change and the order could not go back")
         if child is not None:
             self._cancel(child)
         self._say(f"{ident}:modify-apart:{r['request_id']}", tn.alert(t["number"], prop["coin"], (

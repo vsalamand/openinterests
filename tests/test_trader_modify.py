@@ -245,3 +245,22 @@ def test_a_fill_on_the_new_order_before_going_back_abandons_the_change(tmp_path,
     [no] = _log(s, "entry_modify_refused")
     assert "abandoned" in no["why"], no
     assert not [o for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and not o["reduce_only"]]
+
+
+def test_an_order_cancelled_whole_whose_cancel_did_nothing_is_cancelled_again_until_it_is_gone(tmp_path, sdk_types):
+    """Adversarial check of the last resort itself: the change apart, going back refused, and the cancel answered
+    while the order still rests — said cancelled, it rested on with its stop apart. The end is the resting order's
+    own (`_resting_ends`): sent again until the exchange reads it terminal."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    s.tn.book.reject_modify_child = True
+    s.tn.book.reject_modify_from_call = 2
+    [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o["coin"] == "AVAX"]
+    s.tn.book.cancel_noop.add(entry["cloid"])
+    _ask(s, plan_id, stop="9.9", quantity="166.66")
+    s.tn.cycle()
+    assert [o for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and not o["reduce_only"]]
+    s.tn.book.cancel_noop.discard(entry["cloid"])
+    for _ in range(2):
+        s.tn.cycle(dt=61)
+    assert _book(s) == []

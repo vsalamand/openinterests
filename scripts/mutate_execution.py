@@ -6260,10 +6260,12 @@ def this_trade"""},
     {"property": "M2-modify", "file": TR, "what": "a leg refused leaves the other one changed, said gone back",
      "old": """        if restored:""", "new": """        if True:"""},
     {"property": "M2-modify", "file": TR, "what": "a change that cannot go back leaves the entry without its stop",
-     "old": """        self._cancel(prop["cloid"])
-        if child is not None:
-            self._cancel(child)
-        self._say(f"{ident}:modify-apart""", "new": """        self._say(f"{ident}:modify-apart"""},
+     "old": """        end(f"the {which} could not follow the change and the order could not go back")""",
+     "new": """        pass"""},
+    {"property": "M2-modify", "file": TR, "what": "an order ended by a change is cancelled once, never again",
+     "old": """                t["log"].append(self._note("entry_cancel", intention_id=ident, why=why))
+            self._cancel(prop["cloid"])""", "new": """                pass
+            self._cancel(prop["cloid"])"""},
     {"property": "M2-modify", "file": TR, "what": "a stop beyond the liquidation at the order's leverage is sent",
      "old": """        if held is None or allowed is None or held > allowed:""", "new": """        if False:"""},
     {"property": "M2-modify", "file": TR, "what": "a fill during the change leaves the new size resting on top",
