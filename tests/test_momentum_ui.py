@@ -94,6 +94,8 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: others are the public spot venues' (Positioning the cache lacked, 2026-10-14) through one helper
     #: and the prices-warm signal (2026-11-03), which reads nothing back: a 204 asked, never a body read
     assert "allMids" in script and script.count("fetch(") == 3 and "fetch(location.href" in script
+    #: an asset's visit ended by any other page shown (2026-11-08): a mark in this tab, no read
+    assert 'sessionStorage.setItem("oi.visit","")' in script
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
     assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}

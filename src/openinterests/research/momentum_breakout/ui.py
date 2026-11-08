@@ -278,6 +278,12 @@ TAB_ICONS = {
 #: row keeps its last price if the stream stops. A plan's RR and a position's
 #: P&L follow the price. The next-scan countdown follows the clock.
 LIVE_JS = r"""
+//: AN ASSET'S VISIT ENDS ON ANY OTHER PAGE SHOWN (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il
+//: faut reset »), restored from the browser's cache too: the asset's page, shown again, then starts a new one
+window.addEventListener("pageshow",function(){try{if(!document.getElementById("oiprep"))sessionStorage.setItem("oi.visit","");}
+  catch(e){}});
+//: NEVER A PANEL HIDDEN FOR GOOD: the asset's page's script failed, its visit undecided after 6 s — shown
+setTimeout(function(){document.documentElement.classList.add("oi-visit");},6000);
 //: A TAP SAYS AT ONCE THAT THE PAGE IS OPENING (Vincent, 2026-11-03: a page rendered on demand took seconds, the tap
 //: showed nothing): the bar at the top, the link pressed — never on a new tab, a modifier, a link to the same page
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");

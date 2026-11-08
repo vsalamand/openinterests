@@ -339,6 +339,7 @@ def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, s
     p.click('[data-menu="target"]')
     p.wait_for_selector(".pm.full .pin")
     p.fill(".pm.full .pin", "11.4")
+    p.wait_for_timeout(600)                                                         # drawn after the typing's pause
     assert "Target" in p.evaluate(lines)
     assert p.inner_text(".pm.full .tz").startswith("+12.9%")                       # from the entry, 10.1
     srv.server.shutdown()
@@ -468,3 +469,126 @@ def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, s
     p.wait_for_selector(".pm.full .lv", timeout=5000)
     assert "Not read" not in p.inner_text(".pm.full")
     srv.server.shutdown()
+
+
+def test_a_price_far_from_the_candles_is_brought_into_the_frame(tmp_path, sdk_types, browser):
+    """Vincent's test, 2026-11-08 (BTC, Previous Quarter Low at $58,250 under candles near $75,000): « dommage que je
+    prenne une target loin du prix affiché dans le chart […] que le chart se dézoome pour afficher le niveau ». The price
+    pointed, taken or typed in a window is in the chart's frame while the window is open; closed, the frame is the
+    chart's own again."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "stop": "9.5"})
+    _candles(s)
+    body = _fib_body()
+    body["target"] = [{"name": "Previous Quarter High", "label": "Previous Quarter High", "price": "16", "words": "PQH",
+                       "unit": "4h", "close_ms": 0, "rr": "9.8"}]
+    srv = Served(s, tmp_path, assisted=lambda b: body)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.wait_for_function("() => (window.oiCharts || []).length > 0", timeout=15000)
+    seen = """(px) => { const c = document.getElementById('oichart').oiChart, y = c.oiSeries.priceToCoordinate(px);
+      return y !== null && y >= 0 && y <= c.paneSize().height; }"""
+    assert not p.evaluate(seen, 16)
+    p.click('[data-menu="target"]')
+    p.wait_for_selector('.pm.full .lv[data-pr="16"]')
+    p.hover('.pm.full .lv[data-pr="16"]')
+    p.wait_for_function(seen, arg=16, timeout=3000)
+    #: THE POSED LINES' NAMES FOLLOW THEIR LINES IN THE NEW FRAME (found on the screen: « Entry » left at its old height)
+    p.wait_for_timeout(400)
+    off = p.evaluate("""() => { const c = document.getElementById('oichart').oiChart;
+      return [...document.querySelectorAll('#oichart .oiheld')].filter(n => !n.hidden).map(n => {
+        const px = n.textContent.startsWith('Stop') ? 9.5 : 10.1;
+        return Math.abs(parseFloat(n.style.top) - c.oiSeries.priceToCoordinate(px)); }); }""")
+    assert off and max(off) < 20, off
+    p.click('.pm.full .lv[data-pr="16"]')
+    p.mouse.move(5, 5)
+    p.wait_for_function(seen, arg=16, timeout=3000)                     # taken: still in the frame
+    p.fill(".pm.full .pin", "4")
+    p.wait_for_function(seen, arg=4, timeout=3000)                      # typed: in the frame as it is typed
+    p.click(".pm.full .x")
+    p.wait_for_function(f"() => !({seen})(4)", timeout=3000)            # closed: the chart's own frame again
+    srv.server.shutdown()
+
+
+def test_confirm_stays_in_reach_while_the_list_scrolls(tmp_path, sdk_types, browser):
+    """Vincent's test, 2026-11-08: « quand je scrolle vers le bas dans la liste de prix, je n'ai plus accès au bouton
+    Confirm ». The title, the field and Confirm stay at the top of the window; the list scrolls under them."""
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    body = _fib_body()
+    body["entry"] += [{"name": f"Level {k}", "label": f"Level {k}", "price": str(10 - k / 100), "words": f"L{k}",
+                       "unit": "4h", "close_ms": 0} for k in range(1, 30)]
+    srv = Served(s, tmp_path, assisted=lambda b: body)
+    for width, height in ((1280, 700), (400, 860)):
+        s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})       # the page left resets it
+        p = browser.new_page(viewport={"width": width, "height": height}, is_mobile=width < 900, has_touch=width < 900)
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.goto(srv.url())
+        p.click('[data-menu="entry"]')
+        p.wait_for_selector(".pm.full .lv")
+        p.evaluate("() => { const m = document.querySelector('.pm.full'); m.scrollTop = m.scrollHeight; }")
+        p.wait_for_timeout(200)
+        box, win = p.locator(".pm.full .pgo").bounding_box(), p.locator(".pm.full").bounding_box()
+        assert box["y"] >= win["y"] - 1 and box["y"] + box["height"] <= min(win["y"] + win["height"], height), (width, box, win)
+        p.close()
+    srv.server.shutdown()
+
+
+def test_the_chart_s_last_unit_is_the_next_asset_s(tmp_path, sdk_types, browser):
+    """Vincent's test, 2026-11-08: « je passe sur 1 day. Quand je change d'asset, je veux que ça reste sur du 1 day » —
+    the last unit chosen on a chart is the default of the next one opened."""
+    import json as _json
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    now = s.now_ms()
+
+    def info(route):
+        body = _json.loads(route.request.post_data or "{}")
+        if body.get("type") != "candleSnapshot":
+            return route.abort()
+        step = 86_400_000
+        rows = [{"t": now // step * step - (60 - i) * step, "T": now // step * step - (59 - i) * step - 1, "o": "10",
+                 "h": "10.5", "l": "9.8", "c": "10.2", "v": "1", "i": "1d", "s": "AVAX", "n": 1} for i in range(60)]
+        return route.fulfill(status=200, content_type="application/json", body=_json.dumps(rows))
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.route(re.compile(r"^https://api\.hyperliquid(-testnet)?\.xyz/info$"), info)
+    p.goto(srv.url())
+    p.click('#oitf [data-tf="1d"]')
+    p.wait_for_selector('#oitf [data-tf="1d"].on')
+    p.goto(srv.url().replace("/asset/avax/", "/asset/btc/"))
+    p.wait_for_selector('#oitf [data-tf="1d"].on', timeout=5000)
+    srv.server.shutdown()
+
+
+def test_a_short_s_market_sell_and_limit_sell_are_red(tmp_path, sdk_types):
+    """Vincent's test, 2026-11-08: « ce serait mieux d'avoir du rouge plutôt que du vert […] pour les market sell et limit
+    sell »: a Short's order type chosen in red, as its side."""
+    from openinterests.research.momentum_breakout import asset_page
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit"})
+    page = s.desk.asset_page("avax")
+    assert '<div class="side sh">' in asset_page.panel(s.desk.asset("AVAX"))
+    assert page and re.search(r"\.tb \.side\.sh button\[aria-pressed=true\]\{[^}]*#FB7185", asset_page.CSS)
+
+
+def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, sdk_types):
+    """Vincent's test, 2026-11-08: « toutes les métriques en gras sur la droite, alignées à droite […] les petites infos
+    en grisé à gauche du prix »."""
+    page = scene(tmp_path).desk.asset_page("avax")
+    row = re.search(r'<span>Open interest \$</span><span class="cv">(.*?)</span></div>', page).group(1)
+    assert row.index("<i>") < row.index("<b"), row
+
+
+def test_leaving_never_touches_a_trade_under_way(tmp_path, sdk_types):
+    """The preparation dropped on leaving — never a manual trade under way: its order on the book stays, the desk says
+    it did nothing."""
+    from openinterests.research import manual
+    from tests.test_asset_page import _confirmed
+    s = scene(tmp_path)
+    _confirmed(s)
+    live = manual.live(s.root, "AVAX", s.desk.service._approval_dir)
+    assert live is not None and s.desk.leave("AVAX") == {"ok": False}
+    assert manual.live(s.root, "AVAX", s.desk.service._approval_dir) is not None
+    assert s.desk.leave(None) == {"ok": False}
