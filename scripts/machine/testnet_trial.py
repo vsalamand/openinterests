@@ -3,7 +3,7 @@ built on it (manual trade mandate §0decies: « la modification native si un ess
 l'ordre »).
 
     systemd-run --wait --pipe --collect -p EnvironmentFile=/run/openinterests-momentum/testnet.env \\
-        -p WorkingDirectory=/root/openinterests /root/openinterests/.venv/bin/python \\
+        -p WorkingDirectory=/root/openinterests /root/openinterests/.venv-trader/bin/python \\
         scripts/machine/testnet_trial.py modify-attached --coin ETH
 
 The key reaches the process from the trader's own EnvironmentFile through systemd — never read, printed or written
@@ -25,6 +25,10 @@ import time
 from datetime import datetime, timezone
 from decimal import ROUND_DOWN, Decimal as D
 from pathlib import Path
+
+#: THE REPOSITORY'S PACKAGE, as every script here finds it (systemd-run gives no import path: the trial of 2026-11-08
+#: stopped at « No module named 'openinterests' », nothing sent)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 NETWORK = "testnet"
 MAX_NOTIONAL = D("20")
@@ -209,15 +213,17 @@ def main(argv=None) -> int:
     if os.environ.get("OI_NETWORK", NETWORK) != NETWORK:
         print(json.dumps({"refused": "OI_NETWORK is not testnet"}))
         return 2
-    from openinterests.research.machine.hl_transport import ACCOUNT_ENV, _SignedTransport
-    transport = _SignedTransport(NETWORK)
-    account = os.environ.get(ACCOUNT_ENV) or ""
+    #: THROUGH THE WIRING, THE ONE FRONTIER TO THE EXCHANGE (tests/test_wiring_frontier.py): its signer passes the
+    #: trial's Cloid objects as they are; the account from its own environment
+    from openinterests.research.machine.wiring import Wiring
+    wiring = Wiring(network=NETWORK)
+    account = wiring.account or ""
     if not account:
-        print(json.dumps({"refused": f"${ACCOUNT_ENV} absent"}))
+        print(json.dumps({"refused": "the account address is absent"}))
         return 2
     try:
-        report = modify_attached(transport._signing(), transport._info, account=account, coin=args.coin,
-                                 network=transport.network)
+        report = modify_attached(wiring.signer, wiring.transport._info, account=account, coin=args.coin,
+                                 network=wiring.network)
     except Refused as exc:
         print(json.dumps({"refused": str(exc)}))
         return 3
