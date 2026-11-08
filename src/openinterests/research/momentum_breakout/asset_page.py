@@ -1216,7 +1216,10 @@ function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
   fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,base:P.dataset.rev||"0"})}).then(function(r){return r.json();})
     //: THE REVISION AFTER THE RESET, the page's own (a newer preparation made elsewhere kept: the page shows it)
-    .then(function(j){clearTimeout(t);if(j&&j.rev!=null)BASE=String(j.rev);free(true);}).catch(function(){clearTimeout(t);free(false);});}
+    //: REFUSED (a newer preparation made elsewhere): hidden until the page has read it — never a gesture on what it
+    //: never showed (consolidated review of #1227); its revision then the view's own
+    .then(function(j){clearTimeout(t);if(j&&j.ok){if(j.rev!=null)BASE=String(j.rev);return free(true);}
+      acting=false;view().then(function(){free(true);});}).catch(function(){clearTimeout(t);free(false);});}
 visit(false);
 window.addEventListener("pageshow",function(e){if(e.persisted)visit(true);});
 if(K&&KB&&window.IntersectionObserver){

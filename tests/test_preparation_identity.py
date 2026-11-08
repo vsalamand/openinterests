@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.test_asset_page import scene
+from tests.test_asset_page import browser, scene  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
@@ -39,3 +39,48 @@ def test_a_late_reset_never_drops_the_preparation_made_after_it(tmp_path, sdk_ty
     got = s.desk.leave("AVAX", base=old)                                        # the same reset, late
     assert got["ok"] is False
     assert manual.draft(s.root, "AVAX")["stop"] == "9.9"
+
+
+def test_a_reset_naming_no_revision_never_drops_a_preparation(tmp_path, sdk_types):
+    """Consolidated review of #1227: a page served before the fix sends its reset without a revision — it dropped the
+    newest preparation, the objection's second sentence. A reset names the preparation it saw, or drops nothing."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "base": "0", "page": True})
+    got = s.desk.leave("AVAX")
+    assert got["ok"] is False and manual.draft(s.root, "AVAX")["stop"] == "10"
+
+
+def test_a_refused_reset_keeps_the_panel_hidden_until_the_page_reads_the_newer_preparation(tmp_path, sdk_types, browser):
+    """Consolidated review of #1227: after a refused reset, the old panel showed again before the page read the newer
+    preparation — a gesture then changed what the page never showed. Hidden until the new view is applied."""
+    import re
+    from tests.test_asset_page import Served
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"stop": "10", "base": "0", "page": True})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    held = []
+    p.route("**/api/asset/leave", lambda r: held.append(("leave", r)))
+    p.route("**/api/asset/view*", lambda r: held.append(("view", r)) if held and held[0][0] == "leave" else r.continue_())
+    p.goto(srv.url())
+    p.wait_for_function("() => true")
+    for _ in range(100):
+        if any(k == "leave" for k, _ in held):
+            break
+        p.wait_for_timeout(50)
+    #: another page makes a newer preparation meanwhile: this visit's reset is refused
+    rev = s.desk.asset("AVAX")["rev"]
+    s.desk.prepare("AVAX", {"stop": "9.9", "base": str(rev), "page": True})
+    next(r for k, r in held if k == "leave").continue_()
+    for _ in range(100):
+        if any(k == "view" for k, _ in held):
+            break
+        p.wait_for_timeout(50)
+    assert any(k == "view" for k, _ in held)
+    assert p.evaluate("() => getComputedStyle(document.getElementById('oiprep')).visibility") == "hidden"
+    next(r for k, r in held if k == "view").continue_()
+    p.wait_for_function("() => getComputedStyle(document.getElementById('oiprep')).visibility === 'visible'")
+    assert "$9.9" in p.inner_text("#oiprep")
+    srv.server.shutdown()

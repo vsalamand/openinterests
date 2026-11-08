@@ -96,7 +96,7 @@ def test_a_change_on_a_preparation_reset_elsewhere_is_refused_never_rebuilt(tmp_
     s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "11", "stop": "11.5", "page": True})
     p.reload()
     p.wait_for_selector('#oiprep [data-menu="stop"][data-v]')
-    s.desk.leave("AVAX")                                                           # another tab's new visit
+    s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))                    # another tab's new visit
     p.click('#oiprep [data-set="kind"][data-v="market"]')
     p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
     p.wait_for_timeout(500)

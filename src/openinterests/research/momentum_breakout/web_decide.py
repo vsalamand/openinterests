@@ -1286,8 +1286,9 @@ class Desk:
         root = Path(self.service._momentum)
         if not isinstance(coin, str) or not coin or manual.live(root, coin, self.service._approval_dir) is not None:
             return {"ok": False}
-        #: THE PREPARATION THE VISIT SAW, and no newer one (GPT review of #1223's closure: a late reset dropped it)
-        if not manual.drop_draft(root, coin, base=base):
+        #: THE PREPARATION THE VISIT SAW, and no newer one (GPT review of #1223's closure: a late reset dropped it); a
+        #: reset naming none — a page served before — drops nothing (consolidated review of #1227)
+        if base is None or not manual.drop_draft(root, coin, base=base):
             return {"ok": False, "rev": manual.revision(root, coin)}
         return {"ok": True, "rev": manual.revision(root, coin)}
 
