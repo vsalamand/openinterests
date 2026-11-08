@@ -48,6 +48,9 @@ def state(root, approval_dir, f, proposition) -> "dict | None":
     rec_id = rt.rec_id_of(proposition) if rt.is_recommendation(proposition) else None
     revoked = recs.revoked(root, rec_id) if rec_id else None
     qty, px = D(str(proposition["quantity"])), D(str(proposition["limit_px"]))
+    #: AS LAST MODIFIED ON THE BOOK (manual trade mandate §0decies): its size and its limit
+    if kinds("entry_modified"):
+        qty, px = D(str(kinds("entry_modified")[-1]["quantity"])), D(str(kinds("entry_modified")[-1]["limit_px"]))
     out = {"qty": qty, "px": px, "filled": D(0), "why": None, "cancelling": False, "until_ms": None,
            "send_after": proposition.get("send_after"), "rec_id": rec_id, "revoked": revoked}
     endless = bool(f.get("contract") or f.get("no_end"))

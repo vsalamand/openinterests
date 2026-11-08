@@ -494,3 +494,69 @@ def test_an_isolated_leverage_setting_has_three_outcomes(signer, want):
     tx = HyperliquidTransport("testnet", account_address="0x" + "c2" * 20, signer=signer)
     assert tx.set_isolated_leverage("AVAX", 4) == want
     assert signer.calls == [(4, "AVAX", False)]
+
+
+# ============================================================================
+# MODIFY (manual trade mandate §0decies; Testnet trial of 2026-11-08)
+# ============================================================================
+
+PARENT_C, CHILD_C = "0x" + "a1" * 16, "0x" + "c1" * 16
+MODIFY = [{"cloid": PARENT_C, "coin": "BTC", "side": 1, "qty": 0.0091, "limit_px": 1743.9, "trigger_px": None,
+           "reduce_only": False, "kind": None},
+          {"cloid": CHILD_C, "coin": "BTC", "side": -1, "qty": 0.0091, "limit_px": 1656.7, "trigger_px": 1656.7,
+           "reduce_only": True, "kind": "stop"}]
+#: THE ANSWER THE TRIAL READ: one status per request, each its new oid under the same cloid
+OK_MODIFIED = {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+    {"resting": {"oid": 64843635146, "cloid": PARENT_C}}, {"resting": {"oid": 64843639138, "cloid": CHILD_C}}]}}}
+
+
+class ModifySigner(FakeSigner):
+    def bulk_modify_orders_new(self, modify_requests):
+        return self._go({"m": "batchModify", "requests": modify_requests})
+
+
+def test_a_modify_reaches_the_sdk_by_cloid_the_parent_a_limit_the_child_its_stop():
+    sdk = ModifySigner(OK_MODIFIED)
+    got = transport(signer=sdk).modify(MODIFY)
+    assert got == [{"outcome": HL.ACCEPTED, "oid": 64843635146}, {"outcome": HL.ACCEPTED, "oid": 64843639138}]
+    parent, child = sdk.calls[0]["requests"]
+    assert parent["oid"] == PARENT_C and parent["order"] == {
+        "coin": "BTC", "is_buy": True, "sz": 0.0091, "limit_px": 1743.9, "order_type": {"limit": {"tif": "Gtc"}},
+        "reduce_only": False, "cloid": PARENT_C}
+    assert child["oid"] == CHILD_C and child["order"]["order_type"] == {
+        "trigger": {"triggerPx": 1656.7, "isMarket": True, "tpsl": "sl"}}
+    assert child["order"]["is_buy"] is False and child["order"]["reduce_only"] is True
+
+
+def test_a_modify_reports_each_request_s_outcome_and_never_a_guess():
+    refused = {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+        {"error": "Cannot modify canceled or filled order"}, {"resting": {"oid": 7}}]}}}
+    assert [g["outcome"] for g in transport(signer=ModifySigner(refused)).modify(MODIFY)] == [HL.REJECTED, HL.ACCEPTED]
+    one = {"status": "ok", "response": {"type": "order", "data": {"statuses": [{"resting": {"oid": 7}}]}}}
+    assert [g["outcome"] for g in transport(signer=ModifySigner(one)).modify(MODIFY)] == [HL.UNKNOWN, HL.UNKNOWN]
+    boom = transport(signer=ModifySigner(boom=ConnectionError("coupure"))).modify(MODIFY)
+    assert [g["outcome"] for g in boom] == [HL.UNKNOWN, HL.UNKNOWN]
+    assert [g["outcome"] for g in transport(signer=ModifySigner({"status": "err"})).modify(MODIFY)] == [HL.UNKNOWN] * 2
+
+
+
+def test_a_modify_is_signed_with_its_expiry_then_cleared():
+    """Consolidated review of lot B: a change arriving after the book was read unchanged must be refused by the
+    exchange — signed with the send's 30 s, cleared after the call."""
+    import time as _t
+
+    class Expiring(ModifySigner):
+        def __init__(self, answer):
+            super().__init__(answer)
+            self.expiry, self.during = "unset", None
+
+        def set_expires_after(self, v):
+            self.expiry = v
+
+        def bulk_modify_orders_new(self, modify_requests):
+            self.during = self.expiry
+            return super().bulk_modify_orders_new(modify_requests)
+    sdk = Expiring(OK_MODIFIED)
+    now = int(_t.time() * 1000)
+    transport(signer=sdk).modify(MODIFY)
+    assert now + 29_000 <= sdk.during <= now + 31_000 and sdk.expiry is None

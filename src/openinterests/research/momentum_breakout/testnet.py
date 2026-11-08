@@ -580,6 +580,8 @@ def by_intention(lines: list) -> dict:
             s["sent_ms"] = l["at_ms"]
             #: THE ASK READ AND THE LIMIT SENT (2026-10-04), kept for the order's page
             s["ask"], s["limit"] = l.get("ask"), l.get("limit_px")
+        elif l["event"] == "entry_modified":
+            s["limit"] = l.get("limit_px")              # the limit as last modified on the book (§0decies)
         elif l["event"] == "no_trade":
             s["no_trade"] = l["why"]
         elif l["event"] == "entry":

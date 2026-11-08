@@ -90,6 +90,10 @@ def assisted(root, *, post, clock=time.time, pacer=None):
         #: A POSITION'S MOVE STOP (§0quinquies.9, UX-M1 t6): its side, from the price now — never the preparation's
         if body.get("reference") == "price":
             d = {"direction": "short" if body.get("direction") == "short" else "long", "reference": "price"}
+        elif body.get("reference") == "order":
+            #: AN ORDER ON THE BOOK (manual trade mandate §0decies): its Stop and Target measured from its entry
+            d = {"direction": "short" if body.get("direction") == "short" else "long", "kind": "limit",
+                 **{k: str(body[k]) for k in ("entry", "stop", "target") if body.get(k)}}
         else:
             d = dict(manual.draft(root, coin) or {"direction": "long"})
         if body.get("refresh"):

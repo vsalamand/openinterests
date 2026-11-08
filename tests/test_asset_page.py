@@ -156,6 +156,12 @@ class Served:
                 if g in ("cancel", "move_stop", "move_target", "reduce", "move_confirm", "move_keep", "close",
                          "close_confirm", "close_keep"):
                     return self._send(200, desk.press(body.get("plan"), g, value=body.get("value"), shown=body.get("shown")))
+                if self.path == "/api/modify_preview":
+                    return self._send(200, desk.modify_preview(body.get("plan"), body.get("key"), body.get("value")))
+                if self.path == "/api/modify_order":
+                    return self._send(200, desk.modify_order(body.get("plan"), body.get("key"), body.get("value")))
+                if self.path == "/api/modify_status":
+                    return self._send(200, desk.modify_status(body.get("plan"), body.get("request")))
                 if self.path == "/api/move_status":
                     return self._send(200, desk.move_status(body.get("plan"), body.get("request")))
                 return self._send(404, {})

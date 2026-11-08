@@ -113,6 +113,10 @@ ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/
 LEAVE_PATH = "/api/asset/leave"
 #: WHERE A MOVE STANDS (manual trade mandate §0decies, M3/M7): the page follows its request until the exchange holds it
 MOVE_STATUS_PATH = "/api/move_status"
+#: AN ORDER ON THE BOOK MODIFIED (manual trade mandate §0decies, lot B3): its size at a price, the change, where it stands
+MODIFY_PREVIEW_PATH = "/api/modify_preview"
+MODIFY_ORDER_PATH = "/api/modify_order"
+MODIFY_STATUS_PATH = "/api/modify_status"
 ASSET_VIEW_PATH = "/api/asset/view"
 #: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
 STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
@@ -762,6 +766,9 @@ class Desk:
         m = manual.live(root, coin, self.service._approval_dir)
         if m is not None:
             from . import ui
+            #: AS LAST MODIFIED ON THE BOOK (§0decies): its limit, its stop, its Target
+            from openinterests.research import recommendations as recs
+            m = recs.modified(m, recs.events_of(root, m["id"]))
             plan = recs_plan(m)
             limit = (m.get("order") or {}).get("price")
             return {"coin": coin, "plan_id": m["id"], **self._follow(m["id"]),
@@ -919,6 +926,10 @@ class Desk:
         from . import market
         rejected = {l.get("cloid") for l in market.read_lines(trader.paths(root)["journal"])
                     if l.get("event") == "closed" and l.get("reason") == "rejected"}
+        mods: dict = {}
+        for l in lines:
+            if l.get("event") == "entry_modified":
+                mods.setdefault(l.get("intention_id"), []).append(l)
         events = {}
         for l in lines:
             events.setdefault(l.get("intention_id"), set()).add(l["event"])
@@ -936,16 +947,34 @@ class Desk:
                                   rejected=p.get("cloid") in rejected)
             short = str(p.get("side")) == "sell"
             f = self._plan(l.get("plan_id")) if l.get("plan_id") else None
-            target = ((f or {}).get("target") or {}).get("price")
-            stop = l.get("attached_stop") or (f or {}).get("initial_stop")
-            out.append({"at_ms": int(l["at_ms"]), "open": status.startswith(("Open", "Cancelling", "Sent")),
-                        "type": f"{'Limit' if limit else 'Market'} {'sell' if short else 'buy'}",
-                        "entry": ui.price_text(Decimal(str(l["limit_px"]))) if limit and l.get("limit_px") else "Market",
-                        "stop": ui.price_text(Decimal(str(stop))) if stop is not None else "—",
-                        "target": ui.price_text(Decimal(str(target))) if target is not None else "—",
-                        "size": f"{qty.normalize():f} {ui.short(coin)}", "status": status,
-                        "who": "Manual" if rt.is_manual(p) else (rt.strategy_name_of(p) or "Strategy")})
+            #: AS SENT: its stop attached, its Target the record's own (before any change) — a change on the book its
+            #: own version (manual trade mandate §0decies, M5; Hyperliquid's Order History: the version modified
+            #: « Cancelled » at its time, the new one after it)
+            first_target = self._record_target(l.get("plan_id")) or ((f or {}).get("target") or {}).get("price")
+            versions = [(int(l["at_ms"]), l.get("limit_px"), l.get("attached_stop") or (f or {}).get("initial_stop"),
+                         first_target, qty)]
+            for m in mods.get(ident, ()):
+                versions.append((int(m["at_ms"]), m["limit_px"], m["stop"], m["target"], Decimal(str(m["quantity"]))))
+            who = "Manual" if rt.is_manual(p) else (rt.strategy_name_of(p) or "Strategy")
+            for i, (at, px, stop, target, size) in enumerate(versions):
+                last = i == len(versions) - 1
+                st_ = order_status(qty=size, filled=filled, events=ev, closed=closed, limit=limit,
+                                   rejected=p.get("cloid") in rejected) if last else "Cancelled"
+                out.append({"at_ms": at, "open": last and st_.startswith(("Open", "Cancelling", "Sent")),
+                            "type": f"{'Limit' if limit else 'Market'} {'sell' if short else 'buy'}",
+                            "entry": ui.price_text(Decimal(str(px))) if limit and px else "Market",
+                            "stop": ui.price_text(Decimal(str(stop))) if stop is not None else "—",
+                            "target": ui.price_text(Decimal(str(target))) if target is not None else "—",
+                            "size": f"{size.normalize():f} {ui.short(coin)}", "status": st_, "who": who})
         return sorted(out, key=lambda r: -r["at_ms"])
+
+    def _record_target(self, plan_id) -> "str | None":
+        """A record's own Target, as written — before any change on the book."""
+        from openinterests.research import recommendations as recs
+        try:
+            return str(json.loads(recs.path_of(Path(self.service._momentum), plan_id).read_text())["target"]["price"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
 
     def _history(self, coin) -> list:
         """AN ASSET'S CLOSED TRADES, newest first (§0quinquies.7, UX-M1 t8c): every trade the trader closed on it,
@@ -1139,8 +1168,13 @@ class Desk:
             if pending:
                 st["pending"] = pending
         if st.get("panel") == "prepared" and proposition is not None:
-            from . import quotes, trade_view
+            from . import market, quotes, trade_view, trader
             q = quotes.last(self.service._approval_dir, proposition["intention_id"], quotes.CONFIRMED) or {}
+            #: AS LAST MODIFIED ON THE BOOK (§0decies): its limit, its size and its stop, the figures the book holds
+            mods = [l for l in market.read_lines(trader.paths(Path(self.service._momentum))["trades"])
+                    if l.get("intention_id") == proposition["intention_id"] and l.get("event") == "entry_modified"]
+            if q.get("qty") and mods:
+                q = dict(q, qty=mods[-1]["quantity"], limit_px=mods[-1]["limit_px"], stop=mods[-1]["stop"])
             if q.get("qty"):
                 fig = trade_view.quote_figures(f, q)
                 st["size"], st["risk"] = fig["size"], fig["risk"]
@@ -2278,6 +2312,157 @@ class Desk:
         return ({"state": "done", "say": "", "price": f"{px.normalize():f}"} if done
                 else {"state": "pending", "say": "", "answered": True})
 
+    def _order_on_book(self, plan_id) -> "dict | str":
+        """AN ORDER ON THE BOOK, AS IT STANDS: its proposal, its plan (as modified), its limit and size as the book holds
+        them, the contract's size decimals — or why it cannot be modified now."""
+        from . import market, prepared, trader
+        from . import testnet as tn
+        f = self._plan(plan_id)
+        proposition = self._proposal(f) if f else None
+        s = prepared.state(self.service._momentum, self.service._approval_dir, f, proposition) if proposition else None
+        if s is None or s["state"] == prepared.PARTLY or s.get("filled"):
+            return "filled first — nothing changed" if s is None or s.get("filled") else "not on the book"
+        if s["state"] != prepared.RESTING or s["cancelling"]:
+            return "the order is being cancelled" if s["cancelling"] else "not on the book yet"
+        circuit = self._circuit(f["instrument"])
+        if isinstance(circuit, str):
+            return circuit
+        root = Path(self.service._momentum)
+        try:
+            plan = trader.plan_of(root, None, proposition, int(self.clock() * 1000), at_send=True)
+        except Exception as exc:                            # noqa: BLE001 — nothing asked on an unread plan
+            return f"the plan is not read ({type(exc).__name__})"
+        return {"f": f, "prop": proposition, "plan": plan, "limit": s["px"], "qty": s["qty"], "szd": circuit["szd"],
+                "short": tn.is_short(plan), "coin": f["instrument"]}
+
+    def _modified_prices(self, o, key, value) -> "tuple | str":
+        from openinterests.research import manual
+        px = manual.read_price(value)
+        if px is None or key not in ("entry", "stop", "target"):
+            return "Give a price."
+        limit = Decimal(str(px)) if key == "entry" else Decimal(str(o["limit"]))
+        stop = Decimal(str(px)) if key == "stop" else Decimal(str(o["plan"]["initial_stop"]))
+        target = Decimal(str(px)) if key == "target" else Decimal(str(o["plan"]["target"]["price"]))
+        side = -1 if o["short"] else 1
+        if side * (stop - limit) >= 0 or side * (target - limit) <= 0:
+            return "The stop and the Target must be either side of the entry."
+        return limit, stop, target
+
+    def _beyond_liquidation(self, o, limit, stop) -> "str | None":
+        """THE ORDER'S LEVERAGE MUST KEEP THE LIQUIDATION BEYOND THE NEW STOP (consolidated review of lot B, BLOCKER;
+        §0decies M2): the leverage set at the send — the trader's « margin » line —, the contract's maximum read."""
+        from . import margin as mg, market, trader
+        held = next((int(l["leverage"]) for l in reversed(market.read_lines(trader.paths(
+            Path(self.service._momentum))["trades"])) if l.get("event") == "margin"
+            and l.get("intention_id") == o["prop"]["intention_id"] and l.get("leverage")), None)
+        try:
+            top = {a["name"]: int(a.get("maxLeverage") or 0)
+                   for a in self.service._testnet_info({"type": "meta"})["universe"]}[o["coin"]]
+        except Exception:                                   # noqa: BLE001 — unread: nothing asked
+            return "The contract's maximum leverage is not read."
+        allowed = mg.leverage(float(limit), stop, top, short=o["short"])
+        if held is None or allowed is None or held > allowed:
+            return f"Beyond the liquidation at the order's {held}× leverage — cancel the order and place a new one."
+        return None
+
+    def modify_preview(self, plan_id, key, value) -> dict:
+        """THE ORDER AT A NEW PRICE, BEFORE CONFIRM (§0decies, M1–M2): the size the Profile gives there — the trader's
+        own sizing, at the send —, its value, the RR; or why not."""
+        from . import testnet as tn, trade_view, ui
+        o = self._order_on_book(plan_id)
+        if isinstance(o, str):
+            return {"ok": False, "say": o[:1].upper() + o[1:]}
+        got = self._modified_prices(o, key, value)
+        if isinstance(got, str):
+            return {"ok": False, "say": got}
+        limit, stop, target = got
+        if key == "target":
+            qty = Decimal(str(o["qty"]))
+        else:
+            size, why = tn.size_at(dict(o["plan"], initial_stop=str(stop)), float(limit), o["szd"])
+            if size is None:
+                return {"ok": False, "say": (why or "No size at this price.")[:1].upper() + (why or "No size at this price.")[1:]}
+            qty = Decimal(str(size))
+        if key != "target":
+            why = self._beyond_liquidation(o, limit, stop)
+            if why:
+                return {"ok": False, "say": why}
+        rr = ui.rr_now(dict(o["plan"], initial_stop=str(stop), target=dict(o["plan"]["target"], price=str(target))), limit)
+        return {"ok": True, "qty": f"{qty.normalize():f}", "rr": str(rr) if rr is not None else "—",
+                "size": f"{qty.normalize():f} {ui.short(o['coin'])} · ${trade_view._q(qty * limit, '1'):,}",
+                "limit": str(limit), "stop": str(stop), "target": str(target)}
+
+    def modify_order(self, plan_id, key, value) -> dict:
+        """THE CHANGE ASKED (§0decies, M1): checked as its preview, one at a time; written for the trader, which checks it
+        again and sends it; its id given back for the page to follow (`modify_status`)."""
+        from ..machine.l4 import registry
+        from . import moves as mv
+        pre = self.modify_preview(plan_id, key, value)
+        if not pre["ok"]:
+            return dict(pre, state=self.state(plan_id))
+        f = self._plan(plan_id)
+        ident = f["approval"]["intention_id"]
+        now = self.clock()
+        if self._modify_unanswered(ident, now):
+            return {"ok": False, "say": "A change is under way.", "state": self.state(plan_id)}
+        if self._moves is None:
+            self._moves = registry.Writer(self._moves_path())
+        request = uuid.uuid4().hex
+        self._moves.append({"event": mv.ORDER_MODIFY, "intention_id": ident, "plan_id": plan_id, "request_id": request,
+                            "limit_px": pre["limit"], "stop": pre["stop"], "target": pre["target"],
+                            "quantity": pre["qty"], "key": key, "at_ms": int(now * 1000)})
+        log.info("web order change asked on %s", plan_id)
+        return {"ok": True, "say": "", "request": request, "state": self.state(plan_id)}
+
+    def _modify_unanswered(self, ident, now) -> bool:
+        from . import market, moves as mv, trader
+        asks = [l for l in market.read_lines(self._moves_path()) if l.get("event") == mv.ORDER_MODIFY
+                and l.get("intention_id") == ident and now * 1000 - int(l.get("at_ms") or 0) < 120_000]
+        answered = {l.get("request_id") for l in market.read_lines(trader.paths(Path(self.service._momentum))["trades"])
+                    if l["event"] in ("entry_modified", "entry_modify_refused")}
+        return any(a["request_id"] not in answered for a in asks)
+
+    def modify_status(self, plan_id, request) -> dict:
+        """WHERE A CHANGE STANDS (§0decies, M3): « refused » with the trader's reason; « done » once THE EXCHANGE holds
+        the new order — the limit at its price and size, its stop at the new trigger (as the exchange rounds it) —, its
+        line for the toast; else « pending » (« answered » once the trader sent it)."""
+        from . import market, trader, ui
+        from . import testnet as tn
+        f = self._plan(plan_id)
+        if f is None or not request:
+            return {"state": "refused", "say": "Nothing to follow."}
+        lines = [l for l in market.read_lines(trader.paths(Path(self.service._momentum))["trades"])
+                 if l.get("request_id") == request]
+        no = next((l for l in lines if l["event"] == "entry_modify_refused"), None)
+        if no is not None:
+            why = str(no.get("why") or "refused")
+            return {"state": "refused", "say": why[:1].upper() + why[1:]}
+        done = next((l for l in lines if l["event"] == "entry_modified"), None)
+        if done is None:
+            return {"state": "pending", "say": "", "answered": any(l["event"] == "entry_modify_sent" for l in lines)}
+        coin, short = f["instrument"], f.get("direction") == "short"
+        try:
+            szd = {a["name"]: int(a["szDecimals"]) for a in self.service._testnet_info({"type": "meta"})["universe"]}[coin]
+            orders = self.service._display_read({"type": "frontendOpenOrders", "user": self._account()})
+        except Exception:                                   # noqa: BLE001 — not read is never done
+            return {"state": "pending", "say": "", "answered": True}
+        mine = [o for o in orders if o.get("coin") == coin]
+        limit, qty, stop = Decimal(done["limit_px"]), Decimal(done["quantity"]), Decimal(done["stop"])
+        trigger = Decimal(str(tn.stop_price(stop, szd, short=short)))
+        held = any(not o.get("reduceOnly") and Decimal(str(o["limitPx"])) == limit and Decimal(str(o["sz"])) == qty
+                   for o in mine)
+        stops = [o for o in mine if o.get("isTrigger")]
+        #: ITS ATTACHED STOP AT THE NEW TRIGGER (GPT review of 65889511): an entry without its stop is never « done »
+        guarded = bool(stops) and {Decimal(str(o["triggerPx"])) for o in stops} == {trigger}
+        if not (held and guarded):
+            return {"state": "pending", "say": "", "answered": True}
+        word = {"entry": ("Entry", limit), "stop": ("Stop", stop), "target": ("Target", Decimal(done["target"]))}
+        ask = next((l for l in market.read_lines(self._moves_path()) if l.get("request_id") == request), {})
+        name, px = word[ask.get("key") if ask.get("key") in word else "stop"]
+        key = ask.get("key")
+        return {"state": "done", "say": "",
+                "line": f"{name} {ui.price_text(px)}" + ("" if key == "target" else f" · {qty.normalize():f} {ui.short(coin)}")}
+
     def _closes_path(self) -> Path:
         from .trader import CLOSES
         return Path(self.service.repondeur._intentions).with_name(CLOSES)
@@ -2649,6 +2834,14 @@ def _handler(desk: Desk):
                 return self._send(200, desk.approve_asset(body.get("coin")))
             if url.path == CANCEL_ASSET_PATH:
                 return self._send(200, desk.cancel_asset(body.get("coin")))
+            if url.path in (MODIFY_PREVIEW_PATH, MODIFY_ORDER_PATH, MODIFY_STATUS_PATH):
+                plan, key, value = str(body.get("plan") or ""), str(body.get("key") or ""), body.get("value")
+                with desk.service._verrou:
+                    if url.path == MODIFY_PREVIEW_PATH:
+                        return self._send(200, desk.modify_preview(plan, key, value))
+                    if url.path == MODIFY_ORDER_PATH:
+                        return self._send(200, desk.modify_order(plan, key, value))
+                    return self._send(200, desk.modify_status(plan, str(body.get("request") or "")))
             if url.path == MOVE_STATUS_PATH:
                 return self._send(200, desk.move_status(str(body.get("plan") or ""), str(body.get("request") or "")))
             if url.path == LEAVE_PATH:

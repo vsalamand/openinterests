@@ -511,10 +511,17 @@ def _block_on_book(state: dict) -> "tuple[str, str]":
     """AN ORDER ON THE BOOK, ITS PLAN WHOLE (§0septies.3): Entry, Stop and Target, RR, Risk, Size, Leverage,
     what ends it; Cancel order."""
     t = state.get("trade") or {}
-    out = _hr("Entry", h(ui.price_text(D(str(t["limit"])))) if t.get("limit") else DASH)
-    #: NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
-    out += _hr("Stop", h(ui.price_text(D(str(t["stop"])))) if t.get("stop") else DASH)
-    out += _hr("Target", h(ui.price_text(D(str(t["target"])))) if t.get("target") else DASH)
+    #: ITS PRICES OPEN TO A CHANGE WHILE IT RESTS (manual trade mandate §0decies, M1): each the price window, as at
+    #: the preparation and on a position; NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
+    editable = state.get("on_book") and "cancelling" not in (state.get("head") or "")
+
+    def price(key, label, value):
+        if not value:
+            return _hr(label, DASH)
+        words = h(ui.price_text(D(str(value))))
+        return _ehr(label, _eb(key, value, words)) if editable else _hr(label, words)
+    out = price("entry", "Entry", t.get("limit")) + price("stop", "Stop", t.get("stop"))
+    out += price("target", "Target", t.get("target"))
     out += _hr("RR", h(t.get("rr") or "—"))
     out += _hr("Risk", h(state.get("risk") or "—"))
     out += _hr("Size", h(state.get("size") or "—"))
@@ -612,6 +619,11 @@ def side_summary(state: dict) -> str:
             f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
             + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
+    #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
+    trade = state.get("trade") or {}
+    if not data and state.get("on_book") and trade.get("limit"):
+        data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
+                f' data-stop="{h(trade.get("stop") or "")}" data-target="{h(trade.get("target") or "")}"')
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
             f'<div class="sumh">{h(title)}</div>{out}' + (f'<div class="acts">{lst}</div>' if lst else "")
             + (f'<div class="row2">{last}</div>' if last else "") + "</div>")
@@ -857,8 +869,12 @@ function unitWin(){var u=unitNow();return {"15m":"1h","1w":"1d"}[u]||u;}
 //: THE PROPOSED PRICES READ ONCE, SHOWN AT ONCE (Vincent's test, 2026-11-06: « on avait dit de les charger pendant
 //: l'ouverture de la page, pas au moment d'afficher la fenêtre »): the opening's read is the windows' — kept a minute,
 //: forgotten at each change of the preparation (its side, its stop: what the levels are computed from)
-var LV={};function mvNow(){return P.dataset.plan?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};}
-function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||""),h=LV[k];
+var LV={};function mvNow(){
+  //: AN ORDER ON THE BOOK (§0decies): its Stop and Target measured from its entry, its Entry from the price
+  if(P.dataset.order)return {direction:P.dataset.dir==="short"?"short":"long",reference:"order",entry:P.dataset.entry,
+    stop:P.dataset.stop,target:P.dataset.target};
+  return P.dataset.plan?{direction:P.dataset.dir==="short"?"short":"long",reference:"price"}:{};}
+function lv(u,mv){var k=u+"|"+(mv.direction||"")+"|"+(mv.reference||"")+"|"+(mv.entry||"")+"|"+(mv.stop||"")+"|"+(mv.target||""),h=LV[k];
   //: A POSITION'S LEVELS ARE JUDGED FROM THE PRICE NOW: kept a few seconds only (independent review, 2026-11-07)
   if(h&&Date.now()-h.t<(mv.reference==="price"?5000:60000))return h.p;
   var q=fetch("/api/strategies/assisted",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
@@ -998,7 +1014,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   //: THE FRAME WIDENED AFTER A PAUSE IN THE TYPING (independent review of #1223: « 1 », « 10 », « 100 » jolted it)
   var typing=null;
   i.addEventListener("input",function(){ST.sel=null;ST.typed=true;me.querySelectorAll(".lvl .o.on").forEach(function(o){o.classList.remove("on");});tag();
-    clearTimeout(typing);typing=setTimeout(redraw,350);});
+    clearTimeout(typing);typing=setTimeout(function(){redraw();sized(key,i.value.trim());},350);});
   //: POINTED ON A COMPUTER, DRAWN BEFORE IT IS TAKEN (R3, R5); a move pointed drawn, the list left: the move in use again
   M.addEventListener("mouseover",function(e){if(phone||!ST.j)return;var mv=e.target.closest(".mvl [data-mi]");
     if(mv){me.querySelectorAll(".mv.hot").forEach(function(x){x.classList.remove("hot");});mv.classList.add("hot");return drawMove(ST.j.moves[+mv.dataset.mi]);}
@@ -1018,6 +1034,13 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
       if(k!==ST.mi&&ST.sel&&ST.sel.o.fib){ST.sel=null;}ST.mi=k;ST.open=false;return render();}
     var f=e.target.closest(".os[data-why]");if(f){ST.folds[f.dataset.why]=!ST.folds[f.dataset.why];return render();}
     var o=e.target.closest(".lv[data-i]");
+    //: AN ORDER ON THE BOOK (§0decies, M1–M3): a level touched goes in the field and its size is said; Confirm sends
+    //: the change, loads until the exchange holds the new order, then a toast
+    if(P.dataset.order){
+      if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);render();return sized(key,i.value);}
+      var oc=e.target.closest(".pmt .pgo");if(!oc)return;var ov=i.value.trim();
+      if(ST.sel&&+ST.sel.o.price===+ov)ov=ST.sel.o.price;if(!ov)return;
+      return orderNow(key,ov,oc);}
     //: ON A POSITION, CONFIRM SENDS THE MOVE (§0decies, M7: no old → new step): a level touched goes in the field, as
     //: at the preparation; Confirm loads until the exchange holds it, then a toast says it (M3, the web's standard)
     if(P.dataset.plan&&P.dataset.size&&(key==="stop"||key==="target")){
@@ -1089,6 +1112,35 @@ function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
       answered=answered||!!s.answered;if(late())return timeout();poll();
     }).catch(function(){if(late())return timeout();poll();});},2000);})();
   }).catch(function(){back();toast(false,name+" not updated","No answer. Check the page before trying again.");});}
+//: THE SIZE AT THE PRICE IN THE FIELD (§0decies, M1–M2: the size follows the risk), said under it before Confirm
+var SZ=0;function sized(key,v){if(!P.dataset.order||!M)return;var my=++SZ,line=M.querySelector(".psz");
+  if(!line){line=document.createElement("div");line.className="psz";var t=M.querySelector(".pmt");if(t)t.after(line);}
+  if(!v){line.textContent="";return;}
+  fetch("/api/modify_preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({plan:P.dataset.plan,key:key,value:v})}).then(function(r){return r.json();}).then(function(j){
+    if(my!==SZ||!line.isConnected)return;line.textContent=j.ok?"Size "+j.size:(j.say||"");line.classList.toggle("no",!j.ok);})
+    .catch(function(){});}
+function orderNow(key,v,b){var mine=M;
+  if(window.oiMoving)return toast(false,"Order not updated","A change is under way.");
+  if(b.disabled)return;var w=b.innerHTML;window.oiMoving=true;b.disabled=true;b.innerHTML='<span class="oisp"></span>'+w;
+  function back(){window.oiMoving=false;b.disabled=false;b.innerHTML=w;}
+  function done(ok,title,line){window.oiMoving=false;if(M===mine)close();
+    return view().then(function(){toast(ok,title,typeof line==="function"?line():line);});}
+  function held(){var e=P.querySelector('[data-row="'+key+'"] .eb');return e?pxw(e.dataset.v):"not read";}
+  function call(path,body){return fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(body)}).then(function(r){return r.json();});}
+  var name={entry:"Entry",stop:"Stop",target:"Target"}[key];
+  call("/api/modify_order",{plan:P.dataset.plan,key:key,value:v}).then(function(j){
+    if(!j.ok){back();if(j.state)view();return toast(false,"Order not updated",j.say||"Not done");}
+    var t0=Date.now(),wait=window.oiMoveWait||30000,answered=false;
+    function late(){return Date.now()-t0>(answered?2*wait:wait);}
+    function timeout(){done(false,"Order not updated yet",function(){return "No answer yet. "+name+" held: "+held()+".";});}
+    (function poll(){setTimeout(function(){call("/api/modify_status",{plan:P.dataset.plan,request:j.request}).then(function(s){
+      if(s.state==="done")return done(true,"Order updated",s.line||"");
+      if(s.state==="refused")return done(false,"Order not updated",s.say);
+      answered=answered||!!s.answered;if(late())return timeout();poll();
+    }).catch(function(){if(late())return timeout();poll();});},2000);})();
+  }).catch(function(){back();toast(false,"Order not updated","No answer. Check the page before trying again.");});}
 function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
   var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
     var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);acting=true;++gen;
@@ -1319,7 +1371,7 @@ CSS = """
 .em.pm .o{display:flex;align-items:baseline;gap:10px;padding:10px;border-radius:8px;color:#F2F2F0;font-size:14.5px;cursor:pointer}
 .em.pm{max-height:70vh;overflow:auto;min-width:300px}
 .oitoast{position:fixed;z-index:120;right:24px;bottom:24px;width:340px;display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:#17171A;border:1px solid #2A2A30;box-shadow:0 12px 32px rgba(0,0,0,.5);color:#F2F2F0;font-size:14px;line-height:1.4;transition:opacity .4s}
-.oitoast.out{opacity:0}.oitoast b{display:block;font-weight:600}.oitoast span{display:block;color:#9A9A96;margin-top:2px}
+.oitoast.out{opacity:0}.em.pm .psz{color:#9A9A96;font-size:13.5px;margin:8px 2px 0;font-variant-numeric:tabular-nums}.em.pm .psz.no{color:#F0A93B}.em.pm .psz:empty{display:none}.oitoast b{display:block;font-weight:600}.oitoast span{display:block;color:#9A9A96;margin-top:2px}
 .oitoast>i{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;background:#4ADE80 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.6 2.6L14 7.6' stroke='%230B0B0D' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat}
 .oitoast.no>i{background:#F87171 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 7l6 6M13 7l-6 6' stroke='%230B0B0D' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat}
 @media (max-width:899px){.oitoast{left:16px;right:16px;bottom:auto;top:calc(12px + env(safe-area-inset-top));width:auto}}
