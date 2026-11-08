@@ -75,7 +75,7 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `1863573a`** (2026-11-07, déploiement Testnet après la ratification de #1218). Le négociant
+**En service sur le VPS : `6a2ca590`** (2026-11-08, déploiement Testnet après la ratification de #1221, tête f69e8c23). Le négociant
 tourne sur ce commit, démarré à la main, jamais activé au redémarrage du serveur. En plus de `1db51e00` (page de
 l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #1188), il porte :
 - D1 (#1190) : Telegram réservé aux recommandations sur Testnet, registre d'incidents, anomalies dans Trade et Positions ;
@@ -92,8 +92,15 @@ l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #11
   bouton, une seule source de prix ; les fenêtres disent l'ordre, le Fib sous ses deux extrémités datées et tracé sur le
   graphique, une ligne par prix ; le Fib sur les sommets et creux du ZigZag de TradingView (10 bougies, 3 × ATR de
   Wilder), du dernier creux intact au plus haut depuis, cinq niveaux standard ; niveaux lus une fois, bougies de chaque
-  unité gardées ; changer de sens vide entrée, stop et Target. Suivant : le choix manuel du bas et du haut d'un Fib. Page servie en 0,12 s à chaud,
-  0,36–0,47 s au premier actif ; la recote d'un Market toutes les 10 s coûte 15 ms.
+  unité gardées ; changer de sens vide entrée, stop et Target. Page servie en 0,12 s à chaud, 0,36–0,47 s au premier
+  actif ; la recote d'un Market toutes les 10 s coûte 15 ms.
+- Choisir un prix en le voyant (#1221, décisions R1 à R10 de Vincent du 2026-11-07, `openinterests-reviews/47-fib-anchors`,
+  mandat du trade manuel §0nonies) : jusqu'à trois mouvements pour le Fib ; un prix pris ne bouge jamais tout seul (son
+  côté vérifié à chaque clôture, jamais recalculé), un Fib pris garde son mouvement ; une seule liste par distance, Fib
+  compris, noms normaux dans la liste et courts sur le graphique ; RR sous chaque prix dès que les deux autres sont
+  posés ; inutilisables repliés par raison ; Stop et Target aux bornes du mouvement, le stop au niveau exact ;
+  « Confirm » ; sur le graphique les bornes et le seul prix visé. Vrais écrans :
+  https://claude.ai/artifact/J7yLsjx9deoDs31y3v3jFB.
 
 **Le premier vrai trade manuel** est passé le 2026-11-03 : BTC long, limite remplie en huit parts. La position a été
 vérifiée ensuite sur Testnet : un stop, une Target.
@@ -112,7 +119,10 @@ disque (300 à 500 pages par seconde avant), environ 200 Mo disponibles, aucune 
 lenteurs restantes viennent du réseau vers Hyperliquid (0,23–0,35 s par réponse depuis le VPS), que la taille du VPS ne
 change pas. Bilan : `openinterests-reviews/45-trade-block/` et https://claude.ai/artifact/G9Ysj5AwvVfxKGDmNM3Qbc.
 
-**Incidents ouverts : 0** (`scripts/machine/incidents.py check`, 2026-11-07, après le déploiement).
+**Incidents ouverts : 1, analysé** (`scripts/machine/incidents.py check`, 2026-11-08, après le déploiement) :
+`openinterests-paper.service`, une exécution tuée par sa limite de démarrage de 50 s au changement de jour UTC (00:00:10,
+sortie écrite à 00:00:59) ; la seule depuis le 2026-11-01, rien de perdu, antérieure au déploiement. Une marge à minuit
+toucherait `deploy/` : à ratifier si elle se répète.
 
 Ce qui est en service depuis les phases précédentes :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
