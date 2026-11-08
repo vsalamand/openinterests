@@ -1225,6 +1225,8 @@ class Trader:
             changes.append({"cloid": child, "qty": float(size), "limit_px": trigger, "trigger_px": trigger,
                             "ref": r["request_id"]})
         before = self._oids(entry)
+        old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
+               "trigger": tn.stop_price(D(str(plan["initial_stop"])), szd, short=short)}
         t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
                                    limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
         try:
@@ -1234,30 +1236,60 @@ class Trader:
                 return False                                # read once reconciled (`_modify_settle`)
             return refuse(str(exc))
         return self._modify_outcome(t, r, child, before, [o["outcome"] == ACCEPTED for o in out],
-                                    out[0].get("why"), limit, size, stop, target)
+                                    out[0].get("why") or (out[1].get("why") if len(out) > 1 else None),
+                                    limit, size, stop, target, old=old)
 
-    def _modify_outcome(self, t, r, child, before, accepted, why, limit, size, stop, target) -> bool:
-        """THE TWO LEGS' OUTCOMES, MADE WHOLE (consolidated review of lot B): the limit and its stop never left apart —
-        one accepted and not the other, the attached stop is cancelled (the trader's own stop protects what fills);
-        the limit refused, the change is refused; a fill read on the old order during the change cancels the rest,
-        never a bigger position."""
+    def _modify_outcome(self, t, r, child, before, accepted, why, limit, size, stop, target, *, old) -> bool:
+        """THE TWO LEGS' OUTCOMES, NEVER APART (GPT review of 65889511): both accepted — done, unless a part filled on
+        the old order meanwhile: the change abandoned, the rest cancelled, what filled kept and protected (no forced
+        reduce); both refused — nothing changed, said; ONE accepted — it goes back to its old price and size, the
+        order as it was (« not updated »); going back refused too — the order cancelled whole, alerted: never an entry
+        without its attached stop, never a stop at another price or size than its limit."""
         ident, prop = t["ident"], t["prop"]
+
+        def refuse(text) -> bool:
+            t["log"].append(self._note("entry_modify_refused", intention_id=ident, request_id=r["request_id"],
+                                       why=text))
+            return False
         parent_ok = accepted[0]
         child_ok = accepted[1] if child is not None and len(accepted) > 1 else parent_ok
-        if child is not None and parent_ok != child_ok:
-            self._cancel(child)
-        if not parent_ok:
-            t["log"].append(self._note("entry_modify_refused", intention_id=ident, request_id=r["request_id"],
-                                       why=f"refused by {_where()}: {why or 'no reason given'}"))
-            return False
-        if any(f.get("oid") in before for f in self._fills()):
+        #: A FILL ON ANY OF ITS ORDERS, OLD OR NEW, BEFORE ANYTHING GOES BACK: going back to the old size on an order
+        #: partly filled would rest more than intended
+        now_oids = before | self._oids(self.ex.orders().get(prop["cloid"]) or {})
+        filled = any(f.get("oid") in (before if parent_ok and child_ok else now_oids) for f in self._fills())
+        if parent_ok and filled or (parent_ok != child_ok and filled):
             self._cancel(prop["cloid"])
+            if child is not None:
+                self._cancel(child)
             self._say(f"{ident}:modify-fill:{r['request_id']}", tn.alert(t["number"], prop["coin"], (
-                "a part filled while the order was changed — the rest is cancelled; check the position")), alert=True)
-            t["log"].append(self._note("entry_modify_refused", intention_id=ident, request_id=r["request_id"],
-                                       why="filled during the change — the rest is cancelled"))
-            return False
-        return self._modify_done(t, r["request_id"], limit, size, stop, target)
+                "a part filled while the order was changed — the change is abandoned, the rest cancelled; what "
+                "filled is kept and protected")), alert=True)
+            return refuse("a part filled during the change — the change is abandoned, the rest cancelled")
+        if parent_ok and child_ok:
+            return self._modify_done(t, r["request_id"], limit, size, stop, target)
+        if not parent_ok and not child_ok:
+            return refuse(f"refused by {_where()}: {why or 'no reason given'}")
+        #: ONE LEG ONLY: back to what it was
+        leg = (prop["cloid"], {"limit_px": float(old["limit"])}) if parent_ok else \
+            (child, {"limit_px": old["trigger"], "trigger_px": old["trigger"]})
+        try:
+            back = self.ex.modify_orders([{"cloid": leg[0], "qty": float(old["qty"]), **leg[1],
+                                           "ref": f"{r['request_id']}:back"}])
+            restored = back[0]["outcome"] == ACCEPTED
+        except ExecutionRefusal:
+            restored = False
+        which = "stop" if parent_ok else "limit"
+        if restored:
+            return refuse(f"the {which} was refused by {_where()} ({why or 'no reason given'}) — the order is back as "
+                          "it was")
+        self._cancel(prop["cloid"])
+        if child is not None:
+            self._cancel(child)
+        self._say(f"{ident}:modify-apart:{r['request_id']}", tn.alert(t["number"], prop["coin"], (
+            f"the {which} could not follow the change and the order could not go back — the order is cancelled "
+            "whole; place it again")), alert=True)
+        return refuse(f"the {which} could not follow and the order could not go back — the order is cancelled; "
+                      "place it again")
 
     def _modify_done(self, t, request_id, limit, size, stop, target) -> bool:
         prop = t["prop"]
@@ -1294,9 +1326,13 @@ class Trader:
         before = {int(l["oid"]) for l in lines if l.get("cloid") == parent and l.get("event") in ("ack", "modified")
                   and l.get("oid") is not None} - {int(l["oid"]) for l in lines if l.get("event") == "modified"
                                                     and l.get("cloid") == parent and l.get("outcome") == "accepted"}
+        plan, sealed = self._plan_of(t["prop"]), self._sealed(t)
+        old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
+               "trigger": tn.stop_price(D(str(plan["initial_stop"])), self._meta()[t["coin"]][0],
+                                        short=tn.is_short(plan))}
         self._modify_outcome(t, s_, child, before,
                              [outcome.get(parent, False)] + ([outcome[child]] if child else []), "not applied",
-                             D(s_["limit_px"]), D(s_["quantity"]), D(s_["stop"]), D(s_["target"]))
+                             D(s_["limit_px"]), D(s_["quantity"]), D(s_["stop"]), D(s_["target"]), old=old)
 
     def _entry_resting(self, t, entry, plan) -> "tuple | None":
         """A PREPARED ENTRY'S SUCCESSIVE FILLS (Mainnet readiness plan, M3, lot P2, D1): its fills are read again at each

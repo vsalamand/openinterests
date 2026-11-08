@@ -137,15 +137,35 @@ def test_a_change_whose_answer_is_lost_is_read_once_reconciled_and_never_sent_ag
     assert len([c for c in s.tn.book.calls if c["verb"] == "modify"]) == (1 if lost == "applied" else 0)
 
 
-def test_a_stop_not_modified_with_its_limit_is_cancelled_never_left_at_its_old_price(tmp_path, sdk_types):
+def test_the_limit_changed_and_its_stop_refused_goes_back_as_it_was_never_an_entry_without_its_stop(tmp_path, sdk_types):
+    """GPT review of 65889511 (BLOCKER), reproduced: the limit modified, its stop refused — the stop was cancelled, the
+    entry left active without its attached stop, « done » said. Now the limit goes back to its price and size: the
+    order as it was, its stop with it; « not updated », its reason."""
     s = scene(tmp_path)
     plan_id = _confirmed(s)
+    before = _book(s)
     s.tn.book.reject_modify_child = True
     _ask(s, plan_id, stop="9.9", quantity="166.66")
     for _ in range(2):
         s.tn.cycle()
-    assert _log(s, "entry_modified")
-    assert [(t, px, sz) for t, px, sz, _ in _book(s)] == [(False, D("10.2"), D("166.66"))]
+    assert not _log(s, "entry_modified")
+    [no] = _log(s, "entry_modify_refused")
+    assert "as it was" in no["why"], no
+    assert [(t, px, sz) for t, px, sz, _ in _book(s)] == [(t, px, sz) for t, px, sz, _ in before]
+
+
+def test_a_change_going_back_refused_too_cancels_the_whole_order_never_an_entry_without_its_stop(tmp_path, sdk_types):
+    """The last resort: the leg accepted cannot go back — the order cancelled whole (its stop with it), alerted."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    s.tn.book.reject_modify_child = True
+    s.tn.book.reject_modify_from_call = 2
+    _ask(s, plan_id, stop="9.9", quantity="166.66")
+    for _ in range(3):
+        s.tn.cycle()
+    assert _book(s) == [] and not _log(s, "entry_modified")
+    [no] = _log(s, "entry_modify_refused")
+    assert "cancelled" in no["why"], no
 
 
 def test_a_stop_beyond_the_liquidation_at_the_order_s_leverage_is_refused(tmp_path, sdk_types):
@@ -159,31 +179,37 @@ def test_a_stop_beyond_the_liquidation_at_the_order_s_leverage_is_refused(tmp_pa
     assert "liquidation" in no["why"] and not [c for c in s.tn.book.calls if c["verb"] == "modify"], no
 
 
-def test_a_limit_refused_with_its_stop_accepted_leaves_no_stop_at_another_size(tmp_path, sdk_types):
-    """Consolidated review of lot B (IMPORTANT): the limit refused, its stop accepted — the stop for 166.66 at $9.90
-    under a limit for 250 at $10.20. The stop that diverged is cancelled; the change refused, said."""
+def test_a_limit_refused_with_its_stop_accepted_goes_back_as_it_was(tmp_path, sdk_types):
+    """The limit refused, its stop accepted: the stop goes back to its price and size — the order as it was."""
     s = scene(tmp_path)
     plan_id = _confirmed(s)
+    before = _book(s)
     s.tn.book.reject_modify_parent = True
     _ask(s, plan_id, stop="9.9", quantity="166.66")
     for _ in range(2):
         s.tn.cycle()
     assert _log(s, "entry_modify_refused") and not _log(s, "entry_modified")
-    assert [(t, px, sz) for t, px, sz, _ in _book(s)] == [(False, D("10.2"), D("250"))]
+    assert [(t, px, sz) for t, px, sz, _ in _book(s)] == [(t, px, sz) for t, px, sz, _ in before]
 
 
-def test_a_fill_during_the_change_cancels_the_rest_never_a_bigger_position(tmp_path, sdk_types):
-    """Consolidated review of lot B (IMPORTANT): 100 filled on the old order just before the modify — the new size
-    rested on top, 266.66 held. A fill read on the old order after the change cancels the rest, said."""
+@pytest.mark.parametrize("filled", ["100", "200"])
+def test_a_fill_during_the_change_abandons_it_the_rest_cancelled_what_filled_kept_and_protected(tmp_path, sdk_types,
+                                                                                                filled):
+    """GPT review of 65889511 (IMPORTANT), reproduced with 200 filled under a change to 166.66: cancelling the rest
+    does not undo what filled — the change is abandoned, the rest cancelled, the quantity filled kept, protected
+    (no forced reduce without a product decision)."""
     s = scene(tmp_path)
     plan_id = _confirmed(s)
-    s.tn.book.fill_before_modify = D("100")
+    s.tn.book.fill_before_modify = D(filled)
     _ask(s, plan_id, stop="9.9", quantity="166.66")
     for _ in range(4):
         s.tn.cycle()
-    assert s.held() <= D("166.66"), s.held()
-    assert _log(s, "entry_modify_refused") and not [o for o in s.tn.book.resting.values()
-                                                    if o["coin"] == "AVAX" and not o["reduce_only"]]
+    assert s.held() == D(filled), s.held()
+    [no] = _log(s, "entry_modify_refused")
+    assert "abandoned" in no["why"] and not _log(s, "entry_modified"), no
+    assert not [o for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and not o["reduce_only"]]
+    stops = [D(str(o["sz"])) for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and o["trigger"] is not None]
+    assert sum(stops) >= D(filled)
 
 
 def test_the_target_alone_never_touches_the_book(tmp_path, sdk_types):
@@ -194,3 +220,28 @@ def test_the_target_alone_never_touches_the_book(tmp_path, sdk_types):
     _ask(s, plan_id, target="13", quantity="250")
     s.tn.cycle()
     assert _log(s, "entry_modified") and not [c for c in s.tn.book.calls if c["verb"] == "modify"]
+
+
+def test_a_fill_on_the_new_order_before_going_back_abandons_the_change(tmp_path, sdk_types):
+    """Adversarial check of the fix itself: the limit accepted, its stop refused, and a part filled on the NEW order
+    before going back — going back to 250 would rest more than intended. The change abandoned, the rest cancelled,
+    what filled kept and protected."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    s.tn.book.reject_modify_child = True
+    real = s.tn.book._modify
+
+    def modify_then_fill(requests):
+        out = real(requests)
+        parent = requests[0]["oid"].to_raw()
+        if any(o["cloid"] == parent for o in s.tn.book.resting.values()):
+            s.tn.book.fill_part(parent, D("50"))
+        return out
+    s.tn.book._modify = modify_then_fill
+    _ask(s, plan_id, stop="9.9", quantity="166.66")
+    for _ in range(4):
+        s.tn.cycle()
+    assert s.held() == D("50") and not _log(s, "entry_modified")
+    [no] = _log(s, "entry_modify_refused")
+    assert "abandoned" in no["why"], no
+    assert not [o for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and not o["reduce_only"]]

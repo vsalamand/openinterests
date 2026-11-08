@@ -61,6 +61,9 @@ class Book:
         #: THE LIMIT ALONE REFUSED (« invalid price »), its stop accepted; and a part filled just before the modify
         self.reject_modify_parent = False
         self.fill_before_modify = None
+        #: EVERY MODIFY FROM THE N-TH CALL REFUSED (a change going back refused too)
+        self.reject_modify_from_call = None
+        self.modify_calls = 0
         #: A MODIFY WHOSE ANSWER IS LOST: « applied » (the exchange did it) or « not applied »
         self.modify_lost = None
         self.candles = candles or {}
@@ -219,6 +222,11 @@ class Book:
         return answer
 
     def _modify(self, requests):
+        self.modify_calls += 1
+        if self.reject_modify_from_call is not None and self.modify_calls >= self.reject_modify_from_call:
+            self.calls.append({"verb": "modify", "requests": []})
+            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+                {"error": "Cannot modify canceled or filled order"} for _ in requests]}}}
         if self.fill_before_modify is not None:
             parent = requests[0]["oid"].to_raw()
             self.fill_part(parent, self.fill_before_modify)

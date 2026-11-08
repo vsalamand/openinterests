@@ -2452,7 +2452,8 @@ class Desk:
         held = any(not o.get("reduceOnly") and Decimal(str(o["limitPx"])) == limit and Decimal(str(o["sz"])) == qty
                    for o in mine)
         stops = [o for o in mine if o.get("isTrigger")]
-        guarded = not stops or {Decimal(str(o["triggerPx"])) for o in stops} == {trigger}
+        #: ITS ATTACHED STOP AT THE NEW TRIGGER (GPT review of 65889511): an entry without its stop is never « done »
+        guarded = bool(stops) and {Decimal(str(o["triggerPx"])) for o in stops} == {trigger}
         if not (held and guarded):
             return {"state": "pending", "say": "", "answered": True}
         word = {"entry": ("Entry", limit), "stop": ("Stop", stop), "target": ("Target", Decimal(done["target"]))}

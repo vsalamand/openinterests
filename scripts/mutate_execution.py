@@ -6257,14 +6257,18 @@ def this_trade"""},
     {"property": "M2-modify", "file": TR, "what": "a change sent is sent again",
      "old": """                    if l["event"] in ("entry_modify_sent", "entry_modified", "entry_modify_refused")}""",
      "new": """                    if l["event"] in ("entry_modified", "entry_modify_refused")}"""},
-    {"property": "M2-modify", "file": TR, "what": "a stop not modified with its limit is left at its old price",
-     "old": """        if child is not None and parent_ok != child_ok:
-            self._cancel(child)""", "new": """        if child is not None and parent_ok != child_ok:
-            pass"""},
+    {"property": "M2-modify", "file": TR, "what": "a leg refused leaves the other one changed, said gone back",
+     "old": """        if restored:""", "new": """        if True:"""},
+    {"property": "M2-modify", "file": TR, "what": "a change that cannot go back leaves the entry without its stop",
+     "old": """        self._cancel(prop["cloid"])
+        if child is not None:
+            self._cancel(child)
+        self._say(f"{ident}:modify-apart""", "new": """        self._say(f"{ident}:modify-apart"""},
     {"property": "M2-modify", "file": TR, "what": "a stop beyond the liquidation at the order's leverage is sent",
      "old": """        if held is None or allowed is None or held > allowed:""", "new": """        if False:"""},
     {"property": "M2-modify", "file": TR, "what": "a fill during the change leaves the new size resting on top",
-     "old": """        if any(f.get("oid") in before for f in self._fills()):""", "new": """        if False:"""},
+     "old": """        filled = any(f.get("oid") in (before if parent_ok and child_ok else now_oids) for f in self._fills())""",
+     "new": """        filled = False"""},
     {"property": "M2-modify", "file": f"{MODULE}/hl_transport.py", "what": "a change is signed without its expiry",
      "old": """            expire(int(time.time() * 1000) + MODIFY_WINDOW_MS)""", "new": """            expire(None)"""},
     #: MODIFY AN ORDER ON THE BOOK (manual trade mandate §0decies, lot B1)

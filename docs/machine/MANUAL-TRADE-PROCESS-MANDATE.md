@@ -426,6 +426,15 @@ change un ordre ». Cette section lève l'exclusion « Move limit » (§0quinqui
   renvoi automatique.
 - **M4 — rempli avant le changement** : rien de nouveau n'est envoyé ; la part remplie est une position avec son stop,
   le reste au carnet à ses prix, la raison dite.
+- **M4 bis — les issues partielles (construction, revues du 2026-11-08).** La limite et son stop attaché se modifient
+  ensemble, par la modification native de Hyperliquid (essai Testnet du 2026-11-08 : même cloid, nouvel oid ; le stop
+  rattaché ne suit pas seul). Une seule des deux acceptée : elle revient à son ancien prix et à son ancienne taille,
+  l'ordre tel qu'il était (« Order not updated », la raison) ; ce retour refusé aussi : l'ordre est annulé entier, son
+  stop avec lui, et une alerte le dit — jamais une entrée sans son stop attaché, jamais un stop à un autre prix ou une
+  autre taille que sa limite. Une part remplie pendant le changement : la modification est abandonnée, le reste
+  annulé, la quantité réellement remplie gardée et protégée par le stop du négociant — aucune réduction forcée. Un stop
+  au-delà de la liquidation au levier de l'ordre est refusé avec sa raison (le levier fixé à l'envoi ne change pas).
+  La Target seule n'est pas au carnet : rien n'est envoyé, l'ordre garde sa place.
 - **M5 — Orders est l'historique des ordres de l'actif**, le plus récent d'abord, comme l'Order History de
   Hyperliquid : Time, Type, Entry, Stop, Target, Size, Status (Open, Cancelled, Filled) ; un ordre remplacé y reste
   « Cancelled » à son heure. Aucune ancienne valeur affichée ailleurs.
