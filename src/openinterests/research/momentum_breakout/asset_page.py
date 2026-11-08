@@ -372,23 +372,20 @@ def _sized(q: D) -> str:
 
 
 def _stop_mark(b: dict, held: D) -> str:
-    """WHAT THE EXCHANGE HOLDS AS STOPS, as the decision needs it (§0septies.3, §0octies): ✓ when the position is
-    covered; in amber, covered in part or not at all, and every order named when more than one rests (the entry's
-    attached stop beside the trader's own while the limit fills)."""
+    """WHAT THE EXCHANGE DOES NOT HOLD, and only that (§0septies.3; Vincent, 2026-11-08: « je ne veux pas la petite
+    checkbox », no orange message beside a price that holds): a stop covering the position says nothing — the field's
+    value is what holds; not resting, or covering a part, is said in amber (a loss not bounded is never silent)."""
     own = [D(x) for x in b.get("stop_sizes") or ()]
-    att = [D(x) for x in b.get("attached_sizes") or ()]
     if not own:
         return '<em class="amb">not resting</em>'
-    sizes = sorted(own + att, reverse=True)
-    many = f' · {len(sizes)} orders: {" + ".join(_sized(x) for x in sizes)}' if len(sizes) > 1 else ""
     covered = min(sum(own), held)
     if covered < held:
-        return f'<em class="amb">✓ {_sized(covered)} of {_sized(held)}{many}</em>'
-    return f'<em class="{"amb" if many else "ok"}">✓{many}</em>'
+        return f'<em class="amb">{_sized(covered)} of {_sized(held)}</em>'
+    return ""
 
 
 def _target_mark(b: dict) -> str:
-    return '<em class="ok">✓</em>' if b.get("sale") else '<em class="amb">not resting</em>'
+    return "" if b.get("sale") else '<em class="amb">not resting</em>'
 
 
 def _block_position(state: dict) -> "tuple[str, list, str]":
@@ -458,12 +455,12 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
     else:
-        out += _ehr("Stop", (_eb("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + " " + _stop_mark(b, size))
+        out += _ehr("Stop", (_eb("stop", stop, h(ui.price_text(stop))) if stop is not None else DASH) + (" " + _stop_mark(b, size)).rstrip())
     if kind == "target":
         out += _ehr("Target", _eb("target", new_target, f"<s>{h(ui.price_text(target))}</s>{h(ui.price_text(new_target))}"), "chg")
     else:
         out += _ehr("Target", (_eb("target", target, h(ui.price_text(target))) if target is not None else DASH)
-                    + " " + _target_mark(b))
+                    + (" " + _target_mark(b)).rstrip())
     out += _chg_hr("RR", _rr_text(entry, new_stop, new_target), _rr_text(entry, stop, target) if kind in ("stop", "target") else None)
     new_risk = new_size * abs(entry - new_stop) if new_stop is not None else None
     if kind in ("stop", "reduce"):
@@ -510,12 +507,13 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
 
 
 def _block_on_book(state: dict) -> "tuple[str, str]":
-    """AN ORDER ON THE BOOK, ITS PLAN WHOLE (§0septies.3): Entry, Stop and Target at fill, RR, Risk, Size, Leverage,
+    """AN ORDER ON THE BOOK, ITS PLAN WHOLE (§0septies.3): Entry, Stop and Target, RR, Risk, Size, Leverage,
     what ends it; Cancel order."""
     t = state.get("trade") or {}
     out = _hr("Entry", h(ui.price_text(D(str(t["limit"])))) if t.get("limit") else DASH)
-    out += _hr("Stop", (h(ui.price_text(D(str(t["stop"])))) + " <em>at fill</em>") if t.get("stop") else DASH)
-    out += _hr("Target", (h(ui.price_text(D(str(t["target"])))) + " <em>at fill</em>") if t.get("target") else DASH)
+    #: NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
+    out += _hr("Stop", h(ui.price_text(D(str(t["stop"])))) if t.get("stop") else DASH)
+    out += _hr("Target", h(ui.price_text(D(str(t["target"])))) if t.get("target") else DASH)
     out += _hr("RR", h(t.get("rr") or "—"))
     out += _hr("Risk", h(state.get("risk") or "—"))
     out += _hr("Size", h(state.get("size") or "—"))
@@ -646,7 +644,7 @@ def orders_tab(state: dict) -> str:
     short = m.get("direction") == "short"
     plain = lambda v: _re.sub(r" · (at the fill|limit)$", "", v or "—")          # noqa: E731
     return _table([("Type", "Limit sell" if short else "Limit buy", ""), ("Entry", h(plain(card.get("entry"))), ""),
-                   ("Stop at fill", h(plain(card.get("stop"))), ""), ("Target at fill", h(plain(card.get("target"))), ""),
+                   ("Stop", h(plain(card.get("stop"))), ""), ("Target", h(plain(card.get("target"))), ""),
                    ("RR", h(m.get("rr") or "—"), ""), ("Risk", h(state.get("risk") or "—"), ""),
                    ("Size", h(state.get("size") or "—"), "")])
 

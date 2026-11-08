@@ -263,7 +263,8 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
     _confirmed(s)
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
-    assert panel.startswith("Long · order on the book Entry $10.200 Stop $10.000 at fill Target $12.000 at fill RR 9.0 "
+    #: NO « at fill » (Vincent, 2026-11-08: « ça ne sert à rien »)
+    assert panel.startswith("Long · order on the book Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 "
                             "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated "
                             "Cancel order"), panel
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
@@ -286,7 +287,8 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
     s.fill_at("10.2")
     page = s.desk.asset_page("avax")
     panel = text(page.split('id="oiprep"')[1].split(">", 1)[1].split('<div class="dpos">')[0])
-    assert panel.startswith("Long P&L") and "Entry $10.200 Stop $10.000 ✓ Target $12.000 ✓ RR 9.0 Risk $50.00" in panel
+    #: NO MARK BESIDE A PRICE THAT HOLDS (Vincent, 2026-11-08: « je ne veux pas la petite checkbox »)
+    assert panel.startswith("Long P&L") and "Entry $10.200 Stop $10.000 Target $12.000 RR 9.0 Risk $50.00" in panel
     assert "Reduce › Close position" in panel and '<button type="button" data-tab="Position" class="on">' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
@@ -921,7 +923,12 @@ def test_the_block_says_what_the_exchange_holds_for_each_protection(tmp_path, sd
     t = text(asset_page.panel(st))
     assert "Target $12.000 not resting" in t, t
     st["held"]["block"]["stop_sizes"] = ["100"]
-    assert "✓ 100 of 250" in text(asset_page.panel(st))
+    assert "Stop $10.000 100 of 250 " in text(asset_page.panel(st)) and "✓" not in text(asset_page.panel(st))
+    #: covered whole by two orders (the entry's attached stop beside the trader's own): nothing said — the field's
+    #: value is what holds (Vincent, 2026-11-08: no orange message, no checkbox)
+    st["held"]["block"]["stop_sizes"], st["held"]["block"]["attached_sizes"] = ["250"], ["100"]
+    assert "Stop $10.000 Target" in text(asset_page.panel(st)), text(asset_page.panel(st))
+    st["held"]["block"]["stop_sizes"], st["held"]["block"]["attached_sizes"] = ["100"], []
     st["held"]["block"]["mark"] = "10.5"
     st["pending"] = {"kind": "reduce", "value": "0.5", "refused": None, "estimates": []}
     #: 125 × (10 − 10.5) = −62.50, ÷ the initial risk 50 = −1.25 → −1.3R (half up, as everywhere)
@@ -998,7 +1005,7 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     _confirmed(s)
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
-    assert "Type Entry Stop at fill Target at fill RR Risk Size Limit buy $10.200 $10.000 $12.000 9.0 $50.00 250 AVAX" in orders
+    assert "Type Entry Stop Target RR Risk Size Limit buy $10.200 $10.000 $12.000 9.0 $50.00 250 AVAX" in orders
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
     [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
     s.tn.book.fill_part(entry["cloid"], D("125"), D("10.2"))

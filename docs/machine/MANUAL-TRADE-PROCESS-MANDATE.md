@@ -1,4 +1,4 @@
-# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 10 du 2026-11-07 : choisir un prix en le voyant, R1–R10 décidées (§0nonies) — révision 9 du 2026-11-05 : maquettes D4 ratifiées, construction (§0octies) — révision 8 du 2026-11-03 : décisions après le premier vrai trade (§0septies) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
+# Processus de trading manuel — mandat exécutable du builder (Opus) — révision 11 du 2026-11-08 : modifier un ordre au carnet, M1–M7 décidées (§0decies) — révision 10 du 2026-11-07 : choisir un prix en le voyant, R1–R10 décidées (§0nonies) — révision 9 du 2026-11-05 : maquettes D4 ratifiées, construction (§0octies) — révision 8 du 2026-11-03 : décisions après le premier vrai trade (§0septies) — révision 7 du 2026-11-02 : UX-M2 validé, arbitrages A à I (§0sexies) — RATIFIÉ par Vincent le 2026-11-01 (révision 5, précisée le même jour : l'UX validée avant la construction des interfaces, §0quater) — révision 6 du 2026-11-02 : maquettes UX-M1 validées, décisions reportées (§0quinquies), budget révisé ratifié (§6)
 
 *Rédigé par Fable le 2026-11-01 à partir du cadrage `RECAP.md` (même dossier) ; révision 2 après la revue
 indépendante (`REVIEW-1.md`) : trois objections fermées, lot 2b « prix assistés » ajouté, budget révisé ; révision 3 : Stop assisté (niveau clé, pivot de swing, prix tapé)
@@ -182,7 +182,7 @@ par Vincent le 2026-11-02**.
    une ligne « Order » (Buy · Limit, Sell · Market…).
 9. **Gestes sur une position** (arbitrage K) : un wizard par-dessus la page — prix ou part, revue ancien → nouveau,
    Confirm — sans que la page change, pour les trades manuels et de stratégie ; gestes existants seulement (Move stop,
-   Move Target, Reduce, Close ; Cancel order sur une limite au repos) ; **aucun Close en Limit, aucun Move limit** ;
+   Move Target, Reduce, Close ; Cancel order sur une limite au repos) ; **aucun Close en Limit** ; Move limit : décidé au §0decies ;
    Close = la limite à 1 % du mid existante, en part de 25 à 100 % ; la revue de clôture donne des estimations
    (« Est. net ≈ », « Est. fees ≈ »), le résultat exécuté se lit au Journal et dans History.
 10. **Telegram** (arbitrage A, remplace §1.6) : aucun message pour un trade manuel, ni carte ni suivi ; le lot 4 ne
@@ -404,6 +404,41 @@ l'option 1 »), R6 et R10 selon ses commentaires. Cette section prime sur toute 
   d'un actif pour une autre page remet sa préparation à zéro (jamais un trade en cours ; la même page rechargée ou
   rouverte la garde) ; la dernière unité choisie sur un graphique devient celle des suivants ; Market sell et Limit sell
   en rouge sur un Short ; dans Data, la valeur à droite, son détail grisé avant elle.
+
+## 0decies · Modifier un ordre au carnet (2026-11-08) (révision 11)
+
+**Décidé par Vincent le 2026-11-08** sur la page des maquettes (`openinterests-reviews/48-modify-order/`, révision 4.2,
+page https://claude.ai/artifact/P71j8AnuQxdzoB9WpnHR9w) : « Ok validé go », et « oui la taille doit suivre quand on
+change un ordre ». Cette section lève l'exclusion « Move limit » (§0quinquies.9, §8) et prime sur toute ligne contraire.
+
+- **M1 — le geste.** Sur un ordre au carnet, Entry, Stop et Target ouvrent la fenêtre de prix de la préparation (Stop
+  et Target mesurés depuis l'entrée de l'ordre, l'Entry depuis le prix courant) ; Confirm envoie le changement, sans
+  étape « ancien → nouveau ». Avant Confirm, la fenêtre dit tout ce qui change : distance et RR, et la taille sous le
+  champ pour un Stop ou une Entry.
+- **M2 — la taille suit le risque** quand l'Entry ou le Stop d'un ordre change, comme à la préparation (§1.2) ; un
+  niveau qui demanderait plus de marge que le compte n'en a est replié dans la fenêtre avec sa raison. Sur une position,
+  la taille ne change pas.
+- **M3 — la réponse, au standard du web** (Vincent : « utilise les standards du web, ou regarde ce que fait
+  pump.fun ») : Confirm charge et se désactive (un seul changement à la fois), puis une notification — en bas à droite
+  sur ordinateur, en haut sur téléphone, sur la surface de la fenêtre de prix — dit « Order updated » et le changement,
+  ou en rouge « Order not updated » et la raison ; le champ porte la valeur que l'exchange tient (l'ancienne si le
+  changement n'est pas passé). Sans réponse en 30 s, l'ordre est relu et la notification dit ce qui est lu. Jamais de
+  renvoi automatique.
+- **M4 — rempli avant le changement** : rien de nouveau n'est envoyé ; la part remplie est une position avec son stop,
+  le reste au carnet à ses prix, la raison dite.
+- **M5 — Orders est l'historique des ordres de l'actif**, le plus récent d'abord, comme l'Order History de
+  Hyperliquid : Time, Type, Entry, Stop, Target, Size, Status (Open, Cancelled, Filled) ; un ordre remplacé y reste
+  « Cancelled » à son heure. Aucune ancienne valeur affichée ailleurs.
+- **M6 — aucune mention à côté d'un prix qui tient** : plus de « at fill », plus de coche ni de « 2 orders » à côté du
+  Stop ou de la Target ; « not resting » et une couverture partielle restent dits (une perte non bornée n'est jamais
+  silencieuse).
+- **M7 — même geste sur une position** : Move stop et Move Target perdent leur étape « ancien → nouveau » (valeurs
+  barrées, Move stop · Keep) ; Confirm dans la fenêtre envoie, même chargement, même notification. Leurs bornes
+  restent.
+- **La mécanique** relève de la construction (Vincent : « je m'en fous de la mécanique, fais comme Hyperliquid ») :
+  la modification d'ordre native de Hyperliquid si un essai Testnet montre que le stop attaché suit l'ordre, sinon
+  annuler puis replacer (jamais deux entrées au carnet). Utiliser la modification native lève la ligne « `modify` n'est
+  pas utilisé » du plan Mainnet.
 
 ## 1 · Le contrat qui borne le code
 
@@ -781,6 +816,6 @@ d'unité propre au menu des prix assistés, un Fib sur un pivot choisi à la mai
 remplissage (le geste validé garde son prix tapé ; extension à cadrer si Vincent la veut) ; entrée après déclencheur (B, C) pour un
 manuel ; recherche nommée ou enregistrée (hors le nom d'une colonne combinée, §0quinquies.3), tri par filtre, favoris ;
 métriques composées ou libres, formule libre, logique OU, glisser-déposer, largeurs réglables, lecture « opportunités d'une
-stratégie » ; Close en Limit, Move limit ; fil, commentaires, détenteurs, tokens similaires ; critères nouveaux ; Mainnet ;
+stratégie » ; Close en Limit ; fil, commentaires, détenteurs, tokens similaires ; critères nouveaux ; Mainnet ;
 HIP-3 ; accès hors Wi‑Fi ; nettoyage du dépôt ; qualification Testnet (checkpoint distinct) ; campagne complète de
 mutations (gate de capital).
