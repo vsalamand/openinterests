@@ -342,7 +342,7 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
   me.oiRedraw=function(){if(ST.j)redraw();};
   i.addEventListener("keydown",function(e){if(e.key==="Enter")M.querySelector(".pgo").click();});
   //: A PRICE TYPED IS DRAWN WHILE IT IS TYPED (R5)
-  i.addEventListener("input",function(){ST.sel=null;me.querySelectorAll(".lvl .o.on").forEach(function(o){o.classList.remove("on");});tag();redraw();});
+  i.addEventListener("input",function(){ST.sel=null;ST.typed=true;me.querySelectorAll(".lvl .o.on").forEach(function(o){o.classList.remove("on");});tag();redraw();});
   //: POINTED ON A COMPUTER, DRAWN BEFORE IT IS TAKEN (R3, R5); a move pointed drawn, the list left: the move in use again
   M.addEventListener("mouseover",function(e){if(phone||!ST.j)return;var mv=e.target.closest(".mvl [data-mi]");
     if(mv){me.querySelectorAll(".mv.hot").forEach(function(x){x.classList.remove("hot");});mv.classList.add("hot");return drawMove(ST.j.moves[+mv.dataset.mi]);}
@@ -369,6 +369,9 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     //: A LEVEL TOUCHED IS TAKEN — in the field, ticked, drawn —; Confirm sets it (R5, R10)
     if(o&&!o.classList.contains("off")){ST.sel=ST.rows[+o.dataset.i];i.value=plain(ST.sel.o.price);return render();}
     if(e.target.closest(".pmt .pgo")){var c={},v=i.value.trim(),x=ST.sel;c[key]=v;
+      //: NOTHING NEW TAKEN NOR TYPED, NOTHING CHANGED (GPT review of bad4cbd5: a move explored then Confirm turned the
+      //: Fib set into a typed price, its origin and its move erased): the price set keeps its origin
+      if(!x&&!ST.typed)return close();
       //: A LEVEL TAKEN SENDS ITS OWN PRICE, ITS ORIGIN WITH IT
       if(x&&+x.o.price===+v){c[key]=x.o.price;c[key+"_from"]=x.o.words;
         if(key!=="target"){c[key+"_opt"]={name:x.o.name,unit:x.o.unit,close_ms:+x.o.close_ms};
@@ -391,7 +394,9 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
     //: THE PRICE SET, ITS ROW TICKED (its origin, the move it was taken on first)
     var c=(j.chosen||{})[key];ST.sel=null;render();if(c&&i.value)ST.sel=ST.rows.filter(function(x){return x.o.words===c&&+x.o.price===+i.value;})[0]||null;
     if(ST.sel)render();})
-    .catch(function(){var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
+    //: AN OLDER READ'S FAILURE NEVER TOUCHES THE WINDOW EITHER (GPT review of bad4cbd5: 1H failing late wrote « Not
+    //: read » over 1D's read, whose levels were then ignored)
+    .catch(function(){if(my!==asked)return;var sk=M===me&&L.querySelector(".oi-sk");if(sk)sk.outerHTML='<div class="o off"><span>Not read</span></div>';});}
   fill(unitNow());}
 //: AN ACT IN FLIGHT HOLDS THE READS (independent review of 1616b18b): none starts while it is sent, the older ones are
 //: ignored — its button never offered again by an earlier read

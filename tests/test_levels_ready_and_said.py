@@ -411,3 +411,60 @@ def test_reopened_the_row_ticked_is_the_price_set_and_latest_is_the_market_s_las
     p.click(".pm.full .mv")
     assert p.inner_text('.pm.full .mvl [data-mi="1"] .tag').upper() == "LATEST"
     srv.server.shutdown()
+
+
+def test_a_move_explored_then_confirm_keeps_the_fib_s_origin(tmp_path, sdk_types, browser):
+    """GPT review of bad4cbd5 (IMPORTANT, reproduced): a Fib set, its window reopened, another move chosen, then Confirm
+    with no level taken nor price typed — the price stayed, its origin and its move were erased, the assisted price
+    turned typed in silence. With nothing new taken or typed, Confirm keeps the price set and its origin."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    t = 1_790_000_000_000
+    move = {"low": "9.6", "high": "10.6", "t_low": t, "t_high": t + 14_400_000 * 3, "unit": "4h"}
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1", "entry_from": "Fib 50% · 4H · 9.6 → 10.6",
+                            "entry_opt": {"name": "Fib 50% · 4H", "unit": "4h", "close_ms": s.now_ms() // 14_400_000 * 14_400_000,
+                                          "move": move}})
+    body = _fib_body(chosen={"entry": "Fib 50% · 4H · 9.6 → 10.6"})
+    body["moves"].append(dict(body["moves"][0], low="9.2", levels=[dict(o, price="9.9", words="Fib 50% · 4H · 9.2 → 10.6")
+                                                                  for o in body["moves"][0]["levels"][2:3]]))
+    srv = Served(s, tmp_path, assisted=lambda b: body)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector(".pm.full .lv.on")
+    p.click(".pm.full .mv")
+    p.click('.pm.full .mvl [data-mi="1"]')
+    p.click(".pm.full .pgo")
+    p.wait_for_selector(".pm.full", state="detached")
+    p.wait_for_function("() => !document.getElementById('oiprep').hasAttribute('aria-busy')")
+    d = manual.draft(s.root, "AVAX")
+    assert d["entry"] == "10.1" and d["entry_from"] == "Fib 50% · 4H · 9.6 → 10.6" and d["entry_opt"]["move"]["low"] == "9.6"
+    srv.server.shutdown()
+
+
+def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, sdk_types, browser):
+    """GPT review of bad4cbd5 (IMPORTANT, reproduced): on a phone 1H then 1D asked, 1H failing late, 1D answering —
+    1H's failure wrote « Not read » and 1D's levels were then ignored. An older read, answered or failed, never touches
+    the window of the read asked now."""
+    import json as _json
+    from tests.inplace_harness import Held
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit"})
+    srv = Served(s, tmp_path, assisted=lambda b: _fib_body(b.get("unit") or "4h"))
+    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    held = Held(p, re.compile(r".*/api/strategies/assisted$"), first=2, count=None)
+    p.goto(srv.url())
+    p.click('[data-menu="entry"]')
+    p.wait_for_selector(".pm.full .lv")
+    p.click('.pm.full [data-lu="1h"]')
+    held.wait(p, 1)
+    p.click('.pm.full [data-lu="1d"]')
+    held.wait(p, 2)
+    held.routes[0].fulfill(status=500, content_type="application/json", body="{}")    # 1H fails, late
+    p.wait_for_timeout(300)
+    held.answer(1, _json.dumps(_fib_body("1d")))                                       # 1D answers
+    p.wait_for_selector(".pm.full .lv", timeout=5000)
+    assert "Not read" not in p.inner_text(".pm.full")
+    srv.server.shutdown()
