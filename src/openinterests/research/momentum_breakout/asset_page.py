@@ -1063,21 +1063,30 @@ function menu(btn,key){close();M=document.createElement("div");var full=true,pho
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
   t.innerHTML='<i></i><div><b>'+esc(title)+'</b><span>'+esc(line||"")+'</span></div>';document.body.appendChild(t);
   setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
-function moveNow(key,v,b){if(b.disabled)return;var w=b.innerHTML,name=key==="stop"?"Stop":"Target";
-  b.disabled=true;b.innerHTML='<span class="oisp"></span>'+w;
-  function back(){b.disabled=false;b.innerHTML=w;}
-  function done(ok,title,line){close();view();toast(ok,title,line);}
+function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
+  //: ONE CHANGE AT A TIME (§0decies, M3; independent review of #1225): the page's own, the desk's too
+  if(window.oiMoving)return toast(false,name+" not updated","A change is under way.");
+  if(b.disabled)return;var w=b.innerHTML;window.oiMoving=true;b.disabled=true;b.innerHTML='<span class="oisp"></span>'+w;
+  function back(){window.oiMoving=false;b.disabled=false;b.innerHTML=w;}
+  //: THE ANSWER CLOSES ITS OWN WINDOW, never one opened since
+  function done(ok,title,line){window.oiMoving=false;if(M===mine)close();
+    return view().then(function(){toast(ok,title,typeof line==="function"?line():line);});}
+  function held(){var e=P.querySelector('[data-row="'+key+'"] .eb');return e?pxw(e.dataset.v):"not read";}
   function call(path,body){return fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(body)}).then(function(r){return r.json();});}
   call("/api/move_"+key,{plan:P.dataset.plan,value:v,shown:String(P.dataset.size).replace("-","")}).then(function(j){
-    //: REFUSED AT THE PRESS (its side, the risk, the position changed since): nothing sent, the reason said
+    //: REFUSED AT THE PRESS (its side, the risk, the position changed since, a change under way): nothing sent
     if(!j.ok){back();if(j.state)view();return toast(false,name+" not updated",j.say||"Not done");}
-    var t0=Date.now();(function poll(){setTimeout(function(){call("/api/move_status",{plan:P.dataset.plan,request:j.request}).then(function(s){
-      if(s.state==="done")return done(true,name+" updated",name+" "+pxw(v));
+    //: NO ANSWER FROM THE TRADER IN 30 S, OR FROM THE EXCHANGE IN 60 S (M3): the page reads what is held and says it —
+    //: never a success it did not see, never a button loading for ever (a failed read counts the time too)
+    var t0=Date.now(),wait=window.oiMoveWait||30000,answered=false;
+    function late(){return Date.now()-t0>(answered?2*wait:wait);}
+    function timeout(){done(false,name+" not updated yet",function(){return "No answer from the exchange. "+name+" held: "+held()+".";});}
+    (function poll(){setTimeout(function(){call("/api/move_status",{plan:P.dataset.plan,request:j.request}).then(function(s){
+      if(s.state==="done")return done(true,name+" updated",name+" "+pxw(s.price||v));
       if(s.state==="refused")return done(false,name+" not updated",s.say);
-      //: NO ANSWER IN 45 S: the page shows what the exchange holds, never a success it did not see
-      if(Date.now()-t0>45000)return done(false,name+" not updated yet","No answer from the exchange. The page shows what it holds.");
-      poll();}).catch(poll);},2000);})();
+      answered=answered||!!s.answered;if(late())return timeout();poll();
+    }).catch(function(){if(late())return timeout();poll();});},2000);})();
   }).catch(function(){back();toast(false,name+" not updated","No answer. Check the page before trying again.");});}
 function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
   var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";

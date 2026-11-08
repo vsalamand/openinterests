@@ -142,6 +142,22 @@ def press_lock():
     return threading.RLock()
 
 
+def order_status(*, qty, filled, events, closed, stages) -> str:
+    """WHERE AN ORDER STANDS, in Hyperliquid's Order History words (manual trade mandate §0decies, M5): Filled, Rejected
+    (the exchange refused it), Cancelled, Cancelling (asked, not read ended), Open — a part filled said with it."""
+    if filled >= qty:
+        return "Filled"
+    if "rejected" in stages and not filled:
+        status = "Rejected"
+    elif "entry_end" in events or closed.get("outcome") == "not filled":
+        status = "Cancelled"
+    elif "entry_cancel" in events:
+        status = "Cancelling"
+    else:
+        status = "Open"
+    return status + (f" · {filled.normalize():f} filled" if filled > 0 else "")
+
+
 # -- the paired phones ------------------------------------------------------------------
 
 class Sessions:
@@ -906,16 +922,8 @@ class Desk:
             qty = Decimal(str(l.get("quantity") or p.get("quantity")))
             filled = Decimal(str(((summary.get(ident) or {}).get("entry") or {}).get("filled") or 0))
             closed = (summary.get(ident) or {}).get("closed") or {}
-            if filled >= qty:
-                status = "Filled"
-            elif "entry_end" in ev or closed.get("outcome") == "not filled":
-                status = "Cancelled"
-            elif "entry_cancel" in ev:
-                status = "Cancelling"
-            else:
-                status = "Open"
-            if 0 < filled < qty:
-                status += f" · {filled.normalize():f} filled"
+            status = order_status(qty=qty, filled=filled, events=ev, closed=closed,
+                                  stages=set(((summary.get(ident) or {}).get("deliveries") or {})))
             short = str(p.get("side")) == "sell"
             limit = p.get("tif") == "Gtc"
             f = self._plan(l.get("plan_id")) if l.get("plan_id") else None
@@ -1350,7 +1358,7 @@ class Desk:
             self._prime(coin)
             st = self.asset(coin)
             history = list(self._history(coin))
-        rows = self._orders(coin)
+            rows = self._orders(coin)
         orders, position = asset_page.orders_tab(st, rows), asset_page.position_tab(st)
         return {"state": st, "panel": asset_page.panel(st),
                 "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
@@ -2153,6 +2161,9 @@ class Desk:
                     return {"ok": False, "say": "The position is not read.", "state": self.state(plan_id)}
                 if Decimal(str(shown)) != abs(facts["qty"]):
                     return {"ok": False, "say": NEW_FIGURES, "state": self.state(plan_id)}
+                #: ONE CHANGE AT A TIME (§0decies, M3): a move not answered by the trader yet, two minutes at most
+                if self._move_unanswered(ident, now):
+                    return {"ok": False, "say": "A change is under way.", "state": self.state(plan_id)}
                 kind = MOVE_KINDS[gesture]
                 sheet = self._move_sheet(facts, kind, value)
                 if sheet["refused"]:
@@ -2200,10 +2211,24 @@ class Desk:
         log.info("web %s asked on %s", kind, plan_id)
         return {"ok": True, "say": "", "request": request, "state": self.state(plan_id)}
 
-    def move_status(self, plan_id, request) -> dict:
-        """WHERE A MOVE STANDS (§0decies, M3): « refused » with the trader's reason; « done » once the exchange holds
-        it — the stop at its new price covering the position, or the Target's sale at its new price; else « pending »."""
+    def _move_unanswered(self, ident, now) -> bool:
+        """A stop or Target move of this trade the trader has neither set nor refused, asked less than two minutes ago."""
         from . import market, trader
+        asks = [l for l in market.read_lines(self._moves_path()) if l.get("intention_id") == ident
+                and ("stop" in l or "target" in l) and now * 1000 - int(l.get("at_ms") or 0) < 120_000]
+        if not asks:
+            return False
+        answered = {l.get("request_id") for l in market.read_lines(trader.paths(Path(self.service._momentum))["trades"])
+                    if l["event"] in ("level", "stop_move_refused", "target_level", "target_move_refused")}
+        return any(a["request_id"] not in answered for a in asks)
+
+    def move_status(self, plan_id, request) -> dict:
+        """WHERE A MOVE STANDS (§0decies, M3): « refused » with the trader's reason; « done » once THE EXCHANGE holds it —
+        read in its open orders, at the price as the exchange rounds it (the stop up for a Long's sale, down for a
+        Short's; the Target's sale likewise): a reduce-only trigger at the new stop covering the position, or a
+        reduce-only limit at the new Target —, its price given back; else « pending » (independent review of #1225:
+        never the trader's own line, never any sale resting)."""
+        from . import market, testnet as tn, trader
         f = self._plan(plan_id)
         if f is None or not request:
             return {"state": "refused", "say": "Nothing to follow."}
@@ -2217,18 +2242,26 @@ class Desk:
             why = str(no.get("why") or "refused")
             return {"state": "refused", "say": why[:1].upper() + why[1:]}
         if not any(l["event"] in ("level", "target_level") for l in lines):
-            return {"state": "pending", "say": ""}
-        proposition = self._proposal(f)
-        got = self._asset_position(f, proposition) if proposition is not None else None
-        b = (got or {}).get("block") or {}
+            return {"state": "pending", "say": "", "answered": False}
+        coin, short = f["instrument"], tn.is_short(f)
+        try:
+            szd = {a["name"]: int(a["szDecimals"]) for a in self.service._testnet_info({"type": "meta"})["universe"]}[coin]
+            orders = self.service._display_read({"type": "frontendOpenOrders", "user": self._account()})
+        except Exception:                                   # noqa: BLE001 — not read is never done
+            return {"state": "pending", "say": "", "answered": True}
+        mine = [o for o in orders if o.get("coin") == coin and o.get("reduceOnly")]
         if "stop" in ask:
+            px = Decimal(str(tn.stop_price(Decimal(ask["stop"]), szd, short=short)))
             facts = self._move_facts(f)
-            covers = sum(Decimal(str(x)) for x in b.get("stop_sizes") or ())
-            done = b.get("stop") is not None and Decimal(str(b["stop"])) == Decimal(ask["stop"]) \
-                and facts is not None and covers >= abs(facts["qty"])
+            covers = sum(Decimal(str(o["sz"])) for o in mine if o.get("isTrigger") and Decimal(str(o["triggerPx"])) == px)
+            done = facts is not None and covers >= abs(facts["qty"])
         else:
-            done = b.get("target") is not None and Decimal(str(b["target"])) == Decimal(ask["target"]) and bool(b.get("sale"))
-        return {"state": "done" if done else "pending", "say": ""}
+            px = Decimal(str(tn.target_price(dict(f, target={"price": ask["target"]}), szd)))
+            sales = {Decimal(str(o["limitPx"])) for o in mine if not o.get("isTrigger")}
+            #: THE NEW SALE ALONE: an old one still resting at another price would sell first
+            done = sales == {px}
+        return ({"state": "done", "say": "", "price": f"{px.normalize():f}"} if done
+                else {"state": "pending", "say": "", "answered": True})
 
     def _closes_path(self) -> Path:
         from .trader import CLOSES

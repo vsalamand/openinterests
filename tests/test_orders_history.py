@@ -57,3 +57,14 @@ def test_a_part_filled_is_said_with_its_status_and_a_whole_fill_is_filled(tmp_pa
     s.fill_at("10.2")
     pane, count = _orders(s)
     assert "250 AVAX Filled" in pane and count == 0, pane
+
+
+def test_an_order_the_exchange_rejected_says_rejected():
+    """Independent review of #1225 (MINOR): Hyperliquid's Order History says « Rejected », never « Cancelled », for an
+    order it refused."""
+    from openinterests.research.momentum_breakout import web_decide
+    ended = dict(qty=D("250"), filled=D(0), events={"sent", "closed"}, closed={"outcome": "not filled"})
+    assert web_decide.order_status(**ended, stages={"rejected"}) == "Rejected"
+    assert web_decide.order_status(**ended, stages={"not_filled"}) == "Cancelled"
+    assert web_decide.order_status(qty=D("250"), filled=D("100"), events={"sent", "entry_end"}, closed={},
+                                   stages=set()) == "Cancelled · 100 filled"
