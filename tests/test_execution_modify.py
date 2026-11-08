@@ -158,3 +158,16 @@ def test_an_accepted_answer_without_a_readable_oid_is_never_an_identity(tmp_path
     with pytest.raises(X.ExecutionRefusal):
         e.modify_orders(CHANGE)
     assert e.orders()[PARENT]["oid"] == OLD_P and e.exposure()["BTC"] is X.UNDETERMINED
+
+
+def test_an_exchange_naming_another_oid_for_an_order_not_being_modified_is_never_taken(tmp_path):
+    """Honest mutation replay: « a new oid is taken without a modify asked » survived. An order NOT being modified,
+    the exchange's orderStatus naming another oid: the identity is not taken, the coin stays undetermined."""
+    e, x, j = _resting(tmp_path)
+    j.append({"event": "undetermined", "coin": "BTC", "candidate": CAND, "why": "test"})
+    x.oids[PARENT] = 7777
+    x.open_rows = [{"oid": 7777, "coin": "BTC"}, {"oid": OLD_C, "coin": "BTC"}]
+    for c in (PARENT, CHILD):
+        x.says(c, "open")
+    e.reconcile()
+    assert e.orders()[PARENT]["oid"] == OLD_P and e.exposure()["BTC"] is X.UNDETERMINED

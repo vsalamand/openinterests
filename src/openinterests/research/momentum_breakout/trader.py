@@ -982,6 +982,8 @@ class Trader:
                 #: A CHANGE ASKED ON THE PAGE (§0decies): before the ends, which then read the plan it gave
                 if self._order_modify(t, orders, entry, plan, szd, mark):
                     plan = self._plan_of(t["prop"])
+                if t.pop("modify_filled", False):
+                    return                                  # filled meanwhile: protected next cycle, then ended
                 self._resting_ends(t, entry, plan)
             return self._without_fill(t, entry, plan)
         entry_fill = self._entry(t, entry, plan)
@@ -1240,11 +1242,13 @@ class Trader:
                                     limit, size, stop, target, old=old)
 
     def _modify_outcome(self, t, r, child, before, accepted, why, limit, size, stop, target, *, old) -> bool:
-        """THE TWO LEGS' OUTCOMES, NEVER APART (GPT review of 65889511): both accepted — done, unless a part filled on
-        the old order meanwhile: the change abandoned, the rest cancelled, what filled kept and protected (no forced
-        reduce); both refused — nothing changed, said; ONE accepted — it goes back to its old price and size, the
-        order as it was (« not updated »); going back refused too — the order cancelled whole, alerted: never an entry
-        without its attached stop, never a stop at another price or size than its limit."""
+        """THE TWO LEGS' OUTCOMES, NEVER APART (GPT review of 65889511): both accepted and nothing filled — done; both
+        refused — nothing changed, said; ONE accepted — it goes back to its old price and size, the order as it was
+        (« not updated »), and if going back is refused too, the order is ended whole, alerted: never an entry without
+        its attached stop, never a stop at another price or size than its limit. A PART FILLED DURING THE CHANGE: the
+        change abandoned, the remainder ended, what filled kept and protected — no forced reduce; and in the
+        established order (review 2026-10-20): the stop for what filled first, the remainder's end after it, since
+        cancelling a partly filled parent takes its attached stop with it."""
         ident, prop = t["ident"], t["prop"]
 
         def refuse(text) -> bool:
@@ -1252,22 +1256,34 @@ class Trader:
                                        why=text))
             return False
 
-        def end(why) -> None:
+        def end(why, *, now) -> None:
             #: THE RESTING ORDER'S OWN END (`_resting_ends`): its cancel sent again until the exchange reads it
             #: terminal — never said cancelled on an answer that proves nothing
             if not any(l["event"] == "entry_cancel" for l in t["log"]):
                 t["log"].append(self._note("entry_cancel", intention_id=ident, why=why))
-            self._cancel(prop["cloid"])
+            if now:
+                self._cancel(prop["cloid"])
+                if child is not None:
+                    self._cancel(child)
         parent_ok = accepted[0]
         child_ok = accepted[1] if child is not None and len(accepted) > 1 else parent_ok
-        #: A FILL ON ANY OF ITS ORDERS, OLD OR NEW, BEFORE ANYTHING GOES BACK: going back to the old size on an order
-        #: partly filled would rest more than intended
-        now_oids = before | self._oids(self.ex.orders().get(prop["cloid"]) or {})
-        filled = any(f.get("oid") in (before if parent_ok and child_ok else now_oids) for f in self._fills())
-        if parent_ok and filled or (parent_ok != child_ok and filled):
-            end("a part filled during the change — the change is abandoned, the rest cancelled")
-            if child is not None:
-                self._cancel(child)
+        restored = True
+        which = "stop" if parent_ok else "limit"
+        if parent_ok != child_ok:
+            #: ONE LEG ONLY: back to what it was — before anything else, so that the stop matches its limit
+            leg = (prop["cloid"], {"limit_px": float(old["limit"])}) if parent_ok else \
+                (child, {"limit_px": old["trigger"], "trigger_px": old["trigger"]})
+            try:
+                back = self.ex.modify_orders([{"cloid": leg[0], "qty": float(old["qty"]), **leg[1],
+                                               "ref": f"{r['request_id']}:back"}])
+                restored = back[0]["outcome"] == ACCEPTED
+            except ExecutionRefusal:
+                restored = False
+        oids = before | self._oids(self.ex.orders().get(prop["cloid"]) or {})
+        if (parent_ok or child_ok) and any(f.get("oid") in oids for f in self._fills()):
+            #: THE POSITION BRANCH, NEXT CYCLE: its stop for what filled, then this end (`_resting_ends`)
+            end("a part filled during the change — the change is abandoned, the rest cancelled", now=False)
+            t["modify_filled"] = True
             self._say(f"{ident}:modify-fill:{r['request_id']}", tn.alert(t["number"], prop["coin"], (
                 "a part filled while the order was changed — the change is abandoned, the rest cancelled; what "
                 "filled is kept and protected")), alert=True)
@@ -1276,22 +1292,10 @@ class Trader:
             return self._modify_done(t, r["request_id"], limit, size, stop, target)
         if not parent_ok and not child_ok:
             return refuse(f"refused by {_where()}: {why or 'no reason given'}")
-        #: ONE LEG ONLY: back to what it was
-        leg = (prop["cloid"], {"limit_px": float(old["limit"])}) if parent_ok else \
-            (child, {"limit_px": old["trigger"], "trigger_px": old["trigger"]})
-        try:
-            back = self.ex.modify_orders([{"cloid": leg[0], "qty": float(old["qty"]), **leg[1],
-                                           "ref": f"{r['request_id']}:back"}])
-            restored = back[0]["outcome"] == ACCEPTED
-        except ExecutionRefusal:
-            restored = False
-        which = "stop" if parent_ok else "limit"
         if restored:
             return refuse(f"the {which} was refused by {_where()} ({why or 'no reason given'}) — the order is back as "
                           "it was")
-        end(f"the {which} could not follow the change and the order could not go back")
-        if child is not None:
-            self._cancel(child)
+        end(f"the {which} could not follow the change and the order could not go back", now=True)
         self._say(f"{ident}:modify-apart:{r['request_id']}", tn.alert(t["number"], prop["coin"], (
             f"the {which} could not follow the change and the order could not go back — the order is cancelled "
             "whole; place it again")), alert=True)
@@ -1321,6 +1325,10 @@ class Trader:
         asked = [(i, l["cloid"]) for i, l in enumerate(lines)
                  if l.get("event") == "modify" and l.get("ref") == s_["request_id"]]
         if not asked:
+            #: NOTED SENT, NEVER JOURNALED (a stop between the two): the executor journals BEFORE the call — nothing
+            #: left. Never sent again; said, a terminal answer
+            t["log"].append(self._note("entry_modify_refused", intention_id=t["ident"], request_id=s_["request_id"],
+                                       why="not sent — the trader stopped before sending it; change it again"))
             return
         outcome = {}
         for i, cloid in asked:

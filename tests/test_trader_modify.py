@@ -231,10 +231,13 @@ def test_a_fill_on_the_new_order_before_going_back_abandons_the_change(tmp_path,
     s.tn.book.reject_modify_child = True
     real = s.tn.book._modify
 
+    once = []
+
     def modify_then_fill(requests):
         out = real(requests)
         parent = requests[0]["oid"].to_raw()
-        if any(o["cloid"] == parent for o in s.tn.book.resting.values()):
+        if not once and any(o["cloid"] == parent for o in s.tn.book.resting.values()):
+            once.append(1)
             s.tn.book.fill_part(parent, D("50"))
         return out
     s.tn.book._modify = modify_then_fill
@@ -264,3 +267,53 @@ def test_an_order_cancelled_whole_whose_cancel_did_nothing_is_cancelled_again_un
     for _ in range(2):
         s.tn.cycle(dt=61)
     assert _book(s) == []
+
+
+@pytest.mark.parametrize("case", ["both accepted", "limit accepted, stop refused", "limit filled, stop accepted"])
+def test_what_filled_during_a_change_is_never_without_a_stop_at_any_cycle(tmp_path, sdk_types, case):
+    """Adversarial check of the fill path itself: cancelling a partly filled parent takes its attached stop with it
+    (measured) — cancelled at once, what filled rested a cycle without a stop. The established order holds (review
+    2026-10-20): the stop for what filled first, then the remainder's end. At every cycle, the stops cover what is
+    held; in the end, the change abandoned, no remainder, what filled kept."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    filled = D("250") if case == "limit filled, stop accepted" else D("100")
+    if case == "limit accepted, stop refused":
+        s.tn.book.reject_modify_child = True
+    s.tn.book.fill_before_modify = filled
+    _ask(s, plan_id, stop="9.9", quantity="166.66")
+    for _ in range(5):
+        s.tn.cycle()
+        covered = sum(D(str(o["sz"])) for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and o["trigger"])
+        assert covered >= s.held(), (case, s.held(), covered, _book(s))
+    assert s.held() == filled and not _log(s, "entry_modified")
+    assert not [o for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and not o["reduce_only"]]
+
+
+class _Crash(BaseException):
+    """The trader stopped between its note and the executor's journal."""
+
+
+def test_a_change_noted_sent_but_never_journaled_is_not_sent_again_and_is_said_not_sent(tmp_path, sdk_types):
+    """Honest mutation replay (the anchor test excluded, as the campaign does): « a change sent is sent again »
+    survived — the executor's own guard masked it while a modify awaited its answer. The case it alone covers: a stop
+    between the trader's « sent » and the executor's journal. The executor journals BEFORE the call: no line, nothing
+    left — never sent again; said « not sent », a terminal answer."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    real = s.tn.trader.ex.modify_orders
+
+    def crash(changes):
+        raise _Crash()
+    s.tn.trader.ex.modify_orders = crash
+    _ask(s, plan_id, stop="9.9", quantity="166.66")
+    try:
+        s.tn.cycle()
+    except _Crash:
+        pass
+    s.tn.trader.ex.modify_orders = real
+    for _ in range(2):
+        s.tn.cycle()
+    assert not [c for c in s.tn.book.calls if c["verb"] == "modify"]
+    [no] = _log(s, "entry_modify_refused")
+    assert "not sent" in no["why"], no

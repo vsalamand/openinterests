@@ -432,7 +432,10 @@ change un ordre ». Cette section lève l'exclusion « Move limit » (§0quinqui
   l'ordre tel qu'il était (« Order not updated », la raison) ; ce retour refusé aussi : l'ordre est annulé entier, son
   stop avec lui, et une alerte le dit — jamais une entrée sans son stop attaché, jamais un stop à un autre prix ou une
   autre taille que sa limite. Une part remplie pendant le changement : la modification est abandonnée, le reste
-  annulé, la quantité réellement remplie gardée et protégée par le stop du négociant — aucune réduction forcée. Un stop
+  annulé, la quantité réellement remplie gardée et protégée — aucune réduction forcée ; dans l'ordre établi (revue du
+  2026-10-20) : le stop de ce qui est rempli d'abord, la fin du reste ensuite (annuler un parent en partie rempli
+  emporte son stop attaché). Une annulation se renvoie jusqu'à l'état terminal lu. Une demande notée envoyée que
+  l'exécuteur n'a jamais journalisée (arrêt entre les deux) n'est pas partie : « not sent », jamais renvoyée. Un stop
   au-delà de la liquidation au levier de l'ordre est refusé avec sa raison (le levier fixé à l'envoi ne change pas).
   La Target seule n'est pas au carnet : rien n'est envoyé, l'ordre garde sa place.
 - **M5 — Orders est l'historique des ordres de l'actif**, le plus récent d'abord, comme l'Order History de

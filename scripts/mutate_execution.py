@@ -6254,23 +6254,29 @@ def this_trade"""},
      "new": """        if False:"""},
     {"property": "M2-modify", "file": TR, "what": "a size not the Profile's at the new prices is sent",
      "old": """        if D(str(size)) != D(str(r.get("quantity"))):""", "new": """        if False:"""},
-    {"property": "M2-modify", "file": TR, "what": "a change sent is sent again",
-     "old": """                    if l["event"] in ("entry_modify_sent", "entry_modified", "entry_modify_refused")}""",
-     "new": """                    if l["event"] in ("entry_modified", "entry_modify_refused")}"""},
+    #: « a change sent is sent again » is not listed: EQUIVALENT since every request noted sent gets its terminal
+    #: answer at settling (`_modify_settle`, « not sent » included) and a modify awaiting its answer leaves the coin
+    #: undetermined, which the trader never passes — the guard kept, as depth; its outcome tested by the two cases
     {"property": "M2-modify", "file": TR, "what": "a leg refused leaves the other one changed, said gone back",
      "old": """        if restored:""", "new": """        if True:"""},
     {"property": "M2-modify", "file": TR, "what": "a change that cannot go back leaves the entry without its stop",
-     "old": """        end(f"the {which} could not follow the change and the order could not go back")""",
+     "old": """        end(f"the {which} could not follow the change and the order could not go back", now=True)""",
      "new": """        pass"""},
     {"property": "M2-modify", "file": TR, "what": "an order ended by a change is cancelled once, never again",
      "old": """                t["log"].append(self._note("entry_cancel", intention_id=ident, why=why))
-            self._cancel(prop["cloid"])""", "new": """                pass
-            self._cancel(prop["cloid"])"""},
+            if now:""", "new": """                pass
+            if now:"""},
     {"property": "M2-modify", "file": TR, "what": "a stop beyond the liquidation at the order's leverage is sent",
      "old": """        if held is None or allowed is None or held > allowed:""", "new": """        if False:"""},
     {"property": "M2-modify", "file": TR, "what": "a fill during the change leaves the new size resting on top",
-     "old": """        filled = any(f.get("oid") in (before if parent_ok and child_ok else now_oids) for f in self._fills())""",
-     "new": """        filled = False"""},
+     "old": """        if (parent_ok or child_ok) and any(f.get("oid") in oids for f in self._fills()):""",
+     "new": """        if False:"""},
+    {"property": "M2-modify", "file": TR, "what": "what filled during a change is left a cycle without its stop",
+     "old": """                if t.pop("modify_filled", False):
+                    return """, "new": """                if t.pop("modify_filled", False):
+                    pass
+                if False:
+                    return """},
     {"property": "M2-modify", "file": f"{MODULE}/hl_transport.py", "what": "a change is signed without its expiry",
      "old": """            expire(int(time.time() * 1000) + MODIFY_WINDOW_MS)""", "new": """            expire(None)"""},
     #: MODIFY AN ORDER ON THE BOOK (manual trade mandate §0decies, lot B1)
