@@ -1,8 +1,10 @@
 # OpenInterests — mémoire projet
 
-Des **spécialistes de trading sur Hyperliquid** qui surveillent, proposent
-et expliquent ; l'utilisateur décide (cap : [`docs/PILOTAGE.md`](docs/PILOTAGE.md)).
-Un lecteur : Vincent.
+**Une app pour aider les traders à suivre facilement un process de trading de
+bout en bout** : découvrir dans Markets, ouvrir la page d'un asset, préparer
+le trade et son risque, l'exécuter sur Hyperliquid après décision de
+l'utilisateur, le suivre, le retrouver dans le Journal. L'utilisateur décide
+toujours (cap : [`docs/PILOTAGE.md`](docs/PILOTAGE.md) §1). Un lecteur : Vincent.
 **Répondre en français ; code, commits et docs techniques en anglais.**
 Le VPS UE exécute la production ; ce repo est tout le système.
 
@@ -13,35 +15,33 @@ chaque nouvelle conversation et chaque décision importante. Vincent ne
 transporte plus le contexte : les passages Claude ↔ ChatGPT passent par les
 artefacts et la boucle de revue, bornés à une décision par échange.
 
-**Pour se situer :** [`README.md`](README.md) · état courant →
-[`docs/PILOTAGE.md`](docs/PILOTAGE.md), seul à le porter
-([`docs/ETAT.md`](docs/ETAT.md) est la photographie historique du
-31 août 2026) · carte de `docs/` →
-[`docs/README.md`](docs/README.md) · lecture de la spec →
-[`docs/GUIDE.md`](docs/GUIDE.md)
+**Pour se situer :** [`README.md`](README.md) (ce que fait l'app, le code en
+30 secondes) · état courant → [`docs/PILOTAGE.md`](docs/PILOTAGE.md), seul à
+le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
+[`docs/README.md`](docs/README.md)
 
 ---
 
-## 1. La source de vérité — ne pas se tromper de spécification
+## 1. Ce qui fait foi — ne pas se tromper de source
 
-> **`docs/ROADMAP-V5.2.md`** (gelée, sha256 dans `docs/v5/FREEZE.json`) **et le
-> registre `docs/PREREGISTRATIONS.jsonl` sont les SEULES sources décisionnelles
-> actives.** Rien d'autre.
-
-| Chemin | Statut | Règle |
+| Chemin | Rôle | Règle |
 |---|---|---|
-| `docs/ROADMAP-V5.2.md` | 🟢 spec active, gelée | Fait foi. Ne se modifie pas |
-| `docs/PREREGISTRATIONS.jsonl` | 🟢 registre append-only | Une hypothèse non enregistrée n'existe pas |
-| `docs/EXPERIMENT-2-PROPOSAL.md` | 🟢 protocole en cours, gelé | |
+| `docs/PILOTAGE.md` | 🟢 l'état courant et les prochaines décisions | Se réécrit, ne s'empile pas |
+| le mandat que PILOTAGE désigne, sous `docs/machine/` | 🟢 le chantier en cours (aujourd'hui `MANUAL-TRADE-PROCESS-MANDATE.md`) | Ratifié par Vincent ; ses révisions sont datées en tête |
+| `docs/LIVRAISON.md` | 🟢 livraison, preuve, merge | Une seule autorité (§6) |
 | `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, gelé | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent |
-| `docs/MACHINE-V2.md` | 🟢 conception vivante (depuis 2026-09-21) | Se modifie par PR ordinaire, datée dans son journal des révisions ; n'est plus gelée par hash |
-| `docs/ROADMAP-V5.md`, `V5.1.md` | 🔒 immobiles | Restent dans `docs/` **uniquement** parce que `FREEZE.json` épingle leurs hashes à ces chemins — trace d'audit des deux revues destructives, **pas des specs** |
-| `docs/archive/` | ⚫ histoire | **Jamais décisionnelle, jamais un argument** |
+| `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
+| `docs/MACHINE-V2.md` | 🟢 conception vivante du noyau d'exécution (depuis 2026-09-21) | Se modifie par PR ordinaire, datée dans son journal des révisions ; n'est plus gelée par hash |
+| `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
+| `docs/ROADMAP-V5*.md`, `EXPERIMENT-*`, `PREREGISTRATIONS.jsonl`, `docs/v5/` | 🔒 le registre de recherche, immobile | Empreintes épinglées dans `docs/v5/FREEZE.json` à ces chemins : ne jamais les déplacer ni les modifier. **Jamais une spec produit** |
 
-**Époque révolue.** Tout document parlant de briefs, cartes, panel, comex,
-harvest X, confluence, veto, Binance spot = roadmaps v1 → v4. **Le produit
-éditorial est mort ; la machine de recherche d'edge aussi (2026-09-24) :
-l'objectif est de déléguer la veille, jamais la décision.**
+**Époques révolues.** Tout document parlant de briefs, cartes, panel, comex,
+harvest X, confluence, veto = roadmaps v1 → v4 ; la machine de recherche
+d'edge est close (2026-09-24) ; le catalogue de spécialistes et la création
+conversationnelle sont abandonnés (2026-09-29). Un document de ces époques
+n'est jamais un argument. Les stratégies sont en pause dans le parcours
+présenté (2026-11-03) ; leur code et leurs contrats sont conservés pour leur
+reprise.
 
 **Invariant 10/19.** Un protocole gelé ne se modifie **jamais** pour faire
 passer un critère. Toute révision est une nouvelle version hashée qui
@@ -51,19 +51,25 @@ V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21).
 
 ---
 
-## 2. Ce qui est sur `main`, et où vit le legacy
+## 2. Ce qui est sur `main`, et où vit l'histoire
 
 ```
 ✅ SUR MAIN — le produit
-   src/openinterests/research/machine/   noyau d'exécution, sonde, canary, approbation (Machine V2)
-   src/openinterests/research/exp1/      moteur de recherche, autonome, zéro import legacy
-   research/prereg.py                    registre append-only
-   src/openinterests/notify/telegram.py  envoi Telegram
-   scripts/archive_hl.py                 archive HL (cron arrêté le 2026-09-18, décision Vincent)
-   data/hl/                              l'archive (committée)
-   analysis/qa.py, deploy/run-qa.sh      contrôle qualité par modèle, à la demande
-   deploy/update.sh                      mise à jour du VPS (runner auto-hébergé retiré le 2026-10-15)
-   scripts/mutate_execution.py, devbox/  campagne de mutations (gates de capital), machine éphémère
+   src/openinterests/research/momentum_breakout/  l'app : pages, préparation, risque, négociant, Telegram
+   src/openinterests/research/strategies/         faits de Markets, aides de prix, stratégies (en pause)
+   src/openinterests/research/machine/            noyau d'exécution, sonde, canary, approbation (Machine V2)
+   src/openinterests/research/manual.py           le trade manuel, sans stratégie
+   src/openinterests/notify/telegram.py           envoi Telegram
+   scripts/machine/, deploy/                      services du VPS ; deploy/update.sh (runner auto-hébergé retiré le 2026-10-15)
+   analysis/qa.py, deploy/run-qa.sh               contrôle qualité par modèle, à la demande
+   scripts/mutate_execution.py, scripts/devbox/   campagne de mutations (gates de capital), machine éphémère
+
+✅ SUR MAIN — le registre de recherche, immobile (§3)
+   src/openinterests/research/exp1/, research/prereg.py, scripts/archive_hl.py, data/hl/
+
+🏷 AU TAG docs-before-cleanup-2026-11-08 — les documents retirés de docs/ le 2026-11-08
+   v1 → v4, archive/, consult/, ETAT, specialists/, reviews/artifacts/ ; liste dans
+   docs/README.md §5, lisibles par `git show docs-before-cleanup-2026-11-08:docs/<chemin>`.
 
 🏷 AU TAG legacy-v4-2026-09-21 — le produit éditorial v4 et ses collecteurs
    cards, intraday, renderers, data/adapters, analysis/*, runners et crons VPS,
@@ -71,6 +77,9 @@ V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21).
    Retirés de main et de la CI le 2026-09-21 (décision Vincent) ; lisibles par
    `git show legacy-v4-2026-09-21:<chemin>`, restaurables par `git checkout`.
 ```
+
+Les noms `research` et `momentum_breakout` viennent d'époques antérieures et
+ne décrivent plus le produit ; leur renommage est un chantier distinct.
 
 **Patrimoine technique — [`docs/BRIQUES.md`](docs/BRIQUES.md) fait foi**
 (règle de conservation, Vincent 2026-08-31) : l'abandon d'un produit ou d'une
@@ -82,17 +91,17 @@ ou servi au tag). Les connecteurs Binance/Deribit, CVD, volume profile,
 métriques options, assemblage et collecteurs HL restent des CAPACITÉS du
 projet, récupérables en une commande.
 
-Les docs de l'époque v4 (RULESET, INTRADAY-*, LEXICON, SHADOW-CARDS,
-consult/, exemplars/…) restent dans `docs/` : jamais décisionnelles.
-
 ---
 
-## 3. Le code actif, en détail
+## 3. Le registre de recherche, si on y touche
+
+La voie historique de la CI le rejoue ; rien ici ne fonde une décision
+produit.
 
 | Composant | Ce qu'il fait | Ce qu'il faut savoir |
 |---|---|---|
 | `src/…/research/exp1/` | Le moteur | Univers point-in-time hebdo (top-25, profondeur **1d, jamais 4h**) · signaux figés · **résolution unique** (`engine.resolve_trade`) · 3 modèles de fill × 2 modèles de stop, **le pire décide** · bootstrap stationnaire · recensement C1 sans `R` · `run.evaluate()` écrit le registre de regards **AVANT** de toucher une issue |
-| `scripts/archive_hl.py` | L'archive (étape A) | Append-only gz des fenêtres glissantes HL. 4h ≈ 5 000 bougies = 833 j · 5m = 17 j (inutilisable en recherche) · funding backfillé depuis 2023-05 · snapshot forward. **~1 060 bougies 4h meurent par jour sans ce cron** — cron VPS quotidien à déployer (dette) |
+| `scripts/archive_hl.py` | L'archive | Append-only gz des fenêtres glissantes HL. 4h ≈ 5 000 bougies = 833 j · 5m = 17 j · funding backfillé depuis 2023-05. Cron arrêté le 2026-09-18 (décision Vincent) : ~1 060 bougies 4h quittent chaque jour la fenêtre de HL sans être archivées |
 | `data/hl/` | L'archive elle-même | **Committée** : c'est l'assurance contre une purge amont. Les délistés servent encore leur historique (vérifié 10/10) |
 | `tests/test_exp1_golden.py` | Le jeu doré | Écrit **avant** le moteur, dérivé à la main. Un désaccord résolu : la MAIN avait tort (mécanisme R-07) |
 
