@@ -44,25 +44,57 @@ restent la référence de ce code :
   `machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` et ses cadrages
   `MOMENTUM-*-FRAMING.md`, `MOMENTUM-RULES-V3-DRAFT.md`.
 
-## 3 · Fondations et preuves — cités par le code, plus des instructions
+## 3 · Machine : l'ancien produit, et ce que l'app en réutilise
 
-Ces documents expliquent pourquoi le code d'exécution est fait ainsi ; le
-code les cite par leur chemin, et certains sont lus à l'exécution. Ils
-restent en place, mais ce qu'ils disent de l'état ou de la suite est daté.
+**Machine** (« Machine V2 », 2026-09-01 → 2026-09-24) est l'ancien produit de
+l'époque de la recherche d'edge : une usine à candidats, une sonde, un canary
+et une approbation par Telegram. **Ce n'est ni un cadrage produit actif ni une
+autorité pour l'app actuelle.** Une empreinte dans `v5/FREEZE.json` protège un
+document contre la modification ; elle ne le rend pas décisionnel. Le nom du
+dossier `docs/machine/` et du package `research/machine/` est hérité : il
+range aussi les mandats actuels des §1 et §2.
+
+**Ce que l'app réutilise aujourd'hui** (imports vérifiés le 2026-11-08 depuis
+`momentum_breakout/`, `paper/`, `recommendations_telegram.py` et les services
+du négociant et des notifications) : le noyau d'exécution
+`research/machine/execution.py`, `wiring.py`, `hl_transport.py`, une constante
+de `prelive.py`, la chaîne d'intention et d'approbation `research/machine/l4/`
+(intention, cycle de vie, ordre approuvé, consommation, expiration,
+proposition, émission, transport Telegram, registre) et l'empreinte des
+modules de `l4/canary_plan.py`, qui vérifie le code en service. La sonde, le
+canary et la tour de contrôle ne servent qu'aux scripts de Machine. L'usage
+actuel de ces composants est réglé par le §1 — contrat de capital, contrat
+d'exécution Testnet, circuit d'ordre commun, livraison. Ces documents les
+**expliquent** ; ils ne les gouvernent pas :
 
 | Document | Ce que c'est |
 |---|---|
-| [`MACHINE-V2.md`](MACHINE-V2.md) | L'architecture d'exécution (noyau, sonde, canary, approbation), journal des révisions en tête |
-| `machine/EXECUTION-PROPRIETES.md`, `L3-*`, `PROBE-AUTHORIZATION.md`, `PLAN-EXECUTION-EXTERNE.md`, `PORTE-PRE-LIVE.md`, `CLOTURE-EXECUTEUR-2026-09-02.md` | Les propriétés et contrats du noyau d'exécution, du premier contact Testnet |
-| `machine/CANARY-*`, `machine/canary/`, `machine/GATE-CAPITAL-2026-09-22.md`, `machine/MUTATION-EXECUTION.json` | Les preuves du premier canary Testnet puis Mainnet (2026-09-21, 2026-09-22), de la gate de capital, de la campagne de mutations |
-| `machine/CHECKPOINT-TESTNET-*.md`, `reviews/CAMPAIGN-2026-10-18.md` | Les campagnes de qualification Testnet, abandonnées le 2026-11-02 au profit de l'environnement permanent |
-| `machine/MVP1-PAPER-CONTRACT.md`, `machine/DRIVER*.json` | Le pilote paper (son service tourne encore) |
-| `machine/MVP2-*`, `machine/t3/` | L'époque des spécialistes et de la création conversationnelle, abandonnée |
-| [`tranches/`](tranches/) | Les briefs de cadrage des livraisons du 2026-09-08 au 2026-09-21, cités par les docstrings du code d'approbation et du canary |
+| `machine/EXECUTION-PROPRIETES.md` | Les propriétés, scénarios et tests du noyau d'exécution réutilisé |
+| [`tranches/`](tranches/) | Les briefs du 2026-09-08 au 2026-09-21, cités par les docstrings de `l4/` |
+| `machine/MUTATION-EXECUTION.json` | La frontière de la campagne de mutations que l'outillage actuel relit (`analysis/qa.py`, `scripts/mutate_execution.py`) |
+
+**L'histoire de Machine** — conservée pour la traçabilité, jamais un argument :
+
+| Document | Ce que c'est |
+|---|---|
+| [`MACHINE-V2.md`](MACHINE-V2.md) 🔒 | La conception de Machine, journal des révisions en tête. Son empreinte reste épinglée dans `v5/FREEZE.json` : protégé comme tout fichier épinglé (exclusion de merge de `LIVRAISON.md`) tant que la contradiction avec sa mention « document vivant » n'est pas clarifiée (Vincent, 2026-11-08) |
+| `machine/GATE-CAPITAL-2026-09-22.md`, `PORTE-PRE-LIVE.md`, `CANARY-TESTNET-2026-09-21.md`, `CANARY-MAINNET-2026-09-22.md`, `machine/canary/`, `CANARY-TESTNET-PROTOCOLE.md` | La chaîne de preuve du premier aller-retour réel (canary Testnet puis Mainnet) et de la gate de capital, citée par le plan Mainnet |
+| `machine/L3-PLAN.md`, `L3-PILOT-CONTRACT.md` (+ addendum), `PROBE-AUTHORIZATION.md`, `PLAN-EXECUTION-EXTERNE.md`, `CLOTURE-EXECUTEUR-2026-09-02.md` | Le premier contact Testnet : plan, contrat du pilote de sonde, autorisation de campagne, exécution externe (citée par `CONTRAT-CAPITAL.md`), clôture de l'exécuteur rejeté |
+| `machine/CONTROL-TOWER.md`, `REGISTRY.jsonl`, `MACHINE-FACTS.jsonl`, `DATA-EPOCHS.md`, `E2-DIAGNOSTIC-MANIFEST.md`, `machine/e2/` | La tour de contrôle des candidats de recherche et ses registres, figés au 2026-09-18, lus par le code de la tour |
+| `machine/MVP1-PAPER-CONTRACT.md`, `machine/DRIVER*.json` | Le pilote paper, banc d'essai de Machine (son service tourne encore) |
+
+Ils restent en place : le code les cite par leur chemin, les uns citent les
+autres, et la gate de capital s'appuie sur leur chaîne.
+
+**Autres époques, gardées pour le code qui les cite** : `machine/MVP2-*` et
+`machine/t3/` (spécialistes et création conversationnelle, abandonnés) ;
+`machine/CHECKPOINT-TESTNET-*.md` et `reviews/CAMPAIGN-2026-10-18.md` (campagnes
+de qualification Testnet, abandonnées le 2026-11-02 au profit de
+l'environnement permanent).
 
 ## 4 · Le registre de recherche — immobile
 
-La machine de recherche d'edge est close (expériences 1 à 3 tuées ; Vincent,
+La recherche d'edge est close (expériences 1 à 3 tuées ; Vincent,
 2026-09-24). Son registre reste à ces chemins parce que
 [`v5/FREEZE.json`](v5/FREEZE.json) épingle leurs empreintes sha256 et que le
 code de recherche et la validation historique de la CI les lisent. **Rien ici
@@ -74,7 +106,6 @@ ne se modifie, rien ne fonde une décision produit.**
 | `EXPERIMENT-2-PROPOSAL.md` 🔒, `EXPERIMENT-3-M1-PROTOCOL.md` 🔒, `EXPERIMENT-3-CANDIDATE.md` | Les protocoles d'expérience et le candidat M1-C1 (empreinte dans `FREEZE.json`) |
 | `PREREGISTRATIONS.jsonl` | Le registre append-only des pré-enregistrements et des révisions gelées |
 | [`v5/`](v5/) | Verdicts, budget de regards, recensements, dossiers de revue adverse, `FREEZE.json` |
-| `machine/CONTROL-TOWER.md`, `REGISTRY.jsonl`, `MACHINE-FACTS.jsonl`, `DATA-EPOCHS.md`, `E2-DIAGNOSTIC-MANIFEST.md`, `machine/e2/` | La tour de contrôle des candidats et ses registres, au 2026-09-18 |
 
 ## 5 · Ce qui a été retiré de `main`, et comment le relire
 
