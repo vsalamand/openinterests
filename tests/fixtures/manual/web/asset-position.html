@@ -549,7 +549,8 @@ try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[d
 //: LEAVING THE PAGE RESETS ITS PREPARATION (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut
 //: reset »): kept while the page is open; an order or a position is never touched (the desk checks)
 //: the page left says so; the next page shown drops it (`oi.js`), a reload of this one keeps it
-window.addEventListener("pagehide",function(){try{sessionStorage.setItem("oi.left",coin);}catch(x){}});
+window.addEventListener("pagehide",function(){var b=document.getElementById("oiprep");
+  try{if(b&&b.dataset.rev)sessionStorage.setItem("oi.left",JSON.stringify({coin:coin,rev:b.dataset.rev}));}catch(x){}});
 //: BACK FROM ANOTHER PAGE, KEPT BY THE BROWSER: read again (its preparation may have been dropped meanwhile)
 window.addEventListener("pageshow",function(e){if(e.persisted)view();});
 if(K&&KB&&window.IntersectionObserver){

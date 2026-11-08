@@ -248,7 +248,8 @@ def prepare_panel(state: dict) -> str:
     #: A MARKET'S QUOTE STAYS NEAR THE PRICE SHOWN ABOVE IT (Vincent, 2026-11-03: never two prices): requoted every few
     #: seconds while the page is seen — the reads the page keeps warm, no more
     requote = ' data-requote="1"' if q and not limit else ""
-    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{data}{requote}>{out}{go}</div>'
+    rev = f' data-rev="{int(d["rev"])}"' if d.get("rev") else ""
+    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
@@ -1182,7 +1183,8 @@ try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[d
 //: LEAVING THE PAGE RESETS ITS PREPARATION (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut
 //: reset »): kept while the page is open; an order or a position is never touched (the desk checks)
 //: the page left says so; the next page shown drops it (`oi.js`), a reload of this one keeps it
-window.addEventListener("pagehide",function(){try{sessionStorage.setItem("oi.left",coin);}catch(x){}});
+window.addEventListener("pagehide",function(){var b=document.getElementById("oiprep");
+  try{if(b&&b.dataset.rev)sessionStorage.setItem("oi.left",JSON.stringify({coin:coin,rev:b.dataset.rev}));}catch(x){}});
 //: BACK FROM ANOTHER PAGE, KEPT BY THE BROWSER: read again (its preparation may have been dropped meanwhile)
 window.addEventListener("pageshow",function(e){if(e.persisted)view();});
 if(K&&KB&&window.IntersectionObserver){

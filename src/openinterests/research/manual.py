@@ -241,6 +241,8 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
         d.pop("entry_from", None)
     d = {k: v for k, v in d.items() if v is not None}
     d["at_ms"] = int(now_ms)
+    #: EACH SAVE ITS REVISION (GPT review of #1223): a page left names the preparation it left, never a newer one
+    d["rev"] = int(d.get("rev") or 0) + 1
     p = draft_path(root, coin)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.tmp")

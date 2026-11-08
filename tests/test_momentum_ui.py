@@ -96,7 +96,7 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: and an asset's page left (2026-11-08): its preparation dropped, nothing read back
     assert "allMids" in script and script.count("fetch(") == 4 and "fetch(location.href" in script
     assert 'fetch("/api/asset/leave",{method:"POST",keepalive:true,' in script
-    assert 'body:JSON.stringify({coin:lf})}).catch(function(){})' in script
+    assert 'body:JSON.stringify({coin:lf.coin,rev:lf.rev})}).catch(function(){})' in script
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
     assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}

@@ -617,3 +617,19 @@ def test_leaving_never_touches_a_trade_under_way(tmp_path, sdk_types):
     assert live is not None and s.desk.leave("AVAX") == {"ok": False}
     assert manual.live(s.root, "AVAX", s.desk.service._approval_dir) is not None
     assert s.desk.leave(None) == {"ok": False}
+
+
+def test_an_older_leave_never_drops_a_newer_preparation(tmp_path, sdk_types):
+    """GPT review of #1223 (IMPORTANT, reproduced): the page left asked the desk to drop the asset's preparation by its
+    coin alone — a preparation saved after (a quick return, another tab) was dropped by the older call. The call names
+    the preparation left (its revision): a newer one is kept; the one left is dropped."""
+    from openinterests.research import manual
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1"})
+    left = manual.draft(s.root, "AVAX")["rev"]
+    s.desk.prepare("AVAX", {"target": "11.4"})                           # saved after the page was left
+    assert s.desk.leave("AVAX", left) == {"ok": False} and manual.draft(s.root, "AVAX")["target"] == "11.4"
+    now = manual.draft(s.root, "AVAX")["rev"]
+    assert now != left and s.desk.leave("AVAX", now) == {"ok": True} and manual.draft(s.root, "AVAX") is None
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.1"})
+    assert s.desk.leave("AVAX", None) == {"ok": False} and manual.draft(s.root, "AVAX") is not None

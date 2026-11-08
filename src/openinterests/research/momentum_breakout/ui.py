@@ -281,10 +281,11 @@ LIVE_JS = r"""
 //: LEAVING AN ASSET'S PAGE RESETS ITS PREPARATION (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il
 //: faut reset ») — dropped by the next page shown when it is another page; the same asset's page, reloaded or opened
 //: again, keeps it; the desk never touches a trade under way
-(function(){try{var lf=sessionStorage.getItem("oi.left");if(!lf)return;sessionStorage.removeItem("oi.left");
-  var here=document.getElementById("oiprep");if(here&&here.dataset.coin===lf)return;
+//: — the preparation LEFT, by its revision (GPT review of #1223): a newer one, saved since, is never dropped
+(function(){try{var lf=JSON.parse(sessionStorage.getItem("oi.left")||"null");sessionStorage.removeItem("oi.left");
+  if(!lf||!lf.coin)return;var here=document.getElementById("oiprep");if(here&&here.dataset.coin===lf.coin)return;
   fetch("/api/asset/leave",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({coin:lf})}).catch(function(){});}catch(e){}})();
+    body:JSON.stringify({coin:lf.coin,rev:lf.rev})}).catch(function(){});}catch(e){}})();
 //: A TAP SAYS AT ONCE THAT THE PAGE IS OPENING (Vincent, 2026-11-03: a page rendered on demand took seconds, the tap
 //: showed nothing): the bar at the top, the link pressed — never on a new tab, a modifier, a link to the same page
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");
