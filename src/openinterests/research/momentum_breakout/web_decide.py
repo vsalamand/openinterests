@@ -111,6 +111,8 @@ COLUMNS_PATH = "/api/markets/columns"
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
 #: LEAVING AN ASSET'S PAGE (Vincent's test, 2026-11-08): its preparation dropped
 LEAVE_PATH = "/api/asset/leave"
+#: WHERE A MOVE STANDS (manual trade mandate §0decies, M3/M7): the page follows its request until the exchange holds it
+MOVE_STATUS_PATH = "/api/move_status"
 ASSET_VIEW_PATH = "/api/asset/view"
 #: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
 STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
@@ -880,6 +882,54 @@ class Desk:
         cap = self.service._capture_now(int(self.clock() * 1000)) or {}
         return next((c for c in sorted(cap.get("ctx", {})) if ui_slug(c) == slug), None)
 
+    def _orders(self, coin) -> list:
+        """AN ASSET'S ORDER HISTORY (manual trade mandate §0decies, M5), newest first — Hyperliquid's Order History: every
+        entry sent on it, when, its type, its entry, stop and Target, its size, and where it stands: Open, Cancelling,
+        Cancelled or Filled, a part filled said with it."""
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from . import testnet as tn, trader, ui
+        root = Path(self.service._momentum)
+        props = {l["intention_id"]: l for l in registry.read(self.service.repondeur._intentions).get("lines", ())
+                 if l.get("event") == "proposée" and l.get("coin") == coin}
+        lines = list(registry.read(trader.paths(root)["trades"]).get("lines", ()))
+        summary = tn.by_intention(lines)
+        events = {}
+        for l in lines:
+            events.setdefault(l.get("intention_id"), set()).add(l["event"])
+        out = []
+        for l in lines:
+            ident = l.get("intention_id")
+            if l["event"] != "sent" or ident not in props:
+                continue
+            p, ev = props[ident], events.get(ident, set())
+            qty = Decimal(str(l.get("quantity") or p.get("quantity")))
+            filled = Decimal(str(((summary.get(ident) or {}).get("entry") or {}).get("filled") or 0))
+            closed = (summary.get(ident) or {}).get("closed") or {}
+            if filled >= qty:
+                status = "Filled"
+            elif "entry_end" in ev or closed.get("outcome") == "not filled":
+                status = "Cancelled"
+            elif "entry_cancel" in ev:
+                status = "Cancelling"
+            else:
+                status = "Open"
+            if 0 < filled < qty:
+                status += f" · {filled.normalize():f} filled"
+            short = str(p.get("side")) == "sell"
+            limit = p.get("tif") == "Gtc"
+            f = self._plan(l.get("plan_id")) if l.get("plan_id") else None
+            target = ((f or {}).get("target") or {}).get("price")
+            stop = l.get("attached_stop") or (f or {}).get("initial_stop")
+            out.append({"at_ms": int(l["at_ms"]), "open": status.startswith(("Open", "Cancelling")),
+                        "type": f"{'Limit' if limit else 'Market'} {'sell' if short else 'buy'}",
+                        "entry": ui.price_text(Decimal(str(l["limit_px"]))) if limit and l.get("limit_px") else "Market",
+                        "stop": ui.price_text(Decimal(str(stop))) if stop is not None else "—",
+                        "target": ui.price_text(Decimal(str(target))) if target is not None else "—",
+                        "size": f"{qty.normalize():f} {ui.short(coin)}", "status": status,
+                        "who": "Manual" if rt.is_manual(p) else (rt.strategy_name_of(p) or "Strategy")})
+        return sorted(out, key=lambda r: -r["at_ms"])
+
     def _history(self, coin) -> list:
         """AN ASSET'S CLOSED TRADES, newest first (§0quinquies.7, UX-M1 t8c): every trade the trader closed on it,
         manual or a strategy's — when, its side and who decided it, its size, its entry, its exit, its net, its R, how
@@ -1053,7 +1103,7 @@ class Desk:
         live = self._traded_here()
         off = frozenset(c for c in (*left[1][0], coin) if c not in live) if live is not None else frozenset()
         return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
-                               history=self._history(coin), trade=chosen, extra=extra, left=left[1],
+                               history=self._history(coin), orders=self._orders(coin), trade=chosen, extra=extra, left=left[1],
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
@@ -1300,13 +1350,15 @@ class Desk:
             self._prime(coin)
             st = self.asset(coin)
             history = list(self._history(coin))
-        orders, position = asset_page.orders_tab(st), asset_page.position_tab(st)
+        rows = self._orders(coin)
+        orders, position = asset_page.orders_tab(st, rows), asset_page.position_tab(st)
         return {"state": st, "panel": asset_page.panel(st),
                 "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
                                                   now_ms=int(self.clock() * 1000),
                                                   net="test" if network.shown() and not st.get("not_traded") else "main"),
                 "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history)},
-                "counts": {"Orders": 1 if orders else 0, "Position": 1 if position else 0, "History": len(history)}}
+                "counts": {"Orders": sum(1 for r in rows if r["open"]), "Position": 1 if position else 0,
+                           "History": len(history)}}
 
     def _wait_circuit(self, f):
         """What a wait's proposal is written with — its record, the trader's account, the contract's size decimals —
@@ -2074,9 +2126,12 @@ class Desk:
         rows = [[r[0], unbroken(r[1]), r[2]] for r in rows]
         return {"kind": kind, "value": str(value), "rows": rows, "refused": why[:1].upper() + why[1:] if why else None}
 
-    def move(self, plan_id, gesture, value=None) -> dict:
-        """One of a gesture's presses (lot 4): Move stop, Move Target, Reduce show their sheet; Confirm within a minute
-        writes the request the trader checks again before anything is sent; Keep sends nothing."""
+    def move(self, plan_id, gesture, value=None, *, shown=None) -> dict:
+        """A POSITION'S GESTURE. On the asset's page Move stop and Move Target send at their one press (manual trade
+        mandate §0decies, M7: no old → new step), checked as the page showed the position (`shown`, its quantity:
+        changed since, nothing sent and its new figures shown) and against the sheet's own refusals; the request's id
+        given back for the page to follow (`move_status`). Reduce — and a move from a page without `shown` — keeps its
+        sheet: chosen, then Confirm within a minute; Keep sends nothing."""
         from ..machine.l4 import registry
         from . import moves as mv
         f = self._plan(plan_id)
@@ -2087,16 +2142,31 @@ class Desk:
             now = self.clock()
             if self._close_view(f)["close"] not in ("open", "stalled"):
                 return {"ok": False, "say": "Not now: the position is being closed.", "state": self.state(plan_id)}
+            if gesture in ("move_stop", "move_target") and shown is not None:
+                #: A PRICE AS IT IS SHOWN IS READ (« 76,541 », manual trade mandate §0septies.1)
+                from openinterests.research import manual
+                value = manual.read_price(value)
+                if value is None:
+                    return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
+                facts = self._move_facts(f)
+                if facts is None:
+                    return {"ok": False, "say": "The position is not read.", "state": self.state(plan_id)}
+                if Decimal(str(shown)) != abs(facts["qty"]):
+                    return {"ok": False, "say": NEW_FIGURES, "state": self.state(plan_id)}
+                kind = MOVE_KINDS[gesture]
+                sheet = self._move_sheet(facts, kind, value)
+                if sheet["refused"]:
+                    return {"ok": False, "say": sheet["refused"], "state": self.state(plan_id)}
+                return self._ask_move(plan_id, ident, kind, value, now)
             if gesture in MOVE_KINDS:
+                #: THE SHEET FIRST (Reduce; Move stop and Move Target where a page shows no quantity: the plan's page)
                 if gesture != "reduce":
-                    #: A PRICE AS IT IS SHOWN IS READ (« 76,541 », manual trade mandate §0septies.1)
                     from openinterests.research import manual
                     value = manual.read_price(value)
                     if value is None:
                         return {"ok": False, "say": "Give a price.", "state": self.state(plan_id)}
                 else:
                     value = str(value)
-                #: THE POSITION AS THE CHOICE SHOWED IT (manual trade mandate §0octies, C): checked again at the press
                 facts = self._move_facts(f)
                 self._move_first[ident] = (now, MOVE_KINDS[gesture], value, abs(facts["qty"]) if facts else None)
                 return {"ok": True, "say": "", "state": self.state(plan_id)}
@@ -2114,14 +2184,51 @@ class Desk:
                 #: next press sends them
                 self._move_first[ident] = (now, first[1], first[2], abs(facts["qty"]))
                 return {"ok": False, "say": NEW_FIGURES, "state": self.state(plan_id)}
-            if self._moves is None:
-                self._moves = registry.Writer(self._moves_path())
-            event, key = {"stop": (mv.STOP_MOVE, "stop"), "target": (mv.TARGET_MOVE, "target"),
-                          "reduce": (mv.REDUCE, "fraction")}[first[1]]
-            self._moves.append({"event": event, "intention_id": ident, "plan_id": plan_id,
-                                "request_id": uuid.uuid4().hex, key: str(first[2]), "at_ms": int(now * 1000)})
-        log.info("web %s asked on %s", first[1], plan_id)
-        return {"ok": True, "say": "", "state": self.state(plan_id)}
+            return self._ask_move(plan_id, ident, first[1], first[2], now)
+
+    def _ask_move(self, plan_id, ident, kind, value, now) -> dict:
+        """The request written for the trader, its id given back."""
+        from ..machine.l4 import registry
+        from . import moves as mv
+        if self._moves is None:
+            self._moves = registry.Writer(self._moves_path())
+        event, key = {"stop": (mv.STOP_MOVE, "stop"), "target": (mv.TARGET_MOVE, "target"),
+                      "reduce": (mv.REDUCE, "fraction")}[kind]
+        request = uuid.uuid4().hex
+        self._moves.append({"event": event, "intention_id": ident, "plan_id": plan_id,
+                            "request_id": request, key: str(value), "at_ms": int(now * 1000)})
+        log.info("web %s asked on %s", kind, plan_id)
+        return {"ok": True, "say": "", "request": request, "state": self.state(plan_id)}
+
+    def move_status(self, plan_id, request) -> dict:
+        """WHERE A MOVE STANDS (§0decies, M3): « refused » with the trader's reason; « done » once the exchange holds
+        it — the stop at its new price covering the position, or the Target's sale at its new price; else « pending »."""
+        from . import market, trader
+        f = self._plan(plan_id)
+        if f is None or not request:
+            return {"state": "refused", "say": "Nothing to follow."}
+        root = Path(self.service._momentum)
+        ask = next((l for l in market.read_lines(self._moves_path()) if l.get("request_id") == request), None)
+        if ask is None:
+            return {"state": "refused", "say": "Nothing to follow."}
+        lines = [l for l in market.read_lines(trader.paths(root)["trades"]) if l.get("request_id") == request]
+        no = next((l for l in lines if l["event"] in ("stop_move_refused", "target_move_refused")), None)
+        if no is not None:
+            why = str(no.get("why") or "refused")
+            return {"state": "refused", "say": why[:1].upper() + why[1:]}
+        if not any(l["event"] in ("level", "target_level") for l in lines):
+            return {"state": "pending", "say": ""}
+        proposition = self._proposal(f)
+        got = self._asset_position(f, proposition) if proposition is not None else None
+        b = (got or {}).get("block") or {}
+        if "stop" in ask:
+            facts = self._move_facts(f)
+            covers = sum(Decimal(str(x)) for x in b.get("stop_sizes") or ())
+            done = b.get("stop") is not None and Decimal(str(b["stop"])) == Decimal(ask["stop"]) \
+                and facts is not None and covers >= abs(facts["qty"])
+        else:
+            done = b.get("target") is not None and Decimal(str(b["target"])) == Decimal(ask["target"]) and bool(b.get("sale"))
+        return {"state": "done" if done else "pending", "say": ""}
 
     def _closes_path(self) -> Path:
         from .trader import CLOSES
@@ -2302,7 +2409,7 @@ class Desk:
             return 400, {"ok": False, "say": str(exc)}
         return 200, {"ok": True, **doc}
 
-    def press(self, plan_id, gesture, *, quote_at=None, value=None) -> dict:
+    def press(self, plan_id, gesture, *, quote_at=None, value=None, shown=None) -> dict:
         """One press, as on the Telegram card; the page's new state with it. A Confirm names the figures the
         page showed (`quote_at`): others shown since are shown here first (review 2026-10-12)."""
         from . import testnet as tn
@@ -2319,7 +2426,7 @@ class Desk:
         if gesture in CLOSE_GESTURES:
             return self.close(plan_id, gesture)
         if gesture in MOVE_GESTURES:
-            return self.move(plan_id, gesture, value)
+            return self.move(plan_id, gesture, value, shown=shown)
         if gesture == CANCEL_GESTURE:
             return self.cancel(plan_id)
         if gesture == DISMISS_GESTURE:
@@ -2494,6 +2601,8 @@ def _handler(desk: Desk):
                 return self._send(200, desk.approve_asset(body.get("coin")))
             if url.path == CANCEL_ASSET_PATH:
                 return self._send(200, desk.cancel_asset(body.get("coin")))
+            if url.path == MOVE_STATUS_PATH:
+                return self._send(200, desk.move_status(str(body.get("plan") or ""), str(body.get("request") or "")))
             if url.path == LEAVE_PATH:
                 with desk.service._verrou:
                     return self._send(200, desk.leave(body.get("coin")))
@@ -2513,7 +2622,7 @@ def _handler(desk: Desk):
                 return self._send(404, {"say": "Not found."})
             try:
                 out = desk.press(str(body.get("plan") or ""), url.path[5:], quote_at=body.get("quote_at"),
-                                 value=body.get("value"))
+                                 value=body.get("value"), shown=body.get("shown"))
             except Exception as exc:                        # noqa: BLE001
                 log.exception("web press %s", url.path)
                 return self._send(500, {"say": f"Nothing decided: {type(exc).__name__}."})

@@ -155,7 +155,9 @@ class Served:
                 g = self.path[5:]
                 if g in ("cancel", "move_stop", "move_target", "reduce", "move_confirm", "move_keep", "close",
                          "close_confirm", "close_keep"):
-                    return self._send(200, desk.press(body.get("plan"), g, value=body.get("value")))
+                    return self._send(200, desk.press(body.get("plan"), g, value=body.get("value"), shown=body.get("shown")))
+                if self.path == "/api/move_status":
+                    return self._send(200, desk.move_status(body.get("plan"), body.get("request")))
                 return self._send(404, {})
 
         sock = socket.socket()
@@ -296,17 +298,35 @@ def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, bro
     p.goto(srv.url())
     p.click('#oiprep [data-menu="stop"]')
     p.fill(".pm .pin", "10.1")
+    #: ONE PRESS (§0decies, M7): Confirm loads, the request is written — no old → new step
     p.click(".pm .pgo")
-    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
+    p.wait_for_selector(".pm .pgo .oisp")
+    assert _moves_written(s)[-1]["stop"] == "10.1"
+    assert not p.query_selector('#oiprep [data-go="move_confirm"]')
+    #: the trader's cycles: the new stop held, the toast says it; the stop $10.000 → $10.100: RR (12 − 10.2) ÷ 0.1 =
+    #: 18.0, Risk 250 × 0.1 = $25.00
+    s.tn.cycle()
+    s.tn.cycle()
+    p.wait_for_selector(".oitoast", timeout=20000)
+    assert text(p.inner_html(".oitoast")) == "Stop updated Stop $10.100", p.inner_html(".oitoast")
+    p.wait_for_selector(".pm", state="detached")
+    p.wait_for_function("() => /Stop \\$10\\.100/.test(document.getElementById('oiprep').innerText.replace(/\\s+/g, ' '))")
     block = text(p.inner_html("#oiprep"))
-    #: the stop $10.000 → $10.100: RR (12 − 10.2) ÷ 0.1 = 18.0, Risk 250 × 0.1 = $25.00
-    assert "RR 9.0 18.0" in block and "Risk $50.00 $25.00" in block and "Keep $10.000" in block, block
-    p.click('#oiprep [data-go="move_confirm"]')
-    p.wait_for_selector('#oiprep [data-go="move_confirm"]', state="detached")
-    from openinterests.research.machine.l4 import registry
-    moves = registry.read(s.desk._moves_path())["lines"]
-    assert moves[-1]["stop"] == "10.1"
+    assert "RR 18.0" in block and "Risk $25.00" in block, block
     srv.server.shutdown()
+
+
+def _moves_written(s, more_than=0, wait_s=5.0):
+    """The position's requests, once the page's press has written more than `more_than`."""
+    import time
+    from openinterests.research.machine.l4 import registry
+    lines = []
+    for _ in range(max(1, int(wait_s * 20))):
+        lines = registry.read(s.desk._moves_path()).get("lines") or []
+        if len(lines) > more_than:
+            return lines
+        time.sleep(0.05)
+    return lines
 
 
 def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_path, sdk_types, browser):
@@ -674,11 +694,12 @@ def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_sto
     for w in whys:
         p.click(f'.pm .os[data-why="{w}"]')
     assert p.locator(".pm .o.off").count() == len({(o["price"], o["why"]) for o in got["stop"] if o.get("why")})
+    #: A LEVEL TOUCHED GOES IN THE FIELD (as at the preparation); Confirm sends it (§0decies, M7)
     row.click()
-    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
-    p.click('#oiprep [data-go="move_confirm"]')
-    p.wait_for_selector('#oiprep [data-go="move_confirm"]', state="detached")
-    assert D(_moves(s)[-1]["stop"]) == D(first["price"])
+    assert D(p.input_value(".pm .pin").replace(",", "")) == D(first["price"])
+    p.click(".pm .pgo")
+    p.wait_for_selector(".pm .pgo .oisp")
+    assert D(_moves_written(s)[-1]["stop"]) == D(first["price"])
     srv.server.shutdown()
 
 
@@ -856,13 +877,17 @@ def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(t
         p.wait_for_selector(".wz .cl")
         p.click(leave, position={"x": 5, "y": 5}) if leave.endswith("scrim") else p.click(leave)
         p.wait_for_selector(".wz", state="detached")
+        sent = len(_moves_written(s, wait_s=0))
         p.click('#oiprep [data-menu="stop"]')
         p.fill(".pm .pin", "10.1")
+        #: Move stop sends at once (§0decies, M7), never « Not now »: the close's confirmation is withdrawn
         p.click(".pm .pgo")
-        p.wait_for_selector('#oiprep [data-go="move_keep"]')
-        assert "Not now" not in text(p.inner_html("#oiprep")) and "$10.100" in text(p.inner_html("#oiprep"))
-        p.click('#oiprep [data-go="move_keep"]')
-        p.wait_for_selector('#oiprep [data-go="move_keep"]', state="detached")
+        p.wait_for_selector(".pm .pgo .oisp")
+        assert len(_moves_written(s, more_than=sent)) == sent + 1 and not p.query_selector(".oitoast.no")
+        s.tn.cycle()
+        s.tn.cycle()
+        p.wait_for_selector(".pm", state="detached", timeout=20000)
+        p.evaluate("() => document.querySelectorAll('.oitoast').forEach(t => t.remove())")
     #: A PART'S REVIEW (a Reduce): × withdraws it as a move's; Reduce opens again at once
     p.click('[data-go="close"]')
     p.click('.wz .wzp [data-v="0.5"]')
@@ -1005,7 +1030,8 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
     _confirmed(s)
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
-    assert "Type Entry Stop Target RR Risk Size Limit buy $10.200 $10.000 $12.000 9.0 $50.00 250 AVAX" in orders
+    #: THE ORDER HISTORY (§0decies, M5): Time, Type, Entry, Stop, Target, Size, Status
+    assert "Time Type Entry Stop Target Size Status" in orders and "Limit buy $10.200 $10.000 $12.000 250 AVAX Open" in orders
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
     [entry] = [o for o in s.tn.book.resting.values() if not o["reduce_only"] and o.get("coin") == "AVAX"]
     s.tn.book.fill_part(entry["cloid"], D("125"), D("10.2"))
@@ -1013,7 +1039,7 @@ def test_the_position_and_orders_tabs_stay(tmp_path, sdk_types):
         s.tn.cycle()
     page = s.desk.asset_page("avax")
     orders = text(page.split('data-panel="Orders"')[1].split('data-panel="History"')[0])
-    assert "Limit buy" in orders and "Filled 125 AVAX" in orders and "Left 125 AVAX" in orders, orders
+    assert "Limit buy $10.200 $10.000 $12.000 250 AVAX Open · 125 filled" in orders, orders
     assert '<button type="button" data-tab="Position" class="on">' in page
     s.fill_at("10.2")
     page = s.desk.asset_page("avax")

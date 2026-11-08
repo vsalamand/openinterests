@@ -86,11 +86,12 @@ def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_ty
     row = p.locator(f'.pm .o[data-pr="{first["price"]}"]').first
     gain = (D(first["price"]) - D("10.2")) * 250
     assert f"At the Target +${gain:,.2f}" in row.inner_text()
+    #: A LEVEL TOUCHED GOES IN THE FIELD; Confirm sends it (§0decies, M7)
     row.click()
-    p.wait_for_selector('#oiprep [data-go="move_confirm"]')
-    p.click('#oiprep [data-go="move_confirm"]')
-    p.wait_for_selector('#oiprep [data-go="move_confirm"]', state="detached")
-    assert D(_moves(s)[-1]["target"]) == D(first["price"])
+    p.click(".pm .pgo")
+    p.wait_for_selector(".pm .pgo .oisp")
+    from tests.test_asset_page import _moves_written
+    assert D(_moves_written(s)[-1]["target"]) == D(first["price"])
     srv.server.shutdown()
 
 
