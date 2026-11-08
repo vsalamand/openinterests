@@ -182,7 +182,7 @@ function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".w
   el.textContent=t;}
 function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
-function send(){var c=pending;pending={};inflight=true;var my=++gen;
+function send(){var c=pending;pending={};inflight=true;var my=++gen;c.tab=TAB;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
@@ -548,6 +548,13 @@ try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[d
   if(tb&&!tb.classList.contains("on"))tb.click();}catch(x){}
 //: LEAVING THE PAGE RESETS ITS PREPARATION (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il faut
 //: reset »): kept while the page is open; an order or a position is never touched (the desk checks)
+//: THIS TAB'S NAME, KEPT ACROSS ITS RELOADS: a preparation saved in another tab (closed, an app quit) is one left —
+//: dropped by its revision, the page read again (self-review of #1223: a closed tab kept it, Vincent's HYPE case)
+var TAB=(function(){try{var t=sessionStorage.getItem("oi.tab");if(!t){t=Math.random().toString(36).slice(2,12);
+  sessionStorage.setItem("oi.tab",t);}return t;}catch(e){return "";}})();
+if(TAB&&P.dataset.tab&&P.dataset.tab!==TAB&&P.dataset.rev)fetch("/api/asset/leave",{method:"POST",
+  headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({coin:coin,rev:P.dataset.rev})})
+  .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)view();}).catch(function(){});
 //: the page left says so; the next page shown drops it (`oi.js`), a reload of this one keeps it
 window.addEventListener("pagehide",function(){var b=document.getElementById("oiprep");
   try{if(b&&b.dataset.rev)sessionStorage.setItem("oi.left",JSON.stringify({coin:coin,rev:b.dataset.rev}));}catch(x){}});
