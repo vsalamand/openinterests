@@ -148,3 +148,19 @@ def test_a_second_change_while_one_runs_is_refused_on_the_page(tmp_path, sdk_typ
     assert p.inner_text(".oitoast.no span") == "A change is under way."
     assert len(_requests(s)) == 1
     srv.server.shutdown()
+
+
+def test_the_stop_is_done_only_when_it_is_the_one_stop_on_the_book(tmp_path, sdk_types):
+    """Confirmation review of #1225 (BLOCKER): raised to 10.1, then lowered to 10.05 with the old one's cancel doing
+    nothing — two stops rested, the higher triggering first, and « done » at 10.05 was said."""
+    s = scene(tmp_path)
+    plan_id, _entry = _partly(s)
+    got = s.desk.move(plan_id, "move_stop", "10.1", shown="100")
+    _cycle(s, 2)
+    assert s.desk.move_status(plan_id, got["request"])["state"] == "done"
+    held = {o["cloid"] for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and o["trigger"] is not None}
+    s.tn.book.cancel_noop |= held
+    got = s.desk.move(plan_id, "move_stop", "10.05", shown="100")
+    assert got["ok"], got
+    _cycle(s, 3)
+    assert s.desk.move_status(plan_id, got["request"])["state"] == "pending"

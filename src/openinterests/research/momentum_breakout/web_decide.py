@@ -142,20 +142,22 @@ def press_lock():
     return threading.RLock()
 
 
-def order_status(*, qty, filled, events, closed, stages) -> str:
+def order_status(*, qty, filled, events, closed, limit, rejected) -> str:
     """WHERE AN ORDER STANDS, in Hyperliquid's Order History words (manual trade mandate §0decies, M5): Filled, Rejected
-    (the exchange refused it), Cancelled, Cancelling (asked, not read ended), Open — a part filled said with it."""
+    (the exchange refused it), Cancelled, Cancelling (asked, not read ended), Open — a part filled said with it. A
+    Market order (IOC) is never Open: what did not fill at once is gone; « Sent » until its outcome is read."""
+    part = f" · {filled.normalize():f} filled" if 0 < filled < qty else ""
     if filled >= qty:
         return "Filled"
-    if "rejected" in stages and not filled:
-        status = "Rejected"
-    elif "entry_end" in events or closed.get("outcome") == "not filled":
-        status = "Cancelled"
-    elif "entry_cancel" in events:
-        status = "Cancelling"
-    else:
-        status = "Open"
-    return status + (f" · {filled.normalize():f} filled" if filled > 0 else "")
+    if rejected and not filled:
+        return "Rejected"
+    if not limit:
+        return ("Cancelled" + part) if filled > 0 or "entry_end" in events or closed else "Sent"
+    if "entry_end" in events or closed.get("outcome") == "not filled":
+        return "Cancelled" + part
+    if "entry_cancel" in events:
+        return "Cancelling" + part
+    return "Open" + part
 
 
 # -- the paired phones ------------------------------------------------------------------
@@ -910,6 +912,9 @@ class Desk:
                  if l.get("event") == "proposée" and l.get("coin") == coin}
         lines = list(registry.read(trader.paths(root)["trades"]).get("lines", ()))
         summary = tn.by_intention(lines)
+        #: REFUSED BY THE EXCHANGE: the executor's own « closed · rejected » line, by the order's client id
+        rejected = {l.get("cloid") for l in registry.read(trader.paths(root)["journal"]).get("lines", ())
+                    if l.get("event") == "closed" and l.get("reason") == "rejected"}
         events = {}
         for l in lines:
             events.setdefault(l.get("intention_id"), set()).add(l["event"])
@@ -922,14 +927,14 @@ class Desk:
             qty = Decimal(str(l.get("quantity") or p.get("quantity")))
             filled = Decimal(str(((summary.get(ident) or {}).get("entry") or {}).get("filled") or 0))
             closed = (summary.get(ident) or {}).get("closed") or {}
-            status = order_status(qty=qty, filled=filled, events=ev, closed=closed,
-                                  stages=set(((summary.get(ident) or {}).get("deliveries") or {})))
-            short = str(p.get("side")) == "sell"
             limit = p.get("tif") == "Gtc"
+            status = order_status(qty=qty, filled=filled, events=ev, closed=closed, limit=limit,
+                                  rejected=p.get("cloid") in rejected)
+            short = str(p.get("side")) == "sell"
             f = self._plan(l.get("plan_id")) if l.get("plan_id") else None
             target = ((f or {}).get("target") or {}).get("price")
             stop = l.get("attached_stop") or (f or {}).get("initial_stop")
-            out.append({"at_ms": int(l["at_ms"]), "open": status.startswith(("Open", "Cancelling")),
+            out.append({"at_ms": int(l["at_ms"]), "open": status.startswith(("Open", "Cancelling", "Sent")),
                         "type": f"{'Limit' if limit else 'Market'} {'sell' if short else 'buy'}",
                         "entry": ui.price_text(Decimal(str(l["limit_px"]))) if limit and l.get("limit_px") else "Market",
                         "stop": ui.price_text(Decimal(str(stop))) if stop is not None else "—",
@@ -2253,8 +2258,11 @@ class Desk:
         if "stop" in ask:
             px = Decimal(str(tn.stop_price(Decimal(ask["stop"]), szd, short=short)))
             facts = self._move_facts(f)
-            covers = sum(Decimal(str(o["sz"])) for o in mine if o.get("isTrigger") and Decimal(str(o["triggerPx"])) == px)
-            done = facts is not None and covers >= abs(facts["qty"])
+            stops = [o for o in mine if o.get("isTrigger")]
+            covers = sum(Decimal(str(o["sz"])) for o in stops)
+            #: THE NEW STOP ALONE (confirmation review of #1225): an old one still resting at another price would
+            #: trigger first — every reduce-only trigger at the new price, together covering the position
+            done = facts is not None and {Decimal(str(o["triggerPx"])) for o in stops} == {px} and covers >= abs(facts["qty"])
         else:
             px = Decimal(str(tn.target_price(dict(f, target={"price": ask["target"]}), szd)))
             sales = {Decimal(str(o["limitPx"])) for o in mine if not o.get("isTrigger")}

@@ -1081,7 +1081,7 @@ function moveNow(key,v,b){var name=key==="stop"?"Stop":"Target",mine=M;
     //: never a success it did not see, never a button loading for ever (a failed read counts the time too)
     var t0=Date.now(),wait=window.oiMoveWait||30000,answered=false;
     function late(){return Date.now()-t0>(answered?2*wait:wait);}
-    function timeout(){done(false,name+" not updated yet",function(){return "No answer from the exchange. "+name+" held: "+held()+".";});}
+    function timeout(){done(false,name+" not updated yet",function(){return "No answer yet. "+name+" held: "+held()+".";});}
     (function poll(){setTimeout(function(){call("/api/move_status",{plan:P.dataset.plan,request:j.request}).then(function(s){
       if(s.state==="done")return done(true,name+" updated",name+" "+pxw(s.price||v));
       if(s.state==="refused")return done(false,name+" not updated",s.say);
