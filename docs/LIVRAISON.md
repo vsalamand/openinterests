@@ -36,6 +36,18 @@ une clé d'agent qualifiée qui n'est jamais la clé maître, et les plafonds du
 contrat de capital. Ces protections restent testées dans la voie ordinaire ;
 les retirer d'un test est un STOP.
 
+**Ce que vaut une preuve** (décision Vincent 2026-11-08 ; validation technique, à
+chaque niveau) :
+- **Le contre-cas exact.** Chaque garantie matérielle annoncée se prouve sur
+  son contre-cas précis — ancien onglet, réponse retardée, annulation refusée,
+  remplissage inattendu — ; un test voisin ou une suite verte ne suffit pas.
+  Une objection reçue est reproduite telle qu'elle est décrite avant d'être
+  dite fermée.
+- **Un test qui échoue sans la correction**, et qui passe avec elle.
+- **Le résultat observable, pas l'appel.** Le succès s'établit sur l'état relu
+  — le carnet de l'exchange, l'état enregistré, le fichier écrit, l'écran —,
+  jamais sur une commande lancée ou une demande envoyée.
+
 ## Le chemin ordinaire
 
 ```
