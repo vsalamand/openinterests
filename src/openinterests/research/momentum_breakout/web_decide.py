@@ -913,7 +913,9 @@ class Desk:
         lines = list(registry.read(trader.paths(root)["trades"]).get("lines", ()))
         summary = tn.by_intention(lines)
         #: REFUSED BY THE EXCHANGE: the executor's own « closed · rejected » line, by the order's client id
-        rejected = {l.get("cloid") for l in registry.read(trader.paths(root)["journal"]).get("lines", ())
+        #: (the executor's journal is plain lines, not a chained registry: read as `_held` reads it)
+        from . import market
+        rejected = {l.get("cloid") for l in market.read_lines(trader.paths(root)["journal"])
                     if l.get("event") == "closed" and l.get("reason") == "rejected"}
         events = {}
         for l in lines:

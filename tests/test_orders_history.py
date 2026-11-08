@@ -78,3 +78,18 @@ def test_a_market_order_is_never_open():
     assert web_decide.order_status(**ioc, filled=D("47.98")) == "Cancelled · 47.98 filled"
     assert web_decide.order_status(**ioc, filled=D("100")) == "Filled"
     assert web_decide.order_status(**ioc, filled=D(0)) == "Sent"
+
+
+def test_a_market_order_the_exchange_rejects_reads_rejected_in_the_tab(tmp_path, sdk_types):
+    """Confirmation review of #1225: the executor's journal is not a chained registry — read as one it was empty, and a
+    rejected order showed « Cancelled ». The whole scene now: Hyperliquid refuses a Market buy, Orders says Rejected."""
+    s = scene(tmp_path)
+    s.tn.book.reject_next = "Insufficient margin to place order."
+    s.desk.prepare("AVAX", {"kind": "market", "stop": "10", "target": "12"})
+    q = s.desk.asset("AVAX")["figures"]["quote"]
+    assert s.desk.place("AVAX", q["id"])["ok"]
+    for _ in range(3):
+        s.tn.cycle()
+    pane, count = _orders(s)
+    assert re.search(r"Market buy Market \$10\.000 \$12\.000 [\d.]+ AVAX Rejected", pane), pane
+    assert count == 0
