@@ -62,7 +62,7 @@ une autre approche : screener et stratégie comme jeu de règles versionné
 (§2). Les graphiques du produit sont ceux de TradingView, jamais un
 graphique construit par OpenInterests.
 
-## 2 · Position actuelle (2026-11-07)
+## 2 · Position actuelle (2026-11-08)
 
 **Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 ; les campagnes de
 qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TESTNET.md` §6) :
@@ -75,7 +75,8 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `6a2ca590`** (2026-11-08, déploiement Testnet après la ratification de #1221, tête f69e8c23). Le négociant
+**En service sur le VPS : `cc701852`** (2026-11-08 19:49 UTC, déploiement Testnet après la ratification de #1233, tête
+e76a14cb ; le dépôt du VPS est ensuite avancé à `528f93b7`, documents seulement, sans redémarrage). Le négociant
 tourne sur ce commit, démarré à la main, jamais activé au redémarrage du serveur. En plus de `1db51e00` (page de
 l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #1188), il porte :
 - D1 (#1190) : Telegram réservé aux recommandations sur Testnet, registre d'incidents, anomalies dans Trade et Positions ;
@@ -101,6 +102,15 @@ l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #11
   posés ; inutilisables repliés par raison ; Stop et Target aux bornes du mouvement, le stop au niveau exact ;
   « Confirm » ; sur le graphique les bornes et le seul prix visé. Vrais écrans :
   https://claude.ai/artifact/J7yLsjx9deoDs31y3v3jFB.
+- Modifier un ordre au carnet (#1225 et #1233, décisions M1 à M7 de Vincent du 2026-11-08,
+  `openinterests-reviews/48-modify-order`, mandat du trade manuel §0decies) : Entry, Stop et Target d'un ordre au carnet
+  s'ouvrent dans la fenêtre de prix, la taille du Profil dite sous le champ ; Confirm charge, puis une notification
+  « Order updated » ou, en rouge, « Order not updated » et sa raison ; Orders est l'historique de l'actif (l'ancienne
+  version « Cancelled », la nouvelle « Open ») ; Move stop et Move Target en un appui, même notification. Mécanique :
+  la modification native de Hyperliquid, mesurée par l'essai Testnet `modify-attached` du 2026-11-08 (même cloid,
+  nouvel oid ; le stop attaché modifié dans le même appel). Issues partielles (M4 bis) : une jambe seule acceptée
+  revient en arrière ; un remplissage pendant le changement l'abandonne, ce qui est rempli gardé et protégé d'abord ;
+  un stop au-delà de la liquidation refusé ; la Target seule n'envoie rien.
 
 **Le premier vrai trade manuel** est passé le 2026-11-03 : BTC long, limite remplie en huit parts. La position a été
 vérifiée ensuite sur Testnet : un stop, une Target.
@@ -212,8 +222,14 @@ Avancement :
   sur Testnet (`66a581ae`, puis `41c48f93` avec les onglets). Limites dites à C2 : après Move Target, le ✓ peut viser l'ancienne vente quelques
   secondes ; après un stop déplacé pendant un partiel, ce qui se remplit ensuite est couvert au cycle suivant du
   négociant (environ 11 s) ; l'écart du carnet ne se voit qu'en réel.
-- **Ensuite** : l'usage réel sur Testnet ; les six décisions du 2026-11-03 sont toutes traitées (la cinquième, le VPS,
-  reportée).
+- **Modifier un ordre au carnet (§0decies, M1 à M7)** : lots A (#1225) et B (#1233) ratifiés, mergés et déployés
+  sur Testnet le 2026-11-08 (`cc701852`). Limites : prouvé sur la doublure Testnet et par l'essai `modify-attached`,
+  pas encore par un ordre modifié depuis la page sur Testnet ; l'expiration signée de 30 s par un test unitaire ;
+  pendant un cycle du négociant, le reste d'un ordre abandonné peut encore se remplir, protégé.
+- **Méthode (Vincent, 2026-11-08)** : avant de présenter, la vérification contradictoire (skill
+  `verification-contradictoire`, #1234 ; `docs/LIVRAISON.md`, « Ce que vaut une preuve »).
+- **Ensuite** : l'usage réel sur Testnet, dont la première modification d'un ordre depuis la page ; les six décisions
+  du 2026-11-03 sont toutes traitées (la cinquième, le VPS, reportée).
 
 Ligne d'arrêt du chantier : le 2026-11-29.
 
