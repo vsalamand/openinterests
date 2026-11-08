@@ -58,6 +58,9 @@ class Book:
         #: A MODIFY REFUSED (« Cannot modify canceled or filled order »), and one without effect on the child
         self.reject_modify = False
         self.reject_modify_child = False
+        #: THE LIMIT ALONE REFUSED (« invalid price »), its stop accepted; and a part filled just before the modify
+        self.reject_modify_parent = False
+        self.fill_before_modify = None
         #: A MODIFY WHOSE ANSWER IS LOST: « applied » (the exchange did it) or « not applied »
         self.modify_lost = None
         self.candles = candles or {}
@@ -216,6 +219,10 @@ class Book:
         return answer
 
     def _modify(self, requests):
+        if self.fill_before_modify is not None:
+            parent = requests[0]["oid"].to_raw()
+            self.fill_part(parent, self.fill_before_modify)
+            self.fill_before_modify = None
         self.calls.append({"verb": "modify", "requests": [
             {"cloid": m["oid"].to_raw(), "sz": m["order"]["sz"], "px": m["order"]["limit_px"],
              "type": m["order"]["order_type"], "reduce_only": m["order"]["reduce_only"]} for m in requests]})
@@ -224,7 +231,8 @@ class Book:
             cloid, order = m["oid"].to_raw(), m["order"]
             found = next(((k, v) for k, v in self.resting.items() if v["cloid"] == cloid), None)
             child = found is not None and found[1].get("parent") is not None
-            if found is None or self.reject_modify or (child and self.reject_modify_child):
+            if found is None or self.reject_modify or (child and self.reject_modify_child) \
+                    or (not child and self.reject_modify_parent):
                 statuses.append({"error": "Cannot modify canceled or filled order"})
                 continue
             old, o = found

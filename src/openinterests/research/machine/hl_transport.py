@@ -73,6 +73,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 import urllib.request
 
 from .execution import (ACCEPTED, REJECTED, UNKNOWN, TransportUnavailable,
@@ -117,6 +118,8 @@ def _redact(text: str) -> str:
 #: décodeur commun aux deux ferait passer le succès de l'un pour celui de
 #: l'autre — et une liste vide pour les deux.
 ORDER, CANCEL = "order", "cancel"
+#: A CHANGE'S SIGNED LIFETIME: the send's own (approved orders, #1136)
+MODIFY_WINDOW_MS = 30_000
 
 
 def read_order_answer(response, *, verb: str = ORDER) -> dict:
@@ -447,11 +450,19 @@ class HyperliquidTransport:
                 "coin": r["coin"], "is_buy": buys, "sz": r["qty"],
                 "limit_px": r["trigger_px"] if r.get("trigger_px") is not None else r["limit_px"],
                 "order_type": kind, "reduce_only": bool(r.get("reduce_only")), "cloid": r["cloid"]}})
+        #: SIGNED WITH ITS EXPIRY (consolidated review of lot B; the send's 30 s, #1136): a change arriving after the
+        #: book was read unchanged is refused by the exchange, never applied late
+        expire = getattr(signer, "set_expires_after", None)
+        if expire is not None:
+            expire(int(time.time() * 1000) + MODIFY_WINDOW_MS)      # before the call: our own fault is never unknown
         try:
             answer = signer.bulk_modify_orders_new(sdk)
         except Exception as exc:
             # After the call, an exception no longer tells « nothing left » from « left, answer lost »: unknown.
             return [{"outcome": UNKNOWN, "why": _redact(f"{type(exc).__name__}: {exc}")[:300]} for _ in requests]
+        finally:
+            if expire is not None:
+                expire(None)
         statuses = ((answer.get("response") or {}).get("data") or {}).get("statuses") \
             if isinstance(answer, dict) and isinstance(answer.get("response"), dict) else None
         if not isinstance(statuses, list) or len(statuses) != len(requests):

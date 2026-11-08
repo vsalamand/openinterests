@@ -2348,6 +2348,23 @@ class Desk:
             return "The stop and the Target must be either side of the entry."
         return limit, stop, target
 
+    def _beyond_liquidation(self, o, limit, stop) -> "str | None":
+        """THE ORDER'S LEVERAGE MUST KEEP THE LIQUIDATION BEYOND THE NEW STOP (consolidated review of lot B, BLOCKER;
+        §0decies M2): the leverage set at the send — the trader's « margin » line —, the contract's maximum read."""
+        from . import margin as mg, market, trader
+        held = next((int(l["leverage"]) for l in reversed(market.read_lines(trader.paths(
+            Path(self.service._momentum))["trades"])) if l.get("event") == "margin"
+            and l.get("intention_id") == o["prop"]["intention_id"] and l.get("leverage")), None)
+        try:
+            top = {a["name"]: int(a.get("maxLeverage") or 0)
+                   for a in self.service._testnet_info({"type": "meta"})["universe"]}[o["coin"]]
+        except Exception:                                   # noqa: BLE001 — unread: nothing asked
+            return "The contract's maximum leverage is not read."
+        allowed = mg.leverage(float(limit), stop, top, short=o["short"])
+        if held is None or allowed is None or held > allowed:
+            return f"Beyond the liquidation at the order's {held}× leverage — cancel the order and place a new one."
+        return None
+
     def modify_preview(self, plan_id, key, value) -> dict:
         """THE ORDER AT A NEW PRICE, BEFORE CONFIRM (§0decies, M1–M2): the size the Profile gives there — the trader's
         own sizing, at the send —, its value, the RR; or why not."""
@@ -2366,6 +2383,10 @@ class Desk:
             if size is None:
                 return {"ok": False, "say": (why or "No size at this price.")[:1].upper() + (why or "No size at this price.")[1:]}
             qty = Decimal(str(size))
+        if key != "target":
+            why = self._beyond_liquidation(o, limit, stop)
+            if why:
+                return {"ok": False, "say": why}
         rr = ui.rr_now(dict(o["plan"], initial_stop=str(stop), target=dict(o["plan"]["target"], price=str(target))), limit)
         return {"ok": True, "qty": f"{qty.normalize():f}", "rr": str(rr) if rr is not None else "—",
                 "size": f"{qty.normalize():f} {ui.short(o['coin'])} · ${trade_view._q(qty * limit, '1'):,}",

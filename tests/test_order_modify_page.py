@@ -111,3 +111,13 @@ def test_on_the_page_the_order_s_stop_is_changed_in_its_window_with_its_size_the
     p.wait_for_function("() => /Stop \\$9\\.9000/.test(document.getElementById('oiprep').innerText.replace(/\\s+/g, ' '))")
     assert "Size 166.66 AVAX · $1,700" in text(p.inner_html("#oiprep"))
     srv.server.shutdown()
+
+
+def test_a_stop_beyond_the_liquidation_is_refused_in_the_window_before_confirm(tmp_path, sdk_types):
+    """Consolidated review of lot B (BLOCKER) and §0decies M2: a level the order's leverage cannot hold is said in the
+    window, never sent."""
+    s = scene(tmp_path)
+    plan = _confirmed(s)
+    got = s.desk.modify_preview(plan, "stop", "9")
+    assert got["ok"] is False and "liquidation" in got["say"], got
+    assert s.desk.modify_order(plan, "stop", "9")["ok"] is False

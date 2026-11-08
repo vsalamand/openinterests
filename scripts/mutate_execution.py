@@ -6258,9 +6258,15 @@ def this_trade"""},
      "old": """                    if l["event"] in ("entry_modify_sent", "entry_modified", "entry_modify_refused")}""",
      "new": """                    if l["event"] in ("entry_modified", "entry_modify_refused")}"""},
     {"property": "M2-modify", "file": TR, "what": "a stop not modified with its limit is left at its old price",
-     "old": """            self._cancel(child)
-        return self._modify_done(""", "new": """            pass
-        return self._modify_done("""},
+     "old": """        if child is not None and parent_ok != child_ok:
+            self._cancel(child)""", "new": """        if child is not None and parent_ok != child_ok:
+            pass"""},
+    {"property": "M2-modify", "file": TR, "what": "a stop beyond the liquidation at the order's leverage is sent",
+     "old": """        if held is None or allowed is None or held > allowed:""", "new": """        if False:"""},
+    {"property": "M2-modify", "file": TR, "what": "a fill during the change leaves the new size resting on top",
+     "old": """        if any(f.get("oid") in before for f in self._fills()):""", "new": """        if False:"""},
+    {"property": "M2-modify", "file": f"{MODULE}/hl_transport.py", "what": "a change is signed without its expiry",
+     "old": """            expire(int(time.time() * 1000) + MODIFY_WINDOW_MS)""", "new": """            expire(None)"""},
     #: MODIFY AN ORDER ON THE BOOK (manual trade mandate §0decies, lot B1)
     {"property": "M2-modify", "file": f"{MODULE}/execution.py", "what": "an accepted modify without a readable oid is an identity",
      "old": """            if outcome == ACCEPTED and oid is not None:""", "new": """            if outcome == ACCEPTED:"""},

@@ -146,3 +146,51 @@ def test_a_stop_not_modified_with_its_limit_is_cancelled_never_left_at_its_old_p
         s.tn.cycle()
     assert _log(s, "entry_modified")
     assert [(t, px, sz) for t, px, sz, _ in _book(s)] == [(False, D("10.2"), D("166.66"))]
+
+
+def test_a_stop_beyond_the_liquidation_at_the_order_s_leverage_is_refused(tmp_path, sdk_types):
+    """Consolidated review of lot B (BLOCKER): a stop moved to $9.00 under a 10× order (liquidation ≈ $9.66) was sent —
+    the position closed at its fill. The leverage the order holds must keep the liquidation beyond the new stop."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    _ask(s, plan_id, stop="9", quantity="41.66")
+    s.tn.cycle()
+    [no] = _log(s, "entry_modify_refused")
+    assert "liquidation" in no["why"] and not [c for c in s.tn.book.calls if c["verb"] == "modify"], no
+
+
+def test_a_limit_refused_with_its_stop_accepted_leaves_no_stop_at_another_size(tmp_path, sdk_types):
+    """Consolidated review of lot B (IMPORTANT): the limit refused, its stop accepted — the stop for 166.66 at $9.90
+    under a limit for 250 at $10.20. The stop that diverged is cancelled; the change refused, said."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    s.tn.book.reject_modify_parent = True
+    _ask(s, plan_id, stop="9.9", quantity="166.66")
+    for _ in range(2):
+        s.tn.cycle()
+    assert _log(s, "entry_modify_refused") and not _log(s, "entry_modified")
+    assert [(t, px, sz) for t, px, sz, _ in _book(s)] == [(False, D("10.2"), D("250"))]
+
+
+def test_a_fill_during_the_change_cancels_the_rest_never_a_bigger_position(tmp_path, sdk_types):
+    """Consolidated review of lot B (IMPORTANT): 100 filled on the old order just before the modify — the new size
+    rested on top, 266.66 held. A fill read on the old order after the change cancels the rest, said."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    s.tn.book.fill_before_modify = D("100")
+    _ask(s, plan_id, stop="9.9", quantity="166.66")
+    for _ in range(4):
+        s.tn.cycle()
+    assert s.held() <= D("166.66"), s.held()
+    assert _log(s, "entry_modify_refused") and not [o for o in s.tn.book.resting.values()
+                                                    if o["coin"] == "AVAX" and not o["reduce_only"]]
+
+
+def test_the_target_alone_never_touches_the_book(tmp_path, sdk_types):
+    """Consolidated review of lot B (MINOR; Hyperliquid's own behaviour): the Target is not on the book — changing it
+    keeps the order's place: no modify sent, the change the record's."""
+    s = scene(tmp_path)
+    plan_id = _confirmed(s)
+    _ask(s, plan_id, target="13", quantity="250")
+    s.tn.cycle()
+    assert _log(s, "entry_modified") and not [c for c in s.tn.book.calls if c["verb"] == "modify"]

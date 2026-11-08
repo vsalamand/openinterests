@@ -537,3 +537,26 @@ def test_a_modify_reports_each_request_s_outcome_and_never_a_guess():
     boom = transport(signer=ModifySigner(boom=ConnectionError("coupure"))).modify(MODIFY)
     assert [g["outcome"] for g in boom] == [HL.UNKNOWN, HL.UNKNOWN]
     assert [g["outcome"] for g in transport(signer=ModifySigner({"status": "err"})).modify(MODIFY)] == [HL.UNKNOWN] * 2
+
+
+
+def test_a_modify_is_signed_with_its_expiry_then_cleared():
+    """Consolidated review of lot B: a change arriving after the book was read unchanged must be refused by the
+    exchange — signed with the send's 30 s, cleared after the call."""
+    import time as _t
+
+    class Expiring(ModifySigner):
+        def __init__(self, answer):
+            super().__init__(answer)
+            self.expiry, self.during = "unset", None
+
+        def set_expires_after(self, v):
+            self.expiry = v
+
+        def bulk_modify_orders_new(self, modify_requests):
+            self.during = self.expiry
+            return super().bulk_modify_orders_new(modify_requests)
+    sdk = Expiring(OK_MODIFIED)
+    now = int(_t.time() * 1000)
+    transport(signer=sdk).modify(MODIFY)
+    assert now + 29_000 <= sdk.during <= now + 31_000 and sdk.expiry is None

@@ -1008,13 +1008,15 @@ class Executor:
             requests.append({"cloid": cloid, "coin": order["coin"], "side": order["side"],
                              "qty": float(change["qty"]), "limit_px": float(change["limit_px"]),
                              "trigger_px": None if change.get("trigger_px") is None else float(change["trigger_px"]),
-                             "reduce_only": order["reduce_only"], "kind": order["kind"]})
+                             "reduce_only": order["reduce_only"], "kind": order["kind"],
+                             #: THE REQUEST IT ANSWERS (consolidated review of lot B): its outcome read for it alone
+                             "ref": change.get("ref")})
         for r in requests:
             self.journal.append({"event": "modify", "cloid": r["cloid"], "coin": r["coin"], "qty": r["qty"],
-                                 "limit_px": r["limit_px"], "trigger_px": r["trigger_px"],
+                                 "limit_px": r["limit_px"], "trigger_px": r["trigger_px"], "ref": r["ref"],
                                  "candidate": self.candidate})
         try:
-            answers = self.transport.modify([dict(r) for r in requests])
+            answers = self.transport.modify([{k: v for k, v in r.items() if k != "ref"} for r in requests])
         except Exception as exc:                            # noqa: BLE001 — after the call, nothing is established
             answers = [{"outcome": UNKNOWN, "why": f"{type(exc).__name__}"}] * len(requests)
         if not isinstance(answers, list) or len(answers) != len(requests):
