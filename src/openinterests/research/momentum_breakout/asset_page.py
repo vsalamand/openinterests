@@ -250,7 +250,7 @@ def prepare_panel(state: dict) -> str:
     requote = ' data-requote="1"' if q and not limit else ""
     #: ITS REVISION, AND WHETHER A VISIT'S END RESETS IT: made in a page, or kept from before revisions (a test's or a
     #: tool's preparation, written by the desk, is kept)
-    rev = f' data-rev="{int(d.get("rev") or 0)}"' + (' data-reset="1"' if d and (d.get("page") or not d.get("rev")) else "")
+    rev = f' data-rev="{int(d.get("rev") or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
     return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
 
 
@@ -797,7 +797,7 @@ function toBlock(){P.scrollIntoView({block:"start",behavior:window.matchMedia("(
 function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
   window.oiReplan({stop:p.stop,target:p.target,entry:p.entry,entry_label:p.entry_label,target_rule:p.target_rule,held:p.held});}
 //: A WHOLE VIEW APPLIED: the panel, the chart's prices, the Orders, Position and History tabs and their counts
-function apply(j){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();}
+function apply(j){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
   Object.keys(j.panes||{}).forEach(function(t){var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
     var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
     if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});}
@@ -820,9 +820,12 @@ function post(changes,say,done){Object.keys(changes).forEach(function(k){pending
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
 //: EACH CHANGE NAMES THE REVISION IT CHANGES, AND THE PAGE AS ITS MAKER (independent review of #1223): a preparation
 //: reset by another page is never rebuilt on a default here — refused, the page read again
-function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=P.dataset.rev||"0";c.page=true;
+var BASE=P.dataset.rev||"0";
+function send(){var c=pending;pending={};inflight=true;var my=++gen;c.base=BASE;c.page=true;
   fetch("/api/asset/prepare",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin,changes:c})}).then(function(r){return r.json();}).then(function(j){
+    //: THE REVISION THE DESK NOW HOLDS: the next change names it, even before the panel is drawn again
+    var rv=/data-rev="(\d+)"/.exec(j.panel||"");if(rv)BASE=rv[1];
     if(Object.keys(pending).length){if(!j.ok)tell(j.say||"Not saved");return send();}
     inflight=false;var ds=dones;dones=[];var latest=my===gen;
     if(!j.ok){if(j.panel&&latest)apply(j);hold(false);tell(j.say||"Not saved");return after();}
@@ -1202,7 +1205,7 @@ window.addEventListener("pageshow",function(e){var prev=null;try{prev=sessionSto
   if(prev===coin||!P.dataset.reset){if(e.persisted)view();return;}
   hold(true);acting=true;fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin})}).then(function(r){return r.json();})
-    .then(function(){acting=false;hold(false);view();}).catch(function(){acting=false;hold(false);view();});});
+    .then(function(j){acting=false;hold(false);if(j&&j.ok)view();}).catch(function(){acting=false;hold(false);});});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
