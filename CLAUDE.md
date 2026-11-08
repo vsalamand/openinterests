@@ -31,23 +31,27 @@ le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
 | `docs/LIVRAISON.md` | 🟢 livraison, preuve, merge | Une seule autorité (§6) |
 | `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, gelé | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent |
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
-| `docs/MACHINE-V2.md` | 🟢 conception vivante du noyau d'exécution (depuis 2026-09-21) | Se modifie par PR ordinaire, datée dans son journal des révisions ; n'est plus gelée par hash |
 | `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
 | `docs/ROADMAP-V5*.md`, `EXPERIMENT-*`, `PREREGISTRATIONS.jsonl`, `docs/v5/` | 🔒 le registre de recherche, immobile | Empreintes épinglées dans `docs/v5/FREEZE.json` à ces chemins : ne jamais les déplacer ni les modifier. **Jamais une spec produit** |
+| `docs/MACHINE-V2.md` et l'histoire de Machine sous `docs/machine/` | 🔒 Machine, l'ancien produit de la recherche d'edge | **Jamais une autorité pour l'app.** L'empreinte de `MACHINE-V2.md` reste épinglée dans `FREEZE.json` : protégé comme tout fichier épinglé tant que la contradiction avec sa mention « document vivant » n'est pas clarifiée (Vincent 2026-11-08). Ce que l'app en réutilise : `docs/README.md` §3 |
 
 **Époques révolues.** Tout document parlant de briefs, cartes, panel, comex,
 harvest X, confluence, veto = roadmaps v1 → v4 ; la machine de recherche
 d'edge est close (2026-09-24) ; le catalogue de spécialistes et la création
-conversationnelle sont abandonnés (2026-09-29). Un document de ces époques
-n'est jamais un argument. Les stratégies sont en pause dans le parcours
-présenté (2026-11-03) ; leur code et leurs contrats sont conservés pour leur
-reprise.
+conversationnelle sont abandonnés (2026-09-29). **Machine** (« Machine V2 »),
+l'exécuteur de la recherche d'edge, est un ancien produit : l'app réutilise
+son noyau d'exécution et sa chaîne d'approbation, jamais ses documents comme
+cadrage. Un document de ces époques n'est jamais un argument ; une empreinte
+le protège, elle ne le rend pas décisionnel. Les stratégies sont en pause
+dans le parcours présenté (2026-11-03) ; leur code et leurs contrats sont
+conservés pour leur reprise.
 
 **Invariant 10/19.** Un protocole gelé ne se modifie **jamais** pour faire
 passer un critère. Toute révision est une nouvelle version hashée qui
 **invalide les résultats antérieurs**. Il protège des résultats contre la
 réoptimisation ; il ne s'applique plus aux sections d'ingénierie de Machine
-V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21).
+V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21) — leur
+empreinte reste néanmoins épinglée et protégée (tableau ci-dessus).
 
 ---
 
@@ -57,7 +61,8 @@ V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21).
 ✅ SUR MAIN — le produit
    src/openinterests/research/momentum_breakout/  l'app : pages, préparation, risque, négociant, Telegram
    src/openinterests/research/strategies/         faits de Markets, aides de prix, stratégies (en pause)
-   src/openinterests/research/machine/            noyau d'exécution, sonde, canary, approbation (Machine V2)
+   src/openinterests/research/machine/            noyau d'exécution et chaîne d'approbation hérités de Machine ;
+                                                  sonde, canary et tour de contrôle : histoire (docs/README.md §3)
    src/openinterests/research/manual.py           le trade manuel, sans stratégie
    src/openinterests/notify/telegram.py           envoi Telegram
    scripts/machine/, deploy/                      services du VPS ; deploy/update.sh (runner auto-hébergé retiré le 2026-10-15)
