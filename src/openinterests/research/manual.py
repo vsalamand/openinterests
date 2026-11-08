@@ -212,7 +212,7 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     #: THE REVISION A PAGE CHANGES (independent review of #1223): reset by another page since, the change is refused —
     #: never a preparation rebuilt on a default under the trader's eyes
     if "base" in changes and str(changes["base"]) != str(int(d.get("rev") or 0)):
-        raise Refused("reset in another page")
+        raise Refused("changed in another page")
     if "direction" in changes:
         if changes["direction"] not in SIDES:
             raise Refused("Long or Short")

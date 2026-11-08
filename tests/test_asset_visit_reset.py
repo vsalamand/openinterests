@@ -126,3 +126,23 @@ def test_a_fifteen_minute_chart_kept_prices_its_windows_on_one_hour(tmp_path, sd
     p.wait_for_selector(".pm.full .lv")
     assert "1h" in asked and "15m" not in asked
     srv.server.shutdown()
+
+
+def test_a_new_visit_never_shows_the_old_preparation_nor_takes_a_gesture_on_it(tmp_path, sdk_types, browser):
+    """Confirmation review of #1223 (IMPORTANT): the reset left after the page's load — the old preparation shown a second
+    or more, its gestures open (refused « another page », or erased in silence). The block is hidden until the reset is
+    answered and the page read again; a slow reset is held here and released."""
+    from tests.inplace_harness import Held
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "11", "stop": "11.5", "page": True})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    held = Held(p, re.compile(r".*/api/asset/leave$"))
+    p.goto(srv.url())
+    held.wait(p, 1)
+    assert not p.is_visible('#oiprep [data-menu="stop"]')                       # the old preparation never shown
+    held.release(0)
+    p.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])')
+    assert p.is_visible("#oiprep [data-set='direction']") and manual.draft(s.root, "AVAX") is None
+    srv.server.shutdown()

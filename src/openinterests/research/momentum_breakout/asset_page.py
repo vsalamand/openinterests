@@ -1200,12 +1200,19 @@ try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[d
 //: independent review of #1223: the back button, a closed tab, an older preparation kept it): the page shown — loaded or
 //: restored from the browser's cache — after another page, in a new tab, drops the preparation made in a page before any
 //: change here; a reload of the same page keeps it; a trade under way is never touched (the desk checks)
-window.addEventListener("pageshow",function(e){var prev=null;try{prev=sessionStorage.getItem("oi.visit");
-  sessionStorage.setItem("oi.visit",coin);}catch(x){}
-  if(prev===coin||!P.dataset.reset){if(e.persisted)view();return;}
-  hold(true);acting=true;fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+//: DECIDED AS THE SCRIPT RUNS, the old preparation hidden meanwhile (confirmation review of #1223: shown a second or more
+//: after the load, its gestures open); a reset not answered within 5 s frees the page, said
+function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");sessionStorage.setItem("oi.visit",coin);}catch(x){}
+  var H=document.documentElement;
+  if(prev===coin||!P.dataset.reset){H.classList.add("oi-visit");if(again)view();return;}
+  H.classList.remove("oi-visit");hold(true);acting=true;var done=false;
+  function free(say){if(done)return;done=true;acting=false;hold(false);H.classList.add("oi-visit");if(say)tell(say);view();}
+  var t=setTimeout(function(){free("Not reset — read again");},5000);
+  fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin})}).then(function(r){return r.json();})
-    .then(function(j){acting=false;hold(false);if(j&&j.ok)view();}).catch(function(){acting=false;hold(false);});});
+    .then(function(){clearTimeout(t);free();}).catch(function(){clearTimeout(t);free("Not reset — read again");});}
+visit(false);
+window.addEventListener("pageshow",function(e){if(e.persisted)visit(true);});
 if(K&&KB&&window.IntersectionObserver){
   KB.addEventListener("click",toBlock);
   //: ONLY WHEN ITS ACT IS POSSIBLE: a disabled bar over the page says nothing the panel does not; set up whatever the
@@ -1294,6 +1301,7 @@ CSS = """
 .pm.full .o+.o{border-top:1px solid #1C1C20}
 .tb.prep.off .lsx,.tb.prep.off .side,.tb.prep.off .hr{opacity:.4;pointer-events:none}
 .pm.full .pmt{align-items:stretch}
+html:not(.oi-visit) #oiprep[data-reset]{visibility:hidden}
 .v6 .tb .side.sh button[aria-pressed=true]{background:rgba(251,113,133,.14);border-color:#FB7185;color:#FB7185}
 .em.pm.full{--pt:calc(14px + env(safe-area-inset-top))}@media (min-width:900px){.em.pm.full{--pt:18px}}
 .pm.full .pmtop{position:sticky;top:calc(-1 * var(--pt));z-index:3;background:inherit;margin-top:calc(-1 * var(--pt));
