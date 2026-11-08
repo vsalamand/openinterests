@@ -282,6 +282,8 @@ LIVE_JS = r"""
 //: faut reset »), restored from the browser's cache too: the asset's page, shown again, then starts a new one
 window.addEventListener("pageshow",function(){try{if(!document.getElementById("oiprep"))sessionStorage.setItem("oi.visit","");}
   catch(e){}});
+//: NEVER A PANEL HIDDEN FOR GOOD: the asset's page's script failed, its visit undecided after 6 s — shown
+setTimeout(function(){document.documentElement.classList.add("oi-visit");},6000);
 //: A TAP SAYS AT ONCE THAT THE PAGE IS OPENING (Vincent, 2026-11-03: a page rendered on demand took seconds, the tap
 //: showed nothing): the bar at the top, the link pressed — never on a new tab, a modifier, a link to the same page
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");

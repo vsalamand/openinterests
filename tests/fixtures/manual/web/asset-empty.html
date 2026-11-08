@@ -566,15 +566,19 @@ try{var lastTf=localStorage.getItem("oi.tf"),tb=lastTf&&TF&&TF.querySelector('[d
 //: change here; a reload of the same page keeps it; a trade under way is never touched (the desk checks)
 //: DECIDED AS THE SCRIPT RUNS, the old preparation hidden meanwhile (confirmation review of #1223: shown a second or more
 //: after the load, its gestures open); a reset not answered within 5 s frees the page, said
-function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");sessionStorage.setItem("oi.visit",coin);}catch(x){}
+function visit(again){var prev=null;try{prev=sessionStorage.getItem("oi.visit");}catch(x){}
   var H=document.documentElement;
-  if(prev===coin||!P.dataset.reset){H.classList.add("oi-visit");if(again)view();return;}
-  H.classList.remove("oi-visit");hold(true);acting=true;var done=false;
-  function free(say){if(done)return;done=true;acting=false;hold(false);H.classList.add("oi-visit");if(say)tell(say);view();}
-  var t=setTimeout(function(){free("Not reset — read again");},5000);
+  function mark(){try{sessionStorage.setItem("oi.visit",coin);}catch(x){}}
+  if(prev===coin||!P.dataset.reset){mark();H.classList.add("oi-visit");if(again)view();return;}
+  //: THE VISIT MARKED ONCE THE RESET IS ANSWERED (confirmation review of #1223: a reload while it waited kept the old
+  //: preparation); its chart lines gone at once
+  H.classList.remove("oi-visit");redraw({held:[],stop:null,target:null,entry:null});hold(true);acting=true;var done=false;
+  function free(ok){if(done)return;done=true;acting=false;hold(false);if(ok)mark();H.classList.add("oi-visit");
+    if(!ok)tell("Couldn't reset — refresh the page");view();}
+  var t=setTimeout(function(){free(false);},5000);
   fetch("/api/asset/leave",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({coin:coin})}).then(function(r){return r.json();})
-    .then(function(){clearTimeout(t);free();}).catch(function(){clearTimeout(t);free("Not reset — read again");});}
+    .then(function(){clearTimeout(t);free(true);}).catch(function(){clearTimeout(t);free(false);});}
 visit(false);
 window.addEventListener("pageshow",function(e){if(e.persisted)visit(true);});
 if(K&&KB&&window.IntersectionObserver){

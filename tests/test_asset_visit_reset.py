@@ -146,3 +146,22 @@ def test_a_new_visit_never_shows_the_old_preparation_nor_takes_a_gesture_on_it(t
     p.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])')
     assert p.is_visible("#oiprep [data-set='direction']") and manual.draft(s.root, "AVAX") is None
     srv.server.shutdown()
+
+
+def test_a_reload_before_the_reset_answers_still_resets(tmp_path, sdk_types, browser):
+    """Confirmation review of #1223 (IMPORTANT): the visit was marked before the reset answered — reloading the empty,
+    waiting panel (a slow phone) kept the old preparation for the whole visit. The visit is marked once the reset is
+    answered: the reload resets again."""
+    from tests.inplace_harness import Held
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "short", "kind": "limit", "entry": "11", "stop": "11.5", "page": True})
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    held = Held(p, re.compile(r".*/api/asset/leave$"))                       # the first reset held, never answered
+    p.goto(srv.url())
+    held.wait(p, 1)
+    p.reload()
+    p.wait_for_selector('#oiprep [data-menu="stop"]:not([data-v])', timeout=8000)
+    assert manual.draft(s.root, "AVAX") is None
+    srv.server.shutdown()
