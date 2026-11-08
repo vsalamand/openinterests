@@ -213,15 +213,17 @@ def main(argv=None) -> int:
     if os.environ.get("OI_NETWORK", NETWORK) != NETWORK:
         print(json.dumps({"refused": "OI_NETWORK is not testnet"}))
         return 2
-    from openinterests.research.machine.hl_transport import ACCOUNT_ENV, HyperliquidTransport
-    transport = HyperliquidTransport(NETWORK)
-    account = os.environ.get(ACCOUNT_ENV) or ""
+    #: THROUGH THE WIRING, THE ONE FRONTIER TO THE EXCHANGE (tests/test_wiring_frontier.py): its signer passes the
+    #: trial's Cloid objects as they are; the account from its own environment
+    from openinterests.research.machine.wiring import Wiring
+    wiring = Wiring(network=NETWORK)
+    account = wiring.account or ""
     if not account:
-        print(json.dumps({"refused": f"${ACCOUNT_ENV} absent"}))
+        print(json.dumps({"refused": "the account address is absent"}))
         return 2
     try:
-        report = modify_attached(transport._signing(), transport._info, account=account, coin=args.coin,
-                                 network=transport.network)
+        report = modify_attached(wiring.signer, wiring.transport._info, account=account, coin=args.coin,
+                                 network=wiring.network)
     except Refused as exc:
         print(json.dumps({"refused": str(exc)}))
         return 3
