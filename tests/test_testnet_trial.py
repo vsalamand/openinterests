@@ -224,3 +224,53 @@ def test_any_order_left_on_the_market_is_an_exposure(sdk_types):
     fake.bulk_orders = bulk
     report = _run(fake)
     assert report["outcome"] == "exposure" and trial.exit_code(report) == 4, report
+
+
+def test_the_script_runs_as_the_vps_runs_it_without_an_import_path(tmp_path):
+    """The authorised trial of 2026-11-08 stopped at once, exit 1, nothing sent: « No module named 'openinterests' » —
+    systemd-run gives no import path. Run as there, from a foreign directory, isolated from any PYTHONPATH: it reaches
+    its own refusal (no account), never an import error."""
+    import os
+    import subprocess
+    import sys
+    script = Path(__file__).parents[1] / "scripts/machine/testnet_trial.py"
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "HL_ACCOUNT_ADDRESS", "HL_AGENT_KEY")}
+    env["OI_NETWORK"] = "testnet"
+    got = subprocess.run([sys.executable, "-I", str(script), "modify-attached"], cwd=tmp_path, env=env,
+                         capture_output=True, text=True, timeout=60)
+    assert "No module named" not in got.stderr, got.stderr[-500:]
+    assert got.returncode == 2 and "absent" in got.stdout, (got.returncode, got.stdout, got.stderr[-300:])
+
+
+def test_every_call_binds_to_the_real_sdk():
+    """A permissive double hides the real SDK's contract (memory of 2026-09): each call the trial makes is bound to the
+    installed hyperliquid SDK's own signature, with the very arguments the trial passes."""
+    import inspect
+    exchange = pytest.importorskip("hyperliquid.exchange").Exchange
+    seen = {}
+
+    class Recorder(Fake):
+        def bulk_orders(self, *a, **k):
+            seen["bulk_orders"] = (a, k)
+            return super().bulk_orders(*a, **k)
+
+        def modify_order(self, *a, **k):
+            seen.setdefault("modify_order", (a, k))
+            return super().modify_order(*a, **k)
+
+        def cancel(self, *a, **k):
+            seen.setdefault("cancel", (a, k))
+            return super().cancel(*a, **k)
+
+        def market_close(self, *a, **k):
+            seen["market_close"] = (a, k)
+            self.position = "0"
+            return {"status": "ok"}
+
+    class Filled(Recorder, Filling):
+        pass
+    _run(Recorder())
+    _run(Filled())
+    for name, (a, k) in seen.items():
+        inspect.signature(getattr(exchange, name)).bind(None, *a, **k)      # None stands for self
+    assert set(seen) == {"bulk_orders", "modify_order", "cancel", "market_close"}
