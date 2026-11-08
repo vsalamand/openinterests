@@ -29,7 +29,7 @@ from pathlib import Path
 NETWORK = "testnet"
 MAX_NOTIONAL = D("20")
 TARGET_NOTIONAL = D("12")
-AWAY = D("0.80")                    # a buy limit at 80 % of the price at most: 20 % away, never filled
+AWAY = D("0.80")                    # a buy limit at 80 % of the price at most: 20 % away — a fill still handled
 STOP_UNDER = D("0.95")              # the attached stop 5 % under the limit
 TRIAL_PREFIX = "0x7e57"             # every trial order's client id starts so: ours, and only ours, cancelled
 REPORTS = Path("/var/lib/openinterests/momentum-breakout/testnet/trials")
@@ -91,12 +91,19 @@ def modify_attached(ex, info, *, account: str, coin: str, network: str, pause=la
             raise Refused(f"bounds not met at {px} × {sz} (price {mark}): nothing sent")
     from hyperliquid.utils.types import Cloid
     parent, child = _cloid(), _cloid()
-    report = {"network": network, "coin": coin, "mark": str(mark), "steps": [], "filled": False}
+    report = {"network": network, "coin": coin, "mark": str(mark), "steps": [], "filled": False, "answer_errors": []}
+    oids = set()
 
     def step(name, answer):
         pause()
-        report["steps"].append({"step": name, "answer": answer, "book": _seen(
-            info({"type": "frontendOpenOrders", "user": account}), coin)})
+        book = info({"type": "frontendOpenOrders", "user": account})
+        #: THE TRIAL'S ORDERS BY THEIR EXCHANGE ID: what fills under them is the trial's
+        oids.update(int(o["oid"]) for o in _ours(book, coin) if o.get("oid") is not None)
+        oids.update(_answered_oids(answer))
+        #: AN ANSWER IS READ, never assumed: a status « error » is the exchange's refusal, said
+        if not _ok(answer):
+            report["answer_errors"].append({"step": name, "answer": str(answer)[:300]})
+        report["steps"].append({"step": name, "answer": answer, "book": _seen(book, coin)})
     try:
         step("place limit + attached stop", ex.bulk_orders([
             {"coin": coin, "is_buy": True, "sz": float(z1), "limit_px": float(l1), "order_type": {"limit": {"tif": "Gtc"}},
@@ -113,7 +120,7 @@ def modify_attached(ex, info, *, account: str, coin: str, network: str, pause=la
             cloid=Cloid.from_str(child)))
     except Exception as exc:                                # noqa: BLE001 — said, then cleaned, never a success
         report["error"] = type(exc).__name__
-    report.update(_clean(ex, info, account=account, coin=coin, pause=pause, report=report))
+    report.update(_clean(ex, info, account=account, coin=coin, pause=pause, report=report, oids=oids))
     return report
 
 
@@ -123,7 +130,26 @@ def _position(info, account, coin) -> D:
                D(0))
 
 
-def _clean(ex, info, *, account, coin, pause, report) -> dict:
+def _answered_oids(answer) -> set:
+    """The exchange ids an order answer names — « resting » or « filled » — gone from the book before it is read."""
+    data = (answer.get("response") or {}).get("data") if isinstance(answer, dict) and isinstance(answer.get("response"), dict) else None
+    out = set()
+    for x in (data or {}).get("statuses") or []:
+        for k in ("resting", "filled"):
+            if isinstance(x, dict) and isinstance(x.get(k), dict) and x[k].get("oid") is not None:
+                out.add(int(x[k]["oid"]))
+    return out
+
+
+def _ok(answer) -> bool:
+    """An exchange answer that refused nothing: « ok », and no status naming an error."""
+    if not isinstance(answer, dict) or answer.get("status") != "ok":
+        return False
+    data = (answer.get("response") or {}).get("data") if isinstance(answer.get("response"), dict) else None
+    return not any(isinstance(x, dict) and "error" in x for x in ((data or {}).get("statuses") or []))
+
+
+def _clean(ex, info, *, account, coin, pause, report, oids=()) -> dict:
     """WHAT IS LEFT DECIDES (GPT review of #1226: a refused cancel left two orders and nothing said it): the trial's
     orders cancelled and READ again, up to three times; a position — the trial's own, the market held none — closed
     reduce-only and read again. « clean », « exposure » or « unknown », never assumed."""
@@ -139,8 +165,16 @@ def _clean(ex, info, *, account, coin, pause, report) -> dict:
                 except Exception as exc:                    # noqa: BLE001 — the read after decides
                     report.setdefault("cancels", []).append(f"{o.get('oid')}: {type(exc).__name__}")
             pause()
-        left = _ours(info({"type": "frontendOpenOrders", "user": account}), coin)
+        #: ANY ORDER LEFT ON THE MARKET (it was empty at the start), the trial's id or not: listed, never cancelled
+        #: blindly (consolidated review of #1228)
+        left = [o for o in info({"type": "frontendOpenOrders", "user": account}) if o.get("coin") == coin]
         held = _position(info, account, coin)
+        #: THE TRIAL'S FILLS, READ (a fill then its stop leaves the account flat): never « never filled »
+        fills = [f for f in info({"type": "userFills", "user": account}) if f.get("coin") == coin
+                 and int(f.get("oid") or -1) in set(oids)]
+        if fills:
+            report["filled"] = True
+            report["fills"] = [{k: f.get(k) for k in ("oid", "sz", "px", "side", "dir", "time")} for f in fills]
         if held != 0:
             #: A FILL (20 % away is no guarantee): the trial's position closed reduce-only, then read again
             report["filled"] = True
@@ -159,8 +193,11 @@ def _clean(ex, info, *, account, coin, pause, report) -> dict:
 
 
 def exit_code(report: dict) -> int:
-    """0 only for a clean, complete trial; 4 an exposure left; 5 not read; 6 cleaned after an error midway."""
-    return {"exposure": 4, "unknown": 5}.get(report.get("outcome"), 6 if report.get("error") else 0)
+    """0 only for a clean, complete trial; 4 an exposure left; 5 not read; 6 clean but not complete — an error midway,
+    an answer refused, or a fill (closed or stopped)."""
+    if report.get("outcome") in ("exposure", "unknown"):
+        return {"exposure": 4, "unknown": 5}[report["outcome"]]
+    return 6 if report.get("error") or report.get("answer_errors") or report.get("filled") else 0
 
 
 def main(argv=None) -> int:

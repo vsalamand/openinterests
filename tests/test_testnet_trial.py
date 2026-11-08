@@ -18,10 +18,11 @@ SPEC.loader.exec_module(trial)
 
 
 class Fake:
-    """Testnet as the trial reads and writes it: a book of the account's orders, by client id."""
+    """Testnet as the trial reads and writes it: a book of the account's orders, by client id; the account's fills."""
 
     def __init__(self, *, mark="2000", position="0", other=False, fail_at=None):
         self.mark, self.position, self.fail_at, self.calls, self.book, self.oid = mark, position, fail_at, [], {}, 100
+        self.fills = []
         if other:
             self.book["x"] = {"coin": "ETH", "oid": 1, "cloid": "0xabc", "limitPx": "1500", "sz": "0.01"}
 
@@ -35,6 +36,8 @@ class Fake:
             return {"assetPositions": [{"position": {"coin": "ETH", "szi": self.position}}]}
         if t == "frontendOpenOrders":
             return list(self.book.values())
+        if t == "userFills":
+            return list(self.fills)
         raise AssertionError(t)
 
     def _maybe_fail(self, name):
@@ -50,12 +53,17 @@ class Fake:
             self.book[o["cloid"].to_raw()] = {"coin": o["coin"], "oid": self.oid, "cloid": o["cloid"].to_raw(),
                                               "limitPx": str(o["limit_px"]), "triggerPx": str(px), "sz": str(o["sz"]),
                                               "isTrigger": "trigger" in o["order_type"]}
-        return {"status": "ok"}
+        #: AS HYPERLIQUID ANSWERS: one status per order, its exchange id
+        return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+            {"resting": {"oid": self.oid - len(orders) + 1 + i}} for i in range(len(orders))]}}}
 
     def modify_order(self, oid, coin, is_buy, sz, px, order_type, reduce_only=False, cloid=None):
         self.calls.append(("modify", oid.to_raw(), sz, px))
         self._maybe_fail("modify")
-        o = self.book[oid.to_raw()]
+        o = self.book.get(oid.to_raw())
+        if o is None:                                   # as Hyperliquid answers a modify of a filled or gone order
+            return {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+                {"error": "Cannot modify canceled or filled order"}]}}}
         o["sz"], o["limitPx"] = str(sz), str(px)
         return {"status": "ok"}
 
@@ -126,14 +134,19 @@ class Refusing(Fake):
 class Filling(Fake):
     """An exchange filling the trial's limit at once: a position the trial must close and say."""
 
-    def __init__(self, close_ok=True, **kw):
+    def __init__(self, close_ok=True, stop_fires=False, **kw):
         super().__init__(**kw)
-        self.close_ok = close_ok
+        self.close_ok, self.stop_fires = close_ok, stop_fires
 
     def bulk_orders(self, orders, builder, grouping):
         out = super().bulk_orders(orders, builder, grouping)
+        o = self.book.pop(orders[0]["cloid"].to_raw())
         self.position = str(orders[0]["sz"])
-        del self.book[orders[0]["cloid"].to_raw()]
+        self.fills.append({"coin": "ETH", "oid": o["oid"], "sz": o["sz"], "px": o["limitPx"]})
+        if self.stop_fires:                             # the child stop then triggers: flat again, nothing resting
+            c = self.book.pop(orders[1]["cloid"].to_raw())
+            self.fills.append({"coin": "ETH", "oid": c["oid"], "sz": c["sz"], "px": c["limitPx"]})
+            self.position = "0"
         return out
 
     def market_close(self, coin, *a, **k):
@@ -180,3 +193,34 @@ def test_a_book_not_read_at_the_end_is_unknown_never_clean(sdk_types):
     fake.info = info
     report = _run(fake)
     assert report["outcome"] == "unknown" and trial.exit_code(report) == 5, report
+
+
+def test_a_fill_is_never_a_complete_success_even_closed_or_stopped(sdk_types):
+    """Consolidated review of #1228 (IMPORTANT): a fill closed exited 0; a fill then the child stop left the account
+    flat and the fill unseen. The trial's own fills, read from the account, say it; the exit is never 0."""
+    report = _run(Filling())
+    assert report["filled"] and report["outcome"] == "clean" and trial.exit_code(report) != 0, report
+    report = _run(Filling(stop_fires=True))
+    assert report["filled"] and trial.exit_code(report) != 0, report
+
+
+def test_an_answer_with_an_error_is_counted(sdk_types):
+    """Consolidated review of #1228: a modify refused in its answer (a status « error ») passed silently."""
+    report = _run(Filling())
+    assert report["answer_errors"] and trial.exit_code(report) != 0, report
+
+
+def test_any_order_left_on_the_market_is_an_exposure(sdk_types):
+    """Consolidated review of #1228: the market was empty at the start — an order left there without the trial's client
+    id (a child listed without one) is still an exposure, listed, never cancelled blindly."""
+    fake = Fake()
+    real = fake.bulk_orders
+
+    def bulk(orders, builder, grouping):
+        out = real(orders, builder, grouping)
+        child = fake.book.pop(orders[1]["cloid"].to_raw())
+        fake.book["anon"] = dict(child, cloid=None)
+        return out
+    fake.bulk_orders = bulk
+    report = _run(fake)
+    assert report["outcome"] == "exposure" and trial.exit_code(report) == 4, report
