@@ -185,16 +185,17 @@ jours, avant de reprendre les stratégies.
 (`openinterests-reviews/51-portfolio-cadrage/`, v4 `c21cd9f`, page https://claude.ai/artifact/9DyPGrtCrTACUCTTw4quqw),
 cinq décisions de Vincent en commentaires, deux revues indépendantes et une revue GPT (GO WITH CONDITIONS) fermées ;
 revue close par Vincent le 2026-11-09 : « Utilise la v4 comme base du relais à Opus ». **Mandat :
-`docs/machine/PORTFOLIO-MANDATE.md`** (révision 1). Ce qu'il livre : deux onglets Markets · Portfolio ; Portfolio en
+`docs/machine/PORTFOLIO-MANDATE.md`** (révision 2 : quatre décisions de Vincent du 2026-11-09 avant le code, et ses trois précisions,
+§0ter ; le contrat de capital R5 amendé ratifié et mergé, #1253). Ce qu'il livre : deux onglets Markets · Portfolio ; Portfolio en
 quatre vues (Positions, History, Risk, Playbook) sous un en-tête commun (solde, courbe, 24h) ; le risque réglé par le
 parcours « Set my risk » (Trading capital · Daily move · Max loss per trade) ; la taille d'un ordre = minimum de trois
 tailles, par position, le mouvement du jour dit comme une estimation ; History bornée aux périodes de Hyperliquid
 (24h · 7d · 30d · All), le résultat hors dépôts et ses quatre parts ; la volatilité (ATR 14 %) dans Markets et Data ;
 les états dégradés dans les mots de l'utilisateur ; le menu du compte remplacé par l'engrenage de Portfolio. Opus
 construit (lots A – G), affine l'UX/UI dans le cadre retenu et présente les vrais écrans en **une validation groupée
-(UX-P2)** ; seuls les changements matériels de risque, de périmètre ou de budget remontent. **Ratification distincte
-de Vincent : le contrat de capital révision 5 amendée** (lot G, texte en annexe du cadrage) avant le déploiement du
-lot C. Budget 3 750 – 5 050 lignes, 23 – 27 PR, 15 – 19,5 jours ; ligne d'arrêt au jour 24 du premier commit.
+(UX-P2)** ; seuls les changements matériels de risque, de périmètre ou de budget remontent. **Le contrat de capital
+révision 5 amendée est ratifié** (Vincent, 2026-11-09, #1253 à e3f32c53, mergé cbdab81c) : le lot C peut se déployer
+après UX-P2 ; aucune opération Mainnet n'en découle. Budget 3 750 – 5 050 lignes, 23 – 27 PR, 15 – 19,5 jours ; ligne d'arrêt au jour 24 du premier commit.
 
 
 **Livré et déployé le 2026-11-09 : les filtres globaux de Markets** (cadrage, maquettes et vrais écrans
