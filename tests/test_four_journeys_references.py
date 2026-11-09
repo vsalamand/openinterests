@@ -54,7 +54,7 @@ def played(tmp_path, sdk_types):
     js.trigger()
     heads["C resting"] = d.state(ids["C"])["head"]
     out["journeys-cycle-resting-c.html"] = _card(js, "COINC", trader=True)
-    out["journeys-positions-orders.html"] = files()["positions.html"]
+    out["journeys-positions-orders.html"] = files()["portfolio/index.html"]
     js.fill("C", 100)
     out["journeys-cycle-partly-filled-c.html"] = _card(js, "COINC", trader=True)
     js.fill("C", 212)
