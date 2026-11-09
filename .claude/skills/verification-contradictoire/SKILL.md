@@ -25,6 +25,9 @@ Suivre l'action pas à pas, chaque pas qui touche l'extérieur (exchange, fichie
 rupture, et pour chacun :
 
 - **Échec** : refusé ; sans réponse ; réponse perdue mais appliquée ; exception avant ou après l'appel.
+- **Absence** : un journal, un fichier ou une ligne qui manque — absent n'est pas vide. Une garde qui conclut « rien
+  ne l'interdit » depuis une lecture vide ou absente se renverse : elle exige la preuve positive (le registre présent
+  et intact, la ligne attendue lue), sinon l'état est gardé.
 - **Partiel** : une seule de plusieurs jambes acceptée (un ordre et son stop attaché) ; une part remplie ; une écriture
   faite et pas l'autre ; un arrêt entre les deux.
 - **Changement d'état pendant l'action** : un remplissage, une annulation, une autre demande, un redémarrage, le prix
@@ -68,6 +71,9 @@ avant de le dire fermé.
 - Sur le correctif lui-même (étape 5) : un remplissage sur le nouvel ordre avant le retour en arrière ; l'annulation
   du dernier repli répondue sans effet — l'ordre annoncé annulé restait au carnet ; l'annulation immédiate d'un parent
   en partie rempli emportait son stop attaché — ce qui était rempli restait un cycle sans stop.
+- « Une préparation vit le temps de sa visite » (2026-11-09, #1243) : la garde qui protégeait un trade confirmé lisait
+  « aucune décision » dans un journal abîmé, puis dans un journal absent — un ordre au carnet annulé par une simple
+  visite. Absent ou illisible n'est jamais une preuve (étape 2, absence).
 - Sur la preuve (étape 4) : des relectures de mutations incluaient le test de cohérence des ancres, qui échoue dès
   qu'un fichier est muté — chaque mutation « tuée » sans rien mesurer ; rejouées honnêtement, deux survivaient.
 
