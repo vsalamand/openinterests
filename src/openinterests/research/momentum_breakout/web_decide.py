@@ -1368,8 +1368,8 @@ class Desk:
     def _still_preparing(self, m) -> bool:
         """A MANUAL TRADE STILL ITS PAGE'S PREPARATION, PROVED (independent review of #1243: a decisions' register
         broken read a confirmed order « to decide », and a visit cancelled it): every register read whole — the
-        proposals, the decisions, the trader's —, no decision on its proposal, nothing from the trader for it. Unread
-        is never « a preparation »."""
+        proposals, the decisions, the trader's —, its proposal read, no decision on it, nothing from the trader for it.
+        Unread or absent is never « a preparation »: the state is kept, Cancel stays its gesture."""
         from openinterests.research import recommendations_telegram as rt
         from ..machine.l4 import registry
         from . import trader
@@ -1379,10 +1379,14 @@ class Desk:
                      registry.read(trader.paths(Path(self.service._momentum))["trades"])]
         except Exception:                                   # noqa: BLE001 — unread: not proved
             return False
-        if any(r.get("verdict") not in (registry.INTACT, registry.ABSENT) for r in reads):
+        #: ABSENT IS NOT EMPTY (consolidated review of #1243 at e339ba5c: the proposals' register gone, a confirmed
+        #: order withdrawn): every register present and whole, and the trade's own proposal read in it
+        if any(r.get("verdict") != registry.INTACT for r in reads):
             return False
         idents = {l.get("intention_id") for l in reads[0].get("lines") or () if l.get("event") == "proposée"
                   and rt.is_recommendation(l) and rt.rec_id_of(l) == m["id"]}
+        if not idents:
+            return False
         return not any(l.get("intention_id") in idents for r in reads[1:] for l in r.get("lines") or ())
 
     def _give_back(self, m) -> None:

@@ -189,3 +189,64 @@ def test_a_trade_confirmed_and_not_yet_sent_is_never_withdrawn_by_a_visit(tmp_pa
         dec.write_text("".join(raw))
     assert not s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))["ok"]
     assert not recs.revoked(s.root, st["plan_id"])
+
+
+def _hidden(path):
+    """A register gone for a while: moved aside, given back after."""
+    from pathlib import Path
+    p = Path(path)
+    aside = p.with_name(p.name + ".aside")
+    p.rename(aside)
+    return lambda: aside.rename(p)
+
+
+def test_a_register_gone_never_proves_a_preparation_an_order_on_the_book_stays(tmp_path, sdk_types):
+    """Consolidated review of #1243 at e339ba5c (BLOCKER, reproduced): the proposals' register absent, no proposal
+    found, nothing decided on it — the confirmed trade read « a preparation », withdrawn, and its entry and stop
+    cancelled once the register came back. Absent is not empty: unknown, the state kept."""
+    from pathlib import Path
+    s = scene(tmp_path)
+    plan = _page_confirmed(s)
+    back = _hidden(s.desk.service.repondeur._intentions)
+    try:
+        assert not s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))["ok"]
+    finally:
+        back()
+    assert not recs.revoked(s.root, plan)
+    for _ in range(2):
+        s.tn.cycle()
+    assert [o for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and not o["reduce_only"]]
+
+
+def test_a_decisions_register_gone_never_withdraws_a_trade_confirmed_not_yet_sent(tmp_path, sdk_types):
+    from pathlib import Path
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "page": True})
+    st = s.desk.approve_asset("AVAX")["state"]
+    assert s.desk.press(st["plan_id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    back = _hidden(Path(s.desk.service.repondeur._intentions).with_name("decisions.jsonl"))
+    try:
+        assert not s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))["ok"]
+    finally:
+        back()
+    assert not recs.revoked(s.root, st["plan_id"])
+
+
+def test_a_proposals_register_whole_but_without_the_trade_s_proposal_proves_nothing(tmp_path, sdk_types):
+    """Its own guard: the proposals' register whole but older — restored from a copy before the trade's proposal —, the
+    confirmed order unseen by the decisions' and the trader's reads. No proposal read is no preparation proved."""
+    from pathlib import Path
+    from openinterests.research.machine.l4 import registry
+    s = scene(tmp_path)
+    plan = _page_confirmed(s)
+    path = Path(s.desk.service.repondeur._intentions)
+    raw = path.read_text().splitlines(keepends=True)
+    cut = next(i for i, x in enumerate(raw) if plan in x and '"proposée"' in x)
+    kept = path.read_text()
+    path.write_text("".join(raw[:cut]))
+    try:
+        assert registry.read(path)["verdict"] == registry.INTACT
+        assert not s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))["ok"]
+    finally:
+        path.write_text(kept)
+    assert not recs.revoked(s.root, plan)
