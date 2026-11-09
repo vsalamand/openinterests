@@ -6,7 +6,8 @@ Four reads of the network's public `info`, each kept apart per network under `<r
   with « Last read HH:MM » —; never read: None, never zero.
 - `ledger`: the deposits, withdrawals and transfers (`userNonFundingLedgerUpdates`), read on from the last row kept.
 - `account_fills`: EVERY fill of the account, the app's and the others (`userFills`, which stops at 2 000 rows: past
-  that, `userFillsByTime` page by page, forward), kept once each by trade id.
+  that, `userFillsByTime` page by page, forward), kept once each by trade id — and the instant from which they are
+  complete when Hyperliquid's 10 000 most recent fills did not reach the first one.
 - `funding`: the funding paid or received, `trades.funding`'s pages kept in the network's folder.
 The last three are read at most once a minute too; a read that fails is None — « Not available » —, never an empty
 list taken for « nothing happened ».
@@ -26,6 +27,8 @@ FILLS_FILE = "web-account-fills.json"
 EVERY_MS = 60_000
 #: HYPERLIQUID'S CAP ON `userFills` AND ON A PAGE OF `userFillsByTime`
 FILLS_CAP = 2000
+#: THE FILLS `userFillsByTime` SERVES AT ALL: the 10 000 most recent
+HISTORY_CAP = 10_000
 PERIODS = ("day", "week", "month", "allTime")
 
 
@@ -101,17 +104,19 @@ def _forward(ask, body, start, seen: set, key, cap=None) -> list:
         start = last if last > start else start + 1
 
 
-def _rows(path: Path, now_ms: int, fetch) -> "list | None":
-    """The rows kept at `path`, read on by `fetch(kept rows) → new rows` at most once a minute."""
+def _rows(path: Path, now_ms: int, fetch) -> "dict | None":
+    """What is kept at `path` (`rows`, oldest first, and what `fetch` notes beside them), read on by `fetch(kept) →
+    new rows` at most once a minute."""
     kept = _load(path, {"rows": [], "read_at_ms": -EVERY_MS})
     if now_ms - kept["read_at_ms"] < EVERY_MS:
-        return kept["rows"]
+        return kept
     try:
-        rows = sorted(kept["rows"] + fetch(kept["rows"]), key=lambda x: int(x["time"]))
+        kept["rows"] = sorted(kept["rows"] + fetch(kept), key=lambda x: int(x["time"]))
     except Exception:                                   # noqa: BLE001 — unread: None, never « nothing happened »
         return None
-    _keep(path, {"rows": rows, "read_at_ms": now_ms})
-    return rows
+    kept["read_at_ms"] = now_ms
+    _keep(path, kept)
+    return kept
 
 
 def _ledger_key(x) -> str:
@@ -125,30 +130,36 @@ def ledger(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "l
     ask = _asker(net, read, pacer)
 
     def fetch(kept):
-        start = max((int(x["time"]) for x in kept), default=0)
+        start = max((int(x["time"]) for x in kept["rows"]), default=0)
         return _forward(ask, {"type": "userNonFundingLedgerUpdates", "user": address}, start,
-                        {_ledger_key(x) for x in kept}, _ledger_key)
-    return _rows(folder(root, net) / LEDGER_FILE, now_ms, fetch)
+                        {_ledger_key(x) for x in kept["rows"]}, _ledger_key)
+    got = _rows(folder(root, net) / LEDGER_FILE, now_ms, fetch)
+    return None if got is None else got["rows"]
 
 
-def account_fills(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "list | None":
-    """Every fill of the account, oldest first, once each (`tid`)."""
+def account_fills(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "dict | None":
+    """`{"rows": every fill of the account, oldest first, once each (`tid`), "complete_from_ms": None, or the instant
+    of the oldest fill kept when Hyperliquid's 10 000 most recent did not reach the first fill — before it, unknown}`."""
     if not address:
         return None
     ask = _asker(net, read, pacer)
 
     def fetch(kept):
-        seen = {x["tid"] for x in kept}
-        if not kept:
+        rows = kept["rows"]
+        if rows:
+            start = max(int(x["time"]) for x in rows)
+        else:
             got = ask({"type": "userFills", "user": address})
             if len(got) < FILLS_CAP:
                 return got
             start = 0                                   # capped: the whole history, from the first fill on
-        else:
-            start = max(int(x["time"]) for x in kept)
-        return _forward(ask, {"type": "userFillsByTime", "user": address}, start, seen, lambda x: x["tid"],
-                        FILLS_CAP)
-    return _rows(folder(root, net) / FILLS_FILE, now_ms, fetch)
+        new = _forward(ask, {"type": "userFillsByTime", "user": address}, start, {x["tid"] for x in rows},
+                       lambda x: x["tid"], FILLS_CAP)
+        if not rows and len(new) >= HISTORY_CAP:
+            kept["complete_from_ms"] = min(int(x["time"]) for x in new)
+        return new
+    got = _rows(folder(root, net) / FILLS_FILE, now_ms, fetch)
+    return None if got is None else {"rows": got["rows"], "complete_from_ms": got.get("complete_from_ms")}
 
 
 def funding(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "list | None":
