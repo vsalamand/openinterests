@@ -706,7 +706,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
             opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"], capture=capture,
             perps=market.perps(values, before=(oi_24h or {}).get(coin)),
             net=net_of(f, orders, known, funding_rows), execution=entry_execution(f, summary or {}))
-        return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
+        return ui.shell(f"{ui.short(coin)} trade", "Portfolio", body, tabs=False)
     block = market.closed_block(
         f, coin=coin, size=D(str(pos["size"])), entry=D(str(pos["entry"])), exit_=facts["exit"],
         stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else D(str(pos["size"])),
@@ -714,7 +714,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
         opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
     body = (_head(coin, "journal.html", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">' + block + "</div></div>")
-    return ui.shell(f"{ui.short(coin)} trade", "Journal", body, tabs=False)
+    return ui.shell(f"{ui.short(coin)} trade", "Portfolio", body, tabs=False)
 
 
 def ended_page(f, *, candles) -> str:
@@ -732,7 +732,7 @@ def ended_page(f, *, candles) -> str:
     body = (_head(coin, "journal.html", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">'
             + market.ended_block(f) + "</div></div>")
-    return ui.shell(f"{ui.short(coin)} plan", "Journal", body, tabs=False)
+    return ui.shell(f"{ui.short(coin)} plan", "Portfolio", body, tabs=False)
 
 
 def ms_now() -> int:
@@ -787,11 +787,11 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     held = [f["instrument"] for f in positions if ui.is_open(f)]
     b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
         if address and read_book is not None else None
-    files = {"positions.html": ui.shell("Positions", "Positions",
+    files = {"positions.html": ui.shell("Positions", "Portfolio",
                                         positions_body(positions, marks=marks, capture=capture, book=b,
                                                        orders=orders, now_ms=(capture or {}).get("t_ms"),
                                                        anomalies=_anomalies(root))),
-             "journal.html": ui.shell("Journal", "Journal", journal_body(listed, summary=summary, closes=closes,
+             "journal.html": ui.shell("Journal", "Portfolio", journal_body(listed, summary=summary, closes=closes,
                                                                          nets=nets)),
              #: PERFORMANCE REMOVED (manual trade process mandate, revision 6, §0quinquies.6): its former address
              #: sent on to the Journal

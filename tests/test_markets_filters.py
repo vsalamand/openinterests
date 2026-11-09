@@ -173,7 +173,7 @@ def test_the_search_is_in_the_navigation_bar_of_every_page():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, extra=FACTS)
     for k in ("index.html", "search.html"):
         assert files[k].count('class="iconbtn nsearch" href="search.html"') == 1
-    assert 'class="rhead gfh"' in files["index.html"] and 'href="search.html"' not in files["index.html"].split('<div class="page')[1]
+    assert 'class="rhead gfh"' in files["index.html"] and 'href="search.html"' not in files["index.html"].split('<div class="page')[1].split('<nav class="tabs">')[0]
 
 
 def test_the_asset_page_left_pane_says_its_scope_back_to_markets():

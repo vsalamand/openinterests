@@ -222,25 +222,24 @@ def test_no_explanatory_sentence_on_the_page(tmp_path):
 
 # -- the account menu ---------------------------------------------------------------------------
 
-def test_every_dashboard_page_has_the_account_menu(monkeypatch):
+def test_every_dashboard_page_names_testnet_without_a_menu(monkeypatch):
     monkeypatch.setattr(ui, "ACCOUNT", ADDR)
-    for page in (ui.shell("Markets", "Markets", ""), ui.shell("SUI plan", "Markets", "", tabs=False)):
-        assert '<details class="acctm">' in page
-        assert "Testnet · 0x2e50…6ba7" in page
-        assert '<a href="profile/capital/">Capital and risk</a>' in page
-    monkeypatch.setattr(ui, "ACCOUNT", None)
-    assert "Testnet ·" not in ui.shell("Markets", "Markets", "")
+    for page in (ui.shell("Markets", "Markets", "", network="Testnet"),
+                 ui.shell("SUI plan", "Markets", "", tabs=False, network="Testnet")):
+        assert '<span class="netl">Testnet</span>' in page and "acctm" not in page and "0x2e50" not in page
 
 
-def test_the_menu_s_account_is_scoped_to_its_render(tmp_path):
+def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
     """The address never leaks from one render into pages rendered later (the pinned references)."""
     from openinterests.research.momentum_breakout import pages, trader
     p = trader.paths(tmp_path)["state"]
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"account": ADDR}))
     assert ui.ACCOUNT is None
-    assert "0x2e50…6ba7" in pages.render_live(tmp_path, [], rendered_ms=NOW)["index.html"]
-    assert ui.ACCOUNT is None and "0x2e50" not in ui.shell("Markets", "Markets", "")
+    seen = []
+    monkeypatch.setattr(ui, "network_label", lambda n: seen.append(ui.ACCOUNT) or "")
+    pages.render_live(tmp_path, [], rendered_ms=NOW)
+    assert ADDR in seen and ui.ACCOUNT is None
 
 
 def test_the_page_is_a_detail_page_at_its_address(tmp_path):
@@ -260,7 +259,7 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     files = pages.render_live(tmp_path, [], rendered_ms=NOW, strategy_dexes={"xyz"})
     t = text(files["profile/capital/index.html"])
     assert "Perps · Hyperliquid $81.03" in t and "Perps · xyz $0.00" in t
-    assert "Testnet · 0x2e50…6ba7" in files["index.html"]
+    assert '<span class="netl">Testnet</span>' in files["index.html"]
 
 
 def test_the_dexes_the_active_strategies_can_trade():

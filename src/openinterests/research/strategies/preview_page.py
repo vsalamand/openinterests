@@ -127,4 +127,4 @@ def preview_page() -> str:
             '<div id="oidata"></div><div id="oirows"></div><div id="oidetail"></div>'
             f'<script>{SCRIPT}</script>')
     from .builder_page import STILL
-    return ui.shell("Preview", "Playbook", STILL + body, tabs=False)
+    return ui.shell("Preview", "Portfolio", STILL + body, tabs=False)
