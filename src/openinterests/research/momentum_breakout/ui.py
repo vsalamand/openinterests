@@ -238,6 +238,18 @@ nav.desk{display:none}
 .oii svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;
  background:#1B1B1F;border:1px solid #2A2A2F;box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:13.5px;color:#F2F2F0}
+/* PORTFOLIO'S HEADER (Portfolio mandate §1.2): the account's value, its 7 days, « 24h »; « New orders paused » */
+.phead{padding:12px 16px 6px}
+.pbal{font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
+.pbal.unk{color:#9A9A96}
+.spark{display:block;width:100%;height:40px;margin:10px 0 4px}
+.spark polyline{fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.spark .pos{stroke:#4ADE80}.spark .neg{stroke:#FB7185}
+.p24{margin-top:2px;font-size:14.5px;color:#9A9A96;font-variant-numeric:tabular-nums}.p24 b{font-weight:600}
+.p24.amb{color:#F0A93B;font-weight:500}
+.ppill{display:flex;width:max-content;align-items:center;gap:7px;margin-top:10px;padding:4px 11px;border-radius:999px;
+ background:#1C1C20;border:1px solid #2A2A2F;font-size:13px;color:#C8C8C4}
+.ppill i{width:7px;height:7px;border-radius:50%;background:#F0A93B}
 /* PORTFOLIO'S VIEWS (Portfolio mandate §1.2): Positions · History · Risk · Playbook under the header, the view lit */
 .pviews{display:flex;gap:22px;margin:6px 16px 0;border-bottom:1px solid rgba(255,255,255,.08);overflow-x:auto;scrollbar-width:none}
 .pviews::-webkit-scrollbar{display:none}
@@ -270,6 +282,9 @@ nav.desk{display:none}
  .col.n{width:94px}
  .lh .col{font-size:11.5px}
  .pviews{margin:6px 12px 0}
+ .phead{display:grid;grid-template-columns:auto minmax(0,520px);grid-template-areas:"bal spark" "d24 spark" "pill pill";
+  column-gap:48px;align-items:end;justify-content:start;padding:18px 12px 8px}
+ .pbal{grid-area:bal}.p24{grid-area:d24}.ppill{grid-area:pill}.spark{grid-area:spark;margin:0;height:48px;width:520px}
  .row .logo{width:28px;height:28px}.row .name{font-size:15px}
 }
 """

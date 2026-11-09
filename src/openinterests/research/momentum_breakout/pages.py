@@ -946,14 +946,16 @@ def trader_account(root) -> "str | None":
 
 
 def _with_trader_account(render):
-    """The render's pages name the trader's account in their account menu — for this render only; its capture
+    """The render's pages know the trader's account and Portfolio's header — for this render only; its capture
     reads share one decompression per day file (`capture.memo`, 2026-10-14)."""
     import functools
 
     @functools.wraps(render)
     def wrapped(root, *a, **kw):
-        from . import capture, ui
-        with ui.account(trader_account(root)), capture.memo():
+        from . import capture, portfolio_page, ui
+        address = trader_account(root)
+        #: PORTFOLIO'S HEADER, read once for its four views (Portfolio mandate §1.2)
+        with ui.account(address), capture.memo(), portfolio_page.scope(root, address, now_ms=kw["rendered_ms"]):
             return render(root, *a, **kw)
     return wrapped
 

@@ -158,9 +158,13 @@ def _render_live(snap, paper_dir) -> None:
         #: THE STRATEGIES PAGES (Strategy Editor): the store read, never written; reached at
         #: their address until the fifth tab is validated.
         try:
+            from openinterests.research.momentum_breakout import portfolio_page
             from openinterests.research.momentum_breakout import ui as mb_ui
             from openinterests.research.strategies import pages as strategy_pages
-            with mb_ui.account(mb_pages.trader_account(live["root"])), _timed("strategies"):  # the account menu's address
+            compte = mb_pages.trader_account(live["root"])
+            #: PORTFOLIO › PLAYBOOK carries Portfolio's header (the `portfolio` read at most once a minute: the same)
+            with mb_ui.account(compte), portfolio_page.scope(live["root"], compte, now_ms=int(maintenant * 1000)), \
+                    _timed("strategies"):
                 fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
                                                       now_ms=int(maintenant * 1000)))
         except Exception:                               # noqa: BLE001
