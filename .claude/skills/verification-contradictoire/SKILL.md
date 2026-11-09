@@ -7,7 +7,8 @@ description: Avant de présenter une livraison qui touche des ordres, des positi
 
 Une fonctionnalité qui marche dans l'exemple testé n'est pas une garantie démontrée. Cette vérification est celle du
 constructeur, faite avant la revue indépendante et avant Vincent (décision Vincent 2026-11-08). Elle complète
-`docs/LIVRAISON.md`, « Ce que vaut une preuve », qui fait foi.
+`docs/LIVRAISON.md`, « Ce que vaut une preuve », qui fait foi. Elle n'autorise aucun merge ; l'intégration reste celle
+de `docs/LIVRAISON.md`, « Merger » : l'agent merge lui-même, sans jamais le proposer à Vincent.
 
 **Proportion.** La profondeur suit le risque (`docs/LIVRAISON.md`, les trois niveaux) : un affichage sans état, une
 passe sur les affirmations du bilan ; ce qui envoie, modifie ou annule des ordres, ou touche le capital, les cinq

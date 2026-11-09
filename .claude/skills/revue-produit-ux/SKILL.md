@@ -14,7 +14,8 @@ la section 0 bis se fait en premier, à chaque revue, et ses conclusions ouvrent
 
 Cette revue est celle du constructeur, nommée **auto-revue**. Elle prépare la présentation. Elle ne remplace ni une
 revue indépendante, ni la validation de Vincent. Elle n'autorise aucun développement, merge, déploiement ou opération :
-ces règles restent dans `docs/LIVRAISON.md` (« Revue de product designer », « Merger ») et `CLAUDE.md`.
+ces règles restent dans `docs/LIVRAISON.md` (« Revue de product designer », « Merger ») et `CLAUDE.md`. Après la
+validation de Vincent, l'agent merge lui-même ; il ne lui propose jamais de merger (`docs/LIVRAISON.md`, « Merger »).
 
 ## 0. Cadrer ce qui est revu
 
