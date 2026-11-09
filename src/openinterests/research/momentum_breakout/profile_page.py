@@ -1,6 +1,6 @@
-"""PROFILE › CAPITAL AND RISK, THE PAGE (Vincent's validated design, 2026-10-12): reached from the account menu
-(`ui.shell`), a detail page at /profile/capital. Short labels and values — never an explanatory sentence
-(Vincent, 2026-10-09).
+"""PROFILE › CAPITAL AND RISK, THE PAGE (Vincent's validated design, 2026-10-12): Portfolio › Risk since the Portfolio
+mandate (§1.1, lot A), at /portfolio/risk — its former address /profile/capital sends on. Short labels and values —
+never an explanatory sentence (Vincent, 2026-10-09).
 
 1. The hero: the max risk per trade (Vincent, 2026-10-12) — a fixed amount or a share of the allocated capital —,
    the cap every order's risk is held under (`profile.budget`).
@@ -16,11 +16,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from . import market, ui
+from . import ui
 from .profile import MODES, SPOT_TRADES, max_usd
 
 D = Decimal
-HREF = "/profile/capital"
+HREF = "/portfolio/risk"
 UNKNOWN = "Unknown"
 
 CSS = """<style>
@@ -153,7 +153,14 @@ def balances(account: dict, strategy_dexes: set) -> dict:
 
 
 def capital_page(*, profile, risk, account: dict, strategy_dexes: set) -> str:
-    """The page, from `profile.json` (the allocated capital, the max risk) and the account's read."""
+    """Portfolio › Risk, from `profile.json` (the allocated capital, the max risk) and the account's read."""
+    from . import portfolio_page
+    return portfolio_page.page("Risk", capital_body(profile=profile, risk=risk, account=account,
+                                                    strategy_dexes=strategy_dexes))
+
+
+def capital_body(*, profile, risk, account: dict, strategy_dexes: set) -> str:
+    """The view's body: no title, no way back — Portfolio's views bar names it and leads elsewhere."""
     alloc = D(str(profile["allocated_usd"])) if profile else None
     # -- 1. the hero: the max risk per trade, the cap every order's risk is held under
     if risk is None:
@@ -183,20 +190,17 @@ def capital_page(*, profile, risk, account: dict, strategy_dexes: set) -> str:
              row(label, cents(value), sub=f"usable {cents(usable)}" if usable is not None else "")
              for label, value, usable, _kind in hl["rows"]]
     lines.append(row("Total perps", UNKNOWN if hl["total"] is None else cents(hl["total"]), cls="tot"))
-    body = (CSS + f'<a class="backbtn" href="index.html" aria-label="Back" '
-            f'onclick="if(history.length&gt;1){{history.back();return false}}">{market.BACK}</a>'
-            f'<div class="pf"><div class="ptitle">Capital and risk</div>{state}'
+    return (CSS + f'<div class="pf">{state}'
             f'<section class="pcard hero"><i>Max risk per trade</i>{hero}</section>'
             f'<div class="pgh"><span>Budget</span></div>{budget}'
             f'<div class="pgh"><span>Hyperliquid</span><span>{ui.h(when)}</span></div>'
             f'<section class="pcard">{"".join(lines)}</section></div><div id="pflayer"></div>' + JS)
-    return ui.shell("Capital and risk", "", body, tabs=False)
 
 
 def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
-    """The page's file, at its address, for the every-minute render."""
-    from . import profile
+    """The page's file, at its address, for the every-minute render; its former address sending on."""
+    from . import portfolio_page, profile
     page = capital_page(profile=profile.read_profile(root), risk=profile.read_risk(root),
                         account=profile.account(root, address, dexes=strategy_dexes or (), now_ms=now_ms),
                         strategy_dexes=set(strategy_dexes or ()))
-    return {ui.file_of(HREF): page}
+    return {ui.file_of(HREF): page, "profile/capital/index.html": portfolio_page.former("profile/capital/index.html")}

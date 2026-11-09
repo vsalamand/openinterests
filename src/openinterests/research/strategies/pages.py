@@ -40,7 +40,7 @@ CSS = ("<style>"
        "@media(min-width:900px){.shead{display:flex;align-items:flex-end;justify-content:space-between}"
        ".shead #oinew{flex:none;border:0}}</style>")
 #: THE DETAIL PAGES' BACK BUTTON, the plan and trade pages' own
-BACK = f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
+BACK = f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a>'
 
 
 def _day(iso: str) -> str:
@@ -93,7 +93,8 @@ def catalogue(root, *, fiches=()) -> str:
         (rows[0 if live else 1 if watched else 2] if vs else drafts).append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
                     f'<div class="sub">{h(sub)}</div></div><div class="end">{switch(bool(live))}</div></a>')
     #: « + NEW STRATEGY » AT THE VERY TOP (Vincent, 2026-10-15): beside the title on a desktop, right under it on a phone
-    new = ('<div class="shead"><div class="ptitle">Strategies</div><div class="row" id="oinew" tabindex="0" '
+    #: PORTFOLIO › PLAYBOOK (Portfolio mandate §1.1, lot A): the views' bar names it, no title
+    new = ('<div class="shead"><div class="row" id="oinew" tabindex="0" '
            'style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
            '</div></div></div></div><div id="oinewform" hidden '
            'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
@@ -135,8 +136,8 @@ def catalogue(root, *, fiches=()) -> str:
     listed = ('<div id="oisaved">' + "".join(rows[0] + rows[1] + rows[2]) + '</div><div id="oidh">'
               + (f'<div class="sgroup">Drafts · {len(drafts)}</div>' if drafts else "") + '</div><div id="oidrafts">'
               + "".join(drafts) + "</div>")
-    body = CSS + new + listed + live_js
-    return ui.shell("Strategies", "Portfolio", body)
+    from openinterests.research.momentum_breakout import portfolio_page
+    return portfolio_page.page("Playbook", CSS + new + listed + live_js)
 
 
 def _title(root, ident, fallback: str) -> str:
@@ -149,7 +150,9 @@ def _title(root, ident, fallback: str) -> str:
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page
-    files = {"strategies/index.html": catalogue(root, fiches=fiches),
+    from openinterests.research.momentum_breakout import portfolio_page
+    files = {portfolio_page.file_of("Playbook"): catalogue(root, fiches=fiches),
+             "strategies/index.html": portfolio_page.former("strategies/index.html"),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}

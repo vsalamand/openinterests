@@ -44,4 +44,4 @@ def test_the_strategies_pages_keep_their_own_title():
     from openinterests.research.strategies import pages
     import inspect
     src = inspect.getsource(pages)
-    assert 'ui.shell("Strategies", "Portfolio", body)' in src
+    assert 'portfolio_page.page("Playbook", ' in src

@@ -258,7 +258,7 @@ SCRIPT = r"""
   el("oisave").onclick = function () { post("save").then(function (r) {
     if (r[0] !== 200) return say(r[1].say);
     location.href = "strategies/" + K.id + "/v" + r[1].version.version + "/"; }); };
-  el("oidiscard").onclick = function () { post("discard").then(function () { location.href = "strategies/"; }); };
+  el("oidiscard").onclick = function () { post("discard").then(function () { location.href = "portfolio/playbook/"; }); };
   fetch(api + "/draft").then(function (r) { return r.json(); }).then(function (j) {
     if (!j.words) return say(j.say || "The strategy editor is not running.");
     S.doc = j.draft || j.base; S.draft = !!j.draft; S.words = j.words; el("oikind").value = S.doc.result.kind;
@@ -280,9 +280,9 @@ def edit_page(ident: str, name: str) -> str:
            "labels": {e: list(v) for e, v in words.LABELS.items()}, "arity": doc.ARITY, "cmp": CMP,
            "percent": list(PERCENT), "groups": [[g, es] for g, es in groups.items()], "risk": RISK}
     kinds = "".join(f'<option value="{k}">{h(words.KINDS[k])}</option>' for k in doc.EDITABLE_RESULTS)
-    body = (pages.CSS + CSS + f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
+    body = (pages.CSS + CSS + f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a>'
             f'<div class="vhead"><span class="pill" id="oihead">Draft</span><h1 id="oititle">{h(name)}</h1>'
-            '<a id="oipreview" href="strategies/" style="color:#58A6FF;font-size:14px">Preview on real instruments ›</a></div>'
+            '<a id="oipreview" href="strategies/preview/" style="color:#58A6FF;font-size:14px">Preview on real instruments ›</a></div>'
             '<div class="sgroup">Selection · all must pass</div><div id="oilist"></div>'
             '<div class="erow" id="oiadd" tabindex="0"><b>+ Add criterion</b></div><div class="panel" id="oipicker" hidden></div>'
             f'<div class="sgroup">Result</div><div class="panel"><select id="oikind">{kinds}</select></div>'

@@ -119,7 +119,7 @@ SCRIPT = r"""
 
 def preview_page() -> str:
     """The preview's page, one for every strategy: ?id=<strategy>&v=draft|<version>."""
-    body = (pages.CSS + edit_page.CSS + CSS + f'<a class="backbtn" id="oiback" href="strategies/" aria-label="Back">{market.BACK}</a>'
+    body = (pages.CSS + edit_page.CSS + CSS + f'<a class="backbtn" id="oiback" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a>'
             '<div class="vhead"><span class="pill" id="oihead">Preview</span><h1>On real instruments</h1></div>'
             '<div class="panel"><label for="oicoins">Up to ten instruments, the last closes</label>'
             '<input id="oicoins" autocapitalize="characters"><div class="btns" style="margin:12px 0 0">'
