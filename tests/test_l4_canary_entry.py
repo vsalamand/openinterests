@@ -1,4 +1,4 @@
-"""LES LECTEURS TOTAUX DU CANARY — `docs/tranches/2026-09-17-lire-le-plan-la-marque-et-la-fiche.md`.
+"""LES LECTEURS TOTAUX DU CANARY — `docs/history/tranches/2026-09-17-lire-le-plan-la-marque-et-la-fiche.md`.
 
 Chaque scène vérifie qu'une réponse, quelle qu'en soit la forme, donne une
 valeur exploitable OU une cause nommée — et jamais une exception.

@@ -29,11 +29,10 @@ le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
 | `docs/PILOTAGE.md` | 🟢 l'état courant et les prochaines décisions | Se réécrit, ne s'empile pas |
 | le mandat que PILOTAGE désigne, sous `docs/machine/` | 🟢 le chantier en cours (aujourd'hui `MANUAL-TRADE-PROCESS-MANDATE.md`) | Ratifié par Vincent ; ses révisions sont datées en tête |
 | `docs/LIVRAISON.md` | 🟢 livraison, preuve, merge | Une seule autorité (§6) |
-| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, gelé | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent |
+| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
 | `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
-| `docs/ROADMAP-V5*.md`, `EXPERIMENT-*`, `PREREGISTRATIONS.jsonl`, `docs/v5/` | 🔒 le registre de recherche, immobile | Empreintes épinglées dans `docs/v5/FREEZE.json` à ces chemins : ne jamais les déplacer ni les modifier. **Jamais une spec produit** |
-| `docs/MACHINE-V2.md` et l'histoire de Machine sous `docs/machine/` | ⚫ Machine, l'ancien produit de la recherche d'edge | **Jamais une autorité pour l'app.** `MACHINE-V2.md` n'est plus épinglé (décision Vincent 2026-11-08) : histoire gardée à son chemin, parce que le code réutilisé et le contrat de capital renvoient à ses sections. Ce que l'app en réutilise : `docs/README.md` §3 |
+| `docs/history/` | ⚫ tout ce que le produit n'utilise plus : la recherche d'edge, Machine (l'ancien produit), les chantiers abandonnés | **Jamais une autorité pour l'app.** Plus rien n'y est gelé ni exclu du merge (décision Vincent 2026-11-09). Contenu : `docs/README.md` §4 ; ce que l'app réutilise de Machine : §3 |
 
 **Époques révolues.** Tout document parlant de briefs, cartes, panel, comex,
 harvest X, confluence, veto = roadmaps v1 → v4 ; la machine de recherche
@@ -41,17 +40,16 @@ d'edge est close (2026-09-24) ; le catalogue de spécialistes et la création
 conversationnelle sont abandonnés (2026-09-29). **Machine** (« Machine V2 »),
 l'exécuteur de la recherche d'edge, est un ancien produit : l'app réutilise
 son noyau d'exécution et sa chaîne d'approbation, jamais ses documents comme
-cadrage. Un document de ces époques n'est jamais un argument ; une empreinte
-le protège, elle ne le rend pas décisionnel. Les stratégies sont en pause
-dans le parcours présenté (2026-11-03) ; leur code et leurs contrats sont
-conservés pour leur reprise.
+cadrage. Un document de ces époques n'est jamais un argument. Les
+stratégies sont en pause dans le parcours présenté (2026-11-03) ; leur code
+et leurs contrats sont conservés pour leur reprise.
 
-**Invariant 10/19.** Un protocole gelé ne se modifie **jamais** pour faire
-passer un critère. Toute révision est une nouvelle version hashée qui
-**invalide les résultats antérieurs**. Il protège des résultats contre la
-réoptimisation ; il ne s'applique plus aux sections d'ingénierie de Machine
-V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21), dont
-l'empreinte a quitté `FREEZE.json` le 2026-11-08.
+**Le gel de la recherche est levé** (décision Vincent 2026-11-09).
+L'invariant 10/19 — un protocole gelé ne se modifie jamais pour faire passer
+un critère — protégeait des résultats d'expérience ; aucune expérience n'est
+ouverte. `FREEZE.json` et le registre sont de l'histoire sous
+`docs/history/`, que Git garde version par version. Seul le contrat de
+capital reste protégé par empreinte.
 
 ---
 
@@ -62,15 +60,21 @@ l'empreinte a quitté `FREEZE.json` le 2026-11-08.
    src/openinterests/research/momentum_breakout/  l'app : pages, préparation, risque, négociant, Telegram
    src/openinterests/research/strategies/         faits de Markets, aides de prix, stratégies (en pause)
    src/openinterests/research/machine/            noyau d'exécution et chaîne d'approbation hérités de Machine ;
-                                                  sonde, canary et tour de contrôle : histoire (docs/README.md §3)
+                                                  sonde et canary encore là (empreinte du négociant, mutations)
    src/openinterests/research/manual.py           le trade manuel, sans stratégie
    src/openinterests/notify/telegram.py           envoi Telegram
    scripts/machine/, deploy/                      services du VPS ; deploy/update.sh (runner auto-hébergé retiré le 2026-10-15)
    analysis/qa.py, deploy/run-qa.sh               contrôle qualité par modèle, à la demande
    scripts/mutate_execution.py, scripts/devbox/   campagne de mutations (gates de capital), machine éphémère
 
-✅ SUR MAIN — le registre de recherche, immobile (§3)
-   src/openinterests/research/exp1/, research/prereg.py, scripts/archive_hl.py, data/hl/
+✅ SUR MAIN — ce qui reste de la recherche d'edge (§3)
+   research/exp1/engine.py (ses modèles de fill, importés par le pilote paper), scripts/archive_hl.py, data/hl/
+   docs/history/   roadmaps V5, protocoles, registre, verdicts, FREEZE.json, MACHINE-V2.md
+
+🏷 AU TAG code-before-cleanup-2026-11-09 — le code retiré de main le 2026-11-09
+   le moteur d'expérience hors engine.py, research/prereg.py, la tour de contrôle et la
+   batterie de stress de Machine, l'ancienne détection Momentum ; liste dans
+   docs/BRIQUES.md, lisible par `git show code-before-cleanup-2026-11-09:<chemin>`.
 
 🏷 AU TAG docs-before-cleanup-2026-11-08 — les documents retirés de docs/ le 2026-11-08
    v1 → v4, archive/, consult/, ETAT, specialists/, reviews/artifacts/ ; liste dans
@@ -98,16 +102,15 @@ projet, récupérables en une commande.
 
 ---
 
-## 3. Le registre de recherche, si on y touche
+## 3. Ce qui reste de la recherche d'edge
 
-La voie historique de la CI le rejoue ; rien ici ne fonde une décision
-produit.
+Rien ici ne fonde une décision produit.
 
 | Composant | Ce qu'il fait | Ce qu'il faut savoir |
 |---|---|---|
-| `src/…/research/exp1/` | Le moteur | Univers point-in-time hebdo (top-25, profondeur **1d, jamais 4h**) · signaux figés · **résolution unique** (`engine.resolve_trade`) · 3 modèles de fill × 2 modèles de stop, **le pire décide** · bootstrap stationnaire · recensement C1 sans `R` · `run.evaluate()` écrit le registre de regards **AVANT** de toucher une issue |
+| `src/…/research/exp1/engine.py` | Les modèles de fill et de glissement | Le pilote paper en importe `MODELS` et `slip_for_rank`. Ses fonctions de résolution (`resolve_trade`, `resolve_hold`) n'ont plus d'appelant ; le reste du moteur d'expérience est au tag `code-before-cleanup-2026-11-09` |
 | `scripts/archive_hl.py` | L'archive | Append-only gz des fenêtres glissantes HL. 4h ≈ 5 000 bougies = 833 j · 5m = 17 j · funding backfillé depuis 2023-05. Cron arrêté le 2026-09-18 (décision Vincent) : ~1 060 bougies 4h quittent chaque jour la fenêtre de HL sans être archivées |
-| `data/hl/` | L'archive elle-même | **Committée** : c'est l'assurance contre une purge amont. Les délistés servent encore leur historique (vérifié 10/10) |
+| `data/hl/` | L'archive elle-même | **Committée** : c'est l'assurance contre une purge amont, et le périmètre des spécialistes la lit encore. Les délistés servent encore leur historique (vérifié 10/10) |
 | `tests/test_exp1_golden.py` | Le jeu doré | Écrit **avant** le moteur, dérivé à la main. Un désaccord résolu : la MAIN avait tort (mécanisme R-07) |
 
 ---
@@ -118,7 +121,7 @@ produit.
 |---|---|
 | **Python de ce Mac** | 3.9 → des échecs legacy pré-existants (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** |
 | **Campagnes de mutations** | Jamais sur le Mac : machine de développement éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md). Lancées aux gates de capital seulement ; la suite rapide, elle, tourne partout |
-| **GitHub Actions** | `tests.yml` se déclenche sur la PR, trois voies (documents, rapide, historique) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
+| **GitHub Actions** | `tests.yml` se déclenche sur la PR, deux voies (documents, rapide) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
 | **Bougies HL** | `v` = unités de base ; `v × close` n'est qu'une estimation du volume en dollars (écart mesuré −3,5 % à +6,7 % sur un jour, 2026-09-29) : bornes exactes par bougies intrajournalières → mandat Momentum Breakout Swing §3bis |
 
@@ -161,7 +164,7 @@ affirmation  →  observable  →  preuve  →  horodatage
 > **[`docs/LIVRAISON.md`](docs/LIVRAISON.md) est la source autoritative du
 > système de livraison** (réforme du modèle opérationnel, décision Vincent
 > 2026-09-21) : trois niveaux de risque et leur preuve, le chemin ordinaire,
-> ce qui reste gelé, les règles de merge, le standard DORA. **Une seule
+> ce qui reste protégé, les règles de merge, le standard DORA. **Une seule
 > autorité, pas deux.**
 
 **Le principe** : la preuve est proportionnée au risque économique. Une

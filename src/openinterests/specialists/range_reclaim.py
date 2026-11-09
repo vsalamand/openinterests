@@ -2,7 +2,7 @@
 
 Pure: closed 1h candles in, a setup with its plan in fixed levels — or the
 named reason for silence — out. No clock, no file, no network. Brief:
-`docs/machine/MVP2-T2-MANDATE.md` §2. No edge is claimed.
+`docs/history/machine/MVP2-T2-MANDATE.md` §2. No edge is claimed.
 
 WHAT IT WATCHES (long; the short mirrors it at yesterday's high)
 ----------------------------------------------------------------

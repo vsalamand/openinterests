@@ -68,13 +68,11 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
   de forme.
 - **La CI ordinaire vise moins de cinq minutes** (`.github/workflows/
   tests.yml`) : elle se déclenche sur la PR, jamais sur un push nu — pousser
-  sécurise, ne teste pas. Trois voies, décidées sur les chemins du diff :
-  documents seuls (aucun test, check vert) ; rapide (la suite sans
-  validation historique ni rendu, puis le contrat de forme du SDK dans son
-  environnement exact) ; historique (la voie rapide plus l'archive rejouée
-  par le moteur de recherche, quand le diff touche ce moteur, l'archive ou
-  les registres que la validation lit). Aucun legacy, aucune validation
-  historique par défaut.
+  sécurise, ne teste pas. Deux voies, décidées sur les chemins du diff :
+  documents seuls (aucun test, check vert) ; rapide (la suite sans rendu,
+  puis le contrat de forme du SDK dans son environnement exact). La
+  validation historique est partie avec le moteur de recherche d'edge le
+  2026-11-09 (décision Vincent). Aucun legacy par défaut.
 - **Un cycle correctif ordinaire par PR.** Un second rouge de la même cause
   est un arrêt : on rapporte, on ne force pas.
 - **Le contrôle qualité par modèle est un outil à la demande**
@@ -84,27 +82,27 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
 - **Les documents seuls** empruntent la voie documentaire : ils ne
   déclenchent pas la suite comportementale.
 
-## Ce qui reste gelé par hash, et rien d'autre
+## Ce qui reste protégé par empreinte
 
-`docs/v5/FREEZE.json` épingle :
+Le **contrat de capital**, `docs/CONTRAT-CAPITAL.md` (le §2bis de Machine V2,
+déplacé tel quel : l'invariant de la clé d'agent, le consentement mainnet et
+le plafond `B_acc ≤ 50 $`), seul. Son empreinte en vigueur :
 
-- **le contrat de capital** — `docs/CONTRAT-CAPITAL.md` (le §2bis de Machine
-  V2, déplacé tel quel, avec l'invariant de la clé d'agent, le consentement
-  mainnet et le plafond `B_acc ≤ 50 $`) ;
-- **les protocoles expérimentaux** dont une modification contaminerait un
-  résultat (`ROADMAP-V5.2`, `EXPERIMENT-2-PROPOSAL`, `EXPERIMENT-3-M1-
-  PROTOCOL`, le recensement HL) ;
-- les jets antérieurs de la roadmap, comme trace d'audit.
+```
+sha256 44fa3dfe79171610dbc2d64ddc69b393085222519207e3f8c88fb49028057ca0
+```
 
-`docs/MACHINE-V2.md` est l'histoire de **Machine**, l'ancien produit de la
-recherche d'edge : jamais une autorité pour l'app actuelle. Son empreinte a
-quitté `docs/v5/FREEZE.json` le 2026-11-08 (décision Vincent) : c'est un
-document d'histoire ordinaire, gardé à son chemin parce que le code réutilisé
-et le contrat de capital renvoient à ses sections. L'invariant 10/19 protège
-des résultats contre la réoptimisation ; appliqué à du code sans résultat, il
-ne protégeait rien. Toute modification du contrat de capital, de la clé ou du mainnet reste une
+Toute modification du contrat de capital, de la clé ou du mainnet est une
 révision hashée décidée par Vincent, et une PR qui les touche attend sa
 ratification.
+
+Ce que le produit n'utilise plus est de l'histoire (décision Vincent
+2026-11-09) : la recherche d'edge (roadmaps V5, protocoles d'expérience,
+`PREREGISTRATIONS.jsonl`, `FREEZE.json`), **Machine**, son ancien produit
+(`MACHINE-V2.md`, ses preuves, ses briefs) et les chantiers abandonnés sont
+rangés sous `docs/history/`, ne sont plus gelés et ne sont plus des
+exclusions de merge ; Git garde chaque version. L'invariant 10/19 protégeait des résultats
+d'expérience contre la réoptimisation ; aucune expérience n'est ouverte.
 
 ## Merger
 
@@ -117,8 +115,7 @@ et ses preuves, attendre la ratification unique de Vincent, puis merger
 mécaniquement.
 
 **Ce qu'un merge autonome ne touche jamais** : `docs/CONTRAT-CAPITAL.md` ;
-`docs/v5/FREEZE.json` et tout fichier qu'il épingle ; `docs/PREREGISTRATIONS.
-jsonl` ; `.github/workflows/` (le juge ne se juge pas seul) ; `deploy/`, à
+`.github/workflows/` (le juge ne se juge pas seul) ; `deploy/`, à
 l'exception de `deploy/run-qa.sh` ; `.claude/skills/checkpoint/` ; ce fichier ;
 `CLAUDE.md` ; tout chemin qui nomme un secret (`.env`, `secret`,
 `credential`, `.pem`, `.key`) ; `tests/fixtures/momentum/ux/` — les textes

@@ -1,4 +1,4 @@
-"""ENVOYER L'ENTRÉE APPROUVÉE ET LA PROTÉGER — `docs/tranches/2026-09-17-envoyer-l-entree-approuvee-et-la-proteger.md`.
+"""ENVOYER L'ENTRÉE APPROUVÉE ET LA PROTÉGER — `docs/history/tranches/2026-09-17-envoyer-l-entree-approuvee-et-la-proteger.md`.
 
 Les ordres partent à la doublure d'exchange, et chaque scène les relit :
 prix, taille, type, réduction. Comme pour les fins déjà livrées, une fin

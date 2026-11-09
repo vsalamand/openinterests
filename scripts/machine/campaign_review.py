@@ -10,7 +10,7 @@ Two steps, never mixed:
     python scripts/machine/campaign_review.py fetch --snapshot SNAP --account 0x…
     # 2. THE REVIEW — PURE and deterministic: it reads SNAP only, never the network nor the clock
     python scripts/machine/campaign_review.py render --snapshot SNAP --campaign strategies-testnet-2026-10-11 \\
-        [--draft] --out docs/reviews/CAMPAIGN-2026-10-18.md
+        [--draft] --out docs/history/reviews/CAMPAIGN-2026-10-18.md
 
 SNAP mirrors `/var/lib/openinterests` — `approval/`, `momentum-breakout/testnet/`,
 `momentum-breakout/recommendations/`, `momentum-breakout/strategies/`, copied read-only — plus `testnet-public/`,
@@ -794,7 +794,7 @@ def render(m: dict, *, draft: bool) -> str:
     w(f"python scripts/machine/campaign_review.py fetch --snapshot \"$SNAP\" --account {m['account']}")
     w("cp \"$SNAP\"/testnet-public/portfolio-*.json $KEEP/")
     w(f"python scripts/machine/campaign_review.py render --snapshot \"$SNAP\" --campaign {m['campaign']} \\")
-    w("  --out docs/reviews/CAMPAIGN-2026-10-18.md")
+    w("  --out docs/history/reviews/CAMPAIGN-2026-10-18.md")
     w("```")
     w("")
     return "\n".join(L)

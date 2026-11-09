@@ -1,4 +1,4 @@
-"""DÉROULER UN RUN SOUS GARDE — `docs/tranches/2026-09-18-derouler-un-run-sous-garde.md`.
+"""DÉROULER UN RUN SOUS GARDE — `docs/history/tranches/2026-09-18-derouler-un-run-sous-garde.md`.
 
 Des runs entiers, du désarmement au rapport publié, sur la doublure à
 carnet et comptes ; un verdict par scène.

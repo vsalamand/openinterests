@@ -1,7 +1,7 @@
 """LA REPRISE D'UNE TENTATIVE ROMPUE — §6.2 et §6.3, exercés sur doublure.
 
 Contrat de preuve L3 v1.2 consolidé, §6.1 à §6.3 ; brief de tranche
-`docs/tranches/2026-09-09-recuperation-tentative-rompue.md`.
+`docs/history/tranches/2026-09-09-recuperation-tentative-rompue.md`.
 
 L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT
 --------------------------------------

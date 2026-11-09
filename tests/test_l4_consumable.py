@@ -1,6 +1,6 @@
 """JUGER UN ACCORD CONSOMMABLE.
 
-Brief `docs/tranches/2026-09-15-l4c1-accord-consommable.md`.
+Brief `docs/history/tranches/2026-09-15-l4c1-accord-consommable.md`.
 
 AUCUN DOUBLE. Les registres sont écrits par les vrais écrivains —
 `registry.Writer` pour les intentions, `Publisher` pour les décisions — et

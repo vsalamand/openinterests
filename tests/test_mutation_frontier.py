@@ -1,6 +1,6 @@
 """LA FRONTIÈRE BORNÉE DU HARNAIS DE MUTATIONS.
 
-Brief `docs/tranches/2026-09-14-harnais-execution-bornee.md`.
+Brief `docs/history/tranches/2026-09-14-harnais-execution-bornee.md`.
 
 POURQUOI CE FICHIER EXISTE
 ---------------------------

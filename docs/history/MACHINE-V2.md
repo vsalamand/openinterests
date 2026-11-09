@@ -1,12 +1,12 @@
 # OpenInterests Machine V2 — architecture opérationnelle · document de conception VIVANT (depuis le 2026-09-21)
 
-> **Histoire (2026-11-08, décision Vincent).** Machine est l'ancien produit de
-> l'époque de la recherche d'edge : ce document n'est une autorité ni pour l'app
-> actuelle ni pour son code, et son empreinte a quitté `docs/v5/FREEZE.json`. Il
-> reste ici parce que le code réutilisé (noyau d'exécution, `research/machine/l4/`)
-> et `docs/CONTRAT-CAPITAL.md` renvoient à ses sections. Ce qui fait foi :
-> `docs/README.md` §1 ; ce que l'app réutilise de Machine : §3. Le statut
-> ci-dessous date du 2026-09-21.
+> **Histoire (décision Vincent, 2026-11-08 et 2026-11-09).** Machine est
+> l'ancien produit de l'époque de la recherche d'edge : ce document n'est une
+> autorité ni pour l'app actuelle ni pour son code. Il n'est plus gelé et vit
+> sous `docs/history/` depuis le 2026-11-09 ; le code réutilisé (noyau
+> d'exécution, `research/machine/l4/`) et `docs/CONTRAT-CAPITAL.md` renvoient
+> encore à ses sections. Ce qui fait foi : `docs/README.md` §1 ; ce que l'app
+> réutilise de Machine : §3. Le statut ci-dessous date du 2026-09-21.
 
 > **Statut depuis le 2026-09-21 (décision Vincent, réforme du modèle opérationnel).**
 > Les sections d'ingénierie de ce document ne sont plus gelées par hash : elles
@@ -850,7 +850,7 @@ chaque dossier de palier.
 
 ## 2bis · Contrat de capital du micro-live (R4 — normatif) — DÉPLACÉ
 
-**Le contrat de capital vit dans [`docs/CONTRAT-CAPITAL.md`](CONTRAT-CAPITAL.md)**,
+**Le contrat de capital vit dans [`docs/CONTRAT-CAPITAL.md`](../CONTRAT-CAPITAL.md)**,
 gelé par hash (`docs/v5/FREEZE.json`), depuis le 2026-09-21 : c'est la seule
 partie de ce document qui reste une autorité immuable. Les renvois « §2bis.x »
 du reste de ce document désignent les sections de ce fichier-là.

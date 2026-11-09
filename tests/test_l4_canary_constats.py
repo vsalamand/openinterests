@@ -1,4 +1,4 @@
-"""LES CONSTATS LUS DANS LE JOURNAL D'EXÉCUTION — `docs/tranches/2026-09-18-lire-les-constats-du-journal.md`.
+"""LES CONSTATS LUS DANS LE JOURNAL D'EXÉCUTION — `docs/history/tranches/2026-09-18-lire-les-constats-du-journal.md`.
 
 Des lecteurs purs : un journal écrit à la main, et ce qu'il établit ou
 contredit. Aucune scène n'ouvre de run, n'envoie d'ordre, ne publie ni ne

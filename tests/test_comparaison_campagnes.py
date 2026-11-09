@@ -1,6 +1,6 @@
 """COMPARER DEUX CAMPAGNES — et nommer chaque différence.
 
-Brief `docs/tranches/2026-09-14-artefacts-fiables-comparaison.md`.
+Brief `docs/history/tranches/2026-09-14-artefacts-fiables-comparaison.md`.
 
 Aucun double de suite : les scènes se jouent sur des rapports ÉCRITS À LA
 MAIN. C'est plus strict qu'une campagne — on y pose exactement la

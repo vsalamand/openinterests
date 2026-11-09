@@ -1,4 +1,4 @@
-"""GELER LE PLAN DU CANARY — `docs/tranches/2026-09-17-geler-le-plan-du-canary.md`.
+"""GELER LE PLAN DU CANARY — `docs/history/tranches/2026-09-17-geler-le-plan-du-canary.md`.
 
 Fonctions de valeurs vers des valeurs, et un GO lu sur un vrai fichier.
 """

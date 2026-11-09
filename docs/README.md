@@ -10,8 +10,8 @@ instruction en cours.
 | Document | Rôle |
 |---|---|
 | [`PILOTAGE.md`](PILOTAGE.md) | **Le seul document de l'état courant** : en service, phase, prochaines décisions, qui agit |
-| [`LIVRAISON.md`](LIVRAISON.md) | **Le contrat de livraison** : niveaux de risque et leur preuve, chemin ordinaire, règles de merge, ce qui reste gelé, DORA |
-| [`CONTRAT-CAPITAL.md`](CONTRAT-CAPITAL.md) 🔒 | **Le contrat de capital** : clé d'agent jamais maîtresse, consentement Mainnet explicite, `B_acc ≤ 50 $`. Gelé par empreinte ; toute révision est décidée par Vincent |
+| [`LIVRAISON.md`](LIVRAISON.md) | **Le contrat de livraison** : niveaux de risque et leur preuve, chemin ordinaire, règles de merge, ce qui reste protégé, DORA |
+| [`CONTRAT-CAPITAL.md`](CONTRAT-CAPITAL.md) 🔒 | **Le contrat de capital** : clé d'agent jamais maîtresse, consentement Mainnet explicite, `B_acc ≤ 50 $`. Protégé par empreinte (`LIVRAISON.md`) ; toute révision est décidée par Vincent |
 | [`machine/MANUAL-TRADE-PROCESS-MANDATE.md`](machine/MANUAL-TRADE-PROCESS-MANDATE.md) | **Le chantier en cours** : le trade manuel, de Markets à la position (révisions datées en tête) |
 | [`machine/MOMENTUM-TESTNET.md`](machine/MOMENTUM-TESTNET.md) | Le contrat d'exécution sur Testnet, dont l'autorisation permanente (§6) |
 | [`machine/MAINNET-READINESS-PLAN.md`](machine/MAINNET-READINESS-PLAN.md) | Le plan borné vers Mainnet, gardé derrière son propre GO |
@@ -44,68 +44,63 @@ restent la référence de ce code :
   `machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md` et ses cadrages
   `MOMENTUM-*-FRAMING.md`, `MOMENTUM-RULES-V3-DRAFT.md`.
 
-## 3 · Machine : l'ancien produit, et ce que l'app en réutilise
+## 3 · Machine : ce que l'app en réutilise
 
 **Machine** (« Machine V2 », 2026-09-01 → 2026-09-24) est l'ancien produit de
 l'époque de la recherche d'edge : une usine à candidats, une sonde, un canary
 et une approbation par Telegram. **Ce n'est ni un cadrage produit actif ni une
-autorité pour l'app actuelle.** Une empreinte dans `v5/FREEZE.json` protège un
-document contre la modification ; elle ne le rend pas décisionnel. Le nom du
-dossier `docs/machine/` et du package `research/machine/` est hérité : il
-range aussi les mandats actuels des §1 et §2.
+autorité pour l'app actuelle** ; son histoire est dans [`history/`](history/)
+(§4). Le nom du dossier `docs/machine/` et du package `research/machine/` est
+hérité : il range les mandats actuels des §1 et §2.
 
-**Ce que l'app réutilise aujourd'hui** (imports vérifiés le 2026-11-08 depuis
-`momentum_breakout/`, `paper/`, `recommendations_telegram.py` et les services
-du négociant et des notifications) : le noyau d'exécution
-`research/machine/execution.py`, `wiring.py`, `hl_transport.py`, une constante
-de `prelive.py`, la chaîne d'intention et d'approbation `research/machine/l4/`
-(intention, cycle de vie, ordre approuvé, consommation, expiration,
-proposition, émission, transport Telegram, registre) et l'empreinte des
-modules de `l4/canary_plan.py`, qui vérifie le code en service. La sonde, le
-canary et la tour de contrôle ne servent qu'aux scripts de Machine. L'usage
-actuel de ces composants est réglé par le §1 — contrat de capital, contrat
-d'exécution Testnet, circuit d'ordre commun, livraison. Ces documents les
-**expliquent** ; ils ne les gouvernent pas :
+**Ce que l'app réutilise aujourd'hui** (imports vérifiés depuis les services
+du VPS) : le noyau d'exécution `research/machine/execution.py`, `wiring.py`,
+`hl_transport.py`, `prelive.py`, la chaîne d'intention et d'approbation
+`research/machine/l4/` (intention, cycle de vie, ordre approuvé, consommation,
+expiration, proposition, émission, transport Telegram, registre) et
+l'empreinte des modules de `l4/canary_plan.py`, qui vérifie le code en
+service. Leur usage est réglé par le §1 ; ces documents les **expliquent** :
 
 | Document | Ce que c'est |
 |---|---|
 | `machine/EXECUTION-PROPRIETES.md` | Les propriétés, scénarios et tests du noyau d'exécution réutilisé |
-| [`tranches/`](tranches/) | Les briefs du 2026-09-08 au 2026-09-21, cités par les docstrings de `l4/` |
 | `machine/MUTATION-EXECUTION.json` | La frontière de la campagne de mutations que l'outillage actuel relit (`analysis/qa.py`, `scripts/mutate_execution.py`) |
 
-**L'histoire de Machine** — conservée pour la traçabilité, jamais un argument :
+**Encore lus par du code en service**, hors du parcours présenté : le pilote
+paper (`machine/MVP1-PAPER-CONTRACT.md`, `machine/DRIVER*.json`, que lit son
+service) et le contrat des spécialistes (`machine/MVP2-SPECIALIST-CONTRACT*.md`,
+service d'administration). Ces deux services sont l'ancien produit des
+spécialistes ; leur arrêt est une décision distincte, et leurs documents
+suivront leur code. Range Reclaim, l'une de leurs familles, n'est **pas une
+stratégie en attente** et aucune reprise n'est prévue ; son code reste
+seulement tant que ces services tournent, parce que leurs journaux peuvent la
+nommer et la relisent à chaque passage.
 
-| Document | Ce que c'est |
-|---|---|
-| [`MACHINE-V2.md`](MACHINE-V2.md) | La conception de Machine, journal des révisions en tête. Plus épinglé depuis le 2026-11-08 (décision Vincent) ; gardé à son chemin parce que le code réutilisé et `CONTRAT-CAPITAL.md` renvoient à ses sections |
-| `machine/GATE-CAPITAL-2026-09-22.md`, `PORTE-PRE-LIVE.md`, `CANARY-TESTNET-2026-09-21.md`, `CANARY-MAINNET-2026-09-22.md`, `machine/canary/`, `CANARY-TESTNET-PROTOCOLE.md` | La chaîne de preuve du premier aller-retour réel (canary Testnet puis Mainnet) et de la gate de capital, citée par le plan Mainnet |
-| `machine/L3-PLAN.md`, `L3-PILOT-CONTRACT.md` (+ addendum), `PROBE-AUTHORIZATION.md`, `PLAN-EXECUTION-EXTERNE.md`, `CLOTURE-EXECUTEUR-2026-09-02.md` | Le premier contact Testnet : plan, contrat du pilote de sonde, autorisation de campagne, exécution externe (citée par `CONTRAT-CAPITAL.md`), clôture de l'exécuteur rejeté |
-| `machine/CONTROL-TOWER.md`, `REGISTRY.jsonl`, `MACHINE-FACTS.jsonl`, `DATA-EPOCHS.md`, `E2-DIAGNOSTIC-MANIFEST.md`, `machine/e2/` | La tour de contrôle des candidats de recherche et ses registres, figés au 2026-09-18, lus par le code de la tour |
-| `machine/MVP1-PAPER-CONTRACT.md`, `machine/DRIVER*.json` | Le pilote paper, banc d'essai de Machine (son service tourne encore) |
+## 4 · L'histoire — [`history/`](history/)
 
-Ils restent en place : le code les cite par leur chemin, les uns citent les
-autres, et la gate de capital s'appuie sur leur chaîne.
-
-**Autres époques, gardées pour le code qui les cite** : `machine/MVP2-*` et
-`machine/t3/` (spécialistes et création conversationnelle, abandonnés) ;
-`machine/CHECKPOINT-TESTNET-*.md` et `reviews/CAMPAIGN-2026-10-18.md` (campagnes
-de qualification Testnet, abandonnées le 2026-11-02 au profit de
-l'environnement permanent).
-
-## 4 · Le registre de recherche — immobile
-
-La recherche d'edge est close (expériences 1 à 3 tuées ; Vincent,
-2026-09-24). Son registre reste à ces chemins parce que
-[`v5/FREEZE.json`](v5/FREEZE.json) épingle leurs empreintes sha256 et que le
-code de recherche et la validation historique de la CI les lisent. **Rien ici
-ne se modifie, rien ne fonde une décision produit.**
+Tout ce que le produit actuel n'utilise plus, rangé hors de la racine
+(décision Vincent, 2026-11-09) : **plus rien n'y est gelé ni exclu du merge**,
+Git garde chaque version, et rien n'y fonde une décision. Le code qui les
+lisait a quitté `main` le 2026-11-09 (tag `code-before-cleanup-2026-11-09`) ;
+seuls le canary et l'outillage de mutations relisent encore le protocole du
+canary Testnet.
 
 | Chemin | Contenu |
 |---|---|
-| `ROADMAP-V5.2.md` 🔒, `ROADMAP-V5.md` 🔒, `ROADMAP-V5.1.md` 🔒, [`GUIDE.md`](GUIDE.md) | La spécification de recherche V5.2, ses deux premiers jets, son guide de lecture |
-| `EXPERIMENT-2-PROPOSAL.md` 🔒, `EXPERIMENT-3-M1-PROTOCOL.md` 🔒, `EXPERIMENT-3-CANDIDATE.md` | Les protocoles d'expérience et le candidat M1-C1 (empreinte dans `FREEZE.json`) |
-| `PREREGISTRATIONS.jsonl` | Le registre append-only des pré-enregistrements et des révisions gelées |
-| [`v5/`](v5/) | Verdicts, budget de regards, recensements, dossiers de revue adverse, `FREEZE.json` |
+| `history/ROADMAP-V5.2.md`, `ROADMAP-V5.md`, `ROADMAP-V5.1.md`, `GUIDE.md` | La spécification de la recherche d'edge, ses deux premiers jets, son guide de lecture |
+| `history/EXPERIMENT-2-PROPOSAL.md`, `EXPERIMENT-3-M1-PROTOCOL.md`, `EXPERIMENT-3-CANDIDATE.md`, `PREREGISTRATIONS.jsonl` | Les protocoles d'expérience, le candidat M1-C1, le registre des pré-enregistrements |
+| `history/v5/` | Verdicts, budget de regards, recensements, revues adverses, `FREEZE.json` (les empreintes telles qu'elles étaient) |
+| `history/MACHINE-V2.md` | La conception de Machine, journal des révisions en tête |
+| `history/machine/` | Machine : la chaîne de preuve du canary Testnet puis Mainnet et de la gate de capital (citée par le plan Mainnet), le premier contact Testnet (L3, sonde, exécution externe citée par `CONTRAT-CAPITAL.md`), la tour de contrôle et ses registres, les diagnostics E2 ; la création conversationnelle abandonnée (`MVP2-T3-*`, `t3/`) et le mandat
+Range Reclaim (`MVP2-T2-MANDATE.md`) ; les préparations des campagnes Testnet abandonnées |
+| `history/tranches/` | Les briefs de livraison de Machine, du 2026-09-08 au 2026-09-21, cités par les docstrings du code réutilisé |
+| `history/reviews/` | Le bilan de la campagne Testnet du 2026-10-18 |
+
+Un document cité ailleurs sous son ancien chemin (`docs/MACHINE-V2.md`,
+`docs/machine/GATE-CAPITAL-…`, `docs/tranches/…`) est le même fichier, sous
+`history/`. Les modules dont le négociant vérifie l'empreinte (`l4/`, le noyau
+d'exécution) gardent leurs anciens renvois : les modifier, même en
+commentaire, changerait cette empreinte.
 
 ## 5 · Ce qui a été retiré de `main`, et comment le relire
 

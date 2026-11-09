@@ -1,8 +1,8 @@
 # Control Tower — Machine V2
 
 *Vue régénérée depuis `REGISTRY.jsonl` et `MACHINE-FACTS.jsonl` (la vérité
-est dans les JSONL, jamais cette page). Spec : `docs/MACHINE-V2.md` §4. État
-au 2026-09-18.*
+est dans les JSONL, jamais cette page). Spec : `docs/history/MACHINE-V2.md`
+§4. État au 2026-09-18.*
 
 ## KPI de finalité (§1.0) — la première ligne qu'on lit
 

@@ -1,7 +1,7 @@
 """EXPIRER UNE INTENTION DONT LA FENÊTRE EST CLOSE — et la fin d'une intention.
 
 `MACHINE-V2.md` §2quinquies.4, table des fins locales. Brief :
-`docs/tranches/2026-09-15-expirer-une-intention.md`.
+`docs/history/tranches/2026-09-15-expirer-une-intention.md`.
 """
 from __future__ import annotations
 

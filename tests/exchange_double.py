@@ -1,6 +1,6 @@
 """LA DOUBLURE — deux seams, un carnet, une trace. Et aucune revendication.
 
-Contrat de conception `docs/machine/L3-PILOT-CONTRACT-ADDENDUM-1.md` §3.
+Contrat de conception `docs/history/machine/L3-PILOT-CONTRACT-ADDENDUM-1.md` §3.
 
 CE QU'ELLE PROUVE, ET CE QU'ELLE NE PROUVERA JAMAIS
 -----------------------------------------------------

@@ -1,4 +1,4 @@
-"""SORTIR ET METTRE À PLAT — `docs/tranches/2026-09-17-sortir-et-mettre-a-plat.md`.
+"""SORTIR ET METTRE À PLAT — `docs/history/tranches/2026-09-17-sortir-et-mettre-a-plat.md`.
 
 Le run entre par les verbes des livraisons précédentes, sur la doublure à
 carnet ; les comptes sont servis par une doublure qui tient ses frais, son

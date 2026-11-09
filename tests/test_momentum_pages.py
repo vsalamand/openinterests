@@ -158,12 +158,14 @@ def test_the_dashboard_shows_the_screener_tab_only_once_the_page_exists():
 
 
 def test_write_renders_the_kept_scans_and_removes_rolled_out_scan_pages(tmp_path):
-    from openinterests.research.momentum_breakout import run
     root, site = tmp_path / "m", tmp_path / "site"
     site.mkdir()
     (site / "scan-asia-2026-08-01.html").write_text("old")
     (site / "index.html").write_text("pilot page, untouched")
-    run.save(root, scan())
+    #: A scan as the retired detection recorded it (`scans/scan-<id>.json`).
+    record = scan()
+    (root / "scans").mkdir(parents=True)
+    (root / "scans" / f"scan-{record['scan_id']}.json").write_text(json.dumps(record, default=str))
     names = pages.write(root, site, rendered_ms=T)
     assert "screener.html" in names and (site / "scan-london-2026-10-02.html").exists()
     assert not (site / "scan-asia-2026-08-01.html").exists()

@@ -1,5 +1,5 @@
 name: tests
-# LA SUITE ORDINAIRE — deux voies de test et une voie documentaire, moins de
+# LA SUITE ORDINAIRE — une voie de test et une voie documentaire, moins de
 # cinq minutes visées (réforme du modèle opérationnel, décision Vincent
 # 2026-09-21 ; les règles sont dans docs/LIVRAISON.md, ce fichier les exécute).
 #
@@ -8,26 +8,21 @@ name: tests
 #   est testée sur son commit de fusion, y compris une PR empilée sur une autre
 #   branche, jugée contre sa propre base. Un push sans PR ne déclenche rien :
 #   pousser sécurise, ne teste pas.
-# - `workflow_dispatch` : lancer la validation historique à la demande.
+# - `workflow_dispatch` : relancer la suite à la demande.
 #
-# TROIS VOIES, décidées sur les chemins du diff — sans manifeste ni marqueur :
+# DEUX VOIES, décidées sur les chemins du diff — sans manifeste ni marqueur :
 # - docs        : seuls des documents changent → aucun test, le check est vert ;
-# - fast        : la suite sans validation historique et sans rendu, puis le
-#                 contrat de forme du SDK dans son environnement exact ;
-# - historical  : fast, plus la validation historique (l'archive rejouée par
-#                 le moteur de recherche) quand le diff touche ce moteur,
-#                 l'archive ou les registres que la validation lit.
+# - fast        : la suite sans rendu, puis le contrat de forme du SDK dans son
+#                 environnement exact.
+# La validation historique (l'archive rejouée par le moteur de recherche
+# d'edge) est partie avec ce moteur le 2026-11-09 (décision Vincent) ; elle se
+# relit au tag code-before-cleanup-2026-11-09.
 #
 # CE QUE CE VERT NE PROUVE PAS : docs/CI-LIMITS.md. Tout tourne sur doublures ;
 # aucun appel réseau ne part d'ici.
 on:
   pull_request: {}
-  workflow_dispatch:
-    inputs:
-      historical:
-        description: "Run the historical validation too"
-        type: boolean
-        default: false
+  workflow_dispatch: {}
 permissions:
   contents: read
 concurrency:
@@ -36,10 +31,8 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    # La voie rapide tient en moins de cinq minutes ; la voie historique
-    # ajoute douze à seize minutes (l'archive rejouée). Vingt minutes ont
-    # annulé une voie historique saine le 2026-09-21 : le plafond couvre la
-    # voie la plus longue, il ne la coupe pas.
+    # La voie rapide vise moins de cinq minutes ; le plafond couvre une
+    # suite lente sans la couper.
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -59,15 +52,6 @@ jobs:
           if [ -s /tmp/changed ] && ! grep -vqE '^(docs/|memory/|[^/]+\.md$)' /tmp/changed; then
             LANE=docs
           fi
-          # La validation historique : le moteur de recherche, l'archive et les
-          # registres qu'elle lit. Elle prime sur la voie documentaire, parce
-          # qu'un registre est un document que la validation lit.
-          if grep -qE '^(src/openinterests/research/exp1/|src/openinterests/research/machine/(exp1|m1)_adapter\.py|data/hl/|docs/v5/|docs/PREREGISTRATIONS\.jsonl|docs/EXPERIMENT-|docs/machine/e2/|scripts/e2_diagnostics\.py|scripts/archive_hl\.py|tests/test_e2_adapter\.py|tests/test_m1_adapter\.py)' /tmp/changed; then
-            LANE=historical
-          fi
-          if [ "${{ github.event.inputs.historical }}" = "true" ]; then
-            LANE=historical
-          fi
           echo "lane=$LANE" >> "$GITHUB_OUTPUT"
           echo "lane=$LANE ($(wc -l < /tmp/changed | tr -d ' ') chemins)"
       - name: Documents only — nothing to pay
@@ -85,11 +69,11 @@ jobs:
         if: steps.lane.outputs.lane != 'docs'
         run: |
           set -o pipefail
-          # Sans validation historique, sans contrat SDK (environnement
-          # séparé ci-dessous), sans rendu (navigateur du produit éditorial
-          # mort). `--durations` : la suite publie son propre profil.
+          # Sans contrat SDK (environnement séparé ci-dessous), sans rendu
+          # (navigateur du produit éditorial mort). `--durations` : la suite
+          # publie son propre profil.
           uv run --with pytest --with pyyaml python -m pytest tests -q -rs --durations=15 \
-            -m "not historical and not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out
+            -m "not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out
       - name: Verify the SDK form contract in its exact environment
         if: steps.lane.outputs.lane != 'docs'
         run: |
@@ -130,12 +114,3 @@ jobs:
             echo "::error::un test du contrat de forme du SDK a été SAUTÉ — un test facultatif n'est pas une preuve"
             exit 1
           fi
-      - name: Run the historical validation
-        if: steps.lane.outputs.lane == 'historical'
-        run: |
-          set -o pipefail
-          # L'archive committée rejouée par le moteur de recherche : la
-          # licence du candidat et de l'adaptateur. Elle pèse plusieurs
-          # minutes et ne se paie que quand le diff la concerne.
-          uv run --with pytest --with pyyaml --with playwright==1.62.0 \
-            python -m pytest tests -q -rs --durations=15 -m historical 2>&1 | tee /tmp/pytest-historical

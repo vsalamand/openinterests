@@ -1,7 +1,7 @@
 """RÉPONDRE AUX APPUIS ET AFFICHER LA DÉCISION PUBLIÉE — le parcours entier.
 
 `MACHINE-V2.md` §2quinquies.8 point 3 ; brief
-`docs/tranches/2026-09-16-repondre-aux-clics.md`.
+`docs/history/tranches/2026-09-16-repondre-aux-clics.md`.
 
 L'ATTELAGE EST LE VRAI PARCOURS : l'émetteur propose et envoie à une
 doublure stricte, puis on appuie sur les boutons de CE message. Registres

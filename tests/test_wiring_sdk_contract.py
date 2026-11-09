@@ -278,7 +278,7 @@ def _port_approuve(reel, *, groupe=False):
 
 @pytest.mark.parametrize("groupe", [False, True], ids=["ioc", "grouped"])
 def test_a_real_approved_order_signs_its_expiry_then_clears_it(reel, groupe):
-    """Brief `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
+    """Brief `docs/history/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
 
     L'enveloppe ne délègue que la LECTURE d'attributs : une affectation
     `expires_after = …` resterait sur elle, et le vrai `Exchange` signerait

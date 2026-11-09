@@ -70,24 +70,3 @@ def test_archived_momentum_the_builder_and_another_strategy_still_work(tmp_path)
     assert out["issued"] == 1 and engine.recommendations(tmp_path)[0]["strategy"]["sha256"] == doc.fingerprint(v)
     assert activations.running(tmp_path) == {"pullback": 1}
     assert 'href="strategies/pullback/edit/"' in pages.render(tmp_path)["strategies/index.html"]
-
-
-def test_archived_momentum_s_detection_issues_nothing_and_its_former_plans_render(tmp_path):
-    from openinterests.research.momentum_breakout import detect, record
-    from openinterests.research.momentum_breakout import pages as mpages
-    from tests.test_momentum_detect import T0, World, ready
-    ready(tmp_path)
-    store.seed(tmp_path)
-    first = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000,
-                                 sleep=lambda s: None, wait_s=0, reference_plans=True)
-    assert first["plans_issued"] == 1                                   # a plan issued while active
-    archive_momentum(tmp_path)
-    store.seed(tmp_path)
-    again = detect.run_detection(root=tmp_path, post=World().post, clock=lambda: T0 / 1000 + 4 * 3600,
-                                 sleep=lambda s: None, wait_s=0, reference_plans=True)
-    assert again["plans_issued"] == 0 and again["inactive"] is True
-    plan = record.Store(tmp_path).load(first["plans"][0])               # readable, followed by its own store
-    assert plan["status"] == "active"
-    site = tmp_path / "site"
-    mpages.write(tmp_path, site, rendered_ms=T0 + 5 * 3600 * 1000)       # the Screener and the plans' pages
-    assert any(plan["instrument"] in f.read_text() for f in site.rglob("*.html"))
