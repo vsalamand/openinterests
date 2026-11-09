@@ -735,7 +735,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
     cats = columns.categories_read(capture)
-    left = ('<aside class="lp"><div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
+    from . import markets_filters
+    #: ITS TIMEFRAME AND FILTERS SAID, back to Markets where they change (independent review of v7)
+    left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope")) + '<div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
                                                                      index=i, here=coin, net=net, off=off,
                                                                      scope=cfg.get("scope"), cats_read=cats)
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,

@@ -51,7 +51,8 @@ class Scene:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                code, out = scene.desk.set_columns(body)
+                code, out = (scene.desk.set_scope(body) if self.path.endswith("/api/markets/scope")
+                             else scene.desk.set_columns(body))
                 data = json.dumps(out).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
@@ -118,10 +119,11 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
     assert columns.load(scene.root)["columns"][3]["order"] == "highest"
     _same_as_the_server(p, scene)
-    #: THE WINDOW: Open interest % 1h
-    p.click('[data-col="2"] [data-act="window"]')
-    p.click('.cpop [data-w="1h"]')
-    p.wait_for_selector('[data-col="2"] .dd:text("1h")')
+    #: FUNDING'S UNIT, a header's only menu (global filters, D1: the period is the bar's timeframe)
+    assert p.locator('[data-act="window"]').count() == 1
+    p.click('[data-col="3"] [data-act="window"]')
+    p.click('.cpop [data-w="%/8h"]')
+    p.wait_for_selector('[data-col="3"] .dd:text("%/8h")')
     _same_as_the_server(p, scene)
     #: THE FILTER: Volume % at least 50 — outlined, three markets dropped
     p.click('[data-col="1"] [data-act="filter"]')
@@ -140,7 +142,7 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     p.fill(".cpop .pname", "Squeeze watch")
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="1"] .ctn:text("Squeeze watch")')
-    assert p.inner_text('[data-col="1"] .chd2 .dd') == "Volume % · 24h"
+    assert p.inner_text('[data-col="1"] .chd2 .cmeta') == "Volume %"
     _same_as_the_server(p, scene)
     #: « + COLUMN » where the width holds a fifth (1 600 px; at 1 280 px four fill it, as validated), then REMOVE
     assert not p.is_visible('[data-act="add"]')
