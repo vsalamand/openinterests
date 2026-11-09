@@ -181,15 +181,14 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Chantier en cours (depuis le 2026-11-09) : les filtres globaux de Markets.** Cadrage et maquettes
-`openinterests-reviews/50-markets-global-filters` ; maquettes et décisions D1 – D5 **validées par Vincent le 2026-11-09**
-(unité de temps commune 1h · 4h · 24h · 7d, types d'actif multiples, paliers, données en retard non montrées comme
-actuelles, « 4h » = les 4 dernières heures) ; Market cap (D6, CoinMarketCap Basic) **en attente** par décision de Vincent.
-Lots : **L1** le modèle, sans interface (#1245) ; **L2** les fenêtres et les volumes Perps / Spot, sans interface (#1246) ;
-**L3** (#1247) l'interface — la barre de filtres, la recherche dans la barre de navigation, une seule unité de temps pour toutes
-les colonnes, le type d'actif comme condition de colonne, les données en retard, la migration des colonnes —, vrais
-écrans en une validation groupée (`openinterests-reviews/50-markets-global-filters/l3`, revue indépendante 4,5/5). Au déploiement : la migration lue à blanc sur le profil réel
-(`scripts/machine/markets_migrate.py`), puis écrite. Aucun déploiement sans GO.
+**Livré et déployé le 2026-11-09 : les filtres globaux de Markets** (cadrage, maquettes et vrais écrans
+`openinterests-reviews/50-markets-global-filters`, ratifiés par Vincent ; #1245 – #1247, main d5b2a34b, VPS d5b2a34b).
+Une barre de filtres (types d'actif, unité de temps commune 1h · 4h · 24h · 7d, critères liés par ET), Volume Perps $ et
+Volume Spot $, les données de plus de 15 minutes jamais montrées comme actuelles. Migration du profil réel écrite au
+déploiement (une condition sur 1h retirée), sauvegarde gardée. Passe des faits mesurée : 848 s, poids 7 669 (avant :
+843 s, 7 538). Volume % 7d se remplit d'ici le 2026-11-10 ~07:30 UTC (séries 1h gardées de 320 à 340 bougies, une par
+heure). En attente : Market cap (CoinMarketCap Basic, clé à créer par Vincent) ; recommandé : la même règle de fraîcheur
+pour Search et l'en-tête de la page d'actif, avec ses maquettes.
 
 **Phase en cours (depuis le 2026-11-03) : les six décisions de Vincent après le premier vrai trade**, intégrées au
 mandat du trade manuel (révision 8, §0septies, #1189) :
