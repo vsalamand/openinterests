@@ -28,6 +28,8 @@ import os
 from decimal import Decimal
 from pathlib import Path
 
+from .indicators import HUNDRED, atr_pct_last
+
 H4_MS = 4 * 3600 * 1000
 CANDLES_DIR = "candles-4h"
 #: the engine's Daily cache's folder (`strategies.daily_cache`)
@@ -1102,6 +1104,24 @@ def load_daily(root, coin: str) -> list:
                 for r in doc["rows"]]
     except (OSError, ValueError, KeyError, TypeError, IndexError, ArithmeticError):
         return []
+
+
+DAY_MS = 86_400_000
+#: THE ORDER SIZE'S VOLATILITY IS RECENT OR NONE (Portfolio mandate §0ter, decision 1): the last closed Daily
+#: candle closed at most this long ago
+VOLATILITY_STALE_MS = 48 * 3_600_000
+
+
+def volatility_1d(root, coin: str, *, now_ms: int) -> "Decimal | None":
+    """THE ASSET'S DAILY VOLATILITY FOR THE ORDER SIZE (Portfolio mandate §1.6): ATR 14 (Wilder) over the last close,
+    as a fraction, on the kept Mainnet Daily candles (`load_daily`) closed by `now_ms` — a forming day never enters;
+    None without 50 of them, when the last closed more than 48 h ago, or when the file is missing or unreadable.
+    Read from the kept file alone: no Hyperliquid read."""
+    candles = [k for k in load_daily(root, coin) if k["t"] + DAY_MS <= now_ms]
+    if not candles or now_ms - (candles[-1]["t"] + DAY_MS) > VOLATILITY_STALE_MS:
+        return None
+    pct = atr_pct_last(candles, 14)
+    return None if pct is None else pct / HUNDRED
 
 
 def card_payload(f: dict, candles: list, *, now_ms: int, tf: str = "4h") -> dict:
