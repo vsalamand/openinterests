@@ -254,7 +254,7 @@ nav.desk{display:none}
    each column its figure and, under it, its $ or its R */
 .plh{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 6px;font-size:13.5px;color:#9A9A96;
  border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}.plh .neg{color:#FB7185}.plh .pos{color:#4ADE80}
-.pill.ord{background:#232327;color:#C8C8C4}
+.pill.opill{background:#232327;color:#C8C8C4}.fig.osz{font-size:14px;font-weight:400;color:#9A9A96}
 .col small{display:block;margin-top:2px;font-size:13px;color:#9A9A96}.col b{font-weight:500}
 /* PORTFOLIO'S VIEWS (Portfolio mandate §1.2): Positions · History · Risk · Playbook under the header, the view lit */
 .pviews{display:flex;gap:22px;margin:6px 16px 0;border-bottom:1px solid rgba(255,255,255,.08);overflow-x:auto;scrollbar-width:none}

@@ -116,7 +116,13 @@ def test_without_a_book_positions_reads_the_records(tmp_path):
 
 
 def test_no_position_says_so_never_an_empty_list():
-    assert '<div class="empty">No position</div>' in trades.positions_body([], marks={}, capture=None)
+    body = trades.positions_body([], marks={}, capture=None)
+    assert '<div class="empty">No position</div>' in body and 'class="lh d"' not in body      # no column over nothing
+
+
+def test_the_desktop_s_column_names_follow_the_positions_line(tmp_path):
+    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
+    assert body.index('<div class="plh"><span>3 positions') < body.index('class="lh d"') < body.index('<a class="row"')
 
 
 def test_the_minute_s_render_reads_the_book():
