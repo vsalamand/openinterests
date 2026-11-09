@@ -114,12 +114,15 @@ def _text(x: D) -> str:
 
 
 def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms: int,
-           approval_dir=None, assisted_prices=None) -> dict:
+           approval_dir=None, assisted_prices=None, page: bool = False) -> dict:
     """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market — with its assisted prices'
     options, recomputed until Confirm (§1.3). Refused, nothing written."""
     m = build(coin=coin, direction=direction, entry=entry, stop=stop, target=target, now_ms=now_ms)
     if assisted_prices:
         m["assisted"] = assisted_prices
+    #: MADE IN A PAGE (2026-11-09, SOL): until Confirm it is that page's preparation, reset at the next visit as its
+    #: draft was; one a tool writes (False) is kept — a record without the mark predates it, and is reset
+    m["page"] = bool(page)
     if live(root, coin, approval_dir) is not None:
         raise Refused(f"a manual trade on {coin} is already prepared")
     d = folder(root)

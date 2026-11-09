@@ -779,6 +779,10 @@ def rec_fiches(root, approval_dir, now_ms: int, label=None) -> list:
         f = recs.as_fiche(r, events=ev, attempt=None if l is None else l["intention_id"],
                           number=None if l is None else signal_number(l["intention_id"]), now_ms=now_ms, label=label)
         alive = _order_alive(root, folder, f, l)
+        #: A TRADE WITHDRAWN BEFORE CONFIRM IS NO PLAN (2026-11-09, SOL: its proposal, never decided, kept it listed) —
+        #: what it sent is still read (`alive`, a fill)
+        if recs.revoked(root, r["id"]):
+            live = False
         if not ((live and r["status"] == "open" and r["valid_until_ms"] > now_ms) or (filled and not exited) or alive):
             continue
         out.append(alive or f)
