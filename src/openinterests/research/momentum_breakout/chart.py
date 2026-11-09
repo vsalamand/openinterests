@@ -28,6 +28,7 @@ import os
 from decimal import Decimal
 from pathlib import Path
 
+from .candles import INTERVAL_MS, NotServed, require_last_daily
 from .indicators import HUNDRED, atr_pct_last
 
 H4_MS = 4 * 3600 * 1000
@@ -1106,19 +1107,17 @@ def load_daily(root, coin: str) -> list:
         return []
 
 
-DAY_MS = 86_400_000
-#: THE ORDER SIZE'S VOLATILITY IS RECENT OR NONE (Portfolio mandate §0ter, decision 1): the last closed Daily
-#: candle closed at most this long ago
-VOLATILITY_STALE_MS = 48 * 3_600_000
-
-
 def volatility_1d(root, coin: str, *, now_ms: int) -> "Decimal | None":
-    """THE ASSET'S DAILY VOLATILITY FOR THE ORDER SIZE (Portfolio mandate §1.6): ATR 14 (Wilder) over the last close,
-    as a fraction, on the kept Mainnet Daily candles (`load_daily`) closed by `now_ms` — a forming day never enters;
-    None without 50 of them, when the last closed more than 48 h ago, or when the file is missing or unreadable.
+    """THE ASSET'S DAILY VOLATILITY FOR THE ORDER SIZE (Portfolio mandate §1.6, §0ter decision 1): ATR 14 (Wilder)
+    over the last close, as a fraction, on the kept Mainnet Daily candles (`load_daily`) closed by `now_ms` — a
+    forming day never enters. THE LAST EXPECTED CLOSED DAILY CANDLE OR NOTHING (Vincent, 2026-11-09: a value is
+    better absent than stale): the one closing at the latest 00:00 UTC must be kept (`candles.require_last_daily`,
+    the detection's own rule), else None — as without 50 closed candles, or with a missing or unreadable file.
     Read from the kept file alone: no Hyperliquid read."""
-    candles = [k for k in load_daily(root, coin) if k["t"] + DAY_MS <= now_ms]
-    if not candles or now_ms - (candles[-1]["t"] + DAY_MS) > VOLATILITY_STALE_MS:
+    candles = [k for k in load_daily(root, coin) if k["t"] + INTERVAL_MS["1d"] <= now_ms]
+    try:
+        require_last_daily(candles, now_ms=now_ms)
+    except NotServed:
         return None
     pct = atr_pct_last(candles, 14)
     return None if pct is None else pct / HUNDRED

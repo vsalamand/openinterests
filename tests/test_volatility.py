@@ -1,4 +1,5 @@
-"""Volatility 14 — ATR 14 (Wilder) over the last close, Portfolio mandate §1.6, §1.8, §0ter decision 1.
+"""Volatility 14 — ATR 14 (Wilder) over the last close, Portfolio mandate §1.6, §1.8, §0ter decision 1;
+the order size's reader keeps the last expected closed Daily candle or nothing (Vincent, 2026-11-09).
 
 Written before the module. Every expected number is derived by hand in the comments, from
 closed forms independent of the implementation; the step-by-step Wilder case uses n = 2 so
@@ -80,7 +81,7 @@ def keep(root, coin, cs):
 
 
 def closed_at(cs):
-    """The moment the last candle of `cs` closed."""
+    """The moment the last candle of `cs` closed: 00:00 UTC of the day after it opened."""
     return cs[-1]["t"] + DAY_MS
 
 
@@ -91,12 +92,17 @@ def test_the_daily_volatility_is_a_fraction_of_the_close(tmp_path):
     assert round(got, 8) == D("0.07701052")              # ≈ 7.701052 % above, as a fraction
 
 
-def test_a_last_close_older_than_48_hours_gives_no_volatility(tmp_path):
+def test_the_last_expected_closed_daily_candle_or_nothing(tmp_path):
+    # the last expected closed Daily candle opens at 00:00 UTC of now's day − 1 day
     cs = stepped(50)
     keep(tmp_path, "SOL", cs)
-    assert chart.volatility_1d(tmp_path, "SOL", now_ms=closed_at(cs) + 47 * HOUR_MS) is not None
-    assert chart.volatility_1d(tmp_path, "SOL", now_ms=closed_at(cs) + 48 * HOUR_MS) is not None
-    assert chart.volatility_1d(tmp_path, "SOL", now_ms=closed_at(cs) + 49 * HOUR_MS) is None
+    today = closed_at(cs)                                # yesterday's candle closed at today's 00:00 UTC
+    assert chart.volatility_1d(tmp_path, "SOL", now_ms=today + 5 * 60_000) is not None          # 00:05
+    assert chart.volatility_1d(tmp_path, "SOL", now_ms=today + DAY_MS - 1) is not None          # 23:59:59.999
+    # tomorrow 00:00: today's candle is expected and not kept — None, though the last closed only 24 h ago
+    assert chart.volatility_1d(tmp_path, "SOL", now_ms=today + DAY_MS) is None
+    # the next day at 00:05: its yesterday missing, the day before kept — None, its close only 24 h 05 ago
+    assert chart.volatility_1d(tmp_path, "SOL", now_ms=today + DAY_MS + 5 * 60_000) is None
 
 
 def test_fewer_than_fifty_kept_candles_give_no_volatility(tmp_path):
@@ -106,19 +112,21 @@ def test_fewer_than_fifty_kept_candles_give_no_volatility(tmp_path):
 
 
 def test_a_missing_or_unreadable_file_gives_no_volatility(tmp_path):
-    assert chart.volatility_1d(tmp_path, "SOL", now_ms=closed_at(stepped(50))) is None
+    now = closed_at(stepped(50)) + HOUR_MS
+    assert chart.volatility_1d(tmp_path, "SOL", now_ms=now) is None
     (tmp_path / chart.DAILY_DIR).mkdir()
     (tmp_path / chart.DAILY_DIR / "SOL.json.gz").write_bytes(b"not a gzip")
-    assert chart.volatility_1d(tmp_path, "SOL", now_ms=closed_at(stepped(50))) is None
+    assert chart.volatility_1d(tmp_path, "SOL", now_ms=now) is None
     keep(tmp_path, "ETH", stepped(50))
     (tmp_path / chart.DAILY_DIR / "ETH.json.gz").rename(tmp_path / chart.DAILY_DIR / "BTC.json.gz")
-    assert chart.volatility_1d(tmp_path, "BTC", now_ms=closed_at(stepped(50))) is None   # another coin's series
+    assert chart.volatility_1d(tmp_path, "BTC", now_ms=now) is None                  # another coin's series
+    assert chart.volatility_1d(tmp_path, "ETH", now_ms=now) is None                  # moved away
 
 
 def test_a_forming_daily_candle_never_enters_the_volatility(tmp_path):
     cs = stepped(50)
     now = closed_at(cs) + 5 * HOUR_MS
-    forming = candle(50, 50, 90, 10, 60)                 # opened at the last close, closes 19 h after now
+    forming = candle(50, 50, 90, 10, 60)                 # opened at today's 00:00 UTC, closes 19 h after now
     keep(tmp_path, "SOL", cs + [forming])
     assert round(chart.volatility_1d(tmp_path, "SOL", now_ms=now), 8) == D("0.07701052")
     # 49 closed candles and a forming one are not 50
