@@ -227,24 +227,24 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "journal": "0ce0e3a36fecf8d3e9cd709a1a799c816e2723921c5be80ce02e28e6ac954999",
+  "journal": "99b926748568d11e6346c15b0d17d691397f0b30a9e08d7ae689f56ac9e58c39",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
-  "plan-after-the-fill": "28bfb73b4f0c1bd2a288632236e4fe4dd444f2538002993c88e97fd8155d5c5f",
-  "plan-before-the-trade": "b868af5a7714598c2f5350d9486dfcf3ebd49298567ac9bc561d2756c9ed05e8",
-  "plan-valid-again": "8d01fffb90868b35ee6463ee9e13e3daf3e10411f82989f6f03efe11c998be09",
-  "position-sui": "8b8d8baeae7d6965f60a087a85e1f5923f0e31fdc21d5a22fd1e85c908da03db",
-  "positions": "10d598fbd0d19e6bbba2173ca9da929a3118c3b8838c8bab5568f16243513226",
-  "profile-capital-above": "df4b7f1d7277fd851f6b08a0999b3c5009bc3197fe06e996e2782be1d991b398",
-  "profile-capital-not-set": "ea7b43817e9125ae2f3622ebed8072e4e1d5aa494e30d339fbd2eddf767bd99e",
-  "profile-capital-unknown": "d8ea14ba591ae323692755ac1d93d08b73a98750cf893290f682517689092edc",
-  "profile-capital-within": "65a590649945d366b2226fe286e2396d8311568487b730389fe5309c8c5f3e4a",
+  "plan-after-the-fill": "3dcc55c933abeb6631010d51ec892465f0e639bbeedbe2a314d1b40ec478908f",
+  "plan-before-the-trade": "f53ce218e37970a4340abe0720f3a58b0cf61b53a54e3ae8193a44a27034d894",
+  "plan-valid-again": "86a5cee354e3f5749de46f355c6a0d05c81e9756ae1aa8aa0ec3eafe6d9bb7cd",
+  "position-sui": "1dba19e6e561468e0bce5e5c81e469c87ecf5f45b953a6236893f9058d8099c4",
+  "positions": "79bd6c2115cdd4c249646c6b4b0b47fb27ace09472c953cd6225db581cab3166",
+  "profile-capital-above": "ea13d211d9cfd8cbcd207ed1a22780471574727ff9fb496a1535e0798482ef9f",
+  "profile-capital-not-set": "4952314aa718c9fe4983d9fb2b429d70e5091b44d47bb6d60789a7ba50ed4a69",
+  "profile-capital-unknown": "81ee99faf651ffb840924571585f0e8a04f6894293a94e3d77de2ebda374081a",
+  "profile-capital-within": "301e125ca3a588bf556dfc37ba1eab36b306258a13e3903d53ff59cd312fd9ee",
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
-  "screener-0601": "c8e0f18f2da01d6b08c61978f316e141e00fb400c5fae9c723b404185337192b",
-  "screener": "3d25ad1b77b33c543327737af975fbd43d2a7e3e3dc85e27bb7c51e189e1db90",
-  "search": "4ff9e8cff9ec1b0820f420e14fa57c34b683924879c84a9997360ab253cad273",
-  "trade-closed": "d2df6bfe097171ecb9268c1e2e0faa2822b88067664ffd6209e528ca3485462d",
-  "profile-notifications-close": "f94e8256548983edfc9f9e6888f507799007bbebc8a84a56fcf1113fa31857e8",
-  "profile-notifications-times": "f97501cc54870484f0c1e731c6e04ff0ba61d699af564d67888585301b393bdf"
+  "screener-0601": "805b38db0c897ba249360f4fab6c1f9927c397270ae5596e0af8d1154dbfc431",
+  "screener": "e6adf9da4be5f0813bd6cec4d38a90d48689a5acb92d92ece6e4655454a9e73a",
+  "search": "27358e27f03213f240d9e78af5ceca6a50432a8b8cf9f189344bfd97a5c6e7b9",
+  "trade-closed": "30e3476aca231d8810886c8e1343de2ffb475064cc75be75f4f459efd4ed0725",
+  "profile-notifications-close": "d92fbd2d73ee8829090f98eacd0ce3c7a517d4cda7202cdb633f7922b62371ac",
+  "profile-notifications-times": "502089bf9c6e7529b8bdf5fb92d9ed545d7c32d1cdb1ff531a143ae419d3d5ed"
  },
  "repinned": [
   {
@@ -368,5 +368,29 @@
    "screener"
   ],
   "what": "the page's data and script only — every page identical outside its <script>; seen once a column's menu opens: Volume Perps $ and Volume Spot $ among the metrics, 1h and 7d among the windows (cadrage reviews/50, D1 and D5 validated by Vincent 2026-11-09)"
+ },
+ "filters_l3": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L3",
+  "pages": [
+   "journal",
+   "plan-after-the-fill",
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "position-sui",
+   "positions",
+   "profile-capital-above",
+   "profile-capital-not-set",
+   "profile-capital-unknown",
+   "profile-capital-within",
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "screener",
+   "screener-0601",
+   "search",
+   "trade-closed"
+  ],
+  "what": "visible: the search in the navigation bar of every page; on Markets and an asset's left pane, the global filters' bar and the one timeframe — no period menu in a column's header, Funding's unit kept (cadrage reviews/50, maquettes v7 and D1 – D5 validated by Vincent 2026-11-09); every other byte identical, proved on the PR",
+  "status": "awaiting Vincent's validation of the real screens: the PR waits for his ratification, which is that validation"
  }
 }

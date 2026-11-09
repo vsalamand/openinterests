@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "50552ac6ad65324b7fa9f12c892cf6001dce60f6228db10085227f8690c4d97e",
-  "asset-empty": "b763d32b7f2ad7c4df116023259a5fd0ae554c6f2d1fe205cc4fbbfe383ad452",
-  "asset-history": "4b047d7d63d8d9c1801009d2ccc969b13684729f6383a4a9d9e2a6027f6196c5",
-  "asset-order-on-the-book": "1a9626d5d641f204cb8d6c19f31901fbd48cfe9af23902805f51399ae5bd0fc1",
-  "asset-position": "54c5d55fbe043ea3666cf022b99162752c0ec960611a8ed1e54530c35c7fc6b6",
-  "asset-prepared": "7c2dc22296bdd653b08f0554a6d27f40a0379b429b8aa28164d6dc8299f6c32b"
+  "asset-confirm": "f64641981e7dcdb4976102d34a5246493e778572edfcc6939eba69f41aba16ff",
+  "asset-empty": "4032e35f10c80efa898363a2d3496dc989cef4989d311c250725a9a4b8f9cda4",
+  "asset-history": "1167db2b0437ec4a609d89af19ce552e15e916bbd4e48793c9b027ff63822b0a",
+  "asset-order-on-the-book": "eb26603246b244312c550df0b03ed4f2ac634748085fd872c702a858f35d66e9",
+  "asset-position": "c5072b0224e23a1e8193a6f440c1b8e644a1c880d0d482c7b050590bafe50472",
+  "asset-prepared": "04b8ff6a9f0432c616f69ebfc0a6e29ae5a4551733ed44f887d92c006899b41b"
  },
  "validated": {
   "by": "Vincent",
@@ -91,5 +91,19 @@
    "asset-prepared"
   ],
   "what": "the page's data and script only — every page identical outside its <script>; seen once a column's menu opens: Volume Perps $ and Volume Spot $ among the metrics, 1h and 7d among the windows (cadrage reviews/50, D1 and D5 validated by Vincent 2026-11-09)"
+ },
+ "filters_l3": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L3",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "what": "visible: the search in the navigation bar of every page; on Markets and an asset's left pane, the global filters' bar and the one timeframe — no period menu in a column's header, Funding's unit kept (cadrage reviews/50, maquettes v7 and D1 – D5 validated by Vincent 2026-11-09); every other byte identical, proved on the PR",
+  "status": "awaiting Vincent's validation of the real screens: the PR waits for his ratification, which is that validation"
  }
 }
