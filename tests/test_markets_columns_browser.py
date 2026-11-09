@@ -50,6 +50,16 @@ class Scene:
             def log_message(self, *a):
                 return
 
+            def do_GET(self):
+                if self.path.startswith("/api/markets/columns"):
+                    data = json.dumps({"ok": True, **columns.load(scene.root)}).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    return self.wfile.write(data)
+                return super().do_GET()
+
             def do_POST(self):
                 import time
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

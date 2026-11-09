@@ -97,7 +97,7 @@ def test_the_migration_removes_each_threshold_on_another_period_and_says_it():
     assert c[3]["window"] == "1D" and new["phone"] == 2
     assert said == ["Open interest $: asset type Commodities kept, now among its conditions",
                     "Price %: filter at least 5 on 4h removed", "Price %: 4h → 24h, the timeframe's",
-                    "Volume %: condition Price % at least 10 on 30d removed", "RSI: 4h → 1D, the timeframe's"]
+                    "Volume %: condition Price % at least 10 on 30d removed", "RSI 14: 4h → 1D, the timeframe's"]
     assert columns.migrate(new) == (new, [said[0]])                    # once is enough: the type only said again
     columns.clean_columns(new)
 
@@ -158,7 +158,7 @@ def test_the_bar_says_each_filter_with_its_own_period():
     import html as _h
     desk = _h.unescape(text(html.split('<div class="gfm">')[0]))
     assert desk.split() [:2] == ["Crypto", "4h"]
-    for said in ("Volume Perps $ 24h ≥ $5M", "Open interest $", "Funding rate %/8h < 0%", "RSI 1D 30–70", "+ Filter", "Clear"):
+    for said in ("Volume Perps $ 24h ≥ $5M", "Open interest $", "Funding rate %/8h < 0%", "RSI 14 · 1D 30–70", "+ Filter", "Clear"):
         assert said in desk, said
     phone = html.split('<div class="gfm">')[1]
     assert "Filters (4)" in text(phone) and phone.count('class="gtag"') == 4
@@ -176,7 +176,7 @@ def test_the_search_is_in_the_navigation_bar_of_every_page():
 
 def test_the_asset_page_left_pane_says_its_scope_back_to_markets():
     chip = mf.pane_chip(SCOPE)
-    assert 'href="screener.html"' in chip and "4h · Crypto · 3 filters" in chip
+    assert 'data-g="sheet"' in chip and "4h · Crypto · 3 filters" in chip
     assert "24h" in mf.pane_chip(None)
 
 
@@ -197,7 +197,7 @@ def test_the_script_draws_the_bar_exactly_as_the_server(tmp_path, browser):
     p = _open(browser, scene.serve())
     served = _bar(p)
     p.evaluate("oiFilters.draw()")
-    assert _bar(p) == served and "RSI 1D 30–70" in served
+    assert _bar(p) == served and "RSI 14 · 1D 30–70" in served
 
 
 def test_a_type_and_a_timeframe_apply_at_once_and_are_kept(tmp_path, browser):
@@ -504,3 +504,47 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
     assert re.findall(r'data-coin="([^"]+)"', pane()) == [] and p.is_visible("#oilate")
     assert p.inner_text("#oilate") == "Data delayed"
     assert p.inner_html(".dside") == centre                             # the trade panel untouched
+
+
+# -- the setting kept, never an older page's (Vincent, 2026-11-09) ---------------------------------------------------
+
+def test_a_page_written_before_a_save_shows_the_setting_kept(tmp_path, browser):
+    """Back from an asset, the minute's page still held the column changed a moment ago: it now asks the setting kept."""
+    scene = Scene(tmp_path)                                            # the page written now, the default columns
+    kept = columns.default()
+    kept["columns"][1] = {"metric": "volume_usd", "order": "highest", "window": "24h"}
+    columns.save(scene.root, kept, at_ms=CAP["t_ms"] + 5)              # saved after the page was written
+    p = _open(browser, scene.serve())
+    p.wait_for_function("oiColumns.config().columns[1].metric==='volume_usd'", timeout=5000)
+    _same_as_the_server(p, scene)
+
+
+def _asset_scene(tmp_path):
+    from openinterests.research.momentum_breakout import asset_page, chart
+    scene = Scene(tmp_path)
+    (scene.site / "asset").mkdir()
+    (scene.site / chart.LIBRARY_FILE).write_text(chart.library())
+
+    def page():
+        (scene.site / "asset" / "btc.html").write_text(asset_page.page(
+            "BTC", capture=CAP, bases=BASES, config=columns.load(scene.root), origin=0, states={}, hrefs={},
+            state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
+            now_ms=CAP["t_ms"] + 60_000, net="main", extra=FOUR))
+    page()
+    return scene, page
+
+
+def test_the_pane_s_chip_opens_the_filters_over_the_column_and_keeps_them(tmp_path, browser):
+    scene, _page = _asset_scene(tmp_path)
+    url = scene.serve().replace("index.html", "asset/btc.html")
+    p = _open(browser, url)
+    assert p.inner_text("aside.lp .lpf") == "24h"
+    p.click("aside.lp .lpf")
+    assert p.url.endswith("asset/btc.html")                            # never sent back to Markets
+    p.click('.cpop [data-dtf="4h"]')
+    p.click('.cpop [data-dty="Commodities"]')
+    p.click(".cpop [data-show]")
+    _settled(p)
+    assert columns.load(scene.root)["scope"] == {"tf": "4h", "types": ["Commodities"], "where": []}
+    assert p.inner_text("aside.lp .lpf") == "4h · Commodities"
+    assert re.findall(r'data-coin="([^"]+)"', p.inner_html("aside.lp .board")) == ["xyz:GOLD"]

@@ -58,7 +58,8 @@ def label(c: dict) -> str:
     if m == "funding":
         return f'Funding rate {c.get("unit") or "%/yr"}'
     w = cl.crit_window(c)
-    return cl.METRICS[m]["name"] + (f" {w}" if w else "")
+    #: an indicator's candles after its length: « RSI 14 · 1D »
+    return cl.METRICS[m]["name"] + ((" · " if m in ("rsi", "adx") else " ") + w if w else "")
 
 
 def chip_text(c: dict) -> str:
@@ -131,24 +132,31 @@ CSS = """
 .lpf{display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 20px);margin:10px 10px 6px 8px;padding:5px 10px;
  border:1px solid #4ADE80;border-radius:10px;background:rgba(74,222,128,.08);color:#4ADE80;font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;
  text-decoration:none}
+button.lpf{cursor:pointer}.cpop.gpanepop{overflow:auto;width:360px}
 .lpf svg{width:15px;height:15px;stroke:#4ADE80;fill:none;stroke-width:1.8;stroke-linejoin:round}
 """
 
 
-def pane_chip(scope: dict) -> str:
-    """THE ASSET PAGE'S LEFT PANE SAYS ITS TIMEFRAME AND FILTERS (independent review of v7: its headers no longer do),
-    back to Markets, where they change: « 4h · Crypto · 2 filters »."""
+def pane_words(scope: dict) -> str:
     scope = scope or {}
     n = len(scope.get("where") or [])
     words = [scope.get("tf") or "24h"] + ([type_word(scope["types"])] if scope.get("types") else []) \
         + ([f"{n} filter{'s' if n > 1 else ''}"] if n else [])
-    return f'<a class="lpf" href="screener.html">{FUNNEL}<span>{h(" · ".join(words))}</span></a>'
+    return " · ".join(words)
+
+
+def pane_chip(scope: dict) -> str:
+    """THE ASSET PAGE'S LEFT PANE SAYS ITS TIMEFRAME AND FILTERS (independent review of v7: its headers no longer do):
+    « 4h · Crypto · 2 filters »; a tap opens them here, where the column is (Vincent, 2026-11-09: « je m'attends à
+    pouvoir changer le filtre pour la colonne qui est dedans ») — the phone's sheet, its timeframe with it."""
+    return (f'<div id="oifilters" data-mode="pane"><button type="button" class="lpf" data-g="sheet">{FUNNEL}'
+            f'<span>{h(pane_words(scope))}</span></button></div>')
 
 
 #: THE BAR'S SCRIPT: it draws the bar exactly as `bar` writes it, opens its menus — the desktop's anchored, the phone's
 #: sheet a draft —, applies at once and keeps the scope on the server; a reply older than the last change is dropped
 SCRIPT = r"""(function(){
-var O=window.oiColumns,G=document.getElementById("oifilters");if(!O||!G)return;
+var O=window.oiColumns,G=document.getElementById("oifilters");if(!O||!G)return;var PANE=G.dataset.mode==="pane";
 var X=O.ctx(),M=X.M,TF=["1h","4h","24h","7d"],STANDING=["volume_usd","oi"],DOLLARS={oi:1,volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},
   PRESETS={volume_usd:["1M","5M","20M","100M"],oi:["5M","20M","100M","500M"]},SYM={at_least:"≥ ",above:"> ",at_most:"≤ ",below:"< "},
   CHEV='@CHEV@',FUN='@FUN@',CANDLE={"24h":"1D","7d":"1W"},seq=0;
@@ -161,11 +169,16 @@ function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),u=a
 function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String(t):String(x);return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
 function cwin(c){var m=c.metric;if(m==="funding")return c.unit||"%/yr";if(!M[m].windows.length)return "";
   var w=c.win||"24h";return (m==="rsi"||m==="adx")?(CANDLE[w]||w):w;}
-function label(c){if(c.metric==="funding")return "Funding rate "+(c.unit||"%/yr");var w=cwin(c);return M[c.metric].name+(w?" "+w:"");}
+function label(c){if(c.metric==="funding")return "Funding rate "+(c.unit||"%/yr");var w=cwin(c);
+  return M[c.metric].name+(w?((c.metric==="rsi"||c.metric==="adx")?" · ":" ")+w:"");}
 function chip(c){var v=c.v;return label(c)+" "+(c.op==="between"?amount(c.metric,v[0])+"–"+amount(c.metric,v[1]):SYM[c.op]+amount(c.metric,v[0]));}
 function tword(t){return !t.length?"All":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
 function S(){var c=O.config();return c.scope||{tf:"24h",types:[],where:[]};}
+//: AN ASSET'S LEFT PANE: its chip, as `pane_chip` writes it
+function pwords(sc){var n=(sc.where||[]).length;return [sc.tf||"24h"].concat((sc.types||[]).length?[tword(sc.types)]:[])
+  .concat(n?[n+" filter"+(n>1?"s":"")]:[]).join(" · ");}
 function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={},n=(ty.length?1:0)+wh.length;
+  if(PANE){G.innerHTML='<button type="button" class="lpf" data-g="sheet">'+FUN+"<span>"+esc(pwords(sc))+"</span></button>";return;}
   wh.forEach(function(c){by[c.metric]=c;});
   var tfc='<button type="button" class="gch gtfc" data-g="tf">'+esc(tf)+CHEV+"</button>";
   var row='<button type="button" class="gch'+(ty.length?" on":"")+'" data-g="types">'+esc(tword(ty))+CHEV+"</button>"+tfc+'<span class="gsep"></span>'
@@ -201,7 +214,8 @@ function close(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
 function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
   if(window.innerWidth<900||!anchor){SC=document.createElement("div");SC.className="cscrim";SC.onclick=close;document.body.appendChild(SC);
     P.classList.add("sheet");document.body.appendChild(P);return P;}
-  var r=anchor.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
+  var r=anchor.getBoundingClientRect();if(PANE){P.classList.add("gpanepop");P.style.maxHeight=(innerHeight-r.bottom-20)+"px";}
+  document.body.appendChild(P);var w=P.offsetWidth;
   P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
 //: THE TYPES OFFERED: the capture's, and those chosen even when absent from it (independent review of L3: never one
 //: dropped without a word)
@@ -254,7 +268,7 @@ function adder(a){var used={};(S().where||[]).forEach(function(c){used[c.metric]
   p.onclick=function(e){var b=e.target.closest("[data-pick]");if(b)editor(a,b.dataset.pick,{metric:b.dataset.pick});};}
 //: THE PHONE'S SHEET: every filter in one place, a draft — nothing applied before « Show N markets », the count live
 var DR=null;
-function sheet(focus){DR={types:(S().types||[]).slice(),where:JSON.parse(JSON.stringify(S().where||[])),keep:{},extra:[]};paint(focus);}
+function sheet(focus){DR={tf:S().tf||"24h",types:(S().types||[]).slice(),where:JSON.parse(JSON.stringify(S().where||[])),keep:{},extra:[]};paint(focus);}
 function dcond(m){for(var i=0;i<DR.where.length;i++)if(DR.where[i].metric===m)return DR.where[i];return null;}
 function count(){return O.count({tf:S().tf,types:DR.types,where:DR.where});}
 function sec(m){var c=dcond(m),k=Object.assign(keepOf(m,c),DR.keep[m]||{});
@@ -265,7 +279,9 @@ function paint(focus){var all=present();
     var on=t==="All"?!DR.types.length:DR.types.indexOf(t)>=0;return '<button type="button" data-dty="'+esc(t)+'" class="'+(on?"on":"")+'">'+esc(t)+"</button>";}).join("")+"</div></div>";
   var ms=STANDING.concat(DR.where.map(function(c){return c.metric;}).filter(function(m){return STANDING.indexOf(m)<0;}))
     .concat(DR.extra.filter(function(m){return STANDING.indexOf(m)<0&&!dcond(m);}));
-  var p=open(null,'<div class="ph3">Filters</div>'+types+ms.map(sec).join("")+'<button type="button" class="padd" data-dadd="1">+ Filter</button>'
+  //: in an asset's pane, the timeframe too — the bar is not there
+  var tfs=PANE?'<div class="gsec"><div class="pl">Timeframe</div><div class="pseg">'+TF.map(function(t){return '<button type="button" data-dtf="'+t+'" class="'+(t===DR.tf?"on":"")+'">'+t+"</button>";}).join("")+"</div></div>":"";
+  var p=open(PANE?G.querySelector(".lpf"):null,'<div class="ph3">Filters</div>'+tfs+types+ms.map(sec).join("")+'<button type="button" class="padd" data-dadd="1">+ Filter</button>'
     +'<div class="pfoot"><button type="button" class="pno" data-dclear="1">Clear</button><button type="button" class="pgo" data-show="1">Show '+count()+" markets</button></div>");
   if(focus){var f=p.querySelector('[data-sec="'+focus+'"]');if(f)p.scrollTop=f.offsetTop-60;}
   p.oninput=function(e){var i=e.target.closest(".pv");if(!i)return;var m=i.dataset.m,c=read(p,m,Object.assign(keepOf(m,dcond(m)),DR.keep[m]||{}));
@@ -277,12 +293,13 @@ function paint(focus){var all=present();
       if(b.dataset.per){DR.keep[m2].win=b.dataset.per;if(c2)c2.win=b.dataset.per;}else{DR.keep[m2].unit=b.dataset.unit;if(c2)c2.unit=b.dataset.unit;}paint(m2);return;}
     if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
       var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-      var q=open(null,'<div class="ph3">Filter</div><div class="plist">'+list.map(function(m){return '<button type="button" data-dpick="'+m+'">'+esc(M[m].name)+"</button>";}).join("")+"</div>");
+      var q=open(PANE?G.querySelector(".lpf"):null,'<div class="ph3">Filter</div><div class="plist">'+list.map(function(m){return '<button type="button" data-dpick="'+m+'">'+esc(M[m].name)+"</button>";}).join("")+"</div>");
       q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};
       //: closing the list goes back to the sheet, its draft kept (independent review of L3)
       if(SC)SC.onclick=function(){paint();};return;}
     if(t.closest("[data-dclear]")){DR.types=[];DR.where=[];paint();return;}
-    if(t.closest("[data-show]")){var n=copy();n.types=DR.types;n.where=DR.where;close();save(n);}};}
+    b=t.closest("[data-dtf]");if(b){DR.tf=b.dataset.dtf;paint();return;}
+    if(t.closest("[data-show]")){var n=copy();n.tf=DR.tf;n.types=DR.types;n.where=DR.where;close();save(n);}};}
 G.addEventListener("click",function(e){var b=e.target.closest("[data-g]");if(!b)return;var g=b.dataset.g,n;
   if(g==="types")return typeMenu(b);if(g==="tf")return tfMenu(b);if(g==="ed")return window.innerWidth<900?sheet(b.dataset.m):editor(b,b.dataset.m);
   if(g==="add")return adder(b);if(g==="sheet")return sheet();

@@ -44,8 +44,10 @@ METRICS = {
     "spot_volume_change": {"name": "Spot volume %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
                            "source": "Binance"},
     "spot_cvd_pct": {"name": "CVD Spot %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
-    "rsi": {"name": "RSI", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
-    "adx": {"name": "ADX", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
+    #: THE INDICATOR'S LENGTH SAID, as TradingView says it (Vincent, 2026-11-09: « c'est le RSI 14 day, là, non ? »):
+    #: 14 candles of the timeframe's unit — 1D, 14 days
+    "rsi": {"name": "RSI 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
+    "adx": {"name": "ADX 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
 }
 #: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
 #: (`strategies.markets_sources`); the others greyed in the menu
@@ -870,6 +872,15 @@ function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.
 function age(){if(D.stale||!D.late_at||Date.now()<=D.late_at)return;D.stale=true;F={};draw();
   var cp=document.querySelector(".rhead .cap");if(cp)cp.classList.add("late");}
 setInterval(age,15000);document.addEventListener("visibilitychange",age);
+//: THE SETTING KEPT, AT THE PAGE'S OPENING AND ON ITS RETURN (Vincent, 2026-11-09: a column changed, back from an
+//: asset, shown as before — the page is written once a minute): the server's adopted when newer, a save under way
+//: never overwritten
+function fresh(){fetch("/api/markets/columns",{cache:"no-store"}).then(function(r){return r.json();}).then(function(j){
+  if(!j||!j.ok||!j.columns||saving()||(window.oiFilters&&window.oiFilters.busy()))return;
+  var nd={columns:j.columns,phone:j.phone,v:j.v,scope:j.scope,scope_v:j.scope_v};
+  if(!newer(nd,C)||JSON.stringify(nd)===JSON.stringify({columns:C.columns,phone:C.phone,v:C.v,scope:C.scope||nd.scope,scope_v:C.scope_v}))return;
+  C=Object.assign(C,nd);N={};draw();if(window.oiFilters)window.oiFilters.draw();}).catch(function(){});}
+fresh();window.addEventListener("pageshow",function(e){if(e.persisted)fresh();});
 function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
   saving:function(){return saving();},
