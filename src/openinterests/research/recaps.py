@@ -59,7 +59,7 @@ def read(root) -> dict:
 def write(root, doc: dict, *, at_ms: int) -> dict:
     from openinterests.research.momentum_breakout import profile
     n = dict(clean(doc), set_at_ms=int(at_ms))
-    profile._atomic(Path(root) / profile.PROFILE, {**profile._doc(root), "notifications": n})
+    profile.update(root, {"notifications": n})              # under `profile.json`'s one lock, every other key kept
     return n
 
 

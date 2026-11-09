@@ -1,7 +1,9 @@
 """PROFILE › CAPITAL AND RISK, ITS DATA (capital profile mandate; Vincent, 2026-10-12).
 
-- THE ALLOCATED CAPITAL AND THE MAX RISK PER TRADE, typed by Vincent: `profile.json` `{"allocated_usd", "risk":
-  {"mode": "usd" | "pct", "value"}, "set_at"}`, written atomically, positive values only. THEY SIZE THE ORDERS
+- THE ALLOCATED CAPITAL, THE MAX RISK PER TRADE AND THE DAILY MOVE, typed by Vincent: `profile.json`
+  `{"allocated_usd", "risk": {"mode": "usd" | "pct", "value"}, "daily_move": {"mode", "value"}}`, each with its own
+  date (`allocated_at`, `risk_at`, `daily_move_at`; a file written before reads its one `set_at`), written
+  atomically under one lock, positive values only. THEY SIZE THE ORDERS
   (Vincent, 2026-10-12): an order's risk in dollars is the smaller of the strategy's — its risk fraction of the
   allocated capital — and the max (`budget`), read when the order's figures are computed; neither set, no
   figures and no order. The position's value is capped at the allocated capital too (Vincent, 2026-10-13: no
@@ -13,9 +15,11 @@
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import urllib.request
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -23,6 +27,8 @@ from .record import iso
 
 D = Decimal
 PROFILE = "profile.json"
+#: THE ONE LOCK of every read-modify-write of `profile.json` (Portfolio mandate §1.5), a file beside it
+LOCK = "profile.json.lock"
 ACCOUNT_CACHE = "profile-account.json"
 #: AT MOST ONE FULL READ PER FIVE MINUTES (the page renders every minute)
 READ_EVERY_MS = 5 * 60 * 1000
@@ -38,6 +44,40 @@ def _atomic(path: Path, doc: dict) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(doc) + "\n")
     os.replace(tmp, path)
+
+
+@contextmanager
+def locked(root):
+    """ONE WRITER OF `profile.json` AT A TIME (Portfolio mandate §1.5): the capital, the max risk, the daily move,
+    Markets' columns and scope, Notifications — the desk's threads and any other process alike (`flock` on a file
+    beside it: two opens of it exclude each other, in one process too). Never nested."""
+    path = Path(root) / LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def update(root, change: dict) -> dict:
+    """`profile.json` with `change` written over it, every other key kept, read and written under the lock; the
+    file as written."""
+    with locked(root):
+        doc = {**_doc(root), **change}
+        _atomic(Path(root) / PROFILE, doc)
+    return doc
+
+
+#: EACH SETTING ITS OWN DATE (Portfolio mandate §1.5): setting one never re-dates another — the send checks the
+#: capital's (`trader._plan_of`); a file written before them reads its one `set_at`
+DATED = {"allocated_usd": "allocated_at", "risk": "risk_at", "daily_move": "daily_move_at"}
+
+
+def dated(doc: dict, key: str) -> "str | None":
+    """The date `key` was set (`DATED`), or the legacy `set_at` of a file written before, or None."""
+    return doc.get(DATED[key]) or doc.get("set_at")
 
 
 # -- the allocated capital -------------------------------------------------------------------
@@ -64,25 +104,33 @@ def _doc(root) -> dict:
 def write_profile(root, amount, *, at_ms: int) -> dict:
     """The allocated capital; the max risk already set is kept."""
     value = _positive(amount, "the allocated capital is a positive amount in dollars")
-    doc = {**_doc(root), "allocated_usd": format(value, "f"), "set_at": iso(at_ms)}
-    _atomic(Path(root) / PROFILE, doc)
-    return doc
+    return update(root, {"allocated_usd": format(value, "f"), "allocated_at": iso(at_ms)})
 
 
-#: THE MAX RISK PER TRADE (Vincent, 2026-10-12): a fixed amount in dollars, or a share of the allocated capital
+#: THE MAX RISK PER TRADE (Vincent, 2026-10-12) AND THE DAILY MOVE (Portfolio mandate §1.5): a fixed amount in
+#: dollars, or a share of the allocated capital
 RISK_MODES = ("usd", "pct")
 
 
-def write_risk(root, mode: str, value, *, at_ms: int) -> dict:
-    """The max risk per trade — `usd`: a positive amount; `pct`: within (0, 100] of the allocated capital."""
+def _share(mode: str, value, what: str) -> dict:
+    """`usd`: a positive amount; `pct`: within (0, 100] of the allocated capital — else ValueError."""
     if mode not in RISK_MODES:
-        raise ValueError("the max risk is a dollar amount or a percentage")
-    v = _positive(value, "the max risk is a positive value")
+        raise ValueError(f"the {what} is a dollar amount or a percentage")
+    v = _positive(value, f"the {what} is a positive value")
     if mode == "pct" and v > 100:
-        raise ValueError("the max risk is at most 100% of the allocated capital")
-    doc = {**_doc(root), "risk": {"mode": mode, "value": format(v, "f")}, "set_at": iso(at_ms)}
-    _atomic(Path(root) / PROFILE, doc)
-    return doc
+        raise ValueError(f"the {what} is at most 100% of the allocated capital")
+    return {"mode": mode, "value": format(v, "f")}
+
+
+def write_risk(root, mode: str, value, *, at_ms: int) -> dict:
+    """The max risk per trade, dated alone: the capital's date is kept."""
+    return update(root, {"risk": _share(mode, value, "max risk"), "risk_at": iso(at_ms)})
+
+
+def write_daily_move(root, mode: str, value, *, at_ms: int) -> dict:
+    """THE DAILY MOVE (Portfolio mandate §1.5): the ceiling of a position's typical move on a normal day, in dollars
+    or as a share of the allocated capital, dated alone."""
+    return update(root, {"daily_move": _share(mode, value, "daily move"), "daily_move_at": iso(at_ms)})
 
 
 def read_profile(root) -> "dict | None":
@@ -99,18 +147,27 @@ def allocated(root) -> "dict | None":
     parameters are the Profile's (Vincent, 2026-10-19; Mainnet readiness plan, M1b): the admin's reference capital
     is retired, never read as a fallback."""
     p = read_profile(root)
-    return {"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": p.get("set_at")} if p else None
+    return {"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": dated(p, "allocated_usd")} if p else None
 
 
-def read_risk(root) -> "dict | None":
-    """The max risk as set — `{"mode", "value"}` — or None (not set, or not readable as one)."""
+def _read_share(root, key: str) -> "dict | None":
     try:
-        r = _doc(root)["risk"]
+        r = _doc(root)[key]
         v = D(str(r["value"]))
         ok = r["mode"] in RISK_MODES and v.is_finite() and v > 0 and (r["mode"] == "usd" or v <= 100)
         return {"mode": r["mode"], "value": str(r["value"])} if ok else None
     except (KeyError, TypeError, ArithmeticError, ValueError):
         return None
+
+
+def read_risk(root) -> "dict | None":
+    """The max risk as set — `{"mode", "value"}` — or None (not set, or not readable as one)."""
+    return _read_share(root, "risk")
+
+
+def read_daily_move(root) -> "dict | None":
+    """The daily move as set — `{"mode", "value"}` — or None (not set, or not readable as one): never a default."""
+    return _read_share(root, "daily_move")
 
 
 # -- the risk an order takes (Vincent, 2026-10-12) ---------------------------------------------
