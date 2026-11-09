@@ -358,6 +358,12 @@ def _pnl(pnl, r=None, *, cell=False) -> str:
     return f'<div class="fig {_tone(pnl)}" data-pnl data-tone>{h(money(pnl))}</div>'
 
 
+#: THE DESKTOP'S COLUMNS (§1.3), their names
+COLUMNS = ('<div class="lh d"><span class="grow">Asset</span>' + "".join(
+    f'<span class="col">{x}</span>' for x in ("Size", "Entry", "Price", "Stop", "Target", "To the stop", "P&amp;L"))
+    + "</div>")
+
+
 def held_section(held, book, marks, anomalies) -> str:
     """THE APP'S POSITIONS (§1.3): « N positions » and « at the stops » — the signed sum over the positions whose stop
     rests, those without one counted apart, those unread said (`covered`) —, then a row each: size · value, price and
@@ -410,7 +416,8 @@ def held_section(held, book, marks, anomalies) -> str:
                                                    (f"{partly} partly protected", partly), (f"{unread} not read", unread)) if k)
     at = ("" if book is None else f'<span class="{_tone(total)}">at the stops {h(money(total))}</span>' if counted
           else f'<span class="amb">at the stops —</span>' if unread or without else f"<span>at the stops {h(money(D(0)))}</span>")
-    return f'<div class="plh"><span>{n} position{"s" if n != 1 else ""}{tail}</span>{at}</div>' + "".join(rows)
+    #: ON A DESKTOP THE COLUMNS' NAMES UNDER THIS LINE, over the rows (`positions_body`)
+    return f'<div class="plh"><span>{n} position{"s" if n != 1 else ""}{tail}</span>{at}</div>' + COLUMNS + "".join(rows)
 
 
 def orders_section(orders, marks=None) -> str:
@@ -435,9 +442,9 @@ def orders_section(orders, marks=None) -> str:
                 + _cell(h(price_text(f["initial_stop"]))) + _cell(h(price_text(f["target"]["price"])) if f.get("target")
                                                                  else "—")
                 + _cell("—") + _cell("—"))
-        rows.append(_prow(coin, href=ui.page_href(f), pill='<span class="pill side ord">Order</span>',
+        rows.append(_prow(coin, href=ui.page_href(f), pill='<span class="pill side opill">Order</span>',
                          sub=h(f"{kind} · {state}"), px=f'<div class="px">{h(price_text(o["px"]))}</div>',
-                         fig=f'<div class="fig sec">{size}</div>', cols=cols,
+                         fig=f'<div class="fig osz">{size}</div>', cols=cols,
                          data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"'))
     n = len(orders)
     return f'<div class="plh"><span>{n} order{"s" if n != 1 else ""}</span></div>' + "".join(rows)
@@ -475,14 +482,13 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None,
     its orders, then the positions opened outside the app; « No position » when none. No card on top: Usable lives
     in the settings (§1.11). `book` (`book()`), Hyperliquid's read; without, the app's records and the marks alone."""
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
-    outside = outside_section(held, book, marks)
-    body = ('<div class="lh d"><span class="grow">Asset</span>' + "".join(
-        f'<span class="col">{x}</span>' for x in ("Size", "Entry", "Price", "Stop", "Target", "To the stop", "P&amp;L"))
-        + "</div>")
+    outside, listed = outside_section(held, book, marks), orders_section(orders, marks)
     #: A PART FILLED IS A POSITION (M3, lot P4): listed and counted with the positions (`prepared.held`), its rest an order
-    body += (held_section(held, book, marks, anomalies) if held else
-             "" if outside else '<div class="empty">No position</div>')
-    return f'<div class="posx">{body}{orders_section(orders, marks)}{outside}</div>'
+    if held:
+        body = held_section(held, book, marks, anomalies)
+    else:                                               # the columns' names over the first rows, none over nothing
+        body = (COLUMNS if listed or outside else "") + ("" if outside else '<div class="empty">No position</div>')
+    return f'<div class="posx">{body}{listed}{outside}</div>'
 
 
 # -- Journal -----------------------------------------------------------------------------
