@@ -2838,6 +2838,11 @@ def _handler(desk: Desk):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 return None
+            #: MARKETS' SETTING AS KEPT (Vincent, 2026-11-09: a column changed, back from an asset, shown as before): a
+            #: page served before a save asks it at its opening and adopts it when newer
+            if url.path == COLUMNS_PATH:
+                from . import columns
+                return self._send(200, {"ok": True, **columns.load(desk.service._momentum)})
             if url.path == ASSET_VIEW_PATH:
                 q = parse_qs(url.query)
                 coin = (q.get("coin") or [""])[0]
