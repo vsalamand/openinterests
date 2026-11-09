@@ -66,17 +66,30 @@ def test_past_2000_fills_the_history_is_paged_forward_by_time(tmp_path):
         return [x for x in history if x["time"] >= body["startTime"]][:ah.FILLS_CAP]
     read = Reader(userFills=history[-ah.FILLS_CAP:], userFillsByTime=by_time)
     got = ah.account_fills(tmp_path, "testnet", "0xabc", now_ms=10_000, read=read)
-    assert [x["tid"] for x in got] == list(range(4500))
+    assert [x["tid"] for x in got["rows"]] == list(range(4500)) and got["complete_from_ms"] is None
     assert [b["type"] for b in read.asked] == ["userFills"] + ["userFillsByTime"] * 3
     #: a minute later, read on from the last fill kept: the new one only, never twice the same
     history.append(_fill(4500, 3000))
     got = ah.account_fills(tmp_path, "testnet", "0xabc", now_ms=70_000, read=read)
-    assert [x["tid"] for x in got] == list(range(4501)) and read.asked[-1]["startTime"] == 2499
+    assert [x["tid"] for x in got["rows"]] == list(range(4501)) and read.asked[-1]["startTime"] == 2499
+
+
+def test_past_hyperliquid_s_10000_fills_the_reader_says_from_when_they_are_complete(tmp_path):
+    #: the account made 12 000 fills; `userFillsByTime` serves the 10 000 most recent only
+    served = [_fill(i, 1000 + i) for i in range(2000, 12_000)]
+
+    def by_time(body):
+        return [x for x in served if x["time"] >= body["startTime"]][:ah.FILLS_CAP]
+    read = Reader(userFills=served[-ah.FILLS_CAP:], userFillsByTime=by_time)
+    got = ah.account_fills(tmp_path, "testnet", "0xabc", now_ms=1, read=read)
+    assert len(got["rows"]) == 10_000 and got["complete_from_ms"] == 3000
+    served.append(_fill(12_000, 13_000))
+    assert ah.account_fills(tmp_path, "testnet", "0xabc", now_ms=60_001, read=read)["complete_from_ms"] == 3000
 
 
 def test_under_2000_fills_one_read_is_the_history(tmp_path):
     read = Reader(userFills=[_fill(2, 20), _fill(1, 10)])
-    assert [x["tid"] for x in ah.account_fills(tmp_path, "testnet", "0xabc", now_ms=1, read=read)] == [1, 2]
+    assert [x["tid"] for x in ah.account_fills(tmp_path, "testnet", "0xabc", now_ms=1, read=read)["rows"]] == [1, 2]
     assert len(read.asked) == 1
 
 
