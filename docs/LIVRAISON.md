@@ -116,6 +116,24 @@ touche aucune exclusion ci-dessous. Sinon : livrer, rapporter la tête exacte
 et ses preuves, attendre la ratification unique de Vincent, puis merger
 mécaniquement.
 
+**L'agent est responsable de l'intégration jusqu'au résultat livré**
+(règle permanente de Vincent, 2026-11-09). Il ne propose jamais à Vincent
+de merger lui-même une PR :
+- dans le périmètre autorisé, il fait les vérifications, attend la CI et
+  merge, sans confirmation supplémentaire ;
+- quand une décision est réservée à Vincent, il lui demande cette décision
+  ou la ratification nécessaire, et seulement elle ; dès qu'elle est
+  acquise, il merge lui-même. La formulation est « ratifiée par Vincent,
+  puis mergée par l'agent », jamais « mergée par Vincent » ;
+- un refus de permission ne transfère pas la manipulation à Vincent :
+  l'agent en diagnostique la cause et emprunte les voies autorisées ; si
+  une intervention dans la configuration personnelle de Vincent est
+  indispensable, il présente une correction durable et précisément
+  limitée, jamais un déblocage à répéter à chaque PR ; il respecte les
+  refus de l'outil, sans les contourner ;
+- aucune permission de trading, de Mainnet ou de déploiement ne découle
+  de cette règle.
+
 **Ce qu'un merge autonome ne touche jamais** : `docs/CONTRAT-CAPITAL.md` ;
 `.github/workflows/` (le juge ne se juge pas seul) ; `deploy/`, à
 l'exception de `deploy/run-qa.sh` ; `.claude/skills/checkpoint/` ; ce fichier ;
