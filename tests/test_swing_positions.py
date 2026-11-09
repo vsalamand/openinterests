@@ -177,3 +177,10 @@ def test_only_outside_positions_no_empty_line(tmp_path):
         {"usable": "1", "positions": {"ETH": ("1", "3000")}, "stops": {}}, {"usable": "0", "positions": {}, "stops": {}}))
     body = trades.positions_body([], marks={}, capture=None, book=b)
     assert "No position" not in body and "Opened outside the app" in body and "positions" not in body
+
+
+def test_a_dex_not_read_says_its_outside_positions_unknown_never_none(tmp_path):
+    _b, body = scene(tmp_path, xyz=None)                       # xyz's positions unreadable
+    assert '<div class="plh"><span>Opened outside the app</span><em class="amb">Not read</em></div>' in body
+    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
+    assert "Opened outside the app" not in body                # all read, nothing outside: no group
