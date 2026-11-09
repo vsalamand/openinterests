@@ -48,6 +48,9 @@ METRICS = {
     #: 14 candles of the timeframe's unit — 1D, 14 days
     "rsi": {"name": "RSI 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
     "adx": {"name": "ADX 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
+    #: VOLATILITY 14 (Portfolio mandate §1.8): ATR 14 ÷ last close, a % — the order size's measure, its candles the same
+    "volatility": {"name": "Volatility 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",
+                   "source": "Hyperliquid"},
 }
 #: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
 #: (`strategies.markets_sources`); the others greyed in the menu
@@ -58,7 +61,7 @@ for _m, _x in METRICS.items():
     _x["sources"] = SOURCES_OF.get(_m, (_x["source"],))
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
-              "volume_usd", "volume_spot")
+              "volume_usd", "volume_spot", "volatility")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active
@@ -85,6 +88,7 @@ TIMEFRAMES = ("1h", "4h", "24h", "7d")
 MAX_SCOPE = 6
 #: AN INDICATOR'S PERIOD IS ITS CANDLES' (TradingView's convention): 24h = 1D, 7d = 1W
 CANDLE_WORD = {"24h": "1D", "7d": "1W"}
+INDICATORS = ("rsi", "adx", "volatility")
 #: THE WINDOWS RETIRED (D1, validated 2026-11-09): a condition kept on one is never carried over to another period with
 #: its threshold — it reads as not read until the migration removes it and says so (`scripts/machine/markets_migrate.py`)
 RETIRED = ("12h", "30d", "72h")
@@ -268,7 +272,7 @@ def tf_window(metric: str, tf: str) -> "str | None":
     metric without windows; Funding keeps its unit (its own selector)."""
     if metric == "funding" or not METRICS[metric]["windows"]:
         return None
-    return CANDLE_WORD.get(tf, tf) if metric in ("rsi", "adx") else tf
+    return CANDLE_WORD.get(tf, tf) if metric in INDICATORS else tf
 
 
 def effective(spec: dict, scope: "dict | None") -> dict:
@@ -585,14 +589,14 @@ def value_text(metric: str, x) -> str:
         return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
     if metric in ("rsi", "adx"):
         return f"{D(str(x)).quantize(D('0.1'))}"
-    if metric in ("funding", "spot_cvd_pct"):
+    if metric in ("funding", "spot_cvd_pct", "volatility"):
         return ("+" if metric == "spot_cvd_pct" and x > 0 else "") + pct(x)
     q = D(str(x)).quantize(D("0.1"))
     return ("↑ " if q > 0 else "↓ " if q < 0 else "") + f"{abs(q)}%"
 
 
 def tone(metric: str, x) -> str:
-    if metric in ("oi", "volume", "volume_usd", "volume_spot", "rsi", "adx") or x is None or x == 0:
+    if metric in ("oi", "volume", "volume_usd", "volume_spot", *INDICATORS) or x is None or x == 0:
         return ""
     return " pos" if x > 0 else " neg"
 
@@ -802,7 +806,7 @@ function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.
 //: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
 //: Funding's unit its own —; a condition on a retired window not read
 var RETIRED={"12h":1,"30d":1,"72h":1};
-function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
+function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;return (m==="rsi"||m==="adx"||m==="volatility")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
 function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify(s));
   if(s.metric!=="funding"&&M[s.metric].windows.length){o.window=tfw(s.metric,tf);if(RETIRED[s.window]&&s.filter)o.filter_window="retired";}
   if(o.where)o.where=o.where.map(function(c){return c.metric==="funding"||!M[c.metric].windows.length?c
@@ -814,7 +818,7 @@ function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.or
 function wword(s){var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
+  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!x)?"":(x>0?" pos":" neg"),
     u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';

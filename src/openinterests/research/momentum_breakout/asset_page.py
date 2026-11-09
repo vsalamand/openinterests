@@ -155,7 +155,11 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
         rows.append(("CVD Spot $ · 24h", f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>'))
     if books:
         rows.append(("OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>'))
-    #: THE INDICATORS AFTER THE FLOWS, as the validated mock-up (a6)
+    #: THE INDICATORS AFTER THE FLOWS, as the validated mock-up (a6); Volatility 14 first, the order size's measure, on
+    #: its Daily candles (Portfolio v4, p6)
+    vol = (f.get("volatility") or {}).get("1D")
+    if vol is not None:
+        rows.append(("Volatility 14 · 1D", f"<b>{h(columns.value_text('volatility', vol))}</b>"))
     for m, label in (("rsi", "RSI 14 · 4H"), ("adx", "ADX 14 · 4H")):
         x = (f.get(m) or {}).get("4h")
         if x is not None:
