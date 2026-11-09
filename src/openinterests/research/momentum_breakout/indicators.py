@@ -12,14 +12,17 @@ CONVENTIONS, fixed here so that a value is reproducible:
   h − l; a candle without range has none;
 - EMA: α = 2 / (n + 1), seeded by the SMA of the first n closes (the
   pilot's `ema`, reused);
-- RSI and ADX: Wilder, each seeded by the simple mean of its first period;
+- RSI, ADX and ATR: Wilder, each seeded by the simple mean of its first period;
+- Volatility 14 (Portfolio mandate §1.6, §1.8): ATR 14 over the last close, in
+  percent — the one measure the order size and the Markets facts share;
 - all computed over the last `WINDOW` candles, so a value does not depend
   on how much older history Hyperliquid happens to serve;
 - relative strength: the gap, in fraction points, between the instrument's
   change and its comparator's, over 24 h and seven days; BTC and ETH are
   the comparators, BTC is compared with ETH only and ETH with BTC only.
 
-Too short a history raises `TooShort`: a value is never guessed.
+Too short a history raises `TooShort`: a value is never guessed (Volatility 14
+answers None instead: an unknown the order size and Markets both read as such).
 """
 from __future__ import annotations
 
@@ -112,6 +115,26 @@ def adx_last(candles: list, n: int = 14) -> Decimal:
     for dx in dxs[n:]:
         adx = (adx * (n - 1) + dx) / n
     return adx
+
+
+def atr_last(candles: list, n: int = 14) -> Decimal:
+    """Wilder's ATR: true range max(h − l, |h − prev c|, |l − prev c|), seeded by the mean of the first n."""
+    _need(candles, n + 1, f"ATR {n}")
+    tr = [max(k["h"] - k["l"], abs(k["h"] - prev["c"]), abs(k["l"] - prev["c"]))
+          for prev, k in zip(candles, candles[1:])]
+    atr = sum(tr[:n], Decimal(0)) / n
+    for r in tr[n:]:
+        atr = (atr * (n - 1) + r) / n
+    return atr
+
+
+def atr_pct_last(candles: list, n: int = 14) -> "Decimal | None":
+    """VOLATILITY 14 (Portfolio mandate §1.6, §1.8): ATR n over the last close × 100, on the last WINDOW candles;
+    None under MIN_CANDLES or without a positive close — never 0, never a guess."""
+    candles = candles[-WINDOW:]
+    if len(candles) < MIN_CANDLES or candles[-1]["c"] <= 0:
+        return None
+    return atr_last(candles, n) / candles[-1]["c"] * HUNDRED
 
 
 def comparators(coin: str) -> tuple:
