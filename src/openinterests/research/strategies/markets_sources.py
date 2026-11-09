@@ -22,18 +22,20 @@ from . import binance as usdm
 from . import evaluate as ev
 
 H = 3_600_000
-STEP = {"1h": H, "4h": 4 * H, "12h": 12 * H, "1d": 24 * H}
+STEP = {"1h": H, "4h": 4 * H, "1d": 24 * H}
 #: THE METRICS EACH OTHER SOURCE GIVES, with the windows of `markets_facts.METRICS`
 GIVES = {
     "Binance": {"price_change": "m.change", "volume_change": "m.volume_change", "oi": None, "oi_change": None,
                 "funding": None},
     "Coinbase": {"price_change": "m.change", "spot_volume_change": "m.spot_volume_change"},
 }
-OI_WINDOWS = {"1h": 1, "4h": 4, "24h": 24, "72h": 72}
+#: MARKETS' WINDOWS (D1, lot L3): 72h retired, 7d as Hyperliquid's
+OI_WINDOWS = {"1h": 1, "4h": 4, "24h": 24, "7d": 168}
 #: HOW MANY CANDLES EACH UNIT IS READ FOR: the judge's own minimum (`indicators.MIN_CANDLES`) on every unit, as the
 #: engine's reads — a 30-day change on Daily candles, a 24h volume change on 1h ones
 from openinterests.research.momentum_breakout.indicators import MIN_CANDLES  # noqa: E402
-DEPTH = {iv: MIN_CANDLES + 5 for iv in ("1h", "4h", "12h")} | {"1d": 2 * 30 + 5}     # a 30d change: 61 Daily
+#: the 1h over two weeks and some: a 7d volume change compares two (D5, lot L3) — one request, under Binance's 1 500
+DEPTH = {"1h": 2 * 168 + 5, "4h": MIN_CANDLES + 5, "1d": MIN_CANDLES + 5}
 
 
 class Unread(Exception):
@@ -70,11 +72,11 @@ def binance_perps(coin: str, now_ms: int, want: set, *, getter=None) -> dict:
     if judged:
         r = ev.Reading(coin=coin, signal_candle_ms=now_ms // (4 * H) * 4 * H - 4 * H, at_ms=now_ms,
                        daily=candles("1d"), four_hours=candles("4h"),
-                       candles={"1h": candles("1h"), "12h": candles("12h")}, closed_at_ms=now_ms // H * H)
+                       candles={"1h": candles("1h")}, closed_at_ms=now_ms // H * H)
         _judge(r, judged, got, why)
     if want & {"oi", "oi_change"}:
         try:
-            rows = sorted(bn.fetch_oi("1h", (now_ms - 80 * H) // 1000, now_ms // 1000, symbol=sym, **kw),
+            rows = sorted(bn.fetch_oi("1h", (now_ms - 176 * H) // 1000, now_ms // 1000, symbol=sym, **kw),
                           key=lambda x: x["t"])
             last = rows[-1]
             at = {int(x["t"]) * 1000: D(str(x["c"])) for x in rows}

@@ -42,19 +42,18 @@ LATE_MS = 3 * H
 #: valued is in Markets within minutes (measured 2026-11-03: by 25, the stale count fell in steps of 25)
 PUBLISH_EVERY = 5
 #: THE METRICS THE BUILDER'S JUDGE VALUES, its criterion and windows: the indicators on candles of the unit (24h is
-#: their 1D, 7d their 1W), and the price over 30 days until the columns' migration retires it (lot L3)
+#: their 1D, 7d their 1W) — 12h and the price over 30 days retired with Markets' windows (D1, lot L3)
 METRICS = {
-    "price_change": ("m.change", ("30d",)),
-    "rsi": ("m.rsi", ("1h", "4h", "12h", "1D", "1W")),
-    "adx": ("m.adx", ("1h", "4h", "12h", "1D", "1W")),
+    "rsi": ("m.rsi", ("1h", "4h", "1D", "1W")),
+    "adx": ("m.adx", ("1h", "4h", "1D", "1W")),
 }
 #: « 4h » IS THE LAST 4 HOURS (D5, validated by Vincent 2026-11-09): every change and every sum of Markets over the last
 #: N closed hours — Markets' own definition; the strategies keep theirs (the Builder's judge, untouched)
-HOURS = {"1h": 1, "4h": 4, "12h": 12, "24h": 24, "7d": 168}
+HOURS = {"1h": 1, "4h": 4, "24h": 24, "7d": 168}
 #: each metric over its windows: Hyperliquid's 1h candles (price, volume), Binance's spot 1h rows, its USDⓈ-M 1h rows
-CANDLE_HOURS = {"price_change": ("1h", "4h", "24h", "7d"), "volume_change": ("1h", "4h", "12h", "24h", "7d"),
+CANDLE_HOURS = {"price_change": ("1h", "4h", "24h", "7d"), "volume_change": ("1h", "4h", "24h", "7d"),
                 "volume_usd": ("1h", "4h", "7d")}
-SPOT_HOURS = {"spot_volume_change": ("1h", "4h", "12h", "24h", "7d"), "spot_cvd": ("1h", "4h", "24h", "7d"),
+SPOT_HOURS = {"spot_volume_change": ("1h", "4h", "24h", "7d"), "spot_cvd": ("1h", "4h", "24h", "7d"),
               "spot_cvd_pct": ("1h", "4h", "24h", "7d"), "volume_spot": ("1h", "4h", "24h", "7d")}
 PERPS_HOURS = ("1h", "4h", "24h", "7d")
 #: THE READS, LONGER, NEVER MORE: the spot over 15 days (two weeks for Spot volume % 7d), the USDⓈ-M 1h over 8 days —
@@ -234,6 +233,8 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
             return fn(*a, **k)
         except (cd.Unavailable, binance.Unavailable) as exc:
             return str(exc)
+    #: THE READS UNCHANGED (lot L3): the 12h kept, its cost the one the pass's deadline was measured on — its values
+    #: retired from Markets, not its read; removing it is its own change, measured
     c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read, renew=renew) for iv in ("1h", "4h", "12h"))
     #: A DAILY RENEWAL BEYOND THE PASS'S BUDGET waits for a later pass, its week-old series serving its tail
     daily = (get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms) if renew else
