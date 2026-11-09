@@ -474,7 +474,12 @@ def outside_section(held, book, marks) -> str:
                          fig=_pnl(pnl), cols=cols,
                          data=(f' data-net="{market.net_tag()}" data-coin="{h(coin)}" data-kind="held"'
                                f' data-entry="{pos["entry"]}" data-size="{pos["size"]}"')))
-    return ('<div class="plh"><span>Opened outside the app</span></div>' + "".join(rows)) if rows else ""
+    #: A DEX WHOSE POSITIONS WERE NOT READ: what it holds is unknown, never « nothing » (UNKNOWN is never FLAT)
+    unread = any(not x.get("positions") for x in book["dexes"].values())
+    if not rows and not unread:
+        return ""
+    return ('<div class="plh"><span>Opened outside the app</span>' + (_amber("Not read") if unread else "") + "</div>"
+            + "".join(rows))
 
 
 def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None, anomalies=None) -> str:
