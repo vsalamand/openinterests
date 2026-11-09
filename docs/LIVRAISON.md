@@ -97,14 +97,12 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
 - les jets antérieurs de la roadmap, comme trace d'audit.
 
 `docs/MACHINE-V2.md` est l'histoire de **Machine**, l'ancien produit de la
-recherche d'edge : jamais une autorité pour l'app actuelle (Vincent,
-2026-11-08). Ses sections d'ingénierie ont été déclarées document vivant le
-2026-09-21 — l'invariant 10/19 protège des résultats contre la
-réoptimisation ; appliqué à du code sans résultat, il ne protégeait rien —,
-mais son empreinte reste épinglée dans `docs/v5/FREEZE.json` : tant que
-cette contradiction n'est pas clarifiée, il reste protégé comme tout fichier
-épinglé, et une PR qui le touche attend la ratification de Vincent. Toute
-modification du contrat de capital, de la clé ou du mainnet reste une
+recherche d'edge : jamais une autorité pour l'app actuelle. Son empreinte a
+quitté `docs/v5/FREEZE.json` le 2026-11-08 (décision Vincent) : c'est un
+document d'histoire ordinaire, gardé à son chemin parce que le code réutilisé
+et le contrat de capital renvoient à ses sections. L'invariant 10/19 protège
+des résultats contre la réoptimisation ; appliqué à du code sans résultat, il
+ne protégeait rien. Toute modification du contrat de capital, de la clé ou du mainnet reste une
 révision hashée décidée par Vincent, et une PR qui les touche attend sa
 ratification.
 
