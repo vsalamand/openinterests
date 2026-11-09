@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from decimal import Decimal, InvalidOperation
 
 from . import ui
@@ -412,7 +413,17 @@ def load(root) -> dict:
     return out
 
 
+#: ONE SAVE AT A TIME (verification-contradictoire): the desk serves requests in threads — two saves reading the same
+#: version at once would both pass the check, the second erasing the first
+_SAVING = threading.Lock()
+
+
 def _write(root, change, *, version_key: str, base) -> dict:
+    with _SAVING:
+        return _write_locked(root, change, version_key=version_key, base=base)
+
+
+def _write_locked(root, change, *, version_key: str, base) -> dict:
     """One part of `profile.json`'s `markets` written, the rest kept: refused (`Stale`) when the version it was built
     on (`base`) is not the one kept — another page or device changed it since (independent review of v1); a kept block
     that no longer reads is set aside (`markets_unreadable`), never overwritten silently."""
@@ -435,6 +446,8 @@ def _write(root, change, *, version_key: str, base) -> dict:
             block.update({k: m[k] for k in ("scope", "scope_set_at_ms") if k in m})
         except (ValueError, TypeError, AttributeError):
             new["markets_unreadable"] = m
+    #: A VERSION ALWAYS NEWER than the one kept, two saves in the same millisecond included
+    change = dict(change, **{version_key: max(int(change[version_key]), int(kept or 0) + 1)})
     new["markets"] = {**block, **change}
     profile._atomic(Path(root) / profile.PROFILE, new)
     return load(root)

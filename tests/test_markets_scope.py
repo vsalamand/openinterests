@@ -211,3 +211,46 @@ def test_a_render_older_than_the_page_s_setting_never_replaces_it(tmp_path, brow
     #: the minute's refresh brings a page rendered before the tap: the tap stays
     p.evaluate("d => oiColumns.refresh(d)", old)
     assert p.evaluate("oiColumns.config().columns[3].order") == "highest"
+
+
+# -- the guarantee against its counter-cases (verification-contradictoire) ------------------------------------------
+
+def test_two_saves_at_once_on_the_same_version_one_wins_never_both(tmp_path, monkeypatch):
+    """The desk serves requests in threads: two saves read the same version at once — without a lock both pass the
+    check and the second erases the first. With it, exactly one is kept, the other refused."""
+    import threading
+    import time as _time
+    from openinterests.research.momentum_breakout import profile
+    columns.save_scope(tmp_path, CRYPTO_BIG, at_ms=1)
+    v = columns.load(tmp_path)["scope_v"]
+    slow = profile._atomic
+
+    def slow_atomic(path, doc):
+        _time.sleep(0.2)                              # the write takes time: the other request reads meanwhile
+        slow(path, doc)
+    monkeypatch.setattr(profile, "_atomic", slow_atomic)
+    out = {}
+
+    def save(name, tf, at):
+        try:
+            columns.save_scope(tmp_path, {"tf": tf, "types": [], "where": [], "v": v}, at_ms=at)
+            out[name] = "kept"
+        except columns.Stale:
+            out[name] = "refused"
+    ts = [threading.Thread(target=save, args=("a", "4h", 2)), threading.Thread(target=save, args=("b", "1h", 3))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert sorted(out.values()) == ["kept", "refused"]
+    winner = "4h" if out["a"] == "kept" else "1h"
+    assert columns.load(tmp_path)["scope"]["tf"] == winner
+
+
+def test_two_saves_in_the_same_millisecond_get_two_versions(tmp_path):
+    columns.save_scope(tmp_path, CRYPTO_BIG, at_ms=5)
+    seen = columns.load(tmp_path)["scope_v"]
+    columns.save_scope(tmp_path, {"tf": "4h", "types": [], "where": [], "v": seen}, at_ms=5)    # the same ms
+    assert columns.load(tmp_path)["scope_v"] > seen
+    with pytest.raises(columns.Stale):
+        columns.save_scope(tmp_path, {"tf": "1h", "types": [], "where": [], "v": seen}, at_ms=5)
