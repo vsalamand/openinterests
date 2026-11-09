@@ -163,6 +163,12 @@ def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
     return out
 
 
+def late_at(capture) -> "int | None":
+    """The instant the capture stops being current (D4): its time plus `CAPTURE_STALE_MS`; None without a time."""
+    t = (capture or {}).get("t_ms")
+    return int(t) + CAPTURE_STALE_MS if t else None
+
+
 def is_stale(capture, now_ms: "int | None") -> bool:
     """Is the capture older than `CAPTURE_STALE_MS` at `now_ms` (D4)? Never without a time to judge."""
     t = (capture or {}).get("t_ms")
@@ -706,7 +712,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     said = empty_state(table, config.get("scope"), stale=stale, cats_read=cats)
     return (head + f'<div class="gempty" id="oiempty"{"" if said else " hidden"}>{said}</div>'
             + f'<div class="board">{cols}{add}</div>'
-            + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats, stale=stale)
+            + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats, stale=stale, late_at=late_at(capture))
             + f'<script>{markets_filters.SCRIPT}</script>')
 
 
@@ -840,10 +846,11 @@ function draw(){B.innerHTML=D.only!=null?column(C.columns[D.only],D.only):C.colu
 function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)==="in")n++;});return n;}
 //: THE EMPTY STATES (D4 and the cadrage §6): data late — never a message that would push to loosen a filter —; no market
 //: through the scope — « No market matches », « Clear filters »
-function empty(){var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
+function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
   var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
   var html=D.stale||(on&&!n&&!f)?"<b>Data delayed</b>":on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
   if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
+function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
   var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(!s||ranked(s).length<=shown(i))return;
   N[i]=shown(i)+D.top;IO.unobserve(e.target);var t=document.createElement("div");t.innerHTML=column(s,i);
@@ -852,11 +859,17 @@ function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.obser
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
 //: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
 function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0);}
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;//: a setting being saved here is never replaced by the render (the bar's or the columns')
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;D.late_at=nd.late_at;//: a setting being saved here is never replaced by the render (the bar's or the columns')
   var busy=saving()||(window.oiFilters&&window.oiFilters.busy());
   if(!C||(newer(nd.config,C)&&!busy))C=nd.config;draw();
   //: the bar says the scope the columns hold — another device's, when the render brings it
   if(window.oiFilters)window.oiFilters.draw();}
+//: D4 ON THE PAGE'S OWN CLOCK (GPT review of L3: an asset's pane kept its rows past 15 minutes during the visit): a
+//: capture that ages past `late_at` while the page is open is no longer shown as current — Markets and an asset's
+//: left pane alike, whether or not the server writes the page again; the chart, the preparation and the trade untouched
+function age(){if(D.stale||!D.late_at||Date.now()<=D.late_at)return;D.stale=true;F={};draw();
+  var cp=document.querySelector(".rhead .cap");if(cp)cp.classList.add("late");}
+setInterval(age,15000);document.addEventListener("visibilitychange",age);
 function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
   saving:function(){return saving();},
@@ -1014,7 +1027,7 @@ POP_CSS = """
 
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
          here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset(),
-         cats_read: bool = True, stale: bool = False) -> str:
+         cats_read: bool = True, stale: bool = False, late_at: "int | None" = None) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
@@ -1031,7 +1044,9 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
                       "net": net, "off": sorted(off),
                       **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {}),
-                      **({"stale": True} if stale else {})},
+                      **({"stale": True} if stale else {}),
+                      #: WHEN THE CAPTURE STOPS BEING CURRENT (D4), for the page's own clock
+                      **({"late_at": int(late_at)} if late_at is not None else {})},
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'

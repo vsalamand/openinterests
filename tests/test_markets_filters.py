@@ -342,7 +342,7 @@ def test_the_asset_page_left_pane_never_shows_a_late_capture_as_current():
     fresh = asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
                             state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
                             now_ms=CAP["t_ms"] + 60_000, net="main", extra=FOUR)
-    assert "Data delayed" not in fresh.split('<aside class="lp">')[1].split('<script id="oidata"')[0]
+    assert '<div class="gempty" id="oilate" hidden>' in fresh.split('<aside class="lp">')[1]
 
 
 # -- two quick taps, the network slower than the hand (independent review of L3) ----------------------------------
@@ -440,3 +440,67 @@ def test_a_refused_column_goes_back_to_the_other_device_s_columns(tmp_path, brow
     _settled(p)
     assert [c["order"] for c in p.evaluate("oiColumns.config().columns")] == \
         [c["order"] for c in columns.load(scene.root)["columns"]] == ["lowest", "highest", "highest", "highest"]
+
+
+# -- D4 on the page's own clock: a capture that ages during the visit (GPT review of L3) ----------------------------
+
+CLOCK = ("(()=>{const D0=Date;window.__now=%d;Date=class extends D0{constructor(...a){super(...(a.length?a:[window.__now]));}"
+         "static now(){return window.__now;}};})()")
+
+
+def _ages(p, minutes):
+    p.evaluate("m => {window.__now += m * 60000; document.dispatchEvent(new Event('visibilitychange'));}", minutes)
+
+
+def test_markets_open_past_fifteen_minutes_no_longer_shows_the_capture_as_current(tmp_path, browser):
+    scene = Scene(tmp_path)
+    url = scene.serve()
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.add_init_script(CLOCK % (CAP["t_ms"] + 60_000))
+    p.goto(url)
+    assert re.findall(r'data-coin="([^"]+)"', _board(p))
+    _ages(p, 10)                                                       # 11 minutes old: still current
+    assert re.findall(r'data-coin="([^"]+)"', _board(p))
+    _ages(p, 6)                                                        # 17 minutes, the server silent
+    assert re.findall(r'data-coin="([^"]+)"', _board(p)) == []
+    assert p.inner_text("#oiempty") == "Data delayed" and "late" in p.get_attribute(".rhead .cap", "class")
+
+
+def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_untouched(tmp_path, browser):
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    import socket
+    import threading
+    from openinterests.research.momentum_breakout import asset_page, chart
+    site = tmp_path / "site"
+    (site / "asset").mkdir(parents=True)
+    for k, v in ui.assets().items():
+        (site / k).write_text(v)
+    (site / chart.LIBRARY_FILE).write_text(chart.library())
+    (site / "asset" / "btc.html").write_text(asset_page.page(
+        "BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
+        state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
+        now_ms=CAP["t_ms"] + 60_000, net="main", extra=FOUR))
+
+    class H(SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(site), **k)
+
+        def log_message(self, *a):
+            return
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever, daemon=True).start()
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.add_init_script(CLOCK % (CAP["t_ms"] + 60_000))
+    p.goto(f"http://127.0.0.1:{port}/asset/btc.html")
+    pane = lambda: p.inner_html("aside.lp .board")                      # noqa: E731
+    centre = p.inner_html(".dside")
+    assert re.findall(r'data-coin="([^"]+)"', pane()) and not p.is_visible("#oilate")
+    _ages(p, 16)
+    assert re.findall(r'data-coin="([^"]+)"', pane()) == [] and p.is_visible("#oilate")
+    assert p.inner_text("#oilate") == "Data delayed"
+    assert p.inner_html(".dside") == centre                             # the trade panel untouched

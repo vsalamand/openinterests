@@ -740,11 +740,12 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     from . import markets_filters
     #: ITS TIMEFRAME AND FILTERS SAID, back to Markets where they change (independent review of v7)
     left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope"))
-            + ('<div class="gempty"><b>Data delayed</b></div>' if stale else "") + '<div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
+            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}><b>Data delayed</b></div>'
+            + '<div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
                                                                      index=i, here=coin, net=net, off=off,
                                                                      scope=cfg.get("scope"), cats_read=cats)
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off, cats_read=cats, stale=stale)
+                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture))
             + "</aside>")
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
