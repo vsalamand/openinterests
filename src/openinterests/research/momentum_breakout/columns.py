@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import re
-import threading
 from decimal import Decimal, InvalidOperation
 
 from . import ui
@@ -473,13 +472,12 @@ def load(root) -> dict:
     return out
 
 
-#: ONE SAVE AT A TIME (verification-contradictoire): the desk serves requests in threads — two saves reading the same
-#: version at once would both pass the check, the second erasing the first
-_SAVING = threading.Lock()
-
-
 def _write(root, change, *, version_key: str, base) -> dict:
-    with _SAVING:
+    """ONE SAVE AT A TIME (verification-contradictoire): the desk serves requests in threads — two saves reading the
+    same version at once would both pass the check, the second erasing the first; `profile.json`'s one lock
+    (Portfolio mandate §1.5), the capital's, the risk's and Notifications' writes held off too."""
+    from . import profile
+    with profile.locked(root):
         return _write_locked(root, change, version_key=version_key, base=base)
 
 

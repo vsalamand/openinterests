@@ -6089,8 +6089,8 @@ ORDER_PATH_MUTATIONS = [
         return None, NO_FRACTION""", "new": """    if not fraction:
         fraction = "0.01\""""},
     {"property": "M2-profil", "file": PF, "what": "no allocated capital falls back on an old reference amount",
-     "old": """    return {"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": p.get("set_at")} if p else None""",
-     "new": """    return ({"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": p.get("set_at")} if p
+     "old": """    return {"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": dated(p, "allocated_usd")} if p else None""",
+     "new": """    return ({"amount": format(D(str(p["allocated_usd"])), "f"), "set_at": dated(p, "allocated_usd")} if p
             else {"amount": "500", "set_at": "2026-09-01T00:00:00.000Z"})"""},
     {"property": "M2-profil", "file": TR, "what": "an allocated capital dated ahead of now sizes an order",
      "old": """        if set_ms > now_ms:

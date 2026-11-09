@@ -67,10 +67,10 @@ def text(html):
 def test_the_allocated_capital_is_stored_apart_from_the_reference_capital(tmp_path):
     record.write_capital(tmp_path, "500", at_ms=NOW)
     doc = profile.write_profile(tmp_path, "400", at_ms=NOW)
-    assert doc == {"allocated_usd": "400", "set_at": "2026-10-12T14:30:00.000Z"}
+    assert doc == {"allocated_usd": "400", "allocated_at": "2026-10-12T14:30:00.000Z"}
     assert json.loads((tmp_path / "profile.json").read_text()) == doc
     assert record.read_capital(tmp_path)["reference_usd"] == "500"          # untouched
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "profile.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "profile.json", "profile.json.lock"]
 
 
 @pytest.mark.parametrize("bad", ["0", "-5", "abc", "", "NaN", "Infinity"])
@@ -315,7 +315,7 @@ def test_the_endpoint_writes_profile_json_only(tmp_path):
         server.shutdown()
     assert profile.read_profile(tmp_path)["allocated_usd"] == "400"
     assert (tmp_path / "capital.json").read_bytes() == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "profile.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "profile.json", "profile.json.lock"]
 
 
 def test_the_risk_endpoint_writes_the_max_risk_only(tmp_path):
@@ -339,7 +339,7 @@ def test_the_risk_endpoint_writes_the_max_risk_only(tmp_path):
     assert profile.read_risk(tmp_path) == {"mode": "pct", "value": "1.5"}
     profile.write_profile(tmp_path, "500", at_ms=NOW)
     assert profile.read_risk(tmp_path) == {"mode": "pct", "value": "1.5"}
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["profile.json"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["profile.json", "profile.json.lock"]
 
 
 # -- THE ORDER'S RISK (Vincent, 2026-10-12): min(strategy share of the allocated capital, profile max) ---------
