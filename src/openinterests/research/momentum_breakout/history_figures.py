@@ -13,6 +13,8 @@ deposit (Testnet, 2026-11-09: the deposit at 2026-08-31 07:20 UTC, the first poi
   opened before the period or in it, and the funding Hyperliquid stamps at a day's 00:00 when a bound falls in that
   day (§1.4, 0.33 ¢ measured on 30d and All).
 A part whose read is missing is None — « Not available for this period » —, never zero; Open P&L change with it.
+Trades and Fees are None too when the fills kept do not reach back to the period's start (Hyperliquid serves the
+10 000 most recent only, `account_history.account_fills`): never a partial sum.
 """
 from __future__ import annotations
 
@@ -87,8 +89,10 @@ def closings(fills, inside) -> list:
 
 
 def period_figures(portfolio, period: str, fills, funding, ledger, *, address=None) -> "dict | None":
-    """A period's figures (§1.4), exact. `portfolio` is `account_history.portfolio`'s answer; `fills`, `funding`
-    and `ledger` its other reads, None when unread. None without a portfolio read or a point in the period."""
+    """A period's figures (§1.4), exact. `portfolio` is `account_history.portfolio`'s answer; `fills`
+    (`account_fills`: rows and the instant they are complete from), `funding` and `ledger` its other reads, None when
+    unread. `from_ms` is the period's first point — for All, the first event counted when it is older, so that the
+    bounds said never start after a line listed. None without a portfolio read or a point in the period."""
     try:
         p = portfolio["periods"][period]
         pnl, value = p["pnlHistory"], p["accountValueHistory"]
@@ -103,21 +107,33 @@ def period_figures(portfolio, period: str, fills, funding, ledger, *, address=No
            "fresh": portfolio.get("fresh"), "result": result,
            "curve": [(int(t), D(str(v))) for t, v in value],
            "trades": None, "fees": None, "funding": None, "open_change": None, "closed": None, "transfers": None}
-    if fills is not None:
-        mine = [x for x in fills if inside(int(x["time"]))]
+    counted = []
+    since = None if fills is None else fills.get("complete_from_ms")
+    if fills is not None and (since is None or (period != "allTime" and since <= start)):
+        mine = [x for x in fills["rows"] if inside(int(x["time"]))]
         out["trades"], out["fees"] = _sum(mine, lambda x: x["closedPnl"]), _sum(mine, lambda x: x["fee"])
-        out["closed"] = closings(fills, inside)
+        out["closed"] = closings(mine, inside)
+        counted += mine
     if funding is not None:
-        out["funding"] = _sum((x for x in funding if inside(int(x["time"]))), lambda x: x["delta"]["usdc"])
+        mine = [x for x in funding if inside(int(x["time"]))]
+        out["funding"] = _sum(mine, lambda x: x["delta"]["usdc"])
+        counted += mine
     if None not in (out["trades"], out["funding"]):
         out["open_change"] = result - (out["trades"] - out["fees"] + out["funding"])
     if ledger is not None and address:
         out["transfers"] = transfers(ledger, address, inside)
+        counted += out["transfers"]
+    out["from_ms"] = min([start] + [int(x["time"]) for x in counted])
     return out
 
 
 def shown(figures: dict) -> dict:
-    """The figures as the screen gives them (§1.4): each part rounded to the cent, the result rounded from its exact
-    value — not from the parts. An unknown part stays None."""
-    return {k: None if figures[k] is None else cents(figures[k])
-            for k in ("result", "trades", "fees", "funding", "open_change")}
+    """The figures as the screen gives them (§1.4, rule adopted 2026-11-09): Trades, Fees and Funding rounded to the
+    cent, the result rounded from its exact value, and Open P&L change the shown result less the other shown parts —
+    the line adds up exactly; Open P&L change stays within two cents of its exact value (each rounding moves half a
+    cent at most: 0.005 + 0.0149 + 0.005 + 0.0049 shows Open P&L change −0.01 for 0.0098). An unknown part stays
+    None; Open P&L change with it."""
+    out = {k: None if figures[k] is None else cents(figures[k]) for k in ("result", "trades", "fees", "funding")}
+    known = None not in out.values() and figures["open_change"] is not None
+    out["open_change"] = out["result"] - (out["trades"] - out["fees"] + out["funding"]) if known else None
+    return out

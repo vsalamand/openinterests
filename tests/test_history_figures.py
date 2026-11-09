@@ -3,7 +3,8 @@ Testnet account as Hyperliquid answered on 2026-11-09 18:18:56 UTC (`tests/fixtu
 result is Hyperliquid's `pnlHistory`; Trades, Fees and Funding bounded by its points; Open P&L change the rest — the
 week reconciles to the millionth, 30d and All keep the 0.33 ¢ of the daily funding there —; a deposit is a line,
 outside the result; a send to itself is no line; a position opened before the period counts only its change; never
-more than a cent between the parts shown and the result shown."""
+more than a cent between the parts shown and the result shown — then, the rule adopted on 2026-11-09, Open P&L change
+shown as the rest, the line adding up exactly; fills that do not reach back to a period's start give no Trades."""
 from __future__ import annotations
 
 import json
@@ -16,10 +17,11 @@ from openinterests.research.momentum_breakout import history_figures as hf
 
 REAL = json.loads((Path(__file__).parent / "fixtures" / "portfolio" / "testnet-2026-11-09.json").read_text())
 PORTFOLIO = {"periods": dict(REAL["portfolio"]), "at_ms": REAL["now"], "fresh": True}
+FILLS = {"rows": REAL["fills"], "complete_from_ms": None}
 
 
 def real(period):
-    return hf.period_figures(PORTFOLIO, period, REAL["fills"], REAL["funding"], REAL["ledger"],
+    return hf.period_figures(PORTFOLIO, period, FILLS, REAL["funding"], REAL["ledger"],
                              address=REAL["address"])
 
 
@@ -57,11 +59,39 @@ def test_a_deposit_is_a_line_at_the_amount_arrived_and_a_send_to_itself_none():
     assert real("week")["transfers"] == []                          # outside the week
 
 
+def test_all_starts_at_its_first_event_counted_never_after_a_line_listed():
+    f = real("allTime")
+    assert f["from_ms"] == 1788160858901 == f["transfers"][0]["time"]           # the deposit, 2026-08-31 07:20 UTC
+    assert f["from_ms"] < REAL["portfolio"][3][1]["pnlHistory"][0][0]
+
+
 @pytest.mark.parametrize("period", list(hf.CHIPS.values()))
-def test_the_parts_shown_never_differ_from_the_result_shown_by_more_than_a_cent(period):
-    s = hf.shown(real(period))
-    assert abs(s["trades"] - s["fees"] + s["funding"] + s["open_change"] - s["result"]) <= D("0.01")
-    assert s["result"] == D(str(real(period)["result"])).quantize(D("0.01"))
+def test_the_line_shown_adds_up_exactly_open_p_and_l_change_within_two_cents(period):
+    f = real(period)
+    s = hf.shown(f)
+    assert s["trades"] - s["fees"] + s["funding"] + s["open_change"] == s["result"]
+    assert s["result"] == f["result"].quantize(D("0.01")) and abs(s["open_change"] - f["open_change"]) <= D("0.02")
+
+
+def test_the_rounding_counter_example_adds_up_too():
+    f = {"result": D("0.0049"), "trades": D("0.005"), "fees": D("0.0149"), "funding": D("0.005")}
+    f["open_change"] = f["result"] - (f["trades"] - f["fees"] + f["funding"])
+    s = hf.shown(f)
+    assert (s["result"], s["trades"], s["fees"], s["funding"], s["open_change"]) == (0, D("0.01"), D("0.01"),
+                                                                                       D("0.01"), D("-0.01"))
+    assert abs(s["open_change"] - f["open_change"]) <= D("0.02")
+
+
+def test_fills_that_do_not_reach_the_period_s_start_give_no_trades():
+    week_start = REAL["portfolio"][1][1]["pnlHistory"][0][0]
+    for since, known in ((week_start, True), (week_start + 1, False)):
+        f = hf.period_figures(PORTFOLIO, "week", {"rows": REAL["fills"], "complete_from_ms": since}, REAL["funding"],
+                              REAL["ledger"], address=REAL["address"])
+        assert (f["trades"] is not None, f["fees"] is not None, f["open_change"] is not None) == (known,) * 3
+        assert f["funding"] == D("1.154829")
+    capped = hf.period_figures(PORTFOLIO, "allTime", {"rows": REAL["fills"], "complete_from_ms": 1},
+                               REAL["funding"], REAL["ledger"], address=REAL["address"])
+    assert (capped["trades"], capped["closed"], hf.shown(capped)["open_change"]) == (None, None, None)
 
 
 def test_the_week_s_closed_trades_are_its_closing_orders():
@@ -73,9 +103,9 @@ def test_an_unread_part_is_none_never_zero():
     f = hf.period_figures(PORTFOLIO, "week", None, REAL["funding"], None, address=REAL["address"])
     assert (f["trades"], f["fees"], f["open_change"], f["closed"], f["transfers"]) == (None,) * 5
     assert f["funding"] == D("1.154829") and f["result"] == D("14.077391")
-    assert hf.period_figures(PORTFOLIO, "week", REAL["fills"], None, [], address="0x1")["open_change"] is None
+    assert hf.period_figures(PORTFOLIO, "week", FILLS, None, [], address="0x1")["open_change"] is None
     assert hf.shown(f)["trades"] is None
-    assert hf.period_figures(None, "week", REAL["fills"], REAL["funding"], [], address="0x1") is None
+    assert hf.period_figures(None, "week", FILLS, REAL["funding"], [], address="0x1") is None
 
 
 ME, OTHER = "0xme", "0xother"
@@ -107,7 +137,7 @@ def scene():
 
 def test_a_position_opened_before_the_period_counts_only_its_change():
     portfolio, fills, funding, ledger = scene()
-    f = hf.period_figures(portfolio, "week", fills, funding, ledger, address=ME)
+    f = hf.period_figures(portfolio, "week", {"rows": fills}, funding, ledger, address=ME)
     #: BTC from 120 to 130 is +10: 30 in Trades and −20 in Open P&L change; ETH from 60 to 55, −5; the entry fees
     #: paid before the period are not the period's
     assert (f["result"], f["trades"], f["fees"], f["funding"], f["open_change"]) == (3.5, 30, 1, D("-0.5"), -25)
