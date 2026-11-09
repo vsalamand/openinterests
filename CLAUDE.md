@@ -191,6 +191,8 @@ branche → commits → PR (résultat · risque · preuve) → CI verte (< 5 min
 étiquette `stop` n'est posée, que son merge n'exécute aucune action externe
 et qu'elle ne touche aucune exclusion de `docs/LIVRAISON.md`, « Merger » ;
 sinon, livrer, rapporter la tête exacte, attendre la ratification unique de
-Vincent, puis merger mécaniquement. **Aucun testnet, aucune clé, aucun
+Vincent, puis merger mécaniquement. **L'agent intègre lui-même jusqu'au
+résultat livré** et ne propose jamais à Vincent de merger : règle dans
+[`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Merger ». **Aucun testnet, aucune clé, aucun
 capital sans un GO explicite de Vincent** — le Skill `checkpoint` est le
 seul Skill de livraison, et il ne se charge jamais seul.
