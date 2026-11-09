@@ -1357,12 +1357,33 @@ class Desk:
         return {"ok": True, "state": self.asset(coin)}
 
     def _withdraw(self, m) -> None:
-        """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN — Cancel's own act: its proposal rejected if pressed, its record
-        revoked (the trader never sends a revoked trade)."""
+        """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN — Cancel's own act: its record revoked FIRST (the trader never sends
+        a revoked trade; failed, nothing changed — independent review of #1243), then its proposal rejected if pressed."""
         from openinterests.research import recommendations as recs
-        if self.state(m["id"]).get("panel") == "confirming":
-            self.press(m["id"], "reject")
+        pressed = self.state(m["id"]).get("panel") == "confirming"
         recs.revoke(Path(self.service._momentum), m["id"], at_ms=int(self.clock() * 1000))
+        if pressed:
+            self.press(m["id"], "reject")
+
+    def _still_preparing(self, m) -> bool:
+        """A MANUAL TRADE STILL ITS PAGE'S PREPARATION, PROVED (independent review of #1243: a decisions' register
+        broken read a confirmed order « to decide », and a visit cancelled it): every register read whole — the
+        proposals, the decisions, the trader's —, no decision on its proposal, nothing from the trader for it. Unread
+        is never « a preparation »."""
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from . import trader
+        try:
+            reads = [registry.read(Path(self.service.repondeur._intentions)),
+                     registry.read(Path(self.service.repondeur._intentions).with_name("decisions.jsonl")),
+                     registry.read(trader.paths(Path(self.service._momentum))["trades"])]
+        except Exception:                                   # noqa: BLE001 — unread: not proved
+            return False
+        if any(r.get("verdict") not in (registry.INTACT, registry.ABSENT) for r in reads):
+            return False
+        idents = {l.get("intention_id") for l in reads[0].get("lines") or () if l.get("event") == "proposée"
+                  and rt.is_recommendation(l) and rt.rec_id_of(l) == m["id"]}
+        return not any(l.get("intention_id") in idents for r in reads[1:] for l in r.get("lines") or ())
 
     def _give_back(self, m) -> None:
         """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN: its proposal rejected if pressed, its record revoked, its preparation
@@ -1404,7 +1425,7 @@ class Desk:
             #: its stop passed): withdrawn as Cancel withdraws it — only the one this visit's page saw (its revision),
             #: made in a page; confirmed, its order or its position, never
             if (m.get("page", True) is False or base is None or str(base) != str(manual.revision(root, coin))
-                    or self.state(m["id"]).get("panel") not in _PREPARING):
+                    or not self._still_preparing(m)):
                 return {"ok": False}
             self._withdraw(m)
             manual.drop_draft(root, coin, base=base)

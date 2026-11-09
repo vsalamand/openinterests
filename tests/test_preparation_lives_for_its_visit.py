@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from openinterests.research import manual, recommendations as recs
 from tests.test_asset_page import _confirmed, scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -111,3 +113,79 @@ def test_a_trade_reviewed_whose_press_was_lost_is_withdrawn_from_every_surface(t
     s.tn.sc.t += 1
     again = _reviewed(s)
     assert again != plan and s.desk.state(again)["panel"] == "confirming"
+
+
+def _page_confirmed(s):
+    """A limit made on the page, reviewed, confirmed and sent — an order on the book."""
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "page": True})
+    st = s.desk.approve_asset("AVAX")["state"]
+    assert s.desk.press(st["plan_id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    s.tn.cycle(dt=2)
+    s.tn.cycle()
+    return st["plan_id"]
+
+
+def test_a_visit_never_withdraws_a_confirmed_trade_made_on_the_page(tmp_path, sdk_types):
+    """Independent review of #1243 (IMPORTANT): the confirmed trade's guard was never killed — the confirmed scene was
+    a tool's. Made on the page, confirmed, sent: a visit leaves it."""
+    s = scene(tmp_path)
+    plan = _page_confirmed(s)
+    assert not s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))["ok"]
+    assert not recs.revoked(s.root, plan)
+
+
+def test_a_register_unread_never_lets_a_visit_withdraw_an_order(tmp_path, sdk_types):
+    """Independent review of #1243 (IMPORTANT, demonstrated): the decisions' register broken, the approval unread, the
+    confirmed trade read « to decide » — a visit revoked it and the trader cancelled its order. Unknown is never « a
+    preparation »: withdrawn only on the proof of one — every register read, no decision, nothing from the trader."""
+    from pathlib import Path
+    s = scene(tmp_path)
+    plan = _page_confirmed(s)
+    dec = Path(s.desk.service.repondeur._intentions).with_name("decisions.jsonl")
+    raw = dec.read_text().splitlines(keepends=True)
+    first = json.loads(raw[0])
+    first["zz"] = 1
+    raw[0] = json.dumps(first) + "\n"
+    dec.write_text("".join(raw))
+    assert not s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))["ok"]
+    assert not recs.revoked(s.root, plan)
+
+
+def test_a_withdrawal_that_fails_changes_nothing_and_leaves_cancel_possible(tmp_path, sdk_types):
+    """Independent review of #1243 (MINOR, demonstrated): the proposal rejected, then the revocation failed — the asset
+    stuck (« rejected », nothing to cancel, nothing to prepare). The record revoked first: failed, nothing changed."""
+    s = scene(tmp_path)
+    plan = _reviewed(s)
+
+    def fails(*a, **k):
+        raise OSError("disk")
+    real, recs.revoke = recs.revoke, fails
+    try:
+        s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))
+    except OSError:
+        pass
+    finally:
+        recs.revoke = real
+    assert s.desk.state(plan)["panel"] == "confirming"
+    assert s.desk.cancel_asset("AVAX")["ok"]
+
+
+
+@pytest.mark.parametrize("decisions", ["read", "broken"])
+def test_a_trade_confirmed_and_not_yet_sent_is_never_withdrawn_by_a_visit(tmp_path, sdk_types, decisions):
+    """Each guard alone: Confirm pressed, the trader not yet by — its decision read, it is no preparation; the
+    decisions' register broken, nothing proves it is one."""
+    from pathlib import Path
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "page": True})
+    st = s.desk.approve_asset("AVAX")["state"]
+    assert s.desk.press(st["plan_id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    if decisions == "broken":
+        dec = Path(s.desk.service.repondeur._intentions).with_name("decisions.jsonl")
+        raw = dec.read_text().splitlines(keepends=True)
+        first = json.loads(raw[0])
+        first["zz"] = 1
+        raw[0] = json.dumps(first) + "\n"
+        dec.write_text("".join(raw))
+    assert not s.desk.leave("AVAX", base=manual.revision(s.root, "AVAX"))["ok"]
+    assert not recs.revoked(s.root, st["plan_id"])
