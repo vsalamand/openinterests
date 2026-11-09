@@ -1,6 +1,6 @@
 """Le générateur de Control Tower — la vue régénérée depuis les sources.
 
-`docs/MACHINE-V2.md` §4 : « le JSONL est la vérité, le MD est une vue ».
+`docs/history/MACHINE-V2.md` §4 : « le JSONL est la vérité, le MD est une vue ».
 Une vue qui ne se régénère pas est un document que quelqu'un met à jour de
 mémoire, c'est-à-dire un document faux à retardement.
 
@@ -21,7 +21,7 @@ from openinterests.research.machine import control_tower as CT  # noqa: E402
 from openinterests.research.machine import facts as F           # noqa: E402
 from openinterests.research.machine import registry as R        # noqa: E402
 
-TOWER = ROOT / "docs" / "machine" / "CONTROL-TOWER.md"
+TOWER = ROOT / "docs" / "history" / "machine" / "CONTROL-TOWER.md"
 
 
 def _line(**kw):

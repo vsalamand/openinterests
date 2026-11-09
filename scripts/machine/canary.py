@@ -12,7 +12,7 @@
     python scripts/machine/canary.py derouler --plan … --go … \\
         --repertoire … --politique … --retrait 1 --ecart-s 5
 
-Brief `docs/tranches/2026-09-18-repeter-le-canary-hors-ligne.md`. Le
+Brief `docs/history/tranches/2026-09-18-repeter-le-canary-hors-ligne.md`. Le
 désarmement reste la commande opérateur séparée. Le déroulé est celui de
 `canary_account.derouler` : gardé de bout en bout, rapport publié même
 dégradé — sauf sur un GO refusé, qui remonte tel quel et ne publie rien.

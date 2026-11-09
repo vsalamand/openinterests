@@ -60,7 +60,7 @@ MACHINE = Path(__file__).resolve().parents[1] / \
 #: décision de Vincent.
 #:
 #: `execution.py`, `hl_transport.py` et `safety.py` NE LE SONT PLUS (révision
-#: vivante du 2026-10-02, `docs/MACHINE-V2.md`) : « L1 + L2 inchangés
+#: vivante du 2026-10-02, `docs/history/MACHINE-V2.md`) : « L1 + L2 inchangés
 #: (bytes) » était le critère du lot de la sonde testnet (§2quater.6, L3),
 #: clos le 2026-09-21 ; depuis, `docs/LIVRAISON.md` ne gèle par empreinte que
 #: le contrat de capital et les protocoles, « et rien d'autre ». Une
@@ -1119,7 +1119,7 @@ def test_the_plan_digest_is_pinned_to_the_registered_value():
     dérive future, y compris une régression : ce test-là serait vert dès
     le premier commit et muet ensuite. Une empreinte ÉPINGLÉE tombe dans
     les deux sens, et c'est elle que porte la ligne de
-    `docs/PREREGISTRATIONS.jsonl`. R7 porte l'inscription UNIQUE de cette
+    `docs/history/PREREGISTRATIONS.jsonl`. R7 porte l'inscription UNIQUE de cette
     révision et interdit d'en ouvrir une seconde pour la même décision :
     cette livraison s'exécute sous elle, et c'est ici que l'empreinte du
     plan qu'elle décrit est tenue.

@@ -1,7 +1,7 @@
 """EXPIRER UNE INTENTION AU REDÉMARRAGE — en référence à la reprise du journal.
 
 `MACHINE-V2.md` §2quinquies.4, table des fins locales. Brief :
-`docs/tranches/2026-09-15-expirer-au-redemarrage.md`.
+`docs/history/tranches/2026-09-15-expirer-au-redemarrage.md`.
 
 Journaux d'exécution écrits par le VRAI `Journal` ; aucune doublure de
 fichier : les pannes de lecture sont de vrais fichiers absents ou illisibles.

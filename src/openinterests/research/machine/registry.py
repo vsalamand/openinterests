@@ -1,6 +1,6 @@
-"""`docs/machine/REGISTRY.jsonl` — append-only, schema, legal transitions.
+"""`docs/history/machine/REGISTRY.jsonl` — append-only, schema, legal transitions.
 
-Spec: `docs/MACHINE-V2.md` §4.1 ("le JSONL est la vérité, le MD est une
+Spec: `docs/history/MACHINE-V2.md` §4.1 ("le JSONL est la vérité, le MD est une
 vue") and §2 (the state machine). One line per TRANSITION, never a row that
 gets updated in place: a registry you can edit proves nothing about what
 was believed on the day, which is the only thing a registry is for.
@@ -86,8 +86,8 @@ REQUIRED = ("ts", "program", "candidate", "stage", "event", "commit",
 
 _OUTCOMES = ("sealed", "visible")
 
-DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "machine"
-                / "REGISTRY.jsonl")
+DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "history"
+                / "machine" / "REGISTRY.jsonl")
 
 
 class RegistryError(Exception):

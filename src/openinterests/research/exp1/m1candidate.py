@@ -1,7 +1,7 @@
 """M1-C1 — the frozen candidate's ONE implementation (invariant 2).
 
 Verbatim canonization of the rules evaluated in stage E and frozen in
-docs/EXPERIMENT-3-CANDIDATE.md (sha 270bfba7..., prereg 339d2be0, T0 =
+docs/history/EXPERIMENT-3-CANDIDATE.md (sha 270bfba7..., prereg 339d2be0, T0 =
 2026-08-31 22:57:11+02). The shadow collector, any future look and any
 re-evaluation import THESE functions — never a copy. Constants are
 FROZEN: changing any of them is a protocol violation, not a tuning.

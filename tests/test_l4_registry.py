@@ -1,7 +1,7 @@
 """LE JOURNAL SÉCURISÉ — chaîne, verrou, et ce que le lecteur NE dit pas.
 
 `MACHINE-V2.md` §2quinquies.5.1 ; brief
-`docs/tranches/2026-09-12-l4a1-t1b-i-journal-chaine-verrou.md`.
+`docs/history/tranches/2026-09-12-l4a1-t1b-i-journal-chaine-verrou.md`.
 
 Le verrou se prouve avec **deux processus réels** (`l4_second_writer.py`).
 Un double prouverait notre idée du verrou, pas le verrou.

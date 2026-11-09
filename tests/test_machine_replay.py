@@ -1,7 +1,7 @@
 """LE REJEU DÉTERMINISTE — §6.5, sur des tentatives réellement rompues.
 
 Contrat de preuve L3 v1.2 consolidé **§6.5**, borné par l'addendum 1.5 ;
-brief `docs/tranches/2026-09-09-rejeu-deterministe.md`.
+brief `docs/history/tranches/2026-09-09-rejeu-deterministe.md`.
 
 L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT
 --------------------------------------

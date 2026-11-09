@@ -1,11 +1,11 @@
 """MACHINE V2 HARNESS — the plumbing built once, never per experiment.
 
-Spec: `docs/MACHINE-V2.md` (FROZEN at R3, sha256 803924b7…, freeze commit
+Spec: `docs/history/MACHINE-V2.md` (FROZEN at R3, sha256 803924b7…, freeze commit
 857e4cb). This package implements the pieces §7 points 4, 5 and 7 deferred
 to the execution mandate, and nothing else:
 
   - `stress`        the S2 battery (K-S2a..e + non-killing diagnostics);
-  - `registry`      `docs/machine/REGISTRY.jsonl` append-only tooling,
+  - `registry`      `docs/history/machine/REGISTRY.jsonl` append-only tooling,
                     schema validation, legal state-machine transitions,
                     and the §5bis filiation that gates both;
   - `control_tower` the Control Tower view, regenerated from the JSONL,

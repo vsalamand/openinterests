@@ -1,4 +1,4 @@
-"""LA RÉPÉTITION GÉNÉRALE HORS LIGNE — `docs/tranches/2026-09-18-repeter-le-canary-hors-ligne.md`.
+"""LA RÉPÉTITION GÉNÉRALE HORS LIGNE — `docs/history/tranches/2026-09-18-repeter-le-canary-hors-ligne.md`.
 
 Par la VRAIE commande opérateur, chargée par son chemin, sur la doublure à
 carnet et comptes : un hash divergent, puis un run qui essuie un refus, une
@@ -29,7 +29,7 @@ _spec = importlib.util.spec_from_file_location(
     "canary_commande", RACINE / "scripts/machine/canary.py")
 COMMANDE = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(COMMANDE)
-PROTOCOLE = RACINE / "docs/machine/CANARY-TESTNET-PROTOCOLE.md"
+PROTOCOLE = RACINE / "docs/history/machine/CANARY-TESTNET-PROTOCOLE.md"
 
 GESTES = [P.REFUSER, P.TARD, P.APPROUVER]
 

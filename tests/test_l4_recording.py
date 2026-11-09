@@ -1,6 +1,6 @@
 """ENREGISTRER UNE DÉCISION — et l'écrivain qui s'arrête.
 
-Brief `docs/tranches/2026-09-14-l4a2a-ecrivain-defaillant.md`.
+Brief `docs/history/tranches/2026-09-14-l4a2a-ecrivain-defaillant.md`.
 
 Un seul double, et il est STRICT : un `write_durably` qui LÈVE. Il ne rend
 jamais une valeur plausible — c'est la permissivité que ce dépôt a déjà

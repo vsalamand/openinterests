@@ -1,4 +1,4 @@
-"""PRÉPARER ET OUVRIR UN RUN — `docs/tranches/2026-09-17-preparer-et-ouvrir-un-run.md`.
+"""PRÉPARER ET OUVRIR UN RUN — `docs/history/tranches/2026-09-17-preparer-et-ouvrir-un-run.md`.
 
 Vrai journal, vrai registre d'acceptation, vraie porte de retrait, vrai
 transport signé avec une lecture `http` déclarée ; le désarmement est

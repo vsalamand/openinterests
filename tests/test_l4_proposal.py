@@ -1,6 +1,6 @@
 """PROPOSER ET IDENTIFIER UNE INTENTION — `MACHINE-V2.md` §2quinquies.4.
 
-Brief : `docs/tranches/2026-09-15-proposer-une-intention.md`.
+Brief : `docs/history/tranches/2026-09-15-proposer-une-intention.md`.
 
 Aucun contact Telegram : l'identifiant de message est une valeur de DOUBLURE,
 déclarée comme telle. Le vrai sera fourni par le récepteur.

@@ -2,7 +2,7 @@
 
 Contrat de preuve L3 v1.2 consolidé **§6.5**, borné par l'**addendum 1.5**
 (`a7849983…`). Unité C, troisième et dernier morceau ; brief
-`docs/tranches/2026-09-09-rejeu-deterministe.md`.
+`docs/history/tranches/2026-09-09-rejeu-deterministe.md`.
 
 C1b sait dire `FLAT_PROVEN` ; personne ne savait s'en servir. Sans ce
 module, une tentative rompue prouvée plate reste un cul-de-sac : la

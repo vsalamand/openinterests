@@ -1,6 +1,6 @@
 """LE PILOTE DE CAMPAGNE — il exécute, il n'autorise pas, et il se réarme.
 
-Contrat de conception `docs/machine/L3-PILOT-CONTRACT.md` et son addendum 1
+Contrat de conception `docs/history/machine/L3-PILOT-CONTRACT.md` et son addendum 1
 §2 et §4 ; contrat de preuve L3 §3.2, §6.2, §6.4, et **addendum 1.7** — les
 neuf faits de `MACHINE-V2.md` §2ter.5 (R7) en lignes durables, fait par
 fait, avec leurs quatre issues : établi, négatif, non mesuré, inconnu.

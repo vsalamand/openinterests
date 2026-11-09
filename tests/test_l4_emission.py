@@ -1,7 +1,7 @@
 """PROPOSER LE MESSAGE DANS UN ORDRE SÛR — ce que l'ordre garantit.
 
 `MACHINE-V2.md` §2quinquies.8 point 3 *(iv)* ; brief
-`docs/tranches/2026-09-16-proposer-dans-un-ordre-sur.md`.
+`docs/history/tranches/2026-09-16-proposer-dans-un-ordre-sur.md`.
 
 Aucune connexion : le transport est une doublure STRICTE, et le scellement
 réseau des scènes reste actif. Aucun jeton réel, aucun bot, aucun chat.

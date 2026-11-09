@@ -1,4 +1,4 @@
-"""CÂBLER L'ORDRE APPROUVÉ — `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
+"""CÂBLER L'ORDRE APPROUVÉ — `docs/history/tranches/2026-09-17-cabler-l-ordre-approuve.md`.
 Tout est réel sauf le signataire, doublure stricte."""
 from __future__ import annotations
 

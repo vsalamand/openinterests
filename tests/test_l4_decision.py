@@ -1,6 +1,6 @@
 """VÉRIFIER UNE DÉCISION — hors ligne.
 
-Brief `docs/tranches/2026-09-13-l4a1-validation-decisions.md`.
+Brief `docs/history/tranches/2026-09-13-l4a1-validation-decisions.md`.
 
 Aucun double : ce sont des fonctions de valeurs vers des valeurs, et
 chaque propriété se tue par un cas de valeur.

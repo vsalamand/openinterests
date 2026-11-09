@@ -37,7 +37,7 @@ Trois voies, décidées sur les chemins du diff, sans manifeste :
 |---|---|---|
 | documents | chaque chemin est sous `docs/`, `memory/` ou un `.md` à la racine | rien ; le check est vert |
 | rapide | tout le reste | `pytest tests -m "not historical and not sdk_contract and not render"`, puis le contrat de forme du SDK |
-| historique | le diff touche `research/exp1/`, les adaptateurs exp1 et M1, `data/hl/`, `docs/v5/`, le registre des pré-enregistrements, les protocoles d'expérience, `docs/machine/e2/`, `scripts/e2_diagnostics.py`, `scripts/archive_hl.py`, ou leurs tests | la voie rapide, puis `pytest tests -m historical` |
+| historique | le diff touche `research/exp1/`, les adaptateurs exp1 et M1, `data/hl/`, `docs/history/` (protocoles, registres et verdicts de la recherche), `scripts/e2_diagnostics.py`, `scripts/archive_hl.py`, ou leurs tests | la voie rapide, puis `pytest tests -m historical` |
 
 Mesuré le 2026-09-21 : voie rapide 2 min 38 sur le dépôt sans legacy
 (3 min 16 avec), contrat SDK une seconde, validation historique 14 à 16

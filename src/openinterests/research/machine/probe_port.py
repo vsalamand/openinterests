@@ -1,6 +1,6 @@
 """LE PORT DU PILOTE — il témoigne, et il sait poser un ordre `resting`.
 
-Contrat de conception `docs/machine/L3-PILOT-CONTRACT.md` §2, §5 ; contrat
+Contrat de conception `docs/history/machine/L3-PILOT-CONTRACT.md` §2, §5 ; contrat
 de preuve L3 §3.2, §4.4, §5.2, §6.2.
 
 POURQUOI IL EXISTE

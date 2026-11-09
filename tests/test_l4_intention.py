@@ -1,7 +1,7 @@
 """LA FICHE D'INTENTION — forme close, prix représentable, hash canonique.
 
 `MACHINE-V2.md` §2quinquies.2 ; brief
-`docs/tranches/2026-09-12-l4a1-t1a-fiche-fermee.md`.
+`docs/history/tranches/2026-09-12-l4a1-t1a-fiche-fermee.md`.
 
 Aucun double, aucune E/S : ce module est une fonction de valeurs vers des
 valeurs, et chaque propriété se tue par un cas de valeur.

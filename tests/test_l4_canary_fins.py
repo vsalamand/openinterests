@@ -1,4 +1,4 @@
-"""LES FINS DE L'ENTRÉE ET LEUR JOURNAL — `docs/tranches/2026-09-17-proposer-l-entree-et-obtenir-l-accord.md`.
+"""LES FINS DE L'ENTRÉE ET LEUR JOURNAL — `docs/history/tranches/2026-09-17-proposer-l-entree-et-obtenir-l-accord.md`.
 
 Le run est ouvert par les vrais verbes de la livraison précédente, sur la
 doublure d'exchange ; la décision est écrite par le vrai publieur, comme le

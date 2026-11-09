@@ -1,7 +1,7 @@
 """ENREGISTRER ET PUBLIER LA DÉCISION D'UN APPUI ACCEPTÉ — une seule fois.
 
 `MACHINE-V2.md` §2quinquies.8 point 3 et §2quinquies.5.2. Brief :
-`docs/tranches/2026-09-16-enregistrer-et-publier-la-decision.md`.
+`docs/history/tranches/2026-09-16-enregistrer-et-publier-la-decision.md`.
 
 Registres réels ; la doublure de `fsync` est STRICTE — elle déclare ce
 qu'elle fait. Aucun Telegram : ce module ne parle à personne.

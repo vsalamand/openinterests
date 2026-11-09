@@ -28,5 +28,5 @@ def test_canonized_signals_reproduce_the_frozen_run():
             if signal(cs, i):
                 entries += 1
                 open_until = min(i + 1 + HOLD_BARS, len(cs) - 1)
-    # 394 = the frozen stage-E run (docs/v5/M1-E-progress-T03.json)
+    # 394 = the frozen stage-E run (docs/history/v5/M1-E-progress-T03.json)
     assert entries == 394, entries
