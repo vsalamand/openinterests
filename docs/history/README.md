@@ -16,10 +16,11 @@ version.
 | `PREREGISTRATIONS.jsonl` | Le registre des pré-enregistrements |
 | `v5/` | Verdicts, budget de regards, recensements, revues adverses ; `v5/FREEZE.json` garde les empreintes telles qu'elles étaient |
 | `MACHINE-V2.md` | La conception de Machine, journal des révisions en tête |
-| `machine/` | Les preuves de Machine (canary, gate de capital, premier contact Testnet), sa tour de contrôle et ses registres, les diagnostics E2, la création conversationnelle abandonnée, les préparations de campagnes Testnet abandonnées |
+| `machine/` | Les preuves de Machine (canary, gate de capital, premier contact Testnet), sa tour de contrôle et ses registres, les diagnostics E2, la création conversationnelle abandonnée, le mandat Range Reclaim, les préparations de campagnes Testnet abandonnées |
 | `tranches/` | Les briefs de livraison de Machine (2026-09-08 → 2026-09-21) |
 | `reviews/` | Le bilan de la campagne Testnet du 2026-10-18 |
 
-Le code de recherche, la tour de contrôle de Machine et la voie historique de
-la CI lisent certains de ces fichiers à ces chemins. Un document cité ailleurs
+Le code qui lisait ces fichiers a quitté `main` le 2026-11-09 (tag
+`code-before-cleanup-2026-11-09`) ; seuls le canary et l'outillage de
+mutations relisent encore le protocole du canary Testnet. Un document cité ailleurs
 sous son ancien chemin `docs/<nom>` est le même fichier, ici.

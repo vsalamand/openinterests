@@ -68,13 +68,11 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
   de forme.
 - **La CI ordinaire vise moins de cinq minutes** (`.github/workflows/
   tests.yml`) : elle se déclenche sur la PR, jamais sur un push nu — pousser
-  sécurise, ne teste pas. Trois voies, décidées sur les chemins du diff :
-  documents seuls (aucun test, check vert) ; rapide (la suite sans
-  validation historique ni rendu, puis le contrat de forme du SDK dans son
-  environnement exact) ; historique (la voie rapide plus l'archive rejouée
-  par le moteur de recherche, quand le diff touche ce moteur, l'archive ou
-  les registres que la validation lit). Aucun legacy, aucune validation
-  historique par défaut.
+  sécurise, ne teste pas. Deux voies, décidées sur les chemins du diff :
+  documents seuls (aucun test, check vert) ; rapide (la suite sans rendu,
+  puis le contrat de forme du SDK dans son environnement exact). La
+  validation historique est partie avec le moteur de recherche d'edge le
+  2026-11-09 (décision Vincent). Aucun legacy par défaut.
 - **Un cycle correctif ordinaire par PR.** Un second rouge de la même cause
   est un arrêt : on rapporte, on ne force pas.
 - **Le contrôle qualité par modèle est un outil à la demande**

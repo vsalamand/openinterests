@@ -60,16 +60,21 @@ capital reste protégé par empreinte.
    src/openinterests/research/momentum_breakout/  l'app : pages, préparation, risque, négociant, Telegram
    src/openinterests/research/strategies/         faits de Markets, aides de prix, stratégies (en pause)
    src/openinterests/research/machine/            noyau d'exécution et chaîne d'approbation hérités de Machine ;
-                                                  sonde, canary et tour de contrôle : histoire (docs/README.md §3)
+                                                  sonde et canary encore là (empreinte du négociant, mutations)
    src/openinterests/research/manual.py           le trade manuel, sans stratégie
    src/openinterests/notify/telegram.py           envoi Telegram
    scripts/machine/, deploy/                      services du VPS ; deploy/update.sh (runner auto-hébergé retiré le 2026-10-15)
    analysis/qa.py, deploy/run-qa.sh               contrôle qualité par modèle, à la demande
    scripts/mutate_execution.py, scripts/devbox/   campagne de mutations (gates de capital), machine éphémère
 
-✅ SUR MAIN — la recherche d'edge, histoire (§3)
-   src/openinterests/research/exp1/, research/prereg.py, scripts/archive_hl.py, data/hl/
+✅ SUR MAIN — ce qui reste de la recherche d'edge (§3)
+   research/exp1/engine.py (lu par le pilote paper), scripts/archive_hl.py, data/hl/
    docs/history/   roadmaps V5, protocoles, registre, verdicts, FREEZE.json, MACHINE-V2.md
+
+🏷 AU TAG code-before-cleanup-2026-11-09 — le code retiré de main le 2026-11-09
+   le moteur d'expérience hors engine.py, research/prereg.py, la tour de contrôle et la
+   batterie de stress de Machine, l'ancienne détection Momentum, Range Reclaim ; liste dans
+   docs/BRIQUES.md, lisible par `git show code-before-cleanup-2026-11-09:<chemin>`.
 
 🏷 AU TAG docs-before-cleanup-2026-11-08 — les documents retirés de docs/ le 2026-11-08
    v1 → v4, archive/, consult/, ETAT, specialists/, reviews/artifacts/ ; liste dans
@@ -97,16 +102,15 @@ projet, récupérables en une commande.
 
 ---
 
-## 3. Le registre de recherche, si on y touche
+## 3. Ce qui reste de la recherche d'edge
 
-La voie historique de la CI le rejoue ; rien ici ne fonde une décision
-produit.
+Rien ici ne fonde une décision produit.
 
 | Composant | Ce qu'il fait | Ce qu'il faut savoir |
 |---|---|---|
-| `src/…/research/exp1/` | Le moteur | Univers point-in-time hebdo (top-25, profondeur **1d, jamais 4h**) · signaux figés · **résolution unique** (`engine.resolve_trade`) · 3 modèles de fill × 2 modèles de stop, **le pire décide** · bootstrap stationnaire · recensement C1 sans `R` · `run.evaluate()` écrit le registre de regards **AVANT** de toucher une issue |
+| `src/…/research/exp1/engine.py` | La résolution d'un trade | **Résolution unique** (`engine.resolve_trade`) · 3 modèles de fill × 2 modèles de stop, **le pire décide**. Le pilote paper la lit ; le reste du moteur d'expérience est au tag `code-before-cleanup-2026-11-09` |
 | `scripts/archive_hl.py` | L'archive | Append-only gz des fenêtres glissantes HL. 4h ≈ 5 000 bougies = 833 j · 5m = 17 j · funding backfillé depuis 2023-05. Cron arrêté le 2026-09-18 (décision Vincent) : ~1 060 bougies 4h quittent chaque jour la fenêtre de HL sans être archivées |
-| `data/hl/` | L'archive elle-même | **Committée** : c'est l'assurance contre une purge amont. Les délistés servent encore leur historique (vérifié 10/10) |
+| `data/hl/` | L'archive elle-même | **Committée** : c'est l'assurance contre une purge amont, et le périmètre des spécialistes la lit encore. Les délistés servent encore leur historique (vérifié 10/10) |
 | `tests/test_exp1_golden.py` | Le jeu doré | Écrit **avant** le moteur, dérivé à la main. Un désaccord résolu : la MAIN avait tort (mécanisme R-07) |
 
 ---
@@ -117,7 +121,7 @@ produit.
 |---|---|
 | **Python de ce Mac** | 3.9 → des échecs legacy pré-existants (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** |
 | **Campagnes de mutations** | Jamais sur le Mac : machine de développement éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md). Lancées aux gates de capital seulement ; la suite rapide, elle, tourne partout |
-| **GitHub Actions** | `tests.yml` se déclenche sur la PR, trois voies (documents, rapide, historique) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
+| **GitHub Actions** | `tests.yml` se déclenche sur la PR, deux voies (documents, rapide) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
 | **Bougies HL** | `v` = unités de base ; `v × close` n'est qu'une estimation du volume en dollars (écart mesuré −3,5 % à +6,7 % sur un jour, 2026-09-29) : bornes exactes par bougies intrajournalières → mandat Momentum Breakout Swing §3bis |
 

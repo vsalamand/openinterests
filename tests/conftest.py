@@ -12,9 +12,9 @@ fichier jumeau.
 
 The historical-manifest audit hook that used to live here (observed
 dependency map of the historical validation, compared byte for byte at
-session end) was removed on 2026-09-21 with the delivery-machine reform:
-the historical validation is now a separate CI lane, chosen by the paths a
-change touches, and no longer needs a map of what it reads.
+session end) was removed on 2026-09-21 with the delivery-machine reform;
+the historical validation itself left with the research engine on
+2026-11-09.
 """
 from __future__ import annotations
 

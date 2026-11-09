@@ -68,17 +68,20 @@ service. Leur usage est réglé par le §1 ; ces documents les **expliquent** :
 
 **Encore lus par du code en service**, hors du parcours présenté : le pilote
 paper (`machine/MVP1-PAPER-CONTRACT.md`, `machine/DRIVER*.json`, que lit son
-service), le contrat des spécialistes (`machine/MVP2-SPECIALIST-CONTRACT*.md`,
-service d'administration) et le mandat Range Reclaim (`machine/MVP2-T2-MANDATE.md`,
-une stratégie en pause). Ils suivront leur code le jour où il sera retiré.
+service) et le contrat des spécialistes (`machine/MVP2-SPECIALIST-CONTRACT*.md`,
+service d'administration). Ces deux services sont l'ancien produit des
+spécialistes ; leur arrêt est une décision distincte, et leurs documents
+suivront leur code. Range Reclaim, l'une de ses familles, a quitté `main` le
+2026-11-09 : aucune reprise n'est prévue.
 
 ## 4 · L'histoire — [`history/`](history/)
 
 Tout ce que le produit actuel n'utilise plus, rangé hors de la racine
 (décision Vincent, 2026-11-09) : **plus rien n'y est gelé ni exclu du merge**,
-Git garde chaque version, et rien n'y fonde une décision. Le code de
-recherche, la tour de contrôle de Machine et la voie historique de la CI
-lisent certains de ces fichiers à ces chemins.
+Git garde chaque version, et rien n'y fonde une décision. Le code qui les
+lisait a quitté `main` le 2026-11-09 (tag `code-before-cleanup-2026-11-09`) ;
+seuls le canary et l'outillage de mutations relisent encore le protocole du
+canary Testnet.
 
 | Chemin | Contenu |
 |---|---|
@@ -86,7 +89,8 @@ lisent certains de ces fichiers à ces chemins.
 | `history/EXPERIMENT-2-PROPOSAL.md`, `EXPERIMENT-3-M1-PROTOCOL.md`, `EXPERIMENT-3-CANDIDATE.md`, `PREREGISTRATIONS.jsonl` | Les protocoles d'expérience, le candidat M1-C1, le registre des pré-enregistrements |
 | `history/v5/` | Verdicts, budget de regards, recensements, revues adverses, `FREEZE.json` (les empreintes telles qu'elles étaient) |
 | `history/MACHINE-V2.md` | La conception de Machine, journal des révisions en tête |
-| `history/machine/` | Machine : la chaîne de preuve du canary Testnet puis Mainnet et de la gate de capital (citée par le plan Mainnet), le premier contact Testnet (L3, sonde, exécution externe citée par `CONTRAT-CAPITAL.md`), la tour de contrôle et ses registres, les diagnostics E2 ; la création conversationnelle abandonnée (`MVP2-T3-*`, `t3/`) ; les préparations des campagnes Testnet abandonnées |
+| `history/machine/` | Machine : la chaîne de preuve du canary Testnet puis Mainnet et de la gate de capital (citée par le plan Mainnet), le premier contact Testnet (L3, sonde, exécution externe citée par `CONTRAT-CAPITAL.md`), la tour de contrôle et ses registres, les diagnostics E2 ; la création conversationnelle abandonnée (`MVP2-T3-*`, `t3/`) et le mandat
+Range Reclaim (`MVP2-T2-MANDATE.md`) ; les préparations des campagnes Testnet abandonnées |
 | `history/tranches/` | Les briefs de livraison de Machine, du 2026-09-08 au 2026-09-21, cités par les docstrings du code réutilisé |
 | `history/reviews/` | Le bilan de la campagne Testnet du 2026-10-18 |
 

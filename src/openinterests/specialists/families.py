@@ -5,11 +5,10 @@ Nothing else in the product changes.
 """
 from __future__ import annotations
 
-from . import range_reclaim, value_pullback
+from . import value_pullback
 from .family import FIXED
 
-FAMILIES = {value_pullback.FAMILY: value_pullback,
-            range_reclaim.FAMILY: range_reclaim}
+FAMILIES = {value_pullback.FAMILY: value_pullback}
 
 
 def get(name: str):
