@@ -185,7 +185,7 @@ jours, avant de reprendre les stratégies.
 (`openinterests-reviews/51-portfolio-cadrage/`, v4 `c21cd9f`, page https://claude.ai/artifact/9DyPGrtCrTACUCTTw4quqw),
 cinq décisions de Vincent en commentaires, deux revues indépendantes et une revue GPT (GO WITH CONDITIONS) fermées ;
 revue close par Vincent le 2026-11-09 : « Utilise la v4 comme base du relais à Opus ». **Mandat :
-`docs/machine/PORTFOLIO-MANDATE.md`** (révision 1). Ce qu'il livre : deux onglets Markets · Portfolio ; Portfolio en
+`docs/machine/PORTFOLIO-MANDATE.md`** (révision 2 : quatre décisions de Vincent du 2026-11-09 avant le code, §0ter). Ce qu'il livre : deux onglets Markets · Portfolio ; Portfolio en
 quatre vues (Positions, History, Risk, Playbook) sous un en-tête commun (solde, courbe, 24h) ; le risque réglé par le
 parcours « Set my risk » (Trading capital · Daily move · Max loss per trade) ; la taille d'un ordre = minimum de trois
 tailles, par position, le mouvement du jour dit comme une estimation ; History bornée aux périodes de Hyperliquid

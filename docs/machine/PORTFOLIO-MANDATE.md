@@ -1,4 +1,4 @@
-# Portfolio et pilotage de l'activité de trading — mandat exécutable du builder (Opus) — révision 1 du 2026-11-09
+# Portfolio et pilotage de l'activité de trading — mandat exécutable du builder (Opus) — révision 2 du 2026-11-09
 
 *Rédigé par Fable le 2026-11-09 à partir du cadrage v4 (`openinterests-reviews/51-portfolio-cadrage/`, commit
 `c21cd9f` : `REVUE-GPT.md`, `index.html`, `shots/`), page https://claude.ai/artifact/9DyPGrtCrTACUCTTw4quqw (version 4).
@@ -8,6 +8,28 @@ ajustements ordinaires ne doivent pas provoquer de nouveaux allers-retours ; seu
 risque, de périmètre ou de budget remontent pour décision. » Base de code `main` 7f4668ab. Autorité de livraison
 `docs/LIVRAISON.md` ; capital `docs/CONTRAT-CAPITAL.md` (révision 5 amendée à ratifier, §5) ; pilotage
 `docs/PILOTAGE.md`. Code, commits et textes d'interface en anglais.*
+
+*Révision 2 (Opus, 2026-11-09, avant tout code) : à la demande de Vincent (« valider ensemble les points importants et
+l'UX avant de coder »), le mandat a été confronté au code de `main` e7dad500 et aux réponses de Hyperliquid sur le
+compte Testnet (2026-11-09 18:19 UTC). Quatre faits contredisaient la révision 1 ; Vincent a tranché le 2026-11-09,
+chaque fois sur la recommandation (§0ter). Les règlements ordinaires sont écrits à leur place au §1.*
+
+## 0ter · Décisions de Vincent du 2026-11-09, avant le code
+
+1. **Source de la volatilité de la taille** : les bougies journalières Mainnet déjà gardées (`<root>/candles-1d/`,
+   celles de Markets et de Data), aucune lecture de plus ; la cotation ne lisait aucune bougie (`machine/l4/service.py`,
+   `quote_inputs`). Si la dernière bougie close manque (plus de 48 h), aucun chiffre et aucun ordre (§1.6).
+2. **« New orders paused » en six familles** : la raison de `state.json` est une phrase libre parmi environ 25
+   (`trader.py`, `campaign.py`) ; le négociant écrit désormais un code de cause à côté d'elle, et deux phrases
+   s'ajoutent aux quatre de la révision 1 : l'autorisation refusée ou expirée, et le négociant arrêté (§1.2).
+3. **Positions ouvertes hors de l'app : les marchés déjà lus seulement** (Hyperliquid principal, `xyz`, les marchés des
+   fiches) ; lire les ~270 marchés HIP-3 du Testnet prend 73 s (`profile.py`, `read_account`). Les ordres d'entrée posés
+   hors de l'app ne sont pas listés (§1.3).
+4. **UX : la v4 et neuf écarts**, sans nouvelle maquette ; une seule validation des vrais écrans (UX-P2) : « 24h »
+   partout ; lignes de Positions en taille · valeur et P&L en $ ; cartes de tête de Positions retirées, Usable dans ⚙ ;
+   dernière valeur et « Last read HH:MM » en ambre ; Search dans la barre du bas au téléphone ; « Testnet » en étiquette ;
+   en-tête de colonne « Volatility 14 » sans unité, Data « Volatility 14 · 1D » ; version et ⋯ sur la ligne du
+   Playbook ; un seul composant pour le ⓘ, les toasts et les feuilles (§1.1 – §1.11).
 
 ## 0 · Le résultat attendu
 
@@ -80,34 +102,49 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
 - Deux onglets : **Markets · Portfolio** (ordinateur) ; barre du bas **Markets · Search · Portfolio** (téléphone).
   `/positions.html`, `/journal.html`, `/profile/capital/`, `/strategies/` répondent par une redirection 301 vers la vue
   de Portfolio correspondante, comme `/momentum-breakout/` aujourd'hui.
-- **Le menu du compte disparaît.** « Testnet » reste une étiquette sur tous les écrans (jamais « Mainnet » dans les
-  parcours). Le réseau, Notifications et le détail du compte vivent derrière l'engrenage ⚙ de Portfolio (§1.11).
+- **Le menu du compte disparaît.** « Testnet » reste une étiquette sur tous les écrans, en haut à droite, sans menu
+  (jamais « Mainnet » dans les parcours). Au téléphone, Search vit dans la barre du bas et quitte la barre du haut ; à
+  l'ordinateur, l'icône de recherche reste en haut. Le réseau, Notifications et le détail du compte vivent derrière l'engrenage ⚙ de Portfolio (§1.11).
 - La page de l'actif ne change pas de forme ; son bloc de trade change d'un ⓘ (§1.7).
 
 ### 1.2 L'en-tête de Portfolio, commun aux quatre vues
-- **Solde** : la valeur du compte, perps + spot (`clearinghouseState` par DEX, `spotClearinghouseState`, lectures
-  existantes). **Courbe fine** de la valeur du compte sur les 7 derniers jours (`portfolio`, période `week`,
+- **Solde** : la valeur du compte, perps + spot, telle que Hyperliquid la donne : le dernier point de
+  `accountValueHistory` de `portfolio` (le même chiffre que la courbe ; Hyperliquid tient le mode du compte, unifié ou
+  non, sans double compte ; mesuré le 2026-11-09 : 964,96 $ = perps 65,96 $ + spot 899 $). **Courbe fine** de la valeur du compte sur les 7 derniers jours (`portfolio`, période `week`,
   `accountValueHistory` ; perps + spot). **Résultat 24h** : la période `day` de `portfolio` (§1.4).
-- Lecture manquante : « Unknown » et « Last read HH:MM » en ambre, jamais 0, jamais une valeur ancienne pour actuelle.
+- Lecture manquante : la dernière valeur lue, et « Last read HH:MM » en ambre à la place de la ligne « 24h » (v4,
+  parcours 5) ; « Unknown » si rien n'a jamais été lu ; jamais 0, jamais une valeur ancienne sans son heure.
 - Ordres coupés : une pilule neutre « New orders paused » avec un ⓘ ; le ⓘ ouvre la cause dans les mots de
-  l'utilisateur, une par cause réelle de `state.json → why` : code changé → « The app is updating. Your positions can
-  still be reduced or closed. » ; disjoncteur armé → « Trading is switched off. Your positions can still be reduced or
-  closed. » ; porte de retrait → « The account check failed. Your positions can still be reduced or closed. » ; trade
-  ouvert sur l'autre réseau → « A trade is open on the other network. » Jamais la phrase d'opérateur, jamais une cause
-  inventée.
+  l'utilisateur, une par famille de cause. Le négociant écrit dans `state.json` un code de cause (`why_code`) à côté
+  de sa phrase d'opérateur (`why`, inchangée, pour les journaux) :
+  | Code | Causes | Phrase |
+  |---|---|---|
+  | `updating` | commit illisible, fichiers suivis changés, code changé depuis le démarrage | « The app is updating. Your positions can still be reduced or closed. » |
+  | `switched_off` | disjoncteur armé, dernier désarmement d'une autre campagne | « Trading is switched off. Your positions can still be reduced or closed. » |
+  | `account_check` | porte de retrait, clé d'agent illisible ou non agent du compte | « The account check failed. Your positions can still be reduced or closed. » |
+  | `other_network` | trade ouvert sur l'autre réseau, ou son journal illisible | « A trade is open on the other network. » |
+  | `not_authorized` | aucune autorisation lisible, autorisation refusée, hors de sa fenêtre, pour un autre code, compte ou réseau ; direction d'une stratégie active | « Trading isn't authorized. Your positions can still be reduced or closed. » |
+  | `stopped` | `state.json` absent ou plus vieux que 120 s (le négociant ne tourne pas) | « The app is stopped. Your stops and targets stay on the exchange. » |
+
+  Un code inconnu donne la pilule sans phrase. Jamais la phrase d'opérateur à l'écran, jamais une cause inventée.
 
 ### 1.3 Positions
-- Vue d'ouverture de Portfolio. Les lignes existantes de Positions (logo, nom, étiquette Long / Short / Order, taille et
-  valeur, prix, P&L), « N positions · at the stops −$x » en tête de liste, puis « N orders ». Toucher une ligne ouvre la
+- Vue d'ouverture de Portfolio. Les lignes de la v4 (logo, nom, étiquette Long / Short / Order, taille et valeur, prix,
+  P&L en $ ; aujourd'hui la ligne porte une variation en %), « N positions · at the stops −$x » en tête de liste, puis
+  « N orders ». Les cartes de tête d'aujourd'hui (Usable par marché, exposition Long / Short, marge en ordres, ordres
+  si remplis) sortent : Usable vit dans ⚙ (§1.11). Ordinateur : colonnes Asset · Size · Entry · Price · Stop · Target ·
+  To the stop · P&L. Toucher une ligne ouvre la
   page de l'actif ; aucun geste dans la liste.
 - **Conventions existantes conservées** : « at the stops » = Σ side × qty × (stop − entrée) sur les positions dont le
   stop repose, celles sans stop comptées à part, celles non lues dites (`trades.py`, `_risk_cards`, `covered`) ;
   « To the stop » (page de l'actif, tableau ordinateur) = side × qty × (stop − prix présent), en $ et en R du risque
   initial.
-- **Positions ouvertes hors de l'app** (présentes dans `clearinghouseState` sans fiche) : montrées dans un groupe
+- **Positions ouvertes hors de l'app** (présentes dans `clearinghouseState` sans fiche, sur les marchés déjà lus :
+  Hyperliquid principal, `xyz`, les marchés des fiches ; décision 3 du §0ter) : montrées dans un groupe
   « Opened outside the app », prix et P&L ; leur protection est **lue** sur `frontendOpenOrders` (stop reduce-only
-  trigger) et dite par un état : protégée, partielle, absente, ou « unknown » si la lecture manque ; aucun R initial
-  inventé ; aucun geste.
+  trigger, couverture comparée à la taille comme `covered`) et dite par un état : protégée, partielle, absente, ou
+  « unknown » si la lecture manque ; aucun R initial inventé ; aucun geste. Les ordres d'entrée posés hors de l'app ne
+  sont pas listés.
 
 ### 1.4 History
 - **Périodes** : chips `24h · 7d · 30d · All`, qui sont les périodes de `portfolio` : `day`, `week`, `month`,
@@ -125,16 +162,22 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
   Chaque part est arrondie au centime pour l'affichage ; le résultat est arrondi depuis sa valeur exacte, si bien que
   la somme des parts affichées peut différer du résultat affiché d'un centime, jamais plus.
 - **La courbe** : `accountValueHistory` de la période, perps + spot. Un transfert spot ↔ perps ne change pas la valeur
-  du compte et n'apparaît nulle part. **Dépôts et retraits** (`userNonFundingLedgerUpdates` : `deposit`, `withdraw`,
-  `accountClassTransfer` et `internalTransfer` depuis ou vers une autre adresse) sont des lignes de la liste, étiquetées,
-  avec un filtre « Deposits ».
+  du compte et n'apparaît nulle part. **Dépôts et retraits** (`userNonFundingLedgerUpdates` : `deposit`, `withdraw`, `internalTransfer` et
+  `send` depuis ou vers une autre adresse) sont des lignes de la liste, étiquetées, avec un filtre « Deposits », au
+  montant arrivé ou parti (un `internalTransfer` de 1 000 USDC avec 1 USDC de frais est un dépôt de 999 $). Un `send` de
+  l'adresse vers elle-même entre deux DEX, et `accountClassTransfer`, sont des transferts internes : aucune ligne.
 - **La liste** : les trades clos **dans la période** (lignes du Journal : actif, étiquette, motif, date, net après
   frais et funding ; toucher ouvre la page de l'actif, onglet History, le trade en tête), puis les dépôts et retraits de
   la période ; chips All · Manual · Deposits, plus une chip par stratégie quand des trades de stratégie existent. La
   liste « Not taken » (résultats de référence des stratégies) passe dans Playbook (§1.10).
 - Les caches de fills, de funding et de grand livre sont **séparés par réseau** (`<root>/<net>/…`), jamais à la racine.
 - Lecture manquante → « Not available for this period », jamais un zéro. `userFills` est plafonné à 2 000 lignes :
-  au-delà, `userFillsByTime` pagine (déjà dans `machine/probe_port.py`), sinon la part concernée est « Unknown ».
+  au-delà, `userFillsByTime` pagine (boucle à écrire : `machine/probe_port.py` ne fait qu'un appel), sinon la part
+  concernée est « Unknown ». Les fills lus pour History sont tous ceux du compte, pas seulement ceux des ordres de l'app
+  (`web-fills.json` d'aujourd'hui).
+- Hyperliquid rend le funding ancien en agrégats journaliers (horodatés 00:00 UTC) : une borne de période qui tombe dans
+  un tel jour le compte d'un seul côté. L'écart va dans Open P&L change, par définition (mesuré le 2026-11-09 : 0,33 ¢
+  sur 30d et All).
 
 ### 1.5 Risk et « Set my risk »
 - Trois réglages, dans les mots du trader, enregistrés dans `profile.json` : **Trading capital** (ex `allocated_usd`,
@@ -146,6 +189,8 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
   x% of your capital · the same for every position ») ; « The most you accept to lose on one trade? » ($ · %, proposé
   1 % ; indice « $x · if the stop is hit ») ; puis Save et un toast « Saved ». Ensuite chaque ligne se rouvre seule
   sur sa question. Les valeurs proposées sont des choix du produit, hors du contrat de capital.
+- Chaque réglage porte sa propre date (aujourd'hui un seul `set_at` : régler la perte max redate le capital, que l'envoi
+  vérifie) ; les écritures de `profile.json` passent sous un seul verrou, avec celles de Markets et de Notifications.
 - Le sens de Daily move, et le seul : **le plafond du mouvement typique estimé d'une position un jour normal**, estimé
   par l'ATR 14 sur bougies journalières ; une estimation à la préparation, jamais une borne des mouvements futurs. Max
   loss per trade : la perte si le stop est exécuté à son prix, hors glissement.
@@ -153,7 +198,7 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
 ### 1.6 La taille d'un ordre
 ```
 daily_move    = Daily move ($, or % × trading_capital)
-asset_vol_1d  = ATR14(1D, Wilder) ÷ close               read at the quote, frozen with it
+asset_vol_1d  = ATR14(1D, Wilder) ÷ close               Mainnet daily candles, read at the quote, frozen with it
 size_stop     = max_loss ÷ |entry − stop|                existing
 size_capital  = trading_capital ÷ entry                   existing
 size_move     = daily_move ÷ (entry × asset_vol_1d)       new
@@ -161,12 +206,17 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
 ```
 - **Par position** : chaque ordre est dimensionné seul, sans dépendre des autres positions ni des ordres au repos.
 - **Sans volatilité lisible pour l'actif : aucun chiffre et aucun ordre** (même forme que « Max risk not set »
-  aujourd'hui) ; une lecture manquante n'est jamais une valeur.
+  aujourd'hui) ; une lecture manquante n'est jamais une valeur. Lisible = au moins 50 bougies journalières dans
+  `<root>/candles-1d/` (bougies Mainnet, les mêmes que Markets ; décision 1 du §0ter) et la dernière close il y a
+  moins de 48 h ; aucune lecture Hyperliquid de plus à la cotation.
+- La fonction rend aussi la borne qui fixe la taille (perte max, capital, mouvement du jour), gardée dans la cotation
+  pour le ⓘ (§1.7). Tous les appelants de `size_at` la reçoivent ; l'aperçu du Builder (`strategies/template.size_at`)
+  reste hors de ce mandat.
 - La cotation gèle la volatilité comme elle gèle la taille (« la cotation affichée est celle qui part ») ; `sendable`
   refuse si la taille changerait. Levier et marge inchangés (isolée, ≤ 10× et ≤ max du contrat, liquidation au-delà du
   stop, marge libre avec 2 % de réserve). Les trades de stratégie gardent en plus leur fraction de risque.
 - Mutations ciblées obligatoires : chaque borne prise seule, l'arrondi au pas, volatilité illisible → aucun ordre,
-  volatilité changée entre cotation et envoi → « confirm again ».
+  dernière bougie close de plus de 48 h → aucun ordre, volatilité changée entre cotation et envoi → « confirm again ».
 
 ### 1.7 Le bloc de trade
 - Inchangé, sauf : quand `size_move` est la plus petite des trois, la ligne Size porte un ⓘ discret ; le toucher
@@ -175,15 +225,19 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
 
 ### 1.8 La volatilité dans Markets et Data
 - **Mesure** : ATR 14 (Wilder) ÷ dernière clôture × 100, « Volatility 14 », calculée dans la passe des faits sur les
-  bougies déjà gardées (1h, 4h, 1D ; 1W dérivé), **aucune lecture Hyperliquid de plus** ; la même fonction que
-  `size_move` (un seul module). Admise à ≥ 50 bougies lues, sinon « unknown » (jamais affichée).
+  bougies déjà gardées (1h, 4h, 12h, 1D ; 1W dérivé), **aucune lecture Hyperliquid de plus** ; la même fonction que
+  `size_move`, dans `momentum_breakout/indicators.py` (le chemin d'ordre n'importe pas `strategies`), appelée
+  directement par la passe, sans élément du Builder. Admise à ≥ 50 bougies lues, sinon « unknown » (jamais affichée).
 - **Markets** : colonne et critère de filtre, comme RSI 14 et ADX 14 ; l'unité commune s'applique (1h → bougies 1h,
-  4h → 4h, 24h → 1D, 7d → 1W) et s'écrit dans l'en-tête de la colonne (« Volatility 14 · 1D »).
-- **Data** (page de l'actif) : une ligne « Volatility 14 · 1D », à côté de RSI 14 et ADX 14.
+  4h → 4h, 24h → 1D, 7d → 1W) ; l'en-tête de la colonne dit « Volatility 14 » sans unité, comme RSI 14 et
+  ADX 14 (règle de Vincent du 2026-11-09 : l'unité est celle de la barre).
+- **Data** (page de l'actif) : une ligne « Volatility 14 · 1D » (la mesure de la taille), à côté de RSI 14 · 4H et
+  ADX 14 · 4H.
 - Fraîcheur : règles existantes de Markets (passe horaire, faits valides 2 h, capture > 15 min jamais actuelle).
 
 ### 1.9 Les états dégradés
-- §1.2 pour les ordres coupés. Lecture du compte périmée : « Last read HH:MM » en ambre à la place de la variation.
+- §1.2 pour les ordres coupés. Lecture du compte périmée : la dernière valeur et « Last read HH:MM » en ambre à la
+  place de la variation.
   Vue sans donnée : une ligne dans les mots de l'utilisateur (« No position », « No trade closed in this period »,
   « Not available for this period »), jamais vide, jamais zéro.
 
@@ -243,7 +297,7 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
 - Preuves par lot (`docs/LIVRAISON.md`, niveau Testnet) : tests qui tombent sans le changement ; pour B, la
   **réconciliation au centime** contre `portfolio` sur trois périodes (24h, 7d, All) d'une scène qui contient un trade
   clos, une position ouverte **avant** la période et un dépôt, parts bornées et somme à ≤ 1 centime ; pour C, les
-  mutations ciblées du §1.6 ; pour A, les quatre causes de pilule depuis `state.json`, et une position externe dans
+  mutations ciblées du §1.6 ; pour A, les six codes de cause depuis `state.json`, et une position externe dans
   chacun des quatre états de protection ; pour D, le coût de la passe mesuré avant et après (A5 : durée et poids).
 - Captures des huit parcours à 400 et 1 280 px dans `openinterests-reviews/51-portfolio-cadrage/build/`, auto-revue
   (`revue-produit-ux`) et revue indépendante avant UX-P2 ; vérification contradictoire (`verification-contradictoire`)
@@ -289,12 +343,12 @@ minute au plus, par réseau ; la colonne Volatility sans lecture de plus (CPU n�
    compte que sa variation ; une position clôturée dans la période compte dans Trades ; la courbe en perps + spot ne
    bouge pas sur un transfert spot ↔ perps ; un dépôt est une ligne et n'entre pas dans le résultat ; la liste ne montre
    que les trades clos et les dépôts de la période.
-5. **États** : les quatre causes de `why` donnent la pilule « New orders paused » et leur phrase ; le compte non lu
+5. **États** : les six codes de cause donnent la pilule « New orders paused » et leur phrase ; le compte non lu
    donne « Last read HH:MM » ; aucun zéro nulle part en l'absence de lecture.
 6. **Conventions** : « To the stop » depuis le prix présent (−12,72 $ · −1,4R pour BTC dans la scène) ; « at the
    stops » depuis l'entrée sur les stops qui reposent (−17,99 $) ; une position externe dans chacun des quatre états de
    protection, sans R.
-7. **Volatility 14** : colonne, filtre et ligne Data avec l'unité écrite ; la même fonction que la taille ; aucune
+7. **Volatility 14** : colonne et filtre (l'unité est celle de la barre), ligne Data « · 1D » ; la même fonction que la taille ; aucune
    lecture Hyperliquid ajoutée à la passe (poids avant/après égal à ± les renouvellements) ; marché < 50 bougies → non
    affiché.
 8. **Playbook et réglages** : pilule de pause, interrupteurs cachés pendant la pause, référence déplacée ; feuille ⚙
