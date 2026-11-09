@@ -181,6 +181,22 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
+**Chantier ouvert le 2026-11-09 : Portfolio et pilotage de l'activité de trading** — cadrage Fable en quatre versions
+(`openinterests-reviews/51-portfolio-cadrage/`, v4 `c21cd9f`, page https://claude.ai/artifact/9DyPGrtCrTACUCTTw4quqw),
+cinq décisions de Vincent en commentaires, deux revues indépendantes et une revue GPT (GO WITH CONDITIONS) fermées ;
+revue close par Vincent le 2026-11-09 : « Utilise la v4 comme base du relais à Opus ». **Mandat :
+`docs/machine/PORTFOLIO-MANDATE.md`** (révision 1). Ce qu'il livre : deux onglets Markets · Portfolio ; Portfolio en
+quatre vues (Positions, History, Risk, Playbook) sous un en-tête commun (solde, courbe, 24h) ; le risque réglé par le
+parcours « Set my risk » (Trading capital · Daily move · Max loss per trade) ; la taille d'un ordre = minimum de trois
+tailles, par position, le mouvement du jour dit comme une estimation ; History bornée aux périodes de Hyperliquid
+(24h · 7d · 30d · All), le résultat hors dépôts et ses quatre parts ; la volatilité (ATR 14 %) dans Markets et Data ;
+les états dégradés dans les mots de l'utilisateur ; le menu du compte remplacé par l'engrenage de Portfolio. Opus
+construit (lots A – G), affine l'UX/UI dans le cadre retenu et présente les vrais écrans en **une validation groupée
+(UX-P2)** ; seuls les changements matériels de risque, de périmètre ou de budget remontent. **Ratification distincte
+de Vincent : le contrat de capital révision 5 amendée** (lot G, texte en annexe du cadrage) avant le déploiement du
+lot C. Budget 3 750 – 5 050 lignes, 23 – 27 PR, 15 – 19,5 jours ; ligne d'arrêt au jour 24 du premier commit.
+
+
 **Livré et déployé le 2026-11-09 : les filtres globaux de Markets** (cadrage, maquettes et vrais écrans
 `openinterests-reviews/50-markets-global-filters`, ratifiés par Vincent ; #1245 – #1247, main d5b2a34b, VPS d5b2a34b).
 Une barre de filtres (types d'actif, unité de temps commune 1h · 4h · 24h · 7d, critères liés par ET), Volume Perps $ et
@@ -304,7 +320,7 @@ détection échoue (l'alerte existe, #714).
 
 **Vincent** : les décisions nommées au §4. **Claude, builder (Opus)**
 tient les stratégies actives en production et déploie le code de `main`,
-dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17) et l'expérience du swing trader (2026-10-17, mandat ratifié le jour même) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
+dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17), l'expérience du swing trader (2026-10-17) et Portfolio (2026-11-09, mandat `docs/machine/PORTFOLIO-MANDATE.md`) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
 demande de Vincent, à partir des artefacts de `openinterests-reviews`.
 
 **Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
@@ -323,8 +339,8 @@ contradiction + preuve ; UNCERTAIN → escalade) ; sévérités BLOCKER /
 IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 
 ---
-*Sources : carte de `docs/` `docs/README.md` · mandat en cours
-`docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
+*Sources : carte de `docs/` `docs/README.md` · mandats en cours
+`docs/machine/PORTFOLIO-MANDATE.md` et `docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
 · mandat unité de temps `docs/machine/TIMEFRAME-CONFIGURATION-ENTRY-MANDATE.md`
 · mandat Momentum `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
 · mandat de l'éditeur de stratégies `docs/machine/STRATEGY-EDITOR-MANDATE.md`
