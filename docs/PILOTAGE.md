@@ -163,8 +163,8 @@ choix de Vincent, sans campagne.
 Les écrans de ces lots n'ont encore été vus que sur des scènes de test.
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
-le Mainnet est une décision distincte de Vincent. `B_acc ≤ 50 $`, contrat de
-capital inchangé ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS
+le Mainnet est une décision distincte de Vincent. Contrat de capital R5 amendé, sans aucun montant (paramètres
+économiques au Profil) ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS
 sans décision explicite.
 
 ## 3 · Pourquoi cette étape
