@@ -24,8 +24,9 @@ from . import binance
 from . import evaluate as ev
 
 FILE = "markets-facts.json"
-#: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300)
-KEEP = 320
+#: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300) and for
+#: a change over two weeks of 1h candles (Volume % 7d, lot L2: 2 × 168 + 1)
+KEEP = 340
 CACHE = Path("markets-facts") / "candles"
 #: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said — at most `RENEW_PER_PASS` markets a pass, its Daily
 #: included, so the renewal of a universe filled in one evening spreads over about 35 passes instead of weighing on one
@@ -40,18 +41,26 @@ LATE_MS = 3 * H
 #: THE DOCUMENT IS PUBLISHED EVERY `PUBLISH_EVERY` MARKETS, so that an interrupted pass keeps what it read and a market
 #: valued is in Markets within minutes (measured 2026-11-03: by 25, the stale count fell in steps of 25)
 PUBLISH_EVERY = 5
-#: THE METRICS, each the Builder's criterion and the windows Markets offers (the Builder's own windows; 15M left out by
-#: its cost, A5)
+#: THE METRICS THE BUILDER'S JUDGE VALUES, its criterion and windows: the indicators on candles of the unit (24h is
+#: their 1D, 7d their 1W) — 12h and the price over 30 days retired with Markets' windows (D1, lot L3)
 METRICS = {
-    "price_change": ("m.change", ("1h", "4h", "24h", "7d", "30d")),
-    "volume_change": ("m.volume_change", ("1h", "4h", "12h", "24h")),
-    "rsi": ("m.rsi", ("1h", "4h", "12h", "1D")),
-    "adx": ("m.adx", ("1h", "4h", "12h", "1D")),
-    "spot_cvd": ("m.spot_cvd", ("4h", "24h")),
-    "spot_volume_change": ("m.spot_volume_change", ("1h", "4h", "12h", "24h")),
+    "rsi": ("m.rsi", ("1h", "4h", "1D", "1W")),
+    "adx": ("m.adx", ("1h", "4h", "1D", "1W")),
 }
-#: THE PERPS' CVD (Binance USDⓈ-M), in dollars: Σ (2 × taker buy quote − quote volume) over the window's candles
-PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("4h", 6)}
+#: « 4h » IS THE LAST 4 HOURS (D5, validated by Vincent 2026-11-09): every change and every sum of Markets over the last
+#: N closed hours — Markets' own definition; the strategies keep theirs (the Builder's judge, untouched)
+HOURS = {"1h": 1, "4h": 4, "24h": 24, "7d": 168}
+#: each metric over its windows: Hyperliquid's 1h candles (price, volume), Binance's spot 1h rows, its USDⓈ-M 1h rows
+CANDLE_HOURS = {"price_change": ("1h", "4h", "24h", "7d"), "volume_change": ("1h", "4h", "24h", "7d"),
+                "volume_usd": ("1h", "4h", "7d")}
+SPOT_HOURS = {"spot_volume_change": ("1h", "4h", "24h", "7d"), "spot_cvd": ("1h", "4h", "24h", "7d"),
+              "spot_cvd_pct": ("1h", "4h", "24h", "7d"), "volume_spot": ("1h", "4h", "24h", "7d")}
+PERPS_HOURS = ("1h", "4h", "24h", "7d")
+#: THE READS, LONGER, NEVER MORE: the spot over 15 days (two weeks for Spot volume % 7d), the USDⓈ-M 1h over 8 days —
+#: one request each, under 1 000 rows
+SPOT_DAYS, PERPS_DAYS = 15, 8
+#: kept for the reading of a former version: the perps' windows by their candles
+PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("1h", 24)}
 
 
 # -- the candles kept ----------------------------------------------------------------------------------------------
@@ -114,10 +123,20 @@ def _perps_usd(rows: dict, interval: str, n: int, end_ms: int) -> "D | None":
     return sum((rows[t] for t in want), D(0))
 
 
+def _hours(end: int, n: int, *, back: int = 0) -> list:
+    """The open times of the `n` closed hours before `end` (and, `back` windows earlier, the ones before them)."""
+    return [end - (back * n + i + 1) * H for i in range(n)][::-1]
+
+
 def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
-    """`({metric: {window: value}}, {metric|window: why})` for one market's reading: each value the Builder's judge
-    gives for its criterion — the same number a version's condition compares —; the perps' CVD in dollars."""
+    """`({metric: {window: value}}, {metric|window: why})` for one market's reading: the indicators as the Builder's
+    judge gives them; every change and every sum over the last N closed hours (D5) — an hour missing makes the value
+    absent with its reason, never a shorter window."""
     out, why = {}, {}
+
+    def put(m, w, x):
+        out.setdefault(m, {})[w] = str(x)
+
     for m, (element, windows) in METRICS.items():
         for w in windows:
             v = ev.judge({"element": element, "comparison": "above", "values": ["-1e30"], "params": {"window": w}}, r)
@@ -130,31 +149,64 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
                 why[f"{m}|{w}"] = "not a number"
                 continue
             #: A CHANGE IN PERCENT, as Markets says it (the Builder compares fractions)
-            out.setdefault(m, {})[w] = str(x * 100 if m.endswith("_change") else x)
-    #: SPOT CVD AS A SHARE OF THE SPOT VOLUME (arbitrage I, ratified 2026-11-02; `trade_view.share_of_volume`): the same
-    #: hours the Builder's spot CVD sums, its delta over their quote volume
-    rows = (r.spot or {}).get("1h")
-    for w in ("4h", "24h"):
-        if not isinstance(rows, dict) or f"spot_cvd|{w}" in why:
-            why[f"spot_cvd_pct|{w}"] = why.get(f"spot_cvd|{w}", "not read")
-            continue
-        n, end = ev.SPOT_HOURS[w], (r.closed_at_ms or r.at_ms) // H * H
-        want = [end - (i + 1) * H for i in range(n)]
-        vol = sum((rows[t][1] for t in want), D(0))
-        if not vol:
-            why[f"spot_cvd_pct|{w}"] = "no spot volume in the window"
-            continue
-        out.setdefault("spot_cvd_pct", {})[w] = str(sum((rows[t][2] for t in want), D(0)) / vol * 100)
-    if isinstance(perps, dict):
-        for w, (iv, n) in PERPS_WINDOWS.items():
-            got = _perps_usd(perps.get(iv) or {}, iv, n, r.at_ms) if isinstance(perps.get(iv), dict) else None
-            if got is None:
-                why[f"cvd_perps|{w}"] = perps.get(iv) if isinstance(perps.get(iv), str) else "not read"
+            put(m, w, x * 100 if m.endswith("_change") else x)
+    end = (r.closed_at_ms or r.at_ms) // H * H
+    #: HYPERLIQUID'S 1H CANDLES: the price's change, the volume's change and the volume in dollars (Σ volume × close —
+    #: an estimate; the 24h figure is Hyperliquid's own, from the capture)
+    c1 = (r.candles or {}).get("1h")
+    by = {int(k["t"]): k for k in c1} if isinstance(c1, list) else {}
+    usd = lambda ts: sum((by[t]["v"] * by[t]["c"] for t in ts), D(0))          # noqa: E731
+    for m, windows in CANDLE_HOURS.items():
+        for w in windows:
+            n = HOURS[w]
+            now_, before = _hours(end, n), _hours(end, n, back=1)
+            need = now_ + (before if m == "volume_change" else []) + ([end - (n + 1) * H] if m == "price_change" else [])
+            if not by or not all(t in by for t in need):
+                why[f"{m}|{w}"] = c1 if isinstance(c1, str) else "an hour missing in the window"
+                continue
+            if m == "price_change":
+                put(m, w, (by[now_[-1]]["c"] / by[end - (n + 1) * H]["c"] - 1) * 100)
+            elif m == "volume_usd":
+                put(m, w, usd(now_))
+            elif usd(before):
+                put(m, w, (usd(now_) / usd(before) - 1) * 100)
             else:
-                out.setdefault("cvd_perps", {})[w] = str(got)
-    else:
-        for w in PERPS_WINDOWS:
-            why[f"cvd_perps|{w}"] = perps
+                why[f"{m}|{w}"] = "no volume in the window before"
+    #: BINANCE'S SPOT 1H ROWS {open: (delta base, quote volume $, delta $)}: its volume, its change, its CVD in dollars and
+    #: as a share of its volume — A RATIO, Σ delta ÷ Σ volume of the same hours, never a sum of hourly shares
+    rows = (r.spot or {}).get("1h")
+    for m, windows in SPOT_HOURS.items():
+        for w in windows:
+            n = HOURS[w]
+            now_, before = _hours(end, n), _hours(end, n, back=1)
+            need = now_ + (before if m == "spot_volume_change" else [])
+            if not isinstance(rows, dict) or not all(t in rows for t in need):
+                why[f"{m}|{w}"] = rows if isinstance(rows, str) else "an hour missing in the window"
+                continue
+            vol = sum((rows[t][1] for t in now_), D(0))
+            if m == "volume_spot":
+                put(m, w, vol)
+            elif m == "spot_cvd":
+                put(m, w, sum((rows[t][2] for t in now_), D(0)))
+            elif m == "spot_cvd_pct":
+                if vol:
+                    put(m, w, sum((rows[t][2] for t in now_), D(0)) / vol * 100)
+                else:
+                    why[f"{m}|{w}"] = "no spot volume in the window"
+            else:
+                prev = sum((rows[t][1] for t in before), D(0))
+                if prev:
+                    put(m, w, (vol / prev - 1) * 100)
+                else:
+                    why[f"{m}|{w}"] = "no spot volume in the window before"
+    #: BINANCE'S USDⓈ-M 1H ROWS {open: delta $}: the perps' CVD over the last N closed hours
+    p1 = perps.get("1h") if isinstance(perps, dict) else perps
+    for w in PERPS_HOURS:
+        now_ = _hours(end, HOURS[w])
+        if not isinstance(p1, dict) or not all(t in p1 for t in now_):
+            why[f"cvd_perps|{w}"] = p1 if isinstance(p1, str) else "an hour missing in the window"
+            continue
+        put("cvd_perps", w, sum((p1[t] for t in now_), D(0)))
     return out, why
 
 
@@ -181,14 +233,15 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
             return fn(*a, **k)
         except (cd.Unavailable, binance.Unavailable) as exc:
             return str(exc)
+    #: THE READS UNCHANGED (lot L3): the 12h kept, its cost the one the pass's deadline was measured on — its values
+    #: retired from Markets, not its read; removing it is its own change, measured
     c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read, renew=renew) for iv in ("1h", "4h", "12h"))
     #: A DAILY RENEWAL BEYOND THE PASS'S BUDGET waits for a later pass, its week-old series serving its tail
     daily = (get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms) if renew else
              get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms, renew=False))
     #: THE BUILDER'S SPOT CRITERIA READ THE SPOT 1H CANDLES ALONE (`evaluate._spot`): two days serve every window
-    spot = {"1h": get(spot_rows, coin, "1h", now_ms - 3 * 86_400_000, now_ms)}
-    perps = {iv: get(perps_rows or binance.deltas_usd, coin, iv, now_ms - days * 86_400_000, now_ms)
-             for iv, days in (("1h", 2), ("4h", 3))}
+    spot = {"1h": get(spot_rows, coin, "1h", now_ms - SPOT_DAYS * 86_400_000, now_ms)}
+    perps = {"1h": get(perps_rows or binance.deltas_usd, coin, "1h", now_ms - PERPS_DAYS * 86_400_000, now_ms)}
     r = ev.Reading(coin=coin, signal_candle_ms=now_ms // H4 * H4 - H4, at_ms=now_ms, daily=daily, four_hours=c4,
                    candles={"1h": c1, "12h": c12}, spot=spot, closed_at_ms=now_ms // H * H)
     return r, perps

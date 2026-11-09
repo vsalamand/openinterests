@@ -26,11 +26,13 @@ def binance_getter(url, headers=None, timeout=25):
         step = ms.STEP[iv]
         end = int(url.split("endTime=")[1].split("&")[0])
         last = end // step * step
-        return [kline(last - (60 - i) * step, 100 + i + (last // step) % 3, 10 + i % 4) for i in range(61)]
+        n = (last - int(url.split("startTime=")[1].split("&")[0])) // step if "startTime=" in url else 60
+        return [kline(last - (n - i) * step, 100 + i + (last // step) % 3, 10 + i % 4) for i in range(n + 1)]
     if "openInterestHist" in url:
         end = int(url.split("endTime=")[1].split("&")[0]) // H * H
-        return [{"timestamp": end - (80 - i) * H, "sumOpenInterestValue": str(1_000_000 + 1000 * i), "sumOpenInterest": "1"}
-                for i in range(81)]
+        n = (end - int(url.split("startTime=")[1].split("&")[0])) // H
+        return [{"timestamp": end - (n - i) * H, "sumOpenInterestValue": str(1_000_000 + 1000 * i), "sumOpenInterest": "1"}
+                for i in range(n + 1)]
     if "fundingRate" in url:
         end = int(url.split("endTime=")[1].split("&")[0]) // (8 * H) * (8 * H)
         return [{"fundingTime": end - 8 * H, "fundingRate": "0.0001"}, {"fundingTime": end, "fundingRate": "0.00024"}]
@@ -43,19 +45,25 @@ def test_binance_futures_values_are_the_builder_s_judge_on_binance_candles():
     v = got["values"]
     #: THE SAME JUDGE ON THE SAME CANDLES, shaped as Hyperliquid's
     candles = {iv: ms._shape([dict(t=r[0], o=r[1], h=r[2], l=r[3], c=r[4], vb=r[9], vs=float(r[5]) - float(r[9]))
-                              for r in binance_getter(f"x/klines?interval={iv}&endTime={NOW}&")], ms.STEP[iv], NOW)
-               for iv in ("1h", "4h", "12h", "1d")}
+                              for r in binance_getter(f"x/klines?interval={iv}&startTime={NOW - ms.DEPTH[iv] * ms.STEP[iv]}&endTime={NOW}&")], ms.STEP[iv], NOW)
+               for iv in ("1h", "4h", "1d")}
     r = ev.Reading(coin="AVAX", signal_candle_ms=NOW // (4 * H) * 4 * H - 4 * H, at_ms=NOW, daily=candles["1d"],
-                   four_hours=candles["4h"], candles={"1h": candles["1h"], "12h": candles["12h"]}, closed_at_ms=NOW // H * H)
-    for m, e in (("price_change", "m.change"), ("volume_change", "m.volume_change")):
-        for w in mf.METRICS[m][1]:
-            j = ev.judge({"element": e, "comparison": "above", "values": ["-1e30"], "params": {"window": w}}, r)
-            if j.value is None:
-                assert f"{m}|{w}" in got["unknown"]
+                   four_hours=candles["4h"], candles={"1h": candles["1h"]}, closed_at_ms=NOW // H * H)
+    #: ONE DEFINITION PER WINDOW (D5, lot L2): Binance's values are Markets' own on Binance's candles — the last N
+    #: closed hours for a change, the Builder's judge for what it still values (the 30-day price)
+    want, reasons = mf.facts_of(r, "not read")
+    for m in ("price_change", "volume_change"):
+        for w in set(want.get(m, {})) | {k.split("|")[1] for k in reasons if k.startswith(m + "|")}:
+            if w in want.get(m, {}):
+                assert v[m][w] == want[m][w], (m, w)
             else:
-                assert D(v[m][w]) == D(str(j.value)) * 100, (m, w)
+                assert f"{m}|{w}" in got["unknown"]
+    assert "4h" in v["price_change"] and "24h" in v["volume_change"]
     #: OPEN INTEREST: its last dollar value, its change against the value w hours before
-    assert D(v["oi"][""]) == D("1080000") and D(v["oi_change"]["24h"]) == (D("1080000") / D("1056000") - 1) * 100
+    #: MARKETS' WINDOWS ON BINANCE TOO (lot L3): the 7d changes read, 72h retired
+    assert "7d" in v["price_change"] and "7d" in v["volume_change"] and set(v["oi_change"]) == {"1h", "4h", "24h", "7d"}
+    assert D(v["oi"][""]) == D("1175000") and D(v["oi_change"]["24h"]) == (D("1175000") / D("1151000") - 1) * 100
+    assert D(v["oi_change"]["7d"]) == (D("1175000") / D("1007000") - 1) * 100
     #: FUNDING PER HOUR, as Hyperliquid's: its last rate over its interval's hours
     assert D(v["funding"][""]) == D("0.00024") / 8
 

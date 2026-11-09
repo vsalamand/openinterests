@@ -1145,10 +1145,12 @@ class Desk:
             facts_key = (st_facts.st_mtime_ns, st_facts.st_size)
         except OSError:
             facts_key = None
-        key = (self.service._capture_seen[0], kept[0], facts_key)
+        #: AND THE MINUTE (D4, independent review of L3): a capture late, a facts pass older than its two hours, judged
+        #: against now — never a pane kept as current past it
+        key = (self.service._capture_seen[0], kept[0], facts_key, now_ms // 60_000)
         left = getattr(self, "_left", None)
         if key[0] is None or left is None or left[0] != key:
-            table = columns.facts(cap, bases, extra)
+            table = columns.facts(cap, bases, extra, now_ms=now_ms)
             left = (key, (table, columns.per_market(table)))
             if key[0] is not None:
                 self._left = left

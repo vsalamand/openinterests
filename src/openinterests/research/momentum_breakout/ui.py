@@ -417,8 +417,9 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim"))return 
     if(!nw||!pg||nw.innerHTML===served)return;
     //: MARKETS' NEW FIGURES DRAWN IN PLACE (Vincent's test, 2026-11-03): its columns' rows loaded and the scroll kept
     var od=nw.querySelector("#oidata");
-    if(od&&window.oiColumns&&window.oiColumns.refresh){served=nw.innerHTML;var rh=nw.querySelector(".rhead"),mh=pg.querySelector(".rhead");
-      if(rh&&mh)mh.innerHTML=rh.innerHTML;try{window.oiColumns.refresh(JSON.parse(od.textContent));}catch(e){}
+    //: the capture's line only — the global filters are the page's own, drawn from the setting it holds (lot L3)
+    if(od&&window.oiColumns&&window.oiColumns.refresh){served=nw.innerHTML;var rh=nw.querySelector(".rhead .cap"),mh=pg.querySelector(".rhead .cap");
+      if(rh&&mh)mh.outerHTML=rh.outerHTML;try{window.oiColumns.refresh(JSON.parse(od.textContent));}catch(e){}
       ["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});tick();return;}
     if(nw.innerHTML.indexOf("<script")>=0){location.reload();return;}
     served=nw.innerHTML;pg.innerHTML=served;
@@ -559,6 +560,8 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
             f'<base href="/"><title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
+            #: THE SEARCH IN THE NAVIGATION BAR, every page (maquettes v7, validated 2026-11-09)
+            f'<a class="iconbtn nsearch" href="search.html" aria-label="Search">{ICON_SEARCH}</a>'
             f'{account_menu(network)}</div>'
             f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
@@ -700,9 +703,10 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 
 
 def assets() -> dict:
-    from . import columns, market
+    from . import columns, market, markets_filters
     from . import asset_page
-    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + asset_page.CSS, SCRIPT_FILE: LIVE_JS}
+    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS,
+            SCRIPT_FILE: LIVE_JS}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None) -> dict:

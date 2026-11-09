@@ -185,8 +185,11 @@ jours, avant de reprendre les stratégies.
 `openinterests-reviews/50-markets-global-filters` ; maquettes et décisions D1 – D5 **validées par Vincent le 2026-11-09**
 (unité de temps commune 1h · 4h · 24h · 7d, types d'actif multiples, paliers, données en retard non montrées comme
 actuelles, « 4h » = les 4 dernières heures) ; Market cap (D6, CoinMarketCap Basic) **en attente** par décision de Vincent.
-Lots : **L1** le modèle, sans interface (#1245) ; **L2** les fenêtres et les volumes Perps / Spot, sans interface ; **L3**
-l'interface, vrais écrans en une validation groupée. Aucun déploiement sans GO.
+Lots : **L1** le modèle, sans interface (#1245) ; **L2** les fenêtres et les volumes Perps / Spot, sans interface (#1246) ;
+**L3** (#1247) l'interface — la barre de filtres, la recherche dans la barre de navigation, une seule unité de temps pour toutes
+les colonnes, le type d'actif comme condition de colonne, les données en retard, la migration des colonnes —, vrais
+écrans en une validation groupée (`openinterests-reviews/50-markets-global-filters/l3`, revue indépendante 4,5/5). Au déploiement : la migration lue à blanc sur le profil réel
+(`scripts/machine/markets_migrate.py`), puis écrite. Aucun déploiement sans GO.
 
 **Phase en cours (depuis le 2026-11-03) : les six décisions de Vincent après le premier vrai trade**, intégrées au
 mandat du trade manuel (révision 8, §0septies, #1189) :

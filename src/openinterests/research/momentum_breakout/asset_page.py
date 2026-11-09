@@ -736,7 +736,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
     header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
     capture, the bases and the facts hold."""
-    table, per = left if left is not None else (columns.facts(capture, bases, extra), None)
+    table, per = left if left is not None else (columns.facts(capture, bases, extra, now_ms=now_ms), None)
+    #: D4 HERE TOO (independent review of L3): a late capture shows no value, said as on Markets
+    stale = columns.is_stale(capture, now_ms)
     cfg = config or columns.default()
     i = origin if origin is not None and 0 <= origin < len(cfg["columns"]) else 0
     #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
@@ -745,22 +747,29 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
     cats = columns.categories_read(capture)
-    left = ('<aside class="lp"><div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
+    from . import markets_filters
+    #: ITS TIMEFRAME AND FILTERS SAID, back to Markets where they change (independent review of v7)
+    left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope"))
+            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}><b>Data delayed</b></div>'
+            + '<div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
                                                                      index=i, here=coin, net=net, off=off,
                                                                      scope=cfg.get("scope"), cats_read=cats)
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off, cats_read=cats)
+                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture))
             + "</aside>")
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
         net = "main"
-    f = table.get(coin)
+    #: THE CENTRE KEEPS ITS CAPTURE'S FIGURES (D4 governs the lists, Markets and this pane): a late capture's table holds
+    #: no value, and the header and Data tab are the asset's own, read as before
+    centre = columns.facts(capture, bases, extra) if stale else table
+    f = centre.get(coin)
     #: AN ORDER WITHOUT A POSITION IS « Order » (§0septies.4), in the header as in Markets
     side = ("Order" if states.get(coin) == "Order" or (state.get("panel") == "prepared" and not state.get("is_strategy"))
             else states.get(coin) if states.get(coin) in ("Long", "Short")
             else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
-    oi_total = sum((x["oi"] for x in table.values() if x.get("oi") is not None), D(0))
+    oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
     from .market import chart_html
     rows = list(orders)
     orders, position, hist = orders_tab(state, rows), position_tab(state), history_tab(list(history), chosen=trade)

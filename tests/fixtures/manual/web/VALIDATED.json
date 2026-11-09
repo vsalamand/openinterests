@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "34d7090184797f092ee13dcf4cf01e4722a51e2d6e6f1810a9ef29bbd331d1ad",
-  "asset-empty": "5ebbcb87152da88f8e0c5db814b44b008269af69c6153748097746540b188a99",
-  "asset-history": "5659a5fa2f0c6522b1ea51c18eff6a107a8670b91f004ebb4167a6300c249ee3",
-  "asset-order-on-the-book": "b0ba81095a8fa797191a38f2cafcaa81adca8d322b2e6a8ebc00a9d999dbbfee",
-  "asset-position": "3f1e25d956c5967a6793435c9d6b0e7c4f9277e1d9a91ceea056d6e4ed6f96b1",
-  "asset-prepared": "4a1b21917812ee0197e5fb54c516bf4b15c5e176dffcaff1dceee924173fec57"
+  "asset-confirm": "4bf49e43963c1a2180f87b903117c38f42499ac7f0ba532cfb618e3af15386b3",
+  "asset-empty": "728d19a57643134b4a827a789e7bb5d5d9db97e2c913f352468895a01dbd3043",
+  "asset-history": "01ff552a9846597d91a3bfa4a9e6d3b68d5fc94c6ccfbcade84a25283a27cbb0",
+  "asset-order-on-the-book": "22f0e3716dd8f1f433b7b359544be7546ea2addcffa0b4de87be675ed0200e51",
+  "asset-position": "b0e437122c5c7c36a34c5a9763cc7a02a7ef18b01cd0a806bf494135d3293d06",
+  "asset-prepared": "6ef4d06c3fbb9a6a87ded2acf05b887d0ebbebf885aea0a2e00e636788d50b36"
  },
  "validated": {
   "by": "Vincent",
@@ -84,5 +84,32 @@
   "at": "2026-11-09",
   "by": "Markets global filters, lot L1",
   "why": "the page's columns script gained the scope's admission (no visible change: every state identical outside its <script>, proved on the PR)"
+ },
+ "windows_l2": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L2",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "what": "the page's data and script only — every page identical outside its <script>; seen once a column's menu opens: Volume Perps $ and Volume Spot $ among the metrics, 1h and 7d among the windows (cadrage reviews/50, D1 and D5 validated by Vincent 2026-11-09)"
+ },
+ "filters_l3": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L3",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "what": "visible: the search in the navigation bar of every page; on Markets and an asset's left pane, the global filters' bar and the one timeframe — no period menu in a column's header, Funding's unit kept (cadrage reviews/50, maquettes v7 and D1 – D5 validated by Vincent 2026-11-09); every other byte identical, proved on the PR",
+  "status": "awaiting Vincent's validation of the real screens: the PR waits for his ratification, which is that validation"
  }
 }

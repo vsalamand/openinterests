@@ -30,6 +30,7 @@ class Scene:
         self.desk = Desk.__new__(Desk)
         self.desk.service = type("S", (), {"_momentum": self.root})()
         self.desk.clock = lambda: CAP["t_ms"] / 1000
+        self.delay = 0                              # the network's round trip, seconds (two quick taps, review of L3)
         self.render()
 
     def render(self) -> str:
@@ -50,8 +51,11 @@ class Scene:
                 return
 
             def do_POST(self):
+                import time
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                code, out = scene.desk.set_columns(body)
+                time.sleep(scene.delay)
+                code, out = (scene.desk.set_scope(body) if self.path.endswith("/api/markets/scope")
+                             else scene.desk.set_columns(body))
                 data = json.dumps(out).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
@@ -92,8 +96,14 @@ def _server_board(scene) -> str:
     return re.search(r'<div class="board">(.*?)</div><script id="oidata"', scene.render(), re.S).group(1)
 
 
+def _settled(p):
+    """Every save of the page answered (a change is shown at once, kept when its answer comes: review of L3)."""
+    p.wait_for_function("!oiColumns.saving()&&!(window.oiFilters&&oiFilters.busy())")
+
+
 def _same_as_the_server(p, scene):
     """What the script drew, parsed by the browser, against the server's next render parsed by the same browser."""
+    _settled(p)
     drawn = _board(p)
     q = p.context.browser.new_page()
     q.route(re.compile(r".*"), lambda r: r.abort())
@@ -116,12 +126,15 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     #: THE ORDER: Funding rate % lowest first → highest first
     p.click('[data-col="3"] [data-act="order"]')
     p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
+    _settled(p)
     assert columns.load(scene.root)["columns"][3]["order"] == "highest"
     _same_as_the_server(p, scene)
-    #: THE WINDOW: Open interest % 1h
-    p.click('[data-col="2"] [data-act="window"]')
-    p.click('.cpop [data-w="1h"]')
-    p.wait_for_selector('[data-col="2"] .dd:text("1h")')
+    #: FUNDING'S UNIT, a header's only menu (global filters, D1: the period is the bar's timeframe)
+    assert p.locator('[data-act="window"]').count() == 1
+    p.click('[data-col="3"] [data-act="window"]')
+    p.click('.cpop [data-w="%/8h"]')
+    p.wait_for_selector('[data-col="3"] .dd:text("%/8h")')
+    _settled(p)
     _same_as_the_server(p, scene)
     #: THE FILTER: Volume % at least 50 — outlined, three markets dropped
     p.click('[data-col="1"] [data-act="filter"]')
@@ -129,6 +142,7 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     p.fill(".cpop .pv", "50")
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="1"] .cbtn.on')
+    _settled(p)
     assert columns.load(scene.root)["columns"][1]["filter"] == {"op": "at_least", "v": ["50"]}
     assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="1"]')) == ["WIF"]
     _same_as_the_server(p, scene)
@@ -140,7 +154,8 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     p.fill(".cpop .pname", "Squeeze watch")
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="1"] .ctn:text("Squeeze watch")')
-    assert p.inner_text('[data-col="1"] .chd2 .dd') == "Volume % · 24h"
+    _settled(p)
+    assert p.inner_text('[data-col="1"] .chd2 .cmeta') == "Volume %"
     _same_as_the_server(p, scene)
     #: « + COLUMN » where the width holds a fifth (1 600 px; at 1 280 px four fill it, as validated), then REMOVE
     assert not p.is_visible('[data-act="add"]')
@@ -148,10 +163,12 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
     p.click('[data-act="add"]')
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="4"]')
+    _settled(p)
     assert columns.load(scene.root)["columns"][4]["metric"] == "price_change"
     p.click('[data-col="4"] [data-act="menu"]')
     p.click(".cpop .pdel")
     p.wait_for_selector('[data-col="4"]', state="detached")
+    _settled(p)
     _same_as_the_server(p, scene)
 
 
@@ -162,6 +179,7 @@ def test_a_refusal_keeps_the_menu_open_and_says_why(tmp_path, browser):
     p.fill(".cpop .pv", "a lot")
     p.click(".cpop .pgo")
     p.wait_for_selector(".cpop .psay:not(:empty)")
+    _settled(p)
     assert "number" in p.inner_text(".cpop .psay") and columns.load(scene.root) == columns.default()
 
 
@@ -174,6 +192,7 @@ def test_a_phone_shows_one_column_and_its_menu_is_a_sheet(tmp_path, browser):
     p.click('.cpop [data-m="funding"]')
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="0"] .ctn:text("Funding rate %")')
+    _settled(p)
     assert p.evaluate("getComputedStyle(document.querySelector('.cpop')||document.body).position") in ("static", "fixed")
 
 
@@ -189,6 +208,7 @@ def test_a_source_chosen_in_the_menu_is_kept_and_read_again(tmp_path, browser):
     p.click('.cpop [data-src="Binance"]')
     p.click(".cpop .pgo")
     p.wait_for_selector('[data-col="3"] .rfoot:text("· Binance")')
+    _settled(p)
     assert columns.load(scene.root)["columns"][3]["source"] == "Binance"
     assert re.findall(r'data-coin="([^"]+)"', p.inner_html('[data-col="3"]')) == ["BTC", "WIF"]
     _same_as_the_server(p, scene)
@@ -208,6 +228,7 @@ def test_an_open_menu_is_never_closed_by_the_minute(tmp_path, browser):
     p.evaluate("window.oiSamePage = 1")
     p.click('[data-col="1"] [data-act="menu"]')
     p.wait_for_selector(".cpop")
+    _settled(p)
     index = scene.site / "index.html"
     index.write_text(index.read_text().replace('<div class="board">', '<div class="board"><!-- the next minute -->', 1))
     p.clock.run_for(62_000)

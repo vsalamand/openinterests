@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "441d6f9d6d5d12736dde50ae5e293383788938f86d6dd2e89324ea3fc0438a76",
-  "journeys-wait-page-b": "427827d2358a1ad818a979251bd552c14d3ccd909d18fd914d7773e1d66b26e1",
-  "journeys-wait-page-c": "1dfaa0a945ff6526fa8812f579cf0165593a1f166277548c53d12ead32bc46f7"
+  "journeys-positions-orders": "7639e532962bdd3d3205455f01c9d5df844ad19960cd2ec85b88aaed13c76eea",
+  "journeys-wait-page-b": "30bbbd39a8d53a9dea3934da31acaff1cb2f7d590e9328e9ec8274bdb7b8f9fb",
+  "journeys-wait-page-c": "9d15501a019710da41824fe09b97a203a4f75d573b70ed2e568f7fed51bd31ac"
  },
  "validated": {
   "by": "Vincent",
@@ -40,5 +40,16 @@
     }
    }
   }
+ },
+ "filters_l3": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L3",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "what": "visible: the search in the navigation bar of every page; on Markets and an asset's left pane, the global filters' bar and the one timeframe — no period menu in a column's header, Funding's unit kept (cadrage reviews/50, maquettes v7 and D1 – D5 validated by Vincent 2026-11-09); every other byte identical, proved on the PR",
+  "status": "awaiting Vincent's validation of the real screens: the PR waits for his ratification, which is that validation"
  }
 }

@@ -106,7 +106,8 @@ def test_a_column_ranks_both_ways_by_its_window():
     t = columns.facts(CAP, BASES, FACTS)
     rows, _ = columns.ranked(t, {"metric": "funding", "order": "lowest", "window": "%/h"})
     assert [c for c, _ in rows] == ["WIF", "SUI", "JUP", "xyz:GOLD", "BTC"]
-    rows, unknown = columns.ranked(t, {"metric": "oi_change", "order": "highest", "window": "1h"})
+    #: THE WINDOW IS THE TIMEFRAME'S (global filters, D1): the scope's, for every column
+    rows, unknown = columns.ranked(t, {"metric": "oi_change", "order": "highest", "window": "24h"}, scope={"tf": "1h"})
     assert [c for c, _ in rows] == ["SUI"] and "BTC" in unknown
 
 
@@ -114,7 +115,8 @@ def test_the_default_set_open_interest_first_each_title_its_unit_and_window():
     page = board(now_ms=CAP["t_ms"] + 139_000)
     heads = re.findall(r'<span class="ctn">([^<]+)</span>.*?(?:class="dd" data-act="window">([^<]*)<|<span class="grow">)', page)
     assert [x[0] for x in heads] == ["Open interest $", "Volume %", "Open interest %", "Funding rate %"]
-    assert [x[1] for x in heads] == ["All", "24h", "24h", "%/yr"]
+    #: NO TIMEFRAME IN A HEADER, the bar's (global filters, Vincent 2026-11-09): Funding's unit alone
+    assert [x[1] for x in heads] == ["", "", "", "%/yr"]
     assert page.count('aria-label="Lowest first"') == 1 and page.count('aria-label="Highest first"') == 3
     assert "Updated " in page and '>2:41<' in page
     assert page.count('data-act="add"') == 1
@@ -142,7 +144,7 @@ def test_figures_as_the_market_shows_them_no_space_before_percent():
 def test_a_named_column_says_its_name_and_its_metric_under_it():
     page = board(config={"columns": [SQUEEZE], "phone": 0})
     assert '<span class="ctn">Squeeze watch</span>' in page
-    assert '<div class="chd2"><button type="button" class="dd" data-act="window">Volume % · 24h' in page
+    assert '<div class="chd2"><span class="cmeta">Volume %</span>' in page
     assert '<button type="button" class="cbtn on" data-act="filter"' in page
     assert "1 market · Hyperliquid" in text(page.split('<script id="oidata"')[0])
 
@@ -250,9 +252,9 @@ def test_the_capture_reads_hyperliquid_s_categories_and_none_unread():
 
 
 def test_the_facts_pass_s_metrics_their_unit_their_tone_their_source():
-    page = board(config={"columns": [{"metric": "rsi", "order": "highest", "window": "4h"},
-                                     {"metric": "spot_cvd", "order": "highest", "window": "24h"}], "phone": 0})
-    rsi = page.split('data-col="1"')[0]
+    cols = [{"metric": "rsi", "order": "highest", "window": "4h"}, {"metric": "spot_cvd", "order": "highest", "window": "24h"}]
+    rsi = board(config={"columns": cols, "phone": 0, "scope": {"tf": "4h", "types": [], "where": []}}).split('data-col="1"')[0]
+    page = board(config={"columns": cols, "phone": 0})
     assert re.search(r'data-coin="BTC">.*?<div class="px cv">61.2</div>', rsi) and "1 market · Hyperliquid" in text(rsi)
     cvd = page.split('data-col="1"')[1]
     assert '<div class="px cv pos">+$1.2M</div>' in cvd and '<div class="px cv neg">−$2.1M</div>' in cvd

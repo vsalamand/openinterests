@@ -27,20 +27,25 @@ D = Decimal
 #: categories, `perpCategories`)
 METRICS = {
     "oi": {"name": "Open interest $", "windows": (), "source": "Hyperliquid"},
-    "spot_cvd": {"name": "CVD Spot $", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
+    #: THE VOLUMES IN DOLLARS, AS THE CVD (Vincent, 2026-11-09; lot L2): the perps' — Hyperliquid's own 24h, its 1h
+    #: candles for the others — and the spot's, Binance's
+    "volume_usd": {"name": "Volume Perps $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
+                   "source": "Hyperliquid"},
+    "volume_spot": {"name": "Volume Spot $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
+    "spot_cvd": {"name": "CVD Spot $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
     "funding": {"name": "Funding rate %", "windows": ("%/h", "%/8h", "%/yr"), "default": "%/yr", "source": "Hyperliquid"},
-    "oi_change": {"name": "Open interest %", "windows": ("1h", "4h", "24h", "72h"), "default": "24h",
+    "oi_change": {"name": "Open interest %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
                   "source": "Hyperliquid"},
-    "volume_change": {"name": "Volume %", "windows": ("1h", "4h", "12h", "24h"), "default": "24h",
+    "volume_change": {"name": "Volume %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
                       "source": "Hyperliquid"},
-    "price_change": {"name": "Price %", "windows": ("1h", "4h", "24h", "7d", "30d"), "default": "24h",
+    "price_change": {"name": "Price %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
                      "source": "Hyperliquid"},
-    "cvd_perps": {"name": "CVD Perps $", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
-    "spot_volume_change": {"name": "Spot volume %", "windows": ("1h", "4h", "12h", "24h"), "default": "24h",
+    "cvd_perps": {"name": "CVD Perps $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
+    "spot_volume_change": {"name": "Spot volume %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
                            "source": "Binance"},
-    "spot_cvd_pct": {"name": "CVD Spot %", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
-    "rsi": {"name": "RSI", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
-    "adx": {"name": "ADX", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
+    "spot_cvd_pct": {"name": "CVD Spot %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
+    "rsi": {"name": "RSI", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
+    "adx": {"name": "ADX", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
 }
 #: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
 #: (`strategies.markets_sources`); the others greyed in the menu
@@ -50,12 +55,13 @@ SOURCES_OF = {"oi": ("Hyperliquid", "Binance"), "oi_change": ("Hyperliquid", "Bi
 for _m, _x in METRICS.items():
     _x["sources"] = SOURCES_OF.get(_m, (_x["source"],))
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
-FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx")
+FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
+              "volume_usd", "volume_spot")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active
 SOURCES = ("Hyperliquid", "Binance", "Coinbase")
-WINDOW_MS = {"1h": 3_600_000, "4h": 4 * 3_600_000, "24h": 24 * 3_600_000, "72h": 72 * 3_600_000}
+WINDOW_MS = {"1h": 3_600_000, "4h": 4 * 3_600_000, "24h": 24 * 3_600_000, "7d": 168 * 3_600_000}
 FUNDING_HOURS = {"%/h": 1, "%/8h": 8, "%/yr": 24 * 365}
 #: HYPERLIQUID'S ASSET TYPES, its own words (`perpCategories`); a market of the first DEX unlisted there is Crypto
 TYPES = ("All", "Crypto", "Stocks", "Commodities", "Indices", "FX", "Pre-IPO", "Rates")
@@ -77,6 +83,11 @@ TIMEFRAMES = ("1h", "4h", "24h", "7d")
 MAX_SCOPE = 6
 #: AN INDICATOR'S PERIOD IS ITS CANDLES' (TradingView's convention): 24h = 1D, 7d = 1W
 CANDLE_WORD = {"24h": "1D", "7d": "1W"}
+#: THE WINDOWS RETIRED (D1, validated 2026-11-09): a condition kept on one is never carried over to another period with
+#: its threshold — it reads as not read until the migration removes it and says so (`scripts/machine/markets_migrate.py`)
+RETIRED = ("12h", "30d", "72h")
+#: A CAPTURE OLDER THAN THIS IS NOT SHOWN AS CURRENT (D4, validated 2026-11-09): three captures missed
+CAPTURE_STALE_MS = 15 * 60_000
 
 
 class Stale(ValueError):
@@ -112,12 +123,16 @@ def default_window(metric: str) -> "str | None":
     return m.get("default") or (m["windows"][-1] if m["windows"] else None)
 
 
-def facts(capture, bases=None, extra=None) -> dict:
+def facts(capture, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
     """`{coin: {...}}` for every market of `capture`: its mark, its open interest in dollars (contracts × mark), its
     24h volume, its hourly funding, its type; and each window's change — the open interest's against the capture that
     window earlier (`bases`, `{"1h": {coin: values}, …}`, `capture.ctx_at`), the 24h volume's against the capture 24
-    hours earlier, the price's against Hyperliquid's previous day price. A value not read is None, never zero."""
+    hours earlier, the price's against Hyperliquid's previous day price. A value not read is None, never zero.
+    `now_ms` given (D4): a capture older than `CAPTURE_STALE_MS` gives no value at all — neither its own nor the facts
+    pass's, its markets' prices being its —, never shown as current; else the facts pass is fresh against now, no
+    longer against the capture."""
     ctx = (capture or {}).get("ctx", {})
+    stale = is_stale(capture, now_ms)
     prev = (capture or {}).get("prev_day", {})
     cats = (capture or {}).get("categories", {})
     bases = bases or {}
@@ -132,10 +147,15 @@ def facts(capture, bases=None, extra=None) -> dict:
             "type": category_of(coin, cats),
             "oi_change": {w: _change(oi_units, base(w, OI)) for w in METRICS["oi_change"]["windows"]},
         }
+        if stale:
+            out[coin].update(oi=None, volume=None, funding=None, type=None,
+                             oi_change={w: None for w in METRICS["oi_change"]["windows"]})
     for coin, f in out.items():
-        got = _facts_of(extra, capture, coin)
+        got = {} if stale else _facts_of(extra, capture, coin, now_ms)
         for m in FROM_FACTS:
             f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
+        #: VOLUME PERPS $ 24H IS HYPERLIQUID'S OWN (dayNtlVlm, every capture), never the candles' estimate
+        f["volume_usd"]["24h"] = f["volume"]
         #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
         f["src"] = {src: {m: {w: _d(v) for w, v in ws.items()} for m, ws in ms.items()}
                     for src, ms in (got.get("src") or {}).items()}
@@ -143,10 +163,22 @@ def facts(capture, bases=None, extra=None) -> dict:
     return out
 
 
-def _facts_of(extra, capture, coin: str) -> dict:
-    """THE HOURLY FACTS PASS (`strategies.markets_facts`): the Builder's values of `coin`, when THEIR time — the
-    market's own (`at`), else the document's — is fresh against the capture; otherwise not read at all."""
+def late_at(capture) -> "int | None":
+    """The instant the capture stops being current (D4): its time plus `CAPTURE_STALE_MS`; None without a time."""
     t = (capture or {}).get("t_ms")
+    return int(t) + CAPTURE_STALE_MS if t else None
+
+
+def is_stale(capture, now_ms: "int | None") -> bool:
+    """Is the capture older than `CAPTURE_STALE_MS` at `now_ms` (D4)? Never without a time to judge."""
+    t = (capture or {}).get("t_ms")
+    return bool(now_ms is not None and t and now_ms - int(t) > CAPTURE_STALE_MS)
+
+
+def _facts_of(extra, capture, coin: str, now_ms: "int | None" = None) -> dict:
+    """THE HOURLY FACTS PASS (`strategies.markets_facts`): the values of `coin`, when THEIR time — the market's own
+    (`at`), else the document's — is fresh against now (D4), else against the capture; otherwise not read at all."""
+    t = now_ms if now_ms is not None else (capture or {}).get("t_ms")
     if not extra or not t:
         return {}
     own = (extra.get("at") or {}).get(coin) if "at" in extra else extra.get("t_ms")
@@ -205,7 +237,7 @@ def conditions_of(spec: dict) -> list:
     out = []
     f = spec.get("filter")
     if f:
-        out.append((spec["metric"], spec.get("window"), f["op"], f["v"]))
+        out.append((spec["metric"], spec.get("filter_window", spec.get("window")), f["op"], f["v"]))
     for c in spec.get("where") or ():
         out.append((c["metric"], c.get("window"), c["op"], c["v"]))
     return out
@@ -214,10 +246,11 @@ def conditions_of(spec: dict) -> list:
 def status(f: dict, spec: dict) -> str:
     """A MARKET AGAINST A COLUMN (§0quinquies.4): « in » (every condition read and held), « failed » (a condition
     read and not held, whatever is unread), « unknown » (none failed, one not read, or the ranking value not read).
-    UNKNOWN is never FLAT, never shown. Open interest $'s asset type keeps only its markets."""
-    if spec["metric"] == "oi" and spec.get("type", "All") != "All" and f.get("type") != spec["type"]:
-        return "failed"
+    UNKNOWN is never FLAT, never shown. A column's asset type (« Asset type » among its conditions; formerly Open
+    interest $'s alone) keeps only its markets; a type not read is unknown."""
     held = []
+    if spec.get("type", "All") != "All":
+        held.append(None if not f.get("type") else f["type"] == spec["type"])
     for metric, window, op, v in conditions_of(spec):
         x = value(f, metric, window)
         held.append(None if x is None else holds(x, op, v))
@@ -226,6 +259,31 @@ def status(f: dict, spec: dict) -> str:
     if value(f, spec["metric"], spec.get("window"), spec.get("source")) is None or None in held:
         return "unknown"
     return "in"
+
+
+def tf_window(metric: str, tf: str) -> "str | None":
+    """A metric's window at the columns' timeframe: the timeframe itself, an indicator's candles (24h = 1D); none for a
+    metric without windows; Funding keeps its unit (its own selector)."""
+    if metric == "funding" or not METRICS[metric]["windows"]:
+        return None
+    return CANDLE_WORD.get(tf, tf) if metric in ("rsi", "adx") else tf
+
+
+def effective(spec: dict, scope: "dict | None") -> dict:
+    """A COLUMN AT THE SCOPE'S TIMEFRAME (D1, Vincent 2026-11-09: « partout pareil »): its window and its conditions'
+    the timeframe's — Funding's unit its own; a condition kept on a retired window reads as not read, never at another
+    period with its threshold."""
+    tf = (scope or {}).get("tf") or "24h"
+    out = dict(spec)
+    if spec["metric"] != "funding" and METRICS[spec["metric"]]["windows"]:
+        out["window"] = tf_window(spec["metric"], tf)
+        if spec.get("window") in RETIRED and spec.get("filter"):
+            out["filter_window"] = "retired"
+    if spec.get("where"):
+        out["where"] = [c if c["metric"] == "funding" or not METRICS[c["metric"]]["windows"]
+                        else dict(c, window="retired" if c.get("window") in RETIRED else tf_window(c["metric"], tf))
+                        for c in spec["where"]]
+    return out
 
 
 def crit_window(c: dict) -> "str | None":
@@ -263,6 +321,7 @@ def ranked(table: dict, spec: dict, *, scope: "dict | None" = None, cats_read: b
     """`(rows, unknown)`: the markets « in » — the scope's first, then the column's —, ranked by the column's metric and
     window (its order), then by name; and, apart, the markets left undetermined — never shown, never counted."""
     rows, unknown = [], []
+    spec = effective(spec, scope)
     for coin, f in table.items():
         at = admit(f, scope, cats_read=cats_read)
         if at == "failed":
@@ -296,7 +355,8 @@ def _clean_cond(c, *, own: "str | None" = None) -> dict:
         out["metric"] = metric
         w = c.get("window")
         if METRICS[metric]["windows"]:
-            out["window"] = w if w in METRICS[metric]["windows"] else default_window(metric)
+            #: A RETIRED WINDOW KEPT AS IT IS (D1): never replaced by another period under the same threshold
+            out["window"] = w if w in METRICS[metric]["windows"] or w in RETIRED else default_window(metric)
     return out
 
 
@@ -355,9 +415,13 @@ def clean_columns(doc) -> dict:
         col = {"metric": m, "order": "lowest" if c.get("order") == "lowest" else "highest"}
         wins = METRICS[m]["windows"]
         if wins:
-            col["window"] = c.get("window") if c.get("window") in wins else default_window(m)
-        if m == "oi":
-            col["type"] = c.get("type") if c.get("type") in TYPES else "All"
+            #: A RETIRED WINDOW KEPT (D1): its filter never judged at another period with its threshold
+            col["window"] = c.get("window") if c.get("window") in wins or c.get("window") in RETIRED else default_window(m)
+        #: A COLUMN'S ASSET TYPE (« Asset type » among its conditions, any metric; formerly Open interest $'s)
+        if c.get("type") in TYPES[1:]:
+            col["type"] = c["type"]
+        elif m == "oi":
+            col["type"] = "All"
         src = c.get("source")
         if src and src != METRICS[m]["source"]:
             if src not in METRICS[m]["sources"]:
@@ -453,6 +517,43 @@ def _write_locked(root, change, *, version_key: str, base) -> dict:
     return load(root)
 
 
+def migrate(doc: dict) -> tuple:
+    """THE COLUMNS TO THE ONE TIMEFRAME (D1, lot L3): `(columns, report)`. A column's or a condition's threshold set on
+    another period than the timeframe's (24h, the default) is removed and said — never carried over to another period;
+    a column's own period becomes the timeframe's, said too; Open interest $'s type stays, as its « Asset type »
+    condition. Pure: `scripts/machine/markets_migrate.py` reads it dry first, then writes it with its version."""
+    tf = ((doc or {}).get("scope") or {}).get("tf") or "24h"
+    cols, said = [], []
+    for c in (doc or {}).get("columns") or []:
+        c, m = dict(c), c["metric"]
+        name = c.get("name") or METRICS[m]["name"]
+        at = tf_window(m, tf)
+        if at is not None and c.get("window") != at:
+            if c.get("filter"):
+                said.append(f"{name}: filter {OPS[c['filter']['op']].lower()} {' – '.join(c['filter']['v'])} "
+                            f"on {c.get('window')} removed")
+                del c["filter"]
+            said.append(f"{name}: {c.get('window')} → {at}, the timeframe's")
+            c["window"] = at
+        #: A COLUMN'S ASSET TYPE SAID (independent review of L3): no longer in its header, now among its conditions
+        if c.get("type") in TYPES[1:]:
+            said.append(f"{name}: asset type {c['type']} kept, now among its conditions")
+        kept = []
+        for w in c.get("where") or []:
+            wat = tf_window(w["metric"], tf)
+            if wat is not None and w.get("window") != wat:
+                said.append(f"{name}: condition {METRICS[w['metric']]['name']} {OPS[w['op']].lower()} {' – '.join(w['v'])} "
+                            f"on {w.get('window')} removed")
+                continue
+            kept.append(w)
+        if kept:
+            c["where"] = kept
+        else:
+            c.pop("where", None)
+        cols.append(c)
+    return {"columns": cols, "phone": (doc or {}).get("phone", 0)}, said
+
+
 def save(root, doc, *, at_ms: int) -> dict:
     """Keep the columns in `profile.json`, beside the scope and the other settings, nowhere else; refused unread, or
     built on an older version (`doc["v"]`)."""
@@ -482,7 +583,7 @@ def pct(x, places="0.1") -> str:
 
 
 def value_text(metric: str, x) -> str:
-    if metric in ("oi", "volume"):
+    if metric in ("oi", "volume", "volume_usd", "volume_spot"):
         return ui.money_short(x)
     if metric in ("spot_cvd", "cvd_perps"):
         return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
@@ -495,7 +596,7 @@ def value_text(metric: str, x) -> str:
 
 
 def tone(metric: str, x) -> str:
-    if metric in ("oi", "volume", "rsi", "adx") or x is None or x == 0:
+    if metric in ("oi", "volume", "volume_usd", "volume_spot", "rsi", "adx") or x is None or x == 0:
         return ""
     return " pos" if x > 0 else " neg"
 
@@ -506,10 +607,12 @@ def title(spec: dict) -> str:
 
 
 def window_word(spec: dict) -> "str | None":
-    """What the header's drop-down says: the window or unit; Open interest $'s type; a named column's metric with it,
-    its value's meaning kept visible (the second independent review)."""
-    w = spec.get("type", "All") if spec["metric"] == "oi" else spec.get("window")
-    return f'{METRICS[spec["metric"]]["name"]} · {w}' if spec.get("name") else w
+    """What the header's drop-down says: Funding's unit alone — no timeframe in a header, the bar's (Vincent,
+    2026-11-09) —; a named column's metric under its name, its value's meaning kept visible."""
+    w = (spec.get("window") or "%/yr") if spec["metric"] == "funding" else None
+    if spec.get("name"):
+        return f'{METRICS[spec["metric"]]["name"]} · {w}' if w else METRICS[spec["metric"]]["name"]
+    return w
 
 
 CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
@@ -556,10 +659,12 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     order — then its first `TOP` rows and its foot (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A
     named column keeps its title's line whole, its drop-down under it."""
     rows, _unknown = ranked(table, spec, scope=scope, cats_read=cats_read)
+    shown = effective(spec, scope)
     oi_total = sum((f["oi"] for f in table.values() if f.get("oi") is not None), D(0))
     order = spec.get("order", "highest")
     w = window_word(spec)
-    dd = f'<button type="button" class="dd" data-act="window">{h(w)}{CHEV}</button>' if w else ""
+    dd = ((f'<button type="button" class="dd" data-act="window">{h(w)}{CHEV}</button>' if spec["metric"] == "funding"
+           else f'<span class="cmeta">{h(w)}</span>') if w else "")
     named = bool(spec.get("name"))
     head = (f'<div class="chd{" named" if named else ""}"><button type="button" class="ctitle" data-act="menu">'
             f'<span class="ctn">{h(title(spec))}</span>{CHEV}</button>' + ("" if named else dd)
@@ -569,7 +674,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{"Highest" if order == "highest" else "Lowest"} first">'
             f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else ""))
     #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
-    body = "".join(row(c, f, spec=spec, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
+    body = "".join(row(c, f, spec=shown, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
                        oi_total=oi_total, here=c == here, net="main" if c in off else net) for c, f in rows[:TOP])
     n = len(rows)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
@@ -589,17 +694,41 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     nxt = t + CAPTURE_MS if t else None
     when = (f'<span class="cap">Updated {ui.paris(t)} · next in <span id="nextcap" data-at="{nxt}">'
             f'{h(clock(nxt - now_ms) if now_ms is not None else "")}</span></span>' if t else ui.skeleton("span", cls="cap"))
-    head = (f'<div class="rhead"><a class="iconbtn" href="search.html" aria-label="Search">{ui.ICON_SEARCH}</a>'
-            f'<span class="grow"></span>{when}</div>')
-    table = facts(capture, bases, extra)
+    stale = is_stale(capture, now_ms)
+    if stale:
+        #: THE VALIDATED MAQUETTE (s16, s16b): the line in amber, « Data delayed » in the body
+        when = when.replace('<span class="cap">', '<span class="cap late">', 1)
+    #: THE GLOBAL FILTERS ON THE LINE THE SEARCH HELD (maquettes v7, validated): the search is in the navigation bar
+    from . import markets_filters
+    head = (f'<div class="rhead gfh"><div class="gf" id="oifilters">{markets_filters.bar(config.get("scope"))}</div>'
+            f'{when}</div>')
+    table = facts(capture, bases, extra, now_ms=now_ms)
     cats = categories_read(capture)
     cols = "".join(column(table, s, states=states or {}, hrefs=hrefs or {}, index=i, phone=i == config["phone"],
                           scope=config.get("scope"), cats_read=cats)
                    for i, s in enumerate(config["columns"]))
     add = ('<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>'
            if len(config["columns"]) < MAX_COLUMNS else "")
-    return (head + f'<div class="board">{cols}{add}</div>'
-            + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats))
+    said = empty_state(table, config.get("scope"), stale=stale, cats_read=cats)
+    return (head + f'<div class="gempty" id="oiempty"{"" if said else " hidden"}>{said}</div>'
+            + f'<div class="board">{cols}{add}</div>'
+            + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats, stale=stale, late_at=late_at(capture))
+            + f'<script>{markets_filters.SCRIPT}</script>')
+
+
+def empty_state(table: dict, scope: "dict | None", *, stale: bool, cats_read: bool = True) -> str:
+    """WHAT MARKETS SAYS WHEN IT SHOWS NOTHING (D4, cadrage §6, maquettes s15 – s16b): the capture late, or filters no
+    market is read for — « Data delayed », never a message pushing to loosen a filter —; filters no market passes:
+    « No market matches » and « Clear filters »; else nothing. The page's script says the same (`SCRIPT`, `empty`)."""
+    scope = scope or {}
+    on = bool(scope.get("types") or scope.get("where"))
+    got = [admit(f, scope, cats_read=cats_read) for f in table.values()]
+    n, failed = got.count("in"), got.count("failed")
+    if stale or (on and not n and not failed):
+        return "<b>Data delayed</b>"
+    if on and not n:
+        return '<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>'
+    return ""
 
 
 def categories_read(capture) -> bool:
@@ -662,25 +791,34 @@ function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[
   var m=/^(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)$/.exec(s);if(!m)return null;return +m[1]*({"":1,K:1e3,M:1e6,B:1e9})[m[2].toUpperCase()];}
 function holds(x,op,v){var a=num(v[0]);if(op==="above")return x>a;if(op==="below")return x<a;if(op==="at_least")return x>=a;
   if(op==="at_most")return x<=a;return a<=x&&x<=num(v[1]);}
-function conds(s){var o=[];if(s.filter)o.push([s.metric,s.window,s.filter.op,s.filter.v]);
+function conds(s){var o=[];if(s.filter)o.push([s.metric,s.filter_window||s.window,s.filter.op,s.filter.v]);
   (s.where||[]).forEach(function(c){o.push([c.metric,c.window,c.op,c.v]);});return o;}
-function status(f,s){if(s.metric==="oi"&&(s.type||"All")!=="All"&&f.type!==s.type)return "failed";
-  var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])];return x==null?null:holds(x,c[2],c[3]);});
+function status(f,s){var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])];return x==null?null:holds(x,c[2],c[3]);});
+  if((s.type||"All")!=="All")held.push(f.type?f.type===s.type:null);
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
 //: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
 function cwin(c){var m=c.metric;if(m==="funding")return c.unit||"%/yr";if(!M[m].windows.length)return "";
   var w=c.win||"24h";return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[w]||w):w;}
-function admit(f){var sc=C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
+function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
   if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
   for(var i=0;i<wh.length;i++){var c=wh[i],x=f.v[key(c.metric,cwin(c),c.source)];if(x==null){u=true;continue;}
     if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
-function ranked(s){var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
+//: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
+//: Funding's unit its own —; a condition on a retired window not read
+var RETIRED={"12h":1,"30d":1,"72h":1};
+function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
+function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify(s));
+  if(s.metric!=="funding"&&M[s.metric].windows.length){o.window=tfw(s.metric,tf);if(RETIRED[s.window]&&s.filter)o.filter_window="retired";}
+  if(o.where)o.where=o.where.map(function(c){return c.metric==="funding"||!M[c.metric].windows.length?c
+    :Object.assign({},c,{window:RETIRED[c.window]?"retired":tfw(c.metric,tf)});});return o;}
+function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
   Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
-function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
+//: NO TIMEFRAME IN A HEADER, the bar's (Vincent, 2026-11-09): Funding's unit alone; a named column its metric under it
+function wword(s){var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
+  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
     u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
@@ -691,19 +829,28 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
 var N={};function shown(i){return N[i]||D.top;}
-function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest",top=shown(i);
-  var dd=w?'<button type="button" class="dd" data-act="window">'+esc(w)+CHEV+"</button>":"";
+function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest",top=shown(i),e=effective(s);
+  var dd=w?(s.metric==="funding"?'<button type="button" class="dd" data-act="window">'+esc(w)+CHEV+"</button>":'<span class="cmeta">'+esc(w)+"</span>"):"";
   var h='<div class="chd'+(named?" named":"")+'"><button type="button" class="ctitle" data-act="menu"><span class="ctn">'
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"+(named?"":dd)+'<span class="grow"></span>'
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
    +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
   var n=r.length,foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
-  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,s,i);}).join("")
+  return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 //: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
 function draw(){B.innerHTML=D.only!=null?column(C.columns[D.only],D.only):C.columns.map(column).join("")+(C.columns.length<D.max[0]?
-  '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");watch();}
+  '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");watch();empty();}
+//: HOW MANY MARKETS A SCOPE ADMITS (the phone's « Show N markets »)
+function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)==="in")n++;});return n;}
+//: THE EMPTY STATES (D4 and the cadrage §6): data late — never a message that would push to loosen a filter —; no market
+//: through the scope — « No market matches », « Clear filters »
+function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
+  var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
+  var html=D.stale||(on&&!n&&!f)?"<b>Data delayed</b>":on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
+  if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
+function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
   var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(!s||ranked(s).length<=shown(i))return;
   N[i]=shown(i)+D.top;IO.unobserve(e.target);var t=document.createElement("div");t.innerHTML=column(s,i);
@@ -712,17 +859,47 @@ function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.obser
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
 //: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
 function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0);}
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;if(!C||newer(nd.config,C))C=nd.config;draw();}
-window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;}};
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;D.late_at=nd.late_at;//: a setting being saved here is never replaced by the render (the bar's or the columns')
+  var busy=saving()||(window.oiFilters&&window.oiFilters.busy());
+  if(!C||(newer(nd.config,C)&&!busy))C=nd.config;draw();
+  //: the bar says the scope the columns hold — another device's, when the render brings it
+  if(window.oiFilters)window.oiFilters.draw();}
+//: D4 ON THE PAGE'S OWN CLOCK (GPT review of L3: an asset's pane kept its rows past 15 minutes during the visit): a
+//: capture that ages past `late_at` while the page is open is no longer shown as current — Markets and an asset's
+//: left pane alike, whether or not the server writes the page again; the chart, the preparation and the trade untouched
+function age(){if(D.stale||!D.late_at||Date.now()<=D.late_at)return;D.stale=true;F={};draw();
+  var cp=document.querySelector(".rhead .cap");if(cp)cp.classList.add("late");}
+setInterval(age,15000);document.addEventListener("visibilitychange",age);
+function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
+window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
+  saving:function(){return saving();},
+  setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
 watch();
 var P=null,S=null;
 function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
-function kept(j){return {columns:j.columns,phone:j.phone,scope:j.scope,v:j.v,scope_v:j.scope_v};}
 //: A SAVE NAMES THE VERSION IT CHANGES (`v`): refused as older, the page takes the setting kept and says so
-function save(next,say){fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify({columns:next.columns,phone:next.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
-  if(!j.ok){if(j.stale){C=kept(j);draw();}if(say)say.textContent=j.say||"Not saved";return;}
-  C=kept(j);draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
+//: ONE SAVE AT A TIME, THE LATEST WINS (independent review of L3: two quick taps sent the same version, the second
+//: refused as older): the change shown at once; one request in flight, the next sent with the version the previous
+//: one returned; refused or failed, the last kept columns back and said — in the menu, else a toast. The scope is the
+//: bar's, never touched here
+var CK=null,CW=null,CS=null,CB=false;
+function saving(){return CB||!!CW;}
+//: the columns to come back to are those shown when a series of saves starts (counter-review of L3)
+function save(next,say){if(!CB&&!CW)CK=JSON.parse(JSON.stringify({columns:C.columns,phone:C.phone}));C.columns=next.columns;C.phone=next.phone;draw();
+  CW=next;CS=say;if(!CB)cflush();}
+function cback(j,say,line){CW=null;CB=false;if(j&&j.stale){CK={columns:j.columns,phone:j.phone};C.v=j.v;}
+  C.columns=CK.columns;C.phone=CK.phone;draw();if(say&&say.isConnected)say.textContent=line;else ctoast(line);}
+function cflush(){var mine=CW,say=CS;CW=null;CB=true;
+  fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({columns:mine.columns,phone:mine.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
+    if(j.ok){CK={columns:j.columns,phone:j.phone};C.v=j.v;CB=false;if(CW)return cflush();
+      C.columns=j.columns;C.phone=j.phone;draw();if(say)close();return;}
+    cback(j,say,j.stale?"Changed on another page; the setting kept is shown.":(j.say||"Not saved"));})
+  .catch(function(){cback(null,say,"Not saved");});}
+//: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
+function ctoast(line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
+  t.innerHTML="<i></i><div><b>Not saved</b><span>"+esc(line==="Not saved"?"No answer. Try again.":line)+"</span></div>";
+  document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
 function copy(){return JSON.parse(JSON.stringify(C));}
 function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
   P.addEventListener("click",function(e){e.stopPropagation();});
@@ -730,6 +907,9 @@ function open(anchor,html){close();P=document.createElement("div");P.className="
     P.classList.add("sheet");document.body.appendChild(P);return P;}
   var r=anchor.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
   P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
+//: A MENU FILLED AFTER IT OPENED KEPT INSIDE THE WINDOW (real screens of lot L3: the last column's, cut on its right)
+function fit(){if(!P||P.classList.contains("sheet"))return;var w=P.offsetWidth,l=parseFloat(P.style.left)||0;
+  if(l+w>window.scrollX+innerWidth-8)P.style.left=Math.max(8,window.scrollX+innerWidth-w-8)+"px";}
 function foot(){return '<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
   +'<button type="button" class="pgo">Save</button></div>';}
 function chips(list,on,attr){return '<div class="pchips">'+list.map(function(x){return '<button type="button" '+attr+'="'+esc(x[0])
@@ -739,13 +919,15 @@ function selectOf(cls,list,on){return '<select class="'+cls+'">'+list.map(functi
 var OPS=Object.keys(D.ops).map(function(k){return [k,D.ops[k]];});
 function values(op,v){v=v||[];return '<div class="pvals"><input class="pv" inputmode="decimal" value="'+esc(v[0]||"")+'" placeholder="Value">'
   +(op==="between"?'<span>–</span><input class="pv" inputmode="decimal" value="'+esc(v[1]||"")+'" placeholder="To">':"")+"</div>";}
-function windowMenu(btn,i){var s=C.columns[i],list=s.metric==="oi"?D.types:M[s.metric].windows,on=s.metric==="oi"?(s.type||"All"):s.window;
+//: FUNDING'S UNIT, ITS HEADER'S ONLY MENU (Vincent, 2026-11-09: not a timeframe)
+function windowMenu(btn,i){var s=C.columns[i],list=M[s.metric].windows,on=s.window||"%/yr";
   var p=open(btn,'<div class="plist">'+list.map(function(w){return '<button type="button" data-w="'+esc(w)+'" class="'+(w===on?"on":"")+'">'
    +esc(w)+"</button>";}).join("")+'</div><div class="psay" aria-live="polite"></div>');
   p.onclick=function(e){var b=e.target.closest("[data-w]");if(!b)return;var n=copy();
-    if(s.metric==="oi")n.columns[i].type=b.dataset.w;else n.columns[i].window=b.dataset.w;n.phone=i;save(n,p.querySelector(".psay"));};}
+    n.columns[i].window=b.dataset.w;n.phone=i;save(n,p.querySelector(".psay"));};}
 function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},op=f.op;
-  var w=s.metric==="oi"?(s.type||"All"):s.window;
+  //: the filter's title says the period it reads — the timeframe's, Funding's unit (the header no longer does)
+  var w=s.metric==="funding"?(s.window||"%/yr"):effective(s).window;
   var p=open(btn,'<div class="ph3">'+esc(M[s.metric].name)+(w?" · "+esc(w):"")+"</div>"
    +'<div class="pop">'+chips(OPS,op,"data-op")+values(op,f.v)+"</div>"+foot());
   function paint(){p.querySelector(".pop").innerHTML=chips(OPS,op,"data-op")+values(op,
@@ -754,33 +936,43 @@ function filterMenu(btn,i){var s=C.columns[i],f=s.filter||{op:"at_least",v:[]},o
     if(e.target.closest(".pno"))return close();if(!e.target.closest(".pgo"))return;
     var v=Array.prototype.map.call(p.querySelectorAll(".pv"),function(x){return x.value.trim();}),n=copy();
     if(!v[0])delete n.columns[i].filter;else n.columns[i].filter={op:op,v:v};n.phone=i;save(n,p.querySelector(".psay"));};}
-function condRow(c){var m=M[c.metric],w=m.windows.length?selectOf("cw",m.windows.map(function(x){return [x,x];}),c.window||m["default"]):"";
-  return '<div class="cond"><div class="cl1">'+selectOf("cm",Object.keys(M).map(function(k){return [k,M[k].name];}),c.metric)+w
+//: A CONDITION FOLLOWS THE TIMEFRAME (D1): no window of its own; « Asset type » one of them (formerly Open interest $'s
+//: header), any column
+function metricsList(){return [["__type","Asset type"]].concat(Object.keys(M).map(function(k){return [k,M[k].name];}));}
+function condRow(c){return '<div class="cond"><div class="cl1">'+selectOf("cm",metricsList(),c.metric)
    +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'+selectOf("co",OPS,c.op)+values(c.op,c.v)+"</div></div>";}
+function typeRow(t){return '<div class="cond"><div class="cl1">'+selectOf("cm",metricsList(),"__type")
+   +'<button type="button" class="cx" aria-label="Remove">×</button></div><div class="cl2">'
+   +selectOf("ct",D.types.slice(1).map(function(x){return [x,x];}),t)+"</div></div>";}
 function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i])),where=s.where||[];
   var p=open(btn,'<div class="ph3">Column</div><div class="pmenu"></div>'+foot()+'<div class="prm"></div>');
-  function read(){where=Array.prototype.map.call(p.querySelectorAll(".cond"),function(r){var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;});
-    var cw=r.querySelector(".cw");return {metric:r.querySelector(".cm").value,window:cw?cw.value:undefined,op:r.querySelector(".co").value,v:v};});
+  function read(){var ty=null;where=[];Array.prototype.forEach.call(p.querySelectorAll(".cond"),function(r){var cm=r.querySelector(".cm").value;
+    if(cm==="__type"){var ct=r.querySelector(".ct");ty=ct?ct.value:D.types[1];return;}
+    var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;}),co=r.querySelector(".co");
+    where.push({metric:cm,op:co?co.value:"at_least",v:v});});
+    if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
     var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
   function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'
      +chips(Object.keys(M).map(function(k){return [k,M[k].name];}),s.metric,"data-m")
-     +'<div class="pl">Combined with</div>'+where.map(condRow).join('<div class="pand">AND</div>')
+     +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(where.map(condRow)).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(M[s.metric].name)+'">'
      +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
        var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
        return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
     p.querySelector(".prm").innerHTML=(!draft&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
-     +(!draft&&C.columns.length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");}
+     +(!draft&&C.columns.length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");fit();}
   paint();
-  p.onchange=function(e){if(e.target.closest(".cm,.co")){read();paint();}};
+  p.onchange=function(e){if(e.target.closest(".cm,.co,.ct")){read();paint();}};
   p.onclick=function(e){var t=e.target,n;
     var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
       else s.source=sb.dataset.src;paint();return;}
     var m=t.closest("[data-m]");if(m){read();if(s.metric!==m.dataset.m){s.metric=m.dataset.m;delete s.filter;delete s.source;
-      var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];else delete s.window;if(s.metric==="oi")s.type="All";else delete s.type;}paint();return;}
+      var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];else delete s.window;}paint();return;}
     if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
-    var x=t.closest(".cx");if(x){read();where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cx"),x),1);paint();return;}
+    //: × on « Asset type » removes the type; on a condition, that condition (the type's row not counted)
+    var x=t.closest(".cx");if(x){read();if(x.closest(".cond").querySelector(".ct")){if(s.metric==="oi")s.type="All";else delete s.type;}
+      else where.splice(Array.prototype.indexOf.call(p.querySelectorAll(".cond:not(:has(.ct)) .cx"),x),1);paint();return;}
     if(t.closest(".pno"))return close();
     if(t.closest(".preset")){n=copy();n.columns[i]=JSON.parse(JSON.stringify(D["default"][i]));n.phone=i;return save(n,p.querySelector(".psay"));}
     if(t.closest(".pdel")){n=copy();n.columns.splice(i,1);n.phone=Math.min(n.phone,n.columns.length-1);return save(n,p.querySelector(".psay"));}
@@ -835,7 +1027,7 @@ POP_CSS = """
 
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
          here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset(),
-         cats_read: bool = True) -> str:
+         cats_read: bool = True, stale: bool = False, late_at: "int | None" = None) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
@@ -851,7 +1043,10 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
                       "net": net, "off": sorted(off),
-                      **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {})},
+                      **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {}),
+                      **({"stale": True} if stale else {}),
+                      #: WHEN THE CAPTURE STOPS BEING CURRENT (D4), for the page's own clock
+                      **({"late_at": int(late_at)} if late_at is not None else {})},
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'
