@@ -68,7 +68,7 @@ capital reste protégé par empreinte.
    scripts/mutate_execution.py, scripts/devbox/   campagne de mutations (gates de capital), machine éphémère
 
 ✅ SUR MAIN — ce qui reste de la recherche d'edge (§3)
-   research/exp1/engine.py (lu par le pilote paper), scripts/archive_hl.py, data/hl/
+   research/exp1/engine.py (ses modèles de fill, importés par le pilote paper), scripts/archive_hl.py, data/hl/
    docs/history/   roadmaps V5, protocoles, registre, verdicts, FREEZE.json, MACHINE-V2.md
 
 🏷 AU TAG code-before-cleanup-2026-11-09 — le code retiré de main le 2026-11-09
@@ -108,7 +108,7 @@ Rien ici ne fonde une décision produit.
 
 | Composant | Ce qu'il fait | Ce qu'il faut savoir |
 |---|---|---|
-| `src/…/research/exp1/engine.py` | La résolution d'un trade | **Résolution unique** (`engine.resolve_trade`) · 3 modèles de fill × 2 modèles de stop, **le pire décide**. Le pilote paper la lit ; le reste du moteur d'expérience est au tag `code-before-cleanup-2026-11-09` |
+| `src/…/research/exp1/engine.py` | Les modèles de fill et de glissement | Le pilote paper en importe `MODELS` et `slip_for_rank`. Ses fonctions de résolution (`resolve_trade`, `resolve_hold`) n'ont plus d'appelant ; le reste du moteur d'expérience est au tag `code-before-cleanup-2026-11-09` |
 | `scripts/archive_hl.py` | L'archive | Append-only gz des fenêtres glissantes HL. 4h ≈ 5 000 bougies = 833 j · 5m = 17 j · funding backfillé depuis 2023-05. Cron arrêté le 2026-09-18 (décision Vincent) : ~1 060 bougies 4h quittent chaque jour la fenêtre de HL sans être archivées |
 | `data/hl/` | L'archive elle-même | **Committée** : c'est l'assurance contre une purge amont, et le périmètre des spécialistes la lit encore. Les délistés servent encore leur historique (vérifié 10/10) |
 | `tests/test_exp1_golden.py` | Le jeu doré | Écrit **avant** le moteur, dérivé à la main. Un désaccord résolu : la MAIN avait tort (mécanisme R-07) |

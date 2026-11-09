@@ -155,8 +155,9 @@ at the same market.
   (« ok sur tout »).
 - Guarded by `tests/test_net_r.py`: only the trade's coin is counted, between first entry and last exit; unread
   funding is unknown, never zero.
-- Guarded by `tests/test_ledger_two_readings.py`: a strategy's total is the sum of its trades, the portfolio's the
-  sum of the strategies, and the two readings are never summed.
+- Was guarded by `tests/test_ledger_two_readings.py` (a strategy's total is the sum of its trades, the portfolio's
+  the sum of the strategies, never summed): that ledger had no caller left and left `main` with its test on
+  2026-11-09 (tag `code-before-cleanup-2026-11-09`).
 - Also guarded by `tests/test_trades_net.py`, `tests/test_close_message_net.py`,
   `tests/test_journal_performance_net.py`, `tests/test_order_funding.py` and `tests/test_trade_page_lot4.py`.
 - Production, `paper/site/performance.html` as served (written 2026-10-15 02:24 UTC):

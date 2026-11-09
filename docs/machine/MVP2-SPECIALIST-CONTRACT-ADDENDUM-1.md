@@ -3,7 +3,7 @@
 *Amends `MVP2-SPECIALIST-CONTRACT.md` §1.2, §1.3, §4, §6 and §7 for **the
 `range-reclaim` family only** (sections 1 to 6), and the pilot's vocabulary
 of §5 for every specialist (section 7). Proposed in the design session of
-2026-09-25 with the mandate `MVP2-T2-MANDATE.md`. It is ratified with the
+2026-09-25 with the mandate `MVP2-T2-MANDATE.md` (now `docs/history/machine/`). It is ratified with the
 mandate, by one explicit approval of Vincent, before the pull request that
 adds them is merged. It activates no
 specialist and authorises no testnet or mainnet operation. Every other

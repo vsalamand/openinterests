@@ -124,13 +124,13 @@ coupure :
 
 La suite n'est définie qu'à un endroit exécutable : l'étape « Run the
 suite » de `.github/workflows/tests.yml`. La commande ci-dessous en reprend
-la sélection et la version de Playwright ; un test de cohérence les tient
-égales.
+la sélection et la version de Playwright ; à tenir égales à la main, aucun
+test ne les compare.
 
 ```
 # la suite, comme la CI
 uv run --python 3.12 --with pytest --with playwright==1.62.0 --with pyyaml \
-  python -m pytest tests -q -rs -m "not historical and not sdk_contract"
+  python -m pytest tests -q -rs -m "not sdk_contract"
 # la campagne de mutations — Python 3.12 sans le SDK, PYTHONPATH relatif ;
 # l'interpréteur a un chemin fixe, donc la même commande REPREND une
 # campagne interrompue
