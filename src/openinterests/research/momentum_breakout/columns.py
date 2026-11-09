@@ -27,20 +27,25 @@ D = Decimal
 #: categories, `perpCategories`)
 METRICS = {
     "oi": {"name": "Open interest $", "windows": (), "source": "Hyperliquid"},
-    "spot_cvd": {"name": "CVD Spot $", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
+    #: THE VOLUMES IN DOLLARS, AS THE CVD (Vincent, 2026-11-09; lot L2): the perps' — Hyperliquid's own 24h, its 1h
+    #: candles for the others — and the spot's, Binance's
+    "volume_usd": {"name": "Volume Perps $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
+                   "source": "Hyperliquid"},
+    "volume_spot": {"name": "Volume Spot $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
+    "spot_cvd": {"name": "CVD Spot $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
     "funding": {"name": "Funding rate %", "windows": ("%/h", "%/8h", "%/yr"), "default": "%/yr", "source": "Hyperliquid"},
-    "oi_change": {"name": "Open interest %", "windows": ("1h", "4h", "24h", "72h"), "default": "24h",
+    "oi_change": {"name": "Open interest %", "windows": ("1h", "4h", "24h", "72h", "7d"), "default": "24h",
                   "source": "Hyperliquid"},
-    "volume_change": {"name": "Volume %", "windows": ("1h", "4h", "12h", "24h"), "default": "24h",
+    "volume_change": {"name": "Volume %", "windows": ("1h", "4h", "12h", "24h", "7d"), "default": "24h",
                       "source": "Hyperliquid"},
     "price_change": {"name": "Price %", "windows": ("1h", "4h", "24h", "7d", "30d"), "default": "24h",
                      "source": "Hyperliquid"},
-    "cvd_perps": {"name": "CVD Perps $", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
-    "spot_volume_change": {"name": "Spot volume %", "windows": ("1h", "4h", "12h", "24h"), "default": "24h",
+    "cvd_perps": {"name": "CVD Perps $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
+    "spot_volume_change": {"name": "Spot volume %", "windows": ("1h", "4h", "12h", "24h", "7d"), "default": "24h",
                            "source": "Binance"},
-    "spot_cvd_pct": {"name": "CVD Spot %", "windows": ("4h", "24h"), "default": "24h", "source": "Binance"},
-    "rsi": {"name": "RSI", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
-    "adx": {"name": "ADX", "windows": ("1h", "4h", "12h", "1D"), "default": "4h", "source": "Hyperliquid"},
+    "spot_cvd_pct": {"name": "CVD Spot %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
+    "rsi": {"name": "RSI", "windows": ("1h", "4h", "12h", "1D", "1W"), "default": "4h", "source": "Hyperliquid"},
+    "adx": {"name": "ADX", "windows": ("1h", "4h", "12h", "1D", "1W"), "default": "4h", "source": "Hyperliquid"},
 }
 #: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
 #: (`strategies.markets_sources`); the others greyed in the menu
@@ -50,12 +55,13 @@ SOURCES_OF = {"oi": ("Hyperliquid", "Binance"), "oi_change": ("Hyperliquid", "Bi
 for _m, _x in METRICS.items():
     _x["sources"] = SOURCES_OF.get(_m, (_x["source"],))
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
-FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx")
+FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
+              "volume_usd", "volume_spot")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active
 SOURCES = ("Hyperliquid", "Binance", "Coinbase")
-WINDOW_MS = {"1h": 3_600_000, "4h": 4 * 3_600_000, "24h": 24 * 3_600_000, "72h": 72 * 3_600_000}
+WINDOW_MS = {"1h": 3_600_000, "4h": 4 * 3_600_000, "24h": 24 * 3_600_000, "72h": 72 * 3_600_000, "7d": 168 * 3_600_000}
 FUNDING_HOURS = {"%/h": 1, "%/8h": 8, "%/yr": 24 * 365}
 #: HYPERLIQUID'S ASSET TYPES, its own words (`perpCategories`); a market of the first DEX unlisted there is Crypto
 TYPES = ("All", "Crypto", "Stocks", "Commodities", "Indices", "FX", "Pre-IPO", "Rates")
@@ -136,6 +142,8 @@ def facts(capture, bases=None, extra=None) -> dict:
         got = _facts_of(extra, capture, coin)
         for m in FROM_FACTS:
             f[m] = {w: _d(v) for w, v in (got.get(m) or {}).items()}
+        #: VOLUME PERPS $ 24H IS HYPERLIQUID'S OWN (dayNtlVlm, every capture), never the candles' estimate
+        f["volume_usd"]["24h"] = f["volume"]
         #: THE OTHER SOURCES A COLUMN ASKED (§0quinquies.12)
         f["src"] = {src: {m: {w: _d(v) for w, v in ws.items()} for m, ws in ms.items()}
                     for src, ms in (got.get("src") or {}).items()}
@@ -482,7 +490,7 @@ def pct(x, places="0.1") -> str:
 
 
 def value_text(metric: str, x) -> str:
-    if metric in ("oi", "volume"):
+    if metric in ("oi", "volume", "volume_usd", "volume_spot"):
         return ui.money_short(x)
     if metric in ("spot_cvd", "cvd_perps"):
         return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
@@ -495,7 +503,7 @@ def value_text(metric: str, x) -> str:
 
 
 def tone(metric: str, x) -> str:
-    if metric in ("oi", "volume", "rsi", "adx") or x is None or x == 0:
+    if metric in ("oi", "volume", "volume_usd", "volume_spot", "rsi", "adx") or x is None or x == 0:
         return ""
     return " pos" if x > 0 else " neg"
 
@@ -680,7 +688,7 @@ function ranked(s){var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")
 function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
+  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
     u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';

@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "12fb02de1f3be5545967a1aa6a20bf711d0e7302ff2d227ccf619b5597af1954",
+  "rec-markets": "610bab5205824a633d6101dacb6491f51026c9b484976b54975c0a0390874acc",
   "rec-trade-page-conditions-roles": "33809cbf3bbf911cca00d221e6078e44a1dba18e7dbdc5854e632510312f5139",
   "rec-trade-page-conditions": "e990a66009c8869f5edc1640e04221ebc0e9edc9202623f623fc6fcb07147b38",
   "rec-trade-page-thesis-exit": "36cbf3ba601c08c987b3477a4721c8f64b23cdd3780fc3fd302861839fdf0e1a",
@@ -286,5 +286,13 @@
    "rec-markets"
   ],
   "why": "the columns script gained the scope's admission; every page identical outside its <script>, proved on the PR"
+ },
+ "windows_l2": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L2",
+  "pages": [
+   "rec-markets"
+  ],
+  "what": "the page's data and script only — every page identical outside its <script>; seen once a column's menu opens: Volume Perps $ and Volume Spot $ among the metrics, 1h and 7d among the windows (cadrage reviews/50, D1 and D5 validated by Vincent 2026-11-09)"
  }
 }

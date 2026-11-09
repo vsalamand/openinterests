@@ -47,13 +47,16 @@ def test_binance_futures_values_are_the_builder_s_judge_on_binance_candles():
                for iv in ("1h", "4h", "12h", "1d")}
     r = ev.Reading(coin="AVAX", signal_candle_ms=NOW // (4 * H) * 4 * H - 4 * H, at_ms=NOW, daily=candles["1d"],
                    four_hours=candles["4h"], candles={"1h": candles["1h"], "12h": candles["12h"]}, closed_at_ms=NOW // H * H)
-    for m, e in (("price_change", "m.change"), ("volume_change", "m.volume_change")):
-        for w in mf.METRICS[m][1]:
-            j = ev.judge({"element": e, "comparison": "above", "values": ["-1e30"], "params": {"window": w}}, r)
-            if j.value is None:
-                assert f"{m}|{w}" in got["unknown"]
+    #: ONE DEFINITION PER WINDOW (D5, lot L2): Binance's values are Markets' own on Binance's candles — the last N
+    #: closed hours for a change, the Builder's judge for what it still values (the 30-day price)
+    want, reasons = mf.facts_of(r, "not read")
+    for m in ("price_change", "volume_change"):
+        for w in set(want.get(m, {})) | {k.split("|")[1] for k in reasons if k.startswith(m + "|")}:
+            if w in want.get(m, {}):
+                assert v[m][w] == want[m][w], (m, w)
             else:
-                assert D(v[m][w]) == D(str(j.value)) * 100, (m, w)
+                assert f"{m}|{w}" in got["unknown"]
+    assert "4h" in v["price_change"] and "24h" in v["volume_change"]
     #: OPEN INTEREST: its last dollar value, its change against the value w hours before
     assert D(v["oi"][""]) == D("1080000") and D(v["oi_change"]["24h"]) == (D("1080000") / D("1056000") - 1) * 100
     #: FUNDING PER HOUR, as Hyperliquid's: its last rate over its interval's hours

@@ -147,14 +147,14 @@ def _aggregate(hourly: list, n: int) -> list:
 
 
 def _judge(r, metrics: dict, got: dict, why: dict) -> None:
-    from .markets_facts import METRICS
-    for m, element in metrics.items():
-        for w in METRICS[m][1]:
-            v = ev.judge({"element": element, "comparison": "above", "values": ["-1e30"], "params": {"window": w}}, r)
-            if v.value is None:
-                why[f"{m}|{w}"] = v.reason or "not read"
-                continue
-            got.setdefault(m, {})[w] = str(D(str(v.value)) * 100)
+    """The metrics asked, valued on the source's reading exactly as Markets values Hyperliquid's (`facts_of`): the
+    changes over the last N closed hours (D5), the indicators by the Builder's judge — one definition per window."""
+    from .markets_facts import facts_of
+    values, reasons = facts_of(r, "not read")
+    for m in metrics:
+        if m in values:
+            got[m] = dict(values[m])
+        why.update({k: v for k, v in reasons.items() if k.split("|")[0] == m})
 
 
 READERS = {"Binance": binance_perps, "Coinbase": coinbase_spot}

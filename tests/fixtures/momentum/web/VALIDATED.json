@@ -239,8 +239,8 @@
   "profile-capital-unknown": "d8ea14ba591ae323692755ac1d93d08b73a98750cf893290f682517689092edc",
   "profile-capital-within": "65a590649945d366b2226fe286e2396d8311568487b730389fe5309c8c5f3e4a",
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
-  "screener-0601": "d1acbc0c75c03b216b750093c169c5d281155ff589d7ac6588646b2f2fee8e4e",
-  "screener": "0011878a718cccaea719a0e992301f01bbac35b581fb2366b8250cb1d79dba28",
+  "screener-0601": "c8e0f18f2da01d6b08c61978f316e141e00fb400c5fae9c723b404185337192b",
+  "screener": "3d25ad1b77b33c543327737af975fbd43d2a7e3e3dc85e27bb7c51e189e1db90",
   "search": "4ff9e8cff9ec1b0820f420e14fa57c34b683924879c84a9997360ab253cad273",
   "trade-closed": "d2df6bfe097171ecb9268c1e2e0faa2822b88067664ffd6209e528ca3485462d",
   "profile-notifications-close": "f94e8256548983edfc9f9e6888f507799007bbebc8a84a56fcf1113fa31857e8",
@@ -359,5 +359,14 @@
    "screener"
   ],
   "why": "the columns script gained the scope's admission; every page identical outside its <script>, proved on the PR"
+ },
+ "windows_l2": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L2",
+  "pages": [
+   "screener-0601",
+   "screener"
+  ],
+  "what": "the page's data and script only — every page identical outside its <script>; seen once a column's menu opens: Volume Perps $ and Volume Spot $ among the metrics, 1h and 7d among the windows (cadrage reviews/50, D1 and D5 validated by Vincent 2026-11-09)"
  }
 }

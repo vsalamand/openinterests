@@ -1,5 +1,6 @@
-"""MARKETS' HOURLY FACTS PASS (manual trade process mandate §1.5, lot 3): each value is what the Builder's judge gives
-for its criterion on the market's candles; the candles kept per market and interval, read again from their tail only; a
+"""MARKETS' HOURLY FACTS PASS (manual trade process mandate §1.5, lot 3): the indicators are what the Builder's judge
+gives for its criterion on the market's candles, the changes and sums the last N closed hours (D5, lot L2:
+`tests/test_markets_windows.py`); the candles kept per market and interval, read again from their tail only; a
 value not read is absent with its reason, never zero."""
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ H = 3_600_000
 NOW = 1_793_000_000_000 // (12 * H) * (12 * H) + 30 * 60_000
 
 
-def series(interval, n=330, end=NOW, base=100.0):
+def series(interval, n=400, end=NOW, base=100.0):
     step = cd.INTERVAL_MS[interval]
     last = end // step * step - step
     out = []
@@ -60,7 +61,8 @@ def test_each_value_is_the_builder_s_judge_on_the_same_candles(tmp_path):
                 assert D(got[m][w]) == x, (m, w)
     c1 = series("1h", end=NOW)
     assert D(got["price_change"]["1h"]) == (c1[-1]["c"] / c1[-2]["c"] - 1) * 100
-    assert got["cvd_perps"] == {"4h": "80", "24h": "120"}
+    #: « 24h » IS THE LAST 24 HOURS (D5, validated 2026-11-09): the perps' CVD over 24 closed 1h rows, no longer six 4h
+    assert got["cvd_perps"] == {"1h": "20", "4h": "80", "24h": "480", "7d": "3360"}
 
 
 def test_the_spot_cvd_share_of_volume_is_its_delta_over_its_volume(tmp_path):
