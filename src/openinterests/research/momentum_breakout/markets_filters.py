@@ -184,7 +184,9 @@ function toast(title,line){var t=document.createElement("div");t.className="oito
 //: flight, the next sent with the version the previous one returned — the latest change wins, never lost; refused
 //: by another device's newer setting, the kept one is taken back and said; failed, the last kept one
 var KEPT=JSON.parse(JSON.stringify(S())),WANT=null,BUSY=false;
-function save(next){O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
+//: the setting to come back to is the one shown when a series of saves starts — another device's, brought by the
+//: minute's render, included (counter-review of L3: a refusal went back to the page's load, then erased it)
+function save(next){if(!BUSY&&!WANT)KEPT=copy();O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
 function back(sc,v,title,line){WANT=null;BUSY=false;O.setScope(sc,v);draw();toast(title,line);}
 function flush(){var mine=WANT;WANT=null;BUSY=true;
   fetch("/api/markets/scope",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},

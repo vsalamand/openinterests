@@ -183,7 +183,7 @@ def test_the_asset_page_left_pane_says_its_scope_back_to_markets():
 # -- in a real browser ---------------------------------------------------------------------------------------------
 
 playwright = pytest.importorskip("playwright.sync_api")
-from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, browser  # noqa: E402,F401
+from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: E402,F401
 
 
 def _bar(p) -> str:
@@ -392,3 +392,51 @@ def test_closing_the_phone_s_filter_list_keeps_the_sheet_s_draft(tmp_path, brows
     p.click('.cpop [data-dadd]')
     p.click(".cscrim", position={"x": 20, "y": 20})
     assert p.is_visible('.cpop [data-show]') and "on" in p.get_attribute('.cpop [data-dty="Crypto"]', "class")
+
+
+# -- a refusal goes back to what the page showed, another device's setting included (counter-review of L3) ---------
+
+def _brought(p, scene):
+    """The minute's render, after another device's save: what `again()` hands the page."""
+    scene.render()
+    nd = p.evaluate("fetch('index.html').then(r=>r.text()).then(t=>JSON.parse(new DOMParser()"
+                    ".parseFromString(t,'text/html').getElementById('oidata').textContent))")
+    p.evaluate("d => oiColumns.refresh(d)", nd)
+
+
+def test_a_refused_filter_goes_back_to_the_other_device_s_setting_never_erases_it(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    columns.save_scope(scene.root, {"tf": "7d", "types": ["Crypto"], "where": []}, at_ms=5)     # the phone
+    _brought(p, scene)
+    assert p.evaluate("oiColumns.config().scope.tf") == "7d"
+    p.click('.gfd [data-m="oi"]')
+    p.fill('.cpop .pv[data-k=lo]', "abc")
+    p.click(".cpop .pgo")
+    p.wait_for_selector(".oitoast.no")
+    _settled(p)
+    assert p.evaluate("oiColumns.config().scope") == {"tf": "7d", "types": ["Crypto"], "where": []}
+    #: the next tap keeps the phone's setting
+    p.click('.gfd [data-m="oi"]')
+    p.click('.cpop [data-pre="100M"]')
+    _settled(p)
+    assert columns.load(scene.root)["scope"] == {"tf": "7d", "types": ["Crypto"],
+                                                 "where": [{"metric": "oi", "op": "at_least", "v": ["100M"]}]}
+
+
+def test_a_refused_column_goes_back_to_the_other_device_s_columns(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    p.click('[data-col="0"] [data-act="order"]')                                           # a first series
+    _settled(p)
+    other = columns.load(scene.root)
+    other["columns"][3]["order"] = "highest"
+    columns.save(scene.root, other, at_ms=CAP["t_ms"] + 10)                                 # the phone
+    _brought(p, scene)
+    p.click('[data-col="1"] [data-act="filter"]')
+    p.fill(".cpop .pv", "a lot")
+    p.click(".cpop .pgo")
+    p.wait_for_selector(".cpop .psay:not(:empty)")
+    _settled(p)
+    assert [c["order"] for c in p.evaluate("oiColumns.config().columns")] == \
+        [c["order"] for c in columns.load(scene.root)["columns"]] == ["lowest", "highest", "highest", "highest"]

@@ -94,7 +94,8 @@ function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
 //: bar's, never touched here
 var CK=null,CW=null,CS=null,CB=false;
 function saving(){return CB||!!CW;}
-function save(next,say){if(!CK)CK={columns:C.columns,phone:C.phone};C.columns=next.columns;C.phone=next.phone;draw();
+//: the columns to come back to are those shown when a series of saves starts (counter-review of L3)
+function save(next,say){if(!CB&&!CW)CK=JSON.parse(JSON.stringify({columns:C.columns,phone:C.phone}));C.columns=next.columns;C.phone=next.phone;draw();
   CW=next;CS=say;if(!CB)cflush();}
 function cback(j,say,line){CW=null;CB=false;if(j&&j.stale){CK={columns:j.columns,phone:j.phone};C.v=j.v;}
   C.columns=CK.columns;C.phone=CK.phone;draw();if(say&&say.isConnected)say.textContent=line;else ctoast(line);}
@@ -233,7 +234,9 @@ function toast(title,line){var t=document.createElement("div");t.className="oito
 //: flight, the next sent with the version the previous one returned — the latest change wins, never lost; refused
 //: by another device's newer setting, the kept one is taken back and said; failed, the last kept one
 var KEPT=JSON.parse(JSON.stringify(S())),WANT=null,BUSY=false;
-function save(next){O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
+//: the setting to come back to is the one shown when a series of saves starts — another device's, brought by the
+//: minute's render, included (counter-review of L3: a refusal went back to the page's load, then erased it)
+function save(next){if(!BUSY&&!WANT)KEPT=copy();O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
 function back(sc,v,title,line){WANT=null;BUSY=false;O.setScope(sc,v);draw();toast(title,line);}
 function flush(){var mine=WANT;WANT=null;BUSY=true;
   fetch("/api/markets/scope",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
