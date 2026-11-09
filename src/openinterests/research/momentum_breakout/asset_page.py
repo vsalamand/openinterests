@@ -743,10 +743,13 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: marchent pas »): Markets' script, this one column, its next rows on scroll
     #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
     #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
+    #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
+    cats = columns.categories_read(capture)
     left = ('<aside class="lp"><div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
-                                                                     index=i, here=coin, net=net, off=off)
+                                                                     index=i, here=coin, net=net, off=off,
+                                                                     scope=cfg.get("scope"), cats_read=cats)
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off)
+                                      off=off, cats_read=cats)
             + "</aside>")
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:

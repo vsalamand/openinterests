@@ -166,7 +166,8 @@ def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
 def test_the_page_carries_its_facts_and_configuration_for_its_script():
     page = columns.board(CAP, bases=BASES, extra=FACTS, states={"SUI": "Limit"})
     doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page).group(1))
-    assert doc["config"] == columns.default() and doc["states"] == {"SUI": "Limit"}
+    #: no scope set: none written (global filters, lot L1), the page as validated before
+    assert doc["config"] == {k: v for k, v in columns.default().items() if k != "scope"} and doc["states"] == {"SUI": "Limit"}
     wif = doc["facts"]["WIF"]
     assert wif["v"]["volume_change|24h"] == pytest.approx(82.5) and wif["t"]["volume_change|24h"] == "↑ 82.5%"
     assert wif["u"]["volume_change"] == "$73.0M" and wif["px"] == "$0.81500" and doc["facts"]["JUP"]["v"]["oi_change|24h"] is None

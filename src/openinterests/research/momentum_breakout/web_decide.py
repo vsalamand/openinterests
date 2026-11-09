@@ -107,6 +107,8 @@ ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
 NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
+#: MARKETS' GLOBAL FILTERS (lot L1): the scope, kept apart from the columns
+SCOPE_PATH = "/api/markets/scope"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
 #: LEAVING AN ASSET'S PAGE (Vincent's test, 2026-11-08): its preparation dropped
@@ -2687,6 +2689,21 @@ class Desk:
         try:
             doc = columns.save(self.service._momentum, body if isinstance(body, dict) else {},
                                at_ms=int(self.clock() * 1000))
+        except columns.Stale:
+            return 409, {"ok": False, "say": "Not saved", "stale": True, **columns.load(self.service._momentum)}
+        except (ValueError, TypeError) as exc:
+            return 400, {"ok": False, "say": str(exc)}
+        return 200, {"ok": True, **doc}
+
+    def set_scope(self, body) -> tuple:
+        """MARKETS' GLOBAL FILTERS (lot L1): the scope — timeframe, asset types, criteria —, written to `profile.json`
+        beside the columns and nowhere else; refused when built on an older version (409, the setting kept returned)."""
+        from . import columns
+        try:
+            doc = columns.save_scope(self.service._momentum, body if isinstance(body, dict) else {},
+                                     at_ms=int(self.clock() * 1000))
+        except columns.Stale:
+            return 409, {"ok": False, "say": "Not saved", "stale": True, **columns.load(self.service._momentum)}
         except (ValueError, TypeError) as exc:
             return 400, {"ok": False, "say": str(exc)}
         return 200, {"ok": True, **doc}
@@ -2877,6 +2894,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:
                 return self._send(*desk.set_columns(body))
+            if url.path == SCOPE_PATH:
+                return self._send(*desk.set_scope(body))
             if url.path == PLACE_ASSET_PATH:
                 return self._send(200, desk.place(body.get("coin"), body.get("quote")))
             if url.path == APPROVE_ASSET_PATH:

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from decimal import Decimal, InvalidOperation
 
 from . import ui
@@ -69,6 +70,17 @@ DEFAULT = ({"metric": "oi", "order": "highest", "type": "All"},
            {"metric": "funding", "order": "lowest", "window": "%/yr"})
 TOP = 50
 MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME = 8, 4, 32
+#: MARKETS' GLOBAL FILTERS (cadrage `openinterests-reviews/50-markets-global-filters`, maquettes and D1 – D5 validated by
+#: Vincent on 2026-11-09): one scope for every column — the columns' timeframe, the asset types (several at once), the
+#: criteria, all to hold; each criterion keeps its own period, never the timeframe's
+TIMEFRAMES = ("1h", "4h", "24h", "7d")
+MAX_SCOPE = 6
+#: AN INDICATOR'S PERIOD IS ITS CANDLES' (TradingView's convention): 24h = 1D, 7d = 1W
+CANDLE_WORD = {"24h": "1D", "7d": "1W"}
+
+
+class Stale(ValueError):
+    """A save naming a version older than the one kept: another page or device changed it since."""
 #: A CHANGE'S LEVEL, small and grey under its % (Vincent, 2026-11-02): the open interest, the 24h volume, in dollars
 LEVEL = {"oi_change": "oi", "volume_change": "volume"}
 #: A CAPTURE EVERY 5 MINUTES (deploy/openinterests-momentum-capture.timer)
@@ -216,12 +228,48 @@ def status(f: dict, spec: dict) -> str:
     return "in"
 
 
-def ranked(table: dict, spec: dict) -> tuple:
-    """`(rows, unknown)`: the markets « in », ranked by the column's metric and window (its order), then by name; and,
-    apart, the markets left undetermined — never shown, never counted on the page."""
+def crit_window(c: dict) -> "str | None":
+    """A global criterion's window: Funding's unit; a period for a metric that has one (an indicator's in candles)."""
+    m = c["metric"]
+    if m == "funding":
+        return c.get("unit") or "%/yr"
+    if not METRICS[m]["windows"]:
+        return None
+    w = c.get("win") or "24h"
+    return CANDLE_WORD.get(w, w) if m in ("rsi", "adx") else w
+
+
+def admit(f: dict, scope: "dict | None", *, cats_read: bool = True) -> str:
+    """A MARKET AGAINST THE SCOPE: « in », « failed » (a type or a criterion read and not held decides), « unknown » (none
+    failed, one not read). A type is unknown when Hyperliquid did not class the market or when its categories were not
+    read at this capture (`cats_read`: then no type can be judged, a first-DEX market's default « Crypto » included)."""
+    unknown = False
+    types = (scope or {}).get("types") or []
+    if types:
+        if not cats_read or not f.get("type"):
+            unknown = True
+        elif f["type"] not in types:
+            return "failed"
+    for c in (scope or {}).get("where") or ():
+        x = value(f, c["metric"], crit_window(c), c.get("source"))
+        if x is None:
+            unknown = True
+        elif not holds(x, c["op"], c["v"]):
+            return "failed"
+    return "unknown" if unknown else "in"
+
+
+def ranked(table: dict, spec: dict, *, scope: "dict | None" = None, cats_read: bool = True) -> tuple:
+    """`(rows, unknown)`: the markets « in » — the scope's first, then the column's —, ranked by the column's metric and
+    window (its order), then by name; and, apart, the markets left undetermined — never shown, never counted."""
     rows, unknown = [], []
     for coin, f in table.items():
+        at = admit(f, scope, cats_read=cats_read)
+        if at == "failed":
+            continue
         st = status(f, spec)
+        if at == "unknown" and st == "in":
+            st = "unknown"
         if st == "in":
             rows.append((coin, f))
         elif st == "unknown":
@@ -253,9 +301,49 @@ def _clean_cond(c, *, own: "str | None" = None) -> dict:
 
 
 def clean(doc) -> dict:
-    """The configuration as kept: its columns, each a known metric, a window it has, an order, an optional filter on
-    its own metric, its conditions (at most four, AND) and its name — a name only with a condition (Vincent,
-    2026-11-02: a name only for a combined column); and the column the phone shows. Anything else is refused."""
+    """The configuration as kept: the columns (`clean_columns`) and the scope (`clean_scope`)."""
+    return dict(clean_columns(doc), scope=clean_scope((doc or {}).get("scope")))
+
+
+def clean_scope(sc) -> dict:
+    """THE SCOPE AS KEPT: a timeframe of `TIMEFRAMES`; the asset types, Hyperliquid's, each once, in its order; at most
+    `MAX_SCOPE` criteria, each a known metric, a comparison and its numbers, its period for a metric that has windows
+    (any of `TIMEFRAMES`, 24h by default), its unit for Funding. Anything else is refused."""
+    if sc is None:
+        sc = {}
+    if not isinstance(sc, dict):
+        raise ValueError("a scope is a mapping")
+    tf = sc.get("tf") or "24h"
+    if tf not in TIMEFRAMES:
+        raise ValueError(f"unknown timeframe {tf!r}")
+    types = sc.get("types") or []
+    if not isinstance(types, list) or any(t not in TYPES[1:] for t in types):
+        raise ValueError("unknown asset type")
+    where = sc.get("where") or []
+    if not isinstance(where, list) or len(where) > MAX_SCOPE:
+        raise ValueError(f"at most {MAX_SCOPE} filters")
+    out = []
+    for c in where:
+        if not isinstance(c, dict) or c.get("metric") not in METRICS:
+            raise ValueError("a filter without a known metric")
+        m = c["metric"]
+        x = {"metric": m, **_clean_cond({"op": c.get("op"), "v": c.get("v")}, own=m)}
+        if m == "funding":
+            if (c.get("unit") or "%/yr") not in FUNDING_HOURS:
+                raise ValueError("unknown unit")
+            x["unit"] = c.get("unit") or "%/yr"
+        elif METRICS[m]["windows"]:
+            if (c.get("win") or "24h") not in TIMEFRAMES:
+                raise ValueError(f"unknown period {c.get('win')!r}")
+            x["win"] = c.get("win") or "24h"
+        out.append(x)
+    return {"tf": tf, "types": [t for t in TYPES[1:] if t in types], "where": out}
+
+
+def clean_columns(doc) -> dict:
+    """The columns as kept: each a known metric, a window it has, an order, an optional filter on its own metric, its
+    conditions (at most four, AND) and its name — a name only with a condition (Vincent, 2026-11-02: a name only for a
+    combined column); and the column the phone shows. Anything else is refused."""
     cols = (doc or {}).get("columns")
     if not isinstance(cols, list) or not 1 <= len(cols) <= MAX_COLUMNS:
         raise ValueError(f"between 1 and {MAX_COLUMNS} columns")
@@ -292,26 +380,91 @@ def clean(doc) -> dict:
 
 
 def default() -> dict:
-    return {"columns": [dict(c) for c in DEFAULT], "phone": 0}
+    return {"columns": [dict(c) for c in DEFAULT], "phone": 0, "scope": {"tf": "24h", "types": [], "where": []}}
+
+
+def _kept(root) -> "dict | None":
+    from . import profile
+    try:
+        m = (profile._doc(root) or {}).get("markets")
+    except (ValueError, TypeError, AttributeError, OSError):
+        return None
+    return m if isinstance(m, dict) else None
 
 
 def load(root) -> dict:
-    """The user's columns, as kept in `profile.json`; the product's default set when none is kept or what is kept
-    no longer reads."""
-    from . import profile
+    """The user's columns and scope as kept in `profile.json`, each with its version (`v`, `scope_v`) when one is
+    kept; the product's default where nothing is kept or what is kept no longer reads — each part on its own."""
+    out, m = default(), _kept(root)
+    if m is None:
+        return out
     try:
-        return clean((profile._doc(root) or {}).get("markets"))
-    except (ValueError, TypeError, AttributeError, OSError):
-        return default()
+        out.update(clean_columns(m))
+        if m.get("set_at_ms") is not None:
+            out["v"] = m["set_at_ms"]
+    except (ValueError, TypeError, AttributeError):
+        pass
+    try:
+        out["scope"] = clean_scope(m.get("scope"))
+        if m.get("scope_set_at_ms") is not None:
+            out["scope_v"] = m["scope_set_at_ms"]
+    except (ValueError, TypeError, AttributeError):
+        pass
+    return out
+
+
+#: ONE SAVE AT A TIME (verification-contradictoire): the desk serves requests in threads — two saves reading the same
+#: version at once would both pass the check, the second erasing the first
+_SAVING = threading.Lock()
+
+
+def _write(root, change, *, version_key: str, base) -> dict:
+    with _SAVING:
+        return _write_locked(root, change, version_key=version_key, base=base)
+
+
+def _write_locked(root, change, *, version_key: str, base) -> dict:
+    """One part of `profile.json`'s `markets` written, the rest kept: refused (`Stale`) when the version it was built
+    on (`base`) is not the one kept — another page or device changed it since (independent review of v1); a kept block
+    that no longer reads is set aside (`markets_unreadable`), never overwritten silently."""
+    from pathlib import Path
+    from . import profile
+    whole = profile._doc(root) or {}
+    m = whole.get("markets") if isinstance(whole.get("markets"), dict) else None
+    kept = (m or {}).get(version_key)
+    if kept is not None and base != kept:
+        raise Stale("changed elsewhere")
+    new, block = dict(whole), {}
+    if m is not None:
+        try:
+            clean_columns(m)
+            block = {k: m[k] for k in ("columns", "phone", "set_at_ms") if k in m}
+        except (ValueError, TypeError, AttributeError):
+            new["markets_unreadable"] = m
+        try:
+            clean_scope(m.get("scope"))
+            block.update({k: m[k] for k in ("scope", "scope_set_at_ms") if k in m})
+        except (ValueError, TypeError, AttributeError):
+            new["markets_unreadable"] = m
+    #: A VERSION ALWAYS NEWER than the one kept, two saves in the same millisecond included
+    change = dict(change, **{version_key: max(int(change[version_key]), int(kept or 0) + 1)})
+    new["markets"] = {**block, **change}
+    profile._atomic(Path(root) / profile.PROFILE, new)
+    return load(root)
 
 
 def save(root, doc, *, at_ms: int) -> dict:
-    """Keep the configuration in `profile.json`, beside the other settings, nowhere else; refused unread."""
-    from pathlib import Path
-    from . import profile
-    got = dict(clean(doc), set_at_ms=int(at_ms))
-    profile._atomic(Path(root) / profile.PROFILE, {**profile._doc(root), "markets": got})
-    return got
+    """Keep the columns in `profile.json`, beside the scope and the other settings, nowhere else; refused unread, or
+    built on an older version (`doc["v"]`)."""
+    got = clean_columns(doc)
+    return _write(root, dict(got, set_at_ms=int(at_ms)), version_key="set_at_ms", base=(doc or {}).get("v"))
+
+
+def save_scope(root, sc, *, at_ms: int) -> dict:
+    """Keep the scope in `profile.json`, beside the columns; refused unread, or built on an older version (`sc["v"]`)."""
+    got = clean_scope({k: v for k, v in (sc or {}).items() if k != "v"} if isinstance(sc, dict) else sc)
+    return _write(root, {"scope": got, "scope_set_at_ms": int(at_ms)}, version_key="scope_set_at_ms",
+                  base=(sc or {}).get("v") if isinstance(sc, dict) else None)
 
 
 # -- the page ------------------------------------------------------------------------------------------------------
@@ -397,11 +550,12 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
 
 
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
-           here: "str | None" = None, net: str = "main", off=frozenset()) -> str:
+           here: "str | None" = None, net: str = "main", off=frozenset(), scope: "dict | None" = None,
+           cats_read: bool = True) -> str:
     """ONE COLUMN: its header — its title and menu, its window or unit, its filter (outlined when it filters), its
     order — then its first `TOP` rows and its foot (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A
     named column keeps its title's line whole, its drop-down under it."""
-    rows, _unknown = ranked(table, spec)
+    rows, _unknown = ranked(table, spec, scope=scope, cats_read=cats_read)
     oi_total = sum((f["oi"] for f in table.values() if f.get("oi") is not None), D(0))
     order = spec.get("order", "highest")
     w = window_word(spec)
@@ -438,12 +592,19 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     head = (f'<div class="rhead"><a class="iconbtn" href="search.html" aria-label="Search">{ui.ICON_SEARCH}</a>'
             f'<span class="grow"></span>{when}</div>')
     table = facts(capture, bases, extra)
-    cols = "".join(column(table, s, states=states or {}, hrefs=hrefs or {}, index=i, phone=i == config["phone"])
+    cats = categories_read(capture)
+    cols = "".join(column(table, s, states=states or {}, hrefs=hrefs or {}, index=i, phone=i == config["phone"],
+                          scope=config.get("scope"), cats_read=cats)
                    for i, s in enumerate(config["columns"]))
     add = ('<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>'
            if len(config["columns"]) < MAX_COLUMNS else "")
     return (head + f'<div class="board">{cols}{add}</div>'
-            + data(table, config, states=states or {}, hrefs=hrefs or {}))
+            + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats))
+
+
+def categories_read(capture) -> bool:
+    """Were Hyperliquid's categories read at this capture? An empty list is not read (`capture.categories`)."""
+    return bool((capture or {}).get("categories"))
 
 
 #: THE COLUMNS' STYLE, the mock-ups' (UX-M1, validated): at 900 px and wider, Markets takes the whole width and shows
@@ -506,8 +667,15 @@ function conds(s){var o=[];if(s.filter)o.push([s.metric,s.window,s.filter.op,s.f
 function status(f,s){if(s.metric==="oi"&&(s.type||"All")!=="All"&&f.type!==s.type)return "failed";
   var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])];return x==null?null:holds(x,c[2],c[3]);});
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
+//: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
+function cwin(c){var m=c.metric;if(m==="funding")return c.unit||"%/yr";if(!M[m].windows.length)return "";
+  var w=c.win||"24h";return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[w]||w):w;}
+function admit(f){var sc=C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
+  if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
+  for(var i=0;i<wh.length;i++){var c=wh[i],x=f.v[key(c.metric,cwin(c),c.source)];if(x==null){u=true;continue;}
+    if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
 function ranked(s){var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
-  Object.keys(F).forEach(function(c){if(status(F[c],s)==="in")r.push(c);});
+  Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
 function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
@@ -542,14 +710,19 @@ var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forE
   sec.parentNode.replaceChild(t.firstChild,sec);watch();});}):null;
 function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.observe(f);});}
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;C=nd.config;draw();}
-window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,config:function(){return C;}};
+//: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
+function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0);}
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;if(!C||newer(nd.config,C))C=nd.config;draw();}
+window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;}};
 watch();
 var P=null,S=null;
 function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
+function kept(j){return {columns:j.columns,phone:j.phone,scope:j.scope,v:j.v,scope_v:j.scope_v};}
+//: A SAVE NAMES THE VERSION IT CHANGES (`v`): refused as older, the page takes the setting kept and says so
 function save(next,say){fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify(next)}).then(function(r){return r.json();}).then(function(j){if(!j.ok){if(say)say.textContent=j.say||"Not saved";return;}
-  C={columns:j.columns,phone:j.phone};draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
+  body:JSON.stringify({columns:next.columns,phone:next.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
+  if(!j.ok){if(j.stale){C=kept(j);draw();}if(say)say.textContent=j.say||"Not saved";return;}
+  C=kept(j);draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
 function copy(){return JSON.parse(JSON.stringify(C));}
 function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
   P.addEventListener("click",function(e){e.stopPropagation();});
@@ -661,18 +834,24 @@ POP_CSS = """
 
 
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
-         here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset()) -> str:
+         here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset(),
+         cats_read: bool = True) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
     out = per if per is not None else per_market(table)
+    #: THE SCOPE AND THE CATEGORIES' STATE WRITTEN ONLY WHEN THEY SERVE (lot L1): without a scope, the page is the one
+    #: validated before, byte for byte
+    if (config or {}).get("scope") == default()["scope"]:
+        config = {k: v for k, v in config.items() if k != "scope"}
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
                                       "sources": list(x["sources"]), "default": default_window(m)}
                                   for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
-                      "net": net, "off": sorted(off)},
+                      "net": net, "off": sorted(off),
+                      **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {})},
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'
