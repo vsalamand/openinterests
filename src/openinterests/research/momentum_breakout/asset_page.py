@@ -324,8 +324,17 @@ def confirm_panel(state: dict) -> str:
           + (f' data-quote="{h(quote)}"' if quote else "") + (" disabled" if why else "") + f">{h(label)}</button></div>"
           + ("" if state.get("is_strategy") else '<button type="button" class="pcancel" data-go="cancel">Cancel</button>')
           + "</div></div>")
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}">'
+    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}"'
+            f'{_visit_reset(state)}>'
             f'{rows}{go}</div>')
+
+
+def _visit_reset(state: dict) -> str:
+    """BEFORE CONFIRM, THE VISIT'S PREPARATION (2026-11-09, SOL: a trade reviewed and never confirmed, kept six days):
+    its asset's revision, and the mark a new visit resets it by — as a draft's (`prepare_panel`)."""
+    if state.get("rev") is None:
+        return ""
+    return f' data-rev="{int(state["rev"])}"' + (' data-reset="1"' if state.get("visit_reset") else "")
 
 
 def _confirm_block(state: dict, m: dict, q: dict) -> str:
@@ -352,7 +361,8 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
             f'<button type="button" class="{"s" if short else ""}" disabled>Short</button></div>'
             f'<div class="side{" sh" if short else ""}"><button type="button" aria-pressed="{"false" if limit else "true"}" '
             f'disabled>{mk}</button><button type="button" aria-pressed="{"true" if limit else "false"}" disabled>{lk}</button></div>')
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}">'
+    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
+            f'{_visit_reset(state)}>'
             f'{side}{rows}{go}</div>')
 
 
