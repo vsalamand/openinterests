@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "6ff72865b69267930bbba6d8f7fde76d71d458eae7cad26c0bb48b85a5801f25",
-  "asset-empty": "446912b51e5ad93061f98ab8447b8f79a4f83332f2133334912a415b8443a451",
-  "asset-history": "e46f2810da19220bf74aa802056863a98a8433d5456cb312457218962dd0598d",
-  "asset-order-on-the-book": "73c1fee5fdb7352b303171da44421b58674117307a5db908a3e6920c7fcd076c",
-  "asset-position": "749dcf5a3476badab131ef98af71c96b5d290b2a9963b45a20a0cd275b5d6945",
-  "asset-prepared": "02b593436dc5ce8bcbdee1a92fd3783f61acfdaed72295ac3ca2ef7d1103cc5f"
+  "asset-confirm": "f537177287f8f1560c6c0fd52b66dd8663b086a6e38bcd99483caeb3ab59bbe3",
+  "asset-empty": "5ebbcb87152da88f8e0c5db814b44b008269af69c6153748097746540b188a99",
+  "asset-history": "5659a5fa2f0c6522b1ea51c18eff6a107a8670b91f004ebb4167a6300c249ee3",
+  "asset-order-on-the-book": "b0ba81095a8fa797191a38f2cafcaa81adca8d322b2e6a8ebc00a9d999dbbfee",
+  "asset-position": "3f1e25d956c5967a6793435c9d6b0e7c4f9277e1d9a91ceea056d6e4ed6f96b1",
+  "asset-prepared": "4a1b21917812ee0197e5fb54c516bf4b15c5e176dffcaff1dceee924173fec57"
  },
  "validated": {
   "by": "Vincent",
@@ -73,5 +73,10 @@
     }
    }
   }
+ },
+ "script_only": {
+  "at": "2026-11-09",
+  "by": "Markets global filters, lot L1",
+  "why": "the page's columns script gained the scope's admission (no visible change: every state identical outside its <script>, proved on the PR)"
  }
 }

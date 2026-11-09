@@ -13,8 +13,15 @@ function conds(s){var o=[];if(s.filter)o.push([s.metric,s.window,s.filter.op,s.f
 function status(f,s){if(s.metric==="oi"&&(s.type||"All")!=="All"&&f.type!==s.type)return "failed";
   var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])];return x==null?null:holds(x,c[2],c[3]);});
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
+//: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
+function cwin(c){var m=c.metric;if(m==="funding")return c.unit||"%/yr";if(!M[m].windows.length)return "";
+  var w=c.win||"24h";return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[w]||w):w;}
+function admit(f){var sc=C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
+  if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
+  for(var i=0;i<wh.length;i++){var c=wh[i],x=f.v[key(c.metric,cwin(c),c.source)];if(x==null){u=true;continue;}
+    if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
 function ranked(s){var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
-  Object.keys(F).forEach(function(c){if(status(F[c],s)==="in")r.push(c);});
+  Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
 function wword(s){var w=s.metric==="oi"?(s.type||"All"):s.window;return s.name?M[s.metric].name+" · "+w:w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
@@ -49,14 +56,19 @@ var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forE
   sec.parentNode.replaceChild(t.firstChild,sec);watch();});}):null;
 function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.observe(f);});}
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;C=nd.config;draw();}
-window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,config:function(){return C;}};
+//: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
+function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0);}
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;if(!C||newer(nd.config,C))C=nd.config;draw();}
+window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;}};
 watch();
 var P=null,S=null;
 function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
+function kept(j){return {columns:j.columns,phone:j.phone,scope:j.scope,v:j.v,scope_v:j.scope_v};}
+//: A SAVE NAMES THE VERSION IT CHANGES (`v`): refused as older, the page takes the setting kept and says so
 function save(next,say){fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify(next)}).then(function(r){return r.json();}).then(function(j){if(!j.ok){if(say)say.textContent=j.say||"Not saved";return;}
-  C={columns:j.columns,phone:j.phone};draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
+  body:JSON.stringify({columns:next.columns,phone:next.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
+  if(!j.ok){if(j.stale){C=kept(j);draw();}if(say)say.textContent=j.say||"Not saved";return;}
+  C=kept(j);draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
 function copy(){return JSON.parse(JSON.stringify(C));}
 function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
   P.addEventListener("click",function(e){e.stopPropagation();});

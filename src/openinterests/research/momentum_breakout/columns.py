@@ -658,7 +658,7 @@ function status(f,s){if(s.metric==="oi"&&(s.type||"All")!=="All"&&f.type!==s.typ
 function cwin(c){var m=c.metric;if(m==="funding")return c.unit||"%/yr";if(!M[m].windows.length)return "";
   var w=c.win||"24h";return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[w]||w):w;}
 function admit(f){var sc=C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
-  if(ty.length){if(!D.cats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
+  if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
   for(var i=0;i<wh.length;i++){var c=wh[i],x=f.v[key(c.metric,cwin(c),c.source)];if(x==null){u=true;continue;}
     if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
 function ranked(s){var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
@@ -699,7 +699,7 @@ function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.obser
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
 //: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
 function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0);}
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.cats=nd.cats;if(!C||newer(nd.config,C))C=nd.config;draw();}
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;if(!C||newer(nd.config,C))C=nd.config;draw();}
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;}};
 watch();
 var P=null,S=null;
@@ -827,13 +827,18 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
     out = per if per is not None else per_market(table)
+    #: THE SCOPE AND THE CATEGORIES' STATE WRITTEN ONLY WHEN THEY SERVE (lot L1): without a scope, the page is the one
+    #: validated before, byte for byte
+    if (config or {}).get("scope") == default()["scope"]:
+        config = {k: v for k, v in config.items() if k != "scope"}
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
                                       "sources": list(x["sources"]), "default": default_window(m)}
                                   for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
-                      "net": net, "off": sorted(off), "cats": cats_read},
+                      "net": net, "off": sorted(off),
+                      **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {})},
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     return f'<script id="oidata" type="application/json">{safe}</script><script>{SCRIPT}</script>'

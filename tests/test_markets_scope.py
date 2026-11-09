@@ -74,7 +74,12 @@ def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
     head = page.split('<script id="oidata"')[0]
     assert head.count('data-coin="xyz:GOLD"') == 2 and 'data-coin="BTC"' not in head
     doc = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
-    assert doc["config"]["scope"]["types"] == ["Commodities"] and doc["cats"] is True
+    assert doc["config"]["scope"]["types"] == ["Commodities"] and "nocats" not in doc
+    #: without a scope, the page's data is the one validated before (no scope, no flag)
+    plain = columns.board(CAP, bases=BASES, extra=FACTS)
+    assert '"scope"' not in plain and '"nocats"' not in plain
+    assert '"nocats":true' in columns.board(dict(CAP, categories={}), bases=BASES, extra=FACTS,
+                                            config=dict(columns.default(), scope={"tf": "24h", "types": ["Crypto"], "where": []}))
 
 
 def test_no_scope_changes_nothing():
