@@ -95,9 +95,10 @@ def test_the_migration_removes_each_threshold_on_another_period_and_says_it():
     assert c[1] == {"metric": "price_change", "order": "highest", "window": "24h"}       # the 4h filter removed
     assert c[2]["filter"] == {"op": "at_least", "v": ["50"]} and [w["metric"] for w in c[2]["where"]] == ["funding", "oi_change"]
     assert c[3]["window"] == "1D" and new["phone"] == 2
-    assert said == ["Price %: filter at least 5 on 4h removed", "Price %: 4h → 24h, the timeframe's",
+    assert said == ["Open interest $: asset type Commodities kept, now among its conditions",
+                    "Price %: filter at least 5 on 4h removed", "Price %: 4h → 24h, the timeframe's",
                     "Volume %: condition Price % at least 10 on 30d removed", "RSI: 4h → 1D, the timeframe's"]
-    assert columns.migrate(new) == (new, [])                                            # once is enough
+    assert columns.migrate(new) == (new, [said[0]])                    # once is enough: the type only said again
     columns.clean_columns(new)
 
 
@@ -123,8 +124,9 @@ def test_a_capture_older_than_fifteen_minutes_is_never_shown_as_current():
     fresh = board(cfg, now_ms=CAP["t_ms"] + 14 * 60_000)
     assert coins(fresh) and "Data delayed" not in fresh.split('<script id="oidata"')[0]
     late = board(cfg, now_ms=CAP["t_ms"] + 16 * 60_000)
-    assert coins(late) == [] and '<span class="cap late">Data delayed · Updated' in late
-    assert '<div class="gempty" id="oiempty" hidden></div>' in late
+    #: THE VALIDATED MAQUETTE (s16b): « Data delayed » in the body, the « Updated » line in amber
+    assert coins(late) == [] and '<span class="cap late">Updated' in late
+    assert '<div class="gempty" id="oiempty"><b>Data delayed</b></div>' in late
     assert '"stale":true' in late
 
 
@@ -321,6 +323,72 @@ def test_the_last_column_s_menu_stays_inside_the_window(tmp_path, browser):
     assert p.evaluate("document.querySelector('.cpop').getBoundingClientRect().right") <= 1280
 
 
-def test_data_delayed_is_said_once_on_the_amber_line():
+def test_data_delayed_is_said_once_in_the_body_as_the_validated_maquette():
     late = board(columns.default(), now_ms=CAP["t_ms"] + 16 * 60_000)
     assert late.split('<script id="oidata"')[0].count("Data delayed") == 1
+
+
+def test_the_asset_page_left_pane_never_shows_a_late_capture_as_current():
+    """Independent review of L3: the pane read the facts without now — 5 rows shown as current under a capture an hour
+    late, while Markets showed none."""
+    from openinterests.research.momentum_breakout import asset_page
+    html = asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
+                           state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
+                           now_ms=CAP["t_ms"] + 60 * 60_000, net="main", extra=FOUR)
+    pane = html.split('<aside class="lp">')[1].split("</aside>")[0]
+    assert re.findall(r'data-coin="([^"]+)"', pane.split('<script id="oidata"')[0]) == []
+    assert "<b>Data delayed</b>" in pane and '"stale":true' in pane
+    assert "$3.0B" in html.split('<aside class="lp">')[0] + html.split("</aside>")[1]      # the centre keeps its figures
+    fresh = asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
+                            state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
+                            now_ms=CAP["t_ms"] + 60_000, net="main", extra=FOUR)
+    assert "Data delayed" not in fresh.split('<aside class="lp">')[1].split('<script id="oidata"')[0]
+
+
+# -- two quick taps, the network slower than the hand (independent review of L3) ----------------------------------
+
+def test_two_quick_type_taps_are_both_kept_never_said_changed_elsewhere(tmp_path, browser):
+    scene = Scene(tmp_path)
+    scene.delay = 0.4
+    p = _open(browser, scene.serve())
+    p.click('.gfd [data-g="types"]')
+    p.click('.cpop [data-ty="Crypto"]')
+    p.click('.cpop [data-ty="Commodities"]')
+    p.wait_for_function("!oiFilters.busy()", timeout=5000)
+    assert columns.load(scene.root)["scope"]["types"] == ["Crypto", "Commodities"]
+    assert p.evaluate("oiColumns.config().scope.types") == ["Crypto", "Commodities"] and p.locator(".oitoast").count() == 0
+
+
+def test_two_quick_tag_removals_on_a_phone_both_hold(tmp_path, browser):
+    scene = Scene(tmp_path)
+    columns.save_scope(scene.root, {"tf": "24h", "types": ["Crypto"], "where": [{"metric": "oi", "op": "at_least", "v": ["1M"]}]},
+                       at_ms=1)
+    scene.render()
+    scene.delay = 0.4
+    p = _open(browser, scene.serve(), width=400)
+    p.click('.gtag [data-g="unwhere"]')
+    p.click('.gtag [data-g="untype"]')
+    p.wait_for_function("!oiFilters.busy()", timeout=5000)
+    assert columns.load(scene.root)["scope"] == {"tf": "24h", "types": [], "where": []} and p.locator(".oitoast").count() == 0
+
+
+def test_two_quick_column_taps_are_both_kept(tmp_path, browser):
+    scene = Scene(tmp_path)
+    scene.delay = 0.4
+    p = _open(browser, scene.serve())
+    p.click('[data-col="0"] [data-act="order"]')
+    p.click('[data-col="3"] [data-act="order"]')
+    p.wait_for_timeout(1500)
+    kept = columns.load(scene.root)["columns"]
+    assert kept[0]["order"] == "lowest" and kept[3]["order"] == "highest" and p.locator(".oitoast").count() == 0
+    _same_as_the_server(p, scene)
+
+
+def test_closing_the_phone_s_filter_list_keeps_the_sheet_s_draft(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve(), width=400)
+    p.click('.gfm [data-g="sheet"]')
+    p.click('.cpop [data-dty="Crypto"]')
+    p.click('.cpop [data-dadd]')
+    p.click(".cscrim", position={"x": 20, "y": 20})
+    assert p.is_visible('.cpop [data-show]') and "on" in p.get_attribute('.cpop [data-dty="Crypto"]', "class")

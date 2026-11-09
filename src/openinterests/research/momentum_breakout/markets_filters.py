@@ -127,7 +127,7 @@ CSS = """
 .gempty button{margin-top:12px;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid #2A2A2F;background:none;color:#F2F2F0;
  font:500 14.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .chd2 .cmeta{color:#9A9A96;font-size:13px}
-.top .nsearch{width:36px;height:36px;border-radius:10px}.top .nsearch svg{width:19px;height:19px}
+.top .nsearch{width:36px;height:36px;border:0;background:none}.top .nsearch svg{width:21px;height:21px}
 .lpf{display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 20px);margin:10px 10px 6px 8px;padding:5px 10px;
  border:1px solid #4ADE80;border-radius:10px;background:rgba(74,222,128,.08);color:#4ADE80;font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;
  text-decoration:none}
@@ -179,14 +179,20 @@ function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={}
 function toast(title,line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
   t.innerHTML="<i></i><div><b>"+esc(title)+"</b><span>"+esc(line||"")+"</span></div>";document.body.appendChild(t);
   setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
-//: APPLIED AT ONCE, KEPT ON THE SERVER: the version it changes sent; a reply older than the last change dropped; refused,
-//: the setting kept is taken back and said
-function save(next){var before=S(),mine=++seq;O.setScope(next);draw();
+//: APPLIED AT ONCE, KEPT ON THE SERVER, ONE SAVE AT A TIME (independent review of L3: two quick taps sent the same
+//: version, the second refused as « changed elsewhere »): the page shows the last change at once; one request in
+//: flight, the next sent with the version the previous one returned — the latest change wins, never lost; refused
+//: by another device's newer setting, the kept one is taken back and said; failed, the last kept one
+var KEPT=JSON.parse(JSON.stringify(S())),WANT=null,BUSY=false;
+function save(next){O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
+function back(sc,v,title,line){WANT=null;BUSY=false;O.setScope(sc,v);draw();toast(title,line);}
+function flush(){var mine=WANT;WANT=null;BUSY=true;
   fetch("/api/markets/scope",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({tf:next.tf,types:next.types,where:next.where,v:O.config().scope_v})}).then(function(r){return r.json();})
-  .then(function(j){if(mine!==seq)return;if(j.ok){O.setScope(j.scope,j.scope_v);draw();return;}
-    if(j.stale)O.setScope(j.scope,j.scope_v);else O.setScope(before);draw();toast("Not saved",j.stale?"Changed on another page; the setting kept is shown.":(j.say||""));})
-  .catch(function(){if(mine!==seq)return;O.setScope(before);draw();toast("Not saved","No answer. Try again.");});}
+    body:JSON.stringify({tf:mine.tf,types:mine.types,where:mine.where,v:O.config().scope_v})}).then(function(r){return r.json();})
+  .then(function(j){if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);draw();return;}
+    if(j.stale){KEPT=j.scope;return back(j.scope,j.scope_v,"Not saved","Changed on another page; the setting kept is shown.");}
+    back(KEPT,null,"Not saved",j.say||"");})
+  .catch(function(){back(KEPT,null,"Not saved","No answer. Try again.");});}
 function copy(){return JSON.parse(JSON.stringify(S()));}
 var P=null,SC=null;
 function close(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
@@ -195,14 +201,18 @@ function open(anchor,html){close();P=document.createElement("div");P.className="
     P.classList.add("sheet");document.body.appendChild(P);return P;}
   var r=anchor.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
   P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
+//: THE TYPES OFFERED: the capture's, and those chosen even when absent from it (independent review of L3: never one
+//: dropped without a word)
 function present(){var got={},F=O.ctx().F;Object.keys(F).forEach(function(c){if(F[c].type)got[F[c].type]=1;});
+  (S().types||[]).forEach(function(t){got[t]=1;});
   return ["Crypto","Stocks","Commodities","Indices","FX","Pre-IPO","Rates"].filter(function(t){return got[t];});}
 function typeMenu(a){var ty=S().types||[],all=present();
   var p=open(a,'<div class="ph3">Asset type</div><div class="plist gck">'+["All"].concat(all).map(function(t){var on=t==="All"?!ty.length:ty.indexOf(t)>=0;
     return '<button type="button" data-ty="'+esc(t)+'" class="'+(on?"on":"")+'">'+esc(t)+'<span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>");
   p.onclick=function(e){var b=e.target.closest("[data-ty]");if(!b)return;var n=copy(),t=b.dataset.ty,i=(n.types||[]).indexOf(t);n.types=n.types||[];
     if(t==="All")n.types=[];else if(i>=0)n.types.splice(i,1);else n.types.push(t);
-    n.types=all.filter(function(x){return n.types.indexOf(x)>=0;});if(n.types.length===all.length)n.types=[];save(n);typeMenu(G.querySelector('.gfd [data-g="types"]'));};}
+    //: every type ticked stays every type ticked — All lets in the markets Hyperliquid does not classify
+    n.types=all.filter(function(x){return n.types.indexOf(x)>=0;});save(n);typeMenu(G.querySelector('.gfd [data-g="types"]'));};}
 function tfMenu(a){var tf=S().tf||"24h";
   var p=open(a,'<div class="ph3">Timeframe</div><div class="plist gck">'+TF.map(function(t){return '<button type="button" data-tf="'+t+'" class="'+(t===tf?"on":"")+'">'
     +t+'<span class="ck">'+(t===tf?"✓":"")+"</span></button>";}).join("")+"</div>");
@@ -214,7 +224,8 @@ function seg(m,c){var pw=M[m].windows.length&&m!=="funding";
 function vals(m,c){var lo=c.op&&c.op!=="at_most"&&c.op!=="below"?(c.v||[])[0]:"",hi=c.op==="at_most"||c.op==="below"?(c.v||[])[0]:c.op==="between"?(c.v||[])[1]:"",cur=DOLLARS[m]?"$ ":"";
   return '<div class="pvals"><input class="pv" data-m="'+m+'" data-k="lo" inputmode="decimal" placeholder="'+cur+'Min" value="'+esc(lo||"")+'"><span>–</span>'
    +'<input class="pv" data-m="'+m+'" data-k="hi" inputmode="decimal" placeholder="'+cur+'Max" value="'+esc(hi||"")+'"></div>';}
-function pre(m,c,has){var ps=PRESETS[m]||[];return '<div class="pchips"><button type="button" data-pre="" data-m="'+m+'" class="'+(has?"":"on")+'">All</button>'
+//: THE PRESETS: chips in the phone's sheet; on a desktop a list, All first (maquette s03, validated)
+function pre(m,c,has,list){var ps=PRESETS[m]||[];return '<div class="'+(list?"plist gpre":"pchips")+'"><button type="button" data-pre="" data-m="'+m+'" class="'+(has?"":"on")+'">All</button>'
   +ps.map(function(x){var on=has&&c.op==="at_least"&&num(c.v[0])===num(x);return '<button type="button" data-pre="'+x+'" data-m="'+m+'" class="'+(on?"on":"")+'">≥ '+money(x)+"</button>";}).join("")+"</div>";}
 function read(p,m,keep){var lo=p.querySelector('.pv[data-m="'+m+'"][data-k=lo]').value.trim(),hi=p.querySelector('.pv[data-m="'+m+'"][data-k=hi]').value.trim();
   var c=lo&&hi?{metric:m,op:"between",v:[lo,hi]}:lo?{metric:m,op:"at_least",v:[lo]}:hi?{metric:m,op:"at_most",v:[hi]}:null;
@@ -225,8 +236,11 @@ function put(sc,m,c){sc.where=(sc.where||[]).filter(function(x){return x.metric!
 //: A CRITERION'S MENU (desktop): its period or unit, All and the presets applied at once, Min – Max then Save; its source said
 function editor(a,m,draft){var c=draft||find(S(),m)||{metric:m},keep=keepOf(m,c),has=!!find(S(),m);
   //: ITS SOURCE SAID: a global filter reads the metric's own (lot L1), never a choice that would do nothing
-  var srcs='<div class="pl">Source</div><div class="pseg"><button type="button" class="on" tabindex="-1">'+esc(M[m].source)+"</button></div>";
-  var p=open(a,'<div class="ph3">'+esc(label(Object.assign({metric:m},keep)))+"</div>"+seg(m,keep)+pre(m,c,has&&!draft)+vals(m,c)+srcs
+  //: ITS SOURCE, as the column's menu says it (maquette s03): the metric's own chosen, the others greyed — a global
+  //: filter reads the metric's own source (lot L1)
+  var srcs='<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){return x===M[m].source
+    ?'<button type="button" class="on" tabindex="-1">'+esc(x)+"</button>":'<button type="button" disabled>'+esc(x)+"</button>";}).join("")+"</div>";
+  var p=open(a,'<div class="ph3">'+esc(label(Object.assign({metric:m},keep)))+"</div>"+seg(m,keep)+pre(m,c,has&&!draft,true)+vals(m,c)+srcs
     +'<div class="pfoot"><button type="button" class="pno">Cancel</button><button type="button" class="pgo">Save</button></div>');
   p.oninput=function(){p.querySelectorAll("[data-pre]").forEach(function(b){b.classList.remove("on");});};
   p.onclick=function(e){var b=e.target.closest("[data-pre]");if(b){var c2=b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},keep):null;close();save(put(copy(),m,c2));return;}
@@ -262,7 +276,9 @@ function paint(focus){var all=present();
     if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
       var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
       var q=open(null,'<div class="ph3">Filter</div><div class="plist">'+list.map(function(m){return '<button type="button" data-dpick="'+m+'">'+esc(M[m].name)+"</button>";}).join("")+"</div>");
-      q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};return;}
+      q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};
+      //: closing the list goes back to the sheet, its draft kept (independent review of L3)
+      if(SC)SC.onclick=function(){paint();};return;}
     if(t.closest("[data-dclear]")){DR.types=[];DR.where=[];paint();return;}
     if(t.closest("[data-show]")){var n=copy();n.types=DR.types;n.where=DR.where;close();save(n);}};}
 G.addEventListener("click",function(e){var b=e.target.closest("[data-g]");if(!b)return;var g=b.dataset.g,n;
@@ -275,7 +291,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 var Z=document.getElementById("oiempty");if(Z)Z.addEventListener("click",function(e){if(e.target.closest("[data-clear]")){var n=copy();n.types=[];n.where=[];save(n);}});
 //: a tap that redrew a menu left its button detached: never a tap outside
 document.addEventListener("click",function(e){if(P&&e.target.isConnected&&!P.contains(e.target)&&!e.target.closest("#oifilters"))close();});
-window.oiFilters={draw:draw,sheet:sheet,editor:function(m){return editor(G.querySelector('.gfd [data-m="'+m+'"]')||G.querySelector('.gfd [data-g="add"]'),m);},
+window.oiFilters={draw:draw,sheet:sheet,busy:function(){return BUSY||!!WANT;},editor:function(m){return editor(G.querySelector('.gfd [data-m="'+m+'"]')||G.querySelector('.gfd [data-g="add"]'),m);},
   typeMenu:function(){return typeMenu(G.querySelector('.gfd [data-g="types"]'));},tfMenu:function(){return tfMenu(G.querySelector('.gfd [data-g="tf"]'));},
   adder:function(){return adder(G.querySelector('.gfd [data-g="add"]'));}};
 draw();

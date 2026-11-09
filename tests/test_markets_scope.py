@@ -164,7 +164,7 @@ def test_the_desk_keeps_the_scope_and_refuses_an_older_one(tmp_path):
 # -- in a real browser: the page ranks within the scope as the server does; an older version never wins -------------
 
 playwright = pytest.importorskip("playwright.sync_api")
-from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, browser  # noqa: E402,F401
+from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: E402,F401
 
 WIDE = {"tf": "24h", "types": ["Crypto"],
         "where": [{"metric": "oi", "op": "at_least", "v": ["50M"]},
@@ -195,6 +195,7 @@ def test_another_device_s_save_wins_the_old_page_is_refused_and_shows_it(tmp_pat
     #: THIS PAGE, STILL ON THE OLD VERSION: its tap is refused; it shows what is kept, the other device's order
     p.click('[data-col="0"] [data-act="order"]')
     p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
+    _settled(p)
     kept = columns.load(scene.root)
     assert kept["columns"][3]["order"] == "highest" and kept["columns"][0]["order"] == "highest"
     _same_as_the_server(p, scene)
@@ -208,6 +209,7 @@ def test_a_render_older_than_the_page_s_setting_never_replaces_it(tmp_path, brow
     old = p.evaluate("JSON.parse(document.getElementById('oidata').textContent)")
     p.click('[data-col="3"] [data-act="order"]')
     p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
+    _settled(p)
     #: the minute's refresh brings a page rendered before the tap: the tap stays
     p.evaluate("d => oiColumns.refresh(d)", old)
     assert p.evaluate("oiColumns.config().columns[3].order") == "highest"

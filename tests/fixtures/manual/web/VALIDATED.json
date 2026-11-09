@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "f64641981e7dcdb4976102d34a5246493e778572edfcc6939eba69f41aba16ff",
-  "asset-empty": "4032e35f10c80efa898363a2d3496dc989cef4989d311c250725a9a4b8f9cda4",
-  "asset-history": "1167db2b0437ec4a609d89af19ce552e15e916bbd4e48793c9b027ff63822b0a",
-  "asset-order-on-the-book": "eb26603246b244312c550df0b03ed4f2ac634748085fd872c702a858f35d66e9",
-  "asset-position": "c5072b0224e23a1e8193a6f440c1b8e644a1c880d0d482c7b050590bafe50472",
-  "asset-prepared": "04b8ff6a9f0432c616f69ebfc0a6e29ae5a4551733ed44f887d92c006899b41b"
+  "asset-confirm": "5f5bcdbc489bb99d39e22de46770b16610f65404158f3f2bb6802a0543bb1a4a",
+  "asset-empty": "acf3a5905b8cb108617ac077510683c892d02eb9d003b250701b861c8a6a03ae",
+  "asset-history": "f07e0ba1be13fb5fea7d28ecda3b8eac467445178ff9dabff7f6619a242fa840",
+  "asset-order-on-the-book": "2c2e90cbec29f0aaa0ab15469b2a9710266ed53da39bd8edb79f4f02d7c518c7",
+  "asset-position": "06b113cd9a50f82b30ce5039c5874ac2eaccfdad955a288d8a0f3e51fd2646bc",
+  "asset-prepared": "0cac35dbd487490b2377fb98dc957112fa203ae1ea7a6aeb72dfa9717015f503"
  },
  "validated": {
   "by": "Vincent",

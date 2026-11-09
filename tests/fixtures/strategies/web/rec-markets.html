@@ -65,7 +65,7 @@ function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)=
 //: through the scope — « No market matches », « Clear filters »
 function empty(){var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
   var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
-  var html=D.stale?"":(on&&!n&&!f)?"<b>Data delayed</b>":on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
+  var html=D.stale||(on&&!n&&!f)?"<b>Data delayed</b>":on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
   if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
   var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(!s||ranked(s).length<=shown(i))return;
@@ -75,21 +75,40 @@ function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.obser
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
 //: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
 function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0);}
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;if(!C||newer(nd.config,C))C=nd.config;draw();
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;//: a setting being saved here is never replaced by the render (the bar's or the columns')
+  var busy=saving()||(window.oiFilters&&window.oiFilters.busy());
+  if(!C||(newer(nd.config,C)&&!busy))C=nd.config;draw();
   //: the bar says the scope the columns hold — another device's, when the render brings it
   if(window.oiFilters)window.oiFilters.draw();}
 function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
+  saving:function(){return saving();},
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
 watch();
 var P=null,S=null;
 function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
-function kept(j){return {columns:j.columns,phone:j.phone,scope:j.scope,v:j.v,scope_v:j.scope_v};}
 //: A SAVE NAMES THE VERSION IT CHANGES (`v`): refused as older, the page takes the setting kept and says so
-function save(next,say){fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify({columns:next.columns,phone:next.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
-  if(!j.ok){if(j.stale){C=kept(j);draw();}if(say)say.textContent=j.say||"Not saved";return;}
-  C=kept(j);draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
+//: ONE SAVE AT A TIME, THE LATEST WINS (independent review of L3: two quick taps sent the same version, the second
+//: refused as older): the change shown at once; one request in flight, the next sent with the version the previous
+//: one returned; refused or failed, the last kept columns back and said — in the menu, else a toast. The scope is the
+//: bar's, never touched here
+var CK=null,CW=null,CS=null,CB=false;
+function saving(){return CB||!!CW;}
+function save(next,say){if(!CK)CK={columns:C.columns,phone:C.phone};C.columns=next.columns;C.phone=next.phone;draw();
+  CW=next;CS=say;if(!CB)cflush();}
+function cback(j,say,line){CW=null;CB=false;if(j&&j.stale){CK={columns:j.columns,phone:j.phone};C.v=j.v;}
+  C.columns=CK.columns;C.phone=CK.phone;draw();if(say&&say.isConnected)say.textContent=line;else ctoast(line);}
+function cflush(){var mine=CW,say=CS;CW=null;CB=true;
+  fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({columns:mine.columns,phone:mine.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
+    if(j.ok){CK={columns:j.columns,phone:j.phone};C.v=j.v;CB=false;if(CW)return cflush();
+      C.columns=j.columns;C.phone=j.phone;draw();if(say)close();return;}
+    cback(j,say,j.stale?"Changed on another page; the setting kept is shown.":(j.say||"Not saved"));})
+  .catch(function(){cback(null,say,"Not saved");});}
+//: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
+function ctoast(line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
+  t.innerHTML="<i></i><div><b>Not saved</b><span>"+esc(line==="Not saved"?"No answer. Try again.":line)+"</span></div>";
+  document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
 function copy(){return JSON.parse(JSON.stringify(C));}
 function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
   P.addEventListener("click",function(e){e.stopPropagation();});
@@ -209,14 +228,20 @@ function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={}
 function toast(title,line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
   t.innerHTML="<i></i><div><b>"+esc(title)+"</b><span>"+esc(line||"")+"</span></div>";document.body.appendChild(t);
   setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
-//: APPLIED AT ONCE, KEPT ON THE SERVER: the version it changes sent; a reply older than the last change dropped; refused,
-//: the setting kept is taken back and said
-function save(next){var before=S(),mine=++seq;O.setScope(next);draw();
+//: APPLIED AT ONCE, KEPT ON THE SERVER, ONE SAVE AT A TIME (independent review of L3: two quick taps sent the same
+//: version, the second refused as « changed elsewhere »): the page shows the last change at once; one request in
+//: flight, the next sent with the version the previous one returned — the latest change wins, never lost; refused
+//: by another device's newer setting, the kept one is taken back and said; failed, the last kept one
+var KEPT=JSON.parse(JSON.stringify(S())),WANT=null,BUSY=false;
+function save(next){O.setScope(next);draw();WANT=next;if(!BUSY)flush();}
+function back(sc,v,title,line){WANT=null;BUSY=false;O.setScope(sc,v);draw();toast(title,line);}
+function flush(){var mine=WANT;WANT=null;BUSY=true;
   fetch("/api/markets/scope",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-    body:JSON.stringify({tf:next.tf,types:next.types,where:next.where,v:O.config().scope_v})}).then(function(r){return r.json();})
-  .then(function(j){if(mine!==seq)return;if(j.ok){O.setScope(j.scope,j.scope_v);draw();return;}
-    if(j.stale)O.setScope(j.scope,j.scope_v);else O.setScope(before);draw();toast("Not saved",j.stale?"Changed on another page; the setting kept is shown.":(j.say||""));})
-  .catch(function(){if(mine!==seq)return;O.setScope(before);draw();toast("Not saved","No answer. Try again.");});}
+    body:JSON.stringify({tf:mine.tf,types:mine.types,where:mine.where,v:O.config().scope_v})}).then(function(r){return r.json();})
+  .then(function(j){if(j.ok){KEPT=j.scope;BUSY=false;if(WANT){O.config().scope_v=j.scope_v;return flush();}O.setScope(j.scope,j.scope_v);draw();return;}
+    if(j.stale){KEPT=j.scope;return back(j.scope,j.scope_v,"Not saved","Changed on another page; the setting kept is shown.");}
+    back(KEPT,null,"Not saved",j.say||"");})
+  .catch(function(){back(KEPT,null,"Not saved","No answer. Try again.");});}
 function copy(){return JSON.parse(JSON.stringify(S()));}
 var P=null,SC=null;
 function close(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
@@ -225,14 +250,18 @@ function open(anchor,html){close();P=document.createElement("div");P.className="
     P.classList.add("sheet");document.body.appendChild(P);return P;}
   var r=anchor.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
   P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
+//: THE TYPES OFFERED: the capture's, and those chosen even when absent from it (independent review of L3: never one
+//: dropped without a word)
 function present(){var got={},F=O.ctx().F;Object.keys(F).forEach(function(c){if(F[c].type)got[F[c].type]=1;});
+  (S().types||[]).forEach(function(t){got[t]=1;});
   return ["Crypto","Stocks","Commodities","Indices","FX","Pre-IPO","Rates"].filter(function(t){return got[t];});}
 function typeMenu(a){var ty=S().types||[],all=present();
   var p=open(a,'<div class="ph3">Asset type</div><div class="plist gck">'+["All"].concat(all).map(function(t){var on=t==="All"?!ty.length:ty.indexOf(t)>=0;
     return '<button type="button" data-ty="'+esc(t)+'" class="'+(on?"on":"")+'">'+esc(t)+'<span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>");
   p.onclick=function(e){var b=e.target.closest("[data-ty]");if(!b)return;var n=copy(),t=b.dataset.ty,i=(n.types||[]).indexOf(t);n.types=n.types||[];
     if(t==="All")n.types=[];else if(i>=0)n.types.splice(i,1);else n.types.push(t);
-    n.types=all.filter(function(x){return n.types.indexOf(x)>=0;});if(n.types.length===all.length)n.types=[];save(n);typeMenu(G.querySelector('.gfd [data-g="types"]'));};}
+    //: every type ticked stays every type ticked — All lets in the markets Hyperliquid does not classify
+    n.types=all.filter(function(x){return n.types.indexOf(x)>=0;});save(n);typeMenu(G.querySelector('.gfd [data-g="types"]'));};}
 function tfMenu(a){var tf=S().tf||"24h";
   var p=open(a,'<div class="ph3">Timeframe</div><div class="plist gck">'+TF.map(function(t){return '<button type="button" data-tf="'+t+'" class="'+(t===tf?"on":"")+'">'
     +t+'<span class="ck">'+(t===tf?"✓":"")+"</span></button>";}).join("")+"</div>");
@@ -244,7 +273,8 @@ function seg(m,c){var pw=M[m].windows.length&&m!=="funding";
 function vals(m,c){var lo=c.op&&c.op!=="at_most"&&c.op!=="below"?(c.v||[])[0]:"",hi=c.op==="at_most"||c.op==="below"?(c.v||[])[0]:c.op==="between"?(c.v||[])[1]:"",cur=DOLLARS[m]?"$ ":"";
   return '<div class="pvals"><input class="pv" data-m="'+m+'" data-k="lo" inputmode="decimal" placeholder="'+cur+'Min" value="'+esc(lo||"")+'"><span>–</span>'
    +'<input class="pv" data-m="'+m+'" data-k="hi" inputmode="decimal" placeholder="'+cur+'Max" value="'+esc(hi||"")+'"></div>';}
-function pre(m,c,has){var ps=PRESETS[m]||[];return '<div class="pchips"><button type="button" data-pre="" data-m="'+m+'" class="'+(has?"":"on")+'">All</button>'
+//: THE PRESETS: chips in the phone's sheet; on a desktop a list, All first (maquette s03, validated)
+function pre(m,c,has,list){var ps=PRESETS[m]||[];return '<div class="'+(list?"plist gpre":"pchips")+'"><button type="button" data-pre="" data-m="'+m+'" class="'+(has?"":"on")+'">All</button>'
   +ps.map(function(x){var on=has&&c.op==="at_least"&&num(c.v[0])===num(x);return '<button type="button" data-pre="'+x+'" data-m="'+m+'" class="'+(on?"on":"")+'">≥ '+money(x)+"</button>";}).join("")+"</div>";}
 function read(p,m,keep){var lo=p.querySelector('.pv[data-m="'+m+'"][data-k=lo]').value.trim(),hi=p.querySelector('.pv[data-m="'+m+'"][data-k=hi]').value.trim();
   var c=lo&&hi?{metric:m,op:"between",v:[lo,hi]}:lo?{metric:m,op:"at_least",v:[lo]}:hi?{metric:m,op:"at_most",v:[hi]}:null;
@@ -255,8 +285,11 @@ function put(sc,m,c){sc.where=(sc.where||[]).filter(function(x){return x.metric!
 //: A CRITERION'S MENU (desktop): its period or unit, All and the presets applied at once, Min – Max then Save; its source said
 function editor(a,m,draft){var c=draft||find(S(),m)||{metric:m},keep=keepOf(m,c),has=!!find(S(),m);
   //: ITS SOURCE SAID: a global filter reads the metric's own (lot L1), never a choice that would do nothing
-  var srcs='<div class="pl">Source</div><div class="pseg"><button type="button" class="on" tabindex="-1">'+esc(M[m].source)+"</button></div>";
-  var p=open(a,'<div class="ph3">'+esc(label(Object.assign({metric:m},keep)))+"</div>"+seg(m,keep)+pre(m,c,has&&!draft)+vals(m,c)+srcs
+  //: ITS SOURCE, as the column's menu says it (maquette s03): the metric's own chosen, the others greyed — a global
+  //: filter reads the metric's own source (lot L1)
+  var srcs='<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){return x===M[m].source
+    ?'<button type="button" class="on" tabindex="-1">'+esc(x)+"</button>":'<button type="button" disabled>'+esc(x)+"</button>";}).join("")+"</div>";
+  var p=open(a,'<div class="ph3">'+esc(label(Object.assign({metric:m},keep)))+"</div>"+seg(m,keep)+pre(m,c,has&&!draft,true)+vals(m,c)+srcs
     +'<div class="pfoot"><button type="button" class="pno">Cancel</button><button type="button" class="pgo">Save</button></div>');
   p.oninput=function(){p.querySelectorAll("[data-pre]").forEach(function(b){b.classList.remove("on");});};
   p.onclick=function(e){var b=e.target.closest("[data-pre]");if(b){var c2=b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},keep):null;close();save(put(copy(),m,c2));return;}
@@ -292,7 +325,9 @@ function paint(focus){var all=present();
     if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
       var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
       var q=open(null,'<div class="ph3">Filter</div><div class="plist">'+list.map(function(m){return '<button type="button" data-dpick="'+m+'">'+esc(M[m].name)+"</button>";}).join("")+"</div>");
-      q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};return;}
+      q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};
+      //: closing the list goes back to the sheet, its draft kept (independent review of L3)
+      if(SC)SC.onclick=function(){paint();};return;}
     if(t.closest("[data-dclear]")){DR.types=[];DR.where=[];paint();return;}
     if(t.closest("[data-show]")){var n=copy();n.types=DR.types;n.where=DR.where;close();save(n);}};}
 G.addEventListener("click",function(e){var b=e.target.closest("[data-g]");if(!b)return;var g=b.dataset.g,n;
@@ -305,7 +340,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 var Z=document.getElementById("oiempty");if(Z)Z.addEventListener("click",function(e){if(e.target.closest("[data-clear]")){var n=copy();n.types=[];n.where=[];save(n);}});
 //: a tap that redrew a menu left its button detached: never a tap outside
 document.addEventListener("click",function(e){if(P&&e.target.isConnected&&!P.contains(e.target)&&!e.target.closest("#oifilters"))close();});
-window.oiFilters={draw:draw,sheet:sheet,editor:function(m){return editor(G.querySelector('.gfd [data-m="'+m+'"]')||G.querySelector('.gfd [data-g="add"]'),m);},
+window.oiFilters={draw:draw,sheet:sheet,busy:function(){return BUSY||!!WANT;},editor:function(m){return editor(G.querySelector('.gfd [data-m="'+m+'"]')||G.querySelector('.gfd [data-g="add"]'),m);},
   typeMenu:function(){return typeMenu(G.querySelector('.gfd [data-g="types"]'));},tfMenu:function(){return tfMenu(G.querySelector('.gfd [data-g="tf"]'));},
   adder:function(){return adder(G.querySelector('.gfd [data-g="add"]'));}};
 draw();

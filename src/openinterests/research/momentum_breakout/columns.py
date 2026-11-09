@@ -529,6 +529,9 @@ def migrate(doc: dict) -> tuple:
                 del c["filter"]
             said.append(f"{name}: {c.get('window')} → {at}, the timeframe's")
             c["window"] = at
+        #: A COLUMN'S ASSET TYPE SAID (independent review of L3): no longer in its header, now among its conditions
+        if c.get("type") in TYPES[1:]:
+            said.append(f"{name}: asset type {c['type']} kept, now among its conditions")
         kept = []
         for w in c.get("where") or []:
             wat = tf_window(w["metric"], tf)
@@ -687,7 +690,8 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
             f'{h(clock(nxt - now_ms) if now_ms is not None else "")}</span></span>' if t else ui.skeleton("span", cls="cap"))
     stale = is_stale(capture, now_ms)
     if stale:
-        when = when.replace('<span class="cap">', '<span class="cap late">Data delayed · ', 1)
+        #: THE VALIDATED MAQUETTE (s16, s16b): the line in amber, « Data delayed » in the body
+        when = when.replace('<span class="cap">', '<span class="cap late">', 1)
     #: THE GLOBAL FILTERS ON THE LINE THE SEARCH HELD (maquettes v7, validated): the search is in the navigation bar
     from . import markets_filters
     head = (f'<div class="rhead gfh"><div class="gf" id="oifilters">{markets_filters.bar(config.get("scope"))}</div>'
@@ -707,17 +711,14 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
 
 
 def empty_state(table: dict, scope: "dict | None", *, stale: bool, cats_read: bool = True) -> str:
-    """WHAT MARKETS SAYS WHEN IT SHOWS NOTHING (D4, cadrage §6): the capture late — said once, on its amber line, nothing
-    here —; filters no market is read for — « Data delayed », never a message pushing to loosen a filter —; filters no
-    market passes: « No market matches » and « Clear filters »; else nothing. The page's script says the same
-    (`SCRIPT`, `empty`)."""
+    """WHAT MARKETS SAYS WHEN IT SHOWS NOTHING (D4, cadrage §6, maquettes s15 – s16b): the capture late, or filters no
+    market is read for — « Data delayed », never a message pushing to loosen a filter —; filters no market passes:
+    « No market matches » and « Clear filters »; else nothing. The page's script says the same (`SCRIPT`, `empty`)."""
     scope = scope or {}
     on = bool(scope.get("types") or scope.get("where"))
     got = [admit(f, scope, cats_read=cats_read) for f in table.values()]
     n, failed = got.count("in"), got.count("failed")
-    if stale:
-        return ""                                                   # said once, on the capture's amber line
-    if on and not n and not failed:
+    if stale or (on and not n and not failed):
         return "<b>Data delayed</b>"
     if on and not n:
         return '<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>'
@@ -841,7 +842,7 @@ function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)=
 //: through the scope — « No market matches », « Clear filters »
 function empty(){var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
   var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
-  var html=D.stale?"":(on&&!n&&!f)?"<b>Data delayed</b>":on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
+  var html=D.stale||(on&&!n&&!f)?"<b>Data delayed</b>":on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
   if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
   var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(!s||ranked(s).length<=shown(i))return;
@@ -851,21 +852,40 @@ function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.obser
 //: THE MINUTE'S FIGURES DRAWN IN PLACE (2026-11-03): the rows loaded and the scroll kept, never a reload
 //: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
 function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0);}
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;if(!C||newer(nd.config,C))C=nd.config;draw();
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;//: a setting being saved here is never replaced by the render (the bar's or the columns')
+  var busy=saving()||(window.oiFilters&&window.oiFilters.busy());
+  if(!C||(newer(nd.config,C)&&!busy))C=nd.config;draw();
   //: the bar says the scope the columns hold — another device's, when the render brings it
   if(window.oiFilters)window.oiFilters.draw();}
 function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
+  saving:function(){return saving();},
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
 watch();
 var P=null,S=null;
 function close(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
-function kept(j){return {columns:j.columns,phone:j.phone,scope:j.scope,v:j.v,scope_v:j.scope_v};}
 //: A SAVE NAMES THE VERSION IT CHANGES (`v`): refused as older, the page takes the setting kept and says so
-function save(next,say){fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify({columns:next.columns,phone:next.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
-  if(!j.ok){if(j.stale){C=kept(j);draw();}if(say)say.textContent=j.say||"Not saved";return;}
-  C=kept(j);draw();close();}).catch(function(){if(say)say.textContent="Not saved";});}
+//: ONE SAVE AT A TIME, THE LATEST WINS (independent review of L3: two quick taps sent the same version, the second
+//: refused as older): the change shown at once; one request in flight, the next sent with the version the previous
+//: one returned; refused or failed, the last kept columns back and said — in the menu, else a toast. The scope is the
+//: bar's, never touched here
+var CK=null,CW=null,CS=null,CB=false;
+function saving(){return CB||!!CW;}
+function save(next,say){if(!CK)CK={columns:C.columns,phone:C.phone};C.columns=next.columns;C.phone=next.phone;draw();
+  CW=next;CS=say;if(!CB)cflush();}
+function cback(j,say,line){CW=null;CB=false;if(j&&j.stale){CK={columns:j.columns,phone:j.phone};C.v=j.v;}
+  C.columns=CK.columns;C.phone=CK.phone;draw();if(say&&say.isConnected)say.textContent=line;else ctoast(line);}
+function cflush(){var mine=CW,say=CS;CW=null;CB=true;
+  fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({columns:mine.columns,phone:mine.phone,v:C.v})}).then(function(r){return r.json();}).then(function(j){
+    if(j.ok){CK={columns:j.columns,phone:j.phone};C.v=j.v;CB=false;if(CW)return cflush();
+      C.columns=j.columns;C.phone=j.phone;draw();if(say)close();return;}
+    cback(j,say,j.stale?"Changed on another page; the setting kept is shown.":(j.say||"Not saved"));})
+  .catch(function(){cback(null,say,"Not saved");});}
+//: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
+function ctoast(line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
+  t.innerHTML="<i></i><div><b>Not saved</b><span>"+esc(line==="Not saved"?"No answer. Try again.":line)+"</span></div>";
+  document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},7000);}
 function copy(){return JSON.parse(JSON.stringify(C));}
 function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
   P.addEventListener("click",function(e){e.stopPropagation();});
