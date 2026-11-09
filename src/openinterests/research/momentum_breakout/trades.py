@@ -384,7 +384,7 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None,
     ctx = (capture or {}).get("ctx", {})
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
     #: A PART FILLED IS A POSITION (M3, lot P4): listed and counted with the positions (`prepared.held`), its rest an order
-    body = '<div class="ptitle">Positions</div>' + (_risk_cards(held, book, marks, orders) if book is not None else "")
+    body = _risk_cards(held, book, marks, orders) if book is not None else ""
     body += f'<div class="lh{" m" if book is not None else ""}"><span>Asset · 24h volume</span><span>Price · PnL</span></div>'
     if book is not None:
         body += ('<div class="lh d"><span class="grow">Asset</span><span class="col">24h vol</span>'
@@ -625,7 +625,8 @@ def journal_body(fiches, *, summary, closes, nets=None) -> str:
           'x.addEventListener("click",function(){b.forEach(function(y){y.classList.toggle("sgon",y===x);});'
           'document.querySelectorAll("[data-view]").forEach(function(v){v.hidden=v.dataset.view!==x.dataset.v;});});});})();'
           '</script>')
-    return ('<div class="ptitle">Journal</div><div class="jseg"><button class="sg sgon" type="button" data-v="taken">Taken'
+    #: PORTFOLIO › HISTORY (Portfolio mandate, lot A): the views' bar names it, no title
+    return ('<div class="jseg"><button class="sg sgon" type="button" data-v="taken">Taken'
             '</button><button class="sg" type="button" data-v="not">Not taken</button></div>' + _chips(names)
             + f'<div data-view="taken">{t_card}<div class="lh"><span>Asset · Close</span><span>P&amp;L</span></div>{rows_t}</div>'
             f'<div data-view="not" hidden>{n_card}<div class="lh"><span>Asset · End</span><span>P&amp;L</span></div>{rows_n}</div>'
@@ -712,7 +713,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
         stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else D(str(pos["size"])),
         fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
         opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
-    body = (_head(coin, "journal.html", f) + '<div class="tgrid"><div class="tchart">'
+    body = (_head(coin, "portfolio/history/", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">' + block + "</div></div>")
     return ui.shell(f"{ui.short(coin)} trade", "Portfolio", body, tabs=False)
 
@@ -729,7 +730,7 @@ def ended_page(f, *, candles) -> str:
         p = dict(p, held=[{"price": float(f["entry_window"]["max_price"]), "title": "Limit", "color": "#58a6ff"},
                           {"price": float(f["initial_stop"]), "title": "Stop", "color": "#ef5350"},
                           {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
-    body = (_head(coin, "journal.html", f) + '<div class="tgrid"><div class="tchart">'
+    body = (_head(coin, "portfolio/history/", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">'
             + market.ended_block(f) + "</div></div>")
     return ui.shell(f"{ui.short(coin)} plan", "Portfolio", body, tabs=False)
@@ -787,15 +788,13 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     held = [f["instrument"] for f in positions if ui.is_open(f)]
     b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
         if address and read_book is not None else None
-    files = {"positions.html": ui.shell("Positions", "Portfolio",
-                                        positions_body(positions, marks=marks, capture=capture, book=b,
-                                                       orders=orders, now_ms=(capture or {}).get("t_ms"),
-                                                       anomalies=_anomalies(root))),
-             "journal.html": ui.shell("Journal", "Portfolio", journal_body(listed, summary=summary, closes=closes,
-                                                                         nets=nets)),
-             #: PERFORMANCE REMOVED (manual trade process mandate, revision 6, §0quinquies.6): its former address
-             #: sent on to the Journal
-             "performance.html": ui.redirect("journal.html")}
+    from . import portfolio_page as pf
+    #: PORTFOLIO › POSITIONS AND HISTORY (Portfolio mandate §1.1, lot A): the former pages send on to their views
+    files = {pf.file_of("Positions"): pf.page("Positions", positions_body(
+                 positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),
+                 anomalies=_anomalies(root))),
+             pf.file_of("History"): pf.page("History", journal_body(listed, summary=summary, closes=closes, nets=nets)),
+             **{k: pf.former(k) for k in ("positions.html", "journal.html", "performance.html")}}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
         if f.get("origin") == "manual":

@@ -245,10 +245,11 @@ def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
     assert ADDR in seen and ui.ACCOUNT is None
 
 
-def test_the_page_is_a_detail_page_at_its_address(tmp_path):
+def test_the_page_is_portfolio_s_risk_view_at_its_address(tmp_path):
     html = render(tmp_path)
-    assert 'class="backbtn"' in html and '<nav class="tabs">' not in html
-    assert ui.file_of(profile_page.HREF) == "profile/capital/index.html"
+    #: PORTFOLIO › RISK (Portfolio mandate §1.1, lot A): a view of Portfolio, its tabs, no way back
+    assert 'class="backbtn"' not in html and '<nav class="tabs">' in html and '<nav class="pviews">' in html
+    assert ui.file_of(profile_page.HREF) == "portfolio/risk/index.html"
 
 
 def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
@@ -260,7 +261,7 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     monkeypatch.setattr(profile, "_post", fake_info())
     monkeypatch.setattr("openinterests.research.momentum_breakout.market.account_state", lambda a: None)
     files = pages.render_live(tmp_path, [], rendered_ms=NOW, strategy_dexes={"xyz"})
-    t = text(files["profile/capital/index.html"])
+    t = text(files["portfolio/risk/index.html"])
     assert "Perps · Hyperliquid $81.03" in t and "Perps · xyz $0.00" in t
     assert '<span class="netl">Testnet</span>' in files["index.html"]
 

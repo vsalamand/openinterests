@@ -30,7 +30,7 @@ def test_rename_keeps_the_id_and_the_saved_versions(tmp_path):
     assert (tmp_path / "strategies" / "fade" / "v1.json").read_bytes() == before
     assert [s["id"] for s in store.strategies(tmp_path) if s["id"] == "fade"] == ["fade"]
     files = pages.render(tmp_path)
-    assert "Fade the divergence" in files["strategies/index.html"]
+    assert "Fade the divergence" in files["portfolio/playbook/index.html"]
     assert "Fade the divergence" in files["strategies/fade/edit/index.html"]
 
 
@@ -62,7 +62,7 @@ def test_the_list_reads_the_states_now_and_the_catalogue_says_them(tmp_path):
     e.discard("fade")
     row = next(s for s in e.catalogue()["strategies"] if s["id"] == "fade")
     assert row["draft"] is False
-    html = pages.render(tmp_path)["strategies/index.html"]
+    html = pages.render(tmp_path)["portfolio/playbook/index.html"]
     assert 'data-sid="fade"' in html and 'fetch("/api/strategies",{cache:"no-store"})' in html
 
 

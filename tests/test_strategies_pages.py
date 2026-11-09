@@ -21,9 +21,9 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
     files = pages.render(tmp_path)
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == kept   # read-only
     #: and Profile › Notifications, rendered with them (Notifications framing, rev 2.1): it names the strategies in service
-    assert set(files) == {"strategies/index.html", "strategies/edit/index.html", "strategies/preview/index.html",
+    assert set(files) == {"portfolio/playbook/index.html", "strategies/index.html", "strategies/edit/index.html", "strategies/preview/index.html",
                           "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html"}
-    cat = files["strategies/index.html"]
+    cat = files["portfolio/playbook/index.html"]
     assert 'href="strategies/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
     assert 'role="switch" tabindex="0" aria-checked="true"' in cat and "v6" not in cat and "/v6/" not in cat
 
@@ -36,7 +36,7 @@ def test_a_draft_of_an_active_strategy_never_replaces_what_runs_on_its_row(tmp_p
     rules = doc.rules(store.load(tmp_path, momentum.ID, 6))
     rules["selection"]["criteria"][1]["enabled"] = False
     store.edit(tmp_path, momentum.ID, rules=rules, now=NOW)
-    cat = pages.render(tmp_path)["strategies/index.html"]
+    cat = pages.render(tmp_path)["portfolio/playbook/index.html"]
     assert cat.count('href="strategies/momentum-breakout-swing/edit/"') == 1 and "9 conditions · Long" in cat
     assert "8 conditions" not in cat
     #: NO « DRAFT » LABEL ON THE LIST (Builder lot A; Vincent, 2026-11-01): the row keeps its switch, the Builder says it
@@ -44,7 +44,7 @@ def test_a_draft_of_an_active_strategy_never_replaces_what_runs_on_its_row(tmp_p
 
 
 def test_no_sentence_on_the_list(tmp_path):
-    cat = pages.render(tmp_path)["strategies/index.html"]
+    cat = pages.render(tmp_path)["portfolio/playbook/index.html"]
     assert "+ New strategy" in cat and "aims at a trade plan" not in cat and "runs only after a separate decision" not in cat
 
 
@@ -57,7 +57,7 @@ def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
     store.seed(tmp_path)
     ed.Editor(tmp_path).create("ttttt", "ttttt")
     files = pages.render(tmp_path)
-    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["strategies/index.html"]))
+    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["portfolio/playbook/index.html"]))
     assert "strategies/ttttt/edit/" in links
     for link in links:
         assert link.rstrip("/") + "/index.html" in files or link + "index.html" in files, link
@@ -72,4 +72,4 @@ def test_an_empty_store_renders_no_strategy_from_the_code(tmp_path):
     from openinterests.research.strategies import momentum, pages as sp
     files = sp.render(tmp_path)
     assert not [p for p in files if p.startswith(f"strategies/{momentum.ID}/")]
-    assert momentum.ID not in files["strategies/index.html"]
+    assert momentum.ID not in files["portfolio/playbook/index.html"]

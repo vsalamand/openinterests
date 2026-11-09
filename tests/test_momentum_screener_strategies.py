@@ -33,7 +33,7 @@ def test_the_strategy_s_name_and_the_list_s_states_are_seen_at_both_widths(tmp_p
     from openinterests.research.strategies import momentum, pages, store
     held = ui.shell("Positions", "Positions", trades.positions_body(FICHES, marks={"AAVE": "182.5"}, capture=None))
     store.seed(tmp_path)
-    listing = pages.render(tmp_path)["strategies/index.html"]
+    listing = pages.render(tmp_path)["portfolio/playbook/index.html"]
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch()
         p = b.new_page(viewport={"width": width, "height": 900})

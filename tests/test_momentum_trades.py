@@ -78,7 +78,7 @@ def test_a_closed_trade_is_the_trade_block_with_its_real_exit_and_fees(tmp_path)
                  ("Fees", "−$0.08"), ("Period", "4 Oct 08:04 → 23:20")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
     assert 'class="posblk' not in page and "RR" not in block and "Orders" not in page and "/orders/" not in page
-    assert 'href="journal.html"' in page and 'id="oidecide"' not in page
+    assert 'href="portfolio/history/"' in page and 'id="oidecide"' not in page
 
 
 def test_no_order_has_a_page_and_its_former_address_leads_to_the_trade(tmp_path):
@@ -99,7 +99,7 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
     #: NET SINCE LOT 4 (swing product mandate): AAVE #3's real fills, no funding hour inside the trade
     files = trades.pages([AAVE, brent], root=a_root(tmp_path), capture=None, marks={}, account=None,
                          address="0xabc", read=lambda a: FILLS, read_funding=lambda a, s: [])
-    page = files["journal.html"]
+    page = files["portfolio/history/index.html"]
     assert 'data-v="taken">Taken' in page and "All" not in page.split("jseg")[1][:200]
     taken, not_taken = page.split('data-view="taken"')[1], page.split('data-view="not" hidden')[1]
     assert "Net P&amp;L" in taken and "−$1.96" in taken and "1 trade · −1.1R" in taken
@@ -111,7 +111,7 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
 
 def test_positions_list_the_open_trades_with_their_p_and_l():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
-    assert "Positions" in body and "Price · PnL" in body and "● Open" in body and "+0.55%" in body
+    assert "Price · PnL" in body and "● Open" in body and "+0.55%" in body
     held = copy.deepcopy(AAVE)
     held["status"] = "closed"
     assert "No position open." in trades.positions_body([held], marks={}, capture=None)
@@ -150,7 +150,7 @@ def test_a_plan_not_taken_keeps_its_page_in_the_one_template(tmp_path):
     for k, v in (("Buy limit", "$187.86"), ("Reference entry → exit", "$182.00 → $177.91"),
                  ("Period", "4 Oct 06:00 → 23:19")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
-    assert "<span>TP</span>" in block and "<span>SL</span>" in block and 'href="journal.html"' in page
+    assert "<span>TP</span>" in block and "<span>SL</span>" in block and 'href="portfolio/history/"' in page
 
 
 def test_a_plan_closed_by_its_target_before_any_entry_ends_then_not_at_its_expiry():
