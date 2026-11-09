@@ -21,7 +21,7 @@ from openinterests.research.machine import control_tower as CT  # noqa: E402
 from openinterests.research.machine import facts as F           # noqa: E402
 from openinterests.research.machine import registry as R        # noqa: E402
 
-TOWER = ROOT / "docs" / "machine" / "CONTROL-TOWER.md"
+TOWER = ROOT / "docs" / "history" / "machine" / "CONTROL-TOWER.md"
 
 
 def _line(**kw):

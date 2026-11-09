@@ -70,8 +70,8 @@ _REQUIRED = {
     "machine_note": ("kind", "ts", "slot", "text"),
 }
 
-DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "history" / "machine"
-                / "MACHINE-FACTS.jsonl")
+DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "history"
+                / "machine" / "MACHINE-FACTS.jsonl")
 
 
 class FactsError(Exception):

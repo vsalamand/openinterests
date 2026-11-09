@@ -86,8 +86,8 @@ REQUIRED = ("ts", "program", "candidate", "stage", "event", "commit",
 
 _OUTCOMES = ("sealed", "visible")
 
-DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "history" / "machine"
-                / "REGISTRY.jsonl")
+DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "history"
+                / "machine" / "REGISTRY.jsonl")
 
 
 class RegistryError(Exception):
