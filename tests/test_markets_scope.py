@@ -1,0 +1,208 @@
+"""MARKETS' GLOBAL FILTERS, THE MODEL (cadrage `openinterests-reviews/50-markets-global-filters`, maquettes and D1 – D5
+validated by Vincent on 2026-11-09; lot L1, no interface): one scope for every column — the asset types, the timeframe,
+the criteria, all to hold (AND), each criterion with its own period. It filters the whole universe before any column
+ranks it; a value not read never passes; it is kept apart from the columns, each with its version, so that neither an
+old page nor another device erases what was set since; an unreadable setting is never overwritten."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from openinterests.research.momentum_breakout import columns
+
+from tests.test_markets_columns import BASES, CAP, FACTS
+
+CRYPTO_BIG = {"tf": "24h", "types": ["Crypto"],
+              "where": [{"metric": "oi", "op": "at_least", "v": ["50M"]}]}
+
+
+def coins(rows):
+    return [c for c, _ in rows]
+
+
+# -- the universe, before any column ----------------------------------------------------------------------------------
+
+def test_the_scope_filters_every_column_before_it_ranks():
+    t = columns.facts(CAP, BASES, FACTS)
+    spec = {"metric": "funding", "order": "lowest", "window": "%/h"}
+    assert coins(columns.ranked(t, spec)[0]) == ["WIF", "SUI", "JUP", "xyz:GOLD", "BTC"]
+    rows, _ = columns.ranked(t, spec, scope=CRYPTO_BIG)
+    #: Crypto and open interest ≥ $50M: BTC $3B, SUI $310M, WIF $77M in; JUP $25M and the gold out
+    assert coins(rows) == ["WIF", "SUI", "BTC"]
+    rows, _ = columns.ranked(t, spec, scope={"tf": "24h", "types": ["Commodities"], "where": []})
+    assert coins(rows) == ["xyz:GOLD"]
+    rows, _ = columns.ranked(t, spec, scope={"tf": "24h", "types": ["Crypto", "Commodities"], "where": []})
+    assert set(coins(rows)) == {"WIF", "SUI", "JUP", "xyz:GOLD", "BTC"}
+
+
+def test_a_criterion_keeps_its_own_period_never_the_timeframe_s():
+    t = columns.facts(CAP, BASES, FACTS)
+    spec = {"metric": "oi", "order": "highest"}
+    crit = {"metric": "oi_change", "op": "at_least", "v": ["1"], "win": "24h"}
+    #: OI % 24h: SUI +4.65 %, WIF +5.6 %, BTC +3.4 % ; JUP unread
+    on_24h = coins(columns.ranked(t, spec, scope={"tf": "4h", "types": [], "where": [crit]})[0])
+    assert on_24h == ["BTC", "SUI", "WIF"]
+    #: the same criterion on 1h: SUI alone has a capture an hour before
+    on_1h = coins(columns.ranked(t, spec, scope={"tf": "24h", "types": [], "where": [dict(crit, win="1h")]})[0])
+    assert on_1h == ["SUI"]
+
+
+def test_a_value_not_read_never_passes_and_a_failure_decides():
+    t = columns.facts(CAP, BASES, FACTS)
+    sc = {"tf": "24h", "types": [], "where": [{"metric": "volume_change", "op": "at_least", "v": ["10"], "win": "24h"}]}
+    assert columns.admit(t["BTC"], sc) == "in"            # +20 %
+    assert columns.admit(t["SUI"], sc) == "failed"        # 0 %
+    assert columns.admit(t["JUP"], sc) == "unknown"       # not read
+    #: a type not read is unknown under a type, never « another type »
+    assert columns.admit(dict(t["BTC"], type=None), {"tf": "24h", "types": ["Crypto"], "where": []}) == "unknown"
+    #: CATEGORIES NOT READ AT THIS CAPTURE: no type can be judged, a first-DEX market's default « Crypto » included
+    assert columns.admit(t["BTC"], {"tf": "24h", "types": ["Crypto"], "where": []}, cats_read=False) == "unknown"
+    assert columns.admit(t["BTC"], {"tf": "24h", "types": [], "where": []}, cats_read=False) == "in"
+
+
+def test_funding_criterion_in_its_unit():
+    t = columns.facts(CAP, BASES, FACTS)
+    sc = {"tf": "24h", "types": [], "where": [{"metric": "funding", "op": "at_most", "v": ["0"], "unit": "%/8h"}]}
+    assert columns.admit(t["WIF"], sc) == "in" and columns.admit(t["BTC"], sc) == "failed"
+
+
+def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
+    cfg = dict(columns.default(), scope={"tf": "24h", "types": ["Commodities"], "where": []})
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
+    head = page.split('<script id="oidata"')[0]
+    assert head.count('data-coin="xyz:GOLD"') == 2 and 'data-coin="BTC"' not in head
+    doc = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
+    assert doc["config"]["scope"]["types"] == ["Commodities"] and doc["cats"] is True
+
+
+def test_no_scope_changes_nothing():
+    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": []}
+    t = columns.facts(CAP, BASES, FACTS)
+    for spec in columns.DEFAULT:
+        assert columns.ranked(t, spec) == columns.ranked(t, spec, scope=columns.default()["scope"])
+
+
+# -- the scope, cleaned and kept ----------------------------------------------------------------------------------------
+
+def test_a_scope_is_cleaned_and_anything_else_refused():
+    got = columns.clean_scope({"tf": "7d", "types": ["Stocks", "Crypto", "Crypto"],
+                               "where": [{"metric": "price_change", "op": "at_most", "v": ["-2"], "win": "4h"},
+                                         {"metric": "funding", "op": "below", "v": ["0"], "unit": "%/8h"},
+                                         {"metric": "oi", "op": "at_least", "v": ["20M"], "win": "4h"}]})
+    assert got == {"tf": "7d", "types": ["Crypto", "Stocks"],
+                   "where": [{"metric": "price_change", "op": "at_most", "v": ["-2"], "win": "4h"},
+                             {"metric": "funding", "op": "below", "v": ["0"], "unit": "%/8h"},
+                             {"metric": "oi", "op": "at_least", "v": ["20M"]}]}
+    assert columns.clean_scope(None) == {"tf": "24h", "types": [], "where": []}
+    for bad in ({"tf": "12h"}, {"types": ["Gold"]}, {"where": [{"metric": "macd", "op": "above", "v": ["1"]}]},
+                {"where": [{"metric": "oi", "op": "above", "v": ["many"]}]},
+                {"where": [{"metric": "price_change", "op": "above", "v": ["1"], "win": "30d"}]},
+                {"where": [{"metric": "oi", "op": "above", "v": ["1"]}] * 7}):
+        with pytest.raises(ValueError):
+            columns.clean_scope(bad)
+
+
+def test_the_scope_and_the_columns_are_kept_apart_neither_erases_the_other(tmp_path):
+    columns.save(tmp_path, {"columns": [columns.DEFAULT[0]], "phone": 0}, at_ms=5)
+    columns.save_scope(tmp_path, CRYPTO_BIG, at_ms=6)
+    got = columns.load(tmp_path)
+    assert got["scope"]["types"] == ["Crypto"] and len(got["columns"]) == 1
+    #: saving the columns keeps the scope; saving the scope keeps the columns
+    columns.save(tmp_path, {"columns": list(columns.DEFAULT), "phone": 0, "v": got["v"]}, at_ms=7)
+    assert columns.load(tmp_path)["scope"]["types"] == ["Crypto"]
+    columns.save_scope(tmp_path, {"tf": "4h", "types": [], "where": [], "v": columns.load(tmp_path)["scope_v"]}, at_ms=8)
+    assert len(columns.load(tmp_path)["columns"]) == 4
+
+
+def test_an_older_version_is_refused_never_written(tmp_path):
+    """The other device left open (independent review of v1): its save names the version it changed — an older one is
+    refused and the setting written since stays."""
+    columns.save_scope(tmp_path, CRYPTO_BIG, at_ms=10)
+    seen = columns.load(tmp_path)["scope_v"]
+    columns.save_scope(tmp_path, {"tf": "4h", "types": [], "where": [], "v": seen}, at_ms=11)      # the desktop
+    with pytest.raises(columns.Stale):
+        columns.save_scope(tmp_path, {"tf": "1h", "types": ["Stocks"], "where": [], "v": seen}, at_ms=12)   # the phone
+    assert columns.load(tmp_path)["scope"]["tf"] == "4h"
+    #: the columns the same way: kept at 13, a page that saw nothing — or an older version — is refused
+    columns.save(tmp_path, {"columns": [columns.DEFAULT[0]], "phone": 0}, at_ms=13)
+    for old in (None, 1):
+        with pytest.raises(columns.Stale):
+            columns.save(tmp_path, {"columns": list(columns.DEFAULT), "phone": 0, "v": old}, at_ms=14)
+    assert len(columns.load(tmp_path)["columns"]) == 1
+
+
+def test_an_unreadable_setting_is_never_overwritten_silently(tmp_path):
+    (tmp_path / "profile.json").write_text(json.dumps({"markets": {"columns": "?"}, "risk": {"pct": "1"}}))
+    assert columns.load(tmp_path)["columns"] == columns.default()["columns"]
+    columns.save(tmp_path, {"columns": [columns.DEFAULT[0]], "phone": 0}, at_ms=9)
+    doc = json.loads((tmp_path / "profile.json").read_text())
+    assert doc["markets_unreadable"] == {"columns": "?"} and doc["risk"] == {"pct": "1"}
+
+
+def test_the_desk_keeps_the_scope_and_refuses_an_older_one(tmp_path):
+    from openinterests.research.momentum_breakout.web_decide import Desk
+    desk = Desk.__new__(Desk)
+    desk.service = type("S", (), {"_momentum": tmp_path})()
+    desk.clock = lambda: 7
+    code, out = desk.set_scope(dict(CRYPTO_BIG))
+    assert code == 200 and out["scope"]["types"] == ["Crypto"]
+    v = out["scope_v"]
+    desk.clock = lambda: 8
+    assert desk.set_scope({"tf": "4h", "types": [], "where": [], "v": v})[0] == 200
+    code, out = desk.set_scope({"tf": "1h", "types": [], "where": [], "v": v})
+    assert code == 409 and out["ok"] is False and out["scope"]["tf"] == "4h"
+    assert desk.set_scope({"tf": "12h"})[0] == 400
+
+
+# -- in a real browser: the page ranks within the scope as the server does; an older version never wins -------------
+
+playwright = pytest.importorskip("playwright.sync_api")
+from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, browser  # noqa: E402,F401
+
+WIDE = {"tf": "24h", "types": ["Crypto"],
+        "where": [{"metric": "oi", "op": "at_least", "v": ["50M"]},
+                  {"metric": "volume_change", "op": "at_least", "v": ["10"], "win": "24h"}]}
+
+
+def test_the_script_ranks_within_the_scope_exactly_as_the_server(tmp_path, browser):
+    scene = Scene(tmp_path)
+    columns.save_scope(scene.root, WIDE, at_ms=1)
+    scene.render()
+    p = _open(browser, scene.serve())
+    p.evaluate("oiColumns.draw()")
+    #: BTC (+20 %) and WIF (+82.5 %) hold; SUI (0 %) fails; JUP and the gold are out
+    assert set(re.findall(r'data-coin="([^"]+)"', _board(p))) == {"BTC", "WIF"}
+    _same_as_the_server(p, scene)
+
+
+def test_another_device_s_save_wins_the_old_page_is_refused_and_shows_it(tmp_path, browser):
+    scene = Scene(tmp_path)
+    columns.save(scene.root, columns.default(), at_ms=1)
+    scene.render()
+    p = _open(browser, scene.serve())
+    #: THE OTHER DEVICE: Funding rate % highest first, saved since this page loaded
+    other = columns.load(scene.root)
+    other["columns"][3]["order"] = "highest"
+    scene.desk.clock = lambda: 2
+    assert scene.desk.set_columns(other)[0] == 200
+    #: THIS PAGE, STILL ON THE OLD VERSION: its tap is refused; it shows what is kept, the other device's order
+    p.click('[data-col="0"] [data-act="order"]')
+    p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
+    kept = columns.load(scene.root)
+    assert kept["columns"][3]["order"] == "highest" and kept["columns"][0]["order"] == "highest"
+    _same_as_the_server(p, scene)
+
+
+def test_a_render_older_than_the_page_s_setting_never_replaces_it(tmp_path, browser):
+    scene = Scene(tmp_path)
+    columns.save(scene.root, columns.default(), at_ms=1)
+    scene.render()
+    p = _open(browser, scene.serve())
+    old = p.evaluate("JSON.parse(document.getElementById('oidata').textContent)")
+    p.click('[data-col="3"] [data-act="order"]')
+    p.wait_for_selector('[data-col="3"] [aria-label="Highest first"]')
+    #: the minute's refresh brings a page rendered before the tap: the tap stays
+    p.evaluate("d => oiColumns.refresh(d)", old)
+    assert p.evaluate("oiColumns.config().columns[3].order") == "highest"
