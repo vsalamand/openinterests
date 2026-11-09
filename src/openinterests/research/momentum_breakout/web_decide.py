@@ -123,6 +123,8 @@ ASSET_VIEW_PATH = "/api/asset/view"
 #: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
 STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
 ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
+#: THE PANELS OF A MANUAL TRADE STILL A PREPARATION — before Confirm (mandate §1.4: « Préparation : Cancel ; Confirm »)
+_PREPARING = ("to_decide", "confirming", "not_proposed")
 #: ONE PRESS SENDS THE FIGURES SHOWN (§0octies): the block's quote, named
 PLACE_ASSET_PATH = "/api/asset/place"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
@@ -774,6 +776,9 @@ class Desk:
             plan = recs_plan(m)
             limit = (m.get("order") or {}).get("price")
             return {"coin": coin, "plan_id": m["id"], **self._follow(m["id"]),
+                    #: BEFORE CONFIRM IT IS THE PAGE'S PREPARATION (2026-11-09, SOL): its asset's revision, and whether
+                    #: a new visit resets it — the panel says it only while it is one (`_PREPARING`)
+                    "rev": manual.revision(root, coin), "visit_reset": m.get("page", True) is not False,
                     #: THE TRADE AS ITS RECORD STATES IT, for the page's words: side, Market or Limit, its prices, its RR
                     "trade": {"direction": m["direction"], "kind": "limit" if limit else "market", "limit": limit,
                               "stop": m["stop"], "target": m["target"]["price"],
@@ -1328,7 +1333,9 @@ class Desk:
             try:
                 m = manual.create(root, coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": price},
                                   stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000),
-                                  approval_dir=self.service._approval_dir, assisted_prices=options or None)
+                                  approval_dir=self.service._approval_dir, assisted_prices=options or None,
+                                  #: a page's preparation, or one older than revisions — as the draft's reset reads it
+                                  page=d.get("page") is True or not d.get("rev"))
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)
@@ -1346,19 +1353,50 @@ class Desk:
         from openinterests.research import manual, recommendations as recs
         root = Path(self.service._momentum)
         m = manual.live(root, coin, self.service._approval_dir)
-        if m is None or self.state(m["id"]).get("panel") not in ("to_decide", "confirming", "not_proposed"):
+        if m is None or self.state(m["id"]).get("panel") not in _PREPARING:
             return {"ok": False, "say": "Nothing to cancel here.", "state": self.asset(coin)}
         self._give_back(m)
         return {"ok": True, "state": self.asset(coin)}
+
+    def _withdraw(self, m) -> None:
+        """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN — Cancel's own act: its record revoked FIRST (the trader never sends
+        a revoked trade; failed, nothing changed — independent review of #1243), then its proposal rejected if pressed."""
+        from openinterests.research import recommendations as recs
+        pressed = self.state(m["id"]).get("panel") == "confirming"
+        recs.revoke(Path(self.service._momentum), m["id"], at_ms=int(self.clock() * 1000))
+        if pressed:
+            self.press(m["id"], "reject")
+
+    def _still_preparing(self, m) -> bool:
+        """A MANUAL TRADE STILL ITS PAGE'S PREPARATION, PROVED (independent review of #1243: a decisions' register
+        broken read a confirmed order « to decide », and a visit cancelled it): every register read whole — the
+        proposals, the decisions, the trader's —, its proposal read, no decision on it, nothing from the trader for it.
+        Unread or absent is never « a preparation »: the state is kept, Cancel stays its gesture."""
+        from openinterests.research import recommendations_telegram as rt
+        from ..machine.l4 import registry
+        from . import trader
+        try:
+            reads = [registry.read(Path(self.service.repondeur._intentions)),
+                     registry.read(Path(self.service.repondeur._intentions).with_name("decisions.jsonl")),
+                     registry.read(trader.paths(Path(self.service._momentum))["trades"])]
+        except Exception:                                   # noqa: BLE001 — unread: not proved
+            return False
+        #: ABSENT IS NOT EMPTY (consolidated review of #1243 at e339ba5c: the proposals' register gone, a confirmed
+        #: order withdrawn): every register present and whole, and the trade's own proposal read in it
+        if any(r.get("verdict") != registry.INTACT for r in reads):
+            return False
+        idents = {l.get("intention_id") for l in reads[0].get("lines") or () if l.get("event") == "proposée"
+                  and rt.is_recommendation(l) and rt.rec_id_of(l) == m["id"]}
+        if not idents:
+            return False
+        return not any(l.get("intention_id") in idents for r in reads[1:] for l in r.get("lines") or ())
 
     def _give_back(self, m) -> None:
         """A MANUAL TRADE NOT CONFIRMED, WITHDRAWN: its proposal rejected if pressed, its record revoked, its preparation
         given back as it was — each assisted price with its origin (recomputed at the page's next read)."""
         from openinterests.research import manual, recommendations as recs
         root = Path(self.service._momentum)
-        if self.state(m["id"]).get("panel") == "confirming":
-            self.press(m["id"], "reject")
-        recs.revoke(root, m["id"], at_ms=int(self.clock() * 1000))
+        self._withdraw(m)
         limit = (m.get("order") or {}).get("price")
         given = {"direction": m["direction"], "kind": "limit" if limit else "market", "entry": limit, "stop": m["stop"],
                  "target": m["target"]["price"]}
@@ -1385,8 +1423,19 @@ class Desk:
         preparation dropped before any change in it — never a manual trade under way, its order or its position."""
         from openinterests.research import manual
         root = Path(self.service._momentum)
-        if not isinstance(coin, str) or not coin or manual.live(root, coin, self.service._approval_dir) is not None:
+        if not isinstance(coin, str) or not coin:
             return {"ok": False}
+        m = manual.live(root, coin, self.service._approval_dir)
+        if m is not None:
+            #: A TRADE WRITTEN AT « REVIEW ORDER » AND NOT CONFIRMED IS THE PREPARATION (2026-11-09, SOL: kept six days,
+            #: its stop passed): withdrawn as Cancel withdraws it — only the one this visit's page saw (its revision),
+            #: made in a page; confirmed, its order or its position, never
+            if (m.get("page", True) is False or base is None or str(base) != str(manual.revision(root, coin))
+                    or not self._still_preparing(m)):
+                return {"ok": False}
+            self._withdraw(m)
+            manual.drop_draft(root, coin, base=base)
+            return {"ok": True, "rev": manual.revision(root, coin)}
         #: THE PREPARATION THE VISIT SAW, and no newer one (GPT review of #1223's closure: a late reset dropped it); a
         #: reset naming none — a page served before — drops nothing (consolidated review of #1227)
         if base is None or not manual.drop_draft(root, coin, base=base):
