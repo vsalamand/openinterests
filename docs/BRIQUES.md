@@ -30,7 +30,7 @@ lisibles par `git show b9b75d5f:deploy/setup-runner.sh`.
 abandonnés depuis** (décision Vincent, 2026-11-09) quitte `main` à son tour :
 le moteur d'expérience hors `engine.py`, le registre des pré-enregistrements,
 la tour de contrôle et la batterie de stress de Machine, l'ancienne détection
-Momentum, la famille Range Reclaim. Leur dernière version se lit au tag
+Momentum. Leur dernière version se lit au tag
 `code-before-cleanup-2026-11-09` (posé sur `21d3d2e6`) :
 `git show code-before-cleanup-2026-11-09:<chemin>`.
 

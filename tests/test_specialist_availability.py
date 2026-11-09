@@ -151,19 +151,23 @@ def test_a_view_hides_every_row_after_its_last_key():
     assert dict(A._Upto({1: "0.5"}, 1, D)) == {1: D("0.5")}
 
 
-def test_the_admin_examples_decide_through_the_filter(monkeypatch, tmp_path):
+def test_the_scenario_and_the_admin_examples_decide_through_the_filter(monkeypatch, tmp_path):
     appels = []
     vrai = A.decide
 
     def trace(module, T, *a, **k):
         appels.append(T)
         return vrai(module, T, *a, **k)
+    monkeypatch.setattr(scenario, "decide", trace)
     import openinterests.specialists.admin as admin_mod
     monkeypatch.setattr(admin_mod, "decide", trace)
-    defauts = {p.name: p.default for p in VP.PARAMS}
+    from openinterests.specialists import range_reclaim as RR
+    scen = scenario.load(RR.SCENARIO, network=scenario.DEMO)
+    defauts = {p.name: p.default for p in RR.PARAMS}
+    scenario.play(RR, defauts, scen)
     Admin(agents_dir=tmp_path / "a", paper_dir=tmp_path / "p", market=None).example_verdict(
-        VP, {"family": VP.FAMILY, "display": "x"}, defauts, VP.EXAMPLES["silence"])
-    assert appels == [VP.EXAMPLES["silence"]["decision_ts"]]
+        RR, {"family": RR.FAMILY, "display": "x"}, defauts, RR.EXAMPLES["silence"])
+    assert appels == [scen["signal_ts"], RR.EXAMPLES["silence"]["decision_ts"]]
 
 
 class _MarcheSansFunding:

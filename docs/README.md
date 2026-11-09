@@ -71,8 +71,10 @@ paper (`machine/MVP1-PAPER-CONTRACT.md`, `machine/DRIVER*.json`, que lit son
 service) et le contrat des spécialistes (`machine/MVP2-SPECIALIST-CONTRACT*.md`,
 service d'administration). Ces deux services sont l'ancien produit des
 spécialistes ; leur arrêt est une décision distincte, et leurs documents
-suivront leur code. Range Reclaim, l'une de ses familles, a quitté `main` le
-2026-11-09 : aucune reprise n'est prévue.
+suivront leur code. Range Reclaim, l'une de leurs familles, n'est **pas une
+stratégie en attente** et aucune reprise n'est prévue ; son code reste
+seulement tant que ces services tournent, parce que leurs journaux peuvent la
+nommer et la relisent à chaque passage.
 
 ## 4 · L'histoire — [`history/`](history/)
 

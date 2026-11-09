@@ -265,11 +265,12 @@ read: no size ».
 **Nettoyage du dépôt (Vincent, 2026-10-21 ; mandat du 2026-11-08) :** la documentation est rangée
 (`docs/README.md`, PR de nettoyage du 2026-11-08) ; les documents retirés se relisent au tag
 `docs-before-cleanup-2026-11-08` ; ce que le produit n'utilise plus est rangé dans `docs/history/`, sans gel
-(2026-11-09) ; le code abandonné (moteur d'expérience, harnais de Machine, ancienne détection Momentum, Range
-Reclaim) quitte `main` pour le tag `code-before-cleanup-2026-11-09`. Restent sur `main`, liés à des services
-encore en marche ou à des protections : la sonde et le canary de Machine (empreinte du négociant, campagne de
-mutations), le pilote paper et les spécialistes (deux services de l'ancien produit, dont l'arrêt est une décision
-distincte). Le renommage de `research` et `momentum_breakout` reste un chantier distinct.
+(2026-11-09) ; le code abandonné (moteur d'expérience, harnais de Machine, ancienne détection Momentum) quitte `main` pour
+le tag `code-before-cleanup-2026-11-09`. Restent sur `main`, liés à des services encore en marche ou à des
+protections : la sonde et le canary de Machine (empreinte du négociant, campagne de mutations), le pilote paper
+et les spécialistes, Range Reclaim compris (deux services de l'ancien produit, dont l'arrêt est une décision
+distincte ; Range Reclaim n'est pas une stratégie en attente). Le renommage de `research` et
+`momentum_breakout` reste un chantier distinct.
 
 **Ouverts, sans urgence, chacun une décision de Vincent :** la taille minimale du Short A-B-C ; la définition
 du swing failure (checkpoint réservé) ; le sort de Momentum dans le Builder ; une reprise automatique quand une

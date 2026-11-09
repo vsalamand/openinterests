@@ -73,7 +73,7 @@ capital reste protégé par empreinte.
 
 🏷 AU TAG code-before-cleanup-2026-11-09 — le code retiré de main le 2026-11-09
    le moteur d'expérience hors engine.py, research/prereg.py, la tour de contrôle et la
-   batterie de stress de Machine, l'ancienne détection Momentum, Range Reclaim ; liste dans
+   batterie de stress de Machine, l'ancienne détection Momentum ; liste dans
    docs/BRIQUES.md, lisible par `git show code-before-cleanup-2026-11-09:<chemin>`.
 
 🏷 AU TAG docs-before-cleanup-2026-11-08 — les documents retirés de docs/ le 2026-11-08

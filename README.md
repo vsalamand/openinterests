@@ -78,8 +78,8 @@ plus le produit.
   chantiers abandonnés — est rangé dans [`docs/history/`](docs/history/),
   sans gel depuis le 2026-11-09.
 - Le **code abandonné retiré de `main` le 2026-11-09** (moteur d'expérience,
-  harnais de Machine, ancienne détection Momentum, Range Reclaim) se lit au
-  tag `code-before-cleanup-2026-11-09`.
+  harnais de Machine, ancienne détection Momentum) se lit au tag
+  `code-before-cleanup-2026-11-09`.
 - Les **documents retirés de `main` le 2026-11-08** se lisent au tag
   `docs-before-cleanup-2026-11-08` :
   `git show docs-before-cleanup-2026-11-08:docs/<chemin>`.
