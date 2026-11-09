@@ -1,7 +1,7 @@
 """LE RUNNER DE PREMIER CONTACT — cinq verbes sur la chaîne L1→L2→B→C.
 
-Plan externe `docs/machine/PLAN-EXECUTION-EXTERNE.md` §4.1 ; brief
-`docs/tranches/2026-09-09-runner-premier-contact.md`. **Hors ligne** : rien
+Plan externe `docs/history/machine/PLAN-EXECUTION-EXTERNE.md` §4.1 ; brief
+`docs/history/tranches/2026-09-09-runner-premier-contact.md`. **Hors ligne** : rien
 ne se lance sans une autorisation séparée de Vincent.
 
 Il COMPOSE ce qui existe et ne calcule rien. Invariant : toute sortie et

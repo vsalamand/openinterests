@@ -1,6 +1,6 @@
 """THE exp1 ADAPTER — drives the S2 battery from the real engine.
 
-Mandate E2. Plan: `docs/machine/E2-DIAGNOSTIC-MANIFEST.md`, committed BEFORE
+Mandate E2. Plan: `docs/history/machine/E2-DIAGNOSTIC-MANIFEST.md`, committed BEFORE
 the first real run. This module supplies the `measure(variant)` callable the
 E1 battery takes, and nothing else: it computes no verdict, applies no
 threshold, and knows nothing about kills.

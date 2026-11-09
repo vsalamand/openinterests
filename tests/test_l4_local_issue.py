@@ -1,7 +1,7 @@
 """CONSTATER L'ISSUE LOCALE D'UNE INTENTION CONSOMMÉE — prouvée, ou indéterminée.
 
 `MACHINE-V2.md` §2quinquies.4 et §2quinquies.5.4. Brief :
-`docs/tranches/2026-09-15-issue-locale.md`.
+`docs/history/tranches/2026-09-15-issue-locale.md`.
 
 Journaux d'exécution écrits par le VRAI `Journal` ; les pannes de lecture sont
 de vrais fichiers absents, tronqués ou illisibles.

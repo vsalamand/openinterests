@@ -1,4 +1,4 @@
-"""`docs/machine/MACHINE-FACTS.jsonl` — the machine-level truths that are
+"""`docs/history/machine/MACHINE-FACTS.jsonl` — the machine-level truths that are
 not candidate transitions. Append-only, validated, committed.
 
 WHY A SECOND FILE AND NOT MORE LINES IN `REGISTRY.jsonl`
@@ -70,7 +70,7 @@ _REQUIRED = {
     "machine_note": ("kind", "ts", "slot", "text"),
 }
 
-DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "machine"
+DEFAULT_PATH = (Path(__file__).resolve().parents[4] / "docs" / "history" / "machine"
                 / "MACHINE-FACTS.jsonl")
 
 

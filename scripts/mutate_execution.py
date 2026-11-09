@@ -223,7 +223,7 @@ CARRIED = [
     # n'existe pas pour la campagne.
     "tests/test_l4_canary_porte.py",
     "tests/test_l4_canary_telegram.py",
-    "docs/machine/CANARY-TESTNET-PROTOCOLE.md",
+    "docs/history/machine/CANARY-TESTNET-PROTOCOLE.md",
     "tests/l4_telegram_double.py",
     "tests/test_l4_rendering.py",
     # LE SERVICE D'APPROBATION TELEGRAM ET SON TRANSPORT RÉEL : leurs suites

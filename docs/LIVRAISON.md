@@ -98,11 +98,12 @@ Toute modification du contrat de capital, de la clé ou du mainnet est une
 révision hashée décidée par Vincent, et une PR qui les touche attend sa
 ratification.
 
-La recherche d'edge et **Machine**, son ancien produit, sont de l'histoire
-(décision Vincent 2026-11-09) : les roadmaps V5, les protocoles d'expérience,
-`PREREGISTRATIONS.jsonl`, `FREEZE.json` et `MACHINE-V2.md` sont rangés sous
-`docs/history/`, ne sont plus gelés et ne sont plus des exclusions de merge ;
-Git garde chaque version. L'invariant 10/19 protégeait des résultats
+Ce que le produit n'utilise plus est de l'histoire (décision Vincent
+2026-11-09) : la recherche d'edge (roadmaps V5, protocoles d'expérience,
+`PREREGISTRATIONS.jsonl`, `FREEZE.json`), **Machine**, son ancien produit
+(`MACHINE-V2.md`, ses preuves, ses briefs) et les chantiers abandonnés sont
+rangés sous `docs/history/`, ne sont plus gelés et ne sont plus des
+exclusions de merge ; Git garde chaque version. L'invariant 10/19 protégeait des résultats
 d'expérience contre la réoptimisation ; aucune expérience n'est ouverte.
 
 ## Merger

@@ -1,13 +1,13 @@
-# Histoire : la recherche d'edge et Machine
+# Histoire
 
 Rien ici ne décrit l'app actuelle ni ne fonde une décision. Ce qui fait foi :
 [`../README.md`](../README.md) §1.
 
-Ce dossier range les documents de la recherche d'edge (2026-08 → 2026-09-24,
-expériences 1 à 3 closes) et de **Machine**, son exécuteur, l'ancien produit.
-Ils ont quitté la racine de `docs/` et ne sont plus gelés le 2026-11-09
-(décision Vincent) : aucune empreinte, aucune exclusion de merge ; Git garde
-chaque version.
+Ce dossier range tout ce que le produit actuel n'utilise plus (décision
+Vincent, 2026-11-09) : la recherche d'edge (2026-08 → 2026-09-24, expériences
+1 à 3 closes), **Machine**, son exécuteur et l'ancien produit, et les chantiers
+abandonnés depuis. Rien n'y est gelé ni exclu du merge ; Git garde chaque
+version.
 
 | Chemin | Contenu |
 |---|---|
@@ -16,7 +16,10 @@ chaque version.
 | `PREREGISTRATIONS.jsonl` | Le registre des pré-enregistrements |
 | `v5/` | Verdicts, budget de regards, recensements, revues adverses ; `v5/FREEZE.json` garde les empreintes telles qu'elles étaient |
 | `MACHINE-V2.md` | La conception de Machine, journal des révisions en tête |
+| `machine/` | Les preuves de Machine (canary, gate de capital, premier contact Testnet), sa tour de contrôle et ses registres, les diagnostics E2, la création conversationnelle abandonnée, les préparations de campagnes Testnet abandonnées |
+| `tranches/` | Les briefs de livraison de Machine (2026-09-08 → 2026-09-21) |
+| `reviews/` | Le bilan de la campagne Testnet du 2026-10-18 |
 
-Le code de recherche (`research/exp1/`, `research/prereg.py`) et la voie
-historique de la CI lisent ces fichiers à ce chemin. Les documents cités ici
-sous leur ancien chemin `docs/<nom>` sont les mêmes fichiers.
+Le code de recherche, la tour de contrôle de Machine et la voie historique de
+la CI lisent certains de ces fichiers à ces chemins. Un document cité ailleurs
+sous son ancien chemin `docs/<nom>` est le même fichier, ici.

@@ -1,6 +1,6 @@
 """PUBLIER EXACTEMENT LA DÉCISION ENREGISTRÉE.
 
-Brief `docs/tranches/2026-09-14-l4b1-publier-exactement.md`.
+Brief `docs/history/tranches/2026-09-14-l4b1-publier-exactement.md`.
 
 Les deux reproductions du défaut de #467 — nonce substitué, fenêtre
 élargie — sont ici des tests de NON-RÉGRESSION : elles jouent l'appel qui

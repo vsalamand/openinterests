@@ -32,8 +32,7 @@ le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
 | `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
 | `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
-| `docs/history/` | ⚫ la recherche d'edge et Machine, l'ancien produit | **Jamais une autorité pour l'app.** Roadmaps V5, protocoles d'expérience, `PREREGISTRATIONS.jsonl`, `FREEZE.json`, `MACHINE-V2.md` : de l'histoire, plus gelée ni exclue du merge (décision Vincent 2026-11-09) |
-| l'histoire de Machine sous `docs/machine/` | ⚫ idem | Liste et ce que l'app réutilise de Machine : `docs/README.md` §3 |
+| `docs/history/` | ⚫ tout ce que le produit n'utilise plus : la recherche d'edge, Machine (l'ancien produit), les chantiers abandonnés | **Jamais une autorité pour l'app.** Plus rien n'y est gelé ni exclu du merge (décision Vincent 2026-11-09). Contenu : `docs/README.md` §4 ; ce que l'app réutilise de Machine : §3 |
 
 **Époques révolues.** Tout document parlant de briefs, cartes, panel, comex,
 harvest X, confluence, veto = roadmaps v1 → v4 ; la machine de recherche

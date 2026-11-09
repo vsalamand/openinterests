@@ -264,7 +264,7 @@ read: no size ».
 
 **Nettoyage du dépôt (Vincent, 2026-10-21 ; mandat du 2026-11-08) :** la documentation est rangée
 (`docs/README.md`, PR de nettoyage du 2026-11-08) ; les documents retirés se relisent au tag
-`docs-before-cleanup-2026-11-08` ; la recherche d'edge et Machine sont rangées dans `docs/history/`, gel levé
+`docs-before-cleanup-2026-11-08` ; ce que le produit n'utilise plus est rangé dans `docs/history/`, sans gel
 (2026-11-09). Reste à cadrer séparément : le code — `research` et `momentum_breakout` ne
 décrivent plus le produit ; distinguer le code actif à renommer et le code abandonné à supprimer (usages et
 dépendances vérifiés).

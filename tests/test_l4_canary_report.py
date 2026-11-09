@@ -1,4 +1,4 @@
-"""JUGER UN RUN DU CANARY — `docs/tranches/2026-09-17-juger-un-run-du-canary.md`."""
+"""JUGER UN RUN DU CANARY — `docs/history/tranches/2026-09-17-juger-un-run-du-canary.md`."""
 from __future__ import annotations
 
 import json

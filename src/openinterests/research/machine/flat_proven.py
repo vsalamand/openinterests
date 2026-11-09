@@ -3,7 +3,7 @@
 Contrat de preuve L3 v1.2 consolidé **§6.4** et **§5.6**, borné par
 l'**addendum 1.5** (`a7849983…`) qui définit l'identité engagée. Unité C,
 deuxième morceau ; brief
-`docs/tranches/2026-09-09-lecteur-position-nulle-prouvee.md`.
+`docs/history/tranches/2026-09-09-lecteur-position-nulle-prouvee.md`.
 
 `recovery.recover` rend `ARMED` en toutes circonstances : §6.1 met toute
 rupture en `ARMED`, et une reprise qui conclurait elle-même relirait les

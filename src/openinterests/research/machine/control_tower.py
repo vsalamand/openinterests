@@ -1,4 +1,4 @@
-"""`docs/machine/CONTROL-TOWER.md` — the VIEW, regenerated from the sources.
+"""`docs/history/machine/CONTROL-TOWER.md` — the VIEW, regenerated from the sources.
 
 Spec: `docs/history/MACHINE-V2.md` §4 — "Deux fichiers, un principe : le JSONL est
 la vérité, le MD est une vue." This module is the arrow between them.

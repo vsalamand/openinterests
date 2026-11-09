@@ -1,7 +1,7 @@
 """JUGER UN APPUI TELEGRAM — les six conditions, dans l'ordre, sans rien écrire.
 
 `MACHINE-V2.md` §2quinquies.8 point 3. Brief :
-`docs/tranches/2026-09-15-juger-un-appui.md`.
+`docs/history/tranches/2026-09-15-juger-un-appui.md`.
 
 Aucun double : des appuis sont des dictionnaires, les registres de vrais
 fichiers lus par `registry.read`. Identités de DOUBLURE, jamais un vrai

@@ -3,7 +3,7 @@
 
     PYTHONPATH=src python3 scripts/control_tower.py --check
     PYTHONPATH=src python3 scripts/control_tower.py \
-        -o docs/machine/CONTROL-TOWER.md
+        -o docs/history/machine/CONTROL-TOWER.md
 
 Spec: `docs/history/MACHINE-V2.md` §4.2. The JSONL is the truth, this page is a
 view — so the view has to be REGENERABLE, and something has to be able to
@@ -39,7 +39,7 @@ from openinterests.research.machine import control_tower as CT   # noqa: E402
 from openinterests.research.machine import facts as F            # noqa: E402
 from openinterests.research.machine import registry as R         # noqa: E402
 
-TOWER = REPO / "docs" / "machine" / "CONTROL-TOWER.md"
+TOWER = REPO / "docs" / "history" / "machine" / "CONTROL-TOWER.md"
 
 
 def main(argv=None) -> int:

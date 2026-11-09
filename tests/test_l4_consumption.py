@@ -1,6 +1,6 @@
 """CONSOMMER UN ACCORD UNE SEULE FOIS — rattaché au journal d'exécution.
 
-Brief `docs/tranches/2026-09-15-l4c2-consommer-une-fois.md`.
+Brief `docs/history/tranches/2026-09-15-l4c2-consommer-une-fois.md`.
 
 Les registres sont écrits par les vrais écrivains, le journal L1 par le
 vrai `Journal`, et les consommateurs concurrents sont de vrais processus :

@@ -1,6 +1,6 @@
 """LE PORT DE SONDE — il pilote L1 et L2, et il pose un ordre `resting`.
 
-Contrat `docs/machine/L3-PILOT-CONTRACT.md` §2, §5 ; addendum 1 §1, §1bis,
+Contrat `docs/history/machine/L3-PILOT-CONTRACT.md` §2, §5 ; addendum 1 §1, §1bis,
 §3 ; contrat de preuve 1.2 + 1.3 + **addendum 1.4**.
 
 L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT

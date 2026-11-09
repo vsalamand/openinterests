@@ -1,6 +1,6 @@
 """LE PILOTE DE CAMPAGNE — il exécute, il n'autorise pas, et il se réarme.
 
-Contrat `docs/machine/L3-PILOT-CONTRACT.md` ; addendum 1 §2 et §4 ; contrat
+Contrat `docs/history/machine/L3-PILOT-CONTRACT.md` ; addendum 1 §2 et §4 ; contrat
 de preuve L3 §3.2, §5, §6.2, §6.4.
 
 L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT

@@ -1,6 +1,6 @@
 """LE SIGNATAIRE STRICT DU CÂBLAGE DE L'ORDRE APPROUVÉ — et un second runner.
 
-Brief `docs/tranches/2026-09-17-cabler-l-ordre-approuve.md`. `__slots__` :
+Brief `docs/history/tranches/2026-09-17-cabler-l-ordre-approuve.md`. `__slots__` :
 tout attribut non déclaré lève ; `order` exige un `Cloid` et note
 l'expiration À L'INSTANT de l'appel. La FORME du SDK n'est pas prouvée ici.
 

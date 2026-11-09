@@ -1,8 +1,8 @@
 """LE RUNNER DE PREMIER CONTACT — quatre verbes, jugés par leur RÉSULTAT.
 
 Mandat Vincent 2026-09-09 ; brief
-`docs/tranches/2026-09-09-runner-premier-contact.md`. Plan externe
-`docs/machine/PLAN-EXECUTION-EXTERNE.md`.
+`docs/history/tranches/2026-09-09-runner-premier-contact.md`. Plan externe
+`docs/history/machine/PLAN-EXECUTION-EXTERNE.md`.
 
 CE QUE LA VERSION PRÉCÉDENTE A COÛTÉ
 --------------------------------------

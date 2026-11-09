@@ -6,7 +6,7 @@
 > restent la spec gelée et `PREREGISTRATIONS.jsonl`.
 
 **2026-09-02.** Reconstruction depuis `main`, après l'arrêt de la livraison
-précédente ([dossier de clôture](CLOTURE-EXECUTEUR-2026-09-02.md), #404
+précédente ([dossier de clôture](../history/machine/CLOTURE-EXECUTEUR-2026-09-02.md), #404
 rejetée). Aucune ligne de code de #404 n'est reprise ; son dossier a servi
 de **catalogue de défauts et de tests adverses**, jamais de base.
 
@@ -16,7 +16,7 @@ sans en modifier un octet — trois modules neufs (`prelive.py`, `wiring.py`,
 `probe.py`) et un contrôle d'empreintes qui rend le gel vérifiable. Les
 mesures de classe C elles-mêmes exigent l'exchange : elles sont l'objet
 d'une exécution externe, soumise séparément. Le plan est
-[`L3-PLAN.md`](L3-PLAN.md), le dossier le [§10](#10--le-lot-l3--sonde-et-porte-partie-hors-ligne-2026-09-04).
+[`L3-PLAN.md`](../history/machine/L3-PLAN.md), le dossier le [§10](#10--le-lot-l3--sonde-et-porte-partie-hors-ligne-2026-09-04).
 
 **2026-09-04, lot L2 · mise à plat et coupe-circuit.** Deuxième lot du
 mandat MVP 0. Il se pose AU-DESSUS du noyau vérifié, dans

@@ -62,7 +62,7 @@ jobs:
           # La validation historique : le moteur de recherche, l'archive et les
           # registres qu'elle lit. Elle prime sur la voie documentaire, parce
           # qu'un registre est un document que la validation lit.
-          if grep -qE '^(src/openinterests/research/exp1/|src/openinterests/research/machine/(exp1|m1)_adapter\.py|data/hl/|docs/history/|docs/machine/e2/|scripts/e2_diagnostics\.py|scripts/archive_hl\.py|tests/test_e2_adapter\.py|tests/test_m1_adapter\.py)' /tmp/changed; then
+          if grep -qE '^(src/openinterests/research/exp1/|src/openinterests/research/machine/(exp1|m1)_adapter\.py|data/hl/|docs/history/|scripts/e2_diagnostics\.py|scripts/archive_hl\.py|tests/test_e2_adapter\.py|tests/test_m1_adapter\.py)' /tmp/changed; then
             LANE=historical
           fi
           if [ "${{ github.event.inputs.historical }}" = "true" ]; then

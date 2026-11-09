@@ -74,9 +74,9 @@ produit ni une autorité : [`docs/README.md`](docs/README.md) §3 sépare ce qui
 est réutilisé de ce qui est histoire. Ces époques ne décrivent
 plus le produit.
 
-- Les **documents de la recherche d'edge et de Machine** (roadmaps V5,
-  protocoles, registre, `MACHINE-V2.md`) sont rangés dans
-  [`docs/history/`](docs/history/), plus gelés depuis le 2026-11-09.
+- Tout ce que le produit n'utilise plus — la recherche d'edge, Machine, les
+  chantiers abandonnés — est rangé dans [`docs/history/`](docs/history/),
+  sans gel depuis le 2026-11-09.
 - Les **documents retirés de `main` le 2026-11-08** se lisent au tag
   `docs-before-cleanup-2026-11-08` :
   `git show docs-before-cleanup-2026-11-08:docs/<chemin>`.

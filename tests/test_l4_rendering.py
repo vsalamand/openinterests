@@ -1,7 +1,7 @@
 """RENDRE EXACTEMENT UNE FICHE SCELLÉE — ce que le texte dit, et ce qu'il tait.
 
 `MACHINE-V2.md` §2quinquies.8 points 3 et 4 ; brief
-`docs/tranches/2026-09-16-rendre-une-fiche-scellee.md`.
+`docs/history/tranches/2026-09-16-rendre-une-fiche-scellee.md`.
 
 Aucune doublure, aucun réseau, aucune horloge : le rendu est une fonction,
 et ces scènes ne lui donnent que des valeurs. Envoi, clavier et réponse aux

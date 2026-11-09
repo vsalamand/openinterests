@@ -3,7 +3,7 @@
 Contrat de preuve L3 v1.2 consolidé, **§6.2** (les trois mesures du
 transcript brisé) et **§6.3** (le transcript de récupération). Unité C,
 premier morceau ; brief
-`docs/tranches/2026-09-09-recuperation-tentative-rompue.md`.
+`docs/history/tranches/2026-09-09-recuperation-tentative-rompue.md`.
 
 POURQUOI CE MODULE EXISTE
 --------------------------

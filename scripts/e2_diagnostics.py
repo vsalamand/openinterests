@@ -3,7 +3,7 @@
 
     PYTHONPATH=src python3 scripts/e2_diagnostics.py [H1 H2 HR1]
 
-Plan: `docs/machine/E2-DIAGNOSTIC-MANIFEST.md`, committed before the first
+Plan: `docs/history/machine/E2-DIAGNOSTIC-MANIFEST.md`, committed before the first
 run. This script only wires the adapter to the battery and writes the
 report; it decides nothing.
 
@@ -35,7 +35,7 @@ sys.path.insert(0, str(REPO / "src"))
 from openinterests.research.machine import exp1_adapter as A   # noqa: E402
 from openinterests.research.machine import stress              # noqa: E402
 
-OUT = REPO / "docs" / "machine" / "e2"
+OUT = REPO / "docs" / "history" / "machine" / "e2"
 
 #: The E1 thresholds, hashed in the manifest §6. Passed as
 #: `expect_thresholds_sha`, so the battery refuses if a threshold moved.
@@ -58,7 +58,7 @@ def run_one(control: str) -> dict:
                    "ni un T0, ni un gel, ni une preuve sur l'hypothèse. "
                    "Placebo et témoins choisis en 2026-09, jamais "
                    "pré-enregistrés au T0 historique"),
-        "manifest": "docs/machine/E2-DIAGNOSTIC-MANIFEST.md",
+        "manifest": "docs/history/machine/E2-DIAGNOSTIC-MANIFEST.md",
         # PROOF, emitted by the adapter — not the manifest's declaration.
         "windows_requested": [list(w) for w in measure.windows_read],
         "allowed_window": list(A.CONTROLS[control]["window"]),

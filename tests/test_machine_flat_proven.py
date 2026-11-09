@@ -2,7 +2,7 @@
 
 Contrat de preuve L3 v1.2 consolidé §6.4 et §5.6, **addendum 1.5**
 (`a7849983e4eeae658e2ff4cdab3f92d6eec748733cc4886d12723b5e067f60d0`) ;
-brief `docs/tranches/2026-09-09-lecteur-position-nulle-prouvee.md`.
+brief `docs/history/tranches/2026-09-09-lecteur-position-nulle-prouvee.md`.
 
 L'INCERTITUDE QUE CETTE UNITÉ RÉDUIT
 --------------------------------------

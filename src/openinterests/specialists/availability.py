@@ -32,7 +32,7 @@ from decimal import Decimal
 
 HOUR = 3600
 #: The conservative margin of §4. The lag was measured on 2026-09-28 (under
-#: 2.5 s; docs/machine/MVP2-T3-FUNDING-LAG.md): on full-hour decisions any
+#: 2.5 s; docs/history/machine/MVP2-T3-FUNDING-LAG.md): on full-hour decisions any
 #: margin from that lag to one hour admits the same rows, so the hour stays.
 FUNDING_MARGIN_S = HOUR
 CANDLES, FUNDING = "candles", "funding"

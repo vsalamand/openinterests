@@ -6,7 +6,7 @@ seules fenêtres brûlées autorisées ; **aucune donnée remise aux calculs de
 ces runs ne provient de Holdout-2** — c'est l'objet d'un test. Affirmation
 bornée à dessein : elle porte sur les séries remises aux consommateurs du
 chemin corrigé, jamais sur la fenêtre « en général » (arbitrage Vincent,
-`docs/machine/DATA-EPOCHS.md`).
+`docs/history/machine/DATA-EPOCHS.md`).
 
 L'archive est chargée une fois pour toute la session (mémoïsation dans
 l'adaptateur), donc le premier test paie ~10 s et les suivants sont
@@ -352,8 +352,8 @@ def test_the_frozen_parameters_are_restored_even_when_the_body_raises():
 # ---------------------------------- (5) AUCUNE SOURCE PROTÉGÉE MODIFIÉE
 
 PROTECTED = ("docs/history/v5/LOOKS.jsonl", "docs/history/v5/M1-TRIALS.jsonl",
-             "docs/history/PREREGISTRATIONS.jsonl", "docs/machine/REGISTRY.jsonl",
-             "docs/machine/MACHINE-FACTS.jsonl",
+             "docs/history/PREREGISTRATIONS.jsonl", "docs/history/machine/REGISTRY.jsonl",
+             "docs/history/machine/MACHINE-FACTS.jsonl",
              "docs/history/v5/C2-research-readout.json",
              "docs/history/v5/E2-C2-readout.json", "docs/history/v5/FREEZE.json",
              "docs/history/MACHINE-V2.md")
@@ -436,7 +436,7 @@ def test_the_report_hash_covers_the_measurement_not_the_wall_clock():
 def test_the_published_reports_hash_to_what_they_claim():
     mod = _diag_script()
     for ctl in ("H1", "H2", "HR1"):
-        r = json.loads((ROOT / "docs" / "machine" / "e2"
+        r = json.loads((ROOT / "docs" / "history" / "machine" / "e2"
                         / f"STRESS-REPORT-{ctl}.json").read_text())
         assert r["measurement_sha256"] == mod.content_sha(r), ctl
         assert r["e2"]["status"] == "VALID"
@@ -448,7 +448,7 @@ def test_the_published_proof_covers_every_consumer_not_just_endpoints(ctl):
     remises à tous les consommateurs — construction de spans, appartenance
     à l'univers, features, résolution — et pas seulement sur les bornes
     d'entrée/sortie des résolveurs."""
-    r = json.loads((ROOT / "docs" / "machine" / "e2"
+    r = json.loads((ROOT / "docs" / "history" / "machine" / "e2"
                     / f"STRESS-REPORT-{ctl}.json").read_text())["e2"]
     allowed = A.CONTROLS[ctl]["window"]
     proof = r["series_bound_proof"]
@@ -516,7 +516,7 @@ def test_every_invalidated_run_is_kept_with_its_cause_and_a_fingerprint():
     """« On ne fait pas disparaître un run raté » (mandat E2-D), et
     l'empreinte d'un rapport annoté doit rester vérifiable (objection 3)."""
     mod = _diag_script()
-    found = sorted((ROOT / "docs" / "machine" / "e2").glob("*INVALID*.json"))
+    found = sorted((ROOT / "docs" / "history" / "machine" / "e2").glob("*INVALID*.json"))
     # PAS un compte figé : le nombre de reprises n'est pas la propriété, et
     # le figer ne fait que rougir à la reprise suivante. Ce qui compte :
     # chacun est conservé, annoté, vérifiable — et les index se suivent
@@ -736,9 +736,9 @@ def test_the_readout_projects_the_reports_and_invents_no_number():
     mesure : §1.4 avait été rempli avec une instrumentation qui ne voyait
     que les barres de sortie, sous le nom d'une grandeur qui couvre tous
     les accès."""
-    text = (ROOT / "docs" / "machine" / "e2" / "READOUT.md").read_text()
+    text = (ROOT / "docs" / "history" / "machine" / "e2" / "READOUT.md").read_text()
     for ctl in ("H1", "H2", "HR1"):
-        r = json.loads((ROOT / "docs" / "machine" / "e2"
+        r = json.loads((ROOT / "docs" / "history" / "machine" / "e2"
                         / f"STRESS-REPORT-{ctl}.json").read_text())
         assert r["measurement_sha256"][:16] in text, ctl
         assert r["e2"]["resolver_endpoint_max_iso"] in text, ctl

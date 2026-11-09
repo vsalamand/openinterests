@@ -1,5 +1,5 @@
 """LA REPRISE EXACTE D'UNE CAMPAGNE INTERROMPUE — brief
-`docs/tranches/2026-09-16-reprendre-une-campagne.md`.
+`docs/history/tranches/2026-09-16-reprendre-une-campagne.md`.
 
 Le double de la suite est STRICT et DÉTERMINISTE : il ignore le catalogue,
 trouve dans l'arbre le fichier qui diffère du dépôt et décide sur
