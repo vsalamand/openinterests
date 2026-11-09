@@ -1,12 +1,15 @@
-"""WHAT I RISK, LOT 2 · POSITIONS (swing trader experience mandate §1, §7.1): « At the stops » equals the signed sum
-side × quantity × (stop − entry) over the positions whose stop RESTS on Hyperliquid — read, never the plan's —; a
-position without one is counted apart and named; « Usable » is `withdrawable` per DEX, or, its read failed, the last
-read and its hour in amber — never $0; each row says its « to the stop »."""
+"""WHAT I RISK · PORTFOLIO › POSITIONS (swing trader experience mandate §1, §7.1; Portfolio mandate §1.3, lot A):
+« at the stops » equals the signed sum side × quantity × (stop − entry) over the positions whose stop RESTS on
+Hyperliquid — read, never the plan's —; a position without one is counted apart and named; each row its size · value,
+price and P&L in $; on a desktop Size · Entry · Price · Stop · Target · To the stop · P&L, « To the stop » from the price
+now. The positions Hyperliquid holds without a trade of the app: « Opened outside the app », their protection read."""
 from __future__ import annotations
 
 import copy
 import json
 from decimal import Decimal
+
+import pytest
 
 from openinterests.research.momentum_breakout import trades, ui
 from tests.test_momentum_markets_sides import short_position
@@ -35,6 +38,8 @@ def hyperliquid(main=None, xyz=None):
         if body["type"] == "clearinghouseState":
             return {"withdrawable": d["usable"], "assetPositions": [
                 {"position": {"coin": c, "szi": sz, "entryPx": px}} for c, (sz, px) in d["positions"].items()]}
+        if d.get("orders_down"):
+            raise OSError("frontendOpenOrders unreachable")
         return [{"coin": c, "isTrigger": True, "reduceOnly": True, "triggerPx": px, "sz": sz, "orderType": "Stop Market"}
                 for c, (px, sz) in d["stops"].items()]
     return post
@@ -59,11 +64,22 @@ def test_at_the_stops_is_the_signed_sum_of_the_resting_stops_one_without_counted
     #: COINA long 10 from 100, stop 95: −50 · AVAX short 389 from 3.4431, stop 3.60: −389 × 0.1569 = −61.0341
     assert trades.at_the_stop(b["positions"]["COINA"], D("95")) == D("-50")
     assert trades.at_the_stop(b["positions"]["AVAX"], D("3.60")) == D("-61.0341")
-    assert "<i>At the stops</i><b class=\"neg\">−$111.03</b>" in body
-    assert "3 positions · <em class=\"amb\">1 without a stop</em>" in body
-    #: each row its « to the stop », from the price now: COINA 10 × (95 − 104), AVAX −389 × (3.60 − 3.40)
-    assert "−$90.00 to the stop" in body and "−$77.80 to the stop" in body
-    assert '<em class="amb">no stop resting</em>' in body
+    assert ('<div class="plh"><span>3 positions · <em class="amb">1 without a stop</em></span>'
+            '<span class="neg">at the stops −$111.03</span></div>') in body
+    #: no card on top any more (§1.3): Usable lives in the settings
+    assert "acct" not in body and "Usable" not in body and "Long and Short" not in body
+
+
+def test_each_row_says_size_value_price_and_p_and_l_in_dollars(tmp_path):
+    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
+    phone = [m for m in body.split('<a class="row"')[1:]]
+    #: COINA long 10 from 100 at 104: +$40.00 · AVAX short 389 from 3.4431 at 3.40: +$16.77
+    assert '<div class="sub">10 COINA · $1,040</div>' in phone[0]
+    assert '<div class="px" data-px>$104.00</div><div class="fig pos" data-pnl data-tone>+$40.00</div>' in phone[0]
+    assert '<div class="sub">389 AVAX · $1,323</div>' in phone[1] and "+$16.77" in phone[1]
+    #: COINC without a stop: said on its line, in amber
+    assert '<div class="sub">4 COINC · $84 · <em class="amb">No stop</em></div>' in phone[2]
+    assert "%" not in "".join(phone)
 
 
 def test_a_stop_above_a_long_s_entry_protects_a_gain(tmp_path):
@@ -71,36 +87,36 @@ def test_a_stop_above_a_long_s_entry_protects_a_gain(tmp_path):
     assert trades.at_the_stop(pos, D("115")) == D("150") and trades.to_the_stop(pos, D("115"), D("120")) == D("-50")
 
 
-def test_usable_is_withdrawable_per_dex_and_a_failed_read_its_last_read_in_amber_never_zero(tmp_path):
-    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    #: ONE LINE PER DEX, each amount named by its DEX (UX 1, Vincent 2026-10-18)
-    assert ('<div class="dexl main"><span>Hyperliquid</span><b>$54.04</b></div>'
-            '<div class="dexl"><span>xyz</span><b>$12.00</b></div>') in body
-    _b, body = scene(tmp_path, xyz=None)                       # xyz unreadable now: its last read, named so
-    assert f'<span>xyz</span><b class="amb">Last read $12.00 · {ui.paris(NOW)}</b>' in body
-    (tmp_path / trades.MARGIN_FILE).unlink()
-    _b, body = scene(tmp_path, xyz=None)                       # never read: not available, never $0
-    assert '<span>xyz</span><b class="amb">Not available</b>' in body and "xyz $0" not in body
-
-
 def test_an_unread_main_dex_says_its_positions_not_read_never_a_sum(tmp_path):
     held = [long_position("COINA", "100")]
     b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=hyperliquid(None, None))
     body = trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b)
-    assert '<b class="amb">—</b>' in body and '<em class="amb">1 not read</em>' in body
-    assert '<em class="amb">stop not read</em>' in body and "$0.00" not in body
-    assert "Long and Short not read" in body
+    assert '<span>1 position · <em class="amb">1 not read</em></span><span class="amb">at the stops —</span>' in body
+    assert '<em class="amb">Stop unknown</em>' in body and "$0.00" not in body
 
 
-def test_the_desktop_reads_stop_at_the_stop_and_to_the_stop(tmp_path):
+def test_the_desktop_reads_size_entry_price_stop_target_to_the_stop_and_p_and_l(tmp_path):
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    assert '<span class="col">At the stop</span><span class="col">To the stop</span>' in body
-    assert '<span class="col">$95.000</span><span class="col neg">−$50.00</span><span class="col neg">−$90.00</span>' in body
+    assert ('<span class="col">Size</span><span class="col">Entry</span><span class="col">Price</span><span class="col">'
+            'Stop</span><span class="col">Target</span><span class="col">To the stop</span><span class="col">P&amp;L</span>'
+            ) in body
+    #: COINA: To the stop 10 × (95 − 104) = −$90.00, from the price now; AVAX −389 × (3.60 − 3.40) = −$77.80
+    assert ('<span class="col">10 COINA<small>$1,040</small></span><span class="col">$100.00</span><span class="col" '
+            'data-px>$104.00</span><span class="col">$95.000</span>') in body
+    assert '<b class="neg" data-tostop data-tone>−$90.00</b>' in body and '>−$77.80</b>' in body
+    #: in R of the initial risk, live: the stop the row carries
+    assert 'data-stop="95"' in body and "<span data-tsr>" in body and "<span data-r>" in body
 
 
-def test_without_a_book_positions_reads_as_before(tmp_path):
+def test_without_a_book_positions_reads_the_records(tmp_path):
     held = [long_position("COINA", "100")]
-    assert "At the stops" not in trades.positions_body(held, marks={"COINA": D("104")}, capture=None)
+    body = trades.positions_body(held, marks={"COINA": D("104")}, capture=None)
+    assert '<div class="plh"><span>1 position</span></div>' in body and "at the stops" not in body
+    assert '<div class="sub">10 COINA · $1,040</div>' in body and "+$40.00" in body
+
+
+def test_no_position_says_so_never_an_empty_list():
+    assert '<div class="empty">No position</div>' in trades.positions_body([], marks={}, capture=None)
 
 
 def test_the_minute_s_render_reads_the_book():
@@ -110,14 +126,48 @@ def test_the_minute_s_render_reads_the_book():
     assert "read_book=mb_trades.read_book" in text
 
 
-
-def test_the_exposure_long_and_short_is_each_side_s_value_at_the_price_now(tmp_path):
-    """The mandate's « Long et Short » (UX 1 review, Vincent 2026-10-18): each side's open value at the price now."""
-    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    #: longs: COINA 10 × 104 + COINC 4 × 21 = 1,124 · short: AVAX 389 × 3.40 = 1,322.60
-    assert '<span>Long <b>$1,124.00</b></span><span>Short <b>$1,322.60</b></span>' in body
-
-
 def test_a_last_read_of_another_day_says_its_day():
     assert trades._when(NOW, NOW + 3_600_000) == ui.paris(NOW)
     assert trades._when(NOW, NOW + 2 * 86_400_000).startswith(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"))
+
+
+# -- opened outside the app (§1.3, decision 3 of §0ter) -------------------------------------------------------------
+
+OUTSIDE = {"usable": "12", "positions": {"xyz:GOLD": ("2", "4000"), "xyz:SILVER": ("-10", "50"),
+                                         "xyz:OIL": ("5", "70"), "xyz:CORN": ("3", "4")},
+           "stops": {"xyz:GOLD": ("3900", "2"), "xyz:SILVER": ("52", "4")}}
+
+
+def _outside(body):
+    return body.split('<div class="plh"><span>Opened outside the app</span></div>')[1]
+
+
+@pytest.mark.parametrize("coin, state", [("GOLD", "Protected"), ("SILVER", '<em class="amb">Partly protected</em>'),
+                                         ("OIL", '<em class="amb">No stop</em>')])
+def test_a_position_outside_the_app_says_its_protection_read(tmp_path, coin, state):
+    _b, body = scene(tmp_path, xyz=OUTSIDE)
+    row = next(r for r in _outside(body).split('<a class="row"')[1:] if f'data-coin="xyz:{coin}"' in r)
+    assert f" · {state}</div>" in row and f'href="/asset/xyz-{coin.lower()}/"' in row
+    #: no R, no gesture: its P&L in $ alone, no risk carried
+    assert "data-risk" not in row and "data-r>" not in row and "<button" not in row
+
+
+def test_its_stops_unread_say_stop_unknown_never_no_stop(tmp_path):
+    _b, body = scene(tmp_path, xyz=dict(OUTSIDE, orders_down=True))
+    rows = _outside(body)
+    assert rows.count('<em class="amb">Stop unknown</em></div>') == 4 and "Protected" not in rows
+
+
+def test_outside_the_app_only_the_positions_no_trade_of_the_app_holds(tmp_path):
+    _b, body = scene(tmp_path, xyz=OUTSIDE)
+    rows = _outside(body)
+    assert "COINA" not in rows and "AVAX" not in rows and rows.count('<a class="row"') == 4
+    #: a short's side, its size unsigned; its P&L from the price when Hyperliquid's own is not given, live after
+    assert '<span class="pill side short">Short</span>' in rows and "10 SILVER · $500" in rows
+
+
+def test_only_outside_positions_no_empty_line(tmp_path):
+    b = trades.book(tmp_path, ADDRESS, coins=[], now_ms=NOW, post=hyperliquid(
+        {"usable": "1", "positions": {"ETH": ("1", "3000")}, "stops": {}}, {"usable": "0", "positions": {}, "stops": {}}))
+    body = trades.positions_body([], marks={}, capture=None, book=b)
+    assert "No position" not in body and "Opened outside the app" in body and "positions" not in body

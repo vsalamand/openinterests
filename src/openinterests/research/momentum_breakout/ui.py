@@ -250,6 +250,12 @@ nav.desk{display:none}
 .ppill{display:flex;width:max-content;align-items:center;gap:7px;margin-top:10px;padding:4px 11px;border-radius:999px;
  background:#1C1C20;border:1px solid #2A2A2F;font-size:13px;color:#C8C8C4}
 .ppill i{width:7px;height:7px;border-radius:50%;background:#F0A93B}
+/* PORTFOLIO › POSITIONS (§1.3): « N positions · at the stops », « N orders », « Opened outside the app »; on a desktop
+   each column its figure and, under it, its $ or its R */
+.plh{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 6px;font-size:13.5px;color:#9A9A96;
+ border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}.plh .neg{color:#FB7185}.plh .pos{color:#4ADE80}
+.pill.ord{background:#232327;color:#C8C8C4}
+.col small{display:block;margin-top:2px;font-size:13px;color:#9A9A96}.col b{font-weight:500}
 /* PORTFOLIO'S VIEWS (Portfolio mandate §1.2): Positions · History · Risk · Playbook under the header, the view lit */
 .pviews{display:flex;gap:22px;margin:6px 16px 0;border-bottom:1px solid rgba(255,255,255,.08);overflow-x:auto;scrollbar-width:none}
 .pviews::-webkit-scrollbar{display:none}
@@ -282,6 +288,7 @@ nav.desk{display:none}
  .col.n{width:94px}
  .lh .col{font-size:11.5px}
  .pviews{margin:6px 12px 0}
+ .plh{padding-left:12px;padding-right:12px}
  .phead{display:grid;grid-template-columns:auto minmax(0,520px);grid-template-areas:"bal spark" "d24 spark" "pill pill";
   column-gap:48px;align-items:end;justify-content:start;padding:18px 12px 8px}
  .pbal{grid-area:bal}.p24{grid-area:d24}.ppill{grid-area:pill}.spark{grid-area:spark;margin:0;height:48px;width:520px}
@@ -398,11 +405,17 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
   if(r.dataset.kind==="plan")r.querySelectorAll("[data-stopd]").forEach(function(e){var s=+r.dataset.stop,
     d=(r.dataset.side==="short"?s-p:p-s)/p;e.textContent=d>0?"stop −"+(d*100).toFixed(1)+"%":"stop —";});
 });}
+function usd(x){return (x>0?"+":x<0?"−":"")+"$"+Math.abs(x).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function rr(x){return (x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
+function toned(e,x){if(e.hasAttribute("data-tone")){e.classList.toggle("pos",x>0);e.classList.toggle("neg",x<0);}}
 function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){
   var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size+(+b.dataset.carry||0),k=+b.dataset.risk;
-  var q=b.querySelector("[data-pnl]"),r=b.querySelector("[data-r]");
-  if(q)q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
-  if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
+  //: EVERY FIGURE OF THE POSITION: its P&L on a phone's row and in a desktop's column (Portfolio, lot A)
+  b.querySelectorAll("[data-pnl]").forEach(function(q){q.textContent=usd(pnl);toned(q,pnl);});
+  if(k>0)b.querySelectorAll("[data-r]").forEach(function(r){r.textContent=rr(pnl/k);});
+  //: TO THE STOP FOLLOWS THE PRICE (Portfolio mandate §1.3): side × quantity × (stop − price), the signed size its side
+  if(b.dataset.stop)b.querySelectorAll("[data-tostop]").forEach(function(e){var t=b.dataset.size*(b.dataset.stop-v);
+    e.textContent=usd(t);toned(e,t);var w=e.parentNode.querySelector("[data-tsr]");if(w&&k>0)w.textContent=rr(t/k);});
   var g=b.querySelector("[data-pct]");if(g){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1);
     g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";}
   b.classList.toggle("loss",pnl<0);});}

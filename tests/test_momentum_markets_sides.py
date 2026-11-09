@@ -51,14 +51,14 @@ def test_the_journal_names_a_plan_ended_by_its_stop_stop_crossed():
 
 def test_positions_lists_a_short_with_the_gain_of_a_short():
     body = trades.positions_body([short_position()], marks={"AVAX": D("3.40")}, capture=None)
-    assert rows(body) == ["AVAX"] and 'data-side="short"' in body
-    #: (3.40 / 3.4431 − 1) = −1.25 %: a gain for a short
-    assert '<div class="fig pos" data-fig>+1.25%</div>' in body
+    assert rows(body) == ["AVAX"] and '<span class="pill side short">Short</span>' in body
+    #: the price under the entry: a gain for a short, in $ (Portfolio mandate §1.3)
+    assert '<div class="fig pos" data-pnl data-tone>+$' in body and 'data-size="-' in body
 
 
 def test_positions_lists_a_long_as_before():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
-    assert 'data-side="long"' in body and '<div class="fig pos" data-fig>+0.55%</div>' in body
+    assert '<span class="pill side">Long</span>' in body and '<div class="fig pos" data-pnl data-tone>+$0.50</div>' in body
 
 
 def test_the_browser_inverts_a_short_s_change_and_computes_its_rr():
@@ -81,7 +81,7 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     s.tn.cycle(dt=11)
     assert any(e["kind"] == "filled" for e in recs.events_of(s.tn.sc.root, r["id"]))
     files = s.site()
-    assert re.findall(r'data-coin="([^"]+)" data-kind="position"', files["portfolio/index.html"]) == ["COINB"]
+    assert re.findall(r'data-coin="([^"]+)" data-kind="held"', files["portfolio/index.html"]) == ["COINB"]
     #: and Markets says it on its market's row, opening its asset's page, its trade followed there (arbitrages G, L)
     assert re.search(r'<a class="row cr" href="/asset/coinb/[^"]*" data-net="main" data-coin="COINB">.*?<span class="stag">Long</span>',
                      files["index.html"])

@@ -230,10 +230,10 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "prepared" and o["margin"] > 0
-    assert "Orders · 1" in html and "Waiting · ≤ $3.5333 at once · after 1H close &gt; 6-candle high · until" in html
-    risk = trades.orders_at_stops(orders)
-    assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # a long's stop under its price
-    assert f"orders {trades.money(risk)} if filled" in html and "In orders" in html
+    #: PORTFOLIO › POSITIONS (Portfolio mandate §1.3): « 1 order », its kind and state, its price and size · value
+    assert '<div class="plh"><span>1 order</span></div>' in html and '<div class="sub">Market buy · Waiting</div>' in html
+    assert '<div class="px">$3.5333</div>' in html and f"{o['qty'].normalize():f} COINA · $" in html
+    assert "if filled" not in html and "In orders" not in html                    # the cards are gone (§1.3)
     assert f'href="{ui.wait_href(s.w["id"])}"' in html
 
 
@@ -243,7 +243,8 @@ def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "resting"
-    assert f"Resting · limit $3.3000 · {D(str(line['quantity'])).normalize():f} COINA · $" in html and " held · until" in html
+    assert '<div class="sub">Limit buy · Resting</div>' in html and '<div class="px">$3.3000</div>' in html
+    assert f"{D(str(line['quantity'])).normalize():f} COINA · $" in html
 
 
 def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_types):
@@ -459,7 +460,8 @@ def test_a_part_filled_is_a_position_with_its_gestures_and_its_rest_s_cancel(tmp
     #: Positions: the part a position, its rest an order — the count and the rows agree
     orders, html = positions_of(s)
     [o] = orders
-    assert o["state"] == "partly" and f"{(q - 4).normalize():f} of {q.normalize():f} left" in html
+    assert o["state"] == "partly" and '<div class="sub">Limit buy · Partly filled</div>' in html
+    assert f"{(q - 4).normalize():f} COINA · $" in html                                 # what is left to fill
 
 
 def test_the_stop_is_said_resting_only_on_the_trader_s_own_stop_covering_what_is_held(tmp_path, sdk_types):
