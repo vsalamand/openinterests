@@ -29,7 +29,7 @@ le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
 | `docs/PILOTAGE.md` | 🟢 l'état courant et les prochaines décisions | Se réécrit, ne s'empile pas |
 | le mandat que PILOTAGE désigne, sous `docs/machine/` | 🟢 le chantier en cours (aujourd'hui `MANUAL-TRADE-PROCESS-MANDATE.md`) | Ratifié par Vincent ; ses révisions sont datées en tête |
 | `docs/LIVRAISON.md` | 🟢 livraison, preuve, merge | Une seule autorité (§6) |
-| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
+| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Révision R5 : clé d'agent jamais maîtresse, consentement Mainnet explicite, chaque entrée confirmée par Vincent ; paramètres économiques au Profil, aucun montant. Toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
 | `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
 | `docs/history/` | ⚫ tout ce que le produit n'utilise plus : la recherche d'edge, Machine (l'ancien produit), les chantiers abandonnés | **Jamais une autorité pour l'app.** Plus rien n'y est gelé ni exclu du merge (décision Vincent 2026-11-09). Contenu : `docs/README.md` §4 ; ce que l'app réutilise de Machine : §3 |
@@ -191,6 +191,8 @@ branche → commits → PR (résultat · risque · preuve) → CI verte (< 5 min
 étiquette `stop` n'est posée, que son merge n'exécute aucune action externe
 et qu'elle ne touche aucune exclusion de `docs/LIVRAISON.md`, « Merger » ;
 sinon, livrer, rapporter la tête exacte, attendre la ratification unique de
-Vincent, puis merger mécaniquement. **Aucun testnet, aucune clé, aucun
+Vincent, puis merger mécaniquement. **L'agent intègre lui-même jusqu'au
+résultat livré** et ne propose jamais à Vincent de merger : règle dans
+[`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Merger ». **Aucun testnet, aucune clé, aucun
 capital sans un GO explicite de Vincent** — le Skill `checkpoint` est le
 seul Skill de livraison, et il ne se charge jamais seul.

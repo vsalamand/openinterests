@@ -84,12 +84,14 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
 
 ## Ce qui reste protégé par empreinte
 
-Le **contrat de capital**, `docs/CONTRAT-CAPITAL.md` (le §2bis de Machine V2,
-déplacé tel quel : l'invariant de la clé d'agent, le consentement mainnet et
-le plafond `B_acc ≤ 50 $`), seul. Son empreinte en vigueur :
+Le **contrat de capital**, `docs/CONTRAT-CAPITAL.md` (révision R5 amendée,
+ratifiée par Vincent : la clé d'agent, le consentement Mainnet, la
+confirmation de chaque entrée ; les paramètres économiques au Profil, la
+taille au minimum de trois, sans aucun montant), seul. Son empreinte en
+vigueur :
 
 ```
-sha256 44fa3dfe79171610dbc2d64ddc69b393085222519207e3f8c88fb49028057ca0
+sha256 5cc67bd2ee4ec9f22d91b643d59f999c82d1a6d01c082736eec1beca41d30b7a
 ```
 
 Toute modification du contrat de capital, de la clé ou du mainnet est une
@@ -113,6 +115,24 @@ testnet, ni exchange, ni clé, ni VPS opérationnel, ni capital) ; elle ne
 touche aucune exclusion ci-dessous. Sinon : livrer, rapporter la tête exacte
 et ses preuves, attendre la ratification unique de Vincent, puis merger
 mécaniquement.
+
+**L'agent est responsable de l'intégration jusqu'au résultat livré**
+(règle permanente de Vincent, 2026-11-09). Il ne propose jamais à Vincent
+de merger lui-même une PR :
+- dans le périmètre autorisé, il fait les vérifications, attend la CI et
+  merge, sans confirmation supplémentaire ;
+- quand une décision est réservée à Vincent, il lui demande cette décision
+  ou la ratification nécessaire, et seulement elle ; dès qu'elle est
+  acquise, il merge lui-même. La formulation est « ratifiée par Vincent,
+  puis mergée par l'agent », jamais « mergée par Vincent » ;
+- un refus de permission ne transfère pas la manipulation à Vincent :
+  l'agent en diagnostique la cause et emprunte les voies autorisées ; si
+  une intervention dans la configuration personnelle de Vincent est
+  indispensable, il présente une correction durable et précisément
+  limitée, jamais un déblocage à répéter à chaque PR ; il respecte les
+  refus de l'outil, sans les contourner ;
+- aucune permission de trading, de Mainnet ou de déploiement ne découle
+  de cette règle.
 
 **Ce qu'un merge autonome ne touche jamais** : `docs/CONTRAT-CAPITAL.md` ;
 `.github/workflows/` (le juge ne se juge pas seul) ; `deploy/`, à
