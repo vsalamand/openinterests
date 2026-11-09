@@ -290,4 +290,4 @@ def edit_page(ident: str, name: str) -> str:
             '<div class="btns"><button id="oidiscard">Discard draft</button><button class="primary" id="oisave">Save</button></div>'
             f'<script type="application/json" id="oicat">{json.dumps(cat).replace("</", "<\\/")}</script>'
             f'<script>{SCRIPT}</script>')
-    return ui.shell(f"{name} draft", "Playbook", body, tabs=False)
+    return ui.shell(f"{name} draft", "Portfolio", body, tabs=False)

@@ -19,22 +19,18 @@ from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid sea
 def test_the_messages_and_the_pages_name_testnet(monkeypatch):
     monkeypatch.setenv("OI_NETWORK", "testnet")
     assert testnet._head(3, "BTC", "order sent").endswith(" · Testnet")
-    assert '<summary>Testnet' in ui.shell("Positions", "Positions", "")
+    assert '<span class="netl">Testnet</span>' in ui.shell("Portfolio", "Portfolio", "")
     assert "Testnet orders are off" in rt.TRANSIENT
 
 
-def test_on_mainnet_no_message_nor_menu_names_the_network(monkeypatch):
+def test_on_mainnet_no_message_nor_label_names_the_network(monkeypatch):
     """Vincent, 2026-10-19: « il est hors de question d'afficher le nom du réseau […] ni nulle part ailleurs ». The
-    account menu is an icon (Vincent, 2026-10-20: « juste un icone suffit ici »); the account, inside it."""
+    account menu is gone (Portfolio mandate §1.1): on Mainnet the top bar names nothing."""
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     assert testnet._head(3, "BTC", "order sent") == "<b>#3 BTC · order sent</b>"
-    shell = ui.shell("Positions", "Positions", "")
-    assert "Mainnet" not in shell and f'<summary aria-label="Account">{ui.ICON_ACCOUNT}</summary>' in shell
-    assert "acctid" not in shell
     with ui.account("0x2e5000000000000000000000000000000000006ba7"):
-        shell = ui.shell("Positions", "Positions", "")
-    assert f'<summary aria-label="Account">{ui.ICON_ACCOUNT}</summary>' in shell
-    assert '<div class="acctid">0x2e50…6ba7</div>' in shell
+        shell = ui.shell("Portfolio", "Portfolio", "")
+    assert "Mainnet" not in shell and "netl" not in shell and "acctm" not in shell
     assert "orders are off" in rt.TRANSIENT and "orders are not authorized" in rt.TRANSIENT
 
 

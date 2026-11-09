@@ -27,12 +27,6 @@ def _site(tmp_path, *names):
     return {**notifications_page.render(tmp_path), **ui.assets()}
 
 
-def test_the_account_menu_names_notifications_under_capital_and_risk():
-    from openinterests.research.momentum_breakout import ui
-    menu = ui.account_menu("Testnet")
-    assert menu.index('href="profile/capital/">Capital and risk') < menu.index('href="profile/notifications/">Notifications')
-
-
 def test_the_page_says_the_saved_preference_s_summary_and_no_sentence(tmp_path):
     from openinterests.research.strategies import notifications_page as P
     recaps.write(tmp_path, {"mode": "times", "times": ["18:00", "08:00"], "days": ["Mon", "Tue", "Wed", "Thu", "Fri"]},

@@ -1051,12 +1051,12 @@ def running_view(f, *, candles, capture, marks, account, now_ms, orders, history
         body = trade_view.position_page(f, pos, hl, orders, top=top, p=p, capture=capture, now_ms=now_ms,
                                         perps=perps(values, before=(oi_24h or {}).get(coin)),
                                         net=provisional_net(pos, hl, orders, known), facts=facts)
-        return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, net_tag()), tabs=False)
+        return ui.shell(f"{ui.short(coin)} position", "Portfolio", _live(body, coin, net_tag()), tabs=False)
     body = (head(coin, mark, back="index.html", strategy=ui.strategy_name(f)) + stats(coin, capture, now_ms=now_ms)
             + '<div class="tgrid"><div class="tchart">' + (chart_html(p) if p else "") + "</div>"
             + '<div class="tside">' + position_block(f, pos, hl, orders, coin=coin)
             + "</div></div>" + criteria(f, now=now))
-    return ui.shell(f"{ui.short(coin)} position", "Positions", _live(body, coin, net_tag()), tabs=False)
+    return ui.shell(f"{ui.short(coin)} position", "Portfolio", _live(body, coin, net_tag()), tabs=False)
 
 
 def provisional_net(pos, hl, orders, known) -> "dict | None":

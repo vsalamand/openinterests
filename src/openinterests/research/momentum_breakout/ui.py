@@ -35,10 +35,11 @@ H4_MS = 4 * 3600 * 1000
 SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
-#: THREE TABS (manual trade process mandate, revision 6, §0quinquies.6, lot 0): the Playbook — the strategies' list,
-#: « Playbook » since Vincent's 2026-10-27 — is reached from the account menu (`account_menu`), at the same address;
-#: the Performance page is removed (Vincent, 2026-11-02), its net per strategy read in the Journal
-TABS = (("Markets", "index.html"), ("Positions", "positions.html"), ("Journal", "journal.html"))
+#: TWO TABS, MARKETS AND PORTFOLIO (Portfolio mandate §1.1, lot A): Positions, the Journal (History), Capital and risk
+#: (Risk) and the Playbook are Portfolio's views; their former addresses answer 301 (`dashboard_server.former_address`)
+TABS = (("Markets", "index.html"), ("Portfolio", "portfolio/"))
+#: THE PHONE'S BOTTOM BAR (§1.1): Search between the two tabs — it leaves the phone's top bar
+PHONE_TABS = (("Markets", "index.html"), ("Search", "search.html"), ("Portfolio", "portfolio/"))
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&display=swap")
 
@@ -225,17 +226,21 @@ nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items
 nav.tabs a.on{color:#F2F2F0;font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 nav.desk{display:none}
-.acctm{position:relative;font-size:13px}
-.acctm summary{list-style:none;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;
- border-radius:10px;color:#9A9A96;cursor:pointer}.acctm summary::-webkit-details-marker{display:none}
-.acctm summary svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
-.acctm summary svg.acct-i{width:22px;height:22px;stroke-width:1.8}
-.acctm[open] summary{background:#1B1B1F;color:#F2F2F0}
-.acctmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;padding:6px;border-radius:12px;
- background:#141416;border:1px solid #2A2A2F;box-shadow:0 12px 32px rgba(0,0,0,.5)}
-.acctid{padding:8px 10px;color:#6E6E6A;white-space:nowrap;font-variant-numeric:tabular-nums}
-.acctmenu a{display:flex;align-items:center;min-height:44px;padding:0 10px;border-radius:8px;font-size:15px;color:#F2F2F0}
-@media(hover:hover){.acctmenu a:hover{background:#1F1F24}}
+/* THE NETWORK, A LABEL AT THE TOP RIGHT OF EVERY SCREEN (Portfolio mandate §1.1): no menu; Search leaves the phone's top
+   bar for its bottom bar */
+.netl{display:inline-flex;align-items:center;min-height:36px;padding:0 4px;font-size:13px;color:#9A9A96;white-space:nowrap}
+@media(max-width:899px){.top .nsearch{display:none}}
+/* ONE ⓘ, ONE SHEET, ONE TOAST FOR EVERY SCREEN (§0ter.4): the ⓘ opens one line on a tap, closed by a tap outside; the
+   sheet is Markets' (`.cpop`, a bottom sheet on a phone, a panel under its button on a desktop); the toast the asset
+   page's (`.oitoast`) — `oiUI` in the script */
+.oii{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-6px -2px;padding:0;
+ border:0;background:none;color:#8C8C88;cursor:pointer;vertical-align:middle}
+.oii svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;
+ background:#1B1B1F;border:1px solid #2A2A2F;box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:13.5px;color:#F2F2F0}
+.cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
+ border-bottom:1px solid #1F1F24;font-size:15px}.cpop .srow:last-child{border-bottom:0}
+.cpop .srow b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 @media(min-width:900px){
  .posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}
  body{padding-bottom:40px}
@@ -264,13 +269,11 @@ nav.desk{display:none}
 """
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
-ICON_DOWN = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"></path></svg>'
-ICON_ACCOUNT = ('<svg class="acct-i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle>'
-                '<path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"></path></svg>')
+ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>'
 TAB_ICONS = {
     "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
-    "Positions": '<path d="M4 17l5-5 4 3 7-8"></path><path d="M4 20h16"></path>',
-    "Journal": '<path d="M6 4h12v16H6z"></path><path d="M9 9h6M9 13h6"></path>',
+    "Search": '<circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path>',
+    "Portfolio": '<rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path>',
 }
 
 #: LIVE PRICES, READ BY THE BROWSER (Vincent, 2026-10-05): Hyperliquid's public
@@ -411,7 +414,7 @@ fund();setInterval(fund,1000);
 var pg=document.querySelector(".page"),served=pg?pg.innerHTML:null;
 //: A MENU OPEN HOLDS IT TOO (Vincent's test, 2026-11-03: a column being made, lost to the minute's reload): Markets'
 //: menus and sheets (`.cpop`), whatever page holds them
-function again(){if(document.querySelector("[data-still],.cpop,.cscrim"))return setTimeout(again,60000);
+function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;
@@ -429,9 +432,31 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim"))return 
 if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")&&!document.getElementById("oiprep")
    &&!/^\/trade\//.test(location.pathname))
   setTimeout(again,60000);
-document.addEventListener("click",function(e){document.querySelectorAll("details.acctm[open]").forEach(function(d){
-  if(!d.contains(e.target))d.removeAttribute("open");});});
 })();
+//: ONE ⓘ, ONE SHEET, ONE TOAST (Portfolio mandate §0ter.4), Markets' grammar: a ⓘ (`ui.info`) says its one line under
+//: it, closed by any tap outside; a button `data-sheet` opens its `<template>` (`ui.sheet`) — a bottom sheet on a phone,
+//: a panel under the button on a desktop —, closed by its scrim, a tap outside or Escape; `oiUI.toast` the asset page's
+(function(){var P=null,S=null,T=null;
+function shut(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}if(T){T.remove();T=null;}}
+function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;shut();P=document.createElement("div");
+  P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label",t.dataset.title||"");
+  P.innerHTML='<div class="ph3">'+(t.dataset.title||"")+"</div>"+t.innerHTML;
+  if(window.innerWidth<900){S=document.createElement("div");S.className="cscrim";document.body.appendChild(S);
+    P.classList.add("sheet");document.body.appendChild(P);return;}
+  var r=b.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
+  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.right-w,window.scrollX+innerWidth-w-8))+"px";}
+function tip(b){shut();T=document.createElement("div");T.className="oitip";T.setAttribute("role","tooltip");
+  T.textContent=b.dataset.tip;document.body.appendChild(T);var r=b.getBoundingClientRect(),w=T.offsetWidth;
+  T.style.top=(window.scrollY+r.bottom+6)+"px";T.style.left=Math.max(8,Math.min(window.scrollX+r.left+r.width/2-w/2,window.scrollX+innerWidth-w-8))+"px";}
+document.addEventListener("click",function(e){var x=e.target.closest&&e.target.closest(".oii,[data-sheet]");
+  if(x&&(x===(P&&P.oiFrom)||x===(T&&T.oiFrom))){e.preventDefault();return shut();}
+  if(x){e.preventDefault();if(x.classList.contains("oii"))tip(x);else sheet(x);if(P||T)(P||T).oiFrom=x;return;}
+  if((P&&P.contains(e.target)&&!e.target.closest("[data-close]"))||(T&&T.contains(e.target)))return;shut();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
+function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
+  t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;t.querySelector("span").textContent=line||"";
+  document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
+window.oiUI={toast:toast,close:shut};})();
 """
 
 
@@ -509,14 +534,14 @@ def redirect(href: str) -> str:
             f'<a href="{h(href)}">{h(href)}</a>')
 
 
-#: THE TRADER'S PUBLIC ACCOUNT, shown in the account menu: set by the every-minute render from the trader's
-#: state (`pages.render_live`); None when unread — the menu then names the network alone.
+#: THE TRADER'S PUBLIC ACCOUNT, shown in Portfolio's settings (§1.11): set by the every-minute render from the trader's
+#: state (`pages.render_live`); None when unread.
 ACCOUNT = None
 
 
 @contextmanager
 def account(address):
-    """The account menu names `address` for the pages rendered within; the former one after."""
+    """The pages rendered within name `address` in their settings; the former one after."""
     global ACCOUNT
     previous, ACCOUNT = ACCOUNT, address
     try:
@@ -525,44 +550,45 @@ def account(address):
         ACCOUNT = previous
 
 
-def account_menu(network: "str | None") -> str:
-    """THE ACCOUNT MENU (Vincent, 2026-10-08 and 2026-10-12): the label at the top right opens the trader's account,
-    shortened, « Capital and risk », « Notifications » and the Playbook (manual trade process mandate §1.6) — never a
-    main tab. It names « Testnet » there; on Mainnet (`network` None) no
-    network is ever named (Vincent, 2026-10-19) and the label is an icon (Vincent, 2026-10-20: « juste un icone suffit
-    ici »), so the back button shares its line; the account's short address is inside."""
-    from .profile import short_address
-    if network:
-        who = f"{network} · {short_address(ACCOUNT)}" if ACCOUNT else network
-        summary, ident = f"<summary>{h(network)}{ICON_DOWN}</summary>", f'<div class="acctid">{h(who)}</div>'
-    else:
-        summary = f'<summary aria-label="Account">{ICON_ACCOUNT}</summary>'
-        ident = f'<div class="acctid">{h(short_address(ACCOUNT))}</div>' if ACCOUNT else ""
-    return (f'<details class="acctm">{summary}<div class="acctmenu">'
-            f'{ident}<a href="profile/capital/">Capital and risk</a>'
-            f'<a href="profile/notifications/">Notifications</a><a href="strategies/">Playbook</a></div></details>')
+def info(text: str) -> str:
+    """A ⓘ BESIDE A FIELD (Vincent, 2026-11-09: any secondary information behind a ⓘ): one line, said on a tap."""
+    return f'<button type="button" class="oii" aria-label="More" data-tip="{h(text)}">{ICON_INFO}</button>'
+
+
+def sheet(ident: str, title: str, body: str) -> str:
+    """A SHEET'S CONTENT, opened by a button `data-sheet="<ident>"` (`LIVE_JS`, `oiUI`): its title, then `body`."""
+    return f'<template id="{h(ident)}" data-title="{h(title)}">{body}</template>'
+
+
+def network_label(network: "str | None") -> str:
+    """« TESTNET » AT THE TOP RIGHT, A LABEL (Portfolio mandate §1.1: the account menu is gone): on Mainnet (`network`
+    None) nothing — never « Mainnet » in a journey (Vincent, 2026-10-19)."""
+    return f'<span class="netl">{h(network)}</span>' if network else ""
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
-          wide: bool = False) -> str:
+          wide: bool = False, gear: str = "") -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
-    its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). The account menu names the circuit's network
-    (Mainnet readiness plan, M1): « Testnet », never Mainnet (Vincent, 2026-10-19)."""
+    its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). The top bar names the circuit's network
+    (Mainnet readiness plan, M1): « Testnet », never Mainnet (Vincent, 2026-10-19); `gear`, Portfolio's settings button
+    (§1.11), after it."""
     if network is None:
         from . import network as net
         network = net.shown()
     bar = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">'
                   f'<svg viewBox="0 0 24 24" aria-hidden="true">{TAB_ICONS[t]}</svg>{t}</a>'
-                  for t, href in TABS)
-    desk = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">{t}</a>' for t, href in TABS)
+                  for t, href in PHONE_TABS)
+    #: SEARCH IS NO DESKTOP TAB: its page keeps Markets lit there
+    desk = "".join(f'<a class="{"on" if t == (active if active != "Search" else "Markets") else ""}" href="{href}">{t}</a>'
+                   for t, href in TABS)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<base href="/"><title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
-            #: THE SEARCH IN THE NAVIGATION BAR, every page (maquettes v7, validated 2026-11-09)
+            #: THE SEARCH IN THE DESKTOP'S TOP BAR, every page (maquettes v7, validated 2026-11-09); the phone's bottom bar
             f'<a class="iconbtn nsearch" href="search.html" aria-label="Search">{ICON_SEARCH}</a>'
-            f'{account_menu(network)}</div>'
+            f'{network_label(network)}{gear}</div>'
             f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 
@@ -721,4 +747,4 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
                                                      now_ms=now_ms, extra=extra), wide=True)
     return {**assets(), "index.html": home, "screener.html": home,
-            "search.html": shell("Search", "Markets", search_body(fiches, capture=capture, now_ms=now_ms))}
+            "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms))}

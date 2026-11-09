@@ -136,7 +136,7 @@ def catalogue(root, *, fiches=()) -> str:
               + (f'<div class="sgroup">Drafts · {len(drafts)}</div>' if drafts else "") + '</div><div id="oidrafts">'
               + "".join(drafts) + "</div>")
     body = CSS + new + listed + live_js
-    return ui.shell("Strategies", "Playbook", body)
+    return ui.shell("Strategies", "Portfolio", body)
 
 
 def _title(root, ident, fallback: str) -> str:

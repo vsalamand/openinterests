@@ -1635,5 +1635,5 @@ def builder_page(ident: str, name: str) -> str:
             '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'
             f'<script type="application/json" id="oicat">{json.dumps(k).replace("</", "<\\/")}</script>'
             f'<script src="{chart.LIBRARY_FILE}"></script><script>{SCRIPT}</script>')
-    return ui.shell(f"{name} · builder", "Playbook", STILL + body, tabs=False)
+    return ui.shell(f"{name} · builder", "Portfolio", STILL + body, tabs=False)
 
