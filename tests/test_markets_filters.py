@@ -153,13 +153,15 @@ SCOPE = {"tf": "4h", "types": ["Crypto"], "where": [{"metric": "volume_usd", "op
                                                      {"metric": "rsi", "op": "between", "v": ["30", "70"], "win": "24h"}]}
 
 
-def test_the_bar_says_each_filter_with_its_own_period():
+def test_the_bar_says_each_filter_measured_on_the_timeframe_chosen():
     html = mf.bar(SCOPE)
     import html as _h
     desk = _h.unescape(text(html.split('<div class="gfm">')[0]))
     assert desk.split() [:2] == ["Crypto", "4h"]
-    for said in ("Volume Perps $ 24h ≥ $5M", "Open interest $", "Funding rate %/8h < 0%", "RSI 14 · 1D 30–70", "+ Filter", "Clear"):
+    for said in ("Volume Perps $ ≥ $5M", "Open interest $", "Funding rate %/8h < 0%", "RSI 14 30–70", "+ Filter", "Clear"):
         assert said in desk, said
+    #: one period on the bar, the timeframe's (Vincent, 2026-11-09)
+    assert not re.search(r"(1h|24h|7d|1D|1W) ", desk.split(" ", 2)[2])
     phone = html.split('<div class="gfm">')[1]
     assert "Filters (4)" in text(phone) and phone.count('class="gtag"') == 4
     bare = mf.bar({"tf": "24h", "types": [], "where": []})
@@ -197,7 +199,7 @@ def test_the_script_draws_the_bar_exactly_as_the_server(tmp_path, browser):
     p = _open(browser, scene.serve())
     served = _bar(p)
     p.evaluate("oiFilters.draw()")
-    assert _bar(p) == served and "RSI 14 · 1D 30–70" in served
+    assert _bar(p) == served and "RSI 14 30–70" in served
 
 
 def test_a_type_and_a_timeframe_apply_at_once_and_are_kept(tmp_path, browser):
@@ -236,7 +238,7 @@ def test_a_criterion_from_its_menu_a_preset_and_min_max(tmp_path, browser):
     p.wait_for_function("oiColumns.config().scope.where.length===2")
     p.wait_for_timeout(300)
     kept = columns.load(scene.root)["scope"]["where"]
-    assert kept[0] == {"metric": "volume_usd", "op": "between", "v": ["50M", "1B"], "win": "24h"}
+    assert kept[0] == {"metric": "volume_usd", "op": "between", "v": ["50M", "1B"]}
     assert set(re.findall(r'data-coin="([^"]+)"', _board(p))) == {"SUI"}
     _same_as_the_server(p, scene)
     #: Clear: everything back

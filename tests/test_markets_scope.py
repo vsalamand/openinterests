@@ -37,16 +37,19 @@ def test_the_scope_filters_every_column_before_it_ranks():
     assert set(coins(rows)) == {"WIF", "SUI", "JUP", "xyz:GOLD", "BTC"}
 
 
-def test_a_criterion_keeps_its_own_period_never_the_timeframe_s():
+def test_a_criterion_is_measured_on_the_timeframe_chosen_above():
+    """Vincent, 2026-11-09: « ce qui est mesuré, c'est en fonction du time frame qui est choisi » — no period of its own."""
     t = columns.facts(CAP, BASES, FACTS)
     spec = {"metric": "oi", "order": "highest"}
-    crit = {"metric": "oi_change", "op": "at_least", "v": ["1"], "win": "24h"}
+    crit = {"metric": "oi_change", "op": "at_least", "v": ["1"]}
     #: OI % 24h: SUI +4.65 %, WIF +5.6 %, BTC +3.4 % ; JUP unread
-    on_24h = coins(columns.ranked(t, spec, scope={"tf": "4h", "types": [], "where": [crit]})[0])
+    on_24h = coins(columns.ranked(t, spec, scope={"tf": "24h", "types": [], "where": [crit]})[0])
     assert on_24h == ["BTC", "SUI", "WIF"]
-    #: the same criterion on 1h: SUI alone has a capture an hour before
-    on_1h = coins(columns.ranked(t, spec, scope={"tf": "24h", "types": [], "where": [dict(crit, win="1h")]})[0])
+    #: the same criterion, the timeframe on 1h: SUI alone has a capture an hour before
+    on_1h = coins(columns.ranked(t, spec, scope={"tf": "1h", "types": [], "where": [crit]})[0])
     assert on_1h == ["SUI"]
+    #: a former page's own period is not kept
+    assert "win" not in columns.clean_scope({"where": [dict(crit, win="7d")]})["where"][0]
 
 
 def test_a_value_not_read_never_passes_and_a_failure_decides():
@@ -97,13 +100,12 @@ def test_a_scope_is_cleaned_and_anything_else_refused():
                                          {"metric": "funding", "op": "below", "v": ["0"], "unit": "%/8h"},
                                          {"metric": "oi", "op": "at_least", "v": ["20M"], "win": "4h"}]})
     assert got == {"tf": "7d", "types": ["Crypto", "Stocks"],
-                   "where": [{"metric": "price_change", "op": "at_most", "v": ["-2"], "win": "4h"},
+                   "where": [{"metric": "price_change", "op": "at_most", "v": ["-2"]},
                              {"metric": "funding", "op": "below", "v": ["0"], "unit": "%/8h"},
                              {"metric": "oi", "op": "at_least", "v": ["20M"]}]}
     assert columns.clean_scope(None) == {"tf": "24h", "types": [], "where": []}
     for bad in ({"tf": "12h"}, {"types": ["Gold"]}, {"where": [{"metric": "macd", "op": "above", "v": ["1"]}]},
                 {"where": [{"metric": "oi", "op": "above", "v": ["many"]}]},
-                {"where": [{"metric": "price_change", "op": "above", "v": ["1"], "win": "30d"}]},
                 {"where": [{"metric": "oi", "op": "above", "v": ["1"]}] * 7}):
         with pytest.raises(ValueError):
             columns.clean_scope(bad)

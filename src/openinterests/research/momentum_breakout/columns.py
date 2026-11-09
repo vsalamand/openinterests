@@ -288,15 +288,12 @@ def effective(spec: dict, scope: "dict | None") -> dict:
     return out
 
 
-def crit_window(c: dict) -> "str | None":
-    """A global criterion's window: Funding's unit; a period for a metric that has one (an indicator's in candles)."""
-    m = c["metric"]
-    if m == "funding":
+def crit_window(c: dict, tf: str = "24h") -> "str | None":
+    """A global criterion's window: Funding's unit; else the timeframe chosen above (Vincent, 2026-11-09: « ce qui est
+    mesuré, c'est en fonction du time frame qui est choisi »), an indicator's in candles."""
+    if c["metric"] == "funding":
         return c.get("unit") or "%/yr"
-    if not METRICS[m]["windows"]:
-        return None
-    w = c.get("win") or "24h"
-    return CANDLE_WORD.get(w, w) if m in ("rsi", "adx") else w
+    return tf_window(c["metric"], tf)
 
 
 def admit(f: dict, scope: "dict | None", *, cats_read: bool = True) -> str:
@@ -311,7 +308,7 @@ def admit(f: dict, scope: "dict | None", *, cats_read: bool = True) -> str:
         elif f["type"] not in types:
             return "failed"
     for c in (scope or {}).get("where") or ():
-        x = value(f, c["metric"], crit_window(c), c.get("source"))
+        x = value(f, c["metric"], crit_window(c, (scope or {}).get("tf") or "24h"), c.get("source"))
         if x is None:
             unknown = True
         elif not holds(x, c["op"], c["v"]):
@@ -394,10 +391,7 @@ def clean_scope(sc) -> dict:
             if (c.get("unit") or "%/yr") not in FUNDING_HOURS:
                 raise ValueError("unknown unit")
             x["unit"] = c.get("unit") or "%/yr"
-        elif METRICS[m]["windows"]:
-            if (c.get("win") or "24h") not in TIMEFRAMES:
-                raise ValueError(f"unknown period {c.get('win')!r}")
-            x["win"] = c.get("win") or "24h"
+        #: NO PERIOD OF ITS OWN: the timeframe's (a former page's `win` is dropped)
         out.append(x)
     return {"tf": tf, "types": [t for t in TYPES[1:] if t in types], "where": out}
 
@@ -799,11 +793,11 @@ function status(f,s){var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])]
   if((s.type||"All")!=="All")held.push(f.type?f.type===s.type:null);
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
 //: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
-function cwin(c){var m=c.metric;if(m==="funding")return c.unit||"%/yr";if(!M[m].windows.length)return "";
-  var w=c.win||"24h";return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[w]||w):w;}
+//: a criterion on the scope's timeframe; Funding's unit its own
+function cwin(c,tf){return c.metric==="funding"?(c.unit||"%/yr"):tfw(c.metric,tf||"24h");}
 function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
   if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
-  for(var i=0;i<wh.length;i++){var c=wh[i],x=f.v[key(c.metric,cwin(c),c.source)];if(x==null){u=true;continue;}
+  for(var i=0;i<wh.length;i++){var c=wh[i],x=f.v[key(c.metric,cwin(c,sc.tf),c.source)];if(x==null){u=true;continue;}
     if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
 //: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
 //: Funding's unit its own —; a condition on a retired window not read
