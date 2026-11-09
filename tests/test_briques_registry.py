@@ -74,3 +74,25 @@ def test_the_archive_collector_stays_on_main():
     f = ROOT / "scripts" / "archive_hl.py"
     assert f.exists()
     assert ".decommissioned" not in f.read_text()
+
+
+def test_a_row_retired_to_a_cleanup_tag_is_served_at_that_tag():
+    # Une brique retirée vers un tag de nettoyage (2026-11-09) se lit à CE tag,
+    # pas seulement à celui du legacy v4 : sa dernière version, pas une plus
+    # ancienne. Le tag manquant est un échec, jamais un saut.
+    rows = [row for row in REG.read_text().splitlines()
+            if row.startswith("|") and "code-before-cleanup-" in row]
+    assert rows, "docs/BRIQUES.md ne nomme aucune brique retirée vers un tag de nettoyage"
+    missing = []
+    for row in rows:
+        tag = re.search(r"tag `(code-before-cleanup-\d{4}-\d{2}-\d{2})`", row).group(1)
+        r = _git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}")
+        assert r.returncode == 0, f"le tag {tag} nommé par docs/BRIQUES.md manque — `git fetch --tags origin`"
+        paths = [p for p in re.findall(r"`([\w./-]+\.(?:py|service|sh))`", row)
+                 if not (ROOT / p).exists()]
+        # Une ligne peut mêler deux époques (un chemin v4 au tag legacy) ;
+        # ce que le tag de nettoyage retire, il doit le servir.
+        served = [p for p in paths if _served_at_tag(tag, p)]
+        if paths and not served:
+            missing.append((tag, paths))
+    assert not missing, f"briques retirées que leur tag ne sert pas : {missing}"

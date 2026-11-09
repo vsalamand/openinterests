@@ -1,7 +1,0 @@
-{
-  "date": "2026-07-22",
-  "net_musd": 181,
-  "source": "Farside",
-  "status": "confirmed",
-  "note": "copy this file to data/etf_manual.json and edit daily; for an unresolved day use status conflicting/unpublished with a note and no net_musd"
-}

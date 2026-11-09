@@ -133,3 +133,33 @@ def test_two_priority_holders_on_one_folder_never_make_each_other_fail(tmp_path)
     for t in threads:
         t.join()
     assert errors == []
+
+
+# -- the shared read budget (moved from the retired detection's tests, 2026-11-09) --------------
+
+def test_readers_share_one_minute_of_budget_and_leave_a_ledger(tmp_path):
+    now = [1000.0]
+    waited = []
+    a = cd.SharedPacer(tmp_path, "capture", budget_per_min=100, clock=lambda: now[0],
+                       sleep=lambda s: (waited.append(s), now.__setitem__(0, now[0] + s)))
+    b = cd.SharedPacer(tmp_path, "engine", budget_per_min=100, clock=lambda: now[0],
+                       sleep=lambda s: (waited.append(s), now.__setitem__(0, now[0] + s)))
+    a.spend(60)
+    b.spend(60)                                # must wait for a's spend to leave the minute
+    assert waited and now[0] >= 1060
+    lines = (tmp_path / "reads-1970-01-01.jsonl").read_text().splitlines()
+    assert [l.split('"who": ')[1] for l in lines] == ['"capture"}', '"engine"}']
+
+
+def test_a_reader_waits_while_the_priority_is_held(tmp_path):
+    now = [1000.0]
+    holder = cd.SharedPacer(tmp_path, "engine", clock=lambda: now[0], priority=True)
+    holder.hold()
+
+    def sleep(s):
+        now[0] += s
+        if now[0] >= 1030:
+            holder.release()
+    other = cd.SharedPacer(tmp_path, "capture", clock=lambda: now[0], sleep=sleep)
+    other.spend(20)
+    assert now[0] >= 1030                         # it waited for the release

@@ -26,23 +26,23 @@ carte des dépendances historiques, décision de rendu) se lit par
 
 ## Comment la CI se déclenche, et ce que chaque voie paie
 
-`tests.yml` se déclenche sur `pull_request` vers `main`, et à la main
-(`workflow_dispatch`, avec l'option de validation historique). Un push sans
-PR ne déclenche rien. Une seule suite est facturée par PR ; le contrôle
-qualité par modèle n'est plus appelé après elle.
+`tests.yml` se déclenche sur `pull_request`, et à la main
+(`workflow_dispatch`). Un push sans PR ne déclenche rien. Une seule suite
+est facturée par PR ; le contrôle qualité par modèle n'est plus appelé après
+elle.
 
-Trois voies, décidées sur les chemins du diff, sans manifeste :
+Deux voies, décidées sur les chemins du diff, sans manifeste :
 
 | voie | quand | ce qui tourne |
 |---|---|---|
 | documents | chaque chemin est sous `docs/`, `memory/` ou un `.md` à la racine | rien ; le check est vert |
-| rapide | tout le reste | `pytest tests -m "not historical and not sdk_contract and not render"`, puis le contrat de forme du SDK |
-| historique | le diff touche `research/exp1/`, les adaptateurs exp1 et M1, `data/hl/`, `docs/history/` (protocoles, registres et verdicts de la recherche), `scripts/e2_diagnostics.py`, `scripts/archive_hl.py`, ou leurs tests | la voie rapide, puis `pytest tests -m historical` |
+| rapide | tout le reste | `pytest tests -m "not sdk_contract and not render"`, puis le contrat de forme du SDK |
 
 Mesuré le 2026-09-21 : voie rapide 2 min 38 sur le dépôt sans legacy
-(3 min 16 avec), contrat SDK une seconde, validation historique 14 à 16
-minutes quand elle est due. Le plafond du job, 35 minutes, couvre la voie
-la plus longue.
+(3 min 16 avec), contrat SDK une seconde. La validation historique (14 à 16
+minutes, l'archive rejouée par le moteur de recherche) est partie avec ce
+moteur le 2026-11-09 (décision Vincent) ; le plafond du job, 35 minutes,
+reste une marge.
 
 **Le contrat de forme du SDK** : seize tests nommés, jamais découverts par
 marqueur, qui construisent le vrai `hyperliquid.exchange.Exchange` hors

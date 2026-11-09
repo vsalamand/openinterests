@@ -1,4 +1,4 @@
-"""EXPERIMENT #1 (ROADMAP-V5.2, frozen sha256 4632e956…) — H1/H2 vs C0 on
-native Hyperliquid 4h data. This package is the étape-B engine: universe,
-features, signals, resolution, stats, census. No LLM, no mode branch, no
-parameter ever tuned here (invariant 12)."""
+"""EXPERIMENT #1's `engine.py`, kept because the paper pilot imports its fill
+and slippage models (`MODELS`, `slip_for_rank`); its resolution functions have
+no caller left. The rest of the experiment engine (universe, signals, stats,
+runs) left `main` on 2026-11-09 (tag `code-before-cleanup-2026-11-09`)."""
