@@ -29,11 +29,11 @@ le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
 | `docs/PILOTAGE.md` | 🟢 l'état courant et les prochaines décisions | Se réécrit, ne s'empile pas |
 | le mandat que PILOTAGE désigne, sous `docs/machine/` | 🟢 le chantier en cours (aujourd'hui `MANUAL-TRADE-PROCESS-MANDATE.md`) | Ratifié par Vincent ; ses révisions sont datées en tête |
 | `docs/LIVRAISON.md` | 🟢 livraison, preuve, merge | Une seule autorité (§6) |
-| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, gelé | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent |
+| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Ex-§2bis de Machine V2 : clé d'agent jamais maîtresse, consentement mainnet explicite, `B_acc ≤ 50 $`. Toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
 | `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
-| `docs/ROADMAP-V5*.md`, `EXPERIMENT-*`, `PREREGISTRATIONS.jsonl`, `docs/v5/` | 🔒 le registre de recherche, immobile | Empreintes épinglées dans `docs/v5/FREEZE.json` à ces chemins : ne jamais les déplacer ni les modifier. **Jamais une spec produit** |
-| `docs/MACHINE-V2.md` et l'histoire de Machine sous `docs/machine/` | ⚫ Machine, l'ancien produit de la recherche d'edge | **Jamais une autorité pour l'app.** `MACHINE-V2.md` n'est plus épinglé (décision Vincent 2026-11-08) : histoire gardée à son chemin, parce que le code réutilisé et le contrat de capital renvoient à ses sections. Ce que l'app en réutilise : `docs/README.md` §3 |
+| `docs/history/` | ⚫ la recherche d'edge et Machine, l'ancien produit | **Jamais une autorité pour l'app.** Roadmaps V5, protocoles d'expérience, `PREREGISTRATIONS.jsonl`, `FREEZE.json`, `MACHINE-V2.md` : de l'histoire, plus gelée ni exclue du merge (décision Vincent 2026-11-09) |
+| l'histoire de Machine sous `docs/machine/` | ⚫ idem | Liste et ce que l'app réutilise de Machine : `docs/README.md` §3 |
 
 **Époques révolues.** Tout document parlant de briefs, cartes, panel, comex,
 harvest X, confluence, veto = roadmaps v1 → v4 ; la machine de recherche
@@ -41,17 +41,16 @@ d'edge est close (2026-09-24) ; le catalogue de spécialistes et la création
 conversationnelle sont abandonnés (2026-09-29). **Machine** (« Machine V2 »),
 l'exécuteur de la recherche d'edge, est un ancien produit : l'app réutilise
 son noyau d'exécution et sa chaîne d'approbation, jamais ses documents comme
-cadrage. Un document de ces époques n'est jamais un argument ; une empreinte
-le protège, elle ne le rend pas décisionnel. Les stratégies sont en pause
-dans le parcours présenté (2026-11-03) ; leur code et leurs contrats sont
-conservés pour leur reprise.
+cadrage. Un document de ces époques n'est jamais un argument. Les
+stratégies sont en pause dans le parcours présenté (2026-11-03) ; leur code
+et leurs contrats sont conservés pour leur reprise.
 
-**Invariant 10/19.** Un protocole gelé ne se modifie **jamais** pour faire
-passer un critère. Toute révision est une nouvelle version hashée qui
-**invalide les résultats antérieurs**. Il protège des résultats contre la
-réoptimisation ; il ne s'applique plus aux sections d'ingénierie de Machine
-V2, qui n'ont pas de résultat à protéger (décision Vincent 2026-09-21), dont
-l'empreinte a quitté `FREEZE.json` le 2026-11-08.
+**Le gel de la recherche est levé** (décision Vincent 2026-11-09).
+L'invariant 10/19 — un protocole gelé ne se modifie jamais pour faire passer
+un critère — protégeait des résultats d'expérience ; aucune expérience n'est
+ouverte. `FREEZE.json` et le registre sont de l'histoire sous
+`docs/history/`, que Git garde version par version. Seul le contrat de
+capital reste protégé par empreinte.
 
 ---
 
@@ -69,8 +68,9 @@ l'empreinte a quitté `FREEZE.json` le 2026-11-08.
    analysis/qa.py, deploy/run-qa.sh               contrôle qualité par modèle, à la demande
    scripts/mutate_execution.py, scripts/devbox/   campagne de mutations (gates de capital), machine éphémère
 
-✅ SUR MAIN — le registre de recherche, immobile (§3)
+✅ SUR MAIN — la recherche d'edge, histoire (§3)
    src/openinterests/research/exp1/, research/prereg.py, scripts/archive_hl.py, data/hl/
+   docs/history/   roadmaps V5, protocoles, registre, verdicts, FREEZE.json, MACHINE-V2.md
 
 🏷 AU TAG docs-before-cleanup-2026-11-08 — les documents retirés de docs/ le 2026-11-08
    v1 → v4, archive/, consult/, ETAT, specialists/, reviews/artifacts/ ; liste dans
@@ -161,7 +161,7 @@ affirmation  →  observable  →  preuve  →  horodatage
 > **[`docs/LIVRAISON.md`](docs/LIVRAISON.md) est la source autoritative du
 > système de livraison** (réforme du modèle opérationnel, décision Vincent
 > 2026-09-21) : trois niveaux de risque et leur preuve, le chemin ordinaire,
-> ce qui reste gelé, les règles de merge, le standard DORA. **Une seule
+> ce qui reste protégé, les règles de merge, le standard DORA. **Une seule
 > autorité, pas deux.**
 
 **Le principe** : la preuve est proportionnée au risque économique. Une

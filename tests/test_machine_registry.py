@@ -1,6 +1,6 @@
 """`docs/machine/REGISTRY.jsonl` — append-only, schéma, transitions légales.
 
-Le test que `docs/MACHINE-V2.md` §4.1 nomme par son nom. Trois aspects,
+Le test que `docs/history/MACHINE-V2.md` §4.1 nomme par son nom. Trois aspects,
 trois familles de tests, plus la garantie qui compte le plus : le VRAI
 fichier committé valide.
 """

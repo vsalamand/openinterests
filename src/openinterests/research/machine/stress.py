@@ -1,6 +1,6 @@
 """THE S2 STRESS BATTERY — it can KILL, it can never CONFIRM.
 
-Spec: `docs/MACHINE-V2.md` §S2 (FROZEN at R3, sha256 803924b7…; §S2 is
+Spec: `docs/history/MACHINE-V2.md` §S2 (FROZEN at R3, sha256 803924b7…; §S2 is
 verbatim what R2 sha256 49e884e2… held, against which this was built —
 R3 changed no stage, gate, kill or threshold). Stage S2 runs on
 BURNT windows, on a candidate that was built by looking at those very
@@ -541,7 +541,7 @@ def run_battery(candidate: Candidate, measure, *, expect_thresholds_sha: str,
         if res["triggered"]:
             kills.append(name)
     report = {
-        "spec": "docs/MACHINE-V2.md S2",
+        "spec": "docs/history/MACHINE-V2.md S2",
         "candidate": candidate.name,
         "sha_bundle": candidate.sha_bundle,
         "thresholds": th,

@@ -36,7 +36,7 @@ prochaine décision : **[`docs/PILOTAGE.md`](docs/PILOTAGE.md)**.
 | Où en est le produit, quelle est la prochaine décision ? | [`docs/PILOTAGE.md`](docs/PILOTAGE.md), le seul document de l'état courant |
 | Que doit faire le chantier en cours ? | le mandat que PILOTAGE désigne, sous [`docs/machine/`](docs/machine/) — aujourd'hui [`MANUAL-TRADE-PROCESS-MANDATE.md`](docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md) |
 | Comment livrer, tester, merger, déployer ? | [`docs/LIVRAISON.md`](docs/LIVRAISON.md) |
-| Ce qui protège le compte et le capital | [`docs/CONTRAT-CAPITAL.md`](docs/CONTRAT-CAPITAL.md) (gelé) · [`docs/machine/MOMENTUM-TESTNET.md`](docs/machine/MOMENTUM-TESTNET.md) (exécution sur Testnet) · [`docs/machine/MAINNET-READINESS-PLAN.md`](docs/machine/MAINNET-READINESS-PLAN.md) |
+| Ce qui protège le compte et le capital | [`docs/CONTRAT-CAPITAL.md`](docs/CONTRAT-CAPITAL.md) (protégé par empreinte) · [`docs/machine/MOMENTUM-TESTNET.md`](docs/machine/MOMENTUM-TESTNET.md) (exécution sur Testnet) · [`docs/machine/MAINNET-READINESS-PLAN.md`](docs/machine/MAINNET-READINESS-PLAN.md) |
 | Les règles de travail des agents | [`CLAUDE.md`](CLAUDE.md) |
 | Puis-je supprimer ou dois-je reconstruire ce composant ? | [`docs/BRIQUES.md`](docs/BRIQUES.md) |
 | La carte complète de `docs/` | [`docs/README.md`](docs/README.md) |
@@ -74,9 +74,9 @@ produit ni une autorité : [`docs/README.md`](docs/README.md) §3 sépare ce qui
 est réutilisé de ce qui est histoire. Ces époques ne décrivent
 plus le produit.
 
-- Le **registre de recherche** reste sur `main`, immobile, parce que des
-  empreintes et du code l'épinglent à ses chemins : voir
-  [`docs/README.md`](docs/README.md), « Le registre de recherche ».
+- Les **documents de la recherche d'edge et de Machine** (roadmaps V5,
+  protocoles, registre, `MACHINE-V2.md`) sont rangés dans
+  [`docs/history/`](docs/history/), plus gelés depuis le 2026-11-09.
 - Les **documents retirés de `main` le 2026-11-08** se lisent au tag
   `docs-before-cleanup-2026-11-08` :
   `git show docs-before-cleanup-2026-11-08:docs/<chemin>`.

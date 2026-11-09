@@ -1,6 +1,6 @@
 """Le générateur de Control Tower — la vue régénérée depuis les sources.
 
-`docs/MACHINE-V2.md` §4 : « le JSONL est la vérité, le MD est une vue ».
+`docs/history/MACHINE-V2.md` §4 : « le JSONL est la vérité, le MD est une vue ».
 Une vue qui ne se régénère pas est un document que quelqu'un met à jour de
 mémoire, c'est-à-dire un document faux à retardement.
 

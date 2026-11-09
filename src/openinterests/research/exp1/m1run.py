@@ -1,7 +1,7 @@
 """EXPERIMENT #3 stage E — traced exploration runner.
 
 STRUCTURAL RULES (frozen protocol + A1):
-  - a trial CANNOT run unless its line exists in docs/v5/M1-TRIALS.jsonl
+  - a trial CANNOT run unless its line exists in docs/history/v5/M1-TRIALS.jsonl
     (registered BEFORE the look, with hypothesis and expected sign);
   - trial budget hard cap: 20;
   - witnesses computed on the SAME window/universe/costs: T-BH (always-long
@@ -24,7 +24,8 @@ from .universe import membership_table, WEEK
 
 DAY = 86400
 WINDOW = (1730160000, 1780272000)      # 2024-10-29 .. 2026-05-31
-TRIALS = Path(__file__).resolve().parents[4] / "docs" / "v5" / "M1-TRIALS.jsonl"
+TRIALS = (Path(__file__).resolve().parents[4] / "docs" / "history" / "v5"
+          / "M1-TRIALS.jsonl")
 MAX_TRIALS = 20
 
 

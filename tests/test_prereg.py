@@ -125,7 +125,7 @@ def test_the_registry_in_the_repo_is_intact_and_declares_the_burned_probe():
     """
     from pathlib import Path
     repo = Path(__file__).resolve().parent.parent
-    entries = prereg.load(repo / "docs" / "PREREGISTRATIONS.jsonl")
+    entries = prereg.load(repo / "docs" / "history" / "PREREGISTRATIONS.jsonl")
     assert entries, "le registre est vide"
     assert not any(e["tampered"] for e in entries), \
         "une entrée a été éditée après coup"
@@ -143,7 +143,7 @@ def test_perp_cvd_inverted_sign_is_registered_exploratory_not_actionable():
     la règle de sélection, jugée sur cartes futures uniquement."""
     from pathlib import Path
     repo = Path(__file__).resolve().parent.parent
-    entries = prereg.load(repo / "docs" / "PREREGISTRATIONS.jsonl")
+    entries = prereg.load(repo / "docs" / "history" / "PREREGISTRATIONS.jsonl")
     by_name = {e["name"]: e for e in entries}
     axis = by_name["perp-cvd-inverted-sign-2026-08-16"]
     assert axis["exploratory"] is True, \

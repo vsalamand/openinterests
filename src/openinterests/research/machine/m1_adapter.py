@@ -20,7 +20,7 @@ and the stationary bootstrap are all reused verbatim.
 Three things did not exist in code and are re-expressed here:
 
   1. the **price-only twin** (`T01/T02/T03-jumeau-prix-seul` in
-     `docs/v5/M1-TRIALS.jsonl`);
+     `docs/history/v5/M1-TRIALS.jsonl`);
   2. **T-BH** (`W-TBH`, the long basket);
   3. the **entry loop**, because `m1run.Exploration.run` hardcodes the
      candidate signal and offers no hook for a twin, a placebo or a
@@ -341,7 +341,7 @@ class M1Measure:
 
     Stateless with respect to outcomes: it resolves what the variant asks
     for and hands back numbers. It never writes a file, never touches
-    `docs/v5/LOOKS.jsonl`, and never calls anything that would consume a
+    `docs/history/v5/LOOKS.jsonl`, and never calls anything that would consume a
     look — the legacy candidate's forward is sealed and stays sealed
     (§5bis.5: "zéro regard journalisé pour le legacy à la date du nouveau
     T0 ; son premier regard clôt l'éligibilité").

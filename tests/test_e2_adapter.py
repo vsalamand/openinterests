@@ -84,7 +84,7 @@ def test_hr1_and_tbh_populations_match_the_committed_E2_C2_readout():
     (hors périmètre) ; l'écart est publié dans READOUT.md.
     """
     readout = json.loads(
-        (ROOT / "docs" / "v5"
+        (ROOT / "docs" / "history" / "v5"
          / "E2-C2-readout.json").read_text())["pessimistic"]
     arms = A.Exp1Measure("HR1")(stress.Variant(
         "baseline", arms=(stress.CANDIDATE, stress.T_BH)))
@@ -97,7 +97,7 @@ def test_h1_h2_populations_match_the_committed_C2_readout():
     elles, ne peuvent pas l'être — voir le test suivant, qui explique
     pourquoi et le démontre."""
     readout = json.loads(
-        (ROOT / "docs" / "v5" / "C2-research-readout.json").read_text())
+        (ROOT / "docs" / "history" / "v5" / "C2-research-readout.json").read_text())
     for ctl in ("H1", "H2"):
         arm = A.Exp1Measure(ctl)(BASE)[stress.CANDIDATE]
         assert arm.n_trades == readout["pessimistic"]["intrabar"][ctl][
@@ -125,7 +125,7 @@ def test_the_C2_readout_predates_the_funding_backfill_and_that_explains_it():
     from openinterests.research.exp1.engine import (MODELS, resolve_trade,
                                                     slip_for_rank)
     readout = json.loads(
-        (ROOT / "docs" / "v5" / "C2-research-readout.json").read_text())
+        (ROOT / "docs" / "history" / "v5" / "C2-research-readout.json").read_text())
     entries, c4, _ = RUN._entries(RUN.RESEARCH, 25)
     m = MODELS["pessimistic"]
     for sm in ("intrabar", "close"):
@@ -351,12 +351,12 @@ def test_the_frozen_parameters_are_restored_even_when_the_body_raises():
 
 # ---------------------------------- (5) AUCUNE SOURCE PROTÉGÉE MODIFIÉE
 
-PROTECTED = ("docs/v5/LOOKS.jsonl", "docs/v5/M1-TRIALS.jsonl",
-             "docs/PREREGISTRATIONS.jsonl", "docs/machine/REGISTRY.jsonl",
+PROTECTED = ("docs/history/v5/LOOKS.jsonl", "docs/history/v5/M1-TRIALS.jsonl",
+             "docs/history/PREREGISTRATIONS.jsonl", "docs/machine/REGISTRY.jsonl",
              "docs/machine/MACHINE-FACTS.jsonl",
-             "docs/v5/C2-research-readout.json",
-             "docs/v5/E2-C2-readout.json", "docs/v5/FREEZE.json",
-             "docs/MACHINE-V2.md")
+             "docs/history/v5/C2-research-readout.json",
+             "docs/history/v5/E2-C2-readout.json", "docs/history/v5/FREEZE.json",
+             "docs/history/MACHINE-V2.md")
 
 
 def test_running_the_adapter_touches_no_protected_source():

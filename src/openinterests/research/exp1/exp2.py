@@ -1,4 +1,4 @@
-"""EXPERIMENT #2 — frozen protocol runner (docs/EXPERIMENT-2-PROPOSAL.md,
+"""EXPERIMENT #2 — frozen protocol runner (docs/history/EXPERIMENT-2-PROPOSAL.md,
 prereg experiment-2-freeze).
 
 Two arms, zero tunables:
@@ -33,7 +33,8 @@ DAY = 86400
 RESEARCH1 = (1716163200, 1756598400)     # CONTAMINATED — forbidden
 RESEARCH2 = (1756684800, 1780272000)     # 2025-09-01 .. 2026-05-31
 HOLDOUT2 = (1780272000, 1788220800)      # 2026-06-01 .. 2026-08-31
-LOOKS = Path(__file__).resolve().parents[4] / "docs" / "v5" / "LOOKS.jsonl"
+LOOKS = (Path(__file__).resolve().parents[4] / "docs" / "history" / "v5"
+         / "LOOKS.jsonl")
 
 
 def _regime_flips(daily: list) -> list:

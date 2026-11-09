@@ -3,7 +3,7 @@
 THE LOOK BUDGET IS STRUCTURAL HERE (V5.2 §5.7): `census()` never resolves
 an outcome — it counts entries and forced-horizon holding only. `evaluate()`
 is the issue evaluation; every call MUST be preceded by a look-registry
-line (docs/v5/LOOKS.jsonl) naming its trigger — the caller writes it, this
+line (docs/history/v5/LOOKS.jsonl) naming its trigger — the caller writes it, this
 module refuses to run if the registry has no unconsumed declaration.
 Windows are enforced HERE: evaluate() refuses any end date beyond the
 frozen research boundary unless stage="validation" is explicit.
@@ -26,7 +26,8 @@ DAY = 86400
 RESEARCH = (1716163200, 1756598400)     # 2024-05-20 .. 2025-08-31 (end excl.)
 VALIDATION = (1756684800, 1780272000)   # 2025-09-01 .. 2026-05-31
 HOLDOUT = (1780272000, 1788220800)      # 2026-06-01 .. 2026-08-31
-LOOKS = Path(__file__).resolve().parents[4] / "docs" / "v5" / "LOOKS.jsonl"
+LOOKS = (Path(__file__).resolve().parents[4] / "docs" / "history" / "v5"
+         / "LOOKS.jsonl")
 _META_P = Path(__file__).resolve().parents[4] / "data" / "hl" / "meta.json"
 META = _json.loads(_META_P.read_text()) if _META_P.exists() else {}
 

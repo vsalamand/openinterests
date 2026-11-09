@@ -1,6 +1,6 @@
 """`docs/machine/CONTROL-TOWER.md` — the VIEW, regenerated from the sources.
 
-Spec: `docs/MACHINE-V2.md` §4 — "Deux fichiers, un principe : le JSONL est
+Spec: `docs/history/MACHINE-V2.md` §4 — "Deux fichiers, un principe : le JSONL est
 la vérité, le MD est une vue." This module is the arrow between them.
 
 NOTHING ON THE PAGE IS INJECTED BY HAND
@@ -348,7 +348,7 @@ def render(reg_entries: list, fact_entries: list) -> str:
     o = ["# Control Tower — Machine V2", ""]
     o += _wrap("*Vue régénérée depuis `REGISTRY.jsonl` et "
                "`MACHINE-FACTS.jsonl` (la vérité est dans les JSONL, jamais "
-               "cette page). Spec : `docs/MACHINE-V2.md` §4. "
+               "cette page). Spec : `docs/history/MACHINE-V2.md` §4. "
                f"État au {stamp}.*")
 
     o += ["", "## KPI de finalité (§1.0) — la première ligne qu'on lit", ""]

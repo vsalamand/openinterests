@@ -2,7 +2,7 @@
 
 Why this runs before anything else: candleSnapshot serves a SLIDING window
 (~5,000 bars ending now, older windows return zero rows — measured
-2026-08-31, docs/v5/hl-census-2026-08-31.json). Every day of delay destroys
+2026-08-31, docs/history/v5/hl-census-2026-08-31.json). Every day of delay destroys
 ~1,060 4h bars across the universe, permanently. fundingHistory paginates
 back to 2023-05 and is NOT sliding, but is archived in the same pass so the
 whole substrate lives in one place under one discipline.
