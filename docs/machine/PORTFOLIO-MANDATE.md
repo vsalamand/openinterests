@@ -6,22 +6,28 @@ La revue du cadrage est close (Vincent, 2026-11-09) : « Utilise la v4, commit c
 […] Opus affinera l'UX/UI dans le cadre retenu et regroupera les vrais écrans pour validation. Les corrections et
 ajustements ordinaires ne doivent pas provoquer de nouveaux allers-retours ; seuls les changements matériels de
 risque, de périmètre ou de budget remontent pour décision. » Base de code `main` 7f4668ab. Autorité de livraison
-`docs/LIVRAISON.md` ; capital `docs/CONTRAT-CAPITAL.md` (révision 5 amendée à ratifier, §5) ; pilotage
+`docs/LIVRAISON.md` ; capital `docs/CONTRAT-CAPITAL.md` (révision 5 amendée, ratifiée le 2026-11-09) ; pilotage
 `docs/PILOTAGE.md`. Code, commits et textes d'interface en anglais.*
 
 *Révision 2 (Opus, 2026-11-09, avant tout code) : à la demande de Vincent (« valider ensemble les points importants et
 l'UX avant de coder »), le mandat a été confronté au code de `main` e7dad500 et aux réponses de Hyperliquid sur le
 compte Testnet (2026-11-09 18:19 UTC). Quatre faits contredisaient la révision 1 ; Vincent a tranché le 2026-11-09,
-chaque fois sur la recommandation (§0ter). Les règlements ordinaires sont écrits à leur place au §1.*
+chaque fois sur la recommandation (§0ter). Les règlements ordinaires sont écrits à leur place au §1. Puis, le même jour,
+trois précisions de Vincent : la taille exige la dernière bougie journalière clôturée attendue, pas seulement une bougie
+de moins de 48 h ; la pause des ordres se réduit au strict nécessaire de Portfolio, sans classification des causes ni
+changement du négociant ; le contrat R5 amendé est ratifié à la tête e3f32c53 de #1253, puis mergé par l'agent
+(cbdab81c). La ratification n'autorise aucune opération Mainnet.*
 
 ## 0ter · Décisions de Vincent du 2026-11-09, avant le code
 
 1. **Source de la volatilité de la taille** : les bougies journalières Mainnet déjà gardées (`<root>/candles-1d/`,
    celles de Markets et de Data), aucune lecture de plus ; la cotation ne lisait aucune bougie (`machine/l4/service.py`,
-   `quote_inputs`). Si la dernière bougie close manque (plus de 48 h), aucun chiffre et aucun ordre (§1.6).
-2. **« New orders paused » en six familles** : la raison de `state.json` est une phrase libre parmi environ 25
-   (`trader.py`, `campaign.py`) ; le négociant écrit désormais un code de cause à côté d'elle, et deux phrases
-   s'ajoutent aux quatre de la révision 1 : l'autorisation refusée ou expirée, et le négociant arrêté (§1.2).
+   `quote_inputs`). Sans la dernière bougie journalière clôturée attendue, aucun chiffre et aucun ordre (§1.6).
+2. **« New orders paused », le strict nécessaire** (précision de Vincent, remplace les six familles d'abord
+   retenues) : Portfolio montre fidèlement que les nouvelles entrées sont suspendues, et un état inconnu n'est jamais
+   présenté comme une autorisation de trader. Aucune classification des causes, aucun changement du négociant : la
+   raison de `state.json` est une phrase libre parmi environ 25 (`trader.py`, `campaign.py`), son détail est reporté
+   (§1.2). Les contrôles et la gestion des positions sont inchangés.
 3. **Positions ouvertes hors de l'app : les marchés déjà lus seulement** (Hyperliquid principal, `xyz`, les marchés des
    fiches) ; lire les ~270 marchés HIP-3 du Testnet prend 73 s (`profile.py`, `read_account`). Les ordres d'entrée posés
    hors de l'app ne sont pas listés (§1.3).
@@ -44,7 +50,7 @@ Portfolio › Positions   un geste : solde, courbe, 24h ; positions, ordres, « 
 Portfolio › Risk        Set my risk : Trading capital · Daily move · Max loss per trade, trois questions
 page de l'actif         la taille vient du profil ; un ⓘ sur Size quand c'est le mouvement du jour qui la fixe
 Portfolio › History     courbe du compte, résultat de la période, Trades · Fees · Funding · Open P&L change, liste
-états                   « New orders paused » + ⓘ (la cause dans ses mots) ; « Last read 13:41 »
+états                   « New orders paused » ; « Last read 13:41 »
 Markets › Volatility 14 colonne et filtre ; Data › Volatility 14 · 1D
 Portfolio › Playbook    stratégies, pause, résultats de référence ; ⚙ Réglages : compte, réseau, Notifications
 ```
@@ -85,7 +91,7 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
    test ; déposer captures et revues dans `openinterests-reviews/51-portfolio-cadrage/build/` (poussées sur `main`) ;
    **déployer sur le VPS Testnet** sous l'autorisation permanente de Vincent du 2026-11-09 (SSH, déploiement,
    migrations, redémarrages, retour arrière), lot par lot, **après UX-P2 pour toute part visible et après la
-   ratification de R5 pour le lot C** ; tenir `docs/PILOTAGE.md` à jour à chaque lot.
+   ratification de R5 pour le lot C** (acquise le 2026-11-09) ; tenir `docs/PILOTAGE.md` à jour à chaque lot.
 9. **Permissions — Opus ne peut pas** : pousser sur `main` sans PR ; toucher une exclusion de `docs/LIVRAISON.md`
    (dont `docs/CONTRAT-CAPITAL.md`, `deploy/`, `tests/fixtures/*` validés) sans la ratification de Vincent ; toute
    opération de compte, Mainnet, clé, secret, capital ; activer, désactiver ou archiver une stratégie ; envoyer un
@@ -114,19 +120,10 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
   `accountValueHistory` ; perps + spot). **Résultat 24h** : la période `day` de `portfolio` (§1.4).
 - Lecture manquante : la dernière valeur lue, et « Last read HH:MM » en ambre à la place de la ligne « 24h » (v4,
   parcours 5) ; « Unknown » si rien n'a jamais été lu ; jamais 0, jamais une valeur ancienne sans son heure.
-- Ordres coupés : une pilule neutre « New orders paused » avec un ⓘ ; le ⓘ ouvre la cause dans les mots de
-  l'utilisateur, une par famille de cause. Le négociant écrit dans `state.json` un code de cause (`why_code`) à côté
-  de sa phrase d'opérateur (`why`, inchangée, pour les journaux) :
-  | Code | Causes | Phrase |
-  |---|---|---|
-  | `updating` | commit illisible, fichiers suivis changés, code changé depuis le démarrage | « The app is updating. Your positions can still be reduced or closed. » |
-  | `switched_off` | disjoncteur armé, dernier désarmement d'une autre campagne | « Trading is switched off. Your positions can still be reduced or closed. » |
-  | `account_check` | porte de retrait, clé d'agent illisible ou non agent du compte | « The account check failed. Your positions can still be reduced or closed. » |
-  | `other_network` | trade ouvert sur l'autre réseau, ou son journal illisible | « A trade is open on the other network. » |
-  | `not_authorized` | aucune autorisation lisible, autorisation refusée, hors de sa fenêtre, pour un autre code, compte ou réseau ; direction d'une stratégie active | « Trading isn't authorized. Your positions can still be reduced or closed. » |
-  | `stopped` | `state.json` absent ou plus vieux que 120 s (le négociant ne tourne pas) | « The app is stopped. Your stops and targets stay on the exchange. » |
-
-  Un code inconnu donne la pilule sans phrase. Jamais la phrase d'opérateur à l'écran, jamais une cause inventée.
+- Ordres coupés : une pilule neutre « New orders paused », sans ⓘ ni cause, dès que `state.json` ne dit pas que les
+  nouvelles entrées sont ouvertes : `open` faux, ou le fichier absent, illisible ou plus vieux que 120 s (la règle de
+  `trader.read_state`, réutilisée telle quelle). Un état inconnu donne donc la pilule, jamais l'absence de pilule.
+  Aucun code de cause, aucune phrase, aucune modification du négociant ; le détail des causes est reporté (§0ter.2).
 
 ### 1.3 Positions
 - Vue d'ouverture de Portfolio. Les lignes de la v4 (logo, nom, étiquette Long / Short / Order, taille et valeur, prix,
@@ -207,8 +204,10 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
 - **Par position** : chaque ordre est dimensionné seul, sans dépendre des autres positions ni des ordres au repos.
 - **Sans volatilité lisible pour l'actif : aucun chiffre et aucun ordre** (même forme que « Max risk not set »
   aujourd'hui) ; une lecture manquante n'est jamais une valeur. Lisible = au moins 50 bougies journalières dans
-  `<root>/candles-1d/` (bougies Mainnet, les mêmes que Markets ; décision 1 du §0ter) et la dernière close il y a
-  moins de 48 h ; aucune lecture Hyperliquid de plus à la cotation.
+  `<root>/candles-1d/` (bougies Mainnet, les mêmes que Markets ; décision 1 du §0ter), closes, dont **la dernière
+  bougie journalière clôturée attendue** : celle ouverte la veille à 00:00 UTC et close à 00:00 UTC du jour de la
+  cotation. Si elle manque, même quand une bougie plus ancienne a moins de 48 h : aucun chiffre et aucun ordre. Une
+  bougie en cours n'entre jamais dans l'ATR. Aucune lecture Hyperliquid de plus à la cotation.
 - La fonction rend aussi la borne qui fixe la taille (perte max, capital, mouvement du jour), gardée dans la cotation
   pour le ⓘ (§1.7). Tous les appelants de `size_at` la reçoivent ; l'aperçu du Builder (`strategies/template.size_at`)
   reste hors de ce mandat.
@@ -216,7 +215,7 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
   refuse si la taille changerait. Levier et marge inchangés (isolée, ≤ 10× et ≤ max du contrat, liquidation au-delà du
   stop, marge libre avec 2 % de réserve). Les trades de stratégie gardent en plus leur fraction de risque.
 - Mutations ciblées obligatoires : chaque borne prise seule, l'arrondi au pas, volatilité illisible → aucun ordre,
-  dernière bougie close de plus de 48 h → aucun ordre, volatilité changée entre cotation et envoi → « confirm again ».
+  dernière bougie journalière clôturée attendue absente → aucun ordre, volatilité changée entre cotation et envoi → « confirm again ».
 
 ### 1.7 Le bloc de trade
 - Inchangé, sauf : quand `size_move` est la plus petite des trois, la ligne Size porte un ⓘ discret ; le toucher
@@ -270,13 +269,13 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
 
 | Lot | Contenu minimal | Exclusions |
 |---|---|---|
-| **A · Coquille Portfolio** | onglets et barre du bas (§1.1), redirections, en-tête (§1.2 : solde, courbe 7 jours, 24h, pilule et ⓘ des causes), vue Positions (§1.3) avec les positions externes, feuille ⚙ (§1.11) | aucun geste dans les listes ; aucune refonte de la page de l'actif |
+| **A · Coquille Portfolio** | onglets et barre du bas (§1.1), redirections, en-tête (§1.2 : solde, courbe 7 jours, 24h, pilule « New orders paused »), vue Positions (§1.3) avec les positions externes, feuille ⚙ (§1.11) | aucun geste dans les listes ; aucune refonte de la page de l'actif |
 | **B · History** | lecteurs `portfolio` et grand livre (caches par réseau), chips et bornes, résultat et quatre parts (§1.4), courbe, liste et filtres, « Not taken » déplacé ; preuve de réconciliation (§4) | aucun graphique de marché ; aucune statistique au-delà des quatre parts |
 | **C · Risk, Set my risk, taille** | `profile.json` étendu (§1.5), parcours en trois questions et lignes de Risk, règle de taille (§1.6) dans `testnet.size_at` et la cotation gelée, ⓘ du bloc (§1.7), mutations ciblées ; déployé après la ratification de R5 | aucun autre réglage ; aucun override sur le trade |
 | **D · Volatility 14** | fonction unique ATR 14 %, passe des faits, colonne et filtre, ligne Data (§1.8), mesure du coût de la passe | aucune seconde mesure (écart-type) |
 | **E · Playbook** | vue Playbook (§1.10), pause comme fait lu, référence déplacée, ⋯ sur la ligne | aucune modification du Builder ni du moteur |
 | **F · Harmonisation et références** | Notifications dans la grammaire de Markets, retrait des CSS propres de Profile et Playbook, captures 400 et 1 280 px des huit parcours, auto-revue et revue indépendante, UX-P2, épinglage des références, couverture des surfaces | — |
-| **G · Contrat R5 amendée** | PR documentaire remplaçant `docs/CONTRAT-CAPITAL.md` par le texte de l'annexe du cadrage (sans valeur proposée dans le texte hashé ; volatilité illisible → aucun ordre ; « le stop protège déjà » rétabli), nouvelle empreinte dans `docs/LIVRAISON.md` ; **mergée par Vincent** | — |
+| **G · Contrat R5 amendée** | PR documentaire remplaçant `docs/CONTRAT-CAPITAL.md` par le texte de l'annexe du cadrage (sans valeur proposée dans le texte hashé ; volatilité illisible → aucun ordre ; « le stop protège déjà » rétabli), nouvelle empreinte dans `docs/LIVRAISON.md` ; **ratifiée par Vincent, puis mergée par l'agent** (#1253, ratifiée à e3f32c53, mergée cbdab81c) | — |
 
 ## 3 · Fichiers, propriétaires, dépendances
 - Navigation et pages : `momentum_breakout/ui.py` (`TABS`, barre du bas, menu du compte retiré), `pages.py`,
@@ -297,7 +296,7 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
 - Preuves par lot (`docs/LIVRAISON.md`, niveau Testnet) : tests qui tombent sans le changement ; pour B, la
   **réconciliation au centime** contre `portfolio` sur trois périodes (24h, 7d, All) d'une scène qui contient un trade
   clos, une position ouverte **avant** la période et un dépôt, parts bornées et somme à ≤ 1 centime ; pour C, les
-  mutations ciblées du §1.6 ; pour A, les six codes de cause depuis `state.json`, et une position externe dans
+  mutations ciblées du §1.6 ; pour A, la pilule depuis `state.json` (ouvert, fermé, absent, périmé), et une position externe dans
   chacun des quatre états de protection ; pour D, le coût de la passe mesuré avant et après (A5 : durée et poids).
 - Captures des huit parcours à 400 et 1 280 px dans `openinterests-reviews/51-portfolio-cadrage/build/`, auto-revue
   (`revue-produit-ux`) et revue indépendante avant UX-P2 ; vérification contradictoire (`verification-contradictoire`)
@@ -306,7 +305,8 @@ size          = floor_to_step( min(size_stop, size_capital, size_move) )
 ## 5 · Checkpoints de Vincent, et rien d'autre
 1. **UX-P2** : les vrais écrans des huit parcours sur scène de test, téléphone puis 1 280 px, une validation groupée ;
    puis l'épinglage des références et le déploiement Testnet des parts visibles.
-2. **R5** : la ratification du contrat de capital amendé (lot G, PR documentaire mergée par Vincent) ; le lot C se
+2. **R5** : la ratification du contrat de capital amendé (lot G, PR documentaire ratifiée par Vincent, puis mergée par
+   l'agent ; acquise le 2026-11-09, #1253) ; le lot C se
    déploie après.
 3. Un changement matériel de risque, de périmètre ou de budget, ou une condition d'arrêt (§6). Aucune validation
    intermédiaire, aucun processus nouveau, aucun arbitrage ordinaire demandé.
@@ -343,7 +343,8 @@ minute au plus, par réseau ; la colonne Volatility sans lecture de plus (CPU n�
    compte que sa variation ; une position clôturée dans la période compte dans Trades ; la courbe en perps + spot ne
    bouge pas sur un transfert spot ↔ perps ; un dépôt est une ligne et n'entre pas dans le résultat ; la liste ne montre
    que les trades clos et les dépôts de la période.
-5. **États** : les six codes de cause donnent la pilule « New orders paused » et leur phrase ; le compte non lu
+5. **États** : `open` faux, `state.json` absent, illisible ou périmé donnent la pilule « New orders paused », sans
+   cause ; seul `open` vrai et frais l'efface ; le compte non lu
    donne « Last read HH:MM » ; aucun zéro nulle part en l'absence de lecture.
 6. **Conventions** : « To the stop » depuis le prix présent (−12,72 $ · −1,4R pour BTC dans la scène) ; « at the
    stops » depuis l'entrée sur les stops qui reposent (−17,99 $) ; une position externe dans chacun des quatre états de
