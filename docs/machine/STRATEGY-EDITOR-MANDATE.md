@@ -402,7 +402,7 @@ proof is split as §8.1 says and the limit is reported at the checkpoint.
 `docs/PILOTAGE.md` pointing here; the model switched to Opus by Vincent.
 
 **#755** (the `/api/state` NameError) lives in its own Testnet circuit:
-Vincent merges it; its deployment and the approval service's restart are a
+Vincent ratifies it, then the agent merges it; its deployment and the approval service's restart are a
 campaign checkpoint, never part of this delivery.
 
 ## 11 · Known pitfalls, verified in the code on 2026-10-07
