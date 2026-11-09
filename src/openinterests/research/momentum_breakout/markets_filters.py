@@ -53,13 +53,10 @@ def amount(metric: str, text) -> str:
 
 
 def label(c: dict) -> str:
-    """A criterion's name with its period or unit: « Volume Perps $ 24h », « Funding rate %/8h », « RSI 1D »."""
+    """A criterion's name — measured on the timeframe chosen above (Vincent, 2026-11-09: « c'est "Volume Perps", tout
+    simplement ») —; Funding with its unit, a rate's, not a period: « Volume Perps $ », « Funding rate %/8h »."""
     m = c["metric"]
-    if m == "funding":
-        return f'Funding rate {c.get("unit") or "%/yr"}'
-    w = cl.crit_window(c)
-    #: an indicator's candles after its length: « RSI 14 · 1D »
-    return cl.METRICS[m]["name"] + ((" · " if m in ("rsi", "adx") else " ") + w if w else "")
+    return f'Funding rate {c.get("unit") or "%/yr"}' if m == "funding" else cl.METRICS[m]["name"]
 
 
 def chip_text(c: dict) -> str:
@@ -167,10 +164,10 @@ function trim(x){var s=(Math.round(x*10)/10).toFixed(1);return s.replace(/\.0$/,
 function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),u=a>=1e12?[1e12,"T"]:a>=1e9?[1e9,"B"]:a>=1e6?[1e6,"M"]:a>=1e3?[1e3,"K"]:[1,""];
   return "$"+(x<0?"−":"")+trim(a/u[0])+u[1];}
 function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String(t):String(x);return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
-function cwin(c){var m=c.metric;if(m==="funding")return c.unit||"%/yr";if(!M[m].windows.length)return "";
-  var w=c.win||"24h";return (m==="rsi"||m==="adx")?(CANDLE[w]||w):w;}
-function label(c){if(c.metric==="funding")return "Funding rate "+(c.unit||"%/yr");var w=cwin(c);
-  return M[c.metric].name+(w?((c.metric==="rsi"||c.metric==="adx")?" · ":" ")+w:"");}
+
+//: A CRITERION IS MEASURED ON THE TIMEFRAME CHOSEN ABOVE (Vincent, 2026-11-09: « ce qui est mesuré, c'est en fonction
+//: du time frame qui est choisi »): its name alone; Funding its unit, a rate's, not a period
+function label(c){return c.metric==="funding"?"Funding rate "+(c.unit||"%/yr"):M[c.metric].name;}
 function chip(c){var v=c.v;return label(c)+" "+(c.op==="between"?amount(c.metric,v[0])+"–"+amount(c.metric,v[1]):SYM[c.op]+amount(c.metric,v[0]));}
 function tword(t){return !t.length?"All":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
 function S(){var c=O.config();return c.scope||{tf:"24h",types:[],where:[]};}
@@ -234,9 +231,9 @@ function tfMenu(a){var tf=S().tf||"24h";
     +t+'<span class="ck">'+(t===tf?"✓":"")+"</span></button>";}).join("")+"</div>");
   p.onclick=function(e){var b=e.target.closest("[data-tf]");if(!b)return;var n=copy();n.tf=b.dataset.tf;close();save(n);};}
 function find(sc,m){var w=sc.where||[];for(var i=0;i<w.length;i++)if(w[i].metric===m)return w[i];return null;}
-function seg(m,c){var pw=M[m].windows.length&&m!=="funding";
+function seg(m,c){
   if(m==="funding")return '<div class="pl">Unit</div><div class="pseg">'+["%/h","%/8h","%/yr"].map(function(u){return '<button type="button" data-unit="'+u+'" class="'+(u===(c.unit||"%/yr")?"on":"")+'">'+u+"</button>";}).join("")+"</div>";
-  return pw?'<div class="pl">Period</div><div class="pseg">'+TF.map(function(t){return '<button type="button" data-per="'+t+'" class="'+(t===(c.win||"24h")?"on":"")+'">'+t+"</button>";}).join("")+"</div>":"";}
+  return "";}
 function vals(m,c){var lo=c.op&&c.op!=="at_most"&&c.op!=="below"?(c.v||[])[0]:"",hi=c.op==="at_most"||c.op==="below"?(c.v||[])[0]:c.op==="between"?(c.v||[])[1]:"",cur=DOLLARS[m]?"$ ":"";
   return '<div class="pvals"><input class="pv" data-m="'+m+'" data-k="lo" inputmode="decimal" placeholder="'+cur+'Min" value="'+esc(lo||"")+'"><span>–</span>'
    +'<input class="pv" data-m="'+m+'" data-k="hi" inputmode="decimal" placeholder="'+cur+'Max" value="'+esc(hi||"")+'"></div>';}
@@ -245,8 +242,8 @@ function pre(m,c,has,list){var ps=PRESETS[m]||[];return '<div class="'+(list?"pl
   +ps.map(function(x){var on=has&&c.op==="at_least"&&num(c.v[0])===num(x);return '<button type="button" data-pre="'+x+'" data-m="'+m+'" class="'+(on?"on":"")+'">≥ '+money(x)+"</button>";}).join("")+"</div>";}
 function read(p,m,keep){var lo=p.querySelector('.pv[data-m="'+m+'"][data-k=lo]').value.trim(),hi=p.querySelector('.pv[data-m="'+m+'"][data-k=hi]').value.trim();
   var c=lo&&hi?{metric:m,op:"between",v:[lo,hi]}:lo?{metric:m,op:"at_least",v:[lo]}:hi?{metric:m,op:"at_most",v:[hi]}:null;
-  if(c){if(keep.win)c.win=keep.win;if(keep.unit)c.unit=keep.unit;}return c;}
-function keepOf(m,c){var o={};if(m==="funding")o.unit=(c&&c.unit)||"%/yr";else if(M[m].windows.length)o.win=(c&&c.win)||"24h";return o;}
+  if(c&&keep.unit)c.unit=keep.unit;return c;}
+function keepOf(m,c){var o={};if(m==="funding")o.unit=(c&&c.unit)||"%/yr";return o;}
 function put(sc,m,c){sc.where=(sc.where||[]).filter(function(x){return x.metric!==m;});if(c)sc.where.push(c);
   sc.where.sort(function(a,b){var ia=STANDING.indexOf(a.metric),ib=STANDING.indexOf(b.metric);return (ia<0?9:ia)-(ib<0?9:ib);});return sc;}
 //: A CRITERION'S MENU (desktop): its period or unit, All and the presets applied at once, Min – Max then Save; its source said
@@ -260,7 +257,7 @@ function editor(a,m,draft){var c=draft||find(S(),m)||{metric:m},keep=keepOf(m,c)
     +'<div class="pfoot"><button type="button" class="pno">Cancel</button><button type="button" class="pgo">Save</button></div>');
   p.oninput=function(){p.querySelectorAll("[data-pre]").forEach(function(b){b.classList.remove("on");});};
   p.onclick=function(e){var b=e.target.closest("[data-pre]");if(b){var c2=b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},keep):null;close();save(put(copy(),m,c2));return;}
-    var u=e.target.closest("[data-per],[data-unit]");if(u){var d=read(p,m,keep)||{metric:m};if(u.dataset.per)d.win=u.dataset.per;else d.unit=u.dataset.unit;editor(a,m,d);return;}
+    var u=e.target.closest("[data-unit]");if(u){var d=read(p,m,keep)||{metric:m};d.unit=u.dataset.unit;editor(a,m,d);return;}
     if(e.target.closest(".pno"))return close();if(e.target.closest(".pgo")){var c3=read(p,m,keep);close();save(put(copy(),m,c3));}};}
 function adder(a){var used={};(S().where||[]).forEach(function(c){used[c.metric]=1;});
   var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
@@ -289,8 +286,8 @@ function paint(focus){var all=present();
   p.onclick=function(e){var t=e.target,b=t.closest("[data-dty]");
     if(b){var ty=b.dataset.dty,i=DR.types.indexOf(ty);if(ty==="All")DR.types=[];else if(i>=0)DR.types.splice(i,1);else DR.types.push(ty);paint();return;}
     b=t.closest("[data-pre]");if(b){var m=b.dataset.m,k=Object.assign(keepOf(m,dcond(m)),DR.keep[m]||{});put(DR,m,b.dataset.pre?Object.assign({metric:m,op:"at_least",v:[b.dataset.pre]},k):null);paint(m);return;}
-    b=t.closest("[data-per],[data-unit]");if(b){var m2=b.closest("[data-sec]").dataset.sec,c2=dcond(m2);DR.keep[m2]=DR.keep[m2]||{};
-      if(b.dataset.per){DR.keep[m2].win=b.dataset.per;if(c2)c2.win=b.dataset.per;}else{DR.keep[m2].unit=b.dataset.unit;if(c2)c2.unit=b.dataset.unit;}paint(m2);return;}
+    b=t.closest("[data-unit]");if(b){var m2=b.closest("[data-sec]").dataset.sec,c2=dcond(m2);DR.keep[m2]=DR.keep[m2]||{};
+      DR.keep[m2].unit=b.dataset.unit;if(c2)c2.unit=b.dataset.unit;paint(m2);return;}
     if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
       var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
       var q=open(PANE?G.querySelector(".lpf"):null,'<div class="ph3">Filter</div><div class="plist">'+list.map(function(m){return '<button type="button" data-dpick="'+m+'">'+esc(M[m].name)+"</button>";}).join("")+"</div>");
