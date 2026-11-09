@@ -32,11 +32,12 @@ def views(active: str) -> str:
     return '<nav class="pviews">' + "".join(links) + "</nav>"
 
 
-def page(view: str, body: str, *, head: "str | None" = None, gear: str = "") -> str:
+def page(view: str, body: str, *, head: "str | None" = None, gear: "str | None" = None) -> str:
     """A view of Portfolio: the header (`head`, the render's own by default — `scope`), the bar of views, then the
-    view's body; Portfolio lit in the tabs."""
+    view's body; Portfolio lit in the tabs, its ⚙ after « Testnet »."""
     return ui.shell("Portfolio" if view == "Positions" else view, "Portfolio",
-                    f'<div class="pfo">{HEAD if head is None else head}{views(view)}{body}</div>', gear=gear)
+                    f'<div class="pfo">{HEAD if head is None else head}{views(view)}{body}</div>',
+                    gear=GEAR if gear is None else gear)
 
 
 # -- the header (§1.2) ---------------------------------------------------------------------------------------------
@@ -113,15 +114,55 @@ def head_of(root, address, *, now_ms: int, read=None) -> str:
     return header(pf, state, now_ms=now_ms)
 
 
+# -- the settings (§1.11) -------------------------------------------------------------------------------------------
+
+#: THE ⚙ OF PORTFOLIO, in the top bar after « Testnet »: it opens the settings' sheet (`ui.sheet`, « oiset »)
+ICON_GEAR = ('<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4'
+             'M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"></path></svg>')
+GEAR_BUTTON = (f'<button type="button" class="iconbtn gear" data-sheet="oiset" aria-label="Settings">{ICON_GEAR}'
+               '</button>')
+GEAR = ""
+UNKNOWN = "Unknown"
+
+
+def settings(account: dict, address, *, network: "str | None") -> str:
+    """THE SETTINGS' SHEET (§1.11): the account, shortened; Perps — every perp DEX read, summed —, Spot — its USDC —,
+    Usable — what Hyperliquid lets withdraw, each perp DEX's `withdrawable` summed —, from the account's read
+    (`profile.account`, every five minutes), « Unknown » when it failed, never 0; the network, a label — none on
+    Mainnet —; Notifications, its page."""
+    from .profile import short_address
+    read = account.get("read") if account.get("ok") else None
+    perps = list(((read or {}).get("perps") or {}).values())
+    amount = lambda x: UNKNOWN if read is None else ui.h(f"${D(str(x)):,.2f}")         # noqa: E731
+    rows = [("Account", ui.h(short_address(address)) if address else UNKNOWN),
+            ("Perps", amount(sum((D(b["value"]) for b in perps), D(0)))),
+            ("Spot", amount((read or {}).get("spot_usdc", 0))),
+            ("Usable", amount(sum((D(b["usable"]) for b in perps), D(0))))]
+    rows += [("Network", ui.h(network))] if network else []
+    body = "".join(f'<div class="srow"><span>{k}</span><b>{v}</b></div>' for k, v in rows)
+    body += '<a class="srow" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
+    return ui.sheet("oiset", "Settings", body)
+
+
 @contextmanager
-def scope(root, address, *, now_ms: int, read=None):
-    """The views rendered within carry the header of `root`'s account, read once; none after."""
-    global HEAD
-    previous, HEAD = HEAD, head_of(root, address, now_ms=now_ms, read=read) if root else ""
+def scope(root, address, *, now_ms: int, dexes=(), read=None, post=None):
+    """The views rendered within carry the header of `root`'s account and its settings, each read once (the account
+    on the same dexes as Risk, `dexes`: one cached read); none after."""
+    global HEAD, GEAR
+    previous = HEAD, GEAR
+    if root:
+        from . import network, profile
+        try:
+            account = profile.account(root, address, dexes=dexes, now_ms=now_ms, post=post)
+        except Exception:                               # noqa: BLE001 — unread: « Unknown », never 0
+            account = {"ok": False, "read": None}
+        HEAD = (head_of(root, address, now_ms=now_ms, read=read)
+                + settings(account, address, network=network.shown()))
+        GEAR = GEAR_BUTTON
     try:
         yield
     finally:
-        HEAD = previous
+        HEAD, GEAR = previous
 
 
 def former(path: str) -> str:

@@ -141,6 +141,7 @@ def _render_live(snap, paper_dir) -> None:
     #: THE PLAN PAGES AND THE SCREENER FOLLOW THEIR FICHE every minute (the
     #: trade, the trailing state, the live price) — with their Testnet trade.
     if live:
+        dexes = ()                                      # the settings' dexes, the same as Risk's (one account read)
         try:
             from openinterests.research.momentum_breakout import capture
             from openinterests.research.strategies import engine, trade_top, words
@@ -162,9 +163,9 @@ def _render_live(snap, paper_dir) -> None:
             from openinterests.research.momentum_breakout import ui as mb_ui
             from openinterests.research.strategies import pages as strategy_pages
             compte = mb_pages.trader_account(live["root"])
-            #: PORTFOLIO › PLAYBOOK carries Portfolio's header (the `portfolio` read at most once a minute: the same)
-            with mb_ui.account(compte), portfolio_page.scope(live["root"], compte, now_ms=int(maintenant * 1000)), \
-                    _timed("strategies"):
+            #: PORTFOLIO › PLAYBOOK carries Portfolio's header and settings (their reads cached: the same as above)
+            with mb_ui.account(compte), _timed("strategies"), portfolio_page.scope(
+                    live["root"], compte, now_ms=int(maintenant * 1000), dexes=dexes):
                 fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
                                                       now_ms=int(maintenant * 1000)))
         except Exception:                               # noqa: BLE001

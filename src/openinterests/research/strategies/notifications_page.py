@@ -1,5 +1,5 @@
 """PROFILE › NOTIFICATIONS, THE PAGE (Notifications framing, reviews 40-notifications rev 2.1; GO Vincent 2026-10-29):
-reached from the account menu (`ui.account_menu`), a detail page at /profile/notifications beside Capital and risk.
+reached from Portfolio's settings (⚙, `portfolio_page.settings`), a detail page at /profile/notifications.
 Three blocks, no explanatory sentence: the opportunity recaps (At each close / At chosen times — the times, each
 changed by tapping it, the weekdays, the summary), the strategies in the recaps (a switch each, never their
 activation), and what stays immediate. Saved through `/api/profile/notifications` (`web_decide`) into `profile.json`."""
@@ -92,7 +92,7 @@ def page(*, prefs: dict, strategies: list) -> str:
     state = {k: prefs[k] for k in ("mode", "times", "days", "excluded")}
     data = (f'<div id="nfstate" hidden data-prefs="{ui.h(json.dumps(state))}" '
             f'data-strategies="{ui.h(json.dumps(strategies))}"></div>')
-    body = (profile_page.CSS + CSS + f'<a class="backbtn" href="index.html" aria-label="Back" '
+    body = (profile_page.CSS + CSS + f'<a class="backbtn" href="portfolio/" aria-label="Back" '
             f'onclick="if(history.length&gt;1){{history.back();return false}}">{market.BACK}</a>'
             f'<div class="pf"><div class="ptitle">Notifications</div>{data}'
             '<div class="pgh"><span>Opportunity recaps</span></div>'

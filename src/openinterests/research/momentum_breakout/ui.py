@@ -261,6 +261,7 @@ nav.desk{display:none}
 .pviews::-webkit-scrollbar{display:none}
 .pviews a{flex:none;padding:10px 0 9px;font-size:15px;color:#9A9A96;border-bottom:2px solid transparent;margin-bottom:-1px}
 .pviews a.on{color:#F2F2F0;font-weight:600;border-bottom-color:#4ADE80}
+.top .gear{width:36px;height:36px;border:0;background:none;cursor:pointer;padding:0}.top .gear svg{width:20px;height:20px;stroke:#C8C8C4}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
  border-bottom:1px solid #1F1F24;font-size:15px}.cpop .srow:last-child{border-bottom:0}
 .cpop .srow b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}

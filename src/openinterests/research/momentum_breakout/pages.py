@@ -954,8 +954,9 @@ def _with_trader_account(render):
     def wrapped(root, *a, **kw):
         from . import capture, portfolio_page, ui
         address = trader_account(root)
-        #: PORTFOLIO'S HEADER, read once for its four views (Portfolio mandate §1.2)
-        with ui.account(address), capture.memo(), portfolio_page.scope(root, address, now_ms=kw["rendered_ms"]):
+        #: PORTFOLIO'S HEADER AND SETTINGS, read once for its four views (Portfolio mandate §1.2, §1.11)
+        with ui.account(address), capture.memo(), portfolio_page.scope(root, address, now_ms=kw["rendered_ms"],
+                                                                        dexes=kw.get("strategy_dexes") or ()):
             return render(root, *a, **kw)
     return wrapped
 
