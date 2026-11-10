@@ -246,8 +246,47 @@ nav.desk{display:none}
  border:1px solid #2E2E34;background:none;color:#F2F2F0;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 @media(max-width:899px){.achip{display:none}}
 .odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:#4ADE80}
-.cpop .mrow{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 10px;border-radius:8px;
- font-size:15px;color:#F2F2F0}.cpop .mrow .odot{position:static}
+/* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
+   the risk profile's card, the periods, the curve; a period shows only what is of it (`data-p`) */
+.phead{padding:12px 16px 4px}
+.pval{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.pbal{font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
+.pbal.oi-sk{min-width:6em;min-height:36px}
+.pmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#1F1F24;color:#F2F2F0;
+ font-size:18px;letter-spacing:1px;line-height:1;cursor:pointer}
+.pchg{margin-top:2px;font-size:14.5px;color:#9A9A96;font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
+.pchg.oi-sk{min-width:8em}
+.pfo [data-p]{display:none}
+html:not([data-period]) .pfo [data-p=day],html[data-period=day] .pfo [data-p=day],html[data-period=week] .pfo [data-p=week],
+html[data-period=month] .pfo [data-p=month],html[data-period=allTime] .pfo [data-p=allTime]{display:block}
+.ppill{display:flex;width:max-content;align-items:center;gap:7px;margin-top:10px;padding:4px 11px;border-radius:999px;
+ background:#1C1C20;border:1px solid #2A2A2F;font-size:13px;color:#C8C8C4}
+.ppill i{width:7px;height:7px;border-radius:50%;background:#6E6E6A}
+.prisk{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;
+ border-radius:14px;background:#141416;border:1px solid #1F1F24}
+.prisk b{display:block;font-weight:600;font-size:14.5px}.prisk span{font-size:12.5px;color:#9A9A96}
+.prisk .btn{flex:none;width:auto;margin:0;padding:9px 14px;font-size:13px;min-height:0}
+.pper{display:flex;gap:4px;margin:14px 0 4px}
+.pper button{border:0;background:none;color:#9A9A96;font:inherit;font-size:13px;font-weight:600;padding:6px 10px;
+ border-radius:8px;cursor:pointer}
+html:not([data-period]) .pper [data-c=day],html[data-period=day] .pper [data-c=day],
+html[data-period=week] .pper [data-c=week],html[data-period=month] .pper [data-c=month],
+html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F0}
+.pcurve{width:100%;height:120px;margin:4px 0 6px}svg.pcurve polyline{fill:none;stroke-width:1.6;
+ vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.pcurve .pos{stroke:#4ADE80}.pcurve .neg{stroke:#FB7185}.pcurve .flat{stroke:#6E6E6A}
+@media(min-width:900px){
+ .pmenu{display:none}
+ .phead{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"val . chips" "chg . chips" "pill pill pill"
+  "risk risk risk" "curve curve curve";align-items:start;padding:18px 12px 8px}
+ .pval{grid-area:val}.pchg{grid-area:chg}.ppill{grid-area:pill}.prisk{grid-area:risk;max-width:520px}
+ .pper{grid-area:chips;margin:6px 0 0}.pcurve{grid-area:curve;height:150px}
+ html:not([data-period]) .pfo [data-p=day]{display:none}html:not([data-period]) .pfo [data-p=week]{display:block}
+ html:not([data-period]) .pper [data-c=day]{background:none;color:#9A9A96}
+ html:not([data-period]) .pper [data-c=week]{background:#1F1F24;color:#F2F2F0}
+}
+.cpop .mrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;
+ border:0;border-radius:8px;background:none;font:inherit;font-size:15px;color:#F2F2F0;cursor:pointer;text-align:left}.cpop .mrow .odot{position:static}
 @media(hover:hover){.cpop .mrow:hover{background:#1F1F24}}
 @media(min-width:900px){
  .posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}
@@ -448,8 +487,8 @@ if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")
 function shut(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}if(T){T.remove();T=null;}}
 function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;shut();P=document.createElement("div");
   P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label",t.dataset.title||"");
-  P.innerHTML='<div class="ph3">'+(t.dataset.title||"")+"</div>"+t.innerHTML;
-  if(window.innerWidth<900){S=document.createElement("div");S.className="cscrim";document.body.appendChild(S);
+  P.innerHTML=(t.dataset.title?'<div class="ph3">'+t.dataset.title+"</div>":"")+t.innerHTML;
+  if(window.innerWidth<900&&!b.hasAttribute("data-anchor")){S=document.createElement("div");S.className="cscrim";document.body.appendChild(S);
     P.classList.add("sheet");document.body.appendChild(P);return;}
   var r=b.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
   P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.right-w,window.scrollX+innerWidth-w-8))+"px";}
@@ -464,7 +503,11 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 function toast(ok,title,line){var t=document.createElement("div");t.className="oitoast"+(ok?"":" no");t.setAttribute("role","status");
   t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;t.querySelector("span").textContent=line||"";
   document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
-window.oiUI={toast:toast,close:shut};})();
+window.oiUI={toast:toast,close:shut};
+//: PORTFOLIO'S PERIOD (Portfolio mandate rev. 3 §1.2): a chip sets it on the document, which outlives the minute's reload;
+//: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
+document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");
+  if(c)document.documentElement.dataset.period=c.dataset.c;});})();
 """
 
 
