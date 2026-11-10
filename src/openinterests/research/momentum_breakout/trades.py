@@ -508,8 +508,9 @@ def orders_section(orders, marks=None) -> str:
                 + (f'<span class="col" data-px>{_px(mark)}</span>' if mark is not None
                    else ui.skeleton("span", cls="col", attrs=" data-px"))
                 + _tpsl_cell(tp, sl) + _cell("—"))
-        #: ITS SIDE AND « PENDING ORDER » (Vincent, 2026-11-10: « Long ou Short + Pending order »), as a position's
-        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + '<span class="pill side opill">Pending order</span>',
+        #: ITS SIDE AND « PENDING » (Vincent, 2026-11-10: « Long ou Short + Pending », « juste Pending pour être plus
+        #: court »), as a position's — the word Markets' tag says
+        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + f'<span class="pill side opill">{ui.PENDING}</span>',
                          lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"'))

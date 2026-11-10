@@ -42,7 +42,8 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
     hour. A value not read: the placeholder."""
-    pill = (f'<span class="pill side{" short" if side == "Short" else ""}">{h(side)}</span>' if side else "")
+    pill = (f'<span class="pill side{" short" if side == "Short" else " opill" if side == ui.PENDING else ""}">{h(side)}</span>'
+            if side else "")
     if f is None:
         stats = ui.skeleton("div", cls="kst")
     else:
@@ -830,7 +831,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     from . import markets_filters
     #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
     left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope"))
-            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}><b>Data delayed</b></div>'
+            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
             + '<div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
                                                                      index=i, here=coin, net=net, off=off,
                                                                      scope=cfg.get("scope"), cats_read=cats)
@@ -844,8 +845,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: no value, and the header and Data tab are the asset's own, read as before
     centre = columns.facts(capture, bases, extra) if stale else table
     f = centre.get(coin)
-    #: AN ORDER WITHOUT A POSITION IS « Order » (§0septies.4), in the header as in Markets
-    side = ("Order" if states.get(coin) == "Order" or (state.get("panel") == "prepared" and not state.get("is_strategy"))
+    #: AN ORDER WITHOUT A POSITION IS « Pending » (§0septies.4; Vincent, 2026-11-10), in the header as in Markets
+    side = (ui.PENDING if states.get(coin) == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
             else states.get(coin) if states.get(coin) in ("Long", "Short")
             else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)

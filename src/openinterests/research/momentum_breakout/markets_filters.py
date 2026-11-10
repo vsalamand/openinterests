@@ -121,6 +121,7 @@ CSS = """
 .gsec{padding:4px 0 10px;border-bottom:1px solid #232327}.gsec .pseg{margin-bottom:10px}
 .gsec .pseg button{min-height:32px;padding:0 12px}
 .gempty{margin:16px;padding:26px 16px;text-align:center;border:1px dashed #2A2A30;border-radius:14px}
+.gempty:has(>.ppill){margin:0;padding:10px 16px;border:0;text-align:left}.gempty>.ppill{margin-top:0}
 .gempty b{display:block;font-size:16px;font-weight:600;color:#F2F2F0}
 .gempty button{margin-top:12px;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid #2A2A2F;background:none;color:#F2F2F0;
  font:500 14.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}

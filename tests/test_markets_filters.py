@@ -126,7 +126,8 @@ def test_a_capture_older_than_fifteen_minutes_is_never_shown_as_current():
     late = board(cfg, now_ms=CAP["t_ms"] + 16 * 60_000)
     #: THE VALIDATED MAQUETTE (s16b): « Data delayed » in the body, the « Updated » line in amber
     assert coins(late) == [] and '<span class="cap late">Updated' in late
-    assert '<div class="gempty" id="oiempty"><b>Data delayed</b></div>' in late
+    #: SAID AS « NEW ORDERS PAUSED » IS (Vincent, 2026-11-10): the grey pill, never a card
+    assert '<div class="gempty" id="oiempty"><div class="ppill"><i></i>Data delayed</div></div>' in late
     assert '"stale":true' in late
 
 
@@ -143,7 +144,7 @@ def test_no_market_matches_says_it_and_offers_to_clear():
     assert '<div class="gempty" id="oiempty" hidden></div>' in board(columns.default())
     #: nothing read at all (every value unknown, none failed): the data are late, not the filter too strict
     unread = dict(cfg, scope={"tf": "24h", "types": [], "where": [{"metric": "rsi", "op": "at_least", "v": ["0"]}]})
-    assert "<b>Data delayed</b>" in board(unread, extra=None)
+    assert columns.DELAYED in board(unread, extra=None)
 
 
 # -- the bar --------------------------------------------------------------------------------------------------------
@@ -339,7 +340,7 @@ def test_the_asset_page_left_pane_never_shows_a_late_capture_as_current():
                            now_ms=CAP["t_ms"] + 60 * 60_000, net="main", extra=FOUR)
     pane = html.split('<aside class="lp">')[1].split("</aside>")[0]
     assert re.findall(r'data-coin="([^"]+)"', pane.split('<script id="oidata"')[0]) == []
-    assert "<b>Data delayed</b>" in pane and '"stale":true' in pane
+    assert columns.DELAYED in pane and '"stale":true' in pane
     assert "$3.0B" in html.split('<aside class="lp">')[0] + html.split("</aside>")[1]      # the centre keeps its figures
     fresh = asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
                             state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],

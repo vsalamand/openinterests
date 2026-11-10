@@ -35,7 +35,7 @@ def _plan(**over):
 
 
 def test_markets_says_order_for_an_order_resting_without_a_position():
-    assert ui.market_states([_plan(prepared_state="resting")])[0]["BTC"] == "Order"
+    assert ui.market_states([_plan(prepared_state="resting")])[0]["BTC"] == "Pending"
 
 
 def test_markets_says_the_side_from_the_first_fill():

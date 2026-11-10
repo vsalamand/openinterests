@@ -235,8 +235,8 @@
   "position-sui": "a22cdfb53c200f8ce7e0e75e4fe01aca0d637a9c1e8a5099fcd96b1de4472704",
   "positions": "53eceecc74e417fbfa925d034714ad299aae1e2a17adde147bbfbc5a895904e5",
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
-  "screener-0601": "2c3ba3ea005c5a0eb6332bccf5bb3221e257cbca537fcd35cf022f08eae5d490",
-  "screener": "90aafa7b54998176c13e167669b175c3c40ea0a27635c318a25da433877f5b91",
+  "screener-0601": "a85240bacf5e403460e32dd7421d63ca0f5e622eaf57447dfa8184d9c9cbc860",
+  "screener": "4fad54b46758cfc29b2543f9716735c03d570509fb0cda7039f7e3b41c9f00c0",
   "search": "54430d17d92e44d6fd9b8bb2d382dbadc42581ad68c52ff9c241d37dfe4e4ed0",
   "trade-closed": "eb8f67597aed5150c662f36e085be95cc8bcc1d2f32ef0389ae6f18ae20a1379",
   "profile-notifications-close": "9a3a9b4f12443a23e1399a22bc62ffa7f248b69de32222d388c412081934cfad",
@@ -421,5 +421,16 @@
   ],
   "what": "Portfolio (mandate rev. 3 – 3.4, mockups v9): Markets · Portfolio in the navigation and the desktop's account chip; Positions in one list (Not managed, Pending order), Stats, Trade journal; Risk and Set my risk; the trade block sized on the Profile — never blocked by an incomplete Profile nor an unread volatility, the risk and the leverage chosen per trade; Volatility in Markets. Old Capital and risk page retired.",
   "status": "validated by Vincent on the real screens (UX-P2), https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8"
+ },
+ "pending_and_delayed": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ou juste Pending pour être plus court […] ça s'affiche aussi dans les colonnes de markets » ; « Fait comme de partout ailleurs quand il y a un point bloquant. L'espace de tag comme quand les ordres sont en pause »",
+  "pages": [
+   "screener-0601",
+   "screener"
+  ],
+  "what": "an order resting without a position says « Pending » (Markets' tag, grey; the asset's header; Positions beside its side); « Data delayed » is the grey pill of « New orders paused », never a dashed card",
+  "status": "requested by Vincent on the UX-P2 screens, 2026-11-10; ordinary corrections he said need no new validation"
  }
 }

@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "ab44a91998733054cbe116fcc8b3a6be8cd77e2c24df8552c3063427b067f595",
-  "asset-empty": "d3f07302ec92c986a4ec6a26c7abaab2e2a0ffeb89a43e0513b2d22c644f84db",
-  "asset-history": "cfdf7bc37790b20308d0abd3ffd658d770e5550ef98ba64ef9aa1e3cfed6e371",
-  "asset-order-on-the-book": "db5a9996510c47255e7d0889b95770f012c4c081a75ce63a5dbca8698de59929",
-  "asset-position": "c56aa1402e68de7f9d4bd60a9a56ed71f20dd9a9c699c8a7f2b344e2cca4aade",
-  "asset-prepared": "2f7c991ab25ab9070cabcb84b23b7a66e4c7ceab9b375e9828afcd183863737e"
+  "asset-confirm": "ddf3ec70f8288bdddd94fff58bce9df95c7af035776ced260836dd5d3e56f9a3",
+  "asset-empty": "6077b9ca4b996cd55e04c4c93be3acd086b386858e1c23b41b478b1ac0c69aea",
+  "asset-history": "1fbdff9d85d2445c94ed3484c8963d4daa8993e2d9bdce75385b9816d4bf800c",
+  "asset-order-on-the-book": "e6e5ab289d2884bf5fcecfa6c40d3480f515616bd09959c797b4b5aeb5ee2c1e",
+  "asset-position": "46d7442538a9885d3d34f16553c888aafc94ad1cc8becc180540b908fb1b6909",
+  "asset-prepared": "06f71e253203d53ca3790211265d70a20684cfba3438d411c4abf28e65d3547a"
  },
  "validated": {
   "by": "Vincent",
@@ -126,5 +126,20 @@
   ],
   "what": "Portfolio (mandate rev. 3 – 3.4, mockups v9): Markets · Portfolio in the navigation and the desktop's account chip; Positions in one list (Not managed, Pending order), Stats, Trade journal; Risk and Set my risk; the trade block sized on the Profile — never blocked by an incomplete Profile nor an unread volatility, the risk and the leverage chosen per trade; Volatility in Markets. Old Capital and risk page retired.",
   "status": "validated by Vincent on the real screens (UX-P2), https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8"
+ },
+ "pending_and_delayed": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ou juste Pending pour être plus court […] ça s'affiche aussi dans les colonnes de markets » ; « Fait comme de partout ailleurs quand il y a un point bloquant. L'espace de tag comme quand les ordres sont en pause »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "what": "an order resting without a position says « Pending » (Markets' tag, grey; the asset's header; Positions beside its side); « Data delayed » is the grey pill of « New orders paused », never a dashed card",
+  "status": "requested by Vincent on the UX-P2 screens, 2026-11-10; ordinary corrections he said need no new validation"
  }
 }
