@@ -273,9 +273,40 @@ def asked(config: dict) -> dict:
     return out
 
 
+#: THE DAY'S CLOSE FIRST (Portfolio mandate revision 3, §1.6): an order is sized on the Daily candle just closed only;
+#: market by market, the heavy pass after midnight reached the last one about 74 minutes later (measured 2026-11-09)
+DAILY_FIRST = True
+
+
+def daily_close_first(root, coins, *, now_ms: int, daily_read, stop=lambda: False,
+                      renew_per_pass: int = RENEW_PER_PASS) -> int:
+    """Read the Daily tail of every market whose kept series lacks the day just closed, before anything else; the
+    number read. The same reads the pass makes in its turn (`reading`: three days, the engine's cache), only earlier —
+    never twice: a market without a series, and the first `renew_per_pass` markets due for their weekly renewal (the
+    pass reads them whole, first, in its turn), are left to the pass. Nothing is valued here."""
+    from . import daily_cache
+    n, renewals = 0, 0
+    for coin in coins:
+        if stop():
+            break
+        if renewals < renew_per_pass and renewal_due(root, coin, now_ms=now_ms):
+            renewals += 1
+            continue
+        if not daily_cache.lacks_day(root, coin, now_ms=now_ms):
+            continue
+        try:
+            daily_read(coin, "1d", now_ms - 800 * 86_400_000, now_ms, renew=False)
+        except Interrupted:
+            break
+        except cd.Unavailable:
+            continue
+        n += 1
+    return n
+
+
 def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None,
         sources=None, readers=None, stop=lambda: False, progress=lambda coin: None,
-        renew_per_pass: int = RENEW_PER_PASS, clock=None) -> dict:
+        renew_per_pass: int = RENEW_PER_PASS, clock=None, on_daily=lambda n: None) -> dict:
     """THE PASS, over the whole universe hour after hour (review of 2026-11-02): the markets never valued first, then
     the oldest; each market valued at its own instant (`clock()`, ms; `now_ms` without one) on the candles closed
     then, its facts fresh from that instant (`at`), published every `PUBLISH_EVERY` markets and at the end;
@@ -314,7 +345,11 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
         os.replace(tmp, p)
         return doc
 
-    for coin in sorted(coins, key=lambda c: (at.get(c, -1), c)):
+    order = sorted(coins, key=lambda c: (at.get(c, -1), c))
+    if DAILY_FIRST:
+        on_daily(daily_close_first(root, order, now_ms=now_ms, daily_read=daily_read, stop=stop,
+                                   renew_per_pass=renew_per_pass))
+    for coin in order:
         if stop():
             break
         t = instant()

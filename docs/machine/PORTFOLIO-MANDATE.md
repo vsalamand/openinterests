@@ -1,4 +1,4 @@
-# Portfolio — mandat exécutable du builder (Opus) — révision 3 du 2026-11-10
+# Portfolio — mandat exécutable du builder (Opus) — révision 3.4 du 2026-11-10
 
 *Révision 1 rédigée par Fable le 2026-11-09 à partir du cadrage v4 (`openinterests-reviews/51-portfolio-cadrage/`,
 `c21cd9f`). Révision 2 (Opus, 2026-11-09) : confrontée au code de `main` et aux réponses de Hyperliquid, quatre
@@ -27,17 +27,28 @@ ratification de Vincent, §5) ; pilotage `docs/PILOTAGE.md`. Code, commits et te
 4. **La nuit** : la solution la plus simple compatible avec les quotas et les traitements existants, et la
    disponibilité réelle après minuit **mesurée**, jamais promise (§1.6).
 5. **Pas de nouvelle passe de maquettes** : le prochain retour est la validation groupée des vrais écrans (UX-P2).
+6. **Le bloc de trade n'est jamais bloqué par le profil ni par la volatilité** (révision 3.3, commentaires de Vincent
+   sur les vrais écrans) : « ne pas bloquer l'utilisateur s'il n'a pas rempli son profil de risque, mais lui permettre
+   de le remplir d'un seul clic » ; « si le calcul de la volatilité n'est pas disponible, il ne faut pas bloquer le
+   trade » ; « on doit pouvoir changer le leverage […] forcer le changement si on veut ». Chaque réglage du profil
+   s'applique quand il existe ; « Set my risk » passe à gauche de la ligne Risk ; le levier se choisit (§1.6).
+7. **Révision 3.4, trois autres commentaires du même jour** : « le levier, c'est pas nous qui le définissons. Le plus
+   haut, ça vient de la plateforme et ça dépend aussi des assets » — aucun plafond de levier propre au produit (le 10×
+   de R5 tombe) ; « Outside app […] l'utilisateur, il comprend pas » — la pilule dit « Not managed » ; la liste
+   « Ranked by » avec descriptions, « beaucoup trop gros » — l'éditeur de colonne garde ses puces validées, et chaque
+   composant nouveau est d'abord vérifié contre un motif courant du web ou du mobile.
 
 **Ce que ces décisions changent au contrat de capital** : R5 fait du mouvement du jour un réglage du Profil (§1.3) et
 de la taille le minimum de trois (§2.2), sans risque forcé. La révision R6 (#1264) porte le drawdown toléré, le risque
-forcé sous la perte maximum, la pause sans cause et le drawdown comme tolérance (§4.3). Le lot C se merge après sa
-ratification.
+forcé sous la perte maximum, la pause sans cause et le drawdown comme tolérance (§4.3) ; sa version révisée porte
+aussi le §0quater.6 : le profil incomplet et la volatilité illisible ne bloquent plus, le levier choisi. Le lot C se
+merge après sa ratification.
 
 ## 0ter · Décisions de Vincent du 2026-11-09, avant le code (révision 2, toujours en vigueur)
 
 1. **Source de la volatilité de la taille** : les bougies journalières Mainnet déjà gardées (`<root>/candles-1d/`,
    celles de Markets et de Data), aucune lecture de plus à la cotation. Sans la dernière bougie journalière clôturée
-   attendue, aucun chiffre et aucun ordre (§1.6).
+   attendue, la volatilité est illisible : depuis la révision 3.3, la taille s'en passe (§0quater.6, §1.6).
 2. **« New orders paused », le strict nécessaire** : Portfolio montre fidèlement que les nouvelles entrées sont
    suspendues, et un état inconnu n'est jamais présenté comme une autorisation de trader. Aucune classification des
    causes, aucun changement du négociant (§1.2).
@@ -57,7 +68,7 @@ téléphone   Testnet
             [Risk profile · 0 of 3   Set my risk]   (tant que le profil n'est pas complet)
             24H · 7D · 30D · ALL
             courbe
-            Positions · N pending orders · Opened outside the app
+            Positions (Not managed sur une ligne hors de l'app) · N pending orders
             ─ Markets · Search · Portfolio ─
 ordinateur  Markets  Portfolio                    🔍  Testnet  [0x2e50…6ba7 ▾] → Risk · Trade journal · Playbook · Settings
             valeur · variation ⓘ        24H 7D 30D ALL  │  Stats · période
@@ -133,18 +144,22 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
   l'ordinateur). Les deux disparaissent quand le profil est complet.
 
 ### 1.3 Positions
-- **Trois groupes**, dans cet ordre : les positions de l'app ; « N pending order(s) » ; « Opened outside the app »
-  (présentes dans `clearinghouseState` sans fiche, sur les marchés déjà lus, §0ter.3). « No position » quand il n'y a
-  rien. Toucher une ligne ouvre la page de l'actif ; aucun geste dans la liste.
+- **Une liste**, puis les ordres : les positions de l'app, puis celles ouvertes hors de l'app (présentes dans
+  `clearinghouseState` sans fiche, sur les marchés déjà lus, §0ter.3), chacune avec une pilule « Not managed » — jamais
+  une section à part (Vincent sur les vrais écrans, 2026-11-10 : « les afficher dans Position comme les autres, quitte
+  à mettre un petit label ») ; puis « N pending order(s) ». « No position » quand il n'y a rien. Toucher une ligne ouvre
+  la page de l'actif ; aucun geste dans la liste.
 - **Ligne au téléphone** (avoirs de pump.fun et Fomo) : logo, nom et étiquette Long / Short / Order ; à gauche la
   taille, puis « TP/SL <tp> / <sl> » ; à droite **la valeur au prix courant** et le P&L en $. Une ligne d'ordre : la
   taille et « Limit <prix> » à gauche, la valeur au prix limite et « Resting » à droite.
 - **Ordinateur** : un tableau **Asset · Size · Margin · Entry · Price · TP / SL · P&L** ; Size porte la valeur au prix
   courant dessous, Margin le levier et « isolated » dessous, TP / SL le TP au-dessus du SL. Les ordres : Size, « — »,
   le prix limite et « limit buy · resting », le prix, TP / SL, « — ».
-- **TP et SL** : ceux de la fiche pour une position de l'app ; pour une position ouverte hors de l'app, **lus** sur
-  `frontendOpenOrders` (ordres trigger reduce-only du marché), comme la liste de Hyperliquid : « — » pour un côté sans
-  ordre, chargement flou si la lecture manque. Aucun R, aucun « at the stops », aucun « To the stop ».
+- **TP et SL** : **lus** sur `frontendOpenOrders` pour toute position, de l'app comme ouverte hors d'elle (révision 3.1,
+  revue indépendante des vrais écrans du 2026-11-10 : un stop déplacé ou jamais posé s'affichait comme le plan) — le SL
+  est le stop reduce-only qui repose, le TP le trigger Take Profit ou la vente limite reduce-only (la Target de l'app) ;
+  « — » pour un côté sans ordre, chargement flou si la lecture manque ; jamais le plan présenté comme une protection.
+  Aucun R, aucun « at the stops », aucun « To the stop ».
 - **Valeur** = taille × prix courant (positions), taille × prix limite (ordres). **P&L** = côté × taille × (prix −
   entrée), le non-réalisé de Hyperliquid. **Margin** = la marge isolée de Hyperliquid.
 
@@ -188,7 +203,8 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
 - **La page Risk** (Menu › Risk, `/portfolio/risk/`) : trois lignes, chacune rouvre sa question :
   « Trading capital · $10,000 › » ; « Max drawdown · 20% · $42 daily swing › » avec le ⓘ de la question 2 ;
   « Max loss per trade · 1% · $100 › » avec « 10.2% of account » dessous. Rien d'autre. Profil incomplet : les lignes
-  absentes disent « — » et le bouton « Set my risk » ouvre la première question manquante.
+  absentes disent « — » et le bouton « Set my risk » ouvre la première question manquante. Un profil incomplet ne
+  bloque aucun trade (§1.6).
 - Le sens du drawdown, et le seul : **une tolérance qui guide la taille de chaque position, prise seule ; jamais un
   plafond du drawdown du compte** (plusieurs positions, ou un risque forcé, peuvent le dépasser). Max loss per trade :
   la perte si le stop est exécuté à son prix, hors glissement.
@@ -203,6 +219,8 @@ size_capital  = trading_capital ÷ entry                   existing
 size_move     = daily_target ÷ (entry × asset_vol_1d)     new
 size          = floor_to_step( min(size_stop, size_capital, size_move) )
 forced risk   = r, 0 < r ≤ max_loss, this trade only:  size = floor_to_step( min(r ÷ |entry − stop|, size_capital) )
+each term applies when its inputs exist (rev. 3.3):  no max_loss → only a forced risk;  no trading_capital → no
+size_capital;  no max_drawdown or no asset_vol_1d → no size_move;  no risk at all → no size
 ```
 - **Par position** : chaque ordre est dimensionné seul, sans dépendre des autres positions ni des ordres au repos.
 - **Le risque affiché** du bloc = taille × |entrée − stop|, la valeur du profil par défaut.
@@ -210,7 +228,21 @@ forced risk   = r, 0 < r ≤ max_loss, this trade only:  size = floor_to_step( m
   et la perte max ; Confirm applique ce risque à ce trade seulement ; au-delà de la perte max, le bouton dit « Max
   $<perte max> », grisé. Le profil ne change pas. Le risque forcé suit la cotation (gelé avec elle) et se perd à un
   changement d'actif.
-- **Sans volatilité lisible pour l'actif : aucun chiffre et aucun ordre.** Lisible = au moins 50 bougies journalières
+- **Un profil incomplet ne bloque pas** (§0quater.6) : chaque réglage s'applique quand il existe (le bloc ci-dessus).
+  Sans perte max ni risque tapé, la ligne Risk dit « Set › » et ouvre la même feuille, réduite au champ ; Size dit
+  « — » et « Place order » reste grisé, sans phrase. Tant que le profil n'est pas complet, une pastille « Set my risk »
+  se tient à gauche de la valeur de Risk et ouvre la première question manquante. **Sans capital de trading**, la
+  valeur n'a pas de plafond hors de la marge libre (la règle de marge ci-dessous) ; la fiche scelle la taille du risque
+  au prix où le trade a été préparé, et un carnet parti vers le stop demande Confirm à nouveau (« the price moved toward
+  the stop »). Aucune part du capital n'est alors dite (TP/SL, messages).
+- **Le levier se choisit** (§0quater.6, 7) : « Leverage ▾ » ouvre une feuille comme « Adjust Leverage » de
+  Hyperliquid, un champ et un curseur de 1× au **levier maximum de l'actif publié par Hyperliquid** (40×, 10×, 5×…),
+  aucun plafond propre au produit. En vigueur par défaut : celui de la règle de marge, le plus haut dont la liquidation
+  est au-delà du stop ; le reprendre efface le choix. Un levier choisi dont la liquidation ne serait pas au-delà du
+  stop : le bouton dit « Liquidation before stop », grisé, les chiffres restent — jamais abaissé en silence. Le levier
+  choisi suit la cotation et l'envoi (`margin.choose`, `isolate`).
+- **Sans volatilité lisible pour l'actif, la borne du mouvement du jour tombe** (§0quater.6) : aucune volatilité
+  devinée, la taille est celle du stop et du capital ; le trade n'est jamais bloqué. Lisible = au moins 50 bougies journalières
   closes dans `<root>/candles-1d/` (les bougies Mainnet de Markets ; §0ter.1), dont **la dernière bougie journalière
   clôturée attendue** : celle ouverte la veille à 00:00 UTC. Une bougie en cours n'entre jamais dans l'ATR (`atr_pct_last`
   et `candles.require_last_daily`, mergés #1257). Aucune lecture Hyperliquid de plus à la cotation.
@@ -222,25 +254,28 @@ forced risk   = r, 0 < r ≤ max_loss, this trade only:  size = floor_to_step( m
   réelle mesurée sur le VPS Testnet trois nuits de suite (l'heure où le dernier marché a sa bougie de la veille), dite
   telle quelle à Vincent ; aucune durée promise avant la mesure. Si elle reste longue, une proposition chiffrée remonte
   (un minuteur à 00:01 touche `deploy/`, une exclusion).
-- **Le bouton du bloc nomme le blocage**, en grisé, dans cet ordre : « Set my risk » (profil incomplet, il ouvre la
-  première question manquante) ; « Volatility unavailable » ; « Insufficient margin » ; « New orders paused ». La ligne
-  Leverage reste affichée ; Risk et Size disent « — » quand la taille n'existe pas. Aucune autre phrase.
+- **Le bouton du bloc nomme le blocage**, en grisé : « Insufficient margin » (la règle de marge refuse la cotation) ;
+  « New orders paused » ; « Max $… ». La ligne Leverage reste affichée ; Size dit « — » quand la taille n'existe pas.
+  Aucune autre phrase.
 - La cotation gèle la volatilité et le risque comme elle gèle la taille ; `sendable` refuse si la taille changerait
-  (« confirm again »). Levier et marge inchangés (isolée, ≤ 10× et ≤ max du contrat, liquidation au-delà du stop,
-  marge libre avec 2 % de réserve). Les trades de stratégie gardent leur fraction de risque ; le risque forcé ne
+  (« confirm again »). Marge isolée, au plus le maximum du contrat, liquidation au-delà du stop, marge libre avec 2 % de
+  réserve. Les trades de stratégie gardent leur fraction de risque ; le risque forcé ne
   s'applique qu'aux trades manuels.
 - **Mutations ciblées obligatoires** : chaque borne prise seule ; l'arrondi au pas ; le facteur 2,5 et √365 ; le
   risque forcé au-dessus de la perte max refusé ; le risque forcé au-dessus de la taille capital borné ; volatilité
-  illisible → aucun ordre ; dernière bougie journalière clôturée attendue absente → aucun ordre ; volatilité ou risque
-  changé entre cotation et envoi → « confirm again ».
+  illisible → jamais une volatilité devinée ; sans drawdown → jamais un drawdown par défaut ; sans perte max ni risque
+  tapé → aucune taille ; sans capital → jamais un capital par défaut, une quantité scellée ; aucun plafond de levier
+  propre ; levier choisi dont la liquidation précède le stop refusé ; levier choisi suivi par la cotation et l'envoi ; volatilité ou risque changé entre cotation et envoi →
+  « confirm again ».
 
 ### 1.7 La volatilité dans Markets et Data
 - **Mesure** : ATR 14 (Wilder) ÷ dernière clôture × 100, **toujours sur 14 bougies journalières**, quelle que soit la
   barre de Markets : la mesure de la taille. La même fonction que `size_move` (`indicators.atr_pct_last`), calculée par
   la passe des faits sur les bougies journalières déjà gardées, aucune lecture de plus ; « unknown » sous 50 bougies,
   jamais affichée.
-- **Markets** : colonne et critère de filtre « Volatility », comme RSI 14 ; sous le nom, dans « + Column » et sous
-  l'en-tête de la colonne, la même description courte : « Daily price swing, 14 days ».
+- **Markets** : colonne et critère de filtre « Volatility », comme RSI 14 ; sous l'en-tête de chaque colonne, sa
+  description courte (« Daily price swing, 14 days ») ; « Ranked by » dans l'éditeur de colonne garde ses puces
+  validées, sans description (§0quater.7).
 - **Data** (page de l'actif) : une ligne « Volatility · 1D », à côté de RSI 14 · 4H et ADX 14 · 4H. Le bloc de trade
   n'a pas de ligne de volatilité.
 - Fraîcheur : règles existantes de Markets (passe horaire, faits valides 2 h, capture > 15 min jamais actuelle).
@@ -255,10 +290,10 @@ forced risk   = r, 0 < r ≤ max_loss, this trade only:  size = floor_to_step( m
   n'y est jamais.
 
 ### 1.9 Les mots
-- Anglais ; ceux de la v9 : Portfolio, Positions, pending order(s), Opened outside the app, TP/SL, Resting, Risk,
+- Anglais ; ceux de la v9 : Portfolio, Positions, pending order(s), Not managed, TP/SL, Resting, Risk,
   Stats, Trade journal, All trades, Playbook, Settings, Risk profile, Set my risk, Trading capital, Max drawdown, Max
   loss per trade, daily swing per trade, of account, Saved, 24H · 7D · 30D · ALL, Trades · Fees · Funding · Open P&L
-  change, New orders paused, Volatility unavailable, Insufficient margin, Max $…, Volatility, Daily price swing, 14
+  change, New orders paused, Insufficient margin, Liquidation before stop, Max $…, Set ›, Leverage, Volatility, Daily price swing, 14
   days, Strategies paused since. Aucun vocabulaire de construction (ATR, pivot, state) à l'écran.
 
 ## 2 · Les lots
@@ -322,8 +357,8 @@ lecture `portfolio` et une lecture des fills par minute au plus, par réseau ; l
    la carte et les points verts disparaissent ; la page Risk montre trois lignes avec leurs montants et la part du
    compte ; chaque ligne rouvre sa question.
 4. **Taille** : sur la scène de la v9, les tailles du §4.C ; les figures du bloc égales à celles de la cotation
-   envoyée ; volatilité illisible → « Volatility unavailable », aucun ordre ; risque forcé au-delà de la perte max →
-   « Max $100 » grisé.
+   envoyée ; volatilité illisible ou profil incomplet → l'ordre reste possible (§1.6) ; risque forcé au-delà de la
+   perte max → « Max $100 » grisé ; le levier choisi est celui envoyé.
 5. **Stats** : pour chaque période, le résultat affiché = `pnlHistory` au centime ; les quatre parts affichées le font ;
    le ⓘ donne les bornes calculées.
 6. **Trade journal** : une ligne par trade fermé, P&L net = Σ closedPnl − Σ fee ; aucun dépôt.
