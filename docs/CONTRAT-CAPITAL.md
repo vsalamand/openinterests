@@ -1,6 +1,6 @@
-# Contrat de capital — gelé par hash (révision R5)
+# Contrat de capital — gelé par hash (révision R6)
 
-*Les règles et les responsabilités du produit sur Hyperliquid. Toute modification de ce texte est une révision hashée décidée par Vincent. Les valeurs du Profil n'en font pas partie. R4 est remplacée en entier ; elle se lit par git.*
+*Les règles et les responsabilités du produit sur Hyperliquid. Toute modification de ce texte est une révision hashée décidée par Vincent. Les valeurs du Profil n'en font pas partie. R5 est remplacée en entier ; elle se lit par git.*
 
 ## Les trois invariants
 
@@ -20,23 +20,23 @@
 
    - le **capital de trading** (Trading capital) ;
 
-   - le **mouvement du jour** (Daily move), en dollars ou en pourcentage du capital de trading : le plafond du mouvement typique estimé d'une position un jour normal ;
+   - le **drawdown toléré** (Max drawdown), en pourcentage du capital de trading : la baisse depuis un sommet que Vincent dit accepter de voir sur son capital. Il fixe le **mouvement du jour visé** de chaque position : le capital de trading × le drawdown toléré ÷ 2,5 ÷ √365 (un drawdown maximum d'environ 2,5 fois la volatilité annuelle, ramenée au jour) ;
 
    - la **perte maximum par trade** (Max loss per trade), en dollars ou en pourcentage du capital de trading.
 
-   Les changer est un geste ordinaire, daté par le Profil. Ce n'est pas une révision de ce contrat. Aucun montant de capital, de mouvement, de risque ou de perte n'est écrit dans ce contrat ni codé en dur ; les valeurs que le produit propose au premier réglage sont des choix du produit, hors de ce contrat, et se changent sans révision.
+   Les changer est un geste ordinaire, daté par le Profil. Ce n'est pas une révision de ce contrat. Le capital de trading peut dépasser la valeur du compte. Aucun montant de capital, de drawdown, de mouvement, de risque ou de perte n'est écrit dans ce contrat ni codé en dur ; les valeurs que le produit propose au premier réglage sont des choix du produit, hors de ce contrat, et se changent sans révision.
 
 ## §2 · La taille et la marge
 
-1. **La perte estimée au stop d'un ordre** est au plus la perte maximum par trade du Profil ; pour un trade de stratégie, au plus aussi la fraction de risque de la stratégie. Ce maximum est un plafond, pas la perte de chaque trade. Sans capital de trading, sans mouvement du jour ou sans perte maximum : aucun chiffre et aucun ordre. Le Profil n'a ni valeur de repli ni montant caché.
+1. **La perte estimée au stop d'un ordre** est au plus la perte maximum par trade du Profil ; pour un trade de stratégie, au plus aussi la fraction de risque de la stratégie. Ce maximum est un plafond, pas la perte de chaque trade. Sans capital de trading, sans drawdown toléré ou sans perte maximum : aucun chiffre et aucun ordre. Le Profil n'a ni valeur de repli ni montant caché.
 
-2. **La taille** est la plus petite de trois tailles : la perte maximum divisée par la distance au stop ; le capital de trading divisé par le prix ; le mouvement du jour divisé par le prix et par la volatilité de l'actif (ATR 14 sur bougies journalières, en part du prix). Chaque position est dimensionnée seule, sans dépendre des autres positions ni des ordres au repos. La volatilité est lue à la cotation et gelée avec elle ; sans volatilité lisible pour l'actif, aucun chiffre et aucun ordre : une lecture manquante n'est jamais une valeur ; la taille est contrôlée au Confirm contre le solde du compte et la marge utilisable sur le DEX.
+2. **La taille** est la plus petite de trois tailles : la perte maximum divisée par la distance au stop ; le capital de trading divisé par le prix ; le mouvement du jour visé divisé par le prix et par la volatilité de l'actif (ATR 14 sur bougies journalières, en part du prix). Chaque position est dimensionnée seule, sans dépendre des autres positions ni des ordres au repos. **Le risque d'un trade peut être forcé** par Vincent, pour ce trade seulement : la taille est alors le risque forcé divisé par la distance au stop, au plus le capital de trading divisé par le prix, et le risque forcé est au plus la perte maximum par trade (§2.1) ; le Profil ne change pas. La volatilité est lue à la cotation et gelée avec elle ; sans volatilité lisible pour l'actif, aucun chiffre et aucun ordre : une lecture manquante n'est jamais une valeur ; la taille est contrôlée au Confirm contre le solde du compte et la marge utilisable sur le DEX.
 
 3. **La marge** est isolée par position, au levier le plus haut, au plus 10× et au plus le maximum du contrat, dont la liquidation est au-delà du stop. Elle est relue après le fill, une fois la position protégée : conforme, la position est gardée ; illisible, elle reste inconnue, jamais « conforme », et elle est relue au cycle suivant, le stop protégeant déjà ; non conforme constatée, seule cette lecture déclenche la fermeture, avec une alerte.
 
 ## §3 · L'arrêt
 
-1. **Aucun arrêt automatique sur le compte.** Le disjoncteur de Vincent arrête les nouvelles entrées ; les positions ouvertes restent protégées, suivies, gérables par leurs gestes et fermables. L'utilisateur voit « New orders paused » et la cause dans ses mots.
+1. **Aucun arrêt automatique sur le compte.** Le disjoncteur de Vincent arrête les nouvelles entrées ; les positions ouvertes restent protégées, suivies, gérables par leurs gestes et fermables. L'utilisateur voit « New orders paused » ; un état inconnu ne lui est jamais présenté comme une autorisation.
 
 2. Une autorisation expirée ou modifiée n'empêche jamais la protection, le suivi ou la fermeture d'une position admise. Elle empêche seulement une nouvelle entrée.
 
@@ -48,7 +48,7 @@ Cinq objets, jamais confondus :
 
 2. **la perte maximum par trade** : un montant au stop, si le stop est exécuté à son prix, hors glissement ;
 
-3. **le mouvement du jour** : une estimation du mouvement typique d'une position à la préparation, à partir d'amplitudes passées ; ni une borne des mouvements futurs, ni un écart-type, ni une perte ;
+3. **le drawdown toléré et le mouvement du jour visé** : une tolérance qui guide la taille de chaque position, prise seule, à partir d'amplitudes passées ; ni une borne des mouvements futurs, ni un écart-type, ni une perte, ni un plafond du drawdown du compte : plusieurs positions ouvertes ensemble, ou un risque forcé, peuvent le dépasser ;
 
 4. **la marge isolée** : une position ne consomme que sa marge ;
 

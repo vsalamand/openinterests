@@ -84,14 +84,15 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
 
 ## Ce qui reste protégé par empreinte
 
-Le **contrat de capital**, `docs/CONTRAT-CAPITAL.md` (révision R5 amendée,
+Le **contrat de capital**, `docs/CONTRAT-CAPITAL.md` (révision R6,
 ratifiée par Vincent : la clé d'agent, le consentement Mainnet, la
-confirmation de chaque entrée ; les paramètres économiques au Profil, la
-taille au minimum de trois, sans aucun montant), seul. Son empreinte en
+confirmation de chaque entrée ; les paramètres économiques au Profil, dont
+le drawdown toléré, la taille au minimum de trois ou au risque forcé sous
+la perte maximum, sans aucun montant), seul. Son empreinte en
 vigueur :
 
 ```
-sha256 5cc67bd2ee4ec9f22d91b643d59f999c82d1a6d01c082736eec1beca41d30b7a
+sha256 90c247aabf2acdb2cea42e711ec6628ffb423f9186d2c90c58bd7d2120caaa9e
 ```
 
 Toute modification du contrat de capital, de la clé ou du mainnet est une
