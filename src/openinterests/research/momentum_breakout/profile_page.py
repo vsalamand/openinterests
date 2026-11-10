@@ -119,7 +119,7 @@ def risk_rows(*, alloc, dd, risk, account) -> str:
     share = _share(loss, account)
 
     def line(q, label, value, *, tip="", sub=""):
-        return (f'<div class="pset rk"><span>{label}{tip}</span><a href="{SET.lstrip("/")}/?q={q}">'
+        return (f'<div class="pset rk"><span>{label}{tip}</span><a href="{SET.lstrip("/")}/?q={q}&amp;from=/portfolio/risk/">'
                 f'<b>{value}</b><i>›</i>{f"<small>{sub}</small>" if sub else ""}</a></div>')
     return (line(1, "Trading capital", "—" if alloc is None else money(alloc))
             + line(2, "Max drawdown", "—" if dd is None else
@@ -133,7 +133,7 @@ def risk_page(*, alloc, dd, risk, account) -> str:
     body = f'<div class="psets">{risk_rows(alloc=alloc, dd=dd, risk=risk, account=account)}</div>'
     missing = next((q for q, x in ((1, alloc), (2, dd), (3, risk)) if x is None), None)
     if missing:
-        body += f'<div class="psets"><a class="btn go" href="{SET.lstrip("/")}/?q={missing}">Set my risk</a></div>'
+        body += f'<div class="psets"><a class="btn go" href="{SET.lstrip("/")}/?q={missing}&amp;from=/portfolio/risk/">Set my risk</a></div>'
     return ui.shell("Risk", "Portfolio", portfolio_page.frame("Risk", body))
 
 
@@ -175,7 +175,7 @@ def set_page(*, alloc, dd, risk, account) -> str:
         f'<button type="button" class="btn go" data-save="3">Save</button></section>')
     data = (f' data-first="{first}" data-account="{"" if not account else D(str(account))}"'
             f' data-capital="{"" if alloc is None else D(str(alloc))}"')
-    back = '<a class="back sec mrback" href="portfolio/risk/">‹ Back</a>'
+    back = '<a class="back sec mrback" href="portfolio/risk/" data-from>‹ Back</a>'
     return ui.shell("Set my risk", "Portfolio", f'{back}<div class="mrisk"{data}>{steps}</div>' + SET_JS, tabs=False)
 
 
@@ -204,8 +204,12 @@ R.addEventListener("click",function(e){var c=e.target.closest("[data-fill]");if(
     body:JSON.stringify(call[1])}).then(function(r){return r.json();}).then(function(j){s.disabled=false;
     if(!j.ok)return oiUI.toast(false,j.say||"Not saved","");
     if(n<3)return show(n+1);
-    try{sessionStorage.setItem("oiSaved","1");}catch(x){}location.href="/portfolio/";})
+    try{sessionStorage.setItem("oiSaved","1");}catch(x){}location.href=from();})
   .catch(function(){s.disabled=false;oiUI.toast(false,"Not saved","");});});
+//: BACK WHERE IT WAS OPENED FROM (revue 52, 2026-11-10: from the trade block, the asset and its preparation; from Risk,
+//: Risk), « from » a path of this site only — else Portfolio
+function from(){var f=new URLSearchParams(location.search).get("from")||"";return /^\/(?!\/)[\w\/.?=&-]*$/.test(f)?f:"/portfolio/";}
+var bk=document.querySelector("[data-from]");if(bk&&new URLSearchParams(location.search).get("from"))bk.href=from();
 show(q);})();</script>"""
 
 

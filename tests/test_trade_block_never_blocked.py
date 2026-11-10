@@ -17,7 +17,7 @@ from openinterests.research.momentum_breakout import margin as mg, profile, quot
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
-PILL = '<a class="srk" href="/portfolio/risk/set/">Set my risk</a>'
+PILL = '<a class="srk" href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a>'
 
 
 def _send(s, cycles=3):

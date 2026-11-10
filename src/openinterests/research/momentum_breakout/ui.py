@@ -368,6 +368,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  .row .sub.named{display:block}.row .sub.named .vol{display:none}.row .sub.named .by::before{content:none}
  /* THE JOURNAL AND PERFORMANCE have no desktop columns: their line and their P&L stay (2026-10-13) */
  .row.ledger .sub,.row.ledger .end{display:block}
+ .row.srch .sub,.row.srch .end{display:block}
  .row.watch .sub,.row.watch .end{display:block}
  .lh.d{display:flex}
  .col{display:block;width:130px;text-align:right;font-size:15px;font-variant-numeric:tabular-nums}
@@ -529,6 +530,13 @@ fund();setInterval(fund,1000);
 //: background; unchanged, nothing moves; changed, its content is swapped in place (the scroll kept, the last
 //: prices applied again); a content holding its own script (the Profile's sheets) still reloads, only when changed
 var pg=document.querySelector(".page"),served=pg?pg.innerHTML:null;
+//: THE TAB IT WAS OPENED FROM (revue 52, 2026-11-10): an asset's page lights the last tab page seen, Markets or
+//: Portfolio — never Markets for a position opened from Portfolio
+try{var tn=document.querySelector("nav.desk a.on"),here=tn?tn.textContent.trim():"";
+  if(/^\/asset\//.test(location.pathname)){var was=sessionStorage.getItem("oi.tab");
+    if(was&&was!==here)[].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){
+      a.classList.toggle("on",a.textContent.trim()===was);});}
+  else if(here==="Markets"||here==="Portfolio")sessionStorage.setItem("oi.tab",here);}catch(x){}
 //: THE RISK PROFILE AS SAVED, NOW (Vincent, 2026-11-10: « il ne s'enlève pas automatiquement une fois que j'ai rempli
 //: les trois étapes »): the page is the minute's render — its card « Risk profile · N of 3 » and its green dots are
 //: read again from the Profile at once, and after each refresh in place; complete, they go
@@ -565,14 +573,17 @@ if(!document.querySelector("[data-still]")&&!document.getElementById("oidecide")
 //: it, closed by any tap outside; a button `data-sheet` opens its `<template>` (`ui.sheet`) — a bottom sheet on a phone,
 //: a panel under the button on a desktop —, closed by its scrim, a tap outside or Escape; `oiUI.toast` the asset page's
 (function(){var P=null,S=null,T=null;
-function shut(){if(P){P.remove();P=null;}if(S){S.remove();S=null;}if(T){T.remove();T=null;}}
-function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;shut();P=document.createElement("div");
-  P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label",t.dataset.title||"");
+//: A SHEET IS A MODAL DIALOG FOR THE KEYBOARD TOO (revue 52): focus inside when it opens, back on its button when it shuts
+var FB=null;
+function shut(){if(P){P.remove();P=null;if(FB&&document.contains(FB))FB.focus();FB=null;}if(S){S.remove();S=null;}if(T){T.remove();T=null;}}
+function focusIn(){if(!P)return;var f=P.querySelector("input,select,textarea,button,a[href]");if(f)f.focus({preventScroll:true});}
+function sheet(b){var t=document.getElementById(b.dataset.sheet);if(!t)return;shut();FB=b;P=document.createElement("div");
+  P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-modal","true");P.setAttribute("aria-label",t.dataset.title||"");
   P.innerHTML=(t.dataset.title?'<div class="ph3">'+t.dataset.title+"</div>":"")+t.innerHTML;
   if(window.innerWidth<900&&!b.hasAttribute("data-anchor")){S=document.createElement("div");S.className="cscrim";document.body.appendChild(S);
-    P.classList.add("sheet");document.body.appendChild(P);return;}
+    P.classList.add("sheet");document.body.appendChild(P);focusIn();return;}
   var r=b.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;
-  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.right-w,window.scrollX+innerWidth-w-8))+"px";}
+  P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.right-w,window.scrollX+innerWidth-w-8))+"px";focusIn();}
 function tip(b){shut();T=document.createElement("div");T.className="oitip";T.setAttribute("role","tooltip");
   T.textContent=b.dataset.tip;document.body.appendChild(T);var r=b.getBoundingClientRect(),w=T.offsetWidth;
   T.style.top=(window.scrollY+r.bottom+6)+"px";T.style.left=Math.max(8,Math.min(window.scrollX+r.left+r.width/2-w/2,window.scrollX+innerWidth-w-8))+"px";}
@@ -585,8 +596,8 @@ function toast(ok,title,line){var t=document.createElement("div");t.className="o
   t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;t.querySelector("span").textContent=line||"";
   document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
 window.oiUI={toast:toast,close:shut};
-//: SAVED, ON PORTFOLIO (Portfolio mandate rev. 3 §1.5): Set my risk's Save lands here and says it once
-try{if(sessionStorage.getItem("oiSaved")&&/^\/portfolio\/?$/.test(location.pathname)){sessionStorage.removeItem("oiSaved");
+//: SAVED, WHERE SET MY RISK LANDS (Portfolio mandate rev. 3 §1.5; revue 52: the page it was opened from), said once
+try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
   setTimeout(function(){toast(true,"Saved","");},50);}}catch(x){}
 //: PORTFOLIO'S PERIOD (Portfolio mandate rev. 3 §1.2): a chip sets it on the document, which outlives the minute's reload;
 //: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
@@ -870,7 +881,7 @@ def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
     for coin, values in sorted(ctx.items(), key=lambda kv: -D(kv[1][4])):
         href = asset_href(coin)
         tag = "a"
-        rows.append(f'<{tag} class="row" data-name="{h(short(coin).lower())}"'
+        rows.append(f'<{tag} class="row srch" data-name="{h(short(coin).lower())}"'
                     + (f' href="{h(href)}"' if href else "")
                     + f' data-net="main" data-coin="{h(coin)}">{logo(coin)}<div class="mid">'
                     f'<div class="name">{name(coin)}</div><div class="sub">{h(volume_text(values[4]))}</div>'

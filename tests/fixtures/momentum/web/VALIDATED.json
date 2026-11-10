@@ -237,12 +237,12 @@
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
   "screener-0601": "a85240bacf5e403460e32dd7421d63ca0f5e622eaf57447dfa8184d9c9cbc860",
   "screener": "4fad54b46758cfc29b2543f9716735c03d570509fb0cda7039f7e3b41c9f00c0",
-  "search": "54430d17d92e44d6fd9b8bb2d382dbadc42581ad68c52ff9c241d37dfe4e4ed0",
+  "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
   "trade-closed": "eb8f67597aed5150c662f36e085be95cc8bcc1d2f32ef0389ae6f18ae20a1379",
   "profile-notifications-close": "5b09402a6bd40d884580fe60e3abd92bd3f9fc40d32f5893cac04235e41f65c0",
   "profile-notifications-times": "f56c8f59b990059fbb4b309e699f57e108311fb6f0251cafbcbbe59833a9f969",
-  "portfolio-risk": "482ed54b519dc58f627de312cbf73d70f88b32a8bc40a02bea4d50422c13c844",
-  "portfolio-risk-set": "05aa49c0680b4e51c69ccd75b504ab2f2e9497aa6137e6c6a587a689cf409250",
+  "portfolio-risk": "5a043a42b48da027809178aa1633dbab374405dbfbbb7b1c571e4d6be56a539d",
+  "portfolio-risk-set": "2fd3c8a1e9fb42c6694358c78a2dd53b056d66879340f2c30548feebb888b94a",
   "portfolio-settings": "3d2ebc7389efc3e510df3d55eba19d7a7a4cc535853cd2074ca1ea5939b0a60e"
  },
  "repinned": [
@@ -432,6 +432,18 @@
   ],
   "what": "an order resting without a position says « Pending » (Markets' tag, grey; the asset's header; Positions beside its side); « Data delayed » is the grey pill of « New orders paused », never a dashed card",
   "status": "requested by Vincent on the UX-P2 screens, 2026-11-10; ordinary corrections he said need no new validation"
+ },
+ "ordinary_journey_fixes": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« J'autorise les corrections ordinaires de parcours »",
+  "pages": [
+   "search",
+   "portfolio-risk",
+   "portfolio-risk-set"
+  ],
+  "what": "overall review 52, étage 1: Set my risk returns where it was opened from (its links carry « from »); Search's rows keep price and volume on a desktop (class srch); an asset's page lights the tab it was opened from; sheets are modal dialogs for the keyboard",
+  "status": "authorized by Vincent, 2026-11-10"
  },
  "css_foundations": {
   "at": "2026-11-10",
