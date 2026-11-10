@@ -295,7 +295,10 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
 .prow .end .px.oi-sk,.prow .end .fig.oi-sk{display:block;margin:2px 0 0 auto;width:5em}
 .prow .byl{display:none}.prow .by{color:#9A9A96}
 @media (min-width:900px){.prow .byl{display:block;font-size:12.5px;color:#9A9A96}}
-.pill.opill{background:#232327;color:#C8C8C4}.fig.osz{font-size:13px;font-weight:400;color:#9A9A96}
+.pill.opill{background:#232327;color:#C8C8C4}
+/* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
+.psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
+ border-bottom:1px solid #1F1F24;font-size:15px;color:#F2F2F0}.pset b{font-weight:500;color:#9A9A96}.fig.osz{font-size:13px;font-weight:400;color:#9A9A96}
 .col small{display:block;margin-top:2px;font-size:13px;color:#9A9A96}.col b{font-weight:500}
 .cpop .mrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;
  border:0;border-radius:8px;background:none;font:inherit;font-size:15px;color:#F2F2F0;cursor:pointer;text-align:left}.cpop .mrow .odot{position:static}

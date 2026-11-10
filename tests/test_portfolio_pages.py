@@ -97,3 +97,15 @@ def test_no_in_app_link_leads_to_a_former_address():
         text = f.read_text()
         assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)|href="strategies/"'
                              r'|href="profile/capital/"', text), f.name
+
+
+def test_settings_notifications_the_account_the_network_never_the_risk(tmp_path, monkeypatch):
+    from openinterests.research.momentum_breakout import profile_page
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    files = profile_page.render(tmp_path, address="0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", strategy_dexes=(), now_ms=0)
+    page = files["portfolio/settings/index.html"]
+    rows = re.findall(r'class="pset"[^>]*><span>([^<]+)</span><b>([^<]+)</b>', page)
+    assert rows == [("Notifications", "›"), ("Account", "0x2e50…6ba7"), ("Network", "Testnet")]
+    assert 'href="profile/notifications/"' in page and '<div class="ptitle">Settings</div>' in page
+    for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
+        assert gone not in page.split('<div class="pfo">')[1]

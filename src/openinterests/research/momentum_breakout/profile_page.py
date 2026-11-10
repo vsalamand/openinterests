@@ -197,10 +197,26 @@ def capital_body(*, profile, risk, account: dict, strategy_dexes: set) -> str:
             f'<section class="pcard">{"".join(lines)}</section></div><div id="pflayer"></div>' + JS)
 
 
+#: PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): Notifications, the account, the network — never the risk
+SETTINGS = "/portfolio/settings"
+
+
+def settings_page(*, address) -> str:
+    """Settings: « Notifications › » (its page), the account's short address, the network as a label."""
+    from . import network
+    from .profile import short_address
+    rows = ('<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
+            + (f'<div class="pset"><span>Account</span><b>{ui.h(short_address(address))}</b></div>' if address else "")
+            + (f'<div class="pset"><span>Network</span><b>{ui.h(network.shown())}</b></div>' if network.shown() else ""))
+    from . import portfolio_page
+    return ui.shell("Settings", "Portfolio", portfolio_page.frame("Settings", f'<div class="psets">{rows}</div>'))
+
+
 def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
     """The page's file, at its address, for the every-minute render; its former address sending on."""
     from . import portfolio_page, profile
     page = capital_page(profile=profile.read_profile(root), risk=profile.read_risk(root),
                         account=profile.account(root, address, dexes=strategy_dexes or (), now_ms=now_ms),
                         strategy_dexes=set(strategy_dexes or ()))
-    return {ui.file_of(HREF): page, "profile/capital/index.html": portfolio_page.former("profile/capital/index.html")}
+    return {ui.file_of(HREF): page, "profile/capital/index.html": portfolio_page.former("profile/capital/index.html"),
+            ui.file_of(SETTINGS): settings_page(address=address)}
