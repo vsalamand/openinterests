@@ -32,4 +32,4 @@ def test_an_archived_strategy_leaves_the_list_and_keeps_everything(tmp_path):
     e.restore("ttttt")
     listing = pages.render(tmp_path)["portfolio/playbook/index.html"]
     assert "Archived" not in listing and e.draft("ttttt")["archived"] is False
-    assert "ttttt" in listing.partition("+ New strategy")[2]             # listed again, under « + New strategy » (2026-10-15)
+    assert "ttttt" in listing.partition("+ New strategy")[0]             # listed again, above « + New strategy » (the v9)

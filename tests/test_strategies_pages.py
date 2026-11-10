@@ -25,7 +25,8 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
                           "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html"}
     cat = files["portfolio/playbook/index.html"]
     assert 'href="strategies/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
-    assert 'role="switch" tabindex="0" aria-checked="true"' in cat and "v6" not in cat and "/v6/" not in cat
+    #: ITS VERSION ON ITS ROW (Portfolio mandate rev. 3 §1.8, the v9's « · v6 »)
+    assert 'role="switch" tabindex="0" aria-checked="true"' in cat and "9 conditions · Long · v6" in cat and "/v6/" not in cat
 
 
 def test_a_draft_of_an_active_strategy_never_replaces_what_runs_on_its_row(tmp_path):
