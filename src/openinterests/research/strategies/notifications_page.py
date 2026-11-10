@@ -43,7 +43,7 @@ function summary(){if(S.mode!=="times")return "After each close · every day · 
   if(ix.length<7)days=ix.length>2&&ix[ix.length-1]-ix[0]===ix.length-1?D[ix[0]]+"–"+D[ix[ix.length-1]]:S.days.join(", ");
   return ["Up to "+n+" recap"+(n===1?"":"s")+" a day",days,S.times.join(", "),"Paris"].filter(Boolean).join(" · ");}
 function paint(){
-  var h='<div class="pseg" role="group"><button type="button" data-m="close" aria-pressed="'+(S.mode==="close")+'">At each close</button>'+
+  var h='<div class="nseg" role="group"><button type="button" data-m="close" aria-pressed="'+(S.mode==="close")+'">At each close</button>'+
     '<button type="button" data-m="times" aria-pressed="'+(S.mode==="times")+'">At chosen times</button></div>';
   if(S.mode==="times"){h+=S.times.map(function(t,i){return '<div class="ntime"><button class="nt" data-i="'+i+'">'+t+
       '</button><button class="nx" data-x="'+i+'" aria-label="Remove '+t+'">×</button></div>';}).join("")+
@@ -56,7 +56,7 @@ function paint(){
     '" aria-label="'+esc(s.name)+'"></button></div>';}).join(""):'<div class="prow"><span class="pk off">—</span></div>';
   var dirty=JSON.stringify(S)!==saved,ok=S.mode==="close"||(S.times.length>0&&S.days.length>0),b=el("nfsave");
   b.disabled=!dirty||!ok;b.textContent=dirty?"Save":"Saved";
-  document.querySelectorAll(".pseg button").forEach(function(x){x.onclick=function(){S.mode=x.dataset.m;
+  document.querySelectorAll(".nseg button").forEach(function(x){x.onclick=function(){S.mode=x.dataset.m;
     if(S.mode==="times"&&!S.times.length)S.times=["08:00","18:00"];paint();};});
   document.querySelectorAll(".nt").forEach(function(x){x.onclick=function(){time(+x.dataset.i);};});
   document.querySelectorAll(".nx").forEach(function(x){x.onclick=function(){S.times.splice(+x.dataset.x,1);paint();};});

@@ -42,7 +42,7 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
     hour. A value not read: the placeholder."""
-    pill = (f'<span class="pill side{" short" if side == "Short" else " opill" if side == ui.PENDING else ""}">{h(side)}</span>'
+    pill = (f'<span class="pill {"tag opill" if side == ui.PENDING else "side short" if side == "Short" else "side"}">{h(side)}</span>'
             if side else "")
     if f is None:
         stats = ui.skeleton("div", cls="kst")
