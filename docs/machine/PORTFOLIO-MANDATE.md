@@ -1,4 +1,4 @@
-# Portfolio — mandat exécutable du builder (Opus) — révision 3.1 du 2026-11-10
+# Portfolio — mandat exécutable du builder (Opus) — révision 3.2 du 2026-11-10
 
 *Révision 1 rédigée par Fable le 2026-11-09 à partir du cadrage v4 (`openinterests-reviews/51-portfolio-cadrage/`,
 `c21cd9f`). Révision 2 (Opus, 2026-11-09) : confrontée au code de `main` et aux réponses de Hyperliquid, quatre
@@ -133,9 +133,11 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
   l'ordinateur). Les deux disparaissent quand le profil est complet.
 
 ### 1.3 Positions
-- **Trois groupes**, dans cet ordre : les positions de l'app ; « N pending order(s) » ; « Opened outside the app »
-  (présentes dans `clearinghouseState` sans fiche, sur les marchés déjà lus, §0ter.3). « No position » quand il n'y a
-  rien. Toucher une ligne ouvre la page de l'actif ; aucun geste dans la liste.
+- **Une liste**, puis les ordres : les positions de l'app, puis celles ouvertes hors de l'app (présentes dans
+  `clearinghouseState` sans fiche, sur les marchés déjà lus, §0ter.3), chacune avec une pilule « Outside app » — jamais
+  une section à part (Vincent sur les vrais écrans, 2026-11-10 : « les afficher dans Position comme les autres, quitte
+  à mettre un petit label ») ; puis « N pending order(s) ». « No position » quand il n'y a rien. Toucher une ligne ouvre
+  la page de l'actif ; aucun geste dans la liste.
 - **Ligne au téléphone** (avoirs de pump.fun et Fomo) : logo, nom et étiquette Long / Short / Order ; à gauche la
   taille, puis « TP/SL <tp> / <sl> » ; à droite **la valeur au prix courant** et le P&L en $. Une ligne d'ordre : la
   taille et « Limit <prix> » à gauche, la valeur au prix limite et « Resting » à droite.
