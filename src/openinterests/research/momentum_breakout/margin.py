@@ -59,12 +59,16 @@ def leverage(limit, stop, max_leverage, *, short: bool = False) -> "int | None":
     return None
 
 
-def choose(*, notional, limit, stop, short: bool, free, max_leverage) -> "tuple[int | None, str]":
-    """`(leverage, "")` by the rule — the leverage, then the margin it needs — or `(None, why)`."""
+def choose(*, notional, limit, stop, short: bool, free, max_leverage, at_most=None) -> "tuple[int | None, str]":
+    """`(leverage, "")` by the rule — the leverage, then the margin it needs — or `(None, why)`. `at_most`: THE
+    LEVERAGE CHOSEN FOR THE TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »), lower than the
+    rule's only — never a liquidation at or before the stop."""
     notional, free = D(str(notional)), D(str(free))
     if int(max_leverage or 0) < 1:
         return None, "the contract's maximum leverage is unread"
     lev = leverage(limit, stop, max_leverage, short=short)
+    if lev is not None and at_most:
+        lev = max(1, min(lev, int(at_most)))
     if lev is None:
         at_1x = liquidation(limit, 1, int(max_leverage), short=short)
         return None, (f"no leverage puts the liquidation beyond the stop {_px(stop)}: at 1× isolated it is "
@@ -125,16 +129,16 @@ def not_beyond(stop, liq, *, short: bool = False) -> "str | None":
 
 
 def isolate(*, coin: str, notional, limit, stop, short: bool, free, max_leverage,
-            set_leverage, read_leverage, confirmed=None) -> "tuple[dict | None, str]":
+            set_leverage, read_leverage, confirmed=None, at_most=None) -> "tuple[dict | None, str]":
     """BEFORE THE ORDER: the leverage by the rule (`choose`: the highest whose estimated liquidation at the
     order's limit lies beyond the stop, then the margin it needs), then the setting sent
     (`set_leverage(coin, lev)`, isolated) and READ BACK (`read_leverage(coin) -> (mode, value)`).
     `(facts, "")` when the order may leave, else `(None, why)` — nothing is set when the rules refuse, no
     order without the read-back. `confirmed`: the leverage the confirmed quote showed — another one now is
-    refused, never set (shown = sent, 2026-10-13)."""
+    refused, never set (shown = sent, 2026-10-13). `at_most`: the leverage chosen for the trade (`choose`)."""
     notional, free = D(str(notional)), D(str(free))
     lev, why = choose(notional=notional, limit=limit, stop=stop, short=short, free=free,
-                      max_leverage=max_leverage)
+                      max_leverage=max_leverage, at_most=at_most)
     if lev is None:
         return None, why
     if confirmed is not None and lev != int(confirmed):

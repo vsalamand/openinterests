@@ -188,6 +188,8 @@ NO_DRAWDOWN = "Max drawdown not set"
 MANUAL = "manual"
 #: A PLAN WITHOUT ITS STRATEGY'S RISK FRACTION HAS NO SIZE (Mainnet readiness plan, M1b): no default fraction
 NO_FRACTION = "Risk per plan not set"
+#: A MANUAL TRADE WITH NEITHER A RISK TYPED NOR A MAX LOSS SET: no size, its Risk line « Set › » (R6 §2.2)
+NO_RISK = "Risk not set"
 
 
 def read_max_drawdown(root) -> "D | None":
@@ -253,23 +255,36 @@ def _targeted(allocated, dd) -> dict:
     return {"max_drawdown_pct": format(dd, "f"), "daily_target_usd": format(daily_target(allocated, dd), "f")}
 
 
-def manual_budget(root) -> "tuple[dict | None, str]":
-    """A MANUAL TRADE'S SIZING BUDGET (manual trade process mandate §1.2, A1): the Profile's max risk per trade, in
-    dollars or as its share of the allocated capital — never a fraction, never a default. Its effective risk is the
-    order's own, quantity × |entry − stop|, at most this budget."""
+def manual_budget(root, forced=None) -> "tuple[dict | None, str]":
+    """A MANUAL TRADE'S SIZING BUDGET (manual trade process mandate §1.2, A1): its risk forced for this trade (R6 §2.2),
+    else the Profile's max loss per trade, in dollars or as its share of the trading capital — never a fraction, never
+    a default. EACH SETTING APPLIES WHEN IT IS SET (Vincent, 2026-11-10: « ne pas bloquer l'utilisateur s'il n'a pas
+    rempli son profil de risque »): the max loss caps a forced risk, the capital caps the value, the drawdown gives the
+    daily move; none set, the risk typed alone. Neither a forced risk nor a max loss: no risk (`NO_RISK`)."""
     p, r, dd = read_profile(root), read_risk(root), read_max_drawdown(root)
-    if p is None:
-        return None, NOT_ALLOCATED
-    if r is None:
-        return None, NO_MAX
-    if dd is None:
-        return None, NO_DRAWDOWN
-    allocated = D(str(p["allocated_usd"]))
-    cap = max_usd(r, allocated)
-    basis = f"max {money(cap)}" if r["mode"] == "usd" else f"max {pct_text(r['value'])} of {money(allocated)}"
-    return {"usd": str(cap.quantize(D("0.01"))), "source": "max", "basis": basis,
-            "max_usd": str(cap.quantize(D("0.01"))), "allocated_usd": format(allocated, "f"),
-            **_targeted(allocated, dd)}, ""
+    allocated = D(str(p["allocated_usd"])) if p else None
+    cap = None if r is None or (r["mode"] != "usd" and allocated is None) else max_usd(r, allocated).quantize(D("0.01"))
+    if forced is not None:
+        #: AT MOST THE MAX LOSS PER TRADE when one is set — above it, read after the Profile changed, no figure and no
+        #: order; the Profile unchanged
+        try:
+            usd = D(str(forced))
+        except ArithmeticError:
+            usd = D(0)
+        if not (usd.is_finite() and usd > 0):
+            return None, NO_RISK
+        if cap is not None and usd > cap:
+            return None, f"Max {money(cap)}"
+        b = {"source": "forced", "forced": True, "basis": f"forced {money(usd)}"}
+    elif cap is None:
+        return None, NO_RISK
+    else:
+        usd = cap
+        b = {"source": "max", "basis": f"max {money(cap)}" if r["mode"] == "usd"
+             else f"max {pct_text(r['value'])} of {money(allocated)}"}
+    return dict(b, usd=str(usd.quantize(D("0.01"))), max_usd=None if cap is None else str(cap),
+                allocated_usd=None if allocated is None else format(allocated, "f"),
+                **(_targeted(allocated, dd) if allocated is not None and dd is not None else {})), ""
 
 
 def share_text(plan: dict, risk_usd) -> str:
@@ -305,22 +320,10 @@ def attach(root, plan: dict, *, now_ms: "int | None" = None) -> dict:
     """The plan with the risk its order takes (`risk_budget`) and its asset's daily volatility (`vol_1d`, R6 §2.2),
     both read now — or why no risk (`risk_unset`); a volatility not readable is None, never a value."""
     import time
-    #: A MANUAL TRADE (mandate §1.2): the Profile's max alone — a fraction it would carry is never read
-    b, why = manual_budget(root) if plan.get("origin") == MANUAL else budget(root, fraction_of(plan))
-    #: ITS RISK FORCED FOR THIS TRADE ONLY (R6 §2.2), a manual trade's: at most the max loss per trade — above it, read
-    #: after the Profile changed, no figure and no order; the Profile unchanged
-    forced = plan.get("forced_risk_usd") if plan.get("origin") == MANUAL else None
-    if b and forced is not None:
-        cap = D(b["max_usd"])
-        try:
-            r = D(str(forced))
-        except ArithmeticError:
-            r = D(0)
-        if not (r.is_finite() and 0 < r <= cap):
-            b, why = None, f"Max {money(cap)}"
-        else:
-            b = dict(b, usd=str(r.quantize(D("0.01"))), source="forced", forced=True,
-                     basis=f"forced {money(r)}")
+    #: A MANUAL TRADE (mandate §1.2): its risk forced for this trade, else the Profile's max — a fraction it would carry
+    #: is never read
+    manual = plan.get("origin") == MANUAL
+    b, why = (manual_budget(root, plan.get("forced_risk_usd")) if manual else budget(root, fraction_of(plan)))
     out = {k: v for k, v in plan.items() if k not in ("risk_budget", "risk_unset", "vol_1d")}
     out.update({"risk_budget": b} if b else {"risk_unset": why})
     try:

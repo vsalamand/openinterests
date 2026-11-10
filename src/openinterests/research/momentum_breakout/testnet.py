@@ -170,10 +170,6 @@ def short_entry_limit(bid, sz_decimals: int, sell_limit) -> "float | None":
     return None if below is None else max(below, float(sell_limit))
 
 
-#: THE BLOCK'S BUTTON SAYS IT (Portfolio mandate rev. 3 §1.6): no daily volatility readable for the asset
-VOLATILITY_UNAVAILABLE = "Volatility unavailable"
-
-
 def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     """`(size, "")` at the order's limit, or `(None, why)`: the profile's risk
     between the limit and the stop, rounded down, worth at most the ALLOCATED
@@ -191,19 +187,21 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     risk = D(str(budget["usd"]))
     #: THE POSITION'S VALUE IS CAPPED AT THE ALLOCATED CAPITAL (Vincent, 2026-10-13; swing product mandate §0bis
     #: point 4): read with the risk, at the same moment — no longer the reference capital, never a fallback
+    sizes = [risk / abs(limit - stop)]
+    #: THE POSITION'S VALUE IS CAPPED AT THE ALLOCATED CAPITAL (Vincent, 2026-10-13; swing product mandate §0bis
+    #: point 4): read with the risk, at the same moment — no longer the reference capital, never a fallback. A MANUAL
+    #: TRADE WITHOUT ONE (R6 §2.2, Vincent 2026-11-10: never blocked by a profile not complete) has no value cap: the
+    #: free margin bounds it at the send (`margin.choose`)
     capital = allocated(plan)
-    #: THE ASSET'S DAILY VOLATILITY, READ WITH THE RISK (capital contract R6 §2.2): none readable, no size and no order
-    if plan.get("vol_1d") is None or not budget.get("daily_target_usd"):
-        return None, VOLATILITY_UNAVAILABLE
-    vol = D(str(plan["vol_1d"]))
-    if not vol > 0:
-        return None, VOLATILITY_UNAVAILABLE
-    sizes = [risk / abs(limit - stop), capital / limit]
-    #: THE SMALLEST OF THREE SIZES, EACH POSITION ALONE (R6 §2.2): the max loss at the stop, the capital, and the
-    #: targeted daily move over the asset's daily move in dollars — a risk forced for this trade sizes by the stop and
-    #: the capital alone (`profile.attach`)
-    if not budget.get("forced"):
-        sizes.append(D(str(budget["daily_target_usd"])) / (limit * vol))
+    if capital is not None:
+        sizes.append(capital / limit)
+    #: THE SMALLEST OF THE SIZES, EACH POSITION ALONE (R6 §2.2): the max loss at the stop, the capital, and the
+    #: targeted daily move over the asset's daily move in dollars — when the drawdown is set and the volatility read
+    #: (Vincent, 2026-11-10: a volatility not read never blocks the trade); a risk forced for this trade sizes by the
+    #: stop and the capital alone (`profile.attach`)
+    vol = plan.get("vol_1d")
+    if not budget.get("forced") and budget.get("daily_target_usd") and vol is not None and D(str(vol)) > 0:
+        sizes.append(D(str(budget["daily_target_usd"])) / (limit * D(str(vol))))
     size = min(floor_size(x, sz_decimals) for x in sizes)
     if size <= 0:
         return None, f"the size at ${risk:,.2f} risk rounds to zero on this contract"
@@ -222,19 +220,26 @@ def size_for(fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
     return size_at(fiche, limit, sz_decimals)
 
 
-def allocated(plan: dict) -> D:
+def allocated(plan: dict) -> "D | None":
     """THE PER-POSITION VALUE CAP (Vincent, 2026-10-13): the allocated capital the plan's risk was read with
-    (`profile.attach`). A plan read without it has no size: the caller says « Allocated capital not set »."""
-    return D(str(plan["risk_budget"]["allocated_usd"]))
+    (`profile.attach`); None for a manual trade sized without one (R6 §2.2)."""
+    got = plan["risk_budget"].get("allocated_usd")
+    return None if got is None else D(str(got))
 
 
 def quantity_cap(plan: dict, sz_decimals: int) -> D:
     """The most any order of this plan can buy: the allocated capital's
     worth at the stop — above every size the rule gives at a limit over the
     stop, on that allocated capital. The sealed fiche binds it."""
+    capital = allocated(plan)
+    if capital is None:
+        #: A MANUAL TRADE WITHOUT A TRADING CAPITAL (R6 §2.2): the size its risk gives at the price it was prepared
+        #: at — a market's limit lies beyond it, farther from the stop; a book moved toward the stop asks Confirm again
+        got, _why = size_at(plan, plan["execution"]["suggested"]["entry_price"], sz_decimals)
+        return got if got is not None else D(0)
     #: a SHORT's: the capital's worth at its minimum sell price (above every size the rule gives there)
     basis = D(plan["entry_window"]["max_price"]) if is_short(plan) else D(plan["initial_stop"])
-    return floor_size(allocated(plan) / basis, sz_decimals)
+    return floor_size(capital / basis, sz_decimals)
 
 
 def target_share(filled: D, fiche: dict, sz_decimals: int) -> "tuple[D | None, str]":
@@ -519,7 +524,8 @@ def cycle(number: int, coin: str, facts: dict) -> str:
         stop = D(str(facts["stop"] if facts.get("stop") is not None else facts["stop_plan"]))
         asked = D(str(facts["qty"]))
         risk = (filled * (avg - stop)).quantize(D("0.01"))
-        pct = (risk / D(str(facts["capital"])) * 100).quantize(D("0.1"))
+        #: ITS SHARE OF THE TRADING CAPITAL, when one was set (R6 §2.2)
+        pct = (risk / D(str(facts["capital"])) * 100).quantize(D("0.1")) if facts.get("capital") else None
         size = f"{qty_text(filled)} {coin}"
         lines += [f"Size {b(size)}" + (esc(f" of {qty_text(asked)}") if filled < asked else "")
                   + esc(f" · ${(filled * avg).quantize(D('1')):,}"),
@@ -529,7 +535,8 @@ def cycle(number: int, coin: str, facts: dict) -> str:
                   + (" ✓" if facts.get("stop") is not None else esc(" · being placed")),
                   f"Target {b(_px(facts['target']))}"
                   + (f" · sell {b(qty_text(facts['target_qty']))} ✓" if facts.get("target_px") else ""),
-                  f"RR {b(rr_of(facts['target'], avg, stop))} · risk {b(fmt_usd(-risk))}" + esc(f" ({pct} %)")]
+                  f"RR {b(rr_of(facts['target'], avg, stop))} · risk {b(fmt_usd(-risk))}"
+                  + (esc(f" ({pct} %)") if pct is not None else "")]
     if stage not in ("not_filled", "rejected"):
         lines += _link(facts.get("page"), "View order" if gtc and stage == "sent" else "View position")
     return "\n".join(lines)

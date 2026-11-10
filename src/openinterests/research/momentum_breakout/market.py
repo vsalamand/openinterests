@@ -664,10 +664,10 @@ def again_block(f, n, summary) -> str:
     title = f"Plan #{first} is valid until {until} · {k} trade{'s' if k != 1 else ''} closed"
     said = "A new trade is a new risk."
     known = [((summary or {}).get(t["intention_id"]) or {}).get("closed") for t in past]
-    if all(c is not None for c in known) and n["qty"] is not None:
+    capital = _base(f)
+    if all(c is not None for c in known) and n["qty"] is not None and capital:
         done = sum((D(c["pnl_usd"]) for c in known), D(0))
         total = done - n["qty"] * (n["basis"] - n["stop"])
-        capital = _base(f)
         said += (f" With the {'closed trade' if k == 1 else f'{k} closed trades'} ({money(done)}), a stop "
                  f"on this one would make {money(total)} on plan #{first}, "
                  f"{_q(abs(total) / capital * 100, '0.1')}% of the ${capital.normalize():f} capital.")
@@ -682,9 +682,11 @@ def _row(k, v, attr="") -> str:
 
 def _base(f, q=None):
     """THE CAPITAL A TP OR A SL IS A SHARE OF: the allocated capital the risk is taken on, once the profile is
-    read with the figures (2026-10-12); the reference capital otherwise (a position before the switch)."""
+    read with the figures (2026-10-12); the reference capital otherwise (a position before the switch); None for a
+    manual trade sized without a trading capital (R6 §2.2) — no share said."""
     got = (q or {}).get("risk_allocated_usd") or (f.get("risk_budget") or {}).get("allocated_usd")
-    return D(str(got or f["reference_capital_usd"]))
+    got = got or f.get("reference_capital_usd")
+    return None if got is None else D(str(got))
 
 
 def _tp_sl(f, *, entry, size, stop, sale_qty, rested=(False, False), q=None) -> str:
@@ -698,8 +700,9 @@ def _tp_sl(f, *, entry, size, stop, sale_qty, rested=(False, False), q=None) -> 
     loss = abs(D(str(size))) * abs(D(str(entry)) - D(str(stop)))
     #: « ✓ » ON A PROTECTION RESTING ON TESTNET (Vincent, 2026-10-12: Stop ✓ · Target ✓ kept in the position)
     ok = lambda on: ' <span class="ok">✓</span>' if on else ""
-    return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,} · +{_q(gain / capital * 100, '0.1')}%{ok(rested[0])}")
-            + _row("SL", f"{h(price_text(stop))} · −${_q(loss):,} · −{_q(loss / capital * 100, '0.1')}%{ok(rested[1])}"))
+    share = lambda x, s: f" · {s}{_q(x / capital * 100, '0.1')}%" if capital else ""  # noqa: E731
+    return (_row("TP", f"{h(price_text(target))} · +${_q(gain):,}{share(gain, '+')}{ok(rested[0])}")
+            + _row("SL", f"{h(price_text(stop))} · −${_q(loss):,}{share(loss, '−')}{ok(rested[1])}"))
 
 
 def _side(lev, f=None) -> str:

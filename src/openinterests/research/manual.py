@@ -105,6 +105,16 @@ def _price(text, what: str) -> D:
     return x
 
 
+def _leverage(x) -> int:
+    try:
+        lev = int(str(x))
+    except ValueError:
+        lev = 0
+    if not 1 <= lev <= 50:
+        raise Refused("the leverage is not a whole leverage")
+    return lev
+
+
 def _iso(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
@@ -114,7 +124,7 @@ def _text(x: D) -> str:
 
 
 def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms: int,
-           approval_dir=None, assisted_prices=None, page: bool = False, risk_usd=None) -> dict:
+           approval_dir=None, assisted_prices=None, page: bool = False, risk_usd=None, leverage=None) -> dict:
     """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market — with its assisted prices'
     options, recomputed until Confirm (§1.3). Refused, nothing written."""
     m = build(coin=coin, direction=direction, entry=entry, stop=stop, target=target, now_ms=now_ms)
@@ -122,6 +132,9 @@ def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms
     #: (`profile.attach`); none: the Profile's
     if risk_usd is not None:
         m["forced_risk_usd"] = _text(_price(risk_usd, "risk"))
+    #: ITS LEVERAGE CHOSEN FOR THIS TRADE (Vincent, 2026-11-10): at most the margin rule's (`margin.choose`)
+    if leverage is not None:
+        m["forced_leverage"] = _leverage(leverage)
     if assisted_prices:
         m["assisted"] = assisted_prices
     #: MADE IN A PAGE (2026-11-09, SOL): until Confirm it is that page's preparation, reset at the next visit as its
@@ -265,6 +278,10 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
     #: the Profile's; its cap, the max loss, is the sizing's (`profile.attach`), read when the figures are computed
     if "risk" in changes:
         d["risk"] = None if changes["risk"] in (None, "") else _text(_price(changes["risk"], "risk"))
+    #: THE LEVERAGE CHOSEN FOR THIS TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »): a whole
+    #: leverage, or empty for the margin rule's — never above it (`margin.choose`)
+    if "lev" in changes:
+        d["lev"] = None if changes["lev"] in (None, "") else _leverage(changes["lev"])
     for k, what in (("entry", "entry"), ("stop", "stop"), ("target", "Target")):
         if k in changes:
             d[k] = _typed(changes[k], what)

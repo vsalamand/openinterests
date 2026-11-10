@@ -2,7 +2,8 @@
 v9 scene — trading capital $10,000, max drawdown 20 %, max loss 1 %: the targeted daily move is capital × 20 % ÷ 2.5 ÷
 √365 = $41.87; each position the smallest of three sizes — the max loss at the stop, the capital, the targeted daily
 move over the asset's daily move in dollars —; a risk forced for one trade sized by the stop and the capital alone, at
-most the max loss; no daily volatility readable, or no drawdown set: no figure, no order."""
+most the max loss; no daily volatility readable, or no drawdown set: the daily move does not bound it, the order is
+never blocked (Vincent, 2026-11-10)."""
 from __future__ import annotations
 
 from decimal import Decimal as D
@@ -67,11 +68,11 @@ def test_a_risk_forced_for_this_trade_sizes_by_the_stop_and_the_capital_alone(ro
     assert profile.read_risk(root) == {"mode": "pct", "value": "1"}      # the Profile unchanged
 
 
-@pytest.mark.parametrize("forced", ["100.01", "0", "-5"])
-def test_a_forced_risk_above_the_max_loss_or_not_positive_gives_no_figure(root, monkeypatch, forced):
+@pytest.mark.parametrize("forced, why", [("100.01", "Max $100"), ("0", profile.NO_RISK), ("-5", profile.NO_RISK)])
+def test_a_forced_risk_above_the_max_loss_or_not_positive_gives_no_figure(root, monkeypatch, forced, why):
     p = plan(root, monkeypatch, forced=forced)
-    assert "risk_budget" not in p and p["risk_unset"] == "Max $100"
-    assert tn.size_at(p, D("100000"), 5) == (None, "Max $100")
+    assert "risk_budget" not in p and p["risk_unset"] == why
+    assert tn.size_at(p, D("100000"), 5) == (None, why)
 
 
 def test_a_forced_risk_at_the_max_loss_is_accepted(root, monkeypatch):
@@ -79,19 +80,28 @@ def test_a_forced_risk_at_the_max_loss_is_accepted(root, monkeypatch):
     assert tn.size_at(p, D("100000"), 5) == (D("0.03333"), "")
 
 
-def test_no_daily_volatility_no_size_and_no_order(root, monkeypatch):
+def test_no_daily_volatility_the_stop_and_the_capital_size_it(root, monkeypatch):
+    """Never a guessed volatility: the daily move does not bound the size (Vincent, 2026-11-10)."""
     for vol in (None, "0"):
         p = plan(root, monkeypatch, vol=vol)
-        assert tn.size_at(p, D("100000"), 5) == (None, tn.VOLATILITY_UNAVAILABLE)
-    #: a forced risk too: the volatility is read whatever the risk (R6 §2.2)
-    assert tn.size_at(plan(root, monkeypatch, vol=None, forced="80"), D("100000"), 5)[0] is None
+        assert tn.size_at(p, D("100000"), 5) == (D("0.03333"), "")      # 100 / 3 000, under the capital's 0.1
+    assert tn.size_at(plan(root, monkeypatch, vol=None, forced="80"), D("100000"), 5) == (D("0.02666"), "")
 
 
-def test_no_drawdown_set_no_figure(tmp_path, monkeypatch):
+def test_no_drawdown_set_the_stop_and_the_capital_size_it(tmp_path, monkeypatch):
+    """Never a default drawdown: without one, no targeted daily move (Vincent, 2026-11-10)."""
     profile.write_profile(tmp_path, "10000", at_ms=T)
     profile.write_risk(tmp_path, "pct", "1", at_ms=T)
     p = plan(tmp_path, monkeypatch)
-    assert p["risk_unset"] == profile.NO_DRAWDOWN and tn.size_at(p, D("100000"), 5)[0] is None
+    assert "daily_target_usd" not in p["risk_budget"] and tn.size_at(p, D("100000"), 5) == (D("0.03333"), "")
+
+
+def test_no_max_loss_a_risk_typed_sizes_it_bound_by_the_capital(tmp_path, monkeypatch):
+    profile.write_profile(tmp_path, "10000", at_ms=T)
+    assert plan(tmp_path, monkeypatch)["risk_unset"] == profile.NO_RISK
+    p = plan(tmp_path, monkeypatch, entry="100000", stop="99990", forced="50")
+    assert p["risk_budget"]["max_usd"] is None
+    assert tn.size_at(p, D("100000"), 5) == (D("0.1"), "")              # 50 / 10 = 5, capped at 10 000 / 100 000
 
 
 def test_a_strategy_s_trade_is_sized_by_the_daily_move_too(root, monkeypatch):
@@ -103,9 +113,7 @@ def test_a_strategy_s_trade_is_sized_by_the_daily_move_too(root, monkeypatch):
 
 
 @pytest.mark.parametrize("why, said", [
-    (profile.NOT_ALLOCATED, ("Set my risk", "/portfolio/risk/set/")),
-    (profile.NO_DRAWDOWN, ("Set my risk", "/portfolio/risk/set/")),
-    (tn.VOLATILITY_UNAVAILABLE, ("Volatility unavailable", None)),
+    (profile.NO_RISK, ("Place order", None)),
     ("the free margin $671 does not cover the $1674.00 position even at 1× isolated, 2% kept", ("Insufficient margin", None)),
     ("Testnet orders are off", ("New orders paused", None)),
     ("Max $100", ("Max $100", None)),
@@ -151,4 +159,4 @@ def test_a_volatility_or_a_risk_changed_between_the_quote_and_the_send_asks_to_c
                                               max_leverage=10)
     gone = plan(root, monkeypatch, vol=None)                            # the day just closed not read yet
     assert quotes.sendable(q, gone, book="100000", sz_decimals=5, free="1000000", max_leverage=10) == \
-        tn.VOLATILITY_UNAVAILABLE
+        "the size at the limit is now 0.03333, not 0.01674"

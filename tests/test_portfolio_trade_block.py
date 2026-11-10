@@ -47,10 +47,11 @@ def test_a_forced_risk_sizes_and_above_the_max_its_sheet_stays_reachable(tmp_pat
     assert '<button type="button" class="go" disabled>Max $100</button>' in page and 'data-sheet="oirisk"' in page
 
 
-def test_no_volatility_the_button_says_it_the_leverage_stays(tmp_path, monkeypatch, sdk_types):
+def test_no_volatility_the_order_is_sized_and_open(tmp_path, monkeypatch, sdk_types):
     page = prepared(tmp_path, monkeypatch, vol=None).desk.asset_page("avax", "0")
-    assert '<button type="button" class="go" disabled>Volatility unavailable</button>' in page
-    assert "10× isolated" in panel(page) and "Place order" not in page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
+    #: 100 / 0.2 = 500, under the capital's 980: the daily move does not bound it (Vincent, 2026-11-10)
+    assert "500 AVAX" in panel(page) and "10× isolated" in panel(page) and "Volatility unavailable" not in page
+    assert re.search(r'data-go="place" data-quote="[0-9a-f]+">Place order', page)
 
 
 def test_paused_the_button_says_it_the_rr_and_the_leverage_stay(tmp_path, monkeypatch, sdk_types):
@@ -62,13 +63,14 @@ def test_paused_the_button_says_it_the_rr_and_the_leverage_stay(tmp_path, monkey
     assert "9.0" in panel(page) and "10× isolated" in panel(page)
 
 
-def test_without_a_drawdown_set_my_risk_and_the_page_s_account_chip_dotted(tmp_path, monkeypatch, sdk_types):
+def test_without_a_drawdown_set_my_risk_left_of_risk_and_the_page_s_account_chip_dotted(tmp_path, monkeypatch, sdk_types):
     s = prepared(tmp_path, monkeypatch)
     doc = json.loads((s.root / "profile.json").read_text())
     doc.pop("max_drawdown_pct")
     (s.root / "profile.json").write_text(json.dumps(doc))
     page = s.desk.asset_page("avax", "0")
-    assert '<a class="go" href="/portfolio/risk/set/">Set my risk</a>' in page
+    assert '<b class="rkrow"><a class="srk" href="/portfolio/risk/set/">Set my risk</a><button type="button" class="eb" ' \
+           'data-sheet="oirisk"' in page and '<a class="go"' not in page
     assert 'class="achip" data-sheet="oiacct">' in page and 'class="odot"' in page
 
 

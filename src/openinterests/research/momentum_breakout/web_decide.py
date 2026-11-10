@@ -750,7 +750,8 @@ class Desk:
         from . import margin as mg, profile, testnet as tn, ui
         plan = profile.attach(self.service._momentum, recs.as_plan(m))
         short, stop = m["direction"] == "short", Decimal(m["stop"])
-        out = {"rr": str(ui.rr_now(plan, price) or "—")}
+        #: NO RISK YET — none typed, no max loss set (R6 §2.2): its Risk line says « Set › »
+        out = {"rr": str(ui.rr_now(plan, price) or "—"), "no_risk": plan.get("risk_unset") == profile.NO_RISK}
         #: THE RISK SHEET'S TWO AMOUNTS (Portfolio mandate rev. 3 §1.6): the Profile's — the risk of the size it gives
         #: unforced — and the max loss, the most a forced risk can be; a forced risk said so
         unforced = profile.attach(self.service._momentum, recs.as_plan({k: v for k, v in m.items()
@@ -760,10 +761,12 @@ class Desk:
         out.update({"risk_max": profile.money(Decimal(b["max_usd"])) if b.get("max_usd") else None,
                     "risk_auto": f"${(Decimal(str(auto)) * abs(price - stop)).quantize(Decimal('0.01')):,}"
                     if auto is not None else None, "forced": bool(m.get("forced_risk_usd"))})
-        #: THE LEVERAGE DOES NOT DEPEND ON THE SIZE (Portfolio mandate rev. 3 §1.6): said even when no size is given
-        lev = mg.leverage(price, stop, self._max_leverage(m["instrument"]), short=short)
+        #: THE LEVERAGE DOES NOT DEPEND ON THE SIZE (Portfolio mandate rev. 3 §1.6): said even when no size is given —
+        #: the margin rule's, the most the Leverage sheet offers, or the one chosen for this trade under it
+        top = mg.leverage(price, stop, self._max_leverage(m["instrument"]), short=short)
+        lev = None if top is None else max(1, min(top, int(m.get("forced_leverage") or top)))
         if lev is not None:
-            out["lev"] = lev
+            out.update(lev=lev, lev_max=top)
         qty, no = tn.size_at(plan, price, szd)
         if qty is None:
             return dict(out, why=no)
@@ -821,9 +824,11 @@ class Desk:
         try:
             rec = manual.build(coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": str(price)},
                                stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000))
-            #: ITS RISK FORCED FOR THIS TRADE (R6 §2.2), as Approve will write it
+            #: ITS RISK AND ITS LEVERAGE CHOSEN FOR THIS TRADE (R6 §2.2), as Approve will write them
             if d.get("risk"):
                 rec["forced_risk_usd"] = d["risk"]
+            if d.get("lev"):
+                rec["forced_leverage"] = int(d["lev"])
         except manual.Refused as exc:
             return dict(out, why=str(exc)[:1].upper() + str(exc)[1:])
         circuit = self._circuit(coin)
@@ -833,14 +838,20 @@ class Desk:
             from . import margin as mg, ui
             from openinterests.research import recommendations as recs
             short, stop = rec["direction"] == "short", Decimal(rec["stop"])
-            lev = mg.leverage(price, stop, self._max_leverage(coin), short=short)
-            fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **({"lev": lev} if lev is not None else {})}
+            top = mg.leverage(price, stop, self._max_leverage(coin), short=short)
+            lev = None if top is None else max(1, min(top, int(rec.get("forced_leverage") or top)))
+            fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"),
+                   **({"lev": lev, "lev_max": top} if lev is not None else {})}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
-            q = self._draft_quote(coin, rec, d)
+            q, refused = self._draft_quote(coin, rec, d)
+            if refused:
+                #: THE RULE REFUSES THE ORDER SHOWN — the free margin short (« Insufficient margin »), the book past
+                #: the limit —: its button says it, never a size to press without its reason
+                fig = dict(fig, why=refused)
             if q is not None:
                 lim, est, qty = Decimal(q["limit_px"]), Decimal(q["book"]), Decimal(q["qty"])
                 at = lim if d.get("kind") == "limit" else est
@@ -854,13 +865,14 @@ class Desk:
 
     @staticmethod
     def _draft_key(d: dict) -> tuple:
-        return tuple(str(d.get(k) or "") for k in ("direction", "kind", "entry", "stop", "target"))
+        return tuple(str(d.get(k) or "") for k in ("direction", "kind", "entry", "stop", "target", "risk", "lev"))
 
-    def _draft_quote(self, coin, rec, d) -> "dict | None":
+    def _draft_quote(self, coin, rec, d) -> "tuple[dict | None, str]":
         """THE PREPARATION'S QUOTE: its sheet as Approve would propose it (`prepared_sheet`), its plan as the send reads
         it (`trader.plan_of`, at the send), quoted by the trader's rule (`quotes.quote`) on the reads the page holds —
         a Market's estimate (the book) and ceiling (its limit), the size at the ceiling, the isolated leverage. Kept
-        under its id for the press; None when it cannot be computed (the block then says why, nothing is kept)."""
+        under its id for the press; `(None, why)` when it cannot be computed — the rule's refusal, the free margin short
+        among them, said by the block's button —, nothing kept."""
         import uuid
         from openinterests.research import recommendations as recs, recommendations_telegram as rt
         from . import profile, quotes
@@ -868,33 +880,33 @@ class Desk:
         now_ms = int(self.clock() * 1000)
         account = self._account()
         if not account:
-            return None
+            return None, ""
         try:
             circuit = self._circuit(coin)
             if isinstance(circuit, str):
-                return None
+                return None, ""
             fiche, _why = rt.prepared_sheet(rec, 0, now_ms // 1000, account=account, sz_decimals=circuit["szd"],
                                             root=root)
             if fiche is None:
-                return None
+                return None, ""
+            #: AS THE SEND READS IT (`trader.plan_of`): a manual trade is sized without a trading capital (R6 §2.2)
             cap = profile.allocated(root)
-            if not cap:
-                return None
             plan = recs.as_plan(rec, now_ms, (), attempt=None)
-            plan["reference_capital_usd"] = cap["amount"]
+            if cap:
+                plan["reference_capital_usd"] = cap["amount"]
             plan = profile.attach(root, plan)
             if plan.get("risk_unset"):
-                return None
+                return None, ""
             got = self.service.quote_inputs(coin, plan, self.service._read_testnet)
             if isinstance(got, str):
-                return None
+                return None, ""
             book, szd, top, free = got
-            q, _why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
+            q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
                                    max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
         except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent
-            return None
+            return None, ""
         if q is None:
-            return None
+            return None, why
         q = dict(q, id=uuid.uuid4().hex)
         kept = self.__dict__.setdefault("_shown", {}).setdefault(coin, {})
         kept[q["id"]] = (q, self._draft_key(d), now_ms)
@@ -902,7 +914,7 @@ class Desk:
             kept.pop(old, None)
         while len(kept) > self.SHOWN_KEPT_N:
             kept.pop(next(iter(kept)))
-        return q
+        return q, ""
 
     def place(self, coin, quote_id) -> dict:
         """ONE PRESS (manual trade mandate §0septies.2, §0octies): the figures the block showed (`quote_id`), sent as
@@ -1363,7 +1375,8 @@ class Desk:
                                   stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000),
                                   approval_dir=self.service._approval_dir, assisted_prices=options or None,
                                   #: a page's preparation, or one older than revisions — as the draft's reset reads it
-                                  page=d.get("page") is True or not d.get("rev"), risk_usd=d.get("risk"))
+                                  page=d.get("page") is True or not d.get("rev"), risk_usd=d.get("risk"),
+                                  leverage=d.get("lev"))
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)
