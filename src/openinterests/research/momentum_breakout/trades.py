@@ -904,12 +904,16 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
         if address and read_book is not None else None
     from . import portfolio_page as pf
-    #: PORTFOLIO › POSITIONS AND HISTORY (Portfolio mandate §1.1, lot A): the former pages send on to their views
+    #: THE APP'S CLOSED TRADES, their market, close and number: a trade of the Trade journal that is one opens its
+    #: History on the asset's page (Portfolio mandate rev. 3 §1.4)
+    numbers = [(v["instrument"], at, v["approval"]["number"]) for at, v, *_ in closed_trades(
+        listed, summary=summary, closes=closes) if (v.get("approval") or {}).get("number") is not None]
+    #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
     files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
                  positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),
-                 anomalies=_anomalies(root)))),
-             pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", journal_body(
-                 listed, summary=summary, closes=closes, nets=nets))),
+                 anomalies=_anomalies(root)), numbers)),
+             pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame(
+                 "Trade journal", pf.journal_body(pf.TRADES, numbers))),
              **{k: pf.former(k) for k in ("positions.html", "journal.html", "performance.html")}}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):

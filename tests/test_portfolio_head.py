@@ -32,13 +32,13 @@ def test_the_value_its_menu_and_each_period_s_change_with_its_bounds():
     with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 3):
         html = pf.head(_portfolio(), OPEN, now_ms=NOW)
     assert re.search(r'<div class="pval"><div class="pbal">\$978\.18</div><button type="button" class="pmenu"', html)
-    changes = re.findall(r'<div class="pchg" data-p="(\w+)"><b class="(\w*)">([^<]+)</b> (\w+)', html)
+    changes = re.findall(r'<div class="pchg" data-per="(\w+)"><b class="(\w*)">([^<]+)</b> (\w+)', html)
     assert changes == [("day", "pos", "+$13.22", "24h"), ("week", "pos", "+$26.99", "7d"),
                        ("month", "neg", "−$4.10", "30d"), ("allTime", "", "$0.00", "all")]
     assert html.count('class="oii"') == 4 and 'data-tip="from 9 Nov 09:40 to 10 Nov 09:40"' in html
     assert re.findall(r'data-c="(\w+)">(\w+)<', html) == [("day", "24H"), ("week", "7D"), ("month", "30D"),
                                                           ("allTime", "ALL")]
-    assert re.findall(r'<svg class="pcurve" data-p="(\w+)"', html) == ["day", "week", "month", "allTime"]
+    assert re.findall(r'<svg class="pcurve" data-per="(\w+)"', html) == ["day", "week", "month", "allTime"]
     assert "ppill" not in html and "prisk" not in html and "oi-sk" not in html
 
 
@@ -69,7 +69,7 @@ def test_the_pill_unless_the_trader_says_new_orders_open(state):
 @pytest.mark.parametrize("portfolio", [None, _portfolio(at_ms=NOW - pf.STALE_MS - 1), {"periods": {}, "at_ms": NOW}])
 def test_unread_or_stale_every_figure_blurred_and_the_pill_never_a_former_value(portfolio):
     html = pf.head(portfolio, OPEN, now_ms=NOW)
-    assert "$978.18" not in html and "$0.00" not in html and "+$13.22" not in html and "pcurve\" data-p" not in html
+    assert "$978.18" not in html and "$0.00" not in html and "+$13.22" not in html and "pcurve\" data-per" not in html
     assert html.count('oi-sk') == 3                              # the value, the change, the curve
     assert "New orders paused" in html and 'class="pmenu"' in html and "data-c=\"day\"" in html
 
@@ -99,10 +99,10 @@ def test_the_period_24h_on_a_phone_7d_on_a_desktop_a_chip_sets_it_the_menu_under
         files = {"index.html": ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", "")), **ui.assets()}
     with sync_playwright() as pw:
         b, p = _page(pw, width, files)
-        shown = lambda: [e.get_attribute("data-p") for e in p.locator("[data-p]").all() if e.is_visible()]  # noqa: E731
+        shown = lambda: [e.get_attribute("data-per") for e in p.locator("[data-per]").all() if e.is_visible()]  # noqa: E731
         assert shown() == [first, first]                                # its change and its curve
         p.click('[data-c="month"]')
-        assert shown() == ["month", "month"] and "−$4.10" in p.locator(".pchg[data-p=month]").inner_text()
+        assert shown() == ["month", "month"] and "−$4.10" in p.locator(".pchg[data-per=month]").inner_text()
         if width < 900:                                                  # ⋯ opens the menu under it, not a bottom sheet
             p.click(".pmenu")
             menu, btn = p.locator(".cpop").bounding_box(), p.locator(".pmenu").bounding_box()

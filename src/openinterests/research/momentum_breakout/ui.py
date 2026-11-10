@@ -247,7 +247,7 @@ nav.desk{display:none}
 @media(max-width:899px){.achip{display:none}}
 .odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:#4ADE80}
 /* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
-   the risk profile's card, the periods, the curve; a period shows only what is of it (`data-p`) */
+   the risk profile's card, the periods, the curve; a period shows only what is of it (`data-per`), here or in a sheet */
 .phead{padding:12px 16px 4px}
 .pval{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .pbal{font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
@@ -256,9 +256,9 @@ nav.desk{display:none}
  font-size:18px;letter-spacing:1px;line-height:1;cursor:pointer}
 .pchg{margin-top:2px;font-size:14.5px;color:#9A9A96;font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
 .pchg.oi-sk{min-width:8em}
-.pfo [data-p]{display:none}
-html:not([data-period]) .pfo [data-p=day],html[data-period=day] .pfo [data-p=day],html[data-period=week] .pfo [data-p=week],
-html[data-period=month] .pfo [data-p=month],html[data-period=allTime] .pfo [data-p=allTime]{display:block}
+[data-per]{display:none}
+html:not([data-period]) [data-per=day],html[data-period=day] [data-per=day],html[data-period=week] [data-per=week],
+html[data-period=month] [data-per=month],html[data-period=allTime] [data-per=allTime]{display:block}
 .ppill{display:flex;width:max-content;align-items:center;gap:7px;margin-top:10px;padding:4px 11px;border-radius:999px;
  background:#1C1C20;border:1px solid #2A2A2F;font-size:13px;color:#C8C8C4}
 .ppill i{width:7px;height:7px;border-radius:50%;background:#6E6E6A}
@@ -281,7 +281,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
   "risk risk risk" "curve curve curve";align-items:start;padding:18px 12px 8px}
  .pval{grid-area:val}.pchg{grid-area:chg}.ppill{grid-area:pill}.prisk{grid-area:risk;max-width:520px}
  .pper{grid-area:chips;margin:6px 0 0}.pcurve{grid-area:curve;height:150px}
- html:not([data-period]) .pfo [data-p=day]{display:none}html:not([data-period]) .pfo [data-p=week]{display:block}
+ html:not([data-period]) [data-per=day]{display:none}html:not([data-period]) [data-per=week]{display:block}
  html:not([data-period]) .pper [data-c=day]{background:none;color:#9A9A96}
  html:not([data-period]) .pper [data-c=week]{background:#1F1F24;color:#F2F2F0}
 }
@@ -296,6 +296,24 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
 .prow .byl{display:none}.prow .by{color:#9A9A96}
 @media (min-width:900px){.prow .byl{display:block;font-size:12.5px;color:#9A9A96}}
 .pill.opill{background:#232327;color:#C8C8C4}
+/* PORTFOLIO'S STATS AND TRADE JOURNAL (§1.4): four tiles a period; a desktop's right column of two cards */
+.pstat h5{margin:0 0 10px;font-size:15px;font-weight:600}.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ptile{padding:10px 12px;border-radius:12px;border:1px solid #1F1F24;background:#111113}
+.ptile i{display:block;font-style:normal;font-size:12px;color:#9A9A96}.ptile b{display:block;margin-top:4px;font-size:16px;
+ font-weight:600;font-variant-numeric:tabular-nums}
+.jrow .end .sub{display:block;font-size:12px;color:#9A9A96;text-align:right}
+.pcards{display:none}
+@media (min-width:900px){
+ .pgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
+ .pcards{display:flex;flex-direction:column;gap:14px;padding-top:18px}
+ .pcard2{padding:14px;border-radius:14px;border:1px solid #1F1F24;background:#111113}
+ .pcard2 .ptile{background:#0D0D0F}
+ .pch{display:flex;justify-content:space-between;align-items:center}.pch h5{margin:0;font-size:15px;font-weight:600}
+ .pch a{font-size:12.5px;color:#9A9A96}
+ .pcard2 .jrow{padding-left:0;padding-right:0}.pcard2 .jrow .logo{display:none}
+ .pcard2 .jrow .sub,.pcard2 .jrow .end{display:block}
+}
+.pfo>.back{display:inline-block;margin:8px 16px 0}.pfo>.ptitle{padding:0 16px}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
 .psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
  border-bottom:1px solid #1F1F24;font-size:15px;color:#F2F2F0}.pset b{font-weight:500;color:#9A9A96}.fig.osz{font-size:13px;font-weight:400;color:#9A9A96}

@@ -137,3 +137,99 @@ def shown(figures: dict) -> dict:
     known = None not in out.values() and figures["open_change"] is not None
     out["open_change"] = out["result"] - (out["trades"] - out["fees"] + out["funding"]) if known else None
     return out
+
+
+def _signed(x) -> Decimal:
+    """A perps fill's signed size: + bought (« B »), − sold (« A »)."""
+    return D(x["sz"]) if x["side"] == "B" else -D(x["sz"])
+
+
+def round_trips(fills) -> list:
+    """THE TRADE JOURNAL'S TRADES (Portfolio mandate rev. 3 §1.4): the account's perps fills, market by market, from the
+    position at zero to its return to zero — one closed trade each, newest first: `{coin, side, entry, exit, size,
+    opened_ms, closed_ms, net, fees}`, `entry` and `exit` the size-weighted prices of its opening and closing parts,
+    `size` the most it held, `net` Σ closedPnl − Σ fee of its fills. A flip (« Long > Short ») closes one and opens the
+    next, its fee shared by size. A market whose first fill kept starts from a position (its opening older than the
+    fills kept) has no trade until that position returns to zero: never a trade half-counted. Spot fills (no Long or
+    Short in their direction) are not trades of the journal."""
+    out, open_ = [], {}
+    perps = [x for x in fills or () if "Long" in x.get("dir", "") or "Short" in x.get("dir", "")]
+    for x in _chained(perps):
+        coin, start, delta = x["coin"], D(x["startPosition"]), _signed(x)
+        px, fee, pnl, t = D(x["px"]), D(x["fee"]), D(x.get("closedPnl") or 0), int(x["time"])
+        end = start + delta
+        cur = open_.get(coin)
+        if cur is None and start != 0:
+            if end == 0 or (start > 0) != (end > 0):
+                open_.pop(coin, None)                   # the older position ends: nothing of it counted
+                if end != 0:                            # a flip opens a trade wholly seen
+                    part = abs(end) / abs(delta)
+                    open_[coin] = _new(coin, end, px, t, fee * part)
+            continue
+        if cur is None:
+            open_[coin] = _new(coin, end, px, t, fee)
+            continue
+        closing = min(abs(delta), abs(start)) if (start > 0) != (delta > 0) else D(0)
+        opening = abs(delta) - closing
+        flip = end != 0 and (start > 0) != (end > 0)
+        #: ITS FEE BY SIZE: the closing part's to this trade, the opening part's to this one too — or, a flip, to the next
+        mine = fee * closing / abs(delta) + (D(0) if flip else fee * opening / abs(delta))
+        cur["fees"] += mine
+        cur["net"] += pnl - mine
+        if closing:
+            cur["out_qty"] += closing
+            cur["out_val"] += closing * px
+        if opening and not flip:
+            cur["in_qty"] += opening
+            cur["in_val"] += opening * px
+        cur["size"] = max(cur["size"], abs(end))
+        if end == 0 or ((start > 0) != (end > 0)):
+            out.append(_closed(cur, t))
+            del open_[coin]
+            if end != 0:                                # a flip: the rest opens the next trade
+                part = abs(end) / abs(delta)
+                open_[coin] = _new(coin, end, px, t, fee * part)
+    return sorted(out, key=lambda g: -g["closed_ms"])
+
+
+def _chained(fills) -> list:
+    """The fills in the order the position went through them: by time, and the fills of one instant — one order
+    filled against several, their order in the answer not the book's (Testnet, NIL, 2026-10-14: the close of 1 647 from
+    2 422 listed after the close of 775 from 775) — chained, each starting where the one before ended."""
+    by_coin = {}
+    for x in sorted(fills, key=lambda r: (int(r["time"]), r.get("tid") or 0)):
+        by_coin.setdefault(x["coin"], []).append(x)
+    out = []
+    for rows in by_coin.values():
+        pos, i = None, 0
+        while i < len(rows):
+            j = i
+            while j < len(rows) and rows[j]["time"] == rows[i]["time"]:
+                j += 1
+            group = rows[i:j]
+            if len(group) > 1:
+                ends = {D(x["startPosition"]) + _signed(x) for x in group}
+                left, chain = list(group), []
+                cur = pos
+                while left:
+                    nxt = next((x for x in left if cur is not None and D(x["startPosition"]) == cur), None) or \
+                        next((x for x in left if D(x["startPosition"]) not in ends), None) or left[0]
+                    chain.append(nxt)
+                    left.remove(nxt)
+                    cur = D(nxt["startPosition"]) + _signed(nxt)
+                group = chain
+            out += group
+            pos = D(group[-1]["startPosition"]) + _signed(group[-1])
+            i = j
+    return sorted(out, key=lambda r: int(r["time"]))
+
+
+def _new(coin, end, px, t, fee) -> dict:
+    return {"coin": coin, "side": "Long" if end > 0 else "Short", "in_qty": abs(end), "in_val": abs(end) * px,
+            "out_qty": D(0), "out_val": D(0), "size": abs(end), "opened_ms": t, "fees": fee, "net": -fee}
+
+
+def _closed(g: dict, t: int) -> dict:
+    return {"coin": g["coin"], "side": g["side"], "entry": g["in_val"] / g["in_qty"],
+            "exit": g["out_val"] / g["out_qty"] if g["out_qty"] else None, "size": g["size"],
+            "opened_ms": g["opened_ms"], "closed_ms": t, "net": g["net"], "fees": g["fees"]}
