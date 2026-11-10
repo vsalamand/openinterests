@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import statistics
 import subprocess
@@ -49,7 +50,7 @@ def week(until: datetime, days: int) -> list:
         if len([r for r in runs if r.get("conclusion") != "cancelled"]) > 1:
             reworked += 1
     n = len(prs)
-    lead = (f"median {_h(statistics.median(leads))}, p90 {_h(sorted(leads)[int(0.9 * (len(leads) - 1))])} "
+    lead = (f"median {_h(statistics.median(leads))}, p90 {_h(sorted(leads)[math.ceil(0.9 * len(leads)) - 1])} "
             f"over {len(leads)} PRs" if leads else "unknown")
     return [f"Change Lead Time (first commit → merge on main): {lead}",
             f"Deployment Frequency: {n} merges on main in {days} days",

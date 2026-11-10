@@ -51,7 +51,9 @@ ssh_vps "tail -n 1 /var/lib/openinterests/momentum-breakout/testnet/trades.jsonl
 ssh_vps "for s in ${SERVICES[*]}; do systemctl restart \$s.service; done"
 sleep 20
 ssh_vps "bad=0; for s in ${SERVICES[*]}; do st=\$(systemctl is-active \$s.service); echo \"\$s \$st\"; [ \"\$st\" = active ] || bad=1; done; exit \$bad"
-ssh_vps "cd $REMOTE_DIR && OI_ALERT_STATE=/var/lib/openinterests/alerts .venv/bin/python scripts/machine/incidents.py check | tail -3"
+#: exit 1 when an incident has stayed open a day without analysis: the deploy is then reported failed (pipefail keeps
+#: that status through the tail that shortens the output)
+ssh_vps "set -o pipefail; cd $REMOTE_DIR && OI_ALERT_STATE=/var/lib/openinterests/alerts .venv/bin/python scripts/machine/incidents.py check | tail -3"
 
 for p in "${PAGES[@]}"; do
   code=000
