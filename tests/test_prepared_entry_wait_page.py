@@ -240,6 +240,24 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # kept for the decision's cover
 
 
+def test_a_desktop_s_open_orders_tab_its_value_entry_stop_target_risk_and_state(tmp_path, sdk_types):
+    """The mockups validated by Vincent on 2026-11-10 (openinterests-reviews/53, § 4): an order in its own tab, its
+    columns Value · Entry · Stop · Target · Risk · State."""
+    import re
+    from openinterests.research.momentum_breakout import trades
+    s = a_wait(tmp_path)
+    authorised(s)
+    orders, html = positions_of(s)
+    [o] = orders
+    left = o["qty"] - o["filled"]
+    assert trades.ORDER_COLUMNS in html
+    row = html[html.index(trades.ORDER_COLUMNS) + len(trades.ORDER_COLUMNS):]
+    cells = [re.sub(r"<[^>]+>", " ", c).split() for c in re.findall(r'<span class="col">(.*?)</span>(?=<span class="col"|<div class="end")', row)]
+    assert cells[0] == [f"${(left * o['px']).quantize(D('0.01')):,}"] and cells[1][-2:] == ["Market", "buy"]
+    assert cells[3] == [f"${(left * abs(o['px'] - D('3.18'))).quantize(D('0.01')):,}"] and cells[4] == ["Waiting"]
+    assert 'data-t="ord" aria-selected="false">Open orders<em>1</em>' in html
+
+
 def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp_path, sdk_types):
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 2 * 3_600_000})
     _, line = placed_c(s)

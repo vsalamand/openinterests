@@ -709,6 +709,7 @@ def side_summary(state: dict) -> str:
     data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
             f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
+            + (f' data-lev="{h(held["held"]["leverage"])}"' if held["held"].get("leverage") else "")
             + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}

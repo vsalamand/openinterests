@@ -232,7 +232,8 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
             out["positions"][p["coin"]] = {
                 "size": D(str(p["szi"])), "entry": D(str(p["entryPx"])),
                 **{k: D(str(p[w])) if p.get(w) is not None else None
-                   for k, w in (("value", "positionValue"), ("pnl", "unrealizedPnl"), ("margin", "marginUsed"))},
+                   for k, w in (("value", "positionValue"), ("pnl", "unrealizedPnl"), ("margin", "marginUsed"),
+                                ("roe", "returnOnEquity"), ("liq", "liquidationPx"))},
                 "leverage": lev.get("value"), "isolated": lev.get("type") == "isolated"}
         for o in orders if e2 is None else ():
             if is_stop(o):
@@ -392,9 +393,24 @@ def _tpsl_line(tp, sl) -> str:
 
 
 def _tpsl_cell(tp, sl) -> str:
+    """« $72,900 · $79,000 »: Stop then Target, as the asset's page orders them; loading while not read."""
     if tp is ...:
         return ui.skeleton("span", cls="col")
-    return _cell(_px(tp), _px(sl))
+    return _cell(f"{_px(sl)} · {_px(tp)}")
+
+
+#: THE PERCENT OF A P&L, ONE MEANING IN THE APP (Vincent, 2026-11-10): Hyperliquid's ROE — the P&L at the mark price
+#: over the position's margin at its entry, the price's move times the leverage
+ROE_WORDS = "Unrealized P&L at the mark price ÷ the position's margin, as Hyperliquid computes it."
+
+
+def roe(pos, mark, short: bool):
+    """The ROE in percent: the price's move times the leverage at the mark price now, else Hyperliquid's own as read;
+    None while the leverage is unknown — never another percent."""
+    lev = pos.get("leverage") if pos else None
+    if lev and mark is not None and pos.get("entry"):
+        return (D(str(mark)) / D(str(pos["entry"])) - 1) * 100 * (-1 if short else 1) * D(str(lev))
+    return D(str(pos["roe"])) * 100 if pos and pos.get("roe") is not None else None
 
 
 def _row(coin, *, href, pill, lines, value, fig, cols, data="", by="") -> str:
@@ -419,16 +435,18 @@ def _pnl(x, *, cell=False) -> str:
     return _cell(b) if cell else f'<div class="fig {_tone(x)}" data-pnl data-tone>{h(money(x))}</div>'
 
 
-#: THE DESKTOP'S COLUMNS (§1.3)
+#: THE DESKTOP'S COLUMNS (the mockups validated by Vincent, 2026-11-10, § 1): six, the figure that counts in bold
 COLUMNS = ('<div class="lh d"><span class="grow">Asset</span>' + "".join(
-    f'<span class="col">{x}</span>' for x in ("Size", "Margin", "Entry", "Price", "TP / SL", "P&amp;L")) + "</div>")
+    f'<span class="col">{x}</span>' for x in ("Value", "Entry → Mark", f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>',
+                                              "Liq. price", "Stop · Target")) + "</div>")
+#: AN ORDER'S (§ 4): what it rests at, what it protects, what it risks
+ORDER_COLUMNS = ('<div class="lh d"><span class="grow">Asset</span>' + "".join(
+    f'<span class="col">{x}</span>' for x in ("Value", "Entry", "Stop · Target", "Risk", "State")) + "</div>")
 
 
-def _margin_cell(pos) -> str:
-    if not pos or pos.get("margin") is None:
-        return _cell("—")
-    lev = f"{pos['leverage']}× {'isolated' if pos.get('isolated') else 'cross'}" if pos.get("leverage") else ""
-    return _cell(_usd(pos["margin"]), h(lev))
+def _lev(pos) -> str:
+    """« 10× isolated », « 5× cross »; nothing unread."""
+    return f"{pos['leverage']}× {'isolated' if pos.get('isolated') else 'cross'}" if pos and pos.get("leverage") else ""
 
 
 def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=True, anomalies=None) -> str:
@@ -442,7 +460,7 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
     if not positions_read or pos is None:
         sk = ui.skeleton("div", cls="sub")
         return _row(coin, href=href, pill=pill, lines=sk + sk, value=_value(None), fig=_pnl(None),
-                    cols=ui.skeleton("span", cls="col") * 6)
+                    cols=ui.skeleton("span", cls="col") * 5)
     size, entry = pos["size"], pos["entry"]
     tp, sl = tp_sl(book, coin, read=read)
     value = abs(size) * D(str(mark)) if mark is not None else pos.get("value")
@@ -455,15 +473,23 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
     seen = (anomalies or {}).get(f["approval"]["intention_id"]) if f is not None and f.get("approval") else None
     if seen:
         lines += f'<div class="sub">{_amber(f"{ui.paris(seen[-1][0])} · {seen[-1][1]}")}</div>'
-    cols = (_cell(h(f"{_qty(size)} {ui.short(coin)}"), _usd(value) if value is not None else "")
-            + _margin_cell(pos) + _cell(_px(entry))
-            + (f'<span class="col" data-px>{_px(mark)}</span>' if mark is not None
-               else ui.skeleton("span", cls="col", attrs=" data-px"))
-            + _tpsl_cell(tp, sl) + _pnl(pnl, cell=True))
+    pct = roe(pos, mark, short)
+    lev = _lev(pos)
+    #: A FIGURE NOT YET READ LOADS (§1.2) — never « — », which says none
+    cols = ((_cell(f'<span data-val>{_usd(value)}</span>') if value is not None else ui.skeleton("span", cls="col"))
+            + _cell(f'{_px(entry)} → ' + (f'<span data-px>{_px(mark)}</span>' if mark is not None
+                                          else ui.skeleton("span", attrs=" data-px")))
+            + (_cell(f'<b class="{_tone(pnl)}" data-pnl data-tone>{h(money(pnl))}</b>',
+                     f'<span class="{_tone(pct)}" data-pct data-tone>{h(ui.signed_pct(pct)) if pct is not None else ""}</span>')
+               if pnl is not None else ui.skeleton("span", cls="col"))
+            + _cell(_px(pos.get("liq")) if book is not None else "—")
+            + _tpsl_cell(tp, sl))
     data = (f' data-net="{market.net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}"'
-            f' data-size="{size}"')
+            f' data-size="{size}"' + (f' data-lev="{pos["leverage"]}"' if pos.get("leverage") else ""))
+    #: ON A DESKTOP, UNDER THE NAME: its size and leverage, a strategy's name after (the mockups, § 1)
+    under = " · ".join(x for x in (f"{_qty(size)} {ui.short(coin)}", lev) if x) + by
     return _row(coin, href=href, pill=pill, lines=lines, value=_value(value), fig=_pnl(pnl), cols=cols, data=data,
-                by=by.removeprefix(" · "))
+                by=under)
 
 
 def held_section(held, book, marks, anomalies) -> str:
@@ -503,19 +529,20 @@ def orders_section(orders, marks=None) -> str:
         how = f"{'Limit' if limit else 'Market'} {price_text(o['px'])}"
         tp, sl = (D(str(f["target"]["price"])) if f.get("target") else None), D(str(f["initial_stop"]))
         mark = (marks or {}).get(coin)
-        cols = (_cell(h(f"{_qty(left)} {ui.short(coin)}"), _usd(left * o["px"])) + _cell("—")
-                + _cell(_px(o["px"]), h(f"{'limit' if limit else 'market'} {side} · {state}".lower()))
-                + (f'<span class="col" data-px>{_px(mark)}</span>' if mark is not None
-                   else ui.skeleton("span", cls="col", attrs=" data-px"))
-                + _tpsl_cell(tp, sl) + _cell("—"))
+        cols = (_cell(_usd(left * o["px"]))
+                + _cell(_px(o["px"]), h(f"{'limit' if limit else 'market'} {side}".capitalize()))
+                + _tpsl_cell(tp, sl) + _cell(_usd(left * abs(o["px"] - sl)))
+                + _cell(h(state)))
         #: ITS SIDE AND « PENDING » (Vincent, 2026-11-10: « Long ou Short + Pending », « juste Pending pour être plus
         #: court »), as a position's — the word Markets' tag says
         rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + f'<span class="pill tag opill">{ui.PENDING}</span>',
                          lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
-                         cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"'))
+                         cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
+                         by=f"{_qty(left)} {ui.short(coin)}"))
     n = len(orders)
-    return f'<div class="plh"><span>{n} pending order{"s" if n != 1 else ""}</span></div>' + "".join(rows)
+    return (f'<div class="plh"><span>{n} pending order{"s" if n != 1 else ""}</span></div>' + ORDER_COLUMNS
+            + "".join(rows))
 
 
 def outside_section(held, book, marks) -> str:
@@ -544,8 +571,13 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None,
     outside, listed = outside_section(held, book, marks), orders_section(orders, marks)
     mine = held_section(held, book, marks, anomalies)
     empty = "" if mine or listed or outside else '<div class="empty">No position</div>'
-    return (f'<div class="posx"><div class="posh"><b>Positions</b></div>'
-            f'{COLUMNS if not empty else ""}{mine}{outside}{listed}{empty}</div>')
+    n_pos = sum(1 for f in held) + sum(1 for c, x in ((book or {}).get("positions") or {}).items()
+                                       if x["size"] and c not in {f["instrument"] for f in held})
+    tabs = ui.tabs("ptab", (("pos", "Positions", n_pos), ("ord", "Open orders", len(orders))))
+    none = '<div class="empty dt">No position</div>' if not (mine or outside) else ""
+    return (f'<div class="posx"><div class="posh"><b>Positions</b></div>{tabs}'
+            f'<div data-ptab="pos" class="on">{COLUMNS if mine or outside else ""}{mine}{outside}{none}</div>'
+            f'<div data-ptab="ord">{listed or """<div class="empty dt">No open order</div>"""}</div>{empty}</div>')
 
 
 # -- Journal -----------------------------------------------------------------------------

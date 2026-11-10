@@ -7,7 +7,7 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "d6cb9bd871fe5def8cf2f62d2163495d752f1f720839b731e3657ff320af38e1",
+  "journeys-positions-orders": "5b4a241b9bd567e749f28e293abf9454854d447f5bf0e3a7b72a389ec2ff2d57",
   "journeys-wait-page-b": "d2a05d665f7b564e6168bfae0d15ef563bf02c6b5a58fd2582f1bfd0f4ca688c",
   "journeys-wait-page-c": "b866140909a95a424c6d79bae0688b0392d2fe3fba0047d3235f01aa31be4764"
  },
@@ -93,6 +93,16 @@
    "journeys-wait-page-c"
   ],
   "what": "the visible changes the mockups showed: one gain colour and one loss colour everywhere, the chart included (TradingView's #26a69a and #ef5350 become the app's #4ADE80 and #FB7185); the neighbouring greys merged (#8C8C88, #8A8A93 → #9A9A96; #C9C9C5 → #C8C8C4); six text sizes (12, 13, 15, 17, 22, 32 px, the nearest, ties up; a page title 22 px; dense figures of the asset page's header and Position tab 13 px)",
+  "status": "validated by Vincent, 2026-11-10"
+ },
+ "portfolio_tabs": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ok pour les maquettes merci » and « ok » to the ROE everywhere (openinterests-reviews/53, § 1 and § 4)",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "what": "on a desktop, Positions and Open orders in tabs, the one chosen kept; a position's row Value · Entry → Mark · P&L (ROE %) · Liq. price · Stop · Target, its size and leverage under its name; an order's Value · Entry · Stop · Target · Risk · State; the one percent of a P&L Hyperliquid's ROE (the move times the leverage), on the asset's page too; a phone's list unchanged",
   "status": "validated by Vincent, 2026-11-10"
  }
 }

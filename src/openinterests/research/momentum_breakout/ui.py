@@ -304,14 +304,27 @@ html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color
 .hold .end .px.oi-sk,.hold .end .fig.oi-sk{display:block;margin:2px 0 0 auto;width:5em}
 .hold .byl{display:none}.hold .by{color:var(--oi-sub)}
 @media (min-width:900px){.hold .byl{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- /* THE DESKTOP'S TABLE (§1.3): Asset (logo, name) then six columns sharing what is left of Portfolio's left column */
- .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(150px,1.2fr) minmax(0,1.35fr) repeat(5,minmax(0,1fr));
+ /* THE DESKTOP'S TABLE (the mockups, § 1): Asset (logo, name, size) then five columns; tabs, Hyperliquid's */
+ .posx>.otabs{display:flex}.posx>.posh,.posx>.empty,.posx .plh{display:none}.posx>[data-ptab]:not(.on){display:none}
+ .posx .empty.dt{display:block}
+ .posx .lh.d{text-transform:none;letter-spacing:0;font-size:var(--oi-fs-sm)}
+ .posx .col .oi-sk:not(.col){display:inline-block;width:3.5em;vertical-align:middle}
+ .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(170px,1.4fr) minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,1.3fr);
   gap:0 10px;align-items:center}.page .posx .lh.d .grow{grid-column:span 2}
  .page .posx .hold .col,.page .posx .lh.d .col{width:auto;min-width:0;white-space:nowrap;font-size:var(--oi-fs-md)}
- .page .posx .hold .col small{white-space:normal}.page .posx .lh.d .col{font-size:var(--oi-fs-xs)}
+ .page .posx .hold .col small{white-space:normal}.page .posx .lh.d .col{font-size:var(--oi-fs-sm)}
  .page .posx .hold .mid{min-width:0}.page .posx .hold .name{flex-wrap:wrap;row-gap:4px}
  .page .posx .hold .name .pill{white-space:nowrap}}
 .pill.opill{background:var(--oi-chip);color:var(--oi-soft)}
+.otabs{display:none;gap:28px;margin:4px 16px 0;border-bottom:1px solid var(--oi-line)}
+.otabs button{position:relative;padding:10px 0 12px;border:0;background:none;color:var(--oi-sub);cursor:pointer;
+ font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif}
+.otabs button[aria-selected=true]{color:var(--oi-text)}
+.otabs button[aria-selected=true]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--oi-up)}
+.otabs em{font-style:normal;font-size:var(--oi-fs-xs);background:var(--oi-chip);color:var(--oi-sub);border-radius:6px;
+ padding:1px 6px;margin-left:6px}
+.empty.dt{display:none}
+.lh.d u{text-decoration:underline dotted var(--oi-dim);text-underline-offset:4px;cursor:help}
 /* PORTFOLIO'S STATS AND TRADE JOURNAL (§1.4): four tiles a period; a desktop's right column of two cards */
 .pstat h5{margin:0 0 10px;font-size:var(--oi-fs-md);font-weight:600}.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ptile{padding:10px 12px;border-radius:12px;border:1px solid var(--oi-line);background:var(--oi-panel)}
@@ -504,8 +517,10 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   b.querySelectorAll("[data-val]").forEach(function(e){e.textContent="$"+Math.abs(v*b.dataset.size).toLocaleString("en-US",
     {minimumFractionDigits:2,maximumFractionDigits:2});});
   if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
-  var g=b.querySelector("[data-pct]");if(g){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1);
-    g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";}
+  //: THE PERCENT IS HYPERLIQUID'S ROE (Vincent, 2026-11-10): the price's move times the leverage; none without it
+  var g=b.querySelector("[data-pct]"),lv=+b.dataset.lev;if(g&&lv){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1)*lv;
+    g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";
+    if(g.hasAttribute("data-tone")){g.classList.toggle("pos",c>0);g.classList.toggle("neg",c<0);}}
   b.classList.toggle("loss",pnl<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
@@ -544,6 +559,16 @@ try{var tn=document.querySelector("nav.desk a.on"),here=tn?tn.textContent.trim()
 //: THE RISK PROFILE AS SAVED, NOW (Vincent, 2026-11-10: « il ne s'enlève pas automatiquement une fois que j'ai rempli
 //: les trois étapes »): the page is the minute's render — its card « Risk profile · N of 3 » and its green dots are
 //: read again from the Profile at once, and after each refresh in place; complete, they go
+//: A DESKTOP'S TABS (the mockups validated by Vincent, 2026-11-10, § 1): the one chosen stays through the refresh in
+//: place and the visit (`sessionStorage`), the first otherwise; a phone shows every section in its one list
+function tabs(k){document.querySelectorAll("[data-tabs]").forEach(function(t){var n=t.dataset.tabs,w=k;
+  if(!w)try{w=sessionStorage.getItem("oi."+n);}catch(e){}
+  var bs=[].slice.call(t.querySelectorAll("[data-t]")),on=bs.some(function(b){return b.dataset.t===w;})?w:bs[0].dataset.t;
+  bs.forEach(function(b){b.setAttribute("aria-selected",b.dataset.t===on?"true":"false");});
+  [].forEach.call(t.parentNode.children,function(x){if(x.hasAttribute("data-"+n))x.classList.toggle("on",x.getAttribute("data-"+n)===on);});});}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-tabs] [data-t]");if(!b)return;
+  try{sessionStorage.setItem("oi."+b.parentNode.dataset.tabs,b.dataset.t);}catch(x){}tabs(b.dataset.t);});
+tabs();
 function steps(){var c=document.querySelector(".prisk"),ds=[].slice.call(document.querySelectorAll(".odot"));
   [].forEach.call(document.querySelectorAll("template"),function(t){ds=ds.concat([].slice.call(t.content.querySelectorAll(".odot")));});
   if(!c&&!ds.length)return;
@@ -565,7 +590,7 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip"))
       if(rh&&mh)mh.outerHTML=rh.outerHTML;try{window.oiColumns.refresh(JSON.parse(od.textContent));}catch(e){}
       ["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});tick();return;}
     if(nw.innerHTML.indexOf("<script")>=0){location.reload();return;}
-    served=nw.innerHTML;pg.innerHTML=served;steps();
+    served=nw.innerHTML;pg.innerHTML=served;steps();tabs();
     ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();
   }).catch(function(){}).then(function(){setTimeout(again,60000);});}
 //: AN ASSET'S PAGE NEVER RELOADS EITHER (independent review of 1616b18b): it reads its own view in place each minute
@@ -608,6 +633,15 @@ try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");
   if(c)document.documentElement.dataset.period=c.dataset.c;});})();
 """
+
+
+def tabs(name: str, items) -> str:
+    """A DESKTOP'S TABS (the mockups validated by Vincent, 2026-11-10, § 1), Hyperliquid's Portfolio's: `items`
+    `(key, label, count)`, the count after its label; each section after carries `data-<name>="<key>"`. Hidden on a
+    phone, where every section shows in the one list."""
+    return (f'<div class="otabs" role="tablist" data-tabs="{h(name)}">' + "".join(
+        f'<button type="button" role="tab" data-t="{h(k)}" aria-selected="{"true" if i == 0 else "false"}">{h(label)}'
+        f'{f"<em>{n}</em>" if n else ""}</button>' for i, (k, label, n) in enumerate(items)) + "</div>")
 
 
 def skeleton(tag: str = "b", *, cls: str = "", attrs: str = "") -> str:
