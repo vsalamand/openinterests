@@ -234,6 +234,8 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     #: its trigger and deadline on its page, which the row opens
     assert "1 pending order" in html and f"{o['qty'].normalize():f} COINA · Market $3.5333" in html
     assert '<div class="fig osz">Waiting</div>' in html and f'href="{ui.wait_href(s.w["id"])}"' in html
+    #: ITS SIDE AND « PENDING ORDER » (Vincent, 2026-11-10: « Long ou Short + Pending order »), as a position's tag
+    assert '<span class="pill side">Long</span><span class="pill side opill">Pending order</span>' in html
     risk = trades.orders_at_stops(orders)
     assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # kept for the decision's cover
 

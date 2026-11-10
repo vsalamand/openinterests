@@ -296,10 +296,12 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
 .hold .byl{display:none}.hold .by{color:#9A9A96}
 @media (min-width:900px){.hold .byl{display:block;font-size:12.5px;color:#9A9A96}
  /* THE DESKTOP'S TABLE (§1.3): Asset (logo, name) then six columns sharing what is left of Portfolio's left column */
- .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(96px,1fr) minmax(0,1.35fr) repeat(5,minmax(0,1fr));
+ .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(150px,1.2fr) minmax(0,1.35fr) repeat(5,minmax(0,1fr));
   gap:0 10px;align-items:center}.page .posx .lh.d .grow{grid-column:span 2}
  .page .posx .hold .col,.page .posx .lh.d .col{width:auto;min-width:0;white-space:nowrap;font-size:14px}
- .page .posx .hold .col small{white-space:normal}.page .posx .lh.d .col{font-size:11.5px}}
+ .page .posx .hold .col small{white-space:normal}.page .posx .lh.d .col{font-size:11.5px}
+ .page .posx .hold .mid{min-width:0}.page .posx .hold .name{flex-wrap:wrap;row-gap:4px}
+ .page .posx .hold .name .pill{white-space:nowrap}}
 .pill.opill{background:#232327;color:#C8C8C4}
 /* PORTFOLIO'S STATS AND TRADE JOURNAL (§1.4): four tiles a period; a desktop's right column of two cards */
 .pstat h5{margin:0 0 10px;font-size:15px;font-weight:600}.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}

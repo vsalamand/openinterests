@@ -80,7 +80,7 @@ def test_each_position_its_size_tp_sl_value_at_the_price_now_and_p_and_l(tmp_pat
     #: ONE LIST (Vincent on the real screens, 2026-11-10): the app's positions, then those opened outside it, labelled
     assert "Opened outside the app" not in body and body.index('data-coin="COINA"') < body.index('data-coin="DOGE"')
     doge = body.split('data-coin="DOGE"')[1].split("</a>")[0]
-    assert '<span class="pill side short">Short</span><span class="pill opill">Not managed</span>' in doge
+    assert '<span class="pill side short">Short</span><span class="pill side opill">Not managed</span>' in doge
     assert "Not managed" not in body.split('data-coin="COINA"')[1].split("</a>")[0]
 
 

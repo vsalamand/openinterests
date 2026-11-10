@@ -437,7 +437,7 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
     short = (pos["size"] < 0) if pos else ui.is_short(f)
     #: OPENED OUTSIDE THE APP, A LABEL ON ITS ROW (Vincent on the real screens, 2026-11-10: « les afficher dans Positions
     #: comme les autres, quitte à mettre un petit label »), never a section of its own
-    pill = ui.side_pill(f) if f is not None else _side(short) + '<span class="pill opill">Not managed</span>'
+    pill = ui.side_pill(f) if f is not None else _side(short) + '<span class="pill side opill">Not managed</span>'
     href = ui.page_href(f) if f is not None else ui.asset_href(coin)
     if not positions_read or pos is None:
         sk = ui.skeleton("div", cls="sub")
@@ -508,7 +508,8 @@ def orders_section(orders, marks=None) -> str:
                 + (f'<span class="col" data-px>{_px(mark)}</span>' if mark is not None
                    else ui.skeleton("span", cls="col", attrs=" data-px"))
                 + _tpsl_cell(tp, sl) + _cell("—"))
-        rows.append(_row(coin, href=ui.page_href(f), pill='<span class="pill side opill">Order</span>',
+        #: ITS SIDE AND « PENDING ORDER » (Vincent, 2026-11-10: « Long ou Short + Pending order »), as a position's
+        rows.append(_row(coin, href=ui.page_href(f), pill=ui.side_pill(f) + '<span class="pill side opill">Pending order</span>',
                          lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"'))
