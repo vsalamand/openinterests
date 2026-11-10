@@ -710,7 +710,9 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     #: the leverage is unknown, never another percent
     lev = (hl or {}).get("leverage")
     change = None if mark is None or not lev else (D(str(mark)) / entry - 1) * 100 * sign * D(str(lev))
-    tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
+    #: BY THE CENTS SHOWN (Vincent, 2026-11-10: « +$0.00 » in red): $0.00 is no gain, no loss
+    cents = None if pnl is None else D(str(pnl)).quantize(D("0.01"))
+    tone = "" if not cents else "pos" if cents > 0 else "neg"
     from .market import money, r_text
     rest = lambda on: " · resting ✓" if on else ""                                          # noqa: E731
     value = hl["value"] if hl else abs(size) * entry

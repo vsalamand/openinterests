@@ -541,8 +541,6 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
     if kind in ("stop", "reduce"):
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
                 f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
-    else:
-        out += f'<div class="hr"><span>To the stop</span><b class="neg">{to_stop(size, stop)}</b></div>'
     out += _hr("Entry", h(ui.price_text(entry)))
     if kind == "stop":
         out += _ehr("Stop", _eb("stop", new_stop, f"<s>{h(ui.price_text(stop))}</s>{h(ui.price_text(new_stop))}"), "chg")
@@ -638,9 +636,11 @@ def panel(state: dict) -> str:
 import re as _re
 
 #: THE PANEL'S FIGURES WHILE A TRADE IS OPEN (Vincent, 2026-11-02): those a decision needs, nothing repeated
-SUMMARY_ROWS = ("P&L", "To the stop", "Size", "Leverage")
+SUMMARY_ROWS = ("P&L", "Size", "Leverage")
 #: THE POSITION TAB'S COLUMNS (Hyperliquid's positions table)
-POSITION_COLS = ("P&L", "Entry", "Stop", "Target", "To the stop", "Size")
+#: « TO THE STOP » LEFT THEM (Vincent, 2026-11-10: « le champ To the stop est inutile, il faut le supprimer »); a move's
+#: review still says what the move changes
+POSITION_COLS = ("P&L", "Entry", "Stop", "Target", "Size")
 
 
 def _side_word(state) -> str:
@@ -699,6 +699,16 @@ def side_summary(state: dict) -> str:
             out += f'<div class="cif">{h(state["say"])}</div>'
     else:
         title = f"{side} · {'filled' if panel == 'filled' else 'sending'}"
+        #: WHAT IS SENT, WHILE IT IS (Vincent, 2026-11-10: « avant que ce soit envoyé, il n'y a rien qui s'affiche »):
+        #: the order's stop, Target, size and leverage as confirmed, and its button busy — never an empty panel
+        if panel != "filled":
+            t, q = state.get("trade") or {}, state.get("quote") or {}
+            px = lambda x: h(ui.price_text(D(str(x)))) if x not in (None, "") else DASH          # noqa: E731
+            out += _hr("Stop", px(t.get("stop"))) + _hr("Target", px(t.get("target")))
+            out += _hr("Size", f'{h(format(D(str(q["qty"])).normalize(), "f"))} {h(ui.short(state.get("coin") or ""))}'
+                       if q.get("qty") else DASH)
+            out += _hr("Leverage", f'{h(q["leverage"])}× isolated' if q.get("leverage") else DASH)
+            last = '<button type="button" class="go" aria-busy="true" disabled>Sending…</button>'
         if state.get("say"):
             out += f'<div class="cif">{h(state["say"])}</div>'
     if state.get("anomaly") and not (panel == "filled" and state.get("held") and not state.get("is_strategy")):
@@ -909,9 +919,13 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
 #: THE PAGE'S SCRIPT: the tabs; the preparation's gestures — Long · Short, Market · Limit, a price's menu (« Type a
 #: price », then its sheet: Cancel · Save) — kept by the desk (`/api/asset/prepare`), then the page read again
 SCRIPT = r"""(function(){
+//: A TAB NEVER MAKES THE PAGE JUMP (Vincent, 2026-11-10: « c'est comme si la page sautait et remontait tout en haut »):
+//: the tabs' area keeps the tallest height it showed, so a shorter panel never shortens the page under the reader
 document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
+  var ps=document.querySelectorAll("[data-panel]"),box=ps.length?ps[0].parentNode:null;
+  if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
-  document.querySelectorAll("[data-panel]").forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+  ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
 var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
 var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null;
 //: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
@@ -1686,7 +1700,7 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 @media (min-width:1180px){
  .wrap:has(.page.tri){max-width:none}
  .page.tri{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;padding:0}
- .lp{display:block;position:sticky;top:64px;align-self:start;max-height:calc(100vh - 64px);overflow:auto;border-right:1px solid var(--oi-line)}
+ .lp{display:block;position:sticky;top:67px;align-self:start;max-height:calc(100vh - 67px);overflow:auto;border-right:1px solid var(--oi-line)}
  .lp .board{display:block;margin-top:0}.lp .rd,.lp .board>.rd{display:block}.lp .row{padding-left:6px;padding-right:12px}
  .tri .chartbox{height:540px}
  .dh.pf .hrow{flex-wrap:nowrap;gap:14px}.kst{flex-wrap:nowrap;margin-left:auto;gap:22px}
