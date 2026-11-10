@@ -82,6 +82,13 @@ def _same(a: list, b: list) -> bool:
     return [(k["t"], *(str(k[f]) for f in FIELDS)) for k in a] == [(k["t"], *(str(k[f]) for f in FIELDS)) for k in b]
 
 
+def lacks_day(root, coin: str, *, now_ms: int) -> bool:
+    """Does the market's kept series lack the Daily candle just closed (the one opening the day before `now_ms`)?
+    No series, or an unreadable one: False — the pass reads it whole in its turn."""
+    kept = _load(root, coin)
+    return kept is not None and kept["to_day"] < now_ms // DAY
+
+
 def reader(root, read):
     """`read`'s signature, its Daily candles kept under `root` (`DIR`); every other interval read by `read`."""
 
