@@ -42,7 +42,7 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-08)
+## 2 · Position actuelle (2026-11-10)
 
 **Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 ; les campagnes de
 qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TESTNET.md` §6) :
@@ -55,10 +55,20 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `cc701852`** (2026-11-08 19:49 UTC, déploiement Testnet après la ratification de #1233, tête
-e76a14cb ; le dépôt du VPS est ensuite avancé à `528f93b7`, documents seulement, sans redémarrage). Le négociant
-tourne sur ce commit, démarré à la main, jamais activé au redémarrage du serveur. En plus de `1db51e00` (page de
-l'actif sur place #1185, #1187 ; défauts d'exécution du premier vrai trade #1188), il porte :
+**En service sur le VPS : `02ff56ff`** (2026-11-10 09:53 UTC, Testnet) : **Portfolio**, validé par Vincent sur les vrais
+écrans le 2026-11-10 (#1267, mandat `docs/machine/PORTFOLIO-MANDATE.md` rév. 3.4, contrat de capital R6 #1264) :
+- Markets · Portfolio, la puce du compte ; Positions en une liste (« Not managed », « Pending order ») ; Stats ;
+  Trade journal par trades fermés ; Risk et Set my risk ; Playbook ; Settings ;
+- la taille au minimum de trois (perte max, capital, mouvement du jour visé par le drawdown toléré), chaque réglage
+  appliqué quand il existe ; jamais bloquée par un profil incomplet ni par une volatilité illisible ;
+- le risque et le levier choisis par trade, le levier jusqu'au maximum de l'actif sur Hyperliquid ; « Liquidation
+  before stop », « Insufficient margin » ;
+- Volatility dans Markets ;
+- négociant, approbation, admin, tableau de bord, suivi et éditeur relancés sur ce commit, rien en vol ; pages servies
+  vérifiées sur le compte réel (profil à 2 réglages sur 3 : capital 500 $, perte max 1 %, sans drawdown).
+
+Avant Portfolio, `cc701852` (2026-11-08) portait, en plus de `1db51e00` (page de l'actif sur place #1185, #1187 ;
+défauts d'exécution du premier vrai trade #1188) :
 - D1 (#1190) : Telegram réservé aux recommandations sur Testnet, registre d'incidents, anomalies dans Trade et Positions ;
 - D2 (#1191) : un format de prix, Markets en Long / Short / Order, colonne de gauche au réseau de l'ordre ;
 - D3, la vitesse, sur le serveur actuel (#1194 – #1209) : une page d'actif servie en 0,06–0,11 s au lieu de 1,0 s,
@@ -109,7 +119,7 @@ disque (300 à 500 pages par seconde avant), environ 200 Mo disponibles, aucune 
 lenteurs restantes viennent du réseau vers Hyperliquid (0,23–0,35 s par réponse depuis le VPS), que la taille du VPS ne
 change pas. Bilan : `openinterests-reviews/45-trade-block/` et https://claude.ai/artifact/G9Ysj5AwvVfxKGDmNM3Qbc.
 
-**Incidents ouverts : 1, analysé** (`scripts/machine/incidents.py check`, 2026-11-08, après le déploiement) :
+**Incidents ouverts : 1, analysé** (`scripts/machine/incidents.py check`, 2026-11-10, après le déploiement) :
 `openinterests-paper.service`, une exécution tuée par sa limite de démarrage de 50 s au changement de jour UTC (00:00:10,
 sortie écrite à 00:00:59) ; la seule depuis le 2026-11-01, rien de perdu, antérieure au déploiement. Une marge à minuit
 toucherait `deploy/` : à ratifier si elle se répète.
@@ -163,8 +173,8 @@ choix de Vincent, sans campagne.
 Les écrans de ces lots n'ont encore été vus que sur des scènes de test.
 
 **Contraintes actives.** Aucun ordre Mainnet, aucune bascule automatique :
-le Mainnet est une décision distincte de Vincent. Contrat de capital R5 amendé, sans aucun montant (paramètres
-économiques au Profil) ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS
+le Mainnet est une décision distincte de Vincent. Contrat de capital R6, ratifié par Vincent le 2026-11-10 (#1264),
+sans aucun montant (paramètres économiques au Profil) ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS
 sans décision explicite.
 
 ## 3 · Pourquoi cette étape
@@ -181,21 +191,13 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Chantier ouvert le 2026-11-09 : Portfolio** — cadrage Fable (v4), puis maquettes v9 formées par une quarantaine de
-commentaires de Vincent, trois revues indépendantes (3,5 → 3,5 → 4/5, tout fermé) et une revue GPT (favorable sous
-conditions, 4/5) : `openinterests-reviews/51-portfolio-cadrage/v9/` (`7d25dff`), page
-https://claude.ai/artifact/Tc9GaPcmwdRsnFyrC3YvM2. **Vincent a retenu la direction de la v9 le 2026-11-10** avec trois
-précisions (le drawdown est une tolérance qui guide la taille, jamais un plafond ; la perte max dite en part du compte ;
-la nuit corrigée au plus simple et mesurée). **Mandat : `docs/machine/PORTFOLIO-MANDATE.md`, révision 3.** Ce qu'il
-livre : Portfolio copié sur pump.fun et Fomo, un design par appareil — la valeur, un seul bouton ⋯ (Risk · Stats ·
-Trade journal · Playbook · Settings), les périodes 24H · 7D · 30D · ALL, la courbe, les positions (valeur, P&L,
-TP/SL ; Margin à l'ordinateur) ; Stats en quatre parts et Trade journal par trades fermés ; Risk à part, réglé en trois
-questions (capital, drawdown toléré, perte max), incité tant qu'il n'est pas complet ; la taille = minimum de trois,
-par position, le risque forçable par trade sous la perte max ; « Volatility » dans Markets et Data. **Seule décision
-attendue de Vincent avant la suite : la ratification du contrat de capital R6 (#1264)**, qui remplace le Daily move
-par le drawdown toléré et admet le risque forcé ; le lot C se merge après elle. Puis une validation groupée des vrais
-écrans (UX-P2). Budget 3 750 – 5 050 lignes, 23 – 27 PR ; ligne d'arrêt le 2026-12-02 (jour 24).
-
+**Livré et déployé le 2026-11-10 : Portfolio** (§2 ; cadrage, maquettes v9, revues et vrais écrans :
+`openinterests-reviews/51-portfolio-cadrage/`, page https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8). Ce qui reste :
+- **la nuit** : la passe des faits lit d'abord la queue journalière (#1266, en service depuis le 2026-11-10 06:42 UTC).
+  Référence d'avant : la nuit du 9 au 10, le dernier marché a eu sa bougie de la veille à 01:31 UTC (passe de 00:20
+  incomplète à 01:14). Mesure réelle sur trois nuits à partir de celle du 10 au 11, dite telle quelle à Vincent ;
+- l'usage réel sur Testnet : Set my risk sur le compte (le drawdown manque), un trade dimensionné par le profil.
+Aucune décision de Vincent n'est attendue sur ce chantier.
 
 **Livré et déployé le 2026-11-09 : les filtres globaux de Markets** (cadrage, maquettes et vrais écrans
 `openinterests-reviews/50-markets-global-filters`, ratifiés par Vincent ; #1245 – #1247, main d5b2a34b, VPS d5b2a34b).
