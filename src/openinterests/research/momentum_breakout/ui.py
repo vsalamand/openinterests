@@ -396,6 +396,10 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
  .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
  body.detail :not(.brow)>.backbtn{position:static;margin-top:12px}
  .page{max-width:976px;margin:0;padding:0 12px}.page:has(.pgrid){max-width:none}
+ /* THE ACCOUNT'S PAGES ON A DESKTOP (Vincent, 2026-11-10): one centred column, Notifications' width; Set my risk's
+    Continue under its field, never at the screen's foot (a phone's thumb) */
+ .page:has(.oacct,.pf){max-width:none}.oacct{max-width:640px;margin:0 auto}
+ .oacct .mrisk{max-width:none}.oacct .mrisk section{min-height:0}.oacct .mrisk section .btn.go{margin-top:28px}
  .stratrow{margin:16px 0 0;justify-content:flex-start}.strat{flex:none}
  .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
  .lh.m,.row .sub,.row .end,.row .name .pill:not(.side):not(.tag){display:none}

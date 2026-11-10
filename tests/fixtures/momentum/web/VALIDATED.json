@@ -239,11 +239,11 @@
   "screener": "d73828ff65d26141a0a02295102aad78d35a3a00fc329db2c33c5efaf88a0a0a",
   "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
   "trade-closed": "1fccb2ce532870a00d54ccd20915d8833cf1e37888616369240794b0d2b412e9",
-  "profile-notifications-close": "df3fad4716ad67e0dc9539665c1809c8d0f56223c4ee0b9c3e303a8a12cd3f31",
-  "profile-notifications-times": "46cbb2f50bd285346bc710b94f60efef2c8dafd3a05751b9f8fb0310fe367f9d",
-  "portfolio-risk": "5a043a42b48da027809178aa1633dbab374405dbfbbb7b1c571e4d6be56a539d",
-  "portfolio-risk-set": "2fd3c8a1e9fb42c6694358c78a2dd53b056d66879340f2c30548feebb888b94a",
-  "portfolio-settings": "3d2ebc7389efc3e510df3d55eba19d7a7a4cc535853cd2074ca1ea5939b0a60e"
+  "profile-notifications-close": "94b4478a3e3f2d7bc925c237306c005c44a50e3327411412b9881685d7bc85b4",
+  "profile-notifications-times": "a7489b180ce47c6590ce7cba9c66d0254fb1ecd1f55c36298834801c51f0b38f",
+  "portfolio-risk": "6173987eed64f808516501dc919a207302667d004f0c168a5fc7188db5a3cfa2",
+  "portfolio-risk-set": "e43f52fb770cedbffb5c4492a724dfa66006a75ed0698fe4cd293a6636e62940",
+  "portfolio-settings": "b9f8fa646409366a143c50c32a800467b201764333fc90fe38463e0c7f83054b"
  },
  "repinned": [
   {
@@ -504,5 +504,19 @@
   ],
   "what": "one pill for a side in the app, Positions' (Markets' « Long », « Short », « Pending » tags now Positions' pills); the asset page's Position tab on a desktop reads the columns of the position's row in Portfolio (Size, Value, Entry → Mark, P&L (ROE %), Liq. price, Stop · Target), its R kept there; a phone's list unchanged",
   "status": "ordinary alignment within the validated mockups, 2026-11-10"
+ },
+ "account_pages_desktop": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« oui » (pages drawn for a desktop, one centred column, Continue under the field, Notifications in Settings' frame — never a window over another page)",
+  "pages": [
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings"
+  ],
+  "what": "on a desktop, Risk, Set my risk, Settings and Notifications one centred column 640 px wide; Set my risk's Continue 28 px under its field; Notifications' « ‹ Back » and title as Settings' (its round button gone, on a phone too, an ordinary correction of the overall review 52)",
+  "status": "validated by Vincent, 2026-11-10"
  }
 }

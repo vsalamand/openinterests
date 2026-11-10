@@ -108,4 +108,4 @@ def test_settings_notifications_the_account_the_network_never_the_risk(tmp_path,
     assert rows == [("Notifications", "›"), ("Account", "0x2e50…6ba7"), ("Network", "Testnet")]
     assert 'href="profile/notifications/"' in page and '<div class="ptitle">Settings</div>' in page
     for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
-        assert gone not in page.split('<div class="pfo">')[1]
+        assert gone not in page.split('<div class="pfo')[1]
