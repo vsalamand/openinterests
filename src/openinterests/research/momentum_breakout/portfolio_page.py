@@ -1,8 +1,8 @@
 """PORTFOLIO, THE SECOND TAB (Portfolio mandate rev. 3, §1.1 – §1.3): its page — the value, the periods, the curve,
 the positions — and the pages its one menu opens (⋯ on a phone, the account chip on a desktop): Risk, Trade journal,
-Playbook, Settings, each with its way back and the bottom bar (the v9 mockups). The former pages' bodies live here until
-their lots replace them: Positions' (`trades.positions_body`), the Journal's (`trades.journal_body`), Capital and risk's
-(`profile_page.capital_body`) and the Playbook's (`strategies.pages.catalogue_body`). Their former addresses answer 301
+Playbook, Settings, each with its way back and the bottom bar (the v9 mockups): Positions' body
+(`trades.positions_body`), the Journal's (`trades.journal_body`), Risk's (`profile_page.risk_page`) and the Playbook's
+(`strategies.pages.catalogue_body`). The former addresses answer 301
 (`scripts/machine/dashboard_server.py`, `former_address`) and keep a page that sends on (`ui.redirect`).
 """
 from __future__ import annotations

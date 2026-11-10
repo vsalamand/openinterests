@@ -19,7 +19,6 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-import urllib.request
 from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
@@ -30,14 +29,6 @@ D = Decimal
 PROFILE = "profile.json"
 #: THE ONE LOCK of every read-modify-write of `profile.json` (Portfolio mandate §1.5), a file beside it
 LOCK = "profile.json.lock"
-ACCOUNT_CACHE = "profile-account.json"
-#: AT MOST ONE FULL READ PER FIVE MINUTES (the page renders every minute)
-READ_EVERY_MS = 5 * 60 * 1000
-#: THE ACCOUNT MODES Hyperliquid answers (`userAbstraction`), as the page names them
-MODES = {"disabled": "Standard", "default": "Standard", "unifiedAccount": "Unified",
-         "portfolioMargin": "Portfolio margin", "dexAbstraction": "Dex abstraction"}
-#: In these modes the spot balance is the trading balance (Hyperliquid's perpetuals page)
-SPOT_TRADES = ("unifiedAccount", "portfolioMargin")
 
 
 def _atomic(path: Path, doc: dict) -> None:
@@ -332,64 +323,6 @@ def attach(root, plan: dict, *, now_ms: "int | None" = None) -> dict:
         vol = None
     out["vol_1d"] = None if vol is None else format(vol, "f")
     return out
-
-
-# -- the account's read ------------------------------------------------------------------------
-
-def _post(body: dict, *, url=None, timeout=5):
-    """One read of the circuit's network (Mainnet readiness plan, M1), or of `url`."""
-    from .market import circuit_info
-    url = url or circuit_info()
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
-
-
-def read_account(address: str, dexes=(), *, post=_post, now_ms: int) -> dict:
-    """One full read of the main perp dex and `dexes` (the HIP-3 dexes the active strategies can trade) — never
-    every dex Hyperliquid lists: Testnet lists ~270, 73 s of reads that the every-minute render (50 s) could
-    not survive (VPS, 2026-10-13). Raises on any failed or unexpected answer (the caller keeps it unknown)."""
-    mode = post({"type": "userAbstraction", "user": address})
-    if not isinstance(mode, str):
-        raise ValueError("userAbstraction: not a mode")
-    #: ONLY THE DEXES THIS NETWORK LISTS: the strategies' dexes come from Mainnet's markets (« io » is not a
-    #: Testnet dex, its read answers HTTP 500)
-    listed = {d["name"] for d in post({"type": "perpDexs"}) if isinstance(d, dict) and d.get("name")}
-    perps = {}
-    for dex in ["", *sorted(d for d in set(dexes) if d and d in listed)]:
-        state = post({"type": "clearinghouseState", "user": address, **({"dex": dex} if dex else {})})
-        perps[dex] = {"value": str(D(state["marginSummary"]["accountValue"])),
-                      "usable": str(D(state["withdrawable"]))}
-    spot = post({"type": "spotClearinghouseState", "user": address})
-    usdc = sum((D(b["total"]) for b in spot["balances"] if b.get("coin") == "USDC"), D(0))
-    return {"at_ms": int(now_ms), "mode": mode, "perps": perps, "spot_usdc": str(usdc)}
-
-
-def account(root, address: "str | None", *, dexes=(), now_ms: int, post=None) -> dict:
-    """`{"ok": bool, "read": the latest good read or None}` — a new read only when the last attempt is five
-    minutes old or the dexes to read changed; a failure keeps the last good read for its date, never its
-    figures as current."""
-    path = Path(root) / ACCOUNT_CACHE
-    wanted = sorted(d for d in set(dexes) if d)
-    try:
-        cache = json.loads(path.read_text())
-    except (OSError, ValueError):
-        cache = {}
-    if not address:
-        return {"ok": False, "read": cache.get("read")}
-    same = cache.get("address") == address and cache.get("dexes", []) == wanted
-    if same and now_ms - int(cache.get("attempt_ms", 0)) < READ_EVERY_MS:
-        return {"ok": bool(cache.get("ok")), "read": cache.get("read")}
-    previous = cache.get("read") if cache.get("address") == address else None
-    try:
-        got, ok = read_account(address, wanted, post=post or _post, now_ms=now_ms), True
-    except Exception:                                   # noqa: BLE001 — any failure is an unknown, never a zero
-        got, ok = previous, False
-    try:
-        _atomic(path, {"address": address, "dexes": wanted, "attempt_ms": int(now_ms), "ok": ok, "read": got})
-    except OSError:
-        pass
-    return {"ok": ok, "read": got}
 
 
 def short_address(address: "str | None") -> str:

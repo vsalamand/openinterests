@@ -13,15 +13,13 @@ never an explanatory sentence (Vincent, 2026-10-09).
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from decimal import Decimal
 
 from . import ui
-from .profile import MODES, SPOT_TRADES, max_usd
+from .profile import max_usd
 
 D = Decimal
 HREF = "/portfolio/risk"
-UNKNOWN = "Unknown"
 
 CSS = """<style>
 .pf{padding:0 16px 32px}.pf .ptitle{padding:14px 0 0}
@@ -64,45 +62,6 @@ CSS = """<style>
 
 #: THE TWO SHEETS: the allocated capital (one amount), the max risk ($ or %, one value); each posted where the
 #: dashboard already posts (`web_decide`, its header) and painted at once, as the next render will show it.
-JS = r"""<script>(function(){
-var L=document.getElementById("pflayer"),B=document.getElementById("pfstate");
-function money(x){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:x%1?2:0,maximumFractionDigits:2});}
-function cents(x){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
-function close(){L.innerHTML="";document.body.removeAttribute("data-still");}
-function paint(){var d=B.dataset,acct=d.account===""?null:+d.account,a=d.allocated===""?null:+d.allocated;
-  var above=acct!==null&&a!==null&&a>acct;
-  document.getElementById("pfalloc").textContent=a===null?"—":money(a)+(above?" > "+cents(acct):"");
-  document.getElementById("pftag").hidden=!above;
-  var m=document.getElementById("pfmax"),sub=document.getElementById("pfmaxsub");
-  if(!d.mode){m.textContent="—";sub.textContent="";return;}
-  if(d.mode==="usd"){m.textContent=money(+d.value);sub.textContent="Fixed";}
-  else{m.textContent=a===null?"—":money(Math.round(a*d.value)/100);sub.textContent=d.value+"% of allocated capital";}}
-function sheet(title,inner,save){document.body.setAttribute("data-still","");
-  L.innerHTML='<div class="scrim" id="pfscrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="'+title+'">'+
-    '<div class="sheeth"><h3>'+title+'</h3><button id="pfx" aria-label="Close">×</button></div>'+
-    '<div class="sheetb">'+inner+'<div class="neg" id="pfsay"></div></div>'+
-    '<div class="sheetf"><button id="pfsave">Save</button></div></div>';
-  document.getElementById("pfscrim").onclick=close;document.getElementById("pfx").onclick=close;
-  var i=document.getElementById("pfamt");i.focus();
-  document.getElementById("pfsave").onclick=function(){var s=document.getElementById("pfsay"),b=save(i.value.trim());
-    fetch(b[0],{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(b[1])})
-      .then(function(r){return r.json();}).then(function(j){if(!j.ok){s.textContent=j.say||"Not saved";return;}
-        b[2](j);paint();close();}).catch(function(){s.textContent="Not saved";});};}
-document.getElementById("pfchange").onclick=function(){
-  sheet("Allocated capital",'<label for="pfamt">Amount · $</label><input id="pfamt" inputmode="decimal" autocomplete="off" value="'+
-    B.dataset.allocated+'">',function(v){return ["/api/profile/allocated",{amount:v},function(j){B.dataset.allocated=j.allocated_usd;}];});};
-document.getElementById("pfrisk").onclick=function(){var mode=B.dataset.mode||"pct";
-  sheet("Max risk per trade",'<div class="pseg" role="group"><button type="button" data-m="usd">$</button>'+
-    '<button type="button" data-m="pct">%</button></div><label for="pfamt" id="pflab"></label>'+
-    '<input id="pfamt" inputmode="decimal" autocomplete="off" value="'+(B.dataset.mode?B.dataset.value:"")+'">',
-    function(v){return ["/api/profile/risk",{mode:mode,value:v},function(j){B.dataset.mode=j.risk.mode;B.dataset.value=j.risk.value;}];});
-  function seg(){document.querySelectorAll(".pseg button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.m===mode);});
-    document.getElementById("pflab").textContent=mode==="usd"?"Amount · $":"Allocated capital · %";}
-  document.querySelectorAll(".pseg button").forEach(function(b){b.onclick=function(){mode=b.dataset.m;seg();};});seg();};
-document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
-})();</script>"""
-
-
 def money(x) -> str:
     """$400, $400.50 — a typed amount, its decimals only when it has some."""
     x = D(str(x))
@@ -113,91 +72,6 @@ def cents(x) -> str:
     return f"${D(str(x)):,.2f}"
 
 
-def _paris(ms_: int):
-    return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(ui.PARIS)
-
-
-def day(ms_: int) -> str:
-    return f"{_paris(ms_).day} {_paris(ms_):%b}"
-
-
-def day_time(ms_: int) -> str:
-    return f"{day(ms_)} {_paris(ms_):%H:%M}"
-
-
-def row(label: str, value: str, *, sub: str = "", tg: str = "", cls: str = "", vid: str = "") -> str:
-    return (f'<div class="prow{" " + cls if cls else ""}"><div><div class="pk">{ui.h(label)}</div>{tg}</div>'
-            f'<div class="pv"{f" id={chr(34)}{vid}{chr(34)}" if vid else ""}>{value}'
-            f'{f"<small>{sub}</small>" if sub else ""}</div></div>')
-
-
-def balances(account: dict, strategy_dexes: set) -> dict:
-    """What the Hyperliquid block shows: `{"ok", "mode", "at_ms", "rows": [(label, value|None, usable|None,
-    kind)], "total", "account"}` — `None` for every figure when the read failed (never 0)."""
-    read, ok = account.get("read"), bool(account.get("ok"))
-    perps = (read or {}).get("perps") or {"": None}
-    shown = [""] + sorted(d for d, b in perps.items() if d and (
-        d in strategy_dexes or (b and (D(b["value"]) > 0 or D(b["usable"]) > 0))))
-    shown += sorted(d for d in strategy_dexes if d not in shown and not read)
-    mode = (read or {}).get("mode")
-    rows = []
-    for d in shown:
-        b = perps.get(d) if ok else None
-        rows.append((f"Perps · {d or 'Hyperliquid'}", b and D(b["value"]), b and D(b["usable"]), "perp"))
-    spot_trades = ok and mode in SPOT_TRADES
-    spot = D(read["spot_usdc"]) if ok else None
-    rows.append(("Spot · trading" if spot_trades else "Spot", spot, None, "spot"))
-    total = sum((r[1] for r in rows if r[3] == "perp"), D(0)) if ok else None
-    return {"ok": ok, "mode": MODES.get(mode, UNKNOWN) if ok else UNKNOWN, "at_ms": (read or {}).get("at_ms"),
-            "rows": rows, "total": total, "account": (spot if spot_trades else total) if ok else None}
-
-
-def capital_page(*, profile, risk, account: dict, strategy_dexes: set) -> str:
-    """Portfolio › Risk, from `profile.json` (the allocated capital, the max risk) and the account's read."""
-    from . import portfolio_page
-    return ui.shell("Risk", "Portfolio", portfolio_page.frame("Risk", capital_body(
-        profile=profile, risk=risk, account=account, strategy_dexes=strategy_dexes)))
-
-
-def capital_body(*, profile, risk, account: dict, strategy_dexes: set) -> str:
-    """The view's body: no title, no way back — Portfolio's views bar names it and leads elsewhere."""
-    alloc = D(str(profile["allocated_usd"])) if profile else None
-    # -- 1. the hero: the max risk per trade, the cap every order's risk is held under
-    if risk is None:
-        big, sub = "—", ""
-    elif risk["mode"] == "usd":
-        big, sub = money(risk["value"]), "Fixed"
-    else:
-        big = "—" if alloc is None else money(max_usd(risk, alloc).quantize(D("0.01")))
-        sub = f"{D(risk['value']).normalize():f}% of allocated capital"
-    hero = (f'<div class="pbig" id="pfmax">{big}</div><div class="psub" id="pfmaxsub">{ui.h(sub)}</div>'
-            f'<button class="pbtn" id="pfrisk">Change max risk</button>')
-    # -- 2. the budget: the allocated capital, the base every order's risk is taken on
-    hl = balances(account, strategy_dexes)
-    acct = hl["account"]
-    above = alloc is not None and acct is not None and alloc > acct
-    a_val = "—" if alloc is None else f"{money(alloc)} &gt; {cents(acct)}" if above else money(alloc)
-    a_tag = f'<span class="tg" id="pftag"{"" if above else " hidden"}>ABOVE ACCOUNT</span>'
-    state = (f'<div id="pfstate" hidden data-account="{"" if acct is None else acct}" '
-             f'data-allocated="{"" if alloc is None else alloc}" data-mode="{risk["mode"] if risk else ""}" '
-             f'data-value="{risk["value"] if risk else ""}"></div>')
-    budget = (f'<section class="pcard">{row("Allocated capital", a_val, tg=a_tag, vid="pfalloc")}'
-              f'<button class="pbtn" id="pfchange">Change allocated capital</button></section>')
-    # -- 3. Hyperliquid: amounts only
-    when = (f'{hl["mode"]} · {day_time(hl["at_ms"])}' if hl["ok"] else
-            f'{UNKNOWN} · last {day_time(hl["at_ms"])}' if hl["at_ms"] else UNKNOWN)
-    lines = [row(label, UNKNOWN) if value is None else
-             row(label, cents(value), sub=f"usable {cents(usable)}" if usable is not None else "")
-             for label, value, usable, _kind in hl["rows"]]
-    lines.append(row("Total perps", UNKNOWN if hl["total"] is None else cents(hl["total"]), cls="tot"))
-    return (CSS + f'<div class="pf">{state}'
-            f'<section class="pcard hero"><i>Max risk per trade</i>{hero}</section>'
-            f'<div class="pgh"><span>Budget</span></div>{budget}'
-            f'<div class="pgh"><span>Hyperliquid</span><span>{ui.h(when)}</span></div>'
-            f'<section class="pcard">{"".join(lines)}</section></div><div id="pflayer"></div>' + JS)
-
-
-#: PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): Notifications, the account, the network — never the risk
 SETTINGS = "/portfolio/settings"
 
 

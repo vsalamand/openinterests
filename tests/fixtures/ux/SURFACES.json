@@ -327,6 +327,11 @@
    "pair.html",
    "performance.html",
    "plan-{id}.html",
+   "portfolio/index.html",
+   "portfolio/journal/index.html",
+   "portfolio/risk/index.html",
+   "portfolio/risk/set/index.html",
+   "portfolio/settings/index.html",
    "positions.html",
    "profile/capital/index.html",
    "profile/notifications/index.html",
@@ -412,19 +417,6 @@
      "states": [
       "profile-notifications-close",
       "profile-notifications-times"
-     ]
-    }
-   ]
-  },
-  "src/openinterests/research/momentum_breakout/profile_page.py::capital_page": {
-   "refs": [
-    {
-     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
-     "states": [
-      "profile-capital-above",
-      "profile-capital-within",
-      "profile-capital-not-set",
-      "profile-capital-unknown"
      ]
     }
    ]
@@ -519,6 +511,36 @@
       "asset-order-on-the-book",
       "asset-position",
       "asset-prepared"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/profile_page.py::risk_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "portfolio-risk"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/profile_page.py::set_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "portfolio-risk-set"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/momentum_breakout/profile_page.py::settings_page": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
+     "states": [
+      "portfolio-settings"
      ]
     }
    ]

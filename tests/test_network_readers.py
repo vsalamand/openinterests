@@ -1,7 +1,7 @@
 """EVERY READING OF THE ACCOUNT GOES TO THE CIRCUIT'S NETWORK (Mainnet readiness plan, M1, part 2).
 
 The approval service's quote, the pages' account and positions, the resting orders, the fills, the funding, the
-order card's funding rate, the Profile's account and the Builder preview's account all read the network the units
+order card's funding rate and the Builder preview's account all read the network the units
 declare — Testnet's `info` on Testnet, Mainnet's on Mainnet —, and the pages' live prices follow it. A request is
 caught before it leaves: nothing reaches a network.
 """
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import market, network, order_funding, profile, trades, web
+from openinterests.research.momentum_breakout import market, network, order_funding, trades, web
 
 ROOT = Path(__file__).resolve().parents[1]
 URLS = {"testnet": "https://api.hyperliquid-testnet.xyz/info", "mainnet": "https://api.hyperliquid.xyz/info"}
@@ -35,7 +35,6 @@ READS = {
     "the funding": lambda: trades._read_funding("0xabc", 0),
     "the book (positions)": lambda: trades.read_book({"type": "frontendOpenOrders", "user": "0xabc"}),
     "the order card's funding rate": lambda: order_funding._post({"type": "fundingHistory", "coin": "BTC"}),
-    "the Profile's account": lambda: profile._post({"type": "userAbstraction", "user": "0xabc"}),
     "the Builder preview's account": lambda: _editor()._testnet({"type": "clearinghouseState", "user": "0xabc"}),
 }
 
