@@ -307,6 +307,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color
  /* THE DESKTOP'S TABLE (the mockups, § 1): Asset (logo, name, size) then five columns; tabs, Hyperliquid's */
  .posx>.otabs{display:flex}.posx>.posh,.posx>.empty,.posx .plh{display:none}.posx>[data-ptab]:not(.on){display:none}
  .posx .empty.dt{display:block}
+ .posx>.dto.on{display:block}
  .posx .lh.d{text-transform:none;letter-spacing:0;font-size:var(--oi-fs-sm)}
  .posx .col .oi-sk:not(.col){display:inline-block;width:3.5em;vertical-align:middle}
  .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(170px,1.4fr) minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,1.3fr);
@@ -324,6 +325,22 @@ html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color
 .otabs em{font-style:normal;font-size:var(--oi-fs-xs);background:var(--oi-chip);color:var(--oi-sub);border-radius:6px;
  padding:1px 6px;margin-left:6px}
 .empty.dt{display:none}
+.posx>.dto{display:none}.prk .psets{padding:0}
+/* A DESKTOP'S TRADE HISTORY AND FUNDING (the mockups, § 5 and § 6): one line each, the period's total first; a row
+   shows in the periods it is of (`data-in`), the chip's (`html[data-period]`, a week by default on a desktop) */
+.jt .jh,.jt .jr{display:grid;grid-template-columns:76px minmax(140px,1.2fr) minmax(0,1fr) minmax(0,1.7fr) minmax(0,.7fr)
+ minmax(0,.9fr);gap:0 12px;align-items:center;padding:12px}
+.jt .jh.fh,.jt .jr.fh{grid-template-columns:130px minmax(140px,1.2fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,.8fr)}
+.jt .jh{padding-bottom:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.jt .jh>:nth-child(n+3),.jt .jr>:nth-child(n+3){text-align:right}
+.jt .jr{border-top:1px solid var(--oi-line);color:var(--oi-text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.jt .jr .nm{display:flex;align-items:center;gap:8px;font-weight:600}.jt .jr .nm .pill{margin-left:0}
+.jt .jr b{font-weight:600}.jt .sec{color:var(--oi-sub)}
+.jt .jtl{display:flex;gap:14px;align-items:baseline;padding:14px 12px;background:var(--oi-raise);border-radius:10px;
+ margin-top:12px;font-weight:600;font-variant-numeric:tabular-nums}.jt .jtl .grow{flex:1}.jt .jtl .sec{font-weight:400}
+.jt [data-in]{display:none}
+html[data-period=day] .jt [data-in~=day],html[data-period=week] .jt [data-in~=week],html[data-period=month] .jt [data-in~=month],
+html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [data-in~=week]{display:grid}
 .lh.d u{text-decoration:underline dotted var(--oi-dim);text-underline-offset:4px;cursor:help}
 /* PORTFOLIO'S STATS AND TRADE JOURNAL (§1.4): four tiles a period; a desktop's right column of two cards */
 .pstat h5{margin:0 0 10px;font-size:var(--oi-fs-md);font-weight:600}.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}

@@ -7,7 +7,7 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "5b4a241b9bd567e749f28e293abf9454854d447f5bf0e3a7b72a389ec2ff2d57",
+  "journeys-positions-orders": "bf7aa7b2c3e55ef6cd221a1766ebf922978640810344473605e12037a939c04a",
   "journeys-wait-page-b": "d2a05d665f7b564e6168bfae0d15ef563bf02c6b5a58fd2582f1bfd0f4ca688c",
   "journeys-wait-page-c": "b866140909a95a424c6d79bae0688b0392d2fe3fba0047d3235f01aa31be4764"
  },
@@ -103,6 +103,16 @@
    "journeys-positions-orders"
   ],
   "what": "on a desktop, Positions and Open orders in tabs, the one chosen kept; a position's row Value · Entry → Mark · P&L (ROE %) · Liq. price · Stop · Target, its size and leverage under its name; an order's Value · Entry · Stop · Target · Risk · State; the one percent of a P&L Hyperliquid's ROE (the move times the leverage), on the asset's page too; a phone's list unchanged",
+  "status": "validated by Vincent, 2026-11-10"
+ },
+ "portfolio_history": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ok pour les maquettes merci » (openinterests-reviews/53, § 1, § 5 and § 6)",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "what": "on a desktop, Trade history and Funding tabs after Positions and Open orders, each period's total first and each row in the periods it is of; the right column Stats then Risk (its three settings, Edit), the trades one tab; a phone unchanged",
   "status": "validated by Vincent, 2026-11-10"
  }
 }

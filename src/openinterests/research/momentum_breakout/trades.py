@@ -563,7 +563,7 @@ def outside_section(held, book, marks) -> str:
     return "".join(rows)
 
 
-def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None, anomalies=None) -> str:
+def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None, anomalies=None, more=()) -> str:
     """PORTFOLIO › POSITIONS (Portfolio mandate rev. 3 §1.3, the v9 mockups): « Positions », every position — the app's,
     then those opened outside it, labelled (Vincent, 2026-11-10) —, then the pending orders; « No position » when none.
     `book` (`book()`), Hyperliquid's read; without, the app's records and the marks alone."""
@@ -573,11 +573,14 @@ def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None,
     empty = "" if mine or listed or outside else '<div class="empty">No position</div>'
     n_pos = sum(1 for f in held) + sum(1 for c, x in ((book or {}).get("positions") or {}).items()
                                        if x["size"] and c not in {f["instrument"] for f in held})
-    tabs = ui.tabs("ptab", (("pos", "Positions", n_pos), ("ord", "Open orders", len(orders))))
+    #: `more`, a desktop's other tabs `(key, label, html)` — Trade history and Funding (the mockups, § 5 and § 6)
+    tabs = ui.tabs("ptab", (("pos", "Positions", n_pos), ("ord", "Open orders", len(orders)))
+                   + tuple((k, label, 0) for k, label, _x in more))
     none = '<div class="empty dt">No position</div>' if not (mine or outside) else ""
     return (f'<div class="posx"><div class="posh"><b>Positions</b></div>{tabs}'
             f'<div data-ptab="pos" class="on">{COLUMNS if mine or outside else ""}{mine}{outside}{none}</div>'
-            f'<div data-ptab="ord">{listed or """<div class="empty dt">No open order</div>"""}</div>{empty}</div>')
+            f'<div data-ptab="ord">{listed or """<div class="empty dt">No open order</div>"""}</div>'
+            + "".join(f'<div data-ptab="{k}" class="dto">{x}</div>' for k, _l, x in more) + f'{empty}</div>')
 
 
 # -- Journal -----------------------------------------------------------------------------
@@ -948,7 +951,7 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
     files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
                  positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),
-                 anomalies=_anomalies(root)), numbers)),
+                 anomalies=_anomalies(root), more=pf.history_tabs(numbers)), numbers)),
              pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame(
                  "Trade journal", pf.journal_body(pf.TRADES, numbers))),
              **{k: pf.former(k) for k in ("positions.html", "journal.html", "performance.html")}}

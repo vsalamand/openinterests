@@ -63,14 +63,50 @@ def test_unread_fills_load_never_none_and_no_trade_says_so():
     assert pf.journal_body(None).count("oi-sk") == 3 and pf.journal_body([]) == '<div class="empty">No trade closed</div>'
 
 
-def test_a_desktop_s_cards_stats_and_the_five_latest_trades(monkeypatch):
+def test_a_desktop_s_cards_stats_and_risk_the_trades_one_tab(monkeypatch):
+    """The mockups validated by Vincent on 2026-11-10 (§ 1): the right column is Stats, then Risk — its three settings,
+    each reopening its question and coming back to Portfolio, and Edit; the trades are the Trade history tab."""
     monkeypatch.setattr(pf, "STATS", pf.stats(PF, FILLS, DOC["funding"]))
-    monkeypatch.setattr(pf, "TRADES", hf.round_trips(DOC["fills"]))
+    monkeypatch.setattr(pf, "RISK", dict(alloc=D("500"), dd=D("50"), risk={"mode": "pct", "value": D("1")}, account=None))
     cards = pf.side_cards()
-    assert cards.count('class="row hold jrow"') == 5 and 'href="portfolio/journal/">All trades ›' in cards
-    assert "$76,621 → $80,001 · 4 Nov" in cards and "fee " not in cards
+    assert "jrow" not in cards and "All trades" not in cards
+    assert '<h5>Risk</h5><a href="portfolio/risk/">Edit</a>' in cards
+    assert cards.count("&amp;from=/portfolio/\"") == 3 and "<b>$500</b>" in cards and "<b>1% · $5</b>" in cards
     frame = pf.frame("Portfolio", "<p>x</p>")
     assert '<template id="oistats" data-title="">' in frame and frame.index("pmain") < frame.index("pcards")
+
+
+def test_trade_history_one_line_per_trade_each_period_s_total_first():
+    """The mockups (§ 5): Closed · Asset · Size · Entry → Exit · Fees · P&L, newest first; each period's count, won,
+    flat, lost, fees and net first, of the rows that period shows."""
+    now = int(DOC["now"])
+    trades = hf.round_trips(DOC["fills"])
+    html = pf.trade_table(trades, (), now)
+    assert html.count('class="jr"') == len(trades) and "$76,621 → $80,001" in html
+    week = [t for t in trades if t["closed_ms"] >= now - 7 * 86_400_000]
+    net = sum((D(str(t["net"])).quantize(D("0.01")) for t in week), D(0))
+    block = re.search(r'<div class="jtot" data-per="week">(.*?)</div></div>', html).group(1)
+    assert f"{len(week)} trade" in block and pf._usd(net, sign=True) in block
+    #: a row is shown in the periods it is of
+    first = re.search(r'<a class="jr" data-in="([^"]+)"', html).group(1).split()
+    assert "allTime" in first and ("week" in first) == (trades[0]["closed_ms"] >= now - 7 * 86_400_000)
+
+
+def test_funding_each_payment_its_period_s_sum_is_stats_funding():
+    """The mockups (§ 6): each payment, the period's sum first — the very figure Stats says for that period."""
+    now = int(DOC["now"])
+    html = pf.funding_table(DOC["funding"], now)
+    stats = pf.stats(PF, FILLS, DOC["funding"])
+    for p, chip in (("week", "7D"), ("month", "30D")):
+        said = dict(_tiles(stats, p)[1])["Funding"]
+        block = re.search(rf'<div class="jtot" data-per="{p}">(.*?)</div></div>', html).group(1)
+        assert re.search(r"<b[^>]*>([^<]+)</b>", block).group(1) == said
+    assert html.count('class="jr fh"') == min(len(DOC["funding"]), pf.FUNDING_ROWS)
+
+
+def test_unread_history_and_funding_load_never_none():
+    assert "oi-sk" in pf.trade_table(None, (), 1) and "oi-sk" in pf.funding_table(None, 1)
+    assert "No trade closed" in pf.trade_table([], (), 1) and "No funding" in pf.funding_table([], 1)
 
 
 import pytest  # noqa: E402

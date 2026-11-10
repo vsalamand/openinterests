@@ -109,7 +109,7 @@ def _share(loss, account) -> "str | None":
     return f"{(D(str(loss)) / D(str(account)) * 100).quantize(D('0.1'))}%"
 
 
-def risk_rows(*, alloc, dd, risk, account) -> str:
+def risk_rows(*, alloc, dd, risk, account, back="/portfolio/risk/") -> str:
     """THE THREE SETTINGS (§1.5): each its value and what it gives, each reopening its question; « — » for one not set."""
     from . import profile
     target = profile.daily_target(alloc, dd) if alloc is not None and dd is not None else None
@@ -119,7 +119,7 @@ def risk_rows(*, alloc, dd, risk, account) -> str:
     share = _share(loss, account)
 
     def line(q, label, value, *, tip="", sub=""):
-        return (f'<div class="pset rk"><span>{label}{tip}</span><a href="{SET.lstrip("/")}/?q={q}&amp;from=/portfolio/risk/">'
+        return (f'<div class="pset rk"><span>{label}{tip}</span><a href="{SET.lstrip("/")}/?q={q}&amp;from={back}">'
                 f'<b>{value}</b><i>›</i>{f"<small>{sub}</small>" if sub else ""}</a></div>')
     return (line(1, "Trading capital", "—" if alloc is None else money(alloc))
             + line(2, "Max drawdown", "—" if dd is None else

@@ -169,9 +169,13 @@ def head_of(root, address, *, now_ms: int, read=None) -> str:
     return head(r["portfolio"], r["state"], now_ms=now_ms)
 
 
-#: WHAT THE RENDER READ FOR PORTFOLIO (`scope`): its head, its Stats, its closed trades; none outside a render
+#: WHAT THE RENDER READ FOR PORTFOLIO (`scope`): its head, its Stats, its closed trades, its funding, its risk and its
+#: instant; none outside a render
 STATS = ""
 TRADES = None
+FUNDING = None
+RISK = None
+NOW_MS = None
 #: THE ACCOUNT'S VALUE NOW, read with the head (the share of the account a max loss is, §1.5); None unread or stale
 VALUE = None
 
@@ -180,8 +184,8 @@ VALUE = None
 def scope(root, address, *, now_ms: int, read=None):
     """Portfolio, rendered within, carries the head, the Stats and the trades of `root`'s account, read once; none
     after."""
-    global HEAD, STATS, TRADES, VALUE
-    previous = HEAD, STATS, TRADES, VALUE
+    global HEAD, STATS, TRADES, VALUE, FUNDING, RISK, NOW_MS
+    previous = HEAD, STATS, TRADES, VALUE, FUNDING, RISK, NOW_MS
     if root:
         r = reads(root, address, now_ms=now_ms, read=read)
         known = _known(r["portfolio"], now_ms)
@@ -190,10 +194,15 @@ def scope(root, address, *, now_ms: int, read=None):
         VALUE = _points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None
         from . import history_figures
         TRADES = None if r["fills"] is None else history_figures.round_trips(r["fills"]["rows"])
+        FUNDING, NOW_MS = r["funding"], now_ms
+        from . import profile
+        p = profile.read_profile(root)
+        RISK = dict(alloc=D(str(p["allocated_usd"])) if p else None, dd=profile.read_max_drawdown(root),
+                    risk=profile.read_risk(root), account=VALUE)
     try:
         yield
     finally:
-        HEAD, STATS, TRADES, VALUE = previous
+        HEAD, STATS, TRADES, VALUE, FUNDING, RISK, NOW_MS = previous
 
 
 def _known(pf, now_ms: int) -> bool:
@@ -282,9 +291,100 @@ def journal_body(trades, numbers=()) -> str:
 
 
 def side_cards(numbers=()) -> str:
-    """A DESKTOP'S RIGHT COLUMN (the v9 mockups, pump.fun's Stats card and Fomo's trades): Stats of the period, the five
-    latest trades and « All trades › »."""
-    journal = (ui.skeleton("div", cls="blk") if TRADES is None
-               else journal_rows(TRADES, numbers, limit=5, card=True) or '<div class="empty">No trade closed</div>')
-    return (f'<div class="pcards"><section class="pcard2">{STATS}</section><section class="pcard2"><div class="pch">'
-            f'<h5>Trade journal</h5><a href="portfolio/journal/">All trades ›</a></div>{journal}</section></div>')
+    """A DESKTOP'S RIGHT COLUMN (the mockups validated by Vincent, 2026-11-10, § 1): Stats of the period, then Risk —
+    its three settings, Edit; the trades are the Trade history tab, one place."""
+    from . import profile_page
+    risk = (profile_page.risk_rows(**RISK, back="/portfolio/") if RISK is not None
+            else ui.skeleton("div", cls="blk"))
+    return (f'<div class="pcards"><section class="pcard2">{STATS}</section><section class="pcard2 prk"><div class="pch">'
+            f'<h5>Risk</h5><a href="portfolio/risk/">Edit</a></div><div class="psets">{risk}</div></section></div>')
+
+
+# -- a desktop's Trade history and Funding (the mockups validated by Vincent, 2026-11-10, § 5 and § 6) --------------
+#: A PERIOD'S START, its chip's (`PERIODS`): 24 hours, 7 days, 30 days, all
+SPANS = (("day", 86_400_000), ("week", 7 * 86_400_000), ("month", 30 * 86_400_000), ("allTime", None))
+#: THE FUNDING ROWS LISTED, the newest; each period's total counts them all
+FUNDING_ROWS = 200
+
+
+def _periods(ms: int, now_ms: int) -> str:
+    """The periods an instant is in, `data-in`'s words: « week month allTime »."""
+    return " ".join(p for p, span in SPANS if span is None or ms >= now_ms - span)
+
+
+def _total(rows, now_ms, fn) -> str:
+    """Each period's total line (`data-per`, the chip's): `fn(rows of the period)`."""
+    return "".join(f'<div class="jtot" data-per="{p}">{fn([r for r in rows if p in _periods(r[0], now_ms).split()])}</div>'
+                   for p, _s in SPANS)
+
+
+def history_tabs(numbers=()) -> tuple:
+    """A desktop's Trade history and Funding tabs `(key, label, html)`, each period's total first; unread, loading —
+    never « none »."""
+    return (("hist", "Trade history", trade_table(TRADES, numbers, NOW_MS)), ("fund", "Funding", funding_table(FUNDING, NOW_MS)))
+
+
+def trade_table(trades, numbers, now_ms) -> str:
+    """ONE LINE PER TRADE CLOSED, newest first: Closed · Asset · Size · Entry → Exit · Fees · P&L; the period's count,
+    won, flat and lost, its fees and its net first."""
+    if trades is None or now_ms is None:
+        return ui.skeleton("div", cls="blk") * 3
+    if not trades:
+        return '<div class="empty">No trade closed</div>'
+    rows = [(int(t["closed_ms"]), t) for t in trades]
+
+    def total(xs):
+        nets = [D(str(t["net"])).quantize(D("0.01")) for _ms, t in xs]
+        won, lost = sum(1 for x in nets if x > 0), sum(1 for x in nets if x < 0)
+        net, fees = sum(nets, D(0)), sum((D(str(t["fees"])) for _ms, t in xs), D(0))
+        tone = "pos" if net > 0 else "neg" if net < 0 else ""
+        return (f'<div class="jtl"><span>{len(xs)} trade{"s" if len(xs) != 1 else ""}</span><span class="sec">{won} won · '
+                f'{len(xs) - won - lost} flat · {lost} lost</span><span class="grow"></span><span class="sec">Fees '
+                f'{ui.h(_usd(fees))}</span><b class="{tone}">{ui.h(_usd(net, sign=True))}</b></div>')
+    head = ('<div class="jh"><span>Closed</span><span>Asset</span><span>Size</span><span>Entry → Exit</span>'
+            '<span>Fees</span><span>P&amp;L</span></div>')
+    out = ""
+    for ms, t in rows:
+        net = D(str(t["net"])).quantize(D("0.01"))
+        tone = "pos" if net > 0 else "neg" if net < 0 else ""
+        pill = f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{t["side"]}</span>'
+        out += (f'<a class="jr" data-in="{_periods(ms, now_ms)}" href="{ui.h(trade_href(t, numbers))}"><span class="sec">'
+                f'{_day(ms)}</span><span class="nm">{ui.name(t["coin"])}{pill}</span><span>{ui.h(_qty(t["size"]))} '
+                f'{ui.h(ui.short(t["coin"]))}</span><span>{_px(t["entry"])} → {_px(t["exit"])}</span><span class="sec">'
+                f'{ui.h(_usd(t["fees"]))}</span><b class="{tone}">{ui.h(_usd(t["net"], sign=True))}</b></a>')
+    return f'<div class="jt">{_total(rows, now_ms, total)}{head}{out}</div>'
+
+
+def _pay(x) -> str:
+    """A funding payment, signed: « −$0.0042 » under a dollar, as Hyperliquid's history, « +$1.15 » above."""
+    q = D(str(x))
+    body = f"${abs(q):,.4f}" if abs(q) < 1 else f"${abs(q):,.2f}"
+    return ("+" if q > 0 else "−" if q < 0 else "") + body
+
+
+def funding_table(rows, now_ms) -> str:
+    """EACH FUNDING PAYMENT (`userFunding`), newest first: Time · Asset · Position · Rate · Payment; the period's count
+    and sum first, every payment counted, the newest `FUNDING_ROWS` listed."""
+    if rows is None or now_ms is None:
+        return ui.skeleton("div", cls="blk") * 3
+    if not rows:
+        return '<div class="empty">No funding</div>'
+    xs = sorted(((int(r["time"]), r["delta"]) for r in rows), key=lambda x: -x[0])
+
+    def total(ys):
+        paid = sum((D(str(d["usdc"])) for _t, d in ys), D(0))
+        tone = "pos" if paid > 0 else "neg" if paid < 0 else ""
+        return (f'<div class="jtl"><span>{len(ys)} payment{"s" if len(ys) != 1 else ""}</span><span class="grow"></span>'
+                f'<b class="{tone}">{ui.h(_usd(paid, sign=True))}</b></div>')
+    head = '<div class="jh fh"><span>Time</span><span>Asset</span><span>Position</span><span>Rate</span><span>Payment</span></div>'
+    out = ""
+    for t, d in xs[:FUNDING_ROWS]:
+        szi, paid = D(str(d.get("szi") or 0)), D(str(d["usdc"]))
+        side = '<span class="pill side short">Short</span>' if szi < 0 else '<span class="pill side">Long</span>'
+        rate = d.get("fundingRate")
+        tone = "pos" if paid > 0 else "neg" if paid < 0 else ""
+        out += (f'<div class="jr fh" data-in="{_periods(t, now_ms)}"><span class="sec">{_day(t)} {ui.h(ui.paris(t))}</span>'
+                f'<span class="nm">{ui.name(d["coin"])}{side}</span><span>{ui.h(_qty(szi))} {ui.h(ui.short(d["coin"]))}</span>'
+                f'<span>{ui.h(ui.signed_pct(D(str(rate)) * 100, "0.0001")) if rate is not None else "—"}</span>'
+                f'<b class="{tone}">{ui.h(_pay(paid))}</b></div>')
+    return f'<div class="jt">{_total(xs, now_ms, total)}{head}{out}</div>' 
