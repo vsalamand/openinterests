@@ -42,7 +42,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":st==="Pending"?" pd":"")+'">'+esc(st)+"</span>":"")+"</div>"
+   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)

@@ -233,10 +233,10 @@
   "plan-before-the-trade": "b00c98685c1ce2943bcf979ff3f0aac0056f930ddfb132de61015582a56021b8",
   "plan-valid-again": "b5440f5ed5f623f675b2f5a31a93c107e3195aacb7b324c9214a52d1cde791ec",
   "position-sui": "892bd9bc6d745d1cb22b395241ecb16863b0b6325189e21965b184fa2d4016ab",
-  "positions": "2ad2ccb5669fe894116ea7579e04c166df17d3c853d97517d108e736afb8d1b3",
+  "positions": "67b54648e2d1236827046216e816dea5a6cd9271b508684830bc5d664e392a05",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
-  "screener-0601": "a85240bacf5e403460e32dd7421d63ca0f5e622eaf57447dfa8184d9c9cbc860",
-  "screener": "4fad54b46758cfc29b2543f9716735c03d570509fb0cda7039f7e3b41c9f00c0",
+  "screener-0601": "5acb491ae816cf3d639868830583fe4a27b77d95a7fc24aa6c2b4fc8681358b2",
+  "screener": "d73828ff65d26141a0a02295102aad78d35a3a00fc329db2c33c5efaf88a0a0a",
   "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
   "trade-closed": "1fccb2ce532870a00d54ccd20915d8833cf1e37888616369240794b0d2b412e9",
   "profile-notifications-close": "df3fad4716ad67e0dc9539665c1809c8d0f56223c4ee0b9c3e303a8a12cd3f31",
@@ -492,5 +492,17 @@
   ],
   "what": "on a desktop, Positions and Open orders in tabs, the one chosen kept; a position's row Value · Entry → Mark · P&L (ROE %) · Liq. price · Stop · Target, its size and leverage under its name; an order's Value · Entry · Stop · Target · Risk · State; the one percent of a P&L Hyperliquid's ROE (the move times the leverage), on the asset's page too; a phone's list unchanged",
   "status": "validated by Vincent, 2026-11-10"
+ },
+ "one_reading": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Est-ce que les mises à jour front et UX sur Portfolio et les pages du compte sont alignées avec la page Markets et les pages assets ? » — one thing, one reading everywhere",
+  "pages": [
+   "positions",
+   "screener-0601",
+   "screener"
+  ],
+  "what": "one pill for a side in the app, Positions' (Markets' « Long », « Short », « Pending » tags now Positions' pills); the asset page's Position tab on a desktop reads the columns of the position's row in Portfolio (Size, Value, Entry → Mark, P&L (ROE %), Liq. price, Stop · Target), its R kept there; a phone's list unchanged",
+  "status": "ordinary alignment within the validated mockups, 2026-11-10"
  }
 }

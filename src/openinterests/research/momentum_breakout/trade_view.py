@@ -768,6 +768,7 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     attached = [o for o in orders if o.get("intent") == "attached_stop" and o.get("open")]
     sale_px = next((D(str(o["limit"])) for o in reversed(sale) if o.get("limit")), None)
     return rows, {"entry": entry, "size": sign_size, "risk": 0 if provisional else pos["risk"], "carry": carry,
+                  "liq": (hl or {}).get("liq"), "value": value,
                   "stop": stop, "target": sale_px or target, "mark": mark, "initial_stop": pos["stop"],
                   "stop_sizes": [D(str(o["qty"])) for o in stops if o.get("qty") is not None],
                   "attached_sizes": [D(str(o["qty"])) for o in attached if o.get("qty") is not None],

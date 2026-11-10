@@ -645,8 +645,9 @@ UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6
 def tag(words: str) -> str:
     """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « Pending »); a short's in red, a pending order's
     grey, as on Positions."""
-    cls = {"Short": " sh", ui.PENDING: " pd"}.get(words, "")
-    return f'<span class="stag{cls}">{h(words)}</span>' if words else ""
+    #: ONE PILL FOR A SIDE IN THE APP (Vincent, 2026-11-10: Markets' tag as Positions'): Positions' own
+    cls = {"Short": "pill side short", ui.PENDING: "pill tag opill"}.get(words, "pill side")
+    return f'<span class="{cls}">{h(words)}</span>' if words else ""
 
 
 def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" = None, oi_total=None,
@@ -794,8 +795,7 @@ CSS = """
 .cbtn.on{border-color:var(--oi-up);background:rgba(74,222,128,.08)}.cbtn.on svg{stroke:var(--oi-up)}
 .row.cr .sub,.row.cr .end{display:block}.row.cr .sub.cp{color:var(--oi-sub)}
 .row.cr .px.cv{font-size:var(--oi-fs-lg);font-weight:600}.row.cr .sub.lv{text-align:right;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.stag{padding:1px 7px;border-radius:6px;background:#1C2A20;color:var(--oi-up);font-size:var(--oi-fs-xs);font-weight:600;white-space:nowrap}
-.stag.sh{background:#2A1A1E;color:var(--oi-down)}.stag.pd{background:var(--oi-chip);color:var(--oi-soft)}
+.row.cr .name .pill{white-space:nowrap}
 .rfoot{padding:10px 16px 0;font-size:var(--oi-fs-sm);color:var(--oi-dim)}
 .board>.rd.addcol{text-align:center;padding-top:14px}
 .addcol button{min-height:44px;padding:0 16px;border-radius:12px;border:1px dashed #3A3A42;background:none;color:var(--oi-soft);
@@ -857,7 +857,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":st==="Pending"?" pd":"")+'">'+esc(st)+"</span>":"")+"</div>"
+   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)

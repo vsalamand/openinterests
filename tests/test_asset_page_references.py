@@ -44,3 +44,14 @@ def test_no_state_changes_without_vincent_s_validation():
     manifest = json.loads((HERE / "VALIDATED.json").read_text())
     got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(HERE.glob("*.html"))}
     assert manifest.get("validated") and got == manifest["states"], "an asset page changed without Vincent's validation"
+
+
+def test_the_position_tab_reads_portfolio_s_columns_and_the_live_roe_its_leverage(tmp_path, sdk_types):
+    """One position, one reading (Vincent, 2026-11-10): on a desktop the asset's Position tab has the columns of its
+    row in Portfolio, its Stop · Target as they stand; the live ROE is given its leverage — the trade block's facts
+    hold it, never `held` (it read none, the percent never followed the price)."""
+    page = states(tmp_path)["asset-position"]
+    tab = page[page.index('<div class="ptab" style="--n:6">'):]
+    assert [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="th">(.*?)</span>', tab)][:6] == [
+        "Size", "Value", "Entry → Mark", "P&amp;L (ROE %)", "Liq. price", "Stop · Target"]
+    assert "$10.000 · $12.000" in tab and re.search(r'data-kind="held"[^>]*data-lev="10"', page)

@@ -45,7 +45,8 @@ def cols(page, coin="COINA"):
 
 def test_a_position_its_value_entry_to_mark_p_and_l_roe_liquidation_stop_and_target(tmp_path):
     page = body(tmp_path, lev=10, roe="0.4", liq="91.5")
-    #: COINA long 10 from 100 at 104, 10× isolated: worth $1,040.00, +$40.00, the move +4 % times 10, +40.0 %
+    #: COINA long 10 from 100 at 104, 10× isolated: worth $1,040.00, +$40.00, the move +4 % times 10, +40.0 %; no R —
+    #: it left Positions with the v9 (Vincent, 2026-11-09)
     assert cols(page) == [["$1,040.00"], ["$100.00", "→", "$104.00"], ["+$40.00", "+40.0%"], ["$91.500"],
                           ["$95.000", "·", "—"]]
     #: its size and leverage under its name on a desktop, the live ROE's leverage on its row
@@ -54,7 +55,7 @@ def test_a_position_its_value_entry_to_mark_p_and_l_roe_liquidation_stop_and_tar
 
 def test_without_a_leverage_read_no_percent_never_the_price_s_move(tmp_path):
     page = body(tmp_path)
-    assert cols(page)[2] == ["+$40.00"] and "data-lev" not in page and "+4.0%" not in page
+    assert cols(page)[2][0] == "+$40.00" and "%" not in " ".join(cols(page)[2]) and "data-lev" not in page
 
 
 def test_no_liquidation_price_stated_is_a_dash(tmp_path):

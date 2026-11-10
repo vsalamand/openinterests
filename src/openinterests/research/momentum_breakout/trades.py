@@ -475,12 +475,14 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
         lines += f'<div class="sub">{_amber(f"{ui.paris(seen[-1][0])} · {seen[-1][1]}")}</div>'
     pct = roe(pos, mark, short)
     lev = _lev(pos)
+
     #: A FIGURE NOT YET READ LOADS (§1.2) — never « — », which says none
     cols = ((_cell(f'<span data-val>{_usd(value)}</span>') if value is not None else ui.skeleton("span", cls="col"))
             + _cell(f'{_px(entry)} → ' + (f'<span data-px>{_px(mark)}</span>' if mark is not None
                                           else ui.skeleton("span", attrs=" data-px")))
             + (_cell(f'<b class="{_tone(pnl)}" data-pnl data-tone>{h(money(pnl))}</b>',
-                     f'<span class="{_tone(pct)}" data-pct data-tone>{h(ui.signed_pct(pct)) if pct is not None else ""}</span>')
+                     f'<span class="{_tone(pct)}" data-pct data-tone>{h(ui.signed_pct(pct))}</span>'
+                     if pct is not None else "")
                if pnl is not None else ui.skeleton("span", cls="col"))
             + _cell(_px(pos.get("liq")) if book is not None else "—")
             + _tpsl_cell(tp, sl))
