@@ -272,6 +272,8 @@ ORDER_PATH_SUITES = [
     "tests/test_recommendations_trader.py",
     "tests/test_momentum_profile.py",
     "tests/test_allocated_value_cap.py",
+    #: THE SIZE ON THE TOLERATED DRAWDOWN AND THE RISK FORCED FOR ONE TRADE (Portfolio mandate rev. 3 §1.6; R6 §2.2)
+    "tests/test_order_size_drawdown.py",
     "tests/test_swing_move_stop.py",
     "tests/test_swing_target_reduce.py",
     "tests/test_momentum_close_position.py",
@@ -6066,9 +6068,8 @@ ORDER_PATH_MUTATIONS = [
      "new": """        (lambda *a, **k: None)("code_running", commit=ident["commit"],"""},
     # -- the size, on the Profile ------------------------------------------------------------------------------
     {"property": "M2-taille", "file": TN, "what": "the position's value is no longer capped at the allocated capital",
-     "old": """    size = min(floor_size(risk / abs(limit - stop), sz_decimals),
-               floor_size(capital / limit, sz_decimals))""",
-     "new": """    size = floor_size(risk / abs(limit - stop), sz_decimals)"""},
+     "old": """    sizes = [risk / abs(limit - stop), capital / limit]""",
+     "new": """    sizes = [risk / abs(limit - stop)]"""},
     {"property": "M2-taille", "file": TN, "what": "a size under Hyperliquid's minimum value is sent",
      "old": """    if size * limit < MIN_NOTIONAL_USD:""", "new": """    if False:"""},
     {"property": "M2-taille", "file": TN, "what": "no risk read from the Profile sizes on a default figure",
@@ -6077,8 +6078,37 @@ ORDER_PATH_MUTATIONS = [
      "new": """    if not budget:
         budget = {"usd": "5", "allocated_usd": "500\"}"""},
     {"property": "M2-taille", "file": TN, "what": "the risk divides by a signed distance (a short sizes wrong)",
-     "old": """    size = min(floor_size(risk / abs(limit - stop), sz_decimals),""",
-     "new": """    size = min(floor_size(risk / (limit - stop), sz_decimals),"""},
+     "old": """    sizes = [risk / abs(limit - stop), capital / limit]""",
+     "new": """    sizes = [risk / (limit - stop), capital / limit]"""},
+    # -- the size on the tolerated drawdown, the risk forced for one trade (Portfolio mandate rev. 3 §1.6) ---------
+    {"property": "M2-taille", "file": TN, "what": "the targeted daily move no longer bounds the size",
+     "old": """        sizes.append(D(str(budget["daily_target_usd"])) / (limit * vol))""",
+     "new": """        pass"""},
+    {"property": "M2-taille", "file": TN, "what": "no daily volatility readable sizes on a guess",
+     "old": """    if plan.get("vol_1d") is None or not budget.get("daily_target_usd"):
+        return None, VOLATILITY_UNAVAILABLE""",
+     "new": """    if plan.get("vol_1d") is None or not budget.get("daily_target_usd"):
+        plan, budget = dict(plan, vol_1d="0.01"), dict(budget, daily_target_usd=budget.get("daily_target_usd") or "1000")"""},
+    {"property": "M2-taille", "file": TN, "what": "a risk forced for one trade is still bound by the daily move",
+     "old": """    if not budget.get("forced"):""", "new": """    if True:"""},
+    {"property": "M2-profil", "file": PF, "what": "a risk forced above the max loss per trade is accepted",
+     "old": """        if not (r.is_finite() and 0 < r <= cap):""", "new": """        if not (r.is_finite() and 0 < r):"""},
+    {"property": "M2-profil", "file": PF, "what": "the drawdown is not divided by 2.5 (tradingriot's rule)",
+     "old": """DRAWDOWN_TO_VOL = D("2.5")""", "new": """DRAWDOWN_TO_VOL = D("1")"""},
+    {"property": "M2-profil", "file": PF, "what": "the annual target is not brought to a day by √365",
+     "old": """/ DRAWDOWN_TO_VOL / DAYS_A_YEAR.sqrt()""", "new": """/ DRAWDOWN_TO_VOL / D(16)"""},
+    {"property": "M2-profil", "file": PF, "what": "a manual trade without a drawdown is sized on a default",
+     "old": """    if dd is None:
+        return None, NO_DRAWDOWN
+    allocated = D(str(p["allocated_usd"]))""",
+     "new": """    if dd is None:
+        dd = D(100)
+    allocated = D(str(p["allocated_usd"]))"""},
+    {"property": "M2-profil", "file": PF, "what": "the asset's volatility is read as a value when not readable",
+     "old": """        vol = None
+    out["vol_1d"] = None if vol is None else format(vol, "f")""",
+     "new": """        vol = None
+    out["vol_1d"] = "0.01" if vol is None else format(vol, "f")"""},
     {"property": "M2-profil", "file": PF, "what": "the Profile's max risk is ignored",
      "old": """    by_max = cap < strategy""", "new": """    by_max = False"""},
     {"property": "M2-profil", "file": PF, "what": "a max risk in percent is read as dollars, off the allocated capital",
@@ -6354,11 +6384,11 @@ def this_trade"""},
      "new": '    if False:\n        return target'},
     # -- the manual trade's contract (manual trade process mandate, lot 1; ratified by Vincent 2026-11-01) ---------
     {"property": "M-manuel", "file": PF, "what": "a manual trade is sent without a max risk",
-     "old": '    if r is None:\n        return None, NO_MAX\n    allocated = D(str(p["allocated_usd"]))\n    cap = max_usd(r, allocated)',
-     "new": '    if r is None:\n        r = {"mode": "pct", "value": "1"}\n    allocated = D(str(p["allocated_usd"]))\n    cap = max_usd(r, allocated)'},
+     "old": '    if r is None:\n        return None, NO_MAX\n    if dd is None:\n        return None, NO_DRAWDOWN\n    allocated = D(str(p["allocated_usd"]))\n    cap = max_usd(r, allocated)',
+     "new": '    if r is None:\n        r = {"mode": "pct", "value": "1"}\n    if dd is None:\n        return None, NO_DRAWDOWN\n    allocated = D(str(p["allocated_usd"]))\n    cap = max_usd(r, allocated)'},
     {"property": "M-manuel", "file": PF, "what": "a manual trade is sent without an allocated capital",
-     "old": '    p, r = read_profile(root), read_risk(root)\n    if p is None:\n        return None, NOT_ALLOCATED\n    if r is None:\n        return None, NO_MAX\n    allocated',
-     "new": '    p, r = read_profile(root) or {"allocated_usd": "10000"}, read_risk(root)\n    if p is None:\n        return None, NOT_ALLOCATED\n    if r is None:\n        return None, NO_MAX\n    allocated'},
+     "old": '    p, r, dd = read_profile(root), read_risk(root), read_max_drawdown(root)\n    if p is None:\n        return None, NOT_ALLOCATED\n    if r is None:\n        return None, NO_MAX\n    if dd is None:\n        return None, NO_DRAWDOWN\n    allocated',
+     "new": '    p, r, dd = read_profile(root) or {"allocated_usd": "10000"}, read_risk(root), read_max_drawdown(root)\n    if p is None:\n        return None, NOT_ALLOCATED\n    if r is None:\n        return None, NO_MAX\n    if dd is None:\n        return None, NO_DRAWDOWN\n    allocated'},
     {"property": "M-manuel", "file": PF, "what": "a strategy's fraction sizes a manual trade",
      "old": '    b, why = manual_budget(root) if plan.get("origin") == MANUAL else budget(root, fraction_of(plan))',
      "new": '    b, why = budget(root, fraction_of(plan) or D("0.01"))'},

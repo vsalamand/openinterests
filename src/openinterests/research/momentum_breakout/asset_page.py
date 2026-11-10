@@ -172,6 +172,38 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
 
 # -- the trade panel, a preparation ----------------------------------------------------------------------------------
 
+def blocked(why) -> "tuple | None":
+    """WHAT BLOCKS THE ORDER, SAID BY ITS BUTTON (Portfolio mandate rev. 3 §1.6), `(label, href or None)`: the risk
+    profile not complete opens Set my risk; no daily volatility; the free margin short; new orders paused; a forced
+    risk above the max loss. Any other refusal keeps its sentence (None)."""
+    from . import profile, testnet as tn
+    w = str(why or "")
+    if w in (profile.NOT_ALLOCATED, profile.NO_MAX, profile.NO_DRAWDOWN):
+        return "Set my risk", "/portfolio/risk/set/"
+    if w == tn.VOLATILITY_UNAVAILABLE:
+        return w, None
+    if "free margin" in w:
+        return "Insufficient margin", None
+    if w.endswith(("orders are off", "orders are not authorized")):
+        return "New orders paused", None
+    if w.startswith("Max $"):
+        return w, None
+    return None
+
+
+def risk_sheet(fig: dict, d: dict) -> str:
+    """THE RISK SHEET (§1.6): a dollar amount for this trade, the Profile's and the max loss in one gesture each; above
+    the max, Confirm says « Max $x », greyed. The Profile is unchanged."""
+    shown = (d.get("risk") and f"{D(str(d['risk'])):f}") or (fig.get("risk_auto") or "").lstrip("$").replace(",", "")
+    chips = "".join(f'<button type="button" class="rkc" data-rk="{h(v)}">{h(v)}</button>'
+                    for v in (fig.get("risk_auto"), fig.get("risk_max")) if v)
+    mx = fig["risk_max"].lstrip("$").replace(",", "")
+    return (f'<div class="rkf"><input id="oirk" inputmode="decimal" value="{h(shown)}" data-max="{h(mx)}" '
+            f'data-auto="{h((fig.get("risk_auto") or "").lstrip("$").replace(",", ""))}"><span>$</span></div>'
+            f'<div class="rkcs">{chips}</div><div class="rkgo"><button type="button" class="rkx" data-close>Cancel</button>'
+            f'<button type="button" class="rkok go" data-close>Confirm</button></div>')
+
+
 def _hr(k: str, v: str, cls: str = "", attrs: str = "") -> str:
     return f'<div class="hr"{attrs}><span>{k}</span><b class="{cls}">{v}</b></div>'
 
@@ -227,8 +259,13 @@ def prepare_panel(state: dict) -> str:
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     est = "≈ " if q and not limit else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
-    #: A MARKET'S RISK AT ITS CEILING (≤): what the Profile bounds
-    out += _hr("Risk", ("≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH)
+    #: A MARKET'S RISK AT ITS CEILING (≤): what the Profile bounds. ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3
+    #: §1.6): a risk for this trade only, at most the max loss — the Profile's and the max in one gesture each
+    risk = ("≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH
+    if fig.get("risk_max"):
+        risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
+                + ui.sheet("oirisk", "Risk", risk_sheet(fig, d)))
+    out += _hr("Risk", risk)
     #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
     if fig.get("after"):
         out += _hr("At the stops after", h(fig["after"]))
@@ -238,9 +275,17 @@ def prepare_panel(state: dict) -> str:
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
     press = (f'data-go="place" data-quote="{h(q["id"])}"' if q.get("id") else 'data-go="place"')
-    go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
-          + f'<div class="row2"><button type="button" class="go" {press}{"" if ready and q.get("id") else " disabled"}>'
-          f'{PLACE}</button></div></div></div>')
+    named = blocked(why)
+    if named:
+        #: THE BUTTON NAMES THE BLOCK (Portfolio mandate rev. 3 §1.6, as « Not traded on … »): no sentence above it
+        label, href = named
+        act = (f'<a class="go" href="{h(href)}">{h(label)}</a>' if href
+               else f'<button type="button" class="go" disabled>{h(label)}</button>')
+        go = f'<div class="bact"><div class="decide"><div class="row2">{act}</div></div></div>'
+    else:
+        go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
+              + f'<div class="row2"><button type="button" class="go" {press}{"" if ready and q.get("id") else " disabled"}>'
+              f'{PLACE}</button></div></div></div>')
     #: ITS ASSISTED PRICES' OPTIONS, for the page to recompute them at their units' closes (§1.3, until Confirm)
     opts = {k: dict(d[f"{k}_opt"], words=d.get(f"{k}_from")) for k in ("entry", "stop")
             if d.get(f"{k}_opt") and (k != "entry" or limit)}
@@ -851,6 +896,16 @@ function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".w
   el.textContent=t;}
 function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
+//: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
+//: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
+function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=+i.value,m=+i.dataset.max;
+  ok.disabled=!(v>0)||v>m;ok.textContent=v>m?"Max $"+(m%1===0?m.toLocaleString("en-US"):m.toFixed(2)):"Confirm";}
+document.addEventListener("input",function(e){if(e.target&&e.target.id==="oirk")rk(e.target);});
+document.addEventListener("click",function(e){if(!e.target.closest)return;var c=e.target.closest(".cpop [data-rk]");
+  if(c){var i=document.getElementById("oirk");i.value=c.dataset.rk.replace(/[$,]/g,"");rk(i);e.preventDefault();
+    e.stopPropagation();return;}
+  if(e.target.closest(".cpop .rkok:not([disabled])")){var t=document.getElementById("oirk"),v=t.value.trim();
+    post({risk:(+v===+t.dataset.auto)?"":v});}},true);
 //: EACH CHANGE NAMES THE REVISION IT CHANGES, AND THE PAGE AS ITS MAKER (independent review of #1223): a preparation
 //: reset by another page is never rebuilt on a default here — refused, the page read again
 var BASE=P.dataset.rev||"0";
@@ -1384,6 +1439,13 @@ CSS = """
 .tb.prep .hr b .set{background:none;border:0;color:#C9C9C5;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}
 .tb.prep .hr b .set i{font-style:normal;color:#6E6E6A;margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
 .tb.prep .eb{cursor:pointer}
+.cpop .rkf{display:flex;align-items:center;gap:8px;padding:12px 14px;border:1px solid #2A2A2F;border-radius:12px;margin:4px 0 10px}
+.cpop .rkf input{flex:1;min-width:0;border:0;background:none;color:#F2F2F0;font:600 24px inherit;font-family:inherit;outline:0}
+.cpop .rkf span{color:#9A9A96}.cpop .rkcs{display:flex;gap:8px;margin-bottom:14px}
+.cpop .rkc{padding:6px 12px;border-radius:999px;border:1px solid #2E2E34;background:none;color:#C8C8C4;font:inherit;font-size:13px;cursor:pointer}
+.cpop .rkgo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cpop .rkgo button{min-height:46px;border-radius:12px;font:600 15px inherit;
+ font-family:inherit;cursor:pointer}.cpop .rkx{border:1px solid #2E2E34;background:none;color:#F2F2F0}
+.cpop .rkok{border:0;background:#4ADE80;color:#0B0B0D}.cpop .rkok[disabled]{background:#1A1A1D;color:#7A7A76;cursor:default}
 .tb.prep .cif{color:#9A9A96;font-size:13.5px;padding:10px 0 2px}.tb.prep .cif b{color:#F2F2F0;font-weight:600}
 .tb.prep .why{color:#F0A93B;font-size:13.5px;margin:10px 0 0}.tb.prep .why:empty{display:none}
 .tb.prep .pcancel{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:none;color:#9A9A96;

@@ -1,8 +1,9 @@
 """PROFILE › CAPITAL AND RISK, ITS DATA (capital profile mandate; Vincent, 2026-10-12).
 
-- THE ALLOCATED CAPITAL, THE MAX RISK PER TRADE AND THE DAILY MOVE, typed by Vincent: `profile.json`
-  `{"allocated_usd", "risk": {"mode": "usd" | "pct", "value"}, "daily_move": {"mode", "value"}}`, each with its own
-  date (`allocated_at`, `risk_at`, `daily_move_at`; a file written before reads its one `set_at`), written
+- THE TRADING CAPITAL, THE TOLERATED DRAWDOWN AND THE MAX LOSS PER TRADE, typed by Vincent (Portfolio mandate rev. 3
+  §1.5, capital contract R6 §1.3): `profile.json` `{"allocated_usd", "max_drawdown_pct", "risk": {"mode": "usd" |
+  "pct", "value"}}`, each with its own date (`allocated_at`, `max_drawdown_at`, `risk_at`; a file written before reads
+  its one `set_at`), written
   atomically under one lock, positive values only. THEY SIZE THE ORDERS
   (Vincent, 2026-10-12): an order's risk in dollars is the smaller of the strategy's — its risk fraction of the
   allocated capital — and the max (`budget`), read when the order's figures are computed; neither set, no
@@ -48,7 +49,7 @@ def _atomic(path: Path, doc: dict) -> None:
 
 @contextmanager
 def locked(root):
-    """ONE WRITER OF `profile.json` AT A TIME (Portfolio mandate §1.5): the capital, the max risk, the daily move,
+    """ONE WRITER OF `profile.json` AT A TIME (Portfolio mandate §1.5): the capital, the max risk, the drawdown,
     Markets' columns and scope, Notifications — the desk's threads and any other process alike (`flock` on a file
     beside it: two opens of it exclude each other, in one process too). Never nested."""
     path = Path(root) / LOCK
@@ -72,7 +73,7 @@ def update(root, change: dict) -> dict:
 
 #: EACH SETTING ITS OWN DATE (Portfolio mandate §1.5): setting one never re-dates another — the send checks the
 #: capital's (`trader._plan_of`); a file written before them reads its one `set_at`
-DATED = {"allocated_usd": "allocated_at", "risk": "risk_at", "daily_move": "daily_move_at"}
+DATED = {"allocated_usd": "allocated_at", "risk": "risk_at", "max_drawdown_pct": "max_drawdown_at"}
 
 
 def dated(doc: dict, key: str) -> "str | None":
@@ -107,8 +108,7 @@ def write_profile(root, amount, *, at_ms: int) -> dict:
     return update(root, {"allocated_usd": format(value, "f"), "allocated_at": iso(at_ms)})
 
 
-#: THE MAX RISK PER TRADE (Vincent, 2026-10-12) AND THE DAILY MOVE (Portfolio mandate §1.5): a fixed amount in
-#: dollars, or a share of the allocated capital
+#: THE MAX RISK PER TRADE (Vincent, 2026-10-12): a fixed amount in dollars, or a share of the allocated capital
 RISK_MODES = ("usd", "pct")
 
 
@@ -127,10 +127,24 @@ def write_risk(root, mode: str, value, *, at_ms: int) -> dict:
     return update(root, {"risk": _share(mode, value, "max risk"), "risk_at": iso(at_ms)})
 
 
-def write_daily_move(root, mode: str, value, *, at_ms: int) -> dict:
-    """THE DAILY MOVE (Portfolio mandate §1.5): the ceiling of a position's typical move on a normal day, in dollars
-    or as a share of the allocated capital, dated alone."""
-    return update(root, {"daily_move": _share(mode, value, "daily move"), "daily_move_at": iso(at_ms)})
+def write_max_drawdown(root, pct, *, at_ms: int) -> dict:
+    """THE TOLERATED DRAWDOWN (Portfolio mandate rev. 3 §1.5; capital contract R6 §1.3): how far the trading capital may
+    fall from its peak, a percentage within (0, 100], dated alone. A tolerance that sizes each position, never a cap
+    on the account (R6 §4.3)."""
+    v = _positive(pct, "the max drawdown is a positive percentage")
+    if v > 100:
+        raise ValueError("the max drawdown is at most 100% of the trading capital")
+    return update(root, {"max_drawdown_pct": format(v, "f"), "max_drawdown_at": iso(at_ms)})
+
+
+#: TRADINGRIOT'S RULE OF THUMB (R6 §1.3): a maximum drawdown is about 2.5 times the annual volatility
+DRAWDOWN_TO_VOL = D("2.5")
+DAYS_A_YEAR = D(365)
+
+
+def daily_target(allocated, max_drawdown_pct) -> D:
+    """THE TARGETED DAILY MOVE OF A POSITION (R6 §1.3): capital × drawdown ÷ 2.5 ÷ √365 — exact, never rounded here."""
+    return D(str(allocated)) * D(str(max_drawdown_pct)) / 100 / DRAWDOWN_TO_VOL / DAYS_A_YEAR.sqrt()
 
 
 def read_profile(root) -> "dict | None":
@@ -165,14 +179,11 @@ def read_risk(root) -> "dict | None":
     return _read_share(root, "risk")
 
 
-def read_daily_move(root) -> "dict | None":
-    """The daily move as set — `{"mode", "value"}` — or None (not set, or not readable as one): never a default."""
-    return _read_share(root, "daily_move")
-
-
 # -- the risk an order takes (Vincent, 2026-10-12) ---------------------------------------------
 
 NOT_ALLOCATED, NO_MAX = "Allocated capital not set", "Max risk not set"
+#: WITHOUT ITS TOLERATED DRAWDOWN, NO FIGURE AND NO ORDER (capital contract R6 §2.1): never a default
+NO_DRAWDOWN = "Max drawdown not set"
 #: A MANUAL TRADE'S PLAN (`recommendations.as_plan`): sized on the max alone
 MANUAL = "manual"
 #: A PLAN WITHOUT ITS STRATEGY'S RISK FRACTION HAS NO SIZE (Mainnet readiness plan, M1b): no default fraction
@@ -212,11 +223,13 @@ def budget(root, fraction=None) -> "tuple[dict | None, str]":
     """`(budget, "")` — the risk in dollars an order of a plan with this risk `fraction` takes: the smaller of
     the strategy's (its fraction of the ALLOCATED capital) and the profile's max — or `(None, why)`: no
     allocated capital, no max risk, no risk fraction, an unreadable profile. Never a default figure."""
-    p, r = read_profile(root), read_risk(root)
+    p, r, dd = read_profile(root), read_risk(root), read_max_drawdown(root)
     if p is None:
         return None, NOT_ALLOCATED
     if r is None:
         return None, NO_MAX
+    if dd is None:
+        return None, NO_DRAWDOWN
     if not fraction:
         return None, NO_FRACTION
     allocated = D(str(p["allocated_usd"]))
@@ -231,23 +244,32 @@ def budget(root, fraction=None) -> "tuple[dict | None, str]":
         basis = f"{pct_text(f * 100)} of {money(allocated)}"
     return {"usd": str(usd), "source": "max" if by_max else "strategy", "basis": basis,
             "strategy_usd": str(strategy.quantize(D("0.01"))), "max_usd": str(cap.quantize(D("0.01"))),
-            "allocated_usd": format(allocated, "f"), "fraction": format(f, "f")}, ""
+            "allocated_usd": format(allocated, "f"), "fraction": format(f, "f"),
+            **_targeted(allocated, dd)}, ""
+
+
+def _targeted(allocated, dd) -> dict:
+    """The tolerated drawdown and the targeted daily move it gives (R6 §1.3), carried with the budget."""
+    return {"max_drawdown_pct": format(dd, "f"), "daily_target_usd": format(daily_target(allocated, dd), "f")}
 
 
 def manual_budget(root) -> "tuple[dict | None, str]":
     """A MANUAL TRADE'S SIZING BUDGET (manual trade process mandate §1.2, A1): the Profile's max risk per trade, in
     dollars or as its share of the allocated capital — never a fraction, never a default. Its effective risk is the
     order's own, quantity × |entry − stop|, at most this budget."""
-    p, r = read_profile(root), read_risk(root)
+    p, r, dd = read_profile(root), read_risk(root), read_max_drawdown(root)
     if p is None:
         return None, NOT_ALLOCATED
     if r is None:
         return None, NO_MAX
+    if dd is None:
+        return None, NO_DRAWDOWN
     allocated = D(str(p["allocated_usd"]))
     cap = max_usd(r, allocated)
     basis = f"max {money(cap)}" if r["mode"] == "usd" else f"max {pct_text(r['value'])} of {money(allocated)}"
     return {"usd": str(cap.quantize(D("0.01"))), "source": "max", "basis": basis,
-            "max_usd": str(cap.quantize(D("0.01"))), "allocated_usd": format(allocated, "f")}, ""
+            "max_usd": str(cap.quantize(D("0.01"))), "allocated_usd": format(allocated, "f"),
+            **_targeted(allocated, dd)}, ""
 
 
 def share_text(plan: dict, risk_usd) -> str:
@@ -272,12 +294,40 @@ def fraction_of(plan: dict) -> "D | None":
     return None
 
 
-def attach(root, plan: dict) -> dict:
-    """The plan with the risk its order takes (`risk_budget`), read now — or why none (`risk_unset`)."""
+def _volatility(root, coin: str, *, now_ms: int):
+    """THE ASSET'S DAILY VOLATILITY FOR ITS SIZE (R6 §2.2): the kept Mainnet Daily candles' (`chart.volatility_1d`) —
+    the one seam the test scenes replace (`tests/conftest.py`)."""
+    from .chart import volatility_1d
+    return volatility_1d(root, coin, now_ms=now_ms)
+
+
+def attach(root, plan: dict, *, now_ms: "int | None" = None) -> dict:
+    """The plan with the risk its order takes (`risk_budget`) and its asset's daily volatility (`vol_1d`, R6 §2.2),
+    both read now — or why no risk (`risk_unset`); a volatility not readable is None, never a value."""
+    import time
     #: A MANUAL TRADE (mandate §1.2): the Profile's max alone — a fraction it would carry is never read
     b, why = manual_budget(root) if plan.get("origin") == MANUAL else budget(root, fraction_of(plan))
-    out = {k: v for k, v in plan.items() if k not in ("risk_budget", "risk_unset")}
+    #: ITS RISK FORCED FOR THIS TRADE ONLY (R6 §2.2), a manual trade's: at most the max loss per trade — above it, read
+    #: after the Profile changed, no figure and no order; the Profile unchanged
+    forced = plan.get("forced_risk_usd") if plan.get("origin") == MANUAL else None
+    if b and forced is not None:
+        cap = D(b["max_usd"])
+        try:
+            r = D(str(forced))
+        except ArithmeticError:
+            r = D(0)
+        if not (r.is_finite() and 0 < r <= cap):
+            b, why = None, f"Max {money(cap)}"
+        else:
+            b = dict(b, usd=str(r.quantize(D("0.01"))), source="forced", forced=True,
+                     basis=f"forced {money(r)}")
+    out = {k: v for k, v in plan.items() if k not in ("risk_budget", "risk_unset", "vol_1d")}
     out.update({"risk_budget": b} if b else {"risk_unset": why})
+    try:
+        vol = _volatility(root, plan.get("instrument"), now_ms=int(time.time() * 1000) if now_ms is None else now_ms)
+    except Exception:                                   # noqa: BLE001 — not readable: None, never a value
+        vol = None
+    out["vol_1d"] = None if vol is None else format(vol, "f")
     return out
 
 

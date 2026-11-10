@@ -9,9 +9,13 @@ from openinterests.research.momentum_breakout import profile
 AT_MS = 1788249600000
 
 
-def set_profile(root, allocated, risk=("pct", "100")) -> None:
+def set_profile(root, allocated, risk=("pct", "100"), drawdown="100") -> None:
+    """The capital, a max risk and a tolerated drawdown that never bind (Portfolio mandate rev. 3 §1.5: no figure
+    without the three)."""
     profile.write_profile(root, str(allocated), at_ms=AT_MS)
     profile.write_risk(root, *risk, at_ms=AT_MS)
+    if drawdown is not None:
+        profile.write_max_drawdown(root, drawdown, at_ms=AT_MS)
 
 
 def budgeted(plan: dict) -> dict:

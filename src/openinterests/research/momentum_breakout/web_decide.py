@@ -749,6 +749,15 @@ class Desk:
         plan = profile.attach(self.service._momentum, recs.as_plan(m))
         short, stop = m["direction"] == "short", Decimal(m["stop"])
         out = {"rr": str(ui.rr_now(plan, price) or "—")}
+        #: THE RISK SHEET'S TWO AMOUNTS (Portfolio mandate rev. 3 §1.6): the Profile's — the risk of the size it gives
+        #: unforced — and the max loss, the most a forced risk can be; a forced risk said so
+        unforced = profile.attach(self.service._momentum, recs.as_plan({k: v for k, v in m.items()
+                                                                         if k != "forced_risk_usd"}))
+        auto, _no = tn.size_at(unforced, price, szd)
+        b = unforced.get("risk_budget") or {}
+        out.update({"risk_max": f"${Decimal(b['max_usd']):,.2f}" if b.get("max_usd") else None,
+                    "risk_auto": f"${(Decimal(str(auto)) * abs(price - stop)).quantize(Decimal('0.01')):,}"
+                    if auto is not None else None, "forced": bool(m.get("forced_risk_usd"))})
         qty, no = tn.size_at(plan, price, szd)
         if qty is None:
             return dict(out, why=no)
@@ -807,6 +816,9 @@ class Desk:
         try:
             rec = manual.build(coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": str(price)},
                                stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000))
+            #: ITS RISK FORCED FOR THIS TRADE (R6 §2.2), as Approve will write it
+            if d.get("risk"):
+                rec["forced_risk_usd"] = d["risk"]
         except manual.Refused as exc:
             return dict(out, why=str(exc)[:1].upper() + str(exc)[1:])
         circuit = self._circuit(coin)
@@ -1337,7 +1349,7 @@ class Desk:
                                   stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000),
                                   approval_dir=self.service._approval_dir, assisted_prices=options or None,
                                   #: a page's preparation, or one older than revisions — as the draft's reset reads it
-                                  page=d.get("page") is True or not d.get("rev"))
+                                  page=d.get("page") is True or not d.get("rev"), risk_usd=d.get("risk"))
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)

@@ -283,6 +283,8 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
         **({"origin": MANUAL} if manual else {"risk_fraction": str(risk["per_plan"])}),
         #: A MANUAL LIMIT RESTS WHERE IT IS SET, ONE CROSSING THE PRICE ACCEPTED (A3): no entry zone bounds it
         **({"manual_limit": True} if manual and r.get("order") else {}),
+        #: ITS RISK FORCED FOR THIS TRADE (capital contract R6 §2.2), written in its record at Approve
+        **({"forced_risk_usd": str(r["forced_risk_usd"])} if manual and r.get("forced_risk_usd") else {}),
         "signal_expires_at": r["valid_until"], "size_ref": None if manual else str(risk["size"]),
         "execution": {"suggested": {"entry_price": ref or worst},
                       "state": "declared" if fill else "pending",

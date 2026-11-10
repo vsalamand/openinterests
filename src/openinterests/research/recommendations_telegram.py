@@ -160,9 +160,10 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     from openinterests.research import recommendations as _recs
     view = _recs.as_fiche(r, number=number)
     view["approval"] = None
-    #: THE ORDER'S RISK, as the service read it from the profile with the card (Vincent, 2026-10-12)
+    #: THE ORDER'S RISK, as the service read it from the profile with the card (Vincent, 2026-10-12), and the asset's
+    #: daily volatility read with it (Portfolio mandate rev. 3 §1.6): the card's size is the page's
     read = (testnet or {}).get("plan") or plan or {}
-    for k in ("risk_budget", "risk_unset"):
+    for k in ("risk_budget", "risk_unset", "vol_1d"):
         if read.get(k):
             view[k] = read[k]
     if _long(r):

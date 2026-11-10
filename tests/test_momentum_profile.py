@@ -50,6 +50,7 @@ def render(tmp_path, *, allocated=None, risk=("pct", "1"), post=None, now_ms=NOW
         profile.write_profile(tmp_path, allocated, at_ms=now_ms - 60_000)
     if risk is not None:
         profile.write_risk(tmp_path, *risk, at_ms=now_ms - 60_000)
+        profile.write_max_drawdown(tmp_path, "100", at_ms=now_ms - 60_000)
     acct = profile.account(tmp_path, ADDR, dexes=dexes, now_ms=now_ms, post=post or fake_info())
     return profile_page.capital_page(profile=profile.read_profile(tmp_path), risk=profile.read_risk(tmp_path),
                                      account=acct, strategy_dexes=set(dexes))
@@ -349,6 +350,7 @@ def _set(root, allocated="400", risk=("pct", "1")):
         profile.write_profile(root, allocated, at_ms=NOW)
     if risk is not None:
         profile.write_risk(root, *risk, at_ms=NOW)
+        profile.write_max_drawdown(root, "100", at_ms=NOW)
 
 
 @pytest.mark.parametrize("allocated, risk, fraction, usd, source, basis", [
@@ -436,9 +438,11 @@ def test_the_quote_records_the_risk_and_its_source(tmp_path):
     assert why == "" and q["risk_budget_usd"] == "3.00" and q["risk_source"] == "max" and q["risk_basis"] == "max $3"
     #: the max changes before Confirm: the quote is no longer sendable as it is
     profile.write_risk(tmp_path, "usd", "2", at_ms=NOW)
+    profile.write_max_drawdown(tmp_path, "100", at_ms=NOW)
     assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", max_leverage=10).startswith(
         "the size at the limit is now")
     profile.write_risk(tmp_path, "usd", "3", at_ms=NOW)
+    profile.write_max_drawdown(tmp_path, "100", at_ms=NOW)
     assert quotes.sendable(q, _plan(tmp_path), book="100", sz_decimals=2, free="1000", max_leverage=10) == ""
 
 
@@ -489,6 +493,7 @@ def test_the_profile_changed_between_approve_and_confirm_shows_a_new_quote(tmp_p
     tn.notify()
     tn.sc.press("a", PID)
     profile.write_risk(tn.sc.root, "usd", "40", at_ms=NOW)
+    profile.write_max_drawdown(tn.sc.root, "100", at_ms=NOW)
     assert tn.sc.press("c", PID)["verdict"] != "approuvée"
     screen = tn.sc.double.envoyes[tn.sc.card(PID)]["text"]
     assert "Size <b>144 COINA</b>" in screen

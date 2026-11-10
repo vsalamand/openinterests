@@ -170,6 +170,10 @@ def short_entry_limit(bid, sz_decimals: int, sell_limit) -> "float | None":
     return None if below is None else max(below, float(sell_limit))
 
 
+#: THE BLOCK'S BUTTON SAYS IT (Portfolio mandate rev. 3 §1.6): no daily volatility readable for the asset
+VOLATILITY_UNAVAILABLE = "Volatility unavailable"
+
+
 def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     """`(size, "")` at the order's limit, or `(None, why)`: the profile's risk
     between the limit and the stop, rounded down, worth at most the ALLOCATED
@@ -188,8 +192,19 @@ def size_at(plan: dict, limit, sz_decimals: int) -> "tuple[D | None, str]":
     #: THE POSITION'S VALUE IS CAPPED AT THE ALLOCATED CAPITAL (Vincent, 2026-10-13; swing product mandate §0bis
     #: point 4): read with the risk, at the same moment — no longer the reference capital, never a fallback
     capital = allocated(plan)
-    size = min(floor_size(risk / abs(limit - stop), sz_decimals),
-               floor_size(capital / limit, sz_decimals))
+    #: THE ASSET'S DAILY VOLATILITY, READ WITH THE RISK (capital contract R6 §2.2): none readable, no size and no order
+    if plan.get("vol_1d") is None or not budget.get("daily_target_usd"):
+        return None, VOLATILITY_UNAVAILABLE
+    vol = D(str(plan["vol_1d"]))
+    if not vol > 0:
+        return None, VOLATILITY_UNAVAILABLE
+    sizes = [risk / abs(limit - stop), capital / limit]
+    #: THE SMALLEST OF THREE SIZES, EACH POSITION ALONE (R6 §2.2): the max loss at the stop, the capital, and the
+    #: targeted daily move over the asset's daily move in dollars — a risk forced for this trade sizes by the stop and
+    #: the capital alone (`profile.attach`)
+    if not budget.get("forced"):
+        sizes.append(D(str(budget["daily_target_usd"])) / (limit * vol))
+    size = min(floor_size(x, sz_decimals) for x in sizes)
     if size <= 0:
         return None, f"the size at ${risk:,.2f} risk rounds to zero on this contract"
     if size * limit < MIN_NOTIONAL_USD:

@@ -62,6 +62,7 @@ def test_a_recommendation_s_sealed_order_names_its_network_and_a_true_residual(n
     monkeypatch.setenv("OI_NETWORK", net)
     profile.write_profile(tmp_path, "400", at_ms=1791000000000)
     profile.write_risk(tmp_path, "pct", "1", at_ms=1791000000000)
+    profile.write_max_drawdown(tmp_path, "100", at_ms=1791000000000)
     r = {"id": "ttttt--ALGO-1", "instrument": "ALGO", "direction": "long", "status": "open", "network": "mainnet",
          "entry": {"how": "the close", "reference_price": "0.12773", "worst_entry": "0.12900"},
          "stop": "0.11780", "target": {"kind": "2 R", "price": "0.15140"},
