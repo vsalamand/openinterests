@@ -263,8 +263,12 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     monkeypatch.setattr(profile, "_post", fake_info())
     monkeypatch.setattr("openinterests.research.momentum_breakout.market.account_state", lambda a: None)
     files = pages.render_live(tmp_path, [], rendered_ms=NOW, strategy_dexes={"xyz"})
+    #: PORTFOLIO › RISK, THE V9'S (Portfolio mandate rev. 3 §1.5): three lines, the capital read; the balances left
+    #: with Usable (the v9) — the account's value is Portfolio's head
     t = text(files["portfolio/risk/index.html"])
-    assert "Perps · Hyperliquid $81.03" in t and "Perps · xyz $0.00" in t
+    #: the admin's reference capital (`capital.json`) is retired (M1b): never read as the trading capital
+    assert "Trading capital — ›" in t and "Max drawdown — ›" in t and "Perps · Hyperliquid" not in t
+    assert "Set my risk" in t and "portfolio/risk/set/index.html" in files
     assert '<span class="netl">Testnet</span>' in files["index.html"]
 
 

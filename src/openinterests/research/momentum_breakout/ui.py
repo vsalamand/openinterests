@@ -314,6 +314,23 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  .pcard2 .jrow .sub,.pcard2 .jrow .end{display:block}
 }
 .pfo>.back{display:inline-block;margin:8px 16px 0}.pfo>.ptitle{padding:0 16px}
+/* PORTFOLIO › RISK AND SET MY RISK (§1.5): three lines reopening their question; three full screens, one figure each */
+.pset.rk a{display:flex;flex-direction:column;align-items:flex-end;color:#F2F2F0;text-align:right}
+.pset.rk a b{color:#F2F2F0;font-weight:600}.pset.rk a i{display:none}.pset.rk small{font-size:12.5px;color:#9A9A96}
+.pset.rk a b::after{content:" ›";color:#9A9A96;font-weight:400}
+.psets .btn.go{margin-top:16px}
+.mrisk{padding:8px 16px 24px;max-width:560px}.mrisk section{display:flex;flex-direction:column;min-height:calc(100vh - 140px)}
+.mrisk section[hidden]{display:none}
+.mrstep{font-size:13px;color:#9A9A96;margin:6px 0 18px}.mrq{font-size:24px;font-weight:600;line-height:1.25;margin-bottom:18px}
+.mrfield{display:flex;align-items:center;gap:8px;padding:14px 16px;border:1px solid #2A2A2F;border-radius:14px}
+.mrfield input{flex:1;min-width:0;border:0;background:none;color:#F2F2F0;font-size:30px;font-weight:600;font-family:inherit;outline:0}
+.mrfield span{color:#9A9A96;font-size:15px}
+.mrchips{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.mrchips button{padding:6px 12px;border-radius:999px;
+ border:1px solid #2E2E34;background:none;color:#9A9A96;font:inherit;font-size:13px;cursor:pointer}
+.mrchips button.on{border-color:#4ADE80;color:#F2F2F0;background:rgba(74,222,128,.08)}
+.mrhint{margin-top:14px;font-size:14px;color:#9A9A96}.mrhint b{color:#F2F2F0;font-weight:600}
+.mrisk section .btn.go{margin-top:auto}
+.mrback{display:inline-block;margin:8px 16px 0}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
 .psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
  border-bottom:1px solid #1F1F24;font-size:15px;color:#F2F2F0}.pset b{font-weight:500;color:#9A9A96}.fig.osz{font-size:13px;font-weight:400;color:#9A9A96}
@@ -541,6 +558,9 @@ function toast(ok,title,line){var t=document.createElement("div");t.className="o
   t.innerHTML="<i></i><div><b></b><span></span></div>";t.querySelector("b").textContent=title;t.querySelector("span").textContent=line||"";
   document.body.appendChild(t);setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove();},400);},ok?4000:7000);}
 window.oiUI={toast:toast,close:shut};
+//: SAVED, ON PORTFOLIO (Portfolio mandate rev. 3 §1.5): Set my risk's Save lands here and says it once
+try{if(sessionStorage.getItem("oiSaved")&&/^\/portfolio\/?$/.test(location.pathname)){sessionStorage.removeItem("oiSaved");
+  setTimeout(function(){toast(true,"Saved","");},50);}}catch(x){}
 //: PORTFOLIO'S PERIOD (Portfolio mandate rev. 3 §1.2): a chip sets it on the document, which outlives the minute's reload;
 //: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");

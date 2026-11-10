@@ -1,0 +1,75 @@
+"""PORTFOLIO › RISK AND SET MY RISK (Portfolio mandate rev. 3 §1.5, the v9 mockups, the GPT review's precisions): three
+lines — the trading capital, the tolerated drawdown and its daily swing with its ⓘ (« a tolerance, not a limit »), the
+max loss and its share of the account —, each reopening its question; Set my risk's three screens, one figure each, the
+product's chips, the amounts each answer gives; the desk writes the drawdown."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal as D
+
+from openinterests.research.momentum_breakout import profile, profile_page, web_decide
+
+T = 1_794_300_000_000
+
+
+def _set(root):
+    profile.write_profile(root, "10000", at_ms=T)
+    profile.write_max_drawdown(root, "20", at_ms=T)
+    profile.write_risk(root, "pct", "1", at_ms=T)
+
+
+def _render(root, account=D("978.18"), monkeypatch=None):
+    from openinterests.research.momentum_breakout import portfolio_page
+    monkeypatch.setattr(portfolio_page, "VALUE", account)
+    return profile_page.render(root, address=None, strategy_dexes=(), now_ms=T)
+
+
+def test_risk_three_lines_their_amounts_the_tolerance_tip_and_the_share_of_the_account(tmp_path, monkeypatch):
+    _set(tmp_path)
+    page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
+    rows = re.findall(r'<div class="pset rk"><span>([^<]+)(?:<button[^>]*data-tip="([^"]+)"[^>]*>.*?</button>)?</span>'
+                      r'<a href="([^"]+)"><b>([^<]+)</b><i>›</i>(?:<small>([^<]+)</small>)?</a></div>', page)
+    assert rows == [("Trading capital", "", "portfolio/risk/set/?q=1", "$10,000", ""),
+                    ("Max drawdown", profile_page.DD_TIP, "portfolio/risk/set/?q=2", "20% · $42 daily swing", ""),
+                    ("Max loss per trade", "", "portfolio/risk/set/?q=3", "1% · $100", "10.2% of account")]
+    assert "Set my risk</a>" not in page and "Usable" not in page and "Hyperliquid" not in page
+
+
+def test_risk_incomplete_says_dashes_and_set_my_risk_opens_the_first_missing(tmp_path, monkeypatch):
+    profile.write_profile(tmp_path, "10000", at_ms=T)
+    page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
+    assert page.count("<b>—</b>") == 2 and 'href="portfolio/risk/set/?q=2">Set my risk</a>' in page
+
+
+def test_without_the_account_no_share_said(tmp_path, monkeypatch):
+    _set(tmp_path)
+    page = _render(tmp_path, account=None, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
+    assert "of account" not in page and "1% · $100" in page
+
+
+def test_set_my_risk_three_screens_one_figure_each(tmp_path, monkeypatch):
+    profile.write_profile(tmp_path, "10000", at_ms=T)
+    page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/set/index.html"]
+    assert 'data-first="2"' in page and 'data-account="978.18"' in page and 'data-capital="10000"' in page
+    steps = re.findall(r'<div class="mrstep">Set my risk · (\d) of 3</div><div class="mrq">([^<]+)</div>', page)
+    assert steps == [("1", "What is your trading capital?"), ("2", "How far can your trading capital fall from its peak?"),
+                     ("3", "The most you accept to lose on one trade?")]
+    assert 'data-fill="978.18" data-for="capital">Account $978.18</button>' in page
+    assert re.findall(r'data-fill="([\d.]+)" data-for="drawdown"( class=on)?', page) == [
+        ("10", ""), ("20", " class=on"), ("30", "")]
+    assert re.findall(r'data-fill="([\d.]+)" data-for="loss"( class=on)?', page) == [("0.5", ""), ("1", " class=on"),
+                                                                                    ("2", "")]
+    assert "daily swing per trade" in page and profile_page.DD_TIP in page and "of account" in page
+    assert page.count('class="btn go" data-save=') == 3 and ">Save</button>" in page and '<nav class="tabs">' not in page
+    #: the amounts in the page's words: capital × drawdown ÷ 2.5 ÷ √365, the loss and its share
+    assert "c*dd/100/2.5/Math.sqrt(365)" in page and "/api/profile/drawdown" in page
+
+
+def test_the_desk_writes_the_drawdown_and_refuses_what_is_not_a_percentage(tmp_path):
+    class Desk:
+        service = type("S", (), {"_momentum": tmp_path})()
+        clock = staticmethod(lambda: T / 1000)
+    d = Desk()
+    code, body = web_decide.Desk.set_drawdown(d, "20")
+    assert code == 200 and body["max_drawdown_pct"] == "20" and profile.read_max_drawdown(tmp_path) == D("20")
+    assert web_decide.Desk.set_drawdown(d, "120")[0] == 400 and profile.read_max_drawdown(tmp_path) == D("20")

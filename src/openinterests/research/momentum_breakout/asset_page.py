@@ -1440,7 +1440,7 @@ CSS = """
 .tb.prep .hr b .set i{font-style:normal;color:#6E6E6A;margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
 .tb.prep .eb{cursor:pointer}
 .cpop .rkf{display:flex;align-items:center;gap:8px;padding:12px 14px;border:1px solid #2A2A2F;border-radius:12px;margin:4px 0 10px}
-.cpop .rkf input{flex:1;min-width:0;border:0;background:none;color:#F2F2F0;font:600 24px inherit;font-family:inherit;outline:0}
+.cpop .rkf input{flex:1;min-width:0;border:0;background:none;color:#F2F2F0;font-size:24px;font-weight:600;font-family:inherit;outline:0;padding:0;min-height:0}
 .cpop .rkf span{color:#9A9A96}.cpop .rkcs{display:flex;gap:8px;margin-bottom:14px}
 .cpop .rkc{padding:6px 12px;border-radius:999px;border:1px solid #2E2E34;background:none;color:#C8C8C4;font:inherit;font-size:13px;cursor:pointer}
 .cpop .rkgo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cpop .rkgo button{min-height:46px;border-radius:12px;font:600 15px inherit;

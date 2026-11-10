@@ -172,25 +172,28 @@ def head_of(root, address, *, now_ms: int, read=None) -> str:
 #: WHAT THE RENDER READ FOR PORTFOLIO (`scope`): its head, its Stats, its closed trades; none outside a render
 STATS = ""
 TRADES = None
+#: THE ACCOUNT'S VALUE NOW, read with the head (the share of the account a max loss is, §1.5); None unread or stale
+VALUE = None
 
 
 @contextmanager
 def scope(root, address, *, now_ms: int, read=None):
     """Portfolio, rendered within, carries the head, the Stats and the trades of `root`'s account, read once; none
     after."""
-    global HEAD, STATS, TRADES
-    previous = HEAD, STATS, TRADES
+    global HEAD, STATS, TRADES, VALUE
+    previous = HEAD, STATS, TRADES, VALUE
     if root:
         r = reads(root, address, now_ms=now_ms, read=read)
         known = _known(r["portfolio"], now_ms)
         HEAD = head(r["portfolio"], r["state"], now_ms=now_ms)
         STATS = stats(r["portfolio"] if known else None, r["fills"], r["funding"])
+        VALUE = _points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None
         from . import history_figures
         TRADES = None if r["fills"] is None else history_figures.round_trips(r["fills"]["rows"])
     try:
         yield
     finally:
-        HEAD, STATS, TRADES = previous
+        HEAD, STATS, TRADES, VALUE = previous
 
 
 def _known(pf, now_ms: int) -> bool:

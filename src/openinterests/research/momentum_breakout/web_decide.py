@@ -104,6 +104,8 @@ MOVE_KINDS = {"move_stop": "stop", "move_target": "target", "reduce": "reduce"}
 CLOSE_CONFIRM_S = 60
 #: THE ALLOCATED CAPITAL'S ONE WRITE (Profile › Capital and risk), behind the same header
 ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
+#: THE TOLERATED DRAWDOWN (Portfolio mandate rev. 3 §1.5), Set my risk's second question
+DRAWDOWN_PATH = "/api/profile/drawdown"
 NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
@@ -2685,6 +2687,17 @@ class Desk:
             return 400, {"ok": False, "say": "$ amount, or % up to 100"}
         return 200, {"ok": True, **doc}
 
+    def set_drawdown(self, value) -> tuple:
+        """THE TOLERATED DRAWDOWN (Portfolio mandate rev. 3 §1.5): a percentage within (0, 100] of the trading capital,
+        written to `profile.json`; the next quote reads it."""
+        from . import profile
+        try:
+            doc = profile.write_max_drawdown(self.service._momentum, "" if value is None else value,
+                                             at_ms=int(self.clock() * 1000))
+        except ValueError:
+            return 400, {"ok": False, "say": "% up to 100"}
+        return 200, {"ok": True, **doc}
+
     def set_notifications(self, body) -> tuple:
         """PROFILE › NOTIFICATIONS (Notifications framing, rev 2.1): when the opportunity recaps leave — written to
         `profile.json` and nowhere else; no order, card or alert reads it, no strategy's activation either."""
@@ -2909,6 +2922,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_allocated(body.get("amount")))
             if url.path == RISK_PATH:
                 return self._send(*desk.set_risk(body.get("mode"), body.get("value")))
+            if url.path == DRAWDOWN_PATH:
+                return self._send(*desk.set_drawdown(body.get("value")))
             if url.path == NOTIFICATIONS_PATH:
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:
