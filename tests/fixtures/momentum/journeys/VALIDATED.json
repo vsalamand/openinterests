@@ -7,7 +7,7 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "e89f2fa07f52cae0b51b97d4237b0d4e96f839043b714da397ad4166e340b0ff",
+  "journeys-positions-orders": "d6cb9bd871fe5def8cf2f62d2163495d752f1f720839b731e3657ff320af38e1",
   "journeys-wait-page-b": "fb31d1fe52f68c9b95aaadf9c1313a96bebfd2f3400f1f196c0813938d5c8ac0",
   "journeys-wait-page-c": "d08eabd69f8e6e1d481ab36f1f42bcd9c712a7274c20d8000f416d8f9bd263bc"
  },
@@ -73,5 +73,15 @@
   ],
   "what": "an order resting without a position says « Pending » (Markets' tag, grey; the asset's header; Positions beside its side); « Data delayed » is the grey pill of « New orders paused », never a dashed card",
   "status": "requested by Vincent on the UX-P2 screens, 2026-11-10; ordinary corrections he said need no new validation"
+ },
+ "css_foundations": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Pour les fondations, centralise d'abord l'existant et protège contre les collisions involontaires constatées »",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "what": "no visible change, proved pixel for pixel on every pinned page at 400 and 1280 px: Notifications' segmented choice named .nseg (it shared .pseg with Markets' sheet), a tag pill (Not managed, Pending) marked .tag instead of borrowing .side, dead or overridden declarations removed (.chev in market.CSS, .crit in the Playbook's sheet)",
+  "status": "authorized by Vincent, 2026-11-10"
  }
 }

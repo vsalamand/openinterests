@@ -50,9 +50,13 @@ CSS = """<style>
 .sheetb input{width:100%;min-height:46px;border-radius:10px;border:1px solid #2A2A2F;background:#0E0E10;color:#F2F2F0;
  padding:0 12px;font:16px inherit;font-family:inherit}
 .sheetb .neg{min-height:20px;margin-top:8px;font-size:13.5px}
-.pseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0E0E10;border:1px solid #1F1F24}
-.pseg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font:500 15px inherit;
- font-family:inherit;cursor:pointer}.pseg button[aria-pressed=true]{background:#232327;color:#F2F2F0}
+/* NOTIFICATIONS' SEGMENTED CHOICE, ITS OWN NAME (overall review 52): it took Markets' « .pseg » and both restyled
+   each other; the declarations it received from Markets' sheet are written here, so its look is unchanged */
+.nseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0E0E10;border:1px solid #1F1F24}
+.nseg button{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid #2A2A2F;background:none;color:#F2F2F0;
+ font:500 14px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}.nseg button{border:0}
+.nseg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font:500 15px inherit;
+ font-family:inherit;cursor:pointer}.nseg button[aria-pressed=true]{background:#232327;color:#F2F2F0}
 .sheetf{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #1F1F24}
 .sheetf button{width:100%;min-height:46px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;font:600 15px inherit;
  font-family:inherit;cursor:pointer}

@@ -239,8 +239,8 @@
   "screener": "4fad54b46758cfc29b2543f9716735c03d570509fb0cda7039f7e3b41c9f00c0",
   "search": "54430d17d92e44d6fd9b8bb2d382dbadc42581ad68c52ff9c241d37dfe4e4ed0",
   "trade-closed": "eb8f67597aed5150c662f36e085be95cc8bcc1d2f32ef0389ae6f18ae20a1379",
-  "profile-notifications-close": "9a3a9b4f12443a23e1399a22bc62ffa7f248b69de32222d388c412081934cfad",
-  "profile-notifications-times": "648ebaf3c2bf70deb8842b2483c57cf03de56071a103a46db89f0beeb327ffd7",
+  "profile-notifications-close": "5b09402a6bd40d884580fe60e3abd92bd3f9fc40d32f5893cac04235e41f65c0",
+  "profile-notifications-times": "f56c8f59b990059fbb4b309e699f57e108311fb6f0251cafbcbbe59833a9f969",
   "portfolio-risk": "482ed54b519dc58f627de312cbf73d70f88b32a8bc40a02bea4d50422c13c844",
   "portfolio-risk-set": "05aa49c0680b4e51c69ccd75b504ab2f2e9497aa6137e6c6a587a689cf409250",
   "portfolio-settings": "3d2ebc7389efc3e510df3d55eba19d7a7a4cc535853cd2074ca1ea5939b0a60e"
@@ -432,5 +432,16 @@
   ],
   "what": "an order resting without a position says « Pending » (Markets' tag, grey; the asset's header; Positions beside its side); « Data delayed » is the grey pill of « New orders paused », never a dashed card",
   "status": "requested by Vincent on the UX-P2 screens, 2026-11-10; ordinary corrections he said need no new validation"
+ },
+ "css_foundations": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Pour les fondations, centralise d'abord l'existant et protège contre les collisions involontaires constatées »",
+  "pages": [
+   "profile-notifications-close",
+   "profile-notifications-times"
+  ],
+  "what": "no visible change, proved pixel for pixel on every pinned page at 400 and 1280 px: Notifications' segmented choice named .nseg (it shared .pseg with Markets' sheet), a tag pill (Not managed, Pending) marked .tag instead of borrowing .side, dead or overridden declarations removed (.chev in market.CSS, .crit in the Playbook's sheet)",
+  "status": "authorized by Vincent, 2026-11-10"
  }
 }

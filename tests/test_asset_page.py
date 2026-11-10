@@ -276,7 +276,7 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
                             "Risk $50.00 Size 250 AVAX · $2,550 Leverage 10× isolated "
                             "Cancel order"), panel
     assert '<button type="button" data-tab="Orders" class="on">Orders<span class="tc">1</span>' in page
-    assert '<span class="pill side opill">Pending</span>' in page
+    assert '<span class="pill tag opill">Pending</span>' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())

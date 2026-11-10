@@ -4,7 +4,7 @@
   "asset-confirm": "ddf3ec70f8288bdddd94fff58bce9df95c7af035776ced260836dd5d3e56f9a3",
   "asset-empty": "6077b9ca4b996cd55e04c4c93be3acd086b386858e1c23b41b478b1ac0c69aea",
   "asset-history": "1fbdff9d85d2445c94ed3484c8963d4daa8993e2d9bdce75385b9816d4bf800c",
-  "asset-order-on-the-book": "e6e5ab289d2884bf5fcecfa6c40d3480f515616bd09959c797b4b5aeb5ee2c1e",
+  "asset-order-on-the-book": "dc96910258b70257923b03c6d22111d0ffc34c0ea58e93d5421153d555bb4bdd",
   "asset-position": "46d7442538a9885d3d34f16553c888aafc94ad1cc8becc180540b908fb1b6909",
   "asset-prepared": "06f71e253203d53ca3790211265d70a20684cfba3438d411c4abf28e65d3547a"
  },
@@ -141,5 +141,15 @@
   ],
   "what": "an order resting without a position says « Pending » (Markets' tag, grey; the asset's header; Positions beside its side); « Data delayed » is the grey pill of « New orders paused », never a dashed card",
   "status": "requested by Vincent on the UX-P2 screens, 2026-11-10; ordinary corrections he said need no new validation"
+ },
+ "css_foundations": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Pour les fondations, centralise d'abord l'existant et protège contre les collisions involontaires constatées »",
+  "pages": [
+   "asset-order-on-the-book"
+  ],
+  "what": "no visible change, proved pixel for pixel on every pinned page at 400 and 1280 px: Notifications' segmented choice named .nseg (it shared .pseg with Markets' sheet), a tag pill (Not managed, Pending) marked .tag instead of borrowing .side, dead or overridden declarations removed (.chev in market.CSS, .crit in the Playbook's sheet)",
+  "status": "authorized by Vincent, 2026-11-10"
  }
 }

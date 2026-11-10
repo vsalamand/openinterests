@@ -41,7 +41,7 @@ BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg>'
 CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"></path></svg>'
 
 CSS = """
-.chev{width:8px;height:14px;fill:none;stroke:#6E6E6A;stroke-width:1.8;flex:none}
+.chev{height:14px;fill:none;flex:none}
 .hrow{display:flex;align-items:center;gap:12px;padding:12px 16px 0}
 .hrow .mid{flex:1;min-width:0}.hrow .end{text-align:right}
 .chartbox{height:300px;margin-top:12px}
