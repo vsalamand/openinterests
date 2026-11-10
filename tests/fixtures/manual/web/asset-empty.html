@@ -505,7 +505,7 @@ var UW={"1h":"1H","4h":"4H","1d":"1D"};
 function pxw(x){return window.oiPrice?oiPrice(x):String(x);}
 //: THE MOVE AND THE PRICE DRAWN WHILE A WINDOW IS OPEN (R3, reviews/47): the move's two ends marked in yellow, framed;
 //: the one price pointed, taken or typed, in its role's colour, its short name; never the whole scale
-var FD=null,PM=null,RC={entry:"#58a6ff",stop:"#ef5350",target:"#26a69a"},TS={"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800};
+var FD=null,PM=null,RC={entry:"#58a6ff",stop:"#FB7185",target:"#4ADE80"},TS={"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800};
 function chartSeries(){var el=document.getElementById("oichart"),c=el&&el.oiChart;return c&&window.LightweightCharts?c.oiSeries:null;}
 function chartOf(){var el=document.getElementById("oichart");return el&&el.oiChart;}
 function ends(f){return [{time:Math.floor(f.t_low/1000),position:"belowBar",color:"#F0C541",shape:"arrowUp",text:"Low "+pxw(f.low)},

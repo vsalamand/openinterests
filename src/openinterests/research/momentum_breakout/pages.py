@@ -110,11 +110,11 @@ UI = """<style>
 .pill{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
  padding:3px 8px;border-radius:4px;background:#1B1B1F;color:#C8C8C4;white-space:nowrap}
 .pill.go{background:#13241A;color:#4ADE80}.pill.warn{background:#2A2214;color:#F0A93B}
-.pill.off{background:#1B1B1F;color:#8C8C88}
+.pill.off{background:#1B1B1F;color:#9A9A96}
 .kpis{display:flex;gap:28px;padding:18px 20px 6px}.kpis div{display:flex;flex-direction:column}
 .kpis b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
 .kpis span{font-size:13px;color:#9A9A96}
-.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8C8C88}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9A9A96}
 .ok{color:#4ADE80;font-weight:600;margin-right:8px}
 details.fold{border-top:1px solid rgba(255,255,255,.09)}
 details.fold>summary{list-style:none;cursor:pointer;padding:18px 20px;display:flex;align-items:center;gap:10px}

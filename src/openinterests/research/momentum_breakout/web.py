@@ -165,13 +165,13 @@ def spark(f, candles) -> str:
     pts = " ".join(f"{round(i * step, 1)},{y(v)}" for i, v in enumerate(closes))
     line = lambda v, c: f'<line x1="0" x2="{w:g}" y1="{y(v)}" y2="{y(v)}" stroke="{c}" stroke-width="1"/>'
     return (f'<svg class="spark" viewBox="0 0 {w:g} {ht:g}" preserveAspectRatio="none" aria-hidden="true">'
-            + line(target, "#26a69a") + line(entry, "#58a6ff") + line(stop, "#ef5350")
+            + line(target, "#4ADE80") + line(entry, "#58a6ff") + line(stop, "#FB7185")
             + f'<polyline points="{pts}" fill="none" stroke="#C8C8C4" stroke-width="1.3"/></svg>')
 
 
 CSS = """<style>
 .chartbox{height:300px;border-top:1px solid rgba(255,255,255,.09);border-bottom:1px solid rgba(255,255,255,.09)}
-.chartnote{padding:6px 20px 0;font-size:12.5px;color:#8C8C88}
+.chartnote{padding:6px 20px 0;font-size:12.5px;color:#9A9A96}
 .tfbar{display:flex;gap:6px;padding:0 20px 10px}
 .tfbar button{font:600 12px 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.04em;color:#9A9A96;background:#141417;border:1px solid rgba(255,255,255,.09);border-radius:6px;padding:5px 10px}
 .tfbar button.on{color:#0A0A0B;background:#F2F2F0;border-color:#F2F2F0}.tfbar button.off{opacity:.4}
@@ -190,12 +190,12 @@ CSS = """<style>
 .chips2 span{font-size:13px;font-weight:500;padding:4px 9px;border-radius:6px;background:#1B1B1F;color:#C8C8C4}
 .decide{margin:14px 20px 6px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#111114}
 .decide h3{margin:0 0 6px;font-size:16px;font-weight:600}.decide p{margin:6px 0;font-size:14.5px;color:#C8C8C4}
-.decide .why{color:#F0A93B}.decide .ok{color:#4ADE80}.decide .muted{color:#8C8C88;font-size:13px}
+.decide .why{color:#F0A93B}.decide .ok{color:#4ADE80}.decide .muted{color:#9A9A96;font-size:13px}
 .decide .row2{display:flex;gap:10px;margin-top:12px}.decide button{flex:1;font:600 16px 'IBM Plex Sans',system-ui,sans-serif;padding:13px 10px;border-radius:10px;border:0}
 .decide .go{background:#F2F2F0;color:#0A0A0B}.decide .no{background:#1B1B1F;color:#F2F2F0;border:1px solid rgba(255,255,255,.14)}
 .decide button:disabled{opacity:.35}.decide.busy{pointer-events:none}.decide button.doing:disabled{opacity:1}
 .decide .lines{padding:6px 0 0;font-size:15px}
-.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#8C8C88}
+.group{padding:22px 20px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9A9A96}
 .track{position:relative;height:6px;border-radius:3px;margin:6px 20px 4px}
 .track i{position:absolute;top:-4px;width:2px;height:14px}
 .tl{display:flex;justify-content:space-between;padding:0 20px 14px;font-size:13px;color:#9A9A96;font-variant-numeric:tabular-nums}

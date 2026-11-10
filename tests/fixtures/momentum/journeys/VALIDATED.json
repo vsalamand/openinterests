@@ -8,8 +8,8 @@
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
   "journeys-positions-orders": "d6cb9bd871fe5def8cf2f62d2163495d752f1f720839b731e3657ff320af38e1",
-  "journeys-wait-page-b": "fb31d1fe52f68c9b95aaadf9c1313a96bebfd2f3400f1f196c0813938d5c8ac0",
-  "journeys-wait-page-c": "d08eabd69f8e6e1d481ab36f1f42bcd9c712a7274c20d8000f416d8f9bd263bc"
+  "journeys-wait-page-b": "d2a05d665f7b564e6168bfae0d15ef563bf02c6b5a58fd2582f1bfd0f4ca688c",
+  "journeys-wait-page-c": "b866140909a95a424c6d79bae0688b0392d2fe3fba0047d3235f01aa31be4764"
  },
  "validated": {
   "by": "Vincent",
@@ -83,5 +83,16 @@
   ],
   "what": "no visible change, proved pixel for pixel on every pinned page at 400 and 1280 px: Notifications' segmented choice named .nseg (it shared .pseg with Markets' sheet), a tag pill (Not managed, Pending) marked .tag instead of borrowing .side, dead or overridden declarations removed (.chev in market.CSS, .crit in the Playbook's sheet)",
   "status": "authorized by Vincent, 2026-11-10"
+ },
+ "visual_system": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ok pour les maquettes merci » (openinterests-reviews/53, § 8, validated 2026-11-10)",
+  "pages": [
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "what": "the visible changes the mockups showed: one gain colour and one loss colour everywhere, the chart included (TradingView's #26a69a and #ef5350 become the app's #4ADE80 and #FB7185); the neighbouring greys merged (#8C8C88, #8A8A93 → #9A9A96; #C9C9C5 → #C8C8C4); six text sizes (12, 13, 15, 17, 22, 32 px, the nearest, ties up; a page title 22 px; dense figures of the asset page's header and Position tab 13 px)",
+  "status": "validated by Vincent, 2026-11-10"
  }
 }

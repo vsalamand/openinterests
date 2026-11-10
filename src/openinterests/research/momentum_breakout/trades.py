@@ -807,8 +807,8 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
     if p:
         p = dict(p, dec=chart.price_decimals(pos["entry"]),
                  held=[{"price": float(pos["entry"]), "title": "Entry", "color": "#58a6ff"},
-                       {"price": float(pos["stop"]), "title": "Stop", "color": "#ef5350"},
-                       {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
+                       {"price": float(pos["stop"]), "title": "Stop", "color": "#FB7185"},
+                       {"price": float(f["target"]["price"]), "title": "Target", "color": "#4ADE80"}])
     sale = [o for o in orders if o.get("intent") == "take_profit"]
     if top is not None and f.get("rec_signal") is not None:
         #: A CLOSED RECOMMENDATION'S PAGE, v6 (Vincent, 2026-10-13)
@@ -848,8 +848,8 @@ def ended_page(f, *, candles) -> str:
         p = chart.closed(dict(p, **{"from": ms(f["entry"]["at"]) // chart.H4_MS * chart.H4_MS // 1000}),
                          exit_ms=end)
         p = dict(p, held=[{"price": float(f["entry_window"]["max_price"]), "title": "Limit", "color": "#58a6ff"},
-                          {"price": float(f["initial_stop"]), "title": "Stop", "color": "#ef5350"},
-                          {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
+                          {"price": float(f["initial_stop"]), "title": "Stop", "color": "#FB7185"},
+                          {"price": float(f["target"]["price"]), "title": "Target", "color": "#4ADE80"}])
     body = (_head(coin, "portfolio/journal/", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">'
             + market.ended_block(f) + "</div></div>")

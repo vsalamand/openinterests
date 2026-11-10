@@ -408,7 +408,7 @@ function oiLegend(el, c, s, p) {
       priceLineVisible: false});
     c.priceScale("vol").applyOptions({scaleMargins: {top: .87, bottom: 0}, visible: false});
     v.setData(vols.map(function (k) { return {time: k.time, value: k.volume,
-      color: k.close >= k.open ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)"}; }));
+      color: k.close >= k.open ? "rgba(74,222,128,.45)" : "rgba(251,113,133,.45)"}; }));
   }
   var box = el.querySelector(".ohlc");
   if (!box) { box = document.createElement("div"); box.className = "ohlc"; el.appendChild(box); }
@@ -446,8 +446,8 @@ function oiDrawChart(el, p, o) {
     rightPriceScale: {visible: !small, borderVisible: false, scaleMargins: {top: .18, bottom: small ? .08 : .14}},
     timeScale: {visible: !small, borderVisible: false, rightOffset: small ? 4 : 10},
     handleScroll: !small, handleScale: !small, crosshair: {mode: small ? 2 : 0}});
-  var s = c.addSeries(L.CandlestickSeries, {upColor: "#26a69a", downColor: "#ef5350", borderVisible: false,
-    wickUpColor: "#26a69a", wickDownColor: "#ef5350", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
+  var s = c.addSeries(L.CandlestickSeries, {upColor: "#4ADE80", downColor: "#FB7185", borderVisible: false,
+    wickUpColor: "#4ADE80", wickDownColor: "#FB7185", priceLineVisible: web && !p.to, lastValueVisible: web && !p.to,
     priceLineColor: "%(price_line_colour)s", priceLineStyle: %(price_line_style)d,
     //: THE STOP AND THE TARGET ALWAYS IN THE FRAME, on either side (grouped validation, 2026-10-15: a short's Target,
     //: under its candles, fell out of HOOD's picture — the frame assumed a long's Target above, its stop under)
@@ -497,9 +497,9 @@ function oiDrawChart(el, p, o) {
     if (p.entry === null || p.entry === undefined) return;
     //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
     var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
-    c.oiBoxes = [null, new Box(p.stop, e0, "rgba(239,83,80,.2)")];
+    c.oiBoxes = [null, new Box(p.stop, e0, "rgba(251,113,133,.2)")];
     //: A TARGET KNOWN AT THE FILL ONLY (B, « 2R from the fill »; user review of 747ab456): no reward box before it
-    if (!p.target_rule) c.oiBoxes[0] = new Box(e0, p.target, "rgba(38,166,154,.16)");
+    if (!p.target_rule) c.oiBoxes[0] = new Box(e0, p.target, "rgba(74,222,128,.16)");
     c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
   c.oiP = p;
@@ -512,8 +512,8 @@ function oiDrawChart(el, p, o) {
     s.createPriceLine({price: price, color: color, lineWidth: w, lineStyle: style, lineVisible: !!drawn,
       axisLabelVisible: axis, title: small || web ? "" : title}); }
   if (!web && p.entry !== null) {
-    line(p.target, "#26a69a", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
-    line(p.stop, "#ef5350", "Stop", 0, 2, false);
+    line(p.target, "#4ADE80", "Target", 0, 2, false); line(p.entry, "#58a6ff", p.entry_label, 0, 2, false);
+    line(p.stop, "#FB7185", "Stop", 0, 2, false);
     //: THE WORST ENTRY, NAMED BY ITS SIDE (Vincent, 2026-10-15): « Entry ≤ » on a long, « Entry ≥ » on a short
     if (p.limit !== null && !small) {
       //: A LIMIT ORDER, SOLID AND NAMED (the four journeys' review, 2026-10-29); an immediate entry's worst price a bound
@@ -634,7 +634,7 @@ function oiCvdSpan(rows, now, cb, tfs) {
 //: where the CVD is known — Binance spot's cumulative sum, or Binance spot + Coinbase over `oiCvdSpan`'s run —, a
 //: whitespace bar where it is not (a candle a venue lacks, the forming one), never interpolated nor collapsed; each
 //: segment coloured by its direction, green rising, red falling, neutral when flat or after a whitespace bar
-var OI_CVD_UP = "#26a69a", OI_CVD_DOWN = "#ef5350", OI_CVD_FLAT = "#9A9A96";
+var OI_CVD_UP = "#4ADE80", OI_CVD_DOWN = "#FB7185", OI_CVD_FLAT = "#9A9A96";
 //: THE AGGREGATE ONLY OVER THE WHOLE LOADED RANGE (Vincent, 2026-10-16: Coinbase collected since 2026-10-14 17:00 UTC,
 //: the 4H pane of ~40 days drew its last two days only and looked cut): Binance spot + Coinbase when their common run
 //: holds every closed bar of the chart Binance spot holds; else Binance spot alone over every one of them — never two
@@ -860,7 +860,7 @@ function oiTimeframes(el, bar, p) {
                     .filter(function (q) { return q.time >= from; });
         if (!got.length) return;
         var dd = c.oiSeries.data(), last = dd[dd.length - 1];
-        function vol(q) { return {time: q.time, value: q.v, color: q.close >= q.open ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)"}; }
+        function vol(q) { return {time: q.time, value: q.v, color: q.close >= q.open ? "rgba(74,222,128,.45)" : "rgba(251,113,133,.45)"}; }
         if (got[0].time < last.time) {
           //: A CANDLE BEFORE THE LAST REWRITTEN: the series set again with it, the zoom kept
           var ts = c.timeScale(), zoom = ts.getVisibleLogicalRange(), by = {};

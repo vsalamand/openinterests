@@ -580,7 +580,7 @@ SCRIPT = r"""
       b += poly("sch-path", path.concat([[CX - 12, dc[1]]]), "#6E6E74", 1.6);
       marks.forEach(function (m) { var my = Y(m[2]), up = (m[3] > 0) === long_; b += txt(X(m[1]), up ? my - 10 : my + 20, m[0] + P, "#8A8A86", "middle", 400); });
       //: THE DECIDING CLOSE, the one candle drawn, named
-      var x = X(CX), w = mobile ? 10 : 16, a = Y(dc[1]), c = Y(dc[2]), col = long_ ? "#26a69a" : "#ef5350";
+      var x = X(CX), w = mobile ? 10 : 16, a = Y(dc[1]), c = Y(dc[2]), col = long_ ? "#4ADE80" : "#FB7185";
       b += '<g class="sch-close">' + line("", x, Y(dc[3]), x, Y(dc[4]), col, "", 2) + '<rect x="' + (x - w / 2) + '" y="' + Math.min(a, c) + '" width="' + w +
         '" height="' + Math.max(Math.abs(a - c), 3) + '" fill="' + col + '" rx="2"/></g>';
       b += txt(x, long_ ? Y(dc[3]) - 10 : Y(dc[3]) + 20, closeW, "#D6D6D2", "middle");
@@ -832,7 +832,7 @@ SCRIPT = r"""
     "m.body": [["Body 91%", 1, [22, 74], [18, 78]], ["Body 14%", 0, [44, 52], [10, 92]]],
     "m.upper_wick": [["Wick 5%", 1, [14, 60], [12, 86]], ["Wick 60%", 0, [56, 80], [10, 86]]]};
   function example(id) {
-    return EX[id] ? '<div class="ex">' + EX[id].map(function (e) { var col = e[1] ? "#26a69a" : "#8C8C88";
+    return EX[id] ? '<div class="ex">' + EX[id].map(function (e) { var col = e[1] ? "#4ADE80" : "#9A9A96";
       return '<figure class="' + (e[1] ? "yes" : "no") + '"><svg viewBox="0 0 60 100" width="60" height="100" aria-hidden="true"><line x1="30" x2="30" y1="' + e[3][0] +
         '" y2="' + e[3][1] + '" stroke="' + col + '" stroke-width="2"/><rect x="18" y="' + e[2][0] + '" width="24" height="' + (e[2][1] - e[2][0]) + '" fill="' + col +
         '"/></svg><figcaption>' + e[0] + "</figcaption></figure>"; }).join("") + "</div>" : ""; }
@@ -1160,8 +1160,8 @@ SCRIPT = r"""
       //: (consolidated review of the Playbook preview, 2026-10-28); on a desktop, beside their axis labels as before
       var phone = window.innerWidth < 520, said = (cp.named || []).slice();
       //: each price written as the plan's figures write it (« Stop 8.9999 », never the axis's « 9.000 »)
-      var plan = (last !== null ? [[last, "#8b98a7", "Signal close", 3, "$" + String(last)]] : []).concat([[cp.target, "#26a69a", "Target", 2, T && T.target],
-        [cp.entry, "#58a6ff", cp.entry_label, 2, T && T.entry], [cp.stop, "#ef5350", "Stop", 2, T && T.stop]]);
+      var plan = (last !== null ? [[last, "#8b98a7", "Signal close", 3, "$" + String(last)]] : []).concat([[cp.target, "#4ADE80", "Target", 2, T && T.target],
+        [cp.entry, "#58a6ff", cp.entry_label, 2, T && T.entry], [cp.stop, "#FB7185", "Stop", 2, T && T.stop]]);
       plan.forEach(function (x) {
         c.oiSeries.createPriceLine({price: x[0], color: x[1], lineWidth: 1, lineStyle: x[3], lineVisible: true, axisLabelVisible: !phone, title: phone ? "" : x[2]});
         if (phone) said.push({price: x[0], title: x[2] + " " + (x[4] || String(x[0])), color: x[1]}); });

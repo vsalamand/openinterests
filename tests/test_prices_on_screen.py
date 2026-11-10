@@ -60,8 +60,8 @@ def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_type
 def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types):
     from openinterests.research.momentum_breakout import asset_page
     state = {"held": {"lines": [{"price": 10.2, "title": "Entry", "color": "#58a6ff", "name": "Filled"},
-                                {"price": 10.0, "title": "Stop", "color": "#ef5350"},
-                                {"price": 12.0, "title": "Target", "color": "#26a69a"}]}}
+                                {"price": 10.0, "title": "Stop", "color": "#FB7185"},
+                                {"price": 12.0, "title": "Target", "color": "#4ADE80"}]}}
     p = asset_page.chart_payload("AVAX", state, [], now_ms=1_793_000_000_000, net="test")
     assert [(l["title"], l.get("name")) for l in p["held"]] == [("Entry", "Entry"), ("Stop", "Stop loss"),
                                                                 ("Target", "Target")]
