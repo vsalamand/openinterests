@@ -23,6 +23,7 @@ HREF = "/portfolio/risk"
 
 CSS = """<style>
 .pf{padding:0 16px 32px}.pf .ptitle{padding:14px 0 0}
+.pf>.back{display:inline-block;margin:8px 0 0}.pf>.back+.ptitle{padding-top:0}
 .pcard{margin-top:12px;padding:4px 16px;border-radius:14px;background:var(--oi-panel);border:1px solid var(--oi-line)}
 .pcard.hero{padding:16px}.pcard.hero i{display:block;font-style:normal;font-size:var(--oi-fs-xs);letter-spacing:.06em;
  text-transform:uppercase;color:var(--oi-sub)}
@@ -176,7 +177,8 @@ def set_page(*, alloc, dd, risk, account) -> str:
     data = (f' data-first="{first}" data-account="{"" if not account else D(str(account))}"'
             f' data-capital="{"" if alloc is None else D(str(alloc))}"')
     back = '<a class="back sec mrback" href="portfolio/risk/" data-from>‹ Back</a>'
-    return ui.shell("Set my risk", "Portfolio", f'{back}<div class="mrisk"{data}>{steps}</div>' + SET_JS, tabs=False)
+    return ui.shell("Set my risk", "Portfolio", f'<div class="oacct">{back}<div class="mrisk"{data}>{steps}</div></div>' + SET_JS,
+                    tabs=False)
 
 
 SET_JS = r"""<script>(function(){

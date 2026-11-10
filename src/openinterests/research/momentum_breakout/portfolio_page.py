@@ -30,7 +30,10 @@ def frame(name: str, body: str, numbers=()) -> str:
     if name == "Portfolio":
         return (f'<div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>{side_cards(numbers)}</div>'
                 + ui.sheet("oistats", "", STATS))
-    return (f'<div class="pfo"><a class="back sec" href="portfolio/">‹ Back</a>'
+    #: THE ACCOUNT'S PAGES, ONE COLUMN ON A DESKTOP (Vincent, 2026-11-10: pages drawn for a desktop, never a window
+    #: over another): Risk and Settings centred, as Notifications and Set my risk
+    acct = " oacct" if name in ("Risk", "Settings") else ""
+    return (f'<div class="pfo{acct}"><a class="back sec" href="portfolio/">‹ Back</a>'
             f'<div class="ptitle">{ui.h(name)}</div>{body}</div>')
 
 
