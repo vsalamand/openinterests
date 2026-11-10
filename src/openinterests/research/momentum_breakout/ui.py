@@ -364,7 +364,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  .page{max-width:976px;margin:0;padding:0 12px}.page:has(.pgrid){max-width:none}
  .stratrow{margin:16px 0 0;justify-content:flex-start}.strat{flex:none}
  .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
- .lh.m,.row .sub,.row .end,.row .name .pill:not(.side){display:none}
+ .lh.m,.row .sub,.row .end,.row .name .pill:not(.side):not(.tag){display:none}
  .row .sub.named{display:block}.row .sub.named .vol{display:none}.row .sub.named .by::before{content:none}
  /* THE JOURNAL AND PERFORMANCE have no desktop columns: their line and their P&L stay (2026-10-13) */
  .row.ledger .sub,.row.ledger .end{display:block}
