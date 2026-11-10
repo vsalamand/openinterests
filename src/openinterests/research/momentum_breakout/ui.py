@@ -150,7 +150,9 @@ body{margin:0;background:#0A0A0B;color:#F2F2F0;font:15px/1.4 'IBM Plex Sans',sys
  -webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 a{color:inherit;text-decoration:none}
 body.detail{padding-bottom:0}
-.wrap{max-width:1180px;margin:0 auto}.wrap:has(.page.wide){max-width:none}
+/* ONE FRAME ON EVERY PAGE (Vincent, 2026-11-10: « la barre en haut ne bouge pas à chaque fois que je change de
+   page »): the bar across the whole width, the content from the same left edge */
+.wrap{margin:0}
 .sec{color:#9A9A96}.mut{color:#6E6E6A}.pos{color:#4ADE80}.neg{color:#FB7185}
 .oi-sk{display:inline-block;min-width:4.5em;min-height:1em;border-radius:6px;color:transparent!important;vertical-align:middle;
  background:linear-gradient(90deg,#1C1C20 0%,#26262B 50%,#1C1C20 100%);background-size:200% 100%;animation:oisk 1.4s ease-in-out infinite}
@@ -359,7 +361,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  nav.desk a.on{color:#F2F2F0}
  .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
  body.detail :not(.brow)>.backbtn{position:static;margin-top:12px}
- .page{max-width:976px;margin:0 auto}
+ .page{max-width:976px;margin:0;padding:0 12px}.page:has(.pgrid){max-width:none}
  .stratrow{margin:16px 0 0;justify-content:flex-start}.strat{flex:none}
  .scanline,.lh,.row,.empty{padding-left:12px;padding-right:12px}
  .lh.m,.row .sub,.row .end,.row .name .pill:not(.side){display:none}
@@ -527,6 +529,17 @@ fund();setInterval(fund,1000);
 //: background; unchanged, nothing moves; changed, its content is swapped in place (the scroll kept, the last
 //: prices applied again); a content holding its own script (the Profile's sheets) still reloads, only when changed
 var pg=document.querySelector(".page"),served=pg?pg.innerHTML:null;
+//: THE RISK PROFILE AS SAVED, NOW (Vincent, 2026-11-10: « il ne s'enlève pas automatiquement une fois que j'ai rempli
+//: les trois étapes »): the page is the minute's render — its card « Risk profile · N of 3 » and its green dots are
+//: read again from the Profile at once, and after each refresh in place; complete, they go
+function steps(){var c=document.querySelector(".prisk"),ds=[].slice.call(document.querySelectorAll(".odot"));
+  [].forEach.call(document.querySelectorAll("template"),function(t){ds=ds.concat([].slice.call(t.content.querySelectorAll(".odot")));});
+  if(!c&&!ds.length)return;
+  fetch("/api/profile/steps",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();}).then(function(j){
+    var n=j&&j.steps;if(typeof n!=="number")return;
+    if(n>=3){if(c)c.remove();ds.forEach(function(d){d.remove();});return;}
+    var s=c&&c.querySelector("span");if(s)s.textContent=n+" of 3";}).catch(function(){});}
+steps();
 //: A MENU OPEN HOLDS IT TOO (Vincent's test, 2026-11-03: a column being made, lost to the minute's reload): Markets'
 //: menus and sheets (`.cpop`), whatever page holds them
 function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip"))return setTimeout(again,60000);
@@ -540,7 +553,7 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip"))
       if(rh&&mh)mh.outerHTML=rh.outerHTML;try{window.oiColumns.refresh(JSON.parse(od.textContent));}catch(e){}
       ["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});tick();return;}
     if(nw.innerHTML.indexOf("<script")>=0){location.reload();return;}
-    served=nw.innerHTML;pg.innerHTML=served;
+    served=nw.innerHTML;pg.innerHTML=served;steps();
     ["main","test"].forEach(function(k){if(last[k]){upd(k,last[k]);held(k,last[k]);}});tick();fund();
   }).catch(function(){}).then(function(){setTimeout(again,60000);});}
 //: AN ASSET'S PAGE NEVER RELOADS EITHER (independent review of 1616b18b): it reads its own view in place each minute

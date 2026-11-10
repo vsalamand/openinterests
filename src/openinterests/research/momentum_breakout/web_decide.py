@@ -125,6 +125,8 @@ ASSET_VIEW_PATH = "/api/asset/view"
 #: A STRATEGY'S PLAN NOT ENGAGED YET: proposed, watched, not proposed or not executed — not presented on its asset's page
 STRATEGY_PROPOSALS = ("to_decide", "recommendation", "watching", "not_proposed", "not_executed")
 ASSET_PAGE_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH = "/api/page/asset", "/api/asset/approve", "/api/asset/cancel"
+#: RISK AND SET MY RISK RENDERED NOW, AND THE PROFILE'S STEPS (Vincent, 2026-11-10: the Profile saved shows at once)
+RISK_PAGE_PATH, STEPS_PATH = "/api/page/risk", "/api/profile/steps"
 #: THE PANELS OF A MANUAL TRADE STILL A PREPARATION — before Confirm (mandate §1.4: « Préparation : Cancel ; Confirm »)
 _PREPARING = ("to_decide", "confirming", "not_proposed")
 #: ONE PRESS SENDS THE FIGURES SHOWN (§0octies): the block's quote, named
@@ -1143,6 +1145,14 @@ class Desk:
         with ThreadPoolExecutor(max_workers=len(bodies)) as pool:
             for body in bodies:
                 pool.submit(contextvars.copy_context().run, ask, body)
+
+    def risk_page(self, which: str) -> str:
+        """RISK, OR SET MY RISK (`which` « set »), RENDERED NOW (Vincent, 2026-11-10: « il a fallu que je recharge la
+        page »): the Profile read now, never the minute's render; the account's value as Portfolio's render last read
+        it (`account_history`'s kept answer — no read here), its share unsaid when that read is old."""
+        from . import profile_page
+        return profile_page.now(Path(self.service._momentum), which, address=self._account(),
+                                now_ms=int(self.clock() * 1000))
 
     def asset_page(self, slug, origin=None, trade=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
@@ -2891,6 +2901,16 @@ def _handler(desk: Desk):
                 if text is None:
                     return self._html(404, "<!doctype html><title>Not found</title><p>Not found.")
                 return self._html(200, text)
+            if url.path == RISK_PAGE_PATH:
+                try:
+                    text = desk.risk_page((parse_qs(url.query).get("which") or [""])[0])
+                except Exception as exc:                    # noqa: BLE001
+                    log.exception("web risk page %s", url.query)
+                    return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
+                return self._html(200, text)
+            if url.path == STEPS_PATH:
+                from . import profile
+                return self._send(200, {"ok": True, "steps": profile.risk_steps(Path(desk.service._momentum))})
             if url.path == WARM_PATH:
                 #: THE PAGES KEEP THE PRICES WARM WHILE BROWSED: a background read at most every few seconds
                 coin = (parse_qs(url.query).get("coin") or [""])[0]
