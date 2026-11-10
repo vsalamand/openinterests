@@ -276,7 +276,9 @@ def set_page(*, alloc, dd, risk, account) -> str:
     amount and its share of the account); each Continue saves its answer, Save the last, then Portfolio says « Saved ».
     Opened on the question asked (`?q=`), else the first missing."""
     first = next((q for q, x in ((1, alloc), (2, dd), (3, risk)) if x is None), 1)
-    loss = risk["value"] if risk and risk["mode"] == "pct" else LOSS_PICKED
+    #: A MAX LOSS SET IN DOLLARS reopens as its share of the capital, never on a default (independent review of UX-P2)
+    loss = (risk["value"] if risk and risk["mode"] == "pct" else
+            f"{(D(str(risk['value'])) / alloc * 100).quantize(D('0.01')).normalize():f}" if risk and alloc else LOSS_PICKED)
     acct = (f'<div class="mrchips"><button type="button" data-fill="{D(str(account)).quantize(D("0.01"))}" '
             f'data-for="capital">Account {cents(account)}</button></div>' if account else "")
     steps = (

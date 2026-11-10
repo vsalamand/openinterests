@@ -21,7 +21,7 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
-from . import chart, market, risk, ui
+from . import chart, market, ui
 from .record import ms
 
 D = Decimal
@@ -239,6 +239,9 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
                 out["stops"].setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
             elif is_take_profit(o):
                 out["tps"].setdefault(o["coin"], []).append({"px": D(str(o["triggerPx"])), "sz": D(str(o["sz"]))})
+            elif o.get("reduceOnly") and not o.get("isTrigger") and o.get("limitPx") is not None:
+                #: A REDUCE-ONLY LIMIT RESTING: the app's Target sale (`trader`, take_profit) — a TP as posed
+                out["tps"].setdefault(o["coin"], []).append({"px": D(str(o["limitPx"])), "sz": D(str(o["sz"]))})
     if path:
         try:
             path.write_text(json.dumps(kept))
@@ -372,10 +375,10 @@ def _px(x) -> str:
 
 
 def tp_sl(book, coin, *, read: bool) -> "tuple":
-    """A POSITION OPENED OUTSIDE THE APP: its TP and its SL READ on its orders (Portfolio mandate rev. 3 §1.3), as
-    Hyperliquid's list shows them — the one covering the most if several, None for a side without one; its orders not
-    read: unknown, `(..., ...)` — never « none »."""
-    if not read:
+    """A POSITION'S TP AND SL AS POSED, READ ON ITS ORDERS (Portfolio mandate rev. 3 §1.3; independent review of UX-P2:
+    a stop moved or never posed shows what protects, as the asset's page) — the one covering the most if several, None
+    for a side without one; its orders not read, or no book: unknown, `(..., ...)` — never « none », never the plan's."""
+    if book is None or not read:
         return ..., ...
     pick = lambda xs: max(xs, key=lambda x: x["sz"])["px"] if xs else None          # noqa: E731
     return pick(book["tps"].get(coin)), pick(book["stops"].get(coin))
@@ -439,12 +442,7 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
         return _row(coin, href=href, pill=pill, lines=sk + sk, value=_value(None), fig=_pnl(None),
                     cols=ui.skeleton("span", cls="col") * 6)
     size, entry = pos["size"], pos["entry"]
-    if f is not None:
-        #: THE TRADE'S OWN (§1.3): its Target, its protective stop — a manual trade has no trailing, its initial stop
-        tp = D(str(f["target"]["price"])) if f.get("target") else None
-        sl = risk.protective_stop(f) if "trailing" in f else D(str(f["initial_stop"]))
-    else:
-        tp, sl = tp_sl(book, coin, read=read)
+    tp, sl = tp_sl(book, coin, read=read)
     value = abs(size) * D(str(mark)) if mark is not None else pos.get("value")
     pnl = (D(str(mark)) - entry) * size if mark is not None else pos.get("pnl")
     #: A STRATEGY'S TRADE NAMES ITS STRATEGY (Strategy Builder v2 mandate §2.2), after its size; a manual one nothing

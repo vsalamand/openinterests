@@ -307,6 +307,8 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
 .ptile i{display:block;font-style:normal;font-size:12px;color:#9A9A96}.ptile b{display:block;margin-top:4px;font-size:16px;
  font-weight:600;font-variant-numeric:tabular-nums}
 .jrow .end .sub{display:block;font-size:12px;color:#9A9A96;text-align:right}
+/* THE TRADE JOURNAL'S LINES KEEP THEIR FIGURES ON A DESKTOP (independent review of UX-P2), as the Journal's ledger */
+@media (min-width:900px){.page .jrow .sub,.page .jrow .end{display:block}}
 .pcards{display:none}
 @media (min-width:900px){
  .pgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}

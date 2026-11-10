@@ -160,7 +160,10 @@ def _render_live(snap, paper_dir) -> None:
         try:
             from openinterests.research.momentum_breakout import ui as mb_ui
             from openinterests.research.strategies import pages as strategy_pages
-            with mb_ui.account(mb_pages.trader_account(live["root"])), _timed("strategies"):  # the account menu's address
+            from openinterests.research.momentum_breakout import profile as mb_profile
+            #: THE ACCOUNT CHIP AND ITS RISK DOT (Portfolio mandate rev. 3 §1.1, §1.2), as the minute's other pages
+            with mb_ui.account(mb_pages.trader_account(live["root"]), mb_profile.risk_steps(live["root"])), \
+                    _timed("strategies"):
                 fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
                                                       now_ms=int(maintenant * 1000)))
         except Exception:                               # noqa: BLE001

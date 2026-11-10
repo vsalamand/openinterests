@@ -828,7 +828,14 @@ class Desk:
             return dict(out, why=str(exc)[:1].upper() + str(exc)[1:])
         circuit = self._circuit(coin)
         if isinstance(circuit, str):
-            return dict(out, why=circuit[:1].upper() + circuit[1:])
+            #: NEW ORDERS PAUSED, OR TESTNET UNREAD: the trade's own figures stay — its RR, its leverage (Portfolio mandate
+            #: rev. 3 §1.6: the Leverage line stays) —, no size and no order
+            from . import margin as mg, ui
+            from openinterests.research import recommendations as recs
+            short, stop = rec["direction"] == "short", Decimal(rec["stop"])
+            lev = mg.leverage(price, stop, self._max_leverage(coin), short=short)
+            fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **({"lev": lev} if lev is not None else {})}
+            return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
@@ -1122,7 +1129,9 @@ class Desk:
         if coin is None:
             return None
         #: THE PAGE IS A DISPLAY (Vincent, 2026-11-03): Testnet's prices from the few-seconds cache the pages keep warm
-        with self.service.display_reads():
+        from . import profile, ui
+        #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
+        with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
             self._prime(coin)
             return self._asset_page(coin, root, origin, trade)
 

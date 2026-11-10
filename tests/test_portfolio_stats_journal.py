@@ -71,3 +71,23 @@ def test_a_desktop_s_cards_stats_and_the_five_latest_trades(monkeypatch):
     assert "$76,621 → $80,001 · 4 Nov" in cards and "fee " not in cards
     frame = pf.frame("Portfolio", "<p>x</p>")
     assert '<template id="oistats" data-title="">' in frame and frame.index("pmain") < frame.index("pcards")
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatch):
+    """The independent review of UX-P2: on a desktop the journal's page showed the asset and its side alone."""
+    from playwright.sync_api import sync_playwright
+    from openinterests.research.momentum_breakout import ui
+    from tests.test_portfolio_components import _page
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    page = ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body(hf.round_trips(DOC["fills"]))))
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, {"index.html": page, **ui.assets()})
+        row = p.locator(".jrow").first
+        assert row.locator(".sub").first.is_visible() and "$76,621 → $80,001" in row.inner_text()
+        assert row.locator(".end .fig").is_visible() and "+$12.92" in row.inner_text()
+        b.close()

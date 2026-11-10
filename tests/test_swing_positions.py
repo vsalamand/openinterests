@@ -75,7 +75,8 @@ def test_each_position_its_size_tp_sl_value_at_the_price_now_and_p_and_l(tmp_pat
     rows = _rows(body)
     #: COINA long 10 from 100 at 104: $1,040.00, +$40.00 · AVAX short 389 from 3.4431 at 3.40: $1,322.60, +$16.77
     assert rows["COINA"][1:] == ("$1,040.00", "+$40.00") and rows["AVAX"][1:] == ("$1,322.60", "+$16.77")
-    assert rows["COINA"][0][0].startswith("10 COINA · <span class=\"by\">") and rows["COINA"][0][1].startswith("TP/SL $")
+    #: AN APP TRADE'S TP AND SL AS POSED (independent review of UX-P2): COINA's stop rests at 95, no Target sale rests
+    assert rows["COINA"][0][0].startswith("10 COINA · <span class=\"by\">") and rows["COINA"][0][1] == "TP/SL — / $95.000"
     assert body.index('data-coin="COINA"') < body.index("Opened outside the app") < body.index('data-coin="DOGE"')
 
 
@@ -138,3 +139,21 @@ def test_the_minute_s_render_reads_the_book():
 def test_a_last_read_of_another_day_says_its_day():
     assert trades._when(NOW, NOW + 3_600_000) == ui.paris(NOW)
     assert trades._when(NOW, NOW + 2 * 86_400_000).startswith(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"))
+
+
+def test_an_app_trade_s_stop_moved_or_never_posed_shows_what_protects_never_the_plan(tmp_path):
+    """The independent review's counter-case (UX-P2): the plan's stop is 95; on Hyperliquid it was moved to 99, then
+    none rests — Portfolio says what rests, as the asset's page; the Target sale, a reduce-only limit, is its TP."""
+    held = [long_position("COINA", "100")]
+
+    def body(stops, sale=None):
+        def post(b):
+            got = hyperliquid({"usable": "1", "positions": {"COINA": ("10", "100")}, "stops": stops}, None)(b)
+            if b["type"] == "frontendOpenOrders" and sale:
+                got.append({"coin": "COINA", "isTrigger": False, "reduceOnly": True, "limitPx": sale, "sz": "5",
+                            "orderType": "Limit"})
+            return got
+        b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
+        return _rows(trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b))["COINA"][0][1]
+    assert body({"COINA": ("99", "10")}, sale="112") == "TP/SL $112.00 / $99.000"
+    assert body({}) == "TP/SL — / —"

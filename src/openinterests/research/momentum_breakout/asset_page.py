@@ -266,11 +266,11 @@ def prepare_panel(state: dict) -> str:
     #: A MARKET'S RISK AT ITS CEILING (≤): what the Profile bounds. ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3
     #: §1.6): a risk for this trade only, at most the max loss — the Profile's and the max in one gesture each
     risk = ("≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH
-    if fig.get("risk_max") and fig.get("risk"):
+    if fig.get("risk_max") and (fig.get("risk") or fig.get("forced")):
         risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
                 + ui.sheet("oirisk", "Risk", risk_sheet(fig, d)))
-    out += (_hr("Risk", risk).replace('class="hr"', 'class="hr ef"', 1) if fig.get("risk_max") and fig.get("risk")
-            else _hr("Risk", risk))
+    out += (_hr("Risk", risk).replace('class="hr"', 'class="hr ef"', 1)
+            if fig.get("risk_max") and (fig.get("risk") or fig.get("forced")) else _hr("Risk", risk))
     #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
     if fig.get("after"):
         out += _hr("At the stops after", h(fig["after"]))

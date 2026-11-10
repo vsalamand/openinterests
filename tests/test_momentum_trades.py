@@ -109,7 +109,8 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
 
 def test_positions_list_the_open_trades_with_their_p_and_l():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
-    assert "+$0.50" in body and "$91.28" in body and "TP/SL $207.77 / $177.91" in body
+    #: NO BOOK READ: its TP and SL unknown, loading — never the plan's (independent review of UX-P2)
+    assert "+$0.50" in body and "$91.28" in body and 'TP/SL <span class="oi-sk"' in body
     held = copy.deepcopy(AAVE)
     held["status"] = "closed"
     assert '<div class="empty">No position</div>' in trades.positions_body([held], marks={}, capture=None)
