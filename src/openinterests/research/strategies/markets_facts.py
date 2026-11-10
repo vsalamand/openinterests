@@ -1,7 +1,7 @@
 """MARKETS' HOURLY FACTS PASS — manual trade process mandate §1.5 and lot 3 (revision 6, §0quinquies.1, .11, .12): for
 every market of the latest capture, each Context metric Markets offers, at each of its windows, valued by THE BUILDER'S
 OWN FUNCTIONS (`evaluate.judge` on a `Reading`, as the engine and the preview read one) — never a definition of its own;
-Volatility 14 the one exception, no Builder element: the order size's own function (`VOLATILITY`).
+Volatility the one exception, no Builder element: the order size's own function (`VOLATILITY`).
 Written to `markets-facts.json` under the root as the pass goes, each market with its own time, the markets
 never valued and the oldest first (`run`); the minute's render and the desk read it.
 
@@ -49,11 +49,11 @@ METRICS = {
     "rsi": ("m.rsi", ("1h", "4h", "1D", "1W")),
     "adx": ("m.adx", ("1h", "4h", "1D", "1W")),
 }
-#: VOLATILITY 14 (Portfolio mandate §1.8): ATR 14 (Wilder) ÷ last close × 100 at the indicators' windows — THE ORDER
+#: VOLATILITY (Portfolio mandate rev. 3 §1.7): ATR 14 (Wilder) ÷ last close × 100 on the DAILY candles alone — THE ORDER
 #: SIZE'S OWN FUNCTION (`indicators.atr_pct_last`), called directly: no Builder element is Volatility 14, the one metric
 #: of this pass the judge does not value. On the candles the judge reads (`evaluate._Facts.candles`, 1W its complete ISO
 #: weeks), each unit's last closed by the pass's hour, the order size's Daily rule; nothing more read
-VOLATILITY = ("1h", "4h", "1D", "1W")
+VOLATILITY = ("1D",)
 #: « 4h » IS THE LAST 4 HOURS (D5, validated by Vincent 2026-11-09): every change and every sum of Markets over the last
 #: N closed hours — Markets' own definition; the strategies keep theirs (the Builder's judge, untouched)
 HOURS = {"1h": 1, "4h": 4, "24h": 24, "7d": 168}

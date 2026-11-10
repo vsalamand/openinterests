@@ -47,10 +47,31 @@ METRICS = {
     #: 14 candles of the timeframe's unit — 1D, 14 days
     "rsi": {"name": "RSI 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
     "adx": {"name": "ADX 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
-    #: VOLATILITY 14 (Portfolio mandate §1.8): ATR 14 ÷ last close, a % — the order size's measure, its candles the same
-    "volatility": {"name": "Volatility 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",
+    #: VOLATILITY (Portfolio mandate rev. 3 §1.7): ATR 14 ÷ last close, a % — the order size's measure, ALWAYS ON 14 DAILY
+    #: CANDLES whatever the bar (the v9 mockups), its candles the same
+    "volatility": {"name": "Volatility", "windows": ("1D",), "default": "1D",
                    "source": "Hyperliquid"},
 }
+#: EACH METRIC SAID IN THREE OR FOUR WORDS, for a novice (Portfolio mandate rev. 3 §1.7, the v9 mockups): where it is
+#: chosen (« Ranked by ») and under its column's title — as TradingView's screener column picker
+DESC = {
+    "oi": "Value of open contracts",
+    "volume_usd": "Perps traded, in dollars",
+    "volume_spot": "Spot traded, in dollars",
+    "spot_cvd": "Spot buyers minus sellers",
+    "funding": "Paid between longs and shorts",
+    "oi_change": "Open contracts change",
+    "volume_change": "Trading activity change",
+    "price_change": "Price change",
+    "cvd_perps": "Perps buyers minus sellers",
+    "spot_volume_change": "Spot activity change",
+    "spot_cvd_pct": "Spot buying pressure",
+    "rsi": "Overbought or oversold",
+    "adx": "Trend strength",
+    "volatility": "Daily price swing, 14 days",
+}
+for _m, _x in METRICS.items():
+    _x["desc"] = DESC[_m]
 #: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
 #: (`strategies.markets_sources`); the others greyed in the menu
 SOURCES_OF = {"oi": ("Hyperliquid", "Binance"), "oi_change": ("Hyperliquid", "Binance"),
@@ -271,6 +292,8 @@ def tf_window(metric: str, tf: str) -> "str | None":
     metric without windows; Funding keeps its unit (its own selector)."""
     if metric == "funding" or not METRICS[metric]["windows"]:
         return None
+    if metric == "volatility":
+        return "1D"                                     # always on its Daily candles, the order size's measure
     return CANDLE_WORD.get(tf, tf) if metric in INDICATORS else tf
 
 
@@ -670,7 +693,9 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<button type="button" class="cbtn{" on" if spec.get("filter") else ""}" data-act="filter" aria-label="Filter">'
             f'{FUNNEL}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{"Highest" if order == "highest" else "Lowest"} first">'
-            f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else ""))
+            f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else "")
+            #: ITS METRIC SAID UNDER IT (Portfolio mandate rev. 3 §1.7): the description it was chosen by
+            + f'<div class="cdsc">{h(METRICS[spec["metric"]]["desc"])}</div>')
     #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
     body = "".join(row(c, f, spec=shown, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
                        oi_total=oi_total, here=c == here, net="main" if c in off else net) for c, f in rows[:TOP])
@@ -749,6 +774,11 @@ CSS = """
 .ctitle{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:62%;padding:0;border:0;background:none;
  color:#F2F2F0;font:600 15.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .ctn{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cdsc{margin:-2px 0 4px;font-size:12px;color:#8C8C88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlist{display:flex;flex-direction:column;margin-bottom:6px}.mlist button{display:flex;justify-content:space-between;
+ align-items:center;gap:10px;min-height:52px;padding:6px 4px;border:0;border-bottom:1px solid #1F1F24;background:none;
+ color:#F2F2F0;font:inherit;font-size:15px;text-align:left;cursor:pointer}.mlist button small{display:block;
+ font-size:12.5px;color:#9A9A96;margin-top:2px}.mlist button i{font-style:normal;color:#4ADE80}
 .chev{width:14px;height:14px;flex:none;stroke:#9A9A96;fill:none;stroke-width:2}
 .chd .dd,.chd2 .dd{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:2px;padding:3px 4px 3px 7px;
  border:1px solid #2A2A30;border-radius:9px;background:#141416;color:#C9C9C5;font:500 12.5px 'IBM Plex Sans',system-ui,sans-serif;
@@ -804,7 +834,8 @@ function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.
 //: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
 //: Funding's unit its own —; a condition on a retired window not read
 var RETIRED={"12h":1,"30d":1,"72h":1};
-function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;return (m==="rsi"||m==="adx"||m==="volatility")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
+function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;if(m==="volatility")return "1D";
+  return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
 function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify(s));
   if(s.metric!=="funding"&&M[s.metric].windows.length){o.window=tfw(s.metric,tf);if(RETIRED[s.window]&&s.filter)o.filter_window="retired";}
   if(o.where)o.where=o.where.map(function(c){return c.metric==="funding"||!M[c.metric].windows.length?c
@@ -833,7 +864,8 @@ function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highe
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"+(named?"":dd)+'<span class="grow"></span>'
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
-   +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
+   +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"")
+   +'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>";
   var n=r.length,foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
@@ -919,6 +951,11 @@ function fit(){if(!P||P.classList.contains("sheet"))return;var w=P.offsetWidth,l
   if(l+w>window.scrollX+innerWidth-8)P.style.left=Math.max(8,window.scrollX+innerWidth-w-8)+"px";}
 function foot(){return '<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
   +'<button type="button" class="pgo">Save</button></div>';}
+//: « RANKED BY », A LIST (Portfolio mandate rev. 3 §1.7, the v9 mockups, TradingView's column picker): each metric its
+//: name and its three or four words, the one chosen ✓
+function mlist(on){return '<div class="mlist">'+Object.keys(M).map(function(k){return '<button type="button" data-m="'+esc(k)
+  +'" class="'+(k===on?"on":"")+'"><span>'+esc(M[k].name)+"<small>"+esc(M[k].desc)+"</small></span><i>"+(k===on?"✓":"")
+  +"</i></button>";}).join("")+"</div>";}
 function chips(list,on,attr){return '<div class="pchips">'+list.map(function(x){return '<button type="button" '+attr+'="'+esc(x[0])
   +'" class="'+(x[0]===on?"on":"")+'">'+esc(x[1])+"</button>";}).join("")+"</div>";}
 function selectOf(cls,list,on){return '<select class="'+cls+'">'+list.map(function(x){return '<option value="'+esc(x[0])+'"'
@@ -960,7 +997,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
     var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
   function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'
-     +chips(Object.keys(M).map(function(k){return [k,M[k].name];}),s.metric,"data-m")
+     +mlist(s.metric)
      +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(where.map(condRow)).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(M[s.metric].name)+'">'
@@ -1045,7 +1082,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
         config = {k: v for k, v in config.items() if k != "scope"}
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
-                                      "sources": list(x["sources"]), "default": default_window(m)}
+                                      "sources": list(x["sources"]), "default": default_window(m), "desc": x["desc"]}
                                   for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,

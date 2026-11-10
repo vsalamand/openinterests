@@ -1,7 +1,8 @@
-"""VOLATILITY 14 IN MARKETS AND DATA (Portfolio mandate §1.8, §7.7): a column and a criterion as RSI 14 and ADX 14 —
-the bar's timeframe in candles (24h → 1D, 7d → 1W), no unit in its header —, its value a % with one decimal and no
-tone; on the asset page Data's « Volatility 14 · 1D », after the flows and before RSI 14 · 4H, the order size's own
-number (`chart.volatility_1d`); a market without it never shown with a value."""
+"""VOLATILITY IN MARKETS AND DATA (Portfolio mandate rev. 3 §1.7, §7.9; the v9 mockups): a column and a criterion as RSI
+14 and ADX 14 — ALWAYS ON 14 DAILY CANDLES, whatever the bar: the order size's measure —, under its title « Daily price
+swing, 14 days », no unit; its value a % with one decimal and no tone; on the asset page Data's « Volatility · 1D »,
+after the flows and before RSI 14 · 4H, the order size's own number (`chart.volatility_1d`); a market without it never
+shown with a value."""
 from __future__ import annotations
 
 import re
@@ -15,8 +16,7 @@ from tests.test_markets_columns import BASES, CAP, FACTS, text
 from tests.test_markets_facts import NOW, Reader, perps_rows, spot_rows
 
 #: THE FACTS PASS'S VOLATILITY: BTC and WIF read, SUI too young (under 50 candles: unknown, nothing written)
-VOL = {"BTC": {"1h": "0.41", "4h": "1.2", "1D": "2.96", "1W": "8.04"},
-       "WIF": {"1h": "1.9", "4h": "3.3", "1D": "8.96", "1W": "21.5"}}
+VOL = {"BTC": {"1D": "2.96"}, "WIF": {"1D": "8.96"}}
 EXTRA = {**FACTS, "markets": {c: {**v, **({"volatility": VOL[c]} if c in VOL else {})}
                               for c, v in FACTS["markets"].items()}}
 COL = {"metric": "volatility", "order": "highest", "window": "1D"}
@@ -27,12 +27,13 @@ def board(scope=None):
     return columns.board(CAP, bases=BASES, extra=EXTRA, config=cfg).split('<script id="oidata"')[0]
 
 
-def test_a_metric_as_rsi_its_windows_the_candles_its_default_the_day():
+def test_a_metric_always_on_the_daily_candles_its_three_words():
     m = columns.METRICS["volatility"]
-    assert (m["name"], m["windows"], m["default"], m["source"]) == ("Volatility 14", ("1h", "4h", "1D", "1W"), "1D",
-                                                                     "Hyperliquid")
+    assert (m["name"], m["windows"], m["default"], m["source"], m["desc"]) == (
+        "Volatility", ("1D",), "1D", "Hyperliquid", "Daily price swing, 14 days")
     assert "volatility" in columns.FROM_FACTS
-    assert [columns.tf_window("volatility", tf) for tf in columns.TIMEFRAMES] == ["1h", "4h", "1D", "1W"]
+    assert [columns.tf_window("volatility", tf) for tf in columns.TIMEFRAMES] == ["1D", "1D", "1D", "1D"]
+    assert all(len(x["desc"].split()) <= 5 for x in columns.METRICS.values())        # three or four words, each
 
 
 def test_its_value_a_percent_with_one_decimal_never_toned():
@@ -46,22 +47,23 @@ def test_the_column_ranks_the_markets_read_its_header_without_unit():
     assert re.findall(r'data-coin="([^"]+)"', page) == ["WIF", "BTC"]           # SUI not read: never shown
     assert '<div class="px cv">9.0%</div>' in page and '<div class="px cv">3.0%</div>' in page
     head = page.split('class="chd"')[1].split('class="row')[0]
-    assert "Volatility 14" in text(head) and "cmeta" not in head and "1D" not in text(head)
+    assert "> Volatility Daily price swing" in text(head) and "cmeta" not in head and "1D" not in text(head)
+    assert '<div class="cdsc">Daily price swing, 14 days</div>' in head
     assert "2 markets · Hyperliquid" in text(page)
-    #: THE BAR'S TIMEFRAME: 4h → the 4h candles', 7d → the weekly
-    assert '<div class="px cv">3.3%</div>' in board({"tf": "4h", "types": [], "where": []})
-    assert '<div class="px cv">21.5%</div>' in board({"tf": "7d", "types": [], "where": []})
+    #: WHATEVER THE BAR: 4h and 7d read the Daily too
+    for tf in ("4h", "7d"):
+        assert '<div class="px cv">9.0%</div>' in board({"tf": tf, "types": [], "where": []}), tf
 
 
-def test_a_criterion_in_percent_on_the_bar_s_candles():
+def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
     crit = {"metric": "volatility", "op": "at_least", "v": ["3"]}
-    assert markets_filters.chip_text(crit) == "Volatility 14 ≥ 3%"
-    assert markets_filters.label(crit) == "Volatility 14"
+    assert markets_filters.chip_text(crit) == "Volatility ≥ 3%"
+    assert markets_filters.label(crit) == "Volatility"
     t = columns.facts(CAP, BASES, EXTRA)
     scope = {"tf": "24h", "types": [], "where": [crit]}
     assert [c for c in t if columns.admit(t[c], scope) == "in"] == ["WIF"]                   # 8.96 ≥ 3; 2.96 not
     assert columns.admit(t["BTC"], scope) == "failed" and columns.admit(t["SUI"], scope) == "unknown"
-    assert columns.admit(t["BTC"], dict(scope, tf="7d")) == "in"                            # 8.04 on the weekly
+    assert columns.admit(t["BTC"], dict(scope, tf="7d")) == "failed"                        # the Daily's 2.96, at 7d too
     assert columns.clean({"columns": [COL], "scope": scope})["scope"]["where"] == [crit]
 
 
@@ -69,11 +71,11 @@ def _data(f):
     return text(asset_page.data_tab("WIF", f, oi_total=None, capture=CAP, cvd_pair=None, books=None))
 
 
-def test_data_says_volatility_14_on_the_day_after_the_flows_before_rsi():
+def test_data_says_volatility_on_the_day_after_the_flows_before_rsi():
     t = columns.facts(CAP, BASES, {**EXTRA, "markets": {"WIF": {**EXTRA["markets"]["WIF"], "rsi": {"4h": "61.25"}}}})
     data = _data(t["WIF"])
-    assert "Volatility 14 · 1D 9.0%" in data
-    assert data.index("Funding rate %") < data.index("Volatility 14") < data.index("RSI 14 · 4H")
+    assert "Volatility · 1D 9.0%" in data
+    assert data.index("Funding rate %") < data.index("Volatility · 1D") < data.index("RSI 14 · 4H")
     assert "Volatility" not in _data(columns.facts(CAP, BASES, FACTS)["WIF"])                # not read: nothing said
 
 
@@ -87,15 +89,15 @@ def test_markets_and_data_say_the_order_size_s_number(tmp_path):
     f = columns.facts(cap, {}, mf.load(tmp_path), now_ms=NOW)["WIF"]
     size = chart.volatility_1d(tmp_path, "WIF", now_ms=NOW) * 100
     assert columns.value(f, "volatility", "1D") == size
-    assert f"Volatility 14 · 1D {columns.pct(size)}" in _data(f)
+    assert f"Volatility · 1D {columns.pct(size)}" in _data(f)
 
 
 
 # -- in a real browser: the script draws what the server wrote, at every timeframe --------------------------------
 
 def test_the_script_draws_the_column_as_the_server_at_each_timeframe(tmp_path):
-    """The page's own script (`tfw`, its tone) against the server's render: 24h reads the Daily, 4h the 4h, 7d the
-    weekly — and no colour, as RSI 14."""
+    """The page's own script (`tfw`, its tone) against the server's render: every bar reads the Daily — and no colour,
+    as RSI 14."""
     import os
 
     import pytest
@@ -114,7 +116,7 @@ def test_the_script_draws_the_column_as_the_server_at_each_timeframe(tmp_path):
     with pw.sync_playwright() as play:
         b = play.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM")
                                     else {}))
-        for tf, want in (("24h", "9.0%"), ("4h", "3.3%"), ("7d", "21.5%")):
+        for tf, want in (("24h", "9.0%"), ("4h", "9.0%"), ("7d", "9.0%")):
             (tmp_path / tf).mkdir()
             scene = Vol(tmp_path / tf)
             columns.save(scene.root, {"columns": [COL], "phone": 0}, at_ms=CAP["t_ms"])
