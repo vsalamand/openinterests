@@ -29,16 +29,16 @@ def test_risk_three_lines_their_amounts_the_tolerance_tip_and_the_share_of_the_a
     page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
     rows = re.findall(r'<div class="pset rk"><span>([^<]+)(?:<button[^>]*data-tip="([^"]+)"[^>]*>.*?</button>)?</span>'
                       r'<a href="([^"]+)"><b>([^<]+)</b><i>›</i>(?:<small>([^<]+)</small>)?</a></div>', page)
-    assert rows == [("Trading capital", "", "portfolio/risk/set/?q=1", "$10,000", ""),
-                    ("Max drawdown", profile_page.DD_TIP, "portfolio/risk/set/?q=2", "20% · $42 daily swing", ""),
-                    ("Max loss per trade", "", "portfolio/risk/set/?q=3", "1% · $100", "10.2% of account")]
+    assert rows == [("Trading capital", "", "portfolio/risk/set/?q=1&amp;from=/portfolio/risk/", "$10,000", ""),
+                    ("Max drawdown", profile_page.DD_TIP, "portfolio/risk/set/?q=2&amp;from=/portfolio/risk/", "20% · $42 daily swing", ""),
+                    ("Max loss per trade", "", "portfolio/risk/set/?q=3&amp;from=/portfolio/risk/", "1% · $100", "10.2% of account")]
     assert "Set my risk</a>" not in page and "Usable" not in page and "Hyperliquid" not in page
 
 
 def test_risk_incomplete_says_dashes_and_set_my_risk_opens_the_first_missing(tmp_path, monkeypatch):
     profile.write_profile(tmp_path, "10000", at_ms=T)
     page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
-    assert page.count("<b>—</b>") == 2 and 'href="portfolio/risk/set/?q=2">Set my risk</a>' in page
+    assert page.count("<b>—</b>") == 2 and 'href="portfolio/risk/set/?q=2&amp;from=/portfolio/risk/">Set my risk</a>' in page
 
 
 def test_without_the_account_no_share_said(tmp_path, monkeypatch):

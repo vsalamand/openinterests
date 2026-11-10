@@ -69,7 +69,7 @@ def test_without_a_drawdown_set_my_risk_left_of_risk_and_the_page_s_account_chip
     doc.pop("max_drawdown_pct")
     (s.root / "profile.json").write_text(json.dumps(doc))
     page = s.desk.asset_page("avax", "0")
-    assert '<b class="rkrow"><a class="srk" href="/portfolio/risk/set/">Set my risk</a><button type="button" class="eb" ' \
+    assert '<b class="rkrow"><a class="srk" href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a><button type="button" class="eb" ' \
            'data-sheet="oirisk"' in page and '<a class="go"' not in page
     assert 'class="achip" data-sheet="oiacct">' in page and 'class="odot"' in page
 

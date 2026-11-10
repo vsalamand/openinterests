@@ -81,7 +81,7 @@ def test_the_search_lists_every_market_by_volume_and_opens_its_asset_s_page():
         BTC=("86004", 2.06e9), AAVE=("179.28", 1.3e7), BNB=("788.19", 1.05e7)),
         now_ms=ms(f["signal_expires_at"]) - 60_000)
     assert rows(body) == ["BTC", "AAVE", "BNB"]
-    assert body.count("<a class=\"row\"") == 3 and 'href="/asset/aave/"' in body and "/market/" not in body
+    assert body.count("<a class=\"row srch\"") == 3 and 'href="/asset/aave/"' in body and "/market/" not in body
     assert 'id="q" type="search"' in body and 'href="index.html">Cancel' in body
 
 
