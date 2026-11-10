@@ -521,10 +521,21 @@ def test_an_undated_base_or_one_dated_ahead_gives_no_order(tmp_path, sdk_types, 
     s = RecTN(tmp_path)
     s.confirm()
     path = s.tn.sc.root / "profile.json"
-    doc = {k: v for k, v in json.loads(path.read_text()).items() if k != "set_at"}
-    path.write_text(json.dumps({**doc, **({"set_at": set_at} if set_at else {})}))   # changed between Confirm and the send
+    doc = {k: v for k, v in json.loads(path.read_text()).items() if k not in ("set_at", "allocated_at")}
+    path.write_text(json.dumps({**doc, **({"allocated_at": set_at} if set_at else {})}))   # changed between Confirm and the send
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == [] and [l["why"] for l in s.tn.log("no_trade")] == [why]
+
+
+def test_a_max_risk_set_after_the_capital_never_re_dates_it(tmp_path, sdk_types):
+    """PORTFOLIO MANDATE §1.5: each setting its own date — a max risk saved (here dated ahead) leaves the capital's
+    date, the one the send checks, as it was: the order leaves."""
+    from openinterests.research.momentum_breakout import profile
+    s = RecTN(tmp_path)
+    s.confirm()
+    profile.write_risk(s.tn.sc.root, "pct", "100", at_ms=4070908800000)        # 2099
+    s.tn.cycle(dt=2)
+    assert len(s.tn.orders(buy=True)) == 1 and s.tn.log("no_trade") == []
 
 
 # -- review before the Testnet GO, BLOCKER on 5beb1b33: entry points and versioned data ----------------

@@ -106,11 +106,12 @@ def test_activate_from_the_list_through_the_builder_s_sheet(site, width):
     p = b.new_page(viewport={"width": width, "height": 900})
     p.goto(url)
     p.wait_for_selector('[data-sid="resting"] [role="switch"]')
+    here = p.url                                                      # the Playbook's (Portfolio rev. 3 §1.1)
     p.click('[data-sid="resting"] [role="switch"]')
     frame = p.frame_locator("iframe.oisheet")
     frame.locator(".sheet h3").wait_for()
     assert frame.locator(".sheet h3").inner_text() == "Activate · resting"
-    assert p.url == url                                               # the list stays, the sheet over it
+    assert p.url == here                                              # the list stays, the sheet over it
     frame.locator('.sheet [data-sa="1"]').click()
     p.wait_for_selector("iframe.oisheet", state="detached")
     p.wait_for_selector('[data-sid="resting"] [role="switch"][aria-checked="true"]')

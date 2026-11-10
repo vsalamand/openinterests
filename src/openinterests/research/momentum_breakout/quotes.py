@@ -58,18 +58,21 @@ SHOWN, CONFIRMED = "shown", "confirmed"
 
 def _leverage(qty, limit, plan, free, max_leverage) -> "tuple[int | None, str]":
     """The isolated leverage of an order of `qty` at `limit` on `free` (`margin.choose`: the highest whose
-    estimated liquidation lies beyond the plan's stop, then the margin it needs), or (None, why)."""
+    estimated liquidation lies beyond the plan's stop, at most the leverage chosen for the trade, then the margin it
+    needs), or (None, why)."""
     return mg.choose(notional=D(str(qty)) * D(str(limit)), limit=limit, stop=plan["initial_stop"],
-                     short=tn.is_short(plan), free=free, max_leverage=max_leverage)
+                     short=tn.is_short(plan), free=free, max_leverage=max_leverage,
+                     at_most=plan.get("forced_leverage"))
 
 
-def _above_sealed(size, sealed_qty) -> str:
+def _above_sealed(size, sealed_qty, *, capital: bool = True) -> str:
     """THE SEALED FICHE'S QUANTITY CAP (Vincent, 2026-10-13): sealed on the allocated capital when the order was
-    proposed; a size above it — the allocation raised since — would be refused by the runner at the send."""
+    proposed; a size above it — the allocation raised since — would be refused by the runner at the send. Without a
+    trading capital (R6 §2.2), sealed at the price the trade was prepared at: the book moved toward the stop."""
     if sealed_qty is None or D(str(size)) <= D(str(sealed_qty)):
         return ""
     return (f"the size {size} is above the {D(str(sealed_qty)).normalize():f} sealed when this order was proposed: "
-            "the allocated capital changed since")
+            + ("the allocated capital changed since" if capital else "the price moved toward the stop"))
 
 
 def _not_sealed(size, sealed_qty) -> str:
@@ -112,7 +115,8 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
     size, why = tn.size_at(plan, limit, sz_decimals)
     if size is None:
         return None, why
-    why = _not_sealed(size, sealed_qty) if prepared else _above_sealed(size, sealed_qty)
+    why = (_not_sealed(size, sealed_qty) if prepared
+           else _above_sealed(size, sealed_qty, capital=tn.allocated(plan) is not None))
     if why:
         return None, why
     lev, why = _leverage(size, limit, plan, free, max_leverage)
@@ -123,7 +127,7 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
     return {"limit_px": str(limit), "qty": str(size), "book": str(book), "side": "short" if short else "long",
             "leverage": lev, "margin": mg.ISOLATED,
             #: THE BASE THE VALUE IS CAPPED ON: the allocated capital (Vincent, 2026-10-13)
-            "base": format(tn.allocated(plan), "f"), "stop": str(stop),
+            "base": None if tn.allocated(plan) is None else format(tn.allocated(plan), "f"), "stop": str(stop),
             "risk_usd": str((size * abs(lim - stop)).quantize(D("0.01"))),
             "notional_usd": str((size * lim).quantize(D("0.01"))),
             #: THE RISK THE SIZE WAS COMPUTED ON, and where it comes from (Vincent, 2026-10-12): the strategy's
@@ -158,7 +162,8 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
         return why
     if D(str(size)) != D(q["qty"]):
         return f"the size at the limit is now {size}, not {q['qty']}"
-    why = _not_sealed(q["qty"], sealed_qty) if q.get("tif") == "Gtc" else _above_sealed(q["qty"], sealed_qty)
+    why = (_not_sealed(q["qty"], sealed_qty) if q.get("tif") == "Gtc"
+           else _above_sealed(q["qty"], sealed_qty, capital=tn.allocated(plan) is not None))
     if why:
         return why
     lev, why = _leverage(q["qty"], q["limit_px"], plan, free, max_leverage)

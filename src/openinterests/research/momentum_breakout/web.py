@@ -242,8 +242,8 @@ def _trade_block(f, p) -> list:
              f'<div>Stop loss <b>{h(_px(f, p["stop"]))}</b> · {stop_pct} · resting on the exchange</div>',
              f'<div>Target <b>{h(_px(f, p["target"]))}</b> · {h(t["kind"])} · sell all</div>',
              f'<div>Risk <b>{h(_money(-p["risk"]))}</b> · '
-             f'{(p["risk"] / base * 100).quantize(D("0.01"))}% of '
-             f'${base:,.0f} at the stop</div>', '</div>']
+             + (f'{(p["risk"] / base * 100).quantize(D("0.01"))}% of ${base:,.0f} ' if base else "")
+             + 'at the stop</div>', '</div>']
     #: NO TRAILING STOP (Vincent, 2026-10-07): the Target or the stop ends the trade
     return lines
 

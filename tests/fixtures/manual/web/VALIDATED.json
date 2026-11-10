@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "2c8aff311d8d0f58967c3c826309b079fc359c8cb9cfdfe78da17a5712cf12d3",
-  "asset-empty": "a0afaf96233329d2943bd4d1ad053b6c48173a9d8632b2f9707128aaf99ff6fa",
-  "asset-history": "dbbb7a5b5472be161f8283443052ab63b6c8d5b8908450f3079df615f19ba19c",
-  "asset-order-on-the-book": "badc34b8147f8186ed780b1674f0161bcc2d38557886bac5b94b946043a8dba5",
-  "asset-position": "c60d393c07b91e398b36773b569eb29eed6277a9746cceea7e697acfd3352db8",
-  "asset-prepared": "d3e0d71229504ed021d24ce73a7d56e2545c13c0219b449ec993a5f445630d92"
+  "asset-confirm": "ab44a91998733054cbe116fcc8b3a6be8cd77e2c24df8552c3063427b067f595",
+  "asset-empty": "d3f07302ec92c986a4ec6a26c7abaab2e2a0ffeb89a43e0513b2d22c644f84db",
+  "asset-history": "cfdf7bc37790b20308d0abd3ffd658d770e5550ef98ba64ef9aa1e3cfed6e371",
+  "asset-order-on-the-book": "db5a9996510c47255e7d0889b95770f012c4c081a75ce63a5dbca8698de59929",
+  "asset-position": "c56aa1402e68de7f9d4bd60a9a56ed71f20dd9a9c699c8a7f2b344e2cca4aade",
+  "asset-prepared": "2f7c991ab25ab9070cabcb84b23b7a66e4c7ceab9b375e9828afcd183863737e"
  },
  "validated": {
   "by": "Vincent",
@@ -111,5 +111,20 @@
   ],
   "what": "visible: the search in the navigation bar of every page; on Markets and an asset's left pane, the global filters' bar and the one timeframe — no period menu in a column's header, Funding's unit kept (cadrage reviews/50, maquettes v7 and D1 – D5 validated by Vincent 2026-11-09); every other byte identical, proved on the PR",
   "status": "awaiting Vincent's validation of the real screens: the PR waits for his ratification, which is that validation"
+ },
+ "portfolio_uxp2": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Je valide les écrans présentés avec ces raccords à terminer dans le lot »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "what": "Portfolio (mandate rev. 3 – 3.4, mockups v9): Markets · Portfolio in the navigation and the desktop's account chip; Positions in one list (Not managed, Pending order), Stats, Trade journal; Risk and Set my risk; the trade block sized on the Profile — never blocked by an incomplete Profile nor an unread volatility, the risk and the leverage chosen per trade; Volatility in Markets. Old Capital and risk page retired.",
+  "status": "validated by Vincent on the real screens (UX-P2), https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8"
  }
 }

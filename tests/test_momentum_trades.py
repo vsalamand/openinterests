@@ -78,7 +78,7 @@ def test_a_closed_trade_is_the_trade_block_with_its_real_exit_and_fees(tmp_path)
                  ("Fees", "−$0.08"), ("Period", "4 Oct 08:04 → 23:20")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
     assert 'class="posblk' not in page and "RR" not in block and "Orders" not in page and "/orders/" not in page
-    assert 'href="journal.html"' in page and 'id="oidecide"' not in page
+    assert 'href="portfolio/journal/"' in page and 'id="oidecide"' not in page
 
 
 def test_no_order_has_a_page_and_its_former_address_leads_to_the_trade(tmp_path):
@@ -97,13 +97,11 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
     brent["entry_window"] = dict(brent["entry_window"], triggered_price="102.34")
     brent["result"] = {"state": "incomplete", "exit": {"price": "102.26", "at": "2026-10-05T00:00:07.727Z"}}
     #: NET SINCE LOT 4 (swing product mandate): AAVE #3's real fills, no funding hour inside the trade
-    files = trades.pages([AAVE, brent], root=a_root(tmp_path), capture=None, marks={}, account=None,
-                         address="0xabc", read=lambda a: FILLS, read_funding=lambda a, s: [])
-    page = files["journal.html"]
-    assert 'data-v="taken">Taken' in page and "All" not in page.split("jseg")[1][:200]
-    taken, not_taken = page.split('data-view="taken"')[1], page.split('data-view="not" hidden')[1]
-    assert "Net P&amp;L" in taken and "−$1.96" in taken and "1 trade · −1.1R" in taken
-    assert "Close long · Stop · Momentum Breakout Swing v6</div><div class=\"sub\">15 h · Sun 4 Oct 23:20" in taken
+    #: THE TRADE JOURNAL IS THE ACCOUNT'S SINCE THE V9 (Portfolio mandate rev. 3 §1.4): AAVE #3's net, −$1.96, is its
+    #: line on the real fills (`tests/test_portfolio_stats_journal.py`); the plans not taken, their reference net, go
+    #: to the Playbook (§1.8, lot E) — read here on their function until then
+    page = trades.journal_body([AAVE, brent], summary={}, closes={}, nets={})
+    not_taken = page.split('data-view="not" hidden')[1]
     #: NET SINCE LOT 4 (Vincent, 2026-10-14): BRENT's follow is incomplete, so « — », counted unknown
     assert "Reference · net" in not_taken and "1 plan · outcome unknown" in not_taken and "incomplete" not in not_taken
     assert "Plan ended · Mon 5 Oct 02:00" in not_taken
@@ -111,10 +109,11 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
 
 def test_positions_list_the_open_trades_with_their_p_and_l():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
-    assert "Positions" in body and "Price · PnL" in body and "● Open" in body and "+0.55%" in body
+    #: NO BOOK READ: its TP and SL unknown, loading — never the plan's (independent review of UX-P2)
+    assert "+$0.50" in body and "$91.28" in body and 'TP/SL <span class="oi-sk"' in body
     held = copy.deepcopy(AAVE)
     held["status"] = "closed"
-    assert "No position open." in trades.positions_body([held], marks={}, capture=None)
+    assert '<div class="empty">No position</div>' in trades.positions_body([held], marks={}, capture=None)
 
 
 def test_a_sum_without_a_known_outcome_is_unknown_not_zero():
@@ -150,7 +149,7 @@ def test_a_plan_not_taken_keeps_its_page_in_the_one_template(tmp_path):
     for k, v in (("Buy limit", "$187.86"), ("Reference entry → exit", "$182.00 → $177.91"),
                  ("Period", "4 Oct 06:00 → 23:19")):
         assert f"<span>{k}</span><b>{v}</b>" in block, k
-    assert "<span>TP</span>" in block and "<span>SL</span>" in block and 'href="journal.html"' in page
+    assert "<span>TP</span>" in block and "<span>SL</span>" in block and 'href="portfolio/journal/"' in page
 
 
 def test_a_plan_closed_by_its_target_before_any_entry_ends_then_not_at_its_expiry():

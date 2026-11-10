@@ -108,10 +108,10 @@ def test_a_manual_plan_is_sized_on_the_profile_s_max(tmp_path):
 
 
 @pytest.mark.parametrize("setup, why", [
-    (lambda root: None, profile.NOT_ALLOCATED),
-    (lambda root: profile.write_profile(root, "500", at_ms=NOW), profile.NO_MAX),
+    (lambda root: None, profile.NO_RISK),
+    (lambda root: profile.write_profile(root, "500", at_ms=NOW), profile.NO_RISK),
 ])
-def test_no_profile_no_figure(tmp_path, setup, why):
+def test_no_max_loss_and_no_risk_typed_no_figure(tmp_path, setup, why):
     setup(tmp_path)
     plan = profile.attach(tmp_path, recs.as_plan(_make(tmp_path), NOW))
     assert "risk_budget" not in plan and plan["risk_unset"] == why

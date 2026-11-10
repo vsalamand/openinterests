@@ -227,24 +227,23 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "journal": "99b926748568d11e6346c15b0d17d691397f0b30a9e08d7ae689f56ac9e58c39",
+  "journal": "f8730fa269943f00b7da82f9fc2a1409519ceb998ca6bace7345c1c170cfec73",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
-  "plan-after-the-fill": "3dcc55c933abeb6631010d51ec892465f0e639bbeedbe2a314d1b40ec478908f",
-  "plan-before-the-trade": "f53ce218e37970a4340abe0720f3a58b0cf61b53a54e3ae8193a44a27034d894",
-  "plan-valid-again": "86a5cee354e3f5749de46f355c6a0d05c81e9756ae1aa8aa0ec3eafe6d9bb7cd",
-  "position-sui": "1dba19e6e561468e0bce5e5c81e469c87ecf5f45b953a6236893f9058d8099c4",
-  "positions": "79bd6c2115cdd4c249646c6b4b0b47fb27ace09472c953cd6225db581cab3166",
-  "profile-capital-above": "ea13d211d9cfd8cbcd207ed1a22780471574727ff9fb496a1535e0798482ef9f",
-  "profile-capital-not-set": "4952314aa718c9fe4983d9fb2b429d70e5091b44d47bb6d60789a7ba50ed4a69",
-  "profile-capital-unknown": "81ee99faf651ffb840924571585f0e8a04f6894293a94e3d77de2ebda374081a",
-  "profile-capital-within": "301e125ca3a588bf556dfc37ba1eab36b306258a13e3903d53ff59cd312fd9ee",
+  "plan-after-the-fill": "5eb230c3be127d098b5af37580e88438616b535893ff07c2b339ec5b11543c62",
+  "plan-before-the-trade": "7884d5e403c783adc3d2cea4859b82eb26d855b16b847800a0104ed6391e0b84",
+  "plan-valid-again": "b907fa1102c8ddcadf63bde4ad8f3765a37f1301b3b4bdbb7bc9e51bc16f591f",
+  "position-sui": "a22cdfb53c200f8ce7e0e75e4fe01aca0d637a9c1e8a5099fcd96b1de4472704",
+  "positions": "53eceecc74e417fbfa925d034714ad299aae1e2a17adde147bbfbc5a895904e5",
   "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
-  "screener-0601": "2fe0e0ed725d7ee1fa22d72e9d356c65afa27d0daf3137b4570755870df42c4b",
-  "screener": "6d93a899f70d43f1d176612d3381a693f53d8b1d1a42f8ba618525d6706291a5",
-  "search": "27358e27f03213f240d9e78af5ceca6a50432a8b8cf9f189344bfd97a5c6e7b9",
-  "trade-closed": "30e3476aca231d8810886c8e1343de2ffb475064cc75be75f4f459efd4ed0725",
-  "profile-notifications-close": "d92fbd2d73ee8829090f98eacd0ce3c7a517d4cda7202cdb633f7922b62371ac",
-  "profile-notifications-times": "502089bf9c6e7529b8bdf5fb92d9ed545d7c32d1cdb1ff531a143ae419d3d5ed"
+  "screener-0601": "2c3ba3ea005c5a0eb6332bccf5bb3221e257cbca537fcd35cf022f08eae5d490",
+  "screener": "90aafa7b54998176c13e167669b175c3c40ea0a27635c318a25da433877f5b91",
+  "search": "54430d17d92e44d6fd9b8bb2d382dbadc42581ad68c52ff9c241d37dfe4e4ed0",
+  "trade-closed": "eb8f67597aed5150c662f36e085be95cc8bcc1d2f32ef0389ae6f18ae20a1379",
+  "profile-notifications-close": "9a3a9b4f12443a23e1399a22bc62ffa7f248b69de32222d388c412081934cfad",
+  "profile-notifications-times": "648ebaf3c2bf70deb8842b2483c57cf03de56071a103a46db89f0beeb327ffd7",
+  "portfolio-risk": "482ed54b519dc58f627de312cbf73d70f88b32a8bc40a02bea4d50422c13c844",
+  "portfolio-risk-set": "05aa49c0680b4e51c69ccd75b504ab2f2e9497aa6137e6c6a587a689cf409250",
+  "portfolio-settings": "3d2ebc7389efc3e510df3d55eba19d7a7a4cc535853cd2074ca1ea5939b0a60e"
  },
  "repinned": [
   {
@@ -392,5 +391,35 @@
   ],
   "what": "visible: the search in the navigation bar of every page; on Markets and an asset's left pane, the global filters' bar and the one timeframe — no period menu in a column's header, Funding's unit kept (cadrage reviews/50, maquettes v7 and D1 – D5 validated by Vincent 2026-11-09); every other byte identical, proved on the PR",
   "status": "awaiting Vincent's validation of the real screens: the PR waits for his ratification, which is that validation"
+ },
+ "portfolio_uxp2": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Je valide les écrans présentés avec ces raccords à terminer dans le lot »",
+  "pages": [
+   "journal",
+   "plan-after-the-fill",
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "position-sui",
+   "positions",
+   "screener-0601",
+   "screener",
+   "search",
+   "trade-closed",
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings"
+  ],
+  "retired": [
+   "profile-capital-above",
+   "profile-capital-not-set",
+   "profile-capital-unknown",
+   "profile-capital-within"
+  ],
+  "what": "Portfolio (mandate rev. 3 – 3.4, mockups v9): Markets · Portfolio in the navigation and the desktop's account chip; Positions in one list (Not managed, Pending order), Stats, Trade journal; Risk and Set my risk; the trade block sized on the Profile — never blocked by an incomplete Profile nor an unread volatility, the risk and the leverage chosen per trade; Volatility in Markets. Old Capital and risk page retired.",
+  "status": "validated by Vincent on the real screens (UX-P2), https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8"
  }
 }

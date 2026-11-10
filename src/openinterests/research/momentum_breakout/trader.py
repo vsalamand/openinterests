@@ -838,7 +838,8 @@ class Trader:
         facts, why = mg.isolate(coin=coin, notional=notional, limit=limit, stop=plan["initial_stop"],
                                 short=short, free=free, max_leverage=self._max_leverage.get(coin, 0),
                                 set_leverage=self.tx.set_isolated_leverage,
-                                read_leverage=read_leverage, confirmed=confirmed)
+                                read_leverage=read_leverage, confirmed=confirmed,
+                                at_most=plan.get("forced_leverage"))
         if why:
             return why
         self._note("margin", intention_id=ident, coin=coin, mode=facts["mode"],
@@ -2096,6 +2097,9 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
         from . import profile
         cap = profile.allocated(root)
         if not cap:
+            #: A MANUAL TRADE IS SIZED WITHOUT ONE (R6 §2.2, Vincent 2026-11-10): no value cap, no base read
+            if plan.get("origin") == profile.MANUAL:
+                return plan
             raise BaseUnread(profile.NOT_ALLOCATED)
         #: DATED, or no order (review before the Testnet GO, 2026-10-10): a figure Vincent sets, not a market
         #: reading — no age limit is set (his decision to make); undated, or dated after now, is refused

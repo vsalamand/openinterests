@@ -160,9 +160,10 @@ def _card(r: dict, number: int, *, price=None, off: "str | None", page_url=None,
     from openinterests.research import recommendations as _recs
     view = _recs.as_fiche(r, number=number)
     view["approval"] = None
-    #: THE ORDER'S RISK, as the service read it from the profile with the card (Vincent, 2026-10-12)
+    #: THE ORDER'S RISK, as the service read it from the profile with the card (Vincent, 2026-10-12), and the asset's
+    #: daily volatility read with it (Portfolio mandate rev. 3 §1.6): the card's size is the page's
     read = (testnet or {}).get("plan") or plan or {}
-    for k in ("risk_budget", "risk_unset"):
+    for k in ("risk_budget", "risk_unset", "vol_1d"):
         if read.get(k):
             view[k] = read[k]
     if _long(r):
@@ -647,9 +648,10 @@ def testnet_proposal(r: dict, number: int, now_s: int, *, account: str, sz_decim
                        + f"limit; {sized} at that limit on the base re-read then; any quantity "
                          f"not filled at once is cancelled"),
         "limit_px": limit, "quantity": float(cap),
-        #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it
-        "notional_estimate": f"at most {fmt_usd(tn.allocated(plan))}",
-        "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"]),
+        #: THE VALUE CAP IS THE ALLOCATED CAPITAL (Vincent, 2026-10-13), as `quantity_cap` seals it — a manual trade
+        #: without one (R6 §2.2), its sealed quantity at its limit
+        "notional_estimate": f"at most {fmt_usd(tn.allocated(plan) or D(str(cap)) * D(str(limit)))}",
+        "risk_to_stop": str(risk), "funded_capital": str(plan["risk_budget"]["allocated_usd"] or "not set"),
         "exposure_after": f"at most {cap} {r['instrument']} {r['direction']}, on {_where()}",
         #: THE RULE AFTER THE FILL, SEALED (lot 6b): approving the order approves it; a hold adds nothing
         "expected_return": (f"the position {'bought back' if r['direction'] == 'short' else 'sold'} at the Target "

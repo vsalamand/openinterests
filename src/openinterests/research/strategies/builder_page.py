@@ -1617,7 +1617,7 @@ def builder_page(ident: str, name: str) -> str:
     from openinterests.research.momentum_breakout import trade_view
     #: THE TRADE PAGE'S OWN BLOCK STYLE (#746), aligned on the Builder's column
     body = (pages.CSS + CSS + EMBED_CSS + "<style>" + trade_view.CSS + "#btrade .v6 .tb,#btrade .v6 .sec{margin-left:0;margin-right:0}</style>" + '<div class="btop"><div class="brow">'
-            f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
+            f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'
@@ -1635,5 +1635,5 @@ def builder_page(ident: str, name: str) -> str:
             '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span id="bsheetlbl">Preview</span><span>⌃</span></button>'
             f'<script type="application/json" id="oicat">{json.dumps(k).replace("</", "<\\/")}</script>'
             f'<script src="{chart.LIBRARY_FILE}"></script><script>{SCRIPT}</script>')
-    return ui.shell(f"{name} · builder", "Playbook", STILL + body, tabs=False)
+    return ui.shell(f"{name} · builder", "Portfolio", STILL + body, tabs=False)
 

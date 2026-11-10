@@ -33,4 +33,7 @@ markers = [
     # désélectionne toujours (réforme du 2026-09-21 : le produit éditorial
     # qui les motivait est mort) ; lancés à la main, un skip reste un échec.
     "render: launches a real headless browser; deselected by the ordinary CI lane",
+    # LA VOLATILITÉ RÉELLE — les scènes ont des marchés calmes (`tests/conftest.py`) ; un test qui lit les
+    # bougies journalières gardées pour la taille d'un ordre le dit.
+    "real_volatility: reads the kept Daily candles for an order's size instead of the scenes' quiet markets",
 ]

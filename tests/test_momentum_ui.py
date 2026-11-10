@@ -53,9 +53,8 @@ def test_a_position_shows_its_p_and_l_since_the_fill_at_testnet_s_price():
     from openinterests.research.momentum_breakout import trades
     body = trades.positions_body([AAVE], capture=capture_of(AAVE=("182.3", 10488289)),
                                  marks={"AAVE": D("182.565")})
-    assert rows(body) == ["AAVE"] and "● Open" in body
-    assert "$182.57" in body or "$182.565" in body
-    assert "+0.55%" in body and 'data-net="test"' in body
+    assert rows(body) == ["AAVE"] and "$182.57" in body                    # the price now, a desktop's column
+    assert "+$0.50" in body and 'data-net="test"' in body
 
 
 def test_an_ended_plan_or_one_already_decided_is_not_a_candidate():
@@ -99,7 +98,7 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
     assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}
-    assert "OpenInterests</span>" not in page and "<summary>Testnet<svg" in page
+    assert "OpenInterests</span>" not in page and '<span class="netl">Testnet</span>' in page
 
 
 def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):
@@ -108,9 +107,9 @@ def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):
     cap.append(tmp_path, {**capture_of(AAVE=("182.3", 10488289)), "t_ms": SUN_1000 - 60_000})
     files = pages.render_live(tmp_path, [AAVE], rendered_ms=SUN_1000, marks={"AAVE": D("182.565")})
     assert files["index.html"] == files["screener.html"]
-    assert "Updated 09:59" in files["index.html"] and "$10.5M Vol" in files["positions.html"]
+    assert "Updated 09:59" in files["index.html"] and 'data-coin="AAVE" data-kind="held"' in files["portfolio/index.html"]
     assert {"search.html", "positions.html"} <= set(files)
-    assert 'href="positions.html"' in files["index.html"] and "+0.55%" in files["positions.html"]
+    assert 'href="portfolio/"' in files["index.html"] and "+$0.50" in files["portfolio/index.html"]
 
 
 def test_the_latest_capture_is_today_s_last_one_or_none(tmp_path):

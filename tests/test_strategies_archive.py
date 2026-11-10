@@ -24,12 +24,12 @@ def test_an_archived_strategy_leaves_the_list_and_keeps_everything(tmp_path):
     e.save("ttttt")
     e.archive("ttttt")
     files = pages.render(tmp_path)
-    listing = files["strategies/index.html"]
+    listing = files["portfolio/playbook/index.html"]
     assert "ttttt" not in listing and "Archived" not in listing               # out of the list (Vincent, 2026-10-15)
     assert "strategies/ttttt/edit/index.html" in files                         # its page kept
     assert [v["version"] for v in store.versions(tmp_path, "ttttt")] == [1]
     assert e.draft("ttttt")["archived"] is True
     e.restore("ttttt")
-    listing = pages.render(tmp_path)["strategies/index.html"]
+    listing = pages.render(tmp_path)["portfolio/playbook/index.html"]
     assert "Archived" not in listing and e.draft("ttttt")["archived"] is False
-    assert "ttttt" in listing.partition("+ New strategy")[2]             # listed again, under « + New strategy » (2026-10-15)
+    assert "ttttt" in listing.partition("+ New strategy")[0]             # listed again, above « + New strategy » (the v9)

@@ -166,35 +166,31 @@ def states(root) -> dict:
             "position-sui": position, "trade-closed": closed_trade,
             "screener": screener,
             "screener-0601": screener_0601, "search": search, "journal": journal,
-            "scan-0600": scan, "positions": positions,
-            **profile_states(root.parent)}
+            "scan-0600": scan, "positions": positions, **portfolio_states(root.parent)}
 
 
-#: PROFILE › CAPITAL AND RISK (Vincent, 2026-10-12/13): the page's four states, on the Testnet account as the
-#: test doubles answer it ($81.03 on the main perp dex, xyz empty): allocated above, within, not set; a read cut
-PROFILE_STATES = ("profile-capital-above", "profile-capital-within", "profile-capital-not-set",
-                  "profile-capital-unknown")
+#: PORTFOLIO › RISK, SET MY RISK, SETTINGS (Portfolio mandate rev. 3 §1.5, §1.8; validated on the real screens by
+#: Vincent, 2026-11-10): the v9's scene — capital $10,000, drawdown 20 %, max loss 1 % —, the account at $964.96
+PORTFOLIO_STATES = ("portfolio-risk", "portfolio-risk-set", "portfolio-settings")
 
 
-def profile_states(base) -> dict:
-    from openinterests.research.momentum_breakout import profile, profile_page
-    from tests.test_momentum_profile import ADDR, NOW as P_NOW, fake_info
-    out = {}
-    for name, allocated, post in (("above", "400", fake_info()), ("within", "50", fake_info()),
-                                  ("not-set", None, fake_info()), ("unknown", "400", None)):
-        r = base / f"profile-{name}"
-        r.mkdir(exist_ok=True)
-        if allocated:
-            profile.write_profile(r, allocated, at_ms=P_NOW - 60_000)
-        profile.write_risk(r, "pct", "1", at_ms=P_NOW - 60_000)
-        if post is None:                                       # a good read at 16:20, then a cut one
-            profile.account(r, ADDR, dexes={"xyz"}, now_ms=P_NOW - 10 * 60_000, post=fake_info())
-            post = fake_info(fail="clearinghouseState")
-        acct = profile.account(r, ADDR, dexes={"xyz"}, now_ms=P_NOW, post=post)
-        with ui.account(ADDR):
-            out[f"profile-capital-{name}"] = profile_page.capital_page(
-                profile=profile.read_profile(r), risk=profile.read_risk(r), account=acct, strategy_dexes={"xyz"})
-    return out
+def portfolio_states(base) -> dict:
+    from openinterests.research.momentum_breakout import portfolio_page, profile, profile_page
+    r = base / "portfolio"
+    r.mkdir(exist_ok=True)
+    profile.write_profile(r, "10000", at_ms=NOW)
+    profile.write_max_drawdown(r, "20", at_ms=NOW)
+    profile.write_risk(r, "pct", "1", at_ms=NOW)
+    was = portfolio_page.VALUE
+    portfolio_page.VALUE = D("964.96")
+    try:
+        with ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 3):
+            files = profile_page.render(r, address="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", strategy_dexes=(),
+                                        now_ms=NOW)
+    finally:
+        portfolio_page.VALUE = was
+    return {"portfolio-risk": files["portfolio/risk/index.html"], "portfolio-risk-set": files["portfolio/risk/set/index.html"],
+            "portfolio-settings": files["portfolio/settings/index.html"]}
 
 
 def _pinned(text: str) -> str:
@@ -207,7 +203,7 @@ def _pinned(text: str) -> str:
                                    "position-sui", "trade-closed",
                                    "screener",
                                    "screener-0601", "search", "journal",
-                                   "scan-0600", "positions", *PROFILE_STATES])
+                                   "scan-0600", "positions", *PORTFOLIO_STATES])
 def test_each_page_reads_exactly_as_the_reference(root, state):
     text = _pinned(states(root)[state])
     path = HERE / f"{state}.html"
@@ -236,7 +232,9 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     assert "1.15 AAVE · $210" in pre and "−$4.97" in pre and "At the buy limit" not in pre and "2.1×" not in pre
     assert "181.57" not in pre.split("oiTimeframes(document")[1]
     assert "+0.3R" in s["plan-after-the-fill"]
-    assert "+0.55%" in s["positions"] and "● Open" in s["positions"]
+    #: PORTFOLIO'S POSITIONS (the v9, validated 2026-11-10): AAVE long 0.5 at 182.57 from 181.57, +$0.50
+    assert '<span class="pill side">Long</span>' in s["positions"].split('data-coin="AAVE"')[1].split("</a>")[0]
+    assert "+$0.50" in s["positions"] and "● Open" not in s["positions"]
     #: MARKETS IN COLUMNS (UX-M2 validated, 2026-11-02): AAVE held says « Long » on its row, which opens its asset's
     #: page — the position itself on Positions; no plan to decide in Markets (A4: a recommendation lives in Telegram)
     import re as _re

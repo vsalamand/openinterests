@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import re
-import threading
 from decimal import Decimal, InvalidOperation
 
 from . import ui
@@ -48,7 +47,31 @@ METRICS = {
     #: 14 candles of the timeframe's unit — 1D, 14 days
     "rsi": {"name": "RSI 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
     "adx": {"name": "ADX 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
+    #: VOLATILITY (Portfolio mandate rev. 3 §1.7): ATR 14 ÷ last close, a % — the order size's measure, ALWAYS ON 14 DAILY
+    #: CANDLES whatever the bar (the v9 mockups), its candles the same
+    "volatility": {"name": "Volatility", "windows": ("1D",), "default": "1D",
+                   "source": "Hyperliquid"},
 }
+#: EACH METRIC SAID IN THREE OR FOUR WORDS, for a novice (Portfolio mandate rev. 3 §1.7, the v9 mockups): where it is
+#: chosen (« Ranked by ») and under its column's title — as TradingView's screener column picker
+DESC = {
+    "oi": "Value of open contracts",
+    "volume_usd": "Perps traded, in dollars",
+    "volume_spot": "Spot traded, in dollars",
+    "spot_cvd": "Spot buyers minus sellers",
+    "funding": "Paid between longs and shorts",
+    "oi_change": "Open contracts change",
+    "volume_change": "Trading activity change",
+    "price_change": "Price change",
+    "cvd_perps": "Perps buyers minus sellers",
+    "spot_volume_change": "Spot activity change",
+    "spot_cvd_pct": "Spot buying pressure",
+    "rsi": "Overbought or oversold",
+    "adx": "Trend strength",
+    "volatility": "Daily price swing, 14 days",
+}
+for _m, _x in METRICS.items():
+    _x["desc"] = DESC[_m]
 #: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
 #: (`strategies.markets_sources`); the others greyed in the menu
 SOURCES_OF = {"oi": ("Hyperliquid", "Binance"), "oi_change": ("Hyperliquid", "Binance"),
@@ -58,7 +81,7 @@ for _m, _x in METRICS.items():
     _x["sources"] = SOURCES_OF.get(_m, (_x["source"],))
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
-              "volume_usd", "volume_spot")
+              "volume_usd", "volume_spot", "volatility")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active
@@ -85,6 +108,7 @@ TIMEFRAMES = ("1h", "4h", "24h", "7d")
 MAX_SCOPE = 6
 #: AN INDICATOR'S PERIOD IS ITS CANDLES' (TradingView's convention): 24h = 1D, 7d = 1W
 CANDLE_WORD = {"24h": "1D", "7d": "1W"}
+INDICATORS = ("rsi", "adx", "volatility")
 #: THE WINDOWS RETIRED (D1, validated 2026-11-09): a condition kept on one is never carried over to another period with
 #: its threshold — it reads as not read until the migration removes it and says so (`scripts/machine/markets_migrate.py`)
 RETIRED = ("12h", "30d", "72h")
@@ -268,7 +292,9 @@ def tf_window(metric: str, tf: str) -> "str | None":
     metric without windows; Funding keeps its unit (its own selector)."""
     if metric == "funding" or not METRICS[metric]["windows"]:
         return None
-    return CANDLE_WORD.get(tf, tf) if metric in ("rsi", "adx") else tf
+    if metric == "volatility":
+        return "1D"                                     # always on its Daily candles, the order size's measure
+    return CANDLE_WORD.get(tf, tf) if metric in INDICATORS else tf
 
 
 def effective(spec: dict, scope: "dict | None") -> dict:
@@ -473,13 +499,12 @@ def load(root) -> dict:
     return out
 
 
-#: ONE SAVE AT A TIME (verification-contradictoire): the desk serves requests in threads — two saves reading the same
-#: version at once would both pass the check, the second erasing the first
-_SAVING = threading.Lock()
-
-
 def _write(root, change, *, version_key: str, base) -> dict:
-    with _SAVING:
+    """ONE SAVE AT A TIME (verification-contradictoire): the desk serves requests in threads — two saves reading the
+    same version at once would both pass the check, the second erasing the first; `profile.json`'s one lock
+    (Portfolio mandate §1.5), the capital's, the risk's and Notifications' writes held off too."""
+    from . import profile
+    with profile.locked(root):
         return _write_locked(root, change, version_key=version_key, base=base)
 
 
@@ -585,14 +610,14 @@ def value_text(metric: str, x) -> str:
         return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
     if metric in ("rsi", "adx"):
         return f"{D(str(x)).quantize(D('0.1'))}"
-    if metric in ("funding", "spot_cvd_pct"):
+    if metric in ("funding", "spot_cvd_pct", "volatility"):
         return ("+" if metric == "spot_cvd_pct" and x > 0 else "") + pct(x)
     q = D(str(x)).quantize(D("0.1"))
     return ("↑ " if q > 0 else "↓ " if q < 0 else "") + f"{abs(q)}%"
 
 
 def tone(metric: str, x) -> str:
-    if metric in ("oi", "volume", "volume_usd", "volume_spot", "rsi", "adx") or x is None or x == 0:
+    if metric in ("oi", "volume", "volume_usd", "volume_spot", *INDICATORS) or x is None or x == 0:
         return ""
     return " pos" if x > 0 else " neg"
 
@@ -668,7 +693,9 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<button type="button" class="cbtn{" on" if spec.get("filter") else ""}" data-act="filter" aria-label="Filter">'
             f'{FUNNEL}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{"Highest" if order == "highest" else "Lowest"} first">'
-            f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else ""))
+            f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else "")
+            #: ITS METRIC SAID UNDER IT (Portfolio mandate rev. 3 §1.7): the description it was chosen by
+            + f'<div class="cdsc">{h(METRICS[spec["metric"]]["desc"])}</div>')
     #: EVERY ROW OPENS ITS ASSET'S PAGE, this column its left pane (§0quinquies.7); a strategy's trade, its own page
     body = "".join(row(c, f, spec=shown, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
                        oi_total=oi_total, here=c == here, net="main" if c in off else net) for c, f in rows[:TOP])
@@ -747,6 +774,8 @@ CSS = """
 .ctitle{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:62%;padding:0;border:0;background:none;
  color:#F2F2F0;font:600 15.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .ctn{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cdsc{margin-top:-8px;padding:0 12px 9px 16px;border-bottom:1px solid #1F1F24;font-size:12px;color:#8C8C88;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chd:has(+.cdsc),.chd2:has(+.cdsc){border-bottom:0}
 .chev{width:14px;height:14px;flex:none;stroke:#9A9A96;fill:none;stroke-width:2}
 .chd .dd,.chd2 .dd{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:2px;padding:3px 4px 3px 7px;
  border:1px solid #2A2A30;border-radius:9px;background:#141416;color:#C9C9C5;font:500 12.5px 'IBM Plex Sans',system-ui,sans-serif;
@@ -802,7 +831,8 @@ function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.
 //: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
 //: Funding's unit its own —; a condition on a retired window not read
 var RETIRED={"12h":1,"30d":1,"72h":1};
-function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
+function tfw(m,tf){if(m==="funding"||!M[m].windows.length)return null;if(m==="volatility")return "1D";
+  return (m==="rsi"||m==="adx")?({"24h":"1D","7d":"1W"}[tf]||tf):tf;}
 function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify(s));
   if(s.metric!=="funding"&&M[s.metric].windows.length){o.window=tfw(s.metric,tf);if(RETIRED[s.window]&&s.filter)o.filter_window="retired";}
   if(o.where)o.where=o.where.map(function(c){return c.metric==="funding"||!M[c.metric].windows.length?c
@@ -814,7 +844,7 @@ function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.or
 function wword(s){var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="rsi"||s.metric==="adx"||!x)?"":(x>0?" pos":" neg"),
+  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!x)?"":(x>0?" pos":" neg"),
     u=s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
@@ -831,7 +861,8 @@ function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highe
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"+(named?"":dd)+'<span class="grow"></span>'
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
-   +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"");
+   +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"")
+   +'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>";
   var n=r.length,foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
@@ -1043,7 +1074,7 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
         config = {k: v for k, v in config.items() if k != "scope"}
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
-                                      "sources": list(x["sources"]), "default": default_window(m)}
+                                      "sources": list(x["sources"]), "default": default_window(m), "desc": x["desc"]}
                                   for m, x in METRICS.items()},
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,

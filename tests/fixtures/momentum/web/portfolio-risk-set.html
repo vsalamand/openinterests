@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><base href="/"><title>Set my risk · OpenInterests</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap"><link rel="stylesheet" href="oi.css"></head><body class=detail><div class="wrap"><div class="top"><nav class="desk"><a class="" href="index.html">Markets</a><a class="on" href="portfolio/">Portfolio</a></nav><span class="grow"></span><a class="iconbtn nsearch" href="search.html" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg></a><span class="netl">Testnet</span><button type="button" class="achip" data-sheet="oiacct">0x2e50…6ba7 ▾</button><template id="oiacct" data-title="0x2e50…6ba7 · Testnet"><a class="mrow" href="portfolio/risk/">Risk</a><a class="mrow" href="portfolio/journal/">Trade journal</a><a class="mrow" href="portfolio/playbook/">Playbook</a><a class="mrow" href="portfolio/settings/">Settings</a></template></div><div class="page"><a class="back sec mrback" href="portfolio/risk/">‹ Back</a><div class="mrisk" data-first="1" data-account="964.96" data-capital="10000"><section data-q="1"><div class="mrstep">Set my risk · 1 of 3</div><div class="mrq">What is your trading capital?</div><div class="mrfield"><input name="capital" inputmode="decimal" autocomplete="off" value="10000"><span>$</span></div><div class="mrchips"><button type="button" data-fill="964.96" data-for="capital">Account $964.96</button></div><button type="button" class="btn go" data-save="1">Continue</button></section><section data-q="2" hidden><div class="mrstep">Set my risk · 2 of 3</div><div class="mrq">How far can your trading capital fall from its peak?</div><div class="mrfield"><input name="drawdown" inputmode="decimal" autocomplete="off" value="20"><span>%</span></div><div class="mrchips"><button type="button" data-fill="10" data-for="drawdown">10%</button><button type="button" data-fill="20" data-for="drawdown" class=on>20%</button><button type="button" data-fill="30" data-for="drawdown">30%</button></div><div class="mrhint"><b data-dt></b> daily swing per trade<button type="button" class="oii" aria-label="More" data-tip="Sizes each trade. Not a limit on your account."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg></button></div><button type="button" class="btn go" data-save="2">Continue</button></section><section data-q="3" hidden><div class="mrstep">Set my risk · 3 of 3</div><div class="mrq">The most you accept to lose on one trade?</div><div class="mrfield"><input name="loss" inputmode="decimal" autocomplete="off" value="1"><span>%</span></div><div class="mrchips"><button type="button" data-fill="0.5" data-for="loss">0.5%</button><button type="button" data-fill="1" data-for="loss" class=on>1%</button><button type="button" data-fill="2" data-for="loss">2%</button></div><div class="mrhint"><b data-ml></b> per trade<span data-share></span></div><button type="button" class="btn go" data-save="3">Save</button></section></div><script>(function(){
+var R=document.querySelector(".mrisk");if(!R)return;
+var q=+(new URLSearchParams(location.search).get("q")||R.dataset.first)||1,acct=+R.dataset.account||0;
+function show(n){q=n;R.querySelectorAll("section").forEach(function(s){s.hidden=+s.dataset.q!==n;});hint();}
+function val(n){var i=R.querySelector('input[name="'+n+'"]');return i?i.value.trim().replace(/[$,%\s]/g,""):"";}
+function cap(){return +val("capital")||+R.dataset.capital||0;}
+function usd(x,d){return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+//: THE AMOUNTS EACH ANSWER GIVES (§1.5): the daily swing per trade, capital × drawdown ÷ 2.5 ÷ √365; the max loss and
+//: its share of the account
+function hint(){var c=cap(),dd=+val("drawdown"),l=+val("loss"),dt=R.querySelector("[data-dt]"),
+  ml=R.querySelector("[data-ml]"),sh=R.querySelector("[data-share]");
+  if(dt)dt.textContent=c&&dd?usd(Math.round(c*dd/100/2.5/Math.sqrt(365)),0):"—";
+  if(ml)ml.textContent=c&&l?usd(c*l/100,c*l%100?2:0):"—";
+  if(sh)sh.textContent=c&&l&&acct?" · "+(c*l/acct).toFixed(1)+"% of account":"";}
+R.addEventListener("input",hint);
+R.addEventListener("click",function(e){var c=e.target.closest("[data-fill]");if(c){
+    var i=R.querySelector('input[name="'+c.dataset.for+'"]');i.value=c.dataset.fill;
+    c.parentNode.querySelectorAll("button").forEach(function(b){b.classList.toggle("on",b===c);});hint();return;}
+  var s=e.target.closest("[data-save]");if(!s)return;var n=+s.dataset.save;
+  var call=n===1?["/api/profile/allocated",{amount:val("capital")}]:n===2?["/api/profile/drawdown",{value:val("drawdown")}]
+    :["/api/profile/risk",{mode:"pct",value:val("loss")}];
+  s.disabled=true;fetch(call[0],{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify(call[1])}).then(function(r){return r.json();}).then(function(j){s.disabled=false;
+    if(!j.ok)return oiUI.toast(false,j.say||"Not saved","");
+    if(n<3)return show(n+1);
+    try{sessionStorage.setItem("oiSaved","1");}catch(x){}location.href="/portfolio/";})
+  .catch(function(){s.disabled=false;oiUI.toast(false,"Not saved","");});});
+show(q);})();</script></div></div><script src="oi.js"></script></body></html>

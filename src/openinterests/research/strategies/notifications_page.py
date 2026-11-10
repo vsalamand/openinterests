@@ -92,7 +92,8 @@ def page(*, prefs: dict, strategies: list) -> str:
     state = {k: prefs[k] for k in ("mode", "times", "days", "excluded")}
     data = (f'<div id="nfstate" hidden data-prefs="{ui.h(json.dumps(state))}" '
             f'data-strategies="{ui.h(json.dumps(strategies))}"></div>')
-    body = (profile_page.CSS + CSS + f'<a class="backbtn" href="index.html" aria-label="Back" '
+    #: REACHED FROM PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): its way back there
+    body = (profile_page.CSS + CSS + f'<a class="backbtn" href="portfolio/settings/" aria-label="Back" '
             f'onclick="if(history.length&gt;1){{history.back();return false}}">{market.BACK}</a>'
             f'<div class="pf"><div class="ptitle">Notifications</div>{data}'
             '<div class="pgh"><span>Opportunity recaps</span></div>'

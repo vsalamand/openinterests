@@ -76,8 +76,8 @@ def test_two_sections_active_then_observed_then_inactive_then_drafts_counted(tmp
     scene(tmp_path)
     s = _sections(pages.catalogue(tmp_path))
     heads = [h for h, _ in s]
-    assert heads == ["Strategies", "new", "Drafts · 3"]                      # no « Archived » group (2026-10-15)
-    strategies = dict(s)["Strategies"]
+    assert heads == ["Playbook", "Drafts · 3", "new"]                      # no « Archived » group (2026-10-15)
+    strategies = dict(s)["Playbook"]
     assert [i for i, _ in strategies] == ["edited-live", momentum.ID, "ttttt", "watched", "edited", "resting"]
     assert dict(strategies) == {momentum.ID: ["Active"], "ttttt": ["Active"], "edited-live": ["Active"],
                                 "watched": ["Inactive"], "resting": ["Inactive"], "edited": ["Inactive"]}
@@ -89,29 +89,33 @@ def test_the_rows_are_unchanged_but_for_the_switch(tmp_path):
     scene(tmp_path)
     html = pages.catalogue(tmp_path)
     row = re.search(r'<a class="row" data-sid="draft-0".*?</a>', html).group(0)
-    assert row == ('<a class="row" data-sid="draft-0" href="strategies/draft-0/edit/"><div class="mid"><div class="name">'
-                   'draft-0</div><div class="sub">7 conditions · Short</div></div><div class="end">'
-                   '<span class="actsw" role="switch" tabindex="0" aria-checked="false"><span class="sw" aria-hidden="true">'
-                   '</span>Inactive</span></div></a>')
+    assert row.startswith('<a class="row" data-sid="draft-0" href="strategies/draft-0/edit/"><div class="mid"><div class="name">'
+                          'draft-0</div><div class="sub">7 conditions · Short</div></div><div class="end">'
+                          '<span class="actsw" role="switch" tabindex="0" aria-checked="false"><span class="sw" aria-hidden="true">'
+                          '</span>Inactive</span></div>')
+    #: ⋯ RENAME · ARCHIVE ON THE ROW (Portfolio mandate rev. 3 §1.8), in a sheet
+    assert '<button type="button" class="pbmore" aria-label="More" data-sheet="oipb-draft-0">⋯</button>' in row
+    assert 'data-pbrn="draft-0">Rename</button>' in row and 'data-pbar="draft-0">Archive</button>' in row
 
 
 def test_no_draft_no_drafts_section(tmp_path):
     store.seed(tmp_path)
     heads = [h for h, _ in _sections(pages.catalogue(tmp_path))]
-    assert heads == ["Strategies", "new"]
+    assert heads == ["Playbook", "new"]
 
 
 
-def test_new_strategy_comes_first_in_the_page(tmp_path):
-    """Vincent, 2026-10-15: « + New strategy » at the very top, before any list."""
+def test_new_strategy_comes_after_the_lists(tmp_path):
+    """The v9 mockups' Playbook (Portfolio mandate rev. 3 §1.8): the pause, the strategies, the drafts, then « + New
+    strategy » — in place of Vincent's 2026-10-15 top, the Playbook being a page of Portfolio's menu now."""
     scene(tmp_path)
     html = pages.catalogue(tmp_path)
-    assert html.index('id="oinew"') < html.index('<a class="row" data-sid=')
+    assert html.rindex('<a class="row" data-sid=') < html.index('id="oinew"')
 
 
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
-def test_new_strategy_beside_the_title_on_desktop_under_it_on_a_phone(tmp_path, width):
+def test_new_strategy_under_the_lists_at_both_widths(tmp_path, width):
     playwright = pytest.importorskip("playwright.sync_api")
     from openinterests.research.momentum_breakout import ui
     scene(tmp_path)
@@ -128,15 +132,8 @@ def test_new_strategy_beside_the_title_on_desktop_under_it_on_a_phone(tmp_path, 
         p.route("http://oi.test/**", site)
         p.route(re.compile(r"https://.*"), lambda r: r.abort())
         p.goto("http://oi.test/strategies/")
-        title, new = p.locator(".ptitle").bounding_box(), p.locator("#oinew").bounding_box()
-        first = p.locator("a.row[data-sid]").first.bounding_box()
-        assert new["y"] + new["height"] <= first["y"] + 1                      # before any row
-        if width >= 900:                                                        # beside the title
-            assert new["x"] > title["x"] + 100
-            assert new["y"] < title["y"] + title["height"] and new["y"] + new["height"] > title["y"]
-        else:                                                                   # right under the title
-            gap = new["y"] - (title["y"] + title["height"])
-            assert -1 <= gap < 40
+        new, last = p.locator("#oinew").bounding_box(), p.locator("a.row[data-sid]").last.bounding_box()
+        assert new["y"] >= last["y"] + last["height"] - 1                     # after every row (the v9, §1.8)
         assert p.evaluate("document.documentElement.scrollWidth") <= width
         b.close()
 
@@ -185,10 +182,10 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
         p.goto("http://oi.test/strategies/")
         p.wait_for_function("document.querySelector('[data-sid=\"draft-0\"] .actsw.on')")
         s = _sections(p.content())
-        assert [h for h, _ in s] == ["Strategies", "new", "Drafts · 1"]
-        assert [i for i, _ in dict(s)["Strategies"]] == [
+        assert [h for h, _ in s] == ["Playbook", "Drafts · 1", "new"]
+        assert [i for i, _ in dict(s)["Playbook"]] == [
             momentum.ID, "draft-0", "edited-live", "watched", "ttttt", "resting", "edited"]
-        assert dict(dict(s)["Strategies"]) == {momentum.ID: ["Active"], "draft-0": ["Active"],
+        assert dict(dict(s)["Playbook"]) == {momentum.ID: ["Active"], "draft-0": ["Active"],
                                                "edited-live": ["Active"], "watched": ["Inactive"],
                                                "ttttt": ["Inactive"], "resting": ["Inactive"], "edited": ["Inactive"]}
         assert [i for i, _ in dict(s)["Drafts · 1"]] == ["draft-2"]
@@ -196,5 +193,34 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
         live["strategies"][3]["archived"] = True                               # back from the history: re-read
         p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
         p.wait_for_function("!document.querySelector('[data-sid=\"draft-2\"]')")
-        assert [h for h, _ in _sections(p.content())] == ["Strategies", "new"]
+        assert [h for h, _ in _sections(p.content())] == ["Playbook", "new"]
         b.close()
+
+
+def test_while_the_strategies_are_paused_the_pill_their_references_no_switch(tmp_path):
+    """STRATEGIES PAUSED (Vincent, 2026-11-03; Portfolio mandate rev. 3 §1.8): nothing in service — the register says
+    since when; each row its plans not taken and their reference net in place of its switch (never a switch while
+    paused); a strategy without one « — »."""
+    import json
+    from decimal import Decimal as D
+    from openinterests.research import activations
+    store.seed(tmp_path)
+    (tmp_path / activations.PATH).parent.mkdir(parents=True, exist_ok=True)
+    with open(tmp_path / activations.PATH, "a") as f:
+        f.write(json.dumps({"strategy": momentum.ID, "event": "activate", "version": 6, "at": "2026-10-10T08:00:00.000Z"})
+                + "\n" + json.dumps({"strategy": momentum.ID, "event": "deactivate", "at": "2026-11-03T09:00:00.000Z"}) + "\n")
+    plans = [{"execution": {"declared": None}, "specialist": "momentum-breakout-swing",
+              "result": {"exit": {"price": "1"}, "state": "final", "net_usd": x, "final_r_net": "-1"}}
+             for x in ("-20.07", "-16.50")]
+    taken = dict(plans[0], execution={"declared": {"size": "1"}})
+    html = pages.catalogue(tmp_path, fiches=plans + [taken])
+    assert '<div class="ppill pbp"><i></i>Strategies paused since 3 Nov</div>' in html
+    assert 'role="switch"' not in html.split('<div id="oisaved">')[1].split("<script>")[0]
+    assert '<div class="px neg">−$36.57</div><div class="sub">2 not taken</div>' in html
+    assert pages.paused_since(tmp_path) == "3 Nov"
+    assert pages.references(plans) == {"Momentum Breakout Swing": (D("-36.57"), 2, 0)}
+
+
+def test_in_service_no_pill_the_switches_kept(tmp_path):
+    scene(tmp_path)
+    assert pages.paused_since(tmp_path) is None and "Strategies paused" not in pages.catalogue(tmp_path)

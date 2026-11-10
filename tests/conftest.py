@@ -57,3 +57,16 @@ def _the_circuit_is_testnet(monkeypatch):
     a default (`tests/test_units_declare_the_network.py`, with the `deploy/` change); the scenes are Testnet's. A test of
     Mainnet or of an unset network sets or removes it itself."""
     monkeypatch.setenv("OI_NETWORK", "testnet")
+
+
+@pytest.fixture(autouse=True)
+def _the_scenes_markets_are_quiet(request, monkeypatch):
+    """THE SCENES' MARKETS ARE QUIET (Portfolio mandate rev. 3 §1.6): an order is sized on its asset's daily volatility,
+    read from the kept Daily candles — a scene keeps none. Its markets move 0.0001 % a day, so the targeted daily move
+    never binds and the sizes the scenes pinned stay, as their max risk never binds (`tests/profile_scene.py`). A test
+    of the volatility sets its own on `profile._volatility`, or reads the candles (`@pytest.mark.real_volatility`)."""
+    if request.node.get_closest_marker("real_volatility"):
+        return
+    from decimal import Decimal
+    from openinterests.research.momentum_breakout import profile
+    monkeypatch.setattr(profile, "_volatility", lambda root, coin, now_ms: Decimal("0.000001"))

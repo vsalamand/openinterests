@@ -230,11 +230,14 @@ def test_positions_lists_a_prepared_entry_under_orders_its_risk_if_filled_its_ma
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "prepared" and o["margin"] > 0
-    assert "Orders · 1" in html and "Waiting · ≤ $3.5333 at once · after 1H close &gt; 6-candle high · until" in html
+    #: PORTFOLIO'S « N PENDING ORDER(S) » (Portfolio mandate rev. 3 §1.3): its size and price, its value, its state;
+    #: its trigger and deadline on its page, which the row opens
+    assert "1 pending order" in html and f"{o['qty'].normalize():f} COINA · Market $3.5333" in html
+    assert '<div class="fig osz">Waiting</div>' in html and f'href="{ui.wait_href(s.w["id"])}"' in html
+    #: ITS SIDE AND « PENDING ORDER » (Vincent, 2026-11-10: « Long ou Short + Pending order »), as a position's tag
+    assert '<span class="pill side">Long</span><span class="pill side opill">Pending order</span>' in html
     risk = trades.orders_at_stops(orders)
-    assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # a long's stop under its price
-    assert f"orders {trades.money(risk)} if filled" in html and "In orders" in html
-    assert f'href="{ui.wait_href(s.w["id"])}"' in html
+    assert risk == o["qty"] * (D("3.18") - o["px"]) < 0                               # kept for the decision's cover
 
 
 def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp_path, sdk_types):
@@ -243,7 +246,8 @@ def test_positions_says_an_order_resting_with_its_size_price_and_margin_held(tmp
     orders, html = positions_of(s)
     [o] = orders
     assert o["state"] == "resting"
-    assert f"Resting · limit $3.3000 · {D(str(line['quantity'])).normalize():f} COINA · $" in html and " held · until" in html
+    assert f"{D(str(line['quantity'])).normalize():f} COINA · Limit $3.3000" in html
+    assert '<div class="fig osz">Resting</div>' in html
 
 
 def test_an_unauthorised_wait_and_a_cancelled_one_are_no_order(tmp_path, sdk_types):
@@ -399,7 +403,7 @@ def test_a_wait_filled_reads_as_its_position_on_its_page(tmp_path, sdk_types):
     assert st["panel"] == "filled" and st.get("position"), st.get("panel")
 
 
-def test_at_the_stops_counts_a_part_filled_as_a_position_its_rest_as_an_order(tmp_path, sdk_types):
+def test_a_part_filled_is_listed_a_position_its_rest_a_pending_order(tmp_path, sdk_types):
     from openinterests.research.momentum_breakout import prepared, trades
     s = a_wait(tmp_path, order={"kind": "limit", "price": "3.30", "rests_ms": 48 * 3_600_000})
     d, line = placed_c(s)
@@ -413,8 +417,9 @@ def test_at_the_stops_counts_a_part_filled_as_a_position_its_rest_as_an_order(tm
     b["positions"] = {"COINA": {"size": D("4"), "entry": D("3.30")}}
     b["stops"] = {"COINA": [{"px": D("3.18"), "sz": D("4")}]}
     html = trades.positions_body(fiches, marks={}, capture={"t_ms": now}, book=b, orders=orders, now_ms=now)
-    assert "1 position" in html and "without a stop" not in html
-    assert "-$0.48" in html or "−$0.48" in html                                         # 4 × (3.18 − 3.30)
+    #: THE PART FILLED A POSITION, ITS REST AN ORDER (M3, lot P4), in Portfolio's groups
+    assert html.index('data-kind="held"') < html.index("1 pending order")
+    assert '<div class="sub">4 COINA' in html                                      # its size, the part filled
 
 
 def test_b_filled_says_its_target_2r_from_the_fill_on_its_page_and_its_message(tmp_path, sdk_types):
@@ -459,7 +464,8 @@ def test_a_part_filled_is_a_position_with_its_gestures_and_its_rest_s_cancel(tmp
     #: Positions: the part a position, its rest an order — the count and the rows agree
     orders, html = positions_of(s)
     [o] = orders
-    assert o["state"] == "partly" and f"{(q - 4).normalize():f} of {q.normalize():f} left" in html
+    assert o["state"] == "partly" and f"{(q - 4).normalize():f} COINA · Limit $3.3000" in html
+    assert '<div class="fig osz">Partly filled</div>' in html
 
 
 def test_the_stop_is_said_resting_only_on_the_trader_s_own_stop_covering_what_is_held(tmp_path, sdk_types):

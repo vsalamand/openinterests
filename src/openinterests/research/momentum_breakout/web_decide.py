@@ -104,6 +104,8 @@ MOVE_KINDS = {"move_stop": "stop", "move_target": "target", "reduce": "reduce"}
 CLOSE_CONFIRM_S = 60
 #: THE ALLOCATED CAPITAL'S ONE WRITE (Profile › Capital and risk), behind the same header
 ALLOCATED_PATH, RISK_PATH = "/api/profile/allocated", "/api/profile/risk"
+#: THE TOLERATED DRAWDOWN (Portfolio mandate rev. 3 §1.5), Set my risk's second question
+DRAWDOWN_PATH = "/api/profile/drawdown"
 NOTIFICATIONS_PATH = "/api/profile/notifications"
 #: MARKETS' COLUMNS, kept on the server (manual trade process mandate, revision 6, §0quinquies.5)
 COLUMNS_PATH = "/api/markets/columns"
@@ -748,18 +750,47 @@ class Desk:
         from . import margin as mg, profile, testnet as tn, ui
         plan = profile.attach(self.service._momentum, recs.as_plan(m))
         short, stop = m["direction"] == "short", Decimal(m["stop"])
-        out = {"rr": str(ui.rr_now(plan, price) or "—")}
+        #: NO RISK YET — none typed, no max loss set (R6 §2.2): its Risk line says « Set › »
+        out = {"rr": str(ui.rr_now(plan, price) or "—"), "no_risk": plan.get("risk_unset") == profile.NO_RISK}
+        #: THE RISK SHEET'S TWO AMOUNTS (Portfolio mandate rev. 3 §1.6): the Profile's — the risk of the size it gives
+        #: unforced — and the max loss, the most a forced risk can be; a forced risk said so
+        unforced = profile.attach(self.service._momentum, recs.as_plan({k: v for k, v in m.items()
+                                                                         if k != "forced_risk_usd"}))
+        auto, _no = tn.size_at(unforced, price, szd)
+        b = unforced.get("risk_budget") or {}
+        out.update({"risk_max": profile.money(Decimal(b["max_usd"])) if b.get("max_usd") else None,
+                    "risk_auto": f"${(Decimal(str(auto)) * abs(price - stop)).quantize(Decimal('0.01')):,}"
+                    if auto is not None else None, "forced": bool(m.get("forced_risk_usd"))})
+        #: THE LEVERAGE DOES NOT DEPEND ON THE SIZE (Portfolio mandate rev. 3 §1.6): said even when no size is given —
+        #: the margin rule's, or the one chosen for this trade, up to the asset's maximum on Hyperliquid
+        out.update(self._leverages(m, price, stop, short))
+        lev = out.get("lev")
         qty, no = tn.size_at(plan, price, szd)
         if qty is None:
             return dict(out, why=no)
-        lev = mg.leverage(price, stop, self._max_leverage(m["instrument"]), short=short)
-        if lev is None:
+        if lev is None or out.get("lev_auto") is None:
             return dict(out, why="no leverage keeps the liquidation beyond the stop")
         q = Decimal(str(qty))
-        return dict(out, qty=f"{q.normalize():f}", lev=lev,
-                    risk=f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}",
-                    value=f"${(q * price).quantize(Decimal(1)):,}",
-                    after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}))
+        out = dict(out, qty=f"{q.normalize():f}", lev=lev,
+                   risk=f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}",
+                   value=f"${(q * price).quantize(Decimal(1)):,}",
+                   after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}))
+        if lev > out["lev_auto"]:
+            #: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: its button says it, the figures stay
+            return dict(out, why=f"{mg.LIQUIDATION_FIRST}: at {lev}× isolated the liquidation is not beyond the stop")
+        return out
+
+    def _leverages(self, m: dict, price, stop, short: bool) -> dict:
+        """THE LEVERAGE LINE'S FIGURES: in force (`lev`) — the one chosen for this trade, else the margin rule's —, the
+        margin rule's (`lev_auto`: the highest whose liquidation is beyond the stop) and the asset's maximum on
+        Hyperliquid (`lev_max`, never one of ours: Vincent, 2026-11-10), the Leverage sheet's bound. Nothing unread."""
+        from . import margin as mg
+        top = self._max_leverage(m["instrument"])
+        if not top:
+            return {}
+        auto = mg.leverage(price, stop, top, short=short)
+        lev = min(int(m["forced_leverage"]), int(top)) if m.get("forced_leverage") else auto
+        return {"lev_auto": auto, "lev_max": int(top), **({"lev": lev} if lev else {})}
 
     def asset(self, coin) -> dict:
         """AN ASSET'S PAGE, ITS STATE (lot 2): its manual trade under way, as the desk follows it (`state`); else its
@@ -807,16 +838,31 @@ class Desk:
         try:
             rec = manual.build(coin=coin, direction=d["direction"], entry={"kind": d["kind"], "price": str(price)},
                                stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000))
+            #: ITS RISK AND ITS LEVERAGE CHOSEN FOR THIS TRADE (R6 §2.2), as Approve will write them
+            if d.get("risk"):
+                rec["forced_risk_usd"] = d["risk"]
+            if d.get("lev"):
+                rec["forced_leverage"] = int(d["lev"])
         except manual.Refused as exc:
             return dict(out, why=str(exc)[:1].upper() + str(exc)[1:])
         circuit = self._circuit(coin)
         if isinstance(circuit, str):
-            return dict(out, why=circuit[:1].upper() + circuit[1:])
+            #: NEW ORDERS PAUSED, OR TESTNET UNREAD: the trade's own figures stay — its RR, its leverage (Portfolio mandate
+            #: rev. 3 §1.6: the Leverage line stays) —, no size and no order
+            from . import margin as mg, ui
+            from openinterests.research import recommendations as recs
+            short, stop = rec["direction"] == "short", Decimal(rec["stop"])
+            fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
+            return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
         if fig.get("qty"):
             #: THE BLOCK SHOWS ITS QUOTE (manual trade mandate §0septies.2, §0octies): the trader's own rule at the book
             #: read for the page — what one press sends, as it is, or nothing
-            q = self._draft_quote(coin, rec, d)
+            q, refused = self._draft_quote(coin, rec, d)
+            if refused:
+                #: THE RULE REFUSES THE ORDER SHOWN — the free margin short (« Insufficient margin »), the book past
+                #: the limit —: its button says it, never a size to press without its reason
+                fig = dict(fig, why=refused)
             if q is not None:
                 lim, est, qty = Decimal(q["limit_px"]), Decimal(q["book"]), Decimal(q["qty"])
                 at = lim if d.get("kind") == "limit" else est
@@ -830,13 +876,14 @@ class Desk:
 
     @staticmethod
     def _draft_key(d: dict) -> tuple:
-        return tuple(str(d.get(k) or "") for k in ("direction", "kind", "entry", "stop", "target"))
+        return tuple(str(d.get(k) or "") for k in ("direction", "kind", "entry", "stop", "target", "risk", "lev"))
 
-    def _draft_quote(self, coin, rec, d) -> "dict | None":
+    def _draft_quote(self, coin, rec, d) -> "tuple[dict | None, str]":
         """THE PREPARATION'S QUOTE: its sheet as Approve would propose it (`prepared_sheet`), its plan as the send reads
         it (`trader.plan_of`, at the send), quoted by the trader's rule (`quotes.quote`) on the reads the page holds —
         a Market's estimate (the book) and ceiling (its limit), the size at the ceiling, the isolated leverage. Kept
-        under its id for the press; None when it cannot be computed (the block then says why, nothing is kept)."""
+        under its id for the press; `(None, why)` when it cannot be computed — the rule's refusal, the free margin short
+        among them, said by the block's button —, nothing kept."""
         import uuid
         from openinterests.research import recommendations as recs, recommendations_telegram as rt
         from . import profile, quotes
@@ -844,33 +891,33 @@ class Desk:
         now_ms = int(self.clock() * 1000)
         account = self._account()
         if not account:
-            return None
+            return None, ""
         try:
             circuit = self._circuit(coin)
             if isinstance(circuit, str):
-                return None
+                return None, ""
             fiche, _why = rt.prepared_sheet(rec, 0, now_ms // 1000, account=account, sz_decimals=circuit["szd"],
                                             root=root)
             if fiche is None:
-                return None
+                return None, ""
+            #: AS THE SEND READS IT (`trader.plan_of`): a manual trade is sized without a trading capital (R6 §2.2)
             cap = profile.allocated(root)
-            if not cap:
-                return None
             plan = recs.as_plan(rec, now_ms, (), attempt=None)
-            plan["reference_capital_usd"] = cap["amount"]
+            if cap:
+                plan["reference_capital_usd"] = cap["amount"]
             plan = profile.attach(root, plan)
             if plan.get("risk_unset"):
-                return None
+                return None, ""
             got = self.service.quote_inputs(coin, plan, self.service._read_testnet)
             if isinstance(got, str):
-                return None
+                return None, ""
             book, szd, top, free = got
-            q, _why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
+            q, why = quotes.quote(plan, book=book, sz_decimals=szd, limit_px=fiche["limit_px"], free=free,
                                    max_leverage=top, sealed_qty=fiche.get("quantity"), prepared=fiche.get("tif"))
         except Exception:                                   # noqa: BLE001 — no quote, nothing kept, nothing sent
-            return None
+            return None, ""
         if q is None:
-            return None
+            return None, why
         q = dict(q, id=uuid.uuid4().hex)
         kept = self.__dict__.setdefault("_shown", {}).setdefault(coin, {})
         kept[q["id"]] = (q, self._draft_key(d), now_ms)
@@ -878,7 +925,7 @@ class Desk:
             kept.pop(old, None)
         while len(kept) > self.SHOWN_KEPT_N:
             kept.pop(next(iter(kept)))
-        return q
+        return q, ""
 
     def place(self, coin, quote_id) -> dict:
         """ONE PRESS (manual trade mandate §0septies.2, §0octies): the figures the block showed (`quote_id`), sent as
@@ -1105,7 +1152,9 @@ class Desk:
         if coin is None:
             return None
         #: THE PAGE IS A DISPLAY (Vincent, 2026-11-03): Testnet's prices from the few-seconds cache the pages keep warm
-        with self.service.display_reads():
+        from . import profile, ui
+        #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
+        with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
             self._prime(coin)
             return self._asset_page(coin, root, origin, trade)
 
@@ -1337,7 +1386,8 @@ class Desk:
                                   stop=d["stop"], target=d["target"], now_ms=int(self.clock() * 1000),
                                   approval_dir=self.service._approval_dir, assisted_prices=options or None,
                                   #: a page's preparation, or one older than revisions — as the draft's reset reads it
-                                  page=d.get("page") is True or not d.get("rev"))
+                                  page=d.get("page") is True or not d.get("rev"), risk_usd=d.get("risk"),
+                                  leverage=d.get("lev"))
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)
@@ -2673,6 +2723,17 @@ class Desk:
             return 400, {"ok": False, "say": "$ amount, or % up to 100"}
         return 200, {"ok": True, **doc}
 
+    def set_drawdown(self, value) -> tuple:
+        """THE TOLERATED DRAWDOWN (Portfolio mandate rev. 3 §1.5): a percentage within (0, 100] of the trading capital,
+        written to `profile.json`; the next quote reads it."""
+        from . import profile
+        try:
+            doc = profile.write_max_drawdown(self.service._momentum, "" if value is None else value,
+                                             at_ms=int(self.clock() * 1000))
+        except ValueError:
+            return 400, {"ok": False, "say": "% up to 100"}
+        return 200, {"ok": True, **doc}
+
     def set_notifications(self, body) -> tuple:
         """PROFILE › NOTIFICATIONS (Notifications framing, rev 2.1): when the opportunity recaps leave — written to
         `profile.json` and nowhere else; no order, card or alert reads it, no strategy's activation either."""
@@ -2897,6 +2958,8 @@ def _handler(desk: Desk):
                 return self._send(*desk.set_allocated(body.get("amount")))
             if url.path == RISK_PATH:
                 return self._send(*desk.set_risk(body.get("mode"), body.get("value")))
+            if url.path == DRAWDOWN_PATH:
+                return self._send(*desk.set_drawdown(body.get("value")))
             if url.path == NOTIFICATIONS_PATH:
                 return self._send(*desk.set_notifications(body))
             if url.path == COLUMNS_PATH:

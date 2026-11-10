@@ -48,27 +48,22 @@ def journal_rows(html):
                       r'.*?<div class="px (pos|neg)">([^<]+)</div><div class="fig sec">([^<]*)</div>', html)
 
 
-def test_the_journal_lists_a_recommendation_s_closed_short(tmp_path, sdk_types):
+def test_a_recommendation_s_closed_short_keeps_its_page_its_order_addresses_lead_to_it(tmp_path, sdk_types):
+    """THE TRADE JOURNAL IS THE ACCOUNT'S (Portfolio mandate rev. 3 §1.4): its lines are Hyperliquid's fills grouped in
+    trades (`tests/test_trade_journal_round_trips.py`, `tests/test_portfolio_stats_journal.py`); the app's closed trade
+    keeps its page — which the journal's line opens on the asset's page (`?trade=N`) — and its orders' addresses lead
+    to it."""
     s = short_closed_at_target(tmp_path)
     [closed] = s.tn.log("closed")
+    assert D(closed["pnl_usd"]) > 0
     files = site(s)
-    rows = journal_rows(files["journal.html"])
-    assert len(rows) == 1
-    href, sub, cls, pnl, r = rows[0]
-    assert sub.startswith("Close short · ") and cls == "pos" and D(closed["pnl_usd"]) > 0
-    assert pnl == market.money(D(closed["pnl_usd"])) and r == market.r_text(D(closed["r"]))
-    #: its row opens the closed trade's page, which exists
-    assert ui.file_of(href) in files
-    #: the summary counts it
-    assert "1 trade · " in files["journal.html"] and "No trade closed yet." not in files["journal.html"]
-
-
-def test_a_recommendation_s_order_addresses_lead_to_its_closed_trade(tmp_path, sdk_types):
-    s = short_closed_at_target(tmp_path)
-    files = site(s)
-    href = journal_rows(files["journal.html"])[0][0]
     orders = [k for k in files if k.startswith("order-")]
-    assert orders and all(f'url={href}"' in files[k] for k in orders)
+    targets = {re.search(r'url=([^"]+)"', files[k]).group(1) for k in orders}
+    [href] = targets
+    assert orders and ui.file_of(href) in files                                  # the closed trade's page
+    #: the account's fills not read in the scene: the journal loads, never « No trade closed »
+    page = files["portfolio/journal/index.html"]
+    assert "oi-sk" in page and "No trade closed" not in page and 'data-view="taken"' not in page
 
 
 def test_a_short_s_close_is_said_close_short_and_a_long_s_close_long():
@@ -106,8 +101,8 @@ def test_the_former_performance_address_is_sent_on_to_the_journal(tmp_path, sdk_
     s = short_closed_at_target(tmp_path)
     files = site(s)
     page = files["performance.html"]
-    assert 'url=journal.html' in page and "<title>" not in page and 'class="tabs"' not in page
-    assert "performance.html" not in files["journal.html"]
+    assert 'url=/portfolio/journal/' in page and "<title>" not in page and 'class="tabs"' not in page
+    assert "performance.html" not in files["portfolio/journal/index.html"]
 
 
 def test_the_journal_rows_keep_their_line_and_p_and_l_on_the_desktop():

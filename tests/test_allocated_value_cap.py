@@ -47,6 +47,7 @@ def test_an_allocated_capital_above_500_lets_a_position_exceed_500(tmp_path, sho
 
 def test_no_allocated_capital_no_size_and_no_fallback_on_the_reference(tmp_path):
     profile.write_risk(tmp_path, "usd", "5", at_ms=0)
+    profile.write_max_drawdown(tmp_path, "100", at_ms=0)
     plan = _plan(tmp_path, stop="99")
     assert tn.size_at(plan, "100", 2) == (None, "Allocated capital not set")
 

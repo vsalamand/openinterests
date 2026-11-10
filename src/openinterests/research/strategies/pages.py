@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from decimal import Decimal as D
+
 from openinterests.research.momentum_breakout import market
 from openinterests.research.momentum_breakout import record as rec
 from openinterests.research.momentum_breakout import ui
@@ -17,7 +19,21 @@ from . import document as doc
 from . import composition, store, words
 
 h = ui.h
+#: ⋯'S RENAME AND ARCHIVE (§1.8): the editor answers; the list read again
+MORE_JS = ('<script>(function(){function call(id,verb,body){return fetch("/api/strategies/"+id+"/"+verb,{method:"POST",'
+           'headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify(body||{})}).then(function(r){'
+           'return r.json().then(function(j){if(r.status!==200)throw j.say||"Not saved";location.reload();});}).catch(function(e){'
+           'oiUI.toast(false,typeof e==="string"?e:"The strategy editor is not running","");});}'
+           'document.addEventListener("click",function(e){if(!e.target.closest)return;var r=e.target.closest(".cpop [data-pbrn]");'
+           'if(r){var n=r.closest(".cpop").querySelector(".pbname").value.trim();call(r.dataset.pbrn,"rename",{name:n});return;}'
+           'var a=e.target.closest(".cpop [data-pbar]");if(a)call(a.dataset.pbar,"archive");});})();</script>')
 CSS = ("<style>"
+       #: THE PLAYBOOK'S PAUSE, ITS ⋯ AND ITS SHEET (Portfolio mandate rev. 3 §1.8)
+       ".pbp{margin:10px 16px 4px}.row .pbmore{flex:none;width:34px;height:34px;margin-left:6px;border-radius:50%;border:0;"
+       "background:#1F1F24;color:#F2F2F0;font-size:16px;cursor:pointer}.row .end .px.mut{color:#6E6E6A}"
+       ".cpop .pbf input{width:100%;min-height:44px}.cpop .pbgo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}"
+       ".cpop .pbgo button{min-height:44px;border-radius:12px;border:1px solid #2E2E34;background:none;color:#F2F2F0;"
+       "font:inherit;font-size:15px;cursor:pointer}.cpop .pbgo .pbar{color:#FB7185;border-color:#3A2026}"
        #: THE ACTIVE / INACTIVE SWITCH, one look on the Builder and on the list (Builder lot A, 2026-11-01)
        ".sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}"
        ".sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#8C8C88;transition:left .15s}"
@@ -40,7 +56,7 @@ CSS = ("<style>"
        "@media(min-width:900px){.shead{display:flex;align-items:flex-end;justify-content:space-between}"
        ".shead #oinew{flex:none;border:0}}</style>")
 #: THE DETAIL PAGES' BACK BUTTON, the plan and trade pages' own
-BACK = f'<a class="backbtn" href="strategies/" aria-label="Back">{market.BACK}</a>'
+BACK = f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a>'
 
 
 def _day(iso: str) -> str:
@@ -61,12 +77,49 @@ def switch(on: bool) -> str:
             f'<span class="sw" aria-hidden="true"></span>{"Active" if on else "Inactive"}</span>')
 
 
+def paused_since(root) -> "str | None":
+    """STRATEGIES PAUSED (Vincent, 2026-11-03; Portfolio mandate rev. 3 §1.8), as the register states it: nothing in
+    service, and the day the last one left — « 3 Nov »; None while one is in service, or none ever was."""
+    from openinterests.research import activations
+    if not root or activations.running(root):
+        return None
+    out = [e.get("at") for e in activations.entries(root) if e.get("event") == "deactivate" and e.get("at")]
+    return _day(out[-1]) if out else None
+
+
+def references(fiches) -> dict:
+    """{strategy name: (net, count, unknown)} of its plans NOT TAKEN whose reference follow ended (`trades.reference_net`,
+    after taker fees and funding): the Journal's « Not taken », the Playbook's since the v9 (§1.8)."""
+    from openinterests.research.momentum_breakout import trades
+    out = {}
+    for f in fiches or ():
+        if (f.get("execution") or {}).get("declared"):
+            continue
+        got = trades.reference_net(f)
+        if got is None:
+            continue
+        net, n, unknown = out.get(ui.strategy_name(f), (D(0), 0, 0))
+        out[ui.strategy_name(f)] = (net + (got[0] or D(0)), n + 1, unknown + (got[0] is None))
+    return out
+
+
+def _more(ident: str, title: str) -> str:
+    """⋯ ON A ROW (§1.8): Rename · Archive, in a sheet — the editor's own (`/api/strategies/<id>/rename`, `/archive`;
+    an archived strategy is restored from the Builder, never erased)."""
+    sheet = ui.sheet(f"oipb-{ident}", title, (
+        f'<div class="pbf"><input class="pbname" value="{h(title)}" maxlength="60"></div>'
+        f'<div class="pbgo"><button type="button" data-pbrn="{h(ident)}">Rename</button>'
+        f'<button type="button" class="pbar" data-pbar="{h(ident)}">Archive</button></div>'))
+    return f'<button type="button" class="pbmore" aria-label="More" data-sheet="oipb-{h(ident)}">⋯</button>{sheet}'
+
+
 def catalogue(root, *, fiches=()) -> str:
     """TWO SECTIONS (Vincent, 2026-10-15): « Strategies » — a saved version exists — Active, then Observed, then
     Inactive; « Drafts · N » — a draft only. A saved strategy with unsaved changes stays under « Strategies » at its
     version's state; an active one's row describes its version in service (review 2026-11-01)."""
     rows, drafts = {0: [], 1: [], 2: []}, []
     known = store.strategies(root) if root else []
+    since, refs = paused_since(root), references(fiches)
     #: ARCHIVED, never erased (Builder v3 §8.1): pages kept, NOT LISTED (Vincent, 2026-10-15)
     #: NO STRATEGY SHOWN WITHOUT ITS IDENTITY IN THE STORE (timeframe mandate §5, lot 6): the fallback on Momentum is gone
     idents = [s["id"] for s in known if "archived_at" not in s]
@@ -85,15 +138,26 @@ def catalogue(root, *, fiches=()) -> str:
         on = sum(1 for c in shown["selection"]["criteria"] if c.get("enabled") is not False)
         comp = composition.read(shown)
         sub = f"{on} condition{'s' if on != 1 else ''}" + (f" · {comp['direction'].capitalize()}" if comp else "")
+        #: ITS VERSION, the one shown (§1.8): a draft never saved has none
+        version = (served or (vs[-1] if vs else None) or {}).get("version")
+        sub += f" · v{version}" if version else ""
         #: OBSERVED (swing product mandate, lot 3): listed after the active ones, before the inactive
         watched = bool(root) and ident in store.observed(root)
         title = next((s["name"] for s in known if s["id"] == ident), shown["name"])
         #: AN ACTIVE / INACTIVE SWITCH ON EVERY ROW, NO LABEL (Builder lot A; Vincent, 2026-11-01: « je ne veux pas de
         #: label comme Observed et Draft »): it opens the Builder's own Activate / Deactivate sheet over the list
+        #: WHILE THE STRATEGIES ARE PAUSED, NO SWITCH (§1.8): the plans not taken, their reference net — « — » without one
+        if since:
+            net, n, unknown = refs.get(title, (None, 0, 0))
+            end = (f'<div class="px {"neg" if net < 0 else "pos" if net > 0 else ""}">{h(market.money(net))}</div>'
+                   f'<div class="sub">{n} not taken</div>' if n and not unknown else '<div class="px mut">—</div>')
+        else:
+            end = switch(bool(live))
         (rows[0 if live else 1 if watched else 2] if vs else drafts).append(f'<a class="row" data-sid="{h(ident)}" href="strategies/{h(ident)}/edit/"><div class="mid"><div class="name">{h(title)}</div>'
-                    f'<div class="sub">{h(sub)}</div></div><div class="end">{switch(bool(live))}</div></a>')
+                    f'<div class="sub">{h(sub)}</div></div><div class="end">{end}</div>{_more(ident, title)}</a>')
     #: « + NEW STRATEGY » AT THE VERY TOP (Vincent, 2026-10-15): beside the title on a desktop, right under it on a phone
-    new = ('<div class="shead"><div class="ptitle">Strategies</div><div class="row" id="oinew" tabindex="0" '
+    #: PORTFOLIO › PLAYBOOK (Portfolio mandate §1.1, lot A): the views' bar names it, no title
+    new = ('<div class="shead"><div class="row" id="oinew" tabindex="0" '
            'style="cursor:pointer"><div class="mid"><div class="name">+ New strategy'
            '</div></div></div></div><div id="oinewform" hidden '
            'style="margin:8px 16px"><input id="oiname" placeholder="Name" style="width:100%;padding:10px;border-radius:10px;'
@@ -114,7 +178,7 @@ def catalogue(root, *, fiches=()) -> str:
                '(j.strategies||[]).forEach(function(s){var a=document.querySelector(\'[data-sid="\'+s.id+\'"]\');if(!a)return;'
                'if(s.archived){a.remove();return;}'
                'a.querySelector(".name").textContent=s.name;var n=s.versions||[],on=!!s.running,w=a.querySelector(\'[role="switch"]\');'
-               'w.className="actsw"+(on?" on":"");w.setAttribute("aria-checked",on?"true":"false");w.lastChild.textContent=on?"Active":"Inactive";'
+               'if(w){w.className="actsw"+(on?" on":"");w.setAttribute("aria-checked",on?"true":"false");w.lastChild.textContent=on?"Active":"Inactive";}'
                '(n.length?g[s.running?0:s.observed?1:2]:d).push(a);});'
                'g[0].concat(g[1],g[2]).forEach(function(a){S.appendChild(a);});d.forEach(function(a){D.appendChild(a);});'
                'H.textContent="";if(d.length){var e=document.createElement("div");e.className="sgroup";e.textContent="Drafts · "+d.length;H.appendChild(e);}'
@@ -135,8 +199,11 @@ def catalogue(root, *, fiches=()) -> str:
     listed = ('<div id="oisaved">' + "".join(rows[0] + rows[1] + rows[2]) + '</div><div id="oidh">'
               + (f'<div class="sgroup">Drafts · {len(drafts)}</div>' if drafts else "") + '</div><div id="oidrafts">'
               + "".join(drafts) + "</div>")
-    body = CSS + new + listed + live_js
-    return ui.shell("Strategies", "Playbook", body)
+    pill = f'<div class="ppill pbp"><i></i>Strategies paused since {h(since)}</div>' if since else ""
+    from openinterests.research.momentum_breakout import portfolio_page
+    #: THE V9'S ORDER (§1.8): the pause, the strategies, the drafts, then « + New strategy »
+    return ui.shell("Playbook", "Portfolio", portfolio_page.frame("Playbook", CSS + pill + listed + new + live_js
+                                                                   + MORE_JS))
 
 
 def _title(root, ident, fallback: str) -> str:
@@ -149,7 +216,9 @@ def _title(root, ident, fallback: str) -> str:
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page
-    files = {"strategies/index.html": catalogue(root, fiches=fiches),
+    from openinterests.research.momentum_breakout import portfolio_page
+    files = {portfolio_page.file_of("Playbook"): catalogue(root, fiches=fiches),
+             "strategies/index.html": portfolio_page.former("strategies/index.html"),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}

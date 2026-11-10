@@ -17,6 +17,7 @@ another market; OpenInterests draws none.
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 from decimal import Decimal
@@ -952,8 +953,11 @@ def _with_trader_account(render):
 
     @functools.wraps(render)
     def wrapped(root, *a, **kw):
-        from . import capture, ui
-        with ui.account(trader_account(root)), capture.memo():
+        from . import capture, portfolio_page, profile, ui
+        address = trader_account(root)
+        #: PORTFOLIO'S HEAD, read once a render (Portfolio mandate rev. 3 §1.2)
+        with ui.account(address, profile.risk_steps(root)), capture.memo(), \
+                portfolio_page.scope(root, address, now_ms=kw.get("rendered_ms") or int(time.time() * 1000)):
             return render(root, *a, **kw)
     return wrapped
 
@@ -1584,7 +1588,7 @@ def fiche_page(f, snap, ctx) -> str:
     value, cls = _result_value(res)
     plus = _plus_2r_event(f)
     etat = {"active": "FOLLOWED", "closed": "ENDED"}[f["status"]]
-    body = ['<a class="back sec" href="journal.html">‹ Back</a>',
+    body = ['<a class="back sec" href="portfolio/journal/">‹ Back</a>',
             f'<div class="state"><b>{etat}</b><span class="sec">{h(coin)} LONG · '
             f'Momentum Breakout · {version_of(f)}</span></div>',
             f'<div class="hero" style="padding-top:8px"><div class="big {cls}">{h(value)}</div>'

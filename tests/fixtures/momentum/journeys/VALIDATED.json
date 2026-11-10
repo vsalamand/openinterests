@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "7639e532962bdd3d3205455f01c9d5df844ad19960cd2ec85b88aaed13c76eea",
-  "journeys-wait-page-b": "30bbbd39a8d53a9dea3934da31acaff1cb2f7d590e9328e9ec8274bdb7b8f9fb",
-  "journeys-wait-page-c": "9d15501a019710da41824fe09b97a203a4f75d573b70ed2e568f7fed51bd31ac"
+  "journeys-positions-orders": "a4d8bb7e3beaf2a508299a93e28b9292cadcad99acf0f0cfe754c2aa96743d7b",
+  "journeys-wait-page-b": "fb31d1fe52f68c9b95aaadf9c1313a96bebfd2f3400f1f196c0813938d5c8ac0",
+  "journeys-wait-page-c": "d08eabd69f8e6e1d481ab36f1f42bcd9c712a7274c20d8000f416d8f9bd263bc"
  },
  "validated": {
   "by": "Vincent",
@@ -51,5 +51,17 @@
   ],
   "what": "visible: the search in the navigation bar of every page; on Markets and an asset's left pane, the global filters' bar and the one timeframe — no period menu in a column's header, Funding's unit kept (cadrage reviews/50, maquettes v7 and D1 – D5 validated by Vincent 2026-11-09); every other byte identical, proved on the PR",
   "status": "awaiting Vincent's validation of the real screens: the PR waits for his ratification, which is that validation"
+ },
+ "portfolio_uxp2": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Je valide les écrans présentés avec ces raccords à terminer dans le lot »",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "what": "Portfolio (mandate rev. 3 – 3.4, mockups v9): Markets · Portfolio in the navigation and the desktop's account chip; Positions in one list (Not managed, Pending order), Stats, Trade journal; Risk and Set my risk; the trade block sized on the Profile — never blocked by an incomplete Profile nor an unread volatility, the risk and the leverage chosen per trade; Volatility in Markets. Old Capital and risk page retired.",
+  "status": "validated by Vincent on the real screens (UX-P2), https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8"
  }
 }
