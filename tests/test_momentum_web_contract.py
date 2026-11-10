@@ -239,7 +239,7 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     #: page — the position itself on Positions; no plan to decide in Markets (A4: a recommendation lives in Telegram)
     import re as _re
     assert "● Open" not in s["screener"]
-    assert _re.search(r'href="/asset/aave/[^"]*" data-net="main" data-coin="AAVE">.*?<span class="stag">Long</span>', s["screener"])
+    assert _re.search(r'href="/asset/aave/[^"]*" data-net="main" data-coin="AAVE">.*?<span class="pill side">Long</span>', s["screener"])
     assert "RR 5.9" not in s["screener-0601"] and 'data-coin="AAVE"' in s["screener-0601"]
 
 

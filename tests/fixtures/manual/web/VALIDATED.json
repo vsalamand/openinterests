@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "3965bd0f5f35ab0f3d8243d3e52f08658b1cfefd01b4b7fdbd544f87874eef6c",
-  "asset-empty": "4ebdcaef582e7f1feef23d28f10c3b91010472339a7f6fcc56aaea900340cf67",
-  "asset-history": "8dc23e6eb6b02fd1a3ca7cb3f975a641c9f7901ec685909265268cc78c2e3fc4",
-  "asset-order-on-the-book": "75bcf53c1423236fa896057b91566b17adb1e90397989bb95b1c550c1f2139ad",
-  "asset-position": "f76e3da8dbd203d9220968e49448b5767a9702e098d8142f54d5e16f561f6cef",
-  "asset-prepared": "86df7d6dad1f550f5b834d9d577067eb26b6af57cdfa67dafdc36bf15a8aad19"
+  "asset-confirm": "b6c2f1d502512ffd65861cc35f09c522f1c97c0a98e3d804f7aa6861e5a0bed4",
+  "asset-empty": "f642a12c44ab7feb041aaf2ca7678ecbc709e3b1c13f91c8e1400110d4f0af36",
+  "asset-history": "29b8e87d826ec1d757a2fe09fda24f8eff27eb221352e42a360f10038c4c339a",
+  "asset-order-on-the-book": "7f600250aa8d4bf52bf1521b74b1798cf9623ea643fba79f2e498068ca0152f2",
+  "asset-position": "3abd4ec195a24ee1ca87e20614b644afb682e7294b46424bf6d249e40e33da00",
+  "asset-prepared": "6ef154369463102a5c66a2b30f7251b9fd74b6d45f147af1dcc9c3516eff3131"
  },
  "validated": {
   "by": "Vincent",
@@ -166,5 +166,21 @@
   ],
   "what": "the visible changes the mockups showed: one gain colour and one loss colour everywhere, the chart included (TradingView's #26a69a and #ef5350 become the app's #4ADE80 and #FB7185); the neighbouring greys merged (#8C8C88, #8A8A93 → #9A9A96; #C9C9C5 → #C8C8C4); six text sizes (12, 13, 15, 17, 22, 32 px, the nearest, ties up; a page title 22 px; dense figures of the asset page's header and Position tab 13 px)",
   "status": "validated by Vincent, 2026-11-10"
+ },
+ "one_reading": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« Est-ce que les mises à jour front et UX sur Portfolio et les pages du compte sont alignées avec la page Markets et les pages assets ? » — one thing, one reading everywhere",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "what": "one pill for a side in the app, Positions' (Markets' « Long », « Short », « Pending » tags now Positions' pills); the asset page's Position tab on a desktop reads the columns of the position's row in Portfolio (Size, Value, Entry → Mark, P&L (ROE %), Liq. price, Stop · Target), its R kept there; a phone's list unchanged",
+  "status": "ordinary alignment within the validated mockups, 2026-11-10",
+  "review": "independent review of #1280: the asset tab's Liq. price loads while Hyperliquid is not read; its figures follow the price; the size under a name escaped"
  }
 }

@@ -44,3 +44,31 @@ def test_no_state_changes_without_vincent_s_validation():
     manifest = json.loads((HERE / "VALIDATED.json").read_text())
     got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(HERE.glob("*.html"))}
     assert manifest.get("validated") and got == manifest["states"], "an asset page changed without Vincent's validation"
+
+
+def test_the_position_tab_reads_portfolio_s_columns_and_the_live_roe_its_leverage(tmp_path, sdk_types):
+    """One position, one reading (Vincent, 2026-11-10): on a desktop the asset's Position tab has the columns of its
+    row in Portfolio, its Stop · Target as they stand; the live ROE is given its leverage — the trade block's facts
+    hold it, never `held` (it read none, the percent never followed the price)."""
+    page = states(tmp_path)["asset-position"]
+    i = page.index('<div class="ptab" data-net="test" data-coin="AVAX" data-kind="held"')
+    tab = page[i:]
+    #: its figures follow the price, as the panel's (independent review of #1280)
+    assert 'data-lev="10"' in tab[:tab.index(">")]
+    assert [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="th">(.*?)</span>', tab)][:6] == [
+        "Size", "Value", "Entry → Mark", "P&amp;L (ROE %)", "Liq. price", "Stop · Target"]
+    assert "$10.000 · $12.000" in tab and re.search(r'data-kind="held"[^>]*data-lev="10"', page)
+
+
+def test_the_position_tab_s_liquidation_loads_while_hyperliquid_is_not_read():
+    """Independent review of #1280: Hyperliquid not read (no leverage read with it), Liq. price loads — « — » says
+    Hyperliquid states none. Read, its price; read and none stated, « — »."""
+    from openinterests.research.momentum_breakout import asset_page
+
+    def tab(lev, liq):
+        state = {"coin": "AVAX", "held": {"rows": [["P&L", "+$1.00", "", "", ""]],
+                                          "held": {"entry": "10", "size": "1", "value": "11", "liq": liq, "risk": "1"},
+                                          "block": {"leverage": lev, "stop": "9", "target": "12", "mark": "11"}}}
+        html = asset_page.position_tab(state)
+        return re.findall(r'<span class="td ">(.*?)</span>(?=<span class="td|</div>)', html)[4]
+    assert "oi-sk" in tab(None, None) and tab(10, "8.5") == "$8.5000" and tab(10, None) == "—"

@@ -68,7 +68,8 @@ def test_an_open_position_s_p_and_l_is_net_so_far_with_its_fees_and_funding():
     html = trade_view.position_card(f, pos, hl, [], net)
     t = text(html)
     #: +3 unrealized + 0.02 received − 0.05 fees = +2.97 on a risk of 300 × 0.01951 = 5.853 → +0.5R
-    assert t[t.index("P&L"):t.index("Entry")] == ["P&L", "+$2.97", "+0.5R", "·", "+6.3%"]
+    #: THE ROE (Vincent, 2026-11-10): the move, +6.25 %, times the leverage read, 4×
+    assert t[t.index("P&L"):t.index("Entry")] == ["P&L", "+$2.97", "+0.5R", "·", "+25.0%"]
     assert t[t.index("Fees · Funding"):t.index("Size")] == ["Fees · Funding", "−$0.05 · +$0.02"]
     assert 'data-carry="-0.03"' in html                 # the live P&L keeps them
 

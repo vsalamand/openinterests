@@ -107,7 +107,8 @@ def test_a_position_s_page(tmp_path):
     assert t.index("P&L") < t.index("Why") and page.index('class="decide"') < page.index('class="sec">Why')
     assert t.index("Why") < t.index("Positioning")
     card = t[t.index("P&L"):t.index("Why")]
-    assert card == ["P&L", "+$3.00", "+0.5R", "·", "+6.3%", "Entry", "$0.16000", "13 Oct 08:40",
+    #: THE ROE (Vincent, 2026-11-10: the one percent is Hyperliquid's): the move, +6.25 %, times the leverage, 4×
+    assert card == ["P&L", "+$3.00", "+0.5R", "·", "+25.0%", "Entry", "$0.16000", "13 Oct 08:40",
                     "Stop", "$0.17951", "resting ✓", "Target", "$0.13022", "resting ✓",
                     #: TO THE STOP (swing trader experience mandate §1): −1 × 300 × (0.17951 − 0.15), 1.5 initial risks
                     "To the stop", "−$8.85 · −1.5R",

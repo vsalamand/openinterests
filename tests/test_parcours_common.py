@@ -225,7 +225,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     home = s.site()["index.html"]
     rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
     assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}
-    assert re.search(r'data-coin="' + coin + r'">.*?<span class="stag">Long</span>', home)
+    assert re.search(r'data-coin="' + coin + r'">.*?<span class="pill side">Long</span>', home)
     if which == "other" and channel == "web":
         pinned("rec-list-orders-on.html", lst["text"], "telegram")
         pinned("rec-card-order-possible.html", text, "telegram")

@@ -709,6 +709,7 @@ def side_summary(state: dict) -> str:
     data = (f' data-net="test" data-kind="held" data-dir="{h((state.get("trade") or {}).get("direction") or "long")}"'
             f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
+            + (f' data-lev="{h((held.get("block") or {})["leverage"])}"' if (held.get("block") or {}).get("leverage") else "")
             + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}
@@ -752,13 +753,41 @@ def orders_tab(state: dict, orders=()) -> str:
 
 
 def position_tab(state: dict) -> str:
-    """POSITION: Hyperliquid's positions table — its gestures stay the panel's, never repeated here."""
+    """POSITION: Hyperliquid's positions table — its gestures stay the panel's, never repeated here. On a desktop the
+    columns and figures of the position's row in Portfolio (one position, one reading: Vincent, 2026-11-10) — Size,
+    Value, Entry → Mark, P&L with its R and ROE, Liq. price, Stop · Target —; a phone's list unchanged."""
     rows = _held_rows(state, POSITION_COLS)
     if not rows:
         return ""
     by = {r[0]: r for r in rows}
-    return _table([(k, _re.sub(r"\s*·\s*<span data-pct>.*?</span>", "", by[k][1]).strip(), by[k][3])
-                   for k in POSITION_COLS if k in by])
+    former = _table([(k, _re.sub(r"\s*·\s*<span data-pct>.*?</span>", "", by[k][1]).strip(), by[k][3])
+                     for k in POSITION_COLS if k in by])
+    hd = (state.get("held") or {}).get("held") or {}
+    #: THE STOP, TARGET, PRICE AND LEVERAGE AS THEY STAND, the trade block's facts (`web_decide`)
+    fx = (state.get("held") or {}).get("block") or {}
+    if not hd or "P&L" not in by:
+        return former
+    phone = former[former.index('<div class="ptabm">'):]
+    from .market import price_text
+    from .trades import ROE_WORDS
+    px = lambda x: h(price_text(x)) if x is not None else "—"                               # noqa: E731
+    mark = fx.get("mark")
+    cols = (("Size", f'{h(format(abs(D(str(hd["size"]))).normalize(), "f"))} {h(ui.short(state.get("coin") or ""))}', ""),
+            ("Value", f'${D(str(hd["value"])).quantize(D("0.01")):,}' if hd.get("value") is not None else "—", ""),
+            ("Entry → Mark", f'{px(hd.get("entry"))} → '
+             + (f'<span data-px>{px(mark)}</span>' if mark is not None else ui.skeleton("span", attrs=" data-px")), ""),
+            (f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>', by["P&L"][1], by["P&L"][3]),
+            #: HYPERLIQUID NOT READ (no leverage read with it): loading, never « — », which says it states none
+            ("Liq. price", px(hd.get("liq")) if fx.get("leverage") is not None else ui.skeleton("span"), ""),
+            ("Stop · Target", f'{px(fx.get("stop"))} · {px(fx.get("target"))}', ""))
+    head = "".join(f'<span class="th">{k}</span>' for k, _v, _c in cols)
+    cells = "".join(f'<span class="td {c}">{v}</span>' for _k, v, c in cols)
+    #: ITS FIGURES FOLLOW THE PRICE, as the panel's (independent review of #1280): the position's live facts on the table
+    live = (f' data-net="test" data-coin="{h(state.get("coin") or "")}" data-kind="held" data-entry="{h(hd.get("entry"))}"'
+            f' data-size="{h(hd.get("size"))}" data-risk="{h(_live_risk(state.get("held") or {}))}"'
+            + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else "")
+            + (f' data-carry="{h(hd["carry"])}"' if hd.get("carry") else ""))
+    return f'<div class="ptab"{live} style="--n:{len(cols)}">{head}{cells}</div>' + phone
 
 
 # -- the page ------------------------------------------------------------------------------------------------------

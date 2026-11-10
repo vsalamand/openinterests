@@ -84,7 +84,7 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     files = s.site()
     assert re.findall(r'data-coin="([^"]+)" data-kind="held"', files["portfolio/index.html"]) == ["COINB"]
     #: and Markets says it on its market's row, opening its asset's page, its trade followed there (arbitrages G, L)
-    assert re.search(r'<a class="row cr" href="/asset/coinb/[^"]*" data-net="main" data-coin="COINB">.*?<span class="stag">Long</span>',
+    assert re.search(r'<a class="row cr" href="/asset/coinb/[^"]*" data-net="main" data-coin="COINB">.*?<span class="pill side">Long</span>',
                      files["index.html"])
 
 

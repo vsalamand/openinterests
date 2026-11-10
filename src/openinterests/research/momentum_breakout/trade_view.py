@@ -678,6 +678,7 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     rows, held = position_figures(f, pos, hl, orders, net=net, now_ms=now_ms, facts=facts)
     return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{held["entry"]}" '
             f'data-size="{held["size"]}" data-risk="{held["risk"]}"'
+            + (f' data-lev="{held["leverage"]}"' if held.get("leverage") else "")
             + (f' data-carry="{held["carry"]}"' if held["carry"] is not None else "")
             + f'>{"".join(r[1] if r[4] == "raw" else _row(r[0], r[1], r[2], r[3], r[4]) for r in rows)}'
             f'<div class="bact">{web.decision_panel(f)}</div></div>')
@@ -705,7 +706,10 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     #: multiple said as final, here nor live
     provisional = bool(f.get("partial"))
     r = None if pnl is None or pos["risk"] <= 0 or provisional else _q(pnl / pos["risk"], "0.1")
-    change = None if mark is None else (D(str(mark)) / entry - 1) * 100 * sign
+    #: THE PERCENT OF THE P&L, HYPERLIQUID'S ROE (Vincent, 2026-11-10): the price's move times the leverage — none while
+    #: the leverage is unknown, never another percent
+    lev = (hl or {}).get("leverage")
+    change = None if mark is None or not lev else (D(str(mark)) / entry - 1) * 100 * sign * D(str(lev))
     tone = "" if pnl is None or pnl == 0 else "pos" if pnl > 0 else "neg"
     from .market import money, r_text
     rest = lambda on: " · resting ✓" if on else ""                                          # noqa: E731
@@ -764,6 +768,7 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     attached = [o for o in orders if o.get("intent") == "attached_stop" and o.get("open")]
     sale_px = next((D(str(o["limit"])) for o in reversed(sale) if o.get("limit")), None)
     return rows, {"entry": entry, "size": sign_size, "risk": 0 if provisional else pos["risk"], "carry": carry,
+                  "liq": (hl or {}).get("liq"), "value": value,
                   "stop": stop, "target": sale_px or target, "mark": mark, "initial_stop": pos["stop"],
                   "stop_sizes": [D(str(o["qty"])) for o in stops if o.get("qty") is not None],
                   "attached_sizes": [D(str(o["qty"])) for o in attached if o.get("qty") is not None],

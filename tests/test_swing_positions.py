@@ -118,11 +118,12 @@ def test_a_dex_s_orders_not_read_its_positions_listed_their_tp_and_sl_loading(tm
     assert "+$10.00" in body and 'TP/SL <span class="oi-sk"' in body and "— / —" not in body
 
 
-def test_the_desktop_reads_size_margin_entry_price_tp_sl_p_and_l(tmp_path):
+def test_the_desktop_reads_value_entry_mark_p_and_l_roe_liq_stop_target(tmp_path):
+    """The mockups validated by Vincent on 2026-11-10 (openinterests-reviews/53, § 1): six columns."""
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    assert ('<span class="grow">Asset</span><span class="col">Size</span><span class="col">Margin</span>'
-            '<span class="col">Entry</span><span class="col">Price</span><span class="col">TP / SL</span>'
-            '<span class="col">P&amp;L</span>') in body
+    assert ('<span class="grow">Asset</span><span class="col">Value</span><span class="col">Entry → Mark</span>'
+            f'<span class="col"><u title="{ui.h(trades.ROE_WORDS)}">P&amp;L (ROE %)</u></span>'
+            '<span class="col">Liq. price</span><span class="col">Stop · Target</span></div>') in body
     for gone in ("At the stop", "To the stop", "at the stops", "Usable", "Long <b>", "R</span>"):
         assert gone not in body
 

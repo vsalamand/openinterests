@@ -158,8 +158,8 @@ def test_fifty_rows_at_most_the_count_beside():
 def test_each_row_its_state_as_a_tag_its_trade_page_and_its_live_price():
     page = board(states={"SUI": "Limit", "WIF": "Short"}, hrefs={"SUI": "/trade/7-sui"})
     sui = re.search(r'<a class="row cr" href="/trade/7-sui" data-net="main" data-coin="SUI">.*?</a>', page).group(0)
-    assert '<span class="stag">Limit</span>' in sui and '<div class="sub cp" data-px>$3.4475</div>' in sui
-    assert '<span class="stag sh">Short</span>' in page
+    assert '<span class="pill side">Limit</span>' in sui and '<div class="sub cp" data-px>$3.4475</div>' in sui
+    assert '<span class="pill side short">Short</span>' in page
     #: every other row opens its asset's page, its column the left pane (lot 2)
     assert '<a class="row cr" href="/asset/btc/?from=0" data-net="main" data-coin="BTC">' in page
     assert '<a class="row cr" href="/asset/btc/?from=1" data-net="main" data-coin="BTC">' in page
