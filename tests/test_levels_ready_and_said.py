@@ -570,7 +570,7 @@ def test_a_short_s_market_sell_and_limit_sell_are_red(tmp_path, sdk_types):
     s.desk.prepare("AVAX", {"direction": "short", "kind": "limit"})
     page = s.desk.asset_page("avax")
     assert '<div class="side sh">' in asset_page.panel(s.desk.asset("AVAX"))
-    assert page and re.search(r"\.tb \.side\.sh button\[aria-pressed=true\]\{[^}]*#FB7185", asset_page.CSS)
+    assert page and re.search(r"\.tb \.side\.sh button\[aria-pressed=true\]\{[^}]*var\(--oi-down\)", asset_page.CSS)
 
 
 def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, sdk_types):
