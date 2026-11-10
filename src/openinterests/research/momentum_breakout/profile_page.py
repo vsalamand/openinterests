@@ -23,42 +23,42 @@ HREF = "/portfolio/risk"
 
 CSS = """<style>
 .pf{padding:0 16px 32px}.pf .ptitle{padding:14px 0 0}
-.pcard{margin-top:12px;padding:4px 16px;border-radius:14px;background:#111113;border:1px solid #1F1F24}
+.pcard{margin-top:12px;padding:4px 16px;border-radius:14px;background:var(--oi-panel);border:1px solid var(--oi-line)}
 .pcard.hero{padding:16px}.pcard.hero i{display:block;font-style:normal;font-size:12px;letter-spacing:.06em;
  text-transform:uppercase;color:#8C8C88}
 .pbig{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:34px;font-weight:600;font-variant-numeric:tabular-nums}
-.psub{margin-top:4px;font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.psub{margin-top:4px;font-size:14px;color:var(--oi-sub);font-variant-numeric:tabular-nums}
 .pgh{display:flex;justify-content:space-between;gap:12px;margin:22px 0 0;font-size:11.5px;letter-spacing:.08em;
- text-transform:uppercase;color:#7A7A76}.pgh span+span{letter-spacing:0;text-transform:none;font-size:13px;color:#9A9A96}
+ text-transform:uppercase;color:#7A7A76}.pgh span+span{letter-spacing:0;text-transform:none;font-size:13px;color:var(--oi-sub)}
 .prow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;
  border-bottom:1px solid rgba(255,255,255,.06)}.prow:last-child{border-bottom:0}
 .prow .pk{font-size:15px}.prow .pv{text-align:right;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
-.prow small{display:block;margin-top:3px;font-size:13px;font-weight:400;color:#9A9A96}
+.prow small{display:block;margin-top:3px;font-size:13px;font-weight:400;color:var(--oi-sub)}
 .prow.tot .pk,.prow.tot .pv{font-weight:600}
 .tg{display:inline-block;margin-top:5px;font-size:11px;font-weight:600;letter-spacing:.06em;padding:2px 7px;border-radius:5px;
  vertical-align:middle;background:#2A2110;color:#FBBF24}.tg[hidden]{display:none}
 .pbtn{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;margin:4px 0 12px;border-radius:12px;
- border:1px solid #2A2A2F;background:#141416;color:#F2F2F0;font:500 15px inherit;font-family:inherit;cursor:pointer}
+ border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text);font:500 15px inherit;font-family:inherit;cursor:pointer}
 .pcard.hero .pbtn{margin:14px 0 0}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:55}
-.sheet{position:fixed;z-index:60;background:#131316;border:1px solid #2A2A2F;display:flex;flex-direction:column;right:0;
+.sheet{position:fixed;z-index:60;background:#131316;border:1px solid var(--oi-line2);display:flex;flex-direction:column;right:0;
  top:0;bottom:0;width:420px;max-width:100%}
-.sheeth{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #1F1F24}
-.sheeth h3{margin:0;flex:1;font-size:17px}.sheeth button{width:40px;height:40px;border-radius:12px;border:1px solid #2A2A2F;
- background:#141416;color:#F2F2F0;font-size:20px;cursor:pointer}
-.sheetb{flex:1;overflow:auto;padding:16px}.sheetb label{display:block;font-size:12.5px;color:#9A9A96;margin-bottom:6px}
-.sheetb input{width:100%;min-height:46px;border-radius:10px;border:1px solid #2A2A2F;background:#0E0E10;color:#F2F2F0;
+.sheeth{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--oi-line)}
+.sheeth h3{margin:0;flex:1;font-size:17px}.sheeth button{width:40px;height:40px;border-radius:12px;border:1px solid var(--oi-line2);
+ background:var(--oi-raise);color:var(--oi-text);font-size:20px;cursor:pointer}
+.sheetb{flex:1;overflow:auto;padding:16px}.sheetb label{display:block;font-size:12.5px;color:var(--oi-sub);margin-bottom:6px}
+.sheetb input{width:100%;min-height:46px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;color:var(--oi-text);
  padding:0 12px;font:16px inherit;font-family:inherit}
 .sheetb .neg{min-height:20px;margin-top:8px;font-size:13.5px}
 /* NOTIFICATIONS' SEGMENTED CHOICE, ITS OWN NAME (overall review 52): it took Markets' « .pseg » and both restyled
    each other; the declarations it received from Markets' sheet are written here, so its look is unchanged */
-.nseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0E0E10;border:1px solid #1F1F24}
-.nseg button{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid #2A2A2F;background:none;color:#F2F2F0;
+.nseg{display:flex;gap:4px;margin-bottom:14px;padding:4px;border-radius:12px;background:#0E0E10;border:1px solid var(--oi-line)}
+.nseg button{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
  font:500 14px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}.nseg button{border:0}
-.nseg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font:500 15px inherit;
- font-family:inherit;cursor:pointer}.nseg button[aria-pressed=true]{background:#232327;color:#F2F2F0}
-.sheetf{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid #1F1F24}
-.sheetf button{width:100%;min-height:46px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;font:600 15px inherit;
+.nseg button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--oi-sub);font:500 15px inherit;
+ font-family:inherit;cursor:pointer}.nseg button[aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
+.sheetf{padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--oi-line)}
+.sheetf button{width:100%;min-height:46px;border-radius:12px;border:0;background:var(--oi-text);color:#0B0B0D;font:600 15px inherit;
  font-family:inherit;cursor:pointer}
 @media(max-width:800px){.sheet{top:auto;left:0;width:100%;max-height:88vh;border-radius:18px 18px 0 0}}
 @media(min-width:900px){.pf{max-width:640px;margin:0 auto;padding:0 0 40px}}

@@ -101,7 +101,7 @@ def test_the_trade_block_names_the_side_in_its_colour_and_no_leverage_before_app
 
 
 def test_a_short_tag_is_red():
-    assert ".held .tag.short{" in market.CSS and "#FB7185" in market.CSS.split(".held .tag.short{")[1][:80]
+    assert ".held .tag.short{" in market.CSS and "var(--oi-down)" in market.CSS.split(".held .tag.short{")[1][:80]
 
 
 # -- 4. The RR, both sides, neutral ----------------------------------------------------------------------------

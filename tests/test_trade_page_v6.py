@@ -157,7 +157,7 @@ def test_the_footer_names_per_measure_only_the_sources_really_used():
 
 def test_a_context_label_is_never_cut():
     #: the label only: a figure's coloured part stays inline in its value (the OI's change)
-    assert ".v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:#9A9A96}" in trade_view.CSS
+    assert ".v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:var(--oi-sub)}" in trade_view.CSS
 
 
 def test_the_colour_describes_the_datum_and_the_funding_reads_by_its_sign():
@@ -190,4 +190,4 @@ def test_the_strength_s_two_rows_render_each_gap_coloured():
     assert ('<span class="lb">Strength 7d · vs BTC</span><span class="v"><span class="gp pos">+12.3 pts</span></span>'
             '<span class="v now fail"><span class="gp neg">−1.0 pts</span></span>') in page
     assert '<span class="lb">Strength 7d · vs ETH</span>' in page and '<span class="gp ">0.0 pts</span>' in page
-    assert ".v6 .cond .v .pos{color:#4ADE80}" in trade_view.CSS and ".v6 .cond .v .neg{color:#FB7185}" in trade_view.CSS
+    assert ".v6 .cond .v .pos{color:var(--oi-up)}" in trade_view.CSS and ".v6 .cond .v .neg{color:var(--oi-down)}" in trade_view.CSS

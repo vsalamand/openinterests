@@ -105,33 +105,33 @@ CSS = """
 .gfm{display:none}
 @media(max-width:899px){.rhead.gfh .gf{flex-basis:100%;order:2}.rhead.gfh .cap{order:1;padding-top:0}.gfd{display:none}.gfm{display:block}}
 .gch{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border-radius:10px;
- border:1px solid #2A2A30;background:#141416;color:#C9C9C5;font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;
+ border:1px solid #2A2A30;background:var(--oi-raise);color:#C9C9C5;font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;
  white-space:nowrap}
-.gch.on{border-color:#4ADE80;color:#4ADE80;background:rgba(74,222,128,.08)}.gch.on .chev{stroke:#4ADE80}
+.gch.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08)}.gch.on .chev{stroke:var(--oi-up)}
 .gch.gadd{border-style:dashed;background:none;padding:0 12px}
 .gfil{gap:6px;padding:0 12px}.gfil svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round}
 .gsep{flex:none;width:1px;height:22px;background:#2A2A30}
-.gclr{flex:none;min-height:34px;padding:0 6px;border:0;background:none;color:#9A9A96;font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.gclr{flex:none;min-height:34px;padding:0 6px;border:0;background:none;color:var(--oi-sub);font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .gtags{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-top:10px}.gtags::-webkit-scrollbar{display:none}
 .gtag{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:32px;padding:0 4px 0 12px;border-radius:16px;
- background:rgba(74,222,128,.10);color:#4ADE80;font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;white-space:nowrap}
-.gtag button{width:28px;height:28px;border:0;background:none;color:#4ADE80;font-size:18px;line-height:1;cursor:pointer}
+ background:rgba(74,222,128,.10);color:var(--oi-up);font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;white-space:nowrap}
+.gtag button{width:28px;height:28px;border:0;background:none;color:var(--oi-up);font-size:18px;line-height:1;cursor:pointer}
 .gck button{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.gck .ck{color:#4ADE80;font-weight:600;min-width:14px;text-align:right}
-.gsec{padding:4px 0 10px;border-bottom:1px solid #232327}.gsec .pseg{margin-bottom:10px}
+.gck .ck{color:var(--oi-up);font-weight:600;min-width:14px;text-align:right}
+.gsec{padding:4px 0 10px;border-bottom:1px solid var(--oi-chip)}.gsec .pseg{margin-bottom:10px}
 .gsec .pseg button{min-height:32px;padding:0 12px}
 .gempty{margin:16px;padding:26px 16px;text-align:center;border:1px dashed #2A2A30;border-radius:14px}
 .gempty:has(>.ppill){margin:0;padding:10px 16px;border:0;text-align:left}.gempty>.ppill{margin-top:0}
-.gempty b{display:block;font-size:16px;font-weight:600;color:#F2F2F0}
-.gempty button{margin-top:12px;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid #2A2A2F;background:none;color:#F2F2F0;
+.gempty b{display:block;font-size:16px;font-weight:600;color:var(--oi-text)}
+.gempty button{margin-top:12px;min-height:40px;padding:0 16px;border-radius:12px;border:1px solid var(--oi-line2);background:none;color:var(--oi-text);
  font:500 14.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
-.chd2 .cmeta{color:#9A9A96;font-size:13px}
+.chd2 .cmeta{color:var(--oi-sub);font-size:13px}
 .top .nsearch{width:36px;height:36px;border:0;background:none}.top .nsearch svg{width:21px;height:21px}
 .lpf{display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 20px);margin:10px 10px 6px 8px;padding:5px 10px;
- border:1px solid #4ADE80;border-radius:10px;background:rgba(74,222,128,.08);color:#4ADE80;font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;
+ border:1px solid var(--oi-up);border-radius:10px;background:rgba(74,222,128,.08);color:var(--oi-up);font:500 13.5px 'IBM Plex Sans',system-ui,sans-serif;
  text-decoration:none}
 button.lpf{cursor:pointer}.cpop.gpanepop{overflow:auto;width:360px}
-.lpf svg{width:15px;height:15px;stroke:#4ADE80;fill:none;stroke-width:1.8;stroke-linejoin:round}
+.lpf svg{width:15px;height:15px;stroke:var(--oi-up);fill:none;stroke-width:1.8;stroke-linejoin:round}
 """
 
 

@@ -139,21 +139,23 @@ def side_pill(f) -> str:
 
 CSS = """
 html.oi-nav::before{content:"";position:fixed;top:0;left:0;height:3px;width:100%;z-index:50;
- background:linear-gradient(90deg,transparent,#4ADE80,transparent);background-size:40% 100%;background-repeat:no-repeat;
+ background:linear-gradient(90deg,transparent,var(--oi-up),transparent);background-size:40% 100%;background-repeat:no-repeat;
  animation:oinav 1s linear infinite}
 @keyframes oinav{from{background-position:-40% 0}to{background-position:140% 0}}
 a.oi-pressed{opacity:.55}
-:root{color-scheme:dark}
+:root{color-scheme:dark;
+ /* THE APP'S PALETTE, ONE PLACE (overall review 52, étage 2): the values every sheet wrote by hand, unchanged */
+ --oi-bg:#0A0A0B;--oi-text:#F2F2F0;--oi-sub:#9A9A96;--oi-dim:#6E6E6A;--oi-soft:#C8C8C4;--oi-up:#4ADE80;--oi-down:#FB7185;--oi-amber:#F0A93B;--oi-blue:#58A6FF;--oi-line:#1F1F24;--oi-line2:#2A2A2F;--oi-chip:#232327;--oi-raise:#141416;--oi-panel:#111113}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#0A0A0B;color:#F2F2F0;font:15px/1.4 'IBM Plex Sans',system-ui,sans-serif;
+body{margin:0;background:var(--oi-bg);color:var(--oi-text);font:15px/1.4 'IBM Plex Sans',system-ui,sans-serif;
  -webkit-font-smoothing:antialiased;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 a{color:inherit;text-decoration:none}
 body.detail{padding-bottom:0}
 /* ONE FRAME ON EVERY PAGE (Vincent, 2026-11-10: « la barre en haut ne bouge pas à chaque fois que je change de
    page »): the bar across the whole width, the content from the same left edge */
 .wrap{margin:0}
-.sec{color:#9A9A96}.mut{color:#6E6E6A}.pos{color:#4ADE80}.neg{color:#FB7185}
+.sec{color:var(--oi-sub)}.mut{color:var(--oi-dim)}.pos{color:var(--oi-up)}.neg{color:var(--oi-down)}
 .oi-sk{display:inline-block;min-width:4.5em;min-height:1em;border-radius:6px;color:transparent!important;vertical-align:middle;
  background:linear-gradient(90deg,#1C1C20 0%,#26262B 50%,#1C1C20 100%);background-size:200% 100%;animation:oisk 1.4s ease-in-out infinite}
 .oi-sk.blk{display:block;width:100%;min-width:0}.oi-sk.btn{height:44px;border-radius:12px}
@@ -163,77 +165,77 @@ body.detail{padding-bottom:0}
 /* THE WAY BACK STAYS IN REACH (Vincent, 2026-10-19): on a detail page the top bar holds while one scrolls; on a phone
    the back button sits at its left, on the account menu's line (Vincent, 2026-10-20); on a desktop the bar's tabs are
    the way back, the button stays put (held, it would lie over the chart) */
-body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:#0A0A0B;padding-bottom:8px}
+body.detail .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--oi-bg);padding-bottom:8px}
 body.detail :not(.brow)>.backbtn{display:flex;position:sticky;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:31;margin-top:-48px}
 .grow{flex:1}
 .stratrow{display:flex;align-items:center;gap:10px;margin:12px 16px 0}
-.sub .by{color:#9A9A96}.sub .vol:not(:empty)+.by::before{content:" · "}
+.sub .by{color:var(--oi-sub)}.sub .vol:not(:empty)+.by::before{content:" · "}
 .strat{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 12px;
- border-radius:10px;background:#141416;border:1px solid #232327;color:#F2F2F0;font:500 15px inherit;
+ border-radius:10px;background:var(--oi-raise);border:1px solid var(--oi-chip);color:var(--oi-text);font:500 15px inherit;
  font-family:inherit}
-.strat svg,.iconbtn svg{width:18px;height:18px;stroke:#9A9A96;fill:none;stroke-width:2;stroke-linecap:round}
+.strat svg,.iconbtn svg{width:18px;height:18px;stroke:var(--oi-sub);fill:none;stroke-width:2;stroke-linecap:round}
 .iconbtn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;
- border-radius:12px;border:1px solid #2A2A2F;background:#141416}
-.iconbtn svg{stroke:#F2F2F0;width:21px;height:21px}
-.scanline{display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:13px;color:#9A9A96}
-.dot{display:inline-block;width:7px;height:7px;border-radius:4px;background:#4ADE80;margin-right:6px}
+ border-radius:12px;border:1px solid var(--oi-line2);background:var(--oi-raise)}
+.iconbtn svg{stroke:var(--oi-text);width:21px;height:21px}
+.scanline{display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:13px;color:var(--oi-sub)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:4px;background:var(--oi-up);margin-right:6px}
 .lh{display:flex;justify-content:space-between;padding:14px 16px 6px;font-size:11.5px;letter-spacing:.08em;
  text-transform:uppercase;color:#7A7A76;border-bottom:1px solid rgba(255,255,255,.06)}
 .row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
 .logo{width:42px;height:42px;border-radius:21px;flex:none;background:#1B1B1F;object-fit:cover}
 .mid{flex:1;min-width:0}
 .name{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
-.sub{font-size:13.5px;color:#9A9A96;font-variant-numeric:tabular-nums}
+.sub{font-size:13.5px;color:var(--oi-sub);font-variant-numeric:tabular-nums}
 .end{text-align:right;flex:none;font-variant-numeric:tabular-nums}
 .px{font-size:16px;font-weight:600}
 .fig{font-size:15px;font-weight:600;margin-top:2px}
-.dex{font-size:11px;font-weight:500;color:#9A9A96;border:1px solid #2A2A2F;border-radius:5px;padding:1px 5px}
-.pill.short{background:#2A1418;color:#FB7185}
+.dex{font-size:11px;font-weight:500;color:var(--oi-sub);border:1px solid var(--oi-line2);border-radius:5px;padding:1px 5px}
+.pill.short{background:#2A1418;color:var(--oi-down)}
 .pill{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;
- border-radius:5px;background:#13241A;color:#4ADE80}
+ border-radius:5px;background:#13241A;color:var(--oi-up)}
 .col,.lh.d{display:none}
 .ptitle{padding:14px 16px 0;font-size:28px;font-weight:600;letter-spacing:-.01em}
-.jseg{display:flex;gap:4px;margin:12px 16px 0;padding:4px;border-radius:12px;background:#111113;border:1px solid #1F1F24}
-.jseg .sg{flex:1;min-height:36px;border:0;border-radius:9px;background:transparent;color:#9A9A96;font-family:inherit;font-size:14px;font-weight:500;padding:0}
-.jseg .sg.sgon{background:#232327;color:#F2F2F0}
+.jseg{display:flex;gap:4px;margin:12px 16px 0;padding:4px;border-radius:12px;background:var(--oi-panel);border:1px solid var(--oi-line)}
+.jseg .sg{flex:1;min-height:36px;border:0;border-radius:9px;background:transparent;color:var(--oi-sub);font-family:inherit;font-size:14px;font-weight:500;padding:0}
+.jseg .sg.sgon{background:var(--oi-chip);color:var(--oi-text)}
 .chips{display:flex;gap:6px;margin:10px 16px 0;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-.chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #26262B;background:transparent;color:#9A9A96;font-family:inherit;font-size:13.5px;white-space:nowrap}
-.chips .ch.on{background:#232327;border-color:#232327;color:#F2F2F0}
-.row.vrow{padding-left:32px;min-height:0}.row.vrow .name{font-size:14.5px;color:#C8C8C4}
+.chips .ch{flex:none;min-height:32px;padding:0 12px;border-radius:16px;border:1px solid #26262B;background:transparent;color:var(--oi-sub);font-family:inherit;font-size:13.5px;white-space:nowrap}
+.chips .ch.on{background:var(--oi-chip);border-color:var(--oi-chip);color:var(--oi-text)}
+.row.vrow{padding-left:32px;min-height:0}.row.vrow .name{font-size:14.5px;color:var(--oi-soft)}
 .acct.exec .xs{flex:1;display:grid;gap:6px}.acct.exec .xt{margin-bottom:2px}
-.acct.exec .xl{display:flex;align-items:baseline;gap:10px}.acct.exec .xl i{flex:1;text-transform:none;letter-spacing:0;font-size:15px;color:#C8C8C4}
+.acct.exec .xl{display:flex;align-items:baseline;gap:10px}.acct.exec .xl i{flex:1;text-transform:none;letter-spacing:0;font-size:15px;color:var(--oi-soft)}
 .acct.exec .xl b{font-size:20px;margin:0}.acct.exec .xl span{font-size:13px}
-.acct{margin:12px 16px 0;padding:16px;border-radius:14px;background:#111113;border:1px solid #1F1F24;display:flex;justify-content:space-between;align-items:flex-end}
+.acct{margin:12px 16px 0;padding:16px;border-radius:14px;background:var(--oi-panel);border:1px solid var(--oi-line);display:flex;justify-content:space-between;align-items:flex-end}
 .acct i{display:block;font-style:normal;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#8C8C88}
 .acct b{display:block;font-size:30px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
-.acct span{font-size:14px;color:#9A9A96}
-.amb,.acct b.amb{font-style:normal;color:#F0A93B}
+.acct span{font-size:14px;color:var(--oi-sub)}
+.amb,.acct b.amb{font-style:normal;color:var(--oi-amber)}
 .acct.stack{display:block}.acct.stack b{white-space:nowrap}.acct.stack>span{display:block;margin-top:6px}
-.acct.risk{flex-wrap:wrap}.acct.risk .sides{flex-basis:100%;display:flex;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid #1F1F24;font-size:14px;color:#9A9A96}
-.acct.risk .sides b{display:inline;font-size:15px;font-weight:600;margin:0 0 0 6px;color:#F2F2F0}
+.acct.risk{flex-wrap:wrap}.acct.risk .sides{flex-basis:100%;display:flex;gap:18px;margin-top:10px;padding-top:10px;border-top:1px solid var(--oi-line);font-size:14px;color:var(--oi-sub)}
+.acct.risk .sides b{display:inline;font-size:15px;font-weight:600;margin:0 0 0 6px;color:var(--oi-text)}
 .acct.usable{display:block}.acct.usable .dexl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:8px}
-.acct.usable .dexl span{font-size:14px;color:#9A9A96}.acct.usable .dexl b{display:block;margin:0;font-size:17px;text-align:right}
+.acct.usable .dexl span{font-size:14px;color:var(--oi-sub)}.acct.usable .dexl b{display:block;margin:0;font-size:17px;text-align:right}
 .acct.usable .dexl.main b{font-size:30px}.acct.usable .dexl b.amb{font-size:15px;font-weight:500}
-.empty{padding:28px 16px;font-size:15px;color:#9A9A96}
+.empty{padding:28px 16px;font-size:15px;color:var(--oi-sub)}
 .sbar{display:flex;align-items:center;gap:12px;padding:12px 16px 10px}
 .sfield{flex:1;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:12px;
- background:#17171A;border:1px solid #2A2A2F}
-.sfield input{flex:1;min-width:0;background:none;border:0;outline:0;color:#F2F2F0;font:16px inherit;
+ background:#17171A;border:1px solid var(--oi-line2)}
+.sfield input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--oi-text);font:16px inherit;
  font-family:inherit}
-.sfield svg{width:18px;height:18px;flex:none;stroke:#9A9A96;fill:none;stroke-width:2;stroke-linecap:round}
+.sfield svg{width:18px;height:18px;flex:none;stroke:var(--oi-sub);fill:none;stroke-width:2;stroke-linecap:round}
 .hero{padding:18px 16px 20px}h1{margin:0;font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.1}
-.kpi{margin-top:12px;color:#9A9A96}.kpi .k{font-size:16px}.note{padding:14px 16px;font-size:14.5px;color:#9A9A96}
-.scancel{font-size:15px;color:#C8C8C4;min-height:44px;display:inline-flex;align-items:center}
+.kpi{margin-top:12px;color:var(--oi-sub)}.kpi .k{font-size:16px}.note{padding:14px 16px;font-size:14.5px;color:var(--oi-sub)}
+.scancel{font-size:15px;color:var(--oi-soft);min-height:44px;display:inline-flex;align-items:center}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;padding-bottom:env(safe-area-inset-bottom);
- background:#0A0A0B;border-top:1px solid rgba(255,255,255,.09);z-index:2}
+ background:var(--oi-bg);border-top:1px solid rgba(255,255,255,.09);z-index:2}
 nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items:center;
  justify-content:center;gap:4px;font-size:12px;color:#8C8C88}
-nav.tabs a.on{color:#F2F2F0;font-weight:600}
+nav.tabs a.on{color:var(--oi-text);font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 nav.desk{display:none}
 /* THE NETWORK, A LABEL AT THE TOP RIGHT OF EVERY SCREEN (Portfolio mandate §1.1): no menu; Search leaves the phone's top
    bar for its bottom bar */
-.netl{display:inline-flex;align-items:center;min-height:36px;padding:0 4px;font-size:13px;color:#9A9A96;white-space:nowrap}
+.netl{display:inline-flex;align-items:center;min-height:36px;padding:0 4px;font-size:13px;color:var(--oi-sub);white-space:nowrap}
 @media(max-width:899px){.top .nsearch{display:none}}
 /* ONE ⓘ, ONE SHEET, ONE TOAST FOR EVERY SCREEN (§0ter.4): the ⓘ opens one line on a tap, closed by a tap outside; the
    sheet is Markets' (`.cpop`, a bottom sheet on a phone, a panel under its button on a desktop); the toast the asset
@@ -242,44 +244,44 @@ nav.desk{display:none}
  border:0;background:none;color:#8C8C88;cursor:pointer;vertical-align:middle}
 .oii svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;
- background:#1B1B1F;border:1px solid #2A2A2F;box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:13.5px;color:#F2F2F0}
+ background:#1B1B1F;border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:13.5px;color:var(--oi-text)}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
- border-bottom:1px solid #1F1F24;font-size:15px}.cpop .srow:last-child{border-bottom:0}
+ border-bottom:1px solid var(--oi-line);font-size:15px}.cpop .srow:last-child{border-bottom:0}
 .cpop .srow b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 /* THE ACCOUNT CHIP AND ITS MENU, A DESKTOP'S (Portfolio mandate rev. 3 §1.1); the green dot of a risk profile to set */
 .achip{position:relative;display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:999px;
- border:1px solid #2E2E34;background:none;color:#F2F2F0;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+ border:1px solid #2E2E34;background:none;color:var(--oi-text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 @media(max-width:899px){.achip{display:none}}
-.odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:#4ADE80}
+.odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}
 /* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
    the risk profile's card, the periods, the curve; a period shows only what is of it (`data-per`), here or in a sheet */
 .phead{padding:12px 16px 4px}
 .pval{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .pbal{font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
 .pbal.oi-sk{min-width:6em;min-height:36px}
-.pfmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#1F1F24;color:#F2F2F0;
+.pfmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--oi-line);color:var(--oi-text);
  font-size:18px;letter-spacing:1px;line-height:1;cursor:pointer}
-.pchg{margin-top:2px;font-size:14.5px;color:#9A9A96;font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
+.pchg{margin-top:2px;font-size:14.5px;color:var(--oi-sub);font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
 .pchg.oi-sk{min-width:8em}
 [data-per]{display:none}
 html:not([data-period]) [data-per=day],html[data-period=day] [data-per=day],html[data-period=week] [data-per=week],
 html[data-period=month] [data-per=month],html[data-period=allTime] [data-per=allTime]{display:block}
 .ppill{display:flex;width:max-content;align-items:center;gap:7px;margin-top:10px;padding:4px 11px;border-radius:999px;
- background:#1C1C20;border:1px solid #2A2A2F;font-size:13px;color:#C8C8C4}
-.ppill i{width:7px;height:7px;border-radius:50%;background:#6E6E6A}
+ background:#1C1C20;border:1px solid var(--oi-line2);font-size:13px;color:var(--oi-soft)}
+.ppill i{width:7px;height:7px;border-radius:50%;background:var(--oi-dim)}
 .prisk{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:12px 14px;
- border-radius:14px;background:#141416;border:1px solid #1F1F24}
-.prisk b{display:block;font-weight:600;font-size:14.5px}.prisk span{font-size:12.5px;color:#9A9A96}
+ border-radius:14px;background:var(--oi-raise);border:1px solid var(--oi-line)}
+.prisk b{display:block;font-weight:600;font-size:14.5px}.prisk span{font-size:12.5px;color:var(--oi-sub)}
 .prisk .btn{flex:none;width:auto;margin:0;padding:9px 14px;font-size:13px;min-height:0}
 .pper{display:flex;gap:4px;margin:14px 0 4px}
-.pper button{border:0;background:none;color:#9A9A96;font:inherit;font-size:13px;font-weight:600;padding:6px 10px;
+.pper button{border:0;background:none;color:var(--oi-sub);font:inherit;font-size:13px;font-weight:600;padding:6px 10px;
  border-radius:8px;cursor:pointer}
 html:not([data-period]) .pper [data-c=day],html[data-period=day] .pper [data-c=day],
 html[data-period=week] .pper [data-c=week],html[data-period=month] .pper [data-c=month],
-html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F0}
+html[data-period=allTime] .pper [data-c=allTime]{background:var(--oi-line);color:var(--oi-text)}
 .pcurve{width:100%;height:120px;margin:4px 0 6px}svg.pcurve polyline{fill:none;stroke-width:1.6;
  vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
-.pcurve .pos{stroke:#4ADE80}.pcurve .neg{stroke:#FB7185}.pcurve .flat{stroke:#6E6E6A}
+.pcurve .pos{stroke:var(--oi-up)}.pcurve .neg{stroke:var(--oi-down)}.pcurve .flat{stroke:var(--oi-dim)}
 @media (min-width:900px){
  .pfmenu{display:none}
  .phead{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"val . chips" "chg . chips" "pill pill pill"
@@ -287,19 +289,19 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  .pval{grid-area:val}.pchg{grid-area:chg}.ppill{grid-area:pill}.prisk{grid-area:risk;max-width:520px}
  .pper{grid-area:chips;margin:6px 0 0}.pcurve{grid-area:curve;height:150px}
  html:not([data-period]) [data-per=day]{display:none}html:not([data-period]) [data-per=week]{display:block}
- html:not([data-period]) .pper [data-c=day]{background:none;color:#9A9A96}
- html:not([data-period]) .pper [data-c=week]{background:#1F1F24;color:#F2F2F0}
+ html:not([data-period]) .pper [data-c=day]{background:none;color:var(--oi-sub)}
+ html:not([data-period]) .pper [data-c=week]{background:var(--oi-line);color:var(--oi-text)}
 }
 /* PORTFOLIO'S POSITIONS (Portfolio mandate rev. 3 §1.3, the v9 mockups): « Positions », the groups' lines, a row's size and
    TP/SL under its name, its value and P&L at its end; on a desktop the columns, a figure and a smaller one under it */
 .posh{padding:18px 16px 4px;font-size:16px}.posh b{font-weight:600}
-.plh{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 6px;font-size:13.5px;color:#9A9A96;
+.plh{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 6px;font-size:13.5px;color:var(--oi-sub);
  border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
-.hold .sub{display:block;font-size:12.5px;color:#9A9A96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hold .sub{display:block;font-size:12.5px;color:var(--oi-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hold .sub.oi-sk{display:block;width:7em;margin-top:4px}
 .hold .end .px.oi-sk,.hold .end .fig.oi-sk{display:block;margin:2px 0 0 auto;width:5em}
-.hold .byl{display:none}.hold .by{color:#9A9A96}
-@media (min-width:900px){.hold .byl{display:block;font-size:12.5px;color:#9A9A96}
+.hold .byl{display:none}.hold .by{color:var(--oi-sub)}
+@media (min-width:900px){.hold .byl{display:block;font-size:12.5px;color:var(--oi-sub)}
  /* THE DESKTOP'S TABLE (§1.3): Asset (logo, name) then six columns sharing what is left of Portfolio's left column */
  .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(150px,1.2fr) minmax(0,1.35fr) repeat(5,minmax(0,1fr));
   gap:0 10px;align-items:center}.page .posx .lh.d .grow{grid-column:span 2}
@@ -307,58 +309,58 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  .page .posx .hold .col small{white-space:normal}.page .posx .lh.d .col{font-size:11.5px}
  .page .posx .hold .mid{min-width:0}.page .posx .hold .name{flex-wrap:wrap;row-gap:4px}
  .page .posx .hold .name .pill{white-space:nowrap}}
-.pill.opill{background:#232327;color:#C8C8C4}
+.pill.opill{background:var(--oi-chip);color:var(--oi-soft)}
 /* PORTFOLIO'S STATS AND TRADE JOURNAL (§1.4): four tiles a period; a desktop's right column of two cards */
 .pstat h5{margin:0 0 10px;font-size:15px;font-weight:600}.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ptile{padding:10px 12px;border-radius:12px;border:1px solid #1F1F24;background:#111113}
-.ptile i{display:block;font-style:normal;font-size:12px;color:#9A9A96}.ptile b{display:block;margin-top:4px;font-size:16px;
+.ptile{padding:10px 12px;border-radius:12px;border:1px solid var(--oi-line);background:var(--oi-panel)}
+.ptile i{display:block;font-style:normal;font-size:12px;color:var(--oi-sub)}.ptile b{display:block;margin-top:4px;font-size:16px;
  font-weight:600;font-variant-numeric:tabular-nums}
-.jrow .end .sub{display:block;font-size:12px;color:#9A9A96;text-align:right}
+.jrow .end .sub{display:block;font-size:12px;color:var(--oi-sub);text-align:right}
 /* THE TRADE JOURNAL'S LINES KEEP THEIR FIGURES ON A DESKTOP (independent review of UX-P2), as the Journal's ledger */
 @media (min-width:900px){.page .jrow .sub,.page .jrow .end{display:block}}
 .pcards{display:none}
 @media (min-width:900px){
  .pgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
  .pcards{display:flex;flex-direction:column;gap:14px;padding-top:18px}
- .pcard2{padding:14px;border-radius:14px;border:1px solid #1F1F24;background:#111113}
+ .pcard2{padding:14px;border-radius:14px;border:1px solid var(--oi-line);background:var(--oi-panel)}
  .pcard2 .ptile{background:#0D0D0F}
  .pch{display:flex;justify-content:space-between;align-items:center}.pch h5{margin:0;font-size:15px;font-weight:600}
- .pch a{font-size:12.5px;color:#9A9A96}
+ .pch a{font-size:12.5px;color:var(--oi-sub)}
  .pcard2 .jrow{padding-left:0;padding-right:0}.pcard2 .jrow .logo{display:none}
  .pcard2 .jrow .sub,.pcard2 .jrow .end{display:block}
 }
 .pfo>.back{display:inline-block;margin:8px 16px 0}.pfo>.ptitle{padding:0 16px}
 /* PORTFOLIO › RISK AND SET MY RISK (§1.5): three lines reopening their question; three full screens, one figure each */
-.pset.rk a{display:flex;flex-direction:column;align-items:flex-end;color:#F2F2F0;text-align:right}
-.pset.rk a b{color:#F2F2F0;font-weight:600}.pset.rk a i{display:none}.pset.rk small{font-size:12.5px;color:#9A9A96}
-.pset.rk a b::after{content:" ›";color:#9A9A96;font-weight:400}
+.pset.rk a{display:flex;flex-direction:column;align-items:flex-end;color:var(--oi-text);text-align:right}
+.pset.rk a b{color:var(--oi-text);font-weight:600}.pset.rk a i{display:none}.pset.rk small{font-size:12.5px;color:var(--oi-sub)}
+.pset.rk a b::after{content:" ›";color:var(--oi-sub);font-weight:400}
 .psets .btn.go{margin-top:16px}
 .mrisk{padding:8px 16px 24px;max-width:560px}.mrisk section{display:flex;flex-direction:column;min-height:calc(100vh - 140px)}
 .mrisk section[hidden]{display:none}
-.mrstep{font-size:13px;color:#9A9A96;margin:6px 0 18px}.mrq{font-size:24px;font-weight:600;line-height:1.25;margin-bottom:18px}
-.mrfield{display:flex;align-items:center;gap:8px;padding:14px 16px;border:1px solid #2A2A2F;border-radius:14px}
-.mrfield input{flex:1;min-width:0;border:0;background:none;color:#F2F2F0;font-size:30px;font-weight:600;font-family:inherit;outline:0}
-.mrfield span{color:#9A9A96;font-size:15px}
+.mrstep{font-size:13px;color:var(--oi-sub);margin:6px 0 18px}.mrq{font-size:24px;font-weight:600;line-height:1.25;margin-bottom:18px}
+.mrfield{display:flex;align-items:center;gap:8px;padding:14px 16px;border:1px solid var(--oi-line2);border-radius:14px}
+.mrfield input{flex:1;min-width:0;border:0;background:none;color:var(--oi-text);font-size:30px;font-weight:600;font-family:inherit;outline:0}
+.mrfield span{color:var(--oi-sub);font-size:15px}
 .mrchips{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.mrchips button{padding:6px 12px;border-radius:999px;
- border:1px solid #2E2E34;background:none;color:#9A9A96;font:inherit;font-size:13px;cursor:pointer}
-.mrchips button.on{border-color:#4ADE80;color:#F2F2F0;background:rgba(74,222,128,.08)}
-.mrhint{margin-top:14px;font-size:14px;color:#9A9A96}.mrhint b{color:#F2F2F0;font-weight:600}
+ border:1px solid #2E2E34;background:none;color:var(--oi-sub);font:inherit;font-size:13px;cursor:pointer}
+.mrchips button.on{border-color:var(--oi-up);color:var(--oi-text);background:rgba(74,222,128,.08)}
+.mrhint{margin-top:14px;font-size:14px;color:var(--oi-sub)}.mrhint b{color:var(--oi-text);font-weight:600}
 .mrisk section .btn.go{margin-top:auto}
 .mrback{display:inline-block;margin:8px 16px 0}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
 .psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
- border-bottom:1px solid #1F1F24;font-size:15px;color:#F2F2F0}.pset b{font-weight:500;color:#9A9A96}.fig.osz{font-size:13px;font-weight:400;color:#9A9A96}
-.col small{display:block;margin-top:2px;font-size:13px;color:#9A9A96}.col b{font-weight:500}
+ border-bottom:1px solid var(--oi-line);font-size:15px;color:var(--oi-text)}.pset b{font-weight:500;color:var(--oi-sub)}.fig.osz{font-size:13px;font-weight:400;color:var(--oi-sub)}
+.col small{display:block;margin-top:2px;font-size:13px;color:var(--oi-sub)}.col b{font-weight:500}
 .cpop .mrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;
- border:0;border-radius:8px;background:none;font:inherit;font-size:15px;color:#F2F2F0;cursor:pointer;text-align:left}.cpop .mrow .odot{position:static}
-@media(hover:hover){.cpop .mrow:hover{background:#1F1F24}}
+ border:0;border-radius:8px;background:none;font:inherit;font-size:15px;color:var(--oi-text);cursor:pointer;text-align:left}.cpop .mrow .odot{position:static}
+@media(hover:hover){.cpop .mrow:hover{background:var(--oi-line)}}
 @media(min-width:900px){
  .posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}
  body{padding-bottom:40px}
  nav.tabs{display:none}
  nav.desk{display:flex;gap:6px}
  nav.desk a{padding:0 12px;min-height:40px;display:inline-flex;align-items:center;color:#8C8C88;font-size:15px}
- nav.desk a.on{color:#F2F2F0}
+ nav.desk a.on{color:var(--oi-text)}
  .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
  body.detail :not(.brow)>.backbtn{position:static;margin-top:12px}
  .page{max-width:976px;margin:0;padding:0 12px}.page:has(.pgrid){max-width:none}
