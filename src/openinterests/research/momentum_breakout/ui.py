@@ -393,6 +393,8 @@ setTimeout(function(){document.documentElement.classList.add("oi-visit");},6000)
 //: showed nothing): the bar at the top, the link pressed — never on a new tab, a modifier, a link to the same page
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");
   if(!a||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target||a.hasAttribute("download"))return;
+  //: A BUTTON INSIDE A ROW'S LINK (⋯, a ⓘ: Portfolio mandate rev. 3) opens its own thing, never the page
+  if(e.target.closest("button,[data-sheet]"))return;
   var u;try{u=new URL(a.href,location.href);}catch(x){return;}
   if(u.origin!==location.origin||(u.pathname===location.pathname&&u.search===location.search))return;
   document.documentElement.classList.add("oi-nav");a.classList.add("oi-pressed");});
