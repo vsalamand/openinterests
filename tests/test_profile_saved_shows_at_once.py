@@ -1,0 +1,117 @@
+"""THE PROFILE SAVED SHOWS AT ONCE (Vincent, 2026-11-10: « Le bouton "Set my risk" […] ne s'enlève pas automatiquement
+une fois que j'ai rempli les trois étapes. Il a fallu que je recharge la page »): the pages are the minute's render —
+their card « Risk profile · N of 3 » and their green dots are read again from the Profile at once; Risk and Set my
+risk are rendered by the desk when asked, the minute's render served only while the desk is down."""
+from __future__ import annotations
+
+import functools
+import http.client
+import importlib.util
+import json
+import threading
+from decimal import Decimal as D
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from openinterests.research.momentum_breakout import portfolio_page as pf, profile, ui
+
+ROOT = Path(__file__).parents[1]
+T = 1_794_300_000_000
+
+
+def _server_module():
+    spec = importlib.util.spec_from_file_location("srv", ROOT / "scripts/machine/dashboard_server.py")
+    srv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(srv)
+    return srv
+
+
+def _serve(handler):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def _get(port, path):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c.request("GET", path)
+    r = c.getresponse()
+    return r.status, r.read()
+
+
+def test_risk_and_set_my_risk_are_asked_of_the_desk_and_served_from_the_render_while_it_is_down(tmp_path):
+    srv = _server_module()
+    asked = []
+
+    class Desk(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            return
+
+        def do_GET(self):
+            asked.append(self.path)
+            data = b"<!doctype html>live"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    (tmp_path / "portfolio" / "risk" / "set").mkdir(parents=True)
+    (tmp_path / "portfolio" / "risk" / "index.html").write_text("minute")
+    (tmp_path / "portfolio" / "risk" / "set" / "index.html").write_text("minute set")
+    desk = _serve(Desk)
+    handler = type("H", (srv.Handler,), {"api_port": desk.server_port})
+    site = _serve(functools.partial(handler, directory=str(tmp_path)))
+    try:
+        assert _get(site.server_port, "/portfolio/risk/") == (200, b"<!doctype html>live")
+        assert _get(site.server_port, "/portfolio/risk/set/?q=2")[0] == 200
+        assert asked == ["/api/page/risk?which=risk", "/api/page/risk?which=set&q=2"]
+        desk.shutdown()
+        desk.server_close()
+        assert _get(site.server_port, "/portfolio/risk/set/?q=2") == (200, b"minute set")
+    finally:
+        site.shutdown()
+
+
+def test_the_desk_renders_risk_from_the_profile_saved_now(tmp_path):
+    import types
+    from openinterests.research.momentum_breakout import web_decide as W
+    service = types.SimpleNamespace(_momentum=tmp_path, _now=lambda: "2026-11-10T10:00:00Z", _verrou=threading.Lock())
+    desk = W.Desk(service, W.Sessions(tmp_path / "s.json"))
+    from openinterests.research.momentum_breakout import trader
+    state = trader.paths(tmp_path)["state"]
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"account": "0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7"}))
+    profile.write_profile(tmp_path, "500", at_ms=T)
+    profile.write_risk(tmp_path, "pct", "1", at_ms=T)
+    page = desk.risk_page("risk")
+    assert "$500" in page and 'class="odot"' in page                       # 2 of 3: the drawdown missing
+    profile.write_max_drawdown(tmp_path, "30", at_ms=T)
+    page = desk.risk_page("risk")
+    assert "30%" in page and 'class="odot"' not in page
+    assert "Set my risk · 1 of 3" in desk.risk_page("set")
+
+
+@pytest.mark.render
+@pytest.mark.parametrize("steps, card", [(3, None), (1, "1 of 3")])
+def test_the_card_and_the_dots_follow_the_profile_at_once(steps, card, monkeypatch):
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    with ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 2), monkeypatch.context() as m:
+        m.setattr(pf, "VALUE", D("964.96"))
+        page = ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", pf.head({"periods": {}}, {"open": True},
+                                                                               now_ms=T)))
+    assert "2 of 3" in page and 'class="odot"' in page
+    with sync_playwright() as pw:
+        b, p = _page(pw, 400, {"index.html": page, "api/profile/steps": json.dumps({"ok": True, "steps": steps}),
+                               **ui.assets()})
+        p.wait_for_timeout(400)
+        if card is None:
+            assert p.locator(".prisk").count() == 0 and p.locator(".odot").count() == 0
+            assert p.evaluate("[].some.call(document.querySelectorAll('template'),"
+                              "t=>t.content.querySelector('.odot'))") is False
+        else:
+            assert p.locator(".prisk span").inner_text() == card
+        b.close()

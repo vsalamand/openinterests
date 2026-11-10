@@ -91,8 +91,10 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     assert "wss://api.hyperliquid.xyz/ws" in script and "wss://api.hyperliquid-testnet.xyz/ws" in script
     #: the one read from the VPS is the page's own new version (the in-place refresh, 2026-10-13), never a price; the
     #: others are the public spot venues' (Positioning the cache lacked, 2026-10-14) through one helper
-    #: and the prices-warm signal (2026-11-03), which reads nothing back: a 204 asked, never a body read
-    assert "allMids" in script and script.count("fetch(") == 3 and "fetch(location.href" in script
+    #: and the prices-warm signal (2026-11-03), which reads nothing back: a 204 asked, never a body read; and the risk
+    #: profile's steps (2026-11-10), the Profile read again at once — never a price
+    assert "allMids" in script and script.count("fetch(") == 4 and "fetch(location.href" in script
+    assert 'fetch("/api/profile/steps",{cache:"no-store"})' in script
     #: an asset's visit ended by any other page shown (2026-11-08): a mark in this tab, no read
     assert 'sessionStorage.setItem("oi.visit","")' in script
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script

@@ -205,6 +205,23 @@ R.addEventListener("click",function(e){var c=e.target.closest("[data-fill]");if(
 show(q);})();</script>"""
 
 
+def now(root, which: str, *, address, now_ms: int) -> str:
+    """RISK, OR SET MY RISK (`which` « set »), RENDERED NOW for the desk (Vincent, 2026-11-10: the Profile saved shows
+    at once): the Profile read now; the account's value as Portfolio's render last read it (`account_history`'s kept
+    answer, no read here), its share unsaid when that read is old or failed."""
+    from . import account_history, network, portfolio_page as pf, profile
+    try:
+        got = account_history.portfolio(root, network.current(), None, now_ms=now_ms)
+        value = pf._points(got["periods"]["week"]["accountValueHistory"])[-1][1] if got and pf._known(got, now_ms) else None
+    except Exception:                                   # noqa: BLE001 — unread: no share said
+        value = None
+    p = profile.read_profile(root)
+    figures = dict(alloc=D(str(p["allocated_usd"])) if p else None, dd=profile.read_max_drawdown(root),
+                   risk=profile.read_risk(root), account=value)
+    with ui.account(address, profile.risk_steps(root)):
+        return (set_page if which == "set" else risk_page)(**figures)
+
+
 def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
     """Risk and Set my risk at their addresses, for the every-minute render; the former address sending on; Settings."""
     from . import portfolio_page, profile

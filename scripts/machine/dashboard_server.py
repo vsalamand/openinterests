@@ -41,6 +41,8 @@ _FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders
 _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^/]+\.html)(?:[?#].*)?$")
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): rendered on demand by the desk
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
+#: RISK AND SET MY RISK, RENDERED NOW BY THE DESK (Vincent, 2026-11-10: the Profile saved shows at once)
+_RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses — `/strategies/` is also the
 #: Builder's prefix (`/strategies/<id>/edit/`), so only the list's own addresses move
 _MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",
@@ -74,7 +76,7 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
-    def _forward(self, method):
+    def _forward(self, method, fallback=None):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if 0 < n <= 4096 else None
         port = (self.strategies_port if self.strategies_port and self.path.startswith("/api/strategies")
@@ -87,6 +89,10 @@ class Handler(SimpleHTTPRequestHandler):
             data, status = r.read(), r.status
             headers = [(k, r.getheader(k)) for k in RETURNED if r.getheader(k)]
         except OSError:
+            if fallback is not None:
+                #: THE DESK DOWN, THE MINUTE'S RENDER OF THE PAGE STILL SERVED (Risk, Set my risk)
+                self.path = fallback
+                return super().do_GET()
             data = json.dumps({"say": "The strategy editor is not running." if port == self.strategies_port
                                else "Decisions here are unavailable now — Telegram still works."}).encode()
             status, headers = 502, [("Content-Type", "application/json")]
@@ -159,6 +165,11 @@ class Handler(SimpleHTTPRequestHandler):
         if m:
             self.path = f"/api/page/asset?slug={m.group(1)}" + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET")
+        m = _RISK.match(self.path)
+        if m:
+            static = "/portfolio/risk/" + (m.group(1) or "")
+            self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
+            return self._forward("GET", fallback=static)
         #: A FORMER ADDRESS (Telegram's older links) leads to its object's address now — before any file left there
         now = former_address(self.path)
         if now is not None:
