@@ -6104,6 +6104,13 @@ ORDER_PATH_MUTATIONS = [
      "new": """    if dd is None:
         dd = D(100)
     allocated = D(str(p["allocated_usd"]))"""},
+    {"property": "M2-taille", "file": f"{MB}/chart.py", "what": "the day just closed is not required for the size",
+     "old": """    try:
+        require_last_daily(candles, now_ms=now_ms)
+    except NotServed:
+        return None
+    pct = atr_pct_last(candles, 14)""",
+     "new": """    pct = atr_pct_last(candles, 14)"""},
     {"property": "M2-profil", "file": PF, "what": "the asset's volatility is read as a value when not readable",
      "old": """        vol = None
     out["vol_1d"] = None if vol is None else format(vol, "f")""",

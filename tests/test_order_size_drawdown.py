@@ -133,3 +133,22 @@ def test_the_size_reads_the_kept_daily_candles_and_the_day_just_closed(root, mon
                      target="106000", now_ms=T)
     assert profile.attach(root, recs.as_plan(m), now_ms=now)["vol_1d"] == format(vol, "f")
     assert profile._volatility(root, "BTC", now_ms=now + day) is None          # the day just closed not kept
+
+
+def test_a_volatility_or_a_risk_changed_between_the_quote_and_the_send_asks_to_confirm_again(root, monkeypatch):
+    """The quote freezes the size (`quotes.quote`); the send reads the plan again (`profile.attach`): the asset's daily
+    move changed since, or the risk forced for the trade, its size changes and nothing is sent as it was."""
+    from openinterests.research.momentum_breakout import quotes
+    p = plan(root, monkeypatch)
+    q, why = quotes.quote(p, book="100000", sz_decimals=5, limit_px="100000", free="1000000", max_leverage=10)
+    assert why == "" and q["qty"] == "0.01674"
+    assert quotes.sendable(q, p, book="100000", sz_decimals=5, free="1000000", max_leverage=10) == ""
+    moved = plan(root, monkeypatch, vol="0.05")                         # its daily move doubled since
+    assert quotes.sendable(q, moved, book="100000", sz_decimals=5, free="1000000", max_leverage=10) == \
+        "the size at the limit is now 0.00837, not 0.01674"
+    forced = plan(root, monkeypatch, forced="80")
+    assert "is now 0.02666" in quotes.sendable(q, forced, book="100000", sz_decimals=5, free="1000000",
+                                              max_leverage=10)
+    gone = plan(root, monkeypatch, vol=None)                            # the day just closed not read yet
+    assert quotes.sendable(q, gone, book="100000", sz_decimals=5, free="1000000", max_leverage=10) == \
+        tn.VOLATILITY_UNAVAILABLE
