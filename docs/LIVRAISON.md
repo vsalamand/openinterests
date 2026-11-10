@@ -88,11 +88,12 @@ Le **contrat de capital**, `docs/CONTRAT-CAPITAL.md` (révision R6,
 ratifiée par Vincent : la clé d'agent, le consentement Mainnet, la
 confirmation de chaque entrée ; les paramètres économiques au Profil, dont
 le drawdown toléré, la taille au minimum de trois ou au risque forcé sous
-la perte maximum, sans aucun montant), seul. Son empreinte en
-vigueur :
+la perte maximum, un trade manuel jamais bloqué par un Profil incomplet ni
+par une volatilité illisible, le levier choisi plus bas que la règle, sans
+aucun montant), seul. Son empreinte en vigueur :
 
 ```
-sha256 90c247aabf2acdb2cea42e711ec6628ffb423f9186d2c90c58bd7d2120caaa9e
+sha256 b1eeb999336e4d828d66d55d3641cdf2dbab5eea473fd3d60c01a0dd6dbc67b3
 ```
 
 Toute modification du contrat de capital, de la clé ou du mainnet est une
