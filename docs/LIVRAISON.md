@@ -89,11 +89,11 @@ ratifiée par Vincent : la clé d'agent, le consentement Mainnet, la
 confirmation de chaque entrée ; les paramètres économiques au Profil, dont
 le drawdown toléré, la taille au minimum de trois ou au risque forcé sous
 la perte maximum, un trade manuel jamais bloqué par un Profil incomplet ni
-par une volatilité illisible, le levier choisi plus bas que la règle, sans
-aucun montant), seul. Son empreinte en vigueur :
+par une volatilité illisible, le levier au plus le maximum de l'actif sur
+Hyperliquid, sans aucun montant), seul. Son empreinte en vigueur :
 
 ```
-sha256 b1eeb999336e4d828d66d55d3641cdf2dbab5eea473fd3d60c01a0dd6dbc67b3
+sha256 b2e1218d9695d5c7df9f678b2789e2906dc6cd53d54ed14e012c3f21180914f2
 ```
 
 Toute modification du contrat de capital, de la clé ou du mainnet est une
