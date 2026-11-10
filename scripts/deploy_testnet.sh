@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# DEPLOY AN EXACT COMMIT OF main TO THE TESTNET VPS, within Vincent's standing authorization of 2026-11-09 (deploy,
+# restarts, checks, roll back; never an account, Mainnet, capital or secret). The VPS cannot fetch from GitHub (its
+# token is refused), so the commits travel as a git bundle; the VPS only fast-forwards to the exact SHA asked.
+#
+#   OI_VPS=user@host scripts/deploy_testnet.sh <sha-on-main>
+#
+# Steps, each stopping the deploy when it fails:
+#   1. the SHA is on origin/main, and the commit the VPS serves is its ancestor (fast-forward only);
+#   2. a bundle of the commits between them, copied, verified, fetched; the fetched commit must be the SHA;
+#   3. fast-forward, then a restart of the long services (the every-minute ones load the new code by themselves);
+#   4. checks: the services active, the incident register (`incidents.py check`), the pages served answer 200.
+# The trader's last journal line is printed before its restart: a trade in flight resumes from its registry.
+set -euo pipefail
+
+SHA="${1:?usage: OI_VPS=user@host scripts/deploy_testnet.sh <sha-on-main>}"
+VPS="${OI_VPS:?set OI_VPS=user@host (kept in .claude/settings.local.json env, never committed)}"
+REMOTE_DIR="${OI_VPS_REPO:-/root/openinterests}"
+SERVICES=(openinterests-momentum-trader openinterests-approval openinterests-admin openinterests-dashboard
+          openinterests-momentum-follow openinterests-strategy-editor)
+PAGES=("" "portfolio/" "portfolio/risk/" "asset/btc/" "api/profile/steps")
+ssh_vps() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "$@"; }
+
+cd "$(git rev-parse --show-toplevel)"
+git fetch -q origin
+FULL=$(git rev-parse --verify "${SHA}^{commit}")
+git merge-base --is-ancestor "$FULL" origin/main || { echo "refused: $FULL is not on origin/main"; exit 1; }
+
+SERVED=$(ssh_vps "git -C $REMOTE_DIR rev-parse HEAD")
+if [ "$SERVED" = "$FULL" ]; then
+  echo "already serving $FULL"
+else
+  git merge-base --is-ancestor "$SERVED" "$FULL" \
+    || { echo "refused: the VPS serves $SERVED, not an ancestor of $FULL (no fast-forward)"; exit 1; }
+  BUNDLE=$(mktemp -t oi-deploy-XXXXXX).bundle
+  git update-ref refs/deploy/testnet "$FULL"
+  trap 'git update-ref -d refs/deploy/testnet 2>/dev/null || true; rm -f "$BUNDLE"' EXIT
+  git bundle create -q "$BUNDLE" refs/deploy/testnet "^$SERVED"
+  scp -q -o BatchMode=yes "$BUNDLE" "$VPS:/tmp/oi-deploy.bundle"
+  ssh_vps "set -e; cd $REMOTE_DIR
+    git bundle verify -q /tmp/oi-deploy.bundle >/dev/null
+    git fetch -q /tmp/oi-deploy.bundle refs/deploy/testnet:refs/remotes/bundle/deploy
+    test \"\$(git rev-parse refs/remotes/bundle/deploy)\" = $FULL
+    git merge --ff-only -q $FULL
+    rm -f /tmp/oi-deploy.bundle"
+  echo "fast-forwarded $SERVED -> $FULL"
+fi
+
+echo "trader's last journal line:"
+ssh_vps "tail -n 1 /var/lib/openinterests/momentum-breakout/testnet/trades.jsonl 2>/dev/null | cut -c1-200" || true
+ssh_vps "for s in ${SERVICES[*]}; do systemctl restart \$s.service; done"
+sleep 20
+ssh_vps "bad=0; for s in ${SERVICES[*]}; do st=\$(systemctl is-active \$s.service); echo \"\$s \$st\"; [ \"\$st\" = active ] || bad=1; done; exit \$bad"
+ssh_vps "cd $REMOTE_DIR && OI_ALERT_STATE=/var/lib/openinterests/alerts .venv/bin/python scripts/machine/incidents.py check | tail -3"
+
+for p in "${PAGES[@]}"; do
+  code=000
+  for _ in 1 2 3 4 5 6; do
+    code=$(ssh_vps "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8787/$p" || echo 000)
+    [ "$code" = 200 ] && break
+    sleep 5
+  done
+  echo "/$p $code"
+  [ "$code" = 200 ] || { echo "refused: /$p answers $code"; exit 1; }
+done
+echo "serving $(ssh_vps "git -C $REMOTE_DIR rev-parse --short HEAD")"
