@@ -41,10 +41,10 @@ _FORMER = re.compile(r"^/momentum-breakout/([a-z0-9-]+)(?:/trade/(\d+)(?:/orders
 _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^/]+\.html)(?:[?#].*)?$")
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7): rendered on demand by the desk
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
-#: PORTFOLIO'S VIEWS (Portfolio mandate §1.1, lot A): the former pages' exact addresses — `/strategies/` is also the
+#: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses — `/strategies/` is also the
 #: Builder's prefix (`/strategies/<id>/edit/`), so only the list's own addresses move
-_MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/history/",
-          "/performance.html": "/portfolio/history/", "/profile/capital": "/portfolio/risk/",
+_MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",
+          "/performance.html": "/portfolio/journal/", "/profile/capital": "/portfolio/risk/",
           "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/",
           "/strategies": "/portfolio/playbook/", "/strategies/": "/portfolio/playbook/",
           "/strategies/index.html": "/portfolio/playbook/"}

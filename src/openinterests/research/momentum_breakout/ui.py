@@ -35,8 +35,8 @@ H4_MS = 4 * 3600 * 1000
 SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
-#: TWO TABS, MARKETS AND PORTFOLIO (Portfolio mandate §1.1, lot A): Positions, the Journal (History), Capital and risk
-#: (Risk) and the Playbook are Portfolio's views; their former addresses answer 301 (`dashboard_server.former_address`)
+#: TWO TABS, MARKETS AND PORTFOLIO (Portfolio mandate rev. 3 §1.1): Positions are Portfolio's; the Journal, Capital and
+#: risk and the Playbook are pages of its menu; their former addresses answer 301 (`dashboard_server.former_address`)
 TABS = (("Markets", "index.html"), ("Portfolio", "portfolio/"))
 #: THE PHONE'S BOTTOM BAR (§1.1): Search between the two tabs — it leaves the phone's top bar
 PHONE_TABS = (("Markets", "index.html"), ("Search", "search.html"), ("Portfolio", "portfolio/"))
@@ -238,11 +238,6 @@ nav.desk{display:none}
 .oii svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;
  background:#1B1B1F;border:1px solid #2A2A2F;box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:13.5px;color:#F2F2F0}
-/* PORTFOLIO'S VIEWS (Portfolio mandate §1.2): Positions · History · Risk · Playbook under the header, the view lit */
-.pviews{display:flex;gap:22px;margin:6px 16px 0;border-bottom:1px solid rgba(255,255,255,.08);overflow-x:auto;scrollbar-width:none}
-.pviews::-webkit-scrollbar{display:none}
-.pviews a{flex:none;padding:10px 0 9px;font-size:15px;color:#9A9A96;border-bottom:2px solid transparent;margin-bottom:-1px}
-.pviews a.on{color:#F2F2F0;font-weight:600;border-bottom-color:#4ADE80}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
  border-bottom:1px solid #1F1F24;font-size:15px}.cpop .srow:last-child{border-bottom:0}
 .cpop .srow b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
@@ -277,7 +272,6 @@ nav.desk{display:none}
  /* MARKETS BY OPEN INTEREST (2026-10-13): seven figures beside the asset */
  .col.n{width:94px}
  .lh .col{font-size:11.5px}
- .pviews{margin:6px 12px 0}
  .row .logo{width:28px;height:28px}.row .name{font-size:15px}
 }
 """

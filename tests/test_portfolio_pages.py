@@ -1,5 +1,5 @@
-"""PORTFOLIO'S FOUR VIEWS AND THE FORMER ADDRESSES (Portfolio mandate §1.1, lot A): Positions at /portfolio/, History,
-Risk and Playbook under it, one bar of views; /positions.html, /journal.html, /profile/capital/ and /strategies/ answer
+"""PORTFOLIO AND THE PAGES OF ITS MENU, AND THE FORMER ADDRESSES (Portfolio mandate rev. 3 §1.1): Portfolio at
+/portfolio/, Risk, Trade journal, Playbook and Settings under it, each with its way back; /positions.html, /journal.html, /profile/capital/ and /strategies/ answer
 301 to their view — before any file an earlier render left there —, the Builder's own addresses under /strategies/
 untouched; the render leaves a page that sends on at each former address, and no in-app link leads to one."""
 from __future__ import annotations
@@ -27,8 +27,8 @@ def _server_module():
 
 
 @pytest.mark.parametrize("path, view", [
-    ("/positions.html", "/portfolio/"), ("/journal.html", "/portfolio/history/"),
-    ("/performance.html", "/portfolio/history/"), ("/profile/capital", "/portfolio/risk/"),
+    ("/positions.html", "/portfolio/"), ("/journal.html", "/portfolio/journal/"),
+    ("/performance.html", "/portfolio/journal/"), ("/profile/capital", "/portfolio/risk/"),
     ("/profile/capital/", "/portfolio/risk/"), ("/profile/capital/index.html", "/portfolio/risk/"),
     ("/strategies", "/portfolio/playbook/"), ("/strategies/", "/portfolio/playbook/"),
     ("/strategies/index.html", "/portfolio/playbook/"), ("/positions.html?x=1", "/portfolio/")])
@@ -62,29 +62,29 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
         server.shutdown()
 
 
-def test_a_view_has_portfolio_lit_and_its_views_bar():
-    page = portfolio_page.page("History", "<p>x</p>")
-    assert '<a class="on" href="portfolio/">Portfolio</a>' in page
-    bar = re.search(r'<nav class="pviews">(.*?)</nav>', page).group(1)
-    assert re.findall(r'<a class="(on)?" href="([^"]+)">(\w+)</a>', bar) == [
-        ("", "portfolio/", "Positions"), ("on", "portfolio/history/", "History"), ("", "portfolio/risk/", "Risk"),
-        ("", "portfolio/playbook/", "Playbook")]
-    assert portfolio_page.file_of("Positions") == "portfolio/index.html"
+def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
+    page = portfolio_page.page("Trade journal", "<p>x</p>")
+    assert '<a class="on" href="portfolio/">Portfolio</a>' in page and '<nav class="tabs">' in page
+    assert '<a class="back sec" href="portfolio/">‹ Back</a><div class="ptitle">Trade journal</div><p>x</p>' in page
+    home = portfolio_page.page("Portfolio", "<p>y</p>")
+    assert "‹ Back" not in home and "pviews" not in home and "ptitle" not in home
+    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Playbook", "Settings"]
+    assert portfolio_page.file_of("Portfolio") == "portfolio/index.html"
 
 
 def test_the_former_pages_send_on_to_their_view():
     assert 'url=/portfolio/risk/"' in portfolio_page.former("profile/capital/index.html")
-    assert 'url=/portfolio/history/"' in portfolio_page.former("performance.html")
+    assert 'url=/portfolio/journal/"' in portfolio_page.former("performance.html")
 
 
-def test_the_render_writes_the_four_views_and_the_former_pages(tmp_path):
+def test_the_render_writes_the_pages_and_the_former_pages(tmp_path):
     from openinterests.research.momentum_breakout import profile_page, trades
     from openinterests.research.strategies import pages as strategy_pages
     files = trades.pages([], root=None, capture=None, marks={}, account=None, address=None)
     files.update(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=0))
     files.update(strategy_pages.render(None))
-    for view in ("Positions", "History", "Risk", "Playbook"):
-        assert '<nav class="pviews">' in files[portfolio_page.file_of(view)], view
+    for name in ("Portfolio", "Trade journal", "Risk", "Playbook"):
+        assert '<a class="on" href="portfolio/">Portfolio</a>' in files[portfolio_page.file_of(name)], name
     for former, view in portfolio_page.FORMER.items():
         assert f'url={portfolio_page.HREFS[view]}"' in files[former], former
     assert "Capital and risk</div>" not in files["portfolio/risk/index.html"] and 'class="backbtn"' not in files[

@@ -247,8 +247,9 @@ def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
 
 def test_the_page_is_portfolio_s_risk_view_at_its_address(tmp_path):
     html = render(tmp_path)
-    #: PORTFOLIO › RISK (Portfolio mandate §1.1, lot A): a view of Portfolio, its tabs, no way back
-    assert 'class="backbtn"' not in html and '<nav class="tabs">' in html and '<nav class="pviews">' in html
+    #: PORTFOLIO › RISK (Portfolio mandate rev. 3 §1.1): a page of Portfolio's menu, its way back, the tabs kept
+    assert '<a class="back sec" href="portfolio/">‹ Back</a><div class="ptitle">Risk</div>' in html
+    assert '<nav class="tabs">' in html and "pviews" not in html
     assert ui.file_of(profile_page.HREF) == "portfolio/risk/index.html"
 
 

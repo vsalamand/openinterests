@@ -52,7 +52,7 @@ def test_the_journal_lists_a_recommendation_s_closed_short(tmp_path, sdk_types):
     s = short_closed_at_target(tmp_path)
     [closed] = s.tn.log("closed")
     files = site(s)
-    rows = journal_rows(files["portfolio/history/index.html"])
+    rows = journal_rows(files["portfolio/journal/index.html"])
     assert len(rows) == 1
     href, sub, cls, pnl, r = rows[0]
     assert sub.startswith("Close short · ") and cls == "pos" and D(closed["pnl_usd"]) > 0
@@ -60,13 +60,13 @@ def test_the_journal_lists_a_recommendation_s_closed_short(tmp_path, sdk_types):
     #: its row opens the closed trade's page, which exists
     assert ui.file_of(href) in files
     #: the summary counts it
-    assert "1 trade · " in files["portfolio/history/index.html"] and "No trade closed yet." not in files["portfolio/history/index.html"]
+    assert "1 trade · " in files["portfolio/journal/index.html"] and "No trade closed yet." not in files["portfolio/journal/index.html"]
 
 
 def test_a_recommendation_s_order_addresses_lead_to_its_closed_trade(tmp_path, sdk_types):
     s = short_closed_at_target(tmp_path)
     files = site(s)
-    href = journal_rows(files["portfolio/history/index.html"])[0][0]
+    href = journal_rows(files["portfolio/journal/index.html"])[0][0]
     orders = [k for k in files if k.startswith("order-")]
     assert orders and all(f'url={href}"' in files[k] for k in orders)
 
@@ -106,8 +106,8 @@ def test_the_former_performance_address_is_sent_on_to_the_journal(tmp_path, sdk_
     s = short_closed_at_target(tmp_path)
     files = site(s)
     page = files["performance.html"]
-    assert 'url=/portfolio/history/' in page and "<title>" not in page and 'class="tabs"' not in page
-    assert "performance.html" not in files["portfolio/history/index.html"]
+    assert 'url=/portfolio/journal/' in page and "<title>" not in page and 'class="tabs"' not in page
+    assert "performance.html" not in files["portfolio/journal/index.html"]
 
 
 def test_the_journal_rows_keep_their_line_and_p_and_l_on_the_desktop():

@@ -1584,7 +1584,7 @@ def fiche_page(f, snap, ctx) -> str:
     value, cls = _result_value(res)
     plus = _plus_2r_event(f)
     etat = {"active": "FOLLOWED", "closed": "ENDED"}[f["status"]]
-    body = ['<a class="back sec" href="portfolio/history/">‹ Back</a>',
+    body = ['<a class="back sec" href="portfolio/journal/">‹ Back</a>',
             f'<div class="state"><b>{etat}</b><span class="sec">{h(coin)} LONG · '
             f'Momentum Breakout · {version_of(f)}</span></div>',
             f'<div class="hero" style="padding-top:8px"><div class="big {cls}">{h(value)}</div>'

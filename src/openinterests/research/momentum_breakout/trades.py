@@ -713,7 +713,7 @@ def trade_page(f, *, orders, known, candles, marks, closed_info, top=None, captu
         stop=D(str(pos["stop"])), sale_qty=sale[-1]["qty"] if sale else D(str(pos["size"])),
         fees=facts["fees"], outcome=closed_info.get("outcome") or "exit", pnl=pnl, r=r,
         opened_ms=ms(f["execution"]["declared"]["at"]), closed_ms=facts["exit_ms"])
-    body = (_head(coin, "portfolio/history/", f) + '<div class="tgrid"><div class="tchart">'
+    body = (_head(coin, "portfolio/journal/", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">' + block + "</div></div>")
     return ui.shell(f"{ui.short(coin)} trade", "Portfolio", body, tabs=False)
 
@@ -730,7 +730,7 @@ def ended_page(f, *, candles) -> str:
         p = dict(p, held=[{"price": float(f["entry_window"]["max_price"]), "title": "Limit", "color": "#58a6ff"},
                           {"price": float(f["initial_stop"]), "title": "Stop", "color": "#ef5350"},
                           {"price": float(f["target"]["price"]), "title": "Target", "color": "#26a69a"}])
-    body = (_head(coin, "portfolio/history/", f) + '<div class="tgrid"><div class="tchart">'
+    body = (_head(coin, "portfolio/journal/", f) + '<div class="tgrid"><div class="tchart">'
             + (market.chart_html(p) if p else "") + '</div><div class="tside">'
             + market.ended_block(f) + "</div></div>")
     return ui.shell(f"{ui.short(coin)} plan", "Portfolio", body, tabs=False)
@@ -790,10 +790,10 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
         if address and read_book is not None else None
     from . import portfolio_page as pf
     #: PORTFOLIO › POSITIONS AND HISTORY (Portfolio mandate §1.1, lot A): the former pages send on to their views
-    files = {pf.file_of("Positions"): pf.page("Positions", positions_body(
+    files = {pf.file_of("Portfolio"): pf.page("Portfolio", positions_body(
                  positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),
                  anomalies=_anomalies(root))),
-             pf.file_of("History"): pf.page("History", journal_body(listed, summary=summary, closes=closes, nets=nets)),
+             pf.file_of("Trade journal"): pf.page("Trade journal", journal_body(listed, summary=summary, closes=closes, nets=nets)),
              **{k: pf.former(k) for k in ("positions.html", "journal.html", "performance.html")}}
     #: EACH TRADE OF EACH PLAN, oldest first (`market.trade_views`)
     for f in (v for plan in fiches for v in market.trade_views(plan)):
