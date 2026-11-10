@@ -12,7 +12,7 @@ import pytest
 from openinterests.research.momentum_breakout import chart, market
 
 H4 = 14400
-UP, DOWN, FLAT = "#26a69a", "#ef5350", "#9A9A96"         # the candles' palette; the pane's neutral line
+UP, DOWN, FLAT = "#4ADE80", "#FB7185", "#9A9A96"         # the candles' palette; the pane's neutral line
 
 
 def kl(t, quote, taker_quote):

@@ -15,22 +15,22 @@ HREF = "/profile/notifications"
 
 CSS = """<style>
 .ntime{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
-.ntime .nt{flex:1;text-align:left;border:0;background:none;color:#F2F2F0;padding:6px 0;font-size:17px;font-weight:600;
+.ntime .nt{flex:1;text-align:left;border:0;background:none;color:#F2F2F0;padding:6px 0;font-size:var(--oi-fs-lg);font-weight:600;
  font-family:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
-.ntime .nx{width:36px;height:36px;border-radius:10px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;font-size:18px;
+.ntime .nx{width:36px;height:36px;border-radius:10px;border:1px solid #2A2A2F;background:#141416;color:#9A9A96;font-size:var(--oi-fs-lg);
  cursor:pointer}
 .ndays{display:flex;gap:6px;margin:6px 0 2px}.ndays button{flex:1;min-height:36px;border-radius:10px;padding:0;cursor:pointer;
- border:1px dashed #3A3A40;background:transparent;color:#8C8C88;font:500 13.5px inherit;font-family:inherit}
+ border:1px dashed #3A3A40;background:transparent;color:#9A9A96;font:500 var(--oi-fs-sm) inherit;font-family:inherit}
 .ndays button[aria-pressed=true]{border:1px solid #4A4A52;background:#26262B;color:#F2F2F0}
-.nsum{padding:12px 0 14px;font-size:14px;color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
-.pgh .nin{font-size:13px;color:#C8C8C4}
+.nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
+.pgh .nin{font-size:var(--oi-fs-sm);color:#C8C8C4}
 .prow.sws{align-items:center}.prow .pk.off{color:#7A7A76}
 .sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}
-.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#8C8C88}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#9A9A96}
 .sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}
 .nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;
- font-size:15px;font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:#1A1A1D;color:#7A7A76}
-.nsave .neg{min-height:20px;margin-top:8px;font-size:13.5px;color:#F87171}
+ font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:#1A1A1D;color:#7A7A76}
+.nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:#F87171}
 </style>"""
 
 JS = r"""<script>(function(){

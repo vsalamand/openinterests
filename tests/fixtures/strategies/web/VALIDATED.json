@@ -6,7 +6,7 @@
   "rec-trade-page-conditions": "51d00587b6c5ebd80adcda6187881a38767320a4a86f57e3a1a86ca4eb98582f",
   "rec-trade-page-thesis-exit": "906ea8b57934e6b5fd1351d4d13b70f4bed0cbf063fde412aacb6571d3b9b17f",
   "rec-trade-page-time-exit": "f10ea98a5fbf69e6d83d45f428134f700760841c48e889e110212484bd5a52fe",
-  "rec-trade-page": "6846f8fd19539030ae050f9f511b08965f64a00274f58011bbdc80b3d52f7094"
+  "rec-trade-page": "4503990d337acfc50d22a0f6e0784bcac68de9a702512aef851bf2e59c72b557"
  },
  "validated": {
   "by": "Vincent",
@@ -333,5 +333,15 @@
   ],
   "what": "an order resting without a position says « Pending » (Markets' tag, grey; the asset's header; Positions beside its side); « Data delayed » is the grey pill of « New orders paused », never a dashed card",
   "status": "requested by Vincent on the UX-P2 screens, 2026-11-10; ordinary corrections he said need no new validation"
+ },
+ "visual_system": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ok pour les maquettes merci » (openinterests-reviews/53, § 8, validated 2026-11-10)",
+  "pages": [
+   "rec-trade-page"
+  ],
+  "what": "the visible changes the mockups showed: one gain colour and one loss colour everywhere, the chart included (TradingView's #26a69a and #ef5350 become the app's #4ADE80 and #FB7185); the neighbouring greys merged (#8C8C88, #8A8A93 → #9A9A96; #C9C9C5 → #C8C8C4); six text sizes (12, 13, 15, 17, 22, 32 px, the nearest, ties up; a page title 22 px; dense figures of the asset page's header and Position tab 13 px)",
+  "status": "validated by Vincent, 2026-11-10"
  }
 }

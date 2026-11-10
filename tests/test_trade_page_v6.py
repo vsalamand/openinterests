@@ -157,7 +157,7 @@ def test_the_footer_names_per_measure_only_the_sources_really_used():
 
 def test_a_context_label_is_never_cut():
     #: the label only: a figure's coloured part stays inline in its value (the OI's change)
-    assert ".v6 .ctx .row4>div>span{display:block;font-size:11.5px;color:var(--oi-sub)}" in trade_view.CSS
+    assert ".v6 .ctx .row4>div>span{display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}" in trade_view.CSS
 
 
 def test_the_colour_describes_the_datum_and_the_funding_reads_by_its_sign():

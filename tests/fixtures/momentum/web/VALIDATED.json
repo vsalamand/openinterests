@@ -230,17 +230,17 @@
   "journal": "f8730fa269943f00b7da82f9fc2a1409519ceb998ca6bace7345c1c170cfec73",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
   "plan-after-the-fill": "5eb230c3be127d098b5af37580e88438616b535893ff07c2b339ec5b11543c62",
-  "plan-before-the-trade": "7884d5e403c783adc3d2cea4859b82eb26d855b16b847800a0104ed6391e0b84",
-  "plan-valid-again": "b907fa1102c8ddcadf63bde4ad8f3765a37f1301b3b4bdbb7bc9e51bc16f591f",
-  "position-sui": "a22cdfb53c200f8ce7e0e75e4fe01aca0d637a9c1e8a5099fcd96b1de4472704",
+  "plan-before-the-trade": "b00c98685c1ce2943bcf979ff3f0aac0056f930ddfb132de61015582a56021b8",
+  "plan-valid-again": "b5440f5ed5f623f675b2f5a31a93c107e3195aacb7b324c9214a52d1cde791ec",
+  "position-sui": "892bd9bc6d745d1cb22b395241ecb16863b0b6325189e21965b184fa2d4016ab",
   "positions": "53eceecc74e417fbfa925d034714ad299aae1e2a17adde147bbfbc5a895904e5",
-  "scan-0600": "3aa5d740bec6b6e92f4f7be9214ffcf2d46b5d0ab65c76e74e29b548d958cf67",
+  "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
   "screener-0601": "a85240bacf5e403460e32dd7421d63ca0f5e622eaf57447dfa8184d9c9cbc860",
   "screener": "4fad54b46758cfc29b2543f9716735c03d570509fb0cda7039f7e3b41c9f00c0",
   "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
-  "trade-closed": "eb8f67597aed5150c662f36e085be95cc8bcc1d2f32ef0389ae6f18ae20a1379",
-  "profile-notifications-close": "6e8c1dc7481e9cc14e85bf4129714af3a17fd412db60b5753f488d6ca4d2c957",
-  "profile-notifications-times": "ae87dbc3e461dbbf6db82c35b8adaa14b7ed29e266cae61538d64c7d0d2925a7",
+  "trade-closed": "1fccb2ce532870a00d54ccd20915d8833cf1e37888616369240794b0d2b412e9",
+  "profile-notifications-close": "df3fad4716ad67e0dc9539665c1809c8d0f56223c4ee0b9c3e303a8a12cd3f31",
+  "profile-notifications-times": "46cbb2f50bd285346bc710b94f60efef2c8dafd3a05751b9f8fb0310fe367f9d",
   "portfolio-risk": "5a043a42b48da027809178aa1633dbab374405dbfbbb7b1c571e4d6be56a539d",
   "portfolio-risk-set": "2fd3c8a1e9fb42c6694358c78a2dd53b056d66879340f2c30548feebb888b94a",
   "portfolio-settings": "3d2ebc7389efc3e510df3d55eba19d7a7a4cc535853cd2074ca1ea5939b0a60e"
@@ -466,5 +466,21 @@
   ],
   "what": "no visible change, proved pixel for pixel on every pinned page at 400 and 1280 px: the fourteen colours of the app's palette written once as CSS variables (--oi-*) with their values unchanged; these pages carry the Profile's sheet inline",
   "status": "authorized by Vincent, 2026-11-10"
+ },
+ "visual_system": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ok pour les maquettes merci » (openinterests-reviews/53, § 8, validated 2026-11-10)",
+  "pages": [
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "position-sui",
+   "scan-0600",
+   "trade-closed",
+   "profile-notifications-close",
+   "profile-notifications-times"
+  ],
+  "what": "the visible changes the mockups showed: one gain colour and one loss colour everywhere, the chart included (TradingView's #26a69a and #ef5350 become the app's #4ADE80 and #FB7185); the neighbouring greys merged (#8C8C88, #8A8A93 → #9A9A96; #C9C9C5 → #C8C8C4); six text sizes (12, 13, 15, 17, 22, 32 px, the nearest, ties up; a page title 22 px; dense figures of the asset page's header and Position tab 13 px)",
+  "status": "validated by Vincent, 2026-11-10"
  }
 }

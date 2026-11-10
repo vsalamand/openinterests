@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "ddf3ec70f8288bdddd94fff58bce9df95c7af035776ced260836dd5d3e56f9a3",
-  "asset-empty": "6077b9ca4b996cd55e04c4c93be3acd086b386858e1c23b41b478b1ac0c69aea",
-  "asset-history": "1fbdff9d85d2445c94ed3484c8963d4daa8993e2d9bdce75385b9816d4bf800c",
-  "asset-order-on-the-book": "dc96910258b70257923b03c6d22111d0ffc34c0ea58e93d5421153d555bb4bdd",
-  "asset-position": "46d7442538a9885d3d34f16553c888aafc94ad1cc8becc180540b908fb1b6909",
-  "asset-prepared": "06f71e253203d53ca3790211265d70a20684cfba3438d411c4abf28e65d3547a"
+  "asset-confirm": "3965bd0f5f35ab0f3d8243d3e52f08658b1cfefd01b4b7fdbd544f87874eef6c",
+  "asset-empty": "4ebdcaef582e7f1feef23d28f10c3b91010472339a7f6fcc56aaea900340cf67",
+  "asset-history": "8dc23e6eb6b02fd1a3ca7cb3f975a641c9f7901ec685909265268cc78c2e3fc4",
+  "asset-order-on-the-book": "75bcf53c1423236fa896057b91566b17adb1e90397989bb95b1c550c1f2139ad",
+  "asset-position": "f76e3da8dbd203d9220968e49448b5767a9702e098d8142f54d5e16f561f6cef",
+  "asset-prepared": "86df7d6dad1f550f5b834d9d577067eb26b6af57cdfa67dafdc36bf15a8aad19"
  },
  "validated": {
   "by": "Vincent",
@@ -151,5 +151,20 @@
   ],
   "what": "no visible change, proved pixel for pixel on every pinned page at 400 and 1280 px: Notifications' segmented choice named .nseg (it shared .pseg with Markets' sheet), a tag pill (Not managed, Pending) marked .tag instead of borrowing .side, dead or overridden declarations removed (.chev in market.CSS, .crit in the Playbook's sheet)",
   "status": "authorized by Vincent, 2026-11-10"
+ },
+ "visual_system": {
+  "at": "2026-11-10",
+  "by": "Vincent",
+  "words": "« ok pour les maquettes merci » (openinterests-reviews/53, § 8, validated 2026-11-10)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "what": "the visible changes the mockups showed: one gain colour and one loss colour everywhere, the chart included (TradingView's #26a69a and #ef5350 become the app's #4ADE80 and #FB7185); the neighbouring greys merged (#8C8C88, #8A8A93 → #9A9A96; #C9C9C5 → #C8C8C4); six text sizes (12, 13, 15, 17, 22, 32 px, the nearest, ties up; a page title 22 px; dense figures of the asset page's header and Position tab 13 px)",
+  "status": "validated by Vincent, 2026-11-10"
  }
 }
