@@ -46,7 +46,9 @@ def main() -> int:
     #: EACH MARKET AT ITS OWN INSTANT, on the candles closed then
     doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
                  sources=mf.asked(columns.load(root)), stop=stop, progress=valued.append,
-                 clock=lambda: int(time.time() * 1000))
+                 clock=lambda: int(time.time() * 1000),
+                 #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just closed
+                 on_daily=lambda n: n and logging.info("daily close first: %d markets read", n))
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code
