@@ -55,7 +55,7 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `cb6a8587`** (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
+**En service sur le VPS : `83775b67`** (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
 écrans le 2026-11-10 (#1267, mandat `docs/machine/PORTFOLIO-MANDATE.md` rév. 3.4, contrat de capital R6 #1264) :
 - Markets · Portfolio, la puce du compte ; Positions en une liste (« Not managed », « Pending order ») ; Stats ;
   Trade journal par trades fermés ; Risk et Set my risk ; Playbook ; Settings ;
@@ -181,6 +181,18 @@ sans décision explicite.
 cadre sur toutes les pages, la carte du profil de risque à jour sans recharger (#1274) ; les corrections ordinaires de la
 revue d'ensemble 52 — Set my risk revient d'où on l'a ouvert, l'onglet d'origine reste allumé, Search garde prix et
 volume à l'ordinateur, les fenêtres sont modales au clavier (#1275).
+
+**La refonte ordinateur de la revue d'ensemble 52** (maquettes validées par Vincent le 2026-11-10,
+`openinterests-reviews/53` ; vrais écrans : `openinterests-reviews` et l'artefact « Portfolio livré à l'ordinateur ») :
+- fondations : une garde contre les collisions de classes CSS, la palette en variables `--oi-*` (#1276, #1278) ;
+- un seul vert et un seul rouge, graphique compris, six tailles de texte (#1279) ;
+- Portfolio en onglets — Positions, Open orders, Trade history, Funding —, la liquidation et le ROE sur chaque position ;
+  le seul pourcentage de l'app est le ROE de Hyperliquid (décision de Vincent) ; la carte Risk à droite ; une seule
+  pastille Long/Short ; l'onglet Position de l'actif avec les colonnes de Portfolio (#1280) ;
+- Risk, Set my risk, Settings et Notifications en une colonne centrée à l'ordinateur (#1281) ;
+- les gestes Close, Stop et Target dans la ligne de Portfolio : abandonnés (Vincent) — la ligne ouvre la page de
+  l'actif, où ils sont ;
+- le téléphone inchangé, hormis le pourcentage du P&L (le ROE).
 
 **DORA, semaine au 2026-11-10** (`scripts/dora_week.py`, sources de `docs/LIVRAISON.md`, « DORA ») :
 - Change Lead Time, premier commit → merge sur `main` : médiane 14 min, 90e percentile 2,4 h sur 79 PR (cibles : sous
