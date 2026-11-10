@@ -127,3 +127,13 @@ def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatc
         assert row.locator(".sub").first.is_visible() and "$76,621 → $80,001" in row.inner_text()
         assert row.locator(".end .fig").is_visible() and "+$12.92" in row.inner_text()
         b.close()
+
+
+def test_the_period_s_net_is_the_exact_nets_summed_then_rounded_once():
+    """Testnet, 2026-11-10: twelve nets rounded each then summed said −$26.22; their exact sum, −$26.211, is −$26.21 —
+    Stats' Trades minus Fees. Two trades of −$0.004 each: −$0.01, never $0.00."""
+    trades = [{"coin": "BTC", "side": "Long", "entry": D(1), "exit": D(1), "size": D(1), "opened_ms": 0,
+               "closed_ms": 1_000, "net": D("-0.004"), "fees": D("0.004")} for _ in range(2)]
+    html = pf.trade_table(trades, (), 2_000)
+    block = re.search(r'<div class="jtot" data-per="day">(.*?)</div></div>', html).group(1)
+    assert "−$0.01</b>" in block and "2 trades" in block

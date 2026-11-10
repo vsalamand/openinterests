@@ -339,7 +339,9 @@ def trade_table(trades, numbers, now_ms) -> str:
     def total(xs):
         nets = [D(str(t["net"])).quantize(D("0.01")) for _ms, t in xs]
         won, lost = sum(1 for x in nets if x > 0), sum(1 for x in nets if x < 0)
-        net, fees = sum(nets, D(0)), sum((D(str(t["fees"])) for _ms, t in xs), D(0))
+        #: THE SUM OF THE EXACT NETS, ROUNDED ONCE (Testnet, 2026-11-10: the rounded nets summed said −$26.22 where
+        #: Stats said −$24.60 − $1.61 = −$26.21) — each line's own cent is its display only
+        net, fees = sum((D(str(t["net"])) for _ms, t in xs), D(0)), sum((D(str(t["fees"])) for _ms, t in xs), D(0))
         tone = "pos" if net > 0 else "neg" if net < 0 else ""
         return (f'<div class="jtl"><span>{len(xs)} trade{"s" if len(xs) != 1 else ""}</span><span class="sec">{won} won · '
                 f'{len(xs) - won - lost} flat · {lost} lost</span><span class="grow"></span><span class="sec">Fees '
