@@ -55,7 +55,7 @@ le contrôle de retrait. Mainnet garde son propre GO.
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
 les stratégies en pause.
 
-**En service sur le VPS : `02ff56ff`** (2026-11-10 09:53 UTC, Testnet) : **Portfolio**, validé par Vincent sur les vrais
+**En service sur le VPS : `cb6a8587`** (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
 écrans le 2026-11-10 (#1267, mandat `docs/machine/PORTFOLIO-MANDATE.md` rév. 3.4, contrat de capital R6 #1264) :
 - Markets · Portfolio, la puce du compte ; Positions en une liste (« Not managed », « Pending order ») ; Stats ;
   Trade journal par trades fermés ; Risk et Set my risk ; Playbook ; Settings ;
@@ -176,6 +176,19 @@ Les écrans de ces lots n'ont encore été vus que sur des scènes de test.
 le Mainnet est une décision distincte de Vincent. Contrat de capital R6, ratifié par Vincent le 2026-11-10 (#1264),
 sans aucun montant (paramètres économiques au Profil) ; `deploy/` ratifié par Vincent ; aucun achat ni second VPS
 sans décision explicite.
+
+**Depuis Portfolio, sur la même tête** : « Pending » en un mot et « Data delayed » en pastille grise (#1273) ; un même
+cadre sur toutes les pages, la carte du profil de risque à jour sans recharger (#1274) ; les corrections ordinaires de la
+revue d'ensemble 52 — Set my risk revient d'où on l'a ouvert, l'onglet d'origine reste allumé, Search garde prix et
+volume à l'ordinateur, les fenêtres sont modales au clavier (#1275).
+
+**DORA, semaine au 2026-11-10** (`scripts/dora_week.py`, sources de `docs/LIVRAISON.md`, « DORA ») :
+- Change Lead Time, premier commit → merge sur `main` : médiane 14 min, 90e percentile 2,4 h sur 79 PR (cibles : sous
+  une heure, sous quatre heures) ;
+- Deployment Frequency : 79 merges sur `main` en sept jours ;
+- Change Fail Rate : 1 % (1 PR sur 79 se dit correctif d'une précédente, par son titre) ;
+- Failed Deployment Recovery Time : inconnu (un correctif ne nomme pas la PR qu'il répare de façon lisible par machine) ;
+- Deployment Rework Rate : 42 % (33 PR sur 79 ont relancé leurs tests au moins une fois).
 
 ## 3 · Pourquoi cette étape
 

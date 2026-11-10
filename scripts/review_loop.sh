@@ -9,7 +9,9 @@
 #   - erreur d'execution => ARRET (pas de retry jusqu'au GO)
 set -euo pipefail
 DOSSIER="$1"; ARTEFACTS="$2"; TIMEOUT="${3:-300}"
-CODEX="/Applications/ChatGPT.app/Contents/Resources/codex"
+# THE CODEX CLI ON THE PATH (npm @openai/codex, 2026-11-10); the ChatGPT app no longer ships it
+CODEX="${CODEX:-$(command -v codex || true)}"
+[ -n "$CODEX" ] || { echo "codex not found: npm install -g @openai/codex"; exit 1; }
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SHA=$(git -C "$REPO" rev-parse HEAD)
 ISO=$(mktemp -d /tmp/review-iso.XXXXXX)

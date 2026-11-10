@@ -27,9 +27,9 @@ le porter · carte de `docs/`, ce qui fait foi et ce qui est histoire →
 | Chemin | Rôle | Règle |
 |---|---|---|
 | `docs/PILOTAGE.md` | 🟢 l'état courant et les prochaines décisions | Se réécrit, ne s'empile pas |
-| le mandat que PILOTAGE désigne, sous `docs/machine/` | 🟢 le chantier en cours (aujourd'hui `MANUAL-TRADE-PROCESS-MANDATE.md`) | Ratifié par Vincent ; ses révisions sont datées en tête |
+| le mandat que PILOTAGE désigne, sous `docs/machine/` | 🟢 le chantier en cours — PILOTAGE seul le nomme | Ratifié par Vincent ; ses révisions sont datées en tête |
 | `docs/LIVRAISON.md` | 🟢 livraison, preuve, merge | Une seule autorité (§6) |
-| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Révision R5 : clé d'agent jamais maîtresse, consentement Mainnet explicite, chaque entrée confirmée par Vincent ; paramètres économiques au Profil, aucun montant. Toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
+| `docs/CONTRAT-CAPITAL.md` | 🟢 contrat de capital, protégé par empreinte | Révision R6 : clé d'agent jamais maîtresse, consentement Mainnet explicite, chaque entrée confirmée par Vincent ; paramètres économiques au Profil, aucun montant. Toute modification = révision hashée décidée par Vincent ; son empreinte est dans `docs/LIVRAISON.md` |
 | `docs/machine/MOMENTUM-TESTNET.md`, `MAINNET-READINESS-PLAN.md` | 🟢 l'exécution sur Testnet ; le chemin vers Mainnet | Mainnet est une décision distincte, avec son propre GO |
 | `tests/fixtures/` | 🟢 les écrans et textes validés par Vincent | Exclusions de merge de `docs/LIVRAISON.md` |
 | `docs/history/` | ⚫ tout ce que le produit n'utilise plus : la recherche d'edge, Machine (l'ancien produit), les chantiers abandonnés | **Jamais une autorité pour l'app.** Plus rien n'y est gelé ni exclu du merge (décision Vincent 2026-11-09). Contenu : `docs/README.md` §4 ; ce que l'app réutilise de Machine : §3 |
@@ -63,7 +63,7 @@ capital reste protégé par empreinte.
                                                   sonde et canary encore là (empreinte du négociant, mutations)
    src/openinterests/research/manual.py           le trade manuel, sans stratégie
    src/openinterests/notify/telegram.py           envoi Telegram
-   scripts/machine/, deploy/                      services du VPS ; deploy/update.sh (runner auto-hébergé retiré le 2026-10-15)
+   scripts/machine/, deploy/                      services du VPS ; le déploiement Testnet : scripts/deploy_testnet.sh (§4)
    analysis/qa.py, deploy/run-qa.sh               contrôle qualité par modèle, à la demande
    scripts/mutate_execution.py, scripts/devbox/   campagne de mutations (gates de capital), machine éphémère
 
@@ -119,11 +119,30 @@ Rien ici ne fonde une décision produit.
 
 | | |
 |---|---|
-| **Python de ce Mac** | 3.9 → des échecs legacy pré-existants (syntaxe `X \| None` au runtime ; la suite est écrite pour le Python du VPS). Les tests exp1 passent en 3.9. **Ne pas « corriger » ces échecs ici** |
+| **Python de ce Mac** | 3.9 par défaut : la suite se lance en 3.12 par `uv` (Commandes ci-dessous), jamais avec le Python système. **Ne pas « corriger » pour 3.9 une syntaxe écrite pour le Python du VPS** |
 | **Campagnes de mutations** | Jamais sur le Mac : machine de développement éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md). Lancées aux gates de capital seulement ; la suite rapide, elle, tourne partout |
 | **GitHub Actions** | `tests.yml` se déclenche sur la PR, deux voies (documents, rapide) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
+| **Node** | Celui de nvm, mis dans le PATH de tout shell par `~/.zshenv` : Codex et les serveurs MCP des plugins en dépendent |
 | **Bougies HL** | `v` = unités de base ; `v × close` n'est qu'une estimation du volume en dollars (écart mesuré −3,5 % à +6,7 % sur un jour, 2026-09-29) : bornes exactes par bougies intrajournalières → mandat Momentum Breakout Swing §3bis |
+
+**Commandes** (depuis la racine d'un worktree) :
+
+```
+# la suite rapide, comme la CI (2 échecs de test_qa_gate propres à ce Mac)
+~/Library/Python/3.9/bin/uv run --python 3.12 --with pytest --with pyyaml --with pytest-xdist \
+    python -m pytest tests -q -m "not sdk_contract and not render" -n 6 -p no:cacheprovider
+# les tests de rendu (navigateur)
+PYTHONPATH=src:. ~/.cache/openinterests/venv312/bin/python -m pytest <tests> -m render
+# réépingler les références après un changement d'écran autorisé, puis nommer l'entrée du manifeste
+OI_UX_GOLDENS=write <la suite rapide>
+# captures reproductibles et preuve « aucun changement visible » → skill capture-ecrans
+~/.cache/openinterests/venv312/bin/python scripts/capture_screens.py {live|refs|diff} …
+# déployer un commit de main sur Testnet (autorisation permanente) → skill deployer-testnet
+OI_VPS=<user@host> scripts/deploy_testnet.sh <sha>
+# les cinq lignes DORA de la semaine → skill dora
+python3 scripts/dora_week.py --until <AAAA-MM-JJ>
+```
 
 ---
 
