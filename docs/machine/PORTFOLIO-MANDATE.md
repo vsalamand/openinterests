@@ -1,4 +1,4 @@
-# Portfolio — mandat exécutable du builder (Opus) — révision 3 du 2026-11-10
+# Portfolio — mandat exécutable du builder (Opus) — révision 3.1 du 2026-11-10
 
 *Révision 1 rédigée par Fable le 2026-11-09 à partir du cadrage v4 (`openinterests-reviews/51-portfolio-cadrage/`,
 `c21cd9f`). Révision 2 (Opus, 2026-11-09) : confrontée au code de `main` et aux réponses de Hyperliquid, quatre
@@ -142,9 +142,11 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
 - **Ordinateur** : un tableau **Asset · Size · Margin · Entry · Price · TP / SL · P&L** ; Size porte la valeur au prix
   courant dessous, Margin le levier et « isolated » dessous, TP / SL le TP au-dessus du SL. Les ordres : Size, « — »,
   le prix limite et « limit buy · resting », le prix, TP / SL, « — ».
-- **TP et SL** : ceux de la fiche pour une position de l'app ; pour une position ouverte hors de l'app, **lus** sur
-  `frontendOpenOrders` (ordres trigger reduce-only du marché), comme la liste de Hyperliquid : « — » pour un côté sans
-  ordre, chargement flou si la lecture manque. Aucun R, aucun « at the stops », aucun « To the stop ».
+- **TP et SL** : **lus** sur `frontendOpenOrders` pour toute position, de l'app comme ouverte hors d'elle (révision 3.1,
+  revue indépendante des vrais écrans du 2026-11-10 : un stop déplacé ou jamais posé s'affichait comme le plan) — le SL
+  est le stop reduce-only qui repose, le TP le trigger Take Profit ou la vente limite reduce-only (la Target de l'app) ;
+  « — » pour un côté sans ordre, chargement flou si la lecture manque ; jamais le plan présenté comme une protection.
+  Aucun R, aucun « at the stops », aucun « To the stop ».
 - **Valeur** = taille × prix courant (positions), taille × prix limite (ordres). **P&L** = côté × taille × (prix −
   entrée), le non-réalisé de Hyperliquid. **Margin** = la marge isolée de Hyperliquid.
 
