@@ -1,4 +1,4 @@
-# Portfolio — mandat exécutable du builder (Opus) — révision 3.3 du 2026-11-10
+# Portfolio — mandat exécutable du builder (Opus) — révision 3.4 du 2026-11-10
 
 *Révision 1 rédigée par Fable le 2026-11-09 à partir du cadrage v4 (`openinterests-reviews/51-portfolio-cadrage/`,
 `c21cd9f`). Révision 2 (Opus, 2026-11-09) : confrontée au code de `main` et aux réponses de Hyperliquid, quatre
@@ -32,6 +32,11 @@ ratification de Vincent, §5) ; pilotage `docs/PILOTAGE.md`. Code, commits et te
    de le remplir d'un seul clic » ; « si le calcul de la volatilité n'est pas disponible, il ne faut pas bloquer le
    trade » ; « on doit pouvoir changer le leverage […] forcer le changement si on veut ». Chaque réglage du profil
    s'applique quand il existe ; « Set my risk » passe à gauche de la ligne Risk ; le levier se choisit (§1.6).
+7. **Révision 3.4, trois autres commentaires du même jour** : « le levier, c'est pas nous qui le définissons. Le plus
+   haut, ça vient de la plateforme et ça dépend aussi des assets » — aucun plafond de levier propre au produit (le 10×
+   de R5 tombe) ; « Outside app […] l'utilisateur, il comprend pas » — la pilule dit « Not managed » ; la liste
+   « Ranked by » avec descriptions, « beaucoup trop gros » — l'éditeur de colonne garde ses puces validées, et chaque
+   composant nouveau est d'abord vérifié contre un motif courant du web ou du mobile.
 
 **Ce que ces décisions changent au contrat de capital** : R5 fait du mouvement du jour un réglage du Profil (§1.3) et
 de la taille le minimum de trois (§2.2), sans risque forcé. La révision R6 (#1264) porte le drawdown toléré, le risque
@@ -63,7 +68,7 @@ téléphone   Testnet
             [Risk profile · 0 of 3   Set my risk]   (tant que le profil n'est pas complet)
             24H · 7D · 30D · ALL
             courbe
-            Positions · N pending orders · Opened outside the app
+            Positions (Not managed sur une ligne hors de l'app) · N pending orders
             ─ Markets · Search · Portfolio ─
 ordinateur  Markets  Portfolio                    🔍  Testnet  [0x2e50…6ba7 ▾] → Risk · Trade journal · Playbook · Settings
             valeur · variation ⓘ        24H 7D 30D ALL  │  Stats · période
@@ -140,7 +145,7 @@ l'interface ; une information secondaire derrière un ⓘ sur le champ concerné
 
 ### 1.3 Positions
 - **Une liste**, puis les ordres : les positions de l'app, puis celles ouvertes hors de l'app (présentes dans
-  `clearinghouseState` sans fiche, sur les marchés déjà lus, §0ter.3), chacune avec une pilule « Outside app » — jamais
+  `clearinghouseState` sans fiche, sur les marchés déjà lus, §0ter.3), chacune avec une pilule « Not managed » — jamais
   une section à part (Vincent sur les vrais écrans, 2026-11-10 : « les afficher dans Position comme les autres, quitte
   à mettre un petit label ») ; puis « N pending order(s) ». « No position » quand il n'y a rien. Toucher une ligne ouvre
   la page de l'actif ; aucun geste dans la liste.
@@ -230,9 +235,12 @@ size_capital;  no max_drawdown or no asset_vol_1d → no size_move;  no risk at 
   valeur n'a pas de plafond hors de la marge libre (la règle de marge ci-dessous) ; la fiche scelle la taille du risque
   au prix où le trade a été préparé, et un carnet parti vers le stop demande Confirm à nouveau (« the price moved toward
   the stop »). Aucune part du capital n'est alors dite (TP/SL, messages).
-- **Le levier se choisit** (§0quater.6) : « Leverage ▾ » ouvre une feuille, de la valeur de la règle de marge à 1×, un
-  geste ; la valeur de la règle est celle en vigueur et la reprendre efface le choix. Jamais au-dessus de la règle :
-  la liquidation resterait au-delà du stop. Le levier choisi suit la cotation et l'envoi (`margin.choose`, `isolate`).
+- **Le levier se choisit** (§0quater.6, 7) : « Leverage ▾ » ouvre une feuille comme « Adjust Leverage » de
+  Hyperliquid, un champ et un curseur de 1× au **levier maximum de l'actif publié par Hyperliquid** (40×, 10×, 5×…),
+  aucun plafond propre au produit. En vigueur par défaut : celui de la règle de marge, le plus haut dont la liquidation
+  est au-delà du stop ; le reprendre efface le choix. Un levier choisi dont la liquidation ne serait pas au-delà du
+  stop : le bouton dit « Liquidation before stop », grisé, les chiffres restent — jamais abaissé en silence. Le levier
+  choisi suit la cotation et l'envoi (`margin.choose`, `isolate`).
 - **Sans volatilité lisible pour l'actif, la borne du mouvement du jour tombe** (§0quater.6) : aucune volatilité
   devinée, la taille est celle du stop et du capital ; le trade n'est jamais bloqué. Lisible = au moins 50 bougies journalières
   closes dans `<root>/candles-1d/` (les bougies Mainnet de Markets ; §0ter.1), dont **la dernière bougie journalière
@@ -250,14 +258,14 @@ size_capital;  no max_drawdown or no asset_vol_1d → no size_move;  no risk at 
   « New orders paused » ; « Max $… ». La ligne Leverage reste affichée ; Size dit « — » quand la taille n'existe pas.
   Aucune autre phrase.
 - La cotation gèle la volatilité et le risque comme elle gèle la taille ; `sendable` refuse si la taille changerait
-  (« confirm again »). Marge inchangée (isolée, ≤ 10× et ≤ max du contrat, liquidation au-delà du stop, marge libre
-  avec 2 % de réserve), le levier au plus celui de cette règle. Les trades de stratégie gardent leur fraction de risque ; le risque forcé ne
+  (« confirm again »). Marge isolée, au plus le maximum du contrat, liquidation au-delà du stop, marge libre avec 2 % de
+  réserve. Les trades de stratégie gardent leur fraction de risque ; le risque forcé ne
   s'applique qu'aux trades manuels.
 - **Mutations ciblées obligatoires** : chaque borne prise seule ; l'arrondi au pas ; le facteur 2,5 et √365 ; le
   risque forcé au-dessus de la perte max refusé ; le risque forcé au-dessus de la taille capital borné ; volatilité
   illisible → jamais une volatilité devinée ; sans drawdown → jamais un drawdown par défaut ; sans perte max ni risque
-  tapé → aucune taille ; sans capital → jamais un capital par défaut, une quantité scellée ; levier choisi au-dessus
-  de la règle refusé, et suivi par la cotation et l'envoi ; volatilité ou risque changé entre cotation et envoi →
+  tapé → aucune taille ; sans capital → jamais un capital par défaut, une quantité scellée ; aucun plafond de levier
+  propre ; levier choisi dont la liquidation précède le stop refusé ; levier choisi suivi par la cotation et l'envoi ; volatilité ou risque changé entre cotation et envoi →
   « confirm again ».
 
 ### 1.7 La volatilité dans Markets et Data
@@ -265,8 +273,9 @@ size_capital;  no max_drawdown or no asset_vol_1d → no size_move;  no risk at 
   barre de Markets : la mesure de la taille. La même fonction que `size_move` (`indicators.atr_pct_last`), calculée par
   la passe des faits sur les bougies journalières déjà gardées, aucune lecture de plus ; « unknown » sous 50 bougies,
   jamais affichée.
-- **Markets** : colonne et critère de filtre « Volatility », comme RSI 14 ; sous le nom, dans « + Column » et sous
-  l'en-tête de la colonne, la même description courte : « Daily price swing, 14 days ».
+- **Markets** : colonne et critère de filtre « Volatility », comme RSI 14 ; sous l'en-tête de chaque colonne, sa
+  description courte (« Daily price swing, 14 days ») ; « Ranked by » dans l'éditeur de colonne garde ses puces
+  validées, sans description (§0quater.7).
 - **Data** (page de l'actif) : une ligne « Volatility · 1D », à côté de RSI 14 · 4H et ADX 14 · 4H. Le bloc de trade
   n'a pas de ligne de volatilité.
 - Fraîcheur : règles existantes de Markets (passe horaire, faits valides 2 h, capture > 15 min jamais actuelle).
@@ -281,10 +290,10 @@ size_capital;  no max_drawdown or no asset_vol_1d → no size_move;  no risk at 
   n'y est jamais.
 
 ### 1.9 Les mots
-- Anglais ; ceux de la v9 : Portfolio, Positions, pending order(s), Opened outside the app, TP/SL, Resting, Risk,
+- Anglais ; ceux de la v9 : Portfolio, Positions, pending order(s), Not managed, TP/SL, Resting, Risk,
   Stats, Trade journal, All trades, Playbook, Settings, Risk profile, Set my risk, Trading capital, Max drawdown, Max
   loss per trade, daily swing per trade, of account, Saved, 24H · 7D · 30D · ALL, Trades · Fees · Funding · Open P&L
-  change, New orders paused, Insufficient margin, Max $…, Set ›, Leverage, Volatility, Daily price swing, 14
+  change, New orders paused, Insufficient margin, Liquidation before stop, Max $…, Set ›, Leverage, Volatility, Daily price swing, 14
   days, Strategies paused since. Aucun vocabulaire de construction (ATR, pivot, state) à l'écran.
 
 ## 2 · Les lots
