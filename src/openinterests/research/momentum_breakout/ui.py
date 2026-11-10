@@ -393,7 +393,8 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
  nav.desk{display:flex;gap:6px}
  nav.desk a{padding:0 12px;min-height:40px;display:inline-flex;align-items:center;color:var(--oi-sub);font-size:var(--oi-fs-md)}
  nav.desk a.on{color:var(--oi-text)}
- .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
+ /* THE TOP BAR STAYS (Vincent, 2026-11-10: « la navbar devrait être sticky, même quand je scrolle ») */
+ .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06);position:sticky;top:0;z-index:40;background:var(--oi-bg)}
  body.detail :not(.brow)>.backbtn{position:static;margin-top:12px}
  .page{max-width:976px;margin:0;padding:0 12px}.page:has(.pgrid){max-width:none}
  /* THE ACCOUNT'S PAGES ON A DESKTOP (Vincent, 2026-11-10): one centred column, Notifications' width; Set my risk's
@@ -533,8 +534,12 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size+(+b.dataset.carry||0),k=+b.dataset.risk;
   var r=b.querySelector("[data-r]");
   //: EVERY P&L OF THE POSITION, toned, and its value at the price now (Portfolio mandate rev. 3 §1.3)
-  b.querySelectorAll("[data-pnl]").forEach(function(q){q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
-    if(q.hasAttribute("data-tone")){q.classList.toggle("pos",pnl>0);q.classList.toggle("neg",pnl<0);}});
+  //: ITS SIGN AND ITS COLOUR BY THE CENTS SHOWN (Vincent, 2026-11-10: « +$0.00 » in red): $0.00 is no gain, no loss;
+  //: the figure's own tone, or the row's value that holds it
+  var ct=Math.round(pnl*100);
+  b.querySelectorAll("[data-pnl]").forEach(function(q){q.textContent=(ct>0?"+":ct<0?"−":"")+"$"+(Math.abs(ct)/100).toFixed(2);
+    var tn=q.hasAttribute("data-tone")?q:(q.parentNode&&q.parentNode.tagName==="B"?q.parentNode:null);
+    if(tn){tn.classList.toggle("pos",ct>0);tn.classList.toggle("neg",ct<0);}});
   b.querySelectorAll("[data-val]").forEach(function(e){e.textContent="$"+Math.abs(v*b.dataset.size).toLocaleString("en-US",
     {minimumFractionDigits:2,maximumFractionDigits:2});});
   if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
@@ -542,7 +547,7 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
   var g=b.querySelector("[data-pct]"),lv=+b.dataset.lev;if(g&&lv){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1)*lv;
     g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";
     if(g.hasAttribute("data-tone")){g.classList.toggle("pos",c>0);g.classList.toggle("neg",c<0);}}
-  b.classList.toggle("loss",pnl<0);});}
+  b.classList.toggle("loss",ct<0);});}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
   ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){last[net]=d.data.mids;upd(net,d.data.mids);held(net,d.data.mids);

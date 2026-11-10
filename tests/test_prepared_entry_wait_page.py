@@ -678,7 +678,7 @@ def test_b_s_chart_draws_no_target_before_its_fill_as_its_card_says_2r_from_the_
     held = re.search(r'"held":(\[[^\]]*\])', html).group(1)
     assert '"title":"Target"' not in held and '"title":"Stop"' in held and '"target_rule":true' in html
     #: no reward box either: its top would be a price not known before the fill
-    assert "if (!p.target_rule)" in chart.DRAW_JS
+    assert "if (!p.target_rule && known(p.target) && known(e0))" in chart.DRAW_JS
     #: C's Target is its price: drawn
     c = a_wait(tmp_path / "c", order={"kind": "limit", "price": "3.30"})
     html = market.plan_view(profile.attach(c.tn.sc.root, fiche_of(c)), candles=bars, capture=None, marks={},

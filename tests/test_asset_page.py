@@ -977,14 +977,14 @@ def test_no_loss_figure_the_exchange_does_not_hold(tmp_path, sdk_types):
     st = s.desk.asset("AVAX")
     st["held"]["block"]["stop_sizes"] = []
     t = text(asset_page.panel(st))
-    assert "To the stop no stop resting" in t and "Risk no stop resting" in t and "−$" not in t.split("Entry")[0], t
+    assert "To the stop" not in t and "Risk no stop resting" in t and "−$" not in t.split("Entry")[0], t
     st["held"]["block"]["stop_sizes"] = ["100"]
     t = text(asset_page.panel(st))
-    assert "To the stop covers 100 of 250" in t and "Risk covers 100 of 250" in t, t
+    assert "To the stop" not in t and "Risk covers 100 of 250" in t, t
     st["held"]["block"]["stop_sizes"] = ["250"]
     st["held"]["block"]["mark"] = None
     panel = asset_page.panel(st)
-    assert "no stop resting" not in text(panel) and 'class="oi-sk"' in panel.split("To the stop")[1].split("</div>")[0]
+    assert "no stop resting" not in text(panel) and "To the stop" not in panel
 
 
 def test_an_anomaly_shows_while_it_holds_in_its_own_words(tmp_path, sdk_types, monkeypatch):

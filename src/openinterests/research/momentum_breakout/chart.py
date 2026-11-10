@@ -495,11 +495,14 @@ function oiDrawChart(el, p, o) {
     (c.oiBoxes || []).forEach(function (b) { if (b) { try { s.detachPrimitive(b); } catch (e) {} } });
     c.oiBoxes = null;
     if (p.entry === null || p.entry === undefined) return;
+    //: A BOX BETWEEN TWO PRICES KNOWN ONLY (Testnet, 2026-11-10: a position's chart had its entry and no stop or Target —
+    //: each box ran from the entry to the axis' zero, the pane shaded under the candles)
+    var known = function (x) { return typeof x === "number" && isFinite(x) && x > 0; };
     //: A PREPARED ENTRY'S PRICE APPLIED ON ITS PAGE (M3, lot P4): `oiPlanEntry`, kept across a timeframe switch
     var e0 = window.oiPlanEntryAt != null ? window.oiPlanEntryAt : p.entry;
-    c.oiBoxes = [null, new Box(p.stop, e0, "rgba(251,113,133,.2)")];
+    c.oiBoxes = [null, known(p.stop) && known(e0) ? new Box(p.stop, e0, "rgba(251,113,133,.2)") : null];
     //: A TARGET KNOWN AT THE FILL ONLY (B, « 2R from the fill »; user review of 747ab456): no reward box before it
-    if (!p.target_rule) c.oiBoxes[0] = new Box(e0, p.target, "rgba(74,222,128,.16)");
+    if (!p.target_rule && known(p.target) && known(e0)) c.oiBoxes[0] = new Box(e0, p.target, "rgba(74,222,128,.16)");
     c.oiBoxes.forEach(function (b) { if (b) s.attachPrimitive(b); });
   }
   c.oiP = p;
