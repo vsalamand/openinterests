@@ -435,7 +435,9 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
     """One position, of the app (`f`) or opened outside it: size, TP/SL, value at the price now, P&L; unread, every
     figure loading (§1.2) — the name and its tag stay."""
     short = (pos["size"] < 0) if pos else ui.is_short(f)
-    pill = ui.side_pill(f) if f is not None else _side(short)
+    #: OPENED OUTSIDE THE APP, A LABEL ON ITS ROW (Vincent on the real screens, 2026-11-10: « les afficher dans Positions
+    #: comme les autres, quitte à mettre un petit label »), never a section of its own
+    pill = ui.side_pill(f) if f is not None else _side(short) + '<span class="pill opill">Outside app</span>'
     href = ui.page_href(f) if f is not None else ui.asset_href(coin)
     if not positions_read or pos is None:
         sk = ui.skeleton("div", cls="sub")
@@ -515,9 +517,10 @@ def orders_section(orders, marks=None) -> str:
 
 
 def outside_section(held, book, marks) -> str:
-    """« OPENED OUTSIDE THE APP » (§1.3, decision 3 of §0ter): the positions Hyperliquid holds on the markets already read
-    that no trade of the app holds — size, TP/SL read, value, P&L; no R, no gesture. A DEX not read: its positions
-    unknown, said by a loading line — never « nothing » (UNKNOWN is never FLAT)."""
+    """THE POSITIONS OPENED OUTSIDE THE APP (§1.3, decision 3 of §0ter), in Positions' own list after the app's, each
+    labelled « Outside app » (Vincent, 2026-11-10): the positions Hyperliquid holds on the markets already read that no
+    trade of the app holds — size, TP/SL read, value, P&L; no R, no gesture. A DEX not read: its positions unknown, said
+    by a loading line — never « nothing » (UNKNOWN is never FLAT)."""
     if book is None:
         return ""
     mine = {f["instrument"] for f in held}
@@ -528,19 +531,19 @@ def outside_section(held, book, marks) -> str:
         rows.append(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>')
     if not rows:
         return ""
-    return '<div class="plh"><span>Opened outside the app</span></div>' + "".join(rows)
+    return "".join(rows)
 
 
 def positions_body(fiches, *, marks, capture, book=None, orders=(), now_ms=None, anomalies=None) -> str:
-    """PORTFOLIO › POSITIONS (Portfolio mandate rev. 3 §1.3, the v9 mockups): « Positions », the app's positions, its
-    pending orders, then the positions opened outside the app; « No position » when none. `book` (`book()`),
-    Hyperliquid's read; without, the app's records and the marks alone."""
+    """PORTFOLIO › POSITIONS (Portfolio mandate rev. 3 §1.3, the v9 mockups): « Positions », every position — the app's,
+    then those opened outside it, labelled (Vincent, 2026-11-10) —, then the pending orders; « No position » when none.
+    `book` (`book()`), Hyperliquid's read; without, the app's records and the marks alone."""
     held = sorted((f for f in fiches if ui.is_open(f)), key=lambda x: x["execution"]["declared"]["at"])
     outside, listed = outside_section(held, book, marks), orders_section(orders, marks)
     mine = held_section(held, book, marks, anomalies)
     empty = "" if mine or listed or outside else '<div class="empty">No position</div>'
     return (f'<div class="posx"><div class="posh"><b>Positions</b></div>'
-            f'{COLUMNS if not empty else ""}{mine}{listed}{outside}{empty}</div>')
+            f'{COLUMNS if not empty else ""}{mine}{outside}{listed}{empty}</div>')
 
 
 # -- Journal -----------------------------------------------------------------------------
