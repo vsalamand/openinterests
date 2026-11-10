@@ -110,7 +110,7 @@ def _leverage(x) -> int:
         lev = int(str(x))
     except ValueError:
         lev = 0
-    if not 1 <= lev <= 50:
+    if lev < 1:                                         # its bound, the asset's maximum, read where it is used
         raise Refused("the leverage is not a whole leverage")
     return lev
 

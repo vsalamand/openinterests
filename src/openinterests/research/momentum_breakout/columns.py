@@ -776,10 +776,6 @@ CSS = """
 .ctn{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cdsc{margin-top:-8px;padding:0 12px 9px 16px;border-bottom:1px solid #1F1F24;font-size:12px;color:#8C8C88;
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chd:has(+.cdsc),.chd2:has(+.cdsc){border-bottom:0}
-.mlist{display:flex;flex-direction:column;margin-bottom:6px}.mlist button{display:flex;justify-content:space-between;
- align-items:center;gap:10px;min-height:52px;padding:6px 4px;border:0;border-bottom:1px solid #1F1F24;background:none;
- color:#F2F2F0;font:inherit;font-size:15px;text-align:left;cursor:pointer}.mlist button small{display:block;
- font-size:12.5px;color:#9A9A96;margin-top:2px}.mlist button i{font-style:normal;color:#4ADE80}
 .chev{width:14px;height:14px;flex:none;stroke:#9A9A96;fill:none;stroke-width:2}
 .chd .dd,.chd2 .dd{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:2px;padding:3px 4px 3px 7px;
  border:1px solid #2A2A30;border-radius:9px;background:#141416;color:#C9C9C5;font:500 12.5px 'IBM Plex Sans',system-ui,sans-serif;
@@ -952,11 +948,6 @@ function fit(){if(!P||P.classList.contains("sheet"))return;var w=P.offsetWidth,l
   if(l+w>window.scrollX+innerWidth-8)P.style.left=Math.max(8,window.scrollX+innerWidth-w-8)+"px";}
 function foot(){return '<div class="psay" aria-live="polite"></div><div class="pfoot"><button type="button" class="pno">Cancel</button>'
   +'<button type="button" class="pgo">Save</button></div>';}
-//: « RANKED BY », A LIST (Portfolio mandate rev. 3 §1.7, the v9 mockups, TradingView's column picker): each metric its
-//: name and its three or four words, the one chosen ✓
-function mlist(on){return '<div class="mlist">'+Object.keys(M).map(function(k){return '<button type="button" data-m="'+esc(k)
-  +'" class="'+(k===on?"on":"")+'"><span>'+esc(M[k].name)+"<small>"+esc(M[k].desc)+"</small></span><i>"+(k===on?"✓":"")
-  +"</i></button>";}).join("")+"</div>";}
 function chips(list,on,attr){return '<div class="pchips">'+list.map(function(x){return '<button type="button" '+attr+'="'+esc(x[0])
   +'" class="'+(x[0]===on?"on":"")+'">'+esc(x[1])+"</button>";}).join("")+"</div>";}
 function selectOf(cls,list,on){return '<select class="'+cls+'">'+list.map(function(x){return '<option value="'+esc(x[0])+'"'
@@ -998,7 +989,7 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
     var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
   function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'
-     +mlist(s.metric)
+     +chips(Object.keys(M).map(function(k){return [k,M[k].name];}),s.metric,"data-m")
      +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(where.map(condRow)).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
      +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(M[s.metric].name)+'">'

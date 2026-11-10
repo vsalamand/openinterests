@@ -178,13 +178,16 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
 
 def blocked(why) -> "tuple | None":
     """WHAT BLOCKS THE ORDER, SAID BY ITS BUTTON (Portfolio mandate rev. 3 §1.6), `(label, href or None)`: no risk yet
-    (its Risk line says « Set › »); the free margin short; new orders paused; a forced risk above the max loss. A
+    (its Risk line says « Set › »); a leverage chosen whose liquidation comes before the stop; the free margin short;
+    new orders paused; a forced risk above the max loss. A
     profile not complete or a volatility not read never blocks it (Vincent, 2026-11-10). Any other refusal keeps its
     sentence (None)."""
-    from . import profile
+    from . import margin as mg, profile
     w = str(why or "")
     if w == profile.NO_RISK:
         return PLACE, None
+    if w.startswith(mg.LIQUIDATION_FIRST):
+        return mg.LIQUIDATION_FIRST, None
     if "free margin" in w:
         return "Insufficient margin", None
     if w.endswith(("orders are off", "orders are not authorized")):
@@ -207,12 +210,15 @@ def risk_sheet(fig: dict, d: dict) -> str:
             f'<button type="button" class="rkok go" data-close{"" if shown else " disabled"}>Confirm</button></div>')
 
 
-def lev_sheet(lev: int, top: int) -> str:
-    """THE LEVERAGE SHEET: each whole leverage from the margin rule's down to 1×, the one in force marked; the rule's
-    clears the choice."""
-    return ('<div class="lvcs">' + "".join(
-        f'<button type="button" class="lvc{" on" if n == lev else ""}" data-lv="{"" if n == top else n}" data-close>'
-        f'{n}×</button>' for n in range(top, 0, -1)) + "</div>")
+def lev_sheet(lev: int, auto, top: int) -> str:
+    """THE LEVERAGE SHEET, AS HYPERLIQUID'S « ADJUST LEVERAGE »: the leverage in force in a field and on a slider, from
+    1× to the asset's maximum on Hyperliquid; Confirm keeps it for this trade — the margin rule's clears the choice."""
+    return (f'<div class="rkf"><input id="oilv" inputmode="numeric" value="{int(lev)}" data-max="{int(top)}" '
+            f'data-auto="{"" if auto is None else int(auto)}"><span>×</span></div>'
+            f'<input id="oilvr" class="lvr" type="range" min="1" max="{int(top)}" step="1" value="{int(lev)}">'
+            '<div class="lvb"><span>1×</span><span>' + f'{int(top)}×</span></div>'
+            '<div class="rkgo"><button type="button" class="rkx" data-close>Cancel</button>'
+            '<button type="button" class="lvok go" data-close>Confirm</button></div>')
 
 
 def _hr(k: str, v: str, cls: str = "", attrs: str = "") -> str:
@@ -292,11 +298,11 @@ def prepare_panel(state: dict) -> str:
         out += _hr("At the stops after", h(fig["after"]))
     out += _hr("Size", f'{h(fig["qty"])} {h(ui.short(state["coin"]))} · {est}{h(fig["value"])}' if fig.get("qty") else DASH)
     #: ITS ▾ CHOOSES IT FOR THIS TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »): 1× up to the
-    #: margin rule's, the most that keeps the liquidation beyond the stop
+    #: asset's maximum on Hyperliquid — one whose liquidation comes before the stop, its button says it
     lev = f'{int(fig["lev"])}× isolated' if fig.get("lev") else DASH
     if fig.get("lev") and fig.get("lev_max"):
         lev = (f'<button type="button" class="eb" data-sheet="oilev" aria-expanded="false">{lev}<i>{CHEV}</i></button>'
-               + ui.sheet("oilev", "Leverage", lev_sheet(int(fig["lev"]), int(fig["lev_max"]))))
+               + ui.sheet("oilev", "Leverage", lev_sheet(int(fig["lev"]), fig.get("lev_auto"), int(fig["lev_max"]))))
         out += _hr("Leverage", lev).replace('class="hr"', 'class="hr ef"', 1)
     else:
         out += _hr("Leverage", lev)
@@ -935,8 +941,14 @@ document.addEventListener("click",function(e){if(!e.target.closest)return;var c=
     e.stopPropagation();return;}
   if(e.target.closest(".cpop .rkok:not([disabled])")){var t=document.getElementById("oirk"),v=t.value.trim();
     post({risk:(+v===+t.dataset.auto)?"":v});}
-  //: THE LEVERAGE SHEET: one press keeps it for this trade — the margin rule's clears it
-  var l=e.target.closest(".cpop [data-lv]");if(l)post({lev:l.dataset.lv});},true);
+  //: THE LEVERAGE SHEET: Confirm keeps it for this trade — the margin rule's clears it
+  if(e.target.closest(".cpop .lvok:not([disabled])")){var f=document.getElementById("oilv"),n=+f.value;
+    post({lev:(String(n)===f.dataset.auto)?"":String(n)});}},true);
+//: ITS FIELD AND ITS SLIDER SAY THE SAME LEVERAGE; Confirm only on a whole leverage from 1× to the asset's maximum
+document.addEventListener("input",function(e){var t=e.target;if(!t||(t.id!=="oilv"&&t.id!=="oilvr"))return;
+  var f=document.getElementById("oilv"),r=document.getElementById("oilvr"),ok=document.querySelector(".cpop .lvok");
+  if(t===r)f.value=r.value;else if(+f.value>=1)r.value=f.value;var n=+f.value;
+  if(ok)ok.disabled=!(n>=1&&n<=+f.dataset.max&&n%1===0);});
 //: EACH CHANGE NAMES THE REVISION IT CHANGES, AND THE PAGE AS ITS MAKER (independent review of #1223): a preparation
 //: reset by another page is never rebuilt on a default here — refused, the page read again
 var BASE=P.dataset.rev||"0";
@@ -1475,9 +1487,9 @@ CSS = """
 .tb.prep .hr b.rkrow{display:inline-flex;align-items:center;gap:10px}
 .tb.prep .hr b .srk{padding:3px 10px;border-radius:999px;background:rgba(74,222,128,.14);color:#4ADE80;
  font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
-.cpop .lvcs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:4px 0 6px}
-.cpop .lvc{min-height:44px;border-radius:12px;border:1px solid #2E2E34;background:none;color:#C8C8C4;font:600 15px inherit;
- font-family:inherit;cursor:pointer}.cpop .lvc.on{border-color:#4ADE80;color:#4ADE80}
+.cpop .lvr{width:100%;margin:6px 0 2px;accent-color:#4ADE80}
+.cpop .lvb{display:flex;justify-content:space-between;color:#8A8A93;font-size:12.5px;margin-bottom:14px}
+.cpop .lvok{border:0;background:#4ADE80;color:#0B0B0D}.cpop .lvok[disabled]{background:#1A1A1D;color:#7A7A76;cursor:default}
 .bact .decide a.go{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border-radius:12px;
  font-weight:600;text-decoration:none}
 .cpop .rkf{display:flex;align-items:center;gap:8px;padding:12px 14px;border:1px solid #2A2A2F;border-radius:12px;margin:4px 0 10px}

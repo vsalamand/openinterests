@@ -80,8 +80,8 @@ def test_each_position_its_size_tp_sl_value_at_the_price_now_and_p_and_l(tmp_pat
     #: ONE LIST (Vincent on the real screens, 2026-11-10): the app's positions, then those opened outside it, labelled
     assert "Opened outside the app" not in body and body.index('data-coin="COINA"') < body.index('data-coin="DOGE"')
     doge = body.split('data-coin="DOGE"')[1].split("</a>")[0]
-    assert '<span class="pill side short">Short</span><span class="pill opill">Outside app</span>' in doge
-    assert "Outside app" not in body.split('data-coin="COINA"')[1].split("</a>")[0]
+    assert '<span class="pill side short">Short</span><span class="pill opill">Not managed</span>' in doge
+    assert "Not managed" not in body.split('data-coin="COINA"')[1].split("</a>")[0]
 
 
 def test_outside_the_app_its_tp_and_sl_read_a_side_without_one_says_so(tmp_path):
@@ -130,7 +130,7 @@ def test_the_desktop_reads_size_margin_entry_price_tp_sl_p_and_l(tmp_path):
 def test_without_a_book_the_trade_s_own_fill_and_the_marks(tmp_path):
     held = [long_position("COINA", "100")]
     body = trades.positions_body(held, marks={"COINA": D("104")}, capture=None)
-    assert _rows(body)["COINA"][1:] == ("$1,040.00", "+$40.00") and "Outside app" not in body
+    assert _rows(body)["COINA"][1:] == ("$1,040.00", "+$40.00") and "Not managed" not in body
 
 
 def test_the_minute_s_render_reads_the_book():

@@ -6,7 +6,8 @@ changer le leverage »), on the desk's own scene, through to the order the doubl
 - each setting of the risk profile applies when it is set: the max loss caps the risk, the capital the value, the
   drawdown and a volatility read the daily move; none set, the risk typed alone — « Set › » until one is typed;
 - the risk profile not complete, « Set my risk » sits left of the Risk line, a link to its first question missing;
-- the Leverage line's ▾ chooses 1× up to the margin rule's, sent as chosen; never above the rule's."""
+- the Leverage line's ▾ chooses 1× up to the asset's maximum on Hyperliquid, sent as chosen; one whose liquidation
+  comes before the stop, its button says it."""
 from __future__ import annotations
 
 import re
@@ -93,15 +94,24 @@ def test_a_volatility_not_read_never_blocks_the_order(tmp_path, monkeypatch, sdk
     assert D(str(entry["sz"])) == D("250")
 
 
-def test_the_leverage_chosen_is_shown_and_sent_and_the_rule_s_clears_it(tmp_path, sdk_types):
+def test_the_leverage_sheet_goes_to_the_asset_s_maximum_on_hyperliquid(tmp_path, sdk_types):
+    """Never a maximum of ours (Vincent, 2026-11-10: « le plus haut, ça vient de la plateforme et ça dépend aussi des
+    assets »): AVAX at 40× on the exchange, the sheet goes to 40×; in force, the margin rule's, the highest whose
+    liquidation is beyond the stop."""
     s = scene(tmp_path)
+    s.tn.book.max_leverage["AVAX"] = 40
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
+    auto = mg.leverage(D("10.2"), D("10"), 40)
+    assert 10 < auto < 40
     page = s.desk.asset_page("avax", "0")
     sheet = re.search(r'<template id="oilev" data-title="Leverage">(.*?)</template>', page).group(1)
-    #: 10× down to 1×, the rule's in force and marked — choosing it clears the choice
-    assert re.findall(r">(\d+)×</button>", sheet) == [str(n) for n in range(10, 0, -1)]
-    assert '<button type="button" class="lvc on" data-lv="" data-close>10×</button>' in sheet
-    s.desk.prepare("AVAX", {"lev": "3"})
+    assert f'value="{auto}" data-max="40" data-auto="{auto}"' in sheet and 'type="range" min="1" max="40"' in sheet
+    assert f"{auto}× isolated" in page
+
+
+def test_the_leverage_chosen_is_shown_and_sent_and_the_rule_s_clears_it(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "lev": "3"})
     st = s.desk.asset("AVAX")
     assert st["figures"]["lev"] == 3 and st["figures"]["quote"]["leverage"] == 3
     assert "3× isolated" in s.desk.asset_page("avax", "0")
@@ -116,12 +126,24 @@ def test_the_leverage_chosen_is_shown_and_sent_and_the_rule_s_clears_it(tmp_path
     assert s2.desk.asset("AVAX")["figures"]["lev"] == 10
 
 
-def test_a_leverage_chosen_never_goes_above_the_rule_s():
-    #: entry 10, stop 9.5: 10× would liquidate before the stop — the rule's highest beyond it, whatever is asked
+def test_a_leverage_whose_liquidation_comes_before_the_stop_its_button_says_it(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    s.tn.book.max_leverage["AVAX"] = 40
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "lev": "40"})
+    page = s.desk.asset_page("avax", "0")
+    assert "40× isolated" in page and '<button type="button" class="go" disabled>Liquidation before stop</button>' in page
+    assert "82.1 AVAX" not in page and "250 AVAX · $2,550" in page                # the figures stay
+    assert "quote" not in s.desk.asset("AVAX")["figures"]
+
+
+def test_the_margin_rule_never_takes_a_leverage_whose_liquidation_is_not_beyond_the_stop():
+    #: entry 10, stop 9.5 on a 20× contract: the rule's highest beyond it; one above it asked, refused — never lowered
     top = mg.leverage(D("10"), D("9.5"), 20)
     assert top is not None and top < 20
-    assert mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", max_leverage=20,
-                     at_most=50) == (top, "")
+    assert mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", max_leverage=20) == (top, "")
+    lev, why = mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", max_leverage=20,
+                         at_most=top + 1)
+    assert lev is None and why.startswith(mg.LIQUIDATION_FIRST)
     assert mg.choose(notional="100", limit="10", stop="9.5", short=False, free="1000", max_leverage=20,
                      at_most=2) == (2, "")
 

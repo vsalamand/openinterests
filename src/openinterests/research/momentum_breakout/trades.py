@@ -437,7 +437,7 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
     short = (pos["size"] < 0) if pos else ui.is_short(f)
     #: OPENED OUTSIDE THE APP, A LABEL ON ITS ROW (Vincent on the real screens, 2026-11-10: « les afficher dans Positions
     #: comme les autres, quitte à mettre un petit label »), never a section of its own
-    pill = ui.side_pill(f) if f is not None else _side(short) + '<span class="pill opill">Outside app</span>'
+    pill = ui.side_pill(f) if f is not None else _side(short) + '<span class="pill opill">Not managed</span>'
     href = ui.page_href(f) if f is not None else ui.asset_href(coin)
     if not positions_read or pos is None:
         sk = ui.skeleton("div", cls="sub")
@@ -518,8 +518,8 @@ def orders_section(orders, marks=None) -> str:
 
 def outside_section(held, book, marks) -> str:
     """THE POSITIONS OPENED OUTSIDE THE APP (§1.3, decision 3 of §0ter), in Positions' own list after the app's, each
-    labelled « Outside app » (Vincent, 2026-11-10): the positions Hyperliquid holds on the markets already read that no
-    trade of the app holds — size, TP/SL read, value, P&L; no R, no gesture. A DEX not read: its positions unknown, said
+    labelled « Not managed » (Vincent, 2026-11-10; « Outside app » was not understood): the positions Hyperliquid holds
+    on the markets already read that no trade of the app holds — size, TP/SL read, value, P&L; no R, no gesture. A DEX not read: its positions unknown, said
     by a loading line — never « nothing » (UNKNOWN is never FLAT)."""
     if book is None:
         return ""

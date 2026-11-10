@@ -30,14 +30,14 @@ def published(price, lev, max_lev, side):
 # -- the leverage (Vincent, 2026-10-13) -------------------------------------------------------------
 
 @pytest.mark.parametrize("limit,stop,top,short,want", [
-    ("100", "95", 40, False, 10),            # 10×: liquidation 91.14 under the stop — capped at 10
+    ("100", "95", 40, False, 16),            # the contract's 40×, never one of ours: 16× the highest under 95
     ("100", "95", 5, False, 5),              # the contract's 5× maximum: liquidation 88.89
     ("100", "92", 10, False, 7),             # 8× puts it at 92.11, inside the stop: stepped down to 7× (90.23)
     ("3.4569", "3.18", 10, False, 7),        # the Momentum example: 8× at 3.18399, inside; 7× at 3.11901
     ("95", "80", 10, False, 4),              # 5× puts it exactly AT the stop (80): not beyond — 4× (75)
     ("95", "80.01", 10, False, 5),
     ("100", "105", 10, True, 9),             # a short: 10× at 104.76, under its stop; 9× at 105.82
-    ("100", "103", 40, True, 10),            # capped at 10: 108.64 above the stop
+    ("100", "103", 40, True, 23),            # the contract's 40×, never one of ours: 23×, the highest above 103
     ("105", "120", 10, True, 4),             # 5× exactly at the stop (120): 4× (125)
     ("105", "119.99", 10, True, 5),
     ("3.4431", "3.70", 10, True, 7),         # the short example: 8× at 3.689, under its stop; 7× at 3.7476
@@ -49,14 +49,17 @@ def test_the_highest_whole_leverage_whose_liquidation_lies_beyond_the_stop(limit
     if want is not None:
         #: the one chosen is beyond, the next one up (when allowed) is not
         assert mg.beyond(stop, mg.liquidation(limit, want, top, short=short), short=short)
-        if want < min(mg.MAX_LEVERAGE, top):
+        if want < top:
             assert not mg.beyond(stop, mg.liquidation(limit, want + 1, top, short=short), short=short)
 
 
-def test_the_leverage_is_capped_at_ten_for_now():
-    assert mg.MAX_LEVERAGE == 10
-    #: a 1 % stop on a 50× contract: 10×, never more
-    assert mg.leverage("100", "99", 50) == 10 and mg.leverage("100", "101", 50, short=True) == 10
+def test_the_leverage_s_maximum_is_the_contract_s_never_one_of_ours():
+    """Vincent, 2026-11-10: « le plus haut, ça vient de la plateforme et ça dépend aussi des assets »."""
+    assert not hasattr(mg, "MAX_LEVERAGE")
+    #: a 1 % stop on a 50× contract: the highest whose liquidation is beyond 99
+    lev = mg.leverage("100", "99", 50)
+    assert lev > 10 and mg.beyond("99", mg.liquidation("100", lev, 50))
+    assert not mg.beyond("99", mg.liquidation("100", lev + 1, 50))
 
 
 def test_beyond_the_stop_is_strict_and_on_the_losing_side():

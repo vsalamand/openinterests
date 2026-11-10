@@ -762,21 +762,35 @@ class Desk:
                     "risk_auto": f"${(Decimal(str(auto)) * abs(price - stop)).quantize(Decimal('0.01')):,}"
                     if auto is not None else None, "forced": bool(m.get("forced_risk_usd"))})
         #: THE LEVERAGE DOES NOT DEPEND ON THE SIZE (Portfolio mandate rev. 3 §1.6): said even when no size is given —
-        #: the margin rule's, the most the Leverage sheet offers, or the one chosen for this trade under it
-        top = mg.leverage(price, stop, self._max_leverage(m["instrument"]), short=short)
-        lev = None if top is None else max(1, min(top, int(m.get("forced_leverage") or top)))
-        if lev is not None:
-            out.update(lev=lev, lev_max=top)
+        #: the margin rule's, or the one chosen for this trade, up to the asset's maximum on Hyperliquid
+        out.update(self._leverages(m, price, stop, short))
+        lev = out.get("lev")
         qty, no = tn.size_at(plan, price, szd)
         if qty is None:
             return dict(out, why=no)
-        if lev is None:
+        if lev is None or out.get("lev_auto") is None:
             return dict(out, why="no leverage keeps the liquidation beyond the stop")
         q = Decimal(str(qty))
-        return dict(out, qty=f"{q.normalize():f}", lev=lev,
-                    risk=f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}",
-                    value=f"${(q * price).quantize(Decimal(1)):,}",
-                    after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}))
+        out = dict(out, qty=f"{q.normalize():f}", lev=lev,
+                   risk=f"${(q * abs(price - stop)).quantize(Decimal('0.01')):,}",
+                   value=f"${(q * price).quantize(Decimal(1)):,}",
+                   after=stops_after(self, plan, {"qty": q, "limit_px": price, "stop": stop}))
+        if lev > out["lev_auto"]:
+            #: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: its button says it, the figures stay
+            return dict(out, why=f"{mg.LIQUIDATION_FIRST}: at {lev}× isolated the liquidation is not beyond the stop")
+        return out
+
+    def _leverages(self, m: dict, price, stop, short: bool) -> dict:
+        """THE LEVERAGE LINE'S FIGURES: in force (`lev`) — the one chosen for this trade, else the margin rule's —, the
+        margin rule's (`lev_auto`: the highest whose liquidation is beyond the stop) and the asset's maximum on
+        Hyperliquid (`lev_max`, never one of ours: Vincent, 2026-11-10), the Leverage sheet's bound. Nothing unread."""
+        from . import margin as mg
+        top = self._max_leverage(m["instrument"])
+        if not top:
+            return {}
+        auto = mg.leverage(price, stop, top, short=short)
+        lev = min(int(m["forced_leverage"]), int(top)) if m.get("forced_leverage") else auto
+        return {"lev_auto": auto, "lev_max": int(top), **({"lev": lev} if lev else {})}
 
     def asset(self, coin) -> dict:
         """AN ASSET'S PAGE, ITS STATE (lot 2): its manual trade under way, as the desk follows it (`state`); else its
@@ -838,10 +852,7 @@ class Desk:
             from . import margin as mg, ui
             from openinterests.research import recommendations as recs
             short, stop = rec["direction"] == "short", Decimal(rec["stop"])
-            top = mg.leverage(price, stop, self._max_leverage(coin), short=short)
-            lev = None if top is None else max(1, min(top, int(rec.get("forced_leverage") or top)))
-            fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"),
-                   **({"lev": lev, "lev_max": top} if lev is not None else {})}
+            fig = {"rr": str(ui.rr_now(recs.as_plan(rec), price) or "—"), **self._leverages(rec, price, stop, short)}
             return dict(out, figures=fig, why=circuit[:1].upper() + circuit[1:])
         fig = self._manual_figures(rec, price, circuit["szd"])
         if fig.get("qty"):

@@ -38,9 +38,9 @@ D = Decimal
 #: The share of the free margin an entry may use — 2 % is kept for the entry's fee and the move
 #: before the fill.
 HEADROOM = D("0.98")
-#: THE LEVERAGE'S CAP (Vincent 2026-10-13, to optimize later), under the contract's own maximum.
-MAX_LEVERAGE = 10
 ISOLATED = "isolated"
+#: A LEVERAGE CHOSEN WHOSE LIQUIDATION COMES BEFORE THE STOP: the block's button says it (Portfolio mandate §1.6)
+LIQUIDATION_FIRST = "Liquidation before stop"
 
 
 def beyond(stop, liq, *, short: bool = False) -> bool:
@@ -50,10 +50,11 @@ def beyond(stop, liq, *, short: bool = False) -> bool:
 
 
 def leverage(limit, stop, max_leverage, *, short: bool = False) -> "int | None":
-    """The highest whole leverage, at most `MAX_LEVERAGE` and the contract's `max_leverage`, whose estimated
-    liquidation at `limit` lies beyond `stop`; None when even 1× does not (or the maximum is unread)."""
+    """The highest whole leverage, at most the contract's `max_leverage` — Hyperliquid's, for each asset, never one of
+    ours (Vincent, 2026-11-10: « le plus haut, ça vient de la plateforme ») —, whose estimated liquidation at `limit`
+    lies beyond `stop`; None when even 1× does not (or the maximum is unread)."""
     top = int(max_leverage or 0)
-    for lev in range(min(MAX_LEVERAGE, top), 0, -1):
+    for lev in range(top, 0, -1):
         if beyond(stop, liquidation(limit, lev, top, short=short), short=short):
             return lev
     return None
@@ -61,14 +62,17 @@ def leverage(limit, stop, max_leverage, *, short: bool = False) -> "int | None":
 
 def choose(*, notional, limit, stop, short: bool, free, max_leverage, at_most=None) -> "tuple[int | None, str]":
     """`(leverage, "")` by the rule — the leverage, then the margin it needs — or `(None, why)`. `at_most`: THE
-    LEVERAGE CHOSEN FOR THE TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »), lower than the
-    rule's only — never a liquidation at or before the stop."""
+    LEVERAGE CHOSEN FOR THE TRADE (Vincent, 2026-11-10: « on doit pouvoir changer le leverage »), up to the contract's
+    maximum; one whose liquidation is not beyond the stop is refused (`LIQUIDATION_FIRST`), never lowered in silence."""
     notional, free = D(str(notional)), D(str(free))
     if int(max_leverage or 0) < 1:
         return None, "the contract's maximum leverage is unread"
     lev = leverage(limit, stop, max_leverage, short=short)
-    if lev is not None and at_most:
-        lev = max(1, min(lev, int(at_most)))
+    if at_most:
+        chosen = max(1, min(int(at_most), int(max_leverage)))
+        if lev is None or chosen > lev:
+            return None, f"{LIQUIDATION_FIRST}: at {chosen}× isolated the liquidation is not beyond the stop {_px(stop)}"
+        lev = chosen
     if lev is None:
         at_1x = liquidation(limit, 1, int(max_leverage), short=short)
         return None, (f"no leverage puts the liquidation beyond the stop {_px(stop)}: at 1× isolated it is "
