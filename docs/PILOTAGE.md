@@ -181,21 +181,20 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Chantier ouvert le 2026-11-09 : Portfolio et pilotage de l'activité de trading** — cadrage Fable en quatre versions
-(`openinterests-reviews/51-portfolio-cadrage/`, v4 `c21cd9f`, page https://claude.ai/artifact/9DyPGrtCrTACUCTTw4quqw),
-cinq décisions de Vincent en commentaires, deux revues indépendantes et une revue GPT (GO WITH CONDITIONS) fermées ;
-revue close par Vincent le 2026-11-09 : « Utilise la v4 comme base du relais à Opus ». **Mandat :
-`docs/machine/PORTFOLIO-MANDATE.md`** (révision 2 : quatre décisions de Vincent du 2026-11-09 avant le code, et ses trois précisions,
-§0ter ; le contrat de capital R5 amendé ratifié et mergé, #1253). Ce qu'il livre : deux onglets Markets · Portfolio ; Portfolio en
-quatre vues (Positions, History, Risk, Playbook) sous un en-tête commun (solde, courbe, 24h) ; le risque réglé par le
-parcours « Set my risk » (Trading capital · Daily move · Max loss per trade) ; la taille d'un ordre = minimum de trois
-tailles, par position, le mouvement du jour dit comme une estimation ; History bornée aux périodes de Hyperliquid
-(24h · 7d · 30d · All), le résultat hors dépôts et ses quatre parts ; la volatilité (ATR 14 %) dans Markets et Data ;
-les états dégradés dans les mots de l'utilisateur ; le menu du compte remplacé par l'engrenage de Portfolio. Opus
-construit (lots A – G), affine l'UX/UI dans le cadre retenu et présente les vrais écrans en **une validation groupée
-(UX-P2)** ; seuls les changements matériels de risque, de périmètre ou de budget remontent. **Le contrat de capital
-révision 5 amendée est ratifié** (Vincent, 2026-11-09, #1253 à e3f32c53, mergé cbdab81c) : le lot C peut se déployer
-après UX-P2 ; aucune opération Mainnet n'en découle. Budget 3 750 – 5 050 lignes, 23 – 27 PR, 15 – 19,5 jours ; ligne d'arrêt au jour 24 du premier commit.
+**Chantier ouvert le 2026-11-09 : Portfolio** — cadrage Fable (v4), puis maquettes v9 formées par une quarantaine de
+commentaires de Vincent, trois revues indépendantes (3,5 → 3,5 → 4/5, tout fermé) et une revue GPT (favorable sous
+conditions, 4/5) : `openinterests-reviews/51-portfolio-cadrage/v9/` (`7d25dff`), page
+https://claude.ai/artifact/Tc9GaPcmwdRsnFyrC3YvM2. **Vincent a retenu la direction de la v9 le 2026-11-10** avec trois
+précisions (le drawdown est une tolérance qui guide la taille, jamais un plafond ; la perte max dite en part du compte ;
+la nuit corrigée au plus simple et mesurée). **Mandat : `docs/machine/PORTFOLIO-MANDATE.md`, révision 3.** Ce qu'il
+livre : Portfolio copié sur pump.fun et Fomo, un design par appareil — la valeur, un seul bouton ⋯ (Risk · Stats ·
+Trade journal · Playbook · Settings), les périodes 24H · 7D · 30D · ALL, la courbe, les positions (valeur, P&L,
+TP/SL ; Margin à l'ordinateur) ; Stats en quatre parts et Trade journal par trades fermés ; Risk à part, réglé en trois
+questions (capital, drawdown toléré, perte max), incité tant qu'il n'est pas complet ; la taille = minimum de trois,
+par position, le risque forçable par trade sous la perte max ; « Volatility » dans Markets et Data. **Seule décision
+attendue de Vincent avant la suite : la ratification du contrat de capital R6 (#1264)**, qui remplace le Daily move
+par le drawdown toléré et admet le risque forcé ; le lot C se merge après elle. Puis une validation groupée des vrais
+écrans (UX-P2). Budget 3 750 – 5 050 lignes, 23 – 27 PR ; ligne d'arrêt le 2026-12-02 (jour 24).
 
 
 **Livré et déployé le 2026-11-09 : les filtres globaux de Markets** (cadrage, maquettes et vrais écrans

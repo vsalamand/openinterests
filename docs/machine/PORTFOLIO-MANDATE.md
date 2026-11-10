@@ -1,366 +1,342 @@
-# Portfolio et pilotage de l'activité de trading — mandat exécutable du builder (Opus) — révision 2 du 2026-11-09
+# Portfolio — mandat exécutable du builder (Opus) — révision 3 du 2026-11-10
 
-*Rédigé par Fable le 2026-11-09 à partir du cadrage v4 (`openinterests-reviews/51-portfolio-cadrage/`, commit
-`c21cd9f` : `REVUE-GPT.md`, `index.html`, `shots/`), page https://claude.ai/artifact/9DyPGrtCrTACUCTTw4quqw (version 4).
-La revue du cadrage est close (Vincent, 2026-11-09) : « Utilise la v4, commit c21cd9f, comme base du relais à Opus.
-[…] Opus affinera l'UX/UI dans le cadre retenu et regroupera les vrais écrans pour validation. Les corrections et
-ajustements ordinaires ne doivent pas provoquer de nouveaux allers-retours ; seuls les changements matériels de
-risque, de périmètre ou de budget remontent pour décision. » Base de code `main` 7f4668ab. Autorité de livraison
-`docs/LIVRAISON.md` ; capital `docs/CONTRAT-CAPITAL.md` (révision 5 amendée, ratifiée le 2026-11-09) ; pilotage
-`docs/PILOTAGE.md`. Code, commits et textes d'interface en anglais.*
+*Révision 1 rédigée par Fable le 2026-11-09 à partir du cadrage v4 (`openinterests-reviews/51-portfolio-cadrage/`,
+`c21cd9f`). Révision 2 (Opus, 2026-11-09) : confrontée au code de `main` et aux réponses de Hyperliquid, quatre
+décisions et trois précisions de Vincent (§0ter, conservé ci-dessous). **Révision 3 (Opus, 2026-11-10)** : les
+maquettes v9 remplacent la v4 comme référence d'UX, validées par Vincent le 2026-11-10 avec trois précisions issues de
+la revue GPT (§0quater). Les maquettes : `openinterests-reviews/51-portfolio-cadrage/v9/` (`7d25dff` : `index.html`,
+`REVUE-GPT.md`, `refs/` ; page https://claude.ai/artifact/Tc9GaPcmwdRsnFyrC3YvM2, version 33). Autorité de livraison
+`docs/LIVRAISON.md` ; capital `docs/CONTRAT-CAPITAL.md` (révision R5 en vigueur ; **R6 proposée, #1264**, attend la
+ratification de Vincent, §5) ; pilotage `docs/PILOTAGE.md`. Code, commits et textes d'interface en anglais.*
 
-*Révision 2 (Opus, 2026-11-09, avant tout code) : à la demande de Vincent (« valider ensemble les points importants et
-l'UX avant de coder »), le mandat a été confronté au code de `main` e7dad500 et aux réponses de Hyperliquid sur le
-compte Testnet (2026-11-09 18:19 UTC). Quatre faits contredisaient la révision 1 ; Vincent a tranché le 2026-11-09,
-chaque fois sur la recommandation (§0ter). Les règlements ordinaires sont écrits à leur place au §1. Puis, le même jour,
-trois précisions de Vincent : la taille exige la dernière bougie journalière clôturée attendue, pas seulement une bougie
-de moins de 48 h ; la pause des ordres se réduit au strict nécessaire de Portfolio, sans classification des causes ni
-changement du négociant ; le contrat R5 amendé est ratifié à la tête e3f32c53 de #1253, puis mergé par l'agent
-(cbdab81c). La ratification n'autorise aucune opération Mainnet.*
+## 0quater · Décisions de Vincent du 2026-11-10
 
-## 0ter · Décisions de Vincent du 2026-11-09, avant le code
+1. **La direction des maquettes v9 est retenue** : « La direction des maquettes v9 me convient. Poursuis la
+   construction avec ces précisions. » Elles valent maquettes validées (UX-P1) ; la v4 n'est plus une référence d'écran.
+   Une quarantaine de commentaires de Vincent les ont formées (2026-11-09 et 10, résumés dans `REVUE-GPT.md`) :
+   copier pump.fun et Fomo, un design par appareil ; un seul point d'entrée, le bouton ⋯ sur la ligne de la valeur ;
+   pas d'onglets, pas d'avatar, pas d'engrenage, pas de filtres ; Risk à part, jamais mêlé aux réglages, et incité
+   tant qu'il n'est pas complet ; le profil dit le drawdown toléré (tradingriot), pas un « Daily move » ni un nombre de
+   positions ; le capital peut dépasser le compte ; le risque se force par trade ; « Volatility » partout ; Stats et
+   Trade journal au lieu de History ; colonnes Margin et TP/SL ; ni « at the stops », ni « To the stop », ni R, ni
+   Usable ; aucune interface pour les cas rares.
+2. **Le drawdown est une tolérance qui guide la taille, pas un plafond garanti** sur le compte : l'interface le fait
+   comprendre (un ⓘ), sans mécanisme d'arrêt (§1.5).
+3. **Le capital peut dépasser le compte ; sa conséquence se voit** : la perte max au stop dite aussi en part du compte
+   (« $100 · 10.2% of account » dans la scène), une indication compacte, sans blocage ni confirmation (§1.5).
+4. **La nuit** : la solution la plus simple compatible avec les quotas et les traitements existants, et la
+   disponibilité réelle après minuit **mesurée**, jamais promise (§1.6).
+5. **Pas de nouvelle passe de maquettes** : le prochain retour est la validation groupée des vrais écrans (UX-P2).
+
+**Ce que ces décisions changent au contrat de capital** : R5 fait du mouvement du jour un réglage du Profil (§1.3) et
+de la taille le minimum de trois (§2.2), sans risque forcé. La révision R6 (#1264) porte le drawdown toléré, le risque
+forcé sous la perte maximum, la pause sans cause et le drawdown comme tolérance (§4.3). Le lot C se merge après sa
+ratification.
+
+## 0ter · Décisions de Vincent du 2026-11-09, avant le code (révision 2, toujours en vigueur)
 
 1. **Source de la volatilité de la taille** : les bougies journalières Mainnet déjà gardées (`<root>/candles-1d/`,
-   celles de Markets et de Data), aucune lecture de plus ; la cotation ne lisait aucune bougie (`machine/l4/service.py`,
-   `quote_inputs`). Sans la dernière bougie journalière clôturée attendue, aucun chiffre et aucun ordre (§1.6).
-2. **« New orders paused », le strict nécessaire** (précision de Vincent, remplace les six familles d'abord
-   retenues) : Portfolio montre fidèlement que les nouvelles entrées sont suspendues, et un état inconnu n'est jamais
-   présenté comme une autorisation de trader. Aucune classification des causes, aucun changement du négociant : la
-   raison de `state.json` est une phrase libre parmi environ 25 (`trader.py`, `campaign.py`), son détail est reporté
-   (§1.2). Les contrôles et la gestion des positions sont inchangés.
-3. **Positions ouvertes hors de l'app : les marchés déjà lus seulement** (Hyperliquid principal, `xyz`, les marchés des
-   fiches) ; lire les ~270 marchés HIP-3 du Testnet prend 73 s (`profile.py`, `read_account`). Les ordres d'entrée posés
-   hors de l'app ne sont pas listés (§1.3).
-4. **UX : la v4 et neuf écarts**, sans nouvelle maquette ; une seule validation des vrais écrans (UX-P2) : « 24h »
-   partout ; lignes de Positions en taille · valeur et P&L en $ ; cartes de tête de Positions retirées, Usable dans ⚙ ;
-   dernière valeur et « Last read HH:MM » en ambre ; Search dans la barre du bas au téléphone ; « Testnet » en étiquette ;
-   en-tête de colonne « Volatility 14 » sans unité, Data « Volatility 14 · 1D » ; version et ⋯ sur la ligne du
-   Playbook ; un seul composant pour le ⓘ, les toasts et les feuilles (§1.1 – §1.11).
+   celles de Markets et de Data), aucune lecture de plus à la cotation. Sans la dernière bougie journalière clôturée
+   attendue, aucun chiffre et aucun ordre (§1.6).
+2. **« New orders paused », le strict nécessaire** : Portfolio montre fidèlement que les nouvelles entrées sont
+   suspendues, et un état inconnu n'est jamais présenté comme une autorisation de trader. Aucune classification des
+   causes, aucun changement du négociant (§1.2).
+3. **Positions ouvertes hors de l'app : les marchés déjà lus seulement** (Hyperliquid principal, `xyz`, les marchés
+   des fiches). Les ordres d'entrée posés hors de l'app ne sont pas listés (§1.3).
 
 ## 0 · Le résultat attendu
 
-Dans les mots de l'utilisateur : *« voir d'un coup d'œil ce que vaut mon compte et ce que j'ai en jeu ; régler mon
-risque une fois, dans mes mots, et que l'app le tienne à ma place quand je prépare un trade ; comprendre ce que j'ai
-gagné ou perdu, et pourquoi ; retrouver mes règles et mes stratégies au même endroit »*. Le livrable complet, les
-huit parcours de la page du cadrage :
+Dans les mots de l'utilisateur : *« Je veux voir d'un coup d'œil ce que vaut mon compte et ce que j'ai gagné sur une
+période, mes positions, mes trades passés. Je règle mon risque une fois, et chaque trade est dimensionné pour moi. »*
 
 ```
-Markets · Portfolio                                   (téléphone : Markets · Search · Portfolio)
-Portfolio › Positions   un geste : solde, courbe, 24h ; positions, ordres, « at the stops »
-Portfolio › Risk        Set my risk : Trading capital · Daily move · Max loss per trade, trois questions
-page de l'actif         la taille vient du profil ; un ⓘ sur Size quand c'est le mouvement du jour qui la fixe
-Portfolio › History     courbe du compte, résultat de la période, Trades · Fees · Funding · Open P&L change, liste
-états                   « New orders paused » ; « Last read 13:41 »
-Markets › Volatility 14 colonne et filtre ; Data › Volatility 14 · 1D
-Portfolio › Playbook    stratégies, pause, résultats de référence ; ⚙ Réglages : compte, réseau, Notifications
+téléphone   Testnet
+            $978.18                                        ⋯  → Risk · Stats · Trade journal · Playbook · Settings
+            +$13.22 24h ⓘ
+            [New orders paused]            (seulement quand c'est vrai ou inconnu)
+            [Risk profile · 0 of 3   Set my risk]   (tant que le profil n'est pas complet)
+            24H · 7D · 30D · ALL
+            courbe
+            Positions · N pending orders · Opened outside the app
+            ─ Markets · Search · Portfolio ─
+ordinateur  Markets  Portfolio                    🔍  Testnet  [0x2e50…6ba7 ▾] → Risk · Trade journal · Playbook · Settings
+            valeur · variation ⓘ        24H 7D 30D ALL  │  Stats · période
+            courbe                                       │  Trade journal (5 derniers) · All trades ›
+            Positions : Asset · Size · Margin · Entry · Price · TP / SL · P&L
 ```
 
-sur la grammaire de Markets et de la page de l'actif : un chiffre, une liste, un geste ; aucune phrase posée dans
+Grammaire de Markets et de la page de l'actif : un chiffre, une liste, un geste ; aucune phrase posée dans
 l'interface ; une information secondaire derrière un ⓘ sur le champ concerné ; les mots du trader.
 
 ## 0bis · Conditions de construction (priment sur toute ligne contraire)
 
-1. **Décisions portées par le relais.** Les cinq décisions de Vincent du 2026-11-09 (page, section 9) et les
-   arbitrages A1 – A9 **tels que recommandés** (page, section 10) ; A6 décidé (courbes). A4, l'adoption du contrat de
-   capital révision 5 amendée, reste une **ratification distincte de Vincent** (§5) : le lot C se déploie après elle.
-2. **Les parcours de la v4 valent maquettes validées** (UX-P1). Opus ne refait pas de maquettes ; il **affine l'UX et
-   l'UI dans le cadre retenu** : la grammaire validée de Markets et de la page de l'actif (`ui.py`, `columns.py`,
-   `markets_filters.py`, `asset_page.py` : lignes de liste, feuilles et menus, fenêtre de prix, toasts, squelette,
-   formats de prix et de montants), les mots des écrans de la v4, et les règles de forme : un chiffre, une liste, un
-   geste ; aucun message dans l'interface ; un ⓘ pour toute précision ; jamais un zéro ni une valeur ancienne pour
-   actuelle ; une chose, un seul endroit.
-3. **Une seule validation groupée des vrais écrans** (UX-P2, §5) : les huit parcours sur scène de test, téléphone
+1. **Les maquettes v9 sont la référence** (§0quater.1) ; Opus affine dans ce cadre, avec la grammaire validée de
+   Markets et de la page de l'actif (`ui.py`, `columns.py`, `markets_filters.py`, `asset_page.py` : lignes, feuilles,
+   menus, toasts, squelette flou, formats). Les chiffres des maquettes sont une scène, jamais des défauts.
+2. **Une seule validation groupée des vrais écrans** (UX-P2, §5) : les parcours de la v9 sur scène de test, téléphone
    (400 px) puis ordinateur (1 280 px), avec l'auto-revue (`revue-produit-ux`) et une revue indépendante à contexte
-   neuf, puis l'épinglage des références (`tests/fixtures/`). Rien de visible n'est épinglé avant cette validation.
-4. **Aucun aller-retour ordinaire.** Un défaut ordinaire (forme, mot, arrondi, lecture manquante, test) se corrige et se
-   prouve sans revenir. **Remontent pour décision, et rien d'autre** : un changement matériel de risque (règle de
-   taille, protections, réseau, clé, capital), de périmètre (un parcours de plus ou de moins, une surface nouvelle) ou
-   de budget (§6), ou un fait du code qui contredit ce mandat (fichier et ligne, proposition, attente).
-5. **Chaque règle économique est écrite au §1 avant d'être codée** ; aucune règle nouvelle n'apparaît comme conséquence
-   d'une simplification. UNKNOWN n'est jamais FLAT : une lecture manquante (compte, volatilité, fills, funding) donne
-   « Unknown », « — » ou « Last read HH:MM », jamais un zéro, jamais un ordre.
-6. **Tout chiffre d'une scène se calcule** par les fonctions du produit ; aucun chiffre tapé. La scène de référence est
-   celle de la v4 (page, section « Limites de la scène » de `REVUE-GPT.md`, §7.4 du cadrage replié).
-7. **Preuves** : `docs/LIVRAISON.md`, niveau Testnet : les tests qui tombent sans le changement, la voie CI, les
-   mutations ciblées du défaut tuées pour tout ce qui touche la taille d'un ordre, les protections ou un montant
-   affiché (lots B et C), le SHA exact poussé.
-8. **Permissions — Opus peut, sans revenir** : choisir l'implémentation (modules nouveaux `portfolio.py`, `history.py`,
-   `volatility.py` ou l'extension des modules existants ; format des lectures et de leurs caches par réseau ;
-   découpage des PR) ; créer des branches, pousser, ouvrir et merger des PR sous `docs/LIVRAISON.md` (CI verte, aucune
-   exclusion touchée, un refus du classifieur respecté mot pour mot) ; lancer le produit sur ce Mac et les scènes de
-   test ; déposer captures et revues dans `openinterests-reviews/51-portfolio-cadrage/build/` (poussées sur `main`) ;
-   **déployer sur le VPS Testnet** sous l'autorisation permanente de Vincent du 2026-11-09 (SSH, déploiement,
-   migrations, redémarrages, retour arrière), lot par lot, **après UX-P2 pour toute part visible et après la
-   ratification de R5 pour le lot C** (acquise le 2026-11-09) ; tenir `docs/PILOTAGE.md` à jour à chaque lot.
-9. **Permissions — Opus ne peut pas** : pousser sur `main` sans PR ; toucher une exclusion de `docs/LIVRAISON.md`
-   (dont `docs/CONTRAT-CAPITAL.md`, `deploy/`, `tests/fixtures/*` validés) sans la ratification de Vincent ; toute
-   opération de compte, Mainnet, clé, secret, capital ; activer, désactiver ou archiver une stratégie ; envoyer un
-   message Telegram réel ; ajouter une source externe ou un abonnement ; ajouter un réglage ou une règle de risque
-   au-delà du §1 ; changer le périmètre, le budget ou l'autorité de ce mandat ; épingler une référence visible avant
-   UX-P2.
-10. **Escalade anticipée, seuls motifs** : un fait du code qui contredit ce mandat ; une lecture Hyperliquid qui ne
-    donne pas ce que le §1 suppose (`portfolio`, `userNonFundingLedgerUpdates`, `frontendOpenOrders` d'une position
-    externe) ; la passe des faits qui ne tient plus dans son heure après la colonne Volatility ; la ligne d'arrêt du §6.
+   neuf, puis l'épinglage des références (`tests/fixtures/`). Rien de visible n'est épinglé ni déployé avant.
+3. **Aucun aller-retour ordinaire.** Un défaut ordinaire se corrige et se prouve sans revenir. **Remontent, et rien
+   d'autre** : un changement matériel de risque, de périmètre ou de budget (§6), ou un fait du code qui contredit ce
+   mandat (fichier et ligne, proposition, attente).
+4. **Chaque règle économique est écrite au §1 avant d'être codée.** UNKNOWN n'est jamais FLAT : une lecture manquante
+   donne le chargement flou ou « — », jamais un zéro, jamais une valeur ancienne qui a l'air actuelle, jamais un ordre.
+5. **Tout chiffre d'une scène se calcule** par les fonctions du produit ; la scène de référence est celle de la v9
+   (`REVUE-GPT.md`, « Limites de la scène »).
+6. **Preuves** : `docs/LIVRAISON.md`, niveau Testnet : les tests qui tombent sans le changement, la voie CI, les
+   mutations ciblées tuées pour tout ce qui touche la taille d'un ordre, les protections ou un montant affiché, le SHA
+   exact poussé.
+7. **Permissions — Opus peut, sans revenir** : choisir l'implémentation et le découpage des PR ; créer des branches,
+   pousser, ouvrir et merger des PR sous `docs/LIVRAISON.md` ; fermer ou reprendre les PR en brouillon #1258 – #1263
+   (construites sur la v4) ; lancer le produit et les scènes de test sur ce Mac ; déposer captures et revues dans
+   `openinterests-reviews/51-portfolio-cadrage/build/` ; déployer sur le VPS Testnet sous l'autorisation permanente du
+   2026-11-09, **après UX-P2 pour toute part visible et après la ratification de R6 pour le lot C** ; déployer seule la
+   part invisible du lot D (l'ordre de la passe, §1.6) pour la mesurer ; tenir `docs/PILOTAGE.md` à jour à chaque lot.
+8. **Permissions — Opus ne peut pas** : pousser sur `main` sans PR ; toucher une exclusion de `docs/LIVRAISON.md`
+   (dont `docs/CONTRAT-CAPITAL.md`, `deploy/`, `tests/fixtures/*` validés) sans ratification ; toute opération de
+   compte, Mainnet, clé, secret, capital ; activer, désactiver ou archiver une stratégie ; envoyer un message Telegram
+   réel ; ajouter une source externe ; ajouter un réglage ou une règle de risque au-delà du §1 ; épingler une référence
+   visible avant UX-P2.
 
 ## 1 · Le contrat qui borne le code
 
 ### 1.1 Navigation
-- Deux onglets : **Markets · Portfolio** (ordinateur) ; barre du bas **Markets · Search · Portfolio** (téléphone).
-  `/positions.html`, `/journal.html`, `/profile/capital/`, `/strategies/` répondent par une redirection 301 vers la vue
-  de Portfolio correspondante, comme `/momentum-breakout/` aujourd'hui.
-- **Le menu du compte disparaît.** « Testnet » reste une étiquette sur tous les écrans, en haut à droite, sans menu
-  (jamais « Mainnet » dans les parcours). Au téléphone, Search vit dans la barre du bas et quitte la barre du haut ; à
-  l'ordinateur, l'icône de recherche reste en haut. Le réseau, Notifications et le détail du compte vivent derrière l'engrenage ⚙ de Portfolio (§1.11).
-- La page de l'actif ne change pas de forme ; son bloc de trade change d'un ⓘ (§1.7).
+- **Téléphone** : barre du bas **Markets · Search · Portfolio** ; en haut, l'étiquette « Testnet », sans menu (jamais
+  « Mainnet » dans les parcours). Search quitte la barre du haut.
+- **Ordinateur** : onglets **Markets · Portfolio**, l'icône de recherche, l'étiquette « Testnet » et la puce d'adresse
+  « 0x2e50…6ba7 ▾ », qui ouvre le menu du compte : l'adresse et le réseau en tête, puis **Risk · Trade journal ·
+  Playbook · Settings** (Stats est une carte de la page, §1.4).
+- **Le menu de Portfolio** (téléphone) : le bouton ⋯, rond, sur la ligne de la valeur, ouvre **Risk · Stats · Trade
+  journal · Playbook · Settings**. Un seul point d'entrée. Le menu du compte d'aujourd'hui disparaît.
+- **Adresses** : `/portfolio/` (Portfolio), `/portfolio/risk/`, `/portfolio/journal/`, `/portfolio/playbook/`,
+  `/portfolio/settings/`. `/positions.html`, `/journal.html`, `/profile/capital/`, `/strategies/` répondent par une
+  redirection 301 vers leur page, comme `/momentum-breakout/` aujourd'hui.
 
-### 1.2 L'en-tête de Portfolio, commun aux quatre vues
-- **Solde** : la valeur du compte, perps + spot, telle que Hyperliquid la donne : le dernier point de
-  `accountValueHistory` de `portfolio` (le même chiffre que la courbe ; Hyperliquid tient le mode du compte, unifié ou
-  non, sans double compte ; mesuré le 2026-11-09 : 964,96 $ = perps 65,96 $ + spot 899 $). **Courbe fine** de la valeur du compte sur les 7 derniers jours (`portfolio`, période `week`,
-  `accountValueHistory` ; perps + spot). **Résultat 24h** : la période `day` de `portfolio` (§1.4).
-- Lecture manquante : la dernière valeur lue, et « Last read HH:MM » en ambre à la place de la ligne « 24h » (v4,
-  parcours 5) ; « Unknown » si rien n'a jamais été lu ; jamais 0, jamais une valeur ancienne sans son heure.
-- Ordres coupés : une pilule neutre « New orders paused », sans ⓘ ni cause, dès que `state.json` ne dit pas que les
-  nouvelles entrées sont ouvertes : `open` faux, ou le fichier absent, illisible ou plus vieux que 120 s (la règle de
-  `trader.read_state`, réutilisée telle quelle). Un état inconnu donne donc la pilule, jamais l'absence de pilule.
-  Aucun code de cause, aucune phrase, aucune modification du négociant ; le détail des causes est reporté (§0ter.2).
+### 1.2 La tête de Portfolio
+- **La valeur** du compte, perps + spot, telle que Hyperliquid la donne : le dernier point de `accountValueHistory`
+  de `portfolio` (mesuré le 2026-11-09 : 964,96 $ = perps 65,96 $ + spot 899 $).
+- **Les périodes** `24H · 7D · 30D · ALL` = les périodes `day`, `week`, `month`, `allTime` de `portfolio` : des
+  fenêtres glissantes terminées à la lecture (§1.4). Téléphone : sous la variation ; ordinateur : à droite de la valeur.
+  La période choisie règle la variation, la courbe et Stats ; 24H par défaut au téléphone, 7D à l'ordinateur.
+- **La variation** de la période (`+$13.22 24h`) avec un ⓘ sur **chaque** période, qui donne les bornes réellement
+  calculées : « from <date hh:mm> to <date hh:mm> » (heure de Paris).
+- **La courbe** : `accountValueHistory` de la période, perps + spot ; plate quand la valeur ne bouge pas.
+- **Lecture manquante** : tous les chiffres en chargement flou, comme au premier affichage (valeur, variation, courbe,
+  tailles, valeurs, P&L, TP/SL, nombre d'ordres), la pilule « New orders paused » affichée, le ⋯ toujours là. Jamais un
+  zéro, jamais une valeur ancienne qui a l'air actuelle.
+- **Ordres coupés** : une pilule neutre (gris) « New orders paused » sous la variation, sans ⓘ ni cause, dès que
+  `state.json` ne dit pas que les nouvelles entrées sont ouvertes : `open` faux, ou le fichier absent, illisible ou plus
+  vieux que 120 s (`trader.read_state`, réutilisée telle quelle). Un état inconnu donne la pilule. Aucune modification
+  du négociant.
+- **Profil de risque incomplet** (un des trois réglages absent, §1.5) : une carte sous la valeur « Risk profile · N of
+  3 » avec le bouton « Set my risk », et un point vert sur ⋯ et sur Risk dans le menu (et sur la puce d'adresse à
+  l'ordinateur). Les deux disparaissent quand le profil est complet.
 
 ### 1.3 Positions
-- Vue d'ouverture de Portfolio. Les lignes de la v4 (logo, nom, étiquette Long / Short / Order, taille et valeur, prix,
-  P&L en $ ; aujourd'hui la ligne porte une variation en %), « N positions · at the stops −$x » en tête de liste, puis
-  « N orders ». Les cartes de tête d'aujourd'hui (Usable par marché, exposition Long / Short, marge en ordres, ordres
-  si remplis) sortent : Usable vit dans ⚙ (§1.11). Ordinateur : colonnes Asset · Size · Entry · Price · Stop · Target ·
-  To the stop · P&L. Toucher une ligne ouvre la
-  page de l'actif ; aucun geste dans la liste.
-- **Conventions existantes conservées** : « at the stops » = Σ side × qty × (stop − entrée) sur les positions dont le
-  stop repose, celles sans stop comptées à part, celles non lues dites (`trades.py`, `_risk_cards`, `covered`) ;
-  « To the stop » (page de l'actif, tableau ordinateur) = side × qty × (stop − prix présent), en $ et en R du risque
-  initial.
-- **Positions ouvertes hors de l'app** (présentes dans `clearinghouseState` sans fiche, sur les marchés déjà lus :
-  Hyperliquid principal, `xyz`, les marchés des fiches ; décision 3 du §0ter) : montrées dans un groupe
-  « Opened outside the app », prix et P&L ; leur protection est **lue** sur `frontendOpenOrders` (stop reduce-only
-  trigger, couverture comparée à la taille comme `covered`) et dite par un état : protégée, partielle, absente, ou
-  « unknown » si la lecture manque ; aucun R initial inventé ; aucun geste. Les ordres d'entrée posés hors de l'app ne
-  sont pas listés.
+- **Trois groupes**, dans cet ordre : les positions de l'app ; « N pending order(s) » ; « Opened outside the app »
+  (présentes dans `clearinghouseState` sans fiche, sur les marchés déjà lus, §0ter.3). « No position » quand il n'y a
+  rien. Toucher une ligne ouvre la page de l'actif ; aucun geste dans la liste.
+- **Ligne au téléphone** (avoirs de pump.fun et Fomo) : logo, nom et étiquette Long / Short / Order ; à gauche la
+  taille, puis « TP/SL <tp> / <sl> » ; à droite **la valeur au prix courant** et le P&L en $. Une ligne d'ordre : la
+  taille et « Limit <prix> » à gauche, la valeur au prix limite et « Resting » à droite.
+- **Ordinateur** : un tableau **Asset · Size · Margin · Entry · Price · TP / SL · P&L** ; Size porte la valeur au prix
+  courant dessous, Margin le levier et « isolated » dessous, TP / SL le TP au-dessus du SL. Les ordres : Size, « — »,
+  le prix limite et « limit buy · resting », le prix, TP / SL, « — ».
+- **TP et SL** : ceux de la fiche pour une position de l'app ; pour une position ouverte hors de l'app, **lus** sur
+  `frontendOpenOrders` (ordres trigger reduce-only du marché), comme la liste de Hyperliquid : « — » pour un côté sans
+  ordre, chargement flou si la lecture manque. Aucun R, aucun « at the stops », aucun « To the stop ».
+- **Valeur** = taille × prix courant (positions), taille × prix limite (ordres). **P&L** = côté × taille × (prix −
+  entrée), le non-réalisé de Hyperliquid. **Margin** = la marge isolée de Hyperliquid.
 
-### 1.4 History
-- **Périodes** : chips `24h · 7d · 30d · All`, qui sont les périodes de `portfolio` : `day`, `week`, `month`,
-  `allTime`. Ce sont des **fenêtres glissantes** terminées à l'instant de la lecture, pas des jours ou semaines
-  calendaires (mesuré le 2026-11-09 17:46 UTC sur le compte Testnet : `day` du 2026-11-08 15:54 au 2026-11-09 17:46,
-  soit 25,9 h ; `week` 172,6 h ; `month` 739,0 h). **La ligne sous le solde dit donc « 24h », jamais « today ».** Le ⓘ du
-  résultat affiche les bornes réellement calculées : « from <date hh:mm> to <date hh:mm> » (premier et dernier point de
-  la période, heure de Paris).
+### 1.4 Stats et Trade journal
+- **Stats** de la période choisie : quatre parts, **Trades · Fees · Funding · Open P&L change**. Téléphone : Menu ›
+  Stats ouvre une feuille ; ordinateur : une carte à droite de la valeur.
 - **Le résultat d'une période** = la dernière valeur de `pnlHistory` de cette période : la variation de la valeur du
-  compte hors dépôts et retraits, le chiffre que Hyperliquid affiche. Il compte les trades clos dans la période et la
-  variation du latent des positions, ouvertes avant ou pendant la période.
-- **Les quatre parts**, bornées aux mêmes bornes : **Trades** = Σ `closedPnl` des fills de clôture dont `time` est dans
-  la période ; **Fees** = Σ `fee` de tous les fills de la période ; **Funding** = Σ `userFunding` de la période ;
-  **Open P&L change** = résultat − (Trades − Fees + Funding), c'est-à-dire la variation du latent sur la période.
-  Chaque part est arrondie au centime pour l'affichage ; le résultat est arrondi depuis sa valeur exacte, si bien que
-  la somme des parts affichées peut différer du résultat affiché d'un centime, jamais plus.
-- **La courbe** : `accountValueHistory` de la période, perps + spot. Un transfert spot ↔ perps ne change pas la valeur
-  du compte et n'apparaît nulle part. **Dépôts et retraits** (`userNonFundingLedgerUpdates` : `deposit`, `withdraw`, `internalTransfer` et
-  `send` depuis ou vers une autre adresse) sont des lignes de la liste, étiquetées, avec un filtre « Deposits », au
-  montant arrivé ou parti (un `internalTransfer` de 1 000 USDC avec 1 USDC de frais est un dépôt de 999 $). Un `send` de
-  l'adresse vers elle-même entre deux DEX, et `accountClassTransfer`, sont des transferts internes : aucune ligne.
-- **La liste** : les trades clos **dans la période** (lignes du Journal : actif, étiquette, motif, date, net après
-  frais et funding ; toucher ouvre la page de l'actif, onglet History, le trade en tête), puis les dépôts et retraits de
-  la période ; chips All · Manual · Deposits, plus une chip par stratégie quand des trades de stratégie existent. La
-  liste « Not taken » (résultats de référence des stratégies) passe dans Playbook (§1.10).
-- Les caches de fills, de funding et de grand livre sont **séparés par réseau** (`<root>/<net>/…`), jamais à la racine.
-- Lecture manquante → « Not available for this period », jamais un zéro. `userFills` est plafonné à 2 000 lignes :
-  au-delà, `userFillsByTime` pagine (boucle à écrire : `machine/probe_port.py` ne fait qu'un appel), sinon la part
-  concernée est « Unknown ». Les fills lus pour History sont tous ceux du compte, pas seulement ceux des ordres de l'app
-  (`web-fills.json` d'aujourd'hui).
-- Hyperliquid rend le funding ancien en agrégats journaliers (horodatés 00:00 UTC) : une borne de période qui tombe dans
-  un tel jour le compte d'un seul côté. L'écart va dans Open P&L change, par définition (mesuré le 2026-11-09 : 0,33 ¢
-  sur 30d et All).
+  compte hors dépôts et retraits, le chiffre de Hyperliquid. Il compte les trades clos dans la période et la variation
+  du latent des positions, ouvertes avant ou pendant la période.
+- **Les parts**, bornées aux mêmes bornes : **Trades** = Σ `closedPnl` des fills de clôture de la période ; **Fees** =
+  Σ `fee` des fills de la période ; **Funding** = Σ `userFunding` de la période ; **Open P&L change** = la valeur
+  affichée du résultat − (Trades − Fees + Funding) affichés, si bien que les quatre parts affichées font le résultat
+  affiché au centime (`history_figures.shown`, mergé #1256). Lecture manquante → la part en « — », jamais un zéro.
+- **Trade journal** (Menu › Trade journal, `/portfolio/journal/` ; carte des cinq derniers à l'ordinateur avec « All
+  trades › ») : **une ligne par trade fermé du compte**, le plus récent en haut. Un trade = les fills d'un marché, de la
+  position à zéro jusqu'au retour à zéro. La ligne dit : l'actif et le sens ; le prix moyen d'entrée → le prix moyen de
+  sortie (pondérés par la taille) ; la taille ; la date de clôture ; le P&L net = Σ `closedPnl` − Σ `fee` des fills du
+  trade ; les frais. Un dépôt n'est pas un trade : aucune ligne de dépôt, aucun filtre. Toucher une ligne ouvre la page
+  de l'actif, onglet History.
+- **Données** : `portfolio` (au plus une lecture par minute, cache par réseau), les fills paginés (`userFills`, puis
+  `userFillsByTime` au-delà de 2 000), `userFunding` (`account_history.py`, mergé #1255). Caches séparés par réseau.
+  Hyperliquid rend le funding ancien en agrégats journaliers : l'écart va dans Open P&L change, par définition.
 
 ### 1.5 Risk et « Set my risk »
-- Trois réglages, dans les mots du trader, enregistrés dans `profile.json` : **Trading capital** (ex `allocated_usd`,
-  même clé), **Daily move** (nouveau, `daily_move: {mode: usd|pct, value}`), **Max loss per trade** (ex `risk`, même
-  clé). Aucun autre réglage ; rien d'autre dans la vue Risk que ces trois lignes.
-- **Première fois** (un des trois absent) : une seule action, « Set my risk », qui ouvre trois questions plein écran,
-  un chiffre chacune, dans cet ordre : « How much do you trade with? » (prérempli avec la valeur du compte) ;
-  « On a normal day, how much can one position move? » ($ a day · % a day, proposé 1 % du capital ; indice « About
-  x% of your capital · the same for every position ») ; « The most you accept to lose on one trade? » ($ · %, proposé
-  1 % ; indice « $x · if the stop is hit ») ; puis Save et un toast « Saved ». Ensuite chaque ligne se rouvre seule
-  sur sa question. Les valeurs proposées sont des choix du produit, hors du contrat de capital.
-- Chaque réglage porte sa propre date (aujourd'hui un seul `set_at` : régler la perte max redate le capital, que l'envoi
-  vérifie) ; les écritures de `profile.json` passent sous un seul verrou, avec celles de Markets et de Notifications.
-- Le sens de Daily move, et le seul : **le plafond du mouvement typique estimé d'une position un jour normal**, estimé
-  par l'ATR 14 sur bougies journalières ; une estimation à la préparation, jamais une borne des mouvements futurs. Max
-  loss per trade : la perte si le stop est exécuté à son prix, hors glissement.
+- **Trois réglages** dans `profile.json`, rien d'autre : **Trading capital** (`allocated_usd`, en $, peut dépasser la
+  valeur du compte) ; **Max drawdown** (nouveau, `max_drawdown_pct`, en % du capital de trading) ; **Max loss per
+  trade** (`risk`, en % du capital de trading). Chacun porte sa propre date ; les écritures de `profile.json` passent
+  sous un seul verrou avec celles de Markets et de Notifications.
+- **Montants dérivés** : le **mouvement du jour visé** = capital × drawdown ÷ 2,5 ÷ √365 (tradingriot : drawdown
+  maximum ≈ 2,5 × volatilité annuelle) ; la **perte max** = capital × max loss ; sa **part du compte** = perte max ÷
+  valeur du compte, au dixième de pour cent.
+- **Set my risk** : trois écrans plein écran, un chiffre chacun, « Back » et « Testnet » en haut :
+  1. « What is your trading capital? » — un champ en $, vide ; une puce « Account $<valeur> » le remplit en un geste ;
+  2. « How far can your trading capital fall from its peak? » — un champ en % et les puces 10 % · **20 %** · 30 %
+     (20 % présélectionné) ; dessous « $<mouvement du jour visé> daily swing per trade » et un ⓘ : « Sizes each
+     trade. Not a limit on your account. » ;
+  3. « The most you accept to lose on one trade? » — un champ en % et les puces 0.5 % · **1 %** · 2 % ; dessous
+     « $<perte max> per trade · <part>% of account ».
+  Chaque Continue enregistre sa réponse (la carte dit alors « 1 of 3 », « 2 of 3 ») ; Save enregistre la dernière,
+  puis le toast « Saved » sur Portfolio. Les valeurs des puces sont des choix du produit, hors du contrat.
+- **La page Risk** (Menu › Risk, `/portfolio/risk/`) : trois lignes, chacune rouvre sa question :
+  « Trading capital · $10,000 › » ; « Max drawdown · 20% · $42 daily swing › » avec le ⓘ de la question 2 ;
+  « Max loss per trade · 1% · $100 › » avec « 10.2% of account » dessous. Rien d'autre. Profil incomplet : les lignes
+  absentes disent « — » et le bouton « Set my risk » ouvre la première question manquante.
+- Le sens du drawdown, et le seul : **une tolérance qui guide la taille de chaque position, prise seule ; jamais un
+  plafond du drawdown du compte** (plusieurs positions, ou un risque forcé, peuvent le dépasser). Max loss per trade :
+  la perte si le stop est exécuté à son prix, hors glissement.
 
 ### 1.6 La taille d'un ordre
 ```
-daily_move    = Daily move ($, or % × trading_capital)
-asset_vol_1d  = ATR14(1D, Wilder) ÷ close               Mainnet daily candles, read at the quote, frozen with it
-size_stop     = max_loss ÷ |entry − stop|                existing
+daily_target  = trading_capital × max_drawdown ÷ 2.5 ÷ √365
+asset_vol_1d  = ATR14(1D, Wilder) ÷ close                Mainnet daily candles, read at the quote, frozen with it
+max_loss      = trading_capital × risk
+size_stop     = max_loss ÷ |entry − stop|                 existing
 size_capital  = trading_capital ÷ entry                   existing
-size_move     = daily_move ÷ (entry × asset_vol_1d)       new
+size_move     = daily_target ÷ (entry × asset_vol_1d)     new
 size          = floor_to_step( min(size_stop, size_capital, size_move) )
+forced risk   = r, 0 < r ≤ max_loss, this trade only:  size = floor_to_step( min(r ÷ |entry − stop|, size_capital) )
 ```
 - **Par position** : chaque ordre est dimensionné seul, sans dépendre des autres positions ni des ordres au repos.
-- **Sans volatilité lisible pour l'actif : aucun chiffre et aucun ordre** (même forme que « Max risk not set »
-  aujourd'hui) ; une lecture manquante n'est jamais une valeur. Lisible = au moins 50 bougies journalières dans
-  `<root>/candles-1d/` (bougies Mainnet, les mêmes que Markets ; décision 1 du §0ter), closes, dont **la dernière
-  bougie journalière clôturée attendue** : celle ouverte la veille à 00:00 UTC et close à 00:00 UTC du jour de la
-  cotation. Si elle manque, même quand une bougie plus ancienne a moins de 48 h : aucun chiffre et aucun ordre. Une
-  bougie en cours n'entre jamais dans l'ATR. Aucune lecture Hyperliquid de plus à la cotation.
-- La fonction rend aussi la borne qui fixe la taille (perte max, capital, mouvement du jour), gardée dans la cotation
-  pour le ⓘ (§1.7). Tous les appelants de `size_at` la reçoivent ; l'aperçu du Builder (`strategies/template.size_at`)
-  reste hors de ce mandat.
-- La cotation gèle la volatilité comme elle gèle la taille (« la cotation affichée est celle qui part ») ; `sendable`
-  refuse si la taille changerait. Levier et marge inchangés (isolée, ≤ 10× et ≤ max du contrat, liquidation au-delà du
-  stop, marge libre avec 2 % de réserve). Les trades de stratégie gardent en plus leur fraction de risque.
-- Mutations ciblées obligatoires : chaque borne prise seule, l'arrondi au pas, volatilité illisible → aucun ordre,
-  dernière bougie journalière clôturée attendue absente → aucun ordre, volatilité changée entre cotation et envoi → « confirm again ».
+- **Le risque affiché** du bloc = taille × |entrée − stop|, la valeur du profil par défaut.
+- **Le risque forcé** : toucher « Risk ▾ » ouvre une feuille « Risk » : un champ en $ et deux puces, la valeur du profil
+  et la perte max ; Confirm applique ce risque à ce trade seulement ; au-delà de la perte max, le bouton dit « Max
+  $<perte max> », grisé. Le profil ne change pas. Le risque forcé suit la cotation (gelé avec elle) et se perd à un
+  changement d'actif.
+- **Sans volatilité lisible pour l'actif : aucun chiffre et aucun ordre.** Lisible = au moins 50 bougies journalières
+  closes dans `<root>/candles-1d/` (les bougies Mainnet de Markets ; §0ter.1), dont **la dernière bougie journalière
+  clôturée attendue** : celle ouverte la veille à 00:00 UTC. Une bougie en cours n'entre jamais dans l'ATR (`atr_pct_last`
+  et `candles.require_last_daily`, mergés #1257). Aucune lecture Hyperliquid de plus à la cotation.
+- **La nuit** (§0quater.4) : aujourd'hui la passe des faits de 00:20 UTC relit les bougies journalières marché par
+  marché, avec les bougies 1h, 4h et 12h qui closent à la même heure ; un marché redevient dimensionnable quand la passe
+  l'atteint, jusqu'à ~01:14 (mesuré le 2026-11-09). **Solution retenue, sans nouvelle lecture ni nouveau minuteur** :
+  à la passe qui suit la clôture journalière, la passe relit d'abord la queue journalière de chaque marché
+  (`daily_cache`, trois jours par marché), puis le reste, en cédant toujours au moteur. **Preuve** : la disponibilité
+  réelle mesurée sur le VPS Testnet trois nuits de suite (l'heure où le dernier marché a sa bougie de la veille), dite
+  telle quelle à Vincent ; aucune durée promise avant la mesure. Si elle reste longue, une proposition chiffrée remonte
+  (un minuteur à 00:01 touche `deploy/`, une exclusion).
+- **Le bouton du bloc nomme le blocage**, en grisé, dans cet ordre : « Set my risk » (profil incomplet, il ouvre la
+  première question manquante) ; « Volatility unavailable » ; « Insufficient margin » ; « New orders paused ». La ligne
+  Leverage reste affichée ; Risk et Size disent « — » quand la taille n'existe pas. Aucune autre phrase.
+- La cotation gèle la volatilité et le risque comme elle gèle la taille ; `sendable` refuse si la taille changerait
+  (« confirm again »). Levier et marge inchangés (isolée, ≤ 10× et ≤ max du contrat, liquidation au-delà du stop,
+  marge libre avec 2 % de réserve). Les trades de stratégie gardent leur fraction de risque ; le risque forcé ne
+  s'applique qu'aux trades manuels.
+- **Mutations ciblées obligatoires** : chaque borne prise seule ; l'arrondi au pas ; le facteur 2,5 et √365 ; le
+  risque forcé au-dessus de la perte max refusé ; le risque forcé au-dessus de la taille capital borné ; volatilité
+  illisible → aucun ordre ; dernière bougie journalière clôturée attendue absente → aucun ordre ; volatilité ou risque
+  changé entre cotation et envoi → « confirm again ».
 
-### 1.7 Le bloc de trade
-- Inchangé, sauf : quand `size_move` est la plus petite des trois, la ligne Size porte un ⓘ discret ; le toucher
-  ouvre une infobulle d'une ligne : « Sized for your profile · typically moves about $<daily_move> a day ». Aucune
-  ligne « Volatility », aucune phrase ambre, aucun autre changement.
-
-### 1.8 La volatilité dans Markets et Data
-- **Mesure** : ATR 14 (Wilder) ÷ dernière clôture × 100, « Volatility 14 », calculée dans la passe des faits sur les
-  bougies déjà gardées (1h, 4h, 12h, 1D ; 1W dérivé), **aucune lecture Hyperliquid de plus** ; la même fonction que
-  `size_move`, dans `momentum_breakout/indicators.py` (le chemin d'ordre n'importe pas `strategies`), appelée
-  directement par la passe, sans élément du Builder. Admise à ≥ 50 bougies lues, sinon « unknown » (jamais affichée).
-- **Markets** : colonne et critère de filtre, comme RSI 14 et ADX 14 ; l'unité commune s'applique (1h → bougies 1h,
-  4h → 4h, 24h → 1D, 7d → 1W) ; l'en-tête de la colonne dit « Volatility 14 » sans unité, comme RSI 14 et
-  ADX 14 (règle de Vincent du 2026-11-09 : l'unité est celle de la barre).
-- **Data** (page de l'actif) : une ligne « Volatility 14 · 1D » (la mesure de la taille), à côté de RSI 14 · 4H et
-  ADX 14 · 4H.
+### 1.7 La volatilité dans Markets et Data
+- **Mesure** : ATR 14 (Wilder) ÷ dernière clôture × 100, **toujours sur 14 bougies journalières**, quelle que soit la
+  barre de Markets : la mesure de la taille. La même fonction que `size_move` (`indicators.atr_pct_last`), calculée par
+  la passe des faits sur les bougies journalières déjà gardées, aucune lecture de plus ; « unknown » sous 50 bougies,
+  jamais affichée.
+- **Markets** : colonne et critère de filtre « Volatility », comme RSI 14 ; sous le nom, dans « + Column » et sous
+  l'en-tête de la colonne, la même description courte : « Daily price swing, 14 days ».
+- **Data** (page de l'actif) : une ligne « Volatility · 1D », à côté de RSI 14 · 4H et ADX 14 · 4H. Le bloc de trade
+  n'a pas de ligne de volatilité.
 - Fraîcheur : règles existantes de Markets (passe horaire, faits valides 2 h, capture > 15 min jamais actuelle).
 
-### 1.9 Les états dégradés
-- §1.2 pour les ordres coupés. Lecture du compte périmée : la dernière valeur et « Last read HH:MM » en ambre à la
-  place de la variation.
-  Vue sans donnée : une ligne dans les mots de l'utilisateur (« No position », « No trade closed in this period »,
-  « Not available for this period »), jamais vide, jamais zéro.
+### 1.8 Playbook et Settings
+- **Playbook** (Menu › Playbook, `/portfolio/playbook/`) : la page des stratégies d'aujourd'hui dans la grammaire de
+  Markets ; la pilule neutre « Strategies paused since <date> » tant que la pause dure (décision du 2026-11-03), les
+  interrupteurs cachés pendant la pause ; les lignes, les résultats de référence (« Not taken »), « Drafts · N »,
+  « + New strategy » ; la ligne ouvre le Builder ; ⋯ Rename · Archive. Aucune modification du Builder ni du moteur.
+- **Settings** (Menu › Settings, `/portfolio/settings/`) : Notifications › (la page existante, dans la grammaire de
+  Markets : feuille, Cancel · Save, toast) ; Account (l'adresse courte) ; Network « Testnet » (étiquette). Le risque
+  n'y est jamais.
 
-### 1.10 Playbook
-- Vue de Portfolio, titrée « Playbook ». Une pilule « Strategies paused since <date> » tant que la pause (décision de
-  Vincent du 2026-11-03) dure, et les interrupteurs Active / Inactive cachés pendant la pause ; les lignes
-  (nom, conditions, direction, version), les résultats de référence (ex « Not taken » : net de référence et « N plans
-  not taken »), « Drafts · N », « + New strategy » ; toucher une ligne ouvre le Builder ; ⋯ Rename · Archive sur la
-  ligne. Les règles de risque ne sont pas dupliquées ici.
+### 1.9 Les mots
+- Anglais ; ceux de la v9 : Portfolio, Positions, pending order(s), Opened outside the app, TP/SL, Resting, Risk,
+  Stats, Trade journal, All trades, Playbook, Settings, Risk profile, Set my risk, Trading capital, Max drawdown, Max
+  loss per trade, daily swing per trade, of account, Saved, 24H · 7D · 30D · ALL, Trades · Fees · Funding · Open P&L
+  change, New orders paused, Volatility unavailable, Insufficient margin, Max $…, Volatility, Daily price swing, 14
+  days, Strategies paused since. Aucun vocabulaire de construction (ATR, pivot, state) à l'écran.
 
-### 1.11 Réglages (⚙ dans l'en-tête de Portfolio)
-- Une feuille : Account (adresse courte), Perps, Spot, Usable (ce que Hyperliquid laisse retirer), Network
-  (« Testnet », étiquette, pas de sélecteur), Notifications › (la page existante, dans la grammaire de Markets : feuille,
-  Cancel · Save, toast).
-
-### 1.12 Lectures et données
-- Déjà lues : `clearinghouseState`, `spotClearinghouseState`, `frontendOpenOrders`, `userFills`, `userFunding`,
-  `state.json`. **Nouvelles, même source** : `portfolio` (courbe et résultats par période ; au plus une lecture par
-  minute, cache par réseau) et `userNonFundingLedgerUpdates` (dépôts et retraits ; cache par réseau). Aucune source
-  externe, aucun abonnement.
-
-### 1.13 Les mots
-- Anglais dans l'interface ; les mots de la v4 : Portfolio, Positions, History, Risk, Playbook, Set my risk, Trading
-  capital, Daily move, Max loss per trade, at the stops, To the stop, 24h · 7d · 30d · All, Trades · Fees · Funding ·
-  Open P&L change, Deposits, New orders paused, Last read, Opened outside the app, Strategies paused since. Aucun
-  vocabulaire de construction (ATR, pivot, state, why) à l'écran ; « Volatility 14 » est le seul nom d'indicateur,
-  au rang de RSI 14.
-
-## 2 · Les lots, leur contenu minimal, leurs exclusions
+## 2 · Les lots
 
 | Lot | Contenu minimal | Exclusions |
 |---|---|---|
-| **A · Coquille Portfolio** | onglets et barre du bas (§1.1), redirections, en-tête (§1.2 : solde, courbe 7 jours, 24h, pilule « New orders paused »), vue Positions (§1.3) avec les positions externes, feuille ⚙ (§1.11) | aucun geste dans les listes ; aucune refonte de la page de l'actif |
-| **B · History** | lecteurs `portfolio` et grand livre (caches par réseau), chips et bornes, résultat et quatre parts (§1.4), courbe, liste et filtres, « Not taken » déplacé ; preuve de réconciliation (§4) | aucun graphique de marché ; aucune statistique au-delà des quatre parts |
-| **C · Risk, Set my risk, taille** | `profile.json` étendu (§1.5), parcours en trois questions et lignes de Risk, règle de taille (§1.6) dans `testnet.size_at` et la cotation gelée, ⓘ du bloc (§1.7), mutations ciblées ; déployé après la ratification de R5 | aucun autre réglage ; aucun override sur le trade |
-| **D · Volatility 14** | fonction unique ATR 14 %, passe des faits, colonne et filtre, ligne Data (§1.8), mesure du coût de la passe | aucune seconde mesure (écart-type) |
-| **E · Playbook** | vue Playbook (§1.10), pause comme fait lu, référence déplacée, ⋯ sur la ligne | aucune modification du Builder ni du moteur |
-| **F · Harmonisation et références** | Notifications dans la grammaire de Markets, retrait des CSS propres de Profile et Playbook, captures 400 et 1 280 px des huit parcours, auto-revue et revue indépendante, UX-P2, épinglage des références, couverture des surfaces | — |
-| **G · Contrat R5 amendée** | PR documentaire remplaçant `docs/CONTRAT-CAPITAL.md` par le texte de l'annexe du cadrage (sans valeur proposée dans le texte hashé ; volatilité illisible → aucun ordre ; « le stop protège déjà » rétabli), nouvelle empreinte dans `docs/LIVRAISON.md` ; **ratifiée par Vincent, puis mergée par l'agent** (#1253, ratifiée à e3f32c53, mergée cbdab81c) | — |
+| **A · Navigation et Portfolio** | barre du bas, onglets et puce d'adresse (§1.1), menu ⋯ et menu du compte, adresses et redirections ; la tête (§1.2 : valeur, périodes, variation et ⓘ, courbe, pilule, carte du profil, chargement flou) ; Positions (§1.3) au téléphone et à l'ordinateur, positions externes et leurs TP/SL lus ; Settings (§1.8) | aucun geste dans les listes ; aucune refonte de la page de l'actif |
+| **B · Stats et Trade journal** | Stats (feuille et carte, §1.4) sur `history_figures` ; Trade journal (page et carte) depuis les fills du compte ; preuve de réconciliation | aucune statistique au-delà des quatre parts ; aucun filtre |
+| **C · Risk et taille** | `profile.json` (§1.5), Set my risk, page Risk, part du compte, règle de taille et risque forcé (§1.6) dans `testnet.size_at` et la cotation gelée, feuille Risk du bloc, boutons qui nomment le blocage, mutations ciblées ; **mergé après la ratification de R6** | aucun autre réglage |
+| **D · Volatility et la nuit** | colonne, filtre et description, ligne Data (§1.7) sur les PR #1262 – #1263 reprises ; queue journalière d'abord à la passe qui suit minuit, et sa mesure (§1.6) | aucune seconde mesure |
+| **E · Playbook** | page Playbook sous le menu (§1.8) | aucune modification du Builder ni du moteur |
+| **F · Harmonisation et références** | Notifications dans la grammaire de Markets, retrait des CSS propres, captures 400 et 1 280 px des parcours de la v9, auto-revue et revue indépendante, UX-P2, épinglage des références, couverture des surfaces | — |
+| **G · Contrat R6** | #1264 : drawdown toléré, risque forcé, pause sans cause, drawdown comme tolérance ; nouvelle empreinte dans `docs/LIVRAISON.md` ; **ratifiée par Vincent, puis mergée par l'agent** | — |
 
-## 3 · Fichiers, propriétaires, dépendances
-- Navigation et pages : `momentum_breakout/ui.py` (`TABS`, barre du bas, menu du compte retiré), `pages.py`,
-  `trades.py` (Positions, Journal → History), `profile_page.py` et `profile.py` (Risk, `daily_move`),
+Déjà mergés pour ces lots : `account_history.py` (#1255), `history_figures.py` (#1256), `atr_pct_last` et
+`chart.volatility_1d` (#1257). Les PR en brouillon #1258 – #1261 (lot A sur la v4) et #1262 – #1263 (lot D) sont
+reprises ou fermées.
+
+## 3 · Fichiers
+- Navigation et pages : `momentum_breakout/ui.py` (barre du bas, onglets, puce d'adresse, menus), `pages.py`,
+  `trades.py` (Positions, Trade journal), `profile_page.py` et `profile.py` (Risk, Set my risk),
   `strategies/pages.py` (Playbook), `strategies/notifications_page.py`, `scripts/machine/dashboard_server.py`
-  (redirections).
-- Taille : `momentum_breakout/testnet.py` (`size_at`), `quotes.py` (gel et `sendable`), `asset_page.py` (ⓘ),
-  `web_decide.py` (figures), `trader.py` (lecture à l'envoi) ; la fonction ATR 14 % dans un module partagé
-  (`volatility.py` ou `indicators.py`) utilisée par la passe des faits (`strategies/markets_facts.py`, `columns.py`,
-  `markets_filters.py`) et par la taille.
-- Lectures : `market.py`, `profile.py` (compte), nouveaux lecteurs `portfolio` et grand livre avec caches
-  `<root>/<net>/web-portfolio.json`, `web-ledger.json` ; `web-fills.json` et `web-funding.json` déplacés par réseau
-  (migration écrite au déploiement, sauvegarde gardée).
-- Dépendances : A avant B, C, E ; D indépendant ; F après tous ; G parallèle, avant le déploiement de C.
+  (adresses et redirections).
+- Taille : `momentum_breakout/testnet.py` (`size_at`), `quotes.py` (gel, `sendable`), `asset_page.py` (feuille Risk,
+  boutons), `web_decide.py`, `trader.py` (lecture à l'envoi).
+- Volatilité : `strategies/markets_facts.py`, `columns.py`, `markets_filters.py`, `strategies/daily_cache.py`,
+  `scripts/machine/markets_facts.py` (ordre de la passe).
+- Ordre : D indépendant ; A avant B et E ; C après G pour le merge ; F après tous.
 
-## 4 · Ordre, preuves, checkpoints
-- A → (B ‖ C ‖ D ‖ E) → F. G dès le début, en PR séparée, laissée à Vincent.
-- Preuves par lot (`docs/LIVRAISON.md`, niveau Testnet) : tests qui tombent sans le changement ; pour B, la
-  **réconciliation au centime** contre `portfolio` sur trois périodes (24h, 7d, All) d'une scène qui contient un trade
-  clos, une position ouverte **avant** la période et un dépôt, parts bornées et somme à ≤ 1 centime ; pour C, les
-  mutations ciblées du §1.6 ; pour A, la pilule depuis `state.json` (ouvert, fermé, absent, périmé), et une position externe dans
-  chacun des quatre états de protection ; pour D, le coût de la passe mesuré avant et après (A5 : durée et poids).
-- Captures des huit parcours à 400 et 1 280 px dans `openinterests-reviews/51-portfolio-cadrage/build/`, auto-revue
-  (`revue-produit-ux`) et revue indépendante avant UX-P2 ; vérification contradictoire (`verification-contradictoire`)
-  pour C et B avant de présenter.
+## 4 · Preuves
+- **A** : la pilule depuis `state.json` (ouvert, fermé, absent, illisible, périmé) ; le chargement flou sans lecture ;
+  une position externe avec TP et SL, un seul, aucun, et une lecture manquante ; les redirections.
+- **B** : la réconciliation au centime contre `portfolio` sur 24H, 7D et ALL d'une scène qui contient un trade clos, une
+  position ouverte avant la période et un dépôt (parts affichées = résultat affiché) ; le journal regroupe les fills en
+  trades (ouverture en deux fills, clôture partielle puis totale, retournement).
+- **C** : les mutations ciblées du §1.6, sur la scène de la v9 (capital 10 000 $, 20 %, 1 % : BTC 0,01674, ETH
+  0,4105, SOL 3,35, MEME 465, risque forcé 80 $ → 0,02666 BTC) ; vérification contradictoire avant de présenter.
+- **D** : le coût de la passe mesuré avant et après ; la disponibilité nocturne mesurée trois nuits.
+- Captures des parcours à 400 et 1 280 px dans `openinterests-reviews/51-portfolio-cadrage/build/`, auto-revue et
+  revue indépendante avant UX-P2.
 
 ## 5 · Checkpoints de Vincent, et rien d'autre
-1. **UX-P2** : les vrais écrans des huit parcours sur scène de test, téléphone puis 1 280 px, une validation groupée ;
-   puis l'épinglage des références et le déploiement Testnet des parts visibles.
-2. **R5** : la ratification du contrat de capital amendé (lot G, PR documentaire ratifiée par Vincent, puis mergée par
-   l'agent ; acquise le 2026-11-09, #1253) ; le lot C se
-   déploie après.
-3. Un changement matériel de risque, de périmètre ou de budget, ou une condition d'arrêt (§6). Aucune validation
-   intermédiaire, aucun processus nouveau, aucun arbitrage ordinaire demandé.
+1. **R6** : la ratification du contrat de capital révision 6 (#1264) ; le lot C se merge après.
+2. **UX-P2** : les vrais écrans des parcours de la v9 sur scène de test, téléphone puis ordinateur, une validation
+   groupée, avec la mesure de la nuit ; puis l'épinglage des références et le déploiement Testnet des parts visibles.
+3. Un changement matériel de risque, de périmètre ou de budget, ou la ligne d'arrêt (§6).
 
-## 6 · Budget, ligne d'arrêt, coût récurrent
-
-| Lot | Lignes | PR | Jours |
-|---|---|---|---|
-| A Coquille, en-tête, Positions, réglages | 700 – 950 | 4 – 5 | 2,5 – 3,5 |
-| B History | 900 – 1 200 | 5 – 6 | 3,5 – 4,5 |
-| C Risk, Set my risk, taille, ⓘ | 900 – 1 200 | 5 – 6 | 4 – 5 |
-| D Volatility 14 | 450 – 600 | 3 | 1,5 – 2 |
-| E Playbook | 300 – 400 | 2 | 1 – 1,5 |
-| F Harmonisation, références, UX-P2 | 400 – 550 | 3 – 4 | 2 – 2,5 |
-| G Contrat R5 amendée | 100 – 150 | 1 | 0,5 |
-| **Total** | **3 750 – 5 050** | **23 – 27** | **15 – 19,5** |
-
-Cible 300 lignes par PR, refus à 450. Marge 1,5× : 22 – 29 jours ; **ligne d'arrêt au jour 24 compté du premier
-commit du chantier**, sans remise à zéro : un arrêt et un rapport, jamais une licence. Les mutations ciblées sont
-comprises ; aucune campagne complète. Coût récurrent : une lecture `portfolio` et une lecture du grand livre par
-minute au plus, par réseau ; la colonne Volatility sans lecture de plus (CPU négligeable, à mesurer).
+## 6 · Budget, ligne d'arrêt
+Inchangé par la révision 3 : la v9 retire la liste et les filtres de History, « at the stops », « To the stop »,
+Usable et les cartes de tête ; elle ajoute le risque forcé, le Trade journal par trades et le menu du compte. Total
+3 750 – 5 050 lignes, 23 – 27 PR, 15 – 19,5 jours ; cible 300 lignes par PR, refus à 450 ; **ligne d'arrêt au jour 24
+compté du premier commit du chantier (2026-11-09), soit le 2026-12-02**, sans remise à zéro. Coût récurrent : une
+lecture `portfolio` et une lecture des fills par minute au plus, par réseau ; la colonne Volatility sans lecture de plus.
 
 ## 7 · Critères d'acceptation, téléphone (400 px) et ordinateur (1 280 px)
-1. **Positions à un geste** : depuis la barre du bas, le solde, sa courbe et « 24h », puis la première position, sans
-   défiler, à 400 px avec des chiffres réels longs (Usable à six chiffres, « Last read 13:41 »).
-2. **Set my risk** : trois écrans, un chiffre chacun, préremplis (compte ; 1 % ; 1 %), Save → toast « Saved » → trois
-   lignes ; chaque ligne se rouvre seule ; aucun autre élément dans Risk.
-3. **Taille** : sur la scène de la v4 (capital 900 $, Daily move 10 $, Max loss 1 %), BTC 0,003 (perte max), ETH
-   0,0529 (perte max), MEME 111 (mouvement du jour, ⓘ présent), SOL à 8,8 %/jour 0,8 (mouvement du jour) ; les
-   figures du bloc égales à celles de la cotation envoyée ; volatilité illisible → aucun chiffre, aucun ordre.
-4. **History** : pour chaque période, le résultat affiché = `pnlHistory` de Hyperliquid au centime ; « 24h » et non
-   « today » ; le ⓘ du résultat donne les bornes réellement calculées (premier point de la période → lecture) ; les
-   quatre parts bornées aux mêmes bornes, somme à ≤ 1 centime du résultat ; une position ouverte avant la période ne
-   compte que sa variation ; une position clôturée dans la période compte dans Trades ; la courbe en perps + spot ne
-   bouge pas sur un transfert spot ↔ perps ; un dépôt est une ligne et n'entre pas dans le résultat ; la liste ne montre
-   que les trades clos et les dépôts de la période.
-5. **États** : `open` faux, `state.json` absent, illisible ou périmé donnent la pilule « New orders paused », sans
-   cause ; seul `open` vrai et frais l'efface ; le compte non lu
-   donne « Last read HH:MM » ; aucun zéro nulle part en l'absence de lecture.
-6. **Conventions** : « To the stop » depuis le prix présent (−12,72 $ · −1,4R pour BTC dans la scène) ; « at the
-   stops » depuis l'entrée sur les stops qui reposent (−17,99 $) ; une position externe dans chacun des quatre états de
-   protection, sans R.
-7. **Volatility 14** : colonne et filtre (l'unité est celle de la barre), ligne Data « · 1D » ; la même fonction que la taille ; aucune
-   lecture Hyperliquid ajoutée à la passe (poids avant/après égal à ± les renouvellements) ; marché < 50 bougies → non
-   affiché.
-8. **Playbook et réglages** : pilule de pause, interrupteurs cachés pendant la pause, référence déplacée ; feuille ⚙
-   avec Account, Perps, Spot, Usable, Network (étiquette), Notifications.
-9. **Grammaire** : aucune phrase posée dans l'interface ; toute précision derrière un ⓘ ; un chiffre, une liste, un
-   geste ; mêmes composants que Markets (feuilles, toasts, squelette, formats) ; aucun CSS propre à une page.
-10. **Une seule vérité** : `docs/PILOTAGE.md`, ce mandat, le dossier `51-portfolio-cadrage/build/` et les écrans
-    disent la même chose.
+1. **Portfolio à un geste** : depuis la barre du bas, la valeur, la variation, les périodes, la courbe et la première
+   position sans défiler, à 400 px, avec des chiffres réels longs.
+2. **Un seul point d'entrée** : ⋯ ouvre Risk · Stats · Trade journal · Playbook · Settings ; à l'ordinateur la puce
+   d'adresse ouvre Risk · Trade journal · Playbook · Settings ; aucun autre bouton dans la tête.
+3. **Set my risk** : trois écrans, un chiffre chacun, les puces ; chaque Continue enregistre ; Save → toast « Saved » ;
+   la carte et les points verts disparaissent ; la page Risk montre trois lignes avec leurs montants et la part du
+   compte ; chaque ligne rouvre sa question.
+4. **Taille** : sur la scène de la v9, les tailles du §4.C ; les figures du bloc égales à celles de la cotation
+   envoyée ; volatilité illisible → « Volatility unavailable », aucun ordre ; risque forcé au-delà de la perte max →
+   « Max $100 » grisé.
+5. **Stats** : pour chaque période, le résultat affiché = `pnlHistory` au centime ; les quatre parts affichées le font ;
+   le ⓘ donne les bornes calculées.
+6. **Trade journal** : une ligne par trade fermé, P&L net = Σ closedPnl − Σ fee ; aucun dépôt.
+7. **États** : la pilule pour `open` faux, absent, illisible ou périmé ; seul `open` vrai et frais l'efface ; sans
+   lecture du compte, tout en chargement flou, aucun zéro.
+8. **Positions** : valeur au prix courant, P&L, TP/SL lus pour les positions externes ; le tableau ordinateur avec Margin
+   et TP / SL ; aucun R.
+9. **Volatility** : colonne, filtre et description ; ligne Data « · 1D » ; la même fonction que la taille ; aucune
+   lecture ajoutée à la passe ; < 50 bougies → non affiché.
+10. **Grammaire et vérité** : aucune phrase posée dans l'interface ; toute précision derrière un ⓘ ; mêmes composants
+    que Markets ; `docs/PILOTAGE.md`, ce mandat, le dossier `build/` et les écrans disent la même chose.
 
-## 8 · Exclusions (ni budgétées ni décidées ici)
-Création de comptes, connexion de wallet, onboarding, multi-utilisateur ; moteur de recommandation ou de score ;
-social (classement, profils publics, copy trading) ; multi-venue, spot, alertes personnalisées, backtest ; corrélations
-ou « vrai » risque de portefeuille ; Mainnet ; CoinMarketCap (chantier Markets, en attente) ; renommage de `research`
-et `momentum_breakout`.
+## 8 · Exclusions
+Création de comptes, connexion de wallet, multi-utilisateur ; social ; multi-venue, spot, alertes personnalisées,
+backtest ; corrélations ou risque de portefeuille ; tout plafond de drawdown du compte ; Mainnet ; CoinMarketCap ;
+renommage de `research` et `momentum_breakout`.
