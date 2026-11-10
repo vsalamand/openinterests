@@ -489,7 +489,7 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
     data = (f' data-net="{market.net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{entry}"'
             f' data-size="{size}"' + (f' data-lev="{pos["leverage"]}"' if pos.get("leverage") else ""))
     #: ON A DESKTOP, UNDER THE NAME: its size and leverage, a strategy's name after (the mockups, § 1)
-    under = " · ".join(x for x in (f"{_qty(size)} {ui.short(coin)}", lev) if x) + by
+    under = h(" · ".join(x for x in (f"{_qty(size)} {ui.short(coin)}", lev) if x)) + by
     return _row(coin, href=href, pill=pill, lines=lines, value=_value(value), fig=_pnl(pnl), cols=cols, data=data,
                 by=under)
 
@@ -541,7 +541,7 @@ def orders_section(orders, marks=None) -> str:
                          lines=f'<div class="sub">{h(_qty(left))} {h(ui.short(coin))} · {h(how)}</div>',
                          value=f'<div class="px">{_usd(left * o["px"])}</div>', fig=f'<div class="fig osz">{h(state)}</div>',
                          cols=cols, data=f' data-net="{market.net_tag()}" data-coin="{h(coin)}"',
-                         by=f"{_qty(left)} {ui.short(coin)}"))
+                         by=h(f"{_qty(left)} {ui.short(coin)}")))
     n = len(orders)
     return (f'<div class="plh"><span>{n} pending order{"s" if n != 1 else ""}</span></div>' + ORDER_COLUMNS
             + "".join(rows))

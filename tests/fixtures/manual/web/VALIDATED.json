@@ -5,7 +5,7 @@
   "asset-empty": "f642a12c44ab7feb041aaf2ca7678ecbc709e3b1c13f91c8e1400110d4f0af36",
   "asset-history": "29b8e87d826ec1d757a2fe09fda24f8eff27eb221352e42a360f10038c4c339a",
   "asset-order-on-the-book": "7f600250aa8d4bf52bf1521b74b1798cf9623ea643fba79f2e498068ca0152f2",
-  "asset-position": "5ae3b96ba5d3ad63c0852b78fd95b0886cb164d4142a24ac883232f4b81139be",
+  "asset-position": "3abd4ec195a24ee1ca87e20614b644afb682e7294b46424bf6d249e40e33da00",
   "asset-prepared": "6ef154369463102a5c66a2b30f7251b9fd74b6d45f147af1dcc9c3516eff3131"
  },
  "validated": {
@@ -180,6 +180,7 @@
    "asset-prepared"
   ],
   "what": "one pill for a side in the app, Positions' (Markets' « Long », « Short », « Pending » tags now Positions' pills); the asset page's Position tab on a desktop reads the columns of the position's row in Portfolio (Size, Value, Entry → Mark, P&L (ROE %), Liq. price, Stop · Target), its R kept there; a phone's list unchanged",
-  "status": "ordinary alignment within the validated mockups, 2026-11-10"
+  "status": "ordinary alignment within the validated mockups, 2026-11-10",
+  "review": "independent review of #1280: the asset tab's Liq. price loads while Hyperliquid is not read; its figures follow the price; the size under a name escaped"
  }
 }

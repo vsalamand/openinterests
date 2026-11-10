@@ -777,11 +777,17 @@ def position_tab(state: dict) -> str:
             ("Entry → Mark", f'{px(hd.get("entry"))} → '
              + (f'<span data-px>{px(mark)}</span>' if mark is not None else ui.skeleton("span", attrs=" data-px")), ""),
             (f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>', by["P&L"][1], by["P&L"][3]),
-            ("Liq. price", px(hd.get("liq")), ""),
+            #: HYPERLIQUID NOT READ (no leverage read with it): loading, never « — », which says it states none
+            ("Liq. price", px(hd.get("liq")) if fx.get("leverage") is not None else ui.skeleton("span"), ""),
             ("Stop · Target", f'{px(fx.get("stop"))} · {px(fx.get("target"))}', ""))
     head = "".join(f'<span class="th">{k}</span>' for k, _v, _c in cols)
     cells = "".join(f'<span class="td {c}">{v}</span>' for _k, v, c in cols)
-    return f'<div class="ptab" style="--n:{len(cols)}">{head}{cells}</div>' + phone
+    #: ITS FIGURES FOLLOW THE PRICE, as the panel's (independent review of #1280): the position's live facts on the table
+    live = (f' data-net="test" data-coin="{h(state.get("coin") or "")}" data-kind="held" data-entry="{h(hd.get("entry"))}"'
+            f' data-size="{h(hd.get("size"))}" data-risk="{h(_live_risk(state.get("held") or {}))}"'
+            + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else "")
+            + (f' data-carry="{h(hd["carry"])}"' if hd.get("carry") else ""))
+    return f'<div class="ptab"{live} style="--n:{len(cols)}">{head}{cells}</div>' + phone
 
 
 # -- the page ------------------------------------------------------------------------------------------------------
