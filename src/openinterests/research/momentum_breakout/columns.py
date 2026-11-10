@@ -643,8 +643,10 @@ UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6
 
 
 def tag(words: str) -> str:
-    """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « Order »); a short's in red."""
-    return f'<span class="stag{" sh" if words == "Short" else ""}">{h(words)}</span>' if words else ""
+    """A MARKET'S STATE AS A TAG beside its name (« Long », « Short », « Pending »); a short's in red, a pending order's
+    grey, as on Positions."""
+    cls = {"Short": " sh", ui.PENDING: " pd"}.get(words, "")
+    return f'<span class="stag{cls}">{h(words)}</span>' if words else ""
 
 
 def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" = None, oi_total=None,
@@ -739,6 +741,11 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
             + f'<script>{markets_filters.SCRIPT}</script>')
 
 
+#: DATA LATE, SAID AS EVERY STATE THAT HOLDS THE USER BACK (Vincent, 2026-11-10: « l'espace de tag comme quand les
+#: ordres sont en pause ou les stratégies sont en pause »): the grey pill of « New orders paused », never a card
+DELAYED = '<div class="ppill"><i></i>Data delayed</div>'
+
+
 def empty_state(table: dict, scope: "dict | None", *, stale: bool, cats_read: bool = True) -> str:
     """WHAT MARKETS SAYS WHEN IT SHOWS NOTHING (D4, cadrage §6, maquettes s15 – s16b): the capture late, or filters no
     market is read for — « Data delayed », never a message pushing to loosen a filter —; filters no market passes:
@@ -748,7 +755,7 @@ def empty_state(table: dict, scope: "dict | None", *, stale: bool, cats_read: bo
     got = [admit(f, scope, cats_read=cats_read) for f in table.values()]
     n, failed = got.count("in"), got.count("failed")
     if stale or (on and not n and not failed):
-        return "<b>Data delayed</b>"
+        return DELAYED
     if on and not n:
         return '<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>'
     return ""
@@ -788,7 +795,7 @@ CSS = """
 .row.cr .sub,.row.cr .end{display:block}.row.cr .sub.cp{color:#9A9A96}
 .row.cr .px.cv{font-size:16px;font-weight:600}.row.cr .sub.lv{text-align:right;color:#8A8A93;font-size:13px}
 .stag{padding:1px 7px;border-radius:6px;background:#1C2A20;color:#4ADE80;font-size:12px;font-weight:600;white-space:nowrap}
-.stag.sh{background:#2A1A1E;color:#FB7185}
+.stag.sh{background:#2A1A1E;color:#FB7185}.stag.pd{background:#232327;color:#C8C8C4}
 .rfoot{padding:10px 16px 0;font-size:13px;color:#6E6E6A}
 .board>.rd.addcol{text-align:center;padding-top:14px}
 .addcol button{min-height:44px;padding:0 16px;border-radius:12px;border:1px dashed #3A3A42;background:none;color:#C9C9C5;
@@ -850,7 +857,7 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
    +'<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":"")+'">'+esc(st)+"</span>":"")+"</div>"
+   +'<div class="mid"><div class="name">'+f.name+(st?'<span class="stag'+(st==="Short"?" sh":st==="Pending"?" pd":"")+'">'+esc(st)+"</span>":"")+"</div>"
    +px+'</div><div class="end"><div class="px cv'+tone+'">'+esc(f.t[k])+"</div>"
    +(u?'<div class="sub lv">'+esc(u)+"</div>":"")+"</div></"+t+">";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
@@ -875,7 +882,7 @@ function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)=
 //: through the scope — « No market matches », « Clear filters »
 function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;var sc=C.scope||{},on=(sc.types||[]).length||(sc.where||[]).length;
   var n=0,f=0;Object.keys(F).forEach(function(c){var a=admit(F[c]);if(a==="in")n++;else if(a==="failed")f++;});
-  var html=D.stale||(on&&!n&&!f)?"<b>Data delayed</b>":on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
+  var html=D.stale||(on&&!n&&!f)?'<div class="ppill"><i></i>Data delayed</div>':on&&!n?'<b>No market matches</b><button type="button" data-clear="1">Clear filters</button>':"";
   if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
 function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
