@@ -275,7 +275,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
 .pcurve{width:100%;height:120px;margin:4px 0 6px}svg.pcurve polyline{fill:none;stroke-width:1.6;
  vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .pcurve .pos{stroke:#4ADE80}.pcurve .neg{stroke:#FB7185}.pcurve .flat{stroke:#6E6E6A}
-@media(min-width:900px){
+@media (min-width:900px){
  .pmenu{display:none}
  .phead{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"val . chips" "chg . chips" "pill pill pill"
   "risk risk risk" "curve curve curve";align-items:start;padding:18px 12px 8px}
@@ -285,6 +285,18 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  html:not([data-period]) .pper [data-c=day]{background:none;color:#9A9A96}
  html:not([data-period]) .pper [data-c=week]{background:#1F1F24;color:#F2F2F0}
 }
+/* PORTFOLIO'S POSITIONS (Portfolio mandate rev. 3 §1.3, the v9 mockups): « Positions », the groups' lines, a row's size and
+   TP/SL under its name, its value and P&L at its end; on a desktop the columns, a figure and a smaller one under it */
+.posh{padding:18px 16px 4px;font-size:16px}.posh b{font-weight:600}
+.plh{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 6px;font-size:13.5px;color:#9A9A96;
+ border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
+.prow .sub{display:block;font-size:12.5px;color:#9A9A96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .sub.oi-sk{display:block;width:7em;margin-top:4px}
+.prow .end .px.oi-sk,.prow .end .fig.oi-sk{display:block;margin:2px 0 0 auto;width:5em}
+.prow .byl{display:none}.prow .by{color:#9A9A96}
+@media (min-width:900px){.prow .byl{display:block;font-size:12.5px;color:#9A9A96}}
+.pill.opill{background:#232327;color:#C8C8C4}.fig.osz{font-size:13px;font-weight:400;color:#9A9A96}
+.col small{display:block;margin-top:2px;font-size:13px;color:#9A9A96}.col b{font-weight:500}
 .cpop .mrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;
  border:0;border-radius:8px;background:none;font:inherit;font-size:15px;color:#F2F2F0;cursor:pointer;text-align:left}.cpop .mrow .odot{position:static}
 @media(hover:hover){.cpop .mrow:hover{background:#1F1F24}}
@@ -426,8 +438,12 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
 });}
 function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){
   var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size+(+b.dataset.carry||0),k=+b.dataset.risk;
-  var q=b.querySelector("[data-pnl]"),r=b.querySelector("[data-r]");
-  if(q)q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
+  var r=b.querySelector("[data-r]");
+  //: EVERY P&L OF THE POSITION, toned, and its value at the price now (Portfolio mandate rev. 3 §1.3)
+  b.querySelectorAll("[data-pnl]").forEach(function(q){q.textContent=(pnl>0?"+":pnl<0?"−":"")+"$"+Math.abs(pnl).toFixed(2);
+    if(q.hasAttribute("data-tone")){q.classList.toggle("pos",pnl>0);q.classList.toggle("neg",pnl<0);}});
+  b.querySelectorAll("[data-val]").forEach(function(e){e.textContent="$"+Math.abs(v*b.dataset.size).toLocaleString("en-US",
+    {minimumFractionDigits:2,maximumFractionDigits:2});});
   if(r&&k>0){var x=pnl/k;r.textContent=(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"R";}
   var g=b.querySelector("[data-pct]");if(g){var c=(+v/b.dataset.entry-1)*100*(b.dataset.size<0?-1:1);
     g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";}

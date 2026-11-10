@@ -137,7 +137,7 @@ def catalogue(root, *, fiches=()) -> str:
               + (f'<div class="sgroup">Drafts · {len(drafts)}</div>' if drafts else "") + '</div><div id="oidrafts">'
               + "".join(drafts) + "</div>")
     from openinterests.research.momentum_breakout import portfolio_page
-    return portfolio_page.page("Playbook", CSS + new + listed + live_js)
+    return ui.shell("Playbook", "Portfolio", portfolio_page.frame("Playbook", CSS + new + listed + live_js))
 
 
 def _title(root, ident, fallback: str) -> str:

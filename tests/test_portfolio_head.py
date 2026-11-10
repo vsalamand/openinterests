@@ -96,7 +96,7 @@ def test_the_period_24h_on_a_phone_7d_on_a_desktop_a_chip_sets_it_the_menu_under
     monkeypatch.setenv("OI_NETWORK", "testnet")
     with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 1):
         monkeypatch.setattr(pf, "HEAD", pf.head(_portfolio(), OPEN, now_ms=NOW))
-        files = {"index.html": pf.page("Portfolio", ""), **ui.assets()}
+        files = {"index.html": ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", "")), **ui.assets()}
     with sync_playwright() as pw:
         b, p = _page(pw, width, files)
         shown = lambda: [e.get_attribute("data-p") for e in p.locator("[data-p]").all() if e.is_visible()]  # noqa: E731

@@ -22,13 +22,15 @@ def file_of(name: str) -> str:
     return ui.file_of(HREFS[name])
 
 
-def page(name: str, body: str) -> str:
-    """Portfolio, or a page of its menu: its way back to Portfolio and its title, then its body; Portfolio lit in the
-    tabs, the bottom bar kept (the v9 mockups: « ‹ Back » on the label's line)."""
+def frame(name: str, body: str) -> str:
+    """Portfolio's body — its head, then `body` —, or a page of its menu's: its way back to Portfolio and its title,
+    then `body` (the v9 mockups: « ‹ Back » on the label's line). The page itself is its renderer's (`ui.shell`, with
+    « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
+    (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        return ui.shell("Portfolio", "Portfolio", f'<div class="pfo">{HEAD}{body}</div>')
-    return ui.shell(name, "Portfolio", f'<div class="pfo"><a class="back sec" href="portfolio/">‹ Back</a>'
-                                       f'<div class="ptitle">{ui.h(name)}</div>{body}</div>')
+        return f'<div class="pfo">{HEAD}{body}</div>'
+    return (f'<div class="pfo"><a class="back sec" href="portfolio/">‹ Back</a>'
+            f'<div class="ptitle">{ui.h(name)}</div>{body}</div>')
 
 
 def former(path: str) -> str:

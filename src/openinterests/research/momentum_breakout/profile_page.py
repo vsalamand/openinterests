@@ -155,8 +155,8 @@ def balances(account: dict, strategy_dexes: set) -> dict:
 def capital_page(*, profile, risk, account: dict, strategy_dexes: set) -> str:
     """Portfolio › Risk, from `profile.json` (the allocated capital, the max risk) and the account's read."""
     from . import portfolio_page
-    return portfolio_page.page("Risk", capital_body(profile=profile, risk=risk, account=account,
-                                                    strategy_dexes=strategy_dexes))
+    return ui.shell("Risk", "Portfolio", portfolio_page.frame("Risk", capital_body(
+        profile=profile, risk=risk, account=account, strategy_dexes=strategy_dexes)))
 
 
 def capital_body(*, profile, risk, account: dict, strategy_dexes: set) -> str:

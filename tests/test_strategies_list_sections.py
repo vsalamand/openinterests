@@ -76,8 +76,8 @@ def test_two_sections_active_then_observed_then_inactive_then_drafts_counted(tmp
     scene(tmp_path)
     s = _sections(pages.catalogue(tmp_path))
     heads = [h for h, _ in s]
-    assert heads == ["Strategies", "new", "Drafts · 3"]                      # no « Archived » group (2026-10-15)
-    strategies = dict(s)["Strategies"]
+    assert heads == ["Playbook", "new", "Drafts · 3"]                      # no « Archived » group (2026-10-15)
+    strategies = dict(s)["Playbook"]
     assert [i for i, _ in strategies] == ["edited-live", momentum.ID, "ttttt", "watched", "edited", "resting"]
     assert dict(strategies) == {momentum.ID: ["Active"], "ttttt": ["Active"], "edited-live": ["Active"],
                                 "watched": ["Inactive"], "resting": ["Inactive"], "edited": ["Inactive"]}
@@ -98,7 +98,7 @@ def test_the_rows_are_unchanged_but_for_the_switch(tmp_path):
 def test_no_draft_no_drafts_section(tmp_path):
     store.seed(tmp_path)
     heads = [h for h, _ in _sections(pages.catalogue(tmp_path))]
-    assert heads == ["Strategies", "new"]
+    assert heads == ["Playbook", "new"]
 
 
 
@@ -131,12 +131,9 @@ def test_new_strategy_beside_the_title_on_desktop_under_it_on_a_phone(tmp_path, 
         title, new = p.locator(".ptitle").bounding_box(), p.locator("#oinew").bounding_box()
         first = p.locator("a.row[data-sid]").first.bounding_box()
         assert new["y"] + new["height"] <= first["y"] + 1                      # before any row
-        if width >= 900:                                                        # beside the title
-            assert new["x"] > title["x"] + 100
-            assert new["y"] < title["y"] + title["height"] and new["y"] + new["height"] > title["y"]
-        else:                                                                   # right under the title
-            gap = new["y"] - (title["y"] + title["height"])
-            assert -1 <= gap < 40
+        #: RIGHT UNDER « PLAYBOOK », a page of Portfolio's menu (Portfolio mandate rev. 3 §1.8), on every width
+        gap = new["y"] - (title["y"] + title["height"])
+        assert -1 <= gap < 40
         assert p.evaluate("document.documentElement.scrollWidth") <= width
         b.close()
 
@@ -185,10 +182,10 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
         p.goto("http://oi.test/strategies/")
         p.wait_for_function("document.querySelector('[data-sid=\"draft-0\"] .actsw.on')")
         s = _sections(p.content())
-        assert [h for h, _ in s] == ["Strategies", "new", "Drafts · 1"]
-        assert [i for i, _ in dict(s)["Strategies"]] == [
+        assert [h for h, _ in s] == ["Playbook", "new", "Drafts · 1"]
+        assert [i for i, _ in dict(s)["Playbook"]] == [
             momentum.ID, "draft-0", "edited-live", "watched", "ttttt", "resting", "edited"]
-        assert dict(dict(s)["Strategies"]) == {momentum.ID: ["Active"], "draft-0": ["Active"],
+        assert dict(dict(s)["Playbook"]) == {momentum.ID: ["Active"], "draft-0": ["Active"],
                                                "edited-live": ["Active"], "watched": ["Inactive"],
                                                "ttttt": ["Inactive"], "resting": ["Inactive"], "edited": ["Inactive"]}
         assert [i for i, _ in dict(s)["Drafts · 1"]] == ["draft-2"]
@@ -196,5 +193,5 @@ def test_the_list_re_sorts_from_the_live_states(tmp_path):
         live["strategies"][3]["archived"] = True                               # back from the history: re-read
         p.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
         p.wait_for_function("!document.querySelector('[data-sid=\"draft-2\"]')")
-        assert [h for h, _ in _sections(p.content())] == ["Strategies", "new"]
+        assert [h for h, _ in _sections(p.content())] == ["Playbook", "new"]
         b.close()

@@ -111,10 +111,10 @@ def test_the_journal_has_taken_by_default_and_not_taken_with_the_same_figures(tm
 
 def test_positions_list_the_open_trades_with_their_p_and_l():
     body = trades.positions_body([AAVE], marks={"AAVE": D("182.565")}, capture=None)
-    assert "Price · PnL" in body and "● Open" in body and "+0.55%" in body
+    assert "+$0.50" in body and "$91.28" in body and "TP/SL $207.77 / $177.91" in body
     held = copy.deepcopy(AAVE)
     held["status"] = "closed"
-    assert "No position open." in trades.positions_body([held], marks={}, capture=None)
+    assert '<div class="empty">No position</div>' in trades.positions_body([held], marks={}, capture=None)
 
 
 def test_a_sum_without_a_known_outcome_is_unknown_not_zero():

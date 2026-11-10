@@ -1,7 +1,8 @@
-"""WHAT I RISK, LOT 2 · POSITIONS (swing trader experience mandate §1, §7.1): « At the stops » equals the signed sum
-side × quantity × (stop − entry) over the positions whose stop RESTS on Hyperliquid — read, never the plan's —; a
-position without one is counted apart and named; « Usable » is `withdrawable` per DEX, or, its read failed, the last
-read and its hour in amber — never $0; each row says its « to the stop »."""
+"""PORTFOLIO'S POSITIONS ON HYPERLIQUID'S BOOK (Portfolio mandate rev. 3 §1.3, the v9 mockups; swing trader experience
+mandate, lot 2, for the book's read): each position its size, its TP/SL, its value at the price now and its P&L; a
+position opened outside the app its TP and SL READ on its orders — « — » for a side without one, loading while not
+read —; a DEX not read: every figure loading, never a sum, never $0. « At the stops », « Usable » and the exposure left
+Positions with the v9 (Vincent, 2026-11-09); the book's functions stay for the decision's cover (`web_decide`)."""
 from __future__ import annotations
 
 import copy
@@ -35,14 +36,18 @@ def hyperliquid(main=None, xyz=None):
         if body["type"] == "clearinghouseState":
             return {"withdrawable": d["usable"], "assetPositions": [
                 {"position": {"coin": c, "szi": sz, "entryPx": px}} for c, (sz, px) in d["positions"].items()]}
-        return [{"coin": c, "isTrigger": True, "reduceOnly": True, "triggerPx": px, "sz": sz, "orderType": "Stop Market"}
-                for c, (px, sz) in d["stops"].items()]
+        return ([{"coin": c, "isTrigger": True, "reduceOnly": True, "triggerPx": px, "sz": sz, "orderType": "Stop Market"}
+                 for c, (px, sz) in d["stops"].items()]
+                + [{"coin": c, "isTrigger": True, "reduceOnly": True, "triggerPx": px, "sz": sz,
+                    "orderType": "Take Profit Market"} for c, (px, sz) in (d.get("tps") or {}).items()])
     return post
 
 
 MAIN = {"usable": "54.04",
-        "positions": {"COINA": ("10", "100"), "AVAX": ("-389", "3.4431"), "COINC": ("4", "20")},
-        "stops": {"COINA": ("95", "10"), "AVAX": ("3.60", "389")}}
+        "positions": {"COINA": ("10", "100"), "AVAX": ("-389", "3.4431"), "COINC": ("4", "20"),
+                      "DOGE": ("-1000", "0.16"), "LINK": ("10", "15")},
+        "stops": {"COINA": ("95", "10"), "AVAX": ("3.60", "389"), "DOGE": ("0.18", "1000")},
+        "tps": {"DOGE": ("0.14", "1000")}}
 
 
 def scene(tmp_path, *, xyz=None, kept=None):
@@ -50,20 +55,36 @@ def scene(tmp_path, *, xyz=None, kept=None):
         (tmp_path / trades.MARGIN_FILE).write_text(json.dumps(kept))
     b = trades.book(tmp_path, ADDRESS, coins=["COINA", "AVAX", "COINC"], now_ms=NOW, post=hyperliquid(MAIN, xyz))
     held = [long_position("COINA", "100"), short_position(), long_position("COINC", "20", "4")]
-    return b, trades.positions_body(held, marks={"COINA": D("104"), "AVAX": D("3.40"), "COINC": D("21")},
-                                    capture=None, book=b)
+    return b, trades.positions_body(held, marks={"COINA": D("104"), "AVAX": D("3.40"), "COINC": D("21"),
+                                                 "DOGE": D("0.15"), "LINK": D("14")}, capture=None, book=b)
 
 
-def test_at_the_stops_is_the_signed_sum_of_the_resting_stops_one_without_counted_apart(tmp_path):
-    b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    #: COINA long 10 from 100, stop 95: −50 · AVAX short 389 from 3.4431, stop 3.60: −389 × 0.1569 = −61.0341
-    assert trades.at_the_stop(b["positions"]["COINA"], D("95")) == D("-50")
-    assert trades.at_the_stop(b["positions"]["AVAX"], D("3.60")) == D("-61.0341")
-    assert "<i>At the stops</i><b class=\"neg\">−$111.03</b>" in body
-    assert "3 positions · <em class=\"amb\">1 without a stop</em>" in body
-    #: each row its « to the stop », from the price now: COINA 10 × (95 − 104), AVAX −389 × (3.60 − 3.40)
-    assert "−$90.00 to the stop" in body and "−$77.80 to the stop" in body
-    assert '<em class="amb">no stop resting</em>' in body
+def _rows(body):
+    """{coin: (lines under the name, value, P&L)} of the phone's rows."""
+    import re
+    out = {}
+    for m in re.finditer(r'data-coin="([^"]+)" data-kind="held"[^>]*>.*?<div class="mid">.*?</div>((?:<div class="sub">.*?</div>)+)'
+                         r'</div>.*?<div class="end">(.*?)</div><div class="fig[^"]*"[^>]*>([^<]*)</div>', body):
+        out[m.group(1)] = (re.findall(r'<div class="sub">(.*?)</div>', m.group(2)),
+                           re.sub(r"<[^>]+>", "", m.group(3)), m.group(4))
+    return out
+
+
+def test_each_position_its_size_tp_sl_value_at_the_price_now_and_p_and_l(tmp_path):
+    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
+    rows = _rows(body)
+    #: COINA long 10 from 100 at 104: $1,040.00, +$40.00 · AVAX short 389 from 3.4431 at 3.40: $1,322.60, +$16.77
+    assert rows["COINA"][1:] == ("$1,040.00", "+$40.00") and rows["AVAX"][1:] == ("$1,322.60", "+$16.77")
+    assert rows["COINA"][0][0].startswith("10 COINA · <span class=\"by\">") and rows["COINA"][0][1].startswith("TP/SL $")
+    assert body.index('data-coin="COINA"') < body.index("Opened outside the app") < body.index('data-coin="DOGE"')
+
+
+def test_outside_the_app_its_tp_and_sl_read_a_side_without_one_says_so(tmp_path):
+    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
+    rows = _rows(body)
+    #: DOGE short 1 000 from 0.16 at 0.15: $150.00, +$10.00; its TP 0.14 and SL 0.18 rest · LINK none rests
+    assert rows["DOGE"] == (["1000 DOGE", "TP/SL $0.14000 / $0.18000"], "$150.00", "+$10.00")
+    assert rows["LINK"][0] == ["10 LINK", "TP/SL — / —"] and rows["LINK"][2] == "−$10.00"
 
 
 def test_a_stop_above_a_long_s_entry_protects_a_gain(tmp_path):
@@ -71,36 +92,39 @@ def test_a_stop_above_a_long_s_entry_protects_a_gain(tmp_path):
     assert trades.at_the_stop(pos, D("115")) == D("150") and trades.to_the_stop(pos, D("115"), D("120")) == D("-50")
 
 
-def test_usable_is_withdrawable_per_dex_and_a_failed_read_its_last_read_in_amber_never_zero(tmp_path):
-    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    #: ONE LINE PER DEX, each amount named by its DEX (UX 1, Vincent 2026-10-18)
-    assert ('<div class="dexl main"><span>Hyperliquid</span><b>$54.04</b></div>'
-            '<div class="dexl"><span>xyz</span><b>$12.00</b></div>') in body
-    _b, body = scene(tmp_path, xyz=None)                       # xyz unreadable now: its last read, named so
-    assert f'<span>xyz</span><b class="amb">Last read $12.00 · {ui.paris(NOW)}</b>' in body
-    (tmp_path / trades.MARGIN_FILE).unlink()
-    _b, body = scene(tmp_path, xyz=None)                       # never read: not available, never $0
-    assert '<span>xyz</span><b class="amb">Not available</b>' in body and "xyz $0" not in body
-
-
-def test_an_unread_main_dex_says_its_positions_not_read_never_a_sum(tmp_path):
+def test_an_unread_main_dex_every_figure_loading_never_a_sum(tmp_path):
     held = [long_position("COINA", "100")]
     b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=hyperliquid(None, None))
     body = trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b)
-    assert '<b class="amb">—</b>' in body and '<em class="amb">1 not read</em>' in body
-    assert '<em class="amb">stop not read</em>' in body and "$0.00" not in body
-    assert "Long and Short not read" in body
+    assert 'data-coin="COINA"' not in body and "COINA" in body                    # its name, nothing of its figures
+    assert "$0.00" not in body and "$1,040" not in body and body.count("oi-sk") >= 4
+    assert "Opened outside the app" in body                                        # what it holds there: unknown
 
 
-def test_the_desktop_reads_stop_at_the_stop_and_to_the_stop(tmp_path):
+def test_a_dex_s_orders_not_read_its_positions_listed_their_tp_and_sl_loading(tmp_path):
+    def post(body):
+        if body["type"] == "frontendOpenOrders":
+            raise OSError("orders unreadable")
+        return hyperliquid(MAIN, {"usable": "12", "positions": {}, "stops": {}})(body)
+    b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
+    assert b["dexes"][""] == {**b["dexes"][""], "read": False, "positions": True}
+    body = trades.positions_body([], marks={"DOGE": D("0.15")}, capture=None, book=b)
+    assert "+$10.00" in body and 'TP/SL <span class="oi-sk"' in body and "— / —" not in body
+
+
+def test_the_desktop_reads_size_margin_entry_price_tp_sl_p_and_l(tmp_path):
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    assert '<span class="col">At the stop</span><span class="col">To the stop</span>' in body
-    assert '<span class="col">$95.000</span><span class="col neg">−$50.00</span><span class="col neg">−$90.00</span>' in body
+    assert ('<span class="grow">Asset</span><span class="col">Size</span><span class="col">Margin</span>'
+            '<span class="col">Entry</span><span class="col">Price</span><span class="col">TP / SL</span>'
+            '<span class="col">P&amp;L</span>') in body
+    for gone in ("At the stop", "To the stop", "at the stops", "Usable", "Long <b>", "R</span>"):
+        assert gone not in body
 
 
-def test_without_a_book_positions_reads_as_before(tmp_path):
+def test_without_a_book_the_trade_s_own_fill_and_the_marks(tmp_path):
     held = [long_position("COINA", "100")]
-    assert "At the stops" not in trades.positions_body(held, marks={"COINA": D("104")}, capture=None)
+    body = trades.positions_body(held, marks={"COINA": D("104")}, capture=None)
+    assert _rows(body)["COINA"][1:] == ("$1,040.00", "+$40.00") and "Opened outside the app" not in body
 
 
 def test_the_minute_s_render_reads_the_book():
@@ -109,13 +133,6 @@ def test_the_minute_s_render_reads_the_book():
     text = (Path(__file__).resolve().parents[1] / "scripts" / "machine" / "paper.py").read_text()
     assert "read_book=mb_trades.read_book" in text
 
-
-
-def test_the_exposure_long_and_short_is_each_side_s_value_at_the_price_now(tmp_path):
-    """The mandate's « Long et Short » (UX 1 review, Vincent 2026-10-18): each side's open value at the price now."""
-    _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
-    #: longs: COINA 10 × 104 + COINC 4 × 21 = 1,124 · short: AVAX 389 × 3.40 = 1,322.60
-    assert '<span>Long <b>$1,124.00</b></span><span>Short <b>$1,322.60</b></span>' in body
 
 
 def test_a_last_read_of_another_day_says_its_day():
