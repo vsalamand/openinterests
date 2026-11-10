@@ -266,10 +266,11 @@ def prepare_panel(state: dict) -> str:
     #: A MARKET'S RISK AT ITS CEILING (≤): what the Profile bounds. ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3
     #: §1.6): a risk for this trade only, at most the max loss — the Profile's and the max in one gesture each
     risk = ("≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH
-    if fig.get("risk_max"):
+    if fig.get("risk_max") and fig.get("risk"):
         risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
                 + ui.sheet("oirisk", "Risk", risk_sheet(fig, d)))
-    out += _hr("Risk", risk)
+    out += (_hr("Risk", risk).replace('class="hr"', 'class="hr ef"', 1) if fig.get("risk_max") and fig.get("risk")
+            else _hr("Risk", risk))
     #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
     if fig.get("after"):
         out += _hr("At the stops after", h(fig["after"]))
@@ -1329,7 +1330,9 @@ function part(btn){if(W)W.remove();W=document.createElement("div");W.className="
   W.querySelector(".no").onclick=function(){W.remove();W=null;};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
   W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
   W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
-P.addEventListener("click",function(e){var t=e.target;e.stopPropagation();
+P.addEventListener("click",function(e){var t=e.target;
+  //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
+  if(t.closest&&t.closest("[data-sheet]"))return;e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
@@ -1443,6 +1446,8 @@ CSS = """
 .tb.prep .hr b .set{background:none;border:0;color:#C9C9C5;font:500 15px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;padding:0}
 .tb.prep .hr b .set i{font-style:normal;color:#6E6E6A;margin-left:6px}.tb .hr .dash{color:#5E5E5A;font-weight:500}
 .tb.prep .eb{cursor:pointer}
+.bact .decide a.go{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border-radius:12px;
+ font-weight:600;text-decoration:none}
 .cpop .rkf{display:flex;align-items:center;gap:8px;padding:12px 14px;border:1px solid #2A2A2F;border-radius:12px;margin:4px 0 10px}
 .cpop .rkf input{flex:1;min-width:0;border:0;background:none;color:#F2F2F0;font-size:24px;font-weight:600;font-family:inherit;outline:0;padding:0;min-height:0}
 .cpop .rkf span{color:#9A9A96}.cpop .rkcs{display:flex;gap:8px;margin-bottom:14px}

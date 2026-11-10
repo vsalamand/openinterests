@@ -96,7 +96,7 @@ def menu() -> str:
     rows = "".join(
         (f'<button type="button" class="mrow" data-sheet="oistats">{ui.h(t)}</button>' if href[0] == "#"
          else f'<a class="mrow" href="{href}">{ui.h(t)}{dot if t == "Risk" else ""}</a>') for t, href in MENU)
-    return (f'<button type="button" class="pmenu" aria-label="Menu" data-sheet="oimenu" data-anchor>⋯{dot}</button>'
+    return (f'<button type="button" class="pfmenu" aria-label="Menu" data-sheet="oimenu" data-anchor>⋯{dot}</button>'
             + ui.sheet("oimenu", "", rows))
 
 
@@ -269,7 +269,7 @@ def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
                    f'<div class="sub">{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))} · {_day(t["closed_ms"])}</div>')
             end = (f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
                    f'<div class="sub">fee {ui.h(_usd(t["fees"]))}</div>')
-        rows += (f'<a class="row prow jrow" href="{ui.h(trade_href(t, numbers))}">{ui.logo(t["coin"])}<div class="mid">'
+        rows += (f'<a class="row hold jrow" href="{ui.h(trade_href(t, numbers))}">{ui.logo(t["coin"])}<div class="mid">'
                  f'<div class="name">{ui.name(t["coin"])}{pill}</div>{mid}</div><div class="end">{end}</div></a>')
     return rows
 

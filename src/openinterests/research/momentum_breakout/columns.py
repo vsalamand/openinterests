@@ -774,7 +774,8 @@ CSS = """
 .ctitle{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:62%;padding:0;border:0;background:none;
  color:#F2F2F0;font:600 15.5px 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .ctn{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.cdsc{margin:-2px 0 4px;font-size:12px;color:#8C8C88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cdsc{margin-top:-8px;padding:0 12px 9px 16px;border-bottom:1px solid #1F1F24;font-size:12px;color:#8C8C88;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chd:has(+.cdsc),.chd2:has(+.cdsc){border-bottom:0}
 .mlist{display:flex;flex-direction:column;margin-bottom:6px}.mlist button{display:flex;justify-content:space-between;
  align-items:center;gap:10px;min-height:52px;padding:6px 4px;border:0;border-bottom:1px solid #1F1F24;background:none;
  color:#F2F2F0;font:inherit;font-size:15px;text-align:left;cursor:pointer}.mlist button small{display:block;

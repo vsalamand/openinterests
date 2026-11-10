@@ -31,7 +31,7 @@ OPEN = {"open": True}
 def test_the_value_its_menu_and_each_period_s_change_with_its_bounds():
     with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 3):
         html = pf.head(_portfolio(), OPEN, now_ms=NOW)
-    assert re.search(r'<div class="pval"><div class="pbal">\$978\.18</div><button type="button" class="pmenu"', html)
+    assert re.search(r'<div class="pval"><div class="pbal">\$978\.18</div><button type="button" class="pfmenu"', html)
     changes = re.findall(r'<div class="pchg" data-per="(\w+)"><b class="(\w*)">([^<]+)</b> (\w+)', html)
     assert changes == [("day", "pos", "+$13.22", "24h"), ("week", "pos", "+$26.99", "7d"),
                        ("month", "neg", "−$4.10", "30d"), ("allTime", "", "$0.00", "all")]
@@ -48,7 +48,7 @@ def test_the_menu_risk_stats_journal_playbook_settings_with_the_dot_while_the_pr
     menu = re.search(r'<template id="oimenu" data-title="">(.*?)</template>', html).group(1)
     assert re.findall(r'class="mrow"[^>]*>([^<]+)<', menu) == ["Risk", "Stats", "Trade journal", "Playbook", "Settings"]
     assert 'href="portfolio/risk/">Risk<i class="odot"' in menu and 'data-sheet="oistats"' in menu
-    assert re.search(r'class="pmenu"[^>]*>⋯<i class="odot"', html)
+    assert re.search(r'class="pfmenu"[^>]*>⋯<i class="odot"', html)
     card = re.search(r'<div class="prisk">(.*?)</a></div>', html).group(1)
     assert "<b>Risk profile</b><span>1 of 3</span>" in card and 'href="portfolio/risk/set/">Set my risk' in card
 
@@ -71,7 +71,7 @@ def test_unread_or_stale_every_figure_blurred_and_the_pill_never_a_former_value(
     html = pf.head(portfolio, OPEN, now_ms=NOW)
     assert "$978.18" not in html and "$0.00" not in html and "+$13.22" not in html and "pcurve\" data-per" not in html
     assert html.count('oi-sk') == 3                              # the value, the change, the curve
-    assert "New orders paused" in html and 'class="pmenu"' in html and "data-c=\"day\"" in html
+    assert "New orders paused" in html and 'class="pfmenu"' in html and "data-c=\"day\"" in html
 
 
 def test_money_reads_as_hyperliquid_s():
@@ -104,10 +104,10 @@ def test_the_period_24h_on_a_phone_7d_on_a_desktop_a_chip_sets_it_the_menu_under
         p.click('[data-c="month"]')
         assert shown() == ["month", "month"] and "−$4.10" in p.locator(".pchg[data-per=month]").inner_text()
         if width < 900:                                                  # ⋯ opens the menu under it, not a bottom sheet
-            p.click(".pmenu")
-            menu, btn = p.locator(".cpop").bounding_box(), p.locator(".pmenu").bounding_box()
+            p.click(".pfmenu")
+            menu, btn = p.locator(".cpop").bounding_box(), p.locator(".pfmenu").bounding_box()
             assert p.locator(".cpop.sheet").count() == 0 and menu["y"] >= btn["y"] + btn["height"]
             assert p.locator(".cpop .mrow").all_inner_texts() == ["Risk", "Stats", "Trade journal", "Playbook", "Settings"]
         else:                                                            # ⋯ is a phone's; the chip opens the account
-            assert not p.locator(".pmenu").is_visible() and p.locator(".achip").is_visible()
+            assert not p.locator(".pfmenu").is_visible() and p.locator(".achip").is_visible()
         b.close()

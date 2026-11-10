@@ -252,7 +252,7 @@ nav.desk{display:none}
 .pval{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .pbal{font-size:34px;font-weight:600;letter-spacing:-.015em;line-height:1.15;font-variant-numeric:tabular-nums}
 .pbal.oi-sk{min-width:6em;min-height:36px}
-.pmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#1F1F24;color:#F2F2F0;
+.pfmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#1F1F24;color:#F2F2F0;
  font-size:18px;letter-spacing:1px;line-height:1;cursor:pointer}
 .pchg{margin-top:2px;font-size:14.5px;color:#9A9A96;font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
 .pchg.oi-sk{min-width:8em}
@@ -276,7 +276,7 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
  vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .pcurve .pos{stroke:#4ADE80}.pcurve .neg{stroke:#FB7185}.pcurve .flat{stroke:#6E6E6A}
 @media (min-width:900px){
- .pmenu{display:none}
+ .pfmenu{display:none}
  .phead{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"val . chips" "chg . chips" "pill pill pill"
   "risk risk risk" "curve curve curve";align-items:start;padding:18px 12px 8px}
  .pval{grid-area:val}.pchg{grid-area:chg}.ppill{grid-area:pill}.prisk{grid-area:risk;max-width:520px}
@@ -290,11 +290,16 @@ html[data-period=allTime] .pper [data-c=allTime]{background:#1F1F24;color:#F2F2F
 .posh{padding:18px 16px 4px;font-size:16px}.posh b{font-weight:600}
 .plh{display:flex;justify-content:space-between;gap:12px;padding:14px 16px 6px;font-size:13.5px;color:#9A9A96;
  border-bottom:1px solid rgba(255,255,255,.06);font-variant-numeric:tabular-nums}
-.prow .sub{display:block;font-size:12.5px;color:#9A9A96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prow .sub.oi-sk{display:block;width:7em;margin-top:4px}
-.prow .end .px.oi-sk,.prow .end .fig.oi-sk{display:block;margin:2px 0 0 auto;width:5em}
-.prow .byl{display:none}.prow .by{color:#9A9A96}
-@media (min-width:900px){.prow .byl{display:block;font-size:12.5px;color:#9A9A96}}
+.hold .sub{display:block;font-size:12.5px;color:#9A9A96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hold .sub.oi-sk{display:block;width:7em;margin-top:4px}
+.hold .end .px.oi-sk,.hold .end .fig.oi-sk{display:block;margin:2px 0 0 auto;width:5em}
+.hold .byl{display:none}.hold .by{color:#9A9A96}
+@media (min-width:900px){.hold .byl{display:block;font-size:12.5px;color:#9A9A96}
+ /* THE DESKTOP'S TABLE (§1.3): Asset (logo, name) then six columns sharing what is left of Portfolio's left column */
+ .page .posx .hold,.page .posx .lh.d{display:grid;grid-template-columns:32px minmax(96px,1fr) minmax(0,1.35fr) repeat(5,minmax(0,1fr));
+  gap:0 10px;align-items:center}.page .posx .lh.d .grow{grid-column:span 2}
+ .page .posx .hold .col,.page .posx .lh.d .col{width:auto;min-width:0;white-space:nowrap;font-size:14px}
+ .page .posx .hold .col small{white-space:normal}.page .posx .lh.d .col{font-size:11.5px}}
 .pill.opill{background:#232327;color:#C8C8C4}
 /* PORTFOLIO'S STATS AND TRADE JOURNAL (§1.4): four tiles a period; a desktop's right column of two cards */
 .pstat h5{margin:0 0 10px;font-size:15px;font-weight:600}.ptiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}

@@ -41,7 +41,7 @@ def test_a_part_not_read_says_so_and_an_unread_portfolio_loads():
 
 def test_the_journal_one_line_per_trade_closed_its_net_and_fees():
     trades = hf.round_trips(DOC["fills"])
-    rows = re.findall(r'<a class="row prow jrow" href="([^"]+)">.*?<div class="name">(\w+)<span class="pill side[^"]*">(\w+)'
+    rows = re.findall(r'<a class="row hold jrow" href="([^"]+)">.*?<div class="name">(\w+)<span class="pill side[^"]*">(\w+)'
                       r'</span></div><div class="sub">([^<]+)</div><div class="sub">([^<]+)</div></div><div class="end">'
                       r'<div class="fig (\w*)">([^<]+)</div><div class="sub">([^<]+)</div>', pf.journal_body(trades))
     assert len(rows) == 23
@@ -67,7 +67,7 @@ def test_a_desktop_s_cards_stats_and_the_five_latest_trades(monkeypatch):
     monkeypatch.setattr(pf, "STATS", pf.stats(PF, FILLS, DOC["funding"]))
     monkeypatch.setattr(pf, "TRADES", hf.round_trips(DOC["fills"]))
     cards = pf.side_cards()
-    assert cards.count('class="row prow jrow"') == 5 and 'href="portfolio/journal/">All trades ›' in cards
+    assert cards.count('class="row hold jrow"') == 5 and 'href="portfolio/journal/">All trades ›' in cards
     assert "$76,621 → $80,001 · 4 Nov" in cards and "fee " not in cards
     frame = pf.frame("Portfolio", "<p>x</p>")
     assert '<template id="oistats" data-title="">' in frame and frame.index("pmain") < frame.index("pcards")

@@ -344,7 +344,9 @@ def orders_section(orders, now_ms: int) -> str:
 
 
 def _qty(x) -> str:
-    return format(abs(D(str(x))).normalize(), "f")
+    """« 0.01674 », « 1,000 »: a size as Hyperliquid says it, its thousands separated."""
+    q = abs(D(str(x))).normalize()
+    return f"{q:,f}" if q >= 1000 else format(q, "f")
 
 
 def _usd(x) -> str:
@@ -396,7 +398,7 @@ def _row(coin, *, href, pill, lines, value, fig, cols, data="", by="") -> str:
     """A ROW OF POSITIONS (the v9 mockups, pump.fun's and Fomo's holdings): logo, name and its tag, its size and its
     TP/SL under; its value and its P&L on the right; on a desktop its columns instead, a strategy's name under the
     asset's (`by`). Touched, the asset's page."""
-    return (f'<a class="row prow"{data} href="{h(href)}">{ui.logo(coin)}<div class="mid"><div class="name">'
+    return (f'<a class="row hold"{data} href="{h(href)}">{ui.logo(coin)}<div class="mid"><div class="name">'
             f'{ui.name(coin)}{pill}</div>{lines}{f"<div class=byl>{by}</div>" if by else ""}</div>{cols}'
             f'<div class="end">{value}{fig}</div></a>')
 
@@ -525,7 +527,7 @@ def outside_section(held, book, marks) -> str:
             for coin, pos in sorted(book["positions"].items()) if coin not in mine and pos["size"]]
     unread = any(not x.get("positions") for x in book["dexes"].values())
     if unread:
-        rows.append(f'<div class="row prow">{ui.skeleton("div", cls="sub blk")}</div>')
+        rows.append(f'<div class="row hold">{ui.skeleton("div", cls="sub blk")}</div>')
     if not rows:
         return ""
     return '<div class="plh"><span>Opened outside the app</span></div>' + "".join(rows)

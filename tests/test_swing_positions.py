@@ -83,7 +83,7 @@ def test_outside_the_app_its_tp_and_sl_read_a_side_without_one_says_so(tmp_path)
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
     rows = _rows(body)
     #: DOGE short 1 000 from 0.16 at 0.15: $150.00, +$10.00; its TP 0.14 and SL 0.18 rest · LINK none rests
-    assert rows["DOGE"] == (["1000 DOGE", "TP/SL $0.14000 / $0.18000"], "$150.00", "+$10.00")
+    assert rows["DOGE"] == (["1,000 DOGE", "TP/SL $0.14000 / $0.18000"], "$150.00", "+$10.00")
     assert rows["LINK"][0] == ["10 LINK", "TP/SL — / —"] and rows["LINK"][2] == "−$10.00"
 
 

@@ -757,13 +757,16 @@ class Desk:
                                                                          if k != "forced_risk_usd"}))
         auto, _no = tn.size_at(unforced, price, szd)
         b = unforced.get("risk_budget") or {}
-        out.update({"risk_max": f"${Decimal(b['max_usd']):,.2f}" if b.get("max_usd") else None,
+        out.update({"risk_max": profile.money(Decimal(b["max_usd"])) if b.get("max_usd") else None,
                     "risk_auto": f"${(Decimal(str(auto)) * abs(price - stop)).quantize(Decimal('0.01')):,}"
                     if auto is not None else None, "forced": bool(m.get("forced_risk_usd"))})
+        #: THE LEVERAGE DOES NOT DEPEND ON THE SIZE (Portfolio mandate rev. 3 §1.6): said even when no size is given
+        lev = mg.leverage(price, stop, self._max_leverage(m["instrument"]), short=short)
+        if lev is not None:
+            out["lev"] = lev
         qty, no = tn.size_at(plan, price, szd)
         if qty is None:
             return dict(out, why=no)
-        lev = mg.leverage(price, stop, self._max_leverage(m["instrument"]), short=short)
         if lev is None:
             return dict(out, why="no leverage keeps the liquidation beyond the stop")
         q = Decimal(str(qty))
