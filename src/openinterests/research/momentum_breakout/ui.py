@@ -241,6 +241,14 @@ nav.desk{display:none}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
  border-bottom:1px solid #1F1F24;font-size:15px}.cpop .srow:last-child{border-bottom:0}
 .cpop .srow b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+/* THE ACCOUNT CHIP AND ITS MENU, A DESKTOP'S (Portfolio mandate rev. 3 §1.1); the green dot of a risk profile to set */
+.achip{position:relative;display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:999px;
+ border:1px solid #2E2E34;background:none;color:#F2F2F0;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+@media(max-width:899px){.achip{display:none}}
+.odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:#4ADE80}
+.cpop .mrow{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 10px;border-radius:8px;
+ font-size:15px;color:#F2F2F0}.cpop .mrow .odot{position:static}
+@media(hover:hover){.cpop .mrow:hover{background:#1F1F24}}
 @media(min-width:900px){
  .posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}
  body{padding-bottom:40px}
@@ -534,20 +542,45 @@ def redirect(href: str) -> str:
             f'<a href="{h(href)}">{h(href)}</a>')
 
 
-#: THE TRADER'S PUBLIC ACCOUNT, shown in Portfolio's settings (§1.11): set by the every-minute render from the trader's
-#: state (`pages.render_live`); None when unread.
+#: THE TRADER'S PUBLIC ACCOUNT, named by the desktop's account chip and Portfolio's settings (Portfolio mandate rev. 3,
+#: §1.1): set by the every-minute render from the trader's state (`pages.render_live`); None when unread.
 ACCOUNT = None
+#: HOW MANY OF THE THREE RISK SETTINGS ARE SET (§1.2): fewer than three puts a green dot on the menus' Risk; None unread
+RISK_STEPS = None
+#: THE ACCOUNT MENU (§1.1): the desktop's chip opens it; the phone reaches the same pages, and Stats, by Portfolio's ⋯
+ACCOUNT_LINKS = (("Risk", "portfolio/risk/"), ("Trade journal", "portfolio/journal/"),
+                 ("Playbook", "portfolio/playbook/"), ("Settings", "portfolio/settings/"))
+DOT = '<i class="odot" aria-label="To set"></i>'
 
 
 @contextmanager
-def account(address):
-    """The pages rendered within name `address` in their settings; the former one after."""
-    global ACCOUNT
-    previous, ACCOUNT = ACCOUNT, address
+def account(address, risk_steps=None):
+    """The pages rendered within name `address` and know how many risk settings are set; the former ones after."""
+    global ACCOUNT, RISK_STEPS
+    previous, (ACCOUNT, RISK_STEPS) = (ACCOUNT, RISK_STEPS), (address, risk_steps)
     try:
         yield
     finally:
-        ACCOUNT = previous
+        ACCOUNT, RISK_STEPS = previous
+
+
+def risk_incomplete() -> bool:
+    """Is the risk profile read and not complete (§1.2)? Unread is not incomplete: no dot on a guess."""
+    return RISK_STEPS is not None and RISK_STEPS < 3
+
+
+def account_chip(network: "str | None") -> str:
+    """THE ACCOUNT CHIP AT THE TOP RIGHT, A DESKTOP'S ONLY (Portfolio mandate rev. 3 §1.1, Fomo's account menu): the
+    short address and ▾, opening the account, its network, then Risk · Trade journal · Playbook · Settings; a green dot
+    while the risk profile is not complete. Nothing while the account is unread."""
+    if not ACCOUNT:
+        return ""
+    from .profile import short_address
+    dot = DOT if risk_incomplete() else ""
+    who = " · ".join(x for x in (short_address(ACCOUNT), network) if x)
+    links = "".join(f'<a class="mrow" href="{href}">{h(t)}{dot if t == "Risk" else ""}</a>' for t, href in ACCOUNT_LINKS)
+    return (f'<button type="button" class="achip" data-sheet="oiacct">{h(short_address(ACCOUNT))} ▾{dot}</button>'
+            + sheet("oiacct", who, links))
 
 
 def info(text: str) -> str:
@@ -567,11 +600,11 @@ def network_label(network: "str | None") -> str:
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
-          wide: bool = False, gear: str = "") -> str:
+          wide: bool = False) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). The top bar names the circuit's network
-    (Mainnet readiness plan, M1): « Testnet », never Mainnet (Vincent, 2026-10-19); `gear`, Portfolio's settings button
-    (§1.11), after it."""
+    (Mainnet readiness plan, M1): « Testnet », never Mainnet (Vincent, 2026-10-19); on a desktop the account chip after
+    it (Portfolio mandate rev. 3, §1.1)."""
     if network is None:
         from . import network as net
         network = net.shown()
@@ -588,7 +621,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
             f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
             #: THE SEARCH IN THE DESKTOP'S TOP BAR, every page (maquettes v7, validated 2026-11-09); the phone's bottom bar
             f'<a class="iconbtn nsearch" href="search.html" aria-label="Search">{ICON_SEARCH}</a>'
-            f'{network_label(network)}{gear}</div>'
+            f'{network_label(network)}{account_chip(network)}</div>'
             f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 

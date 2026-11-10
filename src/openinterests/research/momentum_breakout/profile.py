@@ -122,6 +122,22 @@ MANUAL = "manual"
 NO_FRACTION = "Risk per plan not set"
 
 
+def read_max_drawdown(root) -> "D | None":
+    """THE TOLERATED DRAWDOWN as set (Portfolio mandate rev. 3 §1.5), in % of the trading capital, or None (not set,
+    or not readable as one: a positive percentage at most 100)."""
+    try:
+        v = D(str(_doc(root)["max_drawdown_pct"]))
+        return v if v.is_finite() and 0 < v <= 100 else None
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return None
+
+
+def risk_steps(root) -> int:
+    """HOW MANY OF THE THREE RISK SETTINGS ARE SET (§1.2, « Risk profile · N of 3 »): the trading capital, the tolerated
+    drawdown, the max loss per trade."""
+    return sum(x is not None for x in (read_profile(root), read_max_drawdown(root), read_risk(root)))
+
+
 def money(x) -> str:
     x = D(str(x))
     return f"${x:,.0f}" if x == x.to_integral() else f"${x:,.2f}"

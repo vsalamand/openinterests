@@ -24,11 +24,37 @@ def test_the_search_page_lights_search_on_the_phone_and_markets_on_the_desktop()
     assert '<a class="on" href="index.html">Markets</a>' in page
 
 
-def test_testnet_is_a_label_at_the_top_right_with_the_gear_after_it():
-    page = ui.shell("Portfolio", "Portfolio", "", network="Testnet", gear='<button class="gear"></button>')
+def test_testnet_is_a_label_at_the_top_right_then_the_account_chip():
+    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 3):
+        page = ui.shell("Portfolio", "Portfolio", "", network="Testnet")
     top = re.search(r'<div class="top">(.*?)</div>', page).group(1)
-    assert top.index('class="iconbtn nsearch"') < top.index('<span class="netl">Testnet</span>') < top.index('class="gear"')
-    assert "<details" not in page
+    assert (top.index('class="iconbtn nsearch"') < top.index('<span class="netl">Testnet</span>')
+            < top.index('class="achip" data-sheet="oiacct">0x2e50…6ba7 ▾</button>'))
+    menu = re.search(r'<template id="oiacct" data-title="0x2e50…6ba7 · Testnet">(.*?)</template>', page).group(1)
+    assert re.findall(r'href="([^"]+)">([^<]+)<', menu) == [
+        ("portfolio/risk/", "Risk"), ("portfolio/journal/", "Trade journal"), ("portfolio/playbook/", "Playbook"),
+        ("portfolio/settings/", "Settings")]
+    assert "<details" not in page and "odot" not in top
+
+
+def test_a_risk_profile_to_set_dots_the_chip_and_risk_never_on_a_guess():
+    addr = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
+    with ui.account(addr, 1):
+        page = ui.shell("Portfolio", "Portfolio", "", network="Testnet")
+    assert page.count('class="odot"') == 2                      # the chip, and Risk in its menu
+    assert re.search(r'href="portfolio/risk/">Risk<i class="odot"', page)
+    for steps in (3, None):                                      # complete, or unread: no dot
+        with ui.account(addr, steps):
+            assert "odot" not in ui.shell("Portfolio", "Portfolio", "", network="Testnet")
+
+
+def test_no_account_read_no_chip_and_mainnet_names_no_network(monkeypatch):
+    from openinterests.research.momentum_breakout import network as net
+    assert "achip" not in ui.shell("Markets", "Markets", "", network="Testnet")
+    monkeypatch.setattr(net, "shown", lambda: None)                  # Mainnet: no network is ever named
+    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 3):
+        page = ui.shell("Markets", "Markets", "")
+    assert 'data-title="0x2e50…6ba7"' in page and "Mainnet" not in page
 
 
 def test_the_info_button_and_the_sheet_are_one_component():

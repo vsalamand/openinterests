@@ -952,8 +952,8 @@ def _with_trader_account(render):
 
     @functools.wraps(render)
     def wrapped(root, *a, **kw):
-        from . import capture, ui
-        with ui.account(trader_account(root)), capture.memo():
+        from . import capture, profile, ui
+        with ui.account(trader_account(root), profile.risk_steps(root)), capture.memo():
             return render(root, *a, **kw)
     return wrapped
 

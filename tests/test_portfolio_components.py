@@ -35,8 +35,8 @@ def test_the_info_the_sheet_and_the_toast(width):
     body = ('<div style="padding:40px">Size ' + ui.info("Sized for your profile") + '</div>'
             + '<p id="away" style="height:300px">x</p>'
             + ui.sheet("oiset", "Settings", '<div class="srow"><span>Network</span><b>Testnet</b></div>'))
-    gear = '<button type="button" class="iconbtn" id="gear" data-sheet="oiset">⚙</button>'
-    files = {"index.html": ui.shell("Portfolio", "Portfolio", body, network="Testnet", gear=gear), **ui.assets()}
+    gear = '<button type="button" class="iconbtn" id="gear" data-sheet="oiset">⋯</button>'
+    files = {"index.html": ui.shell("Portfolio", "Portfolio", gear + body, network="Testnet"), **ui.assets()}
     with sync_playwright() as pw:
         b, p = _page(pw, width, files)
         p.click(".oii")
