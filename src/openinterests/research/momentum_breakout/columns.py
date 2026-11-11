@@ -104,6 +104,15 @@ class Stale(ValueError):
     """A save naming a version older than the one kept: another page or device changed it since."""
 #: A CHANGE'S LEVEL, small and grey under its % (Vincent, 2026-11-02): the open interest, the 24h volume, in dollars
 LEVEL = {"oi_change": "oi", "volume_change": "volume", "volume_x": "volume"}
+#: A LEVEL'S OWN PERIOD, said beside it when the column's is another (UX-M2, Vincent 2026-11-11: under Volume × at 7d,
+#: the 24h volume is never read as the 7 days'); the open interest is a level now, without a period
+LEVEL_PERIOD = {"volume": "24h"}
+
+
+def level_text(metric: str, x, window: "str | None") -> str:
+    """A COLUMN'S LEVEL under its value: « $40.0M », « $40.0M · 24h » when the column reads another period."""
+    p = LEVEL_PERIOD.get(LEVEL[metric])
+    return ui.money_short(x) + (f" · {p}" if p and window and window != p else "")
 #: A CAPTURE EVERY 5 MINUTES (deploy/openinterests-momentum-capture.timer)
 CAPTURE_MS = 5 * 60_000
 OI, MARK, FUNDING, DAY_NOTIONAL = 0, 1, 3, 4
@@ -776,7 +785,7 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
     elif other:
         pass                                            # another source's level is not read: none said under it
     elif m in LEVEL and f.get(LEVEL[m]) is not None:
-        under = ui.money_short(f[LEVEL[m]])
+        under = level_text(m, f[LEVEL[m]], spec.get("window"))
     elif m == "oi" and oi_total:
         under = pct(v / oi_total * 100)
     tag_ = "a" if href else "div"
@@ -975,7 +984,8 @@ function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v
     custom:JSON.parse(JSON.stringify(j.custom||{})),mine:j.mine===false?[]:JSON.parse(JSON.stringify(j.columns||[])),mphone:j.phone||0};
   o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);C=o;}
 adopt(D.config);
-var LEVEL={"oi_change":1,"volume_change":1};
+var LP=@LP@;
+function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
 function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
@@ -1011,7 +1021,7 @@ function wword(s){var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.na
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
   var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!x)?"":(x>0?" pos":" neg"),
-    u=(s.where||[]).length?second(f,s):s.source&&s.source!==M[s.metric].source?"":(f.u[s.metric]||"");
+    u=(s.where||[]).length?second(f,s):s.source&&s.source!==M[s.metric].source?"":level(f,s);
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
   return "<"+t+' class="row cr'+(c===D.here?" here":"")+'"'+(href?' href="'+esc(href)+'"':"")+' data-net="'+net+'" data-coin="'+esc(c)+'">'
@@ -1251,7 +1261,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(FP)fclos
 document.addEventListener("click",function(e){if(FP&&!FP.contains(e.target)){fclose();return;}
   if(P&&!P.contains(e.target)&&!e.target.closest("[data-act]")&&!e.target.closest("[data-ct]"))close();});
 })();""".replace("@CHEV@", CHEV.replace("'", "\\'")).replace("@FUN@", FUNNEL).replace("@DOWN@", DOWN).replace("@UP@", UP)
-SCRIPT = SCRIPT.replace("@INFO@", ui.ICON_INFO)
+SCRIPT = SCRIPT.replace("@INFO@", ui.ICON_INFO).replace(
+    "@LP@", json.dumps({m: LEVEL_PERIOD[l] for m, l in LEVEL.items() if l in LEVEL_PERIOD}, separators=(",", ":")))
 
 #: THE MENUS' STYLE: anchored under their control on a desktop, a sheet from the bottom on a phone
 POP_CSS = """

@@ -201,6 +201,15 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
     #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Volume ×
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
     assert '>7.5×</div><div class="sub lv">$40.0M</div>' in page.split('data-coin="AERO"')[1].split("</a>")[0]
+    #: ITS PERIOD SAID WHEN THE BAR'S IS ANOTHER (UX-M2, Vincent 2026-11-11): the 24h volume never read as the 7 days'
+    for tf in ("1h", "4h", "7d"):
+        page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=dict(NO_FILTER, tf=tf)))
+        aero = page.split('data-coin="AERO"')[1].split("</a>")[0]
+        assert '<div class="sub lv">$40.0M · 24h</div>' in aero, tf
+    #: …and under Volume %, the same level (its family); the open interest's, a level now, without a period
+    for w, said in (("7d", "$40.0M · 24h"), ("1h", "$40.0M · 24h"), ("24h", "$40.0M"), (None, "$40.0M")):
+        assert columns.level_text("volume_change", D("40000000"), w) == said
+    assert columns.level_text("oi_change", D("9000000"), "7d") == "$9.0M"
 
 
 # -- Volume × -------------------------------------------------------------------------------------------------------

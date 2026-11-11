@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from openinterests.research.momentum_breakout import columns
-from tests.test_markets_columns_browser import Scene, _open, _same_as_the_server, _settled, browser  # noqa: F401
+from openinterests.research.momentum_breakout import columns, ui
+from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: F401
 
 playwright = pytest.importorskip("playwright.sync_api")
 
@@ -156,3 +156,27 @@ def test_a_profile_that_kept_nothing_opens_on_overview_and_its_initial_filter_re
     q.click('.cpop [data-vw="mine"]')
     q.wait_for_selector('.board [data-act="add"]')
     assert q.locator(".board section.rd").count() == 0
+
+
+def test_the_24h_volume_under_volume_x_says_its_period_when_the_bar_s_is_another_drawn_as_the_server(tmp_path, browser):
+    from tests import test_markets_views as V
+
+    class Facts(Scene):
+        """Markets with Volume × read (the views' facts)."""
+
+        def render(self):
+            files = ui.pages([], capture=V.CAP, now_ms=V.CAP["t_ms"], held={}, bases=V.BASES,
+                             config=columns.load(self.root), extra=V.FACTS)
+            for k, v in files.items():
+                (self.site / k).write_text(v)
+            return files["index.html"]
+
+    scene = Facts(tmp_path, kept=False)
+    columns.save_scope(scene.root, {"tf": "7d", "types": [], "where": []}, at_ms=2)
+    scene.render()
+    p = _open(browser, scene.serve())
+    assert '<div class="sub lv">$40.0M · 24h</div>' in p.inner_html('[data-col="0"] [data-coin="AERO"]')
+    before = _board(p)
+    p.evaluate("oiColumns.draw()")
+    assert _board(p) == before
+    _same_as_the_server(p, scene)
