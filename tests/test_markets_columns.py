@@ -44,8 +44,14 @@ def text(html: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", " ", html).split())
 
 
+#: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND NO FILTER: its « My columns » (metrics mandate §1.5) — a profile that
+#: kept nothing opens on Overview with the initial filter (`tests/test_markets_views.py`)
+MINE = {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0, "scope": {"tf": "24h", "types": [], "where": []}}
+
+
 def board(**k):
     """The board as rendered, its data and script aside."""
+    k.setdefault("config", MINE)
     return columns.board(CAP, bases=BASES, extra=FACTS, **k).split('<script id="oidata"')[0]
 
 
@@ -169,7 +175,7 @@ def test_the_page_carries_its_facts_and_configuration_for_its_script():
     page = columns.board(CAP, bases=BASES, extra=FACTS, states={"SUI": "Limit"})
     doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page).group(1))
     #: no scope set: none written (global filters, lot L1), the page as validated before
-    assert doc["config"] == {k: v for k, v in columns.default().items() if k != "scope"} and doc["states"] == {"SUI": "Limit"}
+    assert doc["config"] == columns.default() and doc["states"] == {"SUI": "Limit"}
     wif = doc["facts"]["WIF"]
     assert wif["v"]["volume_change|24h"] == pytest.approx(82.5) and wif["t"]["volume_change|24h"] == "↑ 82.5%"
     assert wif["u"]["volume_change"] == "$73.0M" and wif["px"] == "$0.81500" and doc["facts"]["JUP"]["v"]["oi_change|24h"] is None

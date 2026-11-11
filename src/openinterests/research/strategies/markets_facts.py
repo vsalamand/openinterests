@@ -366,7 +366,9 @@ def asked(config: dict) -> dict:
     """`{source: {metric, …}}`: the other sources Markets' columns ask (§0quinquies.12) — nothing else is read."""
     from openinterests.research.momentum_breakout import columns
     out = {}
-    for c in (config or {}).get("columns") or ():
+    #: « MY COLUMNS » AND EVERY PROPOSED VIEW CHANGED (metrics mandate §1.5): what any view shows is read
+    views = [col for v in ((config or {}).get("custom") or {}).values() for col in (v or {}).get("columns") or ()]
+    for c in [*((config or {}).get("columns") or ()), *views]:
         src = c.get("source")
         if src and src != columns.METRICS[c["metric"]]["source"]:
             out.setdefault(src, set()).add(c["metric"])

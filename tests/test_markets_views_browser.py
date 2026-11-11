@@ -1,0 +1,106 @@
+"""MARKETS' VIEWS IN A REAL BROWSER (metrics mandate, revision 3, §1.5 and §3): the view's menu switches the columns
+in place, never touching « My columns »; a proposed view changed and reset; a family's ⓘ opens its sheet over the
+editor; on a phone, eight columns named with 32 characters each a tab, reached and edited; the initial filter, removed,
+stays removed. What the script draws is what the server writes next."""
+from __future__ import annotations
+
+import pytest
+
+from openinterests.research.momentum_breakout import columns
+from tests.test_markets_columns_browser import Scene, _open, _same_as_the_server, _settled, browser  # noqa: F401
+
+playwright = pytest.importorskip("playwright.sync_api")
+
+
+def test_the_view_menu_switches_in_place_and_my_columns_stay_as_kept(tmp_path, browser):
+    scene = Scene(tmp_path)
+    mine = columns.load(scene.root)["columns"]
+    p = _open(browser, scene.serve())
+    assert p.inner_text('.gfd [data-g="view"]') == "My columns"
+    p.click('.gfd [data-g="view"]')
+    assert [x.replace("\n", "") for x in p.locator(".cpop [data-vw]").all_inner_texts()] == [
+        "My columns✓", "Overview", "Price × open interest", "Flows"]
+    p.click('.cpop [data-vw="pxoi"]')
+    p.wait_for_selector('[data-col="0"] .ctn:text("Price ↑ · OI ↑")')
+    _settled(p)
+    assert columns.load(scene.root)["view"] == "pxoi" and columns.load(scene.root)["columns"] == mine
+    assert p.inner_text('[data-col="1"] .cdsc') == "Price % < 0 · Open interest % > 0"
+    _same_as_the_server(p, scene)
+    #: A PROPOSED VIEW CHANGED: its column's order; « My columns » untouched; then reset
+    p.click('[data-col="0"] [data-act="order"]')
+    p.wait_for_selector('[data-col="0"] [aria-label="Lowest first"]')
+    _settled(p)
+    kept = columns.load(scene.root)
+    assert kept["custom"]["pxoi"]["columns"][0]["order"] == "lowest" and kept["columns"] == mine
+    _same_as_the_server(p, scene)
+    p.click('[data-col="0"] [data-act="menu"]')
+    p.click(".cpop .pview")
+    p.wait_for_selector('[data-col="0"] [aria-label="Highest first"]')
+    _settled(p)
+    assert columns.load(scene.root)["custom"] == {} and columns.load(scene.root)["columns"] == mine
+    _same_as_the_server(p, scene)
+
+
+def test_a_family_s_info_opens_its_sheet_over_the_editor(tmp_path, browser):
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    p.click('[data-col="0"] [data-act="menu"]')
+    fams = p.locator(".cpop .pfam span").all_inner_texts()
+    assert fams == ["Activity", "Price", "Positioning", "Flows", "Risk & liquidity"]
+    assert p.locator('.cpop [data-m="volume_x"]').inner_text() == "Volume ×"
+    p.click('.cpop [data-fam="positioning"]')
+    p.wait_for_selector(".cpop.ffiche")
+    sheet = p.inner_text(".cpop.ffiche")
+    assert "How is exposure changing, and at what cost?" in sheet and "Change in the number of open contracts" in sheet
+    #: OUTSIDE AN ASSET, no reading
+    assert "Common readings" not in sheet
+    p.keyboard.press("Escape")
+    assert p.locator(".cpop.ffiche").count() == 0 and p.locator(".cpop").count() == 1
+
+
+def test_on_a_phone_eight_columns_of_32_characters_are_each_reached_and_edited(tmp_path, browser):
+    scene = Scene(tmp_path)
+    names = [f"Spot + · Perps − watch list no {i}" for i in range(8)]
+    columns.save(scene.root, {"columns": [{"metric": "price_change", "order": "highest", "name": n} for n in names],
+                              "phone": 0, "v": 1}, at_ms=2)
+    scene.render()
+    p = _open(browser, scene.serve(), width=400)
+    assert p.locator("#oitabs [data-ct]").all_inner_texts() == names
+    #: each other tab shows its column; the first last, the one shown at the opening
+    for i in [*range(1, 8), 0]:
+        n = names[i]
+        p.click(f'#oitabs [data-ct="{i}"]')
+        p.wait_for_selector(f'#oitabs [data-ct="{i}"].on')
+        assert p.is_visible(f'[data-col="{i}"]') and p.inner_text(f'[data-col="{i}"] .ctn') == n
+        box, bar = p.locator(f'#oitabs [data-ct="{i}"]').bounding_box(), p.locator("#oitabs").bounding_box()
+        assert box["x"] >= bar["x"] - 1 and box["x"] + box["width"] <= bar["x"] + bar["width"] + 1, n
+    #: THE ACTIVE TAB OPENS ITS COLUMN'S MENU: its name kept whole in the field
+    p.click('#oitabs [data-ct="7"]')
+    p.wait_for_selector('#oitabs [data-ct="7"].on')
+    assert p.locator(".cpop").count() == 0
+    p.click('#oitabs [data-ct="7"]')
+    p.wait_for_selector(".cpop.sheet")
+    assert p.input_value(".cpop .pname") == names[7]
+    p.fill(".cpop .pname", "Renamed")
+    p.click(".cpop .pgo")
+    p.wait_for_selector('#oitabs [data-ct="7"]:text("Renamed")')
+    _settled(p)
+    assert columns.load(scene.root)["columns"][7]["name"] == "Renamed"
+
+
+def test_a_profile_that_kept_nothing_opens_on_overview_and_its_initial_filter_removed_stays_removed(tmp_path, browser):
+    scene = Scene(tmp_path, kept=False)
+    p = _open(browser, scene.serve())
+    assert p.inner_text('.gfd [data-g="view"]') == "Overview"
+    assert p.inner_text('.gfd [data-m="volume_usd"]') == "Volume Perps $ 24h ≥ $1M"
+    p.click('.gfd [data-g="clear"]')
+    p.wait_for_selector('.gfd [data-m="volume_usd"]:text("Volume Perps $ 24h")')
+    _settled(p)
+    assert columns.load(scene.root)["scope"]["where"] == []
+    q = _open(browser, scene.serve())
+    assert q.inner_text('.gfd [data-m="volume_usd"]') == "Volume Perps $ 24h"
+    #: « MY COLUMNS » EMPTY, its « + Column »
+    q.click('.gfd [data-g="view"]')
+    q.click('.cpop [data-vw="mine"]')
+    q.wait_for_selector('.board [data-act="add"]')
+    assert q.locator(".board section.rd").count() == 0

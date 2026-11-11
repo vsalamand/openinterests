@@ -52,46 +52,51 @@ def amount(metric: str, text) -> str:
     return s.replace("-", "−") + ("" if metric in ("rsi", "adx") else "%")
 
 
-def label(c: dict) -> str:
-    """A criterion's name — measured on the timeframe chosen above (Vincent, 2026-11-09: « c'est "Volume Perps", tout
-    simplement ») —; Funding with its unit, a rate's, not a period: « Volume Perps $ », « Funding rate %/8h »."""
+def label(c: dict, tf: str = "24h") -> str:
+    """A criterion's name and THE PERIOD IT IS MEASURED ON, the timeframe chosen above (Vincent, 2026-11-09; metrics
+    mandate §0quater.4, 2026-11-11: « sa période doit rester explicite »): « Volume Perps $ 24h », « RSI 14 · 1D »;
+    Funding with its unit, a rate's, not a period: « Funding rate %/8h »; a metric without a period, its name alone."""
     m = c["metric"]
-    return f'Funding rate {c.get("unit") or "%/yr"}' if m == "funding" else cl.METRICS[m]["name"]
+    if m == "funding":
+        return f'Funding rate {c.get("unit") or "%/yr"}'
+    w = cl.tf_window(m, tf)
+    return cl.METRICS[m]["name"] + ("" if not w else f" · {w}" if m in cl.INDICATORS else f" {w}")
 
 
-def chip_text(c: dict) -> str:
+def chip_text(c: dict, tf: str = "24h") -> str:
     v = c["v"]
     said = (f"{amount(c['metric'], v[0])}–{amount(c['metric'], v[1])}" if c["op"] == "between"
             else SYMBOL[c["op"]] + amount(c["metric"], v[0]))
-    return f"{label(c)} {said}"
+    return f"{label(c, tf)} {said}"
 
 
 def type_word(types: list) -> str:
     return "All" if not types else ", ".join(types) if len(types) <= 2 else f"{types[0]} +{len(types) - 1}"
 
 
-def bar(scope: dict) -> str:
-    """THE BAR, AS THE SCRIPT DRAWS IT (`SCRIPT`, `draw`): the desktop's row and the phone's button, timeframe and tags —
-    the style shows one or the other."""
+def bar(scope: dict, view: "str | None" = None) -> str:
+    """THE BAR, AS THE SCRIPT DRAWS IT (`SCRIPT`, `draw`): the view's menu first (metrics mandate §1.5), then the
+    desktop's row and the phone's button, timeframe and tags — the style shows one or the other."""
     scope = scope or {"tf": "24h", "types": [], "where": []}
     types, where, tf = scope.get("types") or [], scope.get("where") or [], scope.get("tf") or "24h"
     by = {c["metric"]: c for c in where}
     active = bool(types or where)
     tfc = f'<button type="button" class="gch gtfc" data-g="tf">{h(tf)}{CHEV}</button>'
-    row = (f'<button type="button" class="gch{" on" if types else ""}" data-g="types">{h(type_word(types))}{CHEV}</button>'
+    vw = f'<button type="button" class="gch gview" data-g="view">{h(view)}{CHEV}</button>' if view else ""
+    row = (vw + f'<button type="button" class="gch{" on" if types else ""}" data-g="types">{h(type_word(types))}{CHEV}</button>'
            + tfc + '<span class="gsep"></span>'
            + "".join(f'<button type="button" class="gch{" on" if m in by else ""}" data-g="ed" data-m="{m}">'
-                     f'{h(chip_text(by[m]) if m in by else label({"metric": m}))}{CHEV}</button>' for m in STANDING)
-           + "".join(f'<button type="button" class="gch on" data-g="ed" data-m="{c["metric"]}">{h(chip_text(c))}{CHEV}</button>'
+                     f'{h(chip_text(by[m], tf) if m in by else label({"metric": m}, tf))}{CHEV}</button>' for m in STANDING)
+           + "".join(f'<button type="button" class="gch on" data-g="ed" data-m="{c["metric"]}">{h(chip_text(c, tf))}{CHEV}</button>'
                      for c in where if c["metric"] not in STANDING)
            + '<button type="button" class="gch gadd" data-g="add">+ Filter</button>'
            + ('<button type="button" class="gclr" data-g="clear">Clear</button>' if active else ""))
     n = (1 if types else 0) + len(where)
     tags = ((f'<span class="gtag">{h(type_word(types))}<button type="button" aria-label="Remove" data-g="untype">×</button></span>'
              if types else "")
-            + "".join(f'<span class="gtag">{h(chip_text(c))}<button type="button" aria-label="Remove" data-g="unwhere" '
+            + "".join(f'<span class="gtag">{h(chip_text(c, tf))}<button type="button" aria-label="Remove" data-g="unwhere" '
                       f'data-m="{c["metric"]}">×</button></span>' for c in where))
-    phone = (f'<div class="gfr"><button type="button" class="gch gfil{" on" if n else ""}" data-g="sheet">{FUNNEL}Filters'
+    phone = (f'<div class="gfr">{vw}<button type="button" class="gch gfil{" on" if n else ""}" data-g="sheet">{FUNNEL}Filters'
              + (f" ({n})" if n else "") + "</button>" + tfc + "</div>" + (f'<div class="gtags">{tags}</div>' if tags else ""))
     return f'<div class="gfd">{row}</div><div class="gfm">{phone}</div>'
 
@@ -109,6 +114,8 @@ CSS = """
  white-space:nowrap}
 .gch.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08)}.gch.on .chev{stroke:var(--oi-up)}
 .gch.gadd{border-style:dashed;background:none;padding:0 12px}
+.gch.gview{color:var(--oi-text);border-color:#3A3A40;background:var(--oi-chip)}
+.plist .pgrp{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.plist .pgrp:first-child{margin-top:0}
 .gfil{gap:6px;padding:0 12px}.gfil svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round}
 .gsep{flex:none;width:1px;height:22px;background:#2A2A30}
 .gclr{flex:none;min-height:34px;padding:0 6px;border:0;background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
@@ -168,7 +175,16 @@ function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String
 
 //: A CRITERION IS MEASURED ON THE TIMEFRAME CHOSEN ABOVE (Vincent, 2026-11-09: « ce qui est mesuré, c'est en fonction
 //: du time frame qui est choisi »): its name alone; Funding its unit, a rate's, not a period
-function label(c){return c.metric==="funding"?"Funding rate "+(c.unit||"%/yr"):M[c.metric].name;}
+function label(c){var m=c.metric;if(m==="funding")return "Funding rate "+(c.unit||"%/yr");
+  var tf=S().tf||"24h",w=!M[m].windows.length?null:m==="volatility"?"1D":(m==="rsi"||m==="adx")?(CANDLE[tf]||tf):tf;
+  return M[m].name+(!w?"":(m==="rsi"||m==="adx"||m==="volatility")?" · "+w:" "+w);}
+//: THE VIEW'S MENU (metrics mandate §1.5): « My columns » and the three proposed views, the active ticked
+function vname(){var v=O.config().view||"mine",l=X.D.views||[];for(var i=0;i<l.length;i++)if(l[i][0]===v)return l[i][1];return "";}
+function vchip(){return X.D.views?'<button type="button" class="gch gview" data-g="view">'+esc(vname())+CHEV+"</button>":"";}
+//: THE METRICS UNDER THEIR FAMILY'S NAME, as the column's editor
+function grouped(list,attr){var at={};list.forEach(function(m){at[m]=1;});return (X.D.fams||[{name:"",metrics:list}]).map(function(f){
+  var ms=f.metrics.filter(function(m){return at[m];});if(!ms.length)return "";return (f.name?'<div class="pgrp">'+esc(f.name)+"</div>":"")
+  +ms.map(function(m){return '<button type="button" '+attr+'="'+m+'">'+esc(M[m].name)+"</button>";}).join("");}).join("");}
 function chip(c){var v=c.v;return label(c)+" "+(c.op==="between"?amount(c.metric,v[0])+"–"+amount(c.metric,v[1]):SYM[c.op]+amount(c.metric,v[0]));}
 function tword(t){return !t.length?"All":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
 function S(){var c=O.config();return c.scope||{tf:"24h",types:[],where:[]};}
@@ -179,13 +195,13 @@ function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={}
   if(PANE){G.innerHTML='<button type="button" class="lpf" data-g="sheet">'+FUN+"<span>"+esc(pwords(sc))+"</span></button>";return;}
   wh.forEach(function(c){by[c.metric]=c;});
   var tfc='<button type="button" class="gch gtfc" data-g="tf">'+esc(tf)+CHEV+"</button>";
-  var row='<button type="button" class="gch'+(ty.length?" on":"")+'" data-g="types">'+esc(tword(ty))+CHEV+"</button>"+tfc+'<span class="gsep"></span>'
+  var row=vchip()+'<button type="button" class="gch'+(ty.length?" on":"")+'" data-g="types">'+esc(tword(ty))+CHEV+"</button>"+tfc+'<span class="gsep"></span>'
    +STANDING.map(function(m){return '<button type="button" class="gch'+(by[m]?" on":"")+'" data-g="ed" data-m="'+m+'">'+esc(by[m]?chip(by[m]):label({metric:m}))+CHEV+"</button>";}).join("")
    +wh.filter(function(c){return STANDING.indexOf(c.metric)<0;}).map(function(c){return '<button type="button" class="gch on" data-g="ed" data-m="'+c.metric+'">'+esc(chip(c))+CHEV+"</button>";}).join("")
    +'<button type="button" class="gch gadd" data-g="add">+ Filter</button>'+(ty.length||wh.length?'<button type="button" class="gclr" data-g="clear">Clear</button>':"");
   var tags=(ty.length?'<span class="gtag">'+esc(tword(ty))+'<button type="button" aria-label="Remove" data-g="untype">×</button></span>':"")
    +wh.map(function(c){return '<span class="gtag">'+esc(chip(c))+'<button type="button" aria-label="Remove" data-g="unwhere" data-m="'+c.metric+'">×</button></span>';}).join("");
-  G.innerHTML='<div class="gfd">'+row+'</div><div class="gfm"><div class="gfr"><button type="button" class="gch gfil'+(n?" on":"")+'" data-g="sheet">'+FUN+"Filters"+(n?" ("+n+")":"")+"</button>"+tfc+"</div>"+(tags?'<div class="gtags">'+tags+"</div>":"")+"</div>";}
+  G.innerHTML='<div class="gfd">'+row+'</div><div class="gfm"><div class="gfr">'+vchip()+'<button type="button" class="gch gfil'+(n?" on":"")+'" data-g="sheet">'+FUN+"Filters"+(n?" ("+n+")":"")+"</button>"+tfc+"</div>"+(tags?'<div class="gtags">'+tags+"</div>":"")+"</div>";}
 //: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
 function toast(title,line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
   t.innerHTML="<i></i><div><b>"+esc(title)+"</b><span>"+esc(line||"")+"</span></div>";document.body.appendChild(t);
@@ -262,7 +278,7 @@ function editor(a,m,draft){var c=draft||find(S(),m)||{metric:m},keep=keepOf(m,c)
     if(e.target.closest(".pno"))return close();if(e.target.closest(".pgo")){var c3=read(p,m,keep);close();save(put(copy(),m,c3));}};}
 function adder(a){var used={};(S().where||[]).forEach(function(c){used[c.metric]=1;});
   var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-  var p=open(a,'<div class="ph3">Filter</div><div class="plist">'+list.map(function(m){return '<button type="button" data-pick="'+m+'">'+esc(M[m].name)+"</button>";}).join("")+"</div>");
+  var p=open(a,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-pick")+"</div>");
   p.onclick=function(e){var b=e.target.closest("[data-pick]");if(b)editor(a,b.dataset.pick,{metric:b.dataset.pick});};}
 //: THE PHONE'S SHEET: every filter in one place, a draft — nothing applied before « Show N markets », the count live
 var DR=null;
@@ -291,14 +307,19 @@ function paint(focus){var all=present();
       DR.keep[m2].unit=b.dataset.unit;if(c2)c2.unit=b.dataset.unit;paint(m2);return;}
     if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
       var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-      var q=open(PANE?G.querySelector(".lpf"):null,'<div class="ph3">Filter</div><div class="plist">'+list.map(function(m){return '<button type="button" data-dpick="'+m+'">'+esc(M[m].name)+"</button>";}).join("")+"</div>");
+      var q=open(PANE?G.querySelector(".lpf"):null,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-dpick")+"</div>");
       q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};
       //: closing the list goes back to the sheet, its draft kept (independent review of L3)
       if(SC)SC.onclick=function(){paint();};return;}
     if(t.closest("[data-dclear]")){DR.types=[];DR.where=[];paint();return;}
     b=t.closest("[data-dtf]");if(b){DR.tf=b.dataset.dtf;paint();return;}
     if(t.closest("[data-show]")){var n=copy();n.tf=DR.tf;n.types=DR.types;n.where=DR.where;close();save(n);}};}
+function viewMenu(a){var cur=O.config().view||"mine";
+  var p=open(a,'<div class="ph3">View</div><div class="plist gck">'+X.D.views.map(function(v){var on=v[0]===cur;return '<button type="button" data-vw="'+v[0]
+    +'" class="'+(on?"on":"")+'">'+esc(v[1])+'<span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>");
+  p.onclick=function(e){var b=e.target.closest("[data-vw]");if(!b)return;close();if(b.dataset.vw!==cur)O.setView(b.dataset.vw);};}
 G.addEventListener("click",function(e){var b=e.target.closest("[data-g]");if(!b)return;var g=b.dataset.g,n;
+  if(g==="view")return viewMenu(b);
   if(g==="types")return typeMenu(b);if(g==="tf")return tfMenu(b);if(g==="ed")return window.innerWidth<900?sheet(b.dataset.m):editor(b,b.dataset.m);
   if(g==="add")return adder(b);if(g==="sheet")return sheet();
   if(g==="clear"){n=copy();n.types=[];n.where=[];return save(n);}

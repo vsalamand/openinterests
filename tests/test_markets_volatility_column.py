@@ -33,7 +33,9 @@ def test_a_metric_always_on_the_daily_candles_its_three_words():
         "Volatility", ("1D",), "1D", "Hyperliquid", "Daily price swing, 14 days")
     assert "volatility" in columns.FROM_FACTS
     assert [columns.tf_window("volatility", tf) for tf in columns.TIMEFRAMES] == ["1D", "1D", "1D", "1D"]
-    assert all(len(x["desc"].split()) <= 5 for x in columns.METRICS.values())        # three or four words, each
+    #: three or four words, each; a venue other than Hyperliquid said after them (metrics mandate §1.2: « Binance »)
+    assert all(len(x["desc"].split(" · ")[0].split()) <= 5 for x in columns.METRICS.values())
+    assert all(x["desc"].endswith(" · Binance") == (x["source"] == "Binance") for x in columns.METRICS.values())
 
 
 def test_its_value_a_percent_with_one_decimal_never_toned():
@@ -57,8 +59,8 @@ def test_the_column_ranks_the_markets_read_its_header_without_unit():
 
 def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
     crit = {"metric": "volatility", "op": "at_least", "v": ["3"]}
-    assert markets_filters.chip_text(crit) == "Volatility ≥ 3%"
-    assert markets_filters.label(crit) == "Volatility"
+    assert markets_filters.chip_text(crit) == "Volatility · 1D ≥ 3%"
+    assert markets_filters.label(crit) == "Volatility · 1D"
     t = columns.facts(CAP, BASES, EXTRA)
     scope = {"tf": "24h", "types": [], "where": [crit]}
     assert [c for c in t if columns.admit(t[c], scope) == "in"] == ["WIF"]                   # 8.96 ≥ 3; 2.96 not
