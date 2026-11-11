@@ -181,6 +181,8 @@ def test_a_market_not_traded_here_has_one_source_of_prices(tmp_path, sdk_types):
     """D1: no Testnet price frozen beside the main network's chart — the page of a market Testnet does not trade, its
     row on the left, its header and its chart, all at the main network's prices."""
     s = scene(tmp_path)
+    from tests.test_parcours_common import _kept_columns
+    _kept_columns(s.root)
     page = s.desk.asset_page("avax")                            # listed: Testnet's prices, as before
     assert re.search(r'data-net="test" data-coin="AVAX"', page.split('<aside class="lp">')[1].split("</aside>")[0])
     _listing(s, delisted=("AVAX",))
@@ -577,7 +579,8 @@ def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, s
     """Vincent's test, 2026-11-08: « toutes les métriques en gras sur la droite, alignées à droite […] les petites infos
     en grisé à gauche du prix »."""
     page = scene(tmp_path).desk.asset_page("avax")
-    row = re.search(r'<span>Open interest \$</span><span class="cv">(.*?)</span></div>', page).group(1)
+    #: Open interest $ is in the header only (metrics mandate §1.6): Funding, its rate per year before its rate per hour
+    row = re.search(r'<span>Funding rate %</span><span class="cv">(.*?)</span></div>', page).group(1)
     assert row.index("<i>") < row.index("<b"), row
 
 

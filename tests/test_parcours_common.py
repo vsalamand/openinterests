@@ -235,6 +235,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
 
 def test_nothing_to_decide_sends_no_list_and_no_row_waits_without_a_button(tmp_path, sdk_types):
     s = Path_(tmp_path)
+    _kept_columns(s.tn.sc.root)
     s.propose()
     #: a later pass of the same strategy on the same market, its first proposal still to decide
     later = a_rec("fade", "Divergence fade", "COINB", 1, s.tn.sc.t + 4 * 3600, n=2)
@@ -300,6 +301,7 @@ def test_a_former_momentum_plan_on_the_same_market_is_no_second_row(tmp_path, sd
     re-issued for one of their structures. Markets lists markets, not plans (revision 6): ONE row per market in a
     column."""
     s = Path_(tmp_path)
+    _kept_columns(s.tn.sc.root)
     s.tn.notify()                                                           # the scene's former plan (COINA), proposed
     s.propose()
     home = s.site()["index.html"]
@@ -553,3 +555,11 @@ def test_production_draws_through_the_pictures_unit_within_a_bound():
     finally:
         m.S.Service = real
     assert seen["draw"] is chart.draw_now
+
+
+def _kept_columns(root):
+    """A PROFILE THAT KEPT THE FORMER DEFAULT SET AND NO FILTER (metrics mandate §1.5: one that kept nothing opens on
+    Overview with the initial filter): the rows this scene looks for, in « My columns »."""
+    from openinterests.research.momentum_breakout import columns as _cl
+    _cl.save(root, {"columns": [dict(c) for c in _cl.DEFAULT], "phone": 0}, at_ms=1)
+    _cl.save_scope(root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
