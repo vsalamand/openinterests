@@ -23,7 +23,8 @@ def test_the_view_menu_switches_in_place_and_my_columns_stay_as_kept(tmp_path, b
     p.click('.cpop [data-vw="pxoi"]')
     p.wait_for_selector('[data-col="0"] .ctn:text("Price ↑ · OI ↑")')
     _settled(p)
-    assert columns.load(scene.root)["view"] == "pxoi" and columns.load(scene.root)["columns"] == mine
+    _until(lambda: columns.load(scene.root)["view"] == "pxoi")
+    assert columns.load(scene.root)["columns"] == mine
     assert p.inner_text('[data-col="1"] .cdsc') == "Price % < 0 · Open interest % > 0"
     _same_as_the_server(p, scene)
     #: A PROPOSED VIEW CHANGED: its column's order; « My columns » untouched; then reset
@@ -39,6 +40,41 @@ def test_the_view_menu_switches_in_place_and_my_columns_stay_as_kept(tmp_path, b
     _settled(p)
     assert columns.load(scene.root)["custom"] == {} and columns.load(scene.root)["columns"] == mine
     _same_as_the_server(p, scene)
+
+
+def _until(cond, seconds=5):
+    import time
+    end = time.time() + seconds
+    while not cond():
+        assert time.time() < end, "never true"
+        time.sleep(0.05)
+
+
+def test_an_open_page_keeps_its_view_when_another_device_chooses_another(tmp_path, browser):
+    """Independent review before UX-M2: the view is navigation — another device's choice never moves an open page nor
+    is refused; it is the one the next page opens on."""
+    scene = Scene(tmp_path)
+    p = _open(browser, scene.serve())
+    p.click('.gfd [data-g="view"]')
+    p.click('.cpop [data-vw="flows"]')
+    p.wait_for_selector('[data-col="0"] .ctn:text("CVD Spot %")')
+    _until(lambda: columns.load(scene.root)["view"] == "flows")
+    #: THE OTHER DEVICE: Price × open interest, kept although it never saw this page's version
+    q = _open(browser, scene.serve())
+    q.click('.gfd [data-g="view"]')
+    q.click('.cpop [data-vw="pxoi"]')
+    _until(lambda: columns.load(scene.root)["view"] == "pxoi")
+    assert q.locator(".oitoast").count() == 0
+    #: THE MINUTE'S RENDER REACHES THE FIRST PAGE: it stays on Flows
+    page = scene.render()
+    import json as _j
+    import re as _re
+    nd = _j.loads(_re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page, _re.S).group(1).replace("<\\/", "</"))
+    p.evaluate("d=>oiColumns.refresh(d)", nd)
+    assert p.inner_text('.gfd [data-g="view"]') == "Flows" and p.inner_text('[data-col="0"] .ctn') == "CVD Spot %"
+    #: A PAGE OPENED NOW opens on the last view chosen
+    r = _open(browser, scene.serve())
+    assert r.inner_text('.gfd [data-g="view"]') == "Price × open interest"
 
 
 def test_a_family_s_info_opens_its_sheet_over_the_editor(tmp_path, browser):

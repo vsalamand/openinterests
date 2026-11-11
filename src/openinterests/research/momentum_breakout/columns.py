@@ -614,6 +614,8 @@ def save(root, doc, *, at_ms: int) -> dict:
     the desk's, unchanged."""
     if isinstance(doc, dict) and "custom" in doc:
         return save_views(root, doc, at_ms=at_ms)
+    if isinstance(doc, dict) and "view" in doc and "columns" not in doc:
+        return save_view(root, doc["view"])
     got = clean_columns(doc)
     return _write(root, dict(got, set_at_ms=int(at_ms)), version_key="set_at_ms", base=(doc or {}).get("v"))
 
@@ -624,6 +626,26 @@ def save_views(root, doc, *, at_ms: int) -> dict:
     got = clean_views(doc)
     return _write(root, {"views": got, "views_set_at_ms": int(at_ms)}, version_key="views_set_at_ms",
                   base=doc.get("views_v"))
+
+
+def save_view(root, view) -> dict:
+    """THE VIEW CHOSEN, NAVIGATION (independent review before UX-M2): kept for the next opening, the last chosen on any
+    device winning — never refused as older, never bumping the version of the proposed views changed, never touching
+    them nor « My columns »; an open page keeps the view it shows (`SCRIPT`, `adopt`)."""
+    if view not in VIEW_IDS:
+        raise ValueError("unknown view")
+    from pathlib import Path
+    from . import profile
+    with profile.locked(root):
+        whole = profile._doc(root) or {}
+        m = whole.get("markets") if isinstance(whole.get("markets"), dict) else {}
+        try:
+            got = clean_views(m["views"]) if m.get("views") is not None else {"custom": {}}
+        except (ValueError, TypeError, AttributeError):
+            got = {"custom": {}}
+        new = dict(whole, markets=dict(m, views=dict(got, view=view)))
+        profile._atomic(Path(root) / profile.PROFILE, new)
+    return load(root)
 
 
 def save_scope(root, sc, *, at_ms: int) -> dict:
@@ -661,6 +683,9 @@ def value_text(metric: str, x) -> str:
     if metric in ("funding", "spot_cvd_pct", "volatility"):
         return ("+" if metric == "spot_cvd_pct" and x > 0 else "") + pct(x)
     q = D(str(x)).quantize(D("0.1"))
+    #: A CHANGE TOO SMALL FOR ONE DECIMAL KEEPS ITS SIGN (independent review: « OI 0.0% » under « Open interest % > 0 »)
+    if q == 0 and x != 0:
+        q = D(str(x)).quantize(D("0.01"))
     return ("↑ " if q > 0 else "↓ " if q < 0 else "") + f"{abs(q)}%"
 
 
@@ -940,7 +965,8 @@ var TAB={};
 function viewCols(o){if(o.view==="mine")return o.mine;var g=(o.custom||{})[o.view];return g?g.columns:D.proposed[o.view];}
 function tabOf(o){var t=TAB[o.view];if(t==null){try{var x=sessionStorage.getItem("oiTab."+o.view);if(x!=null)t=+x;}catch(e){}}
   if(t==null||isNaN(t))t=o.view==="mine"?o.mphone:0;return t>=0&&t<o.columns.length?t:0;}
-function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v,view:j.view||"mine",
+//: AN OPEN PAGE KEEPS THE VIEW IT SHOWS (independent review before UX-M2): another device's choice opens next time
+function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v,view:C?C.view:(j.view||"mine"),
     custom:JSON.parse(JSON.stringify(j.custom||{})),mine:j.mine===false?[]:JSON.parse(JSON.stringify(j.columns||[])),mphone:j.phone||0};
   o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);C=o;}
 adopt(D.config);
@@ -1097,8 +1123,11 @@ function snap(){return JSON.parse(JSON.stringify(C));}
 function save(next,say){if(!saving())CK=snap();
   if(C.view==="mine"){C.mine=next.columns;C.mphone=next.phone;WM=true;}else{C.custom[C.view]={columns:next.columns};WV=true;}
   C.columns=next.columns;C.phone=next.phone<next.columns.length?next.phone:0;TAB[C.view]=C.phone;draw();CS=say;if(!CB)cflush();}
-function setView(id){if(!saving())CK=snap();C.view=id;C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};WV=true;
-  draw();if(window.oiFilters)window.oiFilters.draw();if(!CB)cflush();}
+//: THE VIEW CHOSEN IS NAVIGATION: shown at once, kept for the next opening — never refused, never a change to undo
+function setView(id){C.view=id;C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
+  draw();if(window.oiFilters)window.oiFilters.draw();
+  fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({view:id})}).catch(function(){});}
 function resetView(say){if(!saving())CK=snap();delete C.custom[C.view];C.columns=JSON.parse(JSON.stringify(D.proposed[C.view]));
   C.phone=0;TAB[C.view]=0;WV=true;CS=say;draw();if(!CB)cflush();}
 function cback(j,say,line){WM=WV=false;CB=false;if(j&&j.stale)adopt(j);else if(CK)C=CK;draw();if(window.oiFilters)window.oiFilters.draw();

@@ -125,6 +125,12 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     assert _re.findall(r'<div class="dfh"><span>([^<]+)</span>', html) == ["Activity", "Price", "Positioning", "Flows", "Risk &amp; liquidity"]
     sheet = html.split('<template id="oidat-positioning"')[1].split("</template>")[0]
     assert "Common readings" in sheet and "Price down, open interest up" in sheet
+    assert "hourly data to" in text(html)
+    #: A FACTS PASS OLDER THAN ITS TWO HOURS: its rows absent, and no hour said for them (independent review)
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 3 * 3_600_000, "markets": {"AVAX": {
+        "rsi": {"1D": "63.46"}}}}))
+    stale = panel()
+    assert "RSI 14" not in text(stale) and "hourly data to" not in text(stale) and "Updated" in text(stale)
     #: MARKETS' TIMEFRAME OPENS IT, never written by it
     from openinterests.research.momentum_breakout import columns
     columns.save_scope(s.root, {"tf": "4h", "types": [], "where": []}, at_ms=s.now_ms())

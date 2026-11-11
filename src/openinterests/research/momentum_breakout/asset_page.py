@@ -215,7 +215,10 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     #: « UPDATED » SAYS BOTH TIMES WHEN THEY DIFFER (§1.2): the capture's, and the last hour closed in the hourly pass
     cap_at = (capture or {}).get("t_ms")
     own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
-    hourly = int(own) // 3_600_000 * 3_600_000 if own and any(r[2] for g in rows.values() for r in g) else None
+    #: ONLY WHEN A VALUE OF THE HOURLY PASS IS SHOWN (independent review: a pass older than its two hours shows none)
+    shown_hourly = any((f.get(m) or {}) for m in columns.FROM_FACTS if m != "volume_usd") or any(
+        w != "24h" for w in (f.get("volume_usd") or {}) if (f.get("volume_usd") or {}).get(w) is not None)
+    hourly = int(own) // 3_600_000 * 3_600_000 if own and shown_hourly else None
     foot = ("" if not cap_at else f"Updated {ui.paris(cap_at)}" + (f" · hourly data to {ui.paris(hourly)}"
                                                                     if hourly and ui.paris(hourly) != ui.paris(cap_at) else ""))
     return (f'<div class="clist dlist" data-period="{tf}"><div class="dband" role="tablist">{band}</div>'

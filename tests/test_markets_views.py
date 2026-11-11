@@ -226,3 +226,28 @@ def test_eight_columns_with_names_of_32_characters_are_each_a_tab_whole():
     assert 'data-ct="7" class="on"' in tabs and "+ Column" not in tabs          # eight: no more to add
     #: THE ACTIVE TAB'S COLUMN IS THE ONE A PHONE SHOWS
     assert '<section class="rd ph" data-col="7">' in page
+
+
+# -- independent review, before presenting ----------------------------------------------------------------------------
+
+def test_the_view_chosen_is_navigation_never_refused_nor_overwriting_a_changed_view(tmp_path):
+    """Independent review, objection 2: a view chosen on a second device was refused as « changed elsewhere ». The view
+    a page shows is its own; the last one chosen is kept for the next opening, last chosen wins, never a version
+    conflict, never touching the proposed views changed."""
+    write(tmp_path, VINCENT)
+    cols = [dict(c) for c in columns.PROPOSED["overview"]]
+    cols[0]["order"] = "lowest"
+    kept = columns.save(tmp_path, {"view": "overview", "custom": {"overview": {"columns": cols}}}, at_ms=40)
+    #: another device, which never saw version 40, chooses Flows: kept, the change to Overview untouched
+    got = columns.save(tmp_path, {"view": "flows"}, at_ms=41)
+    assert got["view"] == "flows" and got["custom"] == kept["custom"] and got["views_v"] == kept["views_v"]
+    assert columns.load(tmp_path)["columns"] == VINCENT["columns"]
+    with pytest.raises(ValueError):
+        columns.save(tmp_path, {"view": "nowhere"}, at_ms=42)
+
+
+def test_a_change_too_small_for_one_decimal_keeps_its_sign():
+    """Independent review, objection 3: « OI 0.0% » under a rule « Open interest % > 0 »."""
+    assert columns.value_text("oi_change", D("0.03")) == "↑ 0.03%"
+    assert columns.value_text("price_change", D("-0.04")) == "↓ 0.04%"
+    assert columns.value_text("oi_change", D("0")) == "0.0%" and columns.value_text("oi_change", D("0.06")) == "↑ 0.1%"
