@@ -45,7 +45,14 @@ def test_any_market_of_the_capture_has_its_page_and_no_other(tmp_path, sdk_types
 
 
 def test_the_origin_column_on_the_left_its_row_marked(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import columns
     s = scene(tmp_path)
+    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): a profile that kept nothing opens on Overview, Volume × first
+    left = s.desk.asset_page("avax", "0").split('<aside class="lp">')[1].split("</aside>")[0]
+    assert '<span class="ctn">Volume ×</span>' in left
+    #: « MY COLUMNS » KEPT: its first column, the asset's row marked
+    columns.save(s.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)
+    columns.save_scope(s.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
     page = s.desk.asset_page("avax", "0")
     left = page.split('<aside class="lp">')[1].split("</aside>")[0]
     assert '<span class="ctn">Open interest $</span>' in left
@@ -79,21 +86,55 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
 
 
 def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
+    """DATA ON ITS OWN PERIOD (metrics mandate rev. 3, §1.6): a band of the four periods opening on Markets' timeframe;
+    the rows under their family, a row not read absent; Open interest $ and Price % · 24h in the header only."""
+    import re as _re
     s = scene(tmp_path)
-    data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
-    #: the value on the right, its detail before it (Vincent's test, 2026-11-08)
-    assert "Open interest $ 0.7% of all $21.0M" in data and "Funding rate % −8.8%/yr −0.0010%/h" in data
-    assert "Volume %" not in data and "Price %" not in data and "RSI" not in data       # no facts pass: nothing said
-    #: THE HOURLY FACTS PASS (the Builder's values): Price %, RSI 14 · 4H, ADX 14 · 4H
+
+    def panel():
+        return s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0]
+
+    def row(html, label, period=None):
+        """The text of a row, at its period when it follows one."""
+        got = _re.search(r'<div class="cr"' + (f' data-p="{period}"' if period else "") + r'><span>' + _re.escape(label)
+                         + r"</span>(.*?)</div>", html, _re.S)
+        return got and text(got.group(1))
+    html = panel()
+    #: the value on the right, its detail before it (Vincent's test, 2026-11-08); Funding as today, its own unit
+    assert row(html, "Funding rate %") == "−8.8%/yr −0.0010%/h" and row(html, "Volume Perps $", "24h") == "$50.0M"
+    rows = _re.findall(r'<div class="cr"[^>]*><span>([^<]+)</span>', html)
+    assert "Open interest $" not in rows and not any(r.startswith(("Price %", "RSI")) for r in rows)
+    assert '<div class="clist dlist" data-period="24h">' in html
+    #: THE HOURLY FACTS PASS, every period
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
-        "price_change": {"24h": "5"}, "rsi": {"4h": "63.46"}, "adx": {"4h": "21.2"},
-        "spot_cvd": {"24h": "1200000"}, "spot_cvd_pct": {"24h": "3.04"}}}}))
-    data = text(s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0])
-    assert "Price % · 24h +5.0%" in data and "RSI 14 · 4H 63.5" in data and "ADX 14 · 4H 21.2" in data
-    #: CVD SPOT, THE SAME NUMBER AS MARKETS' COLUMN (one thing, one place): the facts pass's, in the column's words;
-    #: then the order of the validated mock-up (a6): flows before the indicators
-    assert "CVD Spot $ · 24h +3.0% of volume · Binance +$1.2M" in data
-    assert data.index("CVD Spot $") < data.index("RSI 14")
+        "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "4h": "40"},
+        "adx": {"1D": "21.2"}, "volume_x": {"24h": "1.4", "7d": "1.2"}, "volume_usd": {"7d": "20500000"},
+        "spot_cvd": {"24h": "1200000"}, "spot_cvd_pct": {"24h": "3.04"},
+        "cvd_perps": {"24h": "-332400000"}, "cvd_perps_pct": {"24h": "-2.6"}}}}))
+    html = panel()
+    band = text(html.split('<div class="dband"')[1].split("</div>")[0])
+    assert band.split(">", 1)[1].strip() == "1h −0.4% 4h 0.0% 24h +5.0% 7d −5.6%"
+    assert row(html, "Volume Perps $", "24h") == "1.4× usual $50.0M" and row(html, "Volume Perps $", "7d") == "1.2× usual $20.5M"
+    assert row(html, "RSI 14 · 1D", "24h") == "63.5" and row(html, "RSI 14 · 4H", "4h") == "40.0"
+    assert row(html, "ADX 14 · 1D", "24h") == "21.2" and row(html, "RSI 14 · 1W", "7d") is None
+    #: SPOT AND PERPS ONE UNDER THE OTHER, each its share of its own venue's volume (§1.2)
+    assert row(html, "CVD Spot $", "24h") == "+3.0% of volume · Binance +$1.2M"
+    assert row(html, "CVD Perps $", "24h") == "−2.6% of volume · Binance −$332.4M"
+    assert html.index("CVD Spot $") < html.index("CVD Perps $")
+    #: EACH FAMILY'S ⓘ, ITS SHEET: a crypto's Positioning with its common readings
+    assert _re.findall(r'<div class="dfh"><span>([^<]+)</span>', html) == ["Activity", "Price", "Positioning", "Flows", "Risk &amp; liquidity"]
+    sheet = html.split('<template id="oidat-positioning"')[1].split("</template>")[0]
+    assert "Common readings" in sheet and "Price down, open interest up" in sheet
+    assert "hourly data to" in text(html)
+    #: A FACTS PASS OLDER THAN ITS TWO HOURS: its rows absent, and no hour said for them (independent review)
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 3 * 3_600_000, "markets": {"AVAX": {
+        "rsi": {"1D": "63.46"}}}}))
+    stale = panel()
+    assert "RSI 14" not in text(stale) and "hourly data to" not in text(stale) and "Updated" in text(stale)
+    #: MARKETS' TIMEFRAME OPENS IT, never written by it
+    from openinterests.research.momentum_breakout import columns
+    columns.save_scope(s.root, {"tf": "4h", "types": [], "where": []}, at_ms=s.now_ms())
+    assert '<div class="clist dlist" data-period="4h">' in panel()
 
 
 # -- in a real browser -----------------------------------------------------------------------------------------------
@@ -213,6 +254,41 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
     p.wait_for_selector(".psay:not(:empty)")
     assert manual.draft(s.root, "AVAX")["stop"] == "10"
     srv.server.shutdown()
+
+
+def test_data_s_band_changes_its_rows_alone_and_its_info_opens_its_sheet(tmp_path, sdk_types, browser):
+    """METRICS MANDATE §1.6 (D4): a case of Data's band changes this tab's rows — never Markets' setting (no request), the
+    chart's unit; a family's ⓘ opens its sheet, a crypto's Positioning with its readings."""
+    s = scene(tmp_path)
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
+        "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "1W": "47.9"},
+        "volume_x": {"24h": "1.4", "7d": "1.2"}, "volume_usd": {"7d": "20500000"}, "oi_change": {}}}}))
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    posts = []
+    p.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "127.0.0.1" in r.url else None)
+    p.goto(srv.url())
+    shown = lambda: [x.strip() for x in p.locator('.dlist .cr:visible > span:first-child').all_inner_texts()]  # noqa: E731
+    assert "RSI 14 · 1D" in shown() and "RSI 14 · 1W" not in shown()
+    chart_tf = p.evaluate("(document.querySelector('[data-tf].on')||{}).textContent||''")
+    p.wait_for_load_state("networkidle")
+    posts.clear()
+    p.click('.dband [data-p="7d"]')
+    assert "RSI 14 · 1W" in shown() and "RSI 14 · 1D" not in shown()
+    assert p.inner_text('.dlist .cr:visible:has(> span:text-is("Volume Perps $")) .cv') .replace("\n", " ") == "1.2× usual $20.5M"
+    assert posts == [] and columns_kept(s) and p.evaluate(
+        "(document.querySelector('[data-tf].on')||{}).textContent||''") == chart_tf
+    p.click('.dfi[data-sheet="oidat-positioning"]')
+    p.wait_for_selector(".cpop")
+    assert "Common readings" in p.inner_text(".cpop") and "Price up, open interest down" in p.inner_text(".cpop")
+    srv.server.shutdown()
+
+
+def columns_kept(s) -> bool:
+    """Markets' setting as a profile that never saved one has it: the band wrote nothing."""
+    from openinterests.research.momentum_breakout import columns
+    return "scope_v" not in columns.load(s.root) and "views_v" not in columns.load(s.root)
 
 
 def test_one_press_places_the_order_from_the_page_no_message(tmp_path, sdk_types, browser):

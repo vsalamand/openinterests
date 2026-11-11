@@ -261,7 +261,9 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
         if x is None:
             why[f"volume_x|{w}"] = reason
         else:
-            put("volume_x", w, x)
+            #: THREE DECIMALS KEPT (shown with one): a ratio needs no more, and Markets' page carries it for every market
+            #: and period — the server and the page rank on this same value
+            put("volume_x", w, x.quantize(D("0.001")))
     #: BINANCE'S SPOT 1H ROWS {open: (delta base, quote volume $, delta $)}: its volume, its change, its CVD in dollars and
     #: as a share of its volume — A RATIO, Σ delta ÷ Σ volume of the same hours, never a sum of hourly shares
     rows = (r.spot or {}).get("1h")
@@ -366,7 +368,9 @@ def asked(config: dict) -> dict:
     """`{source: {metric, …}}`: the other sources Markets' columns ask (§0quinquies.12) — nothing else is read."""
     from openinterests.research.momentum_breakout import columns
     out = {}
-    for c in (config or {}).get("columns") or ():
+    #: « MY COLUMNS » AND EVERY PROPOSED VIEW CHANGED (metrics mandate §1.5): what any view shows is read
+    views = [col for v in ((config or {}).get("custom") or {}).values() for col in (v or {}).get("columns") or ()]
+    for c in [*((config or {}).get("columns") or ()), *views]:
         src = c.get("source")
         if src and src != columns.METRICS[c["metric"]]["source"]:
             out.setdefault(src, set()).add(c["metric"])

@@ -22,11 +22,16 @@ playwright = pytest.importorskip("playwright.sync_api")
 class Scene:
     """The site's Markets rendered from the configuration kept in `root`, served with the desk's endpoint."""
 
-    def __init__(self, tmp_path):
+    def __init__(self, tmp_path, *, kept=True):
         from openinterests.research.momentum_breakout.web_decide import Desk
         self.root, self.site = tmp_path / "root", tmp_path / "site"
         self.root.mkdir()
         self.site.mkdir()
+        #: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND AN EMPTY BAR: its « My columns » (metrics mandate §1.5) — one
+        #: that kept nothing opens on Overview (`tests/test_markets_views_browser.py`)
+        if kept:
+            columns.save(self.root, {"columns": [dict(c) for c in columns.DEFAULT], "phone": 0}, at_ms=1)
+            columns.save_scope(self.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
         self.desk = Desk.__new__(Desk)
         self.desk.service = type("S", (), {"_momentum": self.root})()
         self.desk.clock = lambda: CAP["t_ms"] / 1000
@@ -184,13 +189,14 @@ def test_each_gesture_is_kept_on_the_server_and_rendered_alike(tmp_path, browser
 
 def test_a_refusal_keeps_the_menu_open_and_says_why(tmp_path, browser):
     scene = Scene(tmp_path)
+    kept = columns.load(scene.root)
     p = _open(browser, scene.serve())
     p.click('[data-col="1"] [data-act="filter"]')
     p.fill(".cpop .pv", "a lot")
     p.click(".cpop .pgo")
     p.wait_for_selector(".cpop .psay:not(:empty)")
     _settled(p)
-    assert "number" in p.inner_text(".cpop .psay") and columns.load(scene.root) == columns.default()
+    assert "number" in p.inner_text(".cpop .psay") and columns.load(scene.root) == kept
 
 
 def test_a_phone_shows_one_column_and_its_menu_is_a_sheet(tmp_path, browser):

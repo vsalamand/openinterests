@@ -235,8 +235,8 @@
   "position-sui": "892bd9bc6d745d1cb22b395241ecb16863b0b6325189e21965b184fa2d4016ab",
   "positions": "67b54648e2d1236827046216e816dea5a6cd9271b508684830bc5d664e392a05",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
-  "screener-0601": "5acb491ae816cf3d639868830583fe4a27b77d95a7fc24aa6c2b4fc8681358b2",
-  "screener": "d73828ff65d26141a0a02295102aad78d35a3a00fc329db2c33c5efaf88a0a0a",
+  "screener-0601": "7b91b379550f7d99e36fb695d70cf293c87fd747763513d0ebdb4f66c610356b",
+  "screener": "ed0ca8413973db42839cf3578b66a481f1c13b196500f545909a9f54e45175c5",
   "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
   "trade-closed": "1fccb2ce532870a00d54ccd20915d8833cf1e37888616369240794b0d2b412e9",
   "profile-notifications-close": "94b4478a3e3f2d7bc925c237306c005c44a50e3327411412b9881685d7bc85b4",
@@ -518,5 +518,17 @@
   ],
   "what": "on a desktop, Risk, Set my risk, Settings and Notifications one centred column 640 px wide; Set my risk's Continue 28 px under its field; Notifications' « ‹ Back » and title as Settings' (its round button gone, on a phone too, an ordinary correction of the overall review 52)",
   "status": "validated by Vincent, 2026-11-10"
+ },
+ "metrics_ux_m2": {
+  "at": "2026-11-11",
+  "by": "Vincent",
+  "words": "« Je valide les écrans Markets et Data présentés sur la tête 312dd96b de #1287, ainsi que les écarts déclarés : Data sur une colonne à cette largeur, périodes explicites dans les critères, onglets au-dessus du titre et maintien de la vue sur une page ouverte. » (Vincent, 2026-11-11)",
+  "pages": [
+   "screener-0601",
+   "screener"
+  ],
+  "what": "metrics mandate revision 4, lots C and D (UX-M2, https://claude.ai/artifact/2uS5hV9CLgJEyPrgusGySH): Markets' views (My columns, Overview, Price × open interest, Flows), families and their ⓘ, a phone's tabs, a new profile on Overview with the initial filter « Volume Perps $ ≥ 1M » at 24h, each criterion with its period; Data at its own period; the registry's metadata in the page's data; the minor fix asked with the validation: the 24h volume under Volume × and Volume % says « · 24h » when the bar's period is another",
+  "status": "validated by Vincent, 2026-11-11",
+  "from": "PR #1287 metrics/c-markets"
  }
 }

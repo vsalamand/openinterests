@@ -119,60 +119,111 @@ def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
     return f'<div class="btabs">{bar}</div>{body}'
 
 
-def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str | None", books: "str | None") -> str:
-    """DATA, A LIST (Vincent, 2026-11-02: the name on the left, the value on the right): every metric read now for this
-    asset, in Markets' names and units — the spot CVD and the book's depth read by the browser from the public venues,
-    as the trade page's Positioning reads them. Nothing written where nothing is read."""
+#: DATA'S PERIODS (metrics mandate rev. 3, §1.6): Markets' timeframes; an indicator's candles as TradingView names them
+PERIODS = ("1h", "4h", "24h", "7d")
+CANDLES = {"1h": "1H", "4h": "4H", "24h": "1D", "7d": "1W"}
+#: WHERE EACH FAMILY STANDS ON A DESKTOP (the validated mockups, two columns): Activity beside Positioning, Price beside
+#: Flows, Risk & liquidity under Price; one list on a phone, the families' order
+AREA = {"activity": "a", "positioning": "b", "price": "c", "flows": "d", "risk": "e"}
+
+
+def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str | None", books: "str | None",
+             tf: str = "24h", extra=None) -> str:
+    """DATA ON ITS OWN PERIOD (metrics mandate rev. 3, §1.6, D4; the mockups validated by Vincent on 2026-11-11): a band
+    of the four periods, each with its Price %, opening on Markets' timeframe and changing this tab alone — never
+    Markets, the chart or a setting —; the rows under their family's name and ⓘ, each family's sheet behind it; the
+    value on the right, its detail before it. A row whose value is not read does not exist, nor a family without a
+    row. Volume, Volume ×, RSI and ADX on the period's candles, Open interest % and both CVDs follow the period;
+    Funding, Volatility and the book's depth keep their own unit. Open interest $ and Price % · 24h are in the header."""
     if f is None:
         return ""
+    from . import metrics as reg
+
     def sg(x):
-        return ("+" if x >= 0 else "−") + f"{abs(x).quantize(D('0.1'))}%"
+        q = D(str(x)).quantize(D("0.1"))
+        return ("+" if q > 0 else "−" if q < 0 else "") + f"{abs(q)}%"
+
     def cls(x):
-        return "pos" if x >= 0 else "neg"
-    rows = []
-    ch = (f.get("price_change") or {}).get("24h")
-    if ch is not None:
-        rows.append(("Price % · 24h", f'<b class="{cls(ch)}">{sg(ch)}</b>'))
-    vc = (f.get("volume_change") or {}).get("24h")
-    if vc is not None:
-        rows.append(("Volume % · 24h", f'<b class="{cls(vc)}">{sg(vc)}</b><i>{h(ui.money_short(f["volume"]))}</i>'))
-    rows.append(("Open interest $", f'<b>{h(ui.money_short(f["oi"]))}</b>'
-                 + (f'<i>{columns.pct(f["oi"] / oi_total * 100)} of all</i>' if oi_total else "")))
-    oc = (f.get("oi_change") or {}).get("24h")
-    if oc is not None:
-        rows.append(("Open interest % · 24h", f'<b class="{cls(oc)}">{sg(oc)}</b>'))
+        q = D(str(x)).quantize(D("0.1"))
+        return "pos" if q > 0 else "neg" if q < 0 else ""
+
+    def at(m, w):
+        return (f.get(m) or {}).get(w)
+
+    def cell(value, detail=""):
+        return (f"<i>{detail}</i>" if detail else "") + value
+    tf = tf if tf in PERIODS else "24h"
+    rows = {fam["id"]: [] for fam in reg.FAMILIES}
+
+    def put(fam, label, value, period=None):
+        rows[fam].append((label, value, period))
+    for w in PERIODS:
+        v, x = at("volume_usd", w), at("volume_x", w)
+        if v is not None:
+            put("activity", "Volume Perps $", cell(f"<b>{h(ui.money_short(v))}</b>",
+                                                   f"{h(columns.value_text('volume_x', x))} usual" if x is not None else ""), w)
+        v = at("volume_spot", w)
+        if v is not None:
+            put("activity", "Volume Spot $", cell(f"<b>{h(ui.money_short(v))}</b>", "Binance"), w)
+        for m, name in (("rsi", "RSI 14"), ("adx", "ADX 14")):
+            x = at(m, columns.CANDLE_WORD.get(w, w))
+            if x is not None:
+                put("price", f"{name} · {CANDLES[w]}", f"<b>{x.quantize(D('0.1'))}</b>", w)
+        x = at("oi_change", w)
+        if x is not None:
+            put("positioning", "Open interest %", f'<b class="{cls(x)}">{sg(x)}</b>', w)
+        for m, share, name in (("spot_cvd", "spot_cvd_pct", "CVD Spot $"), ("cvd_perps", "cvd_perps_pct", "CVD Perps $")):
+            x, y = at(m, w), at(share, w)
+            if x is not None:
+                put("flows", name, cell(f'<b class="{cls(x)}">{h(columns.value_text(m, x))}</b>',
+                                        (f"{h(columns.value_text('spot_cvd_pct', y))} of volume · " if y is not None
+                                         else "") + "Binance"), w)
+            elif m == "spot_cvd" and w == "24h" and cvd_pair:
+                #: THE BROWSER'S OWN READ, the same venue and period, only without the facts pass's
+                put("flows", name, f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>', w)
     fr = f.get("funding")
     if fr is not None:
-        rows.append(("Funding rate %", f'<b class="{cls(fr)}">{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h</b>'
-                                       f'<i>{columns.pct(fr * 24 * 365 * 100)}/yr</i>'))
-    #: CVD SPOT, THE SAME NUMBER AS MARKETS' COLUMN (one thing, one place): the facts pass's, in the column's words;
-    #: the browser's own read only without it
-    cv, share = (f.get("spot_cvd") or {}).get("24h"), (f.get("spot_cvd_pct") or {}).get("24h")
-    if cv is not None:
-        rows.append(("CVD Spot $ · 24h", f'<b class="{cls(cv)}">{h(columns.value_text("spot_cvd", cv))}</b><i>'
-                     + (f'{h(columns.value_text("spot_cvd_pct", share))} of volume · ' if share is not None else "")
-                     + "Binance</i>"))
-    elif cvd_pair:
-        rows.append(("CVD Spot $ · 24h", f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>'))
-    if books:
-        rows.append(("OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>'))
-    #: THE INDICATORS AFTER THE FLOWS, as the validated mock-up (a6); Volatility first, the order size's measure, on its
-    #: Daily candles (Portfolio mandate rev. 3 §1.7)
-    vol = (f.get("volatility") or {}).get("1D")
+        put("positioning", "Funding rate %", cell(f'<b class="{cls(fr)}">{"−" if fr < 0 else ""}'
+                                                  f'{abs(fr * 100).quantize(D("0.0001"))}%/h</b>',
+                                                  f"{columns.pct(fr * 24 * 365 * 100)}/yr"))
+    vol = at("volatility", "1D")
     if vol is not None:
-        rows.append(("Volatility · 1D", f"<b>{h(columns.value_text('volatility', vol))}</b>"))
-    for m, label in (("rsi", "RSI 14 · 4H"), ("adx", "ADX 14 · 4H")):
-        x = (f.get(m) or {}).get("4h")
-        if x is not None:
-            rows.append((label, f"<b>{x.quantize(D('0.1'))}</b>"))
-    at = (capture or {}).get("t_ms")
-    #: THE VALUE ON THE RIGHT, ITS DETAIL BEFORE IT (Vincent's test, 2026-11-08: « toutes les métriques en gras sur la
-    #: droite, alignées à droite […] les petites infos en grisé à gauche du prix »)
-    import re as _re
-    rows = [(k, _re.sub(r"(?s)^(<b[^>]*>.*?</b>)(<i>.*</i>)$", r"\2\1", v)) for k, v in rows]
-    return ('<div class="clist">' + "".join(f'<div class="cr"><span>{k}</span><span class="cv">{v}</span></div>'
-                                            for k, v in rows)
-            + (f'<div class="cfoot">Updated {ui.paris(at)}</div>' if at else "") + "</div>")
+        put("risk", "Volatility · 1D", f"<b>{h(columns.value_text('volatility', vol))}</b>")
+    if books:
+        put("risk", "OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>')
+    #: ORDERED AS THE FAMILY'S ROWS ARE (the mockups): each label's first appearance, its periods after it
+    crypto = f.get("type") == "Crypto"
+    fams, sheets = [], []
+    for fam in reg.FAMILIES:
+        got = rows[fam["id"]]
+        if not got:
+            continue
+        order = list(dict.fromkeys(label.split(" · ")[0] for label, _v, _p in got))
+        got.sort(key=lambda r: order.index(r[0].split(" · ")[0]))
+        ins = sorted({p for *_x, p in got if p}, key=PERIODS.index) if all(p for *_x, p in got) else list(PERIODS)
+        body = "".join(f'<div class="cr"{f" data-p={chr(34)}{p}{chr(34)}" if p else ""}><span>{label}</span>'
+                       f'<span class="cv">{v}</span></div>' for label, v, p in got)
+        ident = f"oidat-{fam['id']}"
+        fams.append(f'<div class="dfam" style="grid-area:{AREA[fam["id"]]}" data-in="{" ".join(ins)}">'
+                    f'<div class="dfh"><span>{h(fam["name"])}</span><button type="button" class="dfi" '
+                    f'data-sheet="{ident}" aria-label="{h(fam["name"])}">{ui.ICON_INFO}</button></div>{body}</div>')
+        sheets.append(ui.sheet(ident, fam["name"], reg.sheet_body(fam["id"], crypto=crypto)))
+    band = "".join(f'<button type="button" role="tab" data-p="{w}" aria-selected="{"true" if w == tf else "false"}">'
+                   f'<span>{w}</span>' + ("" if at("price_change", w) is None else
+                                          f'<b class="{cls(at("price_change", w))}">{sg(at("price_change", w))}</b>')
+                   + "</button>" for w in PERIODS)
+    #: « UPDATED » SAYS BOTH TIMES WHEN THEY DIFFER (§1.2): the capture's, and the last hour closed in the hourly pass
+    cap_at = (capture or {}).get("t_ms")
+    own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
+    #: ONLY WHEN A VALUE OF THE HOURLY PASS IS SHOWN (independent review: a pass older than its two hours shows none)
+    shown_hourly = any((f.get(m) or {}) for m in columns.FROM_FACTS if m != "volume_usd") or any(
+        w != "24h" for w in (f.get("volume_usd") or {}) if (f.get("volume_usd") or {}).get(w) is not None)
+    hourly = int(own) // 3_600_000 * 3_600_000 if own and shown_hourly else None
+    foot = ("" if not cap_at else f"Updated {ui.paris(cap_at)}" + (f" · hourly data to {ui.paris(hourly)}"
+                                                                    if hourly and ui.paris(hourly) != ui.paris(cap_at) else ""))
+    return (f'<div class="clist dlist" data-period="{tf}"><div class="dband" role="tablist">{band}</div>'
+            f'<div class="dfams">{"".join(fams)}</div>' + (f'<div class="cfoot">{foot}</div>' if foot else "")
+            + "</div>" + "".join(sheets))
 
 
 # -- the trade panel, a preparation ----------------------------------------------------------------------------------
@@ -860,7 +911,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: D4 HERE TOO (independent review of L3): a late capture shows no value, said as on Markets
     stale = columns.is_stale(capture, now_ms)
     cfg = config or columns.default()
-    i = origin if origin is not None and 0 <= origin < len(cfg["columns"]) else 0
+    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): the one the row was opened from
+    shown = columns.view_columns(cfg)
+    i = origin if origin is not None and 0 <= origin < len(shown) else 0
     #: THE LEFT PANE WORKS AS MARKETS' COLUMN (Vincent's test, 2026-11-03: « on ne peut pas renommer, les filtres ne
     #: marchent pas »): Markets' script, this one column, its next rows on scroll
     #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
@@ -871,9 +924,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
     left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope"))
             + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
-            + '<div class="board">' + columns.column(table, cfg["columns"][i], states=states, hrefs=hrefs,
-                                                                     index=i, here=coin, net=net, off=off,
-                                                                     scope=cfg.get("scope"), cats_read=cats)
+            + '<div class="board">' + (columns.column(table, shown[i], states=states, hrefs=hrefs,
+                                                                      index=i, here=coin, net=net, off=off,
+                                                                      scope=cfg.get("scope"), cats_read=cats) if shown else "")
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
                                       off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture))
             + f"<script>{markets_filters.SCRIPT}</script></aside>")
@@ -895,7 +948,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     orders, position, hist = orders_tab(state, rows), position_tab(state), history_tab(list(history), chosen=trade)
     #: OPENED FROM THE JOURNAL, ITS HISTORY FIRST (independent review, objection 3): the trade chosen, marked
     active = ("History" if trade is not None and hist else "Position" if position else "Orders" if any(o["open"] for o in rows) else "Data")
-    below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books),
+    below = tabs({"Data": data_tab(coin, f, oi_total=oi_total, capture=capture, cvd_pair=cvd_pair, books=books,
+                                   tf=(cfg.get("scope") or {}).get("tf") or "24h", extra=extra),
                   "Orders": orders, "Position": position, "History": hist}, active=active,
                  counts={"Orders": sum(1 for o in rows if o["open"]), "Position": 1 if position else 0,
                          "History": len(history)})
@@ -921,6 +975,11 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
 SCRIPT = r"""(function(){
 //: A TAB NEVER MAKES THE PAGE JUMP (Vincent, 2026-11-10: « c'est comme si la page sautait et remontait tout en haut »):
 //: the tabs' area keeps the tallest height it showed, so a shorter panel never shortens the page under the reader
+//: DATA'S PERIOD (metrics mandate §1.6): a case of the band changes this tab's rows alone — never Markets, the chart or
+//: a setting
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".dband [data-p]");if(!b)return;
+  var l=b.closest(".dlist");l.dataset.period=b.dataset.p;
+  l.querySelectorAll(".dband [data-p]").forEach(function(x){x.setAttribute("aria-selected",x===b?"true":"false");});});
 document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventListener("click",function(){
   var ps=document.querySelectorAll("[data-panel]"),box=ps.length?ps[0].parentNode:null;
   if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
@@ -1522,6 +1581,24 @@ CSS = """
 .clist .cv b.pos{color:var(--oi-up)}.clist .cv b.neg{color:var(--oi-down)}.clist .cv i{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .clist .cv b em{font-style:normal;font-weight:400;color:var(--oi-sub);margin-left:8px}
 .clist .cfoot{padding-top:10px;color:var(--oi-dim);font-size:var(--oi-fs-sm)}
+/* DATA ON ITS OWN PERIOD (metrics mandate §1.6): the band, the families under their name and ⓘ, one period's rows shown */
+.dband{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 6px}
+.dband button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;padding:6px 10px;border-radius:10px;
+ border:1px solid var(--oi-line2);background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.dband button b{color:var(--oi-text);font-weight:600;font-size:var(--oi-fs-md)}.dband button b.pos{color:var(--oi-up)}.dband button b.neg{color:var(--oi-down)}
+.dband button[aria-selected="true"]{border-color:var(--oi-text);background:var(--oi-raise);color:var(--oi-text)}
+.dfh{display:flex;align-items:center;gap:2px;margin-top:12px;padding-top:10px;border-top:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.dfi{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-6px 0;padding:0;border:0;background:none;
+ color:var(--oi-sub);cursor:pointer}
+.dfi svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.dlist[data-period="1h"] .dfam [data-p]:not([data-p="1h"]),.dlist[data-period="1h"] .dfam:not([data-in~="1h"]){display:none}
+.dlist[data-period="4h"] .dfam [data-p]:not([data-p="4h"]),.dlist[data-period="4h"] .dfam:not([data-in~="4h"]){display:none}
+.dlist[data-period="24h"] .dfam [data-p]:not([data-p="24h"]),.dlist[data-period="24h"] .dfam:not([data-in~="24h"]){display:none}
+.dlist[data-period="7d"] .dfam [data-p]:not([data-p="7d"]),.dlist[data-period="7d"] .dfam:not([data-in~="7d"]){display:none}
+/* TWO COLUMNS WHERE THE TAB HAS THE WIDTH FOR THEM (the validated mockups' desktop): the tab's own width, not the
+   window's — under the chart it is narrower than a phone's list would need for two */
+.dlist{container-type:inline-size}
+@container (min-width:720px){.dfams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a b" "c d" "e .";column-gap:32px;align-items:start}}
 .lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
 .lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:var(--oi-sub);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .lsx button.l{background:rgba(74,222,128,.16);color:var(--oi-up)}.lsx button.s{background:rgba(251,113,133,.16);color:var(--oi-down)}

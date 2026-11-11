@@ -46,5 +46,6 @@ def test_markets_columns_read_the_registry():
         r = reg.REGISTRY[m]
         assert (x["name"], x["windows"], x["desc"], x["source"]) == (r["name"], r["windows"], r["desc"], r["source"])
         assert x["sources"] == r.get("sources", (r["source"],))
-    #: THE ORDER THE PAGE'S DATA AND THE EDITOR'S CHIPS KEEP (no visible change in lot A)
-    assert list(columns.METRICS)[:5] == ["oi", "volume_usd", "volume_spot", "spot_cvd", "funding"]
+    #: THE EDITOR'S CHIPS UNDER THEIR FAMILY (lot C): Volume × with the activity metrics
+    assert [m for m in reg.FAMILY["activity"]["metrics"]][:4] == ["oi", "volume_usd", "volume_spot", "volume_x"]
+    assert columns.METRICS["volume_x"]["family"] == "activity" and columns.METRICS["oi_change"]["short"] == "OI"
