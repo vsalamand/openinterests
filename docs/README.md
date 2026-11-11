@@ -13,6 +13,7 @@ instruction en cours.
 | [`LIVRAISON.md`](LIVRAISON.md) | **Le contrat de livraison** : niveaux de risque et leur preuve, chemin ordinaire, règles de merge, ce qui reste protégé, DORA |
 | [`CONTRAT-CAPITAL.md`](CONTRAT-CAPITAL.md) 🔒 | **Le contrat de capital** : révision R5 : clé d'agent jamais maîtresse, consentement Mainnet explicite, chaque entrée confirmée par Vincent ; paramètres économiques au Profil, aucun montant. Protégé par empreinte (`LIVRAISON.md`) ; toute révision est décidée par Vincent |
 | [`machine/MANUAL-TRADE-PROCESS-MANDATE.md`](machine/MANUAL-TRADE-PROCESS-MANDATE.md) | **Le chantier en cours** : le trade manuel, de Markets à la position (révisions datées en tête) |
+| [`machine/METRICS-MANDATE.md`](machine/METRICS-MANDATE.md) | Le chantier des métriques : familles, Volume ×, vues de Markets, Data sur une période, fiches (ratifié le 2026-11-11) |
 | [`machine/MOMENTUM-TESTNET.md`](machine/MOMENTUM-TESTNET.md) | Le contrat d'exécution sur Testnet, dont l'autorisation permanente (§6) |
 | [`machine/MAINNET-READINESS-PLAN.md`](machine/MAINNET-READINESS-PLAN.md) | Le plan borné vers Mainnet, gardé derrière son propre GO |
 | [`machine/STRATEGY-EXECUTION-MANDATE.md`](machine/STRATEGY-EXECUTION-MANDATE.md) | Le circuit d'ordre commun, que le trade manuel emprunte |
