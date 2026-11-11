@@ -218,8 +218,12 @@ jours, avant de reprendre les stratégies.
 
 **Chantier ouvert le 2026-11-11 : mieux comprendre et utiliser les métriques** (mandat
 `docs/machine/METRICS-MANDATE.md`, révision 3, ratifié par Vincent le 2026-11-11 ; cadrage et maquettes validées
-`openinterests-reviews/54-metrics-cadrage/`, page https://claude.ai/artifact/XLPKka7FawXwZho4fwBeux). Rien n'est
-construit. Le résultat visé :
+`openinterests-reviews/54-metrics-cadrage/`, page https://claude.ai/artifact/XLPKka7FawXwZho4fwBeux ; révision 4 du
+2026-11-11 : les modules de l'empreinte du négociant peuvent changer pour l'affichage, les métadonnées et le calcul des
+métriques, jamais une règle de risque, de taille ou d'exécution). **Avancement** : lots A (#1285, registre, Open
+interest % en contrats) et B (#1286, Volume × et part du CVD Perps dans la passe horaire) mergés et en service sur
+Testnet (93f75d7e) ; passe mesurée sans hausse (837 s, poids 7 528). Lots C et D (Markets, Data) construits, PR #1287,
+**au checkpoint UX-M2** : vrais écrans, vérifications, mesures et écarts dans `openinterests-reviews/54-metrics-cadrage/m2/` (38c4298), page https://claude.ai/artifact/2uS5hV9CLgJEyPrgusGySH ; attend la validation groupée de Vincent, puis réépinglage, merge et déploiement. Le résultat visé :
 - Markets : les métriques rangées en cinq familles ; « Volume × », le volume rapporté à l'habituel de l'actif, heure
   par heure ; quatre vues — « My columns » (les colonnes enregistrées, intactes), Overview, Price × open interest,
   Flows — ; sur téléphone, les colonnes d'une vue en onglets ; un filtre initial « Volume Perps $ ≥ $1M » pour un
