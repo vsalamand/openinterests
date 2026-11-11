@@ -86,6 +86,14 @@ def test_on_a_phone_eight_columns_of_32_characters_are_each_reached_and_edited(t
     p.wait_for_selector('#oitabs [data-ct="7"]:text("Renamed")')
     _settled(p)
     assert columns.load(scene.root)["columns"][7]["name"] == "Renamed"
+    #: THE TAB REMEMBERED FOR THE VISIT: back on Markets, the server's first column, the tab chosen shown at once
+    p.click('#oitabs [data-ct="3"]')
+    scene.render()
+    p.goto(p.url)
+    p.wait_for_selector('#oitabs [data-ct="3"].on', timeout=3000)
+    assert p.is_visible('[data-col="3"]') and not p.is_visible('[data-col="7"]')
+    p.click('#oitabs [data-ct="5"]')
+    assert p.locator(".cpop").count() == 0 and p.is_visible('[data-col="5"]')
 
 
 def test_a_profile_that_kept_nothing_opens_on_overview_and_its_initial_filter_removed_stays_removed(tmp_path, browser):

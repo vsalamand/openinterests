@@ -1061,7 +1061,9 @@ function setScope(sc,v){C.scope=sc;if(v!=null)C.scope_v=v;N={};draw();}
 window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:admit,config:function(){return C;},count:count,
   saving:function(){return saving();},setView:function(id){setView(id);},
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
-watch();
+//: THE TAB REMEMBERED FOR THE VISIT, drawn at once when the server wrote another
+var P0=C.view==="mine"?C.mphone:0;if(!(P0>=0&&P0<C.columns.length))P0=0;
+if(D.only==null&&C.phone!==P0)draw();else watch();
 var P=null,S=null;
 function close(){fclose();if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
 //: A FAMILY'S SHEET OVER THE EDITOR (§1.7): the app's sheet, its content the page's template; closed alone
