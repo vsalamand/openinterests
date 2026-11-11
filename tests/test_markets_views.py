@@ -185,12 +185,19 @@ def test_flows_spot_floor_keeps_a_tiny_spot_volume_out_of_every_column_ranked_by
 def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
     assert '<div class="cdsc rule">CVD Spot % &gt; 0 · CVD Perps $ &lt; 0 · Volume Spot $ 24h ≥ $1M · Binance</div>' in page
+    #: ITS RULE SAYS ITS METRIC: no second line repeating it (one thing, one place)
+    assert 'class="chd2"' not in page.split('data-col="2"')[1].split("</section>")[0]
     aero = page.split('data-col="2"')[1].split('data-coin="AERO"')[1].split("</a>")[0]
     assert '+25.5%</div><div class="sub lv">Perps −$284.0K</div>' in aero
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="pxoi", scope=NO_FILTER))
     assert '<div class="cdsc rule">Price % &lt; 0 · Open interest % &gt; 0</div>' in page
     nvda = page.split('data-col="1"')[1].split('data-coin="xyz:NVDA"')[1].split("</a>")[0]
     assert "OI ↑ 42.9%" in nvda
+    #: A NAMED COLUMN WHOSE RULE DOES NOT SAY ITS METRIC keeps it under its name
+    squeeze = {"metric": "volume_change", "order": "highest", "name": "Squeeze watch",
+               "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]}]}
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config={"columns": [squeeze], "phone": 0, "scope": NO_FILTER})
+    assert '<div class="chd2"><span class="cmeta">Volume %</span></div>' in page
     #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Volume ×
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
     assert '>7.5×</div><div class="sub lv">$40.0M</div>' in page.split('data-coin="AERO"')[1].split("</a>")[0]

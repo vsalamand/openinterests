@@ -775,13 +775,17 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     dd = ((f'<button type="button" class="dd" data-act="window">{h(w)}{CHEV}</button>' if spec["metric"] == "funding"
            else f'<span class="cmeta">{h(w)}</span>') if w else "")
     named = bool(spec.get("name"))
+    #: A NAMED COLUMN WHOSE RULE ALREADY SAYS ITS METRIC (« CVD Spot % > 0 · … »): no second line repeating it — one thing,
+    #: one place —; otherwise the metric stays under the name, and Funding's unit always
+    if named and spec["metric"] != "funding" and METRICS[spec["metric"]]["name"] in (rule_text(shown) or ""):
+        dd = ""
     head = (f'<div class="chd{" named" if named else ""}"><button type="button" class="ctitle" data-act="menu">'
             f'<span class="ctn">{h(title(spec))}</span>{CHEV}</button>' + ("" if named else dd)
             + '<span class="grow"></span>'
             f'<button type="button" class="cbtn{" on" if spec.get("filter") else ""}" data-act="filter" aria-label="Filter">'
             f'{FUNNEL}</button>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{"Highest" if order == "highest" else "Lowest"} first">'
-            f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named else "")
+            f'{DOWN if order == "highest" else UP}</button></div>' + (f'<div class="chd2">{dd}</div>' if named and dd else "")
             #: ITS METRIC SAID UNDER IT (Portfolio mandate rev. 3 §1.7): the description it was chosen by; A COMBINED
             #: COLUMN'S RULE in its place (metrics mandate §1.5)
             + (f'<div class="cdsc rule">{h(rule_text(shown))}</div>' if rule_text(shown)
@@ -1000,12 +1004,13 @@ function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
 var N={};function shown(i){return N[i]||D.top;}
 function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest",top=shown(i),e=effective(s);
+  if(named&&s.metric!=="funding"&&(rule(e)||"").indexOf(M[s.metric].name)>=0)w=null;
   var dd=w?(s.metric==="funding"?'<button type="button" class="dd" data-act="window">'+esc(w)+CHEV+"</button>":'<span class="cmeta">'+esc(w)+"</span>"):"";
   var h='<div class="chd'+(named?" named":"")+'"><button type="button" class="ctitle" data-act="menu"><span class="ctn">'
    +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"+(named?"":dd)+'<span class="grow"></span>'
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
-   +(o==="highest"?DN:UPA)+"</button></div>"+(named?'<div class="chd2">'+dd+"</div>":"")
+   +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
   var n=r.length,foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
@@ -1019,7 +1024,9 @@ function draw(){var o=D.only!=null&&!C.columns[D.only]?0:D.only;
 function tabs(){if(!T||D.only!=null)return;T.innerHTML=C.columns.map(function(s,i){return '<button type="button" role="tab" data-ct="'+i
    +'" class="'+(i===C.phone?"on":"")+'" aria-selected="'+(i===C.phone)+'">'+esc(s.name||M[s.metric].name)+"</button>";}).join("")
    +(C.columns.length<D.max[0]?'<button type="button" class="ctadd" data-ct="add">+ Column</button>':"");
-  var on=T.querySelector(".on");if(on&&(on.offsetLeft<T.scrollLeft||on.offsetLeft+on.offsetWidth>T.scrollLeft+T.clientWidth))T.scrollLeft=Math.max(0,on.offsetLeft-16);}
+  reveal();}
+function reveal(){if(!T)return;var on=T.querySelector(".on");
+  if(on&&(on.offsetLeft<T.scrollLeft||on.offsetLeft+on.offsetWidth>T.scrollLeft+T.clientWidth))T.scrollLeft=Math.max(0,on.offsetLeft-16);}
 //: HOW MANY MARKETS A SCOPE ADMITS (the phone's « Show N markets »)
 function count(sc){var n=0;Object.keys(F).forEach(function(c){if(admit(F[c],sc)==="in")n++;});return n;}
 //: THE EMPTY STATES (D4 and the cadrage §6): data late — never a message that would push to loosen a filter —; no market
@@ -1063,7 +1070,7 @@ window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:ad
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
 //: THE TAB REMEMBERED FOR THE VISIT, drawn at once when the server wrote another
 var P0=C.view==="mine"?C.mphone:0;if(!(P0>=0&&P0<C.columns.length))P0=0;
-if(D.only==null&&C.phone!==P0)draw();else watch();
+if(D.only==null&&C.phone!==P0)draw();else{watch();reveal();}
 var P=null,S=null;
 function close(){fclose();if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
 //: A FAMILY'S SHEET OVER THE EDITOR (§1.7): the app's sheet, its content the page's template; closed alone

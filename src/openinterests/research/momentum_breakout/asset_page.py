@@ -1592,7 +1592,10 @@ CSS = """
 .dlist[data-period="4h"] .dfam [data-p]:not([data-p="4h"]),.dlist[data-period="4h"] .dfam:not([data-in~="4h"]){display:none}
 .dlist[data-period="24h"] .dfam [data-p]:not([data-p="24h"]),.dlist[data-period="24h"] .dfam:not([data-in~="24h"]){display:none}
 .dlist[data-period="7d"] .dfam [data-p]:not([data-p="7d"]),.dlist[data-period="7d"] .dfam:not([data-in~="7d"]){display:none}
-@media(min-width:900px){.dfams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a b" "c d" "e .";column-gap:32px;align-items:start}}
+/* TWO COLUMNS WHERE THE TAB HAS THE WIDTH FOR THEM (the validated mockups' desktop): the tab's own width, not the
+   window's — under the chart it is narrower than a phone's list would need for two */
+.dlist{container-type:inline-size}
+@container (min-width:720px){.dfams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a b" "c d" "e .";column-gap:32px;align-items:start}}
 .lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
 .lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:var(--oi-sub);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .lsx button.l{background:rgba(74,222,128,.16);color:var(--oi-up)}.lsx button.s{background:rgba(251,113,133,.16);color:var(--oi-down)}

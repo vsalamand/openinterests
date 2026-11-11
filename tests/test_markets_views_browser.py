@@ -91,6 +91,14 @@ def test_on_a_phone_eight_columns_of_32_characters_are_each_reached_and_edited(t
     scene.render()
     p.goto(p.url)
     p.wait_for_selector('#oitabs [data-ct="3"].on', timeout=3000)
+    #: A FAR TAB SHOWN AT THE OPENING IS ON SCREEN
+    p.click('#oitabs [data-ct="7"]')
+    scene.render()
+    p.goto(p.url)
+    p.wait_for_selector('#oitabs [data-ct="7"].on', timeout=3000)
+    box, bar = p.locator('#oitabs [data-ct="7"]').bounding_box(), p.locator("#oitabs").bounding_box()
+    assert box["x"] >= bar["x"] - 1 and box["x"] + box["width"] <= bar["x"] + bar["width"] + 1
+    p.click('#oitabs [data-ct="3"]')
     assert p.is_visible('[data-col="3"]') and not p.is_visible('[data-col="7"]')
     p.click('#oitabs [data-ct="5"]')
     assert p.locator(".cpop").count() == 0 and p.is_visible('[data-col="5"]')
