@@ -31,7 +31,9 @@ def binance_getter(url, headers=None, timeout=25):
     if "openInterestHist" in url:
         end = int(url.split("endTime=")[1].split("&")[0]) // H * H
         n = (end - int(url.split("startTime=")[1].split("&")[0])) // H
-        return [{"timestamp": end - (n - i) * H, "sumOpenInterestValue": str(1_000_000 + 1000 * i), "sumOpenInterest": "1"}
+        return [{"timestamp": end - (n - i) * H, "sumOpenInterestValue": str(1_000_000 + 1000 * i),
+                 #: THE CONTRACTS DO NOT MOVE AS THE DOLLARS DO (metrics mandate §1.2): the price moved too
+                 "sumOpenInterest": str(500 + i)}
                 for i in range(n + 1)]
     if "fundingRate" in url:
         end = int(url.split("endTime=")[1].split("&")[0]) // (8 * H) * (8 * H)
@@ -59,11 +61,13 @@ def test_binance_futures_values_are_the_builder_s_judge_on_binance_candles():
             else:
                 assert f"{m}|{w}" in got["unknown"]
     assert "4h" in v["price_change"] and "24h" in v["volume_change"]
-    #: OPEN INTEREST: its last dollar value, its change against the value w hours before
+    #: OPEN INTEREST: its last dollar value; ITS CHANGE IN CONTRACTS (metrics mandate §1.2, D1: one definition on every
+    #: venue, the number of open contracts — Hyperliquid's own), against the contracts w hours before, from the same read
     #: MARKETS' WINDOWS ON BINANCE TOO (lot L3): the 7d changes read, 72h retired
     assert "7d" in v["price_change"] and "7d" in v["volume_change"] and set(v["oi_change"]) == {"1h", "4h", "24h", "7d"}
-    assert D(v["oi"][""]) == D("1175000") and D(v["oi_change"]["24h"]) == (D("1175000") / D("1151000") - 1) * 100
-    assert D(v["oi_change"]["7d"]) == (D("1175000") / D("1007000") - 1) * 100
+    assert D(v["oi"][""]) == D("1175000") and D(v["oi_change"]["24h"]) == (D("675") / D("651") - 1) * 100
+    assert D(v["oi_change"]["1h"]) == (D("675") / D("674") - 1) * 100
+    assert D(v["oi_change"]["7d"]) == (D("675") / D("507") - 1) * 100
     #: FUNDING PER HOUR, as Hyperliquid's: its last rate over its interval's hours
     assert D(v["funding"][""]) == D("0.00024") / 8
 

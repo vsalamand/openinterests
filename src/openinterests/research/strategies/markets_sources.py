@@ -6,8 +6,9 @@ source. Read only for the (metric, source) pairs a column asks (`markets_facts.r
 reason kept, never zero.
 
 What each source gives (a source that does not give a metric is greyed in the column's menu):
-- Binance futures (USDⓈ-M): Price %, Volume % (its klines; base volume, as Hyperliquid's `v`), Open interest $ and %
-  (`openInterestHist`, its dollar value), Funding rate % (its last rate, per hour of its interval).
+- Binance futures (USDⓈ-M): Price %, Volume % (its klines; base volume, as Hyperliquid's `v`), Open interest $
+  (`openInterestHist`, its dollar value) and Open interest % (the same read, its number of contracts — metrics mandate
+  §1.2), Funding rate % (its last rate, per hour of its interval).
 - Coinbase (spot, `<COIN>-USD`): Price % (its hourly and daily candles), Spot volume % (hourly volume × close, the
   quote volume Coinbase does not serve, an estimate said so in the reason of a value not read only).
 """
@@ -76,15 +77,16 @@ def binance_perps(coin: str, now_ms: int, want: set, *, getter=None) -> dict:
         _judge(r, judged, got, why)
     if want & {"oi", "oi_change"}:
         try:
-            rows = sorted(bn.fetch_oi("1h", (now_ms - 176 * H) // 1000, now_ms // 1000, symbol=sym, **kw),
-                          key=lambda x: x["t"])
+            rows = sorted(_oi_rows(sym, now_ms - 176 * H, now_ms, getter=getter), key=lambda x: x["t"])
             last = rows[-1]
-            at = {int(x["t"]) * 1000: D(str(x["c"])) for x in rows}
-            got["oi"] = {"": str(D(str(last["c"])))}
+            #: OPEN INTEREST % IN CONTRACTS (metrics mandate §1.2, D1): the number of open contracts, as Hyperliquid's;
+            #: Open interest $ its dollar value — both from the same read
+            at = {x["t"]: x["n"] for x in rows}
+            got["oi"] = {"": str(last["usd"])}
             for w, n in OI_WINDOWS.items():
-                before = at.get(int(last["t"]) * 1000 - n * H)
+                before = at.get(last["t"] - n * H)
                 if before:
-                    got.setdefault("oi_change", {})[w] = str((D(str(last["c"])) / before - 1) * 100)
+                    got.setdefault("oi_change", {})[w] = str((last["n"] / before - 1) * 100)
                 else:
                     why[f"oi_change|{w}"] = f"Binance {sym} open interest {w} before not served"
         except Exception as exc:                            # noqa: BLE001
@@ -101,6 +103,15 @@ def binance_perps(coin: str, now_ms: int, want: set, *, getter=None) -> dict:
         except Exception as exc:                            # noqa: BLE001
             why["funding|"] = f"Binance {sym} funding not read ({type(exc).__name__})"
     return {"values": got, "unknown": why}
+
+
+def _oi_rows(sym: str, start_ms: int, end_ms: int, *, getter=None) -> list:
+    """Binance's hourly open interest of `sym`: `[{"t": ms, "n": contracts, "usd": dollars}]` — `sumOpenInterest` and
+    `sumOpenInterestValue` of ONE `openInterestHist` read (the restored connector's endpoint and getter)."""
+    url = (f"{bn.FAPI_HOST}/futures/data/openInterestHist?symbol={sym}&period=1h"
+           f"&startTime={start_ms // 1000 * 1000}&endTime={end_ms // 1000 * 1000}&limit=500")
+    return [{"t": int(x["timestamp"]) // 1000 * 1000, "n": D(str(x["sumOpenInterest"])),
+             "usd": D(str(x["sumOpenInterestValue"]))} for x in (getter or bn.get_json)(url)]
 
 
 def coinbase_spot(coin: str, now_ms: int, want: set, *, getter=None) -> dict:

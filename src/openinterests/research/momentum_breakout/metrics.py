@@ -1,0 +1,170 @@
+"""THE METRICS' REGISTRY — metrics mandate (`docs/machine/METRICS-MANDATE.md`, revision 3, ratified by Vincent on
+2026-11-11), §1.1: every metric Markets ranks by and the asset page reads, described in ONE place — its name, its
+family, its info sheet's text, its unit, its default venue and its other venues, its periods, its frequency (the
+5-minute capture, the hourly facts pass, the browser's own read) and the periods it is estimated on. Markets' columns
+(`columns.METRICS`), their page's script, the asset page's Data tab and the info sheets read it; a metric without a
+complete sheet is refused (`check`, run at import).
+
+Facts, never a reading: a sheet says what is measured, on which venue, how often. Possible readings exist only for the
+Positioning and Flows families, for an asset of the « Crypto » type (`columns.TYPES`), each an observation then a
+possible reading and what the data does not show (§1.7)."""
+from __future__ import annotations
+
+#: THE FIVE FAMILIES, in the column editor's order, each with the question its sheet opens on (§1.1)
+FAMILIES = (
+    {"id": "activity", "name": "Activity", "question": "Which markets are busy?",
+     "metrics": ("oi", "volume_usd", "volume_spot", "volume_change", "spot_volume_change")},
+    {"id": "price", "name": "Price", "question": "How is price moving?",
+     "metrics": ("price_change", "rsi", "adx")},
+    {"id": "positioning", "name": "Positioning", "question": "How is exposure changing, and at what cost?",
+     "metrics": ("oi_change", "funding"),
+     #: OBSERVATION, THEN A POSSIBLE READING AND WHAT THE DATA DOES NOT SHOW (§1.7, `index.html` §5 the reference)
+     "readings": (
+         ("Price up, open interest up", "More contracts are open while price rose. May be read as positions added "
+          "during the rise. The data does not show which side opened them."),
+         ("Price up, open interest down", "Fewer contracts are open while price rose. May be read as positions closed "
+          "during the rise, shorts among them. The data does not show who closed."),
+         ("Price down, open interest up", "More contracts are open while price fell. May be read as positions added "
+          "during the fall. The data does not show which side opened them."),
+         ("Price down, open interest down", "Fewer contracts are open while price fell. May be read as positions closed "
+          "during the fall, longs among them. The data does not show who closed."))},
+    {"id": "flows", "name": "Flows", "question": "Which way do market orders lean, on spot and on perps?",
+     "metrics": ("spot_cvd", "spot_cvd_pct", "cvd_perps"),
+     "readings": (
+         ("Price and CVD in the same direction", "On Binance, aggressive orders leaned the way price moved. The data "
+          "does not show that they caused the move."),
+         ("Price up, CVD negative", "Price rose while aggressive selling was larger on Binance. May be read as resting "
+          "buy orders taking that selling. The data does not show the orders, nor Hyperliquid's."),
+         ("Price down, CVD positive", "Price fell while aggressive buying was larger on Binance. May be read as resting "
+          "sell orders taking that buying. The data does not show the orders, nor Hyperliquid's."),
+         ("Spot and perps of opposite signs", "Aggressive orders leaned one way on Binance spot and the other on Binance "
+          "perps. The data does not show why, nor which market leads."))},
+    {"id": "risk", "name": "Risk & liquidity", "question": "How much does it move, and can I get in?",
+     "metrics": ("volatility", "ob_depth")},
+)
+FAMILY = {f["id"]: f for f in FAMILIES}
+
+#: WHERE A VALUE COMES FROM AND HOW OFTEN (§1.1): the 5-minute capture, the hourly facts pass, the browser's own read
+CAPTURE, HOURLY, LIVE = "every 5 min", "hourly", "live"
+
+#: EVERY METRIC. The order is the column editor's and the page's data (Markets' former `METRICS`, byte for byte);
+#: `FAMILIES` groups them. `source` is the venue a column reads by default and `sources` those it may name
+#: (`strategies.markets_sources`); `venue` is what a sheet says; `column` False for a value the asset page alone shows
+REGISTRY = {
+    "oi": {"name": "Open interest $", "family": "activity", "unit": "$", "windows": (), "source": "Hyperliquid",
+           "sources": ("Hyperliquid", "Binance"), "venue": "Hyperliquid", "freq": CAPTURE,
+           "desc": "Value of open contracts",
+           "sheet": "Value of all open contracts: contracts × price."},
+    #: THE VOLUMES IN DOLLARS, AS THE CVD (Vincent, 2026-11-09; lot L2): the perps' — Hyperliquid's own 24h, its 1h
+    #: candles for the others, estimated (§1.2) — and the spot's, Binance's
+    "volume_usd": {"name": "Volume Perps $", "family": "activity", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
+                   "default": "24h", "source": "Hyperliquid", "venue": "Hyperliquid",
+                   "freq": f"{CAPTURE} (24h), {HOURLY}", "estimated": ("1h", "4h", "7d"),
+                   "desc": "Perps traded, in dollars",
+                   "sheet": "Dollars traded on perps over the period. 24h is Hyperliquid's own figure; other periods "
+                            "are estimated from hourly candles."},
+    "volume_spot": {"name": "Volume Spot $", "family": "activity", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
+                    "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
+                    "desc": "Spot traded, in dollars",
+                    "sheet": "Dollars traded on spot over the period."},
+    "spot_cvd": {"name": "CVD Spot $", "family": "flows", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
+                 "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
+                 "desc": "Spot buyers minus sellers",
+                 "sheet": "On Binance spot: dollars bought by aggressive buyers (market orders lifting the offer) minus "
+                          "dollars sold by aggressive sellers, summed over the period. The % is its share of the "
+                          "volume traded there."},
+    #: FUNDING UNCHANGED (§1.4): its display units, the market's standards (%/h Hyperliquid's, %/8h Binance's, %/yr
+    #: annualised), on the capture's rate
+    "funding": {"name": "Funding rate %", "family": "positioning", "unit": "%", "windows": ("%/h", "%/8h", "%/yr"),
+                "default": "%/yr", "source": "Hyperliquid", "sources": ("Hyperliquid", "Binance"),
+                "venue": "Hyperliquid", "freq": CAPTURE,
+                "desc": "Paid between longs and shorts",
+                "sheet": "The current hourly rate between longs and shorts, shown per year. Positive: longs pay shorts. "
+                         "Most crypto markets rest at a base rate near 11%/yr."},
+    #: OPEN INTEREST %, THE NUMBER OF OPEN CONTRACTS on every venue (§1.2, D1): Open interest $ stays the dollars
+    "oi_change": {"name": "Open interest %", "family": "positioning", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
+                  "default": "24h", "source": "Hyperliquid", "sources": ("Hyperliquid", "Binance"),
+                  "venue": "Hyperliquid", "freq": CAPTURE,
+                  "desc": "Open contracts change",
+                  "sheet": "Change in the number of open contracts over the period."},
+    "volume_change": {"name": "Volume %", "family": "activity", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
+                      "default": "24h", "source": "Hyperliquid", "sources": ("Hyperliquid", "Binance"),
+                      "venue": "Hyperliquid", "freq": HOURLY,
+                      "desc": "Trading activity change",
+                      "sheet": "Change against the period just before."},
+    "price_change": {"name": "Price %", "family": "price", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
+                     "default": "24h", "source": "Hyperliquid", "sources": ("Hyperliquid", "Binance", "Coinbase"),
+                     "venue": "Hyperliquid", "freq": HOURLY,
+                     "desc": "Price change",
+                     "sheet": "Price change over the period, on closed hours."},
+    "cvd_perps": {"name": "CVD Perps $", "family": "flows", "unit": "$", "windows": ("1h", "4h", "24h", "7d"),
+                  "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
+                  "desc": "Perps buyers minus sellers",
+                  "sheet": "The same on Binance perps. It is not Hyperliquid's flow."},
+    "spot_volume_change": {"name": "Spot volume %", "family": "activity", "unit": "%",
+                           "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance",
+                           "sources": ("Binance", "Coinbase"), "venue": "Binance spot", "freq": HOURLY,
+                           "desc": "Spot activity change",
+                           "sheet": "Change against the period just before."},
+    "spot_cvd_pct": {"name": "CVD Spot %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
+                     "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
+                     "desc": "Spot buying pressure",
+                     "sheet": "CVD Spot $ as a share of the spot volume traded on Binance over the period."},
+    #: THE INDICATOR'S LENGTH SAID, as TradingView says it (Vincent, 2026-11-09): 14 candles of the timeframe's unit
+    "rsi": {"name": "RSI 14", "family": "price", "unit": "", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",
+            "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,
+            "desc": "Overbought or oversold",
+            "sheet": "Wilder's RSI on 14 candles of the period's unit, from 0 to 100."},
+    "adx": {"name": "ADX 14", "family": "price", "unit": "", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",
+            "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,
+            "desc": "Trend strength",
+            "sheet": "Wilder's ADX on 14 candles, from 0 to 100. It measures the strength of a trend, not its "
+                     "direction."},
+    #: VOLATILITY (Portfolio mandate rev. 3 §1.7): ATR 14 ÷ last close — the order size's measure, ALWAYS ON 14 DAILY
+    #: CANDLES whatever the bar
+    "volatility": {"name": "Volatility", "family": "risk", "unit": "%", "windows": ("1D",), "default": "1D",
+                   "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,
+                   "desc": "Daily price swing, 14 days",
+                   "sheet": "Average daily range over 14 days, as a % of price (ATR 14). The order size uses it."},
+    #: THE BOOK'S DEPTH, read by the browser from the public venues on the asset page alone
+    "ob_depth": {"name": "OB depth ±5%", "family": "risk", "unit": "%", "windows": (), "source": "Binance",
+                 "venue": "Binance spot, Coinbase", "freq": LIVE, "column": False,
+                 "desc": "Book depth near the price",
+                 "sheet": "Resting buy orders minus resting sell orders within 5% of the price, as a share of both."},
+}
+#: WHAT A SHEET MUST SAY for every metric (§1.1); a test refuses one without it
+REQUIRED = ("name", "family", "unit", "windows", "source", "venue", "freq", "desc", "sheet")
+
+
+def check(registry: dict = REGISTRY, families=FAMILIES) -> None:
+    """Refuse a metric without a complete sheet, a family that does not list it, or a family listing an unknown one."""
+    ids = {f["id"] for f in families}
+    for m, x in registry.items():
+        missing = [k for k in REQUIRED if k not in x or (k != "windows" and k != "unit" and not x[k])]
+        if missing:
+            raise ValueError(f"{m}: its sheet lacks {', '.join(missing)}")
+        if x["family"] not in ids:
+            raise ValueError(f"{m}: unknown family {x['family']!r}")
+        if x["source"] not in x.get("sources", (x["source"],)):
+            raise ValueError(f"{m}: its default venue is not among its venues")
+    for f in families:
+        for m in f["metrics"]:
+            if m not in registry or registry[m]["family"] != f["id"]:
+                raise ValueError(f"{f['name']} lists {m!r}, which is not one of its metrics")
+    listed = [m for f in families for m in f["metrics"]]
+    if sorted(listed) != sorted(registry):
+        raise ValueError("every metric belongs to exactly one family")
+
+
+def columns() -> dict:
+    """Markets' column metrics, as `columns.METRICS` holds them: name, windows, default, venues, description."""
+    out = {}
+    for m, x in REGISTRY.items():
+        if x.get("column", True) is False:
+            continue
+        out[m] = {"name": x["name"], "windows": x["windows"], **({"default": x["default"]} if "default" in x else {}),
+                  "source": x["source"], "desc": x["desc"], "sources": x.get("sources", (x["source"],))}
+    return out
+
+
+check()
