@@ -216,6 +216,22 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
+**Chantier ouvert le 2026-11-11 : mieux comprendre et utiliser les métriques** (mandat
+`docs/machine/METRICS-MANDATE.md`, révision 3, ratifié par Vincent le 2026-11-11 ; cadrage et maquettes validées
+`openinterests-reviews/54-metrics-cadrage/`, page https://claude.ai/artifact/XLPKka7FawXwZho4fwBeux). Rien n'est
+construit. Le résultat visé :
+- Markets : les métriques rangées en cinq familles ; « Volume × », le volume rapporté à l'habituel de l'actif, heure
+  par heure ; quatre vues — « My columns » (les colonnes enregistrées, intactes), Overview, Price × open interest,
+  Flows — ; sur téléphone, les colonnes d'une vue en onglets ; un filtre initial « Volume Perps $ ≥ $1M » pour un
+  profil qui n'en a jamais enregistré ;
+- page d'actif : l'onglet Data sur une période qui lui est propre, les flux spot et perps côte à côte, chacun rapporté
+  au volume de sa venue ; une fiche ⓘ par famille, des lectures possibles pour les cryptos seulement ;
+- « Open interest % » en nombre de contrats sur toute venue.
+Reportés : le contexte historique du funding et sa collecte, l'open interest contre son historique, le spread, les
+métriques d'entrée d'un trade dans le Journal. Budget : 1 650 à 2 150 lignes, arrêt au dixième jour du premier commit.
+**Prochain checkpoint de Vincent** : la validation groupée des vrais écrans de Markets et de Data, avec les résultats
+des vérifications et la charge mesurée du VPS. Opus construit ; rien d'autre ne remonte que les motifs du mandat (§4).
+
 **Livré et déployé le 2026-11-10 : Portfolio** (§2 ; cadrage, maquettes v9, revues et vrais écrans :
 `openinterests-reviews/51-portfolio-cadrage/`, page https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8). Ce qui reste :
 - **la nuit** : la passe des faits lit d'abord la queue journalière (#1266, en service depuis le 2026-11-10 06:42 UTC).
@@ -347,7 +363,7 @@ détection échoue (l'alerte existe, #714).
 
 **Vincent** : les décisions nommées au §4. **Claude, builder (Opus)**
 tient les stratégies actives en production et déploie le code de `main`,
-dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17), l'expérience du swing trader (2026-10-17) et Portfolio (2026-11-09, mandat `docs/machine/PORTFOLIO-MANDATE.md`) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
+dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17), l'expérience du swing trader (2026-10-17) Portfolio (2026-11-09, mandat `docs/machine/PORTFOLIO-MANDATE.md`) et les métriques (2026-11-11, mandat `docs/machine/METRICS-MANDATE.md`) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
 demande de Vincent, à partir des artefacts de `openinterests-reviews`.
 
 **Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
@@ -367,7 +383,7 @@ IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 
 ---
 *Sources : carte de `docs/` `docs/README.md` · mandats en cours
-`docs/machine/PORTFOLIO-MANDATE.md` et `docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
+`docs/machine/METRICS-MANDATE.md`, `docs/machine/PORTFOLIO-MANDATE.md` et `docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
 · mandat unité de temps `docs/machine/TIMEFRAME-CONFIGURATION-ENTRY-MANDATE.md`
 · mandat Momentum `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
 · mandat de l'éditeur de stratégies `docs/machine/STRATEGY-EDITOR-MANDATE.md`
