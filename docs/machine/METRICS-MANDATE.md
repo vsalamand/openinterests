@@ -1,4 +1,4 @@
-# Mieux comprendre et utiliser les métriques — mandat exécutable du builder (Opus) — révision 3 du 2026-11-11
+# Mieux comprendre et utiliser les métriques — mandat exécutable du builder (Opus) — révision 4 du 2026-11-11
 
 *Rédigé par Fable. Révisions 1 et 2 : les deux versions du cadrage. **Révision 3 : ratifiée par Vincent le 2026-11-11**
 — direction du cadrage version 2 et maquettes validées, arbitrages A1 à A3 pris, un ajustement sur Flows (§0quater).
@@ -7,6 +7,25 @@ Cadrage et maquettes validées : `openinterests-reviews/54-metrics-cadrage/` (`d
 (Flows, §1.5), le mandat prime. Base : `main` `0c6c776f`, en service `83775b67`. Autorité de livraison
 `docs/LIVRAISON.md` ; niveau de risque : **sans capital** ; pilotage `docs/PILOTAGE.md`. Code, commits et textes
 d'interface en anglais.*
+
+*Révision 4 (2026-11-11) : clarification de Vincent sur les modules de l'empreinte du négociant (§0quinquies), qui
+lève la contradiction entre §0bis et §1.5 ; rien d'autre ne change.*
+
+## 0quinquies · Clarification de Vincent du 2026-11-11 (révision 4)
+
+Ses mots : « Je clarifie la contradiction du mandat : les modifications de présentation, de métadonnées et de calcul
+des métriques prévues par ce chantier sont autorisées même lorsqu'elles touchent des modules inclus dans l'empreinte du
+négociant. Cette exception ne permet aucune modification des règles de risque, de taille ou d'exécution, ni aucun
+affaiblissement des contrôles d'intégrité du code ou d'autorisation. »
+
+1. **Autorisé** : les changements de présentation, de métadonnées (le registre des métriques) et de calcul des
+   métriques prévus aux §1 et §2, y compris dans un module que la clôture d'imports du chemin d'ordre atteint
+   (`campaign.order_path_closure` : `columns.py`, `markets_filters.py` et les modules qu'ils importent).
+2. **Toujours interdit** : toute modification d'une règle de risque, de taille ou d'exécution, et tout affaiblissement
+   des contrôles d'intégrité du code (l'empreinte, `campaign.code_identity`) ou d'autorisation. Le §0bis, sauf sa
+   phrase sur les modules de l'empreinte, reste entier.
+3. Sous l'autorisation permanente Testnet, un module changé est journalisé au redémarrage du négociant
+   (`code_running`), comme tout déploiement.
 
 ## 0quater · Validation de Vincent du 2026-11-11
 
@@ -61,7 +80,8 @@ Preuves, sur les vrais écrans :
 ## 0bis · Conditions de construction (priment sur toute ligne contraire)
 
 - **Aucune règle de risque, de taille ni d'exécution ne change. Aucun module du chemin d'ordre ni de l'empreinte du
-  négociant n'est modifié**, sans exception.
+  négociant n'est modifié**, sauf pour la présentation, les métadonnées et le calcul des métriques de ce chantier
+  (§0quinquies, révision 4).
 - **Aucun réglage enregistré n'est remplacé, réordonné ni complété automatiquement.**
 - **Une donnée absente reste absente** : jamais remplacée par une autre venue, une autre période ou un autre actif.
 - **Aucun score, aucune note, aucun rang, aucune couleur d'alerte, aucune étiquette de régime.** Le vert et le rouge
