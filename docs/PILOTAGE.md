@@ -216,25 +216,25 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Chantier ouvert le 2026-11-11 : mieux comprendre et utiliser les métriques** (mandat
-`docs/machine/METRICS-MANDATE.md`, révision 3, ratifié par Vincent le 2026-11-11 ; cadrage et maquettes validées
-`openinterests-reviews/54-metrics-cadrage/`, page https://claude.ai/artifact/XLPKka7FawXwZho4fwBeux ; révision 4 du
-2026-11-11 : les modules de l'empreinte du négociant peuvent changer pour l'affichage, les métadonnées et le calcul des
-métriques, jamais une règle de risque, de taille ou d'exécution). **Avancement** : lots A (#1285, registre, Open
-interest % en contrats) et B (#1286, Volume × et part du CVD Perps dans la passe horaire) mergés et en service sur
-Testnet (93f75d7e) ; passe mesurée sans hausse (837 s, poids 7 528). Lots C et D (Markets, Data) construits, PR #1287,
-**au checkpoint UX-M2** : vrais écrans, vérifications, mesures et écarts dans `openinterests-reviews/54-metrics-cadrage/m2/` (38c4298), page https://claude.ai/artifact/2uS5hV9CLgJEyPrgusGySH ; attend la validation groupée de Vincent, puis réépinglage, merge et déploiement. Le résultat visé :
-- Markets : les métriques rangées en cinq familles ; « Volume × », le volume rapporté à l'habituel de l'actif, heure
-  par heure ; quatre vues — « My columns » (les colonnes enregistrées, intactes), Overview, Price × open interest,
-  Flows — ; sur téléphone, les colonnes d'une vue en onglets ; un filtre initial « Volume Perps $ ≥ $1M » pour un
-  profil qui n'en a jamais enregistré ;
-- page d'actif : l'onglet Data sur une période qui lui est propre, les flux spot et perps côte à côte, chacun rapporté
-  au volume de sa venue ; une fiche ⓘ par famille, des lectures possibles pour les cryptos seulement ;
-- « Open interest % » en nombre de contrats sur toute venue.
-Reportés : le contexte historique du funding et sa collecte, l'open interest contre son historique, le spread, les
-métriques d'entrée d'un trade dans le Journal. Budget : 1 650 à 2 150 lignes, arrêt au dixième jour du premier commit.
-**Prochain checkpoint de Vincent** : la validation groupée des vrais écrans de Markets et de Data, avec les résultats
-des vérifications et la charge mesurée du VPS. Opus construit ; rien d'autre ne remonte que les motifs du mandat (§4).
+**Livré et déployé le 2026-11-11 : mieux comprendre et utiliser les métriques** (mandat
+`docs/machine/METRICS-MANDATE.md`, révision 4 ; cadrage et maquettes `openinterests-reviews/54-metrics-cadrage/`,
+vrais écrans `54-metrics-cadrage/m2/`, page https://claude.ai/artifact/2uS5hV9CLgJEyPrgusGySH). Lots A (#1285) et B
+(#1286) en service depuis 93f75d7e ; lots C et D (#1287) **validés par Vincent à UX-M2 le 2026-11-11** avec les écarts
+déclarés (Data sur une colonne à cette largeur, périodes explicites dans les critères, onglets au-dessus du titre, vue
+gardée par une page ouverte), le filtre initial à 1 M$ maintenu, plus le raccord demandé (« $40.0M · 24h » sous
+Volume × et Volume % à une autre période) ; mergés et **en service sur Testnet 32d2b879**. Ce qui est en service :
+- Markets : cinq familles et leur ⓘ ; « Volume × », le volume rapporté à l'habituel de l'actif ; quatre vues — « My
+  columns » (les colonnes enregistrées, intactes), Overview, Price × open interest, Flows — ; sur téléphone, les
+  colonnes d'une vue en onglets ; un filtre initial « Volume Perps $ ≥ $1M » sur 24h pour un profil neuf ;
+- page d'actif : l'onglet Data sur sa propre période, CVD Spot $ et CVD Perps $ chacun avec sa part de volume, une
+  fiche ⓘ par famille, des lectures pour les cryptos seulement ; « Open interest % » en contrats sur toute venue.
+Mise en service vérifiée : profil réel de Vincent identique à l'octet (« My columns » s'ouvre), `code_running` au
+redémarrage du négociant. Charge mesurée le même jour, avant → après : passe horaire ordinaire 837–915 s, poids
+7 486–8 396 → 797 s, poids 7 313 ; rendu de la minute 2,1–3,1 s (médiane 2,3) → 2,1–3,2 s (médiane 2,3) ; Markets
+servi en 3 ms, 1 029 → 1 100 Ko (218 → 241 Ko compressés) ; page BTC servie 0,11–0,33 s → 0,12 s, 1 038 → 1 132 Ko.
+Limites : temps au téléphone non mesuré ; mémoire de la passe non enregistrée par systemd ; un profil neuf voit OTHERS
+en tête de Volume × (seuil gardé par Vincent). Reportés : le contexte historique du funding, l'open interest contre son
+historique, le spread, les métriques d'entrée d'un trade dans le Journal.
 
 **Livré et déployé le 2026-11-10 : Portfolio** (§2 ; cadrage, maquettes v9, revues et vrais écrans :
 `openinterests-reviews/51-portfolio-cadrage/`, page https://claude.ai/artifact/KvsCgfM3uGy8uPJGjXBbw8). Ce qui reste :
