@@ -913,7 +913,7 @@ CSS = """
 }
 @media(min-width:1180px){.board{grid-template-columns:repeat(4,minmax(0,1fr))}.board>.rd:nth-child(4){display:block}}
 @media(min-width:1500px){.board{grid-template-columns:repeat(5,minmax(0,1fr))}.board>.rd:nth-child(5){display:block}}
-.cdsc.rule{white-space:normal}
+.cdsc.rule{white-space:normal}.chd.named+.cdsc{margin-top:0;padding-top:2px}
 .ctabs{display:none}
 @media(max-width:899px){
  .ctabs{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;margin:10px 0 0;padding:0 16px;border-bottom:1px solid var(--oi-line)}
