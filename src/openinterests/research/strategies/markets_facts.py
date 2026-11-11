@@ -9,8 +9,9 @@ What it reads (measured, A5 — `openinterests-reviews/43-manual-trade-process/A
 4h and 12h candles of each market, kept per market and interval (`KEEP`) and read again from their last candle only once
 it has closed — one request each, about 20 of the shared quota's weight —; its Daily candles from the engine's own
 cache (`daily_cache`); Binance's spot candles (the spot CVD and volume) and USDⓈ-M candles (the perps' CVD), one request
-per interval. Paced by the shared pacer, below the engine (never its priority). A value not read is absent, its reason
-kept: never zero, never guessed."""
+per interval — its delta and its volume, the perps CVD's share of volume (metrics mandate §1.2). Paced by the shared
+pacer, below the engine (never its priority). Volume × (metrics mandate §1.3) is computed from the candles already kept,
+nothing more read. A value not read is absent, its reason kept: never zero, never guessed."""
 from __future__ import annotations
 
 import gzip
@@ -66,6 +67,15 @@ PERPS_HOURS = ("1h", "4h", "24h", "7d")
 #: THE READS, LONGER, NEVER MORE: the spot over 15 days (two weeks for Spot volume % 7d), the USDⓈ-M 1h over 8 days —
 #: one request each, under 1 000 rows
 SPOT_DAYS, PERPS_DAYS = 15, 8
+#: VOLUME × (metrics mandate rev. 3, §1.3): the perps' volume of the period against its usual for this market — in 1h,
+#: 4h and 24h each closed hour against the median of the same UTC hour on the days of the same kind AS THAT HOUR
+#: (Monday to Friday, or Saturday and Sunday) among the `USUAL_DAYS` before, at least `USUAL_MIN` of them; in 7d the
+#: last 168 hours against the median of the `WEEK_BLOCKS` closed 7-day blocks before (Daily candles), at least
+#: `WEEK_MIN`. Volume × close, numerator and denominator alike; the 1h candles kept suffice (24 + 13 × 24 ≤ `KEEP`)
+VOLUME_X = ("1h", "4h", "24h", "7d")
+USUAL_DAYS, USUAL_MIN = 13, 3
+WEEK_BLOCKS, WEEK_MIN = 12, 6
+DAY = 24 * H
 #: kept for the reading of a former version: the perps' windows by their candles
 PERPS_WINDOWS = {"4h": ("1h", 4), "24h": ("1h", 24)}
 
@@ -135,6 +145,58 @@ def _hours(end: int, n: int, *, back: int = 0) -> list:
     return [end - (back * n + i + 1) * H for i in range(n)][::-1]
 
 
+def _weekend(t: int) -> bool:
+    """Is the UTC day of `t` a Saturday or a Sunday? (1970-01-01 was a Thursday.)"""
+    return (t // DAY + 3) % 7 >= 5
+
+
+def _median(xs: list) -> D:
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def volume_x(usd_at: dict, end: int, n: int) -> tuple:
+    """`(ratio, "")` or `(None, why)`: the `n` closed hours before `end` over the sum of their usuals — each hour's the
+    median of the same UTC hour on the days of the same kind as that hour, among the `USUAL_DAYS` before (§1.3)."""
+    now_sum = usual_sum = D(0)
+    for t in _hours(end, n):
+        if t not in usd_at:
+            return None, "an hour missing in the window"
+        same = [usd_at[u] for u in (t - d * DAY for d in range(1, USUAL_DAYS + 1))
+                if u in usd_at and _weekend(u) == _weekend(t)]
+        if len(same) < USUAL_MIN:
+            return None, f"fewer than {USUAL_MIN} comparable hours in two weeks"
+        now_sum += usd_at[t]
+        usual_sum += _median(same)
+    if not usual_sum:
+        return None, "no usual volume"
+    return now_sum / usual_sum, ""
+
+
+def volume_x_week(usd_at: dict, daily, end: int) -> tuple:
+    """`(ratio, "")` or `(None, why)`: the last 168 closed hours over the median of the `WEEK_BLOCKS` closed 7-day
+    blocks of Daily candles before them, without overlap (§1.3)."""
+    hours = _hours(end, 168)
+    if not all(t in usd_at for t in hours):
+        return None, "an hour missing in the window"
+    if isinstance(daily, str) or not daily:
+        return None, daily if isinstance(daily, str) else "no Daily candles"
+    by_day = {int(k["t"]): k["v"] * k["c"] for k in daily}
+    edge = hours[0] // DAY * DAY
+    blocks = []
+    for b in range(WEEK_BLOCKS):
+        days = [edge - (b * 7 + i + 1) * DAY for i in range(7)]
+        if all(d in by_day for d in days):
+            blocks.append(sum((by_day[d] for d in days), D(0)))
+    if len(blocks) < WEEK_MIN:
+        return None, f"fewer than {WEEK_MIN} weeks before"
+    usual = _median(blocks)
+    if not usual:
+        return None, "no usual volume"
+    return sum((usd_at[t] for t in hours), D(0)) / usual, ""
+
+
 def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
     """`({metric: {window: value}}, {metric|window: why})` for one market's reading: the indicators as the Builder's
     judge gives them; every change and every sum over the last N closed hours (D5) — an hour missing makes the value
@@ -187,6 +249,19 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
                 put(m, w, (usd(now_) / usd(before) - 1) * 100)
             else:
                 why[f"{m}|{w}"] = "no volume in the window before"
+    #: VOLUME × (§1.3): Hyperliquid's 1h candles, its Daily for 7d
+    usd_at = {t: k["v"] * k["c"] for t, k in by.items()}
+    for w in VOLUME_X:
+        if not by:
+            x, reason = None, c1 if isinstance(c1, str) else "no 1h candles"
+        elif w == "7d":
+            x, reason = volume_x_week(usd_at, r.daily, end)
+        else:
+            x, reason = volume_x(usd_at, end, HOURS[w])
+        if x is None:
+            why[f"volume_x|{w}"] = reason
+        else:
+            put("volume_x", w, x)
     #: BINANCE'S SPOT 1H ROWS {open: (delta base, quote volume $, delta $)}: its volume, its change, its CVD in dollars and
     #: as a share of its volume — A RATIO, Σ delta ÷ Σ volume of the same hours, never a sum of hourly shares
     rows = (r.spot or {}).get("1h")
@@ -214,15 +289,40 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
                     put(m, w, (vol / prev - 1) * 100)
                 else:
                     why[f"{m}|{w}"] = "no spot volume in the window before"
-    #: BINANCE'S USDⓈ-M 1H ROWS {open: delta $}: the perps' CVD over the last N closed hours
+    #: BINANCE'S USDⓈ-M 1H ROWS {open: (delta $, volume $)}: the perps' CVD over the last N closed hours, and ITS SHARE
+    #: OF THE VOLUME OF THE SAME HOURS (§1.2) — A RATIO, Σ delta ÷ Σ volume, as the spot's; a row without its volume (a
+    #: former reader's, `{open: delta $}`) gives the CVD alone
     p1 = perps.get("1h") if isinstance(perps, dict) else perps
     for w in PERPS_HOURS:
         now_ = _hours(end, HOURS[w])
         if not isinstance(p1, dict) or not all(t in p1 for t in now_):
-            why[f"cvd_perps|{w}"] = p1 if isinstance(p1, str) else "an hour missing in the window"
+            why[f"cvd_perps|{w}"] = why[f"cvd_perps_pct|{w}"] = p1 if isinstance(p1, str) else "an hour missing in the window"
             continue
-        put("cvd_perps", w, sum((p1[t] for t in now_), D(0)))
+        got = [p1[t] for t in now_]
+        delta = sum((x[0] if isinstance(x, tuple) else x for x in got), D(0))
+        put("cvd_perps", w, delta)
+        vol = sum((x[1] for x in got), D(0)) if all(isinstance(x, tuple) for x in got) else None
+        if vol:
+            put("cvd_perps_pct", w, delta / vol * 100)
+        else:
+            why[f"cvd_perps_pct|{w}"] = "perps volume not read" if vol is None else "no perps volume in the window"
     return out, why
+
+
+def usdm_rows(coin: str, interval: str, start_ms: int, end_ms: int, *, get=None) -> dict:
+    """{candle open ms: (net taker delta $, quote volume $)} of the Binance USDⓈ-M candles closed by `end_ms` — THE SAME
+    ONE REQUEST as `binance.deltas_usd` (its delta, 2 × taker buy quote − quote volume), its volume `r[7]` kept too:
+    the perps CVD's share of volume (metrics mandate §1.2) reads nothing more."""
+    s = binance.symbol(coin)
+    if s is None:
+        raise binance.Unavailable(f"no {binance.NAME} equivalent")
+    step = binance.STEP[interval]
+    try:
+        rows = (get or binance._get)(f"{binance.KLINES}?symbol={s}&interval={interval}&startTime={start_ms}"
+                                     f"&endTime={end_ms - 1}&limit=1500")
+        return {int(x[0]): (2 * D(x[10]) - D(x[7]), D(x[7])) for x in rows if int(x[0]) + step <= end_ms}
+    except (OSError, ValueError, KeyError, IndexError, TypeError, ArithmeticError) as exc:
+        raise binance.Unavailable(f"{binance.NAME} {s} klines not served ({type(exc).__name__})") from None
 
 
 def renewal_due(root, coin: str, *, now_ms: int) -> bool:
@@ -256,7 +356,7 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
              get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms, renew=False))
     #: THE BUILDER'S SPOT CRITERIA READ THE SPOT 1H CANDLES ALONE (`evaluate._spot`): two days serve every window
     spot = {"1h": get(spot_rows, coin, "1h", now_ms - SPOT_DAYS * 86_400_000, now_ms)}
-    perps = {"1h": get(perps_rows or binance.deltas_usd, coin, "1h", now_ms - PERPS_DAYS * 86_400_000, now_ms)}
+    perps = {"1h": get(perps_rows or usdm_rows, coin, "1h", now_ms - PERPS_DAYS * 86_400_000, now_ms)}
     r = ev.Reading(coin=coin, signal_candle_ms=now_ms // H4 * H4 - H4, at_ms=now_ms, daily=daily, four_hours=c4,
                    candles={"1h": c1, "12h": c12}, spot=spot, closed_at_ms=now_ms // H * H)
     return r, perps
