@@ -77,6 +77,10 @@ def test_the_usual_is_the_median_of_the_same_hour_on_days_of_the_same_kind():
     bump = dict(zip(same, (1, 2, 50)))                            # its usual: median of 10, 20, 500 → 20
     got, _ = mf.facts_of(reading(end, hourly(end, bump=bump)))
     assert D(got["volume_x"]["1h"]) == D(10) / D(20)
+    #: KEPT WITH THREE DECIMALS: 10 / 30 is 0.333
+    bump = dict(zip(same, (1, 3, 50)))
+    got, _ = mf.facts_of(reading(end, hourly(end, bump=bump)))
+    assert got["volume_x"]["1h"] == "0.333"
 
 
 @pytest.mark.parametrize("case", ["hour missing", "two comparables", "no usual"])
