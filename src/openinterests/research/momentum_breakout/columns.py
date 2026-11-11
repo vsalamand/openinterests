@@ -15,70 +15,18 @@ import json
 import re
 from decimal import Decimal, InvalidOperation
 
+from . import metrics as _registry
 from . import ui
 from .ui import h
 
 D = Decimal
 
-#: EACH METRIC, ITS NAME WITH ITS UNIT, ITS WINDOWS — the Builder's for the same criterion (`strategies/document.py`),
-#: those the capture reads; Funding its display units instead, the market's standards (%/h Hyperliquid's, %/8h
-#: Binance's, %/yr annualised), on the last rate paid; Open interest $ its asset type instead (Hyperliquid's own
-#: categories, `perpCategories`)
-METRICS = {
-    "oi": {"name": "Open interest $", "windows": (), "source": "Hyperliquid"},
-    #: THE VOLUMES IN DOLLARS, AS THE CVD (Vincent, 2026-11-09; lot L2): the perps' — Hyperliquid's own 24h, its 1h
-    #: candles for the others — and the spot's, Binance's
-    "volume_usd": {"name": "Volume Perps $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
-                   "source": "Hyperliquid"},
-    "volume_spot": {"name": "Volume Spot $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
-    "spot_cvd": {"name": "CVD Spot $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
-    "funding": {"name": "Funding rate %", "windows": ("%/h", "%/8h", "%/yr"), "default": "%/yr", "source": "Hyperliquid"},
-    "oi_change": {"name": "Open interest %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
-                  "source": "Hyperliquid"},
-    "volume_change": {"name": "Volume %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
-                      "source": "Hyperliquid"},
-    "price_change": {"name": "Price %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
-                     "source": "Hyperliquid"},
-    "cvd_perps": {"name": "CVD Perps $", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
-    "spot_volume_change": {"name": "Spot volume %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h",
-                           "source": "Binance"},
-    "spot_cvd_pct": {"name": "CVD Spot %", "windows": ("1h", "4h", "24h", "7d"), "default": "24h", "source": "Binance"},
-    #: THE INDICATOR'S LENGTH SAID, as TradingView says it (Vincent, 2026-11-09: « c'est le RSI 14 day, là, non ? »):
-    #: 14 candles of the timeframe's unit — 1D, 14 days
-    "rsi": {"name": "RSI 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
-    "adx": {"name": "ADX 14", "windows": ("1h", "4h", "1D", "1W"), "default": "1D", "source": "Hyperliquid"},
-    #: VOLATILITY (Portfolio mandate rev. 3 §1.7): ATR 14 ÷ last close, a % — the order size's measure, ALWAYS ON 14 DAILY
-    #: CANDLES whatever the bar (the v9 mockups), its candles the same
-    "volatility": {"name": "Volatility", "windows": ("1D",), "default": "1D",
-                   "source": "Hyperliquid"},
-}
-#: EACH METRIC SAID IN THREE OR FOUR WORDS, for a novice (Portfolio mandate rev. 3 §1.7, the v9 mockups): where it is
-#: chosen (« Ranked by ») and under its column's title — as TradingView's screener column picker
-DESC = {
-    "oi": "Value of open contracts",
-    "volume_usd": "Perps traded, in dollars",
-    "volume_spot": "Spot traded, in dollars",
-    "spot_cvd": "Spot buyers minus sellers",
-    "funding": "Paid between longs and shorts",
-    "oi_change": "Open contracts change",
-    "volume_change": "Trading activity change",
-    "price_change": "Price change",
-    "cvd_perps": "Perps buyers minus sellers",
-    "spot_volume_change": "Spot activity change",
-    "spot_cvd_pct": "Spot buying pressure",
-    "rsi": "Overbought or oversold",
-    "adx": "Trend strength",
-    "volatility": "Daily price swing, 14 days",
-}
-for _m, _x in METRICS.items():
-    _x["desc"] = DESC[_m]
-#: THE SOURCES OF EACH METRIC (§0quinquies.12, arbitrage J): its default first, then those the restored connectors give
-#: (`strategies.markets_sources`); the others greyed in the menu
-SOURCES_OF = {"oi": ("Hyperliquid", "Binance"), "oi_change": ("Hyperliquid", "Binance"),
-              "funding": ("Hyperliquid", "Binance"), "volume_change": ("Hyperliquid", "Binance"),
-              "price_change": ("Hyperliquid", "Binance", "Coinbase"), "spot_volume_change": ("Binance", "Coinbase")}
-for _m, _x in METRICS.items():
-    _x["sources"] = SOURCES_OF.get(_m, (_x["source"],))
+#: EACH METRIC, ITS NAME WITH ITS UNIT, ITS WINDOWS, ITS DESCRIPTION, ITS SOURCES — FROM THE METRICS' REGISTRY, the one
+#: place they are described (metrics mandate §1.1, `metrics.REGISTRY`): Funding its display units instead of windows;
+#: a source a column may name besides its default greyed in the menu when the metric is not read there
+METRICS = _registry.columns()
+DESC = {m: x["desc"] for m, x in METRICS.items()}
+SOURCES_OF = {m: x["sources"] for m, x in METRICS.items() if x["sources"] != (x["source"],)}
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
               "volume_usd", "volume_spot", "volatility")
