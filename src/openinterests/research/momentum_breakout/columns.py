@@ -680,13 +680,18 @@ def value_text(metric: str, x) -> str:
         return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
     if metric in ("rsi", "adx"):
         return f"{D(str(x)).quantize(D('0.1'))}"
-    if metric in ("funding", "spot_cvd_pct", "volatility"):
-        return ("+" if metric == "spot_cvd_pct" and x > 0 else "") + pct(x)
+    #: A VALUE TOO SMALL FOR ONE DECIMAL KEEPS ITS SIGN (independent review: « OI 0.0% » under « Open interest % > 0 »):
+    #: two decimals, then « <0.01% »
     q = D(str(x)).quantize(D("0.1"))
-    #: A CHANGE TOO SMALL FOR ONE DECIMAL KEEPS ITS SIGN (independent review: « OI 0.0% » under « Open interest % > 0 »)
-    if q == 0 and x != 0:
+    small = q == 0 and x != 0
+    if small:
         q = D(str(x)).quantize(D("0.01"))
-    return ("↑ " if q > 0 else "↓ " if q < 0 else "") + f"{abs(q)}%"
+    said = (f"<0.01%" if small and q == 0 else f"{abs(q)}%")
+    if metric == "spot_cvd_pct":
+        return ("+" if x > 0 else "−" if x < 0 else "") + said if small else ("+" if x > 0 else "") + pct(x)
+    if metric in ("funding", "volatility"):
+        return pct(x)
+    return ("↑ " if x > 0 else "↓ " if x < 0 else "") + said if small else ("↑ " if q > 0 else "↓ " if q < 0 else "") + said
 
 
 def tone(metric: str, x) -> str:

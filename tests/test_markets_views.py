@@ -251,3 +251,6 @@ def test_a_change_too_small_for_one_decimal_keeps_its_sign():
     assert columns.value_text("oi_change", D("0.03")) == "↑ 0.03%"
     assert columns.value_text("price_change", D("-0.04")) == "↓ 0.04%"
     assert columns.value_text("oi_change", D("0")) == "0.0%" and columns.value_text("oi_change", D("0.06")) == "↑ 0.1%"
+    assert columns.value_text("oi_change", D("0.003")) == "↑ <0.01%"
+    assert columns.value_text("spot_cvd_pct", D("-0.02")) == "−0.02%" and columns.value_text("spot_cvd_pct", D("2.5")) == "+2.5%"
+    assert columns.value_text("spot_cvd_pct", D("-2.5")) == "−2.5%" and columns.value_text("spot_cvd_pct", D("-0.004")) == "−<0.01%"
