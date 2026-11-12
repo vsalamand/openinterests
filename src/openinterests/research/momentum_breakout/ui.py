@@ -378,7 +378,13 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 .mrchips button.on{border-color:var(--oi-up);color:var(--oi-text);background:rgba(74,222,128,.08)}
 .mrhint{margin-top:14px;font-size:var(--oi-fs-md);color:var(--oi-sub)}.mrhint b{color:var(--oi-text);font-weight:600}
 .mrisk section .btn.go{margin-top:auto}
-.mrback{display:inline-block;margin:8px 16px 0}
+.mrback{display:inline-flex;margin:12px 16px 0}
+/* THE ONE WAY BACK (UX-I2): the round button, the page's title on its line */
+/* the detail pages' sticky round button (`body.detail … .backbtn`) never moves this one off its title's line */
+.backbtn.pback{display:inline-flex!important;position:static!important;width:40px;height:40px;border-radius:20px;
+ margin:12px 0 0!important;vertical-align:middle}.pfo>.backbtn.pback,.oacct>.backbtn.pback{margin-left:16px!important}
+.pback+.ptitle{display:inline-block;vertical-align:middle;margin:12px 0 0 12px;padding:0!important}
+.pbh>.backbtn.pback{margin:0!important}.pbh>.pback+.ptitle{margin:0}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
 .psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
  border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-text)}.pset b{font-weight:500;color:var(--oi-sub)}.fig.osz{font-size:var(--oi-fs-sm);font-weight:400;color:var(--oi-sub)}

@@ -166,7 +166,8 @@ def lines(idea: "dict | None") -> list:
 
 CSS = """
 .ideas{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
-.idea{border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-raise)}
+/* THE TRADE BLOCK'S CARD (`trade_view` .tb, Vincent UX-I2: « je ne veux pas multiplier les composants UI ») */
+.idea{border:1px solid #26262B;border-radius:16px;background:#121214}
 .idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;
  border:0;background:none;color:var(--oi-text);font:inherit;text-align:left;cursor:pointer}
 .idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{font-style:normal;color:var(--oi-sub)}

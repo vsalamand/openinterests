@@ -145,6 +145,21 @@ def test_data_s_readings_one_line_per_family_that_has_one():
     del text
 
 
+def test_readings_sums_up_every_family_read_not_only_positioning():
+    """Vincent, UX-I2 (« un summary de chaque section dans readings, pas uniquement Positioning »): each family read has
+    its line — its standard reading when one holds, else its plain state in the desks' words; Price last."""
+    f = _f(volume_x={"24h": D("1.2")}, price_change={"24h": D("-2")}, oi_change={"24h": D("3")},
+           rsi={"1D": D("50")}, adx={"1D": D("15")}, spot_cvd_pct={"24h": D("2")}, cvd_perps={"24h": D("5e5")},
+           volume_spot={"24h": D("2e6")})
+    html = asset_page.readings_block(f, vx=D("1"))
+    lines = [re.sub(r"<[^>]+>", " ", r).split() for r in re.findall(r'<div class="cr[^"]*"[^>]*>(.*?)</div>', html)]
+    words = [" ".join(x) for x in lines]
+    assert words == ["Activity 24h Normal volume", "Positioning 24h Short build-up", "Flows 24h Spot and perps buying",
+                     "Risk &amp; liquidity 1D Normal volatility", "Price 1D Neutral · No trend"], words
+    f2 = _f(rsi={"1D": D("72")}, adx={"1D": D("22")})
+    assert "Overbought · Weak trend" in asset_page.readings_block(f2)
+
+
 def test_the_book_not_read_yet_opens_no_period_without_a_reading():
     """UX-I2 visual review: a market with a reading on 24h alone and its book awaited — on 1h, 4h and 7d, never the
     « Readings » title over nothing; the browser opens every period when the book gives one (`ui.LIVE_JS`)."""

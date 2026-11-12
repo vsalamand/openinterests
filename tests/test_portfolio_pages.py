@@ -65,9 +65,11 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
 def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
     page = ui.shell("Trade journal", "Portfolio", portfolio_page.frame("Trade journal", "<p>x</p>"))
     assert '<a class="on" href="portfolio/">Portfolio</a>' in page and '<nav class="tabs">' in page
-    assert '<a class="back sec" href="portfolio/">‹ Back</a><div class="ptitle">Trade journal</div><p>x</p>' in page
+    #: THE ONE WAY BACK, THE ROUND BUTTON BESIDE THE TITLE (Vincent, UX-I2: « ce bouton Back est horrible »)
+    from openinterests.research.momentum_breakout import market
+    assert market.back("portfolio/") + '<div class="ptitle">Trade journal</div><p>x</p>' in page and "‹ Back" not in page
     home = portfolio_page.frame("Portfolio", "<p>y</p>")
-    assert "‹ Back" not in home and "pviews" not in home and "ptitle" not in home
+    assert "pback" not in home and "pviews" not in home and "ptitle" not in home
     assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Playbook", "Settings"]
     assert portfolio_page.file_of("Portfolio") == "portfolio/index.html"
 

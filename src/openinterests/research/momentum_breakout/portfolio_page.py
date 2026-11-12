@@ -7,7 +7,7 @@ Playbook, Settings, each with its way back and the bottom bar (the v9 mockups): 
 """
 from __future__ import annotations
 
-from . import ui
+from . import market, ui
 
 #: PORTFOLIO AND THE PAGES OF ITS MENU, their words (§1.9) and their addresses
 PAGES = (("Portfolio", "/portfolio/"), ("Risk", "/portfolio/risk/"), ("Trade journal", "/portfolio/journal/"),
@@ -33,7 +33,7 @@ def frame(name: str, body: str, numbers=()) -> str:
     #: THE ACCOUNT'S PAGES, ONE COLUMN ON A DESKTOP (Vincent, 2026-11-10: pages drawn for a desktop, never a window
     #: over another): Risk and Settings centred, as Notifications and Set my risk
     acct = " oacct" if name in ("Risk", "Settings") else ""
-    return (f'<div class="pfo{acct}"><a class="back sec" href="portfolio/">‹ Back</a>'
+    return (f'<div class="pfo{acct}">{market.back("portfolio/")}'
             f'<div class="ptitle">{ui.h(name)}</div>{body}</div>')
 
 

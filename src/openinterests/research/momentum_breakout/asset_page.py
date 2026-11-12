@@ -242,7 +242,7 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
 
 #: THE READINGS' THRESHOLDS (Trade Ideas mandate §5.5): Wilder's RSI levels, ADX 25; the volatility's and the book's,
 #: display choices ratified with the mandate
-OVERBOUGHT, OVERSOLD, TRENDING = D(70), D(30), D(25)
+OVERBOUGHT, OVERSOLD, TRENDING, NO_TREND = D(70), D(30), D(25), D(20)
 EXPANSION, COMPRESSION = D("1.5"), D("0.7")
 
 
@@ -259,31 +259,47 @@ def readings_block(f: dict, *, vx=None, books: bool = False) -> str:
                     f'<span class="cv"><i>{h(period or "1D")}{extra}</i><b>{words}</b></span></div>')
     crypto = f.get("type") == "Crypto"
     periods = set()
+
+    def at(m, w):
+        return (f.get(m) or {}).get(w)
+    #: A SUMMARY FOR EACH FAMILY READ (Vincent, UX-I2, 2026-11-12: « un summary de chaque section, pas uniquement
+    #: Positioning »): its standard reading when one holds, else the market's plain state in the desks' words
     for w in PERIODS:
-        if readings.judge(f, "Volume spike", w) == "in":
-            put("Activity", "Volume spike", w)
+        if at("volume_x", w) is not None:
+            put("Activity", "Volume spike" if readings.judge(f, "Volume spike", w) == "in" else "Normal volume", w)
             periods.add(w)
         got = [n for n in ("Long build-up", "Short build-up", "Short covering", "Long unwinding")
                if readings.judge(f, n, w) == "in"]
         if got:
             put("Positioning", h(got[0]), w)
             periods.add(w)
-        got = [n for n in ("Spot bid", "Spot offer") if crypto and readings.judge(f, n, w) == "in"]
-        if got:
-            put("Flows", h(got[0]), w)
-            periods.add(w)
+        if crypto:
+            got = [n for n in ("Spot bid", "Spot offer") if readings.judge(f, n, w) == "in"]
+            sp, pp, vs = at("spot_cvd_pct", w), at("cvd_perps", w), at("volume_spot", w)
+            if got:
+                put("Flows", h(got[0]), w)
+                periods.add(w)
+            elif sp is not None and pp is not None and vs is not None and vs >= 1_000_000 and (sp > 0) == (pp > 0):
+                put("Flows", "Spot and perps buying" if sp > 0 else "Spot and perps selling", w)
+                periods.add(w)
     rsi, adx = (f.get("rsi") or {}).get("1D"), (f.get("adx") or {}).get("1D")
+    #: RSI 70 / 30 (Wilder), ADX 25 and 20 (a trend, none): the desks' bands
     price = [x for x, ok in (("Overbought", rsi is not None and rsi >= OVERBOUGHT),
                              ("Oversold", rsi is not None and rsi <= OVERSOLD),
-                             ("Trending", adx is not None and adx >= TRENDING)) if ok]
-    if price:
-        put("Price", " · ".join(price))
+                             ("Neutral", rsi is not None and OVERSOLD < rsi < OVERBOUGHT),
+                             ("Trending", adx is not None and adx >= TRENDING),
+                             ("Weak trend", adx is not None and NO_TREND <= adx < TRENDING),
+                             ("No trend", adx is not None and adx < NO_TREND)) if ok]
     vol = ("Volatility expansion" if vx is not None and vx >= EXPANSION
-           else "Volatility compression" if vx is not None and vx <= COMPRESSION else "")
+           else "Volatility compression" if vx is not None and vx <= COMPRESSION
+           else "Normal volatility" if vx is not None else "")
     if vol or books:
         #: THE BOOK'S, FILLED BY THE BROWSER when its depth is read (`ui.LIVE_JS`): « Bid-heavy book » at +30 % or more
         rows.append(f'<div class="cr rrisk"{"" if vol else " hidden"}><span>Risk &amp; liquidity</span><span class="cv">'
                     f'<i>1D{" · book live" if books else ""}</i><b>{h(vol)}<span data-rk="book"></span></b></span></div>')
+    #: PRICE LAST, as its family in Data (Vincent, UX-I2)
+    if price:
+        put("Price", " · ".join(price))
     if not rows:
         return ""
     #: THE BOOK'S, NOT READ YET, OPENS NO PERIOD (UX-I2 visual review: a title over nothing on a period without a
