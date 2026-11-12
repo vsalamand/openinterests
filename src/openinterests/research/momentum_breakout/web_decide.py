@@ -812,6 +812,8 @@ class Desk:
                     #: BEFORE CONFIRM IT IS THE PAGE'S PREPARATION (2026-11-09, SOL): its asset's revision, and whether
                     #: a new visit resets it — the panel says it only while it is one (`_PREPARING`)
                     "rev": manual.revision(root, coin), "visit_reset": m.get("page", True) is not False,
+                    #: ITS IDEA'S NAME, said on its order and its position (Trade Ideas mandate §7)
+                    **({"origin": m["idea"]["name"]} if (m.get("idea") or {}).get("name") else {}),
                     #: THE TRADE AS ITS RECORD STATES IT, for the page's words: side, Market or Limit, its prices, its RR
                     "trade": {"direction": m["direction"], "kind": "limit" if limit else "market", "limit": limit,
                               "stop": m["stop"], "target": m["target"]["price"],

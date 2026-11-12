@@ -509,7 +509,8 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
     var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
     //: THE BOOK'S READING AT THE VALUE OF THE MOMENT (Trade Ideas mandate §5.5): ±30 % or beyond, in Data's « Readings »
     var rk=document.querySelector('[data-rk="book"]');if(rk&&Math.abs(p)>=30){var row=rk.closest(".rrisk"),b0=rk.parentNode.firstChild;
-      rk.textContent=(b0&&b0!==rk&&b0.textContent?" · ":"")+(p>0?"Bid-heavy book":"Ask-heavy book");if(row)row.hidden=false;}
+      rk.textContent=(b0&&b0!==rk&&b0.textContent?" · ":"")+(p>0?"Bid-heavy book":"Ask-heavy book");if(row)row.hidden=false;
+      var blk=rk.closest(".dread");if(blk)blk.hidden=false;}
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 })();
 (function(){

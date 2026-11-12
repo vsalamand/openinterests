@@ -132,3 +132,22 @@ def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_canc
     assert fig.get("at_quote") is True and D(fig["quote"]["book"]) < D("100")
     page = s.desk.asset_page("avax")
     assert re.search(r"<span>RR</span><b class=\"\">≈ ", page) and "<span>Order</span><b class=\"\">Good till cancelled" in page
+
+
+def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):
+    from tests.test_asset_page import scene
+    from tests.test_trade_block_never_blocked import _send
+    s = scene(tmp_path)
+    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"})
+    s.desk.prepare("AVAX", idea_card.plan_of(idea))
+    s.desk.place("AVAX", s.desk.asset("AVAX")["figures"]["quote"]["id"])
+    _send(s)
+    assert s.desk.asset("AVAX")["origin"] == "Spot bid · Breakout"
+    assert "<span>Origin</span><b class=\"\">Spot bid · Breakout</b>" in s.desk.asset_page("avax")
+
+
+def test_data_s_readings_wait_hidden_for_the_book_alone():
+    from openinterests.research.momentum_breakout import asset_page
+    html = asset_page.readings_block({"type": "Crypto"}, books=True)
+    assert 'class="dfam dread"' in html and " hidden>" in html.split('class="dfh"')[0]

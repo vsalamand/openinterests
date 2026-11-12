@@ -285,7 +285,9 @@ def readings_block(f: dict, *, vx=None, books: bool = False) -> str:
     if not rows:
         return ""
     ins = list(PERIODS) if price or vol or books else sorted(periods, key=PERIODS.index)
-    return (f'<div class="dfam dread" data-in="{" ".join(ins)}"><div class="dfh"><span>Readings</span></div>'
+    #: ONLY THE BOOK'S, NOT READ YET: the block waits hidden for it (`ui.LIVE_JS`) — never a title over nothing
+    waits = not periods and not price and not vol
+    return (f'<div class="dfam dread" data-in="{" ".join(ins)}"{" hidden" if waits else ""}><div class="dfh"><span>Readings</span></div>'
             + "".join(rows) + "</div>")
 
 
@@ -862,7 +864,10 @@ def side_summary(state: dict) -> str:
         data = (f' data-order="1" data-dir="{h(trade.get("direction") or "long")}" data-entry="{h(trade["limit"])}"'
                 f' data-stop="{h(trade.get("stop") or "")}" data-target="{h(trade.get("target") or "")}"')
     return (f'<div class="tb prep sumr" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{plan}"{data}>'
-            f'<div class="sumh">{h(title)}</div>{out}' + (f'<div class="acts">{lst}</div>' if lst else "")
+            f'<div class="sumh">{h(title)}</div>'
+            #: ITS ORIGIN, the idea it was prepared from (Trade Ideas mandate §5.3, §7): its order and its position say it
+            + (_hr("Origin", h(state["origin"])) if state.get("origin") else "")
+            + out + (f'<div class="acts">{lst}</div>' if lst else "")
             + (f'<div class="row2">{last}</div>' if last else "") + "</div>")
 
 
