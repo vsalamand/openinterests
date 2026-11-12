@@ -312,6 +312,16 @@
      ]
     }
    ]
+  },
+  "scripts/machine/recommendations_notify.py::main": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
+     "states": [
+      "recap-message"
+     ]
+    }
+   ]
   }
  },
  "page_paths": {
@@ -541,6 +551,31 @@
      "manifest": "tests/fixtures/momentum/web/VALIDATED.json",
      "states": [
       "portfolio-settings"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/strategies/pages.py::render": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
+     "states": [
+      "playbook-list",
+      "playbook-fiche",
+      "playbook-builder",
+      "playbook-new"
+     ]
+    }
+   ]
+  },
+  "src/openinterests/research/strategies/playbook.py::files": {
+   "refs": [
+    {
+     "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
+     "states": [
+      "playbook-fiche",
+      "playbook-builder",
+      "playbook-new"
      ]
     }
    ]

@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "98c81c77ca362a32a57af1f0b272d166e199bce6eb5a8f2f93110b731e772692",
-  "asset-empty": "51bd3ec8b400d823cd73c6683c3e111cc5461246602b076084c9c7f31b169ed6",
-  "asset-history": "011f7f3676dff19af479e971646998f846f2382dad6c2fdf4cff6803f208c3cb",
-  "asset-order-on-the-book": "a49f0dbc08532b31a29e54c5c650548143470829a2a889c55d5b7a7556cd6986",
-  "asset-position": "abc9dd526f98f935f48202c660fb8398ee29d1a6fe57959366ba22b61ac22041",
-  "asset-prepared": "04b49bd03525fd9484bea85a912575fde53159c461ad84a68bcdfdd73ad04be0"
+  "asset-confirm": "d4c7efcf6224a598186c4a3c027eafdfc3a35c6194491ca3bd08eb0a8ec3f949",
+  "asset-empty": "1b904c8b99c8f76b6985d53051b1bce167017428539a0c54a843a8eaa89b1645",
+  "asset-history": "8e63f7ba5b371a4f69f16b06214dc5262234288ac70a1379d1a8611ac569ae93",
+  "asset-order-on-the-book": "e2df38f02e80136a6deadb0156b70436eb7cf6de830939dc1007f1100ef15dcf",
+  "asset-position": "9d3b8e5d1278be896c1bfcabb92165923a17915d58db2515fb78b6627bdd38ec",
+  "asset-prepared": "713488b10ed588f3e9e200e0aa207981a3d783a3d0c44332ab69f4a1e3d6a48e"
  },
  "validated": {
   "by": "Vincent",
@@ -203,5 +203,21 @@
   ],
   "what": "« To the stop » off the position's panel and Position tab (a move's review still says what it changes; « no stop resting » stays on Risk); the top bar sticky on a desktop; a tab keeps the tabs' height; an order sent shows its stop, Target, size and leverage and a busy « Sending… »; a P&L's sign and colour by its cents; the chart's boxes between known prices only",
   "status": "asked by Vincent, 2026-11-10"
+ },
+ "trade_ideas_ux_i2": {
+  "at": "2026-11-12",
+  "by": "Vincent",
+  "words": "« Écrans validés, avec le raccord du Stop en pourcentage décrit sur eff86e6c. » (Vincent, 2026-11-12)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "Trade Ideas mandate revision 7 and its amendment of 2026-11-12, checkpoint UX-I2 of PR #1294 (https://claude.ai/artifact/ExYuiZ4rZfHdgpn2wdWiNm, reviews 56): Explore and Trade Ideas, the idea card, Data's Readings by family with Price last, Portfolio's tabs, the Playbook and the Builder of §6.4 on the validated Builder's components, Funding as one signed amount, times as ages",
+  "head": "eff86e6c",
+  "status": "validated by Vincent, 2026-11-12"
  }
 }
