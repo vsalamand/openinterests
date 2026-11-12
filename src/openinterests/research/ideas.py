@@ -291,3 +291,76 @@ class Judge:
         self.ended += out["ended"]
         if out["born"] or out["ended"] or out["why"]:
             save(self.root, self.book, now_ms=t)
+
+
+# -- the notification (Trade Ideas mandate §5.6) --------------------------------------------------------------------
+
+NOTIFIED = "notified.json"
+
+
+def _notified_path(root) -> Path:
+    return Path(root) / DIR / NOTIFIED
+
+
+def notified(root) -> dict:
+    """{idea id: {"at_ms", "recap"}}: the ideas already in a recap — « never twice », across restarts."""
+    try:
+        return dict(json.loads(_notified_path(root).read_text()))
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _mark(root, ids, *, at_ms: int, recap: str, now_ms: int) -> None:
+    got = notified(root)
+    got.update({i: {"at_ms": int(at_ms), "recap": recap} for i in ids})
+    #: KEPT AS LONG AS AN IDEA IS (`KEEP_ENDED_MS` past its validity at the latest)
+    got = {k: v for k, v in got.items() if now_ms - int(v["at_ms"]) <= KEEP_ENDED_MS + 30 * 86_400_000}
+    p = _notified_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps(got, separators=(",", ":")))
+    os.replace(tmp, p)
+
+
+def message(ideas_, *, header: str, url: "str | None") -> str:
+    """ONE RECAP (§5.6, maquettes parcours 0): « New ideas · 4H close 13:00 », a line per idea — its market, its side,
+    its thesis — and a link that opens the asset on its card; no Approve, no order. Telegram's HTML."""
+    from html import escape
+    from openinterests.research.momentum_breakout import ui
+    lines = [f"<b>{escape(header)}</b>"]
+    for i in ideas_:
+        link = f"{(url or '').rstrip('/')}/asset/{ui.slug(i['coin'])}/?idea={i['id']}"
+        lines.append(f"<b>{escape(ui.short(i['coin']))}</b> · {'Long' if i['direction'] == 'long' else 'Short'} · "
+                     f"{escape(i['name'])} · <a href=\"{escape(link, quote=True)}\">Open idea ›</a>")
+    return "\n".join(lines)
+
+
+def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None) -> list:
+    """THE IDEAS' RECAPS (§5.6), through the existing preferences (`recaps`): at each close, a message per close with
+    its new ideas; at chosen times, one recap at the slot due. Only a live idea of a strategy in the recaps, never one
+    already sent or taken by a trade; marked once its message is sent — a message refused is sent again next run. The ids
+    sent."""
+    from openinterests.research import recaps
+    from openinterests.research.momentum_breakout import ui
+    prefs = recaps.read(root)
+    on = {d["id"] for d in active(root)}
+    done, gone = notified(root), taken(root, approval_dir)
+    pending = [i for i in live(load(root), strategies=on) if i["id"] not in done and i["id"] not in gone
+               and not recaps.excluded(prefs, i["strategy"])]
+    groups = []
+    if prefs["mode"] == "times":
+        slot = recaps.due(prefs, now_ms=now_ms, done_keys=set(recaps.done(root)), pass_done=lambda close: True)
+        if slot is not None and pending:
+            groups.append((f"New ideas · Recap {slot['hm']}", sorted(pending, key=lambda i: (i["close_ms"], i["coin"]))))
+    else:
+        by = {}
+        for i in sorted(pending, key=lambda i: (i["close_ms"], i["coin"])):
+            by.setdefault((i["unit"], i["close_ms"]), []).append(i)
+        groups = [(f"New ideas · {ui.UNIT_WORDS[u]} close {ui.paris(c)}", xs) for (u, c), xs in sorted(by.items(),
+                                                                                                   key=lambda kv: kv[0][1])]
+    out = []
+    for header, xs in groups:
+        send(message(xs, header=header, url=url))      # raises: nothing marked, sent again next run
+        _mark(root, [i["id"] for i in xs], at_ms=now_ms, recap=header, now_ms=now_ms)
+        out += [i["id"] for i in xs]
+    return out

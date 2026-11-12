@@ -236,9 +236,13 @@ def test_today_s_playbook_and_builder_are_unchanged_by_the_starting_strategies(t
     monkeypatch.setenv("OI_NETWORK", "testnet")
     empty, full = tmp_path / "empty", tmp_path / "full"
     empty.mkdir(), full.mkdir()
+    from openinterests.research.momentum_breakout import ui
+    from openinterests.research.strategies import notifications_page
     before = pages.render(empty)
     ideas.install(full, now_iso=NOW)
-    assert pages.render(full) == before
+    #: every page but Notifications', which lists the active strategies (Trade Ideas mandate §5.6, lot G)
+    nf = ui.file_of(notifications_page.HREF)
+    assert {k: v for k, v in pages.render(full).items() if k != nf} == {k: v for k, v in before.items() if k != nf}
     e = editor.Editor(full)
     assert e.catalogue() == {"strategies": []}
     with pytest.raises(editor.Refused, match="four parts"):

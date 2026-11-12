@@ -25,6 +25,7 @@ CSS = """<style>
 .nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
 .pgh .nin{font-size:var(--oi-fs-sm);color:#C8C8C4}
 .prow.sws{align-items:center}.prow .pk.off{color:#7A7A76}
+.prow .pk small{display:block;margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}
 .sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#9A9A96}
 .sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}
@@ -52,7 +53,7 @@ function paint(){
       (S.days.indexOf(d)>=0)+'">'+d+'</button>';}).join("")+'</div>';}
   el("nfrec").innerHTML=h+'<div class="nsum">'+esc(summary())+'</div>';
   el("nfstr").innerHTML=N.length?N.map(function(s){var off=S.excluded.indexOf(s.id)>=0;return '<div class="prow sws"><span class="pk'+
-    (off?" off":"")+'">'+esc(s.name)+'</span><button class="sw" role="switch" data-s="'+esc(s.id)+'" aria-checked="'+!off+
+    (off?" off":"")+'">'+esc(s.name)+(s.sub?'<small>'+esc(s.sub)+'</small>':"")+'</span><button class="sw" role="switch" data-s="'+esc(s.id)+'" aria-checked="'+!off+
     '" aria-label="'+esc(s.name)+'"></button></div>';}).join(""):'<div class="prow"><span class="pk off">—</span></div>';
   var dirty=JSON.stringify(S)!==saved,ok=S.mode==="close"||(S.times.length>0&&S.days.length>0),b=el("nfsave");
   b.disabled=!dirty||!ok;b.textContent=dirty?"Save":"Saved";
@@ -110,10 +111,15 @@ def page(*, prefs: dict, strategies: list) -> str:
 
 
 def render(root) -> dict:
-    """The page's file, at its address, for the every-minute render: the strategies in service, by name."""
-    from openinterests.research import activations
+    """The page's file, at its address, for the every-minute render: the strategies in service, by name — the active
+    simple strategies, with their side and unit (Trade Ideas mandate §5.6: their ideas are the recaps' lines), then any
+    version still active in the former sense."""
+    from openinterests.research import activations, ideas
     from . import store
-    strategies = []
+    try:
+        strategies = [dict(x) for x in ideas.summaries(root)]
+    except Exception:                                   # noqa: BLE001 — unread: none listed, the page still served
+        strategies = []
     for sid, version in sorted(activations.running(root).items()):
         name = sid
         for read in (lambda: store.name(root, sid), lambda: store.load(root, sid, version)["name"]):

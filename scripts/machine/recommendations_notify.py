@@ -68,8 +68,20 @@ def main(environ=None, *, transport=None, clock=None, pictures=None) -> int:
     from openinterests.research import recommendations_telegram as rt
     from openinterests.research.momentum_breakout import chart
     now_ms = int((clock or time.time)() * 1000)
+    transport = transport or TransportTelegram()
+    #: THE TRADE IDEAS' RECAPS FIRST (Trade Ideas mandate §5.6): their own « notified » trace, never twice; a failure is
+    #: said and never stops the recommendations' run
+    from openinterests.research import ideas
+    try:
+        sent = ideas.notify(environ["OI_MOMENTUM_DIR"], now_ms=now_ms, url=dashboard_url(environ),
+                            approval_dir=environ["OI_APPROVAL_DIR"],
+                            send=lambda text: transport.send_message(environ["OI_TG_TOKEN_AGENT"], chat, text, html=True))
+        if sent:
+            print(f"trade ideas: {len(sent)} in a recap", flush=True)
+    except Exception as exc:                            # noqa: BLE001
+        print(f"trade ideas: not sent this run: {exc}", file=sys.stderr, flush=True)
     out = rt.Notifier(root=environ["OI_MOMENTUM_DIR"], approval_dir=environ["OI_APPROVAL_DIR"],
-                      transport=transport or TransportTelegram(), jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
+                      transport=transport, jeton=environ["OI_TG_TOKEN_AGENT"], chat=chat,
                       now_ms=now_ms, url=dashboard_url(environ), render=_pages_now(environ, now_ms),
                       pictures_wait_s=rt.PICTURES_WAIT_S, pictures=pictures or chart.PicturesUnit()).run()
     print("recommendations: " + ", ".join(f"{k} {len(v)}" for k, v in out.items()), flush=True)
