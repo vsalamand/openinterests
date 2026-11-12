@@ -18,6 +18,15 @@ FORMER = {"positions.html": "Portfolio", "journal.html": "Trade journal", "perfo
           "profile/capital/index.html": "Risk", "strategies/index.html": "Playbook"}
 
 
+def nav(current: str) -> str:
+    """PORTFOLIO'S TABS, ALWAYS THERE (Vincent, UX-I2, 2026-11-12: « fais comme sur pump.fun ou Hyperliquid », never a
+    way back of its own): Portfolio · Risk · Trade journal · Playbook · Settings, the page's own — or its parent's —
+    lit; the asset page's tabs (`asset_page.tabs`, `.btabs`), as links."""
+    return ('<nav class="btabs pnav" aria-label="Portfolio">'
+            + "".join(f'<a href="{href[1:]}"' + (' class="on" aria-current="page"' if n == current else "")
+                      + f">{ui.h(n)}</a>" for n, href in PAGES) + "</nav>")
+
+
 def file_of(name: str) -> str:
     return ui.file_of(HREFS[name])
 
@@ -28,13 +37,14 @@ def frame(name: str, body: str, numbers=()) -> str:
     « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
     (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        return (f'<div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>{side_cards(numbers)}</div>'
+        return (f'<div class="pfo">{nav("Portfolio")}</div><div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>'
+                f'{side_cards(numbers)}</div>'
                 + ui.sheet("oistats", "", STATS))
     #: THE ACCOUNT'S PAGES, ONE COLUMN ON A DESKTOP (Vincent, 2026-11-10: pages drawn for a desktop, never a window
     #: over another): Risk and Settings centred, as Notifications and Set my risk
     acct = " oacct" if name in ("Risk", "Settings") else ""
-    return (f'<div class="pfo{acct}"><a class="back sec" href="portfolio/">‹ Back</a>'
-            f'<div class="ptitle">{ui.h(name)}</div>{body}</div>')
+    #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
+    return f'<div class="pfo{acct}">{nav(name)}{body}</div>'
 
 
 def former(path: str) -> str:

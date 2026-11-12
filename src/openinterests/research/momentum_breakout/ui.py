@@ -59,6 +59,34 @@ def paris(ms_: int) -> str:
     return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(PARIS).strftime("%H:%M")
 
 
+#: TIMES AS HYPERLIQUID AND PUMP.FUN SAY THEM (Vincent, UX-I2, 2026-11-12): an age « 3h ago », its exact time on hover
+#: (pump.fun); an instant in the device's own time zone, no zone written (Hyperliquid). The page says Paris time until
+#: its script (`TIME_JS`) rewrites it in the browser
+_FMT = {"hm": "%H:%M", "dhm": "%a %H:%M", "dm": "%a %-d %b"}
+
+
+def ago(ms_: int) -> str:
+    """An age, « 3h ago » in the browser; « 13:00 » (Paris) before its script runs."""
+    return f'<time data-ago="{int(ms_)}">{paris(ms_)}</time>'
+
+
+def at(ms_: int, fmt: str = "hm") -> str:
+    """An instant in the device's time zone: « 13:00 », « Fri 13:00 » or « Fri 13 Nov » (`fmt` hm, dhm, dm)."""
+    d = datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(PARIS)
+    return f'<time data-at="{int(ms_)}" data-f="{fmt}">{d.strftime(_FMT[fmt])}</time>'
+
+
+TIME_JS = r"""
+(function(){var F={hm:{hour:"2-digit",minute:"2-digit",hour12:false},dhm:{weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false},
+ dm:{weekday:"short",day:"numeric",month:"short"}};
+function abs(ms,f){try{return new Date(ms).toLocaleString("en-GB",F[f]||F.hm).replace(",","");}catch(x){return "";}}
+function rel(ms){var s=Math.max(0,(Date.now()-ms)/1000);return s<60?"just now":s<3600?Math.floor(s/60)+"m ago":s<86400?Math.floor(s/3600)+"h ago":Math.floor(s/86400)+"d ago";}
+function run(){document.querySelectorAll("time[data-ago]").forEach(function(e){var t=+e.dataset.ago;e.textContent=rel(t);e.title=abs(t,"dhm");});
+ document.querySelectorAll("time[data-at]").forEach(function(e){var x=abs(+e.dataset.at,e.dataset.f);if(x)e.textContent=x;});}
+window.oiTimes=run;if(document.readyState!=="loading")run();else document.addEventListener("DOMContentLoaded",run);setInterval(run,60000);})();
+"""
+
+
 def price_text(x) -> str:
     """A price as Hyperliquid quotes it (`chart.price_decimals`), in dollars."""
     x = D(str(x))
@@ -378,7 +406,11 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 .mrchips button.on{border-color:var(--oi-up);color:var(--oi-text);background:rgba(74,222,128,.08)}
 .mrhint{margin-top:14px;font-size:var(--oi-fs-md);color:var(--oi-sub)}.mrhint b{color:var(--oi-text);font-weight:600}
 .mrisk section .btn.go{margin-top:auto}
-.mrback{display:inline-block;margin:8px 16px 0}
+/* PORTFOLIO'S TABS (UX-I2): the asset page's tabs as links, at the top of every Portfolio page */
+.btabs a{padding:14px 0 12px;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;
+ border-bottom:2px solid transparent;white-space:nowrap;text-decoration:none}.btabs a.on{color:var(--oi-text);border-bottom-color:var(--oi-up)}
+.pnav{margin:4px 0 0}.pfo>.pnav{margin:4px 16px 0}.btabs.pnav{padding:0}
+@media(max-width:899px){.btabs.pnav{gap:14px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
 .psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
  border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-text)}.pset b{font-weight:500;color:var(--oi-sub)}.fig.osz{font-size:var(--oi-fs-sm);font-weight:400;color:var(--oi-sub)}
@@ -507,6 +539,10 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
     var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
     var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
+    //: THE BOOK'S READING AT THE VALUE OF THE MOMENT (Trade Ideas mandate §5.5): ±30 % or beyond, in Data's « Readings »
+    var rk=document.querySelector('[data-rk="book"]');if(rk&&Math.abs(p)>=30){var row=rk.closest(".rrisk"),b0=rk.parentNode.firstChild;
+      rk.textContent=(b0&&b0!==rk&&b0.textContent?" · ":"")+(p>0?"Bid-heavy book":"Ask-heavy book");if(row)row.hidden=false;
+      var blk=rk.closest(".dread");if(blk){blk.hidden=false;blk.setAttribute("data-in","1h 4h 24h 7d");}}
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 })();
 (function(){
@@ -868,6 +904,8 @@ def strategy_line(f: dict) -> str:
 def strategy_name(f: dict) -> str:
     if f.get("strategy"):                                    # a recommendation's plan names its strategy
         return f["strategy"]["name"]
+    if f.get("idea_name"):                                   # a manual trade prepared from an idea (Trade Ideas §7)
+        return f["idea_name"]
     spec = f.get("specialist") or "momentum-breakout-swing"
     return STRATEGY_NAMES.get(spec) or spec.replace("-", " ").capitalize()
 
@@ -966,12 +1004,13 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 
 def assets() -> dict:
     from . import columns, market, markets_filters
-    from . import asset_page
-    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS,
-            SCRIPT_FILE: LIVE_JS}
+    from . import asset_page, idea_card
+    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
+            + idea_card.CSS,
+            SCRIPT_FILE: LIVE_JS + TIME_JS}
 
 
-def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None) -> dict:
+def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None) -> dict:
     """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
@@ -980,7 +1019,9 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
     from . import columns
     words, hrefs = market_states(fiches, held=held)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
+    live, strategies, untraded = ideas or ([], [], frozenset())
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
-                                                     now_ms=now_ms, extra=extra), wide=True)
+                                                     now_ms=now_ms, extra=extra, ideas=live, strategies=strategies,
+                                                     untraded=untraded), wide=True)
     return {**assets(), "index.html": home, "screener.html": home,
             "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms))}

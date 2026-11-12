@@ -64,8 +64,38 @@ def test_an_idea_s_plan_is_the_composer_s_for_the_same_signal():
     idea, why = ideas.judge(_doc(0), r, _spot_bid(), sz=2)
     assert why == ""
     assert idea["plan"] == {"entry": want["worst_entry"], "stop": want["initial_stop"], "target": want["target"]["price"],
-                            "r": "2"} == {"entry": "104.23", "stop": "99.790", "target": "113.11", "r": "2"}
+                            "r": "2", "target_kind": "2 R"} == {"entry": "104.23", "stop": "99.790", "target": "113.11",
+                                                                 "r": "2", "target_kind": "2 R"}
     assert idea["valid_until_ms"] == want["valid_until_ms"] == C + 6 * H4
+
+
+@pytest.mark.parametrize("stop,target", [
+    ({"kind": "extreme_n", "n": "10"}, {"kind": "r_multiple", "r": "3"}),
+    ({"kind": "share", "share": "0.04"}, {"kind": "r_multiple", "r": "1.5"}),
+    ({"kind": "level", "level": "prev_low", "period": "4H"}, {"kind": "r_multiple", "r": "2"}),
+    ({"kind": "signal_extreme"}, {"kind": "level", "level": "prev_high", "period": "4H"}),
+])
+def test_every_stop_and_target_of_the_plan_is_the_composer_s(stop, target):
+    """§6.4 (Vincent's GO: « l'aperçu doit utiliser les mêmes règles de calcul que les idées réellement produites »): the
+    stop beyond N candles or a share away, the Target in R or at a key level — the idea's plan is the composer's own, for
+    the same signal, the preview reading the same `judge`."""
+    simple, v2 = _doc(0), _doc(0)
+    for d in (simple, v2):
+        d["result"]["composition"].update(stop=stop, target=target)
+    assert doc.validate(simple) == []
+    v2["result"]["composition"] = {k: v for k, v in v2["result"]["composition"].items() if k != "form"}
+    v2["selection"]["criteria"] = [c for c in v2["selection"]["criteria"] if c["role"] == "setup"]
+    v2["risk"] = {"capital_base": "reference", "risk_per_plan": "0.01", "stop_max": "0.5", "r_at_limit": None,
+                  "validity_hours": 24, "exposure": {"per_instrument": "1", "book": "1", "mode": "alert"}}
+    r = _reading(four=[{k: (D(v) if k in "ohlcv" else v) for k, v in x.items()} for x in _four()])   # as kept: Decimals
+    want = composer.plan(v2, r, sz=2, capital_usd=D(1000), daily_full=[])
+    idea, why = ideas.judge(simple, r, _spot_bid(), sz=2)
+    if isinstance(want, str):                           # a level the plan cannot use: refused alike, for its reason
+        assert idea is None and why.split(" is not")[0] == want.split(" is not")[0], (want, why)   # « the Target 101 »
+        return
+    assert why == "", why
+    assert (idea["plan"]["entry"], idea["plan"]["stop"], idea["plan"]["target"]) == (
+        want["worst_entry"], want["initial_stop"], want["target"]["price"])
 
 
 def test_an_idea_keeps_its_trigger_and_the_values_it_judged():
@@ -229,17 +259,115 @@ def test_the_judge_builds_the_market_s_row_as_markets_does():
     assert row["oi_change"]["24h"] == D(25) and row["price_change"]["24h"] == D("2.1") and row["volume"] == D(9_000_000)
 
 
-def test_today_s_playbook_and_builder_are_unchanged_by_the_starting_strategies(tmp_path, monkeypatch):
-    """Until the four parts' Playbook and Builder (lot F), a simple strategy is listed nowhere and its Builder refuses
-    it with its reason — never a page that breaks on a strategy without a risk of its own."""
-    from openinterests.research.strategies import editor, pages
+def test_the_former_builder_never_opens_a_simple_strategy_and_its_pages_stay(tmp_path, monkeypatch):
+    """A simple strategy opens in the Builder of its four parts (lot F) — never the former one, which refuses it with
+    its reason; every page of before is unchanged but the Playbook and Notifications, which now list it."""
+    from openinterests.research.momentum_breakout import ui
+    from openinterests.research.strategies import editor, notifications_page, pages
     monkeypatch.setenv("OI_NETWORK", "testnet")
     empty, full = tmp_path / "empty", tmp_path / "full"
     empty.mkdir(), full.mkdir()
     before = pages.render(empty)
     ideas.install(full, now_iso=NOW)
-    assert pages.render(full) == before
+    after = pages.render(full)
+    listed = {ui.file_of(notifications_page.HREF), "portfolio/playbook/index.html"}
+    assert {k: v for k, v in after.items() if k in before and k not in listed} == \
+        {k: v for k, v in before.items() if k not in listed}
     e = editor.Editor(full)
     assert e.catalogue() == {"strategies": []}
     with pytest.raises(editor.Refused, match="four parts"):
         e.draft("spot-bid-breakout")
+
+
+def test_a_close_is_never_judged_on_the_facts_of_hours_later():
+    """Independent review of UX-I2: the pass that covers the close — a close found hours later is not judged."""
+    book = {"ideas": {}, "judged": {}}
+    late = C + 3 * H + 20 * 60_000
+    out = ideas.update(book, [_doc(0)], _reading(at=late), _spot_bid(), sz=2, now_ms=late)
+    assert out["born"] == [] and "past the pass" in out["why"]["spot-bid-breakout"]
+    assert book["judged"] == {"spot-bid-breakout|X": C}                 # a final « no »: the book written once
+    book = {"ideas": {}, "judged": {}}
+    assert ideas.update(book, [_doc(0)], _reading(at=C + 74 * 60_000), _spot_bid(), sz=2, now_ms=C + H)["born"]
+    assert not ideas.update({"ideas": {}, "judged": {}}, [_doc(0)], _reading(at=C + 76 * 60_000), _spot_bid(), sz=2,
+                            now_ms=C + 2 * H)["born"]
+
+
+def test_an_idea_already_judged_too_late_ends_its_late_values_never_shown():
+    """GPT review of UX-I2: an idea born before the covering rule, judged 200 minutes after its close, ends at the
+    market's next pass — reason « late » —, never kept with its late values as the values at its trigger."""
+    book = _born()
+    idea = next(iter(book["ideas"].values()))
+    idea["judged_at_ms"] = C + 200 * 60_000
+    out = ideas.update(book, [_doc(0)], _reading(at=C + 4 * H), _spot_bid(), sz=2, now_ms=C + 4 * H)
+    assert out["ended"] == [idea["id"]] and idea["end"]["reason"] == ideas.LATE and ideas.live(book) == []
+
+
+def test_the_builder_s_preview_judges_as_the_hourly_pass_on_what_it_kept_and_writes_nothing(tmp_path, monkeypatch):
+    """Decision A (GPT review of UX-I2): the Builder's preview — the ideas these rules would give at their last close,
+    on the facts and candles the hourly pass kept; no network, nothing saved, nothing switched on."""
+    import json
+    from openinterests.research.momentum_breakout import capture
+    t = C + 20 * 60_000
+    (tmp_path / mf.FILE).write_text(json.dumps({"markets": {"X": {"price_change": {"24h": "2.1"}, "spot_cvd_pct": {"24h": "3.9"},
+                                                                  "cvd_perps": {"24h": "-8800000"}, "volume_spot": {"24h": "27100000"}},
+                                                            "Y": {"price_change": {"24h": "-1"}}}, "at": {"X": t, "Y": t}}))
+    mf._save(tmp_path, "X", "4h", [{k: (D(v) if k in "ohlcv" else v) for k, v in r.items()} for r in _four()], C)
+    cap = {"t_ms": t - 60_000, "ctx": {"X": [10, 103, 0, "0", 9_000_000], "Y": [10, 50, 0, "0", 9_000_000]},
+           "prev_day": {}, "categories": {}}
+    monkeypatch.setattr(capture, "latest", lambda root, now_ms: cap)
+    monkeypatch.setattr(capture, "ctx_at", lambda root, ms: {})
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    out = ideas.preview(tmp_path, {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h"}],
+                                   "setup": [{"metric": "price_change", "window": "24h", "op": "above", "value": "0"}],
+                                   "n": "20", "entry_pct": "1", "r": "2", "candles": "6"}, now_ms=t)
+    assert [(i["coin"], i["direction"], i["level"], i["close_ms"]) for i in out["ideas"]] == [("X", "long", "101", C)]
+    assert out["markets"] == 2 and sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before
+    assert "say" in ideas.preview(tmp_path, {"direction": "long", "unit": "4h", "context": []}, now_ms=t)
+
+
+def test_an_idea_judged_too_late_is_never_shown_from_the_first_render_before_any_pass(tmp_path):
+    """GPT review of UX-I2 (2): deployed before the next pass, an idea judged 200 minutes after its close is already out
+    of every surface — `live` (Markets, the asset page, the desk, the recap) never has it; no pass needed."""
+    book = _born()
+    idea = next(iter(book["ideas"].values()))
+    idea["judged_at_ms"] = C + 200 * 60_000
+    assert ideas.live(book) == []
+    idea["judged_at_ms"] = C + 20 * 60_000
+    assert [i["id"] for i in ideas.live(book)] == [idea["id"]]
+
+
+def _preview_root(tmp_path, monkeypatch, at):
+    import json
+    from openinterests.research.momentum_breakout import capture
+    (tmp_path / mf.FILE).write_text(json.dumps({"markets": {
+        "X": {"price_change": {"24h": "2.1"}, "spot_cvd_pct": {"24h": "3.9"}, "cvd_perps": {"24h": "-8800000"},
+              "volume_spot": {"24h": "27100000"}},
+        "Y": {"price_change": {"24h": "-1"}, "spot_cvd_pct": {"24h": "-2"}, "cvd_perps": {"24h": "100"},
+              "volume_spot": {"24h": "10000000"}},
+        "Z": {"price_change": {"24h": "2.1"}, "spot_cvd_pct": {"24h": "3.9"}, "cvd_perps": {"24h": "-8800000"},
+              "volume_spot": {"24h": "27100000"}}}, "at": {"X": at, "Y": at, "Z": at}}))
+    mf._save(tmp_path, "X", "4h", [{k: (D(v) if k in "ohlcv" else v) for k, v in r.items()} for r in _four()], C)
+    cap = {"t_ms": at - 60_000, "ctx": {c: [10, 103, 0, "0", 9_000_000] for c in "XYZ"}, "prev_day": {}, "categories": {}}
+    monkeypatch.setattr(capture, "latest", lambda root, now_ms: cap)
+    monkeypatch.setattr(capture, "ctx_at", lambda root, ms: {})
+
+
+PREVIEW = {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h"}],
+           "setup": [{"metric": "price_change", "window": "24h", "op": "above", "value": "0"}],
+           "n": "20", "entry_pct": "1", "r": "2", "candles": "6"}
+
+
+def test_the_preview_says_its_coverage_an_idea_no_signal_and_data_missing_apart(tmp_path, monkeypatch):
+    """GPT review of UX-I2 (1): X triggers, Y has no signal, Z has no 4h candles kept — never counted as read alike."""
+    _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
+    out = ideas.preview(tmp_path, PREVIEW, now_ms=C + 20 * 60_000)
+    assert [i["coin"] for i in out["ideas"]] == ["X"]
+    assert (out["markets"], out["no_signal"], out["undecided"], out["late"]) == (3, 1, 1, 0)
+
+
+def test_the_preview_never_shows_an_idea_the_real_pass_refuses_as_late(tmp_path, monkeypatch):
+    """GPT review of UX-I2 (1): 200 minutes after the close, the real pass refuses the close as late — so does the
+    preview, and it says so."""
+    _preview_root(tmp_path, monkeypatch, C + 200 * 60_000)
+    out = ideas.preview(tmp_path, PREVIEW, now_ms=C + 200 * 60_000)
+    assert out["ideas"] == [] and (out["markets"], out["late"]) == (3, 3)

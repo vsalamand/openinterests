@@ -142,15 +142,15 @@ CATALOGUE.update({
 #: and source as Markets' column (`metrics.REGISTRY`) — or on a standard reading (`readings.READINGS`), judged on the
 #: pass's facts. The simple strategy's Context and Setup; offered in the Builder with its four parts (lot F)
 from openinterests.research.momentum_breakout import readings as _readings
-DATA_METRICS = ("price_change", "oi_change", "volume_x", "volume_usd", "volume_spot", "cvd_perps", "spot_cvd",
-                "spot_cvd_pct")
+DATA_METRICS = tuple(m for ms in _readings.MEASURES.values() for m in ms)
 CATALOGUE.update({
     "m.reading": ("Data", "a standard reading of Data over the window", ("holds",),
                   {"reading": _readings.NAMES, "window": _readings.WINDOWS}),
     "m.data": ("Data", "a measure of Data over the window, in its column's unit",
                ("above", "below", "at_least", "at_most"), {"metric": DATA_METRICS, "window": _readings.WINDOWS}),
+    "m.level": ("Data", "the price against a level of Data, in %", ("above", "below"), {"level": _readings.LEVELS}),
 })
-DATA_ELEMENTS = ("m.reading", "m.data")
+DATA_ELEMENTS = ("m.reading", "m.data", "m.level")
 #: what an editor offers: not a retired element, nor yet Data's (they enter the Builder with the simple form, lot F)
 EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired" and k not in DATA_ELEMENTS)
 #: How many values each comparison takes. « above » and « below » are strict; « at_most »,

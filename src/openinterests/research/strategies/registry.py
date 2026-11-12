@@ -58,6 +58,10 @@ DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.rela
     | {("m.spot_cvd", w) for w in ("4h", "24h")}                                         # Binance spot's 1h klines (lot C)
 #: DATA'S READINGS AND MEASURES (Trade Ideas mandate §3): judged on the pass's row of Markets' facts, at any of its periods
 DIRECT |= {(e, w) for e in ("m.reading", "m.data") for w in ("1h", "4h", "24h", "7d")}
+#: THE PRICE AGAINST A LEVEL OF DATA: its level is its « window » (one value per level, the pass's)
+from openinterests.research.momentum_breakout.readings import LEVELS as _DATA_LEVELS                      # noqa: E402
+DIRECT |= {("m.level", lv) for lv in _DATA_LEVELS}
+WINDOW["m.level"] = "level"
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {

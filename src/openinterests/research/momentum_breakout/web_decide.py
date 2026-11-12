@@ -812,6 +812,8 @@ class Desk:
                     #: BEFORE CONFIRM IT IS THE PAGE'S PREPARATION (2026-11-09, SOL): its asset's revision, and whether
                     #: a new visit resets it — the panel says it only while it is one (`_PREPARING`)
                     "rev": manual.revision(root, coin), "visit_reset": m.get("page", True) is not False,
+                    #: ITS IDEA'S NAME, said on its order and its position (Trade Ideas mandate §7)
+                    **({"origin": m["idea"]["name"]} if (m.get("idea") or {}).get("name") else {}),
                     #: THE TRADE AS ITS RECORD STATES IT, for the page's words: side, Market or Limit, its prices, its RR
                     "trade": {"direction": m["direction"], "kind": "limit" if limit else "market", "limit": limit,
                               "stop": m["stop"], "target": m["target"]["price"],
@@ -870,6 +872,22 @@ class Desk:
                 at = lim if d.get("kind") == "limit" else est
                 fig = dict(fig, quote=q, qty=f"{qty.normalize():f}", lev=q["leverage"],
                            risk=f"${Decimal(q['risk_usd']):,}", value=f"${(qty * at).quantize(Decimal(1)):,}")
+                #: A LIMIT THE BOOK ALREADY REACHES FILLS AT ONCE, never beyond it (Trade Ideas mandate §5.3, the plan's
+                #: bound held until the book): its RR, risk and value estimated at the quote read — « ≈ » —; its size the
+                #: limit's, as any limit's; the fill itself read on the position
+                short = d["direction"] == "short"
+                if d.get("kind") == "limit" and ((est >= lim) if short else (est <= lim)):
+                    from openinterests.research import recommendations as recs
+                    from . import ui
+                    stop = Decimal(rec["stop"])
+                    if (est >= stop) if short else (est <= stop):
+                        #: A LIMIT THAT WOULD FILL BEYOND ITS STOP (mandate §5.4; independent review, UX-I2): refused with
+                        #: the existing reason, never an order that opens past its own stop
+                        return dict(out, figures=dict(fig, quote=None),
+                                    why=f"the price is not {'below' if short else 'above'} the stop {rec['stop']}")
+                    fig = dict(fig, at_quote=True, rr=str(ui.rr_now(recs.as_plan(rec), est) or "—"),
+                               risk=f"${(qty * abs(est - stop)).quantize(Decimal('0.01')):,}",
+                               value=f"${(qty * est).quantize(Decimal(1)):,}")
         #: AN ASSISTED PRICE NO LONGER USABLE says why first: Review order waits for the trader's choice
         return dict(out, figures=fig, why=manual.unusable(d) or fig.get("why"))
 
@@ -1154,7 +1172,7 @@ class Desk:
         return profile_page.now(Path(self.service._momentum), which, address=self._account(),
                                 now_ms=int(self.clock() * 1000))
 
-    def asset_page(self, slug, origin=None, trade=None) -> "str | None":
+    def asset_page(self, slug, origin=None, trade=None, idea=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market."""
         root = Path(self.service._momentum)
@@ -1166,9 +1184,9 @@ class Desk:
         #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
         with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
             self._prime(coin)
-            return self._asset_page(coin, root, origin, trade)
+            return self._asset_page(coin, root, origin, trade, idea)
 
-    def _asset_page(self, coin, root, origin, trade) -> str:
+    def _asset_page(self, coin, root, origin, trade, idea=None) -> str:
         from openinterests.research import manual
         from openinterests.research.spot import lists
         from . import asset_page, capture, chart, columns, network
@@ -1220,7 +1238,10 @@ class Desk:
                                history=self._history(coin), orders=self._orders(coin), trade=chosen, extra=extra, left=left[1],
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
-                               cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
+                               cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
+                               #: THE TRADE IDEAS, read by the renderer — never here, on the order path (Trade Ideas §7)
+                               #: THE NETWORK'S LISTING THE DESK ALREADY KEEPS (`_traded_here`), never read again here
+                               ideas=asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live), idea=idea)
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's
@@ -1397,7 +1418,7 @@ class Desk:
                                   approval_dir=self.service._approval_dir, assisted_prices=options or None,
                                   #: a page's preparation, or one older than revisions — as the draft's reset reads it
                                   page=d.get("page") is True or not d.get("rev"), risk_usd=d.get("risk"),
-                                  leverage=d.get("lev"))
+                                  leverage=d.get("lev"), origin=d.get("origin"))
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)
@@ -2891,7 +2912,7 @@ def _handler(desk: Desk):
                     desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
                     with desk.service._verrou:
                         page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                                       (q.get("trade") or [None])[0])
+                                                       (q.get("trade") or [None])[0], (q.get("idea") or [None])[0])
                         #: `profile=1` writes this page's costliest functions to the service's journal
                         text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
                                 if (q.get("profile") or [""])[0] == "1" else page())

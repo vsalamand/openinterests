@@ -81,6 +81,8 @@ def test_positions_lists_a_recommendation_s_position_on_the_page_rendered_every_
     s.tn.cycle(dt=2)
     s.tn.cycle(dt=11)
     assert any(e["kind"] == "filled" for e in recs.events_of(s.tn.sc.root, r["id"]))
+    from openinterests.research.momentum_breakout import columns
+    columns.save_view(s.tn.sc.root, "overview")              # a view that ranks every market (Explore opens a new profile)
     files = s.site()
     assert re.findall(r'data-coin="([^"]+)" data-kind="held"', files["portfolio/index.html"]) == ["COINB"]
     #: and Markets says it on its market's row, opening its asset's page, its trade followed there (arbitrages G, L)

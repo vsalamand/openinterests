@@ -13,7 +13,7 @@ simple strategy says of a market at the close its trigger happened — a directi
   candle, the stop), its validity over, its strategy no longer active. Its trade sent ends it too (lot E).
 - A strategy keeps ONE live idea per market: no new idea of it on a market while one lives.
 - A close judged « no » is never judged again; a close with something not read is judged again at the market's next
-  pass, until its unit's next close.
+  pass while that pass still covers the close (`COVER_MS`).
 
 Written under `<root>/trade-ideas/ideas.json` by the hourly facts pass's script alone, market by market; read by the pages.
 OUTSIDE THE ORDER PATH, as the observed records (`observed.py`): no module of the trader's closure imports this one or
@@ -38,6 +38,18 @@ H = 3_600_000
 #: AN ENDED IDEA IS KEPT 30 DAYS (its line in History and the Journal is the trade's, never this file's)
 KEEP_ENDED_MS = 30 * 86_400_000
 STOP, TARGET, EXPIRED, OFF, SENT = "stop", "target", "validity", "strategy_off", "sent"
+#: AN IDEA JUDGED LATER THAN THE PASS THAT COVERS ITS CLOSE (born before that rule, GPT review of UX-I2): ended, its
+#: late values never shown as the values at its trigger
+LATE = "late"
+#: A CLOSE IS JUDGED BY THE PASS THAT COVERS IT, from the market's own instant: the pass at :20 after the close, which
+#: reaches its last market by about :14 the hour after (54 minutes, its deadline) — 75 minutes after the close at most
+COVER_MS = 75 * 60_000
+
+
+def receivable(close_ms: int, at_ms: int) -> bool:
+    """THE ONE RULE OF A CLOSE'S PASS (§3, §4.3): a close is judged — and its idea shown — only by the pass that covers
+    it, `COVER_MS` after it; the judge, `live` (every surface) and the Builder's preview read it here."""
+    return int(at_ms) - int(close_ms) <= COVER_MS
 
 
 def active(root) -> list:
@@ -47,6 +59,35 @@ def active(root) -> list:
         d = store.load(root, ident, v)
         if cf.is_simple((d.get("result") or {}).get("composition")):
             out.append(d)
+    return out
+
+
+def taken(root, approval_dir=None) -> set:
+    """THE IDEAS A TRADE WAS PREPARED FROM (Trade Ideas mandate §4.3): each manual trade's idea (`manual`, its `idea`) —
+    while it is under way, or once its order filled; one whose order ended without a fill is given back, and lives
+    again within its validity. Unknown is never « ended » (`manual.ended`)."""
+    from openinterests.research import manual
+    out = set()
+    for m in manual.read(root):
+        ident = (m.get("idea") or {}).get("idea")
+        if not ident:
+            continue
+        if m["status"] == "open" and not manual.ended(root, approval_dir, m):
+            out.add(ident)
+        elif manual.filled(root, approval_dir, m):
+            out.add(ident)
+    return out
+
+
+def summaries(root) -> list:
+    """THE ACTIVE SIMPLE STRATEGIES AS THE PAGES NAME THEM (Trade Ideas mandate §4.2): `{"id", "name", "sub"}`, « Short
+    · 4H » — read here, so that no page reads a strategy's composition."""
+    from openinterests.research.momentum_breakout import ui
+    out = []
+    for d in active(root):
+        comp = d["result"]["composition"]
+        out.append({"id": d["id"], "name": d["name"], "sub": f"{comp['direction'].capitalize()} · "
+                                                             f"{ui.UNIT_WORDS[comp['configuration']['timeframe']]}"})
     return out
 
 
@@ -76,25 +117,40 @@ def save(root, book: dict, *, now_ms: int) -> None:
 
 def live(book: dict, *, strategies: "set | None" = None) -> list:
     """The ideas not ended — of the strategies given, when given —, newest first (Markets' order, §4.2)."""
+    #: NEVER AN IDEA JUDGED TOO LATE, from the first render after its rule's deployment — before any pass ends it
+    #: (GPT review of UX-I2): its values are not those of its trigger
     out = [i for i in book["ideas"].values() if not i.get("end")
+           and receivable(i["close_ms"], i.get("judged_at_ms") or i["close_ms"])
            and (strategies is None or i["strategy"] in strategies)]
     return sorted(out, key=lambda i: (-int(i["close_ms"]), i["coin"], i["strategy"]))
 
 
-def plan_of(long: bool, close, candle: dict, *, max_over, r, sz: int) -> "dict | str":
-    """THE SIMPLE STRATEGY'S PLAN, the composer's arithmetic for a signal entered at its confirmation (`composer._plan`):
-    the bound `max_over` beyond the close on the price grid, the stop one step beyond the candle on its own grid, the
-    Target `r` times the risk from the bound."""
+def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=None, target=None, cs=(),
+            reading: "ev.Reading | None" = None, facts=None) -> "dict | str":
+    """THE SIMPLE STRATEGY'S PLAN, THE COMPOSER'S OWN ARITHMETIC (`composer.stop_of`, `composer.target_of`, read by
+    `composer._plan` too): the bound `max_over` beyond the close on the price grid; the stop of §6.4 — beyond the
+    trigger candle, the extreme of the last N candles `cs`, a key level, a share away — on its own grid; the Target in R
+    from the bound, or at a key level. `r` alone: the stop beyond the candle, the Target `r` times the risk."""
     ref = D(str(close))
     step = plans.price_step(ref, sz)
     raw = ref * (1 + D(str(max_over))) if long else ref * (1 - D(str(max_over)))
     bound = raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP)
-    stop = D(str(candle["l"])) - step if long else D(str(candle["h"])) + step
-    stop = stop.quantize(plans.price_step(stop, sz))
-    if (long and stop >= bound) or (not long and stop <= bound):
-        return f"the stop {stop.normalize():f} is not {'under' if long else 'above'} the entry bound {bound.normalize():f}"
-    target = composer.r_target(long, bound, stop, r, step)
-    return {"entry": str(bound), "stop": str(stop), "target": str(target), "r": str(r)}
+    s = stop or {"kind": "signal_extreme"}
+    t = target or {"kind": "r_multiple", "r": str(r)}
+    got = composer.stop_of(s, long, candle=candle, cs=list(cs), ref=ref, step=step, r=reading, f=facts)
+    if isinstance(got, str):
+        return got
+    sp = got.quantize(plans.price_step(got, sz))
+    if (long and sp >= bound) or (not long and sp <= bound):
+        return f"the stop {sp.normalize():f} is not {'under' if long else 'above'} the entry bound {bound.normalize():f}"
+    tg = composer.target_of(t, long, worst=bound, stop=sp, step=step, r=reading, f=facts)
+    if isinstance(tg, str):
+        return tg
+    tp = D(tg["price"])
+    if (long and tp <= bound) or (not long and tp >= bound):
+        return f"the Target {tp.normalize():f} is not beyond the entry bound {bound.normalize():f}"
+    rr = t["r"] if t["kind"] == "r_multiple" else str((abs(tp - bound) / abs(bound - sp)).quantize(D("0.1")))
+    return {"entry": str(bound), "stop": str(sp), "target": str(tp), "r": str(rr), "target_kind": tg["kind"]}
 
 
 UNDECIDED = "undecided"
@@ -155,7 +211,9 @@ def judge(d: dict, r: ev.Reading, row: dict, *, sz: "int | None") -> "tuple[dict
     sz = sz() if callable(sz) else sz                   # read only when a plan needs its price grid
     if sz is None:
         return None, f"{UNDECIDED}: its size decimals not read"
-    p = plan_of(long, k["c"], k, max_over=comp["entry"]["max_over"], r=comp["target"]["r"], sz=sz)
+    #: THE LEVELS AT THE TRIGGER'S CLOSE: the reading's « signal candle » ends at it (`composer._level`)
+    p = plan_of(long, k["c"], k, max_over=comp["entry"]["max_over"], sz=sz, stop=comp["stop"], target=comp["target"],
+                cs=cs, reading=replace(rc, signal_candle_ms=close_ms - 4 * H), facts=facts)
     if isinstance(p, str):
         return None, p
     return {"schema": SCHEMA, "id": f"{d['id']}-{r.coin}-{close_ms}", "strategy": d["id"], "version": d["version"],
@@ -194,7 +252,9 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
     for idea in book["ideas"].values():
         if idea["coin"] != r.coin or idea.get("end"):
             continue
-        end = ({"reason": OFF, "at_ms": now_ms} if idea["strategy"] not in ids else _touched(idea, r)
+        late = not receivable(idea["close_ms"], idea.get("judged_at_ms") or idea["close_ms"])
+        end = ({"reason": LATE, "at_ms": now_ms} if late else {"reason": OFF, "at_ms": now_ms}
+               if idea["strategy"] not in ids else _touched(idea, r)
                or ({"reason": EXPIRED, "at_ms": idea["valid_until_ms"]} if now_ms >= idea["valid_until_ms"] else None))
         if end:
             idea["end"] = end
@@ -205,6 +265,12 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
         close_ms = r.closed_at_ms // STEP[unit] * STEP[unit]
         key = f"{d['id']}|{r.coin}"
         if book["judged"].get(key, -1) >= close_ms or d["id"] in living:
+            continue
+        #: THE PASS THAT COVERS THE CLOSE (§3, §4.3; independent review, UX-I2): its Context and Setup are the facts of then
+        #: — a close found later (a strategy switched on mid-unit, a market reached late) is never judged on later facts
+        if not receivable(close_ms, r.at_ms):
+            out["why"][d["id"]] = "its close is past the pass that covers it"
+            book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
             continue
         idea, why = judge(d, r, row, sz=sz)
         if idea is None:
@@ -262,3 +328,126 @@ class Judge:
         self.ended += out["ended"]
         if out["born"] or out["ended"] or out["why"]:
             save(self.root, self.book, now_ms=t)
+
+
+# -- the notification (Trade Ideas mandate §5.6) --------------------------------------------------------------------
+
+NOTIFIED = "notified.json"
+
+
+def _notified_path(root) -> Path:
+    return Path(root) / DIR / NOTIFIED
+
+
+def notified(root) -> dict:
+    """{idea id: {"at_ms", "recap"}}: the ideas already in a recap — « never twice », across restarts."""
+    try:
+        return dict(json.loads(_notified_path(root).read_text()))
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _mark(root, ids, *, at_ms: int, recap: str, now_ms: int) -> None:
+    got = notified(root)
+    got.update({i: {"at_ms": int(at_ms), "recap": recap} for i in ids})
+    #: KEPT AS LONG AS AN IDEA IS (`KEEP_ENDED_MS` past its validity at the latest)
+    got = {k: v for k, v in got.items() if now_ms - int(v["at_ms"]) <= KEEP_ENDED_MS + 30 * 86_400_000}
+    p = _notified_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps(got, separators=(",", ":")))
+    os.replace(tmp, p)
+
+
+def message(ideas_, *, header: str, url: "str | None") -> str:
+    """ONE RECAP (§5.6, maquettes parcours 0): « New ideas · 4H close 13:00 », a line per idea — its market, its side,
+    its thesis — and a link that opens the asset on its card; no Approve, no order. Telegram's HTML."""
+    from html import escape
+    from openinterests.research.momentum_breakout import ui
+    lines = [f"<b>{escape(header)}</b>"]
+    for i in ideas_:
+        link = f"{(url or '').rstrip('/')}/asset/{ui.slug(i['coin'])}/?idea={i['id']}"
+        lines.append(f"<b>{escape(ui.short(i['coin']))}</b> · {'Long' if i['direction'] == 'long' else 'Short'} · "
+                     f"{escape(i['name'])} · <a href=\"{escape(link, quote=True)}\">Open idea ›</a>")
+    return "\n".join(lines)
+
+
+def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, traded=None) -> list:
+    """THE IDEAS' RECAPS (§5.6), through the existing preferences (`recaps`): at each close, a message per close with
+    its new ideas; at chosen times, one recap at the slot due. Only a live idea of a strategy in the recaps, never one
+    already sent or taken by a trade; marked once its message is sent — a message refused is sent again next run. The ids
+    sent."""
+    from openinterests.research import recaps
+    from openinterests.research.momentum_breakout import ui
+    prefs = recaps.read(root)
+    on = {d["id"] for d in active(root)}
+    done, gone = notified(root), taken(root, approval_dir)
+    #: ONLY WHAT CAN BE TRADED HERE (independent review, UX-I2): `traded`, the order network's markets — None, every one
+    pending = [i for i in live(load(root), strategies=on) if i["id"] not in done and i["id"] not in gone
+               and not recaps.excluded(prefs, i["strategy"]) and (traded is None or i["coin"] in traded)]
+    groups = []
+    if prefs["mode"] == "times":
+        slot = recaps.due(prefs, now_ms=now_ms, done_keys=set(recaps.done(root)), pass_done=lambda close: True)
+        if slot is not None and pending:
+            groups.append((f"New ideas · Recap {slot['hm']}", sorted(pending, key=lambda i: (i["close_ms"], i["coin"]))))
+    else:
+        by = {}
+        for i in sorted(pending, key=lambda i: (i["close_ms"], i["coin"])):
+            by.setdefault((i["unit"], i["close_ms"]), []).append(i)
+        groups = [(f"New ideas · {ui.UNIT_WORDS[u]} close {ui.paris(c)}", xs) for (u, c), xs in sorted(by.items(),
+                                                                                                   key=lambda kv: kv[0][1])]
+    out = []
+    for header, xs in groups:
+        send(message(xs, header=header, url=url))      # raises: nothing marked, sent again next run
+        _mark(root, [i["id"] for i in xs], at_ms=now_ms, recap=header, now_ms=now_ms)
+        out += [i["id"] for i in xs]
+    return out
+
+
+# -- the Builder's preview (Trade Ideas mandate §6.4) ---------------------------------------------------------------
+
+def preview(root, fields: dict, *, now_ms: int) -> dict:
+    """THE IDEAS A SIMPLE STRATEGY WOULD GIVE AT ITS LAST CLOSE, judged as the hourly pass judges (`Judge`), on what
+    that pass kept: each market's facts at its instant, its kept 4h candles and Daily series, the capture current then.
+    `{"unit", "close_ms", "ideas": [{coin, direction, level, close}], "markets", "no_signal", "undecided", "late"}` —
+    each market read in exactly one of: an idea, no signal (a decided no), data missing (undecided), its close past the
+    pass that covers it (`receivable`: what the real pass refuses, never shown). No backtest, nothing
+    read from the network, nothing saved, nothing switched on; rules outside the four parts are said (`{"say"}`)."""
+    from openinterests.research.momentum_breakout import capture, columns
+    from openinterests.research.strategies import daily_cache, markets_facts as mf, starting
+    try:
+        rules = starting.simple_rules(fields)
+    except ValueError as exc:
+        return {"say": str(exc)}
+    d = dict(rules, id="preview", name="Preview", version=0)
+    unit = rules["result"]["composition"]["configuration"]["timeframe"]
+    kept = mf.load(root)
+    j = Judge.__new__(Judge)
+    j.latest = lambda t: capture.latest(root, now_ms=t)
+    j.bases_at = lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()}
+    j.cap = j.bases = None
+    out, n, close = [], 0, None
+    count = {"no_signal": 0, "undecided": 0, "late": 0}
+    for coin, got in sorted((kept.get("markets") or {}).items()):
+        t = int((kept.get("at") or {}).get(coin) or 0)
+        if not t:
+            continue
+        four = (mf._load(root, coin, "4h") or {}).get("rows") or "its 4h candles not kept"
+        daily = (daily_cache._load(root, coin) or {}).get("rows") or "its Daily candles not kept"
+        r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
+                       four_hours=four, candles={"1h": []}, closed_at_ms=t // H * H)
+        n += 1
+        last = r.closed_at_ms // STEP[unit] * STEP[unit]
+        close = max(close or 0, last)
+        if not receivable(last, t):
+            count["late"] += 1
+            continue
+        idea, why = judge(d, r, j.row(coin, got, t), sz=lambda: 6)
+        if idea is None:
+            count["undecided" if why.startswith(UNDECIDED) else "no_signal"] += 1
+            continue
+        from openinterests.research.momentum_breakout import ui
+        out.append({"coin": coin, "direction": idea["direction"], "level": idea["trigger"]["level"],
+                    "level_text": ui.price_text(D(idea["trigger"]["level"])),
+                    "close": idea["trigger"]["close"], "close_ms": idea["close_ms"]})
+    return {"unit": unit, "close_ms": close or now_ms // STEP[unit] * STEP[unit], "ideas": out, "markets": n, **count}

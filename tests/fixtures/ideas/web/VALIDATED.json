@@ -1,0 +1,17 @@
+{
+ "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
+ "states": {
+  "playbook-builder": "22e510d4dd7d6465ed3e355356b4761072c87f57e6927263d0187c50be063bb6",
+  "playbook-fiche": "bf60a377bf698b80c3cd67ec4e69450fc6b279a6a94257ed4b1208268e53c475",
+  "playbook-list": "217a9071081ee25596fdda5e594b66dda4813fd01c7c08bc2ee5cfc0728e85aa",
+  "playbook-new": "7abc0fe8143ad05eb332b0af7da212887816d65634cd70907768618c7a0fa827",
+  "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
+ },
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-11-12",
+  "words": "« Écrans validés, avec le raccord du Stop en pourcentage décrit sur eff86e6c. » (Vincent, 2026-11-12)",
+  "from": "Trade Ideas mandate revision 7 and its amendment of 2026-11-12, checkpoint UX-I2 of PR #1294 (https://claude.ai/artifact/ExYuiZ4rZfHdgpn2wdWiNm, reviews 56): the Playbook under Portfolio's tabs, the Builder of §6.4 on the validated Builder's components, the recap of new ideas",
+  "head": "eff86e6c"
+ }
+}

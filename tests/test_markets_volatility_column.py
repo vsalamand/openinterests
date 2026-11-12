@@ -78,7 +78,8 @@ def test_data_says_volatility_on_the_day_after_the_flows_before_rsi():
     data = _data(t["WIF"])
     assert "Volatility · 1D 9.0%" in data
     #: UNDER THEIR FAMILIES (metrics mandate §1.6): Price's RSI, Positioning's Funding, then Risk & liquidity's Volatility
-    assert data.index("RSI 14 · 4H") < data.index("Funding rate %") < data.index("Volatility · 1D")
+    #: PRICE LAST (Vincent, UX-I2): Positioning, then Risk & liquidity, then Price's RSI
+    assert data.index("Funding rate %") < data.index("Volatility · 1D") < data.index("RSI 14")
     assert "Volatility" not in _data(columns.facts(CAP, BASES, FACTS)["WIF"])                # not read: nothing said
 
 
@@ -92,7 +93,8 @@ def test_markets_and_data_say_the_order_size_s_number(tmp_path):
     f = columns.facts(cap, {}, mf.load(tmp_path), now_ms=NOW)["WIF"]
     size = chart.volatility_1d(tmp_path, "WIF", now_ms=NOW) * 100
     assert columns.value(f, "volatility", "1D") == size
-    assert f"Volatility · 1D {columns.pct(size)}" in _data(f)
+    #: its value, after its history's ratio when 90 valid days precede it (Trade Ideas mandate §5.5)
+    assert re.search(r"Volatility · 1D (?:\d+\.\d× usual · 90d )?" + re.escape(columns.pct(size)), _data(f))
 
 
 

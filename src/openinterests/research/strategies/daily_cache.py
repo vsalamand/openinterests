@@ -89,6 +89,14 @@ def lacks_day(root, coin: str, *, now_ms: int) -> bool:
     return kept is not None and kept["to_day"] < now_ms // DAY
 
 
+def from_day(root, coin: str) -> "int | None":
+    """The first day the kept series of `coin` was read from, or None (no series, or unreadable)."""
+    try:
+        return int(json.loads(gzip.decompress(_path(root, coin).read_bytes()))["from_day"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def reader(root, read):
     """`read`'s signature, its Daily candles kept under `root` (`DIR`); every other interval read by `read`."""
 

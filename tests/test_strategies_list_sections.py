@@ -59,6 +59,8 @@ def scene(root):
 def _sections(html):
     """[(heading, [(id, [its switch's word])])] in the page's order; « new » where « + New strategy » sits."""
     out, cur = [], None
+    #: PORTFOLIO'S TABS SAY THE PAGE (UX-I2): the lit tab is its heading
+    html = re.sub(r'<nav class="btabs pnav".*?aria-current="page">([^<]*)</a>.*?</nav>', r'<div class="ptitle">\1</div>', html)
     for m in re.finditer(r'<div class="(ptitle|sgroup)">([^<]*)</div>|<a class="row" data-sid="([^"]+)"[^>]*>(.*?)</a>|(id="oinew")', html):
         if m.group(1):
             cur = (m.group(2), [])

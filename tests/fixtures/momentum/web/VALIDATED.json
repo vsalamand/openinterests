@@ -235,15 +235,15 @@
   "position-sui": "892bd9bc6d745d1cb22b395241ecb16863b0b6325189e21965b184fa2d4016ab",
   "positions": "67b54648e2d1236827046216e816dea5a6cd9271b508684830bc5d664e392a05",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
-  "screener-0601": "7b91b379550f7d99e36fb695d70cf293c87fd747763513d0ebdb4f66c610356b",
-  "screener": "ed0ca8413973db42839cf3578b66a481f1c13b196500f545909a9f54e45175c5",
+  "screener-0601": "122372c14b75881454a8194f5ff383b4e47c03d050e151dfd2cdf481388bebc7",
+  "screener": "f9f63b8c1fbfa628c2d8da500f7cb810c0d9bd055497c48938f6de9fdfef091e",
   "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
   "trade-closed": "1fccb2ce532870a00d54ccd20915d8833cf1e37888616369240794b0d2b412e9",
-  "profile-notifications-close": "94b4478a3e3f2d7bc925c237306c005c44a50e3327411412b9881685d7bc85b4",
-  "profile-notifications-times": "a7489b180ce47c6590ce7cba9c66d0254fb1ecd1f55c36298834801c51f0b38f",
-  "portfolio-risk": "6173987eed64f808516501dc919a207302667d004f0c168a5fc7188db5a3cfa2",
-  "portfolio-risk-set": "e43f52fb770cedbffb5c4492a724dfa66006a75ed0698fe4cd293a6636e62940",
-  "portfolio-settings": "b9f8fa646409366a143c50c32a800467b201764333fc90fe38463e0c7f83054b"
+  "profile-notifications-close": "06848ce0f86c73bd77e7f0d723fae9782d58ffaf0b7e9ae1b3bb12386c64e4e9",
+  "profile-notifications-times": "7b3fc6360568ec430112c4d12fa9307850bcc9e651d14af2fb0ee2227dd95aab",
+  "portfolio-risk": "1fa759f984edf899cb346fac8700bd6a8326721f573076950f77eeaf13c2df46",
+  "portfolio-risk-set": "53a3f549f781103cfc7339e86cfccff9f539dcdb5075bfd057e9b442ba4c0209",
+  "portfolio-settings": "c501c08b483a6f713324d68f92ae6ee04b140de073e3554e17470d41177fcac1"
  },
  "repinned": [
   {
@@ -530,5 +530,22 @@
   "what": "metrics mandate revision 4, lots C and D (UX-M2, https://claude.ai/artifact/2uS5hV9CLgJEyPrgusGySH): Markets' views (My columns, Overview, Price × open interest, Flows), families and their ⓘ, a phone's tabs, a new profile on Overview with the initial filter « Volume Perps $ ≥ 1M » at 24h, each criterion with its period; Data at its own period; the registry's metadata in the page's data; the minor fix asked with the validation: the 24h volume under Volume × and Volume % says « · 24h » when the bar's period is another",
   "status": "validated by Vincent, 2026-11-11",
   "from": "PR #1287 metrics/c-markets"
+ },
+ "trade_ideas_ux_i2": {
+  "at": "2026-11-12",
+  "by": "Vincent",
+  "words": "« Écrans validés, avec le raccord du Stop en pourcentage décrit sur eff86e6c. » (Vincent, 2026-11-12)",
+  "pages": [
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings",
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "screener",
+   "screener-0601"
+  ],
+  "from": "Trade Ideas mandate revision 7 and its amendment of 2026-11-12, checkpoint UX-I2 of PR #1294 (https://claude.ai/artifact/ExYuiZ4rZfHdgpn2wdWiNm, reviews 56): Explore and Trade Ideas, the idea card, Data's Readings by family with Price last, Portfolio's tabs, the Playbook and the Builder of §6.4 on the validated Builder's components, Funding as one signed amount, times as ages",
+  "head": "eff86e6c",
+  "status": "validated by Vincent, 2026-11-12"
  }
 }

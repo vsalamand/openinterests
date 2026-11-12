@@ -411,6 +411,9 @@ def as_fiche(r: dict, *, events=(), attempt: "str | None" = None, number: "int |
         "plan_id": r["id"],
         **({"specialist": MANUAL, "origin": MANUAL} if manual
            else {"specialist": r["strategy"]["id"], "strategy": r["strategy"]}),
+        #: A MANUAL TRADE PREPARED FROM AN IDEA SAYS ITS NAME (Trade Ideas mandate §7) — on its position, its history and
+        #: the Journal; a display word, never a strategy of the circuit
+        **({"idea_name": r["idea"]["name"]} if manual and (r.get("idea") or {}).get("name") else {}),
         "instrument": r["instrument"], "direction": r["direction"], "status": status,
         "entry": {"price": ref, "at": r["issued_at"]},
         "entry_window": {**p["entry_window"], "state": "waiting" if p["status"] == "active" else "expired before entry"},

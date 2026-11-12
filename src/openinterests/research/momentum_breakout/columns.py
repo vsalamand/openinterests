@@ -29,7 +29,9 @@ DESC = {m: x["desc"] for m, x in METRICS.items()}
 SOURCES_OF = {m: x["sources"] for m, x in METRICS.items() if x["sources"] != (x["source"],)}
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
-              "volume_usd", "volume_spot", "volatility", "volume_x", "cvd_perps_pct")
+              "volume_usd", "volume_spot", "volatility", "volume_x", "cvd_perps_pct",
+              #: DATA'S LEVELS AND THE VOLATILITY AGAINST ITS HISTORY (Trade Ideas mandate §5.5): in Data only
+              "levels", "volatility_x")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active
@@ -51,27 +53,46 @@ DEFAULT = ({"metric": "oi", "order": "highest", "type": "All"},
 #: user kept, untouched and the view that opens for them; three views the product proposes, each made of a column's
 #: existing fields — its metric, its order, « Combined with », its name —, changed as any column and reset to its own.
 #: Changing view or changing a proposed view never touches « My columns »; every view shares the bar
-VIEWS = (("mine", "My columns"), ("overview", "Overview"), ("pxoi", "Price × open interest"), ("flows", "Flows"))
+#: EXPLORE FIRST, « MY COLUMNS » LAST (Trade Ideas mandate §4.1, Vincent 2026-11-12: « un thème facultatif »)
+VIEWS = (("explore", "Explore"), ("overview", "Overview"), ("pxoi", "Price × open interest"), ("flows", "Flows"),
+         ("mine", "My columns"))
 VIEW_IDS = tuple(v for v, _ in VIEWS)
 
 
 from .readings import SPOT_FLOOR, column as _reading       # THE STANDARD READINGS (Trade Ideas mandate §3): one definition
+from . import readings as _readings
+
+#: A COLUMN OF IDEAS (Trade Ideas mandate §4.2): the ideas of every active strategy (« Trade Ideas ») or of one, the
+#: newest first; no metric of its own — its markets pass the bar's filters and its own conditions like any column's
+IDEAS, ALL = "ideas", "all"
+IDEAS_ALL = {"kind": IDEAS, "strategies": ALL}
+TRADE_IDEAS = "Trade Ideas"
+PLAYBOOK = "/portfolio/playbook/"
+
+
+def is_ideas(spec: dict) -> bool:
+    return (spec or {}).get("kind") == IDEAS
+
+
+def _rc(name: str) -> dict:
+    """A READING'S COLUMN (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »): its standard name
+    its title, its measures under it."""
+    return dict(_reading(name), name=name, reading=name)
+
 
 _PROPOSED = {
+    #: EXPLORE (§4.1): the ideas, then the readings that feed them
+    "explore": (IDEAS_ALL, _rc("Spot bid"), _rc("Short build-up"), _rc("Volume spike")),
     "overview": ({"metric": "volume_x", "order": "highest"}, {"metric": "price_change", "order": "highest"},
                  {"metric": "oi_change", "order": "highest"}, {"metric": "funding", "order": "lowest", "window": "%/yr"}),
     #: THE FOUR CASES SIDE BY SIDE, none put forward: ranked by Price %, its sign and Open interest %'s held
-    "pxoi": tuple(dict(_reading(r), name=n) for n, r in (("Price ↑ · OI ↑", "Long build-up"),
-                                                          ("Price ↓ · OI ↑", "Short build-up"),
-                                                          ("Price ↑ · OI ↓", "Short covering"),
-                                                          ("Price ↓ · OI ↓", "Long unwinding"))),
+    "pxoi": tuple(_rc(r) for r in ("Long build-up", "Short build-up", "Short covering", "Long unwinding")),
     #: FLOWS' SPOT FLOOR (§0quater.5): the three columns ranked by CVD Spot % hold a spot volume of at least $1M over
     #: their period, written under their title and changed in « Combined with »
     "flows": ({"metric": "spot_cvd_pct", "order": "highest", "where": [dict(SPOT_FLOOR)]},
               {"metric": "cvd_perps", "order": "highest"},
               #: SPOT AND PERPS OF OPPOSITE SIGNS: CVD Spot % (the sign of CVD Spot $) and CVD Perps $
-              dict(_reading("Spot bid"), name="Spot + · Perps −"),
-              dict(_reading("Spot offer"), name="Spot − · Perps +")),
+              _rc("Spot bid"), _rc("Spot offer")),
 }
 #: A PROFILE THAT NEVER KEPT A FILTER (§0quater.4, A3): 24h and « Volume Perps $ ≥ $1M » — changed and removed as any
 #: criterion; its removal kept like any save, never put back
@@ -417,6 +438,9 @@ def clean_columns(doc) -> dict:
         raise ValueError(f"between 1 and {MAX_COLUMNS} columns")
     out = []
     for c in cols:
+        if is_ideas(c):
+            out.append(_clean_ideas(c))
+            continue
         if not isinstance(c, dict) or c.get("metric") not in METRICS:
             raise ValueError("a column without a known metric")
         m = c["metric"]
@@ -446,9 +470,41 @@ def clean_columns(doc) -> dict:
         name = " ".join(str(c.get("name") or "").split())[:MAX_NAME]
         if name:
             col["name"] = name
+        #: A READING'S COLUMN keeps its reading while it is that reading — its metric, its order, its conditions —: its
+        #: measures said under its name (§4.1); changed, it is a column like any other
+        r = c.get("reading")
+        if r in _readings.NAMES and _same_reading(col, r):
+            col["reading"] = r
         out.append(col)
     phone = (doc or {}).get("phone", 0)
     return {"columns": out, "phone": phone if isinstance(phone, int) and 0 <= phone < len(out) else 0}
+
+
+def _same_reading(col: dict, name: str) -> bool:
+    want = _readings.column(name)
+    cond = lambda xs: [(x["metric"], x["op"], list(x["v"])) for x in xs]          # noqa: E731
+    return (col["metric"], col["order"]) == (want["metric"], want["order"]) and not col.get("filter") \
+        and cond(col.get("where") or []) == cond(want["where"]) and col.get("type", "All") == "All"
+
+
+def _clean_ideas(c: dict) -> dict:
+    """A COLUMN OF IDEAS AS KEPT (§4.2): every active strategy's or the strategies named (ids), newest or oldest first,
+    its conditions (« Combined with », AND) and its name."""
+    st = c.get("strategies", ALL)
+    if st != ALL and not (isinstance(st, list) and st and len(st) <= MAX_COLUMNS
+                          and all(isinstance(x, str) and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", x) for x in st)):
+        raise ValueError("a column of ideas names its strategies")
+    col = {"kind": IDEAS, "strategies": ALL if st == ALL else list(dict.fromkeys(st)),
+           "order": "oldest" if c.get("order") == "oldest" else "newest"}
+    where = [_clean_cond(x) for x in (c.get("where") or [])]
+    if len(where) > MAX_CONDITIONS:
+        raise ValueError(f"at most {MAX_CONDITIONS} conditions")
+    if where:
+        col["where"] = where
+    name = " ".join(str(c.get("name") or "").split())[:MAX_NAME]
+    if name:
+        col["name"] = name
+    return col
 
 
 #: THE PROPOSED VIEWS AS A COLUMN IS KEPT: each column's window its metric's default, a condition's its metric's
@@ -456,9 +512,9 @@ PROPOSED = {k: tuple(clean_columns({"columns": list(v)})["columns"]) for k, v in
 
 
 def default() -> dict:
-    """A PROFILE THAT KEPT NOTHING: Overview, « My columns » empty (`mine` False; `columns` the former default set, kept
-    for the callers that read one), the initial filter."""
-    return {"columns": [dict(c) for c in DEFAULT], "phone": 0, "mine": False, "view": "overview", "custom": {},
+    """A PROFILE THAT KEPT NOTHING: Explore (Trade Ideas mandate §4.1), « My columns » empty (`mine` False; `columns` the
+    former default set, kept for the callers that read one), the initial filter."""
+    return {"columns": [dict(c) for c in DEFAULT], "phone": 0, "mine": False, "view": "explore", "custom": {},
             "scope": json.loads(json.dumps(INITIAL_SCOPE))}
 
 
@@ -703,13 +759,17 @@ def tone(metric: str, x) -> str:
 
 
 def title(spec: dict) -> str:
-    """A column's title: its name if it has one, else its metric's (§0quinquies.3)."""
+    """A column's title: its name if it has one, else its metric's (§0quinquies.3); a column of ideas « Trade Ideas »."""
+    if is_ideas(spec):
+        return spec.get("name") or TRADE_IDEAS
     return spec.get("name") or METRICS[spec["metric"]]["name"]
 
 
 def window_word(spec: dict) -> "str | None":
     """What the header's drop-down says: Funding's unit alone — no timeframe in a header, the bar's (Vincent,
     2026-11-09) —; a named column's metric under its name, its value's meaning kept visible."""
+    if is_ideas(spec) or spec.get("reading"):
+        return None
     w = (spec.get("window") or "%/yr") if spec["metric"] == "funding" else None
     if spec.get("name"):
         return f'{METRICS[spec["metric"]]["name"]} · {w}' if w else METRICS[spec["metric"]]["name"]
@@ -734,7 +794,12 @@ def cond_text(c: dict) -> str:
 
 def rule_text(spec: dict) -> "str | None":
     """A COMBINED COLUMN'S RULE, under its title in place of its metric's description (§1.5): its asset type, its
-    conditions in clear, its venue when not Hyperliquid; None for a column of one metric."""
+    conditions in clear, its venue when not Hyperliquid; None for a column of one metric. A READING'S COLUMN, its measures
+    (« Price ↓ · OI ↑ », Trade Ideas mandate §4.1); a column of ideas, its conditions alone."""
+    if spec.get("reading"):
+        return _readings.FACTS[spec["reading"]]
+    if is_ideas(spec):
+        return " · ".join(cond_text(c) for c in spec.get("where") or ()) or None
     parts = ([spec["type"]] if spec.get("type", "All") != "All" else []) + [cond_text(c) for c in spec.get("where") or ()]
     if not parts:
         return None
@@ -793,9 +858,86 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
             + (f'<div class="sub lv">{h(under)}</div>' if under else "") + f'</div></{tag_}>')
 
 
+def ideas_of(ideas, spec: dict, table: dict, *, scope: "dict | None", strategies, untraded=frozenset(),
+             cats_read: bool = True) -> tuple:
+    """A COLUMN OF IDEAS' ROWS (§4.2): `(shown, hidden by filters, not traded here)` — the live ideas of its active
+    strategies, a market the order's network does not trade counted apart (§5.4), the others through the bar's filters
+    and its own conditions; the newest first, or the oldest. Several ideas on a market are several rows."""
+    active = [x["id"] for x in strategies or ()]
+    ids = active if spec.get("strategies", ALL) == ALL else [x for x in spec["strategies"] if x in active]
+    pool = [i for i in ideas or () if i["strategy"] in ids]
+    off = [i for i in pool if i["coin"] in untraded]
+    shown, hidden = [], 0
+    for i in pool:
+        if i["coin"] in untraded:
+            continue
+        f = table.get(i["coin"])
+        ok = f is not None and admit(f, scope, cats_read=cats_read) == "in" and all(
+            (x := value(f, c["metric"], crit_window(c, (scope or {}).get("tf") or "24h"))) is not None
+            and holds(x, c["op"], c["v"]) for c in spec.get("where") or ())
+        if ok:
+            shown.append(i)
+        else:
+            hidden += 1
+    shown.sort(key=lambda i: i["coin"])
+    shown.sort(key=lambda i: int(i["close_ms"]), reverse=spec.get("order") != "oldest")
+    return shown, hidden, len(off)
+
+
+def nth(index: int, of: int) -> str:
+    """ON A PHONE, THE COLUMN'S TITLE IS THE COLUMNS' SWITCHER (Trade Ideas mandate §4.1): « 1/4 » beside it."""
+    return f'<span class="nth">{index + 1}/{of}</span>' if of > 1 else ""
+
+
+def ideas_column(ideas, table: dict, spec: dict, *, strategies, states: dict, index: int = 0, phone: bool = False,
+                 scope: "dict | None" = None, untraded=frozenset(), cats_read: bool = True, here: "str | None" = None,
+                 of: int = 0) -> str:
+    """ONE COLUMN OF IDEAS (§4.2, the maquettes' parcours 1): its title and menu, what feeds it, its order; each row the
+    market, its price, its side — Long green, Short red — and, in « Trade Ideas », its strategy; its foot the count, the
+    ideas the filters hide, those the order's network does not trade. Without an active strategy, « No active strategy »
+    and one gesture, « Choose strategies »; a strategy switched off, « Inactive »."""
+    names = {x["id"]: x for x in strategies or ()}
+    every = spec.get("strategies", ALL) == ALL
+    mine = None if every else next((names[x] for x in spec["strategies"] if x in names), None)
+    shown, hidden, off = ideas_of(ideas, spec, table, scope=scope, strategies=strategies, untraded=untraded,
+                                  cats_read=cats_read)
+    order = spec.get("order", "newest")
+    if every:
+        n = len(names)
+        desc = f"From {n} active strateg{'y' if n == 1 else 'ies'}" if n else "No active strategy"
+    else:
+        desc = mine["sub"] if mine else "Inactive"
+    rule = rule_text(spec)
+    head = (f'<div class="chd"><button type="button" class="ctitle" data-act="menu"><span class="ctn">{h(title(spec))}'
+            f'</span>{CHEV}{nth(index, of)}</button><span class="grow"></span>'
+            f'<button type="button" class="cbtn srt" data-act="order" aria-label="{"Newest" if order == "newest" else "Oldest"} first">'
+            f'{DOWN if order == "newest" else UP}</button></div>'
+            f'<div class="cdsc">{h(desc + (" · " + rule if rule else ""))}</div>')
+    rows = ""
+    for i in shown:
+        f, long = table[i["coin"]], i["direction"] == "long"
+        href = ui.asset_href(i["coin"], index) + f"&idea={i['id']}"
+        under = f'<div class="sub lv">{h(i["name"])}</div>' if every else ""
+        rows += (f'<a class="row cr{" here" if i["coin"] == here else ""}" href="{h(href)}" data-net="main" '
+                 f'data-coin="{h(i["coin"])}" data-idea="{h(i["id"])}">{ui.logo(i["coin"])}<div class="mid"><div class="name">'
+                 f'{ui.name(i["coin"])}{tag(states.get(i["coin"], ""))}</div>'
+                 f'<div class="sub cp" data-px>{h(ui.price_text(f["mark"]))}</div></div>'
+                 f'<div class="end"><div class="px cv {"pos" if long else "neg"}">{"Long" if long else "Short"}</div>'
+                 f'{under}</div></a>')
+    if not names and every:
+        rows = (f'<div class="cempty"><b>No ideas</b><a class="btn" href="{PLAYBOOK}">Choose strategies</a></div>')
+    elif not rows:
+        rows = '<div class="cempty"><b>No ideas</b></div>'
+    n = len(shown)
+    foot = (f"{n} idea{'s' if n != 1 else ''}" + (f" · {hidden} hidden by filters" if hidden else "")
+            + (f" · {off} not traded on Testnet" if off else ""))
+    return (f'<section class="rd ideas{" ph" if phone else ""}" data-col="{index}">{head}{rows}'
+            f'<div class="rfoot">{h(foot)}</div></section>')
+
+
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
            here: "str | None" = None, net: str = "main", off=frozenset(), scope: "dict | None" = None,
-           cats_read: bool = True) -> str:
+           cats_read: bool = True, of: int = 0) -> str:
     """ONE COLUMN: its header — its title and menu, its window or unit, its filter (outlined when it filters), its
     order — then its first `TOP` rows and its foot (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A
     named column keeps its title's line whole, its drop-down under it."""
@@ -812,7 +954,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     if named and spec["metric"] != "funding" and METRICS[spec["metric"]]["name"] in (rule_text(shown) or ""):
         dd = ""
     head = (f'<div class="chd{" named" if named else ""}"><button type="button" class="ctitle" data-act="menu">'
-            f'<span class="ctn">{h(title(spec))}</span>{CHEV}</button>' + ("" if named else dd)
+            f'<span class="ctn">{h(title(spec))}</span>{CHEV}{nth(index, of)}</button>' + ("" if named else dd)
             + '<span class="grow"></span>'
             f'<button type="button" class="cbtn{" on" if spec.get("filter") else ""}" data-act="filter" aria-label="Filter">'
             f'{FUNNEL}</button>'
@@ -833,7 +975,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
 
 
 def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: "int | None" = None,
-          extra=None) -> str:
+          extra=None, ideas=None, strategies=None, untraded=frozenset()) -> str:
     """MARKETS' BODY: the search, the capture's instant and the next one, then the columns side by side — as many
     as the width holds on a desktop, the phone's column alone on a phone. Nothing captured yet: the placeholder,
     never a word."""
@@ -856,15 +998,21 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     cats = categories_read(capture)
     #: THE ACTIVE VIEW'S COLUMNS (§1.5): « My columns » or a proposed view
     shown_, ph = view_columns(config), view_phone(config)
-    cols = "".join(column(table, s, states=states or {}, hrefs=hrefs or {}, index=i, phone=i == ph,
-                          scope=config.get("scope"), cats_read=cats)
+    #: THE TRADE IDEAS (Trade Ideas mandate §4.2): `ideas`, the live ones; `strategies`, the active simple strategies
+    #: `{"id", "name", "sub"}`; `untraded`, the markets the order's network does not trade (§5.4)
+    of = len(shown_)
+    cols = "".join(ideas_column(ideas, table, s, strategies=strategies, states=states or {}, index=i, phone=i == ph,
+                                scope=config.get("scope"), untraded=untraded, cats_read=cats, of=of) if is_ideas(s)
+                   else column(table, s, states=states or {}, hrefs=hrefs or {}, index=i, phone=i == ph,
+                               scope=config.get("scope"), cats_read=cats, of=of)
                    for i, s in enumerate(shown_))
     add = ('<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>'
            if len(shown_) < MAX_COLUMNS else "")
     said = empty_state(table, config.get("scope"), stale=stale, cats_read=cats)
     return (head + f'<div class="gempty" id="oiempty"{"" if said else " hidden"}>{said}</div>'
-            + tabs(shown_, ph) + f'<div class="board">{cols}{add}</div>'
-            + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats, stale=stale, late_at=late_at(capture))
+            + f'<div class="board">{cols}{add}</div>'
+            + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats, stale=stale, late_at=late_at(capture),
+                   ideas=ideas, strategies=strategies, untraded=untraded)
             + f'<script>{markets_filters.SCRIPT}</script>')
 
 
@@ -947,6 +1095,9 @@ CSS = """
 @media(min-width:1500px){.board{grid-template-columns:repeat(5,minmax(0,1fr))}.board>.rd:nth-child(5){display:block}}
 .cdsc.rule{white-space:normal}.chd.named+.cdsc{margin-top:0;padding-top:2px}
 .ctabs{display:none}
+.nth{display:none}.cempty{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:18px 16px;color:var(--oi-sub)}
+.cempty b{font-weight:600;color:var(--oi-text)}
+@media(max-width:899px){.nth{display:inline;margin-left:2px;font-size:var(--oi-fs-xs);color:var(--oi-soft);font-weight:400}}
 @media(max-width:899px){
  .ctabs{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;margin:10px 0 0;padding:0 16px;border-bottom:1px solid var(--oi-line)}
  .ctabs::-webkit-scrollbar{display:none}
@@ -978,6 +1129,38 @@ function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v
   o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);C=o;}
 adopt(D.config);
 var LP=@LP@;
+//: THE TRADE IDEAS (Trade Ideas mandate §4.2), as `columns.ideas_of` and `columns.ideas_column`: the live ideas of its
+//: active strategies, a market the order's network does not trade counted apart, the others through the bar's filters
+//: and its own conditions; the newest first, or the oldest; several ideas on a market, several rows
+function title(s){return s.kind==="ideas"?(s.name||"Trade Ideas"):(s.name||M[s.metric].name);}
+function nth(i){return C.columns.length>1?'<span class="nth">'+(i+1)+"/"+C.columns.length+"</span>":"";}
+function ideasOf(s){var act=(D.strategies||[]).map(function(x){return x.id;}),
+    ids=s.strategies==="all"?act:s.strategies.filter(function(x){return act.indexOf(x)>=0;}),un=D.untraded||[],
+    tf=(C.scope||{}).tf||"24h",out=[],hid=0,off=0;
+  (D.ideas||[]).forEach(function(x){if(ids.indexOf(x.strategy)<0)return;if(un.indexOf(x.coin)>=0){off++;return;}var f=F[x.coin];
+    var ok=!!f&&admit(f)==="in"&&(s.where||[]).every(function(c){var v=f.v[key(c.metric,cwin(c,tf))];return v!=null&&holds(v,c.op,c.v);});
+    if(ok)out.push(x);else hid++;});
+  out.sort(function(a,b){return a.coin<b.coin?-1:a.coin>b.coin?1:0;});
+  var sg=s.order==="oldest"?1:-1;out=out.map(function(x,k){return [x,k];}).sort(function(a,b){return sg*(a[0].close_ms-b[0].close_ms)||a[1]-b[1];})
+    .map(function(x){return x[0];});return [out,hid,off];}
+function lg(c){return '<img class="logo" src="'+esc("https://app.hyperliquid.xyz/coins/"+c+".svg")+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';}
+function tagOf(st){return st?'<span class="'+(st==="Short"?"pill side short":st==="Pending"?"pill tag opill":"pill side")+'">'+esc(st)+"</span>":"";}
+function icol(s,i){var g=ideasOf(s),r=g[0],every=s.strategies==="all",st=D.strategies||[],mine=null,o=s.order||"newest";
+  if(!every)st.forEach(function(x){if(!mine&&s.strategies.indexOf(x.id)>=0)mine=x;});
+  var n=st.length,desc=every?(n?"From "+n+" active strateg"+(n===1?"y":"ies"):"No active strategy"):(mine?mine.sub:"Inactive"),
+    ru=(s.where||[]).map(ctext).join(" · ");
+  var h='<div class="chd"><button type="button" class="ctitle" data-act="menu"><span class="ctn">'+esc(title(s))+"</span>"+CHEV+nth(i)
+   +'</button><span class="grow"></span><button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="newest"?"Newest":"Oldest")
+   +' first">'+(o==="newest"?DN:UPA)+'</button></div><div class="cdsc">'+esc(desc+(ru?" · "+ru:""))+"</div>";
+  var rows=r.map(function(x){var f=F[x.coin],long=x.direction==="long";
+    return '<a class="row cr'+(x.coin===D.here?" here":"")+'" href="'+esc("/asset/"+slug(x.coin)+"/?from="+i+"&idea="+x.id)+'" data-net="main" data-coin="'
+     +esc(x.coin)+'" data-idea="'+esc(x.id)+'">'+lg(x.coin)+'<div class="mid"><div class="name">'+f.name+tagOf(D.states[x.coin]||"")+"</div>"
+     +'<div class="sub cp" data-px>'+esc(f.px)+'</div></div><div class="end"><div class="px cv '+(long?"pos":"neg")+'">'+(long?"Long":"Short")+"</div>"
+     +(every?'<div class="sub lv">'+esc(x.name)+"</div>":"")+"</div></a>";}).join("");
+  if(!n&&every)rows='<div class="cempty"><b>No ideas</b><a class="btn" href="/portfolio/playbook/">Choose strategies</a></div>';
+  else if(!rows)rows='<div class="cempty"><b>No ideas</b></div>';
+  var k=r.length,foot=k+" idea"+(k!==1?"s":"")+(g[1]?" · "+g[1]+" hidden by filters":"")+(g[2]?" · "+g[2]+" not traded on Testnet":"");
+  return '<section class="rd ideas'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+rows+'<div class="rfoot">'+esc(foot)+"</div></section>";}
 function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
@@ -1010,7 +1193,7 @@ function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.or
   Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
 //: NO TIMEFRAME IN A HEADER, the bar's (Vincent, 2026-11-09): Funding's unit alone; a named column its metric under it
-function wword(s){var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
+function wword(s){if(s.reading)return null;var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
   var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!x)?"":(x>0?" pos":" neg"),
@@ -1031,17 +1214,17 @@ function amount(m,t){if(num(t)===0)return "0";if(SUMS[m]||m==="oi")return money(
   return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
 function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+amount(m,c.v[1]):SYMB[c.op]+" "+amount(m,c.v[0]),
   w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;return M[m].name+(w?" "+w:"")+" "+said;}
-function rule(s){var p=((s.type||"All")!=="All"?[s.type]:[]).concat((s.where||[]).map(ctext));if(!p.length)return null;
+function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat((s.where||[]).map(ctext));if(!p.length)return null;
   var src=s.source||M[s.metric].source;return p.concat(src!=="Hyperliquid"?[src]:[]).join(" · ");}
 function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];
   return t==null?"":M[c.metric].short+" "+t;}}return "";}
 //: THE NEXT FIFTY WHEN THE LIST'S END COMES INTO VIEW (Vincent's test, 2026-11-03: « charger la suite »)
 var N={};function shown(i){return N[i]||D.top;}
-function column(s,i){var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest",top=shown(i),e=effective(s);
+function column(s,i){if(s.kind==="ideas")return icol(s,i);var r=ranked(s),w=wword(s),named=!!s.name,o=s.order||"highest",top=shown(i),e=effective(s);
   if(named&&s.metric!=="funding"&&(rule(e)||"").indexOf(M[s.metric].name)>=0)w=null;
   var dd=w?(s.metric==="funding"?'<button type="button" class="dd" data-act="window">'+esc(w)+CHEV+"</button>":'<span class="cmeta">'+esc(w)+"</span>"):"";
   var h='<div class="chd'+(named?" named":"")+'"><button type="button" class="ctitle" data-act="menu"><span class="ctn">'
-   +esc(s.name||M[s.metric].name)+"</span>"+CHEV+"</button>"+(named?"":dd)+'<span class="grow"></span>'
+   +esc(s.name||M[s.metric].name)+"</span>"+CHEV+nth(i)+"</button>"+(named?"":dd)+'<span class="grow"></span>'
    +'<button type="button" class="cbtn'+(s.filter?" on":"")+'" data-act="filter" aria-label="Filter">'+FUN+"</button>"
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
    +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
@@ -1055,10 +1238,9 @@ function draw(){var o=D.only!=null&&!C.columns[D.only]?0:D.only;
   '<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>':"");tabs();watch();empty();}
 //: ON A PHONE, THE VIEW'S COLUMNS AS TABS (§1.5, A2): every one reached and named whole, the active one brought on
 //: screen; a tap on another shows it, on the active one opens its column's menu; « + Column » at the end
-function tabs(){if(!T||D.only!=null)return;T.innerHTML=C.columns.map(function(s,i){return '<button type="button" role="tab" data-ct="'+i
-   +'" class="'+(i===C.phone?"on":"")+'" aria-selected="'+(i===C.phone)+'">'+esc(s.name||M[s.metric].name)+"</button>";}).join("")
-   +(C.columns.length<D.max[0]?'<button type="button" class="ctadd" data-ct="add">+ Column</button>':"");
-  reveal();}
+//: ON A PHONE THE COLUMN'S TITLE IS THE COLUMNS' SWITCHER (Trade Ideas mandate §4.1, Vincent 2026-11-12: tabs that run
+//: off the screen do not work on the mobile web): no tab bar
+function tabs(){}
 function reveal(){if(!T)return;var on=T.querySelector(".on");
   if(on&&(on.offsetLeft<T.scrollLeft||on.offsetLeft+on.offsetWidth>T.scrollLeft+T.clientWidth))T.scrollLeft=Math.max(0,on.offsetLeft-16);}
 //: HOW MANY MARKETS A SCOPE ADMITS (the phone's « Show N markets »)
@@ -1071,7 +1253,7 @@ function empty(){late();var Z=document.getElementById("oiempty");if(!Z)return;va
   if(Z.innerHTML!==html)Z.innerHTML=html;Z.hidden=!html;}
 function late(){var L=document.getElementById("oilate");if(L)L.hidden=!D.stale;}
 var IO=window.IntersectionObserver?new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;
-  var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(!s||ranked(s).length<=shown(i))return;
+  var sec=e.target.closest("[data-col]"),i=+sec.dataset.col,s=C.columns[i];if(!s||s.kind==="ideas"||ranked(s).length<=shown(i))return;
   N[i]=shown(i)+D.top;IO.unobserve(e.target);var t=document.createElement("div");t.innerHTML=column(s,i);
   sec.parentNode.replaceChild(t.firstChild,sec);watch();});}):null;
 function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.observe(f);});}
@@ -1079,7 +1261,7 @@ function watch(){if(IO)B.querySelectorAll(".rfoot").forEach(function(f){IO.obser
 //: A RENDER OLDER THAN THE SETTING THIS PAGE HOLDS NEVER REPLACES IT (lot L1): the versions decide
 function newer(a,b){return (a.v||0)>=(b.v||0)&&(a.scope_v||0)>=(b.scope_v||0)&&(a.views_v||0)>=(b.views_v||0);}
 function same(a,b){return (a.v||0)===(b.v||0)&&(a.scope_v||0)===(b.scope_v||0)&&(a.views_v||0)===(b.views_v||0);}
-function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.nocats=nd.nocats;D.stale=nd.stale;D.late_at=nd.late_at;//: a setting being saved here is never replaced by the render (the bar's or the columns')
+function refresh(nd){F=nd.facts;D.states=nd.states;D.hrefs=nd.hrefs;D.ideas=nd.ideas;D.strategies=nd.strategies;D.untraded=nd.untraded;D.nocats=nd.nocats;D.stale=nd.stale;D.late_at=nd.late_at;//: a setting being saved here is never replaced by the render (the bar's or the columns')
   var busy=saving()||(window.oiFilters&&window.oiFilters.busy());
   if(!C||(newer(nd.config,C)&&!busy))adopt(nd.config);draw();
   //: the bar says the scope the columns hold — another device's, when the render brings it
@@ -1209,15 +1391,22 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(cm==="__type"){var ct=r.querySelector(".ct");ty=ct?ct.value:D.types[1];return;}
     var v=Array.prototype.map.call(r.querySelectorAll(".pv"),function(x){return x.value;}),co=r.querySelector(".co");
     where.push({metric:cm,op:co?co.value:"at_least",v:v});});
-    if(ty)s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
+    if(ty&&s.kind!=="ideas")s.type=ty;else if(s.metric==="oi")s.type="All";else delete s.type;
     var nm=p.querySelector(".pname");if(nm)s.name=nm.value;}
-  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">Ranked by</div>'+famChips(s.metric)
+  //: THE IDEAS AND THE READINGS, FIRST IN THE MENU (Trade Ideas mandate §4.1, §4.2): « Trade Ideas » and one column per
+  //: active strategy; the seven standard readings by their name
+  function ideaOn(){return s.kind!=="ideas"?null:s.strategies==="all"?"__all":"__s:"+s.strategies[0];}
+  function fams(){return '<div class="pfam"><span>Ideas</span></div>'+chips([["__all","Trade Ideas"]].concat((D.strategies||[])
+     .map(function(x){return ["__s:"+x.id,x.name];})),ideaOn(),"data-i")
+    +'<div class="pfam"><span>Readings</span></div>'+chips(Object.keys(D.readings).map(function(k){return [k,k];}),s.reading||null,"data-r")
+    +famChips(s.kind==="ideas"||s.reading?null:s.metric);}
+  function paint(){p.querySelector(".pmenu").innerHTML='<div class="pl">'+(s.kind==="ideas"?"Shows":"Ranked by")+"</div>"+fams()
      +'<div class="pl">Combined with</div>'+((s.type&&s.type!=="All")?[typeRow(s.type)]:[]).concat(where.map(condRow)).join('<div class="pand">AND</div>')
      +(where.length<D.max[1]?'<button type="button" class="padd">+ Add condition</button>':"")
-     +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(M[s.metric].name)+'">'
-     +'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
+     +'<div class="pl">Column name</div><input class="pname" maxlength="'+D.max[2]+'" value="'+esc(s.name||"")+'" placeholder="'+esc(title(s))+'">'
+     +(s.kind==="ideas"?"":'<div class="pl">Source</div><div class="pseg">'+["Hyperliquid","Binance","Coinbase"].map(function(x){
        var on=x===(s.source||M[s.metric].source),ok=M[s.metric].sources.indexOf(x)>=0;
-       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>";
+       return '<button type="button" data-src="'+x+'" class="'+(on?"on":"")+'"'+(ok?"":" disabled")+">"+x+"</button>";}).join("")+"</div>");
     p.querySelector(".prm").innerHTML=(!draft&&C.view==="mine"&&i<D["default"].length?'<button type="button" class="preset">Reset to default</button>':"")
      +(!draft&&C.view!=="mine"?'<button type="button" class="pview">Reset view</button>':"")
      +(!draft&&C.columns.length>1&&D.only==null?'<button type="button" class="pdel">Remove this column</button>':"");fit();}
@@ -1228,8 +1417,12 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(t.closest(".pview"))return resetView(p.querySelector(".psay"));
     var sb=t.closest("[data-src]");if(sb&&!sb.disabled){read();if(sb.dataset.src===M[s.metric].source)delete s.source;
       else s.source=sb.dataset.src;paint();return;}
-    var m=t.closest("[data-m]");if(m){read();if(s.metric!==m.dataset.m){s.metric=m.dataset.m;delete s.filter;delete s.source;
-      var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];else delete s.window;}paint();return;}
+    var ic=t.closest("[data-i]");if(ic){read();var v=ic.dataset.i,one=(D.strategies||[]).filter(function(x){return "__s:"+x.id===v;})[0];
+      s={kind:"ideas",strategies:v==="__all"?"all":[one.id],order:"newest"};if(one)s.name=one.name;where=where.slice();paint();return;}
+    var rc=t.closest("[data-r]");if(rc){read();s=JSON.parse(JSON.stringify(D.readings[rc.dataset.r]));where=s.where||[];paint();return;}
+    var m=t.closest("[data-m]");if(m){read();if(s.kind==="ideas"||s.reading||s.metric!==m.dataset.m){if(s.reading)delete s.name;
+      s={metric:m.dataset.m,order:"highest",name:s.name};if(!s.name)delete s.name;
+      var ws=M[s.metric].windows;if(ws.length)s.window=M[s.metric]["default"];}paint();return;}
     if(t.closest(".padd")){read();where.push({metric:"funding",window:"%/yr",op:"below",v:[""]});paint();return;}
     //: × on « Asset type » removes the type; on a condition, that condition (the type's row not counted)
     var x=t.closest(".cx");if(x){read();if(x.closest(".cond").querySelector(".ct")){if(s.metric==="oi")s.type="All";else delete s.type;}
@@ -1240,12 +1433,26 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     if(!t.closest(".pgo"))return;
     read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length)delete s.where;
     if(!(s.name||"").trim())delete s.name;
+    if(s.reading){var want=D.readings[s.reading],cs=function(xs){return JSON.stringify((xs||[]).map(function(c){return [c.metric,c.op,c.v];}));};
+      if(s.metric!==want.metric||(s.order||"highest")!==want.order||s.filter||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where))delete s.reading;}
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
   if(a==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
   var i=+b.closest("[data-col]").dataset.col;
-  if(a==="order"){var n=copy();n.columns[i].order=n.columns[i].order==="lowest"?"highest":"lowest";n.phone=i;return save(n,null);}
-  if(a==="window")return windowMenu(b,i);if(a==="filter")return filterMenu(b,i);if(a==="menu")return menu(b,i,null);});
+  if(a==="order"){var n=copy(),c=n.columns[i];if(c.kind==="ideas")c.order=c.order==="oldest"?"newest":"oldest";
+    else c.order=c.order==="lowest"?"highest":"lowest";n.phone=i;return save(n,null);}
+  if(a==="window")return windowMenu(b,i);if(a==="filter")return filterMenu(b,i);
+  if(a==="menu")return window.innerWidth<900&&D.only==null?switcher(b,i):menu(b,i,null);});
+//: ON A PHONE, THE TITLE OPENS THE VIEW'S COLUMNS (Trade Ideas mandate §4.1): the current one checked, « + Column »,
+//: and « Edit this column » last — the column's menu
+function switcher(btn,i){var p=open(btn,'<div class="ph3">Columns</div><div class="plist sw">'+C.columns.map(function(s,k){
+    return '<button type="button" data-sw="'+k+'" class="'+(k===i?"on":"")+'"><span>'+esc(title(s))+"</span><span>"+(k===i?"✓":"")+"</span></button>";}).join("")
+   +(C.columns.length<D.max[0]?'<button type="button" data-sw="add"><span>+ Column</span><span></span></button>':"")
+   +'<button type="button" data-sw="edit" class="ed"><span>Edit this column</span><span>›</span></button></div>');
+  p.onclick=function(e){var b=e.target.closest("[data-sw]");if(!b)return;var k=b.dataset.sw;
+    if(k==="edit")return menu(btn,i,null);
+    if(k==="add")return menu(btn,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
+    close();C.phone=+k;TAB[C.view]=C.phone;try{sessionStorage.setItem("oiTab."+C.view,String(C.phone));}catch(x){}draw();};}
 if(T)T.addEventListener("click",function(e){var b=e.target.closest("[data-ct]");if(!b)return;var k=b.dataset.ct;
   if(k==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
   var i=+k;if(i===C.phone){var t=B.querySelector('[data-col="'+i+'"] .ctitle');return menu(t||b,i,null);}
@@ -1272,6 +1479,7 @@ POP_CSS = """
  color:var(--oi-text);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .pchips button.on,.plist button.on{border-color:var(--oi-up);color:var(--oi-up);background:rgba(74,222,128,.08)}
 .plist{display:flex;flex-direction:column;gap:6px}.plist button{text-align:left}
+.plist.sw button{display:flex;justify-content:space-between;align-items:center}.plist.sw .ed{color:var(--oi-sub)}
 .pvals{display:flex;align-items:center;gap:8px;margin-top:10px}.pvals span{color:var(--oi-sub)}
 .cpop input,.cpop select{min-height:40px;border-radius:10px;border:1px solid var(--oi-line2);background:#0F0F11;color:var(--oi-text);
  font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;padding:0 10px}
@@ -1305,7 +1513,8 @@ POP_CSS = """
 
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
          here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset(),
-         cats_read: bool = True, stale: bool = False, late_at: "int | None" = None) -> str:
+         cats_read: bool = True, stale: bool = False, late_at: "int | None" = None, ideas=None, strategies=None,
+         untraded=frozenset()) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
@@ -1325,6 +1534,14 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       "net": net, "off": sorted(off),
                       **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {}),
                       **({"stale": True} if stale else {}),
+                      #: THE TRADE IDEAS (§4.2): what a column of ideas draws from — each live idea's market, side,
+                      #: strategy and close; the active strategies; the markets the order's network does not trade
+                      "ideas": [{k: i[k] for k in ("id", "coin", "direction", "strategy", "name", "close_ms")}
+                                for i in ideas or ()],
+                      "strategies": list(strategies or ()), "untraded": sorted(untraded or ()),
+                      #: THE READINGS' COLUMNS AND WHAT EACH SAYS UNDER ITS NAME (§4.1): the menu's « Readings » family
+                      "readings": {n: clean_columns({"columns": [_rc(n)]})["columns"][0] for n in _readings.NAMES},
+                      "rfacts": _readings.FACTS,
                       #: WHEN THE CAPTURE STOPS BEING CURRENT (D4), for the page's own clock
                       **({"late_at": int(late_at)} if late_at is not None else {})},
                      separators=(",", ":"))
