@@ -81,3 +81,55 @@ def install(root, *, now: str) -> list:
     mark.parent.mkdir(parents=True, exist_ok=True)
     mark.write_text("the starting strategies' installation; never installed again\n")
     return out
+
+
+#: THE SIMPLE BUILDER'S CHOICES (Trade Ideas mandate §6.4): a trigger on 4H or Daily over 20 or 55 candles; a measure of
+#: Setup among Data's (`document.DATA_METRICS`), compared as Markets compares
+SIMPLE_UNITS = {"4h": "4h", "Daily": "1D"}
+TRIGGER_N = ("20", "55")
+SETUP_OPS = ("above", "below", "at_least", "at_most")
+
+
+def simple_rules(fields: dict) -> dict:
+    """A SIMPLE STRATEGY'S RULES FROM THE BUILDER'S FIELDS (§6.4): its direction and unit; its Context, a reading at a
+    period; its Setup, a measure of Data compared to a value (optional); its trigger, N candles; its plan — the entry's
+    share, the Target in R, the validity in candles. ValueError on a field outside these choices; the document's own
+    checks follow at the store."""
+    from decimal import Decimal, InvalidOperation
+    from openinterests.research.momentum_breakout import readings
+    d, unit = fields.get("direction"), fields.get("unit")
+    if d not in ("long", "short") or unit not in SIMPLE_UNITS:
+        raise ValueError("Long or Short, on 4H or Daily")
+    crit = []
+    for c in fields.get("context") or ():
+        if c.get("reading") not in readings.NAMES or c.get("window") not in readings.WINDOWS:
+            raise ValueError("a Context is a standard reading at a period")
+        crit.append(_reading(c["reading"], c["window"]))
+    for s in fields.get("setup") or ():
+        try:
+            Decimal(str(s.get("value")))
+        except InvalidOperation:
+            raise ValueError("a Setup's value is a number") from None
+        if s.get("metric") not in doc.DATA_METRICS or s.get("window") not in readings.WINDOWS or s.get("op") not in SETUP_OPS:
+            raise ValueError("a Setup is a measure of Data at a period")
+        crit.append({"element": "m.data", "params": {"metric": s["metric"], "window": s["window"]},
+                     "comparison": s["op"], "values": [str(s["value"])], "role": "precondition"})
+    n = str(fields.get("n") or "20")
+    if n not in TRIGGER_N:
+        raise ValueError("a trigger over 20 or 55 candles")
+    t = _trigger(d, SIMPLE_UNITS[unit])
+    t["params"]["n"] = n
+    rules = _rules(d, unit, crit + [t])
+    comp = rules["result"]["composition"]
+    for key, path in (("entry_pct", ("entry", "max_over")), ("r", ("target", "r")), ("candles", ("validity", "n"))):
+        if fields.get(key) not in (None, ""):
+            v = str(fields[key])
+            comp[path[0]][path[1]] = str(Decimal(v) / 100) if key == "entry_pct" else v
+    return rules
+
+
+def default_name(fields: dict) -> str:
+    """THE NAME WRITES ITSELF (§6.4): the Context's reading, then the trigger's word — « Short covering · Breakout »."""
+    ctx = (fields.get("context") or [{}])[0].get("reading")
+    word = "Breakout" if fields.get("direction") == "long" else "Breakdown"
+    return f"{ctx} · {word}" if ctx else word

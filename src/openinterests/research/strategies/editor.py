@@ -446,6 +446,8 @@ class Editor:
             store.observe(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
+        if store.simple(self.root, ident):              # the Playbook's switch (Trade Ideas mandate §6.1)
+            return {"id": ident, "observed": store.observed(self.root).get(ident)}
         return self.draft(ident)
 
     def unobserve(self, ident) -> dict:
@@ -453,6 +455,8 @@ class Editor:
             store.unobserve(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
+        if store.simple(self.root, ident):              # the Playbook's switch (Trade Ideas mandate §6.1)
+            return {"id": ident, "observed": store.observed(self.root).get(ident)}
         return self.draft(ident)
 
     def observed(self, ident) -> dict:
@@ -515,6 +519,31 @@ class Editor:
         store.discard(self.root, ident)
         return {"discarded": True}
 
+    def simple(self, ident, body: dict) -> dict:
+        """A SIMPLE STRATEGY SAVED FROM ITS BUILDER (Trade Ideas mandate §6.4): its rules from its fields
+        (`starting.simple_rules`), created when new — Inactive —, else its draft then « Save »: a new version, which an
+        active strategy serves at once, its ideas already born keeping theirs (§6.3)."""
+        from . import starting
+        try:
+            rules = starting.simple_rules(body.get("fields") or {})
+        except ValueError as exc:
+            raise Refused(str(exc)) from None
+        name = " ".join(str(body.get("name") or "").split())[:32] or starting.default_name(body.get("fields") or {})
+        try:
+            if not store.strategies(self.root) or ident not in {s["id"] for s in store.strategies(self.root)}:
+                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock))
+            else:
+                store.edit(self.root, ident, rules=rules, now=_now(self.clock))
+                if store.name(self.root, ident) != name:
+                    store.rename(self.root, ident, name)
+            v = store.save(self.root, ident, now=_now(self.clock))
+            if ident in store.observed(self.root) and store.observed(self.root)[ident] != v["version"]:
+                store.unobserve(self.root, ident, now=_now(self.clock))
+                store.observe(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return {"id": ident, "version": v["version"], "name": name}
+
     def create(self, ident, name) -> dict:
         try:
             return {"draft": store.create(self.root, ident=ident, name=name, rules=copy.deepcopy(NEW_RULES),
@@ -523,7 +552,7 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan|simple))?)?$")
 
 
 def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
@@ -583,7 +612,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
                     return self._send(200, assisted(body))
                 m = ROUTE.match(path)
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
-                                                    "scan", "observe", "unobserve"):
+                                                    "scan", "observe", "unobserve", "simple"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
@@ -591,6 +620,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
                        "deactivate": lambda: editor.deactivate(m["id"]),
                        "observe": lambda: editor.observe(m["id"]), "unobserve": lambda: editor.unobserve(m["id"]),
                        "rename": lambda: editor.rename(m["id"], body),
+                       "simple": lambda: editor.simple(m["id"], body),
                        "scan": lambda: editor.scan(m["id"], body)}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:

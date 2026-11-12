@@ -229,20 +229,20 @@ def test_the_judge_builds_the_market_s_row_as_markets_does():
     assert row["oi_change"]["24h"] == D(25) and row["price_change"]["24h"] == D("2.1") and row["volume"] == D(9_000_000)
 
 
-def test_today_s_playbook_and_builder_are_unchanged_by_the_starting_strategies(tmp_path, monkeypatch):
-    """Until the four parts' Playbook and Builder (lot F), a simple strategy is listed nowhere and its Builder refuses
-    it with its reason — never a page that breaks on a strategy without a risk of its own."""
-    from openinterests.research.strategies import editor, pages
+def test_the_former_builder_never_opens_a_simple_strategy_and_its_pages_stay(tmp_path, monkeypatch):
+    """A simple strategy opens in the Builder of its four parts (lot F) — never the former one, which refuses it with
+    its reason; every page of before is unchanged but the Playbook and Notifications, which now list it."""
+    from openinterests.research.momentum_breakout import ui
+    from openinterests.research.strategies import editor, notifications_page, pages
     monkeypatch.setenv("OI_NETWORK", "testnet")
     empty, full = tmp_path / "empty", tmp_path / "full"
     empty.mkdir(), full.mkdir()
-    from openinterests.research.momentum_breakout import ui
-    from openinterests.research.strategies import notifications_page
     before = pages.render(empty)
     ideas.install(full, now_iso=NOW)
-    #: every page but Notifications', which lists the active strategies (Trade Ideas mandate §5.6, lot G)
-    nf = ui.file_of(notifications_page.HREF)
-    assert {k: v for k, v in pages.render(full).items() if k != nf} == {k: v for k, v in before.items() if k != nf}
+    after = pages.render(full)
+    listed = {ui.file_of(notifications_page.HREF), "portfolio/playbook/index.html"}
+    assert {k: v for k, v in after.items() if k in before and k not in listed} == \
+        {k: v for k, v in before.items() if k not in listed}
     e = editor.Editor(full)
     assert e.catalogue() == {"strategies": []}
     with pytest.raises(editor.Refused, match="four parts"):

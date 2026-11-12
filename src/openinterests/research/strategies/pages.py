@@ -216,7 +216,11 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page
     from openinterests.research.momentum_breakout import portfolio_page
-    files = {portfolio_page.file_of("Playbook"): catalogue(root, fiches=fiches),
+    #: THE PLAYBOOK OF THE FOUR PARTS (Trade Ideas mandate §6): the list, each simple strategy's fiche and Builder
+    from . import playbook
+    files = {portfolio_page.file_of("Playbook"): ui.shell("Playbook", "Portfolio", portfolio_page.frame(
+                 "Playbook", CSS + playbook.CSS + playbook.listing(root))) if root is not None else catalogue(root, fiches=fiches),
+             **(playbook.files(root) if root is not None else {}),
              "strategies/index.html": portfolio_page.former("strategies/index.html"),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),

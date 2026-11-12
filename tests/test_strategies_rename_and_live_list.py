@@ -62,7 +62,7 @@ def test_the_list_reads_the_states_now_and_the_catalogue_says_them(tmp_path):
     e.discard("fade")
     row = next(s for s in e.catalogue()["strategies"] if s["id"] == "fade")
     assert row["draft"] is False
-    html = pages.render(tmp_path)["portfolio/playbook/index.html"]
+    html = pages.catalogue(tmp_path)  # the former list (Trade Ideas §6: replaced, removed after UX-I2)
     assert 'data-sid="fade"' in html and 'fetch("/api/strategies",{cache:"no-store"})' in html
 
 

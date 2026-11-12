@@ -1,0 +1,91 @@
+"""TRADE IDEAS, LOT F (`docs/machine/IDEAS-MANDATE.md` §6): the Playbook of the four parts — Active then Inactive, side
+and unit, a switch that observes; the strategies of before listed Inactive, greyed; the fiche; the Builder whose Save
+serves the next ideas, an active strategy's new version served at once."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from openinterests.research import ideas
+from openinterests.research.strategies import editor, playbook, starting, store
+
+NOW = "2026-11-12T12:00:00.000Z"
+FIELDS = {"direction": "short", "unit": "4h", "context": [{"reading": "Short covering", "window": "24h"}],
+          "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "55",
+          "entry_pct": "0.5", "r": "3", "candles": "4"}
+
+
+@pytest.fixture
+def root(tmp_path):
+    ideas.install(tmp_path, now_iso=NOW)
+    cfg = json.loads(next(Path("docs/strategies/configs").glob("*.json")).read_text())
+    store.create(tmp_path, ident="old-one", name="Old one", rules=cfg, now=NOW)
+    store.save(tmp_path, "old-one", now=NOW)
+    return tmp_path
+
+
+def _rows(html):
+    return re.findall(r'data-sid="([^"]+)".*?<div class="sub">([^<]*)</div>.*?aria-checked="(true|false)"( disabled)?', html)
+
+
+def test_the_list_active_then_inactive_with_side_and_unit_the_former_greyed(root):
+    store.unobserve(root, "volume-spike-breakout", now=NOW)
+    html = playbook.listing(root)
+    assert html.index(">Active<") < html.index(">Inactive<") < html.index("+ New strategy")
+    assert _rows(html) == [("short-build-up-breakdown", "Short · 4H", "true", ""), ("spot-bid-breakout", "Long · 4H", "true", ""),
+                           ("volume-spike-breakout", "Long · Daily", "false", ""), ("old-one", "", "false", " disabled")]
+    assert "v1" not in html and "Observed" not in html
+
+
+def test_the_fiche_its_four_parts_its_size_and_not_evaluated(root):
+    html = playbook.fiche(root, "short-build-up-breakdown")
+    import html as _html
+    text = _html.unescape(re.sub(r"<[^>]+>", "|", html))
+    for words in ("Context|", "Short build-up · 24h", "Setup|", "Price % · 7d < 0", "Trigger|",
+                  "4H close below the 20-candle low", "Plan|", "Entry up to 1 % below the trigger close", "Target 2 R",
+                  "valid 6 candles", "Size|", "Your risk settings", "Evaluation|", "Not evaluated", "Your trades|", "0 ›"):
+        assert words in text, words
+    assert 'href="strategies/short-build-up-breakdown/duplicate/">Duplicate' in html
+
+
+def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_parts(root):
+    e = editor.Editor(root)
+    got = e.simple("short-covering-breakdown", {"name": "", "fields": FIELDS})
+    assert got["name"] == "Short covering · Breakdown" and got["version"] == 1
+    v = store.load(root, "short-covering-breakdown", 1)
+    comp = v["result"]["composition"]
+    assert comp["entry"]["max_over"] == "0.005" and comp["target"]["r"] == "3" and comp["validity"]["n"] == "4"
+    assert "short-covering-breakdown" not in store.observed(root)
+    assert [p[0] for p in playbook.parts(v)] == ["Context", "Setup", "Trigger", "Plan"]
+
+
+def test_save_on_an_active_strategy_serves_its_new_version_at_once(root):
+    e = editor.Editor(root)
+    got = e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout", "fields": dict(FIELDS, direction="long")})
+    assert got["version"] == 2 and store.observed(root)["spot-bid-breakout"] == 2
+    assert [d["version"] for d in ideas.active(root) if d["id"] == "spot-bid-breakout"] == [2]
+
+
+def test_the_switch_observes_and_answers_its_state(root):
+    e = editor.Editor(root)
+    assert e.unobserve("spot-bid-breakout") == {"id": "spot-bid-breakout", "observed": None}
+    assert e.observe("spot-bid-breakout")["observed"] == 1
+
+
+@pytest.mark.parametrize("bad", [dict(FIELDS, unit="1h"), dict(FIELDS, n="30"), dict(FIELDS, context=[{"reading": "Moon"}]),
+                                 dict(FIELDS, setup=[dict(FIELDS["setup"][0], value="x")])])
+def test_a_field_outside_the_four_parts_is_refused_nothing_written(root, bad):
+    with pytest.raises(editor.Refused):
+        editor.Editor(root).simple("x-y", {"name": "X", "fields": bad})
+    assert store.versions(root, "x-y") == [] if (root / store.ROOT_NAME / "x-y").exists() else True
+
+
+def test_the_pages_are_written_for_each_simple_strategy(root):
+    got = playbook.files(root)
+    assert {"strategies/new/index.html", "strategies/spot-bid-breakout/index.html",
+            "strategies/spot-bid-breakout/simple/index.html"} <= set(got)
+    assert "strategies/old-one/index.html" not in got
+    assert starting.default_name({"direction": "long", "context": [{"reading": "Volume spike"}]}) == "Volume spike · Breakout"

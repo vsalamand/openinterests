@@ -21,9 +21,13 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
     files = pages.render(tmp_path)
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == kept   # read-only
     #: and Profile › Notifications, rendered with them (Notifications framing, rev 2.1): it names the strategies in service
+    #: AND THE FOUR PARTS' NEW STRATEGY (Trade Ideas mandate §6.4)
     assert set(files) == {"portfolio/playbook/index.html", "strategies/index.html", "strategies/edit/index.html", "strategies/preview/index.html",
-                          "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html"}
-    cat = files["portfolio/playbook/index.html"]
+                          "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html",
+                          "strategies/new/index.html"}
+    #: THE PLAYBOOK OF THE FOUR PARTS lists Momentum Inactive, greyed (Trade Ideas mandate §6.1)
+    assert 'data-sid="momentum-breakout-swing"' in files["portfolio/playbook/index.html"]
+    cat = pages.catalogue(tmp_path)                    # the former list (replaced, removed after UX-I2)
     assert 'href="strategies/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
     #: ITS VERSION ON ITS ROW (Portfolio mandate rev. 3 §1.8, the v9's « · v6 »)
     assert 'role="switch" tabindex="0" aria-checked="true"' in cat and "9 conditions · Long · v6" in cat and "/v6/" not in cat
@@ -37,7 +41,7 @@ def test_a_draft_of_an_active_strategy_never_replaces_what_runs_on_its_row(tmp_p
     rules = doc.rules(store.load(tmp_path, momentum.ID, 6))
     rules["selection"]["criteria"][1]["enabled"] = False
     store.edit(tmp_path, momentum.ID, rules=rules, now=NOW)
-    cat = pages.render(tmp_path)["portfolio/playbook/index.html"]
+    cat = pages.catalogue(tmp_path)  # the former list (Trade Ideas §6: replaced, removed after UX-I2)
     assert cat.count('href="strategies/momentum-breakout-swing/edit/"') == 1 and "9 conditions · Long" in cat
     assert "8 conditions" not in cat
     #: NO « DRAFT » LABEL ON THE LIST (Builder lot A; Vincent, 2026-11-01): the row keeps its switch, the Builder says it
@@ -45,7 +49,7 @@ def test_a_draft_of_an_active_strategy_never_replaces_what_runs_on_its_row(tmp_p
 
 
 def test_no_sentence_on_the_list(tmp_path):
-    cat = pages.render(tmp_path)["portfolio/playbook/index.html"]
+    cat = pages.catalogue(tmp_path)  # the former list (Trade Ideas §6: replaced, removed after UX-I2)
     assert "+ New strategy" in cat and "aims at a trade plan" not in cat and "runs only after a separate decision" not in cat
 
 
