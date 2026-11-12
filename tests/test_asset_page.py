@@ -116,8 +116,9 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     band = text(html.split('<div class="dband"')[1].split("</div>")[0])
     assert band.split(">", 1)[1].strip() == "1h −0.4% 4h 0.0% 24h +5.0% 7d −5.6%"
     assert row(html, "Volume Perps $", "24h") == "1.4× usual $50.0M" and row(html, "Volume Perps $", "7d") == "1.2× usual $20.5M"
-    assert row(html, "RSI 14 · 1D", "24h") == "63.5" and row(html, "RSI 14 · 4H", "4h") == "40.0"
-    assert row(html, "ADX 14 · 1D", "24h") == "21.2" and row(html, "RSI 14 · 1W", "7d") is None
+    #: THE BAND'S PERIOD, NEVER REPEATED ON ITS ROWS (Vincent, UX-I2): « RSI 14 » at each period
+    assert row(html, "RSI 14", "24h") == "63.5" and row(html, "RSI 14", "4h") == "40.0"
+    assert row(html, "ADX 14", "24h") == "21.2" and row(html, "RSI 14", "7d") is None
     #: SPOT AND PERPS ONE UNDER THE OTHER, each its share of its own venue's volume (§1.2)
     assert row(html, "CVD Spot $", "24h") == "+3.0% of volume · Binance +$1.2M"
     assert row(html, "CVD Perps $", "24h") == "−2.6% of volume · Binance −$332.4M"
@@ -271,12 +272,12 @@ def test_data_s_band_changes_its_rows_alone_and_its_info_opens_its_sheet(tmp_pat
     p.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "127.0.0.1" in r.url else None)
     p.goto(srv.url())
     shown = lambda: [x.strip() for x in p.locator('.dlist .cr:visible > span:first-child').all_inner_texts()]  # noqa: E731
-    assert "RSI 14 · 1D" in shown() and "RSI 14 · 1W" not in shown()
+    assert shown().count("RSI 14") == 1 and "RSI 14 · 1D" not in shown()
     chart_tf = p.evaluate("(document.querySelector('[data-tf].on')||{}).textContent||''")
     p.wait_for_load_state("networkidle")
     posts.clear()
     p.click('.dband [data-p="7d"]')
-    assert "RSI 14 · 1W" in shown() and "RSI 14 · 1D" not in shown()
+    assert shown().count("RSI 14") == 1 and p.inner_text('.dlist .cr:visible:has(> span:text-is("RSI 14")) .cv') == "47.9"
     assert p.inner_text('.dlist .cr:visible:has(> span:text-is("Volume Perps $")) .cv') .replace("\n", " ") == "1.2× usual $20.5M"
     assert posts == [] and columns_kept(s) and p.evaluate(
         "(document.querySelector('[data-tf].on')||{}).textContent||''") == chart_tf

@@ -154,7 +154,8 @@ def test_readings_sums_up_every_family_read_not_only_positioning():
     html = asset_page.readings_block(f, vx=D("1"))
     lines = [re.sub(r"<[^>]+>", " ", r).split() for r in re.findall(r'<div class="cr[^"]*"[^>]*>(.*?)</div>', html)]
     words = [" ".join(x) for x in lines]
-    assert words == ["Activity 24h Normal volume", "Positioning 24h Short build-up", "Flows 24h Spot and perps buying",
+    #: THE PERIOD IS THE BAND'S, never repeated on a row (Vincent, UX-I2); « 1D » only on the day's rows
+    assert words == ["Activity Normal volume", "Positioning Short build-up", "Flows Spot and perps buying",
                      "Risk &amp; liquidity 1D Normal volatility", "Price 1D Neutral · No trend"], words
     f2 = _f(rsi={"1D": D("72")}, adx={"1D": D("22")})
     assert "Overbought · Weak trend" in asset_page.readings_block(f2)

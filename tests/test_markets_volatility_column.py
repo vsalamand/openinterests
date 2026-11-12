@@ -79,7 +79,7 @@ def test_data_says_volatility_on_the_day_after_the_flows_before_rsi():
     assert "Volatility · 1D 9.0%" in data
     #: UNDER THEIR FAMILIES (metrics mandate §1.6): Price's RSI, Positioning's Funding, then Risk & liquidity's Volatility
     #: PRICE LAST (Vincent, UX-I2): Positioning, then Risk & liquidity, then Price's RSI
-    assert data.index("Funding rate %") < data.index("Volatility · 1D") < data.index("RSI 14 · 4H")
+    assert data.index("Funding rate %") < data.index("Volatility · 1D") < data.index("RSI 14")
     assert "Volatility" not in _data(columns.facts(CAP, BASES, FACTS)["WIF"])                # not read: nothing said
 
 

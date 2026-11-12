@@ -168,7 +168,8 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
         for m, name in (("rsi", "RSI 14"), ("adx", "ADX 14")):
             x = at(m, columns.CANDLE_WORD.get(w, w))
             if x is not None:
-                put("price", f"{name} · {CANDLES[w]}", f"<b>{x.quantize(D('0.1'))}</b>", w)
+                #: THE BAND'S PERIOD, NEVER REPEATED (Vincent, UX-I2): its candles are the period chosen above
+                put("price", name, f"<b>{x.quantize(D('0.1'))}</b>", w)
         x = at("oi_change", w)
         if x is not None:
             put("positioning", "Open interest %", f'<b class="{cls(x)}">{sg(x)}</b>', w)
@@ -255,8 +256,10 @@ def readings_block(f: dict, *, vx=None, books: bool = False) -> str:
     rows = []
 
     def put(fam, words, period=None, extra=""):
+        #: THE PERIOD IS THE BAND'S, NEVER REPEATED ON ITS ROWS (Vincent, UX-I2); a row on the day says « 1D » only
+        #: while the band shows another period
         rows.append(f'<div class="cr"{f" data-p={chr(34)}{period}{chr(34)}" if period else ""}><span>{h(fam)}</span>'
-                    f'<span class="cv"><i>{h(period or "1D")}{extra}</i><b>{words}</b></span></div>')
+                    f'<span class="cv">{"" if period else "<i class=" + chr(34) + "fix" + chr(34) + ">1D</i>"}<b>{words}</b></span></div>')
     crypto = f.get("type") == "Crypto"
     periods = set()
 
@@ -296,7 +299,7 @@ def readings_block(f: dict, *, vx=None, books: bool = False) -> str:
     if vol or books:
         #: THE BOOK'S, FILLED BY THE BROWSER when its depth is read (`ui.LIVE_JS`): « Bid-heavy book » at +30 % or more
         rows.append(f'<div class="cr rrisk"{"" if vol else " hidden"}><span>Risk &amp; liquidity</span><span class="cv">'
-                    f'<i>1D{" · book live" if books else ""}</i><b>{h(vol)}<span data-rk="book"></span></b></span></div>')
+                    f'<i class="fix">1D</i><b>{h(vol)}<span data-rk="book"></span></b></span></div>')
     #: PRICE LAST, as its family in Data (Vincent, UX-I2)
     if price:
         put("Price", " · ".join(price))
@@ -1724,7 +1727,7 @@ CSS = """
 /* DATA ON ITS OWN PERIOD (metrics mandate §1.6): the band, the families under their name and ⓘ, one period's rows shown */
 .dbl{margin-top:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .dband{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 6px}
-.dread .cr .cv b{font-weight:600}.dread .cr .cv i{display:block;text-align:right}
+.dread .cr .cv b{font-weight:600}.dread .cr .cv i{display:block;text-align:right}.dlist[data-period="24h"] .dread .cr .fix{display:none}
 .dband button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;padding:6px 10px;border-radius:10px;
  border:1px solid var(--oi-line2);background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .dband button b{color:var(--oi-text);font-weight:600;font-size:var(--oi-fs-md)}.dband button b.pos{color:var(--oi-up)}.dband button b.neg{color:var(--oi-down)}
