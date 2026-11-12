@@ -104,12 +104,14 @@ def simple_rules(fields: dict) -> dict:
     #: CONTEXT AND SETUP, EACH A LIST OF READINGS OR MEASURES OF DATA (§6.4: « des mesures de Data et les lectures »)
     for role, items in (("context", fields.get("context") or ()), ("precondition", fields.get("setup") or ())):
         for c in items:
+            #: A CARD SWITCHED OFF IS KEPT, NOT READ (the validated Builder's « On » switch)
+            off = {"enabled": False} if c.get("on") is False else {}
             if c.get("window") not in readings.WINDOWS:
                 raise ValueError("a period among 1h, 4h, 24h, 7d")
             if c.get("reading"):
                 if c["reading"] not in readings.NAMES:
                     raise ValueError("a standard reading")
-                crit.append(dict(_reading(c["reading"], c["window"]), role=role))
+                crit.append(dict(_reading(c["reading"], c["window"]), role=role, **off))
                 continue
             try:
                 Decimal(str(c.get("value")))
@@ -118,8 +120,8 @@ def simple_rules(fields: dict) -> dict:
             if c.get("metric") not in doc.DATA_METRICS or c.get("op") not in SETUP_OPS:
                 raise ValueError("a measure of Data, compared")
             crit.append({"element": "m.data", "params": {"metric": c["metric"], "window": c["window"]},
-                         "comparison": c["op"], "values": [str(c["value"])], "role": role})
-    if not fields.get("context"):
+                         "comparison": c["op"], "values": [str(c["value"])], "role": role, **off})
+    if not any(c.get("on") is not False for c in fields.get("context") or ()):
         raise ValueError("a strategy reads at least one Context")       # never a trigger alone on every market
     n = str(fields.get("n") or "20")
     if n not in TRIGGER_N:
@@ -128,11 +130,44 @@ def simple_rules(fields: dict) -> dict:
     t["params"]["n"] = n
     rules = _rules(d, unit, crit + [t])
     comp = rules["result"]["composition"]
-    for key, path in (("entry_pct", ("entry", "max_over")), ("r", ("target", "r")), ("candles", ("validity", "n"))):
+    for key, path in (("entry_pct", ("entry", "max_over")), ("candles", ("validity", "n"))):
         if fields.get(key) not in (None, ""):
             v = str(fields[key])
             comp[path[0]][path[1]] = str(Decimal(v) / 100) if key == "entry_pct" else v
+    #: THE STOP AND THE TARGET OF §6.4, the composition's kinds; « r » alone keeps the Target in R
+    comp["stop"] = _stop(fields.get("stop") or {"kind": "signal_extreme"})
+    comp["target"] = _target(fields.get("target") or {"kind": "r_multiple", "r": fields.get("r") or comp["target"]["r"]})
     return rules
+
+
+def _num_text(x, what: str) -> str:
+    from decimal import Decimal, InvalidOperation
+    try:
+        return str(Decimal(str(x)).normalize())
+    except InvalidOperation:
+        raise ValueError(f"{what} is a number") from None
+
+
+def _stop(s: dict) -> dict:
+    k = s.get("kind")
+    if k == "signal_extreme":
+        return {"kind": k}
+    if k == "extreme_n":
+        return {"kind": k, "n": _num_text(s.get("n"), "N")}
+    if k == "level":
+        return {"kind": k, "level": str(s.get("level")), "period": str(s.get("period"))}
+    if k == "share":
+        from decimal import Decimal
+        return {"kind": k, "share": str(Decimal(_num_text(s.get("share"), "the stop's %")) / 100)}
+    raise ValueError("a stop beyond the trigger candle, the extreme of N candles, a key level, or a share away")
+
+
+def _target(t: dict) -> dict:
+    if t.get("kind") == "r_multiple":
+        return {"kind": "r_multiple", "r": _num_text(t.get("r"), "R")}
+    if t.get("kind") == "level":
+        return {"kind": "level", "level": str(t.get("level")), "period": str(t.get("period"))}
+    raise ValueError("a Target in R or at a key level")
 
 
 def default_name(fields: dict) -> str:

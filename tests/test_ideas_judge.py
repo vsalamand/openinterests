@@ -64,8 +64,38 @@ def test_an_idea_s_plan_is_the_composer_s_for_the_same_signal():
     idea, why = ideas.judge(_doc(0), r, _spot_bid(), sz=2)
     assert why == ""
     assert idea["plan"] == {"entry": want["worst_entry"], "stop": want["initial_stop"], "target": want["target"]["price"],
-                            "r": "2"} == {"entry": "104.23", "stop": "99.790", "target": "113.11", "r": "2"}
+                            "r": "2", "target_kind": "2 R"} == {"entry": "104.23", "stop": "99.790", "target": "113.11",
+                                                                 "r": "2", "target_kind": "2 R"}
     assert idea["valid_until_ms"] == want["valid_until_ms"] == C + 6 * H4
+
+
+@pytest.mark.parametrize("stop,target", [
+    ({"kind": "extreme_n", "n": "10"}, {"kind": "r_multiple", "r": "3"}),
+    ({"kind": "share", "share": "0.04"}, {"kind": "r_multiple", "r": "1.5"}),
+    ({"kind": "level", "level": "prev_low", "period": "4H"}, {"kind": "r_multiple", "r": "2"}),
+    ({"kind": "signal_extreme"}, {"kind": "level", "level": "prev_high", "period": "4H"}),
+])
+def test_every_stop_and_target_of_the_plan_is_the_composer_s(stop, target):
+    """§6.4 (Vincent's GO: « l'aperçu doit utiliser les mêmes règles de calcul que les idées réellement produites »): the
+    stop beyond N candles or a share away, the Target in R or at a key level — the idea's plan is the composer's own, for
+    the same signal, the preview reading the same `judge`."""
+    simple, v2 = _doc(0), _doc(0)
+    for d in (simple, v2):
+        d["result"]["composition"].update(stop=stop, target=target)
+    assert doc.validate(simple) == []
+    v2["result"]["composition"] = {k: v for k, v in v2["result"]["composition"].items() if k != "form"}
+    v2["selection"]["criteria"] = [c for c in v2["selection"]["criteria"] if c["role"] == "setup"]
+    v2["risk"] = {"capital_base": "reference", "risk_per_plan": "0.01", "stop_max": "0.5", "r_at_limit": None,
+                  "validity_hours": 24, "exposure": {"per_instrument": "1", "book": "1", "mode": "alert"}}
+    r = _reading(four=[{k: (D(v) if k in "ohlcv" else v) for k, v in x.items()} for x in _four()])   # as kept: Decimals
+    want = composer.plan(v2, r, sz=2, capital_usd=D(1000), daily_full=[])
+    idea, why = ideas.judge(simple, r, _spot_bid(), sz=2)
+    if isinstance(want, str):                           # a level the plan cannot use: refused alike, for its reason
+        assert idea is None and why.split(" is not")[0] == want.split(" is not")[0], (want, why)   # « the Target 101 »
+        return
+    assert why == "", why
+    assert (idea["plan"]["entry"], idea["plan"]["stop"], idea["plan"]["target"]) == (
+        want["worst_entry"], want["initial_stop"], want["target"]["price"])
 
 
 def test_an_idea_keeps_its_trigger_and_the_values_it_judged():

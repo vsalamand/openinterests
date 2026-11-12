@@ -125,20 +125,32 @@ def live(book: dict, *, strategies: "set | None" = None) -> list:
     return sorted(out, key=lambda i: (-int(i["close_ms"]), i["coin"], i["strategy"]))
 
 
-def plan_of(long: bool, close, candle: dict, *, max_over, r, sz: int) -> "dict | str":
-    """THE SIMPLE STRATEGY'S PLAN, the composer's arithmetic for a signal entered at its confirmation (`composer._plan`):
-    the bound `max_over` beyond the close on the price grid, the stop one step beyond the candle on its own grid, the
-    Target `r` times the risk from the bound."""
+def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=None, target=None, cs=(),
+            reading: "ev.Reading | None" = None, facts=None) -> "dict | str":
+    """THE SIMPLE STRATEGY'S PLAN, THE COMPOSER'S OWN ARITHMETIC (`composer.stop_of`, `composer.target_of`, read by
+    `composer._plan` too): the bound `max_over` beyond the close on the price grid; the stop of §6.4 — beyond the
+    trigger candle, the extreme of the last N candles `cs`, a key level, a share away — on its own grid; the Target in R
+    from the bound, or at a key level. `r` alone: the stop beyond the candle, the Target `r` times the risk."""
     ref = D(str(close))
     step = plans.price_step(ref, sz)
     raw = ref * (1 + D(str(max_over))) if long else ref * (1 - D(str(max_over)))
     bound = raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP)
-    stop = D(str(candle["l"])) - step if long else D(str(candle["h"])) + step
-    stop = stop.quantize(plans.price_step(stop, sz))
-    if (long and stop >= bound) or (not long and stop <= bound):
-        return f"the stop {stop.normalize():f} is not {'under' if long else 'above'} the entry bound {bound.normalize():f}"
-    target = composer.r_target(long, bound, stop, r, step)
-    return {"entry": str(bound), "stop": str(stop), "target": str(target), "r": str(r)}
+    s = stop or {"kind": "signal_extreme"}
+    t = target or {"kind": "r_multiple", "r": str(r)}
+    got = composer.stop_of(s, long, candle=candle, cs=list(cs), ref=ref, step=step, r=reading, f=facts)
+    if isinstance(got, str):
+        return got
+    sp = got.quantize(plans.price_step(got, sz))
+    if (long and sp >= bound) or (not long and sp <= bound):
+        return f"the stop {sp.normalize():f} is not {'under' if long else 'above'} the entry bound {bound.normalize():f}"
+    tg = composer.target_of(t, long, worst=bound, stop=sp, step=step, r=reading, f=facts)
+    if isinstance(tg, str):
+        return tg
+    tp = D(tg["price"])
+    if (long and tp <= bound) or (not long and tp >= bound):
+        return f"the Target {tp.normalize():f} is not beyond the entry bound {bound.normalize():f}"
+    rr = t["r"] if t["kind"] == "r_multiple" else str((abs(tp - bound) / abs(bound - sp)).quantize(D("0.1")))
+    return {"entry": str(bound), "stop": str(sp), "target": str(tp), "r": str(rr), "target_kind": tg["kind"]}
 
 
 UNDECIDED = "undecided"
@@ -199,7 +211,9 @@ def judge(d: dict, r: ev.Reading, row: dict, *, sz: "int | None") -> "tuple[dict
     sz = sz() if callable(sz) else sz                   # read only when a plan needs its price grid
     if sz is None:
         return None, f"{UNDECIDED}: its size decimals not read"
-    p = plan_of(long, k["c"], k, max_over=comp["entry"]["max_over"], r=comp["target"]["r"], sz=sz)
+    #: THE LEVELS AT THE TRIGGER'S CLOSE: the reading's « signal candle » ends at it (`composer._level`)
+    p = plan_of(long, k["c"], k, max_over=comp["entry"]["max_over"], sz=sz, stop=comp["stop"], target=comp["target"],
+                cs=cs, reading=replace(rc, signal_candle_ms=close_ms - 4 * H), facts=facts)
     if isinstance(p, str):
         return None, p
     return {"schema": SCHEMA, "id": f"{d['id']}-{r.coin}-{close_ms}", "strategy": d["id"], "version": d["version"],

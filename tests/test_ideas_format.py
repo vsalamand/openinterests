@@ -119,7 +119,9 @@ def _simple(**comp):
 @pytest.mark.parametrize("change,why", [
     (lambda d: d["result"]["composition"].update(direction="short"), "one trigger"),
     (lambda d: d["result"]["composition"].update(ends="contract"), "simple strategy's plan"),
-    (lambda d: d["result"]["composition"].update(stop={"kind": "extreme_n", "n": "5"}), "beyond the trigger candle"),
+    (lambda d: d["result"]["composition"].update(stop={"kind": "c"}), "beyond the trigger candle"),
+    (lambda d: d["result"]["composition"].update(stop={"kind": "extreme_n", "n": "0"}), "the extreme of N candles"),
+    (lambda d: d["result"]["composition"].update(target={"kind": "key_level"}), "a multiple of R or a key level"),
     (lambda d: d["result"]["composition"]["configuration"].update(timeframe="1h"), "4h or Daily"),
     (lambda d: d["selection"]["criteria"][2]["params"].update(window="1D"), "one trigger"),
     (lambda d: d["selection"]["criteria"].pop(2), "one trigger"),
