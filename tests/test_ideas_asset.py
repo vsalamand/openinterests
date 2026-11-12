@@ -145,6 +145,24 @@ def test_data_s_readings_one_line_per_family_that_has_one():
     del text
 
 
+def test_the_book_not_read_yet_opens_no_period_without_a_reading():
+    """UX-I2 visual review: a market with a reading on 24h alone and its book awaited — on 1h, 4h and 7d, never the
+    « Readings » title over nothing; the browser opens every period when the book gives one (`ui.LIVE_JS`)."""
+    from openinterests.research.momentum_breakout import ui
+    html = asset_page.readings_block(_f(volume_x={"24h": D("2.5")}), books=True)
+    assert 'data-in="24h"' in html
+    assert 'blk.setAttribute("data-in","1h 4h 24h 7d")' in ui.LIVE_JS
+
+
+def test_data_puts_price_last():
+    """Vincent, UX-I2 (« place le bloc Price en bas car il prend beaucoup de place »): Price under every other family."""
+    f = _f(volume_x={"24h": D("2.5")}, volume_usd={"24h": D("9e6")}, oi_change={"24h": D("3")}, rsi={"1D": D("50")},
+           volatility={"1D": D("3")})
+    html = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair=None, books=None)
+    names = re.findall(r'<div class="dfh"><span>([^<]+)</span>', html)
+    assert names[-1] == "Price" and "Activity" in names, names
+
+
 def test_data_says_price_over_its_band_and_each_level_with_the_price_s_distance():
     f = _f(levels={"EMA 20 · 1D": D("0.15061"), "SMA 200 · 1D": D("0.081881")}, mark=D("0.12957"),
            volatility={"1D": D("33")}, volatility_x={"90d": D("4.92")})

@@ -123,7 +123,7 @@ def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
 PERIODS = ("1h", "4h", "24h", "7d")
 CANDLES = {"1h": "1H", "4h": "4H", "24h": "1D", "7d": "1W"}
 #: WHERE EACH FAMILY STANDS ON A DESKTOP (the validated mockups, two columns): Activity beside Positioning, Price beside
-#: Flows, Risk & liquidity under Price; one list on a phone, the families' order
+#: Flows, Risk & liquidity under Price; one list on a phone, the families' order — Price last since UX-I2 (its areas below)
 AREA = {"activity": "a", "positioning": "b", "price": "c", "flows": "d", "risk": "e"}
 
 
@@ -203,7 +203,9 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     #: ORDERED AS THE FAMILY'S ROWS ARE (the mockups): each label's first appearance, its periods after it
     crypto = f.get("type") == "Crypto"
     fams, sheets = [], []
-    for fam in reg.FAMILIES:
+    #: PRICE LAST (Vincent, UX-I2, 2026-11-12: « place le bloc Price en bas car il prend beaucoup de place»): its
+    #: oscillators, averages and VWAPs under the other families, on a phone and on a desktop
+    for fam in sorted(reg.FAMILIES, key=lambda x: x["id"] == "price"):
         got = rows[fam["id"]]
         if not got:
             continue
@@ -284,7 +286,9 @@ def readings_block(f: dict, *, vx=None, books: bool = False) -> str:
                     f'<i>1D{" · book live" if books else ""}</i><b>{h(vol)}<span data-rk="book"></span></b></span></div>')
     if not rows:
         return ""
-    ins = list(PERIODS) if price or vol or books else sorted(periods, key=PERIODS.index)
+    #: THE BOOK'S, NOT READ YET, OPENS NO PERIOD (UX-I2 visual review: a title over nothing on a period without a
+    #: reading): the browser opens them all when it reads one (`ui.LIVE_JS`)
+    ins = list(PERIODS) if price or vol else sorted(periods, key=PERIODS.index)
     #: ONLY THE BOOK'S, NOT READ YET: the block waits hidden for it (`ui.LIVE_JS`) — never a title over nothing
     waits = not periods and not price and not vol
     return (f'<div class="dfam dread" data-in="{" ".join(ins)}"{" hidden" if waits else ""}><div class="dfh"><span>Readings</span></div>'
@@ -1720,7 +1724,7 @@ CSS = """
 /* TWO COLUMNS WHERE THE TAB HAS THE WIDTH FOR THEM (the validated mockups' desktop): the tab's own width, not the
    window's — under the chart it is narrower than a phone's list would need for two */
 .dlist{container-type:inline-size}
-@container (min-width:720px){.dfams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a b" "c d" "e .";column-gap:32px;align-items:start}}
+@container (min-width:720px){.dfams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a b" "d e" "c c";column-gap:32px;align-items:start}}
 .lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
 .lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:var(--oi-sub);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .lsx button.l{background:rgba(74,222,128,.16);color:var(--oi-up)}.lsx button.s{background:rgba(251,113,133,.16);color:var(--oi-down)}

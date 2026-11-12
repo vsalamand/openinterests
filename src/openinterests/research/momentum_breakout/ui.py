@@ -510,7 +510,7 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
     //: THE BOOK'S READING AT THE VALUE OF THE MOMENT (Trade Ideas mandate §5.5): ±30 % or beyond, in Data's « Readings »
     var rk=document.querySelector('[data-rk="book"]');if(rk&&Math.abs(p)>=30){var row=rk.closest(".rrisk"),b0=rk.parentNode.firstChild;
       rk.textContent=(b0&&b0!==rk&&b0.textContent?" · ":"")+(p>0?"Bid-heavy book":"Ask-heavy book");if(row)row.hidden=false;
-      var blk=rk.closest(".dread");if(blk)blk.hidden=false;}
+      var blk=rk.closest(".dread");if(blk){blk.hidden=false;blk.setAttribute("data-in","1h 4h 24h 7d");}}
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 })();
 (function(){
