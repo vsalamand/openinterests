@@ -990,11 +990,11 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
     return p
 
 
-def trade_ideas(root, now_ms: int) -> tuple:
+def trade_ideas(root, now_ms: int, **k) -> tuple:
     """THE TRADE IDEAS FOR AN ASSET'S PAGE (Trade Ideas mandate §5.1, §7): read here, a renderer, for the desk that serves
     the page — the order path never reads them (`pages.trade_ideas`)."""
     from .pages import trade_ideas as read
-    return read(root, now_ms)
+    return read(root, now_ms, **k)
 
 
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,

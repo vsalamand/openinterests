@@ -880,6 +880,11 @@ class Desk:
                     from openinterests.research import recommendations as recs
                     from . import ui
                     stop = Decimal(rec["stop"])
+                    if (est >= stop) if short else (est <= stop):
+                        #: A LIMIT THAT WOULD FILL BEYOND ITS STOP (mandate §5.4; independent review, UX-I2): refused with
+                        #: the existing reason, never an order that opens past its own stop
+                        return dict(out, figures=dict(fig, quote=None),
+                                    why=f"the price is not {'below' if short else 'above'} the stop {rec['stop']}")
                     fig = dict(fig, at_quote=True, rr=str(ui.rr_now(recs.as_plan(rec), est) or "—"),
                                risk=f"${(qty * abs(est - stop)).quantize(Decimal('0.01')):,}",
                                value=f"${(qty * est).quantize(Decimal(1)):,}")
@@ -1235,7 +1240,8 @@ class Desk:
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                #: THE TRADE IDEAS, read by the renderer — never here, on the order path (Trade Ideas §7)
-                               ideas=asset_page.trade_ideas(root, now_ms), idea=idea)
+                               #: THE NETWORK'S LISTING THE DESK ALREADY KEEPS (`_traded_here`), never read again here
+                               ideas=asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live), idea=idea)
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's

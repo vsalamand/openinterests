@@ -529,8 +529,19 @@ class Editor:
         except ValueError as exc:
             raise Refused(str(exc)) from None
         name = " ".join(str(body.get("name") or "").split())[:32] or starting.default_name(body.get("fields") or {})
+        known = {s["id"] for s in store.strategies(self.root)}
+        if body.get("new"):
+            #: A NEW STRATEGY IS NEW (independent review, UX-I2): « + New strategy » and « Duplicate » never change one that
+            #: exists — its id taken, the next free one; one name, one strategy (`store.rename`'s rule)
+            if any(s["name"].casefold() == name.casefold() for s in store.strategies(self.root)):
+                raise Refused(f"another strategy is already named {name}")
+            base, k = ident, 2
+            while ident in known:
+                ident, k = f"{base[:36]}-{k}", k + 1
+        elif ident not in known:
+            raise Refused("no such strategy")
         try:
-            if not store.strategies(self.root) or ident not in {s["id"] for s in store.strategies(self.root)}:
+            if ident not in known:
                 store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock))
             else:
                 store.edit(self.root, ident, rules=rules, now=_now(self.clock))

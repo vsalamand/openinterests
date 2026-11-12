@@ -73,8 +73,11 @@ def main(environ=None, *, transport=None, clock=None, pictures=None) -> int:
     #: said and never stops the recommendations' run
     from openinterests.research import ideas
     try:
+        from openinterests.research.momentum_breakout import network, pages
+        #: ONLY WHAT THE ORDER'S NETWORK TRADES (independent review, UX-I2): on Testnet its listing; unread, every idea
+        traded = pages._testnet_listing(environ["OI_MOMENTUM_DIR"], now_ms) if network.shown() else None
         sent = ideas.notify(environ["OI_MOMENTUM_DIR"], now_ms=now_ms, url=dashboard_url(environ),
-                            approval_dir=environ["OI_APPROVAL_DIR"],
+                            approval_dir=environ["OI_APPROVAL_DIR"], traded=traded,
                             send=lambda text: transport.send_message(environ["OI_TG_TOKEN_AGENT"], chat, text, html=True))
         if sent:
             print(f"trade ideas: {len(sent)} in a recap", flush=True)

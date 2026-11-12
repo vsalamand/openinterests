@@ -101,19 +101,24 @@ def simple_rules(fields: dict) -> dict:
     if d not in ("long", "short") or unit not in SIMPLE_UNITS:
         raise ValueError("Long or Short, on 4H or Daily")
     crit = []
-    for c in fields.get("context") or ():
-        if c.get("reading") not in readings.NAMES or c.get("window") not in readings.WINDOWS:
-            raise ValueError("a Context is a standard reading at a period")
-        crit.append(_reading(c["reading"], c["window"]))
-    for s in fields.get("setup") or ():
-        try:
-            Decimal(str(s.get("value")))
-        except InvalidOperation:
-            raise ValueError("a Setup's value is a number") from None
-        if s.get("metric") not in doc.DATA_METRICS or s.get("window") not in readings.WINDOWS or s.get("op") not in SETUP_OPS:
-            raise ValueError("a Setup is a measure of Data at a period")
-        crit.append({"element": "m.data", "params": {"metric": s["metric"], "window": s["window"]},
-                     "comparison": s["op"], "values": [str(s["value"])], "role": "precondition"})
+    #: CONTEXT AND SETUP, EACH A LIST OF READINGS OR MEASURES OF DATA (§6.4: « des mesures de Data et les lectures »)
+    for role, items in (("context", fields.get("context") or ()), ("precondition", fields.get("setup") or ())):
+        for c in items:
+            if c.get("window") not in readings.WINDOWS:
+                raise ValueError("a period among 1h, 4h, 24h, 7d")
+            if c.get("reading"):
+                if c["reading"] not in readings.NAMES:
+                    raise ValueError("a standard reading")
+                crit.append(dict(_reading(c["reading"], c["window"]), role=role))
+                continue
+            try:
+                Decimal(str(c.get("value")))
+            except InvalidOperation:
+                raise ValueError("a measure's value is a number") from None
+            if c.get("metric") not in doc.DATA_METRICS or c.get("op") not in SETUP_OPS:
+                raise ValueError("a measure of Data, compared")
+            crit.append({"element": "m.data", "params": {"metric": c["metric"], "window": c["window"]},
+                         "comparison": c["op"], "values": [str(c["value"])], "role": role})
     n = str(fields.get("n") or "20")
     if n not in TRIGGER_N:
         raise ValueError("a trigger over 20 or 55 candles")

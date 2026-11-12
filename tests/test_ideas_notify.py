@@ -76,3 +76,9 @@ def test_the_notifications_page_lists_the_active_strategies_with_side_and_unit(r
                                                    "Short build-up · Breakdown": "Short · 4H",
                                                    "Volume spike · Breakout": "Long · Daily"}
 
+
+
+def test_on_testnet_an_idea_it_does_not_trade_is_never_in_a_recap(root):
+    sent = []
+    assert ideas.notify(root, now_ms=C + 600_000, send=sent.append, url=None, traded=frozenset({"BTC"})) == ["short-x"]
+    assert "<b>X</b>" not in sent[0]

@@ -982,7 +982,8 @@ def _testnet_listing(root, now_ms: int) -> "frozenset | None":
     try:
         kept = json.loads(p.read_text())
         if now_ms - int(kept["at_ms"]) < LISTING_MS:
-            return frozenset(kept["markets"])
+            #: AN UNREAD LISTING IS KEPT TOO, for a few minutes: a slow Testnet never delays every render
+            return None if kept["markets"] is None else frozenset(kept["markets"])
     except (OSError, ValueError, TypeError, KeyError):
         pass
     try:
@@ -992,7 +993,9 @@ def _testnet_listing(root, now_ms: int) -> "frozenset | None":
                                      headers={"Content-Type": "application/json"})
         uni = json.load(urllib.request.urlopen(req, timeout=10))["universe"]
         got = sorted(a["name"] for a in uni if not a.get("isDelisted"))
-    except Exception:                                   # noqa: BLE001 — unread: unknown
+    except Exception:                                   # noqa: BLE001 — unread: unknown, kept 5 minutes
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({"at_ms": int(now_ms) - LISTING_MS + 300_000, "markets": None}))
         return None
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"at_ms": int(now_ms), "markets": got}))

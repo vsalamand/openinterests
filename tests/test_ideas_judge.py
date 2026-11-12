@@ -247,3 +247,12 @@ def test_the_former_builder_never_opens_a_simple_strategy_and_its_pages_stay(tmp
     assert e.catalogue() == {"strategies": []}
     with pytest.raises(editor.Refused, match="four parts"):
         e.draft("spot-bid-breakout")
+
+
+def test_a_close_is_never_judged_on_the_facts_of_hours_later():
+    """Independent review of UX-I2: the pass that covers the close — a close found hours later is not judged."""
+    book = {"ideas": {}, "judged": {}}
+    late = C + 3 * H + 20 * 60_000
+    out = ideas.update(book, [_doc(0)], _reading(at=late), _spot_bid(), sz=2, now_ms=late)
+    assert out["born"] == [] and "past the pass" in out["why"]["spot-bid-breakout"]
+    assert ideas.update(book, [_doc(0)], _reading(at=C + H + 20 * 60_000), _spot_bid(), sz=2, now_ms=C + H)["born"]

@@ -127,6 +127,8 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
             + _funding(idea, row.get("funding"))
             + _row("Idea valid until", h(_until(idea))))
+    #: THE PRICE BEYOND THE STOP, NO PLAN TO USE (mandate §5.4; independent review, UX-I2): « Use this plan » is not offered
+    use = use and rr is not None
     button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}" data-plan="{h(json.dumps(plan_of(idea)))}">'
               'Use this plan</button>' if use else "")
     t = idea["trigger"]

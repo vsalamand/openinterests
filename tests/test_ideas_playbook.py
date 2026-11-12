@@ -44,22 +44,23 @@ def test_the_fiche_its_four_parts_its_size_and_not_evaluated(root):
     html = playbook.fiche(root, "short-build-up-breakdown")
     import html as _html
     text = _html.unescape(re.sub(r"<[^>]+>", "|", html))
-    for words in ("Context|", "Short build-up · 24h", "Setup|", "Price % · 7d < 0", "Trigger|",
-                  "4H close below the 20-candle low", "Plan|", "Entry up to 1 % below the trigger close", "Target 2 R",
-                  "valid 6 candles", "Size|", "Your risk settings", "Evaluation|", "Not evaluated", "Your trades|", "0 ›"):
+    for words in ("Context|", "Short build-up · 24h", "Price ↓ · OI ↑", "Setup|", "Price % · 7d < 0", "Trigger|",
+                  "4H close below the 20-candle low", "Plan|", "Entry up to 1 % below the trigger close",
+                  "Stop above the trigger candle", "Target 2 R", "Valid 6 candles", "Size|", "Your risk settings",
+                  "Evaluation|", "Not evaluated", "Your trades|", "0 ›"):
         assert words in text, words
     assert 'href="strategies/short-build-up-breakdown/duplicate/">Duplicate' in html
 
 
 def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_parts(root):
     e = editor.Editor(root)
-    got = e.simple("short-covering-breakdown", {"name": "", "fields": FIELDS})
+    got = e.simple("short-covering-breakdown", {"name": "", "fields": FIELDS, "new": True})
     assert got["name"] == "Short covering · Breakdown" and got["version"] == 1
     v = store.load(root, "short-covering-breakdown", 1)
     comp = v["result"]["composition"]
     assert comp["entry"]["max_over"] == "0.005" and comp["target"]["r"] == "3" and comp["validity"]["n"] == "4"
     assert "short-covering-breakdown" not in store.observed(root)
-    assert [p[0] for p in playbook.parts(v)] == ["Context", "Setup", "Trigger", "Plan"]
+    assert list(dict.fromkeys(p[0] for p in playbook.parts(v))) == ["Context", "Setup", "Trigger", "Plan"]
 
 
 def test_save_on_an_active_strategy_serves_its_new_version_at_once(root):
@@ -79,7 +80,7 @@ def test_the_switch_observes_and_answers_its_state(root):
                                  dict(FIELDS, setup=[dict(FIELDS["setup"][0], value="x")])])
 def test_a_field_outside_the_four_parts_is_refused_nothing_written(root, bad):
     with pytest.raises(editor.Refused):
-        editor.Editor(root).simple("x-y", {"name": "X", "fields": bad})
+        editor.Editor(root).simple("x-y", {"name": "X", "fields": bad, "new": True})
     assert store.versions(root, "x-y") == [] if (root / store.ROOT_NAME / "x-y").exists() else True
 
 
@@ -89,3 +90,27 @@ def test_the_pages_are_written_for_each_simple_strategy(root):
             "strategies/spot-bid-breakout/simple/index.html"} <= set(got)
     assert "strategies/old-one/index.html" not in got
     assert starting.default_name({"direction": "long", "context": [{"reading": "Volume spike"}]}) == "Volume spike · Breakout"
+
+
+def test_new_and_duplicate_never_change_a_strategy_that_exists(root):
+    """Independent review of UX-I2 (BLOCKER): the name writes the id; a new strategy never edits the active one."""
+    e = editor.Editor(root)
+    with pytest.raises(editor.Refused, match="already named"):
+        e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout", "fields": dict(FIELDS, direction="long"), "new": True})
+    got = e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout · Daily", "fields": dict(FIELDS, direction="long"),
+                                         "new": True})
+    assert got["id"] == "spot-bid-breakout-2" and [v["version"] for v in store.versions(root, "spot-bid-breakout")] == [1]
+    assert "spot-bid-breakout-2" not in store.observed(root)
+    with pytest.raises(editor.Refused, match="no such strategy"):
+        e.simple("nothing-here", {"name": "X", "fields": FIELDS})
+
+
+def test_context_and_setup_take_readings_and_measures_several_each(root):
+    fields = dict(FIELDS, context=[{"reading": "Spot bid", "window": "24h"},
+                                   {"metric": "volume_x", "window": "24h", "op": "at_least", "value": "2"}],
+                  setup=[{"metric": "price_change", "window": "7d", "op": "above", "value": "0"},
+                         {"reading": "Long build-up", "window": "4h"}])
+    rules = starting.simple_rules(fields)
+    assert [(c["element"], c["role"]) for c in rules["selection"]["criteria"]] == [
+        ("m.reading", "context"), ("m.data", "context"), ("m.data", "precondition"), ("m.reading", "precondition"),
+        ("m.breakdown_low", "setup")]

@@ -38,6 +38,9 @@ H = 3_600_000
 #: AN ENDED IDEA IS KEPT 30 DAYS (its line in History and the Journal is the trade's, never this file's)
 KEEP_ENDED_MS = 30 * 86_400_000
 STOP, TARGET, EXPIRED, OFF, SENT = "stop", "target", "validity", "strategy_off", "sent"
+#: A CLOSE IS JUDGED BY THE PASS THAT COVERS IT: within the hour after it (the heavy pass after midnight reaches its last
+#: markets about an hour later, measured 2026-11-09)
+COVER_MS = H
 
 
 def active(root) -> list:
@@ -235,6 +238,11 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
         key = f"{d['id']}|{r.coin}"
         if book["judged"].get(key, -1) >= close_ms or d["id"] in living:
             continue
+        #: THE PASS THAT COVERS THE CLOSE (§3, §4.3; independent review, UX-I2): its Context and Setup are the facts of then
+        #: — a close found later (a strategy switched on mid-unit, a market reached late) is never judged on later facts
+        if r.closed_at_ms - close_ms > COVER_MS:
+            out["why"][d["id"]] = "its close is past the pass that covers it"
+            continue
         idea, why = judge(d, r, row, sz=sz)
         if idea is None:
             out["why"][d["id"]] = why
@@ -335,7 +343,7 @@ def message(ideas_, *, header: str, url: "str | None") -> str:
     return "\n".join(lines)
 
 
-def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None) -> list:
+def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, traded=None) -> list:
     """THE IDEAS' RECAPS (§5.6), through the existing preferences (`recaps`): at each close, a message per close with
     its new ideas; at chosen times, one recap at the slot due. Only a live idea of a strategy in the recaps, never one
     already sent or taken by a trade; marked once its message is sent — a message refused is sent again next run. The ids
@@ -345,8 +353,9 @@ def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None) -> 
     prefs = recaps.read(root)
     on = {d["id"] for d in active(root)}
     done, gone = notified(root), taken(root, approval_dir)
+    #: ONLY WHAT CAN BE TRADED HERE (independent review, UX-I2): `traded`, the order network's markets — None, every one
     pending = [i for i in live(load(root), strategies=on) if i["id"] not in done and i["id"] not in gone
-               and not recaps.excluded(prefs, i["strategy"])]
+               and not recaps.excluded(prefs, i["strategy"]) and (traded is None or i["coin"] in traded)]
     groups = []
     if prefs["mode"] == "times":
         slot = recaps.due(prefs, now_ms=now_ms, done_keys=set(recaps.done(root)), pass_done=lambda close: True)

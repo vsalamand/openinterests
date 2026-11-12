@@ -151,3 +151,15 @@ def test_data_s_readings_wait_hidden_for_the_book_alone():
     from openinterests.research.momentum_breakout import asset_page
     html = asset_page.readings_block({"type": "Crypto"}, books=True)
     assert 'class="dfam dread"' in html and " hidden>" in html.split('class="dfh"')[0]
+
+
+def test_past_the_stop_no_plan_to_use_and_no_order_that_opens_beyond_it(tmp_path, sdk_types):
+    """Independent review of UX-I2 (mandate §5.4): the price past the stop, « Use this plan » is not offered; a limit
+    that would fill beyond its stop is refused with the existing reason, nothing to place."""
+    html = idea_card.block("xyz:GOLD", [_idea()], {}, mark="3995", chosen=None, use=True)
+    assert "Use this plan" not in html and "RR · gross</span><b>—" in html
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.9", "stop": "10.6", "target": "12"})
+    st = s.desk.asset("AVAX")
+    assert st["why"].startswith("the price is not above the stop") and not (st["figures"] or {}).get("quote")

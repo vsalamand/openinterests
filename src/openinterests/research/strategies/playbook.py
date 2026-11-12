@@ -64,26 +64,29 @@ def listing(root) -> str:
             + JS)
 
 
-def _part(c: dict) -> str:
+def _part(c: dict) -> tuple:
+    """A criterion as the card says it: `(words, under)` — a reading by its name and period, its measures under it; a
+    measure by its name, period and comparison."""
     p = c["params"]
     if c["element"] == "m.reading":
-        return f"{p['reading']} · {p['window']}"
+        return f"{p['reading']} · {p['window']}", readings.FACTS[p["reading"]]
     from openinterests.research.momentum_breakout import columns
-    return f"{columns.METRICS[p['metric']]['name']} · {p['window']} {SYMBOL[c['comparison']]} {c['values'][0]}"
+    return f"{columns.METRICS[p['metric']]['name']} · {p['window']} {SYMBOL[c['comparison']]} {c['values'][0]}", ""
 
 
 def parts(d: dict) -> list:
     """THE FOUR PARTS IN LINES (§6.2), the card's words: `[(part, words)]`."""
     comp, crit = d["result"]["composition"], d["selection"]["criteria"]
     long = comp["direction"] == "long"
-    out = [("Context", _part(c)) for c in crit if c.get("role") == "context"]
-    out += [("Setup", _part(c)) for c in crit if c.get("role") == "precondition"]
+    out = [("Context", *_part(c)) for c in crit if c.get("role") == "context"]
+    out += [("Setup", *_part(c)) for c in crit if c.get("role") == "precondition"]
     t = next(c for c in crit if c.get("role") == "setup")
     out.append(("Trigger", f"{UNIT[comp['configuration']['timeframe']]} close {'above' if long else 'below'} the "
-                           f"{t['params'].get('n', '20')}-candle {'high' if long else 'low'}"))
+                           f"{t['params'].get('n', '20')}-candle {'high' if long else 'low'}", ""))
     pct = f"{float(comp['entry']['max_over']) * 100:g} %"
-    out.append(("Plan", f"Entry up to {pct} {'above' if long else 'below'} the trigger close · Stop beyond the trigger "
-                        f"candle · Target {comp['target']['r']} R · valid {comp['validity']['n']} candles"))
+    out += [("Plan", f"Entry up to {pct} {'above' if long else 'below'} the trigger close", ""),
+            ("Plan", f"Stop {'under' if long else 'above'} the trigger candle", ""),
+            ("Plan", f"Target {comp['target']['r']} R", ""), ("Plan", f"Valid {comp['validity']['n']} candles", "")]
     return out
 
 
@@ -93,16 +96,21 @@ def fiche(root, ident) -> str:
     name = store.name(root, ident)
     from openinterests.research import manual
     trades = sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)
-    lines = "".join(f'<div class="hr"><span>{h(k)}</span><b>{h(v)}</b></div>' for k, v in parts(d))
-    lines += ('<div class="hr"><span>Size</span><b>Your risk settings</b></div>'
-              '<div class="hr"><span>Evaluation</span><b>Not evaluated</b></div>'
-              f'<a class="hr" href="/portfolio/journal/?strategy={h(ident)}"><span>Your trades</span><b>{trades} ›</b></a>')
+    lines, last = "", None
+    for k, v, under in parts(d):
+        if k != last:
+            lines += f'<div class="pbg">{h(k)}</div>'
+            last = k
+        lines += f'<div class="pbr"><b>{h(v)}</b>' + (f'<small>{h(under)}</small>' if under else "") + "</div>"
+    lines += ('<div class="pbg">Size</div><div class="pbr"><b>Your risk settings</b></div>'
+              '<div class="pbkv"><span>Evaluation</span><b>Not evaluated</b></div>'
+              f'<a class="pbkv" href="/portfolio/journal/?strategy={h(ident)}"><span>Your trades</span><b>{trades} ›</b></a>')
     head = (f'<div class="pbh"><h1>{h(name)}</h1>{switch(ident, ident in store.observed(root))}</div>'
             f'<div class="sub">{h(sub(d))}</div>')
     acts = (f'<div class="pbact"><a class="btn" href="strategies/{h(ident)}/simple/">Edit</a>'
             f'<a class="btn" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
     return (f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">‹</a>'
-            f'<div class="pbf">{head}<section class="tb">{lines}</section>{acts}</div>' + JS)
+            f'<div class="pbf">{head}<section class="pbcard">{lines}</section>{acts}</div>' + JS)
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
@@ -114,10 +122,11 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
               "entry_pct": "1", "r": "2", "candles": "6"}
     if base is not None and store.simple(root, ident or copy_of):
         comp, crit = base["result"]["composition"], base["selection"]["criteria"]
+        item = (lambda c: dict(c["params"]) if c["element"] == "m.reading"
+                else dict(c["params"], op=c["comparison"], value=c["values"][0]))
         fields = {"direction": comp["direction"], "unit": comp["configuration"]["timeframe"],
-                  "context": [c["params"] for c in crit if c.get("role") == "context"],
-                  "setup": [dict(c["params"], op=c["comparison"], value=c["values"][0]) for c in crit
-                            if c.get("role") == "precondition"],
+                  "context": [item(c) for c in crit if c.get("role") == "context"],
+                  "setup": [item(c) for c in crit if c.get("role") == "precondition"],
                   "n": next(c for c in crit if c.get("role") == "setup")["params"].get("n", "20"),
                   "entry_pct": f"{float(comp['entry']['max_over']) * 100:g}", "r": comp["target"]["r"],
                   "candles": comp["validity"]["n"]}
@@ -126,10 +135,11 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
             "metrics": {m: __import__("openinterests.research.momentum_breakout.columns", fromlist=["x"]).METRICS[m]["name"]
                         for m in doc.DATA_METRICS}, "ops": SYMBOL}
     payload = json.dumps(data).replace("</", "<\\/")
+    sw = switch(ident, ident in store.observed(root)) if ident else ""
     return (f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">‹</a><div class="pbf" id="oisb">'
-            f'<div class="pbh"><input id="sbname" maxlength="32" placeholder="Name" value="{h(name)}">'
-            '<button type="button" class="btn go" id="sbsave">Save</button></div><div id="sbsay" class="say"></div>'
-            '<div id="sbform"></div></div>'
+            f'<div class="pbh"><input id="sbname" maxlength="32" placeholder="Name" value="{h(name)}">{sw}</div>'
+            '<div id="sbform"></div><div id="sbsay" class="say"></div>'
+            '<button type="button" class="btn go pbsave" id="sbsave">Save</button></div>'
             f'<script id="sbdata" type="application/json">{payload}</script>{BUILDER_JS}')
 
 
@@ -159,35 +169,42 @@ b.setAttribute("aria-checked",now?"true":"false");});}).catch(function(){b.disab
 #: THE BUILDER'S SCRIPT: Context, Setup, Trigger, Plan from the fields; the name written from the reading and the trigger
 #: until typed; « Save » posts the fields, the editor builds and checks the rules
 BUILDER_JS = r"""<script>(function(){var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,
-N=document.getElementById("sbname"),T=!!D.name,say=document.getElementById("sbsay");
+N=document.getElementById("sbname"),T=!!D.name,say=document.getElementById("sbsay"),Q=document.getElementById("sbform");
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function sel(k,list,on){return '<select data-k="'+k+'">'+list.map(function(x){var v=x[0]!=null?x[0]:x,t=x[1]!=null?x[1]:x;
+function sel(k,list,on,cls){return '<select data-k="'+k+'"'+(cls?' class="'+cls+'"':"")+">"+list.map(function(x){var v=x[0]!=null?x[0]:x,t=x[1]!=null?x[1]:x;
   return '<option value="'+esc(v)+'"'+(String(v)===String(on)?" selected":"")+">"+esc(t)+"</option>";}).join("")+"</select>";}
-function auto(){if(T)return;var c=(F.context[0]||{}).reading;N.value=(c?c+" · ":"")+(F.direction==="long"?"Breakout":"Breakdown");}
-function draw(){var c=F.context[0]||{reading:D.readings[0],window:"24h"},s=F.setup[0];
-  var html='<div class="sgroup">Context</div><div class="hr">'+sel("reading",D.readings,c.reading)+sel("cwindow",D.windows,c.window)+"</div>"
-   +'<div class="sgroup">Setup</div>'+(s?'<div class="hr">'+sel("metric",Object.keys(D.metrics).map(function(m){return [m,D.metrics[m]];}),s.metric)
-   +sel("swindow",D.windows,s.window)+sel("op",Object.keys(D.ops).map(function(o){return [o,D.ops[o]];}),s.op)
-   +'<input data-k="value" inputmode="decimal" value="'+esc(s.value)+'"></div>':'<div class="hr"><button type="button" data-add="setup">+ Setup</button></div>')
-   +'<div class="sgroup">Trigger</div><div class="hr">'+sel("unit",[["4h","4H"],["Daily","Daily"]],F.unit)+"<span>close</span>"
-   +sel("direction",[["long","above the"],["short","below the"]],F.direction)+sel("n",["20","55"],F.n)
-   +"<span>-candle "+(F.direction==="long"?"high":"low")+"</span></div>"
-   +'<div class="sgroup">Plan</div><div class="hr"><span>Entry up to</span><input data-k="entry_pct" inputmode="decimal" value="'+esc(F.entry_pct)+'"><span>%</span></div>'
-   +'<div class="hr"><span>Stop</span><b>beyond the trigger candle</b></div>'
-   +'<div class="hr"><span>Target</span><input data-k="r" inputmode="decimal" value="'+esc(F.r)+'"><span>R</span></div>'
-   +'<div class="hr"><span>Valid</span><input data-k="candles" inputmode="numeric" value="'+esc(F.candles)+'"><span>candles</span></div>';
-  document.getElementById("sbform").innerHTML=html;auto();}
-document.getElementById("sbform").addEventListener("change",function(e){var k=e.target.dataset.k,v=e.target.value;if(!k)return;
-  var c=F.context[0]||(F.context[0]={reading:D.readings[0],window:"24h"}),s=F.setup[0];
-  if(k==="reading")c.reading=v;else if(k==="cwindow")c.window=v;else if(k==="metric")s.metric=v;else if(k==="swindow")s.window=v;
-  else if(k==="op")s.op=v;else if(k==="value")s.value=v;else F[k]=v;draw();});
-document.getElementById("sbform").addEventListener("click",function(e){if(e.target.dataset.add==="setup"){
-  F.setup=[{metric:"price_change",window:"24h",op:"above",value:"0"}];draw();}});
+//: ONE ITEM, ONE LINE: a reading or a measure of Data, its period; a measure its comparison and value
+var WHAT=D.readings.map(function(r){return ["r:"+r,r];}).concat(Object.keys(D.metrics).map(function(m){return ["m:"+m,D.metrics[m]];}));
+function item(part,c,i){var key=c.reading?"r:"+c.reading:"m:"+c.metric,row='<div class="sbr" data-part="'+part+'" data-i="'+i+'">'
+  +sel("what",WHAT,key,"wide")+sel("window",D.windows,c.window);
+  if(!c.reading)row+=sel("op",Object.keys(D.ops).map(function(o){return [o,D.ops[o]];}),c.op)+'<input data-k="value" inputmode="decimal" value="'+esc(c.value)+'">';
+  return row+'<button type="button" class="sbx" data-del="1" aria-label="Remove">×</button></div>';}
+function auto(){if(T)return;var c=(F.context.filter(function(x){return x.reading;})[0]||{}).reading;
+  N.value=(c?c+" · ":"")+(F.direction==="long"?"Breakout":"Breakdown");}
+function draw(){var h='<div class="sbr">'+sel("direction",[["long","Long"],["short","Short"]],F.direction)+sel("unit",[["4h","4H"],["Daily","Daily"]],F.unit)+"</div>";
+  ["context","setup"].forEach(function(part){h+='<div class="pbg">'+(part==="context"?"Context":"Setup")
+    +'<button type="button" class="sbadd" data-add="'+part+'">+ Add</button></div>'+F[part].map(function(c,i){return item(part,c,i);}).join("");});
+  h+='<div class="pbg">Trigger</div><div class="sbr"><span>'+(F.unit==="4h"?"4H":"Daily")+" close "+(F.direction==="long"?"above":"below")
+   +" the</span>"+sel("n",["20","55"],F.n)+"<span>-candle "+(F.direction==="long"?"high":"low")+"</span></div>"
+   +'<div class="pbg">Plan</div><div class="sbr"><span>Entry up to</span><input data-k="entry_pct" inputmode="decimal" value="'+esc(F.entry_pct)
+   +'"><span>% '+(F.direction==="long"?"above":"below")+" the close</span></div>"
+   +'<div class="sbr"><span>Stop '+(F.direction==="long"?"under":"above")+' the trigger candle</span></div>'
+   +'<div class="sbr"><span>Target</span><input data-k="r" inputmode="decimal" value="'+esc(F.r)+'"><span>R</span></div>'
+   +'<div class="sbr"><span>Valid</span><input data-k="candles" inputmode="numeric" value="'+esc(F.candles)+'"><span>candles</span></div>'
+   +'<div class="sbr"><span>Size · Your risk settings</span></div>';
+  Q.innerHTML=h;auto();}
+Q.addEventListener("change",function(e){var k=e.target.dataset.k,v=e.target.value,r=e.target.closest("[data-part]");if(!k)return;
+  if(r){var c=F[r.dataset.part][+r.dataset.i];
+    if(k==="what"){var w=c.window||"24h";F[r.dataset.part][+r.dataset.i]=v.slice(0,2)==="r:"?{reading:v.slice(2),window:w}
+      :{metric:v.slice(2),window:w,op:"above",value:"0"};}else c[k]=v;}else F[k]=v;draw();});
+Q.addEventListener("click",function(e){var a=e.target.dataset.add,d=e.target.dataset.del,r=e.target.closest("[data-part]");
+  if(a){F[a].push(a==="context"?{reading:D.readings[0],window:"24h"}:{metric:"price_change",window:"24h",op:"above",value:"0"});draw();}
+  else if(d&&r){F[r.dataset.part].splice(+r.dataset.i,1);draw();}});
 N.addEventListener("input",function(){T=!!N.value.trim();});
 document.getElementById("sbsave").addEventListener("click",function(){var name=N.value.trim(),
   id=D.id||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);say.textContent="";
   fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({name:name,fields:F})}).then(function(r){return r.json().then(function(j){
+   body:JSON.stringify({name:name,fields:F,"new":!D.id})}).then(function(r){return r.json().then(function(j){
    if(r.status!==200){say.textContent=j.say||"Not saved";return;}location.href="/strategies/"+j.id+"/";});})
   .catch(function(){say.textContent="Not saved";});});
 draw();})();</script>"""
@@ -197,5 +214,17 @@ CSS = """<style>
 .pbsw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--oi-sub)}
 .pbsw.on{background:rgba(74,222,128,.25);border-color:var(--oi-up)}.pbsw.on::after{left:21px;background:var(--oi-up)}
 .pbsw[disabled]{opacity:.4}.pbh{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.pbf{padding:0 16px}.pbact{display:flex;gap:8px;margin-top:12px}
+.pbf{padding:0 16px;max-width:720px}.pbact{display:flex;gap:8px;margin-top:12px}
+.pbh h1{font-size:var(--oi-fs-xl,22px);margin:6px 0}.pbh input{flex:1;min-width:0;font:600 18px inherit;padding:10px 12px;border-radius:10px;
+ border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text)}
+.pbcard{margin-top:10px}.pbg{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-bottom:6px;
+ border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.pbr{padding:10px 0;border-bottom:1px solid var(--oi-line)}.pbr b{font-weight:500}.pbr small{display:block;color:var(--oi-sub);margin-top:2px}
+.pbkv{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--oi-line);color:inherit;text-decoration:none}
+.pbkv span{color:var(--oi-sub)}.pbkv b{font-weight:500}
+.sbr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--oi-line)}
+.sbr select,.sbr input{min-width:0;max-width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--oi-line2);
+ background:var(--oi-raise);color:var(--oi-text);font:inherit}.sbr input{width:84px}.sbr select.wide{flex:1 1 180px}
+.sbr span{color:var(--oi-sub)}.sbadd,.sbx{border:0;background:none;color:var(--oi-up);font:inherit;cursor:pointer;padding:4px 6px}
+.sbx{color:var(--oi-sub);font-size:18px}.pbsave{width:100%;margin-top:16px}
 </style>"""
