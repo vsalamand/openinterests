@@ -374,18 +374,16 @@ CHEV = ('<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><pat
 
 
 def funding_row(rate, fig: dict, direction) -> str:
-    """« pays ≈ $5.04/day · ≈ 0.5R/day », « receives ≈ $0.09/day · ≈ 0.0R/day »: the hourly rate × 24 × the order's value,
-    a long paying a positive rate, a short a negative one; its R the risk shown. Nothing without the rate or the figures."""
-    if rate is None or not fig.get("qty") or not fig.get("value") or not fig.get("risk"):
+    """AS HYPERLIQUID SAYS IT (Vincent, UX-I2: « un montant rouge ou vert en fonction du signe »): « −$5.04/day » red when
+    paid, « +$0.09/day » green when received — the hourly rate × 24 × the order's value, a long paying a positive rate, a
+    short a negative one. Nothing without the rate or the figures."""
+    if rate is None or not fig.get("qty") or not fig.get("value"):
         return ""
     value = D(str(fig["value"]).replace("$", "").replace(",", ""))
-    risk = D(str(fig["risk"]).replace("$", "").replace(",", ""))
     day = D(str(rate)) * 24 * value
     pays = (day > 0) == (direction == "long") and day != 0
     usd = abs(day).quantize(D("0.01"))
-    r = (abs(day) / risk).quantize(D("0.1")) if risk else None
-    return _hr("Funding", f'{"pays" if pays else "receives"} ≈ ${usd:,}/day' + (f" · ≈ {r}R/day" if r is not None else ""),
-               "neg" if pays and r is not None and r >= D("0.1") else "")
+    return _hr("Funding", f'{"−" if pays else "+"}${usd:,}/day', "neg" if pays else "pos")
 
 
 def prepare_panel(state: dict) -> str:

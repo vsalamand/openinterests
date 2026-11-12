@@ -104,7 +104,8 @@ def test_the_card_says_the_funding_only_when_it_pays_a_tenth_of_r_a_day_or_more(
     long = _idea("long", plan={"entry": "3.6320", "stop": "3.5400", "target": "3.8160", "r": "2"})
     #: NATGAS's 0.0683 %/h: 0.000683 × 24 × 3.632 / 0.092 ≈ 0.6R a day
     html = idea_card.block("xyz:GOLD", [long], {"funding": "0.000683"}, mark="3.6389", chosen=None, use=False)
-    assert "Funding</span><b class=\"neg\">pays ≈ 0.6R/day</b>" in html
+    #: AS HYPERLIQUID SAYS IT (Vincent, UX-I2): one signed amount, red when it is paid
+    assert "Funding</span><b class=\"neg\">−0.6R/day</b>" in html
     for rate in ("-0.000683", "0.00001", None):                         # received, under 0.1 R, not read
         assert "Funding" not in idea_card.block("xyz:GOLD", [long], {"funding": rate}, mark="3.6", chosen=None, use=False)
 
@@ -113,8 +114,9 @@ def test_the_block_says_the_funding_per_day_of_an_open_position_and_the_order_s_
     from openinterests.research.momentum_breakout import asset_page
     fig = {"qty": "84.6", "value": "$307", "risk": "$9.64"}
     row = asset_page.funding_row("0.000683", fig, "long")
-    assert "pays ≈ $5.03/day · ≈ 0.5R/day" in row and 'class="neg"' in row
-    assert "receives ≈ $5.03/day" in asset_page.funding_row("0.000683", fig, "short")
+    #: AS HYPERLIQUID SAYS IT (Vincent, UX-I2: « un montant rouge ou vert en fonction du signe »): one signed amount
+    assert '<b class="neg">−$5.03/day</b>' in row and "R/day" not in row
+    assert '<b class="pos">+$5.03/day</b>' in asset_page.funding_row("0.000683", fig, "short")
     assert asset_page.funding_row(None, fig, "long") == "" and asset_page.funding_row("0.0001", {}, "long") == ""
 
 

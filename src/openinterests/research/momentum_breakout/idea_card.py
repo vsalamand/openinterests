@@ -54,8 +54,9 @@ FUNDING_SHOWN = D("0.1")
 
 
 def _funding(idea: dict, rate) -> str:
-    """« pays ≈ 0.5R/day »: the hourly rate × 24 over the risk per unit, at the bound — the size cancels out; a long pays a
-    positive rate, a short a negative one. Nothing when it is received, under 0.1 R a day, or not read."""
+    """« −0.5R/day », red, as Hyperliquid says an amount paid (Vincent, UX-I2): the hourly rate × 24 over the risk per unit,
+    at the bound — the size cancels out; a long pays a positive rate, a short a negative one. Nothing when it is
+    received, under 0.1 R a day, or not read."""
     if rate is None:
         return ""
     p, long = idea["plan"], idea["direction"] == "long"
@@ -63,7 +64,7 @@ def _funding(idea: dict, rate) -> str:
     if x == 0 or (x > 0) != long or bound == stop:
         return ""
     r = (abs(x) * 24 * bound / abs(bound - stop)).quantize(D("0.1"))
-    return _row("Funding", f"pays ≈ {r}R/day", "neg") if r >= FUNDING_SHOWN else ""
+    return _row("Funding", f"−{r}R/day", "neg") if r >= FUNDING_SHOWN else ""
 
 
 def _until(idea: dict) -> str:
