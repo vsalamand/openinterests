@@ -15,7 +15,7 @@ simple strategy says of a market at the close its trigger happened — a directi
 - A close judged « no » is never judged again; a close with something not read is judged again at the market's next
   pass, until its unit's next close.
 
-Written under `<root>/ideas/ideas.json` by the hourly facts pass's script alone, market by market; read by the pages.
+Written under `<root>/trade-ideas/ideas.json` by the hourly facts pass's script alone, market by market; read by the pages.
 OUTSIDE THE ORDER PATH, as the observed records (`observed.py`): no module of the trader's closure imports this one or
 reads its folder (tests/test_ideas_judge.py)."""
 from __future__ import annotations
@@ -30,7 +30,7 @@ from openinterests.research.momentum_breakout import plans
 from openinterests.research.strategies import composer, configuration as cf, document as doc
 from openinterests.research.strategies import evaluate as ev, store
 
-DIR, FILE = "ideas", "ideas.json"
+DIR, FILE = "trade-ideas", "ideas.json"
 SCHEMA = "trade-idea/1"
 WINDOW = {"4h": "4h", "Daily": "1D"}
 STEP = cf.STEP
