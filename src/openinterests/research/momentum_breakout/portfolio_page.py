@@ -268,8 +268,19 @@ def _qty(x) -> str:
 def trade_href(t, numbers) -> str:
     """The asset's page; an app's trade there, its History first (`?trade=N`) — matched by its market and its close
     within two minutes of the app's (`numbers`, [(coin, close ms, number)])."""
-    n = next((n for coin, at, n in numbers or () if coin == t["coin"] and abs(at - t["closed_ms"]) <= 120_000), None)
-    return ui.asset_href(t["coin"]) + (f"?trade={int(n)}" if n is not None else "")
+    m = _matched(t, numbers)
+    return ui.asset_href(t["coin"]) + (f"?trade={int(m[2])}" if m is not None else "")
+
+
+def _matched(t, numbers):
+    """The app's trade a closed round trip is — its market, its close within two minutes —, or None."""
+    return next((m for m in numbers or () if m[0] == t["coin"] and abs(m[1] - t["closed_ms"]) <= 120_000), None)
+
+
+def origin_of(t, numbers) -> "str | None":
+    """ITS ORIGIN (Trade Ideas mandate §7): the strategy's or the idea's name its record carries; None for a free trade."""
+    m = _matched(t, numbers)
+    return m[3] if m is not None and len(m) > 3 else None
 
 
 def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
@@ -285,8 +296,10 @@ def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
             mid = f'<div class="sub">{path} · {_day(t["closed_ms"])}</div>'
             end = f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
         else:
+            o = origin_of(t, numbers)
             mid = (f'<div class="sub">{path}</div>'
-                   f'<div class="sub">{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))} · {_day(t["closed_ms"])}</div>')
+                   f'<div class="sub">{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))} · {_day(t["closed_ms"])}'
+                   + (f' · <span class="by">{ui.h(o)}</span>' if o else "") + '</div>')
             end = (f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
                    f'<div class="sub">fee {ui.h(_usd(t["fees"]))}</div>')
         rows += (f'<a class="row hold jrow" href="{ui.h(trade_href(t, numbers))}">{ui.logo(t["coin"])}<div class="mid">'
@@ -362,7 +375,9 @@ def trade_table(trades, numbers, now_ms) -> str:
         tone = "pos" if net > 0 else "neg" if net < 0 else ""
         pill = f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{t["side"]}</span>'
         out += (f'<a class="jr" data-in="{_periods(ms, now_ms)}" href="{ui.h(trade_href(t, numbers))}"><span class="sec">'
-                f'{_day(ms)}</span><span class="nm">{ui.name(t["coin"])}{pill}</span><span>{ui.h(_qty(t["size"]))} '
+                f'{_day(ms)}</span><span class="nm">{ui.name(t["coin"])}{pill}'
+                + (f'<small class="by">{ui.h(origin_of(t, numbers))}</small>' if origin_of(t, numbers) else "")
+                + f'</span><span>{ui.h(_qty(t["size"]))} '
                 f'{ui.h(ui.short(t["coin"]))}</span><span>{_px(t["entry"])} → {_px(t["exit"])}</span><span class="sec">'
                 f'{ui.h(_usd(t["fees"]))}</span><b class="{tone}">{ui.h(_usd(t["net"], sign=True))}</b></a>')
     return f'<div class="jt">{_total(rows, now_ms, total)}{head}{out}</div>'
