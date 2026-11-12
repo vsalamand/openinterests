@@ -229,4 +229,5 @@ CSS = """<style>
 .sbb .brow{flex-wrap:wrap}.sbb .brow h1{white-space:normal;overflow:visible;text-overflow:clip;flex:1 1 200px}
 @media(max-width:899px){.sbb .brow h1{flex-basis:100%}.sbb .brow .bst{margin-left:auto}}
 .sbb .prow[disabled]{opacity:1;cursor:default}
+.sbb .bpvh h3{flex:1}
 </style>"""
