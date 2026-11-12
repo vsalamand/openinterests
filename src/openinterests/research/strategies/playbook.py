@@ -135,14 +135,16 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
 
 def files(root) -> dict:
     """The fiche and the Builder of each simple strategy, and the new strategy's Builder, at their addresses."""
-    out = {"strategies/new/index.html": ui.shell("New strategy", "Portfolio", builder(root, None))}
+    from .pages import CSS as LIST_CSS
+    out = {"strategies/new/index.html": ui.shell("New strategy", "Portfolio", LIST_CSS + CSS + builder(root, None))}
     for s in store.strategies(root):
         if "archived_at" in s or not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
-        out[f"strategies/{s['id']}/index.html"] = ui.shell(s["name"], "Portfolio", fiche(root, s["id"]))
-        out[f"strategies/{s['id']}/simple/index.html"] = ui.shell(s["name"], "Portfolio", builder(root, s["id"]))
+        out[f"strategies/{s['id']}/index.html"] = ui.shell(s["name"], "Portfolio", LIST_CSS + CSS + fiche(root, s["id"]))
+        out[f"strategies/{s['id']}/simple/index.html"] = ui.shell(s["name"], "Portfolio",
+                                                                  LIST_CSS + CSS + builder(root, s["id"]))
         out[f"strategies/{s['id']}/duplicate/index.html"] = ui.shell("New strategy", "Portfolio",
-                                                                     builder(root, None, copy_of=s["id"]))
+                                                                     LIST_CSS + CSS + builder(root, None, copy_of=s["id"]))
     return out
 
 
@@ -190,10 +192,10 @@ document.getElementById("sbsave").addEventListener("click",function(){var name=N
   .catch(function(){say.textContent="Not saved";});});
 draw();})();</script>"""
 
-CSS = """
+CSS = """<style>
 .pbsw{width:44px;height:26px;border-radius:13px;border:1px solid var(--oi-line2);background:var(--oi-raise);position:relative}
 .pbsw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--oi-sub)}
 .pbsw.on{background:rgba(74,222,128,.25);border-color:var(--oi-up)}.pbsw.on::after{left:21px;background:var(--oi-up)}
 .pbsw[disabled]{opacity:.4}.pbh{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pbf{padding:0 16px}.pbact{display:flex;gap:8px;margin-top:12px}
-"""
+</style>"""
