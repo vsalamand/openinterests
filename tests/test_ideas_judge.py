@@ -255,4 +255,8 @@ def test_a_close_is_never_judged_on_the_facts_of_hours_later():
     late = C + 3 * H + 20 * 60_000
     out = ideas.update(book, [_doc(0)], _reading(at=late), _spot_bid(), sz=2, now_ms=late)
     assert out["born"] == [] and "past the pass" in out["why"]["spot-bid-breakout"]
-    assert ideas.update(book, [_doc(0)], _reading(at=C + H + 20 * 60_000), _spot_bid(), sz=2, now_ms=C + H)["born"]
+    assert book["judged"] == {"spot-bid-breakout|X": C}                 # a final « no »: the book written once
+    book = {"ideas": {}, "judged": {}}
+    assert ideas.update(book, [_doc(0)], _reading(at=C + 74 * 60_000), _spot_bid(), sz=2, now_ms=C + H)["born"]
+    assert not ideas.update({"ideas": {}, "judged": {}}, [_doc(0)], _reading(at=C + 76 * 60_000), _spot_bid(), sz=2,
+                            now_ms=C + 2 * H)["born"]

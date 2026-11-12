@@ -119,6 +119,8 @@ def simple_rules(fields: dict) -> dict:
                 raise ValueError("a measure of Data, compared")
             crit.append({"element": "m.data", "params": {"metric": c["metric"], "window": c["window"]},
                          "comparison": c["op"], "values": [str(c["value"])], "role": role})
+    if not fields.get("context"):
+        raise ValueError("a strategy reads at least one Context")       # never a trigger alone on every market
     n = str(fields.get("n") or "20")
     if n not in TRIGGER_N:
         raise ValueError("a trigger over 20 or 55 candles")

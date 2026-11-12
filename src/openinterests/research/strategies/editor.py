@@ -530,11 +530,19 @@ class Editor:
             raise Refused(str(exc)) from None
         name = " ".join(str(body.get("name") or "").split())[:32] or starting.default_name(body.get("fields") or {})
         known = {s["id"] for s in store.strategies(self.root)}
+        taken = {s["name"].casefold() for s in store.strategies(self.root) if s["id"] != ident or body.get("new")}
+        if name.casefold() in taken:
+            #: ONE NAME, ONE STRATEGY (`store.rename`'s rule): a name the Builder wrote takes the next free one (« · 2 »);
+            #: a name the user wrote is refused — before anything is written (re-review of UX-I2)
+            if not body.get("auto"):
+                raise Refused(f"another strategy is already named {name}")
+            base, k = name[:28], 2
+            while f"{base} {k}".casefold() in taken:
+                k += 1
+            name = f"{base} {k}"
         if body.get("new"):
             #: A NEW STRATEGY IS NEW (independent review, UX-I2): « + New strategy » and « Duplicate » never change one that
-            #: exists — its id taken, the next free one; one name, one strategy (`store.rename`'s rule)
-            if any(s["name"].casefold() == name.casefold() for s in store.strategies(self.root)):
-                raise Refused(f"another strategy is already named {name}")
+            #: exists — its id taken, the next free one
             base, k = ident, 2
             while ident in known:
                 ident, k = f"{base[:36]}-{k}", k + 1

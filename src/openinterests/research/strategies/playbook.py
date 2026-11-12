@@ -117,9 +117,9 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     """THE BUILDER OF THE FOUR PARTS (§6.4): its fields from the strategy, a copy, or the defaults; the page's script
     posts them to the editor (`/api/strategies/<id>/simple`)."""
     base = _latest(root, ident or copy_of) if (ident or copy_of) else None
-    fields = {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h"}],
-              "setup": [{"metric": "price_change", "window": "24h", "op": "above", "value": "0"}], "n": "20",
-              "entry_pct": "1", "r": "2", "candles": "6"}
+    #: « + NEW STRATEGY » OPENS THE BUILDER EMPTY (§6.4): its parts chosen by « + Add »; the plan's defaults the Builder's
+    fields = {"direction": "long", "unit": "4h", "context": [], "setup": [], "n": "20", "entry_pct": "1", "r": "2",
+              "candles": "6"}
     if base is not None and store.simple(root, ident or copy_of):
         comp, crit = base["result"]["composition"], base["selection"]["criteria"]
         item = (lambda c: dict(c["params"]) if c["element"] == "m.reading"
@@ -171,7 +171,7 @@ b.setAttribute("aria-checked",now?"true":"false");});}).catch(function(){b.disab
 BUILDER_JS = r"""<script>(function(){var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,
 N=document.getElementById("sbname"),T=!!D.name,say=document.getElementById("sbsay"),Q=document.getElementById("sbform");
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function sel(k,list,on,cls){return '<select data-k="'+k+'"'+(cls?' class="'+cls+'"':"")+">"+list.map(function(x){var v=x[0]!=null?x[0]:x,t=x[1]!=null?x[1]:x;
+function sel(k,list,on,cls){return '<select data-k="'+k+'"'+(cls?' class="'+cls+'"':"")+">"+list.map(function(x){var a=Array.isArray(x),v=a?x[0]:x,t=a?x[1]:x;
   return '<option value="'+esc(v)+'"'+(String(v)===String(on)?" selected":"")+">"+esc(t)+"</option>";}).join("")+"</select>";}
 //: ONE ITEM, ONE LINE: a reading or a measure of Data, its period; a measure its comparison and value
 var WHAT=D.readings.map(function(r){return ["r:"+r,r];}).concat(Object.keys(D.metrics).map(function(m){return ["m:"+m,D.metrics[m]];}));
@@ -204,7 +204,7 @@ N.addEventListener("input",function(){T=!!N.value.trim();});
 document.getElementById("sbsave").addEventListener("click",function(){var name=N.value.trim(),
   id=D.id||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);say.textContent="";
   fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({name:name,fields:F,"new":!D.id})}).then(function(r){return r.json().then(function(j){
+   body:JSON.stringify({name:name,fields:F,"new":!D.id,auto:!T})}).then(function(r){return r.json().then(function(j){
    if(r.status!==200){say.textContent=j.say||"Not saved";return;}location.href="/strategies/"+j.id+"/";});})
   .catch(function(){say.textContent="Not saved";});});
 draw();})();</script>"""

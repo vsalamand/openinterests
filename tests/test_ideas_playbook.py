@@ -114,3 +114,35 @@ def test_context_and_setup_take_readings_and_measures_several_each(root):
     assert [(c["element"], c["role"]) for c in rules["selection"]["criteria"]] == [
         ("m.reading", "context"), ("m.data", "context"), ("m.data", "precondition"), ("m.reading", "precondition"),
         ("m.breakdown_low", "setup")]
+
+
+def test_a_name_the_builder_wrote_takes_the_next_free_one_a_typed_one_is_refused_before_anything(root):
+    e = editor.Editor(root)
+    got = e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout", "fields": dict(FIELDS, direction="long"),
+                                         "new": True, "auto": True})
+    assert got["name"] == "Spot bid · Breakout 2" and got["id"] == "spot-bid-breakout-2"
+    with pytest.raises(editor.Refused, match="already named"):
+        e.simple("short-build-up-breakdown", {"name": "Spot bid · Breakout", "fields": FIELDS})
+    assert store.draft(root, "short-build-up-breakdown") is None       # refused before any draft is written
+
+
+def test_a_strategy_reads_at_least_one_context_and_a_new_one_opens_empty(root):
+    with pytest.raises(editor.Refused, match="Context"):
+        editor.Editor(root).simple("bare", {"name": "Bare", "fields": dict(FIELDS, context=[], setup=[]), "new": True})
+    page = playbook.builder(root, None)
+    assert '"context": []' in page and '"setup": []' in page
+
+
+def test_the_builder_s_selects_keep_their_values_whole():
+    """Re-review of UX-I2 (BLOCKER): a plain value — « 24h », « 20 » — is one option, never its characters."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    js = playbook.BUILDER_JS
+    fn = js[js.index("function sel("):js.index("//: ONE ITEM, ONE LINE")]
+    out = subprocess.run([node, "-e", "function esc(s){return String(s);}" + fn
+                          + "console.log(sel('w',['1h','24h'],'24h')+sel('d',[['long','Long']],'long'))"],
+                         capture_output=True, text=True).stdout
+    assert '<option value="24h" selected>24h</option>' in out and '<option value="long" selected>Long</option>' in out

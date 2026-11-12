@@ -994,8 +994,11 @@ def _testnet_listing(root, now_ms: int) -> "frozenset | None":
         uni = json.load(urllib.request.urlopen(req, timeout=10))["universe"]
         got = sorted(a["name"] for a in uni if not a.get("isDelisted"))
     except Exception:                                   # noqa: BLE001 — unread: unknown, kept 5 minutes
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"at_ms": int(now_ms) - LISTING_MS + 300_000, "markets": None}))
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"at_ms": int(now_ms) - LISTING_MS + 300_000, "markets": None}))
+        except OSError:
+            pass
         return None
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"at_ms": int(now_ms), "markets": got}))

@@ -13,7 +13,7 @@ simple strategy says of a market at the close its trigger happened — a directi
   candle, the stop), its validity over, its strategy no longer active. Its trade sent ends it too (lot E).
 - A strategy keeps ONE live idea per market: no new idea of it on a market while one lives.
 - A close judged « no » is never judged again; a close with something not read is judged again at the market's next
-  pass, until its unit's next close.
+  pass while that pass still covers the close (`COVER_MS`).
 
 Written under `<root>/trade-ideas/ideas.json` by the hourly facts pass's script alone, market by market; read by the pages.
 OUTSIDE THE ORDER PATH, as the observed records (`observed.py`): no module of the trader's closure imports this one or
@@ -38,9 +38,9 @@ H = 3_600_000
 #: AN ENDED IDEA IS KEPT 30 DAYS (its line in History and the Journal is the trade's, never this file's)
 KEEP_ENDED_MS = 30 * 86_400_000
 STOP, TARGET, EXPIRED, OFF, SENT = "stop", "target", "validity", "strategy_off", "sent"
-#: A CLOSE IS JUDGED BY THE PASS THAT COVERS IT: within the hour after it (the heavy pass after midnight reaches its last
-#: markets about an hour later, measured 2026-11-09)
-COVER_MS = H
+#: A CLOSE IS JUDGED BY THE PASS THAT COVERS IT, from the market's own instant: the pass at :20 after the close, which
+#: reaches its last market by about :14 the hour after (54 minutes, its deadline) — 75 minutes after the close at most
+COVER_MS = 75 * 60_000
 
 
 def active(root) -> list:
@@ -240,8 +240,9 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
             continue
         #: THE PASS THAT COVERS THE CLOSE (§3, §4.3; independent review, UX-I2): its Context and Setup are the facts of then
         #: — a close found later (a strategy switched on mid-unit, a market reached late) is never judged on later facts
-        if r.closed_at_ms - close_ms > COVER_MS:
+        if r.at_ms - close_ms > COVER_MS:
             out["why"][d["id"]] = "its close is past the pass that covers it"
+            book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
             continue
         idea, why = judge(d, r, row, sz=sz)
         if idea is None:
