@@ -1882,6 +1882,10 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .sumr .row2 button.cl{border-color:rgba(251,113,133,.45);color:var(--oi-down)}
 .ptab .td.mute,.ptabm b.mute{color:var(--oi-sub)}
 .ptab{display:grid;grid-template-columns:repeat(var(--n),auto);justify-content:space-between;column-gap:14px;row-gap:10px;padding:14px 0 18px;overflow-x:auto}
+/* EVERY FIGURE IN VIEW (review of the journeys, 2026-11-12: at 1 280 px a long « Side » pushed Exit, Net and R out of
+   the column): a cell of words wraps, a figure never */
+.ptab{grid-template-columns:repeat(var(--n),minmax(min-content,auto))}div.ptab .td,div.ptab .th{white-space:normal;overflow-wrap:normal}
+@media(min-width:1180px) and (max-width:1439px){.ptab{column-gap:10px}}
 .ptab .th{color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}.ptab .td{color:var(--oi-text);font-size:var(--oi-fs-sm);white-space:nowrap}
 .ptab .td em{font-style:normal;color:var(--oi-sub)}.ptab .td.pos{color:var(--oi-up)}.ptab .td.neg{color:var(--oi-down)}
 .ptabm{display:none}
