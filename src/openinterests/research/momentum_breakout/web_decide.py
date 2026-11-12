@@ -1154,7 +1154,7 @@ class Desk:
         return profile_page.now(Path(self.service._momentum), which, address=self._account(),
                                 now_ms=int(self.clock() * 1000))
 
-    def asset_page(self, slug, origin=None, trade=None) -> "str | None":
+    def asset_page(self, slug, origin=None, trade=None, idea=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market."""
         root = Path(self.service._momentum)
@@ -1166,9 +1166,9 @@ class Desk:
         #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
         with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
             self._prime(coin)
-            return self._asset_page(coin, root, origin, trade)
+            return self._asset_page(coin, root, origin, trade, idea)
 
-    def _asset_page(self, coin, root, origin, trade) -> str:
+    def _asset_page(self, coin, root, origin, trade, idea=None) -> str:
         from openinterests.research import manual
         from openinterests.research.spot import lists
         from . import asset_page, capture, chart, columns, network
@@ -1222,7 +1222,7 @@ class Desk:
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                #: THE TRADE IDEAS, read by the renderer — never here, on the order path (Trade Ideas §7)
-                               ideas=asset_page.trade_ideas(root, now_ms))
+                               ideas=asset_page.trade_ideas(root, now_ms), idea=idea)
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's
@@ -2893,7 +2893,7 @@ def _handler(desk: Desk):
                     desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
                     with desk.service._verrou:
                         page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                                       (q.get("trade") or [None])[0])
+                                                       (q.get("trade") or [None])[0], (q.get("idea") or [None])[0])
                         #: `profile=1` writes this page's costliest functions to the service's journal
                         text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
                                 if (q.get("profile") or [""])[0] == "1" else page())

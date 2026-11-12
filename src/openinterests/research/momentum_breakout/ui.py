@@ -507,6 +507,9 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
     var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
     var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
+    //: THE BOOK'S READING AT THE VALUE OF THE MOMENT (Trade Ideas mandate §5.5): ±30 % or beyond, in Data's « Readings »
+    var rk=document.querySelector('[data-rk="book"]');if(rk&&Math.abs(p)>=30){var row=rk.closest(".rrisk"),b0=rk.parentNode.firstChild;
+      rk.textContent=(b0&&b0!==rk&&b0.textContent?" · ":"")+(p>0?"Bid-heavy book":"Ask-heavy book");if(row)row.hidden=false;}
   }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
 })();
 (function(){
@@ -966,8 +969,9 @@ STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
 
 def assets() -> dict:
     from . import columns, market, markets_filters
-    from . import asset_page
-    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS,
+    from . import asset_page, idea_card
+    return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
+            + idea_card.CSS,
             SCRIPT_FILE: LIVE_JS}
 
 

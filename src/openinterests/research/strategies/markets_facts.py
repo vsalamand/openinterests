@@ -30,12 +30,22 @@ FILE = "markets-facts.json"
 #: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300) and for
 #: a change over two weeks of 1h candles (Volume % 7d, lot L2: 2 × 168 + 1)
 KEEP = 340
+#: MORE KEPT ON THE HOURS (Trade Ideas mandate §5.5): 720 closed hours for VWAP 30D
+KEEP_OF = {"1h": 721}
+#: THE DAILY HISTORY THE LEVELS READ (§5.5): 200 weeks for EMA 200 · 1W — reached market by market at its weekly
+#: renewal (`RENEW_PER_PASS`), never read again all at once; the 800 days of before otherwise
+LONG_DAYS, DAYS = 1_500, 800
 CACHE = Path("markets-facts") / "candles"
+
+
+def keep(interval: str) -> int:
+    return KEEP_OF.get(interval, KEEP)
 #: A SERIES READ WHOLE AGAIN AFTER A WEEK, whatever its tail said — at most `RENEW_PER_PASS` markets a pass, its Daily
-#: included, so the renewal of a universe filled in one evening spreads over about 35 passes instead of weighing on one
-#: (the heavy hour's simulation, `tests/test_markets_facts_heavy_hour.py`: 30 left 0.8 minute of margin, 10 leaves 3)
+#: included, so the renewal of a universe filled in one evening spreads over about 50 passes instead of weighing on one
+#: (the heavy hour's simulation, `tests/test_markets_facts_heavy_hour.py`: 30 left 0.8 minute of margin, 10 left 3; 7
+#: since the Daily renewal reads 1 500 days for the levels, Trade Ideas mandate §5.5: 2.7 minutes, 10 would leave 2.1)
 REFRESH_MS = 7 * 86_400_000
-RENEW_PER_PASS = 10
+RENEW_PER_PASS = 7
 H = 3_600_000
 #: COVERAGE (review of 2026-11-02): a market's facts are fresh for `FRESH_MS` from their own time — Markets'
 #: `columns.FACTS_FRESH_MS`, the same —; a market without fresh facts for `LATE_MS` is late, and the pass says it
@@ -103,7 +113,7 @@ def _save(root, coin, interval, rows: list, full_ms: int) -> None:
     tmp = p.with_name(f".{p.name}.tmp")
     with gzip.open(tmp, "wt") as f:
         json.dump({"full_ms": full_ms, "rows": [{k: (str(v) if k in "ohlcv" else v) for k, v in r.items()}
-                                                for r in rows[-KEEP:]]}, f, separators=(",", ":"))
+                                                for r in rows[-keep(interval):]]}, f, separators=(",", ":"))
     os.replace(tmp, p)
 
 
@@ -124,10 +134,14 @@ def kept(root, coin: str, interval: str, *, now_ms: int, read, renew: bool = Tru
         if rows[-1]["t"] in same and same[rows[-1]["t"]] == rows[-1]:
             rows = rows + [r for r in tail if r["t"] > rows[-1]["t"]]
             _save(root, coin, interval, rows, doc["full_ms"])
-            return rows[-KEEP:]
+            return rows[-keep(interval):]
     rows = read(coin, interval, now_ms - (KEEP + 2) * step, now_ms)
+    #: A SERIES KEPT LONGER (`KEEP_OF`) GROWS BY ITS TAILS, never by a longer read: its renewal reads the `KEEP` last
+    #: candles, as before, and keeps the older ones it held — the pass's weight unchanged (the heavy hour's simulation)
+    if interval in KEEP_OF and doc and doc["rows"] and rows and doc["rows"][-1]["t"] >= rows[0]["t"] - step:
+        rows = [r for r in doc["rows"] if r["t"] < rows[0]["t"]] + rows          # only when they meet: no hole
     _save(root, coin, interval, rows, now_ms)
-    return rows[-KEEP:]
+    return rows[-keep(interval):]
 
 
 # -- one market's facts --------------------------------------------------------------------------------------------
@@ -195,6 +209,76 @@ def volume_x_week(usd_at: dict, daily, end: int) -> tuple:
     if not usual:
         return None, "no usual volume"
     return sum((usd_at[t] for t in hours), D(0)) / usual, ""
+
+
+#: DATA'S LEVELS (Trade Ideas mandate §5.5, Vincent 2026-11-12): (label, interval, kind, length) — on Hyperliquid's closed
+#: candles; a level exists only with its whole history (« si elle n'est pas dispo tu ne l'affiches pas »)
+LEVELS = (("EMA 20 · 1D", "1d", "ema", 20), ("EMA 50 · 1D", "1d", "ema", 50), ("SMA 200 · 1D", "1d", "sma", 200),
+          ("SMA 50 · 1W", "1w", "sma", 50), ("EMA 200 · 1W", "1w", "ema", 200))
+#: ROLLING VWAPS: Σ typical price × volume ÷ Σ volume over the last N consecutive closed hours — a candle approximation
+VWAPS = (("VWAP 1D", 24), ("VWAP 7D", 168), ("VWAP 30D", 720))
+#: VOLATILITY AGAINST ITS HISTORY: today's against the median of the 90 valid daily values before it (revue GPT de 7.6)
+VOL_HISTORY = 90
+
+
+WEEK = 7 * 86_400_000
+
+
+def weeks(day: list, end: int) -> list:
+    """HYPERLIQUID'S WEEKS FROM THE DAILY CANDLES: a week opens on Thursday 00:00 UTC (the epoch's grid, as its `1w`
+    candles); only a week whose seven days are all read and closed by `end`."""
+    by = {}
+    for k in day:
+        by.setdefault(k["t"] // WEEK * WEEK, []).append(k)
+    out = []
+    for t in sorted(by):
+        ks = sorted(by[t], key=lambda k: k["t"])
+        if len(ks) != 7 or t + WEEK > end:
+            continue
+        out.append({"t": t, "o": ks[0]["o"], "h": max(D(str(k["h"])) for k in ks), "l": min(D(str(k["l"])) for k in ks),
+                    "c": ks[-1]["c"], "v": sum(D(str(k.get("v", 0))) for k in ks)})
+    return out
+
+
+def levels_of(r: ev.Reading) -> tuple:
+    """`({"levels": {label: price}, "volatility_x": {"90d": x}}, {key: why})`: the moving averages, the rolling VWAPs and
+    the volatility against its history, each only when its whole history was read; never a shorter window."""
+    import statistics
+    out, why = {}, {}
+    end = r.closed_at_ms
+    day = [k for k in (r.daily if isinstance(r.daily, list) else []) if k["t"] + 86_400_000 <= end]
+    wk = weeks(day, end)
+    for label, iv, kind, n in LEVELS:
+        cs = day if iv == "1d" else wk
+        if len(cs) < n:
+            why[f"levels|{label}"] = f"{len(cs)} closed candles, {n} needed"
+            continue
+        x = indicators.ema_last(cs, n) if kind == "ema" else sum(D(str(k["c"])) for k in cs[-n:]) / n
+        out.setdefault("levels", {})[label] = str(x)
+    ones = (r.candles or {}).get("1h")
+    ones = sorted(ones, key=lambda k: k["t"]) if isinstance(ones, list) else []
+    by = {k["t"]: k for k in ones}
+    for label, n in VWAPS:
+        hours = [by.get(end - (i + 1) * H) for i in range(n)]
+        if None in hours:
+            why[f"levels|{label}"] = f"{sum(x is None for x in hours)} of {n} hours not read"
+            continue
+        vol = sum(D(str(k["v"])) for k in hours)
+        if vol <= 0:
+            why[f"levels|{label}"] = "no volume"
+            continue
+        tp = sum((D(str(k["h"])) + D(str(k["l"])) + D(str(k["c"]))) / 3 * D(str(k["v"])) for k in hours)
+        out.setdefault("levels", {})[label] = str(tp / vol)
+    now = indicators.atr_pct_last(day) if day else None
+    before = [indicators.atr_pct_last(day[:e]) for e in range(len(day) - VOL_HISTORY, len(day))] \
+        if len(day) > VOL_HISTORY else []
+    if now is None or len(before) != VOL_HISTORY or None in before:
+        why["volatility_x|90d"] = f"fewer than {VOL_HISTORY} valid daily values before today's"
+    else:
+        med = statistics.median(before)
+        if med > 0:
+            out["volatility_x"] = {"90d": str(now / med)}
+    return out, why
 
 
 def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
@@ -308,6 +392,10 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
             put("cvd_perps_pct", w, delta / vol * 100)
         else:
             why[f"cvd_perps_pct|{w}"] = "perps volume not read" if vol is None else "no perps volume in the window"
+    #: DATA'S LEVELS AND THE VOLATILITY AGAINST ITS HISTORY (Trade Ideas mandate §5.5)
+    more, unread = levels_of(r)
+    out.update(more)
+    why.update(unread)
     return out, why
 
 
@@ -354,8 +442,13 @@ def reading(root, coin: str, *, now_ms: int, read, daily_read, spot_rows=binance
     #: retired from Markets, not its read; removing it is its own change, measured
     c1, c4, c12 = (get(kept, root, coin, iv, now_ms=now_ms, read=read, renew=renew) for iv in ("1h", "4h", "12h"))
     #: A DAILY RENEWAL BEYOND THE PASS'S BUDGET waits for a later pass, its week-old series serving its tail
-    daily = (get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms) if renew else
-             get(daily_read, coin, "1d", now_ms - 800 * 86_400_000, now_ms, renew=False))
+    #: THE LONGER HISTORY AT ITS RENEWAL; otherwise as much of it as the series kept holds — a hit, nothing more read
+    from . import daily_cache
+    held = daily_cache.from_day(root, coin)
+    start = now_ms - LONG_DAYS * 86_400_000 if renew else min(
+        now_ms - DAYS * 86_400_000, max(now_ms - LONG_DAYS * 86_400_000, held * 86_400_000 if held is not None else now_ms))
+    daily = (get(daily_read, coin, "1d", start, now_ms) if renew else
+             get(daily_read, coin, "1d", start, now_ms, renew=False))
     #: THE BUILDER'S SPOT CRITERIA READ THE SPOT 1H CANDLES ALONE (`evaluate._spot`): two days serve every window
     spot = {"1h": get(spot_rows, coin, "1h", now_ms - SPOT_DAYS * 86_400_000, now_ms)}
     perps = {"1h": get(perps_rows or usdm_rows, coin, "1h", now_ms - PERPS_DAYS * 86_400_000, now_ms)}

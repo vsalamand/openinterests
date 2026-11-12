@@ -29,7 +29,9 @@ DESC = {m: x["desc"] for m, x in METRICS.items()}
 SOURCES_OF = {m: x["sources"] for m, x in METRICS.items() if x["sources"] != (x["source"],)}
 #: THE VALUES THE HOURLY FACTS PASS GIVES (`strategies.markets_facts`, the Builder's judge); the others the capture's
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
-              "volume_usd", "volume_spot", "volatility", "volume_x", "cvd_perps_pct")
+              "volume_usd", "volume_spot", "volatility", "volume_x", "cvd_perps_pct",
+              #: DATA'S LEVELS AND THE VOLATILITY AGAINST ITS HISTORY (Trade Ideas mandate §5.5): in Data only
+              "levels", "volatility_x")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active

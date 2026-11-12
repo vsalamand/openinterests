@@ -187,8 +187,17 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
                                                   f'{abs(fr * 100).quantize(D("0.0001"))}%/h</b>',
                                                   f"{columns.pct(fr * 24 * 365 * 100)}/yr"))
     vol = at("volatility", "1D")
+    vx = at("volatility_x", "90d")
     if vol is not None:
-        put("risk", "Volatility · 1D", f"<b>{h(columns.value_text('volatility', vol))}</b>")
+        #: AGAINST ITS HISTORY (Trade Ideas mandate §5.5): « 4.9× usual · 90d » when 90 valid daily values precede it
+        put("risk", "Volatility · 1D", cell(f"<b>{h(columns.value_text('volatility', vol))}</b>",
+                                            f"{vx.quantize(D('0.1'))}× usual · 90d" if vx is not None else ""))
+    #: THE MOVING AVERAGES AND THE ROLLING VWAPS (§5.5): each with the price's distance to it; none without its history
+    mark = f.get("mark")
+    for label, level in (f.get("levels") or {}).items():
+        gap = "" if not mark or not level else (lambda d: f"price {'+' if d >= 0 else '−'}{abs(d).quantize(D('0.1'))}%")(
+            (D(str(mark)) / level - 1) * 100)
+        put("price", label, cell(f"<b>{h(ui.price_text(level))}</b>", gap))
     if books:
         put("risk", "OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>')
     #: ORDERED AS THE FAMILY'S ROWS ARE (the mockups): each label's first appearance, its periods after it
@@ -212,6 +221,7 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
                    f'<span>{w}</span>' + ("" if at("price_change", w) is None else
                                           f'<b class="{cls(at("price_change", w))}">{sg(at("price_change", w))}</b>')
                    + "</button>" for w in PERIODS)
+    reading = readings_block(f, vx=vx, books=bool(books))
     #: « UPDATED » SAYS BOTH TIMES WHEN THEY DIFFER (§1.2): the capture's, and the last hour closed in the hourly pass
     cap_at = (capture or {}).get("t_ms")
     own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
@@ -221,9 +231,62 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     hourly = int(own) // 3_600_000 * 3_600_000 if own and shown_hourly else None
     foot = ("" if not cap_at else f"Updated {ui.paris(cap_at)}" + (f" · hourly data to {ui.paris(hourly)}"
                                                                     if hourly and ui.paris(hourly) != ui.paris(cap_at) else ""))
-    return (f'<div class="clist dlist" data-period="{tf}"><div class="dband" role="tablist">{band}</div>'
+    #: « PRICE % » OVER THE BAND (Vincent, 2026-11-12: « il s'agit du prix ? ce n'est pas clair ») — no sentence added
+    return (f'<div class="clist dlist" data-period="{tf}"><div class="dbl">Price %</div>'
+            f'<div class="dband" role="tablist">{band}</div>{reading}'
             f'<div class="dfams">{"".join(fams)}</div>' + (f'<div class="cfoot">{foot}</div>' if foot else "")
             + "</div>" + "".join(sheets))
+
+
+#: THE READINGS' THRESHOLDS (Trade Ideas mandate §5.5): Wilder's RSI levels, ADX 25; the volatility's and the book's,
+#: display choices ratified with the mandate
+OVERBOUGHT, OVERSOLD, TRENDING = D(70), D(30), D(25)
+EXPANSION, COMPRESSION = D("1.5"), D("0.7")
+
+
+def readings_block(f: dict, *, vx=None, books: bool = False) -> str:
+    """DATA'S « READINGS », AT ITS TOP (Trade Ideas mandate §5.5, Vincent 2026-11-12: « ressortir les interprétations en
+    haut de la section »): one line per family that has one — Activity, Price, Positioning, Flows (crypto only), Risk &
+    liquidity —, its reading by its standard name and its period; the readings' one definition (`readings.judge`).
+    No reading, no line; no line at all, no block. The book's is the browser's, at the value of the moment."""
+    from . import readings
+    rows = []
+
+    def put(fam, words, period=None, extra=""):
+        rows.append(f'<div class="cr"{f" data-p={chr(34)}{period}{chr(34)}" if period else ""}><span>{h(fam)}</span>'
+                    f'<span class="cv"><i>{h(period or "1D")}{extra}</i><b>{words}</b></span></div>')
+    crypto = f.get("type") == "Crypto"
+    periods = set()
+    for w in PERIODS:
+        if readings.judge(f, "Volume spike", w) == "in":
+            put("Activity", "Volume spike", w)
+            periods.add(w)
+        got = [n for n in ("Long build-up", "Short build-up", "Short covering", "Long unwinding")
+               if readings.judge(f, n, w) == "in"]
+        if got:
+            put("Positioning", h(got[0]), w)
+            periods.add(w)
+        got = [n for n in ("Spot bid", "Spot offer") if crypto and readings.judge(f, n, w) == "in"]
+        if got:
+            put("Flows", h(got[0]), w)
+            periods.add(w)
+    rsi, adx = (f.get("rsi") or {}).get("1D"), (f.get("adx") or {}).get("1D")
+    price = [x for x, ok in (("Overbought", rsi is not None and rsi >= OVERBOUGHT),
+                             ("Oversold", rsi is not None and rsi <= OVERSOLD),
+                             ("Trending", adx is not None and adx >= TRENDING)) if ok]
+    if price:
+        put("Price", " · ".join(price))
+    vol = ("Volatility expansion" if vx is not None and vx >= EXPANSION
+           else "Volatility compression" if vx is not None and vx <= COMPRESSION else "")
+    if vol or books:
+        #: THE BOOK'S, FILLED BY THE BROWSER when its depth is read (`ui.LIVE_JS`): « Bid-heavy book » at +30 % or more
+        rows.append(f'<div class="cr rrisk"{"" if vol else " hidden"}><span>Risk &amp; liquidity</span><span class="cv">'
+                    f'<i>1D{" · book live" if books else ""}</i><b>{h(vol)}<span data-rk="book"></span></b></span></div>')
+    if not rows:
+        return ""
+    ins = list(PERIODS) if price or vol or books else sorted(periods, key=PERIODS.index)
+    return (f'<div class="dfam dread" data-in="{" ".join(ins)}"><div class="dfh"><span>Readings</span></div>'
+            + "".join(rows) + "</div>")
 
 
 # -- the trade panel, a preparation ----------------------------------------------------------------------------------
@@ -910,7 +973,7 @@ def trade_ideas(root, now_ms: int) -> tuple:
 
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
-         left=None, off=frozenset(), ideas=None) -> str:
+         left=None, off=frozenset(), ideas=None, idea: "str | None" = None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
     header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
     capture, the bases and the facts hold."""
@@ -955,6 +1018,16 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
             else states.get(coin) if states.get(coin) in ("Long", "Short")
             else _side_word(state) if state.get("panel") in ("prepared", "filled") else None)
     p = chart_payload(coin, state, candles, now_ms=now_ms, net=net)
+    #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,
+    #: its level, stop and Target while no price of a preparation or a trade is drawn. « Use this plan » only while the
+    #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
+    from . import idea_card
+    mine = [i for i in live if i["coin"] == coin]
+    opened = next((i for i in mine if i["id"] == idea), mine[0] if mine else None)
+    ideas_html = idea_card.block(coin, mine, f, mark=(f or {}).get("mark"), chosen=idea,
+                                 use=state.get("panel") == "prepare" and coin not in untraded)
+    if opened and not p.get("held"):
+        p = dict(p, held=idea_card.lines(opened))
     oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
     from .market import chart_html
     rows = list(orders)
@@ -973,7 +1046,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     first = " hfirst" if active == "History" else ""
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside">{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
+            f'<div class="dside">{ideas_html}{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
@@ -998,6 +1071,10 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+//: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
+//: lines on the chart
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
+  var u=new URL(location.href);u.searchParams.set("idea",b.dataset.idea);location.replace(u.toString());});
 var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
 var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null;
 //: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
@@ -1595,7 +1672,9 @@ CSS = """
 .clist .cv b em{font-style:normal;font-weight:400;color:var(--oi-sub);margin-left:8px}
 .clist .cfoot{padding-top:10px;color:var(--oi-dim);font-size:var(--oi-fs-sm)}
 /* DATA ON ITS OWN PERIOD (metrics mandate §1.6): the band, the families under their name and ⓘ, one period's rows shown */
+.dbl{margin-top:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .dband{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 6px}
+.dread .cr .cv b{font-weight:600}.dread .cr .cv i{display:block;text-align:right}
 .dband button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;padding:6px 10px;border-radius:10px;
  border:1px solid var(--oi-line2);background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .dband button b{color:var(--oi-text);font-weight:600;font-size:var(--oi-fs-md)}.dband button b.pos{color:var(--oi-up)}.dband button b.neg{color:var(--oi-down)}

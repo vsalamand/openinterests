@@ -50,6 +50,18 @@ def active(root) -> list:
     return out
 
 
+def summaries(root) -> list:
+    """THE ACTIVE SIMPLE STRATEGIES AS THE PAGES NAME THEM (Trade Ideas mandate §4.2): `{"id", "name", "sub"}`, « Short
+    · 4H » — read here, so that no page reads a strategy's composition."""
+    from openinterests.research.momentum_breakout import ui
+    out = []
+    for d in active(root):
+        comp = d["result"]["composition"]
+        out.append({"id": d["id"], "name": d["name"], "sub": f"{comp['direction'].capitalize()} · "
+                                                             f"{ui.UNIT_WORDS[comp['configuration']['timeframe']]}"})
+    return out
+
+
 def _path(root) -> Path:
     return Path(root) / DIR / FILE
 

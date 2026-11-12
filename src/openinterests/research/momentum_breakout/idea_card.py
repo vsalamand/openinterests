@@ -1,0 +1,144 @@
+"""AN ASSET'S IDEAS (`docs/machine/IDEAS-MANDATE.md` §5.1, §5.2; maquettes parcours 2): above the trade block — beside the
+chart on a desktop, under it on a phone —, one row per idea (its strategy and its side), one open at a time, the one
+the user came by open. THE CARD STARTS WITH THE DECISION (Vincent, 2026-11-12): its thesis and side; its plan — Entry
+(the plan's bound), Stop, Target, RR · gross at the price now, « Idea valid until »; « Use this plan »; then « Why »,
+folded, its trigger in view, unfolded on Context, Setup and Trigger — one indicator a line, its value at the trigger and
+now, for information.
+
+A renderer, outside the order path (§7): it reads the ideas it is given, never their folder. No sentence is laid in the
+interface; unknown is never a value."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import Decimal as D
+
+from . import columns, ui
+
+h = ui.h
+STEP = {"4h": 4 * 3_600_000, "Daily": 86_400_000}
+#: a measure's condition as Markets' chips write it
+SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
+
+
+def rr_now(idea: dict, mark) -> "tuple[str, bool] | None":
+    """THE RR OF THE ORDER « Use this plan » WOULD PREPARE NOW (§5.2, §5.3): at `mark` inside the entry bound — then
+    estimated, « ≈ » —, else at the bound; gross, without fees or funding. None without a price."""
+    p = idea["plan"]
+    bound, stop, target = D(p["entry"]), D(p["stop"]), D(p["target"])
+    if mark is None:
+        return None
+    m, long = D(str(mark)), idea["direction"] == "long"
+    inside = m <= bound if long else m >= bound
+    at = m if inside else bound
+    if (long and at <= stop) or (not long and at >= stop):
+        return None
+    return f"{(abs(target - at) / abs(at - stop)).quantize(D('0.1'))}", inside
+
+
+def _until(idea: dict) -> str:
+    """« Fri 13:00 » for a 4H idea, « Fri 13 Nov » for a Daily one, Paris time."""
+    d = datetime.fromtimestamp(idea["valid_until_ms"] / 1000, timezone.utc).astimezone(ui.PARIS)
+    return d.strftime("%a %H:%M") if idea["unit"] == "4h" else d.strftime("%a %-d %b")
+
+
+def _row(name: str, value: str, cls: str = "") -> str:
+    return f'<div class="cr"><span>{h(name)}</span><b{f" class={chr(34)}{cls}{chr(34)}" if cls else ""}>{value}</b></div>'
+
+
+def _value(metric: str, x) -> str:
+    return "—" if x is None else h(columns.value_text(metric, D(str(x))))
+
+
+def _cond(metric: str, op: str, v, window: str) -> str:
+    from . import markets_filters as mf
+    amt = "0" if columns.number(v[0]) == 0 else mf.amount(metric, v[0])
+    return f"{window} · {SYMBOL[op]} {amt}"
+
+
+def _line(metric: str, cond: str, then, now) -> str:
+    """ONE INDICATOR, ONE LINE: its name and condition, its value at the trigger and now."""
+    return (f'<div class="il"><span>{h(columns.METRICS[metric]["name"])}<small>{h(cond)}</small></span>'
+            f'<b>{_value(metric, then)}<small>now {_value(metric, now)}</small></b></div>')
+
+
+def _part(v: dict, row: dict) -> str:
+    """A criterion of Context or Setup as its lines: a reading, each of its measures; a measure, itself."""
+    from . import readings
+    if v["element"] == "m.reading":
+        w = v["params"]["window"]
+        then = {m["metric"]: m["value"] for m in v.get("measures") or ()}
+        return "".join(_line(c["metric"], _cond(c["metric"], c["op"], c["v"], w), then.get(c["metric"]),
+                             columns.value(row, c["metric"], w)) for c in readings.where(v["params"]["reading"]))
+    p = v["params"]
+    return _line(p["metric"], _cond(p["metric"], v["comparison"], v["values"], p["window"]), v["value"],
+                 columns.value(row, p["metric"], p["window"]))
+
+
+def _trigger_words(idea: dict) -> str:
+    t, long = idea["trigger"], idea["direction"] == "long"
+    return f"{ui.UNIT_WORDS[idea['unit']]} close {ui.paris(idea['close_ms'])} · {'above' if long else 'below'} " \
+           f"{ui.price_text(t['level'])}"
+
+
+def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
+    """ONE IDEA: its row, and when open its card (§5.2)."""
+    long = idea["direction"] == "long"
+    side = f'<span class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</span>'
+    head = (f'<button type="button" class="ih" data-idea="{h(idea["id"])}" aria-expanded="{"true" if open_ else "false"}">'
+            f'<b>{h(idea["name"])}</b><span>{side}<i class="chev">{"⌃" if open_ else "⌄"}</i></span></button>')
+    if not open_:
+        return f'<div class="idea shut">{head}</div>'
+    p = idea["plan"]
+    rr = rr_now(idea, mark)
+    plan = (_row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
+            + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
+            + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
+            + _row("Idea valid until", h(_until(idea))))
+    button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}">Use this plan</button>' if use else "")
+    t = idea["trigger"]
+    ctx = "".join(_part(v, row) for v in idea["values"] if v["role"] == "context")
+    setup = "".join(_part(v, row) for v in idea["values"] if v["role"] == "precondition")
+    trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {h(ui.paris(idea["close_ms"]))}'
+            f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
+            f'<b>{h(ui.price_text(t["close"]))}<small>{"&gt;" if long else "&lt;"} {h(ui.price_text(t["level"]))}</small></b></div>')
+    why = (f'<details class="iwhy"><summary><span>Why</span><b>{h(_trigger_words(idea))}</b></summary>'
+           f'<div class="ig">Context</div>{ctx}<div class="ig">Setup</div>{setup}<div class="ig">Trigger</div>{trig}</details>')
+    return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
+
+
+def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool) -> str:
+    """THE ASSET'S IDEAS ABOVE ITS TRADE BLOCK, the newest first; the one named by `chosen` open, else the first; none:
+    nothing — the page is today's."""
+    mine = [i for i in ideas or () if i["coin"] == coin]
+    if not mine:
+        return ""
+    on = chosen if any(i["id"] == chosen for i in mine) else mine[0]["id"]
+    return ('<div class="ideas" id="oiideas">'
+            + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use) for i in mine) + "</div>")
+
+
+def lines(idea: "dict | None") -> list:
+    """THE OPEN IDEA ON THE CHART (§5.2): its trigger's level, its stop, its Target — the chart's own lines."""
+    if not idea:
+        return []
+    long, p = idea["direction"] == "long", idea["plan"]
+    return [{"price": float(idea["trigger"]["level"]), "title": "Level", "color": "#8B8B93",
+             "name": f"{idea['trigger']['n']}-candle {'high' if long else 'low'}"},
+            {"price": float(p["stop"]), "title": "Stop", "color": "#FB7185", "name": "Stop loss"},
+            {"price": float(p["target"]), "title": "Target", "color": "#4ADE80", "name": "Target"}]
+
+
+CSS = """
+.ideas{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.idea{border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-raise)}
+.idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;
+ border:0;background:none;color:var(--oi-text);font:inherit;text-align:left;cursor:pointer}
+.idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{font-style:normal;color:var(--oi-sub)}
+.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
+.idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
+.iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
+ color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
+.iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.iwhy .il{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:var(--oi-fs-sm)}
+.iwhy .il small{display:block;color:var(--oi-dim);font-size:var(--oi-fs-xs);font-weight:400}.iwhy .il b{text-align:right}
+"""

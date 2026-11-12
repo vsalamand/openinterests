@@ -1006,15 +1006,10 @@ def trade_ideas(root, now_ms: int, *, listing=_testnet_listing) -> tuple:
     from openinterests.research import ideas
     from . import network
     try:
-        docs = ideas.active(root)
+        strategies = ideas.summaries(root)
         book = ideas.load(root)
     except Exception:                                   # noqa: BLE001
         return [], [], frozenset()
-    strategies = []
-    for d in docs:
-        comp = d["result"]["composition"]
-        strategies.append({"id": d["id"], "name": d["name"], "sub": f"{comp['direction'].capitalize()} · "
-                                                                     f"{ui.UNIT_WORDS[comp['configuration']['timeframe']]}"})
     live = ideas.live(book, strategies={x["id"] for x in strategies})
     untraded = frozenset()
     if network.shown():

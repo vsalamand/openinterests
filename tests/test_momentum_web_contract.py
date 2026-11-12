@@ -106,8 +106,12 @@ def states(root) -> dict:
                                     "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]}}
     #: MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1): the product's default set, as
     #: the minute's render writes it — no plan, no scan, no Watching (A4)
-    screener = ui.pages(FICHES, capture=capture, now_ms=NOW, held={})["index.html"]
-    screener_0601 = ui.pages([_before_the_trade()], now_ms=1791086460000, held={},
+    #: OVERVIEW, THE VIEW THESE REFERENCES WERE VALIDATED ON — Explore, a new profile's (Trade Ideas mandate §4.1), has
+    #: its own
+    from openinterests.research.momentum_breakout import columns
+    over = dict(columns.default(), view="overview")
+    screener = ui.pages(FICHES, capture=capture, now_ms=NOW, held={}, config=over)["index.html"]
+    screener_0601 = ui.pages([_before_the_trade()], now_ms=1791086460000, held={}, config=over,
                              capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
                                                                  "11820334.36"]}))["index.html"]
     search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture, now_ms=NOW))
