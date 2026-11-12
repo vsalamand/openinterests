@@ -416,7 +416,9 @@ def preview(root, fields: dict, *, now_ms: int) -> dict:
             undecided += why.startswith(UNDECIDED)
             continue
         close = max(close or 0, idea["close_ms"])
+        from openinterests.research.momentum_breakout import ui
         out.append({"coin": coin, "direction": idea["direction"], "level": idea["trigger"]["level"],
+                    "level_text": ui.price_text(D(idea["trigger"]["level"])),
                     "close": idea["trigger"]["close"], "close_ms": idea["close_ms"]})
     return {"unit": unit, "close_ms": close or now_ms // STEP[unit] * STEP[unit], "ideas": out, "markets": n,
             "undecided": undecided}
