@@ -410,14 +410,16 @@ def daily_close_first(root, coins, *, now_ms: int, daily_read, stop=lambda: Fals
 
 def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_rows, perps_rows=None,
         sources=None, readers=None, stop=lambda: False, progress=lambda coin: None,
-        renew_per_pass: int = RENEW_PER_PASS, clock=None, on_daily=lambda n: None) -> dict:
+        renew_per_pass: int = RENEW_PER_PASS, clock=None, on_daily=lambda n: None,
+        on_valued=lambda coin, r, got, t: None) -> dict:
     """THE PASS, over the whole universe hour after hour (review of 2026-11-02): the markets never valued first, then
     the oldest; each market valued at its own instant (`clock()`, ms; `now_ms` without one) on the candles closed
     then, its facts fresh from that instant (`at`), published every `PUBLISH_EVERY` markets and at the end;
     no new market once `stop()` says so. The document says which markets have no fresh facts (`pending`), which have
     none for `LATE_MS` (`late`), and whether this pass valued the whole universe (`complete`); a value read and
     unavailable stays in `unknown` with its reason, never pending. `sources`, `{source: metrics}` (`asked`): those
-    metrics read on that source too (`markets_sources`), under `src`."""
+    metrics read on that source too (`markets_sources`), under `src`. `on_valued(coin, reading, facts, instant)`: told of
+    each market valued, its reading and its facts — the trade ideas' judge (Trade Ideas mandate §4.3), never here."""
     from . import markets_sources as ms
     readers = readers or ms.READERS
     coins = list(dict.fromkeys(coins))
@@ -482,6 +484,7 @@ def run(root, coins, *, now_ms: int, read, daily_read, spot_rows=binance.spot_ro
             unknown[coin] = why
         at[coin] = t
         state["done"] += 1
+        on_valued(coin, r, got, t)
         progress(coin)
         if state["done"] % PUBLISH_EVERY == 0:
             publish()

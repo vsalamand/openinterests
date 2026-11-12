@@ -598,8 +598,11 @@ def active_documents(root) -> list:
 
 
 def observed_documents(root) -> list:
-    """THE OBSERVED VERSIONS (swing product mandate, lot 3): judged at each close with the active ones."""
-    return [store.load(root, ident, v) for ident, v in sorted(store.observed(root).items())]
+    """THE OBSERVED VERSIONS (swing product mandate, lot 3): judged at each close with the active ones — but a simple
+    strategy's: its ideas are judged by the facts pass (`research/ideas.py`, Trade Ideas mandate §4.3), never here."""
+    from .configuration import is_simple
+    docs = [store.load(root, ident, v) for ident, v in sorted(store.observed(root).items())]
+    return [d for d in docs if not is_simple((d.get("result") or {}).get("composition"))]
 
 
 def next_close_ms(root, now_ms: int) -> "int | None":

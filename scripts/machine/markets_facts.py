@@ -42,16 +42,61 @@ def main() -> int:
     read = mf.yielding(lambda coin, iv, start, now, **_k: cd.read(coin, iv, start, now, pacer=pacer),
                        busy=lambda: mf.engine_reading(root, now_s=time.time()), sleep=time.sleep, stop=stop)
     from openinterests.research.momentum_breakout import columns
+    judge = _ideas(root, now_ms=now_ms, pacer=pacer)
     #: THE OTHER SOURCES MARKETS' COLUMNS ASK (§0quinquies.12), read for those metrics only
     #: EACH MARKET AT ITS OWN INSTANT, on the candles closed then
     doc = mf.run(root, sorted(latest["ctx"]), now_ms=now_ms, read=read, daily_read=daily_cache.reader(root, read),
                  sources=mf.asked(columns.load(root)), stop=stop, progress=valued.append,
                  clock=lambda: int(time.time() * 1000),
                  #: THE NIGHT'S MEASURE (Portfolio mandate revision 3, §1.6): when every market held the day just closed
-                 on_daily=lambda n: n and logging.info("daily close first: %d markets read", n))
+                 on_daily=lambda n: n and logging.info("daily close first: %d markets read", n),
+                 on_valued=judge or (lambda *a: None))
+    if judge is not None:
+        logging.info("trade ideas: %d born, %d ended", len(judge.born), len(judge.ended))
     code, line = mf.verdict(doc, valued=len(valued), seconds=time.monotonic() - t0)
     (logging.error if code else logging.info)("%s; weight %s", line, pacer.total)
     return code
+
+
+def _ideas(root, *, now_ms: int, pacer):
+    """THE TRADE IDEAS' JUDGE (Trade Ideas mandate §4.3), or None when no simple strategy is active: the starting
+    strategies installed and switched on once; each market valued then judged by every active simple strategy. A
+    failure here is logged and never stops the facts pass."""
+    import datetime as dt
+    from openinterests.research import ideas
+    from openinterests.research.momentum_breakout import capture, columns
+    try:
+        now_iso = dt.datetime.fromtimestamp(now_ms / 1000, dt.timezone.utc).isoformat(timespec="milliseconds")
+        ideas.install(root, now_iso=now_iso.replace("+00:00", "Z"))
+        docs = ideas.active(root)
+    except Exception:                                   # noqa: BLE001 — the facts pass goes on without ideas
+        logging.exception("trade ideas: not judged this pass")
+        return None
+    if not docs:
+        return None
+    seen = {}
+
+    def sizes():
+        #: THE MARKETS' SIZE DECIMALS, read once a pass and only when a plan needs them (the price grid)
+        if "sizes" not in seen:
+            try:
+                seen["sizes"] = capture.read(sizes=True, pacer=pacer).get("sizes") or {}
+            except Exception:                           # noqa: BLE001 — unread: no plan, never a guessed grid
+                logging.exception("trade ideas: size decimals not read")
+                seen["sizes"] = {}
+        return seen["sizes"]
+
+    j = ideas.Judge(root, docs, sizes=sizes, latest=lambda t: capture.latest(root, now_ms=t),
+                    bases_at=lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()},
+                    now_ms=now_ms)
+
+    def hook(coin, r, got, t):
+        try:
+            j(coin, r, got, t)
+        except Exception:                               # noqa: BLE001 — one market's failure never stops the pass
+            logging.exception("trade ideas: %s not judged", coin)
+    hook.born, hook.ended = j.born, j.ended
+    return hook
 
 
 if __name__ == "__main__":

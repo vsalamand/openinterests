@@ -86,6 +86,15 @@ def strategies(root) -> list:
     return [_read(p) for p in sorted(base.glob("*/strategy.json"))] if base.exists() else []
 
 
+def simple(root, ident) -> bool:
+    """A SIMPLE STRATEGY (Trade Ideas mandate §2): its latest version's — or its draft's — plan is a simple one. The
+    Playbook and the Builder of today do not show it; the four parts' Builder does (lot F)."""
+    from .configuration import is_simple
+    vs = versions(root, ident)
+    d = vs[-1] if vs else draft(root, ident)
+    return bool(d) and is_simple((d.get("result") or {}).get("composition"))
+
+
 def versions(root, ident) -> list:
     d = _dir(root, ident)
     nums = sorted(int(m.group(1)) for p in d.glob("v*.json") if (m := re.fullmatch(r"v(\d+)\.json", p.name)))
@@ -357,6 +366,10 @@ def _checked(root, ident, act: str) -> dict:
 def activate(root, ident, *, now: str, via: str = "builder") -> dict:
     """Vincent's act, from the Builder: the latest saved version and its fingerprint."""
     v = _checked(root, ident, "activated")
+    from .configuration import is_simple
+    if is_simple((v.get("result") or {}).get("composition")):
+        #: A SIMPLE STRATEGY IS ACTIVE BY ITS IDEAS (Trade Ideas mandate §6.3): observed, never a proposal or an order
+        raise StoreRefusal("a simple strategy gives ideas, never proposals: it is switched on as observed")
     from . import after_fill
     why = after_fill.at_activation(v)
     if why:
