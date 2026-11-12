@@ -230,4 +230,5 @@ CSS = """<style>
 @media(max-width:899px){.sbb .brow h1{flex-basis:100%}.sbb .brow .bst{margin-left:auto}}
 .sbb .prow[disabled]{opacity:1;cursor:default}
 .sbb .bpvh h3{flex:1}
+.sbb #blayer [data-add] .pk{flex:1 1 auto;width:auto;min-width:0;white-space:nowrap;color:var(--oi-text)}.sbb #blayer [data-add] .pv{flex:0 1 auto}
 </style>"""
