@@ -115,7 +115,7 @@ RENDERERS = ("research/momentum_breakout/asset_page.py",
              "research/momentum_breakout/web.py", "research/paper/dashboard.py",
              "research/strategies/builder_page.py", "research/strategies/edit_page.py",
              "research/strategies/notifications_page.py", "research/strategies/pages.py",
-             "research/strategies/playbook.py", "research/strategies/builder_simple.py",
+             "research/strategies/playbook.py",
              "research/strategies/preview_page.py")
 
 
