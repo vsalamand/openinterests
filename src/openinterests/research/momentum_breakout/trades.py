@@ -386,10 +386,11 @@ def tp_sl(book, coin, *, read: bool) -> "tuple":
 
 
 def _tpsl_line(tp, sl) -> str:
-    """« TP/SL $106,000 / $97,000 », « — » for a side without one; loading while not read."""
+    """« Stop · Target $97,000 · $106,000 » — the desktop's column and the asset page's words and order (review of the
+    journeys, 2026-11-12: a phone said « TP/SL » Target first); « — » for a side without one; loading while not read."""
     if tp is ...:
-        return f'<div class="sub">TP/SL {ui.skeleton("span")}</div>'
-    return f'<div class="sub">TP/SL {_px(tp)} / {_px(sl)}</div>'
+        return f'<div class="sub">Stop · Target {ui.skeleton("span")}</div>'
+    return f'<div class="sub">Stop · Target {_px(sl)} · {_px(tp)}</div>'
 
 
 def _tpsl_cell(tp, sl) -> str:
