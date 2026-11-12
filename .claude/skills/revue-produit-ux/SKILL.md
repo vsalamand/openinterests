@@ -126,7 +126,7 @@ entre producteur et consommateur. Nommer ce qui n'a pas été observé.
 
 ## 5 bis. Contrôles obligatoires avant de noter
 
-Quatre contrôles, chacun conclu par écrit, même quand le résultat est « rien à signaler » :
+Cinq contrôles, chacun conclu par écrit, même quand le résultat est « rien à signaler » :
 1. **Écran contre référence validée, ligne par ligne,** pour chaque écran du parcours principal, à 400 et à 1 280 px ;
    les autres écrans à une largeur au moins. Une information validée retirée sans décision est IMPORTANT, et BLOCKER
    si elle manque pour décider.
@@ -136,6 +136,14 @@ Quatre contrôles, chacun conclu par écrit, même quand le résultat est « rie
    est vérifié par un contre-exemple cherché dans le code ou les données.
 4. **Un seul dossier, une seule vérité.** Les documents du dossier (cadrage, inventaire, maquettes, BUILT, REVIEW) se
    contredisent-ils ? Une contradiction sur la règle soumise à validation est un BLOCKER ; ailleurs, IMPORTANT.
+5. **Finition visuelle du rendu final** (Vincent, 2026-11-12 : « pas mal d'éléments d'UI pas très bien faits ou mal
+   alignés »). **Une revue fonctionnelle favorable ne clôt jamais la vérification visuelle** : elle se fait à part, avec
+   le skill `frontend-design`, sur chaque surface modifiée, à 400 et à 1 280 px, **menus et panneaux ouverts compris**.
+   Regarder chaque capture soi-même et noter : alignements (bords gauches communs, colonnes), espacements, largeurs
+   (colonne centrée des pages du compte, aucun formulaire collé à gauche), typographie (échelle `--oi-fs-*`), contrôles
+   identiques aux composants validés (cartes `pcard`/`prow`, champs des feuilles, boutons `btn`), **aucun texte rogné ni
+   élément masqué**. Un défaut visuel ordinaire se corrige avant de présenter ; le bilan sépare la qualité des parcours
+   de la qualité visuelle.
 
 Chaque contrôle se conclut en une ou deux lignes. Un défaut que le builder a lui-même noté « ouvert » reste un défaut. Il est corrigé avant de présenter s'il est
 ordinaire. S'il est matériel, il va dans les arbitrages.
