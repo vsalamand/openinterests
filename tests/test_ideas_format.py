@@ -202,3 +202,19 @@ def test_the_builder_s_stop_and_target_are_the_plan_of_section_6_4(stop, target,
     assert (comp["stop"], comp["target"]) == (want_stop, want_target)
     assert doc.validate(dict(rules, schema=doc.SCHEMA, id="x", name="X", version=1, from_version=None, created_at=NOW,
                              rules_text="")) == []
+
+
+def test_a_stop_in_percent_names_the_trigger_close_it_is_computed_from():
+    """GPT review of UX-I2: the % stop is a share of the trigger's close (`composer.stop_of`, its reference) — close 100,
+    entry bound 101, stop 3 % → 97 —, so the fiche, the Builder's summary and its sheet name the trigger close, never
+    the entry."""
+    from decimal import Decimal as D
+    from openinterests.research import ideas
+    from openinterests.research.strategies import builder_simple, playbook
+    p = ideas.plan_of(True, "100", {"l": "98", "h": "100.5"}, max_over="0.01", sz=2, stop={"kind": "share", "share": "0.03"},
+                      target={"kind": "r_multiple", "r": "2"})
+    assert (D(p["entry"]), D(p["stop"])) == (D("101"), D("97"))
+    assert playbook.stop_words({"kind": "share", "share": "0.03"}, True) == "3 % below the trigger close"
+    assert playbook.stop_words({"kind": "share", "share": "0.03"}, False) == "3 % above the trigger close"
+    assert "the entry" not in builder_simple.SCRIPT and "% from the trigger close" in builder_simple.SCRIPT
+    assert '" % "+(lo()?"below":"above")+" the trigger close"' in builder_simple.SCRIPT

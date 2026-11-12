@@ -109,7 +109,8 @@ def stop_words(s: dict, long: bool) -> str:
     return {"signal_extreme": f"{side} the trigger candle",
             "extreme_n": f"{side} the {s.get('n')}-candle {'low' if long else 'high'}",
             "level": f"{side} {s.get('period')} · {NAMES.get(s.get('level'), s.get('level'))}",
-            "share": f"{float(s.get('share') or 0) * 100:g} % {'below' if long else 'above'} the entry"}[s["kind"]]
+            #: A SHARE OF THE TRIGGER'S CLOSE, the plan's reference (`composer.stop_of`), never of the entry (GPT review)
+            "share": f"{float(s.get('share') or 0) * 100:g} % {'below' if long else 'above'} the trigger close"}[s["kind"]]
 
 
 def target_words(t: dict) -> str:
