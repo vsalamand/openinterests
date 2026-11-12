@@ -1893,8 +1893,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .tri .v6 .dchart{grid-area:chart}.tri .v6 .dside{grid-area:side;position:sticky;top:75px;align-self:start}
  .tri .v6 .dpos{grid-area:pos}.tri .v6{padding:0 24px 40px}
  .tri .dside .tb.prep{border:0;background:none;padding:0}
- .dh.pf .hrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:14px}.dh.pf .hrow::-webkit-scrollbar{display:none}
- .dh.pf .hrow .logo{flex:none}.kst{flex-wrap:nowrap;margin-left:auto;gap:22px}.kst div{flex:none}
+ /* NEVER A FIGURE CUT AT THE COLUMN'S EDGE (UX-I2 visual review): the figures wrap under the name, never scroll */
+ .dh.pf .hrow{flex-wrap:wrap;gap:10px 14px}
+ .dh.pf .hrow .logo{flex:none}.kst{flex-wrap:wrap;gap:8px 22px}.kst div{flex:none}
 }
 @media (min-width:1180px){
  .wrap:has(.page.tri){max-width:none}
@@ -1902,6 +1903,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  .lp{display:block;position:sticky;top:67px;align-self:start;max-height:calc(100vh - 67px);overflow:auto;border-right:1px solid var(--oi-line)}
  .lp .board{display:block;margin-top:0}.lp .rd,.lp .board>.rd{display:block}.lp .row{padding-left:6px;padding-right:12px}
  .tri .chartbox{height:540px}
- .dh.pf .hrow{flex-wrap:nowrap;gap:14px}.kst{flex-wrap:nowrap;margin-left:auto;gap:22px}
+ /* THE NARROW CENTRE OF THREE COLUMNS: the figures under the name, the Mark beside two rows of the four others */
+ .dh.pf .hrow{gap:12px 14px}
+ .kst{display:grid;grid-template-columns:repeat(3,max-content);gap:8px 28px;flex-basis:100%;align-items:end}
+ .kst>div:first-child{grid-row:span 2;align-self:center}
 }
 """

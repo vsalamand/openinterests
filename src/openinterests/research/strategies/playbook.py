@@ -39,6 +39,12 @@ def switch(ident: str, on: bool, *, disabled: bool = False) -> str:
             f'aria-checked="{"true" if on else "false"}"{" disabled" if disabled else ""} aria-label="Active"></button>')
 
 
+def page(root) -> str:
+    """The Playbook's page: its way back to Portfolio, its title and its list, in the column of its fiche and Builder."""
+    return ('<div class="pf"><a class="back sec" href="portfolio/">‹ Back</a><div class="ptitle">Playbook</div>'
+            + listing(root) + "</div>")
+
+
 def listing(root) -> str:
     """THE LIST (§6.1): the simple strategies, Active then Inactive; those of before after them, greyed."""
     on = set(store.observed(root))
@@ -52,16 +58,17 @@ def listing(root) -> str:
         (simple if store.simple(root, s["id"]) else before).append((s, d))
 
     def row(s, d, href, end, words):
-        return (f'<a class="row" data-sid="{h(s["id"])}" href="{h(href)}"><div class="mid"><div class="name">{h(s["name"])}'
-                f'</div><div class="sub">{h(words)}</div></div><div class="end">{end}</div></a>')
+        #: THE ROWS OF THE ACCOUNT'S PAGES (Notifications' strategies): a card's row, the switch at its end
+        return (f'<div class="prow pbrow" data-sid="{h(s["id"])}"><a class="pk" href="{h(href)}">{h(s["name"])}'
+                + (f'<small>{h(words)}</small>' if words else "") + f'</a>{end}</div>')
     active = [row(s, d, f"strategies/{s['id']}/", switch(s["id"], True), sub(d)) for s, d in simple if s["id"] in on]
     rest = [row(s, d, f"strategies/{s['id']}/", switch(s["id"], False), sub(d)) for s, d in simple if s["id"] not in on]
     rest += [row(s, d, f"strategies/{s['id']}/edit/", switch(s["id"], False, disabled=True), "")
              for s, d in sorted(before, key=lambda x: x[0]["name"].lower())]
-    return ('<div class="sgroup">Active</div>' + ("".join(active) or '<div class="row"><div class="mid sub">—</div></div>')
-            + '<div class="sgroup">Inactive</div>' + "".join(rest)
-            + '<a class="row" href="strategies/new/"><div class="mid"><div class="name">+ New strategy</div></div></a>'
-            + JS)
+    def group(name, rows):
+        return f'<div class="pgh"><span>{name}</span></div><section class="pcard">{"".join(rows)}</section>' if rows else ""
+    return ('<div class="pbl">' + group("Active", active) + group("Inactive", rest)
+            + '<a class="btn wide pbnew" href="strategies/new/">+ New strategy</a></div>' + JS)
 
 
 def _part(c: dict) -> tuple:
@@ -192,8 +199,9 @@ function draw(){var lo=F.direction==="long",h=card(kv("Side",sel("direction",[["
     +kv("Unit",sel("unit",[["4h","4H"],["Daily","Daily"]],F.unit)));
   ["context","setup"].forEach(function(part){h+='<div class="pgh"><span>'+(part==="context"?"Context":"Setup")
     +'</span><button type="button" class="sbadd" data-add="'+part+'">+ Add</button></div>'
-    +(F[part].length?card(F[part].map(function(c,i){return item(part,c,i);}).join("")):"");});
-  h+='<div class="pgh"><span>Trigger</span></div>'+card(kv((F.unit==="4h"?"4H":"Daily")+" close "+(lo?"above":"below")+" the high/low of",
+    +card(F[part].length?F[part].map(function(c,i){return item(part,c,i);}).join("")
+      :'<div class="prow"><span class="pk sbnone">'+(part==="context"?"At least one reading or measure":"None")+"</span></div>");});
+  h+='<div class="pgh"><span>Trigger</span></div>'+card(kv((F.unit==="4h"?"4H":"Daily")+" close "+(lo?"above the high":"below the low")+" of",
      sel("n",[["20","20 candles"],["55","55 candles"]],F.n)))
    +'<div class="pgh"><span>Plan</span></div>'+card(kv("Entry up to, % "+(lo?"above":"below")+" the close",'<input data-k="entry_pct" inputmode="decimal" value="'+esc(F.entry_pct)+'">')
    +kv("Stop",'<b>'+(lo?"Under":"Above")+" the trigger candle</b>")
@@ -244,6 +252,8 @@ CSS = """<style>
 .pf .pgh{display:flex;justify-content:space-between;align-items:center}
 .pbact{display:flex;gap:8px;margin-top:16px}.pbsave{width:100%;margin-top:16px}#sbsay:not(:empty){margin-top:12px}
 .pf a.prow{color:inherit;text-decoration:none}
+.pbl .pbrow{align-items:center}.pbl .pbrow a.pk{flex:1;min-width:0;color:inherit;text-decoration:none}
+.pbl .pbnew{display:flex;align-items:center;justify-content:center;width:100%;margin-top:16px}.sbnone{color:var(--oi-sub)}
 .sbr{align-items:center}.sbr .sbv{display:flex;justify-content:flex-end;flex:none}.sbr .sbv b{font-weight:600}
 .sbi{flex-direction:column;align-items:stretch;gap:8px}.sbl{display:flex;gap:8px;align-items:center;min-width:0}
 .pf select,.pf .sbv input,.sbl input{min-height:40px;min-width:0;padding:0 34px 0 12px;border-radius:10px;border:1px solid var(--oi-line2);

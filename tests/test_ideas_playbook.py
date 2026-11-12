@@ -28,7 +28,8 @@ def root(tmp_path):
 
 
 def _rows(html):
-    return re.findall(r'data-sid="([^"]+)".*?<div class="sub">([^<]*)</div>.*?aria-checked="(true|false)"( disabled)?', html)
+    return re.findall(r'data-sid="([^"]+)"[^>]*><a[^>]*>[^<]*(?:<small>([^<]*)</small>)?</a>.*?aria-checked="(true|false)"'
+                      r'( disabled)?', html)
 
 
 def test_the_list_active_then_inactive_with_side_and_unit_the_former_greyed(root):
