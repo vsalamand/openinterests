@@ -21,7 +21,7 @@ import pytest
 from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.l4 import registry
-from openinterests.research.momentum_breakout import chart, pages as mpages, ui
+from openinterests.research.momentum_breakout import chart, columns, pages as mpages, ui
 from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
 from tests.test_momentum_notify import CHAT, JETON
 from tests.test_momentum_testnet_trader import TN
@@ -221,7 +221,9 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     s.tn.cycle(dt=2)
     assert [o["coin"] for o in s.tn.orders(buy=True)] == [coin]
     #: MARKETS — once filled, the market's row says its position and opens its asset's page, where the trade is
-    #: followed (arbitrages G and L), in every column
+    #: followed (arbitrages G and L), in every column — of a view that ranks every market (Overview; Explore opens a
+    #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1)
+    columns.save_view(s.tn.sc.root, "overview")
     home = s.site()["index.html"]
     rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
     assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}

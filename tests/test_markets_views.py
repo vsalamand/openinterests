@@ -192,7 +192,7 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
     aero = page.split('data-col="2"')[1].split('data-coin="AERO"')[1].split("</a>")[0]
     assert '+25.5%</div><div class="sub lv">Perps −$284.0K</div>' in aero
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="pxoi", scope=NO_FILTER))
-    assert '<div class="cdsc rule">Price % &lt; 0 · Open interest % &gt; 0</div>' in page
+    assert '<div class="cdsc rule">Price ↓ · OI ↑</div>' in page
     nvda = page.split('data-col="1"')[1].split('data-coin="xyz:NVDA"')[1].split("</a>")[0]
     assert "OI ↑ 42.9%" in nvda
     #: A NAMED COLUMN WHOSE RULE DOES NOT SAY ITS METRIC keeps it under its name
@@ -201,11 +201,12 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config={"columns": [squeeze], "phone": 0, "scope": NO_FILTER})
     assert '<div class="chd2"><span class="cmeta">Volume %</span></div>' in page
     #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Volume ×
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="overview", scope=NO_FILTER))
     assert '>7.5×</div><div class="sub lv">$40.0M</div>' in page.split('data-coin="AERO"')[1].split("</a>")[0]
     #: ITS PERIOD SAID WHEN THE BAR'S IS ANOTHER (UX-M2, Vincent 2026-11-11): the 24h volume never read as the 7 days'
     for tf in ("1h", "4h", "7d"):
-        page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=dict(NO_FILTER, tf=tf)))
+        page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="overview",
+                                                                        scope=dict(NO_FILTER, tf=tf)))
         aero = page.split('data-coin="AERO"')[1].split("</a>")[0]
         assert '<div class="sub lv">$40.0M · 24h</div>' in aero, tf
     #: …and under Volume %, the same level (its family); the open interest's, a level now, without a period
