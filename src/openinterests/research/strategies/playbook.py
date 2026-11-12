@@ -220,7 +220,9 @@ function preview(){var P=document.getElementById("sbprev");P.hidden=false;P.inne
    var u=j.unit==="4h"?"4H":"Daily",at=u+" close "+hm(j.close_ms);
    P.innerHTML=(j.ideas.length?j.ideas.map(function(i){var lo=i.direction==="long";return '<div class="prow"><span class="pk">'+esc(i.coin.replace(/^[a-z]+:/,""))
      +"<small>"+esc(at)+" · "+(lo?"above ":"below ")+esc(i.level_text)+'</small></span><span class="pv '+(lo?"pos":"neg")+'">'+(lo?"Long":"Short")+"</span></div>";}).join("")
-     :'<div class="prow"><span class="pk">No idea at the '+esc(at)+"</span></div>")
+     :'<div class="prow"><span class="pk">'+(j.late&&!j.no_signal&&!j.undecided
+       ?"The "+esc(at)+" is past its pass<small>Next: "+u+" close "+hm(j.close_ms+(j.unit==="4h"?4:24)*3600000)+"</small>"
+       :"No idea at the "+esc(at))+"</span></div>")
      //: ITS COVERAGE (GPT review of UX-I2): each market in one of an idea, no signal, data missing, past its close's pass
      +'<div class="prow"><span class="pk"><small>'+[j.markets+" markets",j.ideas.length+(j.ideas.length===1?" idea":" ideas"),
        j.no_signal+" no signal",j.undecided+" data missing"].concat(j.late?[j.late+" past the close's pass"]:[]).join(" · ")
