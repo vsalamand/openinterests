@@ -18,6 +18,7 @@ C = 1_762_948_800_000                                   # a 4h close, 12:00 UTC 
 def _idea(direction="short", **k):
     long = direction == "long"
     i = {"id": f"x-GOLD-{C}", "coin": "xyz:GOLD", "strategy": "short-build-up-breakdown", "name": "Short build-up · Breakdown",
+         "version": 1, "sha256": "a" * 64,
          "direction": direction, "unit": "4h", "close_ms": C, "valid_until_ms": C + 6 * 4 * H,
          "trigger": {"n": "20", "level": "3971.3", "close": "3967.2", "high": "3990", "low": "3960", "open": "3985", "t": C - 4 * H},
          "plan": ({"entry": "3927.6", "stop": "3990.1", "target": "3802.6", "r": "2"} if not long else

@@ -871,6 +871,8 @@ def strategy_line(f: dict) -> str:
 def strategy_name(f: dict) -> str:
     if f.get("strategy"):                                    # a recommendation's plan names its strategy
         return f["strategy"]["name"]
+    if f.get("idea_name"):                                   # a manual trade prepared from an idea (Trade Ideas §7)
+        return f["idea_name"]
     spec = f.get("specialist") or "momentum-breakout-swing"
     return STRATEGY_NAMES.get(spec) or spec.replace("-", " ").capitalize()
 

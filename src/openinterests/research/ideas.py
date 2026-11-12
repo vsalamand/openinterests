@@ -50,6 +50,23 @@ def active(root) -> list:
     return out
 
 
+def taken(root, approval_dir=None) -> set:
+    """THE IDEAS A TRADE WAS PREPARED FROM (Trade Ideas mandate §4.3): each manual trade's idea (`manual`, its `idea`) —
+    while it is under way, or once its order filled; one whose order ended without a fill is given back, and lives
+    again within its validity. Unknown is never « ended » (`manual.ended`)."""
+    from openinterests.research import manual
+    out = set()
+    for m in manual.read(root):
+        ident = (m.get("idea") or {}).get("idea")
+        if not ident:
+            continue
+        if m["status"] == "open" and not manual.ended(root, approval_dir, m):
+            out.add(ident)
+        elif manual.filled(root, approval_dir, m):
+            out.add(ident)
+    return out
+
+
 def summaries(root) -> list:
     """THE ACTIVE SIMPLE STRATEGIES AS THE PAGES NAME THEM (Trade Ideas mandate §4.2): `{"id", "name", "sub"}`, « Short
     · 4H » — read here, so that no page reads a strategy's composition."""

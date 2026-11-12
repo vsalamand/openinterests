@@ -1010,7 +1010,9 @@ def trade_ideas(root, now_ms: int, *, listing=_testnet_listing) -> tuple:
         book = ideas.load(root)
     except Exception:                                   # noqa: BLE001
         return [], [], frozenset()
-    live = ideas.live(book, strategies={x["id"] for x in strategies})
+    import os
+    gone = ideas.taken(root, os.environ.get("OI_APPROVAL_DIR"))
+    live = [i for i in ideas.live(book, strategies={x["id"] for x in strategies}) if i["id"] not in gone]
     untraded = frozenset()
     if network.shown():
         got = listing(root, now_ms)

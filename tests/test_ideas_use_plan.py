@@ -1,0 +1,97 @@
+"""TRADE IDEAS, LOT E (`docs/machine/IDEAS-MANDATE.md` §4.3, §5.3, §7): « Use this plan » fills the preparation with the
+idea's plan — a limit at its bound — and its origin; Approve writes the origin on the manual trade; the trade says its
+idea's name; an idea is gone while its trade is under way or once filled, and given back when its order ended unfilled."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from openinterests.research import ideas, manual
+from openinterests.research import recommendations as recs
+from openinterests.research.momentum_breakout import idea_card, ui
+from tests.test_ideas_asset import _idea
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+NOW = 1_762_950_000_000
+
+
+def _plan():
+    return idea_card.plan_of(_idea())
+
+
+def test_use_this_plan_prepares_a_limit_at_the_bound_with_its_origin():
+    p = _plan()
+    assert {k: p[k] for k in ("direction", "kind", "entry", "stop", "target")} == {
+        "direction": "short", "kind": "limit", "entry": "3927.6", "stop": "3990.1", "target": "3802.6"}
+    assert p["origin"]["idea"] == _idea()["id"] and p["origin"]["sha256"] == "a" * 64
+    assert [x["role"] for x in p["origin"]["parts"]] == ["context", "precondition", "setup"]
+    html = idea_card.block("xyz:GOLD", [_idea()], {}, mark="3955", chosen=None, use=True)
+    sent = json.loads(re.search(r'data-plan="([^"]+)"', html).group(1).replace("&quot;", '"'))
+    assert sent == json.loads(json.dumps(p))
+
+
+def test_the_preparation_keeps_the_plan_and_its_origin_until_another_side(tmp_path):
+    d = manual.save_draft(tmp_path, "xyz:GOLD", _plan(), now_ms=NOW)
+    assert d["kind"] == "limit" and d["entry"] == "3927.6" and d["origin"]["name"] == "Short build-up · Breakdown"
+    d = manual.save_draft(tmp_path, "xyz:GOLD", {"stop": "3995"}, now_ms=NOW + 1)
+    assert d["origin"]["idea"] == _idea()["id"]                         # a price changed: still the idea's trade
+    d = manual.save_draft(tmp_path, "xyz:GOLD", {"direction": "long"}, now_ms=NOW + 2)
+    assert "origin" not in d and "entry" not in d                       # another side: no longer its plan
+
+
+@pytest.mark.parametrize("bad", [{"idea": "x"}, dict(_plan()["origin"], sha256="nope"),
+                                 dict(_plan()["origin"], parts=[]), dict(_plan()["origin"], version="1"), "x"])
+def test_an_origin_not_an_idea_s_is_refused_nothing_written(tmp_path, bad):
+    with pytest.raises(manual.Refused):
+        manual.save_draft(tmp_path, "xyz:GOLD", dict(_plan(), origin=bad), now_ms=NOW)
+    assert manual.draft(tmp_path, "xyz:GOLD") is None
+
+
+def test_approve_writes_the_origin_on_the_trade_and_the_trade_says_its_idea(tmp_path):
+    m = manual.create(tmp_path, coin="xyz:GOLD", direction="short", entry={"kind": "limit", "price": "3927.6"},
+                      stop="3990.1", target="3802.6", now_ms=NOW, origin=_plan()["origin"])
+    assert m["idea"] == _plan()["origin"] and m["origin"] == manual.ORIGIN
+    f = recs.as_fiche(m)
+    assert f["idea_name"] == "Short build-up · Breakdown" and ui.strategy_name(f) == "Short build-up · Breakdown"
+    free = manual.create(tmp_path, coin="BTC", direction="long", entry={"kind": "limit", "price": "100"},
+                         stop="90", target="120", now_ms=NOW)
+    assert "idea" not in free and ui.strategy_name(recs.as_fiche(free)) == "Manual"     # a free trade says nothing new
+
+
+def test_an_idea_is_gone_while_its_trade_is_under_way_and_given_back_if_unfilled(tmp_path, monkeypatch):
+    m = manual.create(tmp_path, coin="xyz:GOLD", direction="short", entry={"kind": "limit", "price": "3927.6"},
+                      stop="3990.1", target="3802.6", now_ms=NOW, origin=_plan()["origin"])
+    gone = _idea()["id"]
+    assert ideas.taken(tmp_path, None) == {gone}                        # under way
+    monkeypatch.setattr(manual, "ended", lambda root, ad, x: True)
+    monkeypatch.setattr(manual, "filled", lambda root, ad, x: False)
+    assert ideas.taken(tmp_path, tmp_path) == set()                     # ended unfilled: given back
+    monkeypatch.setattr(manual, "filled", lambda root, ad, x: True)
+    assert ideas.taken(tmp_path, tmp_path) == {gone}                    # filled: gone for good
+    assert m["id"]
+
+
+def test_a_fill_never_read_is_never_taken_for_no_fill(tmp_path):
+    m = {"id": "manual-x", "instrument": "X", "status": "open"}
+    assert manual.filled(tmp_path, None, m) is True                     # no approval folder: may have filled
+
+
+def test_use_this_plan_to_the_order_end_to_end_the_trade_keeps_its_idea(tmp_path, sdk_types):
+    """The desk on the Testnet double: the plan prepared as the page sends it, placed, sent — the limit at the plan's
+    bound, the manual trade's record carrying the idea, its fiche its name; the order's own path otherwise untouched."""
+    from decimal import Decimal as D
+    from tests.test_asset_page import scene
+    from tests.test_trade_block_never_blocked import _send
+    s = scene(tmp_path)
+    idea = _idea("long", coin="AVAX", id="spot-bid-breakout-AVAX-1", name="Spot bid · Breakout", strategy="spot-bid-breakout",
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"})
+    assert s.desk.prepare("AVAX", idea_card.plan_of(idea))["ok"]
+    q = s.desk.asset("AVAX")["figures"]["quote"]
+    assert s.desk.place("AVAX", q["id"])["ok"]
+    _send(s)
+    [entry] = s.entries()
+    assert D(str(entry["px"])) == D("10.2")
+    [m] = [x for x in manual.read(s.root) if x["instrument"] == "AVAX"]
+    assert m["idea"]["idea"] == "spot-bid-breakout-AVAX-1" and recs.as_fiche(m)["idea_name"] == "Spot bid · Breakout"

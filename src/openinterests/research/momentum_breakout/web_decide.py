@@ -1399,7 +1399,7 @@ class Desk:
                                   approval_dir=self.service._approval_dir, assisted_prices=options or None,
                                   #: a page's preparation, or one older than revisions — as the draft's reset reads it
                                   page=d.get("page") is True or not d.get("rev"), risk_usd=d.get("risk"),
-                                  leverage=d.get("lev"))
+                                  leverage=d.get("lev"), origin=d.get("origin"))
             except manual.Refused as exc:
                 return {"ok": False, "say": str(exc)[:1].upper() + str(exc)[1:], "state": st}
             manual.drop_draft(root, coin)

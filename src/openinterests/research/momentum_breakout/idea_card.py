@@ -9,6 +9,7 @@ A renderer, outside the order path (§7): it reads the ideas it is given, never 
 interface; unknown is never a value."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from decimal import Decimal as D
 
@@ -33,6 +34,19 @@ def rr_now(idea: dict, mark) -> "tuple[str, bool] | None":
     if (long and at <= stop) or (not long and at >= stop):
         return None
     return f"{(abs(target - at) / abs(at - stop)).quantize(D('0.1'))}", inside
+
+
+def plan_of(idea: dict) -> dict:
+    """WHAT « USE THIS PLAN » PREPARES (Trade Ideas mandate §5.3, §7): a limit at the plan's bound, its stop and Target,
+    and the idea's origin — its strategy and its four parts as judged at its birth, their fingerprint — for the trade's
+    record. The page sends it; nothing reads the ideas on the way."""
+    p = idea["plan"]
+    return {"direction": idea["direction"], "kind": "limit", "entry": p["entry"], "stop": p["stop"],
+            "target": p["target"],
+            "origin": {"idea": idea["id"], "strategy": idea["strategy"], "name": idea["name"], "version": idea["version"],
+                       "sha256": idea["sha256"], "close_ms": idea["close_ms"],
+                       "parts": [{k: v[k] for k in ("role", "element", "params", "comparison", "values", "value")}
+                                 for v in idea["values"]]}}
 
 
 def _until(idea: dict) -> str:
@@ -94,7 +108,8 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
             + _row("Idea valid until", h(_until(idea))))
-    button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}">Use this plan</button>' if use else "")
+    button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}" data-plan="{h(json.dumps(plan_of(idea)))}">'
+              'Use this plan</button>' if use else "")
     t = idea["trigger"]
     ctx = "".join(_part(v, row) for v in idea["values"] if v["role"] == "context")
     setup = "".join(_part(v, row) for v in idea["values"] if v["role"] == "precondition")
