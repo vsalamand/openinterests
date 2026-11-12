@@ -1,5 +1,17 @@
 # Trade Ideas — « Quels sont mes prochains trades, pourquoi, et qu'est-ce que j'attends pour agir ? » — mandat exécutable du builder (Opus) — révision 7 du 2026-11-12
 
+*Amendement du 2026-11-12 au soir, décisions de Vincent au checkpoint UX-I2 (« GO pour terminer les trois points :
+navigation, heures et Builder conforme au mandat, en reprenant les composants du Builder déjà validé. Oui également à la
+garde à l'envoi, avec sa limite clairement dite ») :
+(1) **la garde à l'envoi est ratifiée** — exception à la décision 5 du §13 : à l'envoi d'un ordre préparé, le dernier
+carnet lu (ask d'un Long, bid d'un Short) au niveau du stop ou au-delà refuse l'ordre ; elle ne garantit rien d'un
+mouvement après cette lecture ; (2) **le Builder du §6.4 reprend les composants du Builder validé** (maquettes 42
+rév. 4) : Context et Setup sur les familles, mesures, lectures et niveaux de Data ; le Plan complet du §6.4 dans les
+genres de `composition.py`, calculé par les fonctions du composer (`stop_of`, `target_of`) pour les idées comme pour
+l'aperçu ; le périmètre réduit (Stop sous la bougie, Target en R) est abandonné ; (3) **Portfolio a des onglets
+persistants** (Portfolio · Risk · Trade journal · Playbook · Settings), sans bouton retour, comme Hyperliquid et
+pump.fun ; (4) **les heures** : l'âge d'une idée en relatif (« 3h ago »), les instants dans le fuseau de l'appareil.*
+
 *Projet du 2026-11-12, **révision 7, RATIFIÉE par Vincent le 2026-11-12** (« ok ratifié et go », après la revue GPT
 ciblée de 7.6, 4/5, dont la seule objection est fermée au §5.5 et à la preuve 13). Rédigée par Opus à partir du relais de
 Fable (`HANDOFF-OPUS.md`) et des décisions de Vincent mot pour mot (`DECISIONS-2026-11-12.md`, `-SUITE.md`,
