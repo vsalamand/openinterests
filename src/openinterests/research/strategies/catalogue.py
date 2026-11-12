@@ -169,7 +169,7 @@ def payload() -> dict:
     """Everything the builder page shows about the catalogue, in one JSON document."""
     families = {f: [] for f in FAMILIES}
     for e, spec in doc.CATALOGUE.items():
-        if e.startswith("m.") or e == "divergence":
+        if (e.startswith("m.") and e not in doc.DATA_ELEMENTS) or e == "divergence":
             families["Divergence" if e == "divergence" else spec[0]].append(_metric(e))
     lv = doc.CATALOGUE["level.condition"][3]
     return {

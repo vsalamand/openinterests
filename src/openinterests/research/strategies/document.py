@@ -138,13 +138,27 @@ CATALOGUE.update({
                          "kind": ("period", "pivot", "b", "key"), "side": ("high", "low"), "strength": ("2", "3", "5"),
                          "life": (), "again": ("yes", "no")}),
 })
-EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired")
+#: THE MEASURES AND READINGS OF DATA (Trade Ideas mandate §3, §8): a condition on a row of Data — the same name, period
+#: and source as Markets' column (`metrics.REGISTRY`) — or on a standard reading (`readings.READINGS`), judged on the
+#: pass's facts. The simple strategy's Context and Setup; offered in the Builder with its four parts (lot F)
+from openinterests.research.momentum_breakout import readings as _readings
+DATA_METRICS = ("price_change", "oi_change", "volume_x", "volume_usd", "volume_spot", "cvd_perps", "spot_cvd",
+                "spot_cvd_pct")
+CATALOGUE.update({
+    "m.reading": ("Data", "a standard reading of Data over the window", ("holds",),
+                  {"reading": _readings.NAMES, "window": _readings.WINDOWS}),
+    "m.data": ("Data", "a measure of Data over the window, in its column's unit",
+               ("above", "below", "at_least", "at_most"), {"metric": DATA_METRICS, "window": _readings.WINDOWS}),
+})
+DATA_ELEMENTS = ("m.reading", "m.data")
+#: what an editor offers: not a retired element, nor yet Data's (they enter the Builder with the simple form, lot F)
+EDITABLE_ELEMENTS = tuple(k for k, v in CATALOGUE.items() if v[0] != "retired" and k not in DATA_ELEMENTS)
 #: How many values each comparison takes. « above » and « below » are strict; « at_most »,
 #: « at_least » and « between » include their bounds — as the engine judges them.
 ARITY = {"above": 1, "below": 1, "at_most": 1, "at_least": 1, "between": 2, "outperforms": 0, "underperforms": 0, "fast_above": 0, "fast_below": 0,
          "confirmed": 0, "rising": 0, "falling": 0, "closes_above": 0, "closes_below": 0,
          "within_pct": 1, "crossed_up": 0, "crossed_down": 0, "bearish": 0, "bullish": 0,
-         "swept_above": 0, "swept_below": 0}
+         "swept_above": 0, "swept_below": 0, "holds": 0}
 
 #: THE RISK BOUNDS, written in code (mandate §6): (lowest, highest) allowed.
 #: THE RISK A DRAFT MAY HOLD (Strategy Builder v2 mandate §2.5): any positive value — the
@@ -243,14 +257,15 @@ SPEC = {
                   "criteria": _rec.listof(_rec.STR)},           # each judged by `_criterion`
     "result": {"kind": _rec.enum(*RESULTS), "template": _rec.listof(_rec.STR),
                "composition": _rec.added(_rec.listof(_rec.STR))},    # judged by `composition.check`
-    "risk": {"capital_base": _rec.enum(*CAPITAL_BASES), "risk_per_plan": _rec.DEC,
+    #: absent from a simple strategy alone (Trade Ideas mandate §8): its size is the Profile's, « Your risk settings »
+    "risk": _rec.added({"capital_base": _rec.enum(*CAPITAL_BASES), "risk_per_plan": _rec.DEC,
              "stop_max": _rec.DEC, "r_at_limit": _rec.opt(_rec.DEC), "validity_hours": _rec.INT,
              #: absent since 2026-10-08: no cap on plans per detection
              "plans_per_detection": _rec.added(_rec.INT),
              #: THE MINIMUM RR AT ENTRY (Vincent, 2026-10-16): optional; absent — every version before — no control
              "min_rr_at_entry": _rec.added(_rec.DEC),
              "exposure": {"per_instrument": _rec.DEC, "book": _rec.DEC,
-                          "mode": _rec.enum(*CAP_MODES)}},
+                          "mode": _rec.enum(*CAP_MODES)}}),
     "clock": _rec.enum(*CLOCKS),
 }
 
@@ -271,12 +286,21 @@ def validate(doc: dict, *, editable: bool = False) -> list:
     _rec._check(stripped, SPEC, "$", errors)
     for i, c in enumerate(doc["selection"].get("criteria") or []):
         _criterion(c, f"$.selection.criteria[{i}]", errors)
-        if editable and isinstance(c, dict) and c.get("element") not in EDITABLE_ELEMENTS:
+        if editable and isinstance(c, dict) and (CATALOGUE.get(c.get("element")) or ("",))[0] == "retired":
             errors.append(f"$.selection.criteria[{i}]: {c.get('element')!r} is retired")
     #: THE ROLES (lot 6a): optional, all or none, each fitting its criterion's kind — absent, nothing changes
     from . import roles
+    from . import configuration as _cf
     v2 = last_closed(doc)
-    errors += [f"$.selection.criteria[{i}].role: {why}" for i, why in roles.check(doc["selection"].get("criteria") or [], v2)]
+    simple = _cf.is_simple(doc["result"].get("composition"))
+    errors += [f"$.selection.criteria[{i}].role: {why}"
+               for i, why in roles.check(doc["selection"].get("criteria") or [], v2, simple)]
+    #: A SIMPLE STRATEGY (Trade Ideas mandate §2): on its units' closes, a composed plan, no risk of its own; every other
+    #: version keeps its risk
+    if simple and (not v2 or doc["result"].get("kind") != "plan:composed" or "risk" in doc):
+        errors.append("$: a simple strategy is judged at its units' closes, its plan composed, its size the Profile's")
+    elif not simple and "risk" not in doc:
+        errors.append("$.risk: missing")
     allow = (doc["selection"].get("universe") or {}).get("allow")
     if allow is not None and (not allow or len(set(allow)) != len(allow) or any(
             not isinstance(a, str) or not a or a != a.strip() for a in allow)):
@@ -332,7 +356,7 @@ def last_closed(doc: dict) -> bool:
 
 def rules(doc: dict) -> dict:
     """The four parts that ARE the strategy, without its name, number or date."""
-    return {k: doc[k] for k in ("selection", "result", "risk", "clock")}
+    return {k: doc[k] for k in ("selection", "result", "risk", "clock") if k in doc}
 
 
 def fingerprint(doc: dict) -> str:

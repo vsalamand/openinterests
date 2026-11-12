@@ -1,0 +1,153 @@
+"""TRADE IDEAS, LOT A (`docs/machine/IDEAS-MANDATE.md` §2, §3, §8): the standard readings in one table, read by Markets'
+columns and by a strategy's condition; Data's readings and measures as conditions; the simple strategy's four parts;
+the three starting strategies."""
+from __future__ import annotations
+
+import copy
+import json
+from decimal import Decimal as D
+from pathlib import Path
+
+import pytest
+
+from openinterests.research.momentum_breakout import columns, readings
+from openinterests.research.strategies import catalogue, configuration as cf, document as doc
+from openinterests.research.strategies import evaluate as ev
+from openinterests.research.strategies import starting, store
+
+NOW = "2026-11-12T12:00:00.000Z"
+
+
+def _sign(m, op):
+    return {"metric": m, "op": op, "v": ["0"]}
+
+
+FLOOR = {"metric": "volume_spot", "op": "at_least", "v": ["1M"]}
+#: MARKETS' READING COLUMNS AS VALIDATED AT UX-M2 (2026-11-11), written out: the shared table must give them exactly
+FROZEN = {
+    "pxoi": [{"metric": "price_change", "order": o, "name": n, "where": [_sign("price_change", p), _sign("oi_change", q)]}
+             for n, o, p, q in (("Price ↑ · OI ↑", "highest", "above", "above"), ("Price ↓ · OI ↑", "lowest", "below", "above"),
+                                ("Price ↑ · OI ↓", "highest", "above", "below"), ("Price ↓ · OI ↓", "lowest", "below", "below"))],
+    "flows": [{"metric": "spot_cvd_pct", "order": "highest", "where": [FLOOR]}, {"metric": "cvd_perps", "order": "highest"},
+              {"metric": "spot_cvd_pct", "order": "highest", "name": "Spot + · Perps −",
+               "where": [_sign("spot_cvd_pct", "above"), _sign("cvd_perps", "below"), FLOOR]},
+              {"metric": "spot_cvd_pct", "order": "lowest", "name": "Spot − · Perps +",
+               "where": [_sign("spot_cvd_pct", "below"), _sign("cvd_perps", "above"), FLOOR]}],
+}
+
+
+def test_markets_reading_columns_are_unchanged_by_the_shared_table():
+    for view, cols in FROZEN.items():
+        assert [dict(c) for c in columns._PROPOSED[view]] == cols
+
+
+def _row(**k):
+    return {m: {"24h": D(str(v))} for m, v in k.items()}
+
+
+@pytest.mark.parametrize("name,row,want", [
+    ("Short build-up", _row(price_change=-2, oi_change=3), "in"),
+    ("Short build-up", _row(price_change=-2, oi_change=-1), "failed"),
+    ("Short build-up", _row(price_change=-2), "unknown"),               # open interest not read: never a pass
+    ("Short build-up", _row(price_change=0, oi_change=3), "failed"),   # strict: a flat price is no fall
+    ("Spot bid", _row(spot_cvd_pct=3.9, cvd_perps=-8.8e6, volume_spot=27.1e6), "in"),
+    ("Spot bid", _row(spot_cvd_pct=3.9, cvd_perps=-8.8e6, volume_spot=0.9e6), "failed"),   # under the $1M floor
+    ("Volume spike", _row(volume_x=2), "in"),
+    ("Volume spike", _row(volume_x=1.99), "failed"),
+])
+def test_a_reading_is_judged_by_its_column_s_own_conditions(name, row, want):
+    assert readings.judge(row, name, "24h") == want
+
+
+def test_every_reading_is_read_at_its_period_only():
+    row = {"price_change": {"7d": D(-5), "24h": D(1)}, "oi_change": {"7d": D(2), "24h": D(2)}}
+    assert readings.judge(row, "Short build-up", "7d") == "in"
+    assert readings.judge(row, "Short build-up", "24h") == "failed"
+
+
+def _reading(markets, c):
+    return ev.judge(c, ev.Reading(coin="X", signal_candle_ms=0, at_ms=1, markets=markets))
+
+
+def test_data_conditions_pass_fail_and_never_pass_unread():
+    reading = starting.STARTING[1][2]["selection"]["criteria"][0]          # Short build-up · 24h
+    assert _reading(_row(price_change=-2, oi_change=3), reading).state == ev.PASS
+    assert _reading(_row(price_change=2, oi_change=3), reading).state == ev.FAIL
+    assert _reading(_row(price_change=-2), reading).state == ev.UNDECIDABLE
+    assert _reading(None, reading).state == ev.UNDECIDABLE
+    setup = starting.STARTING[1][2]["selection"]["criteria"][1]            # Price % · 7d < 0
+    assert _reading({"price_change": {"7d": D("-0.4")}}, setup).state == ev.PASS
+    assert _reading({"price_change": {"7d": D("0")}}, setup).state == ev.FAIL
+    assert _reading({"price_change": {"24h": D("-3")}}, setup).state == ev.UNDECIDABLE   # another period is not this one
+
+
+def _full(ident, name, rules):
+    return dict(copy.deepcopy(rules), schema=doc.SCHEMA, id=ident, name=name, version=1, from_version=None,
+                created_at=NOW, rules_text="")
+
+
+def test_the_three_starting_strategies_are_simple_and_conform():
+    assert [n for _, n, _ in starting.STARTING] == ["Spot bid · Breakout", "Short build-up · Breakdown",
+                                                    "Volume spike · Breakout"]
+    for ident, name, rules in starting.STARTING:
+        d = _full(ident, name, rules)
+        assert doc.validate(d, editable=True) == []
+        assert "risk" not in d and cf.is_simple(d["result"]["composition"])
+        assert cf.incomplete(d) is None
+        assert cf.read(d)["invalidates"] is False                          # an idea ends at its stop, never earlier
+
+
+def test_the_starting_strategies_are_installed_once_and_never_written_back(tmp_path):
+    assert starting.install(tmp_path, now=NOW) == [i for i, _, _ in starting.STARTING]
+    for ident, name, rules in starting.STARTING:
+        v = store.versions(tmp_path, ident)
+        assert [x["version"] for x in v] == [1] and v[0]["sha256"] == doc.fingerprint(_full(ident, name, rules))
+    store.rename(tmp_path, "spot-bid-breakout", "Mine")
+    assert starting.install(tmp_path, now=NOW) == []
+    assert store.name(tmp_path, "spot-bid-breakout") == "Mine"
+
+
+def _simple(**comp):
+    d = _full(*starting.STARTING[0])
+    d["result"]["composition"].update(comp)
+    return d
+
+
+@pytest.mark.parametrize("change,why", [
+    (lambda d: d["result"]["composition"].update(direction="short"), "one trigger"),
+    (lambda d: d["result"]["composition"].update(ends="contract"), "simple strategy's plan"),
+    (lambda d: d["result"]["composition"].update(stop={"kind": "extreme_n", "n": "5"}), "beyond the trigger candle"),
+    (lambda d: d["result"]["composition"]["configuration"].update(timeframe="1h"), "4h or Daily"),
+    (lambda d: d["selection"]["criteria"][2]["params"].update(window="1D"), "one trigger"),
+    (lambda d: d["selection"]["criteria"].pop(2), "one trigger"),
+    (lambda d: d["selection"]["criteria"][0].update(role="abstain"), "role"),
+    (lambda d: d.update(risk=copy.deepcopy(_risk())), "size the Profile's"),
+    (lambda d: d.update(clock="4h-close"), "units' closes"),
+])
+def test_a_simple_strategy_refuses_what_its_four_parts_do_not_say(change, why):
+    d = _full(*starting.STARTING[0])
+    change(d)
+    errors = doc.validate(d, editable=True)
+    assert errors and any(why in e for e in errors), errors
+
+
+def _risk():
+    cfg = json.loads(next(Path("docs/strategies/configs").glob("*.json")).read_text())
+    return cfg["risk"]
+
+
+def test_every_kept_version_keeps_its_fingerprint_and_still_needs_its_risk():
+    for p in sorted(Path("docs/strategies/configs").glob("*.json")):
+        cfg = json.loads(p.read_text())
+        assert doc.fingerprint(cfg) == doc.fingerprint(dict(cfg))
+        rules = {k: cfg[k] for k in ("selection", "result", "risk", "clock")}
+        canon = json.dumps(rules, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        assert doc.fingerprint(cfg) == __import__("hashlib").sha256(canon.encode()).hexdigest()
+        without = {k: v for k, v in cfg.items() if k != "risk"}
+        assert "$.risk: missing" in doc.validate(without)
+
+
+def test_data_conditions_stay_out_of_the_builder_until_its_four_parts():
+    listed = {m["id"] for f in catalogue.payload()["families"] for m in f["metrics"]}
+    assert not listed & set(doc.DATA_ELEMENTS)
+    assert not set(doc.EDITABLE_ELEMENTS) & set(doc.DATA_ELEMENTS)

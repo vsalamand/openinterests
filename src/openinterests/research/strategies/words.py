@@ -30,6 +30,8 @@ LABELS = {
     "m.structure_abc": ("Pullback in an uptrend (A–B–C)", ""),
     "m.structure_abc_short": ("Pullback in a downtrend (A′–B′–C′)", ""), "m.relative_strength": ("Strength", ""), "m.body": ("Decisive candle", ""),
     "m.upper_wick": ("Closed near its high", ""), "level.condition": ("Level", ""),
+    #: DATA'S READINGS AND MEASURES (Trade Ideas mandate §3): their own names, those of Markets' columns and Data
+    "m.reading": ("Reading", ""), "m.data": ("Data", ""),
 }
 #: A builder criterion reads as the engine element of the same kind (Strategy Builder v2).
 AS_ENGINE = {"m.close_vs_ema": "daily.close_vs_ema", "m.rsi": "daily.rsi", "m.adx": "daily.adx",
@@ -91,6 +93,12 @@ def rule(c: dict) -> str:
         how = {"closes_above": "above", "closes_below": "below", "crossed_up": "crossed up",
                "crossed_down": "crossed down"}.get(cmp) or f"within {D(v[0]).normalize():f}% of"
         return f"{how} {c['params']['timeframe']} · {NAMES[c['params']['element']]}"
+    if e == "m.reading":
+        return c["params"]["reading"]
+    if e == "m.data":
+        from openinterests.research.momentum_breakout import metrics
+        how = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}[cmp]
+        return f"{metrics.REGISTRY[c['params']['metric']]['name']} {how} {D(v[0]).normalize():f}"
     if e == "m.breakout_high":
         return f"close above the high of the {c['params'].get('n', '20')} candles before"
     if e == "m.breakdown_low":
@@ -300,6 +308,10 @@ HELP = {
         ("m.body", "A candle whose body fills most of its range — a rise or a fall, the direction is not read. The closed candle's body (|close − open|) as a share of its high–low range; the direction is not read.", "the candle not served"),
         ("m.upper_wick", "The close sits near the top of the candle, rise or fall: the closed candle's upper wick (high − the higher of open and close) as a share of its range.", "the candle not served"),
         ("level.condition", "A candle's close against a named level: open, current or previous high, low or mid of a period.", "no closed previous period"))},
+    "m.reading": ("A standard reading of Data — its one definition, Markets' column's — over the window.",
+                  "the pass's facts, at the trigger's close", "a measure of the reading not read"),
+    "m.data": ("A measure of Data over the window, in its column's unit.", "the pass's facts, at the trigger's close",
+               "the measure not read"),
 }
 #: A CRITERION ADDED STARTS FROM THESE: its first comparison, its first parameters.
 DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi": ("between", ["55", "75"], {"n": "14"}),
@@ -325,7 +337,9 @@ DEFAULTS = {"daily.close_vs_ema": ("closes_above", [], {"n": "50"}), "daily.rsi"
             "m.structure_abc_short": ("confirmed", [], {"window": "4h"}),
             "m.relative_strength": ("outperforms", [], {"window": "7d"}),
             "m.body": ("at_least", ["0.60"], {"window": "1D"}), "m.upper_wick": ("at_most", ["0.30"], {"window": "1D"}),
-            "level.condition": ("closes_above", [], {"candle": "4H", "level": "prev_high", "period": "Weekly"})}
+            "level.condition": ("closes_above", [], {"candle": "4H", "level": "prev_high", "period": "Weekly"}),
+            "m.reading": ("holds", [], {"reading": "Spot bid", "window": "24h"}),
+            "m.data": ("above", ["0"], {"metric": "price_change", "window": "24h"})}
 
 
 MINUS = "\u2212"

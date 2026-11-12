@@ -139,7 +139,8 @@ def edit(root, ident, *, rules: dict, rules_text: str = "", now: str, dry: bool 
     d = dict(doc.rules(rules), schema=doc.SCHEMA, id=ident, name=ident_doc["name"], version=n,
              from_version=base, created_at=now, rules_text=rules_text)
     #: AN OLD « 6 PLANS » NEVER RE-APPLIES (Vincent, 2026-10-08): a draft never carries the cap
-    d["risk"] = {k: v for k, v in d["risk"].items() if k != "plans_per_detection"}
+    if "risk" in d:                                     # a simple strategy has none (Trade Ideas mandate §8)
+        d["risk"] = {k: v for k, v in d["risk"].items() if k != "plans_per_detection"}
     errors = doc.validate(d, editable=True)
     if errors:
         raise StoreRefusal("; ".join(errors))

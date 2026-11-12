@@ -59,6 +59,58 @@ DEFAULTS = {"direction": "long", "configuration": {"kind": "signal", "timeframe"
             "target": {"kind": "r_multiple", "r": "2"}, "validity": {"kind": "candles", "n": "6"}}
 
 
+#: THE SIMPLE STRATEGY (Trade Ideas mandate §2, §3, ratified by Vincent 2026-11-12): four parts, the same words on the
+#: card, the fiche and the Builder — CONTEXT and SETUP, conditions of Data (roles « context » and « precondition »),
+#: judged at the trigger's close; the TRIGGER, one close beyond the high or the low of the N candles before (role
+#: « setup », the engine's word for the event that confirms a signal); the PLAN — an entry up to `max_over` beyond the
+#: trigger's close, the stop beyond the trigger candle, a Target in R, a validity in candles of its unit. Its ideas are
+#: judged without a proposal; it has no risk of its own (« Size · Your risk settings ») and no invalidation: an idea
+#: ends at its stop, its Target, its validity, its strategy switched off or its trade sent (§4.3)
+SIMPLE = "simple"
+SIMPLE_UNITS = ("4h", "Daily")
+#: its trigger's element by direction: a close above the N-candle high (Breakout), below the N-candle low (Breakdown)
+SIMPLE_TRIGGER = {"long": "m.breakout_high", "short": "m.breakdown_low"}
+
+
+def is_simple(comp) -> bool:
+    return isinstance(comp, dict) and comp.get("form") == SIMPLE
+
+
+def _simple(comp: dict, criteria) -> list:
+    """Every way a simple strategy's plan and parts depart from §2 — empty when it conforms."""
+    p = "$.result.composition"
+    if set(comp) != {"form", "direction", "configuration", "entry", "stop", "target", "validity"}:
+        return [f"{p}: a simple strategy's plan is its direction, trigger unit, entry, stop, Target and validity"]
+    errors = []
+    d, cfg, e = comp["direction"], comp["configuration"], comp["entry"]
+    if d not in cp.DIRECTIONS:
+        errors.append(f"{p}.direction: long or short")
+    if cfg != {"kind": "signal", "timeframe": cfg.get("timeframe")} or cfg.get("timeframe") not in SIMPLE_UNITS:
+        errors.append(f"{p}.configuration: a signal on 4h or Daily")
+    if set(e) != {"kind", "max_over"} or e["kind"] != "confirmation" or not _num(e["max_over"], Decimal(0), Decimal("0.2")):
+        errors.append(f"{p}.entry: up to a share 0–20 % beyond the trigger's close")
+    if comp["stop"] != {"kind": "signal_extreme"}:
+        errors.append(f"{p}.stop: beyond the trigger candle")
+    t = comp["target"]
+    if set(t) != {"kind", "r"} or t["kind"] != "r_multiple" or not _num(t["r"], Decimal("0.1"), Decimal(20)):
+        errors.append(f"{p}.target: a multiple of R, 0.1 to 20")
+    v = comp["validity"]
+    if set(v) != {"kind", "n"} or v["kind"] != "candles" or not _num(v["n"], 1, 500, whole=True):
+        errors.append(f"{p}.validity: a whole number of candles of the trigger's unit, 1 to 500")
+    on = [c for c in criteria if isinstance(c, dict) and c.get("enabled") is not False]
+    triggers = [c for c in on if c.get("role") == "setup"]
+    if errors:
+        return errors
+    if len(triggers) != 1 or triggers[0].get("element") != SIMPLE_TRIGGER[d] \
+            or unit(triggers[0]) != cfg["timeframe"]:
+        word = "high" if d == "long" else "low"
+        errors.append(f"{p}: one trigger, a close {'above' if d == 'long' else 'below'} the N-candle {word} on "
+                      f"{WORDS[cfg['timeframe']]}")
+    if any(c.get("role") not in ("context", "precondition", "setup") for c in on):
+        errors.append(f"{p}: Context, Setup and one Trigger — no other part")
+    return errors
+
+
 def unit(c: dict) -> "str | None":
     """The unit whose closes judge the criterion `c`, or None (a window that is no candle: 24h, 7d, now…). The
     engine's elements by their group: Daily, 4h, the key level's 4H close, a divergence's timeframe."""
@@ -125,6 +177,8 @@ def check(comp, criteria=()) -> list:
     """Every way the composition `comp` of a version on its units' closes departs from the model; empty when it
     conforms. `criteria` are the version's, their roles *Setup* and *Entry* read here."""
     p = "$.result.composition"
+    if is_simple(comp):
+        return _simple(comp, criteria)
     if not isinstance(comp, dict) or set(comp) - {"after_fill", "ends"} != {"direction", "configuration", "entry", "stop",
                                                                               "target", "validity"}:
         return [f"{p}: direction, configuration, entry, stop, target and validity"]
@@ -249,7 +303,7 @@ def read(doc: dict) -> "dict | None":
         entry = dict(e) if e["kind"] == "trigger" else dict(e, timeframe=cfg["timeframe"])
         #: AN INVALIDATION ONLY WHEN ONE IS CHOSEN, in the contract's form (§ 7); a version before keeps its definition's
         return {"configuration": cfg, "entry": entry,
-                "invalidates": comp.get("ends") != CONTRACT or bool(cfg["invalidation"])}
+                "invalidates": not is_simple(comp) and (comp.get("ends") != CONTRACT or bool(cfg["invalidation"]))}
     e = comp["entry"]
     if e["kind"] == "structure":
         cfg = {"kind": "structure", "timeframe": "4h", "invalidation": []}
