@@ -11,6 +11,10 @@ d'interface en anglais.*
 *Révision 4 (2026-11-11) : clarification de Vincent sur les modules de l'empreinte du négociant (§0quinquies), qui
 lève la contradiction entre §0bis et §1.5 ; rien d'autre ne change.*
 
+*Amendé le 2026-11-12 par `docs/machine/IDEAS-MANDATE.md` §9 (ratifié par Vincent) : noms de lecture en titre de
+colonne, lectures standard permises, Explore en vue d'ouverture, sélecteur de colonnes au téléphone, bloc « Readings »,
+moyennes et VWAP dans Data. Là où ils diffèrent, `IDEAS-MANDATE.md` prime.*
+
 ## 0quinquies · Clarification de Vincent du 2026-11-11 (révision 4)
 
 Ses mots : « Je clarifie la contradiction du mandat : les modifications de présentation, de métadonnées et de calcul

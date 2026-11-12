@@ -1,5 +1,8 @@
 # Produit swing — mandat exécutable du builder (Opus) — révision 4
 
+*Amendé le 2026-11-12 par `docs/machine/IDEAS-MANDATE.md` §9 (ratifié par Vincent) : une version observée montre ses
+idées dans Markets, sur la page de l'actif et dans le récapitulatif — jamais d'intention, de carte Approve ni d'ordre.*
+
 *Rédigé par Fable le 2026‑10‑13 à partir des validations de Vincent du même jour ; révision 2 le 2026‑10‑13 après la relecture GO WITH CONDITIONS du commit 76ad7eb : un lot 7 de conclusion au cahier initial, et la définition du R en vigueur citée, un seul dénominateur pour tous les trades ; révision 3 le 2026‑10‑13 : les quatre conditions de Vincent pour tenir l'ensemble de fonctions swing pour complet, §1bis, portées dans les fiches, le Journal, le circuit et la conclusion. Statut : GO WITH CONDITIONS de Vincent pour le chantier ; le jugement « ensemble de fonctions swing complet » reste suspendu au lot 7. Autorité de livraison : `docs/LIVRAISON.md` ; capital : `docs/CONTRAT-CAPITAL.md` jusqu'à sa révision ; pilotage : `docs/PILOTAGE.md`. Chaque fait ci‑dessous a été vérifié sur `main` f7fe4043 et sur le VPS le 2026‑10‑13. Momentum et Ttttt sont des stratégies de test du circuit, jamais le catalogue final.*
 
 
