@@ -182,3 +182,23 @@ def test_context_and_setup_read_every_family_measure_and_level_of_data():
     with pytest.raises(ValueError, match="at least one Context"):
         starting.simple_rules({"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h",
                                                                                 "on": False}]})
+
+
+@pytest.mark.parametrize("stop,target,want_stop,want_target", [
+    ({"kind": "extreme_n", "n": "10"}, {"kind": "r_multiple", "r": "2.5"}, {"kind": "extreme_n", "n": "10"},
+     {"kind": "r_multiple", "r": "2.5"}),
+    ({"kind": "share", "share": "3"}, {"kind": "level", "level": "prev_high", "period": "Weekly"},
+     {"kind": "share", "share": "0.03"}, {"kind": "level", "level": "prev_high", "period": "Weekly"}),
+    ({"kind": "level", "level": "prev_low", "period": "Daily"}, {"kind": "r_multiple", "r": "20"},
+     {"kind": "level", "level": "prev_low", "period": "Daily"}, {"kind": "r_multiple", "r": "20"}),
+])
+def test_the_builder_s_stop_and_target_are_the_plan_of_section_6_4(stop, target, want_stop, want_target):
+    """§6.4: the Stop beyond the trigger candle, N candles' extreme, a key level or a share; the Target in R or at a key
+    level — written plainly (« 10 », never « 1E+1 ») and valid as rules."""
+    from openinterests.research.strategies import starting
+    rules = starting.simple_rules({"direction": "long", "unit": "4h", "n": "20", "stop": stop, "target": target,
+                                   "context": [{"reading": "Spot bid", "window": "24h"}]})
+    comp = rules["result"]["composition"]
+    assert (comp["stop"], comp["target"]) == (want_stop, want_target)
+    assert doc.validate(dict(rules, schema=doc.SCHEMA, id="x", name="X", version=1, from_version=None, created_at=NOW,
+                             rules_text="")) == []

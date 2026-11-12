@@ -134,16 +134,66 @@ def test_a_strategy_reads_at_least_one_context_and_a_new_one_opens_empty(root):
     assert '"context": []' in page and '"setup": []' in page
 
 
-def test_the_builder_s_selects_keep_their_values_whole():
-    """Re-review of UX-I2 (BLOCKER): a plain value — « 24h », « 20 » — is one option, never its characters."""
-    import shutil
-    import subprocess
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node not installed")
-    js = playbook.BUILDER_JS
-    fn = js[js.index("function sel("):js.index("//: ONE ITEM, ONE LINE")]
-    out = subprocess.run([node, "-e", "function esc(s){return String(s);}" + fn
-                          + "console.log(sel('w',['1h','24h'],'24h')+sel('d',[['long','Long']],'long'))"],
-                         capture_output=True, text=True).stdout
-    assert '<option value="24h" selected>24h</option>' in out and '<option value="long" selected>Long</option>' in out
+@pytest.mark.render
+def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_stop_and_saves_them(root, tmp_path):
+    """Vincent's GO (UX-I2): the validated Builder's components on the four parts — « + Add » opens Data's families,
+    RSI 14 chosen and set; the Stop's sheet, « N candles »; Save posts these fields, which the editor reads as rules
+    (`starting.simple_rules`), the Stop and the Target in the composition's kinds."""
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from playwright.sync_api import sync_playwright
+    from openinterests.research.momentum_breakout import ui
+    import os
+    site = tmp_path / "site"
+    site.mkdir()
+    for k, v in {**ui.assets(), **playbook.files(root)}.items():
+        (site / k).parent.mkdir(parents=True, exist_ok=True)
+        (site / k).write_text(v)
+    posted = []
+
+    class H(SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(site), **k)
+
+        def log_message(self, *a):
+            return
+
+        def do_POST(self):
+            posted.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            body = b'{"say": "kept"}'
+            self.send_response(409)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/strategies/short-build-up-breakdown/simple/")
+            p.click('[data-addto="setup"]')
+            assert p.locator("#blayer .rsub").all_inner_texts() == ["Activity", "Price", "Positioning", "Flows",
+                                                                     "Risk & liquidity"]
+            p.click('#blayer [data-add="m:rsi"]')
+            p.fill("#bval", "70")
+            p.click('#blayer [data-sa="1"]')
+            assert "RSI 14" in p.inner_text("#rsec-setup") and "24h · > 70" in p.inner_text("#rsec-setup")
+            p.click('[data-plan="stop"]')
+            p.click('#blayer [data-seg="kind"] [data-v="extreme_n"]')
+            p.fill("#bval", "10")
+            p.click('#blayer [data-sa="1"]')
+            assert "Above the 10-candle high" in p.inner_text("#rsec-plan")
+            p.click("#bsave")
+            p.wait_for_timeout(300)
+            b.close()
+    finally:
+        srv.shutdown()
+    path, body = posted[-1]
+    assert path == "/api/strategies/short-build-up-breakdown/simple"
+    f = body["fields"]
+    assert f["stop"] == {"kind": "extreme_n", "n": "10"} and f["setup"][-1] == {"metric": "rsi", "window": "24h",
+                                                                               "op": "above", "value": "70"}
+    rules = starting.simple_rules(f)
+    assert rules["result"]["composition"]["stop"] == {"kind": "extreme_n", "n": "10"}
+    assert rules["selection"]["criteria"][-2]["params"] == {"metric": "rsi", "window": "24h"}

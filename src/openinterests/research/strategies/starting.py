@@ -154,7 +154,7 @@ def simple_rules(fields: dict) -> dict:
 def _num_text(x, what: str) -> str:
     from decimal import Decimal, InvalidOperation
     try:
-        return str(Decimal(str(x)).normalize())
+        return f"{Decimal(str(x)).normalize():f}"                  # « 10 », never « 1E+1 »
     except InvalidOperation:
         raise ValueError(f"{what} is a number") from None
 
@@ -169,7 +169,7 @@ def _stop(s: dict) -> dict:
         return {"kind": k, "level": str(s.get("level")), "period": str(s.get("period"))}
     if k == "share":
         from decimal import Decimal
-        return {"kind": k, "share": str(Decimal(_num_text(s.get("share"), "the stop's %")) / 100)}
+        return {"kind": k, "share": f"{(Decimal(_num_text(s.get('share'), 'the stop’s %')) / 100).normalize():f}"}
     raise ValueError("a stop beyond the trigger candle, the extreme of N candles, a key level, or a share away")
 
 

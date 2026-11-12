@@ -143,34 +143,13 @@ def fiche(root, ident) -> str:
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
-    """THE BUILDER OF THE FOUR PARTS (§6.4): its fields from the strategy, a copy, or the defaults; the page's script
-    posts them to the editor (`/api/strategies/<id>/simple`)."""
-    base = _latest(root, ident or copy_of) if (ident or copy_of) else None
-    #: « + NEW STRATEGY » OPENS THE BUILDER EMPTY (§6.4): its parts chosen by « + Add »; the plan's defaults the Builder's
-    fields = {"direction": "long", "unit": "4h", "context": [], "setup": [], "n": "20", "entry_pct": "1", "r": "2",
-              "candles": "6"}
-    if base is not None and store.simple(root, ident or copy_of):
-        comp, crit = base["result"]["composition"], base["selection"]["criteria"]
-        item = (lambda c: dict(c["params"]) if c["element"] == "m.reading"
-                else dict(c["params"], op=c["comparison"], value=c["values"][0]))
-        fields = {"direction": comp["direction"], "unit": comp["configuration"]["timeframe"],
-                  "context": [item(c) for c in crit if c.get("role") == "context"],
-                  "setup": [item(c) for c in crit if c.get("role") == "precondition"],
-                  "n": next(c for c in crit if c.get("role") == "setup")["params"].get("n", "20"),
-                  "entry_pct": f"{float(comp['entry']['max_over']) * 100:g}", "r": comp["target"]["r"],
-                  "candles": comp["validity"]["n"]}
+    """THE BUILDER OF THE FOUR PARTS (§6.4), the validated Builder's components (`builder_simple`): its fields from the
+    strategy, a copy, or the defaults of a new one, its parts empty."""
+    from . import builder_simple
+    src = ident or copy_of
+    base = _latest(root, src) if src and store.simple(root, src) else None
     name = store.name(root, ident) if ident else ""
-    data = {"id": ident, "name": name, "fields": fields, "readings": list(readings.NAMES), "windows": list(readings.WINDOWS),
-            "metrics": {m: __import__("openinterests.research.momentum_breakout.columns", fromlist=["x"]).METRICS[m]["name"]
-                        for m in doc.DATA_METRICS}, "ops": SYMBOL}
-    payload = json.dumps(data).replace("</", "<\\/")
-    sw = switch(ident, ident in store.observed(root)) if ident else ""
-    return (f'<div class="pf" id="oisb">'
-            f'{_nav("Playbook")}<div class="pbh"><input id="sbname" class="pbname" maxlength="32" placeholder="Name" value="{h(name)}"'
-            f' aria-label="Name">{sw}</div>'
-            '<div id="sbform"></div><div id="sbsay" class="neg"></div>'
-            '<button type="button" class="btn go pbsave" id="sbsave">Save</button></div>'
-            f'<script id="sbdata" type="application/json">{payload}</script>{BUILDER_JS}')
+    return builder_simple.page(root, ident, base, name=name, active=bool(ident) and ident in store.observed(root))
 
 
 def files(root) -> dict:
@@ -178,15 +157,19 @@ def files(root) -> dict:
     from .pages import CSS as LIST_CSS
     from openinterests.research.momentum_breakout import profile_page
     LIST_CSS = LIST_CSS + profile_page.CSS
-    out = {"strategies/new/index.html": ui.shell("New strategy", "Portfolio", LIST_CSS + CSS + builder(root, None))}
+    from . import builder_page, builder_simple
+    from .pages import CSS as PAGES_CSS
+    #: THE VALIDATED BUILDER'S STYLES, ITS OWN STACK (`builder_page`): never the account pages' rows over its rows
+    BUILDER_CSS = PAGES_CSS + builder_page.CSS + builder_simple.CSS
+    out = {"strategies/new/index.html": ui.shell("New strategy", "Portfolio", BUILDER_CSS + builder(root, None))}
     for s in store.strategies(root):
         if "archived_at" in s or not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
         out[f"strategies/{s['id']}/index.html"] = ui.shell(s["name"], "Portfolio", LIST_CSS + CSS + fiche(root, s["id"]))
         out[f"strategies/{s['id']}/simple/index.html"] = ui.shell(s["name"], "Portfolio",
-                                                                  LIST_CSS + CSS + builder(root, s["id"]))
+                                                                  BUILDER_CSS + builder(root, s["id"]))
         out[f"strategies/{s['id']}/duplicate/index.html"] = ui.shell("New strategy", "Portfolio",
-                                                                     LIST_CSS + CSS + builder(root, None, copy_of=s["id"]))
+                                                                     BUILDER_CSS + builder(root, None, copy_of=s["id"]))
     return out
 
 
@@ -197,74 +180,6 @@ b.disabled=true;fetch("/api/strategies/"+b.dataset.sw+"/"+(on?"unobserve":"obser
 headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:"{}"}).then(function(r){return r.json().then(function(j){
 b.disabled=false;if(r.status!==200)return;var now=!!j.observed;b.classList.toggle("on",now);
 b.setAttribute("aria-checked",now?"true":"false");});}).catch(function(){b.disabled=false;});},true);})();</script>"""
-
-#: THE BUILDER'S SCRIPT: Context, Setup, Trigger, Plan from the fields; the name written from the reading and the trigger
-#: until typed; « Save » posts the fields, the editor builds and checks the rules
-BUILDER_JS = r"""<script>(function(){var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,
-N=document.getElementById("sbname"),T=!!D.name,say=document.getElementById("sbsay"),Q=document.getElementById("sbform");
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function sel(k,list,on,cls){return '<select data-k="'+k+'"'+(cls?' class="'+cls+'"':"")+">"+list.map(function(x){var a=Array.isArray(x),v=a?x[0]:x,t=a?x[1]:x;
-  return '<option value="'+esc(v)+'"'+(String(v)===String(on)?" selected":"")+">"+esc(t)+"</option>";}).join("")+"</select>";}
-//: ONE ITEM, ONE LINE: a reading or a measure of Data, its period; a measure its comparison and value
-var WHAT=D.readings.map(function(r){return ["r:"+r,r];}).concat(Object.keys(D.metrics).map(function(m){return ["m:"+m,D.metrics[m]];}));
-function item(part,c,i){var key=c.reading?"r:"+c.reading:"m:"+c.metric,row='<div class="prow sbi" data-part="'+part+'" data-i="'+i+'">'
-  +'<div class="sbl">'+sel("what",WHAT,key,"wide")+'<button type="button" class="sbx" data-del="1" aria-label="Remove">×</button></div>'
-  +'<div class="sbl">'+sel("window",D.windows,c.window);
-  if(!c.reading)row+=sel("op",Object.keys(D.ops).map(function(o){return [o,D.ops[o]];}),c.op)+'<input data-k="value" inputmode="decimal" value="'+esc(c.value)+'">';
-  return row+"</div></div>";}
-function auto(){if(T)return;var c=(F.context.filter(function(x){return x.reading;})[0]||{}).reading;
-  N.value=(c?c+" · ":"")+(F.direction==="long"?"Breakout":"Breakdown");}
-function card(rows){return '<section class="pcard">'+rows+"</section>";}
-function kv(k,v){return '<div class="prow sbr"><span class="pk">'+k+'</span><span class="sbv">'+v+"</span></div>";}
-function draw(){var lo=F.direction==="long",h=card(kv("Side",sel("direction",[["long","Long"],["short","Short"]],F.direction))
-    +kv("Unit",sel("unit",[["4h","4H"],["Daily","Daily"]],F.unit)));
-  ["context","setup"].forEach(function(part){h+='<div class="pgh"><span>'+(part==="context"?"Context":"Setup")
-    +'</span><button type="button" class="sbadd" data-add="'+part+'">+ Add</button></div>'
-    +card(F[part].length?F[part].map(function(c,i){return item(part,c,i);}).join("")
-      :'<div class="prow"><span class="pk sbnone">'+(part==="context"?"At least one reading or measure":"None")+"</span></div>");});
-  h+='<div class="pgh"><span>Trigger</span></div>'+card(kv((F.unit==="4h"?"4H":"Daily")+" close "+(lo?"above the high":"below the low")+" of",
-     sel("n",[["20","20 candles"],["55","55 candles"]],F.n)))
-   +'<div class="pgh"><span>Plan</span></div>'+card(kv("Entry up to, % "+(lo?"above":"below")+" the close",'<input data-k="entry_pct" inputmode="decimal" value="'+esc(F.entry_pct)+'">')
-   +kv("Stop",'<b>'+(lo?"Under":"Above")+" the trigger candle</b>")
-   +kv("Target, R",'<input data-k="r" inputmode="decimal" value="'+esc(F.r)+'">')
-   +kv("Valid, candles",'<input data-k="candles" inputmode="numeric" value="'+esc(F.candles)+'">')
-   +kv("Size","<b>Your risk settings</b>"))
-   //: THE PREVIEW (§6.4): the ideas these rules would give at their last close, on the latest data — nothing saved
-   +'<div class="pgh"><span>Preview</span><button type="button" class="sbadd" data-preview="1">Show ideas now</button></div>'
-   +'<section class="pcard" id="sbprev" hidden></section>';
-  Q.innerHTML=h;auto();}
-function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false});}catch(x){return "";}}
-function preview(){var P=document.getElementById("sbprev");P.hidden=false;P.innerHTML='<div class="prow"><span class="pk oi-sk"> </span></div>';
-  fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({fields:F})}).then(function(r){return r.json();}).then(function(j){
-   if(j.say){P.innerHTML='<div class="prow"><span class="pk neg">'+esc(j.say)+"</span></div>";return;}
-   var u=j.unit==="4h"?"4H":"Daily",at=u+" close "+hm(j.close_ms);
-   P.innerHTML=(j.ideas.length?j.ideas.map(function(i){var lo=i.direction==="long";return '<div class="prow"><span class="pk">'+esc(i.coin.replace(/^[a-z]+:/,""))
-     +"<small>"+esc(at)+" · "+(lo?"above ":"below ")+esc(i.level_text)+'</small></span><span class="pv '+(lo?"pos":"neg")+'">'+(lo?"Long":"Short")+"</span></div>";}).join("")
-     :'<div class="prow"><span class="pk">'+(j.late&&!j.no_signal&&!j.undecided
-       ?"The "+esc(at)+" is past its pass<small>Next: "+u+" close "+hm(j.close_ms+(j.unit==="4h"?4:24)*3600000)+"</small>"
-       :"No idea at the "+esc(at))+"</span></div>")
-     //: ITS COVERAGE (GPT review of UX-I2): each market in one of an idea, no signal, data missing, past its close's pass
-     +'<div class="prow"><span class="pk"><small>'+[j.markets+" markets",j.ideas.length+(j.ideas.length===1?" idea":" ideas"),
-       j.no_signal+" no signal",j.undecided+" data missing"].concat(j.late?[j.late+" past the close's pass"]:[]).join(" · ")
-     +"</small></span></div>";})
-  .catch(function(){P.innerHTML='<div class="prow"><span class="pk neg">Not read</span></div>';});}
-Q.addEventListener("change",function(e){var k=e.target.dataset.k,v=e.target.value,r=e.target.closest("[data-part]");if(!k)return;
-  if(r){var c=F[r.dataset.part][+r.dataset.i];
-    if(k==="what"){var w=c.window||"24h";F[r.dataset.part][+r.dataset.i]=v.slice(0,2)==="r:"?{reading:v.slice(2),window:w}
-      :{metric:v.slice(2),window:w,op:"above",value:"0"};}else c[k]=v;}else F[k]=v;draw();});
-Q.addEventListener("click",function(e){var a=e.target.dataset.add,d=e.target.dataset.del,r=e.target.closest("[data-part]");
-  if(e.target.dataset.preview)return preview();
-  if(a){F[a].push(a==="context"?{reading:D.readings[0],window:"24h"}:{metric:"price_change",window:"24h",op:"above",value:"0"});draw();}
-  else if(d&&r){F[r.dataset.part].splice(+r.dataset.i,1);draw();}});
-N.addEventListener("input",function(){T=!!N.value.trim();});
-document.getElementById("sbsave").addEventListener("click",function(){var name=N.value.trim(),
-  id=D.id||name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);say.textContent="";
-  fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({name:name,fields:F,"new":!D.id,auto:!T})}).then(function(r){return r.json().then(function(j){
-   if(r.status!==200){say.textContent=j.say||"Not saved";return;}location.href="/strategies/"+j.id+"/";});})
-  .catch(function(){say.textContent="Not saved";});});
-draw();})();</script>"""
 
 CSS = """<style>
 .pbsw{flex:none;width:44px;height:26px;border-radius:13px;border:1px solid var(--oi-line2);background:var(--oi-raise);position:relative;cursor:pointer}
