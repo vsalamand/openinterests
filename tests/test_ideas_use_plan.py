@@ -64,7 +64,10 @@ def test_an_idea_is_gone_while_its_trade_is_under_way_and_given_back_if_unfilled
     m = manual.create(tmp_path, coin="xyz:GOLD", direction="short", entry={"kind": "limit", "price": "3927.6"},
                       stop="3990.1", target="3802.6", now_ms=NOW, origin=_plan()["origin"])
     gone = _idea()["id"]
-    assert ideas.taken(tmp_path, None) == {gone}                        # under way
+    assert ideas.taken(tmp_path, None) == {gone}                        # under way, the register unread
+    monkeypatch.setattr(manual, "ended", lambda root, ad, x: False)
+    monkeypatch.setattr(manual, "filled", lambda root, ad, x: False)
+    assert ideas.taken(tmp_path, tmp_path) == {gone}                    # under way, read: nothing filled yet
     monkeypatch.setattr(manual, "ended", lambda root, ad, x: True)
     monkeypatch.setattr(manual, "filled", lambda root, ad, x: False)
     assert ideas.taken(tmp_path, tmp_path) == set()                     # ended unfilled: given back
