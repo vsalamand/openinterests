@@ -78,8 +78,12 @@ def _part(c: dict) -> tuple:
     p = c["params"]
     if c["element"] == "m.reading":
         return f"{p['reading']} · {p['window']}", readings.FACTS[p["reading"]]
+    if c["element"] == "m.level":
+        return f"Price vs {p['level']} {SYMBOL[c['comparison']]} {c['values'][0]} %", ""
     from openinterests.research.momentum_breakout import columns
-    return f"{columns.METRICS[p['metric']]['name']} · {p['window']} {SYMBOL[c['comparison']]} {c['values'][0]}", ""
+    unit = readings.unit_of(p["metric"], p["window"])
+    return (f"{columns.METRICS[p['metric']]['name']}{' · ' + unit if unit else ''} {SYMBOL[c['comparison']]} "
+            f"{c['values'][0]}"), ""
 
 
 def parts(d: dict) -> list:
@@ -93,9 +97,24 @@ def parts(d: dict) -> list:
                            f"{t['params'].get('n', '20')}-candle {'high' if long else 'low'}", ""))
     pct = f"{float(comp['entry']['max_over']) * 100:g} %"
     out += [("Plan", f"Entry up to {pct} {'above' if long else 'below'} the trigger close", ""),
-            ("Plan", f"Stop {'under' if long else 'above'} the trigger candle", ""),
-            ("Plan", f"Target {comp['target']['r']} R", ""), ("Plan", f"Valid {comp['validity']['n']} candles", "")]
+            ("Plan", "Stop " + stop_words(comp["stop"], long), ""),
+            ("Plan", "Target " + target_words(comp["target"]), ""), ("Plan", f"Valid {comp['validity']['n']} candles", "")]
     return out
+
+
+def stop_words(s: dict, long: bool) -> str:
+    """§6.4's stop in the validated Builder's words."""
+    from .levels import NAMES
+    side = "under" if long else "above"
+    return {"signal_extreme": f"{side} the trigger candle",
+            "extreme_n": f"{side} the {s.get('n')}-candle {'low' if long else 'high'}",
+            "level": f"{side} {s.get('period')} · {NAMES.get(s.get('level'), s.get('level'))}",
+            "share": f"{float(s.get('share') or 0) * 100:g} % {'below' if long else 'above'} the entry"}[s["kind"]]
+
+
+def target_words(t: dict) -> str:
+    from .levels import NAMES
+    return f"{t['r']} R" if t["kind"] == "r_multiple" else f"{t['period']} · {NAMES.get(t['level'], t['level'])}"
 
 
 def fiche(root, ident) -> str:

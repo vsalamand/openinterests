@@ -80,9 +80,10 @@ def _value(metric: str, x) -> str:
 
 
 def _cond(metric: str, op: str, v, window: str) -> str:
-    from . import markets_filters as mf
+    from . import markets_filters as mf, readings
     amt = "0" if columns.number(v[0]) == 0 else mf.amount(metric, v[0])
-    return f"{window} · {SYMBOL[op]} {amt}"
+    unit = readings.unit_of(metric, window)
+    return f"{unit} · {SYMBOL[op]} {amt}" if unit else f"{SYMBOL[op]} {amt}"
 
 
 def _line(metric: str, cond: str, then, now) -> str:
@@ -100,8 +101,14 @@ def _part(v: dict, row: dict) -> str:
         return "".join(_line(c["metric"], _cond(c["metric"], c["op"], c["v"], w), then.get(c["metric"]),
                              columns.value(row, c["metric"], w)) for c in readings.where(v["params"]["reading"]))
     p = v["params"]
+    if v["element"] == "m.level":
+        #: THE PRICE AGAINST A LEVEL OF DATA, as Data says it: « price −4.4 % »
+        def pc(x):
+            return "—" if x is None else h(f"{D(str(x)):+.1f}%")
+        return (f'<div class="il"><span>Price vs {h(p["level"])}<small>{SYMBOL[v["comparison"]]} {h(v["values"][0])}%</small>'
+                f'</span><b>{pc(v["value"])}<small>now {pc(readings.level_gap(row, p["level"]))}</small></b></div>')
     return _line(p["metric"], _cond(p["metric"], v["comparison"], v["values"], p["window"]), v["value"],
-                 columns.value(row, p["metric"], p["window"]))
+                 readings.measure(row, p["metric"], p["window"]))
 
 
 def _trigger_words(idea: dict) -> str:

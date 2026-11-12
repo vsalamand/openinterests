@@ -106,6 +106,17 @@ def simple_rules(fields: dict) -> dict:
         for c in items:
             #: A CARD SWITCHED OFF IS KEPT, NOT READ (the validated Builder's « On » switch)
             off = {"enabled": False} if c.get("on") is False else {}
+            if c.get("level"):
+                #: THE PRICE AGAINST A LEVEL OF DATA, in % (an average or a VWAP)
+                if c["level"] not in readings.LEVELS or c.get("op") not in ("above", "below"):
+                    raise ValueError("the price above or below a level of Data")
+                try:
+                    Decimal(str(c.get("value") or "0"))
+                except InvalidOperation:
+                    raise ValueError("a level's % is a number") from None
+                crit.append({"element": "m.level", "params": {"level": c["level"]}, "comparison": c["op"],
+                             "values": [str(c.get("value") or "0")], "role": role, **off})
+                continue
             if c.get("window") not in readings.WINDOWS:
                 raise ValueError("a period among 1h, 4h, 24h, 7d")
             if c.get("reading"):

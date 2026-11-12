@@ -156,3 +156,29 @@ def test_data_conditions_stay_out_of_the_builder_until_its_four_parts():
     listed = {m["id"] for f in catalogue.payload()["families"] for m in f["metrics"]}
     assert not listed & set(doc.DATA_ELEMENTS)
     assert not set(doc.EDITABLE_ELEMENTS) & set(doc.DATA_ELEMENTS)
+
+
+def test_context_and_setup_read_every_family_measure_and_level_of_data():
+    """Vincent's GO (UX-I2): « Context et Setup doivent reprendre les familles, mesures et lectures de Data » — every
+    measure Data shows by family, read in its own unit (RSI and ADX on the period's candles, Funding per hour, the day's
+    volatility), the price against a level of Data in %, a card switched off kept but never read."""
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import metrics, readings
+    from openinterests.research.strategies import evaluate as ev, starting
+    shown = {m for f in metrics.FAMILIES for m in f["metrics"]} - {"ob_depth"}          # the book: the browser's, live
+    assert set(doc.DATA_METRICS) == shown and set(readings.MEASURES) == {f["id"] for f in metrics.FAMILIES}
+    row = {"rsi": {"1D": D("72")}, "funding": D("0.0001"), "volatility": {"1D": D("3.1")}, "mark": D("110"),
+           "levels": {"EMA 200 · 1W": D("100")}, "volume": D("9e6")}
+    assert readings.measure(row, "rsi", "24h") == D("72") and readings.measure(row, "funding", "7d") == D("0.01")
+    assert readings.measure(row, "volatility", "1h") == D("3.1") and readings.level_gap(row, "EMA 200 · 1W") == D("10.00")
+    rules = starting.simple_rules({"direction": "long", "unit": "4h", "n": "20",
+                                   "context": [{"reading": "Spot bid", "window": "24h", "on": False},
+                                               {"level": "EMA 200 · 1W", "op": "above", "value": "0"}],
+                                   "setup": [{"metric": "rsi", "window": "24h", "op": "above", "value": "70"}]})
+    crit = rules["selection"]["criteria"]
+    assert crit[0]["enabled"] is False and crit[1]["element"] == "m.level"
+    r = ev.Reading(coin="X", signal_candle_ms=0, at_ms=1, four_hours=[], candles={}, closed_at_ms=0, markets=row)
+    assert ev.judge(crit[1], r).state == ev.PASS and ev.judge(crit[2], r).state == ev.PASS
+    with pytest.raises(ValueError, match="at least one Context"):
+        starting.simple_rules({"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h",
+                                                                                "on": False}]})
