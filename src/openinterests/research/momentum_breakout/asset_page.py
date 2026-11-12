@@ -38,7 +38,7 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
 
 
-def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
+def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
     hour. A value not read: the placeholder."""
@@ -54,7 +54,12 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
         fund = ("—" if fr is None else
                 f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}% '
                 f'<span class="{"neg" if fr < 0 else "pos"}">({columns.pct(fr * 24 * 365 * 100)} APR)</span>')
-        stats = (f'<div class="kst"><div><em>Mark</em><b class="big"><span data-px>{h(ui.price_text(f["mark"]))}</span> {chg}</b></div>'
+        #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
+        #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
+        #: `live_mark`, loading until the order network's own price arrives
+        mark = (ui.skeleton("span", attrs=" data-px") if live_mark
+                else f'<span data-px>{h(ui.price_text(f["mark"]))}</span>')
+        stats = (f'<div class="kst"><div><em>Mark</em><b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
                  f'<div><em>Funding</em><b>{fund}</b></div>'
@@ -1092,7 +1097,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: then the panel; from anywhere else the panel first (a6)
     first = " hfirst" if active == "History" else ""
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside">{ideas_html}{panel(dict(state, funding_rate=(f or {}).get("funding")))}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
