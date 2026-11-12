@@ -123,8 +123,7 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     assert row(html, "CVD Perps $", "24h") == "−2.6% of volume · Binance −$332.4M"
     assert html.index("CVD Spot $") < html.index("CVD Perps $")
     #: EACH FAMILY'S ⓘ, ITS SHEET: a crypto's Positioning with its common readings
-    assert _re.findall(r'<div class="dfh"><span>([^<]+)</span>', html) == ["Readings", "Activity", "Price", "Positioning", "Flows",
-                                                                              "Risk &amp; liquidity"]   # « Readings » first (Trade Ideas §5.5)
+    assert _re.findall(r'<div class="dfh"><span>([^<]+)</span>', html) == ["Readings", "Activity", "Positioning", "Flows", "Risk &amp; liquidity", "Price"]   # « Readings » first (Trade Ideas §5.5), Price last (Vincent, UX-I2)
     sheet = html.split('<template id="oidat-positioning"')[1].split("</template>")[0]
     assert "Common readings" in sheet and "Price down, open interest up" in sheet
     assert "hourly data to" in text(html)
