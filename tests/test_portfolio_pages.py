@@ -65,11 +65,12 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
 def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
     page = ui.shell("Trade journal", "Portfolio", portfolio_page.frame("Trade journal", "<p>x</p>"))
     assert '<a class="on" href="portfolio/">Portfolio</a>' in page and '<nav class="tabs">' in page
-    #: THE ONE WAY BACK, THE ROUND BUTTON BESIDE THE TITLE (Vincent, UX-I2: « ce bouton Back est horrible »)
-    from openinterests.research.momentum_breakout import market
-    assert market.back("portfolio/") + '<div class="ptitle">Trade journal</div><p>x</p>' in page and "‹ Back" not in page
+    #: PORTFOLIO'S TABS ON EVERY PAGE, ITS OWN LIT, NEVER A WAY BACK (Vincent, UX-I2: « fais comme sur pump.fun ou
+    #: Hyperliquid »); the tab says the page, no title under it
+    assert portfolio_page.nav("Trade journal") + "<p>x</p>" in page and "‹ Back" not in page
+    assert '<a href="portfolio/journal/" class="on" aria-current="page">Trade journal</a>' in page
     home = portfolio_page.frame("Portfolio", "<p>y</p>")
-    assert "pback" not in home and "pviews" not in home and "ptitle" not in home
+    assert portfolio_page.nav("Portfolio") in home and "‹ Back" not in home and "pviews" not in home and "ptitle" not in home
     assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Playbook", "Settings"]
     assert portfolio_page.file_of("Portfolio") == "portfolio/index.html"
 
@@ -108,6 +109,6 @@ def test_settings_notifications_the_account_the_network_never_the_risk(tmp_path,
     page = files["portfolio/settings/index.html"]
     rows = re.findall(r'class="pset"[^>]*><span>([^<]+)</span><b>([^<]+)</b>', page)
     assert rows == [("Notifications", "›"), ("Account", "0x2e50…6ba7"), ("Network", "Testnet")]
-    assert 'href="profile/notifications/"' in page and '<div class="ptitle">Settings</div>' in page
+    assert 'href="profile/notifications/"' in page and portfolio_page.nav("Settings") in page
     for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
-        assert gone not in page.split('<div class="pfo')[1]
+        assert gone not in page.split('<div class="pfo')[1].split("</nav>", 1)[1]      # the body; the tabs name Risk

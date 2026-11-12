@@ -38,12 +38,6 @@ def circuit_info() -> str:
     from . import network
     return network.info_url(network.current())
 BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg>'
-
-
-def back(href: str, *, cls: str = "", attrs: str = "") -> str:
-    """THE ONE WAY BACK OF A PAGE (Vincent, UX-I2, 2026-11-12: « ce bouton Back est horrible »): the asset page's round
-    button, its chevron, beside the page's title — never the text link « ‹ Back »."""
-    return (f'<a class="backbtn pback{(" " + cls) if cls else ""}" href="{href}" aria-label="Back"{attrs}>{BACK}</a>')
 CHEV = '<svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"></path></svg>'
 
 CSS = """

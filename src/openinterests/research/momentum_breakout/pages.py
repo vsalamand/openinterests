@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 from openinterests.research.paper import dashboard
 
 from . import levels as plan_levels
-from . import market, sessions
+from . import sessions
 from . import ui
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -1643,7 +1643,8 @@ def fiche_page(f, snap, ctx) -> str:
     value, cls = _result_value(res)
     plus = _plus_2r_event(f)
     etat = {"active": "FOLLOWED", "closed": "ENDED"}[f["status"]]
-    body = [market.back("portfolio/journal/"),
+    from .portfolio_page import nav
+    body = [nav("Trade journal"),
             f'<div class="state"><b>{etat}</b><span class="sec">{h(coin)} LONG · '
             f'Momentum Breakout · {version_of(f)}</span></div>',
             f'<div class="hero" style="padding-top:8px"><div class="big {cls}">{h(value)}</div>'

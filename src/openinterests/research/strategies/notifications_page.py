@@ -9,7 +9,8 @@ import json
 
 from openinterests.research import recaps
 
-from openinterests.research.momentum_breakout import market, profile_page, ui
+from openinterests.research.momentum_breakout import profile_page, ui
+from openinterests.research.momentum_breakout.portfolio_page import nav as _nav
 
 HREF = "/profile/notifications"
 
@@ -96,7 +97,7 @@ def page(*, prefs: dict, strategies: list) -> str:
     #: REACHED FROM PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): its way back there
     #: SETTINGS' FRAME (overall review 52, an ordinary correction authorised by Vincent on 2026-11-10): « ‹ Back » and
     #: the title, as Settings', Risk's and Set my risk's
-    body = (profile_page.CSS + CSS + '<div class="pf">' + market.back("portfolio/settings/") + ''
+    body = (profile_page.CSS + CSS + '<div class="pf">' + _nav("Settings") + ''
             f'<div class="ptitle">Notifications</div>{data}'
             '<div class="pgh"><span>Opportunity recaps</span></div>'
             f'<section class="pcard" id="nfrec"><div class="nsum">{ui.h(recaps.summary(prefs))}</div></section>'

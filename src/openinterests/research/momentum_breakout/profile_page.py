@@ -176,8 +176,8 @@ def set_page(*, alloc, dd, risk, account) -> str:
         f'<button type="button" class="btn go" data-save="3">Save</button></section>')
     data = (f' data-first="{first}" data-account="{"" if not account else D(str(account))}"'
             f' data-capital="{"" if alloc is None else D(str(alloc))}"')
-    from .market import back as _back
-    back = _back("portfolio/risk/", cls="mrback", attrs=" data-from")
+    from .portfolio_page import nav
+    back = nav("Risk")
     return ui.shell("Set my risk", "Portfolio", f'<div class="oacct">{back}<div class="mrisk"{data}>{steps}</div></div>' + SET_JS,
                     tabs=False)
 

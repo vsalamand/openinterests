@@ -15,7 +15,8 @@ from __future__ import annotations
 import json
 from html import escape as h
 
-from openinterests.research.momentum_breakout import market, readings, ui
+from openinterests.research.momentum_breakout import readings, ui
+from openinterests.research.momentum_breakout.portfolio_page import nav as _nav
 
 from . import document as doc
 from . import starting, store
@@ -41,7 +42,7 @@ def switch(ident: str, on: bool, *, disabled: bool = False) -> str:
 
 def page(root) -> str:
     """The Playbook's page: its way back to Portfolio, its title and its list, in the column of its fiche and Builder."""
-    return ('<div class="pf">' + market.back("portfolio/") + '<div class="ptitle">Playbook</div>'
+    return ('<div class="pf">' + _nav("Playbook")
             + listing(root) + "</div>")
 
 
@@ -114,7 +115,7 @@ def fiche(root, ident) -> str:
               'Evaluation</span><span class="pv">Not evaluated</span></div>'
               f'<a class="prow" href="/portfolio/journal/?strategy={h(ident)}"><span class="pk">Your trades</span>'
               f'<span class="pv">{trades} ›</span></a></section>')
-    head = (f'<div class="pbh">{market.back("portfolio/playbook/")}<div class="ptitle">{h(name)}</div>'
+    head = (f'{_nav("Playbook")}<div class="pbh"><div class="ptitle">{h(name)}</div>'
             f'{switch(ident, ident in store.observed(root))}</div>'
             f'<div class="pbsub">{h(sub(d))}</div>')
     acts = (f'<div class="pbact"><a class="btn wide" href="strategies/{h(ident)}/simple/">Edit</a>'
@@ -146,7 +147,7 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     payload = json.dumps(data).replace("</", "<\\/")
     sw = switch(ident, ident in store.observed(root)) if ident else ""
     return (f'<div class="pf" id="oisb">'
-            f'<div class="pbh">{market.back("portfolio/playbook/")}<input id="sbname" class="pbname" maxlength="32" placeholder="Name" value="{h(name)}"'
+            f'{_nav("Playbook")}<div class="pbh"><input id="sbname" class="pbname" maxlength="32" placeholder="Name" value="{h(name)}"'
             f' aria-label="Name">{sw}</div>'
             '<div id="sbform"></div><div id="sbsay" class="neg"></div>'
             '<button type="button" class="btn go pbsave" id="sbsave">Save</button></div>'
@@ -252,7 +253,7 @@ CSS = """<style>
 .pbsw.on{background:rgba(74,222,128,.25);border-color:var(--oi-up)}.pbsw.on::after{left:21px;background:var(--oi-up)}
 .pbsw[disabled]{opacity:.4;cursor:default}
 .pbh{display:flex;align-items:center;gap:12px;padding-top:12px}.pbh .ptitle{flex:1;min-width:0;padding:0}
-.pbh .pback{margin:0}.pf>.pbsub{padding-left:52px}
+
 .pbsub{margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .pbname{flex:1;min-width:0;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;
  color:var(--oi-text);font:inherit;font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.01em}
