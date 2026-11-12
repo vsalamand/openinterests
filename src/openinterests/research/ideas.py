@@ -46,6 +46,12 @@ LATE = "late"
 COVER_MS = 75 * 60_000
 
 
+def receivable(close_ms: int, at_ms: int) -> bool:
+    """THE ONE RULE OF A CLOSE'S PASS (§3, §4.3): a close is judged — and its idea shown — only by the pass that covers
+    it, `COVER_MS` after it; the judge, `live` (every surface) and the Builder's preview read it here."""
+    return int(at_ms) - int(close_ms) <= COVER_MS
+
+
 def active(root) -> list:
     """The simple strategies in service: each observed version whose plan is a simple strategy's."""
     out = []
@@ -111,7 +117,10 @@ def save(root, book: dict, *, now_ms: int) -> None:
 
 def live(book: dict, *, strategies: "set | None" = None) -> list:
     """The ideas not ended — of the strategies given, when given —, newest first (Markets' order, §4.2)."""
+    #: NEVER AN IDEA JUDGED TOO LATE, from the first render after its rule's deployment — before any pass ends it
+    #: (GPT review of UX-I2): its values are not those of its trigger
     out = [i for i in book["ideas"].values() if not i.get("end")
+           and receivable(i["close_ms"], i.get("judged_at_ms") or i["close_ms"])
            and (strategies is None or i["strategy"] in strategies)]
     return sorted(out, key=lambda i: (-int(i["close_ms"]), i["coin"], i["strategy"]))
 
@@ -229,7 +238,7 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
     for idea in book["ideas"].values():
         if idea["coin"] != r.coin or idea.get("end"):
             continue
-        late = int(idea.get("judged_at_ms") or idea["close_ms"]) - int(idea["close_ms"]) > COVER_MS
+        late = not receivable(idea["close_ms"], idea.get("judged_at_ms") or idea["close_ms"])
         end = ({"reason": LATE, "at_ms": now_ms} if late else {"reason": OFF, "at_ms": now_ms}
                if idea["strategy"] not in ids else _touched(idea, r)
                or ({"reason": EXPIRED, "at_ms": idea["valid_until_ms"]} if now_ms >= idea["valid_until_ms"] else None))
@@ -245,7 +254,7 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
             continue
         #: THE PASS THAT COVERS THE CLOSE (§3, §4.3; independent review, UX-I2): its Context and Setup are the facts of then
         #: — a close found later (a strategy switched on mid-unit, a market reached late) is never judged on later facts
-        if r.at_ms - close_ms > COVER_MS:
+        if not receivable(close_ms, r.at_ms):
             out["why"][d["id"]] = "its close is past the pass that covers it"
             book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
             continue
@@ -386,7 +395,9 @@ def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, tra
 def preview(root, fields: dict, *, now_ms: int) -> dict:
     """THE IDEAS A SIMPLE STRATEGY WOULD GIVE AT ITS LAST CLOSE, judged as the hourly pass judges (`Judge`), on what
     that pass kept: each market's facts at its instant, its kept 4h candles and Daily series, the capture current then.
-    `{"unit", "close_ms", "ideas": [{coin, direction, level, close}], "markets", "undecided"}`. No backtest, nothing
+    `{"unit", "close_ms", "ideas": [{coin, direction, level, close}], "markets", "no_signal", "undecided", "late"}` —
+    each market read in exactly one of: an idea, no signal (a decided no), data missing (undecided), its close past the
+    pass that covers it (`receivable`: what the real pass refuses, never shown). No backtest, nothing
     read from the network, nothing saved, nothing switched on; rules outside the four parts are said (`{"say"}`)."""
     from openinterests.research.momentum_breakout import capture, columns
     from openinterests.research.strategies import daily_cache, markets_facts as mf, starting
@@ -401,7 +412,8 @@ def preview(root, fields: dict, *, now_ms: int) -> dict:
     j.latest = lambda t: capture.latest(root, now_ms=t)
     j.bases_at = lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()}
     j.cap = j.bases = None
-    out, n, undecided, close = [], 0, 0, None
+    out, n, close = [], 0, None
+    count = {"no_signal": 0, "undecided": 0, "late": 0}
     for coin, got in sorted((kept.get("markets") or {}).items()):
         t = int((kept.get("at") or {}).get(coin) or 0)
         if not t:
@@ -411,14 +423,17 @@ def preview(root, fields: dict, *, now_ms: int) -> dict:
         r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
                        four_hours=four, candles={"1h": []}, closed_at_ms=t // H * H)
         n += 1
+        last = r.closed_at_ms // STEP[unit] * STEP[unit]
+        close = max(close or 0, last)
+        if not receivable(last, t):
+            count["late"] += 1
+            continue
         idea, why = judge(d, r, j.row(coin, got, t), sz=lambda: 6)
         if idea is None:
-            undecided += why.startswith(UNDECIDED)
+            count["undecided" if why.startswith(UNDECIDED) else "no_signal"] += 1
             continue
-        close = max(close or 0, idea["close_ms"])
         from openinterests.research.momentum_breakout import ui
         out.append({"coin": coin, "direction": idea["direction"], "level": idea["trigger"]["level"],
                     "level_text": ui.price_text(D(idea["trigger"]["level"])),
                     "close": idea["trigger"]["close"], "close_ms": idea["close_ms"]})
-    return {"unit": unit, "close_ms": close or now_ms // STEP[unit] * STEP[unit], "ideas": out, "markets": n,
-            "undecided": undecided}
+    return {"unit": unit, "close_ms": close or now_ms // STEP[unit] * STEP[unit], "ideas": out, "markets": n, **count}
