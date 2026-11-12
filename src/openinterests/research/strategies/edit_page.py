@@ -276,8 +276,10 @@ def edit_page(ident: str, name: str) -> str:
         groups.setdefault(doc.CATALOGUE[e][0], []).append(e)
     cat = {"id": ident, "catalogue": {e: list(doc.CATALOGUE[e][:3]) + [{k: list(v) for k, v in doc.CATALOGUE[e][3].items()}]
                                       for e in doc.EDITABLE_ELEMENTS},
-           "help": {e: list(v) for e, v in words.HELP.items()}, "defaults": {e: list(v) for e, v in words.DEFAULTS.items()},
-           "labels": {e: list(v) for e, v in words.LABELS.items()}, "arity": doc.ARITY, "cmp": CMP,
+           #: Data's readings and measures wait for the simple strategy's Builder (Trade Ideas lot F): not on this page
+           "help": {e: list(v) for e, v in words.HELP.items() if e not in doc.DATA_ELEMENTS},
+           "defaults": {e: list(v) for e, v in words.DEFAULTS.items() if e not in doc.DATA_ELEMENTS},
+           "labels": {e: list(v) for e, v in words.LABELS.items() if e not in doc.DATA_ELEMENTS}, "arity": {k: v for k, v in doc.ARITY.items() if k != "holds"}, "cmp": CMP,
            "percent": list(PERCENT), "groups": [[g, es] for g, es in groups.items()], "risk": RISK}
     kinds = "".join(f'<option value="{k}">{h(words.KINDS[k])}</option>' for k in doc.EDITABLE_RESULTS)
     body = (pages.CSS + CSS + f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a>'

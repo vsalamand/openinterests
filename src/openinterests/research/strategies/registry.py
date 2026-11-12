@@ -56,6 +56,8 @@ DIRECT = {("m.change", "24h"), ("m.change", "7d"), ("m.volume", "24h"), ("m.rela
     | {("m.range_width", "4h"), ("m.range_width", "1D")} \
     | {("m.spot_volume_change", w) for w in ("1h", "4h", "12h", "24h")} \
     | {("m.spot_cvd", w) for w in ("4h", "24h")}                                         # Binance spot's 1h klines (lot C)
+#: DATA'S READINGS AND MEASURES (Trade Ideas mandate §3): judged on the pass's row of Markets' facts, at any of its periods
+DIRECT |= {(e, w) for e in ("m.reading", "m.data") for w in ("1h", "4h", "24h", "7d")}
 
 #: Shown in the catalogue, never offered: (status, reason) per window.
 UNAVAILABLE = {

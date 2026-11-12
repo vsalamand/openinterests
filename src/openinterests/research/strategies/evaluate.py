@@ -68,6 +68,9 @@ class Reading:
     #: unit, its last candle closed by it — at 11:00 the 1h of 11:00, the Daily of 00:00 UTC; None, the rule before
     closed_at_ms: "int | None" = None
     comparators_closed: "dict | None" = None  # the comparators' changes from the Daily closed by `closed_at_ms`
+    #: THE MARKET'S ROW OF MARKETS' FACTS at the judged pass (`columns.facts`): Data's readings and measures (Trade Ideas
+    #: mandate §3); None, not read — their conditions undecidable, never a pass
+    markets: "dict | None" = None
 
 
 def _pct(x) -> str:
@@ -557,6 +560,8 @@ def _generic(f, c, r):
     e, w = c["element"], registry.window(c)
     if e in ("m.structure_abc", "m.structure_abc_short") and f.last:
         return _structure(f, w, short=e == "m.structure_abc_short")
+    if e in ("m.reading", "m.data"):
+        return _data(r, c)
     if e == "level.condition" and sw.is_sweep(c):
         return _sweep(r, c, f)
     if e == "level.condition" and sw.kind(c) == "pivot":
@@ -697,6 +702,26 @@ def _generic(f, c, r):
     what, cmp = ("24 h change" if w == "24h" else "7-day change"), c["comparison"]
     said = f"{what} out of band" if cmp == "between" else f"{what} {'above' if cmp == 'at_most' else 'below'} {_pct(c['values'][0])}"
     return (PASS if ok else FAIL), str(value), at, None if ok else said            # the engine's words
+
+
+def _data(r: Reading, c: dict):
+    """A READING OR A MEASURE OF DATA (Trade Ideas mandate §3), on the market's row of Markets' facts: the reading by its
+    one definition (`readings.judge`), the measure by its column's value against the criterion's — the column's unit;
+    a value not read is undecidable, never a pass."""
+    from openinterests.research.momentum_breakout import columns, metrics, readings
+    p = c["params"]
+    if r.markets is None:
+        return UNDECIDABLE, None, None, "Markets' facts not read"
+    if c["element"] == "m.reading":
+        got = readings.judge(r.markets, p["reading"], p["window"])
+        if got == "unknown":
+            return UNDECIDABLE, None, None, f"{p['reading']} · {p['window']} not read"
+        return (PASS if got == "in" else FAIL), p["reading"], r.at_ms, None
+    x = columns.value(r.markets, p["metric"], p["window"])
+    name = metrics.REGISTRY[p["metric"]]["name"]
+    if x is None:
+        return UNDECIDABLE, None, None, f"{name} · {p['window']} not read"
+    return (PASS if columns.holds(x, c["comparison"], c["values"]) else FAIL), str(x), r.at_ms, None
 
 
 def judge(c: dict, r: Reading, facts: "_Facts | None" = None) -> Verdict:

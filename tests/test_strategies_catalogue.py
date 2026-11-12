@@ -18,7 +18,9 @@ from tests.test_strategies_registry import READINGS
 def test_every_builder_metric_once_with_the_registry_s_statuses():
     p = cat.payload()
     seen = [m["id"] for f in p["families"] for m in f["metrics"]]
-    assert sorted(seen) == sorted(e for e in doc.CATALOGUE if e.startswith("m.") or e == "divergence")
+    #: Data's readings and measures enter the Builder with the simple strategy's four parts (Trade Ideas lot F)
+    assert sorted(seen) == sorted(e for e in doc.CATALOGUE if (e.startswith("m.") and e not in doc.DATA_ELEMENTS)
+                                  or e == "divergence")
     for f in p["families"]:
         for m in f["metrics"]:
             offered = [w for w in m["windows"] if w["status"] in (registry.COMPUTED, registry.CONFIGURABLE, registry.SIGNAL)]

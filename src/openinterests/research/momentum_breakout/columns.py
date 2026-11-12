@@ -55,30 +55,23 @@ VIEWS = (("mine", "My columns"), ("overview", "Overview"), ("pxoi", "Price × op
 VIEW_IDS = tuple(v for v, _ in VIEWS)
 
 
-def _sign(metric: str, op: str) -> dict:
-    return {"metric": metric, "op": op, "v": ["0"]}
+from .readings import SPOT_FLOOR, column as _reading       # THE STANDARD READINGS (Trade Ideas mandate §3): one definition
 
-
-#: FLOWS' SPOT FLOOR (§0quater.5): the three columns ranked by CVD Spot % hold a spot volume of at least $1M over their
-#: period, written under their title and changed in « Combined with » — a share of a few thousand dollars ranks nothing
-SPOT_FLOOR = {"metric": "volume_spot", "op": "at_least", "v": ["1M"]}
 _PROPOSED = {
     "overview": ({"metric": "volume_x", "order": "highest"}, {"metric": "price_change", "order": "highest"},
                  {"metric": "oi_change", "order": "highest"}, {"metric": "funding", "order": "lowest", "window": "%/yr"}),
     #: THE FOUR CASES SIDE BY SIDE, none put forward: ranked by Price %, its sign and Open interest %'s held
-    "pxoi": tuple({"metric": "price_change", "order": o, "name": n,
-                   "where": [_sign("price_change", p), _sign("oi_change", q)]}
-                  for n, o, p, q in (("Price ↑ · OI ↑", "highest", "above", "above"),
-                                     ("Price ↓ · OI ↑", "lowest", "below", "above"),
-                                     ("Price ↑ · OI ↓", "highest", "above", "below"),
-                                     ("Price ↓ · OI ↓", "lowest", "below", "below"))),
-    "flows": ({"metric": "spot_cvd_pct", "order": "highest", "where": [SPOT_FLOOR]},
+    "pxoi": tuple(dict(_reading(r), name=n) for n, r in (("Price ↑ · OI ↑", "Long build-up"),
+                                                          ("Price ↓ · OI ↑", "Short build-up"),
+                                                          ("Price ↑ · OI ↓", "Short covering"),
+                                                          ("Price ↓ · OI ↓", "Long unwinding"))),
+    #: FLOWS' SPOT FLOOR (§0quater.5): the three columns ranked by CVD Spot % hold a spot volume of at least $1M over
+    #: their period, written under their title and changed in « Combined with »
+    "flows": ({"metric": "spot_cvd_pct", "order": "highest", "where": [dict(SPOT_FLOOR)]},
               {"metric": "cvd_perps", "order": "highest"},
               #: SPOT AND PERPS OF OPPOSITE SIGNS: CVD Spot % (the sign of CVD Spot $) and CVD Perps $
-              {"metric": "spot_cvd_pct", "order": "highest", "name": "Spot + · Perps −",
-               "where": [_sign("spot_cvd_pct", "above"), _sign("cvd_perps", "below"), SPOT_FLOOR]},
-              {"metric": "spot_cvd_pct", "order": "lowest", "name": "Spot − · Perps +",
-               "where": [_sign("spot_cvd_pct", "below"), _sign("cvd_perps", "above"), SPOT_FLOOR]}),
+              dict(_reading("Spot bid"), name="Spot + · Perps −"),
+              dict(_reading("Spot offer"), name="Spot − · Perps +")),
 }
 #: A PROFILE THAT NEVER KEPT A FILTER (§0quater.4, A3): 24h and « Volume Perps $ ≥ $1M » — changed and removed as any
 #: criterion; its removal kept like any save, never put back

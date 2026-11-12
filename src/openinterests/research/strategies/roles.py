@@ -29,6 +29,7 @@ ELEMENTS = {
     "m.close_vs_ema": CONDITION, "m.ema_vs_ema": CONDITION, "m.rsi": CONDITION, "m.adx": CONDITION,
     "m.change": CONDITION, "m.volume": CONDITION, "m.volume_change": CONDITION, "m.oi_change": CONDITION,
     "m.spot_volume_change": CONDITION, "m.spot_cvd": CONDITION,
+    "m.reading": CONDITION, "m.data": CONDITION,                     # Data's readings and measures (Trade Ideas §3)
     "m.funding": CONDITION, "m.relative_strength": CONDITION, "m.range_width": CONDITION,
     "m.breakout_high": EVENT, "m.breakdown_low": EVENT, "m.structure_abc": EVENT, "m.structure_abc_short": EVENT,
     "m.body": EVENT, "m.upper_wick": EVENT,
@@ -66,6 +67,11 @@ ROLES = (CONTEXT, TRIGGER, ABSTAIN)
 #: confirmation. A version before keeps its words
 SETUP, ENTRY = "setup", "entry"
 ROLES_V2 = (CONTEXT, SETUP, ENTRY, ABSTAIN)
+#: THE SIMPLE STRATEGY'S PARTS (Trade Ideas mandate §3): its Setup is CONDITIONS (« precondition »), judged with its
+#: Context at the trigger's close; its trigger is the event the engine names « setup », shown « Trigger »
+PRECONDITION = "precondition"
+ROLES_SIMPLE = (CONTEXT, PRECONDITION, SETUP)
+WORDS_SIMPLE = {CONTEXT: "Context", PRECONDITION: "Setup", SETUP: "Trigger"}
 #: their words on the page, the card and the Builder
 WORDS = {CONTEXT: "Context", TRIGGER: "Trigger", ABSTAIN: "Abstains when", SETUP: "Setup", ENTRY: "Entry"}
 #: AN ABSTENTION (Vincent, 2026-10-14): the author sets the ABSTENTION CONDITION itself (« abstains when 24h change
@@ -85,12 +91,14 @@ def declared(c: dict) -> "str | None":
     return c.get("role")
 
 
-def allowed(c: dict, v2: bool = False) -> tuple:
+def allowed(c: dict, v2: bool = False, simple: bool = False) -> tuple:
     """The roles the criterion may take: an event is the trigger; a condition context, or abstain when its
     comparison has an exact complement (a level's close is not one); a retired element none. For a version on its
     units' closes (`v2`), an event on a unit is Setup or Entry, and a condition on a unit may be Entry too (a close
     above a level or an EMA, timeframe mandate §1)."""
     kind = role(c)
+    if simple:                                          # the simple strategy's parts (Trade Ideas mandate §3)
+        return (SETUP,) if kind == EVENT else (CONTEXT, PRECONDITION) if kind == CONDITION else ()
     exact = kind == CONDITION and c.get("comparison") in COMPLEMENT and not c["element"].startswith("level.")
     if v2:
         from .configuration import unit
@@ -107,7 +115,7 @@ def allowed(c: dict, v2: bool = False) -> tuple:
     return ()
 
 
-def check(criteria: list, v2: bool = False) -> list:
+def check(criteria: list, v2: bool = False, simple: bool = False) -> list:
     """`(index, error)` for each criterion whose role does not fit: an unknown role, a role its kind refuses, or a
     criterion without one in a version with roles."""
     if not any(isinstance(c, dict) and "role" in c for c in criteria):
@@ -118,8 +126,8 @@ def check(criteria: list, v2: bool = False) -> list:
             continue                                    # the criterion's own error says why
         if "role" not in c:
             out.append((i, "every criterion of a version with roles has one"))
-        elif c["role"] not in allowed(c, v2):
-            out.append((i, f"{c['role']!r} not in {list(allowed(c, v2))}"))
+        elif c["role"] not in allowed(c, v2, simple):
+            out.append((i, f"{c['role']!r} not in {list(allowed(c, v2, simple))}"))
     return out
 
 
