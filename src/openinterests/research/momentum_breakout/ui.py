@@ -417,11 +417,11 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
    child of the page, the width of Portfolio's own grid, never inside a page's column */
 .btabs.pnav{display:flex!important;box-sizing:border-box;padding:0;margin:4px 16px 0}
 .page:has(>.pnav){max-width:none}
-@media(min-width:900px){.btabs.pnav{max-width:1232px;margin:4px auto 0}}
-@media(min-width:900px) and (max-width:1279px){.btabs.pnav{margin:4px 12px 0}}
+@media (min-width:900px){.btabs.pnav{max-width:1232px;margin:4px auto 0}}
+@media (min-width:900px) and (max-width:1279px){.btabs.pnav{margin:4px 12px 0}}
 /* THE PAGE UNDER ITS TABS (same review): a column of the account keeps its width, its left edge the tabs' */
 /* the left edge of Portfolio's own figures (24 px at 1 280 px): the tabs, then every column under them */
-@media(min-width:900px){.page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:12px;margin-right:auto}
+@media (min-width:900px){.page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:12px;margin-right:auto}
  .page:has(>.pnav)>.oacct{margin-left:-4px;margin-right:auto}.page:has(>.pnav)>.sbb{max-width:1232px}}
 @media(min-width:1280px){.page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:calc((100% - 1232px) / 2)}
  .page:has(>.pnav)>.oacct{margin-left:calc((100% - 1232px) / 2 - 16px)}}

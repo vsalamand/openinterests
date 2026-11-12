@@ -313,7 +313,8 @@ def journal_body(trades, numbers=()) -> str:
         return ui.skeleton("div", cls="blk") * 3
     #: ONE STRATEGY'S TRADES (« Your trades » on its fiche, review of the journeys): `?origin=<its name>` keeps its rows,
     #: says the filter and clears it — the rows say their origin (`origin_of`)
-    return (journal_rows(trades, numbers) or '<div class="empty">No trade closed</div>') + JOURNAL_FILTER_JS
+    rows = journal_rows(trades, numbers)
+    return rows + JOURNAL_FILTER_JS if rows else '<div class="empty">No trade closed</div>'
 
 
 JOURNAL_FILTER_JS = """<script>(function(){var o=new URLSearchParams(location.search).get("origin");if(!o)return;

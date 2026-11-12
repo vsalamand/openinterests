@@ -55,7 +55,9 @@ def test_portfolio_s_position_names_the_idea_it_came_from():
 def test_your_trades_open_only_that_strategy_s_trades():
     """Independent review of the journeys: « Your trades » opened the whole Journal; the Journal now keeps the rows of
     the origin asked (`?origin=`), says the filter and clears it."""
-    page = portfolio_page.journal_body([], ())
+    t = {"coin": "AVAX", "side": "Long", "entry": D("10"), "exit": D("11"), "size": D("1"), "net": D("1"),
+         "fees": D("0"), "closed_ms": 1_762_948_800_000}
+    page = portfolio_page.journal_body([t], ())
     assert 'get("origin")' in page and ".jrow" in page and 'href="portfolio/journal/">Clear' in page
 
 
