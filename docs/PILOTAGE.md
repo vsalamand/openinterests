@@ -32,9 +32,12 @@ options ; leurs connecteurs sont des capacités recensées dans
 envisagée ; aucun connecteur n'en existe. Toute intégration est un arbitrage
 de Vincent (précision du 2026-09-28).
 
-Les stratégies sont en pause dans le parcours présenté à l'utilisateur
-(Vincent, 2026-11-03) ; leur compatibilité future reste voulue, leur code et
-leurs contrats sont conservés (`docs/README.md` §2).
+Les stratégies reviennent **pour les idées** (mandat Trade Ideas, ratifié par
+Vincent le 2026-11-12, `docs/machine/IDEAS-MANDATE.md`) : une stratégie active
+dit, à la clôture de son déclencheur, quel trade elle propose, pourquoi et avec
+quel plan ; l'utilisateur prend le plan ou non. Aucune proposition, aucune
+carte Approve, aucun ordre ne part d'une stratégie ; les trois stratégies de
+départ ne sont pas évaluées.
 
 Ce que le cap n'est plus : un produit éditorial (roadmaps v1 → v4) ; une
 machine de recherche d'edge (décision Vincent 2026-09-24 : V5.2 K1, E2-K1 et
@@ -52,8 +55,8 @@ qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TEST
 Inchangés : la confirmation par l'utilisateur de chaque ordre, le risque du Profil, les protections, le disjoncteur et
 le contrôle de retrait. Mainnet garde son propre GO.
 
-**Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées et
-les stratégies en pause.
+**Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées.
+Le mandat Trade Ideas (ratifié le 2026-11-12) lève la pause pour les idées seulement, à mesure de ses lots.
 
 **En service sur le VPS : `83775b67`** (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
 écrans le 2026-11-10 (#1267, mandat `docs/machine/PORTFOLIO-MANDATE.md` rév. 3.4, contrat de capital R6 #1264) :
@@ -215,6 +218,18 @@ Vincent a tranché six points le 2026-11-03. La phase rend la page de l'actif fi
 jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
+
+**Chantier en cours (depuis le 2026-11-12) : Trade Ideas** — « Quels sont mes prochains trades, pourquoi, et qu'est-ce
+que j'attends pour agir ? » Mandat `docs/machine/IDEAS-MANDATE.md`, révision 7, **ratifié par Vincent le 2026-11-12**
+(« ok ratifié et go ») après la revue GPT ciblée (4/5, objection fermée) ; cadrage, maquettes version 7.6 et revues :
+`openinterests-reviews/55-approach-plan-cadrage/`, page https://claude.ai/artifact/RXFnzjDD3qEt59RoMVkFjZ.
+- Trois stratégies simples actives à l'installation, non évaluées : Spot bid · Breakout, Short build-up · Breakdown,
+  Volume spike · Breakout ; leurs idées dans Markets (Explore, Trade Ideas), sur la page de l'actif (carte centrée sur
+  la décision) et dans le récapitulatif Telegram existant ; « Use this plan » pré-remplit un ordre limite à la borne
+  du plan ; Data gagne le bloc « Readings », les moyennes mobiles, les VWAP et la volatilité contre son historique.
+- Lots A → B → (C ‖ D) → E et E+ → G → F ; 3 450 – 5 000 lignes, 10 à 14 PR, arrêt au 18e jour après le premier
+  commit. Un checkpoint, **UX-I2** : les vrais écrans des sept parcours sur Testnet, avec les preuves du §11.
+- Opus construit ; A et B, sans écran, se mergent sur CI verte et se déploient sous l'autorisation permanente Testnet.
 
 **Livré et déployé le 2026-11-11 : mieux comprendre et utiliser les métriques** (mandat
 `docs/machine/METRICS-MANDATE.md`, révision 4 ; cadrage et maquettes `openinterests-reviews/54-metrics-cadrage/`,
