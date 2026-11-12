@@ -62,7 +62,7 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
             "windows": list(readings.WINDOWS), "facts": readings.FACTS,
             "levels": LEVEL_NAMES, "periods": list(LEVEL_PERIODS)}
     payload = json.dumps(data).replace("</", "<\\/")
-    return (f'<div class="sbb">{nav("Playbook")}'
+    return (f'{nav("Playbook")}<div class="sbb">'
             '<div class="btop"><div class="brow"><h1 id="bname" role="button" tabindex="0"></h1><div class="bst" id="bstates"></div>'
             '<button class="bbtn pri" id="bsave">Save</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div>'
@@ -221,8 +221,6 @@ el("bsave").onclick=function(){var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9
 auto();render();})();</script>"""
 
 CSS = """<style>
-.sbb .btabs.pnav{display:flex!important;padding:0 16px;margin:4px 0 0}
-@media(min-width:900px){.sbb .btabs.pnav{max-width:1180px;margin:4px auto 0}}
 .sbb .btop{position:static}.sbb #bname{cursor:pointer}
 /* CENTRED ON A DESKTOP, as the account's pages; the name whole, on two lines if it must (never cut) */
 .page:has(.sbb){max-width:none}.sbb{max-width:1180px;margin:0 auto}

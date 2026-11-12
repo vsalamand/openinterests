@@ -291,6 +291,9 @@ nav.desk{display:none}
 .pbal.oi-sk{min-width:6em;min-height:36px}
 .pfmenu{position:relative;flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--oi-line);color:var(--oi-text);
  font-size:var(--oi-fs-lg);letter-spacing:1px;line-height:1;cursor:pointer}
+/* Stats, a phone's (review of the journeys): the button of a chip, its word, never ⋯ */
+.pfmenu.pfstats{width:auto;height:32px;padding:0 14px;border-radius:999px;font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.btabs.pnav a .odot{margin-left:4px}
 .pchg{margin-top:2px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
 .pchg.oi-sk{min-width:8em}
 [data-per]{display:none}
@@ -409,8 +412,21 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 /* PORTFOLIO'S TABS (UX-I2): the asset page's tabs as links, at the top of every Portfolio page */
 .btabs a{padding:14px 0 12px;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;
  border-bottom:2px solid transparent;white-space:nowrap;text-decoration:none}.btabs a.on{color:var(--oi-text);border-bottom-color:var(--oi-up)}
-.pnav{margin:4px 0 0}.pfo>.pnav{margin:4px 16px 0}.btabs.pnav{padding:0}
+/* ONE PLACE ON EVERY PORTFOLIO PAGE (review of the journeys, 2026-11-12: the tabs moved between pages): a direct
+   child of the page, the width of Portfolio's own grid, never inside a page's column */
+.btabs.pnav{display:flex!important;box-sizing:border-box;padding:0;margin:4px 16px 0}
+.page:has(>.pnav){max-width:none}
+@media(min-width:900px){.btabs.pnav{max-width:1232px;margin:4px auto 0}}
+@media(min-width:900px) and (max-width:1279px){.btabs.pnav{margin:4px 12px 0}}
+/* THE PAGE UNDER ITS TABS (same review): a column of the account keeps its width, its left edge the tabs' */
+/* the left edge of Portfolio's own figures (24 px at 1 280 px): the tabs, then every column under them */
+@media(min-width:900px){.page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:12px;margin-right:auto}
+ .page:has(>.pnav)>.oacct{margin-left:-4px;margin-right:auto}.page:has(>.pnav)>.sbb{max-width:1232px}}
+@media(min-width:1280px){.page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:calc((100% - 1232px) / 2)}
+ .page:has(>.pnav)>.oacct{margin-left:calc((100% - 1232px) / 2 - 16px)}}
 @media(max-width:899px){.btabs.pnav{gap:14px}}
+/* a task's page (Set my risk, no bottom bar): its tabs where every other Portfolio page has them */
+body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail .page>.btabs.pnav{margin-top:-4px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
 .psets{padding:0 16px}.pset{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:54px;
  border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md);color:var(--oi-text)}.pset b{font-weight:500;color:var(--oi-sub)}.fig.osz{font-size:var(--oi-fs-sm);font-weight:400;color:var(--oi-sub)}
@@ -814,11 +830,10 @@ def account_chip(network: "str | None") -> str:
     if not ACCOUNT:
         return ""
     from .profile import short_address
+    #: THE ACCOUNT, ITS PORTFOLIO (review of the journeys, 2026-11-12): Portfolio's tabs reach its pages — the menu
+    #: that repeated them is gone; the green dot stays while the risk profile is not complete
     dot = DOT if risk_incomplete() else ""
-    who = " · ".join(x for x in (short_address(ACCOUNT), network) if x)
-    links = "".join(f'<a class="mrow" href="{href}">{h(t)}{dot if t == "Risk" else ""}</a>' for t, href in ACCOUNT_LINKS)
-    return (f'<button type="button" class="achip" data-sheet="oiacct">{h(short_address(ACCOUNT))} ▾{dot}</button>'
-            + sheet("oiacct", who, links))
+    return f'<a class="achip" href="portfolio/" aria-label="Portfolio">{h(short_address(ACCOUNT))}{dot}</a>'
 
 
 def info(text: str) -> str:

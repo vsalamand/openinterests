@@ -42,7 +42,7 @@ def switch(ident: str, on: bool, *, disabled: bool = False) -> str:
 
 def page(root) -> str:
     """The Playbook's page: its way back to Portfolio, its title and its list, in the column of its fiche and Builder."""
-    return ('<div class="pf">' + _nav("Playbook")
+    return (_nav("Playbook") + '<div class="pf">'
             + listing(root) + "</div>")
 
 
@@ -135,12 +135,12 @@ def fiche(root, ident) -> str:
               'Evaluation</span><span class="pv">Not evaluated</span></div>'
               f'<a class="prow" href="/portfolio/journal/?strategy={h(ident)}"><span class="pk">Your trades</span>'
               f'<span class="pv">{trades} ›</span></a></section>')
-    head = (f'{_nav("Playbook")}<div class="pbh"><div class="ptitle">{h(name)}</div>'
+    head = (f'<div class="pbh"><div class="ptitle">{h(name)}</div>'
             f'{switch(ident, ident in store.observed(root))}</div>'
             f'<div class="pbsub">{h(sub(d))}</div>')
     acts = (f'<div class="pbact"><a class="btn wide" href="strategies/{h(ident)}/simple/">Edit</a>'
             f'<a class="btn wide" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
-    return f'<div class="pf">{head}{lines}{acts}</div>' + JS
+    return f'{_nav("Playbook")}<div class="pf">{head}{lines}{acts}</div>' + JS
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:

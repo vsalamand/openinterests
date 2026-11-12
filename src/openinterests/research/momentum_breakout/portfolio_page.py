@@ -22,9 +22,11 @@ def nav(current: str) -> str:
     """PORTFOLIO'S TABS, ALWAYS THERE (Vincent, UX-I2, 2026-11-12: « fais comme sur pump.fun ou Hyperliquid », never a
     way back of its own): Portfolio · Risk · Trade journal · Playbook · Settings, the page's own — or its parent's —
     lit; the asset page's tabs (`asset_page.tabs`, `.btabs`), as links."""
+    #: THE GREEN DOT ON RISK while the risk profile is not complete (§1.2) — the menus that carried it are gone
+    dot = ui.DOT if ui.risk_incomplete() else ""
     return ('<nav class="btabs pnav" aria-label="Portfolio">'
             + "".join(f'<a href="{href[1:]}"' + (' class="on" aria-current="page"' if n == current else "")
-                      + f">{ui.h(n)}</a>" for n, href in PAGES) + "</nav>")
+                      + f">{ui.h(n)}{dot if n == 'Risk' else ''}</a>" for n, href in PAGES) + "</nav>")
 
 
 def file_of(name: str) -> str:
@@ -37,14 +39,14 @@ def frame(name: str, body: str, numbers=()) -> str:
     « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
     (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        return (f'<div class="pfo">{nav("Portfolio")}</div><div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>'
+        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>'
                 f'{side_cards(numbers)}</div>'
                 + ui.sheet("oistats", "", STATS))
     #: THE ACCOUNT'S PAGES, ONE COLUMN ON A DESKTOP (Vincent, 2026-11-10: pages drawn for a desktop, never a window
     #: over another): Risk and Settings centred, as Notifications and Set my risk
     acct = " oacct" if name in ("Risk", "Settings") else ""
     #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
-    return f'<div class="pfo{acct}">{nav(name)}{body}</div>'
+    return f'{nav(name)}<div class="pfo{acct}">{body}</div>'
 
 
 def former(path: str) -> str:
@@ -103,14 +105,10 @@ def paused(state) -> bool:
 
 
 def menu() -> str:
-    """⋯ AND ITS MENU (§1.1), a phone's: Risk · Stats · Trade journal · Playbook · Settings; the green dot on ⋯ and on
-    Risk while the risk profile is not complete. Hidden on a desktop, where the account chip opens the same pages."""
-    dot = ui.DOT if ui.risk_incomplete() else ""
-    rows = "".join(
-        (f'<button type="button" class="mrow" data-sheet="oistats">{ui.h(t)}</button>' if href[0] == "#"
-         else f'<a class="mrow" href="{href}">{ui.h(t)}{dot if t == "Risk" else ""}</a>') for t, href in MENU)
-    return (f'<button type="button" class="pfmenu" aria-label="Menu" data-sheet="oimenu" data-anchor>⋯{dot}</button>'
-            + ui.sheet("oimenu", "", rows))
+    """STATS, ON A PHONE (§1.1; review of the journeys, 2026-11-12): Portfolio's tabs reach Risk, the Trade journal, the
+    Playbook and Settings — ⋯ repeated them; what it alone opened, the Stats, is its button. Hidden on a desktop, where
+    the Stats are a card beside the curve."""
+    return '<button type="button" class="pfmenu pfstats" data-sheet="oistats">Stats</button>'
 
 
 def head(pf, state, *, now_ms: int) -> str:
