@@ -118,12 +118,14 @@ def test_a_market_the_order_s_network_does_not_trade_is_counted_apart():
     (columns.IDEAS_ALL, [], IDEAS, ["No active strategy", "<b>No ideas</b>", 'href="/portfolio/playbook/">Choose strategies<']),
     ({"kind": "ideas", "strategies": ["volume-spike-breakout"], "name": "Volume spike · Breakout"}, STRATS, IDEAS,
      [">Inactive<", "<b>No ideas</b>"]),
-    (columns.IDEAS_ALL, STRATS, [], ["From 2 active strategies", "<b>No ideas</b>", '<div class="rfoot">0 ideas</div>']),
+    #: NO IDEA: WHEN THE NEXT CAN COME, never « 0 ideas » under « No ideas » (review of the journeys, 2026-11-12)
+    (columns.IDEAS_ALL, STRATS, [], ["From 2 active strategies", "<b>No ideas</b>", '<span class="sub">Next close <time data-at=']),
 ])
 def test_its_states_without_a_sentence(spec, strategies, ideas, says):
     html = _col(spec, strategies=strategies, ideas=ideas)
     assert all(x in html for x in says), html
     assert "Choose strategies" not in html or not strategies
+    assert "0 ideas" not in html
 
 
 def test_markets_draws_explore_and_hands_the_ideas_to_its_script():

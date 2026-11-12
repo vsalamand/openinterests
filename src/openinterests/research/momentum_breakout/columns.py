@@ -927,12 +927,17 @@ def ideas_column(ideas, table: dict, spec: dict, *, strategies, states: dict, in
     if not names and every:
         rows = (f'<div class="cempty"><b>No ideas</b><a class="btn" href="{PLAYBOOK}">Choose strategies</a></div>')
     elif not rows:
-        rows = '<div class="cempty"><b>No ideas</b></div>'
+        #: WHEN THE NEXT ONES CAN COME (review of the journeys, 2026-11-12: « No ideas » said nothing of what follows):
+        #: the next 4H close — every unit's close is one (Daily's at 00:00 UTC) —, in the device's time
+        import time as _t
+        nxt = (int(_t.time() * 1000) // (4 * 3_600_000) + 1) * 4 * 3_600_000
+        rows = f'<div class="cempty"><b>No ideas</b><span class="sub">Next close {ui.at(nxt)}</span></div>'
     n = len(shown)
     foot = (f"{n} idea{'s' if n != 1 else ''}" + (f" · {hidden} hidden by filters" if hidden else "")
             + (f" · {off} not traded on Testnet" if off else ""))
-    return (f'<section class="rd ideas{" ph" if phone else ""}" data-col="{index}">{head}{rows}'
-            f'<div class="rfoot">{h(foot)}</div></section>')
+    #: « 0 ideas » UNDER « No ideas » SAYS IT TWICE (review of the journeys): the foot only when it adds something
+    foot_html = f'<div class="rfoot">{h(foot)}</div>' if n or hidden or off else ""
+    return f'<section class="rd ideas{" ph" if phone else ""}" data-col="{index}">{head}{rows}{foot_html}</section>'
 
 
 def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0, phone: bool = False,
@@ -1158,9 +1163,10 @@ function icol(s,i){var g=ideasOf(s),r=g[0],every=s.strategies==="all",st=D.strat
      +'<div class="sub cp" data-px>'+esc(f.px)+'</div></div><div class="end"><div class="px cv '+(long?"pos":"neg")+'">'+(long?"Long":"Short")+"</div>"
      +(every?'<div class="sub lv">'+esc(x.name)+"</div>":"")+"</div></a>";}).join("");
   if(!n&&every)rows='<div class="cempty"><b>No ideas</b><a class="btn" href="/portfolio/playbook/">Choose strategies</a></div>';
-  else if(!rows)rows='<div class="cempty"><b>No ideas</b></div>';
+  else if(!rows){var nx=(Math.floor(Date.now()/144e5)+1)*144e5,hm="";try{hm=new Date(nx).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false});}catch(e){}
+    rows='<div class="cempty"><b>No ideas</b><span class="sub">Next close '+hm+"</span></div>";}
   var k=r.length,foot=k+" idea"+(k!==1?"s":"")+(g[1]?" · "+g[1]+" hidden by filters":"")+(g[2]?" · "+g[2]+" not traded on Testnet":"");
-  return '<section class="rd ideas'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+rows+'<div class="rfoot">'+esc(foot)+"</div></section>";}
+  return '<section class="rd ideas'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+rows+(k||g[1]||g[2]?'<div class="rfoot">'+esc(foot)+"</div>":"")+"</section>";}
 function level(f,s){var u=f.u[s.metric]||"",p=LP[s.metric];return u&&p&&s.window&&s.window!==p?u+" · "+p:u;}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#x27;"}[c];});}
 function key(m,w,src){return m+"|"+(w||"")+(src&&src!==M[m].source?"|"+src:"");}
