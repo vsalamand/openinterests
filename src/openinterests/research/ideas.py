@@ -100,6 +100,16 @@ def plan_of(long: bool, close, candle: dict, *, max_over, r, sz: int) -> "dict |
 UNDECIDED = "undecided"
 
 
+def _measures(row: dict, name: str, window: str) -> list:
+    """`[{"metric", "window", "value"}]`: each measure a reading's conditions read, its value at `window` on `row`."""
+    from openinterests.research.momentum_breakout import columns, readings
+    out = []
+    for c in readings.where(name):
+        x = columns.value(row, c["metric"], window)
+        out.append({"metric": c["metric"], "window": window, "value": None if x is None else str(x)})
+    return out
+
+
 def judge(d: dict, r: ev.Reading, row: dict, *, sz: "int | None") -> "tuple[dict | None, str]":
     """`(idea, "")` when the strategy `d` triggers on `r.coin` at the last close of its unit by `r.closed_at_ms`, else
     `(None, why)` — `why` starting with `UNDECIDED` when something was not read: unread is never a pass, and never a
@@ -125,8 +135,13 @@ def judge(d: dict, r: ev.Reading, row: dict, *, sz: "int | None") -> "tuple[dict
         v = ev.judge(c, rc, facts) if c.get("role") == "setup" else ev.judge(c, rc)
         if v.state != ev.PASS:
             return None, f"{UNDECIDED + ': ' if v.state != ev.FAIL else ''}{v.element}: {v.reason or v.state}"
-        values.append({"element": c["element"], "params": c["params"], "comparison": c["comparison"],
-                       "values": c["values"], "role": c["role"], "value": v.value})
+        got = {"element": c["element"], "params": c["params"], "comparison": c["comparison"],
+               "values": c["values"], "role": c["role"], "value": v.value}
+        if c["element"] == "m.reading":
+            #: EACH MEASURE OF THE READING AT THE TRIGGER (the card, « un champ = un indicateur »): kept now, never read
+            #: again — the product keeps no history of a measure
+            got["measures"] = _measures(row, c["params"]["reading"], c["params"]["window"])
+        values.append(got)
     got = facts.candles(WINDOW[unit])
     if isinstance(got, str):
         return None, f"{UNDECIDED}: {got}"

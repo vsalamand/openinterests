@@ -75,6 +75,9 @@ def test_an_idea_keeps_its_trigger_and_the_values_it_judged():
     assert [(v["role"], v["value"]) for v in idea["values"]] == [("context", "Spot bid"), ("precondition", "2.1"),
                                                                   ("setup", idea["values"][2]["value"])]
     assert idea["name"] == "Spot bid · Breakout" and idea["sha256"] == doc.fingerprint(_doc(0))
+    assert idea["values"][0]["measures"] == [{"metric": "spot_cvd_pct", "window": "24h", "value": "3.9"},
+                                             {"metric": "cvd_perps", "window": "24h", "value": "-8800000"},
+                                             {"metric": "volume_spot", "window": "24h", "value": "27100000"}]
 
 
 @pytest.mark.parametrize("row,four,starts", [
