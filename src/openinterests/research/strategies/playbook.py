@@ -96,21 +96,22 @@ def fiche(root, ident) -> str:
     name = store.name(root, ident)
     from openinterests.research import manual
     trades = sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)
-    lines, last = "", None
+    groups = {}
     for k, v, under in parts(d):
-        if k != last:
-            lines += f'<div class="pbg">{h(k)}</div>'
-            last = k
-        lines += f'<div class="pbr"><b>{h(v)}</b>' + (f'<small>{h(under)}</small>' if under else "") + "</div>"
-    lines += ('<div class="pbg">Size</div><div class="pbr"><b>Your risk settings</b></div>'
-              '<div class="pbkv"><span>Evaluation</span><b>Not evaluated</b></div>'
-              f'<a class="pbkv" href="/portfolio/journal/?strategy={h(ident)}"><span>Your trades</span><b>{trades} ›</b></a>')
-    head = (f'<div class="pbh"><h1>{h(name)}</h1>{switch(ident, ident in store.observed(root))}</div>'
-            f'<div class="sub">{h(sub(d))}</div>')
-    acts = (f'<div class="pbact"><a class="btn" href="strategies/{h(ident)}/simple/">Edit</a>'
-            f'<a class="btn" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
-    return (f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">‹</a>'
-            f'<div class="pbf">{head}<section class="pbcard">{lines}</section>{acts}</div>' + JS)
+        groups.setdefault(k, []).append(f'<div class="prow"><span class="pk">{h(v)}'
+                                         + (f'<small>{h(under)}</small>' if under else "") + "</span></div>")
+    lines = "".join(f'<div class="pgh"><span>{h(k)}</span></div><section class="pcard">{"".join(rows)}</section>'
+                    for k, rows in groups.items())
+    lines += ('<div class="pgh"><span>Size</span></div><section class="pcard"><div class="prow"><span class="pk">'
+              'Your risk settings</span></div></section><section class="pcard"><div class="prow"><span class="pk">'
+              'Evaluation</span><span class="pv">Not evaluated</span></div>'
+              f'<a class="prow" href="/portfolio/journal/?strategy={h(ident)}"><span class="pk">Your trades</span>'
+              f'<span class="pv">{trades} ›</span></a></section>')
+    head = (f'<div class="pbh"><div class="ptitle">{h(name)}</div>{switch(ident, ident in store.observed(root))}</div>'
+            f'<div class="pbsub">{h(sub(d))}</div>')
+    acts = (f'<div class="pbact"><a class="btn wide" href="strategies/{h(ident)}/simple/">Edit</a>'
+            f'<a class="btn wide" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
+    return f'<div class="pf"><a class="back sec" href="portfolio/playbook/">‹ Back</a>{head}{lines}{acts}</div>' + JS
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
@@ -136,9 +137,10 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
                         for m in doc.DATA_METRICS}, "ops": SYMBOL}
     payload = json.dumps(data).replace("</", "<\\/")
     sw = switch(ident, ident in store.observed(root)) if ident else ""
-    return (f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">‹</a><div class="pbf" id="oisb">'
-            f'<div class="pbh"><input id="sbname" maxlength="32" placeholder="Name" value="{h(name)}">{sw}</div>'
-            '<div id="sbform"></div><div id="sbsay" class="say"></div>'
+    return (f'<div class="pf" id="oisb"><a class="back sec" href="portfolio/playbook/">‹ Back</a>'
+            f'<div class="pbh"><input id="sbname" class="pbname" maxlength="32" placeholder="Name" value="{h(name)}"'
+            f' aria-label="Name">{sw}</div>'
+            '<div id="sbform"></div><div id="sbsay" class="neg"></div>'
             '<button type="button" class="btn go pbsave" id="sbsave">Save</button></div>'
             f'<script id="sbdata" type="application/json">{payload}</script>{BUILDER_JS}')
 
@@ -146,6 +148,8 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
 def files(root) -> dict:
     """The fiche and the Builder of each simple strategy, and the new strategy's Builder, at their addresses."""
     from .pages import CSS as LIST_CSS
+    from openinterests.research.momentum_breakout import profile_page
+    LIST_CSS = LIST_CSS + profile_page.CSS
     out = {"strategies/new/index.html": ui.shell("New strategy", "Portfolio", LIST_CSS + CSS + builder(root, None))}
     for s in store.strategies(root):
         if "archived_at" in s or not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
@@ -175,23 +179,27 @@ function sel(k,list,on,cls){return '<select data-k="'+k+'"'+(cls?' class="'+cls+
   return '<option value="'+esc(v)+'"'+(String(v)===String(on)?" selected":"")+">"+esc(t)+"</option>";}).join("")+"</select>";}
 //: ONE ITEM, ONE LINE: a reading or a measure of Data, its period; a measure its comparison and value
 var WHAT=D.readings.map(function(r){return ["r:"+r,r];}).concat(Object.keys(D.metrics).map(function(m){return ["m:"+m,D.metrics[m]];}));
-function item(part,c,i){var key=c.reading?"r:"+c.reading:"m:"+c.metric,row='<div class="sbr" data-part="'+part+'" data-i="'+i+'">'
-  +sel("what",WHAT,key,"wide")+sel("window",D.windows,c.window);
+function item(part,c,i){var key=c.reading?"r:"+c.reading:"m:"+c.metric,row='<div class="prow sbi" data-part="'+part+'" data-i="'+i+'">'
+  +'<div class="sbl">'+sel("what",WHAT,key,"wide")+'<button type="button" class="sbx" data-del="1" aria-label="Remove">×</button></div>'
+  +'<div class="sbl">'+sel("window",D.windows,c.window);
   if(!c.reading)row+=sel("op",Object.keys(D.ops).map(function(o){return [o,D.ops[o]];}),c.op)+'<input data-k="value" inputmode="decimal" value="'+esc(c.value)+'">';
-  return row+'<button type="button" class="sbx" data-del="1" aria-label="Remove">×</button></div>';}
+  return row+"</div></div>";}
 function auto(){if(T)return;var c=(F.context.filter(function(x){return x.reading;})[0]||{}).reading;
   N.value=(c?c+" · ":"")+(F.direction==="long"?"Breakout":"Breakdown");}
-function draw(){var h='<div class="sbr">'+sel("direction",[["long","Long"],["short","Short"]],F.direction)+sel("unit",[["4h","4H"],["Daily","Daily"]],F.unit)+"</div>";
-  ["context","setup"].forEach(function(part){h+='<div class="pbg">'+(part==="context"?"Context":"Setup")
-    +'<button type="button" class="sbadd" data-add="'+part+'">+ Add</button></div>'+F[part].map(function(c,i){return item(part,c,i);}).join("");});
-  h+='<div class="pbg">Trigger</div><div class="sbr"><span>'+(F.unit==="4h"?"4H":"Daily")+" close "+(F.direction==="long"?"above":"below")
-   +" the</span>"+sel("n",["20","55"],F.n)+"<span>-candle "+(F.direction==="long"?"high":"low")+"</span></div>"
-   +'<div class="pbg">Plan</div><div class="sbr"><span>Entry up to</span><input data-k="entry_pct" inputmode="decimal" value="'+esc(F.entry_pct)
-   +'"><span>% '+(F.direction==="long"?"above":"below")+" the close</span></div>"
-   +'<div class="sbr"><span>Stop '+(F.direction==="long"?"under":"above")+' the trigger candle</span></div>'
-   +'<div class="sbr"><span>Target</span><input data-k="r" inputmode="decimal" value="'+esc(F.r)+'"><span>R</span></div>'
-   +'<div class="sbr"><span>Valid</span><input data-k="candles" inputmode="numeric" value="'+esc(F.candles)+'"><span>candles</span></div>'
-   +'<div class="sbr"><span>Size · Your risk settings</span></div>';
+function card(rows){return '<section class="pcard">'+rows+"</section>";}
+function kv(k,v){return '<div class="prow sbr"><span class="pk">'+k+'</span><span class="sbv">'+v+"</span></div>";}
+function draw(){var lo=F.direction==="long",h=card(kv("Side",sel("direction",[["long","Long"],["short","Short"]],F.direction))
+    +kv("Unit",sel("unit",[["4h","4H"],["Daily","Daily"]],F.unit)));
+  ["context","setup"].forEach(function(part){h+='<div class="pgh"><span>'+(part==="context"?"Context":"Setup")
+    +'</span><button type="button" class="sbadd" data-add="'+part+'">+ Add</button></div>'
+    +(F[part].length?card(F[part].map(function(c,i){return item(part,c,i);}).join("")):"");});
+  h+='<div class="pgh"><span>Trigger</span></div>'+card(kv((F.unit==="4h"?"4H":"Daily")+" close "+(lo?"above":"below")+" the high/low of",
+     sel("n",[["20","20 candles"],["55","55 candles"]],F.n)))
+   +'<div class="pgh"><span>Plan</span></div>'+card(kv("Entry up to, % "+(lo?"above":"below")+" the close",'<input data-k="entry_pct" inputmode="decimal" value="'+esc(F.entry_pct)+'">')
+   +kv("Stop",'<b>'+(lo?"Under":"Above")+" the trigger candle</b>")
+   +kv("Target, R",'<input data-k="r" inputmode="decimal" value="'+esc(F.r)+'">')
+   +kv("Valid, candles",'<input data-k="candles" inputmode="numeric" value="'+esc(F.candles)+'">')
+   +kv("Size","<b>Your risk settings</b>"));
   Q.innerHTML=h;auto();}
 Q.addEventListener("change",function(e){var k=e.target.dataset.k,v=e.target.value,r=e.target.closest("[data-part]");if(!k)return;
   if(r){var c=F[r.dataset.part][+r.dataset.i];
@@ -210,22 +218,24 @@ document.getElementById("sbsave").addEventListener("click",function(){var name=N
 draw();})();</script>"""
 
 CSS = """<style>
-.pbsw{width:44px;height:26px;border-radius:13px;border:1px solid var(--oi-line2);background:var(--oi-raise);position:relative}
+.pbsw{flex:none;width:44px;height:26px;border-radius:13px;border:1px solid var(--oi-line2);background:var(--oi-raise);position:relative;cursor:pointer}
 .pbsw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--oi-sub)}
 .pbsw.on{background:rgba(74,222,128,.25);border-color:var(--oi-up)}.pbsw.on::after{left:21px;background:var(--oi-up)}
-.pbsw[disabled]{opacity:.4}.pbh{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.pbf{padding:0 16px;max-width:720px}.pbact{display:flex;gap:8px;margin-top:12px}
-.pbh h1{font-size:var(--oi-fs-xl,22px);margin:6px 0}.pbh input{flex:1;min-width:0;font:600 18px inherit;padding:10px 12px;border-radius:10px;
- border:1px solid var(--oi-line2);background:var(--oi-raise);color:var(--oi-text)}
-.pbcard{margin-top:10px}.pbg{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-bottom:6px;
- border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.pbr{padding:10px 0;border-bottom:1px solid var(--oi-line)}.pbr b{font-weight:500}.pbr small{display:block;color:var(--oi-sub);margin-top:2px}
-.pbkv{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--oi-line);color:inherit;text-decoration:none}
-.pbkv span{color:var(--oi-sub)}.pbkv b{font-weight:500}
-.sbr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--oi-line)}
-.sbr select,.sbr input{min-width:0;max-width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--oi-line2);
- background:var(--oi-raise);color:var(--oi-text);font:inherit}.sbr input{width:84px}.sbr select{flex:0 0 auto;min-width:76px}
-.sbr select.wide{flex:1 1 180px}
-.sbr span{color:var(--oi-sub)}.sbadd,.sbx{border:0;background:none;color:var(--oi-up);font:inherit;cursor:pointer;padding:4px 6px}
-.sbx{color:var(--oi-sub);font-size:18px}.pbsave{width:100%;margin-top:16px}
+.pbsw[disabled]{opacity:.4;cursor:default}
+.pbh{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px}.pbh .ptitle{padding:0}
+.pbsub{margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.pbname{flex:1;min-width:0;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;
+ color:var(--oi-text);font:inherit;font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.01em}
+.pf .pgh{display:flex;justify-content:space-between;align-items:center}
+.pbact{display:flex;gap:8px;margin-top:16px}.pbsave{width:100%;margin-top:16px}#sbsay:not(:empty){margin-top:12px}
+.pf a.prow{color:inherit;text-decoration:none}
+.sbr{align-items:center}.sbr .sbv{display:flex;justify-content:flex-end;flex:none}.sbr .sbv b{font-weight:600}
+.sbi{flex-direction:column;align-items:stretch;gap:8px}.sbl{display:flex;gap:8px;align-items:center;min-width:0}
+.pf select,.pf .sbv input,.sbl input{min-height:40px;min-width:0;padding:0 34px 0 12px;border-radius:10px;border:1px solid var(--oi-line2);
+ background:#0E0E10 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239A9AA0' stroke-width='2'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center/16px;
+ color:var(--oi-text);font:inherit;font-size:var(--oi-fs-md);-webkit-appearance:none;appearance:none}
+.pf .sbv input,.sbl input{width:96px;padding-right:12px;background-image:none;text-align:right;font-variant-numeric:tabular-nums}
+.sbl select.wide{flex:1}.sbl select{flex:0 0 auto}
+.sbadd,.sbx{flex:none;border:0;background:none;font:inherit;cursor:pointer}.sbadd{color:var(--oi-up);font-size:var(--oi-fs-sm);padding:0}
+.sbx{width:40px;height:40px;color:var(--oi-sub);font-size:20px;line-height:1}
 </style>"""
