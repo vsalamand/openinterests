@@ -38,6 +38,9 @@ H = 3_600_000
 #: AN ENDED IDEA IS KEPT 30 DAYS (its line in History and the Journal is the trade's, never this file's)
 KEEP_ENDED_MS = 30 * 86_400_000
 STOP, TARGET, EXPIRED, OFF, SENT = "stop", "target", "validity", "strategy_off", "sent"
+#: AN IDEA JUDGED LATER THAN THE PASS THAT COVERS ITS CLOSE (born before that rule, GPT review of UX-I2): ended, its
+#: late values never shown as the values at its trigger
+LATE = "late"
 #: A CLOSE IS JUDGED BY THE PASS THAT COVERS IT, from the market's own instant: the pass at :20 after the close, which
 #: reaches its last market by about :14 the hour after (54 minutes, its deadline) — 75 minutes after the close at most
 COVER_MS = 75 * 60_000
@@ -226,7 +229,9 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
     for idea in book["ideas"].values():
         if idea["coin"] != r.coin or idea.get("end"):
             continue
-        end = ({"reason": OFF, "at_ms": now_ms} if idea["strategy"] not in ids else _touched(idea, r)
+        late = int(idea.get("judged_at_ms") or idea["close_ms"]) - int(idea["close_ms"]) > COVER_MS
+        end = ({"reason": LATE, "at_ms": now_ms} if late else {"reason": OFF, "at_ms": now_ms}
+               if idea["strategy"] not in ids else _touched(idea, r)
                or ({"reason": EXPIRED, "at_ms": idea["valid_until_ms"]} if now_ms >= idea["valid_until_ms"] else None))
         if end:
             idea["end"] = end

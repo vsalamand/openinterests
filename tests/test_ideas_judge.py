@@ -260,3 +260,13 @@ def test_a_close_is_never_judged_on_the_facts_of_hours_later():
     assert ideas.update(book, [_doc(0)], _reading(at=C + 74 * 60_000), _spot_bid(), sz=2, now_ms=C + H)["born"]
     assert not ideas.update({"ideas": {}, "judged": {}}, [_doc(0)], _reading(at=C + 76 * 60_000), _spot_bid(), sz=2,
                             now_ms=C + 2 * H)["born"]
+
+
+def test_an_idea_already_judged_too_late_ends_its_late_values_never_shown():
+    """GPT review of UX-I2: an idea born before the covering rule, judged 200 minutes after its close, ends at the
+    market's next pass — reason « late » —, never kept with its late values as the values at its trigger."""
+    book = _born()
+    idea = next(iter(book["ideas"].values()))
+    idea["judged_at_ms"] = C + 200 * 60_000
+    out = ideas.update(book, [_doc(0)], _reading(at=C + 4 * H), _spot_bid(), sz=2, now_ms=C + 4 * H)
+    assert out["ended"] == [idea["id"]] and idea["end"]["reason"] == ideas.LATE and ideas.live(book) == []
