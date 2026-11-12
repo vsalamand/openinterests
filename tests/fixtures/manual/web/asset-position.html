@@ -582,6 +582,10 @@ function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".w
   el.textContent=t;}
 function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
+//: « USE THIS PLAN » (Trade Ideas mandate §5.3): the idea's plan and origin into this preparation, as one change — the
+//: block's own answer then draws its figures; the only gesture that fills it from an idea
+document.addEventListener("click",function(e){var u=e.target.closest&&e.target.closest("[data-use]");if(!u||u.disabled)return;
+  var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}post(plan,null);});
 //: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
 //: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
 function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=+i.value,m=i.dataset.max?+i.dataset.max:Infinity;

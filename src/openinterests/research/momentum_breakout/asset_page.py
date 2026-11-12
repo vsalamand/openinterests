@@ -348,6 +348,21 @@ CHEV = ('<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><pat
         'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
 
+def funding_row(rate, fig: dict, direction) -> str:
+    """« pays ≈ $5.04/day · ≈ 0.5R/day », « receives ≈ $0.09/day · ≈ 0.0R/day »: the hourly rate × 24 × the order's value,
+    a long paying a positive rate, a short a negative one; its R the risk shown. Nothing without the rate or the figures."""
+    if rate is None or not fig.get("qty") or not fig.get("value") or not fig.get("risk"):
+        return ""
+    value = D(str(fig["value"]).replace("$", "").replace(",", ""))
+    risk = D(str(fig["risk"]).replace("$", "").replace(",", ""))
+    day = D(str(rate)) * 24 * value
+    pays = (day > 0) == (direction == "long") and day != 0
+    usd = abs(day).quantize(D("0.01"))
+    r = (abs(day) / risk).quantize(D("0.1")) if risk else None
+    return _hr("Funding", f'{"pays" if pays else "receives"} ≈ ${usd:,}/day' + (f" · ≈ {r}R/day" if r is not None else ""),
+               "neg" if pays and r is not None and r >= D("0.1") else "")
+
+
 def prepare_panel(state: dict) -> str:
     """THE TRADE PANEL OF A PREPARATION (§0quinquies.8; arbitrages B, C, F): Long · Short; Market buy · Limit buy (sell
     for a short); Entry, Stop and Target, each a menu that shows its price alone, « Set › » until it is set; RR, Risk,
@@ -389,11 +404,11 @@ def prepare_panel(state: dict) -> str:
         out += _hr("Entry", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Stop", menu("stop", d.get("stop")), attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
-    est = "≈ " if q and not limit else ""
+    est = "≈ " if q and (not limit or fig.get("at_quote")) else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
     #: A MARKET'S RISK AT ITS CEILING (≤): what the Profile bounds. ITS ▾ OPENS THE RISK SHEET (Portfolio mandate rev. 3
     #: §1.6): a risk for this trade only, at most the max loss — the Profile's and the max in one gesture each
-    risk = ("≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH
+    risk = ("≈ " if fig.get("at_quote") else "≤ " if est else "") + h(fig["risk"]) if fig.get("risk") else DASH
     if fig.get("risk") or fig.get("forced") or fig.get("risk_max"):
         risk = (f'<button type="button" class="eb" data-sheet="oirisk" aria-expanded="false">{risk}<i>{CHEV}</i></button>'
                 + ui.sheet("oirisk", "Risk", risk_sheet(fig, d)))
@@ -421,6 +436,12 @@ def prepare_panel(state: dict) -> str:
         out += _hr("Leverage", lev).replace('class="hr"', 'class="hr ef"', 1)
     else:
         out += _hr("Leverage", lev)
+    #: FUNDING AND THE ORDER'S DURATION, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of
+    #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a limit
+    #: rests until cancelled, whatever an idea's validity
+    out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
+    if limit:
+        out += _hr("Order", "Good till cancelled")
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why
     #: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2, §0octies): the quote named; without one, nothing to press
@@ -1046,7 +1067,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     first = " hfirst" if active == "History" else ""
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside">{ideas_html}{panel(state)}</div><div class="dpos">{below}</div></div></div></div>'
+            f'<div class="dside">{ideas_html}{panel(dict(state, funding_rate=(f or {}).get("funding")))}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen

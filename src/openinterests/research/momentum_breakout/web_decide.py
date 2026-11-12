@@ -870,6 +870,17 @@ class Desk:
                 at = lim if d.get("kind") == "limit" else est
                 fig = dict(fig, quote=q, qty=f"{qty.normalize():f}", lev=q["leverage"],
                            risk=f"${Decimal(q['risk_usd']):,}", value=f"${(qty * at).quantize(Decimal(1)):,}")
+                #: A LIMIT THE BOOK ALREADY REACHES FILLS AT ONCE, never beyond it (Trade Ideas mandate §5.3, the plan's
+                #: bound held until the book): its RR, risk and value estimated at the quote read — « ≈ » —; its size the
+                #: limit's, as any limit's; the fill itself read on the position
+                short = d["direction"] == "short"
+                if d.get("kind") == "limit" and ((est >= lim) if short else (est <= lim)):
+                    from openinterests.research import recommendations as recs
+                    from . import ui
+                    stop = Decimal(rec["stop"])
+                    fig = dict(fig, at_quote=True, rr=str(ui.rr_now(recs.as_plan(rec), est) or "—"),
+                               risk=f"${(qty * abs(est - stop)).quantize(Decimal('0.01')):,}",
+                               value=f"${(qty * est).quantize(Decimal(1)):,}")
         #: AN ASSISTED PRICE NO LONGER USABLE says why first: Review order waits for the trader's choice
         return dict(out, figures=fig, why=manual.unusable(d) or fig.get("why"))
 

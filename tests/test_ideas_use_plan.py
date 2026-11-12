@@ -98,3 +98,37 @@ def test_use_this_plan_to_the_order_end_to_end_the_trade_keeps_its_idea(tmp_path
     assert D(str(entry["px"])) == D("10.2")
     [m] = [x for x in manual.read(s.root) if x["instrument"] == "AVAX"]
     assert m["idea"]["idea"] == "spot-bid-breakout-AVAX-1" and recs.as_fiche(m)["idea_name"] == "Spot bid · Breakout"
+
+
+def test_the_card_says_the_funding_only_when_it_pays_a_tenth_of_r_a_day_or_more():
+    long = _idea("long", plan={"entry": "3.6320", "stop": "3.5400", "target": "3.8160", "r": "2"})
+    #: NATGAS's 0.0683 %/h: 0.000683 × 24 × 3.632 / 0.092 ≈ 0.6R a day
+    html = idea_card.block("xyz:GOLD", [long], {"funding": "0.000683"}, mark="3.6389", chosen=None, use=False)
+    assert "Funding</span><b class=\"neg\">pays ≈ 0.6R/day</b>" in html
+    for rate in ("-0.000683", "0.00001", None):                         # received, under 0.1 R, not read
+        assert "Funding" not in idea_card.block("xyz:GOLD", [long], {"funding": rate}, mark="3.6", chosen=None, use=False)
+
+
+def test_the_block_says_the_funding_per_day_of_an_open_position_and_the_order_s_duration():
+    from openinterests.research.momentum_breakout import asset_page
+    fig = {"qty": "84.6", "value": "$307", "risk": "$9.64"}
+    row = asset_page.funding_row("0.000683", fig, "long")
+    assert "pays ≈ $5.03/day · ≈ 0.5R/day" in row and 'class="neg"' in row
+    assert "receives ≈ $5.03/day" in asset_page.funding_row("0.000683", fig, "short")
+    assert asset_page.funding_row(None, fig, "long") == "" and asset_page.funding_row("0.0001", {}, "long") == ""
+
+
+def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_cancelled(tmp_path, sdk_types):
+    """« Use this plan » on a Long whose ask is under its bound: the order fills at once, never beyond the bound — its
+    figures « ≈ » at the quote; the block says « Order · Good till cancelled »."""
+    from decimal import Decimal as D
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
+                 plan={"entry": "100", "stop": "10", "target": "200", "r": "2"})
+    s.desk.prepare("AVAX", idea_card.plan_of(idea))
+    st = s.desk.asset("AVAX")
+    fig = st["figures"]
+    assert fig.get("at_quote") is True and D(fig["quote"]["book"]) < D("100")
+    page = s.desk.asset_page("avax")
+    assert re.search(r"<span>RR</span><b class=\"\">≈ ", page) and "<span>Order</span><b class=\"\">Good till cancelled" in page

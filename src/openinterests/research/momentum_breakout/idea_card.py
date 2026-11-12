@@ -49,6 +49,24 @@ def plan_of(idea: dict) -> dict:
                                  for v in idea["values"]]}}
 
 
+#: THE CARD SAYS THE FUNDING ONLY WHEN IT WEIGHS (Trade Ideas mandate §5.3): from 0.1 R a day of an open position paid
+#: — a display rule, never a risk limit
+FUNDING_SHOWN = D("0.1")
+
+
+def _funding(idea: dict, rate) -> str:
+    """« pays ≈ 0.5R/day »: the hourly rate × 24 over the risk per unit, at the bound — the size cancels out; a long pays a
+    positive rate, a short a negative one. Nothing when it is received, under 0.1 R a day, or not read."""
+    if rate is None:
+        return ""
+    p, long = idea["plan"], idea["direction"] == "long"
+    bound, stop, x = D(p["entry"]), D(p["stop"]), D(str(rate))
+    if x == 0 or (x > 0) != long or bound == stop:
+        return ""
+    r = (abs(x) * 24 * bound / abs(bound - stop)).quantize(D("0.1"))
+    return _row("Funding", f"pays ≈ {r}R/day", "neg") if r >= FUNDING_SHOWN else ""
+
+
 def _until(idea: dict) -> str:
     """« Fri 13:00 » for a 4H idea, « Fri 13 Nov » for a Daily one, Paris time."""
     d = datetime.fromtimestamp(idea["valid_until_ms"] / 1000, timezone.utc).astimezone(ui.PARIS)
@@ -107,6 +125,7 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     plan = (_row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
+            + _funding(idea, row.get("funding"))
             + _row("Idea valid until", h(_until(idea))))
     button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}" data-plan="{h(json.dumps(plan_of(idea)))}">'
               'Use this plan</button>' if use else "")
