@@ -1220,7 +1220,9 @@ class Desk:
                                history=self._history(coin), orders=self._orders(coin), trade=chosen, extra=extra, left=left[1],
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
-                               cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None)
+                               cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
+                               #: THE TRADE IDEAS, read by the renderer — never here, on the order path (Trade Ideas §7)
+                               ideas=asset_page.trade_ideas(root, now_ms))
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's

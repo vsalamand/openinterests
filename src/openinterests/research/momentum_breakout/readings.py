@@ -28,6 +28,11 @@ READINGS = {
     "Volume spike": ("activity", "volume_x", "highest", ({"metric": "volume_x", "op": "at_least", "v": ["2"]},)),
 }
 NAMES = tuple(READINGS)
+#: WHAT A READING'S COLUMN SAYS UNDER ITS NAME (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »):
+#: its measures, the facts its name stands for
+FACTS = {"Long build-up": "Price ↑ · OI ↑", "Short build-up": "Price ↓ · OI ↑", "Short covering": "Price ↑ · OI ↓",
+         "Long unwinding": "Price ↓ · OI ↓", "Spot bid": "Spot + · Perps − · Binance",
+         "Spot offer": "Spot − · Perps + · Binance", "Volume spike": "Volume × ≥ 2"}
 #: THE PERIODS A READING IS READ AT: the columns' timeframes
 WINDOWS = ("1h", "4h", "24h", "7d")
 

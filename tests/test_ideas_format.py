@@ -23,16 +23,19 @@ def _sign(m, op):
 
 
 FLOOR = {"metric": "volume_spot", "op": "at_least", "v": ["1M"]}
-#: MARKETS' READING COLUMNS AS VALIDATED AT UX-M2 (2026-11-11), written out: the shared table must give them exactly
+#: MARKETS' READING COLUMNS, written out: their conditions as validated at UX-M2 (2026-11-11), their names the standard
+#: readings' (Trade Ideas mandate §4.1, lot C)
+def _rc(n, m, o, where):
+    return {"metric": m, "order": o, "where": where, "name": n, "reading": n}
+
+
 FROZEN = {
-    "pxoi": [{"metric": "price_change", "order": o, "name": n, "where": [_sign("price_change", p), _sign("oi_change", q)]}
-             for n, o, p, q in (("Price ↑ · OI ↑", "highest", "above", "above"), ("Price ↓ · OI ↑", "lowest", "below", "above"),
-                                ("Price ↑ · OI ↓", "highest", "above", "below"), ("Price ↓ · OI ↓", "lowest", "below", "below"))],
+    "pxoi": [_rc(n, "price_change", o, [_sign("price_change", p), _sign("oi_change", q)])
+             for n, o, p, q in (("Long build-up", "highest", "above", "above"), ("Short build-up", "lowest", "below", "above"),
+                                ("Short covering", "highest", "above", "below"), ("Long unwinding", "lowest", "below", "below"))],
     "flows": [{"metric": "spot_cvd_pct", "order": "highest", "where": [FLOOR]}, {"metric": "cvd_perps", "order": "highest"},
-              {"metric": "spot_cvd_pct", "order": "highest", "name": "Spot + · Perps −",
-               "where": [_sign("spot_cvd_pct", "above"), _sign("cvd_perps", "below"), FLOOR]},
-              {"metric": "spot_cvd_pct", "order": "lowest", "name": "Spot − · Perps +",
-               "where": [_sign("spot_cvd_pct", "below"), _sign("cvd_perps", "above"), FLOOR]}],
+              _rc("Spot bid", "spot_cvd_pct", "highest", [_sign("spot_cvd_pct", "above"), _sign("cvd_perps", "below"), FLOOR]),
+              _rc("Spot offer", "spot_cvd_pct", "lowest", [_sign("spot_cvd_pct", "below"), _sign("cvd_perps", "above"), FLOOR])],
 }
 
 

@@ -142,7 +142,8 @@ def test_the_open_interest_column_lists_every_market_its_share_under_and_its_typ
 def test_figures_as_the_market_shows_them_no_space_before_percent():
     page = board()
     funding = page.split('data-col="3"')[1].split('<script')[0]
-    assert "−18.4%" in funding and not re.search(r"\d %", text(funding))
+    #: the phone's « 4/4 » beside the title is no figure
+    assert "−18.4%" in funding and not re.search(r"\d %", text(re.sub(r'<span class="nth">[^<]*</span>', "", funding)))
     volume = page.split('data-col="1"')[1].split('data-col="2"')[0]
     assert "↑ 82.5%" in volume and "$73.0M" in volume
 

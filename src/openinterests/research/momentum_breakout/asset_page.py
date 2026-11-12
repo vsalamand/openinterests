@@ -901,9 +901,16 @@ def chart_payload(coin: str, state: dict, candles: list, *, now_ms: int, net: st
     return p
 
 
+def trade_ideas(root, now_ms: int) -> tuple:
+    """THE TRADE IDEAS FOR AN ASSET'S PAGE (Trade Ideas mandate §5.1, §7): read here, a renderer, for the desk that serves
+    the page — the order path never reads them (`pages.trade_ideas`)."""
+    from .pages import trade_ideas as read
+    return read(root, now_ms)
+
+
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
-         left=None, off=frozenset()) -> str:
+         left=None, off=frozenset(), ideas=None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
     header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
     capture, the bases and the facts hold."""
@@ -920,15 +927,21 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
     cats = columns.categories_read(capture)
+    live, strategies, untraded = ideas or ([], [], frozenset())
     from . import markets_filters
     #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
     left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope"))
             + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
-            + '<div class="board">' + (columns.column(table, shown[i], states=states, hrefs=hrefs,
-                                                                      index=i, here=coin, net=net, off=off,
-                                                                      scope=cfg.get("scope"), cats_read=cats) if shown else "")
+            + '<div class="board">' + ((columns.ideas_column(live, table, shown[i], strategies=strategies, states=states,
+                                                             index=i, scope=cfg.get("scope"), untraded=untraded,
+                                                             cats_read=cats, here=coin)
+                                        if columns.is_ideas(shown[i]) else
+                                        columns.column(table, shown[i], states=states, hrefs=hrefs,
+                                                       index=i, here=coin, net=net, off=off,
+                                                       scope=cfg.get("scope"), cats_read=cats)) if shown else "")
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture))
+                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
+                                      ideas=live, strategies=strategies, untraded=untraded)
             + f"<script>{markets_filters.SCRIPT}</script></aside>")
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
