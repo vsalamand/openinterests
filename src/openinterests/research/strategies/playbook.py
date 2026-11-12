@@ -224,7 +224,8 @@ CSS = """<style>
 .pbkv span{color:var(--oi-sub)}.pbkv b{font-weight:500}
 .sbr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--oi-line)}
 .sbr select,.sbr input{min-width:0;max-width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--oi-line2);
- background:var(--oi-raise);color:var(--oi-text);font:inherit}.sbr input{width:84px}.sbr select.wide{flex:1 1 180px}
+ background:var(--oi-raise);color:var(--oi-text);font:inherit}.sbr input{width:84px}.sbr select{flex:0 0 auto;min-width:76px}
+.sbr select.wide{flex:1 1 180px}
 .sbr span{color:var(--oi-sub)}.sbadd,.sbx{border:0;background:none;color:var(--oi-up);font:inherit;cursor:pointer;padding:4px 6px}
 .sbx{color:var(--oi-sub);font-size:18px}.pbsave{width:100%;margin-top:16px}
 </style>"""
