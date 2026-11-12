@@ -574,7 +574,7 @@ class Editor:
 ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan|simple))?)?$")
 
 
-def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
+def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_preview=None):
     """The editor process's HTTP handler: reads open, every write behind the press header."""
 
     class API(BaseHTTPRequestHandler):
@@ -624,6 +624,9 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
                     return self._send(200, editor.create(str(body.get("id", "")), str(body.get("name", ""))))
                 if path == "/api/strategies/preview" and preview is not None:
                     return self._send(200, preview(body))
+                #: THE IDEAS A SIMPLE STRATEGY WOULD GIVE NOW (Trade Ideas mandate §6.4): read only, never saved
+                if path == "/api/strategies/ideas-preview" and ideas_preview is not None:
+                    return self._send(200, ideas_preview(body))
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 #: A MANUAL TRADE'S ASSISTED PRICES (`manual_assist`): read only, nothing written

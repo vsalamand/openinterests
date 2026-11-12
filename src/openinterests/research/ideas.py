@@ -379,3 +379,44 @@ def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, tra
         _mark(root, [i["id"] for i in xs], at_ms=now_ms, recap=header, now_ms=now_ms)
         out += [i["id"] for i in xs]
     return out
+
+
+# -- the Builder's preview (Trade Ideas mandate §6.4) ---------------------------------------------------------------
+
+def preview(root, fields: dict, *, now_ms: int) -> dict:
+    """THE IDEAS A SIMPLE STRATEGY WOULD GIVE AT ITS LAST CLOSE, judged as the hourly pass judges (`Judge`), on what
+    that pass kept: each market's facts at its instant, its kept 4h candles and Daily series, the capture current then.
+    `{"unit", "close_ms", "ideas": [{coin, direction, level, close}], "markets", "undecided"}`. No backtest, nothing
+    read from the network, nothing saved, nothing switched on; rules outside the four parts are said (`{"say"}`)."""
+    from openinterests.research.momentum_breakout import capture, columns
+    from openinterests.research.strategies import daily_cache, markets_facts as mf, starting
+    try:
+        rules = starting.simple_rules(fields)
+    except ValueError as exc:
+        return {"say": str(exc)}
+    d = dict(rules, id="preview", name="Preview", version=0)
+    unit = rules["result"]["composition"]["configuration"]["timeframe"]
+    kept = mf.load(root)
+    j = Judge.__new__(Judge)
+    j.latest = lambda t: capture.latest(root, now_ms=t)
+    j.bases_at = lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()}
+    j.cap = j.bases = None
+    out, n, undecided, close = [], 0, 0, None
+    for coin, got in sorted((kept.get("markets") or {}).items()):
+        t = int((kept.get("at") or {}).get(coin) or 0)
+        if not t:
+            continue
+        four = (mf._load(root, coin, "4h") or {}).get("rows") or "its 4h candles not kept"
+        daily = (daily_cache._load(root, coin) or {}).get("rows") or "its Daily candles not kept"
+        r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
+                       four_hours=four, candles={"1h": []}, closed_at_ms=t // H * H)
+        n += 1
+        idea, why = judge(d, r, j.row(coin, got, t), sz=lambda: 6)
+        if idea is None:
+            undecided += why.startswith(UNDECIDED)
+            continue
+        close = max(close or 0, idea["close_ms"])
+        out.append({"coin": coin, "direction": idea["direction"], "level": idea["trigger"]["level"],
+                    "close": idea["trigger"]["close"], "close_ms": idea["close_ms"]})
+    return {"unit": unit, "close_ms": close or now_ms // STEP[unit] * STEP[unit], "ideas": out, "markets": n,
+            "undecided": undecided}

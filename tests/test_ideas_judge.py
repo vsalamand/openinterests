@@ -270,3 +270,26 @@ def test_an_idea_already_judged_too_late_ends_its_late_values_never_shown():
     idea["judged_at_ms"] = C + 200 * 60_000
     out = ideas.update(book, [_doc(0)], _reading(at=C + 4 * H), _spot_bid(), sz=2, now_ms=C + 4 * H)
     assert out["ended"] == [idea["id"]] and idea["end"]["reason"] == ideas.LATE and ideas.live(book) == []
+
+
+def test_the_builder_s_preview_judges_as_the_hourly_pass_on_what_it_kept_and_writes_nothing(tmp_path, monkeypatch):
+    """Decision A (GPT review of UX-I2): the Builder's preview — the ideas these rules would give at their last close,
+    on the facts and candles the hourly pass kept; no network, nothing saved, nothing switched on."""
+    import json
+    from openinterests.research.momentum_breakout import capture
+    t = C + 20 * 60_000
+    (tmp_path / mf.FILE).write_text(json.dumps({"markets": {"X": {"price_change": {"24h": "2.1"}, "spot_cvd_pct": {"24h": "3.9"},
+                                                                  "cvd_perps": {"24h": "-8800000"}, "volume_spot": {"24h": "27100000"}},
+                                                            "Y": {"price_change": {"24h": "-1"}}}, "at": {"X": t, "Y": t}}))
+    mf._save(tmp_path, "X", "4h", [{k: (D(v) if k in "ohlcv" else v) for k, v in r.items()} for r in _four()], C)
+    cap = {"t_ms": t - 60_000, "ctx": {"X": [10, 103, 0, "0", 9_000_000], "Y": [10, 50, 0, "0", 9_000_000]},
+           "prev_day": {}, "categories": {}}
+    monkeypatch.setattr(capture, "latest", lambda root, now_ms: cap)
+    monkeypatch.setattr(capture, "ctx_at", lambda root, ms: {})
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    out = ideas.preview(tmp_path, {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h"}],
+                                   "setup": [{"metric": "price_change", "window": "24h", "op": "above", "value": "0"}],
+                                   "n": "20", "entry_pct": "1", "r": "2", "candles": "6"}, now_ms=t)
+    assert [(i["coin"], i["direction"], i["level"], i["close_ms"]) for i in out["ideas"]] == [("X", "long", "101", C)]
+    assert out["markets"] == 2 and sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before
+    assert "say" in ideas.preview(tmp_path, {"direction": "long", "unit": "4h", "context": []}, now_ms=t)

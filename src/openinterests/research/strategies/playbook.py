@@ -199,13 +199,28 @@ function draw(){var lo=F.direction==="long",h=card(kv("Side",sel("direction",[["
    +kv("Stop",'<b>'+(lo?"Under":"Above")+" the trigger candle</b>")
    +kv("Target, R",'<input data-k="r" inputmode="decimal" value="'+esc(F.r)+'">')
    +kv("Valid, candles",'<input data-k="candles" inputmode="numeric" value="'+esc(F.candles)+'">')
-   +kv("Size","<b>Your risk settings</b>"));
+   +kv("Size","<b>Your risk settings</b>"))
+   //: THE PREVIEW (§6.4): the ideas these rules would give at their last close, on the latest data — nothing saved
+   +'<div class="pgh"><span>Preview</span><button type="button" class="sbadd" data-preview="1">Show ideas now</button></div>'
+   +'<section class="pcard" id="sbprev" hidden></section>';
   Q.innerHTML=h;auto();}
+function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"});}catch(x){return "";}}
+function preview(){var P=document.getElementById("sbprev");P.hidden=false;P.innerHTML='<div class="prow"><span class="pk oi-sk"> </span></div>';
+  fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+   body:JSON.stringify({fields:F})}).then(function(r){return r.json();}).then(function(j){
+   if(j.say){P.innerHTML='<div class="prow"><span class="pk neg">'+esc(j.say)+"</span></div>";return;}
+   var u=j.unit==="4h"?"4H":"Daily",at=u+" close "+hm(j.close_ms);
+   P.innerHTML=(j.ideas.length?j.ideas.map(function(i){var lo=i.direction==="long";return '<div class="prow"><span class="pk">'+esc(i.coin.replace(/^[a-z]+:/,""))
+     +"<small>"+esc(at)+" · "+(lo?"above":"below")+" $"+esc(i.level)+'</small></span><span class="pv '+(lo?"pos":"neg")+'">'+(lo?"Long":"Short")+"</span></div>";}).join("")
+     :'<div class="prow"><span class="pk">No idea at the '+esc(at)+"</span></div>")
+     +'<div class="prow"><span class="pk"><small>'+j.markets+" markets read</small></span></div>";})
+  .catch(function(){P.innerHTML='<div class="prow"><span class="pk neg">Not read</span></div>';});}
 Q.addEventListener("change",function(e){var k=e.target.dataset.k,v=e.target.value,r=e.target.closest("[data-part]");if(!k)return;
   if(r){var c=F[r.dataset.part][+r.dataset.i];
     if(k==="what"){var w=c.window||"24h";F[r.dataset.part][+r.dataset.i]=v.slice(0,2)==="r:"?{reading:v.slice(2),window:w}
       :{metric:v.slice(2),window:w,op:"above",value:"0"};}else c[k]=v;}else F[k]=v;draw();});
 Q.addEventListener("click",function(e){var a=e.target.dataset.add,d=e.target.dataset.del,r=e.target.closest("[data-part]");
+  if(e.target.dataset.preview)return preview();
   if(a){F[a].push(a==="context"?{reading:D.readings[0],window:"24h"}:{metric:"price_change",window:"24h",op:"above",value:"0"});draw();}
   else if(d&&r){F[r.dataset.part].splice(+r.dataset.i,1);draw();}});
 N.addEventListener("input",function(){T=!!N.value.trim();});
