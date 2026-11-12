@@ -214,7 +214,7 @@ function draw(){var lo=F.direction==="long",h=card(kv("Side",sel("direction",[["
    +'<div class="pgh"><span>Preview</span><button type="button" class="sbadd" data-preview="1">Show ideas now</button></div>'
    +'<section class="pcard" id="sbprev" hidden></section>';
   Q.innerHTML=h;auto();}
-function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{timeZone:"Europe/Paris",hour:"2-digit",minute:"2-digit"});}catch(x){return "";}}
+function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false});}catch(x){return "";}}
 function preview(){var P=document.getElementById("sbprev");P.hidden=false;P.innerHTML='<div class="prow"><span class="pk oi-sk"> </span></div>';
   fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
    body:JSON.stringify({fields:F})}).then(function(r){return r.json();}).then(function(j){

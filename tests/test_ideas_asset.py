@@ -203,3 +203,19 @@ def test_the_hours_kept_longer_grow_by_their_tails_and_their_renewal_keeps_them(
         got = mf.kept(tmp_path, "X", "1h", now_ms=t, read=read)
     assert len(got) == 721 and all(b["t"] - a["t"] == H for a, b in zip(got, got[1:]))
     assert any(c[0] == c[1] // H * H - (mf.KEEP + 2) * H for c in calls[1:])   # a renewal read as before: KEEP + 2 hours
+
+
+def test_an_idea_says_its_age_and_its_instants_as_hyperliquid_and_pump_fun():
+    """Vincent, UX-I2 (« fais comme sur Hyperliquid et pump.fun »): the close's age « 3h ago » with its exact time on
+    hover; « valid until » in the device's time zone — Paris until the browser's script rewrites it."""
+    from openinterests.research.momentum_breakout import ui
+    assert ui.ago(1_762_948_800_000) == '<time data-ago="1762948800000">13:00</time>'
+    assert ui.at(1_762_948_800_000, "dhm") == '<time data-at="1762948800000" data-f="dhm">Wed 13:00</time>'
+    assert 'rel(t)' in ui.TIME_JS and "toLocaleString" in ui.TIME_JS and ui.TIME_JS in ui.assets()["oi.js"]
+    import shutil, subprocess
+    node = shutil.which("node")
+    if node:
+        js = ("var e={dataset:{ago:String(Date.now()-3*3600e3-60e3)},textContent:''};var document={readyState:'complete',"
+              "querySelectorAll:function(q){return q.indexOf('ago')>0?[e]:[];}};var window={};setInterval=function(){};"
+              + ui.TIME_JS + ";console.log(e.textContent)")
+        assert subprocess.run([node, "-e", js], capture_output=True, text=True).stdout.strip() == "3h ago"

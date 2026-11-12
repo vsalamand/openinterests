@@ -10,7 +10,6 @@ interface; unknown is never a value."""
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
 from decimal import Decimal as D
 
 from . import columns, ui
@@ -68,9 +67,8 @@ def _funding(idea: dict, rate) -> str:
 
 
 def _until(idea: dict) -> str:
-    """« Fri 13:00 » for a 4H idea, « Fri 13 Nov » for a Daily one, Paris time."""
-    d = datetime.fromtimestamp(idea["valid_until_ms"] / 1000, timezone.utc).astimezone(ui.PARIS)
-    return d.strftime("%a %H:%M") if idea["unit"] == "4h" else d.strftime("%a %-d %b")
+    """« Fri 13:00 » for a 4H idea, « Fri 13 Nov » for a Daily one, in the device's time zone (`ui.at`)."""
+    return ui.at(idea["valid_until_ms"], "dhm" if idea["unit"] == "4h" else "dm")
 
 
 def _row(name: str, value: str, cls: str = "") -> str:
@@ -108,8 +106,9 @@ def _part(v: dict, row: dict) -> str:
 
 def _trigger_words(idea: dict) -> str:
     t, long = idea["trigger"], idea["direction"] == "long"
-    return f"{ui.UNIT_WORDS[idea['unit']]} close {ui.paris(idea['close_ms'])} · {'above' if long else 'below'} " \
-           f"{ui.price_text(t['level'])}"
+    #: THE CLOSE'S AGE, « 3h ago » (pump.fun), its exact time on hover
+    return f"{h(ui.UNIT_WORDS[idea['unit']])} close {ui.ago(idea['close_ms'])} · {'above' if long else 'below'} " \
+           f"{h(ui.price_text(t['level']))}"
 
 
 def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
@@ -126,7 +125,7 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
             + _funding(idea, row.get("funding"))
-            + _row("Idea valid until", h(_until(idea))))
+            + _row("Idea valid until", _until(idea)))
     #: THE PRICE BEYOND THE STOP, NO PLAN TO USE (mandate §5.4; independent review, UX-I2): « Use this plan » is not offered
     use = use and rr is not None
     button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}" data-plan="{h(json.dumps(plan_of(idea)))}">'
@@ -134,10 +133,10 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     t = idea["trigger"]
     ctx = "".join(_part(v, row) for v in idea["values"] if v["role"] == "context")
     setup = "".join(_part(v, row) for v in idea["values"] if v["role"] == "precondition")
-    trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {h(ui.paris(idea["close_ms"]))}'
+    trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {ui.ago(idea["close_ms"])}'
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
             f'<b>{h(ui.price_text(t["close"]))}<small>{"&gt;" if long else "&lt;"} {h(ui.price_text(t["level"]))}</small></b></div>')
-    why = (f'<details class="iwhy"><summary><span>Why</span><b>{h(_trigger_words(idea))}</b></summary>'
+    why = (f'<details class="iwhy"><summary><span>Why</span><b>{_trigger_words(idea)}</b></summary>'
            f'<div class="ig">Context</div>{ctx}<div class="ig">Setup</div>{setup}<div class="ig">Trigger</div>{trig}</details>')
     return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
 

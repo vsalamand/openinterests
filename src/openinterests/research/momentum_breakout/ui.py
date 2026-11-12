@@ -59,6 +59,34 @@ def paris(ms_: int) -> str:
     return datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(PARIS).strftime("%H:%M")
 
 
+#: TIMES AS HYPERLIQUID AND PUMP.FUN SAY THEM (Vincent, UX-I2, 2026-11-12): an age « 3h ago », its exact time on hover
+#: (pump.fun); an instant in the device's own time zone, no zone written (Hyperliquid). The page says Paris time until
+#: its script (`TIME_JS`) rewrites it in the browser
+_FMT = {"hm": "%H:%M", "dhm": "%a %H:%M", "dm": "%a %-d %b"}
+
+
+def ago(ms_: int) -> str:
+    """An age, « 3h ago » in the browser; « 13:00 » (Paris) before its script runs."""
+    return f'<time data-ago="{int(ms_)}">{paris(ms_)}</time>'
+
+
+def at(ms_: int, fmt: str = "hm") -> str:
+    """An instant in the device's time zone: « 13:00 », « Fri 13:00 » or « Fri 13 Nov » (`fmt` hm, dhm, dm)."""
+    d = datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(PARIS)
+    return f'<time data-at="{int(ms_)}" data-f="{fmt}">{d.strftime(_FMT[fmt])}</time>'
+
+
+TIME_JS = r"""
+(function(){var F={hm:{hour:"2-digit",minute:"2-digit",hour12:false},dhm:{weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false},
+ dm:{weekday:"short",day:"numeric",month:"short"}};
+function abs(ms,f){try{return new Date(ms).toLocaleString("en-GB",F[f]||F.hm).replace(",","");}catch(x){return "";}}
+function rel(ms){var s=Math.max(0,(Date.now()-ms)/1000);return s<60?"just now":s<3600?Math.floor(s/60)+"m ago":s<86400?Math.floor(s/3600)+"h ago":Math.floor(s/86400)+"d ago";}
+function run(){document.querySelectorAll("time[data-ago]").forEach(function(e){var t=+e.dataset.ago;e.textContent=rel(t);e.title=abs(t,"dhm");});
+ document.querySelectorAll("time[data-at]").forEach(function(e){var x=abs(+e.dataset.at,e.dataset.f);if(x)e.textContent=x;});}
+window.oiTimes=run;if(document.readyState!=="loading")run();else document.addEventListener("DOMContentLoaded",run);setInterval(run,60000);})();
+"""
+
+
 def price_text(x) -> str:
     """A price as Hyperliquid quotes it (`chart.price_decimals`), in dollars."""
     x = D(str(x))
@@ -979,7 +1007,7 @@ def assets() -> dict:
     from . import asset_page, idea_card
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS,
-            SCRIPT_FILE: LIVE_JS}
+            SCRIPT_FILE: LIVE_JS + TIME_JS}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None) -> dict:
