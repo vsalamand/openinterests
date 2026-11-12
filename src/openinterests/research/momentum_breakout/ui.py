@@ -294,6 +294,7 @@ nav.desk{display:none}
 /* Stats, a phone's (review of the journeys): the button of a chip, its word, never ⋯ */
 .pfmenu.pfstats{width:auto;height:32px;padding:0 14px;border-radius:999px;font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .btabs.pnav a .odot{margin-left:4px}
+.jfilter{display:flex;align-items:center;gap:12px;padding:10px 12px}
 .pchg{margin-top:2px;font-size:var(--oi-fs-md);color:var(--oi-sub);font-variant-numeric:tabular-nums}.pchg b{font-weight:600}
 .pchg.oi-sk{min-width:8em}
 [data-per]{display:none}

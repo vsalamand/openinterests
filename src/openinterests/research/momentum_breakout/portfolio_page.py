@@ -311,7 +311,15 @@ def journal_body(trades, numbers=()) -> str:
     """The Trade journal's page: every trade closed, or « No trade closed »; unread, loading — never « none »."""
     if trades is None:
         return ui.skeleton("div", cls="blk") * 3
-    return journal_rows(trades, numbers) or '<div class="empty">No trade closed</div>'
+    #: ONE STRATEGY'S TRADES (« Your trades » on its fiche, review of the journeys): `?origin=<its name>` keeps its rows,
+    #: says the filter and clears it — the rows say their origin (`origin_of`)
+    return (journal_rows(trades, numbers) or '<div class="empty">No trade closed</div>') + JOURNAL_FILTER_JS
+
+
+JOURNAL_FILTER_JS = """<script>(function(){var o=new URLSearchParams(location.search).get("origin");if(!o)return;
+var rows=document.querySelectorAll(".jrow"),n=0;rows.forEach(function(r){var b=r.querySelector(".by"),k=b&&b.textContent===o;r.hidden=!k;if(k)n++;});
+var f=document.createElement("div");f.className="jfilter";f.innerHTML='<span class="fchip on"></span><a class="sec" href="portfolio/journal/">Clear</a>';
+f.firstChild.textContent=o+" · "+n;var first=rows[0];if(first)first.parentNode.insertBefore(f,first);})();</script>"""
 
 
 def side_cards(numbers=()) -> str:

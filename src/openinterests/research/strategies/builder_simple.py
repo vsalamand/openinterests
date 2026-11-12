@@ -197,10 +197,10 @@ function panel(){var h='<div class="bpvh"><h3>Preview</h3>'+(PV&&!PV.fresh?'<spa
   else if(PV){var u=PV.unit==="4h"?"4H":"Daily",at=u+" close "+hm(PV.close_ms);
     h+=PV.ideas.length?PV.ideas.map(function(i){var l=i.direction==="long";return '<div class="bres"><div class="brh"><b>'+esc(i.coin.replace(/^[a-z]+:/,""))+
       '</b><span class="'+(l?"pass":"fail")+'">'+(l?"Long":"Short")+"</span></div><small>"+esc(at)+" · "+(l?"above ":"below ")+esc(i.level_text)+"</small></div>";}).join("")
-      :'<div class="bres"><div class="brh"><b>'+(PV.late&&!PV.no_signal&&!PV.undecided?"The "+esc(at)+" is past its pass":"No idea at the "+esc(at))+"</b></div>"+
+      :'<div class="bres"><div class="brh"><b>'+(PV.late&&!PV.no_signal&&!PV.undecided?esc(at)+" already judged":"No idea at the "+esc(at))+"</b></div>"+
         (PV.late&&!PV.no_signal&&!PV.undecided?"<small>Next: "+u+" close "+hm(PV.close_ms+(PV.unit==="4h"?4:24)*3600000)+"</small>":"")+"</div>";
     h+='<p class="bstatus">'+[PV.markets+" markets",PV.ideas.length+(PV.ideas.length===1?" idea":" ideas"),PV.no_signal+" no signal",PV.undecided+" data missing"]
-      .concat(PV.late?[PV.late+" past the close's pass"]:[]).join(" · ")+"</p>";}
+      .concat(PV.late?[PV.late+" already judged"]:[]).join(" · ")+"</p>";}
   el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};}
 function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
   body:JSON.stringify({fields:F})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;panel();})

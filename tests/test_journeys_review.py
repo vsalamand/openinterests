@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import pytest
+
 from openinterests.research.momentum_breakout import asset_page, portfolio_page, trades, ui
 
 
@@ -48,3 +50,47 @@ def test_portfolio_s_position_names_the_idea_it_came_from():
     free = {"origin": "manual", "instrument": "AVAX"}
     assert '<span class="by">Spot bid · Breakout</span>' in trades._position("AVAX", pos, D("10.5"), f=idea, read=False)
     assert 'class="by"' not in trades._position("AVAX", pos, D("10.5"), f=free, read=False)
+
+
+def test_your_trades_open_only_that_strategy_s_trades():
+    """Independent review of the journeys: « Your trades » opened the whole Journal; the Journal now keeps the rows of
+    the origin asked (`?origin=`), says the filter and clears it."""
+    page = portfolio_page.journal_body([], ())
+    assert 'get("origin")' in page and ".jrow" in page and 'href="portfolio/journal/">Clear' in page
+
+
+@pytest.mark.render
+def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
+    import os
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from playwright.sync_api import sync_playwright
+    a = {"coin": "AVAX", "side": "Long", "entry": D("10"), "exit": D("11"), "size": D("1"), "net": D("1"), "fees": D("0"),
+         "closed_ms": 1_762_948_800_000}
+    b = dict(a, coin="SUI", closed_ms=1_762_948_000_000)
+    numbers = [("AVAX", 1_762_948_800_000, 7, "Spot bid · Breakout")]
+    os.environ.setdefault("OI_NETWORK", "testnet")
+    (tmp_path / "portfolio" / "journal").mkdir(parents=True)
+    for k, v in ui.assets().items():
+        (tmp_path / k).write_text(v)
+    (tmp_path / "portfolio" / "journal" / "index.html").write_text(
+        ui.shell("Trade journal", "Portfolio", portfolio_page.frame("Trade journal", portfolio_page.journal_body([a, b], numbers))))
+
+    class H(SimpleHTTPRequestHandler):
+        def __init__(s, *x, **k):
+            super().__init__(*x, directory=str(tmp_path), **k)
+
+        def log_message(s, *x):
+            return
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            br = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+            p = br.new_page()
+            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/portfolio/journal/?origin=Spot%20bid%20%C2%B7%20Breakout")
+            shown = [x.inner_text().split("\n")[0] for x in p.locator(".jrow:visible").all()]
+            assert shown == ["AVAX"] and p.inner_text(".jfilter .fchip") == "Spot bid · Breakout · 1"
+            br.close()
+    finally:
+        srv.shutdown()
