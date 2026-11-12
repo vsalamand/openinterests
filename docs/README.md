@@ -14,6 +14,7 @@ instruction en cours.
 | [`CONTRAT-CAPITAL.md`](CONTRAT-CAPITAL.md) 🔒 | **Le contrat de capital** : révision R5 : clé d'agent jamais maîtresse, consentement Mainnet explicite, chaque entrée confirmée par Vincent ; paramètres économiques au Profil, aucun montant. Protégé par empreinte (`LIVRAISON.md`) ; toute révision est décidée par Vincent |
 | [`machine/MANUAL-TRADE-PROCESS-MANDATE.md`](machine/MANUAL-TRADE-PROCESS-MANDATE.md) | **Le chantier en cours** : le trade manuel, de Markets à la position (révisions datées en tête) |
 | [`machine/IDEAS-MANDATE.md`](machine/IDEAS-MANDATE.md) | Le chantier Trade Ideas : stratégies simples actives, idées dans Markets et sur la page de l'actif, « Use this plan », lectures de Data, notification (ratifié le 2026-11-12) |
+| [`machine/BETA-MAINNET-MANDATE.md`](machine/BETA-MAINNET-MANDATE.md) | Le projet de mandat de la bêta Mainnet : une instance par utilisateur, ordre limite tenu par le serveur, mode unifié, critères de construction et portes (**à ratifier**, 2026-11-12) |
 | [`machine/METRICS-MANDATE.md`](machine/METRICS-MANDATE.md) | Le chantier des métriques : familles, Volume ×, vues de Markets, Data sur une période, fiches (ratifié le 2026-11-11) |
 | [`machine/MOMENTUM-TESTNET.md`](machine/MOMENTUM-TESTNET.md) | Le contrat d'exécution sur Testnet, dont l'autorisation permanente (§6) |
 | [`machine/MAINNET-READINESS-PLAN.md`](machine/MAINNET-READINESS-PLAN.md) | Le plan borné vers Mainnet, gardé derrière son propre GO |
