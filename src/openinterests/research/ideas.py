@@ -1,0 +1,264 @@
+"""TRADE IDEAS (`docs/machine/IDEAS-MANDATE.md` §3, §4.3, §6.3, §7; ratified by Vincent 2026-11-12): what an ACTIVE
+simple strategy says of a market at the close its trigger happened — a direction, a plan, and the values it judged.
+
+- An ACTIVE simple strategy is one the register OBSERVES (`activations`): judged without a proposal, never an intention,
+  a card with Approve or an order.
+- An idea is BORN at the close of its unit where its Context, its Setup and its trigger all pass — Context and Setup on
+  the market's row of Markets' facts at the hourly pass that covers that close, the trigger on Mainnet's closed candles.
+  It keeps the values it judged and their instant: they never change (the product keeps no history of a measure).
+- Its PLAN, by the composer's arithmetic (`plans.price_step`, `composer.r_target`): the entry bound up to `max_over`
+  beyond the trigger's close, the stop one step beyond the trigger candle, the Target in R from the bound, valid
+  `n` candles of its unit from the close.
+- It ENDS at the first of: its stop or its Target touched (the market's closed 1h candles since its close; both in one
+  candle, the stop), its validity over, its strategy no longer active. Its trade sent ends it too (lot E).
+- A strategy keeps ONE live idea per market: no new idea of it on a market while one lives.
+- A close judged « no » is never judged again; a close with something not read is judged again at the market's next
+  pass, until its unit's next close.
+
+Written under `<root>/trade-ideas/ideas.json` by the hourly facts pass's script alone, market by market; read by the pages.
+OUTSIDE THE ORDER PATH, as the observed records (`observed.py`): no module of the trader's closure imports this one or
+reads its folder (tests/test_ideas_judge.py)."""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import replace
+from decimal import ROUND_DOWN, ROUND_UP, Decimal as D
+from pathlib import Path
+
+from openinterests.research.momentum_breakout import plans
+from openinterests.research.strategies import composer, configuration as cf, document as doc
+from openinterests.research.strategies import evaluate as ev, store
+
+DIR, FILE = "trade-ideas", "ideas.json"
+SCHEMA = "trade-idea/1"
+WINDOW = {"4h": "4h", "Daily": "1D"}
+STEP = cf.STEP
+H = 3_600_000
+#: AN ENDED IDEA IS KEPT 30 DAYS (its line in History and the Journal is the trade's, never this file's)
+KEEP_ENDED_MS = 30 * 86_400_000
+STOP, TARGET, EXPIRED, OFF, SENT = "stop", "target", "validity", "strategy_off", "sent"
+
+
+def active(root) -> list:
+    """The simple strategies in service: each observed version whose plan is a simple strategy's."""
+    out = []
+    for ident, v in sorted(store.observed(root).items()):
+        d = store.load(root, ident, v)
+        if cf.is_simple((d.get("result") or {}).get("composition")):
+            out.append(d)
+    return out
+
+
+def _path(root) -> Path:
+    return Path(root) / DIR / FILE
+
+
+def load(root) -> dict:
+    """{"ideas": {id: idea}, "judged": {"strategy|coin": close_ms}}; an unread file is an empty book."""
+    try:
+        got = json.loads(_path(root).read_text())
+    except (OSError, ValueError):
+        return {"ideas": {}, "judged": {}}
+    return {"ideas": dict(got.get("ideas") or {}), "judged": dict(got.get("judged") or {})}
+
+
+def save(root, book: dict, *, now_ms: int) -> None:
+    """The book written whole, atomically; ended ideas older than `KEEP_ENDED_MS` dropped."""
+    keep = {k: v for k, v in book["ideas"].items()
+            if not v.get("end") or now_ms - int(v["end"]["at_ms"]) <= KEEP_ENDED_MS}
+    p = _path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": book["judged"]}, separators=(",", ":")))
+    os.replace(tmp, p)
+
+
+def live(book: dict, *, strategies: "set | None" = None) -> list:
+    """The ideas not ended — of the strategies given, when given —, newest first (Markets' order, §4.2)."""
+    out = [i for i in book["ideas"].values() if not i.get("end")
+           and (strategies is None or i["strategy"] in strategies)]
+    return sorted(out, key=lambda i: (-int(i["close_ms"]), i["coin"], i["strategy"]))
+
+
+def plan_of(long: bool, close, candle: dict, *, max_over, r, sz: int) -> "dict | str":
+    """THE SIMPLE STRATEGY'S PLAN, the composer's arithmetic for a signal entered at its confirmation (`composer._plan`):
+    the bound `max_over` beyond the close on the price grid, the stop one step beyond the candle on its own grid, the
+    Target `r` times the risk from the bound."""
+    ref = D(str(close))
+    step = plans.price_step(ref, sz)
+    raw = ref * (1 + D(str(max_over))) if long else ref * (1 - D(str(max_over)))
+    bound = raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP)
+    stop = D(str(candle["l"])) - step if long else D(str(candle["h"])) + step
+    stop = stop.quantize(plans.price_step(stop, sz))
+    if (long and stop >= bound) or (not long and stop <= bound):
+        return f"the stop {stop.normalize():f} is not {'under' if long else 'above'} the entry bound {bound.normalize():f}"
+    target = composer.r_target(long, bound, stop, r, step)
+    return {"entry": str(bound), "stop": str(stop), "target": str(target), "r": str(r)}
+
+
+UNDECIDED = "undecided"
+
+
+def _measures(row: dict, name: str, window: str) -> list:
+    """`[{"metric", "window", "value"}]`: each measure a reading's conditions read, its value at `window` on `row`."""
+    from openinterests.research.momentum_breakout import columns, readings
+    out = []
+    for c in readings.where(name):
+        x = columns.value(row, c["metric"], window)
+        out.append({"metric": c["metric"], "window": window, "value": None if x is None else str(x)})
+    return out
+
+
+def judge(d: dict, r: ev.Reading, row: dict, *, sz: "int | None") -> "tuple[dict | None, str]":
+    """`(idea, "")` when the strategy `d` triggers on `r.coin` at the last close of its unit by `r.closed_at_ms`, else
+    `(None, why)` — `why` starting with `UNDECIDED` when something was not read: unread is never a pass, and never a
+    decided « no » either. `row`: the market's row of Markets' facts (`columns.facts`)."""
+    comp = d["result"]["composition"]
+    long, unit = comp["direction"] == "long", comp["configuration"]["timeframe"]
+    close_ms = r.closed_at_ms // STEP[unit] * STEP[unit]
+    rc = replace(r, closed_at_ms=close_ms, markets=row)
+    uni = d["selection"]["universe"]
+    allow = uni.get("allow")
+    if allow is not None and r.coin not in allow:
+        return None, "not among its markets"
+    vol = row.get("volume")
+    if vol is None:
+        return None, f"{UNDECIDED}: Volume Perps $ · 24h not read"
+    if D(str(vol)) < D(uni["notional_24h_floor"]):
+        return None, "under its volume floor"
+    facts = ev._Facts(rc, True)
+    values = []
+    for c in d["selection"]["criteria"]:
+        if c.get("enabled") is False:
+            continue
+        v = ev.judge(c, rc, facts) if c.get("role") == "setup" else ev.judge(c, rc)
+        if v.state != ev.PASS:
+            return None, f"{UNDECIDED + ': ' if v.state != ev.FAIL else ''}{v.element}: {v.reason or v.state}"
+        got = {"element": c["element"], "params": c["params"], "comparison": c["comparison"],
+               "values": c["values"], "role": c["role"], "value": v.value}
+        if c["element"] == "m.reading":
+            #: EACH MEASURE OF THE READING AT THE TRIGGER (the card, « un champ = un indicateur »): kept now, never read
+            #: again — the product keeps no history of a measure
+            got["measures"] = _measures(row, c["params"]["reading"], c["params"]["window"])
+        values.append(got)
+    got = facts.candles(WINDOW[unit])
+    if isinstance(got, str):
+        return None, f"{UNDECIDED}: {got}"
+    cs, at = got
+    if at != close_ms:
+        return None, f"{UNDECIDED}: the {cf.WORDS[unit]} close of {close_ms} not read"
+    trig = next(c for c in d["selection"]["criteria"] if c.get("role") == "setup" and c.get("enabled") is not False)
+    n = int(trig["params"].get("n", "20"))
+    k, before = cs[-1], cs[-n - 1:-1]
+    level = max(D(str(x["h"])) for x in before) if long else min(D(str(x["l"])) for x in before)
+    sz = sz() if callable(sz) else sz                   # read only when a plan needs its price grid
+    if sz is None:
+        return None, f"{UNDECIDED}: its size decimals not read"
+    p = plan_of(long, k["c"], k, max_over=comp["entry"]["max_over"], r=comp["target"]["r"], sz=sz)
+    if isinstance(p, str):
+        return None, p
+    return {"schema": SCHEMA, "id": f"{d['id']}-{r.coin}-{close_ms}", "strategy": d["id"], "version": d["version"],
+            "sha256": doc.fingerprint(d), "name": d["name"], "coin": r.coin, "direction": comp["direction"],
+            "unit": unit, "close_ms": close_ms, "judged_at_ms": r.at_ms,
+            "trigger": {"n": str(n), "level": str(level), "close": str(k["c"]), "high": str(k["h"]),
+                        "low": str(k["l"]), "open": str(k["o"]), "t": k["t"]},
+            "plan": p, "valid_until_ms": close_ms + int(comp["validity"]["n"]) * STEP[unit],
+            "values": values, "end": None}, ""
+
+
+def _touched(idea: dict, r: ev.Reading) -> "dict | None":
+    """The first closed 1h candle after the idea's close that touched its stop or its Target, by `r.closed_at_ms`:
+    `{"reason", "at_ms"}`; both in one candle, the stop (the cautious reading). None: neither, or not read."""
+    cs = (r.candles or {}).get("1h")
+    if isinstance(cs, str) or not cs:
+        return None
+    long = idea["direction"] == "long"
+    stop, target = D(idea["plan"]["stop"]), D(idea["plan"]["target"])
+    for k in sorted(cs, key=lambda x: x["t"]):
+        if k["t"] < idea["close_ms"] or k["t"] + H > r.closed_at_ms:
+            continue
+        lo, hi = D(str(k["l"])), D(str(k["h"]))
+        if (lo <= stop) if long else (hi >= stop):
+            return {"reason": STOP, "at_ms": k["t"] + H}
+        if (hi >= target) if long else (lo <= target):
+            return {"reason": TARGET, "at_ms": k["t"] + H}
+    return None
+
+
+def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None", now_ms: int) -> dict:
+    """One market at its pass: its live ideas' ends, then each active strategy judged at its unit's last close if it
+    was not yet and has no live idea here. `{"born": [ids], "ended": [ids], "why": {strategy: reason}}`; in place."""
+    ids = {d["id"] for d in docs}
+    out = {"born": [], "ended": [], "why": {}}
+    for idea in book["ideas"].values():
+        if idea["coin"] != r.coin or idea.get("end"):
+            continue
+        end = ({"reason": OFF, "at_ms": now_ms} if idea["strategy"] not in ids else _touched(idea, r)
+               or ({"reason": EXPIRED, "at_ms": idea["valid_until_ms"]} if now_ms >= idea["valid_until_ms"] else None))
+        if end:
+            idea["end"] = end
+            out["ended"].append(idea["id"])
+    living = {i["strategy"] for i in book["ideas"].values() if i["coin"] == r.coin and not i.get("end")}
+    for d in docs:
+        unit = d["result"]["composition"]["configuration"]["timeframe"]
+        close_ms = r.closed_at_ms // STEP[unit] * STEP[unit]
+        key = f"{d['id']}|{r.coin}"
+        if book["judged"].get(key, -1) >= close_ms or d["id"] in living:
+            continue
+        idea, why = judge(d, r, row, sz=sz)
+        if idea is None:
+            out["why"][d["id"]] = why
+            #: A CLOSE NOT READ IS JUDGED AGAIN at the market's next pass — until its unit's next close; a « no » is final
+            if not why.startswith(UNDECIDED):
+                book["judged"][key] = close_ms
+            continue
+        book["judged"][key] = close_ms
+        book["ideas"][idea["id"]] = idea
+        out["born"].append(idea["id"])
+    return out
+
+
+# -- the facts pass's hook (scripts/machine/markets_facts.py) -----------------------------------------------------
+
+def install(root, *, now_iso: str) -> list:
+    """THE STARTING STRATEGIES, ACTIVE AT INSTALLATION (decision 1 of the mandate, Vincent 2026-11-12): written once
+    (`starting.install`) and switched on — observed — at that one time; one the user switches off stays off."""
+    from openinterests.research.strategies import starting
+    ids = starting.install(root, now=now_iso)
+    for ident in ids:
+        store.observe(root, ident, now=now_iso, via="installation")
+    return ids
+
+
+class Judge:
+    """One facts pass's judge: the active simple strategies read once, the book written after each market; the market's
+    row of Markets' facts built as Markets builds it (`columns.facts`), on the capture current at the market's instant."""
+
+    def __init__(self, root, docs: list, *, sizes, latest, bases_at, now_ms: int):
+        self.root, self.docs, self.sizes = root, docs, sizes
+        self.latest, self.bases_at = latest, bases_at
+        self.book, self.cap, self.bases = load(root), None, None
+        self.born, self.ended = [], []
+
+    def _capture(self, t: int):
+        from openinterests.research.momentum_breakout import columns
+        if self.cap is None or columns.is_stale(self.cap, t + 60_000):
+            self.cap = self.latest(t)
+            self.bases = self.bases_at(t)
+        return self.cap
+
+    def row(self, coin: str, got: dict, t: int) -> dict:
+        from openinterests.research.momentum_breakout import columns
+        cap = self._capture(t) or {}
+        one = dict(cap, ctx={coin: cap["ctx"][coin]}) if coin in (cap.get("ctx") or {}) else dict(cap, ctx={})
+        return columns.facts(one, self.bases, {"markets": {coin: got}, "at": {coin: t}}, now_ms=t).get(coin) or {}
+
+    def __call__(self, coin: str, r: ev.Reading, got: dict, t: int) -> None:
+        def sz():
+            return ((self.sizes() if callable(self.sizes) else self.sizes) or {}).get(coin)
+        out = update(self.book, self.docs, r, self.row(coin, got, t), sz=sz, now_ms=t)
+        self.born += out["born"]
+        self.ended += out["ended"]
+        if out["born"] or out["ended"] or out["why"]:
+            save(self.root, self.book, now_ms=t)

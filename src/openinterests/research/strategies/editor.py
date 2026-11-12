@@ -237,6 +237,8 @@ class Editor:
     def catalogue(self) -> dict:
         out = []
         for s in store.strategies(self.root):
+            if store.simple(self.root, s["id"]):        # the four parts' Builder's (Trade Ideas, lot F)
+                continue
             vs = store.versions(self.root, s["id"])
             d = store.draft(self.root, s["id"])
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
@@ -257,6 +259,8 @@ class Editor:
     def draft(self, ident) -> dict:
         """The strategy's draft as it stands, or its latest version to start one from — with
         its words, so the page never words a criterion itself."""
+        if store.simple(self.root, ident):
+            raise Refused("a simple strategy opens in the Builder of its four parts")
         d = store.draft(self.root, ident)
         shown = d or self._base(ident)
         return {"draft": d, "base": None if d else shown, "words": words.of(shown), **_builder(ident, shown, self.root),

@@ -120,7 +120,8 @@ def catalogue(root, *, fiches=()) -> str:
     since, refs = paused_since(root), references(fiches)
     #: ARCHIVED, never erased (Builder v3 §8.1): pages kept, NOT LISTED (Vincent, 2026-10-15)
     #: NO STRATEGY SHOWN WITHOUT ITS IDENTITY IN THE STORE (timeframe mandate §5, lot 6): the fallback on Momentum is gone
-    idents = [s["id"] for s in known if "archived_at" not in s]
+    #: A SIMPLE STRATEGY IS NOT LISTED HERE YET: the Playbook of the four parts lists it (Trade Ideas mandate §6, lot F)
+    idents = [s["id"] for s in known if "archived_at" not in s and not store.simple(root, s["id"])]
     for ident in idents:
         vs = _versions(root, ident)
         d = store.draft(root, ident) if root and store.strategies(root) else None
@@ -223,7 +224,7 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     if root is not None:                                # PROFILE › NOTIFICATIONS: when the recaps leave (rev 2.1)
         from . import notifications_page
         files.update(notifications_page.render(root))
-    idents = [s["id"] for s in (store.strategies(root) if root else [])]
+    idents = [s["id"] for s in (store.strategies(root) if root else []) if not store.simple(root, s["id"])]
     for ident in idents:
         vs = _versions(root, ident)
         for v in vs:
