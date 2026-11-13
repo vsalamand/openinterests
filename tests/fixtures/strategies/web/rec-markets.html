@@ -3,10 +3,10 @@ var E=document.getElementById("oidata");if(!E)return;var D=JSON.parse(E.textCont
 var B=document.querySelector(".board"),T=document.getElementById("oitabs"),CHEV='<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>',FUN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"></path></svg>',DN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>',UPA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg>',INFO='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>';
 //: THE VIEWS (metrics mandate §1.5): the setting as kept (`columns.load`) read into the page's — « My columns » (none
 //: when nothing is kept), the active view, the proposed views changed, their versions — and the active view's columns
-//: drawn; the tab a phone shows remembered per view for the visit
+//: drawn; the tab a phone shows remembered per view on the device, once chosen (D3, 2026-11-13: « conserve-le »)
 var TAB={};
 function viewCols(o){if(o.view==="mine")return o.mine;var g=(o.custom||{})[o.view];return g?g.columns:D.proposed[o.view];}
-function tabOf(o){var t=TAB[o.view];if(t==null){try{var x=sessionStorage.getItem("oiTab."+o.view);if(x!=null)t=+x;}catch(e){}}
+function tabOf(o){var t=TAB[o.view];if(t==null){try{var x=localStorage.getItem("oiTab."+o.view);if(x!=null)t=+x;}catch(e){}}
   if(t==null||isNaN(t))return null;return t>=0&&t<o.columns.length?t:0;}
 //: A PHONE LANDS ON ROWS (D3, Vincent, 2026-11-13), as `columns.landing`: without a choice made, the column kept unless
 //: empty — then Trade Ideas when it holds ideas, else the first column with rows. Decided once, on the page's opening:
@@ -344,11 +344,11 @@ function switcher(btn,i){var p=open(btn,'<div class="ph3">Columns</div><div clas
   p.onclick=function(e){var b=e.target.closest("[data-sw]");if(!b)return;var k=b.dataset.sw;
     if(k==="edit")return menu(btn,i,null);
     if(k==="add")return menu(btn,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
-    close();C.phone=+k;TAB[C.view]=C.phone;try{sessionStorage.setItem("oiTab."+C.view,String(C.phone));}catch(x){}draw();};}
+    close();C.phone=+k;TAB[C.view]=C.phone;try{localStorage.setItem("oiTab."+C.view,String(C.phone));}catch(x){}draw();};}
 if(T)T.addEventListener("click",function(e){var b=e.target.closest("[data-ct]");if(!b)return;var k=b.dataset.ct;
   if(k==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
   var i=+k;if(i===C.phone){var t=B.querySelector('[data-col="'+i+'"] .ctitle');return menu(t||b,i,null);}
-  C.phone=i;TAB[C.view]=i;try{sessionStorage.setItem("oiTab."+C.view,String(i));}catch(x){}draw();});
+  C.phone=i;TAB[C.view]=i;try{localStorage.setItem("oiTab."+C.view,String(i));}catch(x){}draw();});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(FP)fclose();else close();}});
 document.addEventListener("click",function(e){if(FP&&!FP.contains(e.target)){fclose();return;}
   if(P&&!P.contains(e.target)&&!e.target.closest("[data-act]")&&!e.target.closest("[data-ct]"))close();});
