@@ -65,6 +65,7 @@ def test_your_trades_open_only_that_strategy_s_trades():
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
     import os
     import threading
@@ -165,6 +166,7 @@ def test_with_no_idea_a_phone_lands_on_the_first_column_with_rows_trade_ideas_wh
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, browser):
     """D3: without a choice remembered, Trade Ideas when it holds ideas, else a column with rows; a choice made stays;
     an idea arriving on a refresh never switches the column shown."""
@@ -193,6 +195,7 @@ def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, br
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_on_a_phone_the_position_is_said_once_by_its_panel(tmp_path, sdk_types, browser):
     """Counter-case observed on the served product (review of the journeys): on a phone, BTC's position stood in the trade
     panel and again, the same rows, in the Position tab under it. A desktop keeps its table under the chart."""
@@ -276,6 +279,7 @@ def test_a_refresh_in_place_keeps_the_trade_the_journal_opened(tmp_path, sdk_typ
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_on_a_laptop_the_trade_the_journal_opened_is_in_view(tmp_path, sdk_types, browser):
     """Independent review, finding 5: at 1 280 × 800 the trade opened from the Journal sat under the fold."""
     import re
@@ -323,6 +327,7 @@ def test_a_hip3_position_on_its_asset_page_is_read_on_its_own_dex(monkeypatch):
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_after_an_action_history_still_marks_the_trade_the_journal_opened(tmp_path, sdk_types, browser):
     """Vincent, 2026-11-13: « conserve le trade sélectionné dans History après les actions qui redessinent la page »."""
     import re

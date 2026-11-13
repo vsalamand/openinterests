@@ -199,18 +199,23 @@ def test_a_refusal_keeps_the_menu_open_and_says_why(tmp_path, browser):
     assert "number" in p.inner_text(".cpop .psay") and columns.load(scene.root) == kept
 
 
-def test_a_phone_shows_one_column_and_its_menu_is_a_sheet(tmp_path, browser):
+@pytest.mark.journey
+def test_a_phone_shows_one_column_and_its_title_switches_them_in_a_sheet(tmp_path, browser):
+    """On a phone, one column; its title is the columns' switcher, a sheet (Trade Ideas mandate §4.1, Vincent 2026-11-12:
+    tabs running off the screen do not work on the mobile web) — refreshed from the former column menu. The column chosen
+    is kept on the device, reload included (D3, Vincent 2026-11-13: « après un choix explicite, conserve-le »)."""
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve(), width=400)
-    shown = [i for i in range(4) if p.is_visible(f'[data-col="{i}"]')]
-    assert shown == [0] and not p.is_visible('[data-act="add"]')
+    shown = lambda: [i for i in range(4) if p.is_visible(f'[data-col="{i}"]')]      # noqa: E731
+    assert shown() == [0] and not p.is_visible('[data-act="add"]')
     p.click('[data-col="0"] [data-act="menu"]')
-    p.click('.cpop [data-m="funding"]')
-    p.click(".cpop .pgo")
-    p.wait_for_selector('[data-col="0"] .ctn:text("Funding rate %")')
-    _settled(p)
-    assert p.evaluate("getComputedStyle(document.querySelector('.cpop')||document.body).position") in ("static", "fixed")
-
+    assert p.inner_text(".cpop.sheet .ph3") == "Columns"
+    assert p.evaluate("getComputedStyle(document.querySelector('.cpop')).position") == "fixed"
+    p.click('.cpop [data-sw="3"]')
+    p.wait_for_selector('[data-col="3"] .ctn:text("Funding rate %")')
+    assert shown() == [3]
+    p.reload()
+    assert shown() == [3]
 
 
 def test_a_source_chosen_in_the_menu_is_kept_and_read_again(tmp_path, browser):

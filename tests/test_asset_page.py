@@ -456,6 +456,7 @@ def test_a_part_filled_shows_its_position_and_its_rest_on_the_book(tmp_path, sdk
     assert '<button type="button" data-tab="Position" class="on">' in page
 
 
+@pytest.mark.journey
 def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_path, sdk_types, browser):
     """Objection 4 (UX-M1 t8c): opened on a closed trade, the phone shows History and the trade chosen before the trade
     panel; a preparation's bar fixed at the bottom only when its act is possible."""

@@ -114,3 +114,49 @@ jobs:
             echo "::error::un test du contrat de forme du SDK a été SAUTÉ — un test facultatif n'est pas une preuve"
             exit 1
           fi
+
+  # LES PARCOURS DANS UN NAVIGATEUR (Vincent, 2026-11-13 : « voie CI navigateur ciblée : oui ») : les tests de
+  # comportement essentiels des parcours (`-m journey`), à côté de la voie rapide, jamais à sa place. Un test sauté
+  # (aucun Chromium) est un échec : un parcours non joué n'est pas une preuve.
+  journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide the lane from the paths the change touches
+        id: lane
+        run: |
+          set -euo pipefail
+          BASE="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$BASE" ]; then BASE=$(git rev-parse origin/main); fi
+          git diff --name-only "$BASE" HEAD > /tmp/changed
+          LANE=fast
+          if [ -s /tmp/changed ] && ! grep -vqE '^(docs/|memory/|[^/]+\.md$)' /tmp/changed; then
+            LANE=docs
+          fi
+          echo "lane=$LANE" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        if: steps.lane.outputs.lane != 'docs'
+        with:
+          python-version: "3.12"
+      - name: Install uv and Chromium
+        if: steps.lane.outputs.lane != 'docs'
+        run: |
+          pip install uv
+          uv run --with playwright python -m playwright install --with-deps chromium
+      - name: Run the journeys in a browser
+        if: steps.lane.outputs.lane != 'docs'
+        run: |
+          set -o pipefail
+          uv run --with pytest --with pyyaml --with playwright --with pillow python -m pytest tests -q -rs \
+            -m journey 2>&1 | tee /tmp/pytest-journeys
+          if grep -qE "^SKIPPED " /tmp/pytest-journeys; then
+            echo "::error::un parcours a été SAUTÉ — un parcours non joué n'est pas une preuve"
+            exit 1
+          fi
+          if grep -qE "no tests ran|[^0-9]0 passed" /tmp/pytest-journeys; then
+            echo "::error::aucun parcours joué"
+            exit 1
+          fi
