@@ -412,13 +412,17 @@ def _journal_page(numbers=()):
 
 @pytest.mark.render
 @pytest.mark.journey
-@pytest.mark.parametrize("width", [400, 1280])
-def test_strategies_with_no_trade_from_a_strategy_says_so_never_a_bare_header(width):
-    """Independent review of lot 3: « Strategies » with no strategy's trade left the table's header alone."""
+def test_strategies_with_no_trade_from_a_strategy_says_so_never_a_bare_header():
+    """Independent review of lot 3: « Strategies » with no strategy's trade left the table's header alone. The bar is a
+    desktop's (second review: the validated phone mockup n2-400 has none — a phone keeps its list)."""
     from playwright.sync_api import sync_playwright
     from tests.test_portfolio_components import _page
-    rows = ".jrow" if width < 900 else ".jj .jr"
+    rows, width = ".jj .jr", 1280
     with sync_playwright() as pw:
+        b, p = _page(pw, 400, {"index.html": _journal_page(), **ui.assets()})
+        assert not p.locator(".jbar").is_visible() and p.locator(".jrow:visible").count() == 2
+        assert not p.locator(".jnone").is_visible()
+        b.close()
         b, p = _page(pw, width, {"index.html": _journal_page(), **ui.assets()})
         assert p.locator(f"{rows}:visible").count() == 2 and not p.locator(".jnone").is_visible()
         p.click('[data-jf="s"]')
@@ -474,13 +478,52 @@ def test_risk_on_a_phone_says_the_free_margin_and_the_amber_line_as_the_desktop(
 def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instant():
     book = trades.book(None, ADDR, now_ms=NOW, post=_post())
     spot = {"balances": [{"coin": "USDC", "total": "899.0"}, {"coin": "HYPE", "total": "2.5"},
-                         {"coin": "PURR", "total": "0.0"}], "at_ms": NOW}
+                         {"coin": "PURR", "total": "40"}, {"coin": "JEFF", "total": "0.0"}], "at_ms": NOW}
     rows = pf.balances(book, spot)
-    assert rows[-2:] == [("Spot USDC", D("899.0"), None), ("Other spot", None, None)]
-    assert '<span>Other spot</span><b>—</b>' in pf.balances_list(rows) and pf.free_to_trade(rows) == D("54.39")
-    assert ("Other spot", None, None) not in pf.balances(book, SPOT)                     # none held: no line
+    #: WHAT IT HOLDS, NAMED (second review of lot 3); its value « — », never an approximated difference
+    assert rows[-2:] == [("Spot USDC", D("899.0"), None), ("Other spot · HYPE, PURR", None, None)]
+    assert '<span>Other spot · HYPE, PURR</span><b>—</b>' in pf.balances_list(rows) and pf.free_to_trade(rows) == D("54.39")
+    assert not any(r[0].startswith("Other spot") for r in pf.balances(book, SPOT))       # none held: no line
     #: one instant: nothing said; reads a minute apart: the card says when it was read, the oldest
     assert pf.read_at(book, spot) is None and "Updated" not in pf.balances_list(rows, pf.read_at(book, spot))
     late = dict(spot, at_ms=NOW + 120_000)
     assert pf.read_at(book, late) == NOW
-    assert f'<div class="bwhen">Updated {ui.at(NOW)}</div>' in pf.balances_list(rows, pf.read_at(book, late))
+    assert f'<div class="bwhen">Updated {ui.at(NOW)}</div>' in pf.balances_list(rows, pf.read_at(book, late), NOW + 120_000)
+    #: a read of another day: its day with its time (`ui.at`'s dhm)
+    day = 86_400_000
+    assert f'Updated {ui.at(NOW - day, "dhm")}</div>' in pf.balances_list(rows, NOW - day, NOW)
+    assert 'data-f="dhm"' in pf.when_words(NOW - day, NOW) and 'data-f="hm"' in pf.when_words(NOW, NOW + 60_000)
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_ticket_s_tip_closes_when_another_control_opens(width, tmp_path, sdk_types):
+    """Second review of lot 3: the ⓘ's tip stayed over the Entry menu opened next."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    files = {"index.html": _short_ticket(tmp_path), **ui.assets()}
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, files)
+        p.locator("#oiprep .decide .oii").click()
+        assert p.locator(".oitip").count() == 1
+        p.locator('#oiprep [data-menu="entry"]').click()
+        assert p.locator(".oitip").count() == 0
+        b.close()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_an_origin_s_chip_alone_says_the_journal_s_filter(width):
+    """Second review of lot 3: `?origin=` showed its chip and the bar with « All » lit while one line showed."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page, SITE
+    numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, {"index.html": _journal_page(numbers), **ui.assets()})
+        p.goto(SITE + "?origin=Expansion%20after%20compression")
+        assert p.inner_text(".jfilter .fchip") == "Expansion after compression · 1" and not p.locator(".jbar").is_visible()
+        rows = ".jrow:visible" if width < 900 else ".jj .jr:visible"
+        assert p.locator(rows).count() == 1
+        b.close()

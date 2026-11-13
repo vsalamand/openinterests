@@ -498,9 +498,12 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
  .jt.jj .jr .logo{width:22px;height:22px}.jt.jj .jr .by{overflow:hidden;text-overflow:ellipsis}
 }
 .jbook[data-f=s] .jr:not([data-origin]),.jbook[data-f=s] .jrow:not([data-origin]){display:none}
-.jbar{display:flex;align-items:center;gap:12px;padding:10px 16px 4px;font-size:var(--oi-fs-sm)}.jbar .chips{margin:0}
-.jnone{display:none}.jbook[data-f=s] .jnone{display:block}
-@media(min-width:900px){.jbar{padding:14px 0 6px}}
+.jbar{display:none}.jnone{display:none}
+/* A DESKTOP'S ONLY (the validated mockup n2-400: a phone's list as it was), and never beside an origin's own chip */
+@media(min-width:900px){.jbar{display:flex;align-items:center;gap:12px;padding:14px 0 6px;font-size:var(--oi-fs-sm)}
+ .jbar .chips{margin:0}.jbook[data-origin] .jbar{display:none}.jbook[data-f=s] .jnone{display:block}
+ /* an origin's chip on the grid's edge too */
+ .pfo>.jfilter{padding-left:0;padding-right:0}.pfo>.jfilter .fchip{margin-left:0}}
 /* a task's page (Set my risk, no bottom bar): its tabs where every other Portfolio page has them */
 body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail .page>.btabs.pnav{margin-top:-4px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */

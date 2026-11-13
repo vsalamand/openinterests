@@ -1789,7 +1789,9 @@ function part(btn){if(W)W.remove();W=document.createElement("div");W.className="
 P.addEventListener("click",function(e){var t=e.target;
   //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
   //: AND A ⓘ (framing 61: the margin short's platform behind « Insufficient margin »), the page's one tip component's
-  if(t.closest&&t.closest("[data-sheet],.oii"))return;e.stopPropagation();
+  if(t.closest&&t.closest("[data-sheet],.oii"))return;
+  //: ANY OTHER CONTROL CLOSES AN OPEN TIP OR SHEET first (second review of lot 3: the ⓘ's tip stayed over Entry ▾)
+  if(window.oiUI)oiUI.close();e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
