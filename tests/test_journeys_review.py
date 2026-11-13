@@ -2,6 +2,7 @@
 the ordinary defects found and closed, each its counter-case."""
 from __future__ import annotations
 
+import re
 from decimal import Decimal as D
 
 import pytest
@@ -341,3 +342,34 @@ def test_after_an_action_history_still_marks_the_trade_the_journal_opened(tmp_pa
     p.wait_for_timeout(600)
     assert p.locator(".ptab .td.sel").count() > 0
     srv.server.shutdown()
+
+
+def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_path, sdk_types):
+    """Vincent, 2026-11-13 (« n'attends pas mon premier trade ») — a SCENE, never his account. Hyperliquid's public
+    `userFills` of an account trading xyz: markets (read on 2026-11-13) carries each HIP-3 fill with its DEX's prefix
+    (« xyz:NVDA »); here, such fills kept as Portfolio keeps them: the Journal's line names xyz:GOLD and opens its page,
+    whose History shows the same trade — prefix, figures and R from the app's record."""
+    import json
+    from openinterests.research.momentum_breakout import account_history, capture, history_figures as hf, network
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    t = s.now_ms()
+    capture.append(s.root, {"t_ms": t - 30_000, "ctx": {"AVAX": ["2000000", "10.5", "10.5", "-0.00001", "50000000"],
+                                                       "xyz:GOLD": ["900", "3900", "3900", "0.00001", "8e7"]},
+                            "prev_day": {"AVAX": "10", "xyz:GOLD": "3880"}})
+    fills = [{"coin": "xyz:GOLD", "time": t - 7_200_000, "side": "B", "sz": "0.5", "startPosition": "0", "px": "3880",
+              "closedPnl": "0", "fee": "0.43", "dir": "Open Long", "tid": 11, "oid": 21},
+             {"coin": "xyz:GOLD", "time": t - 3_600_000, "side": "A", "sz": "0.5", "startPosition": "0.5", "px": "3910",
+              "closedPnl": "15", "fee": "0.44", "dir": "Close Long", "tid": 12, "oid": 22}]
+    folder = account_history.folder(s.root, network.current())
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / account_history.FILLS_FILE).write_text(json.dumps({"rows": fills, "read_at_ms": t}))
+    (s.root / trades.NETS_FILE).write_text(json.dumps({"x": {"coin": "xyz:GOLD", "exit_ms": str(t - 3_600_000),
+                                                             "number": "4", "risk_usd": "10"}}))
+    [trip] = hf.round_trips(fills)
+    row = portfolio_page.journal_rows([trip], [("xyz:GOLD", t - 3_600_000, 4, None, D("10"))])
+    href = re.search(r'href="([^"]+)"', row).group(1)
+    assert href == f"/asset/xyz-gold/?closed={t - 3_600_000}" and "+$14.13" in row
+    page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))
+    hist = page.split('data-panel="History"')[1].split("</div></div>")[0]
+    assert '<span class="td sel s0">' in hist and "+$14.13" in hist and "+1.4R" in hist and "0.5 GOLD" in hist
