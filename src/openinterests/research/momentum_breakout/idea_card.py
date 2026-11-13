@@ -87,29 +87,34 @@ def _cond(metric: str, op: str, v, window: str) -> str:
     return f"{unit} · {SYMBOL[op]} {amt}" if unit else f"{SYMBOL[op]} {amt}"
 
 
-def _line(metric: str, cond: str, then, now) -> str:
-    """ONE INDICATOR, ONE LINE: its name and condition, its value at the trigger and now."""
-    return (f'<div class="il"><span>{h(columns.METRICS[metric]["name"])}<small>{h(cond)}</small></span>'
+def _line(metric: str, cond: str, then, now, *, label: "str | None" = None) -> str:
+    """ONE INDICATOR, ONE LINE: its name and condition — or a condition's words, `label` (HTML) —, its value at the
+    trigger and now."""
+    said = label if label is not None else f'{h(columns.METRICS[metric]["name"])}<small>{h(cond)}</small>'
+    return (f'<div class="il"><span>{said}</span>'
             f'<b>{_value(metric, then)}<small>now {_value(metric, now)}</small></b></div>')
 
 
 def _part(v: dict, row: dict) -> str:
-    """A criterion of Context or Setup as its lines: a reading, each of its measures; a measure, itself."""
-    from . import readings
+    """A CONDITION AS THE LIBRARY AND THE STRATEGY'S PAGE WRITE IT (lot 4 review, round 5: never a setup's name as if it
+    were a reading — `condition_words.words`, `strategies.picker`'s), then its values at the trigger and now: a reading's
+    words over each of its measures; a measure's or a level's words on its own line."""
+    from . import condition_words, readings
+    words = f'<span class="cw">{h(condition_words.words(v))}</span>'
     if v["element"] == "m.reading":
         w = v["params"]["window"]
         then = {m["metric"]: m["value"] for m in v.get("measures") or ()}
-        return "".join(_line(c["metric"], _cond(c["metric"], c["op"], c["v"], w), then.get(c["metric"]),
-                             columns.value(row, c["metric"], w)) for c in readings.where(v["params"]["reading"]))
+        return f'<div class="iw">{words}</div>' + "".join(
+            _line(c["metric"], _cond(c["metric"], c["op"], c["v"], w), then.get(c["metric"]),
+                  columns.value(row, c["metric"], w)) for c in readings.where(v["params"]["reading"]))
     p = v["params"]
     if v["element"] == "m.level":
         #: THE PRICE AGAINST A LEVEL OF DATA, as Data says it: « price −4.4 % »
         def pc(x):
             return "—" if x is None else h(f"{D(str(x)):+.1f}%")
-        return (f'<div class="il"><span>Price vs {h(p["level"])}<small>{SYMBOL[v["comparison"]]} {h(v["values"][0])}%</small>'
-                f'</span><b>{pc(v["value"])}<small>now {pc(readings.level_gap(row, p["level"]))}</small></b></div>')
-    return _line(p["metric"], _cond(p["metric"], v["comparison"], v["values"], p["window"]), v["value"],
-                 readings.measure(row, p["metric"], p["window"]))
+        return (f'<div class="il"><span>{words}</span>'
+                f'<b>{pc(v["value"])}<small>now {pc(readings.level_gap(row, p["level"]))}</small></b></div>')
+    return _line(p["metric"], "", v["value"], readings.measure(row, p["metric"], p["window"]), label=words)
 
 
 def _trigger_words(idea: dict) -> str:
@@ -143,12 +148,9 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     #: before reads the same: its values keep their roles, both are conditions
     from . import readings
     conds = [v for v in idea["values"] if v["role"] in ("context", "precondition")]
-    #: A READING NAMED OVER ITS MEASURES (independent review of 536b91b2: « Price % » under Positioning and Price, the
-    #: fiche saying « Short build-up »): its family, then its name
-    def label(fam, vs):
-        names = [v["params"]["reading"] for v in vs if v["element"] == "m.reading"]
-        return " · ".join([fam, *names])
-    cond = "".join(f'<div class="if">{h(label(fam, vs))}</div>' + "".join(_part(v, row) for v in vs)
+    #: BY DATA'S FAMILY, ITS NAME ALONE (lot 4 review, round 5: « Spot / perps pressure · Spot bid » wrote a setup's name
+    #: as if it were a reading), each condition in the library's and the strategy page's words (`_part`)
+    cond = "".join(f'<div class="if">{h(fam)}</div>' + "".join(_part(v, row) for v in vs)
                    for fam, vs in readings.by_family(conds))
     trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {ui.ago(idea["close_ms"])}'
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
@@ -182,6 +184,7 @@ def lines(idea: "dict | None") -> list:
 
 CSS = """
 .ideas{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.iwhy .iw{margin:6px 0 0;font-size:var(--oi-fs-sm);color:var(--oi-text)}.iwhy .il .cw{color:var(--oi-text)}
 /* THE TRADE BLOCK'S CARD (`trade_view` .tb, Vincent UX-I2: « je ne veux pas multiplier les composants UI ») */
 .idea{border:1px solid #26262B;border-radius:16px;background:#121214}
 .idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;

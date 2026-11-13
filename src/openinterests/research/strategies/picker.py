@@ -28,14 +28,11 @@ def questions() -> list:
     return [(readings.family_of(group[0]), name) for name, group in readings.by_family(probe)]
 
 
-#: A READING SAID BY ITS MEASURES (`readings.READINGS`' conditions), never as a fact of the market
-WORDS = {"Long build-up": "Price ↑ · OI ↑", "Short build-up": "Price ↓ · OI ↑", "Short covering": "Price ↑ · OI ↓",
-         "Long unwinding": "Price ↓ · OI ↓", "Spot bid": "CVD spot > 0 · perps < 0",
-         "Spot offer": "CVD spot < 0 · perps > 0", "Volume spike": "Volume ≥ 2× usual"}
+#: A CONDITION'S WORDS, ONE PLACE (`condition_words`, read by the asset page's idea card too): a reading by its measures
+from openinterests.research.momentum_breakout.condition_words import SYMBOL, WORDS, words  # noqa: E402,F401
 #: A THRESHOLD TO START FROM, the catalogue's or the conventions' (Wilder's RSI and ADX), never a recommendation
 START = {"rsi": ("at_most", "30"), "adx": ("at_least", "25"), "volume_x": ("at_least", "2"),
          "volatility": ("at_least", "1.5"), "cvd_perps": ("below", "0")}
-SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
 OPS = tuple(SYMBOL)
 
 
@@ -49,23 +46,6 @@ ROW_NAMES = {"volume_x": "Volume × usual"}
 def by_question(conditions) -> list:
     """`[(family name, [criteria])]` in Data's order: `readings.by_family`, the one grouping."""
     return readings.by_family(conditions)
-
-
-def words(c: dict) -> str:
-    """A criterion in its measures' words: « Price ↓ · OI ↑ · 24h », « Price % · 7d < 0 », « Price vs EMA 20 · 1D > 0 % »."""
-    from openinterests.research.momentum_breakout import columns
-    p = c["params"]
-    if c["element"] == "m.reading":
-        return f"{WORDS.get(p['reading'], p['reading'])} · {p['window']}"
-    #: THE COMPARISON KEPT WHOLE (lot 4 review: « > 0 / % » wrapped apart at 400 px): no break inside « > 0 % »
-    if c["element"] == "m.level":
-        return f"Price vs {p['level']} {SYMBOL[c['comparison']]} {c['values'][0]} %"
-    if p["metric"] == "volume_x":
-        #: ONE MEASURE, ONE LABEL (lot 4 review): « Volume ≥ 1.5× usual · 24h », as the reading « Volume ≥ 2× usual »
-        return f"Volume {SYMBOL[c['comparison']]} {c['values'][0]}× usual · {p['window']}"
-    unit = readings.unit_of(p["metric"], p["window"])
-    return (f"{columns.METRICS[p['metric']]['name']}{' · ' + unit if unit else ''} "
-            f"{SYMBOL[c['comparison']]} {c['values'][0]}")
 
 
 def conditions(d: dict) -> list:

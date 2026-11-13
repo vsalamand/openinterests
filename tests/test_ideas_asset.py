@@ -61,7 +61,8 @@ def test_the_card_starts_with_the_decision_its_why_folded_with_its_trigger_in_vi
     assert "Price % 24h · &lt; 0" not in html and "Price %" in html
     assert re.search(r"Price %<small>24h · &lt; 0</small></span><b>↓ 1.2%<small>now ↓ 0.8%</small>", html)
     assert re.search(r"Open interest %<small>24h · &gt; 0</small></span><b>↑ 3.4%<small>now ↑ 2.0%</small>", html)
-    assert re.search(r"Price %<small>7d · &lt; 0</small></span><b>↓ 2.5%<small>now ↓ 3.1%</small>", html)
+    #: A MEASURE'S CONDITION IN THE LIBRARY'S AND THE PAGE'S WORDS (lot 4 review, round 5), then its values
+    assert re.search("<span class=\"cw\">Price % · 7d &lt; 0</span></span><b>↓ 2.5%<small>now ↓ 3.1%</small>", html)
     assert "$3,967.2<small>&lt; $3,971.3</small>" in html
 
 

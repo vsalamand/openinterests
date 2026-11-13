@@ -77,8 +77,28 @@ def test_an_idea_s_card_says_its_conditions_by_family_a_former_idea_included():
     why = html.split('class="iwhy"')[1]
     assert re.findall(r'<div class="ig">([^<]+)</div>', why) == ["Conditions", "Trigger"]
     assert '<div class="if">' in why and ">Context<" not in why and ">Setup<" not in why
-    #: a reading named over its measures, as the fiche and the Builder name it (independent review of 536b91b2)
-    assert '<div class="if">Positioning · Short build-up</div>' in why
+    #: ITS FAMILY ALONE, THEN THE CONDITION IN ITS MEASURES' WORDS (lot 4 review, round 5): never a setup's name as if it
+    #: were a reading (« Positioning · Short build-up » before)
+    assert (f'<div class="if">{readings.family_name("positioning")}</div><div class="iw"><span class="cw">'
+            "Price ↓ · OI ↑ · 24h</span></div>") in why and "Short build-up" not in why
+
+
+def test_an_idea_s_card_writes_its_conditions_exactly_as_the_strategy_s_page():
+    """Lot 4 review, round 5 (from lot 2's): the idea card on an asset wrote « Spot / perps pressure · Spot bid » where
+    the library and the strategy's page write « CVD spot > 0 · perps < 0 · 24h » — one strategy, one wording, one order
+    (`readings.by_family`)."""
+    import html as _html
+    import tempfile
+    from openinterests.research import ideas
+    from openinterests.research.momentum_breakout import idea_card
+    from tests.test_ideas_asset import ROW, _idea
+    card = idea_card.card(_idea(), ROW, mark=None, open_=True, use=False)
+    got = [_html.unescape(w) for w in re.findall(r'<span class="cw">([^<]*)</span>', card)]
+    with tempfile.TemporaryDirectory() as root:
+        ideas.install(root, now_iso="2026-11-13T09:00:00.000Z")
+        page = playbook.fiche(root, "short-build-up-breakdown")
+    conds = page.split('class="pcard scard scond"')[1].split("</section>")[0]
+    assert got == [_html.unescape(w) for w in re.findall(r'<span class="pv">([^<]*)</span>', conds)] and len(got) == 2
 
 
 @pytest.mark.parametrize("case", ["idea", "condition fails", "setup fails", "trigger fails", "not read"])
