@@ -63,9 +63,12 @@ def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
     assert markets_filters.label(crit) == "Volatility · 1D"
     t = columns.facts(CAP, BASES, EXTRA)
     scope = {"tf": "24h", "types": [], "where": [crit]}
-    assert [c for c in t if columns.admit(t[c], scope) == "in"] == ["WIF"]                   # 8.96 ≥ 3; 2.96 not
-    assert columns.admit(t["BTC"], scope) == "failed" and columns.admit(t["SUI"], scope) == "unknown"
-    assert columns.admit(t["BTC"], dict(scope, tf="7d")) == "failed"                        # the Daily's 2.96, at 7d too
+    #: JUDGED AS SHOWN (lot 2, fifth review): BTC's 2.96 reads « 3.0% » and holds ≥ 3; at 3.5 % only WIF
+    assert [c for c in t if columns.admit(t[c], scope) == "in"] == ["BTC", "WIF"]
+    high = dict(scope, where=[dict(crit, v=["3.5"])])
+    assert [c for c in t if columns.admit(t[c], high) == "in"] == ["WIF"]                    # 8.96 ≥ 3.5; 2.96 not
+    assert columns.admit(t["BTC"], high) == "failed" and columns.admit(t["SUI"], high) == "unknown"
+    assert columns.admit(t["BTC"], dict(high, tf="7d")) == "failed"                         # the Daily's 2.96, at 7d too
     assert columns.clean({"columns": [COL], "scope": scope})["scope"]["where"] == [crit]
 
 

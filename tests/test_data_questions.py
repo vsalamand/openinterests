@@ -179,8 +179,10 @@ def test_price_never_contradicts_itself():
 def test_activity_is_notable_from_twice_the_usual_and_when_thin():
     act = lambda x: rd.activity(_f(volume_x={"4h": D(x)}), "4h")  # noqa: E731
     assert act("2") == rd.said("Heavy volume · 2.0× the usual", rd.HOT)
-    assert act("1.99") == rd.said("Usual volume", rd.USUAL) and act("1.5")["words"] == "Usual volume"
-    assert act("0.51")["words"] == "Usual volume"
+    #: JUDGED AS SHOWN (fifth review): 1.96 reads « 2.0× », heavy; 1.94 reads « 1.9× »; 0.54 reads « 0.5× », thin
+    assert act("1.96") == rd.said("Heavy volume · 2.0× the usual", rd.HOT)
+    assert act("1.94") == rd.said("Usual volume", rd.USUAL) and act("1.5")["words"] == "Usual volume"
+    assert act("0.54") == rd.said("Thin volume · 0.5× the usual", rd.HOT) and act("0.56")["words"] == "Usual volume"
     #: UNUSUAL BY DEFINITION (fourth review): notable
     assert act("0.5") == rd.said("Thin volume · 0.5× the usual", rd.HOT)
     assert act("9.94")["words"] == "Heavy volume · 9.9× the usual"
@@ -198,7 +200,9 @@ def test_positioning_says_opening_or_closing_into_the_price_s_move_never_who():
     assert pos("-3.5", "-3.2") == rd.said("OI falling as price falls", rd.HOT)
     assert pos("2", "1")["words"] == "OI rising as price rises"
     assert pos("-2", "1")["words"] == "OI falling as price rises" and pos("2", "-1")["words"] == "OI rising as price falls"
-    assert pos("1.99", "-5") == rd.said("Positioning steady", rd.USUAL) and pos("-1.99")["words"] == "Positioning steady"
+    #: JUDGED AS SHOWN: 1.96 reads « +2.0% » and fires, 1.94 reads « +1.9% »
+    assert pos("1.96", "-5")["words"] == "OI rising as price falls" and pos("-1.96")["words"] == "OI falling"
+    assert pos("1.94", "-5") == rd.said("Positioning steady", rd.USUAL) and pos("-1.94")["words"] == "Positioning steady"
     assert pos("4")["words"] == "OI rising"                                         # the price's move not read
     assert rd.positioning(_f(price_change={"1h": D(1)}), "1h")["words"] == rd.NOT_AVAILABLE
     every = {pos(o, p)["words"] for o in ("-5", "-1", "1", "5") for p in ("-1", "1", None)}
@@ -211,7 +215,9 @@ def test_pressure_needs_both_shares_at_2_percent():
     assert pr("2", "-2") == rd.said("Spot buying, perps selling", rd.HOT)
     assert pr("-3", "4")["words"] == "Spot selling, perps buying"
     assert pr("5", "2")["words"] == "Buying on both" and pr("-2", "-9")["words"] == "Selling on both"
-    assert pr("11.9", "-1.99") == rd.said("No clear pressure", rd.USUAL) and pr("1.9", "-8")["words"] == "No clear pressure"
+    assert pr("11.9", "-1.94") == rd.said("No clear pressure", rd.USUAL) and pr("1.9", "-8")["words"] == "No clear pressure"
+    #: JUDGED AS SHOWN: a share of 1.96 % reads « 2.0% » and counts
+    assert pr("1.96", "-1.96")["words"] == "Spot buying, perps selling"
     assert rd.pressure(_f(cvd_perps_pct={"7d": D(-3)}), "7d")["words"] == rd.NOT_AVAILABLE
     assert rd.pressure(_f(spot_cvd_pct={"7d": D(3)}), "7d")["words"] == rd.NOT_AVAILABLE
     #: THE BROWSER'S SPOT SHARE AND VOLUME, read when the facts pass has none (the 24h live path)
@@ -227,7 +233,8 @@ def test_pressure_under_the_spot_floor_is_not_evaluated():
                       **({"volume_spot": {"24h": D(vs)}} if vs else {}))
     #: UNDER THE FLOOR: read, usual, said (third review) — « Not available » only for a read not made
     #: A READING NOT MADE (fourth review): grey, not read — it keeps « Nothing unusual » away
-    assert rd.pressure(f("999999"), "24h") == rd.said("Spot volume too thin to read", rd.USUAL, read=False)
+    assert rd.pressure(f("999949"), "24h") == rd.said("Spot volume too thin to read", rd.USUAL, read=False)  # $999.9K
+    assert rd.pressure(f("999950"), "24h")["words"] == "Spot buying, perps selling"     # reads $1,000.0K: the floor
     assert rd.pressure(f(None), "24h") == rd.said(rd.NOT_AVAILABLE, rd.NA)
     assert rd.pressure(f("1000000"), "24h")["words"] == "Spot buying, perps selling"
     assert rd.spot_floor() == 1_000_000
@@ -238,7 +245,8 @@ def test_pressure_under_the_spot_floor_is_not_evaluated():
 def test_volatility_against_its_90_days():
     vol = lambda x: rd.volatility(_f(volatility_x={"90d": D(x)}))  # noqa: E731
     assert vol("1.5") == rd.said("Volatility expanding", rd.HOT) and vol("0.7") == rd.said("Volatility compressed", rd.HOT)
-    assert vol("1.49")["words"] == vol("0.71")["words"] == "Usual volatility"
+    assert vol("1.44")["words"] == vol("0.76")["words"] == "Usual volatility"
+    assert vol("1.46")["words"] == "Volatility expanding" and vol("0.74")["words"] == "Volatility compressed"  # as shown
     #: THE DAY'S VOLATILITY ALONE, without its history: not evaluated
     assert rd.volatility(_f(volatility={"1D": D(5)})) == rd.said(rd.NOT_AVAILABLE, rd.NA)
 
@@ -549,11 +557,11 @@ def test_markets_answer_columns_hold_exactly_the_markets_data_says_the_answer_fo
     spot volume, at each period."""
     from openinterests.research.momentum_breakout import columns
     say = {"positioning": rd.positioning, "pressure": rd.pressure, "activity": rd.activity}
-    grid = itertools.product((-5, -2, -1.9, 0, 1.9, 2, 5), (-1, 0, 1))
+    grid = itertools.product((-5, -2, -1.96, -1.94, 0, 1.94, 1.96, 2, 5), (-1, -0.04, 0, 0.04, 1))
     rows = [_f(oi_change={"24h": D(str(o))}, price_change={"24h": D(str(p))}) for o, p in grid]
     rows += [_f(spot_cvd_pct={"24h": D(str(s))}, cvd_perps_pct={"24h": D(str(c))}, volume_spot={"24h": D(str(v))})
-             for s, c, v in itertools.product((-3, -2, 0, 2, 3), (-3, -2, 0, 2, 3), (999_999, 1_000_000))]
-    rows += [_f(volume_x={"24h": D(str(x))}) for x in ("0.5", "1.99", "2", "7")]
+             for s, c, v in itertools.product((-3, -1.96, -1.94, 0, 1.94, 1.96, 3), (-3, -1.96, -1.94, 0, 1.96, 3), (999_949, 999_950, 1_000_000))]
+    rows += [_f(volume_x={"24h": D(str(x))}) for x in ("0.5", "0.54", "0.56", "1.94", "1.96", "2", "7")]
     for words, (q, *_x) in rd.ANSWERS.items():
         spec = dict(rd.answer_column(words), window="24h")
         for f in rows:
@@ -562,16 +570,61 @@ def test_markets_answer_columns_hold_exactly_the_markets_data_says_the_answer_fo
 
 
 def test_a_saved_column_of_a_named_setup_opens_as_data_s_answer():
-    """Fourth review: Markets' views saved with the former named setups (« Short build-up », « Spot bid »…) open, each
-    column as the answer that says it; a column changed since stays a plain column."""
+    """Fourth and fifth reviews: Markets' views saved with the former named setups open, each column as the answer that
+    says it — its title the answer's only when the setup's name was kept, a name of the user's own stays; a column
+    changed since is a plain column, the setup's name giving way to its rule."""
     from openinterests.research.momentum_breakout import columns
     old = [dict(rd.column(n), name=n, reading=n) for n in rd.FORMER]
     got = columns.clean_columns({"columns": old[:columns.MAX_COLUMNS]})["columns"]
     assert [c["reading"] for c in got] == [rd.FORMER[n] for n in list(rd.FORMER)[:columns.MAX_COLUMNS]]
     assert all(c["name"] == c["reading"] and columns.rule_text(c) == rd.ANSWER_FACTS[c["reading"]] for c in got)
-    changed = dict(rd.column("Spot bid"), name="Spot bid", reading="Spot bid", order="lowest")
+    mine = columns.clean_columns({"columns": [dict(rd.column("Spot bid"), name="My spot", reading="Spot bid")]})
+    assert mine["columns"][0]["name"] == "My spot" and mine["columns"][0]["reading"] == "Spot buying, perps selling"
+    changed = dict(rd.column("Short build-up"), name="Short build-up", reading="Short build-up", order="highest")
     kept = columns.clean_columns({"columns": [changed]})["columns"][0]
-    assert "reading" not in kept and kept["name"] == "Spot bid"
+    assert "reading" not in kept and kept.get("name", "") != "Short build-up" and kept.get("name") in (None, columns.rule_text(kept))
+    long = dict(rd.column("Spot bid"), name="Spot bid", reading="Spot bid", order="lowest")
+    kept = columns.clean_columns({"columns": [long]})["columns"][0]
+    assert "reading" not in kept and "name" not in kept                                   # its rule too long a title
+    own = dict(rd.column("Spot bid"), name="My spot", reading="Spot bid", order="lowest")
+    assert columns.clean_columns({"columns": [own]})["columns"][0]["name"] == "My spot"
+
+
+def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
+    """Fifth review: Markets' membership follows the value as shown, as Data's words do (1.96 → « 2.0× »); an answer's
+    column says the markets it could not read — a crypto whose 24h spot CVD only the asset page's browser reads is
+    counted « not read », never silently absent; a market the question does not apply to is not counted."""
+    from openinterests.research.momentum_breakout import columns
+    t = {"AVAX": _f(volume_x={"24h": D("1.96")}, cvd_perps_pct={"24h": D(-3)}, price_change={"24h": D(1)}),
+         "BTC": _f(volume_x={"24h": D("1.94")}, spot_cvd_pct={"24h": D("1.96")}, cvd_perps_pct={"24h": D("-1.96")},
+                   volume_spot={"24h": D("999950")}),
+         "xyz:GOLD": {"type": "Stocks", "volume_x": {"24h": D(3)}}}
+    for f in t.values():
+        f.setdefault("mark", D(1))
+    heavy = dict(columns.PROPOSED["explore"][3])
+    assert heavy["reading"] == "Heavy volume"
+    assert [c for c, _f2 in columns.ranked(t, heavy)[0]] == ["xyz:GOLD", "AVAX"]           # AVAX at 1.96: « 2.0× »
+    spot = dict(columns.PROPOSED["explore"][1])
+    rows, unknown = columns.ranked(t, spot)
+    assert [c for c, _f2 in rows] == ["BTC"] and unknown == ["AVAX", "xyz:GOLD"]
+    assert columns.not_read(t, spot, unknown) == 1                                        # AVAX; GOLD is no crypto
+    html = columns.column(t, spot, states={}, hrefs={})
+    assert '<div class="rfoot">1 market · 1 not read · Binance</div>' in html
+    #: THE SCRIPT THE SAME: thresholds on the shown values (`sv`), the same count
+    assert "function sv(f,k)" in columns.SCRIPT and 'un?" · "+un+" not read":""' in columns.SCRIPT
+
+
+def test_the_filter_bar_says_volume_x_as_a_multiple():
+    from openinterests.research.momentum_breakout import markets_filters
+    assert markets_filters.amount("volume_x", "2") == "2×" and markets_filters.amount("oi_change", "2") == "2%"
+    assert 'm==="volume_x"?"×":"%"' in markets_filters.SCRIPT
+
+
+def test_a_strategy_s_named_setup_is_said_as_its_thesis_not_data_s_answer():
+    from openinterests.research.strategies import words
+    src = (__import__("pathlib").Path(words.__file__)).read_text()
+    assert "A named setup of the strategy, its own conditions on Data's measures" in src
+    assert "its one definition, Markets' column's" not in src
 
 
 def test_data_s_candle_units_one_spelling_one_order():

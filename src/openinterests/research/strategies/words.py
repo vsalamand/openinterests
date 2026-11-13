@@ -310,7 +310,8 @@ HELP = {
         ("m.body", "A candle whose body fills most of its range — a rise or a fall, the direction is not read. The closed candle's body (|close − open|) as a share of its high–low range; the direction is not read.", "the candle not served"),
         ("m.upper_wick", "The close sits near the top of the candle, rise or fall: the closed candle's upper wick (high − the higher of open and close) as a share of its range.", "the candle not served"),
         ("level.condition", "A candle's close against a named level: open, current or previous high, low or mid of a period.", "no closed previous period"))},
-    "m.reading": ("A standard reading of Data — its one definition, Markets' column's — over the window.",
+    #: A STRATEGY'S THESIS, NOT DATA'S ANSWER (lot 2, fifth review): Data and Markets answer with `readings.ANSWERS`
+    "m.reading": ("A named setup of the strategy, its own conditions on Data's measures, over the window.",
                   "the pass's facts, at the trigger's close", "a measure of the reading not read"),
     "m.data": ("A measure of Data over the window, in its column's unit.", "the pass's facts, at the trigger's close",
                "the measure not read"),

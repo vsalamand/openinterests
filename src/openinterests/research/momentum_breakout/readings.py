@@ -133,7 +133,7 @@ def judge(f: dict, name: str, window: str) -> str:
     from . import columns
     _family, metric, _order, conditions = READINGS[name]
     spec = {"metric": metric, "window": window, "where": [dict(c, window=window) for c in conditions]}
-    return columns.status(f, spec)
+    return columns.status(f, spec, shown=False)
 
 
 # -- the trader's questions ------------------------------------------------------------------------------------------
@@ -182,8 +182,19 @@ def _d(x):
     return None if x is None else Decimal(str(x))
 
 
+#: THE MEASURES JUDGED AS SHOWN (lot 2, fifth review, « one rule for every threshold »): the figure the trader reads —
+#: `columns.shown`, Markets' rounding and Data's detail's —; prices (a close, an ATR) compared as read
+AS_SHOWN = ("rsi", "adx", "di_plus", "di_minus", "volume_x", "oi_change", "price_change", "spot_cvd_pct", "cvd_perps_pct",
+            "volume_spot", "volatility_x")
+
+
+def _shown(metric: str, x):
+    from .columns import as_shown
+    return as_shown(metric, x) if metric in AS_SHOWN else _d(x)
+
+
 def _at(f: dict, metric: str, unit: str):
-    return _d((f.get(metric) or {}).get(unit))
+    return _shown(metric, (f.get(metric) or {}).get(unit))
 
 
 def said(words: str, tone: str, line2: str = "", *, read: "bool | None" = None) -> dict:
@@ -274,9 +285,9 @@ def activity(f: dict, window: str) -> dict:
 
 
 def positioning(f: dict, window: str) -> dict:
-    """POSITIONING CHANGE: open contracts moving 2 % or more on the period, with the price's direction — « Positions
-    rising / falling as price rises / falls » (Coinglass's own terms: « OI rising, price falling »); never « longs » or « shorts » (open interest does not say who). Else
-    « Positioning steady »."""
+    """POSITIONING CHANGE: open contracts moving 2 % or more on the period, as shown, with the price's direction —
+    « OI rising / falling as price rises / falls » (Coinglass's own terms: « OI rising, price falling »); never « longs »
+    or « shorts » (open interest does not say who). Else « Positioning steady »."""
     oi, px = _at(f, "oi_change", window), _at(f, "price_change", window)
     if oi is None:
         return said(NOT_AVAILABLE, NA)
@@ -301,8 +312,8 @@ def pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
     (`SPOT_FLOOR`, $1M of spot volume on the period) the share means nothing — « Spot volume too thin to read », read
     and usual (third review); a share or a volume not read: « Not available ». `spot`, `spot_volume`: the browser's
     read, when the facts pass has none."""
-    s = _d(spot) if spot is not None else _at(f, "spot_cvd_pct", window)
-    vs = _d(spot_volume) if spot is not None else _at(f, "volume_spot", window)
+    s = _shown("spot_cvd_pct", spot) if spot is not None else _at(f, "spot_cvd_pct", window)
+    vs = _shown("volume_spot", spot_volume) if spot is not None else _at(f, "volume_spot", window)
     p = _at(f, "cvd_perps_pct", window)
     if vs is not None and vs < spot_floor():
         #: A READING NOT MADE (fourth review): grey, and it keeps « Nothing unusual » away
@@ -340,9 +351,9 @@ def a_year(fr) -> str:
 
 def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
     """BOOK & FUNDING: the book's imbalance within ±5 % in words (never notable: no tested threshold), then the funding —
-    ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and its size a year, « Longs pay · 10.5% APR », notable
-    from 40 % a year either way. `imbalance`: the browser's read, in %; `coin` kept for the callers, the rule the same."""
-    from decimal import ROUND_HALF_UP
+    ONE RULE FOR EVERY MARKET (lot 2, third and fourth reviews): who pays and its APR as the header writes it, « Longs
+    pay · 10.5% APR », notable when the hourly rate is at least `FUNDING_HOT_RATE` (0.03 %/8h) either way.
+    `imbalance`: the browser's read, in %; `coin` kept for the callers, the rule the same."""
     del coin
     parts, hot = [], False
     im, fr = _d(imbalance), _d(f.get("funding"))

@@ -49,7 +49,8 @@ def amount(metric: str, text) -> str:
         return money(text)
     x = cl.number(text)
     s = f"{x.normalize():f}" if x is not None else str(text)
-    return s.replace("-", "−") + ("" if metric in ("rsi", "adx") else "%")
+    #: VOLUME × A MULTIPLE (lot 2, fifth review: « Volume × ≥ 2% » was wrong)
+    return s.replace("-", "−") + ("" if metric in ("rsi", "adx") else "×" if metric == "volume_x" else "%")
 
 
 def label(c: dict, tf: str = "24h") -> str:
@@ -153,7 +154,7 @@ function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[
 function trim(x){var s=(Math.round(x*10)/10).toFixed(1);return s.replace(/\.0$/,"");}
 function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),u=a>=1e12?[1e12,"T"]:a>=1e9?[1e9,"B"]:a>=1e6?[1e6,"M"]:a>=1e3?[1e3,"K"]:[1,""];
   return "$"+(x<0?"−":"")+trim(a/u[0])+u[1];}
-function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String(t):String(x);return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
+function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String(t):String(x);return s.replace("-","−")+(m==="rsi"||m==="adx"?"":m==="volume_x"?"×":"%");}
 
 //: A CRITERION IS MEASURED ON THE TIMEFRAME CHOSEN ABOVE (Vincent, 2026-11-09: « ce qui est mesuré, c'est en fonction
 //: du time frame qui est choisi »): its name alone; Funding its unit, a rate's, not a period

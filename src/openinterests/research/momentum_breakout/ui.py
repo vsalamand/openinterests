@@ -571,7 +571,8 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
     //: CROSSED WITH THE PERPS' SHARE ONLY OVER THE SAME WINDOW (its end, `data-end`) AND ABOVE THE SPOT FLOOR
     //: UNDER THE SPOT FLOOR « too thin to read » (read, usual); WINDOWS NOT ENDING TOGETHER, not crossed: « fail »
-    oiIQ("cvd",sh,function(q){return c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
+    //: THE SHARE AS SHOWN, one decimal (lot 2, fifth review: thresholds judge the figure read)
+    oiIQ("cvd",sh===null?null:Math.round(sh*10)/10,function(q){return c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
   }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("cvd",null);});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
