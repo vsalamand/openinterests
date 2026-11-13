@@ -242,12 +242,12 @@ def test_book_and_funding_say_who_pays_and_its_size_a_year_one_rule_for_every_ma
     365, whole, « over 1,000% » beyond), notable from 40 % a year (spark.money: « over 40 % a year, elevated »); the
     book's side in words, never notable."""
     book = lambda fr, im=None, coin="XMR": rd.book(_f(funding=D(fr)), im, coin=coin)  # noqa: E731
-    assert book("0.000012", 38) == rd.said("More bids than asks · longs pay · 11% a year", rd.USUAL)  # XMR, 10.5 %
-    assert book("-0.000125") == rd.said("Shorts pay · 110% a year", rd.HOT)                # −0.0125 %/h, −109.5 %
-    assert book("0.0005", coin="xyz:SOXL") == rd.said("Longs pay · 438% a year", rd.HOT)  # HIP-3, +0.05 %/h
-    assert book("0.0000456") == rd.said("Longs pay · 40% a year", rd.HOT)                 # 39.9 %, said 40 %: notable
-    assert book("0.000045") == rd.said("Longs pay · 39% a year", rd.USUAL)                # 39.4 %
-    assert book("0.002")["words"] == "Longs pay · over 1,000% a year"
+    assert book("0.000012", 38) == rd.said("More bids than asks · longs pay · 10.5% APR", rd.USUAL)  # XMR, 10.5 %
+    assert book("-0.000125") == rd.said("Shorts pay · 109.5% APR", rd.HOT)                # −0.0125 %/h, −109.5 %
+    assert book("0.0005", coin="xyz:SOXL") == rd.said("Longs pay · 438.0% APR", rd.HOT)  # HIP-3, +0.05 %/h
+    assert book("0.00004566") == rd.said("Longs pay · 40.0% APR", rd.HOT)                # 39.998 %, said 40.0 %: notable
+    assert book("0.0000455") == rd.said("Longs pay · 39.9% APR", rd.USUAL)               # 39.858 %, said 39.9 %
+    assert book("0.002")["words"] == "Longs pay · over 1,000% APR"
     assert rd.book(_f(), 5) == rd.said("More bids than asks", rd.USUAL)
     assert rd.book(_f()) == rd.said(rd.NOT_AVAILABLE, rd.NA)
     assert rd.book(_f(funding=D(0)), coin="XMR")["words"] == "Neither side pays"
@@ -296,7 +296,7 @@ def test_nothing_unusual_only_when_every_question_is_read_and_none_fires():
 # -- Data's rows -------------------------------------------------------------------------------------------------------
 
 DIGITS_ALLOWED = re.compile(r"20 &amp; 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+(?:\.\d)?× the usual"
-                            r"|(?:over )?[\d,]+% a year"
+                            r"|(?:over )?[\d,.]+% APR"
                             r"|&lt;0\.1× the usual")
 
 
@@ -351,7 +351,7 @@ def test_a_read_still_pending_shows_the_blur_never_not_available():
     press = html.split('data-q="pressure"')[1].split("</summary>")[0]
     for line in (book, re.search(r'<span class="s [^>]*data-p="24h"[^>]*>.*?</span></span>', press).group(0)):
         assert '<span class="w oi-sk" aria-busy="true"></span>' in line and "Not available</span>" not in line, line
-    assert "Longs pay</span>" not in book and 'data-fail="Longs pay · 11% a year" data-fail-tone="usual"' in book
+    assert "Longs pay</span>" not in book and 'data-fail="Longs pay · 10.5% APR" data-fail-tone="usual"' in book
     assert 'data-fail="Not available" data-fail-tone="na"' in press
     #: NOTHING THE BROWSER READS (no venue): « Not available » at once, as the field really absent
     plain = asset_page.data_tab("AVAX", _f(), oi_total=None, capture={}, cvd_pair=None, books=None)

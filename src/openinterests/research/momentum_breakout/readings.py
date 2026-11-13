@@ -328,17 +328,18 @@ def volatility(f: dict) -> dict:
 
 
 def a_year(fr) -> str:
-    """« 11% a year », « over 1,000% a year »: an hourly rate's size a year, whole — the sign is the payer's."""
-    from decimal import ROUND_HALF_UP
+    """« 10.5% APR », « over 1,000% APR »: an hourly rate's size a year, said EXACTLY AS THE HEADER AND THE DETAIL SAY IT
+    (one decimal, « APR »; lot 2 review: « 11% a year » beside « 10.5% APR » was one object, two figures) — the sign is
+    the payer's."""
     x = abs(_d(fr)) * 24 * 365 * 100
     if x >= FUNDING_APR_CAP:
-        return f"over {FUNDING_APR_CAP:,}% a year"
-    return f"{x.quantize(_d('1'), rounding=ROUND_HALF_UP)}% a year"
+        return f"over {FUNDING_APR_CAP:,}% APR"
+    return f"{x.quantize(_d('0.1'))}% APR"
 
 
 def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
     """BOOK & FUNDING: the book's imbalance within ±5 % in words (never notable: no tested threshold), then the funding —
-    ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and its size a year, « Longs pay · 11% a year », notable
+    ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and its size a year, « Longs pay · 10.5% APR », notable
     from 40 % a year either way. `imbalance`: the browser's read, in %; `coin` kept for the callers, the rule the same."""
     from decimal import ROUND_HALF_UP
     del coin
@@ -350,8 +351,8 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
         parts.append("Longs pay" if fr > 0 else "Shorts pay" if fr < 0 else "Neither side pays")
         if fr:
             parts.append(a_year(fr))
-            #: AS SAID: « 40% a year » is notable, the whole figure shown deciding
-            hot = (abs(fr) * 24 * 365 * 100).quantize(_d("1"), rounding=ROUND_HALF_UP) >= FUNDING_HOT_APR
+            #: AS SAID: the figure shown decides — « 40.0% APR » is notable, « 39.9% APR » is not
+            hot = (abs(fr) * 24 * 365 * 100).quantize(_d("0.1")) >= FUNDING_HOT_APR
     if not parts:
         return said(NOT_AVAILABLE, NA)
     return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), HOT if hot else USUAL)

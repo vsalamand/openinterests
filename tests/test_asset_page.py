@@ -266,7 +266,7 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
 #: WHAT A COLLAPSED QUESTION MAY SAY WITH A DIGIT (framing 61, §2): the averages' and units' names, Activity's exact
 #: multiple — never a measured value, a %, a dollar
 WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+(?:\.\d)?× the usual"
-                               r"|(?:over )?[\d,]+% a year")
+                               r"|(?:over )?[\d,.]+% APR")
 
 
 @pytest.mark.journey
@@ -382,7 +382,7 @@ def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source
     assert said("price") == "Uptrend 1D · 4H downtrend\nstill below its 200-day"
     assert said("activity") == "Heavy volume · 2.5× the usual" and said("positioning") == "Not available"
     assert said("pressure") == "Spot buying, perps selling" and said("volatility") == "Volatility compressed"
-    assert said("book") == "More bids than asks · shorts pay · 9% a year"
+    assert said("book") == "More bids than asks · shorts pay · 8.8% APR"
     #: TWO TONES AND NOT AVAILABLE: white where the rule holds, grey usual, dimmer not read
     color = lambda sel: p.evaluate(f"getComputedStyle(document.querySelector('{sel}')).color")  # noqa: E731
     hot, usual, na = (color('.dq[data-q="activity"] .s[data-p="24h"]'), color('.dq[data-q="book"] .s'),
@@ -430,7 +430,7 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
     p.goto(srv.url())
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
     said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
-    assert said("book") == "Shorts pay · 9% a year" and said("pressure") == "Not available"
+    assert said("book") == "Shorts pay · 8.8% APR" and said("pressure") == "Not available"
     assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
     p.click('.dq[data-q="pressure"] > summary')
     spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()
