@@ -534,6 +534,9 @@ var H4=14400000,BOOK={"binance-spot":"https://api.binance.com/api/v3/depth?symbo
   "coinbase":"https://api.exchange.coinbase.com/products/%s/book?level=2"};
 function sg(x){return x<0?"\u2212":x>0?"+":"";}
 function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
+//: ONE DECIMAL, ROUNDED AS THE SERVER ROUNDS (Python's Decimal.quantize: half to even; Codex on 2e1727df: −1.95 read
+//: −1.9 here, −2.0 there, two answers for one share) — the half judged within a float's noise
+function q1(x){var y=x*10,f=Math.floor(y),d=y-f;return (Math.abs(d-0.5)<1e-9?(f%2===0?f:f+1):Math.round(y))/10;}
 function tone(x){return x>0?"pos":x<0?"neg":"";}
 function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
   for(var i=0;i<3;i++)if(a>=u[i][1])return sg(x)+"$"+(Math.round(a/u[i][1]*10)/10).toFixed(1)+u[i][0];
@@ -567,12 +570,12 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
     //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE UNSIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
     var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;
     //: ONE DECIMAL, AS THE SERVER WRITES IT (`columns.pct`; fourth review)
-    if(dq&&as&&sh!==null)as.textContent=(Math.round(Math.abs(sh)*10)/10).toFixed(1)+"% of vol.";
+    if(dq&&as&&sh!==null)as.textContent=Math.abs(q1(sh)).toFixed(1)+"% of vol.";
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
     //: CROSSED WITH THE PERPS' SHARE ONLY OVER THE SAME WINDOW (its end, `data-end`) AND ABOVE THE SPOT FLOOR
     //: UNDER THE SPOT FLOOR « too thin to read » (read, usual); WINDOWS NOT ENDING TOGETHER, not crossed: « fail »
     //: THE SHARE AS SHOWN, one decimal (lot 2, fifth review: thresholds judge the figure read)
-    oiIQ("cvd",sh===null?null:Math.round(sh*10)/10,function(q){return c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
+    oiIQ("cvd",sh===null?null:q1(sh),function(q){return c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
   }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("cvd",null);});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
