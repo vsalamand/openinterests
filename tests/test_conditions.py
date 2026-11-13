@@ -28,7 +28,8 @@ def test_a_condition_s_family_is_data_s():
 def test_the_fiche_says_conditions_grouped_by_family_then_trigger_and_plan():
     d = next(d for d in _defaults() if d["name"].startswith("Short build-up"))
     got = [(k, fam) for k, fam, *_ in playbook.parts_grouped(d)]
-    assert got[0] == ("Conditions", "Positioning") and ("Conditions", "Price") in got
+    #: PRICE FIRST, Data's order since framing 61, lot 2 — the fiche follows Data
+    assert got[0] == ("Conditions", "Price") and ("Conditions", "Positioning") in got
     assert [k for k, *_ in playbook.parts(d)][:2] == ["Conditions", "Conditions"]
     assert "Context" not in [k for k, *_ in playbook.parts(d)] and "Setup" not in [k for k, *_ in playbook.parts(d)]
 

@@ -103,7 +103,7 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
         return got and text(got.group(1))
     html = panel()
     #: Funding as today, its own unit; the perps' 24h volume Hyperliquid's own
-    assert row(html, "Funding") == "−8.8%/yr −0.0010%/h" and row(html, "Volume Perps $ · 24h", "24h") == "$50.0M"
+    assert row(html, "Funding") == "−8.8% APR −0.0010%/h" and row(html, "Volume Perps $ · 24h", "24h") == "$50.0M"
     assert row(html, "Open interest $") == "$21.0M"
     #: NO FACTS PASS: the rules' measures said not available, never 0
     assert row(html, "Volume vs usual · 24h", "24h") == "Not available" and row(html, "EMA 20 · 1D") == "Not available"

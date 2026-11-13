@@ -68,9 +68,10 @@ def family_name(fid: str) -> str:
 
 
 def by_family(conditions) -> list:
-    """`[(family name, [conditions])]` in Data's order — its families, Price last (the asset page's Data, UX-I2)."""
+    """`[(family name, [conditions])]` in Data's order — PRICE FIRST, as Data's six questions now read (framing 61, lot
+    2: one line per question, Price folded to one line); the strategy's page and the library follow the same order."""
     from .metrics import FAMILIES
-    order = [f["id"] for f in sorted(FAMILIES, key=lambda x: x["id"] == "price")]
+    order = [f["id"] for f in sorted(FAMILIES, key=lambda x: x["id"] != "price")]
     groups = {}
     for c in conditions:
         groups.setdefault(family_of(c), []).append(c)

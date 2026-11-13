@@ -257,7 +257,7 @@ def _questions(f: dict, *, cvd_pair, books) -> list:
             f'data-fail="{rd.NOT_AVAILABLE}" data-books="{h(books)}" aria-busy="true"></b></span></div>' if books
             else _na("OB depth ±5%"),
             _mr("Funding", f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h',
-                f"{columns.pct(fr * 24 * 365 * 100)}/yr", tone="pos" if fr > 0 else "neg" if fr < 0 else "")
+                f"{columns.pct(fr * 24 * 365 * 100)} APR", tone="pos" if fr > 0 else "neg" if fr < 0 else "")
             if fr is not None else _na("Funding")]
     live = _live("book", 0, {"up": rd.book(f, 1), "down": rd.book(f, -1), "flat": rd.book(f, 0)}) if books else ""
     venues = ", ".join(dict.fromkeys(BOOK_VENUES.get(v.split(":")[0], v.split(":")[0]) for v in (books or "").split()))
