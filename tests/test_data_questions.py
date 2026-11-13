@@ -69,7 +69,7 @@ def _two(day=None, four=None, **k) -> dict:
 
 @pytest.mark.parametrize("coin, price, line2, activity", [
     ("XMR", "No confirmed trend 1D · 4H downtrend", "", "Heavy volume · 2.1× the usual"),
-    ("ZEC", "No confirmed trend 1D · 4H downtrend", "4h oversold", "Usual volume"),
+    ("ZEC", "No confirmed trend 1D · 4H downtrend", "4H oversold", "Usual volume"),
     ("xyz:SOXL", "No confirmed trend · 1D and 4H", "", "Usual volume"),
     ("xyz:HOOD", "Downtrend 1D · no confirmed 4H trend", "", "Usual volume"),
     ("IMX", "Downtrend 1D · no confirmed 4H trend", "", "Heavy volume · 21× the usual"),
@@ -149,10 +149,11 @@ def test_price_names_the_200_day_only_against_the_daily_s_direction():
 
 def test_price_says_the_rsi_extreme_of_the_longest_unit_that_crosses_one():
     rsi = lambda **r: rd.price(_two(NONE, NONE, rsi={u: D(str(v)) for u, v in r.items()}))["line2"]  # noqa: E731
-    assert rsi(**{"1h": 75, "4h": 20, "1D": 50}) == "4h oversold"
-    assert rsi(**{"1h": 75, "1D": 70, "1W": 29}) == "daily overbought"
+    #: ONE SPELLING OF THE UNITS IN DATA (fourth review): « 4H », « 1D »
+    assert rsi(**{"1h": 75, "4h": 20, "1D": 50}) == "4H oversold"
+    assert rsi(**{"1h": 75, "1D": 70, "1W": 29}) == "1D overbought"
     #: ONLY THE UNITS THE LINE SPEAKS OF (second review): 1W and 1h stay in the detail
-    assert rsi(**{"1h": 75, "1W": 80}) == "" and rsi(**{"1D": 30}) == "daily oversold"
+    assert rsi(**{"1h": 75, "1W": 80}) == "" and rsi(**{"1D": 30}) == "1D oversold"
     assert rsi(**{"1D": "30.1", "1W": "69.9"}) == ""
 
 
@@ -175,12 +176,13 @@ def test_price_never_contradicts_itself():
 
 # -- Activity, Positioning, Pressure, Volatility, Book & funding -----------------------------------------------------
 
-def test_activity_is_notable_from_twice_the_usual_and_thin_in_grey():
+def test_activity_is_notable_from_twice_the_usual_and_when_thin():
     act = lambda x: rd.activity(_f(volume_x={"4h": D(x)}), "4h")  # noqa: E731
     assert act("2") == rd.said("Heavy volume · 2.0× the usual", rd.HOT)
     assert act("1.99") == rd.said("Usual volume", rd.USUAL) and act("1.5")["words"] == "Usual volume"
     assert act("0.51")["words"] == "Usual volume"
-    assert act("0.5") == rd.said("Thin volume · 0.5× the usual", rd.USUAL)              # said, never notable
+    #: UNUSUAL BY DEFINITION (fourth review): notable
+    assert act("0.5") == rd.said("Thin volume · 0.5× the usual", rd.HOT)
     assert act("9.94")["words"] == "Heavy volume · 9.9× the usual"
     assert act("9.96")["words"] == "Heavy volume · 10× the usual"                          # never « 10.0× »
     assert act("0.04")["words"] == "Thin volume · <0.1× the usual"                         # never « 0.0× »
@@ -221,7 +223,8 @@ def test_pressure_under_the_spot_floor_is_not_evaluated():
     f = lambda vs: _f(spot_cvd_pct={"24h": D(9)}, cvd_perps_pct={"24h": D(-5)},  # noqa: E731
                       **({"volume_spot": {"24h": D(vs)}} if vs else {}))
     #: UNDER THE FLOOR: read, usual, said (third review) — « Not available » only for a read not made
-    assert rd.pressure(f("999999"), "24h") == rd.said("Spot volume too thin to read", rd.USUAL)
+    #: A READING NOT MADE (fourth review): grey, not read — it keeps « Nothing unusual » away
+    assert rd.pressure(f("999999"), "24h") == rd.said("Spot volume too thin to read", rd.USUAL, read=False)
     assert rd.pressure(f(None), "24h") == rd.said(rd.NOT_AVAILABLE, rd.NA)
     assert rd.pressure(f("1000000"), "24h")["words"] == "Spot buying, perps selling"
     assert rd.spot_floor() == 1_000_000
@@ -237,17 +240,21 @@ def test_volatility_against_its_90_days():
     assert rd.volatility(_f(volatility={"1D": D(5)})) == rd.said(rd.NOT_AVAILABLE, rd.NA)
 
 
-def test_book_and_funding_say_who_pays_and_its_size_a_year_one_rule_for_every_market():
-    """Third review: one rule for every market, main perps and HIP-3 — who pays and its size a year (|hourly| × 24 ×
-    365, whole, « over 1,000% » beyond), notable from 40 % a year (spark.money: « over 40 % a year, elevated »); the
-    book's side in words, never notable."""
+def test_book_and_funding_say_who_pays_and_its_rate_as_the_header_says_it():
+    """Third and fourth reviews: one rule for every market, main perps and HIP-3 — who pays and its APR written exactly
+    as the header and the detail write it (`columns.pct`), no cap; notable when the hourly rate is at least 0.00375 %/h,
+    the source's « above 0.03% per 8h » (32.85 % APR); the book's side in words, never notable."""
+    from openinterests.research.momentum_breakout import columns
     book = lambda fr, im=None, coin="XMR": rd.book(_f(funding=D(fr)), im, coin=coin)  # noqa: E731
-    assert book("0.000012", 38) == rd.said("More bids than asks · longs pay · 10.5% APR", rd.USUAL)  # XMR, 10.5 %
-    assert book("-0.000125") == rd.said("Shorts pay · 109.5% APR", rd.HOT)                # −0.0125 %/h, −109.5 %
+    assert book("0.000012", 38) == rd.said("More bids than asks · longs pay · 10.5% APR", rd.USUAL)  # XMR
+    assert book("-0.000125") == rd.said("Shorts pay · 109.5% APR", rd.HOT)                # −0.0125 %/h
     assert book("0.0005", coin="xyz:SOXL") == rd.said("Longs pay · 438.0% APR", rd.HOT)  # HIP-3, +0.05 %/h
-    assert book("0.00004566") == rd.said("Longs pay · 40.0% APR", rd.HOT)                # 39.998 %, said 40.0 %: notable
-    assert book("0.0000455") == rd.said("Longs pay · 39.9% APR", rd.USUAL)               # 39.858 %, said 39.9 %
-    assert book("0.002")["words"] == "Longs pay · over 1,000% APR"
+    assert book("0.0000376") == rd.said("Longs pay · 32.9% APR", rd.HOT)                 # over the threshold
+    assert book("0.0000374") == rd.said("Longs pay · 32.8% APR", rd.USUAL)               # under it
+    assert book("0.0000375")["tone"] == rd.HOT                                            # at it: 0.03 %/8h
+    #: NO CAP: the header's own figure, always
+    assert book("0.002")["words"] == "Longs pay · " + columns.pct(D("0.002") * 24 * 365 * 100) + " APR" \
+        == "Longs pay · 1752.0% APR"
     assert rd.book(_f(), 5) == rd.said("More bids than asks", rd.USUAL)
     assert rd.book(_f()) == rd.said(rd.NOT_AVAILABLE, rd.NA)
     assert rd.book(_f(funding=D(0)), coin="XMR")["words"] == "Neither side pays"
@@ -290,7 +297,7 @@ def test_nothing_unusual_only_when_every_question_is_read_and_none_fires():
                                   books="binance-spot:AVAXUSDT")
     assert '<div class="dquiet" data-p="24h" data-wait="book" hidden>Nothing unusual over 24h</div>' in waiting
     from openinterests.research.momentum_breakout import ui
-    assert 'if(s.dataset[k+"Tone"]==="hot"||k==="fail"){q.remove();return;}' in ui.LIVE_JS
+    assert 'if(s.dataset[k+"Tone"]==="hot"||k==="fail"||k==="thin"){q.remove();return;}' in ui.LIVE_JS
 
 
 # -- Data's rows -------------------------------------------------------------------------------------------------------
@@ -504,17 +511,21 @@ def test_markets_column_editor_groups_its_metrics_by_data_s_questions():
 
 def test_an_rsi_extreme_makes_price_notable_and_silences_nothing_unusual():
     """Third review: no confirmed trend on either unit but a daily RSI at 78 — Price is notable (« daily overbought »
-    under it), so « Nothing unusual » never sits above it; the spot volume under its floor is read, usual."""
+    under it), so « Nothing unusual » never sits above it. Fourth review: « Thin volume » is unusual — notable, no
+    neutral line; « Spot volume too thin to read » is a reading not made — grey, no neutral line either."""
     f = _all_read(rsi={"1D": D(78)})
     got = rd.price(f)
-    assert (got["words"], got["line2"], got["tone"]) == ("No confirmed trend · 1D and 4H", "daily overbought", rd.HOT)
+    assert (got["words"], got["line2"], got["tone"]) == ("No confirmed trend · 1D and 4H", "1D overbought", rd.HOT)
     assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(f, "24h", coin="AVAX")], "24h") is None
     html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair="AVAXUSDT", books=None)
     assert "dquiet" not in html
     thin = _all_read(volume_spot={"24h": D(5e5)})
     lines = [r for _q, _n, r in rd.interpret(thin, "24h", coin="AVAX")]
     assert "Spot volume too thin to read" in [r["words"] for r in lines]
-    assert rd.nothing_unusual(lines, "24h") == "Nothing unusual over 24h"
+    assert rd.nothing_unusual(lines, "24h") is None
+    thin = _all_read(volume_x={"24h": D("0.4")})
+    lines = [r for _q, _n, r in rd.interpret(thin, "24h", coin="AVAX")]
+    assert "Thin volume · 0.4× the usual" in [r["words"] for r in lines] and rd.nothing_unusual(lines, "24h") is None
     #: NO SPOT MARKET: the question not asked, not counted
     assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(_all_read(spot_cvd_pct={}), "24h", coin="XMR",
                                                                    spot_market=False)], "24h") == "Nothing unusual over 24h"
@@ -526,3 +537,46 @@ def test_the_flows_view_is_named_as_data_s_question_and_a_saved_view_still_opens
     from openinterests.research.momentum_breakout import columns
     assert dict(columns.VIEWS)["flows"] == "Spot / perps pressure" and "Flows" not in dict(columns.VIEWS).values()
     assert columns.clean_views({"view": "flows"}).get("view", "flows") == "flows"
+
+
+
+def test_markets_answer_columns_hold_exactly_the_markets_data_says_the_answer_for():
+    """Fourth review (« la même synthèse dans Markets, Data et les idées »): a market is in an answer's column of
+    Markets iff Data's question says those words of it — on a grid of open interest, price, both CVD shares and the
+    spot volume, at each period."""
+    from openinterests.research.momentum_breakout import columns
+    say = {"positioning": rd.positioning, "pressure": rd.pressure, "activity": rd.activity}
+    grid = itertools.product((-5, -2, -1.9, 0, 1.9, 2, 5), (-1, 0, 1))
+    rows = [_f(oi_change={"24h": D(str(o))}, price_change={"24h": D(str(p))}) for o, p in grid]
+    rows += [_f(spot_cvd_pct={"24h": D(str(s))}, cvd_perps_pct={"24h": D(str(c))}, volume_spot={"24h": D(str(v))})
+             for s, c, v in itertools.product((-3, -2, 0, 2, 3), (-3, -2, 0, 2, 3), (999_999, 1_000_000))]
+    rows += [_f(volume_x={"24h": D(str(x))}) for x in ("0.5", "1.99", "2", "7")]
+    for words, (q, *_x) in rd.ANSWERS.items():
+        spec = dict(rd.answer_column(words), window="24h")
+        for f in rows:
+            held = columns.status(f, columns.effective(spec, {"tf": "24h"})) == "in"
+            assert held == (say[q](f, "24h")["words"].startswith(words)), (words, f)
+
+
+def test_a_saved_column_of_a_named_setup_opens_as_data_s_answer():
+    """Fourth review: Markets' views saved with the former named setups (« Short build-up », « Spot bid »…) open, each
+    column as the answer that says it; a column changed since stays a plain column."""
+    from openinterests.research.momentum_breakout import columns
+    old = [dict(rd.column(n), name=n, reading=n) for n in rd.FORMER]
+    got = columns.clean_columns({"columns": old[:columns.MAX_COLUMNS]})["columns"]
+    assert [c["reading"] for c in got] == [rd.FORMER[n] for n in list(rd.FORMER)[:columns.MAX_COLUMNS]]
+    assert all(c["name"] == c["reading"] and columns.rule_text(c) == rd.ANSWER_FACTS[c["reading"]] for c in got)
+    changed = dict(rd.column("Spot bid"), name="Spot bid", reading="Spot bid", order="lowest")
+    kept = columns.clean_columns({"columns": [changed]})["columns"][0]
+    assert "reading" not in kept and kept["name"] == "Spot bid"
+
+
+def test_data_s_candle_units_one_spelling_one_order():
+    """Fourth review: 1H · 4H · 1D · 1W in Data, ascending in every row (ADX, RSI, +DI / −DI, ATR); the band's periods
+    stay 1h · 4h · 24h · 7d."""
+    f = _two(UP, UP, adx={"1h": D(20), "4h": D(30), "1D": D(30), "1W": D(40)}, rsi={"1h": D(50), "1W": D(60)})
+    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
+    text = lambda name: re.sub(r"<[^>]+>", " ", html.split(f'<span class="mn">{name}</span>')[1].split("</div>")[0])  # noqa: E731
+    assert text("ADX 14").split()[::2] == ["1H", "4H", "1D", "1W"] and text("RSI 14").split()[::2] == ["1H", "1W"]
+    assert text("+DI / −DI 14").split()[0] == "4H" and text("ATR 14").split()[0] == "4H"
+    assert ">1h<" in html and ">24h<" in html and "<em>1h</em>" not in html

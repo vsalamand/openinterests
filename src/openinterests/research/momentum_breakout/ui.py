@@ -557,7 +557,7 @@ function oiIQ(kind,x,pick){document.querySelectorAll('[data-iq="'+kind+'"]').for
   //: « NOTHING UNUSUAL » WAITING FOR THIS READ (its period's, every period's for a fixed line): removed when the line
   //: turns notable or the read fails; else this read is done, and the line shows once none is left
   document.querySelectorAll(".dquiet"+(s.dataset.p?'[data-p="'+s.dataset.p+'"]':"")).forEach(function(q){
-    if(s.dataset[k+"Tone"]==="hot"||k==="fail"){q.remove();return;}
+    if(s.dataset[k+"Tone"]==="hot"||k==="fail"||k==="thin"){q.remove();return;}
     if(!q.dataset.wait)return;var left=q.dataset.wait.split(" ").filter(function(x){return x&&x!==kind;});
     q.dataset.wait=left.join(" ");if(!left.length)q.hidden=false;});});}
 window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ};
@@ -566,7 +566,8 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
     var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
     //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE UNSIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
     var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;
-    if(dq&&as&&s!==null)as.textContent=Math.abs(s)+"% of vol.";
+    //: ONE DECIMAL, AS THE SERVER WRITES IT (`columns.pct`; fourth review)
+    if(dq&&as&&sh!==null)as.textContent=(Math.round(Math.abs(sh)*10)/10).toFixed(1)+"% of vol.";
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
     //: CROSSED WITH THE PERPS' SHARE ONLY OVER THE SAME WINDOW (its end, `data-end`) AND ABOVE THE SPOT FLOOR
     //: UNDER THE SPOT FLOOR « too thin to read » (read, usual); WINDOWS NOT ENDING TOGETHER, not crossed: « fail »

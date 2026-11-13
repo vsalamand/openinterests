@@ -42,7 +42,7 @@ WINDOWS = ("1h", "4h", "24h", "7d")
 MEASURES = {"activity": ("volume_usd", "volume_spot", "volume_x", "volume_change", "spot_volume_change", "oi"),
             "price": ("price_change", "rsi", "adx"),
             "positioning": ("oi_change", "funding"),
-            "flows": ("spot_cvd", "spot_cvd_pct", "cvd_perps"),
+            "flows": ("spot_cvd", "spot_cvd_pct", "cvd_perps", "cvd_perps_pct"),
             "risk": ("volatility",)}
 #: THE LEVELS OF DATA (`markets_facts.LEVELS`, `VWAPS`): the price against each, in % — Data's « price −4.4 % »
 LEVELS = ("EMA 20 · 1D", "EMA 50 · 1D", "SMA 200 · 1D", "SMA 50 · 1W", "EMA 200 · 1W", "VWAP 1D", "VWAP 7D", "VWAP 30D")
@@ -56,7 +56,8 @@ FIXED = {"funding": "%/h", "volatility": "1D", "oi": None}
 QUESTION_OF = {"price_change": "price", "rsi": "price", "adx": "price",
                "volume_usd": "activity", "volume_x": "activity", "volume_change": "activity",
                "oi": "positioning", "oi_change": "positioning",
-               "spot_cvd": "pressure", "spot_cvd_pct": "pressure", "cvd_perps": "pressure", "volume_spot": "pressure",
+               "spot_cvd": "pressure", "spot_cvd_pct": "pressure", "cvd_perps": "pressure", "cvd_perps_pct": "pressure",
+               "volume_spot": "pressure",
                "spot_volume_change": "pressure", "volatility": "volatility", "funding": "book"}
 #: A NAMED READING'S QUESTION, by its family
 READING_QUESTION = {"positioning": "positioning", "flows": "pressure", "activity": "activity"}
@@ -157,9 +158,10 @@ OVERBOUGHT, OVERSOLD = 70, 30
 #: Activity: the period's volume against its usual (`metrics.REGISTRY["volume_x"]`) — notable from 2× (StockCharts, RVOL:
 #: « above 2 » sought); thin to 0.5×, said in grey (an inference, never notable)
 HEAVY, THIN = "2", "0.5"
-#: FUNDING, ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and the rate a year; notable from 40 % a year
-#: (RECHERCHE-LECTURES.md: spark.money, « beyond 0.03 %/8h, over 40 % a year, elevated »), main perps and HIP-3 alike
-FUNDING_HOT_APR, FUNDING_APR_CAP = 40, 1000
+#: FUNDING, ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and the rate a year; notable when the hourly rate
+#: is at least 0.00375 %/h — the source's « above 0.03% per 8h » (RECHERCHE-LECTURES.md, spark.money; its « roughly 40%
+#: annualized » is its own arithmetic: 0.03 × 3 × 365 = 32.85 %), three times Hyperliquid's base; main perps and HIP-3
+FUNDING_HOT_RATE = "0.0000375"
 #: Positioning: the open contracts' change on the period, in %
 OI_MOVE = 2
 #: Spot / perps pressure: each CVD's share of its own volume, in %
@@ -169,7 +171,7 @@ EXPANDING, COMPRESSED = "1.5", "0.7"
 #: RSI's units, longest first: the longest that crosses an extreme is said, in words
 #: (lot 2, second review: only the units Price's line speaks of — a weekly RSI of the last closed week can be six days old;
 #: 1W and 1h stay in the detail)
-RSI_UNITS = (("1D", "daily"), ("4h", "4h"))
+RSI_UNITS = (("1D", "1D"), ("4h", "4H"))
 #: THE WARNING BEHIND POSITIONING'S ⓘ: what open interest does not say
 POSITIONING_WARNING = ("Open interest counts open contracts. Every contract has a buyer and a seller: it does not say "
                        "who opens or closes them.")
@@ -268,7 +270,8 @@ def activity(f: dict, window: str) -> dict:
     if x >= _d(HEAVY):
         return said(f"Heavy volume · {times(x)} the usual", HOT)
     if x <= _d(THIN):
-        return said(f"Thin volume · {times(x)} the usual", USUAL)
+        #: UNUSUAL BY DEFINITION (fourth review): notable, it keeps « Nothing unusual » away
+        return said(f"Thin volume · {times(x)} the usual", HOT)
     return said("Usual volume", USUAL)
 
 
@@ -304,7 +307,8 @@ def pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
     vs = _d(spot_volume) if spot is not None else _at(f, "volume_spot", window)
     p = _at(f, "cvd_perps_pct", window)
     if vs is not None and vs < spot_floor():
-        return said(THIN_SPOT, USUAL)
+        #: A READING NOT MADE (fourth review): grey, and it keeps « Nothing unusual » away
+        return said(THIN_SPOT, USUAL, read=False)
     if s is None or p is None or vs is None:
         return said(NOT_AVAILABLE, NA)
     if abs(s) < PRESSURE or abs(p) < PRESSURE:
@@ -331,10 +335,9 @@ def a_year(fr) -> str:
     """« 10.5% APR », « over 1,000% APR »: an hourly rate's size a year, said EXACTLY AS THE HEADER AND THE DETAIL SAY IT
     (one decimal, « APR »; lot 2 review: « 11% a year » beside « 10.5% APR » was one object, two figures) — the sign is
     the payer's."""
-    x = abs(_d(fr)) * 24 * 365 * 100
-    if x >= FUNDING_APR_CAP:
-        return f"over {FUNDING_APR_CAP:,}% APR"
-    return f"{x.quantize(_d('0.1'))}% APR"
+    from .columns import pct
+    #: NO CAP (fourth review): the figure exactly as `columns.pct` writes it in the header and the detail, always
+    return f"{pct(abs(_d(fr)) * 24 * 365 * 100)} APR"
 
 
 def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
@@ -351,8 +354,7 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
         parts.append("Longs pay" if fr > 0 else "Shorts pay" if fr < 0 else "Neither side pays")
         if fr:
             parts.append(a_year(fr))
-            #: AS SAID: the figure shown decides — « 40.0% APR » is notable, « 39.9% APR » is not
-            hot = (abs(fr) * 24 * 365 * 100).quantize(_d("0.1")) >= FUNDING_HOT_APR
+            hot = abs(fr) >= _d(FUNDING_HOT_RATE)
     if not parts:
         return said(NOT_AVAILABLE, NA)
     return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), HOT if hot else USUAL)
@@ -380,3 +382,54 @@ def nothing_unusual(lines, window: str) -> "str | None":
     if not lines or any(r["tone"] == HOT or not r.get("read", r["tone"] != NA) for r in lines):
         return None
     return f"Nothing unusual over {window}"
+
+
+
+# -- Markets' columns of Data's answers ------------------------------------------------------------------------------
+#: THE SAME SYNTHESIS IN MARKETS (Vincent: « la même synthèse dans Markets, Data et les idées »; lot 2, fourth review):
+#: a column per answer of Data's questions — its words its title, its rule the question's own thresholds, written as a
+#: column's conditions so that Markets ranks and filters by them; never the named setups (`READINGS`, kept for the
+#: strategies' own conditions)
+
+
+def _at_least(metric: str, x) -> dict:
+    return {"metric": metric, "op": "at_least", "v": [str(x)]}
+
+
+def _at_most(metric: str, x) -> dict:
+    return {"metric": metric, "op": "at_most", "v": [str(x)]}
+
+
+#: words → (question, ranked metric, order, conditions)
+ANSWERS = {
+    "Positions opening into the rise": ("positioning", "oi_change", "highest",
+                                        (_at_least("oi_change", OI_MOVE), _sign("price_change", "above"))),
+    "Positions opening into the drop": ("positioning", "oi_change", "highest",
+                                        (_at_least("oi_change", OI_MOVE), _sign("price_change", "below"))),
+    "Positions closing into the rise": ("positioning", "oi_change", "lowest",
+                                        (_at_most("oi_change", -OI_MOVE), _sign("price_change", "above"))),
+    "Positions closing into the drop": ("positioning", "oi_change", "lowest",
+                                        (_at_most("oi_change", -OI_MOVE), _sign("price_change", "below"))),
+    "Spot buying, perps selling": ("pressure", "spot_cvd_pct", "highest",
+                                   (_at_least("spot_cvd_pct", PRESSURE), _at_most("cvd_perps_pct", -PRESSURE), SPOT_FLOOR)),
+    "Spot selling, perps buying": ("pressure", "spot_cvd_pct", "lowest",
+                                   (_at_most("spot_cvd_pct", -PRESSURE), _at_least("cvd_perps_pct", PRESSURE), SPOT_FLOOR)),
+    "Heavy volume": ("activity", "volume_x", "highest", (_at_least("volume_x", HEAVY),)),
+}
+#: WHAT AN ANSWER'S COLUMN SAYS UNDER ITS TITLE: its rule's measures
+ANSWER_FACTS = {"Positions opening into the rise": "OI ≥ +2% · Price ↑", "Positions opening into the drop": "OI ≥ +2% · Price ↓",
+                "Positions closing into the rise": "OI ≤ −2% · Price ↑", "Positions closing into the drop": "OI ≤ −2% · Price ↓",
+                "Spot buying, perps selling": "Spot ≥ +2% · Perps ≤ −2% of volume · Binance",
+                "Spot selling, perps buying": "Spot ≤ −2% · Perps ≥ +2% of volume · Binance",
+                "Heavy volume": "Volume ≥ 2× the usual"}
+#: A SAVED COLUMN OF A NAMED SETUP opens as the answer that says it (Markets' views kept, fourth review)
+FORMER = {"Long build-up": "Positions opening into the rise", "Short build-up": "Positions opening into the drop",
+          "Short covering": "Positions closing into the rise", "Long unwinding": "Positions closing into the drop",
+          "Spot bid": "Spot buying, perps selling", "Spot offer": "Spot selling, perps buying",
+          "Volume spike": "Heavy volume"}
+
+
+def answer_column(words: str) -> dict:
+    """The answer as a column of Markets: its ranked metric, its order, its conditions (each a fresh dict)."""
+    _q, metric, order, conditions = ANSWERS[words]
+    return {"metric": metric, "order": order, "where": [dict(c, v=list(c["v"])) for c in conditions]}

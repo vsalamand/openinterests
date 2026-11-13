@@ -29,7 +29,7 @@ FAMILIES = (
          ("Price down, open interest down", "Fewer contracts are open while price fell. May be read as positions closed "
           "during the fall, longs among them. The data does not show who closed."))},
     {"id": "flows", "name": "Flows", "question": "Which way do market orders lean, on spot and on perps?",
-     "metrics": ("spot_cvd", "spot_cvd_pct", "cvd_perps"),
+     "metrics": ("spot_cvd", "spot_cvd_pct", "cvd_perps", "cvd_perps_pct"),
      "readings": (
          ("Price and CVD in the same direction", "On Binance, aggressive orders leaned the way price moved. The data "
           "does not show that they caused the move."),
@@ -119,6 +119,11 @@ REGISTRY = {
                      "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
                      "desc": "Spot buying pressure · Binance", "short": "Spot",
                      "sheet": "CVD Spot $ as a share of the spot volume traded on Binance over the period."},
+    #: THE PERPS' SHARE, as the spot's (lot 2, fourth review: Markets' « Spot / perps pressure » answers read it)
+    "cvd_perps_pct": {"name": "CVD Perps %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
+                      "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
+                      "desc": "Perps buying pressure · Binance", "short": "Perps",
+                      "sheet": "CVD Perps $ as a share of the perps volume traded on Binance over the period."},
     #: THE INDICATOR'S LENGTH SAID, as TradingView says it (Vincent, 2026-11-09): 14 candles of the timeframe's unit
     "rsi": {"name": "RSI 14", "family": "price", "unit": "", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",
             "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,

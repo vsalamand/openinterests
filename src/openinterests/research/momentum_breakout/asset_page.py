@@ -132,7 +132,9 @@ UNITS = ("1h", "4h", "1D", "1W")
 #: rule is never silently absent (framing 61, « Trois états »); the other levels are landmarks, shown when read
 RULE_LEVELS = ("EMA 20 · 1D", "EMA 50 · 1D", "EMA 20 · 4H", "EMA 50 · 4H", "SMA 200 · 1D")
 #: THE TREND'S UNITS AS PRICE'S DETAIL NAMES THEM (`readings.trend`): the facts' « 4h », TradingView's « 4H »
-TREND_UNITS = (("1D", "1D"), ("4h", "4H"))
+#: ONE SPELLING AND ONE ORDER FOR THE CANDLES' UNITS IN DATA (lot 2, fourth review): 1H · 4H · 1D · 1W, ascending
+TREND_UNITS = (("4h", "4H"), ("1D", "1D"))
+UNIT_WORD = {"1h": "1H", "4h": "4H", "1D": "1D", "1W": "1W"}
 #: THE BOOK'S VENUES AS ITS SOURCE LINE SAYS THEM (`ui.LIVE_JS`'s `BOOK`)
 BOOK_VENUES = {"binance-spot": "Binance spot", "coinbase": "Coinbase"}
 NOT_READ = f'<span class="na">{readings.NOT_AVAILABLE}</span>'
@@ -243,7 +245,7 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
     for m, name in (("adx", "ADX 14"), ("rsi", "RSI 14")):
         got = [(u, at(m, u)) for u in UNITS if at(m, u) is not None]
         rows.append(_mr(name, '<span class="strip">' + "".join(
-            f"<span><em>{u}</em>{D(str(x)).quantize(D('0.1'))}</span>" for u, x in got) + "</span>") if got else _na(name))
+            f"<span><em>{UNIT_WORD[u]}</em>{D(str(x)).quantize(D('0.1'))}</span>" for u, x in got) + "</span>") if got else _na(name))
     #: THE TREND'S OTHER INPUTS, ON EACH UNIT (`readings.trend`): +DI against −DI, ATR 14 — a unit not read said so
     di = [(tag, at("di_plus", u), at("di_minus", u)) for u, tag in TREND_UNITS]
     rows.append(_mr("+DI / −DI 14", '<span class="strip">' + "".join(

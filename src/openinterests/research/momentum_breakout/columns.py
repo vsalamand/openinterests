@@ -63,7 +63,7 @@ VIEWS = (("explore", "Explore"), ("overview", "Overview"), ("pxoi", "Price × op
 VIEW_IDS = tuple(v for v, _ in VIEWS)
 
 
-from .readings import SPOT_FLOOR, column as _reading       # THE STANDARD READINGS (Trade Ideas mandate §3): one definition
+from .readings import SPOT_FLOOR                            # THE SPOT FLOOR (metrics mandate §0quater.5): one definition
 from . import readings as _readings
 
 #: A COLUMN OF IDEAS (Trade Ideas mandate §4.2): the ideas of every active strategy (« Trade Ideas ») or of one, the
@@ -78,25 +78,27 @@ def is_ideas(spec: dict) -> bool:
     return (spec or {}).get("kind") == IDEAS
 
 
-def _rc(name: str) -> dict:
-    """A READING'S COLUMN (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »): its standard name
-    its title, its measures under it."""
-    return dict(_reading(name), name=name, reading=name)
+def _rc(words: str) -> dict:
+    """AN ANSWER'S COLUMN (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »; lot 2, fourth
+    review: the same synthesis as Data's): Data's words its title, its rule's measures under it."""
+    return dict(_readings.answer_column(words), name=words, reading=words)
 
 
 _PROPOSED = {
     #: EXPLORE (§4.1): the ideas, then the readings that feed them
-    "explore": (IDEAS_ALL, _rc("Spot bid"), _rc("Short build-up"), _rc("Volume spike")),
+    "explore": (IDEAS_ALL, _rc("Spot buying, perps selling"), _rc("Positions opening into the drop"),
+                _rc("Heavy volume")),
     "overview": ({"metric": "volume_x", "order": "highest"}, {"metric": "price_change", "order": "highest"},
                  {"metric": "oi_change", "order": "highest"}, {"metric": "funding", "order": "lowest", "window": "%/yr"}),
     #: THE FOUR CASES SIDE BY SIDE, none put forward: ranked by Price %, its sign and Open interest %'s held
-    "pxoi": tuple(_rc(r) for r in ("Long build-up", "Short build-up", "Short covering", "Long unwinding")),
+    "pxoi": tuple(_rc(r) for r in ("Positions opening into the rise", "Positions opening into the drop",
+                                   "Positions closing into the rise", "Positions closing into the drop")),
     #: FLOWS' SPOT FLOOR (§0quater.5): the three columns ranked by CVD Spot % hold a spot volume of at least $1M over
     #: their period, written under their title and changed in « Combined with »
     "flows": ({"metric": "spot_cvd_pct", "order": "highest", "where": [dict(SPOT_FLOOR)]},
               {"metric": "cvd_perps", "order": "highest"},
               #: SPOT AND PERPS OF OPPOSITE SIGNS: CVD Spot % (the sign of CVD Spot $) and CVD Perps $
-              _rc("Spot bid"), _rc("Spot offer")),
+              _rc("Spot buying, perps selling"), _rc("Spot selling, perps buying")),
 }
 #: A PROFILE THAT NEVER KEPT A FILTER (§0quater.4, A3): 24h and « Volume Perps $ ≥ $1M » — changed and removed as any
 #: criterion; its removal kept like any save, never put back
@@ -477,15 +479,17 @@ def clean_columns(doc) -> dict:
         #: A READING'S COLUMN keeps its reading while it is that reading — its metric, its order, its conditions —: its
         #: measures said under its name (§4.1); changed, it is a column like any other
         r = c.get("reading")
-        if r in _readings.NAMES and _same_reading(col, r):
+        if r in _readings.FORMER and _same_reading(col, r, _readings.column(r)):
+            #: A NAMED SETUP SAVED UNCHANGED opens as the answer that says it, its name with it
+            col = clean_columns({"columns": [_rc(_readings.FORMER[r])]})["columns"][0]
+        elif r in _readings.ANSWERS and _same_reading(col, r, _readings.answer_column(r)):
             col["reading"] = r
         out.append(col)
     phone = (doc or {}).get("phone", 0)
     return {"columns": out, "phone": phone if isinstance(phone, int) and 0 <= phone < len(out) else 0}
 
 
-def _same_reading(col: dict, name: str) -> bool:
-    want = _readings.column(name)
+def _same_reading(col: dict, name: str, want: dict) -> bool:
     cond = lambda xs: [(x["metric"], x["op"], list(x["v"])) for x in xs]          # noqa: E731
     return (col["metric"], col["order"]) == (want["metric"], want["order"]) and not col.get("filter") \
         and cond(col.get("where") or []) == cond(want["where"]) and col.get("type", "All") == "All"
@@ -749,7 +753,7 @@ def value_text(metric: str, x) -> str:
     if small:
         q = D(str(x)).quantize(D("0.01"))
     said = (f"<0.01%" if small and q == 0 else f"{abs(q)}%")
-    if metric == "spot_cvd_pct":
+    if metric in ("spot_cvd_pct", "cvd_perps_pct"):
         return ("+" if x > 0 else "−" if x < 0 else "") + said if small else ("+" if x > 0 else "") + pct(x)
     if metric in ("funding", "volatility"):
         return pct(x)
@@ -801,7 +805,7 @@ def rule_text(spec: dict) -> "str | None":
     conditions in clear, its venue when not Hyperliquid; None for a column of one metric. A READING'S COLUMN, its measures
     (« Price ↓ · OI ↑ », Trade Ideas mandate §4.1); a column of ideas, its conditions alone."""
     if spec.get("reading"):
-        return _readings.FACTS[spec["reading"]]
+        return _readings.ANSWER_FACTS[spec["reading"]]
     if is_ideas(spec):
         return " · ".join(cond_text(c) for c in spec.get("where") or ()) or None
     parts = ([spec["type"]] if spec.get("type", "All") != "All" else []) + [cond_text(c) for c in spec.get("where") or ()]
@@ -1575,8 +1579,8 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                                 for i in ideas or ()],
                       "strategies": list(strategies or ()), "untraded": sorted(untraded or ()),
                       #: THE READINGS' COLUMNS AND WHAT EACH SAYS UNDER ITS NAME (§4.1): the menu's « Readings » family
-                      "readings": {n: clean_columns({"columns": [_rc(n)]})["columns"][0] for n in _readings.NAMES},
-                      "rfacts": _readings.FACTS,
+                      "readings": {n: clean_columns({"columns": [_rc(n)]})["columns"][0] for n in _readings.ANSWERS},
+                      "rfacts": _readings.ANSWER_FACTS,
                       #: WHEN THE CAPTURE STOPS BEING CURRENT (D4), for the page's own clock
                       **({"late_at": int(late_at)} if late_at is not None else {})},
                      separators=(",", ":"))

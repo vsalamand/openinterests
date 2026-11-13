@@ -120,7 +120,7 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     assert band.split(">", 1)[1].strip() == "1h −0.4% 4h 0.0% 24h +5.0% 7d −5.6%"
     assert row(html, "Volume vs usual · 24h", "24h") == "1.4×" and row(html, "Volume Perps $ · 7d", "7d") == "$20.5M"
     #: RSI AND ADX ON EACH UNIT READ, in Price's detail
-    assert row(html, "RSI 14") == "4h 40.0 1D 63.5" and row(html, "ADX 14") == "1D 21.2"
+    assert row(html, "RSI 14") == "4H 40.0 1D 63.5" and row(html, "ADX 14") == "1D 21.2"
     #: SPOT AND PERPS ONE UNDER THE OTHER, each its share of its own venue's volume (§1.2)
     assert row(html, "CVD Spot $ · 24h", "24h") == "3.0% of vol. +$1.2M"
     assert row(html, "CVD Perps $ · 24h", "24h") == "2.6% of vol. −$332.4M"
@@ -272,8 +272,8 @@ WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+
 @pytest.mark.journey
 @pytest.mark.parametrize("quote, taker, words, quiet", [
     ("1000000", "505000", "No clear pressure", True), ("1000000", "600000", "Spot buying, perps selling", False),
-    #: UNDER THE SPOT FLOOR ($600K over the day): read, usual, said (third review)
-    ("100000", "60000", "Spot volume too thin to read", True)])
+    #: UNDER THE SPOT FLOOR ($600K over the day): said in grey, a reading not made — no neutral line (fourth review)
+    ("100000", "60000", "Spot volume too thin to read", False)])
 def test_nothing_unusual_waits_for_the_browser_s_reads(tmp_path, sdk_types, browser, quote, taker, words, quiet):
     """FRAMING 61, the neutral line (lot 2, second review): every question read on 24h but the two the browser
     finishes — the line waits hidden; both reads usual, it shows; the spot CVD notable, it leaves. Never on 7d, where
@@ -434,7 +434,7 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
     assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
     p.click('.dq[data-q="pressure"] > summary')
     spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()
-    assert " ".join(spot.split()) == "20% of vol. +$1.2M"
+    assert " ".join(spot.split()) == "20.0% of vol. +$1.2M"                              # one decimal, as the server
     p.click('.dq[data-q="book"] > summary')
     assert p.inner_text('.dq[data-q="book"] .mr:has-text("OB depth") .mv') == "Not available"
     srv.server.shutdown()

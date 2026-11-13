@@ -40,8 +40,9 @@ def _rows(html):
 def test_explore_opens_a_profile_that_kept_nothing_its_ideas_then_the_readings_that_feed_them(tmp_path):
     got = columns.load(tmp_path)
     assert got["view"] == "explore"
-    assert [columns.title(c) for c in columns.view_columns(got)] == ["Trade Ideas", "Spot bid", "Short build-up",
-                                                                   "Volume spike"]
+    #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review)
+    assert [columns.title(c) for c in columns.view_columns(got)] == [
+        "Trade Ideas", "Spot buying, perps selling", "Positions opening into the drop", "Heavy volume"]
     assert [v for v, _ in columns.VIEWS] == ["explore", "overview", "pxoi", "flows", "mine"]
 
 
@@ -75,7 +76,7 @@ def test_a_column_of_ideas_is_kept_as_the_user_set_it_and_nothing_else():
 
 def test_a_reading_s_column_keeps_its_reading_only_while_it_is_that_reading():
     spot = dict(columns.PROPOSED["flows"][2])
-    assert columns.clean_columns({"columns": [spot]})["columns"][0]["reading"] == "Spot bid"
+    assert columns.clean_columns({"columns": [spot]})["columns"][0]["reading"] == "Spot buying, perps selling"
     changed = dict(spot, where=spot["where"][:2])
     assert "reading" not in columns.clean_columns({"columns": [changed]})["columns"][0]
     assert "reading" not in columns.clean_columns({"columns": [dict(spot, order="lowest")]})["columns"][0]
@@ -136,8 +137,9 @@ def test_markets_draws_explore_and_hands_the_ideas_to_its_script():
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert data["ideas"][0] == {k: IDEAS[0][k] for k in ("id", "coin", "direction", "strategy", "name", "close_ms")}
     assert data["strategies"] == STRATS and data["untraded"] == ["xyz:NVDA"]
-    assert data["readings"]["Short build-up"]["reading"] == "Short build-up"
-    assert data["rfacts"]["Spot bid"] == "Spot + · Perps − · Binance"
+    assert data["readings"]["Positions opening into the drop"]["reading"] == "Positions opening into the drop"
+    assert data["rfacts"]["Spot buying, perps selling"] == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
+    assert "Short build-up" not in data["readings"]
     assert 'id="oitabs"' not in page
 
 
