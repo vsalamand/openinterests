@@ -179,7 +179,7 @@ def test_context_and_setup_read_every_family_measure_and_level_of_data():
     assert crit[0]["enabled"] is False and crit[1]["element"] == "m.level"
     r = ev.Reading(coin="X", signal_candle_ms=0, at_ms=1, four_hours=[], candles={}, closed_at_ms=0, markets=row)
     assert ev.judge(crit[1], r).state == ev.PASS and ev.judge(crit[2], r).state == ev.PASS
-    with pytest.raises(ValueError, match="at least one Context"):
+    with pytest.raises(ValueError, match="at least one Condition"):
         starting.simple_rules({"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h",
                                                                                 "on": False}]})
 

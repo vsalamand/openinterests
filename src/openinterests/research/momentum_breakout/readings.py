@@ -51,6 +51,32 @@ LEVELS = ("EMA 20 · 1D", "EMA 50 · 1D", "SMA 200 · 1D", "SMA 50 · 1W", "EMA 
 FIXED = {"funding": "%/h", "volatility": "1D", "oi": None}
 
 
+def family_of(c: dict) -> str:
+    """THE DATA FAMILY A CONDITION READS (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les
+    familles de Data »): a reading's own, a level's Price, a measure's — the family Data shows it under."""
+    if c["element"] == "m.reading":
+        return READINGS[c["params"]["reading"]][0]
+    if c["element"] == "m.level":
+        return "price"
+    m = c["params"]["metric"]
+    return next((f for f, ms in MEASURES.items() if m in ms), "price")
+
+
+def family_name(fid: str) -> str:
+    from .metrics import FAMILIES
+    return next((f["name"] for f in FAMILIES if f["id"] == fid), fid.capitalize())
+
+
+def by_family(conditions) -> list:
+    """`[(family name, [conditions])]` in Data's order — its families, Price last (the asset page's Data, UX-I2)."""
+    from .metrics import FAMILIES
+    order = [f["id"] for f in sorted(FAMILIES, key=lambda x: x["id"] == "price")]
+    groups = {}
+    for c in conditions:
+        groups.setdefault(family_of(c), []).append(c)
+    return [(family_name(f), groups[f]) for f in sorted(groups, key=lambda f: order.index(f) if f in order else 99)]
+
+
 def unit_of(metric: str, window: str) -> "str | None":
     """The unit a measure is read in at Data's period `window` (`columns.value`'s window)."""
     from . import columns

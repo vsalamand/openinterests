@@ -139,13 +139,17 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}" data-plan="{h(json.dumps(plan_of(idea)))}">'
               'Use this plan</button>' if use else "")
     t = idea["trigger"]
-    ctx = "".join(_part(v, row) for v in idea["values"] if v["role"] == "context")
-    setup = "".join(_part(v, row) for v in idea["values"] if v["role"] == "precondition")
+    #: ITS CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: Context and Setup one part, « Conditions ») — an idea born
+    #: before reads the same: its values keep their roles, both are conditions
+    from . import readings
+    conds = [v for v in idea["values"] if v["role"] in ("context", "precondition")]
+    cond = "".join(f'<div class="if">{h(fam)}</div>' + "".join(_part(v, row) for v in vs)
+                   for fam, vs in readings.by_family(conds))
     trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {ui.ago(idea["close_ms"])}'
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
             f'<b>{h(ui.price_text(t["close"]))}<small>{"&gt;" if long else "&lt;"} {h(ui.price_text(t["level"]))}</small></b></div>')
     why = (f'<details class="iwhy"><summary><span>Why</span><b>{_trigger_words(idea)}</b></summary>'
-           f'<div class="ig">Context</div>{ctx}<div class="ig">Setup</div>{setup}<div class="ig">Trigger</div>{trig}</details>')
+           f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger</div>{trig}</details>')
     return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
 
 
@@ -182,7 +186,7 @@ CSS = """
 .idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
-.iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}
+.iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
 .iwhy .il{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:var(--oi-fs-sm)}
 .iwhy .il small{display:block;color:var(--oi-dim);font-size:var(--oi-fs-xs);font-weight:400}.iwhy .il b{text-align:right}
 """

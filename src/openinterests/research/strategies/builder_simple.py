@@ -20,7 +20,8 @@ from .levels import NAMES as LEVEL_NAMES
 #: DATA'S FAMILIES, AS DATA SHOWS THEM: each its readings first, then its measures, Price its levels
 def families() -> list:
     out = []
-    for f in metrics.FAMILIES:
+    #: IN DATA'S ORDER, PRICE LAST (the asset page's Data, UX-I2): the sheet and the Conditions' groups alike
+    for f in sorted(metrics.FAMILIES, key=lambda x: x["id"] == "price"):
         if f["id"] not in readings.MEASURES:
             continue
         out.append({"id": f["id"], "name": f["name"],
@@ -75,7 +76,13 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
 SCRIPT = r"""<script>(function(){
 var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,el=function(x){return document.getElementById(x);};
 var NAME=D.name,TYPED=!!D.id,ACTIVE=!!D.active,DIRTY=!D.id,PV=null,BUSY=false;
-var C={context:"#2DD4BF",setup:"#58A6FF",trigger:"#A78BFA",plan:"#C9C9C4"},T={context:"Context",setup:"Setup",trigger:"Trigger",plan:"Plan"};
+var C={conditions:"#2DD4BF",context:"#2DD4BF",setup:"#2DD4BF",trigger:"#A78BFA",plan:"#C9C9C4"},T={conditions:"Conditions",context:"Conditions",setup:"Conditions",trigger:"Trigger",plan:"Plan"};
+//: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les familles
+//: de Data »), Price last as Data shows them; a condition's family, `readings.family_of`'s
+var FID={},FNAME={},FORD=[];D.families.forEach(function(f){FNAME[f.id]=f.name;(f.readings||[]).forEach(function(r){FID["r:"+r]=f.id;});
+  (f.measures||[]).forEach(function(m){FID["m:"+m.id]=f.id;});});
+FORD=D.families.map(function(f){return f.id;}).sort(function(a,b){return (a==="price")-(b==="price");});
+function famOf(c){return c.reading?FID["r:"+c.reading]:c.level?"price":FID["m:"+c.metric]||"price";}
 var U={"4h":"4H",Daily:"Daily"},SY={above:">",below:"<",at_least:"≥",at_most:"≤"};
 var MEAS={},FAM={};D.families.forEach(function(f){f.measures.forEach(function(m){MEAS[m.id]=m;FAM[m.id]=f.name;});f.readings.forEach(function(r){FAM["r:"+r]=f.name;});});
 function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -159,7 +166,7 @@ function editPlan(k){
 function head(sec,n,add){return '<div class="rsech"><h3><i style="background:'+C[sec]+'"></i>'+T[sec]+(n==null?"":' <span class="rn">'+n+"</span>")+"</h3>"+
   (add?'<button class="radd" data-addto="'+sec+'" style="color:'+C[sec]+";border-color:"+C[sec]+'66">+ Add</button>':"")+"</div>";}
 function card(part,c,i){var w=cardWords(c),on=c.on!==false;
-  return '<div class="kcard r-'+(part==="setup"?"setup":"context")+(on?"":" off")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
+  return '<div class="kcard r-context'+(on?"":" off")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
     '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
     '</span><button class="sw" role="switch" aria-checked="'+on+'" aria-label="'+esc(w[0])+'" data-cw="'+part+":"+i+'"></button></div>';}
 function row(k,label,v,sub,nochev){return '<button class="prow" data-plan="'+k+'"'+(nochev?" disabled":"")+'><span class="pk">'+label+'</span><span class="pv">'+esc(v)+(sub?"<small>"+esc(sub)+"</small>":"")+"</span>"+(nochev?"":'<span class="chev">›</span>')+"</button>";}
@@ -167,12 +174,15 @@ function render(){
   el("bname").textContent=NAME||"New strategy";document.title=NAME||"New strategy";
   el("bstates").innerHTML=D.id?'<button class="actsw'+(ACTIVE?" on":"")+'" id="bact" role="switch" aria-checked="'+ACTIVE+'"><span class="sw" aria-hidden="true"></span>'+(ACTIVE?"Active":"Inactive")+"</button>":"";
   el("bsave").disabled=!DIRTY;el("bsave").textContent=DIRTY?"Save":"Saved";el("bsave").className="bbtn"+(DIRTY?" pri":"");
-  el("brail").innerHTML=["context","setup","trigger","plan"].map(function(s){return '<button data-sec="'+s+'">'+T[s]+"</button>";}).join("");
+  el("brail").innerHTML=["conditions","trigger","plan"].map(function(s){return '<button data-sec="'+s+'">'+T[s]+"</button>";}).join("");
   var h='<div class="rtf"><span class="rk">Direction</span>'+'<div class="seg rseg" role="group">'+[["long","Long"],["short","Short"]].map(function(o){
     return '<button type="button" data-dir="'+o[0]+'" aria-pressed="'+(F.direction===o[0])+'">'+o[1]+"</button>";}).join("")+"</div></div>";
-  h+='<div class="rsec" id="rsec-context">'+head("context",F.context.length,true)+'<div class="rsub">Must be true</div>'+
-    (F.context.length?F.context.map(function(c,i){return card("context",c,i);}).join(""):'<div class="kcard r-context off"><div class="kmid"><div class="kval">At least one reading or measure</div></div></div>')+"</div>";
-  h+='<div class="rsec" id="rsec-setup">'+head("setup",F.setup.length,true)+(F.setup.length?F.setup.map(function(c,i){return card("setup",c,i);}).join(""):"")+"</div>";
+  //: ONE PART, « CONDITIONS »: the former Context and Setup cards, each kept in its own list (its role unchanged), shown
+  //: together under their families; a condition added joins the first
+  var all=F.context.map(function(c,i){return ["context",c,i];}).concat(F.setup.map(function(c,i){return ["setup",c,i];}));
+  h+='<div class="rsec" id="rsec-conditions">'+head("conditions",all.length,true).replace('data-addto="conditions"','data-addto="context"')+'<div class="rsub">Must be true</div>'+
+    (all.length?FORD.map(function(f){var g=all.filter(function(x){return famOf(x[1])===f;});return g.length?'<div class="rfam">'+esc(FNAME[f]||f)+"</div>"+
+      g.map(function(x){return card(x[0],x[1],x[2]);}).join(""):"";}).join(""):'<div class="kcard r-context off"><div class="kmid"><div class="kval">At least one reading or measure</div></div></div>')+"</div>";
   h+='<div class="rsec" id="rsec-trigger">'+head("trigger",null,false)+'<div class="rtf"><span class="rk">Timeframe</span><div class="seg rseg" role="group">'+
     ["4h","Daily"].map(function(x){return '<button type="button" data-unit="'+x+'" aria-pressed="'+(F.unit===x)+'">'+U[x]+"</button>";}).join("")+"</div></div>"+
     '<div class="kcardlist rrows r-entry">'+row("trigger",(lo()?"Breakout":"Breakdown"),U[F.unit]+" close "+(lo()?"above the high":"below the low")+" of "+F.n+" candles")+"</div></div>";
@@ -221,6 +231,7 @@ el("bsave").onclick=function(){var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9
 auto();render();})();</script>"""
 
 CSS = """<style>
+.sbb .rfam{font-size:var(--oi-fs-xs);color:var(--oi-sub);margin:12px 0 6px}
 .sbb .btop{position:static}.sbb #bname{cursor:pointer}
 /* CENTRED ON A DESKTOP, as the account's pages; the name whole, on two lines if it must (never cut) */
 .page:has(.sbb){max-width:none}.sbb{max-width:1180px;margin:0 auto}
