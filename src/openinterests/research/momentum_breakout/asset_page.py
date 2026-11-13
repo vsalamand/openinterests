@@ -967,20 +967,81 @@ def position_tab(state: dict) -> str:
 
 # -- the page ------------------------------------------------------------------------------------------------------
 
+def _held(minutes: int) -> str:
+    return f"{minutes // 1440} d" if minutes >= 1440 else f"{minutes // 60} h" if minutes >= 60 else f"{minutes} min"
+
+
+def history_rows(trips, numbers, coin: str) -> list:
+    """HISTORY'S ROWS, THE JOURNAL'S TRADES (D2, Vincent, 2026-11-13: « une seule reconstruction des trades fermés depuis
+    les exécutions Hyperliquid, utilisée par Journal et History »): `coin`'s closed round trips of the account's fills
+    (`history_figures.round_trips`), each with the Journal's prices, size, net and fees; its origin and its R from the
+    app's record it matches (`portfolio_page.origin_of`, `r_of`) — none, none."""
+    from . import portfolio_page as pf
+    from .market import paris_day, price_text, r_text
+    out = []
+    for t in trips or ():
+        if t["coin"] != coin:
+            continue
+        m, o, r = pf._matched(t, numbers), pf.origin_of(t, numbers), pf.r_of(t, numbers)
+        net = D(str(t["net"])).quantize(D("0.01"))
+        out.append({"at_ms": int(t["closed_ms"]), "key": int(t["closed_ms"]), "number": m[2] if m is not None else None,
+                    "day": paris_day(int(t["closed_ms"])).rsplit(" ", 1)[0],
+                    "side": t["side"] + (f" · {o}" if o else ""), "size": f"{pf._qty(t['size'])} {ui.short(coin)}",
+                    "entry": price_text(t["entry"]) if t["entry"] is not None else "—",
+                    "exit": price_text(t["exit"]) if t["exit"] is not None else "—",
+                    "net": pf._usd(t["net"], sign=True), "tone": "pos" if net > 0 else "neg" if net < 0 else "",
+                    "r": r_text(r) if r is not None else "—",
+                    "held": _held(max(0, int(t["closed_ms"]) - int(t.get("opened_ms") or t["closed_ms"])) // 60_000)})
+    return sorted(out, key=lambda x: -x["at_ms"])
+
+
+def closed_of(root, coin: str, net: str) -> tuple:
+    """AN ASSET'S CLOSED TRADES (D2, Vincent, 2026-11-13: one reconstruction, the Journal's): `(trips, numbers)` — the
+    account's closed round trips of `coin` from the fills Portfolio keeps (`account_history.kept_fills`,
+    `history_figures.round_trips`), and the app's records they match, each `(coin, close ms, number, origin, initial
+    risk)` as the minute's render wrote them (`trades.NETS_FILE`). Unread: no trip, never a guess."""
+    from pathlib import Path
+    from . import account_history, history_figures
+    from .trades import NETS_FILE
+    rows = account_history.kept_fills(root, net)
+    trips = [t for t in history_figures.round_trips(rows or ()) if t["coin"] == coin]
+    try:
+        nets = _json.loads((Path(root) / NETS_FILE).read_text())
+    except (OSError, ValueError):
+        nets = {}
+    numbers = [(n["coin"], int(n["at"]), int(n["number"]), n.get("origin"),
+                D(n["risk_usd"]) if n.get("risk_usd") is not None else None)
+               for n in nets.values() if n.get("coin") == coin and n.get("at") is not None and n.get("number") is not None]
+    return trips, numbers
+
+
+def chosen_of(trips, numbers, coin: str, *, trade, closed) -> "int | None":
+    """THE CLOSED TRADE AN ADDRESS NAMES: `?closed=<its close ms>` (every Journal line), or an app's trade by its number
+    (`?trade=N`, its former addresses) — the key of its row in History; None when it names none of `coin`'s."""
+    keys = {r["key"]: r for r in history_rows(trips, numbers, coin)}
+    try:
+        if closed not in (None, "") and int(closed) in keys:
+            return int(closed)
+        if trade not in (None, ""):
+            return next((k for k, r in keys.items() if r["number"] == int(trade)), None)
+    except (TypeError, ValueError):
+        return None
+    return None
+
+
 def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
     """HISTORY (UX-M1 t8c): the asset's closed trades, newest first — Closed, Side, Size, Entry, Exit, Net, R, Held; the
     trade opened from the Journal first and marked, the others after it."""
     if not rows:
         return ""
-    rows = sorted(rows, key=lambda r: (r["number"] != chosen, -r["at_ms"]))
+    rows = sorted(rows, key=lambda r: (r["key"] != chosen, -r["at_ms"]))
     cols = ("Closed", "Side", "Size", "Entry", "Exit", "Net", "R", "Held")
     head = "".join(f'<span class="th">{c}</span>' for c in cols)
     cells = ""
     phone = ""
     for k, r in enumerate(rows):
-        sel = " sel" if chosen is not None and r["number"] == chosen else ""
-        from .market import paris_day
-        vals = (paris_day(r["at_ms"]).rsplit(" ", 1)[0], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
+        sel = " sel" if chosen is not None and r["key"] == chosen else ""
+        vals = (r["day"], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
         cells += "".join(f'<span class="td{sel}{" s0" if sel and i == 0 else ""}{" " + r["tone"] if i in (5, 6) and not sel else ""}">'
                          f'{h(v)}</span>' for i, v in enumerate(vals))
         #: ON A PHONE (UX-M1 t8c): the trade chosen as a card, figure by figure; the others one line each

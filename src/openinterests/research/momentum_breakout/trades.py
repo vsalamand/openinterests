@@ -118,7 +118,10 @@ def funding(root, address, *, until_ms: int, now_ms: int, read=None) -> "list | 
 
 def _write_nets(root, nets: dict) -> None:
     import os
-    keep = {i: {k: str(n[k]) for k in ("net_usd", "r_net") if n.get(k) is not None} for i, n in nets.items()}
+    #: AND WHAT HISTORY MATCHES A CLOSED TRADE OF THE ACCOUNT'S FILLS WITH (D2, 2026-11-13): its market, its close, its
+    #: number, its origin and its initial risk — the Journal's `numbers`, one list for both
+    keep = {i: {k: str(n[k]) for k in ("net_usd", "r_net", "risk_usd", "coin", "at", "number", "origin")
+                if n.get(k) is not None} for i, n in nets.items()}
     p = Path(root) / NETS_FILE
     tmp = p.with_name(f".{p.name}.tmp")
     tmp.write_text(json.dumps({i: n for i, n in keep.items() if n}, separators=(",", ":")))
@@ -941,8 +944,6 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
             got = net_of(v, market.orders_of(journal, v, entry_avg=((summary[i].get("entry") or {}).get("avg"))),
                          known, funding_rows)
             nets[i] = got or {}
-    if root:
-        _write_nets(root, nets)
     #: WHAT I RISK (swing trader experience mandate, lot 2): the book read on Hyperliquid at each render
     held = [f["instrument"] for f in positions if ui.is_open(f)]
     b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
@@ -952,10 +953,19 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     #: History on the asset's page (Portfolio mandate rev. 3 §1.4)
     #: AND ITS ORIGIN, a strategy's or an idea's name (Trade Ideas mandate §7: « le Journal dit l'origine »; review of the
     #: journeys, 2026-11-12) — a free manual trade none
-    numbers = [(v["instrument"], at, v["approval"]["number"],
-                ui.strategy_name(v) if v.get("idea_name") or v.get("origin") != "manual" else None)
-               for at, v, *_ in closed_trades(listed, summary=summary, closes=closes)
-               if (v.get("approval") or {}).get("number") is not None]
+    #: AND ITS INITIAL RISK, ITS R'S DENOMINATOR (D2, Vincent, 2026-11-13): the risk its record keeps (`net_of`), else none
+    numbers = []
+    for at, v, *_ in closed_trades(listed, summary=summary, closes=closes):
+        if (v.get("approval") or {}).get("number") is None:
+            continue
+        i = v["approval"]["intention_id"]
+        origin = ui.strategy_name(v) if v.get("idea_name") or v.get("origin") != "manual" else None
+        risk = (nets.get(i) or {}).get("risk_usd")
+        numbers.append((v["instrument"], at, v["approval"]["number"], origin, risk))
+        if i in nets:
+            nets[i] = dict(nets[i], coin=v["instrument"], at=at, number=v["approval"]["number"], origin=origin)
+    if root:
+        _write_nets(root, nets)
     #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
     files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
                  positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),

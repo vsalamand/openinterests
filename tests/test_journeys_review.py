@@ -37,7 +37,7 @@ def test_the_journal_says_a_trade_s_origin_as_the_mandate_promised():
          "fees": D("0.4"), "closed_ms": 1_762_948_800_000}
     numbers = [("AVAX", 1_762_948_860_000, 7, "Spot bid · Breakout")]
     row = portfolio_page.journal_rows([t], numbers)
-    assert '<span class="by">Spot bid · Breakout</span>' in row and "?trade=7" in row
+    assert '<span class="by">Spot bid · Breakout</span>' in row and "?closed=" in row
     table = portfolio_page.trade_table([t], numbers, 1_762_948_900_000)
     assert '<small class="by">Spot bid · Breakout</small>' in table
     assert "class=\"by\"" not in portfolio_page.journal_rows([t], [("AVAX", 1_762_948_860_000, 7, None)])
@@ -96,3 +96,53 @@ def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
             br.close()
     finally:
         srv.shutdown()
+
+
+# -- D2 and the Journal's destination (Vincent, 2026-11-13) -----------------------------------------------------------
+def _trip_fills():
+    from tests.test_trade_journal_round_trips import T, fill
+    #: an app's BTC long — 2 at 100, out at 110 (+$20 closed, $0.04 fees) — and an ETH short opened outside the app
+    return T, [fill(T, "B", "2", "0", "100", fee="0.02", tid=1), fill(T + 3_600_000, "A", "2", "2", "110", pnl="20",
+                                                                     fee="0.02", tid=2),
+               fill(T + 10, "A", "1", "0", "3000", coin="ETH", tid=3),
+               fill(T + 7_200_000, "B", "1", "-1", "2900", pnl="100", fee="0.03", coin="ETH", tid=4)]
+
+
+def test_one_closed_trade_says_the_same_figures_in_the_journal_and_in_its_history():
+    """Counter-case observed on the served product (review of the journeys, D2): BTC closed on 4 Nov said +$12.92 in the
+    Journal and +$14.07 in its History — two reconstructions. One now: the account's fills (Portfolio mandate §1.4),
+    its net Σ closedPnl − Σ fee; its R on the initial risk its record keeps."""
+    from openinterests.research.momentum_breakout import history_figures as hf
+    T, fills = _trip_fills()
+    trips = hf.round_trips(fills)
+    numbers = [("BTC", T + 3_600_000 + 30_000, 72, None, D("8"))]          # its record: number 72, $8 at risk
+    [btc] = [t for t in trips if t["coin"] == "BTC"]
+    journal = portfolio_page.journal_rows(trips, numbers)
+    [row] = asset_page.history_rows(trips, numbers, "BTC")
+    assert "+$19.96" in journal and row["net"] == "+$19.96" and row["r"] == "+2.5R"   # 19.96 ÷ 8
+    assert (row["entry"], row["exit"], row["size"]) == ("$100.00", "$110.00", "2 BTC") and row["key"] == btc["closed_ms"]
+    assert "$100.00 → $110.00" in journal and "2 BTC" in journal
+
+
+def test_a_trade_no_record_identifies_has_no_r_and_its_journal_line_opens_it():
+    """The objection (IMPORTANT): a Journal line led to the asset's page without its trade — a trade made outside the
+    app opened nothing. Every line now opens its own closed trade in History, marked; no R where no risk is recorded."""
+    from openinterests.research.momentum_breakout import history_figures as hf
+    T, fills = _trip_fills()
+    trips = hf.round_trips(fills)
+    [eth] = [t for t in trips if t["coin"] == "ETH"]
+    assert portfolio_page.trade_href(eth, ()) == f"{ui.asset_href('ETH')}?closed={eth['closed_ms']}"
+    [row] = asset_page.history_rows(trips, (), "ETH")
+    assert row["r"] == "—" and row["side"] == "Short" and row["net"] == "+$99.96"
+    tab = asset_page.history_tab([row], chosen=eth["closed_ms"])
+    assert 'class="td sel s0"' in tab and 'class="hcard sel"' in tab
+
+
+def test_an_app_trade_s_old_address_by_its_number_still_opens_its_closed_trade():
+    from openinterests.research.momentum_breakout import history_figures as hf
+    T, fills = _trip_fills()
+    trips = hf.round_trips(fills)
+    numbers = [("BTC", T + 3_600_000, 72, None, None)]
+    assert asset_page.chosen_of(trips, numbers, "BTC", trade="72", closed=None) == T + 3_600_000
+    assert asset_page.chosen_of(trips, numbers, "BTC", trade=None, closed=str(T + 3_600_000)) == T + 3_600_000
+    assert asset_page.chosen_of(trips, numbers, "BTC", trade="9", closed="x") is None

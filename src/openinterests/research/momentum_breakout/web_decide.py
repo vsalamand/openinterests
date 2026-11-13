@@ -1050,54 +1050,10 @@ class Desk:
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def _history(self, coin) -> list:
-        """AN ASSET'S CLOSED TRADES, newest first (§0quinquies.7, UX-M1 t8c): every trade the trader closed on it,
-        manual or a strategy's — when, its side and who decided it, its size, its entry, its exit, its net, its R, how
-        long it was held. Its exit price is the entry's moved by the trade's price P&L over its size (the trader logs
-        no exit price); a figure not logged is « — »."""
-        from openinterests.research import recommendations_telegram as rt
-        from ..machine.l4 import registry
-        from ..paper.model import signal_number
-        from . import testnet as tn, trader
-        from .market import money, r_text
-        root = Path(self.service._momentum)
-        props = {l["intention_id"]: l for l in registry.read(self.service.repondeur._intentions).get("lines", ())
-                 if l.get("event") == "proposée" and l.get("coin") == coin}
-        lines = registry.read(trader.paths(root)["trades"]).get("lines", ())
-        summary = tn.by_intention(list(lines))
-        #: ITS NET AND R ARE THE JOURNAL'S (`trades.NETS_FILE`, from its fills and the funding paid); unknown before
-        from .trades import NETS_FILE
-        try:
-            nets = json.loads((root / NETS_FILE).read_text())
-        except (OSError, ValueError):
-            nets = {}
-        out = []
-        for l in lines:
-            ident = l.get("intention_id")
-            if l.get("event") != "closed" or ident not in props:
-                continue
-            entry = (summary.get(ident) or {}).get("entry")
-            if not entry:
-                continue
-            p = props[ident]
-            short = str(p.get("side")) == "sell"
-            avg, qty = Decimal(str(entry["avg"])), Decimal(str(entry["filled"]))
-            pnl = Decimal(str(l["pnl_usd"])) if l.get("pnl_usd") is not None else None
-            exit_ = (avg + (pnl / qty) * (-1 if short else 1)) if pnl is not None and qty else None
-            known = nets.get(ident) or {}
-            net = Decimal(known["net_usd"]) if known.get("net_usd") is not None else None
-            r = known.get("r_net")
-            held = max(0, int(l.get("at_ms") or 0) - int(entry.get("at_ms") or 0)) // 60_000
-            who = "Manual" if rt.is_manual(p) else (rt.strategy_name_of(p) or "Strategy")
-            from . import ui
-            out.append({"at_ms": int(l.get("at_ms") or 0), "number": signal_number(ident),
-                        "side": f"{'Short' if short else 'Long'} · {who}", "size": f"{qty.normalize():f} {ui.short(coin)}",
-                        "entry": ui.price_text(avg), "exit": ui.price_text(exit_) if exit_ is not None else "—",
-                        "net": money(net) if net is not None else "—",
-                        "tone": "" if net is None or net == 0 else "pos" if net > 0 else "neg",
-                        "r": r_text(Decimal(str(r))) if r is not None else "—",
-                        "held": f"{held // 1440} d" if held >= 1440 else f"{held // 60} h" if held >= 60 else f"{held} min"})
-        return sorted(out, key=lambda x: -x["at_ms"])
+    def _closed(self, coin) -> tuple:
+        """AN ASSET'S CLOSED TRADES, the Journal's (D2): read by the renderer (`asset_page.closed_of`), never here."""
+        from . import asset_page, network
+        return asset_page.closed_of(Path(self.service._momentum), coin, network.current())
 
     def _background(self, job) -> None:
         import threading
@@ -1172,7 +1128,7 @@ class Desk:
         return profile_page.now(Path(self.service._momentum), which, address=self._account(),
                                 now_ms=int(self.clock() * 1000))
 
-    def asset_page(self, slug, origin=None, trade=None, idea=None) -> "str | None":
+    def asset_page(self, slug, origin=None, trade=None, idea=None, closed=None) -> "str | None":
         """AN ASSET'S PAGE, RENDERED NOW (§0quinquies.7, lot 2): from the latest capture, the user's columns, what the
         minute's render says of each market, the asset's state; None for an address that names no market."""
         root = Path(self.service._momentum)
@@ -1184,9 +1140,9 @@ class Desk:
         #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
         with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
             self._prime(coin)
-            return self._asset_page(coin, root, origin, trade, idea)
+            return self._asset_page(coin, root, origin, trade, idea, closed)
 
-    def _asset_page(self, coin, root, origin, trade, idea=None) -> str:
+    def _asset_page(self, coin, root, origin, trade, idea=None, closed=None) -> str:
         from openinterests.research import manual
         from openinterests.research.spot import lists
         from . import asset_page, capture, chart, columns, network
@@ -1210,10 +1166,10 @@ class Desk:
             o = int(origin) if origin not in (None, "") else None
         except (TypeError, ValueError):
             o = None
-        try:
-            chosen = int(trade) if trade not in (None, "") else None
-        except (TypeError, ValueError):
-            chosen = None
+        #: THE CLOSED TRADE THE ADDRESS NAMES (the Journal's `?closed=`, an app trade's former `?trade=N`), in History
+        trips, numbers = self._closed(coin)
+        history = asset_page.history_rows(trips, numbers, coin)
+        chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
         #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, the
         #: minute's bases, the facts file
         extra = _facts_doc(root)
@@ -1235,7 +1191,7 @@ class Desk:
         live = self._traded_here()
         off = frozenset(c for c in (*left[1][0], coin) if c not in live) if live is not None else frozenset()
         return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
-                               history=self._history(coin), orders=self._orders(coin), trade=chosen, extra=extra, left=left[1],
+                               history=history, orders=self._orders(coin), trade=chosen, extra=extra, left=left[1],
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
@@ -1537,7 +1493,7 @@ class Desk:
         with self.service.display_reads():
             self._prime(coin)
             st = self.asset(coin)
-            history = list(self._history(coin))
+            history = asset_page.history_rows(*self._closed(coin), coin)
             rows = self._orders(coin)
         orders, position = asset_page.orders_tab(st, rows), asset_page.position_tab(st)
         return {"state": st, "panel": asset_page.panel(st),
@@ -2912,7 +2868,8 @@ def _handler(desk: Desk):
                     desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
                     with desk.service._verrou:
                         page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                                       (q.get("trade") or [None])[0], (q.get("idea") or [None])[0])
+                                                       (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
+                                                       (q.get("closed") or [None])[0])
                         #: `profile=1` writes this page's costliest functions to the service's journal
                         text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
                                 if (q.get("profile") or [""])[0] == "1" else page())

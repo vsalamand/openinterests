@@ -265,15 +265,24 @@ def _qty(x) -> str:
     return f"{q:,f}" if q >= 1000 else f"{q:f}"
 
 
-def trade_href(t, numbers) -> str:
-    """The asset's page; an app's trade there, its History first (`?trade=N`) — matched by its market and its close
-    within two minutes of the app's (`numbers`, [(coin, close ms, number)])."""
+def trade_href(t, numbers=()) -> str:
+    """EVERY LINE OPENS ITS OWN CLOSED TRADE (Vincent, 2026-11-13, an IMPORTANT objection: a line led to the asset's
+    page without its trade, a trade made outside the app to nothing): the asset's page, its History on this trade —
+    `?closed=<its close ms>`, the key both read from the same fills (`history_figures.round_trips`)."""
+    return ui.asset_href(t["coin"]) + f"?closed={int(t['closed_ms'])}"
+
+
+def r_of(t, numbers) -> "D | None":
+    """ITS R (D2, Vincent, 2026-11-13): its net ÷ the initial risk its record keeps (`numbers`' fifth item); a trade no
+    record identifies, or whose risk is not recorded, has none — never an R invented."""
     m = _matched(t, numbers)
-    return ui.asset_href(t["coin"]) + (f"?trade={int(m[2])}" if m is not None else "")
+    risk = D(str(m[4])) if m is not None and len(m) > 4 and m[4] is not None else None
+    return D(str(t["net"])) / risk if risk is not None and risk > 0 else None
 
 
 def _matched(t, numbers):
-    """The app's trade a closed round trip is — its market, its close within two minutes —, or None."""
+    """The app's trade a closed round trip is — its market, its close within two minutes —, or None. `numbers`:
+    `(coin, close ms, number, origin, initial risk $)`, the last two optional."""
     return next((m for m in numbers or () if m[0] == t["coin"] and abs(m[1] - t["closed_ms"]) <= 120_000), None)
 
 
