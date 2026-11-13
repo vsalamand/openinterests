@@ -26,7 +26,7 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
                           "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html",
                           "strategies/new/index.html"}
     #: THE PLAYBOOK OF THE FOUR PARTS lists Momentum Inactive, greyed (Trade Ideas mandate §6.1)
-    assert 'data-sid="momentum-breakout-swing"' in files["portfolio/playbook/index.html"]
+    assert 'data-sid="momentum-breakout-swing"' in files["strategies/index.html"]
     cat = pages.catalogue(tmp_path)                    # the former list (replaced, removed after UX-I2)
     assert 'href="strategies/momentum-breakout-swing/edit/"' in cat and "9 conditions · Long" in cat
     #: ITS VERSION ON ITS ROW (Portfolio mandate rev. 3 §1.8, the v9's « · v6 »)
@@ -62,7 +62,7 @@ def test_every_link_of_the_list_leads_to_a_rendered_page(tmp_path):
     store.seed(tmp_path)
     ed.Editor(tmp_path).create("ttttt", "ttttt")
     files = pages.render(tmp_path)
-    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["portfolio/playbook/index.html"]))
+    links = set(re.findall(r'href="(strategies/[^"?#]+)"', files["strategies/index.html"]))
     assert "strategies/ttttt/edit/" in links
     for link in links:
         assert link.rstrip("/") + "/index.html" in files or link + "index.html" in files, link
@@ -77,4 +77,4 @@ def test_an_empty_store_renders_no_strategy_from_the_code(tmp_path):
     from openinterests.research.strategies import momentum, pages as sp
     files = sp.render(tmp_path)
     assert not [p for p in files if p.startswith(f"strategies/{momentum.ID}/")]
-    assert momentum.ID not in files["portfolio/playbook/index.html"]
+    assert momentum.ID not in files["strategies/index.html"]
