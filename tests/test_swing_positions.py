@@ -163,3 +163,25 @@ def test_an_app_trade_s_stop_moved_or_never_posed_shows_what_protects_never_the_
         return _rows(trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b))["COINA"][0][1]
     assert body({"COINA": ("99", "10")}, sale="112") == "Stop · Target $99.000 · $112.00"
     assert body({}) == "Stop · Target — · —"
+
+
+def test_the_book_is_dated_when_it_is_read_not_when_the_market_was_captured(tmp_path):
+    """SERVED a154ef66 (2026-11-13 22:06 UTC): the book read at the minute's render was dated by the market's capture
+    (22:02) — Risk said the free margin « — » once that capture was 3 minutes old, and Balances said « Updated 23:02 »
+    beside a spot read of the same minute. The render dates the book by its own instant."""
+    from openinterests.research.momentum_breakout import portfolio_page, profile_page
+    captured = NOW - 5 * 60_000                                       # the market's capture, five minutes before
+    trades.pages([], root=tmp_path, capture={"t_ms": captured}, marks={}, account=None, address=ADDRESS,
+                 read_book=hyperliquid(MAIN), read_ms=NOW)
+    kept = json.loads((tmp_path / trades.MARGIN_FILE).read_text())
+    assert kept[""]["at_ms"] == NOW
+    assert profile_page.free_margin(tmp_path, now_ms=NOW) == Decimal("54.04")
+    assert portfolio_page.read_at({"now_ms": NOW}, {"at_ms": NOW}) is None
+
+
+def test_the_live_render_passes_its_own_instant_to_the_book_s_read():
+    """The production render's instant reaches the book's read (`pages.render_live`, `rendered_ms`)."""
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research" / "momentum_breakout"
+            / "pages.py").read_text()
+    assert "read_book=read_book, read_ms=rendered_ms," in text
