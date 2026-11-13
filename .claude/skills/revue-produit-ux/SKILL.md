@@ -1,6 +1,6 @@
 ---
 name: revue-produit-ux
-description: "Revue produit et UX AVANT de présenter un cadrage, des maquettes ou des écrans construits à Vincent : l'auto-revue du builder (besoin réel, parcours complets dans la peau de l'utilisateur, simplicité, cohérence entre surfaces, transitions d'une interface mise à jour sans rechargement, fidélité des calculs, preuves, note sur cinq), puis une revue indépendante par un agent à contexte neuf. Utiliser pour toute livraison destinée à validation, pour traiter une revue reçue (objections, note) ou quand Vincent demande de prendre de la hauteur. Ne pas utiliser pour un statut, une revue de code sans enjeu de parcours ou une opération."
+description: "Revue produit et UX AVANT de présenter un cadrage, des maquettes ou des écrans construits à Vincent : l'auto-revue du builder (besoin réel, parcours complets dans la peau de l'utilisateur, simplicité, cohérence entre surfaces, transitions d'une interface mise à jour sans rechargement, fidélité des calculs, preuves, note sur cinq), puis une revue indépendante par un agent à contexte neuf. Utiliser pour toute livraison destinée à validation, avant de republier toute modification d'écran (même petite, même faite sur un commentaire de Vincent : la passe courte du §0 bis), pour traiter une revue reçue (objections, note) ou quand Vincent demande de prendre de la hauteur. Ne pas utiliser pour un statut, une revue de code sans enjeu de parcours ou une opération."
 ---
 
 # Auto-revue produit et UX — avant de présenter
@@ -47,6 +47,22 @@ Avant de regarder les écrans en détail, et avant toute règle :
 L'auto-revue commence par deux lignes : « Le besoin de l'utilisateur » et « Ce que l'écran lui demande » (gestes,
 choix, mots), puis l'écart entre les deux. Un écart qui rend l'intention courante difficile est IMPORTANT, BLOCKER s'il
 la rend impossible ; il se corrige en changeant le modèle, pas en ajoutant une explication.
+
+**La passe courte, à chaque modification d'écran** (Vincent, 2026-11-13 : « est-ce que le process de qualité inclut
+bien une étape où on se met à la place de l'utilisateur ? »). Avant de republier ou de pousser une modification, même
+petite, même demandée en commentaire, quatre questions sur l'écran modifié tout entier, pas sur le seul bloc touché :
+
+- **Son besoin ici**, dans ses mots — pas la demande telle qu'écrite, ce qu'elle cherche à obtenir.
+- **Ce qu'il veut voir en premier** sur cet écran, au téléphone comme à l'ordinateur — la modification le respecte-t-elle ?
+- **Doublon** — ce qu'on ajoute existe-t-il déjà à l'écran ou sur la page (même chiffre, même libellé, même liste) ?
+  « Une chose, un seul endroit ».
+- **Ses mots** — chaque mot ajouté est-il un mot de trader, et dit-il quelque chose ?
+
+La trace : deux lignes dans la réponse au commentaire ou dans le dossier — « Le besoin : … » et « Ce que l'écran lui
+demande : … ». Si la réponse change la demande (un doublon, un ordre à inverser), le dire et proposer mieux plutôt
+qu'appliquer à la lettre. Ce qui l'a rendue nécessaire : une lecture du marché ajoutée en tête de Data redisait la
+liste en dessous, des soldes passaient devant les positions au téléphone, « Manual » restait sans sens — relevés par
+Vincent, pas par le builder.
 
 Exemple vécu (2026-11-07, bornes du Fib) : deux listes de pivots, une mention « passed », six règles — le besoin était
 « le Fib du mouvement que je vois » ; la réponse simple est un seul choix parmi trois mouvements, chacun tracé.
