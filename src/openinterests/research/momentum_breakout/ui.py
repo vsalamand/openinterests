@@ -872,8 +872,10 @@ function open(from){if(K)return close();FROM=from||document.activeElement;sel=0;
   K.addEventListener("mousemove",function(e){var a=e.target.closest&&e.target.closest(".krow");if(!a)return;
     var n=+a.id.slice(2);if(n!==sel){sel=n;move(0);}});
   draw();
-  if(!rows)fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-    .then(function(j){rows=j.rows||[];draw();}).catch(function(){rows=false;draw();rows=null;});}
+  //: READ AGAIN AT EACH OPENING ONCE A MINUTE OLD (Codex on 910530bc: a page left open showed the first read's prices as
+  //: current) — the last rows stay shown while the new read answers, never stale ones presented as fresh
+  if(!rows||Date.now()-(window.oiSearchAt||0)>=60000)fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(j){rows=j.rows||[];window.oiSearchAt=Date.now();draw();}).catch(function(){if(!rows){rows=false;draw();rows=null;}});}
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-palette]");
   if(a){e.preventDefault();open(a);return;}
   var c=e.target.closest&&e.target.closest("[data-copy]");if(!c)return;e.preventDefault();

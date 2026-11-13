@@ -228,6 +228,27 @@ def _site(cap=None):
 
 @pytest.mark.render
 @pytest.mark.journey
+def test_search_reads_its_data_again_when_a_minute_old():
+    """CODEX ON 910530bc: once read, Search never read `search.json` again for the page's life — reopened minutes later
+    on a page left open, it showed the first read's prices as current. Reopened past a minute, it reads them again."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    with sync_playwright() as pw:
+        b, p = _page(pw, 1280, _site())
+        reads = []
+        p.on("request", lambda r: reads.append(r.url) if r.url.endswith("search.json") else None)
+        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow"); p.keyboard.press("Escape")
+        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow"); p.keyboard.press("Escape")
+        assert len(reads) == 1                                             # within the minute: the rows read
+        p.evaluate("window.oiSearchAt = Date.now() - 61000")              # a minute later
+        with p.expect_request(re.compile(r"search\.json")):
+            p.keyboard.press("Control+k")
+        p.wait_for_selector(".kpal .krow")
+        b.close()
+
+
+@pytest.mark.render
+@pytest.mark.journey
 @pytest.mark.parametrize("width", [400, 1280])
 def test_command_k_opens_search_the_keyboard_narrows_moves_and_opens(width):
     from playwright.sync_api import sync_playwright
