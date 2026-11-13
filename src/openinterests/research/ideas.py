@@ -334,24 +334,32 @@ def diagnose(root, fields: dict, *, now_ms: int) -> dict:
     j.cap = j.bases = None
     cond = {"hold": 0, "no": 0, "no_data": 0}
     trig = {"hold": 0, "no": 0, "no_data": 0}
+    trig_c = next(c for c in d["selection"]["criteria"] if c.get("role") == "setup")
+    at_of = {c: int(t) for c, t in (kept.get("at") or {}).items() if t}
+    #: ONE CLOSE FOR THE PANEL, NEVER A MARKET'S OLDER ONE UNDER ITS NAME (independent review of 536b91b2): the unit's
+    #: last close by the newest fresh facts; a market read before it has no trigger said at it; facts older than Markets'
+    #: freshness (`markets_facts.FRESH_MS`) are no data, never « now »
+    fresh = [t for t in at_of.values() if now_ms - t <= mf.FRESH_MS]
+    close_ms = _unit_close(unit, max(fresh) // H * H) if fresh else _unit_close(unit, now_ms // H * H)
     out, ats = [], []
     for coin, got in sorted((kept.get("markets") or {}).items()):
-        t = int((kept.get("at") or {}).get(coin) or 0)
+        t = at_of.get(coin)
         if not t:
             continue
         row = j.row(coin, got, t)
         vol = row.get("volume")
         if vol is not None and D(str(vol)) < D(uni["notional_24h_floor"]):
             continue                                    # under its volume floor: not one of its markets
+        if now_ms - t > mf.FRESH_MS or vol is None:
+            cond["no_data"] += 1
+            continue
         ats.append(t)
         four = (mf._load(root, coin, "4h") or {}).get("rows") or "its 4h candles not kept"
         daily = (daily_cache._load(root, coin) or {}).get("rows") or "its Daily candles not kept"
         r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
                        four_hours=four, candles={"1h": []}, closed_at_ms=t // H * H)
-        if vol is None:
-            cond["no_data"] += 1
-            continue
-        rc = replace(r, closed_at_ms=_unit_close(unit, r.closed_at_ms), markets=row)
+        own = _unit_close(unit, r.closed_at_ms)
+        rc = replace(r, closed_at_ms=own, markets=row)
         states = [ev.judge(c, rc).state for c in conds]
         if any(x == ev.FAIL for x in states):
             cond["no"] += 1
@@ -360,14 +368,19 @@ def diagnose(root, fields: dict, *, now_ms: int) -> dict:
             cond["no_data"] += 1
             continue
         cond["hold"] += 1
-        idea, why = judge(d, r, row, sz=lambda: 6)
-        k = "hold" if idea is not None else "no_data" if why.startswith(UNDECIDED) else "no"
+        #: THE TRIGGER ALONE (finding 6): its close against its level at the panel's close — a plan the judge would
+        #: refuse is not « no trigger »
+        k = "no_data"
+        if own == close_ms:
+            candles = ev._Facts(rc, True).candles(WINDOW[unit])
+            if not isinstance(candles, str) and candles[1] == close_ms:
+                st = ev.judge(trig_c, rc, ev._Facts(rc, True)).state
+                k = "hold" if st == ev.PASS else "no" if st == ev.FAIL else "no_data"
         trig[k] += 1
         out.append({"coin": coin, "trigger": k})
-    last = max(ats) if ats else now_ms
     order = {"hold": 0, "no": 1, "no_data": 2}
-    return {"unit": unit, "markets": sum(cond.values()), "data_ms": [min(ats), last] if ats else None,
-            "close_ms": _unit_close(unit, last // H * H), "conditions": cond, "trigger": trig,
+    return {"unit": unit, "markets": sum(cond.values()), "data_ms": [min(ats), max(ats)] if ats else None,
+            "close_ms": close_ms, "conditions": cond, "trigger": trig,
             "list": sorted(out, key=lambda m: (order[m["trigger"]], m["coin"]))}
 
 
@@ -378,18 +391,24 @@ def produced(book: dict, strategy: str, *, unit: str, now_ms: int) -> dict:
     covering it may still come, `until_ms`), « passed » (none: no idea can come from it now, `next_ms`)."""
     close = _unit_close(unit, now_ms)
     hows = [v for k, v in (book.get("how") or {}).items() if k.split("|")[0] == strategy and v["close_ms"] == close]
+    born = [i for i in (book.get("ideas") or {}).values() if i["strategy"] == strategy and i["close_ms"] == close]
     done = [v for v in hows if not v.get("late")]
     late = [v for v in hows if v.get("late")]
+    #: A BOOK WRITTEN BEFORE THE RECORD (finding 5): the close's ideas themselves say it was judged
+    done = done or [{"at_ms": i.get("judged_at_ms") or close, "version": i.get("version")} for i in born]
+    base = {"close_ms": close, "unit": unit}
     if done:
-        born = sorted(i["coin"] for i in (book.get("ideas") or {}).values()
-                      if i["strategy"] == strategy and i["close_ms"] == close)
-        return {"close_ms": close, "state": "judged", "at_ms": max(v["at_ms"] for v in done), "ideas": born,
-                "late": len(late), "version": max(v.get("version") or 0 for v in done)}
+        got = dict(base, at_ms=max(v["at_ms"] for v in done), ideas=sorted(i["coin"] for i in born), late=len(late),
+                   version=max(v.get("version") or 0 for v in done), judged=len(done))
+        #: STILL JUDGING WHILE ITS WINDOW HOLDS (finding 2): the pass writes market by market for most of an hour
+        if receivable(close, now_ms):
+            return dict(got, state="judging", until_ms=close + COVER_MS)
+        return dict(got, state="judged")
     if late:
-        return {"close_ms": close, "state": "late", "late": len(late), "version": max(v.get("version") or 0 for v in late)}
+        return dict(base, state="late", late=len(late), version=max(v.get("version") or 0 for v in late))
     if receivable(close, now_ms):
-        return {"close_ms": close, "state": "pending", "until_ms": close + COVER_MS}
-    return {"close_ms": close, "state": "passed", "next_ms": close + STEP[unit]}
+        return dict(base, state="pending", until_ms=close + COVER_MS)
+    return dict(base, state="passed", next_ms=close + STEP[unit])
 
 
 def check(root, body: dict, *, now_ms: int) -> dict:

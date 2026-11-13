@@ -150,13 +150,10 @@ jobs:
         if: steps.lane.outputs.lane != 'docs'
         run: |
           set -o pipefail
-          uv run --with pytest --with pyyaml --with playwright --with pillow python -m pytest tests -q -rs \
+          # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection vide sort en 5
+          uv run --with pytest --with pyyaml --with playwright --with pillow python -m pytest tests -q -rs --color=no \
             -m journey 2>&1 | tee /tmp/pytest-journeys
           if grep -qE "^SKIPPED " /tmp/pytest-journeys; then
             echo "::error::un parcours a été SAUTÉ — un parcours non joué n'est pas une preuve"
-            exit 1
-          fi
-          if grep -qE "no tests ran|[^0-9]0 passed" /tmp/pytest-journeys; then
-            echo "::error::aucun parcours joué"
             exit 1
           fi

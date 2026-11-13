@@ -75,6 +75,8 @@ def test_an_idea_s_card_says_its_conditions_by_family_a_former_idea_included():
     why = html.split('class="iwhy"')[1]
     assert re.findall(r'<div class="ig">([^<]+)</div>', why) == ["Conditions", "Trigger"]
     assert '<div class="if">' in why and ">Context<" not in why and ">Setup<" not in why
+    #: a reading named over its measures, as the fiche and the Builder name it (independent review of 536b91b2)
+    assert '<div class="if">Positioning · Short build-up</div>' in why
 
 
 @pytest.mark.parametrize("case", ["idea", "condition fails", "setup fails", "trigger fails", "not read"])

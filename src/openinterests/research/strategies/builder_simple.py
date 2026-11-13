@@ -205,21 +205,27 @@ function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{hour:"2-digi
 var ALL=false;
 function nums(o){return '<span class="pass">'+o.hold+' hold</span><span>'+o.no+" don't</span><span class=\"undecidable\">"+o.no_data+" no data</span>";}
 function slugOf(c){return c.toLowerCase().replace(/:/g,"-");}
-function produced(P,u){if(!D.id)return '<small>Not saved: no idea comes from these rules yet</small>';if(!P)return "";
-  var at=u+" close "+hm(P.close_ms),say=P.state==="judged"?"Judged at "+hm(P.at_ms)+" · "+(P.ideas.length?P.ideas.length+(P.ideas.length===1?" idea":" ideas")+" · "+P.ideas.map(function(c){return c.replace(/^[a-z]+:/,"");}).join(", "):"no idea")+
-      (P.late?" · "+P.late+(P.late===1?" market":" markets")+" not judged, data late":""):
+function hmd(ms){var d=new Date(ms),n=new Date();if(d.toDateString()===n.toDateString())return hm(ms);
+  try{return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+hm(ms);}catch(x){return hm(ms);}}
+function produced(P){if(!D.id)return '<small>Not saved: no idea comes from these rules yet</small>';if(!P)return "";
+  //: ITS OWN UNIT, THE RULES IN SERVICE'S (independent review of 536b91b2), never the draft's
+  var u=P.unit==="4h"?"4H":"Daily",at=u+" close "+hm(P.close_ms),n=(P.ideas||[]).length,
+    list=n?n+(n===1?" idea":" ideas")+" · "+P.ideas.map(function(c){return c.replace(/^[a-z]+:/,"");}).join(", "):"no idea",
+    lat=P.late?" · "+P.late+(P.late===1?" market":" markets")+" not judged, data late":"";
+  var say=!P.active&&P.state==="pending"?"":P.state==="judged"?"Judged at "+hm(P.at_ms)+" · "+list+lat:
+    P.state==="judging"?"Judging · "+P.judged+(P.judged===1?" market":" markets")+" so far · "+list+lat+" · until "+hm(P.until_ms):
     P.state==="late"?"Not judged · the data came after "+hm(P.close_ms+75*60000):
     P.state==="pending"?"Judged by "+hm(P.until_ms):"No idea can come from it now · next close "+hm(P.next_ms);
   //: THE OBJECTION (Vincent, 2026-11-13): an idea of the past is the rules' in service then, never the draft's
   var who=(P.version&&P.version!==P.saved)?"From version "+P.version+", before your last save":DIRTY?"From the saved rules, not your changes":"";
-  return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div><small>'+esc(say)+"</small>"+(who?"<small>"+esc(who)+"</small>":"")+
+  return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div>'+(say?"<small>"+esc(say)+"</small>":"")+(who?"<small>"+esc(who)+"</small>":"")+
     (P.active?"":"<small>Inactive: its rules produce no idea</small>")+"</div>";}
 function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
   '<button class="bbtn'+(PV&&PV.fresh&&!BUSY?"":" pri")+'" id="brun"'+(BUSY?" disabled":"")+">"+(BUSY?'<span class="spin" aria-hidden="true"></span>Running…':"Run")+"</button>"+
   '<button class="bbtn" id="bpvclose" aria-label="Close the check">×</button></div>';
   if(PV&&PV.say)h+='<p class="bstatus no">'+esc(PV.say)+"</p>";
   else if(PV){var u=PV.unit==="4h"?"4H":"Daily",d=PV.data_ms,c=PV.conditions,t=PV.trigger,close=hm(PV.close_ms);
-    h+='<p class="bstatus">Now · data of '+(d?hm(d[0])+(hm(d[0])!==hm(d[1])?"–"+hm(d[1]):""):"—")+"</p>";
+    h+='<p class="bstatus">Now · data of '+(d?hmd(d[0])+(hmd(d[0])!==hmd(d[1])?"–"+hmd(d[1]):""):"—")+"</p>";
     h+='<div class="bres bstep"><div class="brh"><b>Conditions</b><small>'+PV.markets+" markets over its volume</small></div><div class=\"bnums\">"+nums(c)+"</div></div>";
     h+='<div class="bres bstep"><div class="brh"><b>Trigger</b><small>of the '+c.hold+" · "+u+" close "+esc(close)+'</small></div><div class="bnums">'+nums(t)+"</div></div>";
     if(PV.list.length){var l=ALL?PV.list:PV.list.slice(0,6);
@@ -227,7 +233,7 @@ function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span 
         var w=m.trigger==="hold"?'<small class="pass">Trigger at '+esc(close)+"</small>":m.trigger==="no"?"<small>No trigger at "+esc(close)+"</small>":'<small class="undecidable">No data at '+esc(close)+"</small>";
         return '<a class="brow2" href="/asset/'+esc(slugOf(m.coin))+'/"><span>'+esc(m.coin.replace(/^[a-z]+:/,""))+"</span>"+w+"</a>";}).join("")+
         (PV.list.length>6&&!ALL?'<button class="bmore" id="bmore">All '+PV.list.length+"</button>":"")+"</div>";}
-    h+=produced(PV.produced,u);}
+    h+=produced(PV.produced);}
   el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};
   if(el("bmore"))el("bmore").onclick=function(){ALL=true;panel();};}
 function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},

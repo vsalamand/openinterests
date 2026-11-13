@@ -45,11 +45,12 @@ def test_a_close_s_real_ideas_are_said_by_how_the_pass_judged_it_and_by_which_ve
                                   "s|Y": {"close_ms": C, "at_ms": C + 21 * 60_000, "version": 3},
                                   "s|Z": {"close_ms": C, "at_ms": C + 80 * 60_000, "version": 3, "late": True}}}
     got = ideas.produced(book, "s", unit="4h", now_ms=C + 2 * H)
-    assert got == {"close_ms": C, "state": "judged", "at_ms": C + 21 * 60_000, "ideas": ["X"], "late": 1, "version": 3}
+    assert got == {"close_ms": C, "unit": "4h", "state": "judged", "at_ms": C + 21 * 60_000, "ideas": ["X"], "late": 1,
+                   "version": 3, "judged": 2}
     assert ideas.produced({"ideas": {}, "judged": {}, "how": {}}, "s", unit="4h", now_ms=C + 10 * 60_000) == {
-        "close_ms": C, "state": "pending", "until_ms": C + ideas.COVER_MS}
+        "close_ms": C, "unit": "4h", "state": "pending", "until_ms": C + ideas.COVER_MS}
     assert ideas.produced({"ideas": {}, "judged": {}, "how": {}}, "s", unit="4h", now_ms=C + 2 * H) == {
-        "close_ms": C, "state": "passed", "next_ms": C + 4 * H}
+        "close_ms": C, "unit": "4h", "state": "passed", "next_ms": C + 4 * H}
     late = {"ideas": {}, "judged": {}, "how": {"s|Z": {"close_ms": C, "at_ms": C + 80 * 60_000, "version": 3,
                                                        "late": True}}}
     assert ideas.produced(late, "s", unit="4h", now_ms=C + 2 * H)["state"] == "late"
@@ -121,3 +122,45 @@ def test_the_builder_s_check_answers_long_after_the_close_and_never_lends_the_dr
     p.click("#brun")
     p.wait_for_selector(".bprod")
     assert "From the saved rules, not your changes" in p.inner_text("#bpv")
+
+
+def test_every_market_is_said_at_the_panel_s_one_close_and_stale_facts_are_no_data(tmp_path, monkeypatch):
+    """Independent review of 536b91b2, finding 1: Z read before the close shown was counted at the previous close under
+    the new one's name; facts two days old counted as « now »."""
+    import json
+    from openinterests.research.strategies import markets_facts as mf
+    _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
+    doc = json.loads((tmp_path / mf.FILE).read_text())
+    doc["at"]["Z"] = C - 10 * 60_000                         # read before the 12:00 close: no trigger said at 12:00
+    doc["at"]["Y"] = C - 48 * H                              # two days old: not « now »
+    (tmp_path / mf.FILE).write_text(json.dumps(doc))
+    out = ideas.diagnose(tmp_path, PREVIEW, now_ms=C + 20 * 60_000)
+    assert out["close_ms"] == C and out["data_ms"] == [C - 10 * 60_000, C + 20 * 60_000]
+    assert dict((m["coin"], m["trigger"]) for m in out["list"])["Z"] == "no_data"
+    assert out["conditions"]["no_data"] == 1 and out["markets"] == 3
+
+
+def test_a_close_being_judged_says_so_until_its_window_ends(tmp_path):
+    """Finding 2: the pass writes market by market for most of an hour — « judged » only once its window has passed."""
+    book = {"ideas": {}, "judged": {}, "how": {"s|X": {"close_ms": C, "at_ms": C + 25 * 60_000, "version": 2}}}
+    got = ideas.produced(book, "s", unit="4h", now_ms=C + 35 * 60_000)
+    assert got["state"] == "judging" and got["judged"] == 1 and got["until_ms"] == C + ideas.COVER_MS
+    assert ideas.produced(book, "s", unit="4h", now_ms=C + 2 * H)["state"] == "judged"
+    assert got["unit"] == "4h"
+
+
+def test_a_book_written_before_the_record_falls_back_on_the_close_s_ideas(tmp_path):
+    """Finding 5: ideas judged before `how` existed are still said, never « no idea can come »."""
+    book = {"ideas": {"a": {"id": "a", "strategy": "s", "coin": "X", "close_ms": C, "version": 2,
+                            "judged_at_ms": C + 22 * 60_000}}, "judged": {}}
+    got = ideas.produced(book, "s", unit="4h", now_ms=C + 2 * H)
+    assert got["state"] == "judged" and got["ideas"] == ["X"] and got["version"] == 2
+
+
+def test_the_trigger_step_counts_the_trigger_alone(tmp_path, monkeypatch):
+    """Finding 6: a close past the level whose plan the judge refuses is a trigger, never « no trigger »."""
+    from openinterests.research import ideas as I
+    _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
+    monkeypatch.setattr(I, "plan_of", lambda *a, **k: "stop not under the entry bound")
+    out = I.diagnose(tmp_path, PREVIEW, now_ms=C + 20 * 60_000)
+    assert dict((m["coin"], m["trigger"]) for m in out["list"])["X"] == "hold"

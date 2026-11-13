@@ -143,7 +143,12 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     #: before reads the same: its values keep their roles, both are conditions
     from . import readings
     conds = [v for v in idea["values"] if v["role"] in ("context", "precondition")]
-    cond = "".join(f'<div class="if">{h(fam)}</div>' + "".join(_part(v, row) for v in vs)
+    #: A READING NAMED OVER ITS MEASURES (independent review of 536b91b2: « Price % » under Positioning and Price, the
+    #: fiche saying « Short build-up »): its family, then its name
+    def label(fam, vs):
+        names = [v["params"]["reading"] for v in vs if v["element"] == "m.reading"]
+        return " · ".join([fam, *names])
+    cond = "".join(f'<div class="if">{h(label(fam, vs))}</div>' + "".join(_part(v, row) for v in vs)
                    for fam, vs in readings.by_family(conds))
     trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {ui.ago(idea["close_ms"])}'
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
