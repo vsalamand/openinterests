@@ -389,7 +389,7 @@ def test_the_spot_and_perps_shares_cross_only_over_windows_ending_together():
     assert f'data-end="{PASS_MS // H * H}" data-floor="1000000"' in press
     from openinterests.research.momentum_breakout import ui
     assert "end:+k[5][0]+H4" in ui.LIVE_JS
-    assert ('c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null' in ui.LIVE_JS)
+    assert ('money(c.vol)<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null' in ui.LIVE_JS)
     #: THE PASS'S HOUR NOT KNOWN: nothing to cross — not available at once, no placeholder waiting for ever
     unknown = asset_page.data_tab("AVAX", _f(cvd_perps_pct={"24h": D(-3)}, cvd_perps={"24h": D(-1e6)}), oi_total=None,
                                   capture={}, cvd_pair="AVAXUSDT", books=None)
@@ -693,3 +693,39 @@ def test_the_book_alone_never_completes_book_and_funding_nor_reveals_nothing_unu
     from openinterests.research.momentum_breakout import asset_page
     f = {"funding": None}
     assert asset_page._quiet(f, "24h", coin="BTC", books="binance:BTCUSDT", cvd_pair=None, perps_end=None) == ""
+
+
+
+@pytest.mark.parametrize("x, tile, header", [("0.04", "+0.04%", "↑ 0.04%"), ("-0.03", "−0.03%", "↓ 0.03%"),
+                                              ("0.004", "0.00%", "0.00%"), ("3.25", "+3.2%", "↑ 3.2%")])
+def test_the_price_change_is_written_as_markets_writes_it_on_every_surface(x, tile, header):
+    """Seventh review: OI +2.3 % and price +0.04 % on 1h — Data said « OI rising as price rises » under a tile « 0.0% »
+    and a header « ↑ 0.0% ». The band's tile, the header and Markets write a small change alike (two decimals, no
+    direction once it rounds to nothing), so the word and its figure agree."""
+    from openinterests.research.momentum_breakout import columns
+    f = _f(mark=D(1), price_change={"1h": D(x), "24h": D(x)}, oi_change={"1h": D("2.3")}, volume=D(1), oi=D(1))
+    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
+    band = re.search(r'data-p="1h"[^>]*><span>1h</span><b class="([a-z]*)">([^<]+)</b>', html)
+    assert band.group(2) == tile and band.group(1) == ("" if tile == "0.00%" else "pos" if x[0] != "-" else "neg")
+    head = asset_page.head("AVAX", f)
+    assert re.search(r'<span class="chg( neg| zero)?">([^<]+)</span>', head).group(2) == header
+    assert ("chg zero" in head) == (header == "0.00%") and columns.value_text("price_change", D(x)) == header
+    words = rd.positioning(f, "1h")["words"]
+    assert words == ("OI rising" if tile == "0.00%" else "OI rising as price falls" if x[0] == "-" else "OI rising as price rises")
+
+
+def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_ideas():
+    """Seventh review: a column's condition keeps Funding's unit as « window », a scope's criterion as « unit » — both
+    judged in it (a « Funding %/h ≥ 0.01 » was judged in APR) and both said with it."""
+    from openinterests.research.momentum_breakout import columns
+    cond = {"metric": "funding", "window": "%/h", "op": "at_least", "v": ["0.01"]}
+    assert columns.crit_window(cond) == "%/h" and columns.crit_window({"metric": "funding", "unit": "%/8h"}) == "%/8h"
+    assert columns.crit_window({"metric": "funding"}) == "%/yr"
+    assert columns.cond_text(cond) == "Funding rate %/h ≥ 0.01%"
+    f = {"type": "Crypto", "mark": D(1), "funding": D("0.00005")}                          # 0.0050 %/h, 43.8 % APR
+    held = lambda c: columns.as_shown("funding", columns.value(f, "funding", columns.crit_window(c)),  # noqa: E731
+                                      columns.crit_window(c))
+    assert columns.holds(held(cond), "at_least", ["0.01"]) is False                        # 0.0050 %/h < 0.01 %/h
+    assert columns.holds(held(dict(cond, window="%/yr")), "at_least", ["0.01"]) is True
+    assert 'if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")' in columns.SCRIPT
+    assert '(c.unit||c.window||"%/yr")' in columns.SCRIPT

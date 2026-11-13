@@ -362,7 +362,9 @@ def crit_window(c: dict, tf: str = "24h") -> "str | None":
     """A global criterion's window: Funding's unit; else the timeframe chosen above (Vincent, 2026-11-09: « ce qui est
     mesuré, c'est en fonction du time frame qui est choisi »), an indicator's in candles."""
     if c["metric"] == "funding":
-        return c.get("unit") or "%/yr"
+        #: ITS UNIT AS KEPT — a scope's criterion keeps it as « unit », a column's condition as « window » (lot 2, seventh
+        #: review: a column of ideas judged « Funding %/h ≥ 0.01 » in APR)
+        return c.get("unit") or c.get("window") or "%/yr"
     return tf_window(c["metric"], tf)
 
 
@@ -849,6 +851,9 @@ def cond_text(c: dict) -> str:
     amt = (lambda t: "0" if number(t) == 0 else mf.amount(m, t))
     said = (f"{amt(c['v'][0])}–{amt(c['v'][1])}" if c["op"] == "between" else f"{SYMBOL[c['op']]} {amt(c['v'][0])}")
     w = c.get("window") if m in SUMS and any(number(x) for x in c["v"]) else None
+    if m == "funding":
+        #: FUNDING'S UNIT SAID, as the filter bar says it (« Funding rate %/h ≥ 0.01% »; seventh review)
+        return f"Funding rate {c.get('window') or c.get('unit') or '%/yr'} {said}"
     return f"{METRICS[m]['name']}{' ' + w if w else ''} {said}"
 
 
@@ -1285,7 +1290,7 @@ function status(f,s){var held=conds(s).map(function(c){var x=sv(f,key(c[0],c[1])
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
 //: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
 //: a criterion on the scope's timeframe; Funding's unit its own
-function cwin(c,tf){return c.metric==="funding"?(c.unit||"%/yr"):tfw(c.metric,tf||"24h");}
+function cwin(c,tf){return c.metric==="funding"?(c.unit||c.window||"%/yr"):tfw(c.metric,tf||"24h");}
 function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
   if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
   for(var i=0;i<wh.length;i++){var c=wh[i],x=sv(f,key(c.metric,cwin(c,sc.tf),c.source));if(x==null){u=true;continue;}
@@ -1328,7 +1333,8 @@ function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),u=a
 function amount(m,t){if(num(t)===0)return "0";if(SUMS[m]||m==="oi")return money(t);var x=num(t),s=x==null?String(t):String(x);
   return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
 function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+amount(m,c.v[1]):SYMB[c.op]+" "+amount(m,c.v[0]),
-  w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;return M[m].name+(w?" "+w:"")+" "+said;}
+  w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;
+  if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")+" "+said;return M[m].name+(w?" "+w:"")+" "+said;}
 function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat((s.where||[]).map(ctext));if(!p.length)return null;
   var src=s.source||M[s.metric].source;return p.concat(src!=="Hyperliquid"?[src]:[]).join(" · ");}
 function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];

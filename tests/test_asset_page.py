@@ -1323,3 +1323,20 @@ def test_the_browser_rounds_a_share_as_the_server_does(browser):
     got = page.evaluate("([src, xs]) => { const q1 = new Function(src + 'return q1;')(); return xs.map(q1); }", [q1, xs])
     assert got == [float(Decimal(str(x)).quantize(Decimal("0.1"))) for x in xs]
     page.close()
+
+
+
+@pytest.mark.journey
+def test_the_browser_judges_the_spot_floor_on_the_volume_as_it_shows_it(tmp_path, sdk_types, browser):
+    """Seventh review: the spot floor is judged on the volume as shown — $999,949 shows « $999.9K », under the floor;
+    $999,950 shows « $1000.0K », at it —, in the browser as on the server."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url())
+    got = p.evaluate("[oiSpot.money(999949), oiSpot.money(999950), oiSpot.money(2412345), oiSpot.msig(999950)]")
+    assert got == [999900, 1000000, 2400000, "+$1000.0K"]
+    from openinterests.research.momentum_breakout import readings as rd
+    assert got[0] < rd.spot_floor() <= got[1]
+    srv.server.shutdown()

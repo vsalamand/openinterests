@@ -563,7 +563,10 @@ function oiIQ(kind,x,pick){document.querySelectorAll('[data-iq="'+kind+'"]').for
     if(s.dataset[k+"Tone"]==="hot"||k==="fail"||k==="thin"){q.remove();return;}
     if(!q.dataset.wait)return;var left=q.dataset.wait.split(" ").filter(function(x){return x&&x!==kind;});
     q.dataset.wait=left.join(" ");if(!left.length)q.hidden=false;});});}
-window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ};
+//: A DOLLAR AMOUNT AS `msig` SHOWS IT: one decimal of its B, M or K, else whole
+function money(x){var a=Math.abs(x),u=[1e9,1e6,1e3];for(var i=0;i<3;i++)if(a>=u[i])return (x<0?-1:1)*Math.round(a/u[i]*10)/10*u[i];
+  return (x<0?-1:1)*Math.round(a);}
+window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ,money:money};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
     var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
@@ -577,7 +580,8 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
     //: CROSSED WITH THE PERPS' SHARE ONLY OVER THE SAME WINDOW (its end, `data-end`) AND ABOVE THE SPOT FLOOR
     //: UNDER THE SPOT FLOOR « too thin to read » (read, usual); WINDOWS NOT ENDING TOGETHER, not crossed: « fail »
     //: THE SHARE AS SHOWN, one decimal (lot 2, fifth review: thresholds judge the figure read)
-    oiIQ("cvd",sh===null?null:q1(sh),function(q){return c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
+    //: THE SPOT FLOOR ON THE VOLUME AS SHOWN (`money`, msig's rounding; lot 2, seventh review), as the server judges it
+    oiIQ("cvd",sh===null?null:q1(sh),function(q){return money(c.vol)<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
   }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("cvd",null);
     document.querySelectorAll("[data-svol].oi-sk").forEach(function(v){oiSk.fail(v,v.dataset.fail);});});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){

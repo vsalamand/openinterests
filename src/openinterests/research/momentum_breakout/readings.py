@@ -158,9 +158,10 @@ OVERBOUGHT, OVERSOLD = 70, 30
 #: Activity: the period's volume against its usual (`metrics.REGISTRY["volume_x"]`) — notable from 2× (StockCharts, RVOL:
 #: « above 2 » sought); thin to 0.5×, said in grey (an inference, never notable)
 HEAVY, THIN = "2", "0.5"
-#: FUNDING, ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and the rate a year; notable when the hourly rate
-#: is at least 0.00375 %/h — the source's « above 0.03% per 8h » (RECHERCHE-LECTURES.md, spark.money; its « roughly 40%
-#: annualized » is its own arithmetic: 0.03 × 3 × 365 = 32.85 %), three times Hyperliquid's base; main perps and HIP-3
+#: FUNDING, ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and the rate a year; NOTABLE WHEN THE %/h SHOWN
+#: (four decimals, as Markets and Data's detail write it) IS AT LEAST 0.0038 — 0.00375 %/h, the source's « above 0.03%
+#: per 8h » (RECHERCHE-LECTURES.md, spark.money; its « roughly 40% annualized » is its own arithmetic: 0.03 × 3 × 365 =
+#: 32.85 %), rounds half to even to 0.0038 (seventh review) —, three times Hyperliquid's base; main perps and HIP-3
 FUNDING_HOT_RATE = "0.0000375"
 #: Positioning: the open contracts' change on the period, in %
 OI_MOVE = 2

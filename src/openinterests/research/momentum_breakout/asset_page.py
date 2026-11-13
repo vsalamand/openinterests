@@ -48,8 +48,11 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         stats = ui.skeleton("div", cls="kst")
     else:
         ch = (f.get("price_change") or {}).get("24h")
+        #: THE HEADER'S CHANGE AS MARKETS WRITES IT (`columns.value_text`; lot 2, seventh review): « ↑ 0.04% », « 0.00% »
+        #: without an arrow nor a colour once it rounds to nothing
+        q = None if ch is None else columns.as_shown("price_change", ch)
         chg = ("" if ch is None else
-               f'<span class="chg{" neg" if ch < 0 else ""}">{"↓" if ch < 0 else "↑"} {abs(ch).quantize(D("0.1"))}%</span>')
+               f'<span class="chg{" neg" if q < 0 else " zero" if q == 0 else ""}">{h(columns.value_text("price_change", ch))}</span>')
         fr = f.get("funding")
         fund = ("—" if fr is None else
                 f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h '
@@ -143,12 +146,14 @@ DQ_CHEV = ('<svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hid
 
 
 def _sg(x) -> str:
-    q = D(str(x)).quantize(D("0.1"))
+    """« +5.0% », « +0.04% », « 0.00% »: a change written by `columns.value_text`'s rule (lot 2, seventh review) — two
+    decimals when one says nothing, no sign once it rounds to nothing — so a word and its figure always agree."""
+    q = columns.as_shown("price_change", x)
     return ("+" if q > 0 else "−" if q < 0 else "") + f"{abs(q)}%"
 
 
 def _tone(x) -> str:
-    q = D(str(x)).quantize(D("0.1"))
+    q = columns.as_shown("price_change", x)
     return "pos" if q > 0 else "neg" if q < 0 else ""
 
 
@@ -1877,7 +1882,7 @@ CSS = """
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}
 .kst b.big{font-size:var(--oi-fs-xl)}.kst .chg{font-size:var(--oi-fs-sm);padding:2px 6px;border-radius:6px;background:rgba(74,222,128,.14);color:var(--oi-up);margin-left:6px}
-.kst .chg.neg{background:rgba(251,113,133,.14);color:var(--oi-down)}.kst .pos{color:var(--oi-up)}.kst .neg{color:var(--oi-down)}
+.kst .chg.neg{background:rgba(251,113,133,.14);color:var(--oi-down)}.kst .chg.zero{background:var(--oi-line);color:var(--oi-sub)}.kst .pos{color:var(--oi-up)}.kst .neg{color:var(--oi-down)}
 .btabs{display:flex;gap:22px;border-bottom:1px solid var(--oi-line);padding:0 2px;overflow-x:auto;scrollbar-width:none;margin-top:12px}
 .btabs button{background:none;border:0;padding:14px 0 12px;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;
  border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}.btabs button.on{color:var(--oi-text);border-bottom-color:var(--oi-up)}
