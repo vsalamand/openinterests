@@ -1484,7 +1484,7 @@ class Desk:
     def _answer_view(self, coin) -> dict:
         return self.asset_view(coin)
 
-    def asset_view(self, coin) -> dict:
+    def asset_view(self, coin, *, closed=None, trade=None) -> dict:
         """AN ASSET'S PAGE, WHAT CHANGES WITH ITS TRADE, FOR THE PAGE TO REDRAW IN PLACE (Vincent, 2026-11-03: « il faut
         que ça se fasse directement dans la page »): the state, its panel rendered, the chart's prices, the Orders,
         Position and History tabs and their counts — read as a display (the few-seconds prices cache), never a press."""
@@ -1493,14 +1493,17 @@ class Desk:
         with self.service.display_reads():
             self._prime(coin)
             st = self.asset(coin)
-            history = asset_page.history_rows(*self._closed(coin), coin)
+            trips, numbers = self._closed(coin)
+            history = asset_page.history_rows(trips, numbers, coin)
+            #: THE TRADE THE PAGE WAS OPENED ON, KEPT THROUGH ITS REFRESH (independent review of 989672ec)
+            chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
             rows = self._orders(coin)
         orders, position = asset_page.orders_tab(st, rows), asset_page.position_tab(st)
         return {"state": st, "panel": asset_page.panel(st),
                 "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
                                                   now_ms=int(self.clock() * 1000),
                                                   net="test" if network.shown() and not st.get("not_traded") else "main"),
-                "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history)},
+                "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history, chosen=chosen)},
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Position": 1 if position else 0,
                            "History": len(history)}}
 
@@ -2910,9 +2913,10 @@ def _handler(desk: Desk):
                     with desk.service._verrou:
                         #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS itself):
                         #: `profile=1` writes this request's costliest functions to the service's journal
+                        kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
                         if (q.get("profile") or [""])[0] == "1":
-                            return self._send(200, _profiled(f"asset view {coin}", lambda: desk.asset_view(coin)))
-                        return self._send(200, desk.asset_view(coin))
+                            return self._send(200, _profiled(f"asset view {coin}", lambda: desk.asset_view(coin, **kept)))
+                        return self._send(200, desk.asset_view(coin, **kept))
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset view %s", coin)
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})

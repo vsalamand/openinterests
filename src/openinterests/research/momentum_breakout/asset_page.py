@@ -701,6 +701,11 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         if part and mark is not None and "<span data-r></span>" in v:
             v = v.replace("<span data-r></span>", f"<span data-r>{h(r_of(sign * size * (mark - entry)))}</span>")
         out += f'<div class="hr"><span>P&amp;L</span><b class="{pnl[3]}">{v}</b></div>'
+    #: ITS FEES AND FUNDING APART, UNDER ITS P&L (D1, Vincent, 2026-11-13: « funding et frais restent séparés »;
+    #: independent review of 989672ec: nothing showed them here any more) — « unknown » while unread, never 0
+    ff = rows_by.get("Fees · Funding")
+    if ff:
+        out += _hr("Fees · Funding", ff[1])
     if kind in ("stop", "reduce"):
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
                 f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
@@ -1187,6 +1192,11 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
 //: ON A PHONE, THE POSITION IS THE PANEL (review of the journeys): a page opening on its Position tab shows Data instead
 (function(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
   if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();})();
+//: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
+//: row in History brought into view — a phone already shows History first
+(function(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
+  if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
+    r.scrollIntoView({block:"center"});})();
 //: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
@@ -1228,7 +1238,10 @@ function apply(j){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
 //: then the read goes
 function view(){if(inflight||acting||Object.keys(pending).length){later=true;return Promise.resolve();}
-  var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin),{cache:"no-store"})
+  //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
+  var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"");
+  var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j);}).catch(function(){});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself

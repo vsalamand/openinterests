@@ -206,9 +206,9 @@ fait**, le constructeur :
    sur son compte.
 5. **Fait une seule revue indépendante consolidée** au checkpoint prévu, à
    l'échelle des parcours concernés (`revue-produit-ux`, §8), puis corrige en
-   autonomie les défauts ordinaires. Aucune note obligatoire, aucune boucle
-   de revues : la cible est un parcours utilisable, des chiffres cohérents et
-   aucun défaut important restant.
+   autonomie les défauts ordinaires. Aucun objectif obligatoire de 5/5,
+   aucune boucle de revues : la cible est un parcours utilisable, des
+   chiffres cohérents et aucun défaut important restant.
 
 **Les références d'écran se complètent de tests de comportement.** Un défaut
 rencontré devient un test durable de sa famille, pas de son seul cas :

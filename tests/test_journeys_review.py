@@ -186,7 +186,7 @@ def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, br
     p.reload()
     assert shown() == "0"
     #: A CHOICE MADE (the title's switcher): kept on reload, ideas or not
-    p.evaluate("sessionStorage.setItem('oiTab.explore','2')")
+    p.evaluate("localStorage.setItem('oiTab.explore','2')")
     p.reload()
     assert shown() == "2"
 
@@ -256,3 +256,51 @@ def test_a_trade_s_record_names_its_last_exit_fill():
                   {"fee": "0.05", "px": "0.15", "sz": "100", "side": "B", "time": 9}]}
     got = trades.net_of(f, [{"intent": "open", "oid": 9}, {"intent": "close", "oid": 10}], known, [])
     assert got["exit_ms"] == 9                          # a short: its exit is the buy back
+
+
+def test_a_refresh_in_place_keeps_the_trade_the_journal_opened(tmp_path, sdk_types):
+    """Independent review, finding 1: the page's view every minute redrew History without its trade — unmarked, and on a
+    phone the card moved to the newest trade. The view asked with the page's address keeps it."""
+    from tests.test_asset_page import _confirmed, kept_closed, scene
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    at = kept_closed(s)
+    assert "hcard sel" in s.desk.asset_view("AVAX", closed=str(at))["panes"]["History"]
+    assert "hcard sel" in s.desk.asset_view("AVAX", trade="1")["panes"]["History"]
+    assert "hcard sel" not in s.desk.asset_view("AVAX")["panes"]["History"]
+    #: the page's script asks its view with its own address's trade
+    assert 'u.get("closed")' in asset_page.SCRIPT and 'u.get("trade")' in asset_page.SCRIPT
+
+
+@pytest.mark.render
+def test_on_a_laptop_the_trade_the_journal_opened_is_in_view(tmp_path, sdk_types, browser):
+    """Independent review, finding 5: at 1 280 × 800 the trade opened from the Journal sat under the fold."""
+    import re
+    from tests.test_asset_page import Served, _confirmed, kept_closed, scene
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    at = kept_closed(s)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 800})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url() + f"?closed={at}")
+    box = p.locator(".ptab .td.sel").first.bounding_box()
+    assert 0 <= box["y"] <= 800 - box["height"]
+    srv.server.shutdown()
+
+
+def test_an_open_position_s_fees_and_funding_stand_apart_beside_its_p_and_l(tmp_path, sdk_types):
+    """Independent review, finding 4: D1 took the fees and funding out of the asset page's P&L, and nothing showed them
+    any more where a manual position is followed. Its panel says them apart, under the P&L — « unknown » unread."""
+    import re
+    from tests.test_asset_page import _confirmed, scene
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    panel = s.desk.asset_page("avax").split('id="oiprep"')[1].split('class="bact"')[0]
+    labels = re.findall(r'<div class="hr[^"]*"><span>([^<]+)</span>', panel)
+    assert labels[:2] == ["P&amp;L", "Fees · Funding"]
