@@ -168,6 +168,18 @@ modifié. Les défauts ordinaires sont corrigés directement dans le périmètre
 autorisé ; les changements matériels de parcours, de règles ou de budget sont
 soumis à Vincent.
 
+**Chaque modification d'écran passe d'abord par le point de vue de
+l'utilisateur** (décision Vincent 2026-11-13), y compris la plus petite et
+celle faite sur un commentaire de Vincent, avant d'être republiée ou poussée :
+la passe courte de `revue-produit-ux`, §0 bis. Un commentaire dit ce qui gêne ;
+il ne dispense pas de se demander ce que l'utilisateur veut voir en premier, ni
+si ce qu'on ajoute existe déjà ailleurs sur l'écran. La trace tient en deux
+lignes, dans la réponse au commentaire ou dans le dossier : le besoin de
+l'utilisateur, ce que l'écran modifié lui demande. Origine : le 2026-11-13, une
+lecture du marché ajoutée doublait la liste en dessous, des soldes passaient
+devant les positions au téléphone, un mot (« Manual ») restait sans sens —
+trois défauts que Vincent a dû relever lui-même.
+
 Quand celui qui revoit a construit les écrans, la revue se nomme
 **auto-revue** : elle ne remplace pas une revue indépendante lorsqu'elle est
 requise. Aucun objectif artificiel de 5/5, aucune boucle de perfectionnement
