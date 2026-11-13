@@ -45,7 +45,7 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-12)
+## 2 · Position actuelle (2026-11-13)
 
 **Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 ; les campagnes de
 qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TESTNET.md` §6) :
@@ -59,8 +59,11 @@ le contrôle de retrait. Mainnet garde son propre GO.
 Le mandat Trade Ideas (ratifié le 2026-11-12) lève la pause pour les idées seulement : une idée n'est jamais une
 proposition, l'utilisateur prend son plan et confirme son ordre.
 
-**En service sur le VPS : `97366b44`** (2026-11-12 ~21:10 UTC, Testnet, par `scripts/deploy_testnet.sh`) : **Trade
-Ideas**, validé par Vincent sur les vrais écrans le 2026-11-12 (« Écrans validés, avec le raccord du Stop en pourcentage
+**En service sur le VPS : `dfb5d90f`** (2026-11-13 10:17 UTC, Testnet, par `scripts/deploy_testnet.sh`) : **la revue
+des parcours** — #1297 (P&L latent de Hyperliquid partout, trades fermés reconstruits depuis les exécutions, chaque ligne
+du Journal ouvre son trade, atterrissage au téléphone), #1298 (Conditions, le Check du Builder, le net de Telegram comme
+celui de History, la voie CI des parcours), #1299 (la chaîne de qualité, sans code servi) — voir §4. Avant elle,
+`97366b44` (2026-11-12 ~21:10 UTC) : **Trade Ideas**, validé par Vincent sur les vrais écrans le 2026-11-12 (« Écrans validés, avec le raccord du Stop en pourcentage
 décrit sur eff86e6c. », #1294 ; mandat `docs/machine/IDEAS-MANDATE.md` rév. 7 et son amendement du soir) — voir §4.
 Avant lui, `53664c5a` (lots A et B, le juge des idées) puis `32d2b879` (métriques) ; et `83775b67` (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
 écrans le 2026-11-10 (#1267, mandat `docs/machine/PORTFOLIO-MANDATE.md` rév. 3.4, contrat de capital R6 #1264) :
@@ -201,17 +204,19 @@ volume à l'ordinateur, les fenêtres sont modales au clavier (#1275).
   l'actif, où ils sont ;
 - le téléphone inchangé, hormis le pourcentage du P&L (le ROE).
 
-**DORA, semaine au 2026-11-13** (skill `dora`, `scripts/dora_week.py` ; la semaine d'avant entre crochets) :
-- Change Lead Time : jusqu'au merge sur `main`, médiane 21 min, 90e percentile 2,9 h sur 72 PR [12 min · 1,5 h sur 85]
-  (cibles sans capital : sous une heure, sous quatre heures — tenues) ; jusqu'à la **mise à jour du dépôt VPS**, médiane
-  1,9 h, 90e percentile 13,2 h [2,1 h · 23,6 h] ; **mise en service : inconnue** (l'avance du dépôt précède les
-  redémarrages et les contrôles ; aucune preuve de mise en service réussie n'est gardée) ;
-- Deployment Frequency : 72 merges sur `main`, 29 mises à jour du dépôt VPS en sept jours [85 · 33] ;
-- Change Fail Rate : 4 % (3 PR sur 72 se disent correctifs, par leur titre — un correctif autrement titré échappe) [1 %] ;
+**DORA, semaine au 2026-11-13, clôture de la revue des parcours** (skill `dora`, `scripts/dora_week.py` ; la semaine
+d'avant entre crochets ; recalculé par une session neuve puis par le constructeur, mêmes chiffres) :
+- Change Lead Time : jusqu'au merge sur `main`, médiane 22 min, 90e percentile 2,9 h sur 74 PR [12 min · 1,5 h sur 85]
+  (cibles sans capital tenues) ; jusqu'à la **mise à jour du dépôt VPS**, 1,9 h · 13,2 h [2,1 h · 23,6 h] ; **mise en
+  service : inconnue** (l'avance du dépôt précède les redémarrages et les contrôles ; aucune preuve gardée) ;
+- Deployment Frequency : 74 merges sur `main`, 31 mises à jour du dépôt VPS en sept jours [85 · 33] ;
+- Change Fail Rate : 4 % (3 PR sur 74 se disent correctifs, par leur titre — un correctif autrement titré échappe) [1 %] ;
 - Failed Deployment Recovery Time : aucun retour arrière ; un échec corrigé en avant n'est pas identifié [idem] ;
-- Deployment Rework Rate : 44 % (32 PR sur 72 ont relancé leurs tests ; toute relance compte, réépinglages d'écrans et
-  relances instables compris) [32 %] — à relire la semaine prochaine : la chaîne de qualité doit faire baisser les
-  correctifs sans gonfler les reprises.
+- Deployment Rework Rate : 46 % (34 PR sur 74 ont relancé leurs tests ; toute relance compte, réépinglages d'écrans et
+  relances instables compris) [32 %] — **en hausse : la dégradation que la règle fait corriger dans le processus**. Cause
+  vue cette semaine : chaque validation d'écran ajoute un push de réépinglage puis un de nommage du manifeste, chacun
+  relançant la CI de 14 min. À corriger dans le processus (réépingler et nommer en un seul push), sans toucher aux
+  protections.
 
 ## 3 · Pourquoi cette étape
 
@@ -226,6 +231,14 @@ Vincent a tranché six points le 2026-11-03. La phase rend la page de l'actif fi
 jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
+
+**Livré et déployé le 2026-11-13 : la revue des parcours** (#1297, #1298, #1299 ; validées par Vincent, relues en lecture
+seule sur le produit servi, `openinterests-reviews/58-revue-parcours`, `59-conditions-check`, `60-chaine-qualite`). La
+chaîne de qualité est sur `main` (`docs/LIVRAISON.md`, « La chaîne de qualité ») ; une session neuve l'a retrouvée et
+appliquée à la clôture réelle de ce chantier (`60-chaine-qualite/REVIEW.md`). **Limites** : le Check ne dit pas
+« jugée » pour une clôture jugée avant le déploiement (l'enregistrement existe dès la clôture de 12:00 UTC) ; le message
+Telegram de fin de trade reste à observer au prochain trade clos ; la revue Codex d'un cadrage n'a pas encore tourné sur
+un vrai cadrage. **Ensuite** : ces observations ; aucune décision de Vincent attendue sur ce chantier.
 
 **Livré et déployé le 2026-11-12 : Trade Ideas** — « Quels sont mes prochains trades, pourquoi, et qu'est-ce que
 j'attends pour agir ? » Mandat `docs/machine/IDEAS-MANDATE.md`, révision 7, ratifié le 2026-11-12, et son amendement du
