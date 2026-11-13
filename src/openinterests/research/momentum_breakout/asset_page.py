@@ -1183,6 +1183,9 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+//: ON A PHONE, THE POSITION IS THE PANEL (review of the journeys): a page opening on its Position tab shows Data instead
+(function(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
+  if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();})();
 //: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
@@ -1768,7 +1771,10 @@ CSS = """
 .tri .chartbox{position:relative}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
-@media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px}}
+@media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
+/* THE POSITION ONCE ON A PHONE (review of the journeys, 2026-11-13): the trade panel above the tabs is the position —
+   its Position tab, the same rows again, is not shown there; a desktop keeps its table under the chart */
+@media (max-width:899px){.btabs [data-tab="Position"],.bpanel[data-panel="Position"]{display:none!important}}
 .dh.pf .name{font-size:var(--oi-fs-xl);font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}

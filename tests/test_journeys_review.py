@@ -8,6 +8,7 @@ import pytest
 
 from openinterests.research.momentum_breakout import asset_page, portfolio_page, trades, ui
 from tests.test_markets_columns_browser import browser  # noqa: F401
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
 def test_on_testnet_the_asset_header_waits_for_the_order_network_s_mark_never_mainnet_s_first():
@@ -188,3 +189,24 @@ def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, br
     p.evaluate("sessionStorage.setItem('oiTab.explore','2')")
     p.reload()
     assert shown() == "2"
+
+
+@pytest.mark.render
+def test_on_a_phone_the_position_is_said_once_by_its_panel(tmp_path, sdk_types, browser):
+    """Counter-case observed on the served product (review of the journeys): on a phone, BTC's position stood in the trade
+    panel and again, the same rows, in the Position tab under it. A desktop keeps its table under the chart."""
+    import re
+    from tests.test_asset_page import Served, _confirmed, scene
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    srv = Served(s, tmp_path)
+    for width, tab in ((400, False), (1280, True)):
+        p = browser.new_page(viewport={"width": width, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.goto(srv.url())
+        assert p.is_visible('.btabs [data-tab="Position"]') is tab
+        shown = p.evaluate("[].filter.call(document.querySelectorAll('.bpanel'),function(x){return x.offsetHeight>0;})"
+                           ".map(function(x){return x.dataset.panel;})")
+        assert shown == (["Position"] if tab else ["Data"])
+    srv.server.shutdown()
