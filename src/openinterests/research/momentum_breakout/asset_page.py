@@ -198,7 +198,7 @@ def _quiet(f: dict, w: str, *, coin, books, cvd_pair, perps_end) -> str:
     every question that applies are read and none fires. A line the browser still reads (the book, the 24h spot CVD)
     makes it wait hidden (`data-wait`): shown when every such read turns usual, removed when one fails or turns
     notable (`ui.LIVE_JS`, `oiIQ`)."""
-    lines = readings.interpret(f, w, coin=coin)
+    lines = readings.interpret(f, w, coin=coin, spot_market=cvd_pair is not None)
     waits = (["book"] if books else []) + (["cvd"] if _cvd_live(f, w, cvd_pair, perps_end) else [])
     held = {"book": "book", "cvd": "pressure"}
     #: THE LINES STILL READ count by what the server knows of them: notable already (the funding's), or to wait for
@@ -220,7 +220,8 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
 
     def at(m, w):
         return (f.get(m) or {}).get(w)
-    mark, crypto = f.get("mark"), rd.has_pressure(f)
+    #: NO BINANCE SPOT MARKET (`cvd_pair` None): no Pressure question, as a HIP-3 market (lot 2, third review)
+    mark, crypto = f.get("mark"), rd.has_pressure(f, cvd_pair is not None)
     out = []
     #: PRICE, ON THE DAY: its levels with the price's distance, then ADX and RSI on each unit read
     lv, rows = f.get("levels") or {}, []
@@ -232,7 +233,8 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
         #: A LEVEL OF THE TREND'S RULE AGAINST THE CLOSE THE RULE READS (lot 2, second review): its unit's last close,
         #: said « close »; a landmark against the price now, said « price » — never the one for the other
         unit = "4h" if label.endswith("· 4H") else "1D"
-        ref, word = (at("close", unit), "close") if label in RULE_LEVELS else (mark, "price")
+        #: EACH DISTANCE NAMES ITS REFERENCE (third review): « 1D close », « 4H close », « price » (live)
+        ref, word = (at("close", unit), f'{"4H" if unit == "4h" else "1D"} close') if label in RULE_LEVELS else (mark, "price")
         gap = ""
         if ref and level:
             d = (D(str(ref)) / D(str(level)) - 1) * 100
@@ -294,6 +296,7 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                 live = _live("cvd", cut, {"up": rd.pressure(f, w, spot=cut, spot_volume=floor),
                                           "down": rd.pressure(f, w, spot=-cut, spot_volume=floor),
                                           "flat": rd.pressure(f, w, spot=0, spot_volume=floor),
+                                          "thin": rd.pressure(f, w, spot=0, spot_volume=0),
                                           "fail": rd.said(rd.NOT_AVAILABLE, rd.NA)},
                              f' data-end="{perps_end}" data-floor="{floor}"')
             lines.append(_said(rd.pressure(f, w), w, live))

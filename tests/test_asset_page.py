@@ -265,12 +265,16 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
 
 #: WHAT A COLLAPSED QUESTION MAY SAY WITH A DIGIT (framing 61, §2): the averages' and units' names, Activity's exact
 #: multiple — never a measured value, a %, a dollar
-WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+(?:\.\d)?× the (?:usual|base rate)")
+WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+(?:\.\d)?× the usual"
+                               r"|(?:over )?[\d,]+% a year")
 
 
 @pytest.mark.journey
-@pytest.mark.parametrize("taker, quiet", [("505000", True), ("600000", False)])
-def test_nothing_unusual_waits_for_the_browser_s_reads(tmp_path, sdk_types, browser, taker, quiet):
+@pytest.mark.parametrize("quote, taker, words, quiet", [
+    ("1000000", "505000", "No clear pressure", True), ("1000000", "600000", "Spot buying, perps selling", False),
+    #: UNDER THE SPOT FLOOR ($600K over the day): read, usual, said (third review)
+    ("100000", "60000", "Spot volume too thin to read", True)])
+def test_nothing_unusual_waits_for_the_browser_s_reads(tmp_path, sdk_types, browser, quote, taker, words, quiet):
     """FRAMING 61, the neutral line (lot 2, second review): every question read on 24h but the two the browser
     finishes — the line waits hidden; both reads usual, it shows; the spot CVD notable, it leaves. Never on 7d, where
     Activity and Positioning are not read."""
@@ -291,12 +295,11 @@ def test_nothing_unusual_waits_for_the_browser_s_reads(tmp_path, sdk_types, brow
     assert '<div class="dquiet" data-p="24h" data-wait="book cvd" hidden>Nothing unusual over 24h</div>' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end, taker=taker))
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end, taker=taker, quote=quote))
     p.goto(srv.url())
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
     assert p.inner_text('.dq[data-q="price"] .s') == "No confirmed trend · 1D and 4H"
-    words = p.inner_text('.dq[data-q="pressure"] .s[data-p="24h"]')
-    assert words == ("No clear pressure" if quiet else "Spot buying, perps selling")
+    assert p.inner_text('.dq[data-q="pressure"] .s[data-p="24h"]') == words
     assert (p.locator(".dquiet:visible").all_inner_texts() == ["Nothing unusual over 24h"]) == quiet
     assert p.locator(".dquiet").count() == (1 if quiet else 0)
     p.click('.dband [data-p="7d"]')
@@ -333,7 +336,7 @@ def _data_scene(tmp_path):
     return s, end
 
 
-def _venues(end, *, book=True, taker="600000"):
+def _venues(end, *, book=True, taker="600000", quote="1000000"):
     """The public venues as the browser reads them: the book, Binance's 4h candles ending at `end` (`taker`: each
     candle's taker buys on $1M — 600K, +20 % of the volume; 505K, +1 %)."""
     depth = _book([(10.5, 1000)], [(10.6, 100)])
@@ -343,7 +346,7 @@ def _venues(end, *, book=True, taker="600000"):
         if ("depth" in u or "/book" in u) and book:
             return r.fulfill(status=200, content_type="application/json", body=depth)
         if "klines" in u:
-            return r.fulfill(status=200, content_type="application/json", body=_klines(end, taker_buy=taker))
+            return r.fulfill(status=200, content_type="application/json", body=_klines(end, quote=quote, taker_buy=taker))
         return r.abort()
     return answer
 
@@ -376,10 +379,10 @@ def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source
     for r in list(held):
         answer(r)
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
-    assert said("price") == "Uptrend 1D · pulling back on 4H\nstill below its 200-day"
+    assert said("price") == "Uptrend 1D · 4H downtrend\nstill below its 200-day"
     assert said("activity") == "Heavy volume · 2.5× the usual" and said("positioning") == "Not available"
     assert said("pressure") == "Spot buying, perps selling" and said("volatility") == "Volatility compressed"
-    assert said("book") == "More bids than asks · shorts pay"
+    assert said("book") == "More bids than asks · shorts pay · 9% a year"
     #: TWO TONES AND NOT AVAILABLE: white where the rule holds, grey usual, dimmer not read
     color = lambda sel: p.evaluate(f"getComputedStyle(document.querySelector('{sel}')).color")  # noqa: E731
     hot, usual, na = (color('.dq[data-q="activity"] .s[data-p="24h"]'), color('.dq[data-q="book"] .s'),
@@ -427,7 +430,7 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
     p.goto(srv.url())
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
     said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
-    assert said("book") == "Shorts pay" and said("pressure") == "Not available"
+    assert said("book") == "Shorts pay · 9% a year" and said("pressure") == "Not available"
     assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
     p.click('.dq[data-q="pressure"] > summary')
     spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()

@@ -157,9 +157,9 @@ OVERBOUGHT, OVERSOLD = 70, 30
 #: Activity: the period's volume against its usual (`metrics.REGISTRY["volume_x"]`) — notable from 2× (StockCharts, RVOL:
 #: « above 2 » sought); thin to 0.5×, said in grey (an inference, never notable)
 HEAVY, THIN = "2", "0.5"
-#: FUNDING AGAINST HYPERLIQUID'S BASE RATE (its documentation: interest 0.01 %/8h, 0.00125 %/h, paid by longs): « at the
-#: base rate » within ±20 %, notable from 3× — on its main perps only; a HIP-3 market's rate is its deployer's, not read
-BASE_RATE, AT_BASE, FUNDING_HOT = "0.0000125", "0.2", "3"
+#: FUNDING, ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and the rate a year; notable from 40 % a year
+#: (RECHERCHE-LECTURES.md: spark.money, « beyond 0.03 %/8h, over 40 % a year, elevated »), main perps and HIP-3 alike
+FUNDING_HOT_APR, FUNDING_APR_CAP = 40, 1000
 #: Positioning: the open contracts' change on the period, in %
 OI_MOVE = 2
 #: Spot / perps pressure: each CVD's share of its own volume, in %
@@ -217,36 +217,31 @@ def trend(f: dict, unit: str) -> "str | None":
     return "none"
 
 
-#: THE WORDS OF THE TWO UNITS (framing 61): the Daily's direction first, then what 4H does
-#: « NO CONFIRMED TREND » (lot 2, second review): the four conditions do not all hold — never « no clear trend » beside an
-#: ADX ≥ 25 the detail shows (Wilder: the ADX qualifies, it does not decide)
+#: THE WORDS OF THE TWO UNITS (framing 61): the Daily's direction first, then 4H's — A TREND, NEVER A RECENT MOVE (lot 2,
+#: third review: « falling on 4H » sat under a 4h tile of +1.7 %); « NO CONFIRMED TREND » (second review): the four
+#: conditions do not all hold — never « no clear trend » beside an ADX ≥ 25 the detail shows
 _TREND = {"up": "Uptrend", "down": "Downtrend", "none": "No confirmed trend"}
-_ON_4H = {"up": "rising on 4H", "down": "falling on 4H", "none": "no confirmed trend on 4H"}
+_4H = {"up": "4H uptrend", "down": "4H downtrend", "none": "no confirmed 4H trend"}
 
 
 def price(f: dict) -> dict:
     """PRICE, ONE LINE, TWO UNITS (framing 61, « Règles de lecture tranchées après recherche »; Elder: the higher unit
-    gives the direction, the lower the move): the Daily's trend and 4H's, `trend`'s rule on each. Both agree —
-    « Uptrend · 1D and 4H »; the Daily up and 4H down — « Uptrend 1D · pulling back on 4H » (the mirror « rebounding »);
-    the Daily without a confirmed trend — « No confirmed trend 1D · rising on 4H »; a unit not read — « … · 4H not
-    available ». Line 2:
-    the SMA 200 against the Daily's close, only when it contradicts its direction; the RSI's extreme on 1D or 4H.
-    Notable when a unit states a trend."""
+    gives the direction, the lower the current trend): the Daily's trend and 4H's, `trend`'s rule on each — « Downtrend ·
+    1D and 4H » when they agree, else « Uptrend 1D · 4H downtrend », « No confirmed trend 1D · 4H downtrend »,
+    « Downtrend 1D · no confirmed 4H trend »; a unit not read — « … · 4H not available ». Line 2: the SMA 200 against
+    the Daily's close, only when it contradicts its direction; the RSI's extreme on 1D or 4H. NOTABLE when a unit
+    trends or line 2 says something (third review: never « Nothing unusual » above « daily overbought »)."""
     day, four = trend(f, "1D"), trend(f, "4h")
     if day is None and four is None:
         return said(NOT_AVAILABLE, NA)
     if day is None:
-        words = f"1D not available · {_ON_4H[four]}"
+        words = f"1D not available · {_4H[four]}"
     elif four is None:
         words = f"{_TREND[day]} 1D · 4H not available"
     elif day == four:
         words = f"{_TREND[day]} · 1D and 4H"
-    elif day == "up" and four == "down":
-        words = "Uptrend 1D · pulling back on 4H"
-    elif day == "down" and four == "up":
-        words = "Downtrend 1D · rebounding on 4H"
     else:
-        words = f"{_TREND[day]} 1D · {_ON_4H[four]}"
+        words = f"{_TREND[day]} 1D · {_4H[four]}"
     more = []
     sma = _d((f.get("levels") or {}).get("SMA 200 · 1D"))
     #: THE DAILY'S OWN CLOSE, the one its direction reads (lot 2, second review)
@@ -260,8 +255,8 @@ def price(f: dict) -> dict:
         if r is not None and (r >= OVERBOUGHT or r <= OVERSOLD):
             more.append(f"{word} {'overbought' if r >= OVERBOUGHT else 'oversold'}")
             break
-    return said(words, HOT if "up" in (day, four) or "down" in (day, four) else USUAL, " · ".join(more),
-                read=None not in (day, four))
+    hot = "up" in (day, four) or "down" in (day, four) or bool(more)
+    return said(words, HOT if hot else USUAL, " · ".join(more), read=None not in (day, four))
 
 
 def activity(f: dict, window: str) -> dict:
@@ -290,6 +285,9 @@ def positioning(f: dict, window: str) -> dict:
     return said(("Positions opening" if oi > 0 else "Positions closing") + into, HOT)
 
 
+THIN_SPOT = "Spot volume too thin to read"
+
+
 def spot_floor():
     """THE SPOT VOLUME UNDER WHICH A SPOT SHARE READS NOTHING, in dollars: `SPOT_FLOOR`'s (metrics mandate §0quater.5)."""
     from .columns import number
@@ -299,12 +297,15 @@ def spot_floor():
 def pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
     """SPOT / PERPS PRESSURE (Binance): each CVD's share of its own volume, both 2 % or more — « Spot buying, perps
     selling », the inverse, « Buying on both », « Selling on both »; else « No clear pressure ». Under the spot floor
-    (`SPOT_FLOOR`, $1M of spot volume on the period) or its volume not read, the spot share means nothing: not
-    evaluated. `spot`, `spot_volume`: the browser's read, when the facts pass has none."""
+    (`SPOT_FLOOR`, $1M of spot volume on the period) the share means nothing — « Spot volume too thin to read », read
+    and usual (third review); a share or a volume not read: « Not available ». `spot`, `spot_volume`: the browser's
+    read, when the facts pass has none."""
     s = _d(spot) if spot is not None else _at(f, "spot_cvd_pct", window)
     vs = _d(spot_volume) if spot is not None else _at(f, "volume_spot", window)
     p = _at(f, "cvd_perps_pct", window)
-    if s is None or p is None or vs is None or vs < spot_floor():
+    if vs is not None and vs < spot_floor():
+        return said(THIN_SPOT, USUAL)
+    if s is None or p is None or vs is None:
         return said(NOT_AVAILABLE, NA)
     if abs(s) < PRESSURE or abs(p) < PRESSURE:
         return said("No clear pressure", USUAL)
@@ -326,44 +327,49 @@ def volatility(f: dict) -> dict:
     return said("Usual volatility", USUAL)
 
 
-def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
-    """BOOK & FUNDING: the book's imbalance within ±5 % in words (never notable: no tested threshold), who pays the
-    funding, and — on Hyperliquid's main perps, whose base rate is documented — the funding against it: « at the base
-    rate » within ±20 %, else « N× the base rate », notable from 3×. A HIP-3 market (`coin` « dex:NAME ») sets its own
-    rate, not read: the payer alone. `imbalance`: the browser's read, in %."""
+def a_year(fr) -> str:
+    """« 11% a year », « over 1,000% a year »: an hourly rate's size a year, whole — the sign is the payer's."""
     from decimal import ROUND_HALF_UP
+    x = abs(_d(fr)) * 24 * 365 * 100
+    if x >= FUNDING_APR_CAP:
+        return f"over {FUNDING_APR_CAP:,}% a year"
+    return f"{x.quantize(_d('1'), rounding=ROUND_HALF_UP)}% a year"
+
+
+def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
+    """BOOK & FUNDING: the book's imbalance within ±5 % in words (never notable: no tested threshold), then the funding —
+    ONE RULE FOR EVERY MARKET (lot 2, third review): who pays and its size a year, « Longs pay · 11% a year », notable
+    from 40 % a year either way. `imbalance`: the browser's read, in %; `coin` kept for the callers, the rule the same."""
+    from decimal import ROUND_HALF_UP
+    del coin
     parts, hot = [], False
     im, fr = _d(imbalance), _d(f.get("funding"))
     if im is not None:
         parts.append("More bids than asks" if im > 0 else "More asks than bids" if im < 0 else "Bids and asks even")
     if fr is not None:
         parts.append("Longs pay" if fr > 0 else "Shorts pay" if fr < 0 else "Neither side pays")
-        #: A NEGATIVE RATE: the payer alone — never a multiple of a base rate of the opposite sign (second review)
-        if fr > 0 and coin is not None and ":" not in coin:
-            x = fr / _d(BASE_RATE)
-            if abs(x - 1) <= _d(AT_BASE):
-                parts.append("at the base rate")
-            else:
-                q = abs(x).quantize(_d("0.1"), rounding=ROUND_HALF_UP)
-                parts.append(f"{q}× the base rate")
-                hot = q >= _d(FUNDING_HOT)                  # as said: « 3.0× » is notable
+        if fr:
+            parts.append(a_year(fr))
+            #: AS SAID: « 40% a year » is notable, the whole figure shown deciding
+            hot = (abs(fr) * 24 * 365 * 100).quantize(_d("1"), rounding=ROUND_HALF_UP) >= FUNDING_HOT_APR
     if not parts:
         return said(NOT_AVAILABLE, NA)
     return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), HOT if hot else USUAL)
 
 
-def interpret(f: dict, window: str, *, coin: "str | None" = None) -> list:
+def interpret(f: dict, window: str, *, coin: "str | None" = None, spot_market: "bool | None" = None) -> list:
     """`[(id, question, interpretation)]` in the fixed order, at `window` for the period-bound questions; Spot / perps
-    pressure unless the asset is known not to be « Crypto » (`has_pressure`)."""
+    pressure where it applies (`has_pressure`)."""
     got = {"price": price(f), "activity": activity(f, window), "positioning": positioning(f, window),
            "pressure": pressure(f, window), "volatility": volatility(f), "book": book(f, coin=coin)}
-    return [(q, name, got[q]) for q, name in QUESTIONS if q != "pressure" or has_pressure(f)]
+    return [(q, name, got[q]) for q, name in QUESTIONS if q != "pressure" or has_pressure(f, spot_market)]
 
 
-def has_pressure(f: dict) -> bool:
-    """SPOT / PERPS PRESSURE IS BINANCE'S, A CRYPTO'S: asked for a « Crypto » and for an asset whose type is not read (a
-    late capture's) — unknown is not absent: its row stays, « Not available »."""
-    return f.get("type") in ("Crypto", None)
+def has_pressure(f: dict, spot_market: "bool | None" = None) -> bool:
+    """SPOT / PERPS PRESSURE IS BINANCE'S, A CRYPTO'S WITH A SPOT MARKET THERE: no Binance spot market (`spot_market`
+    False) — no question, as a HIP-3 market (third review); otherwise asked for a « Crypto » and for an asset whose type
+    is not read (a late capture's) — unknown is not absent: its row stays, « Not available »."""
+    return spot_market is not False and f.get("type") in ("Crypto", None)
 
 
 def nothing_unusual(lines, window: str) -> "str | None":

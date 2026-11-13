@@ -56,7 +56,9 @@ DEFAULT = ({"metric": "oi", "order": "highest", "type": "All"},
 #: existing fields — its metric, its order, « Combined with », its name —, changed as any column and reset to its own.
 #: Changing view or changing a proposed view never touches « My columns »; every view shares the bar
 #: EXPLORE FIRST, « MY COLUMNS » LAST (Trade Ideas mandate §4.1, Vincent 2026-11-12: « un thème facultatif »)
-VIEWS = (("explore", "Explore"), ("overview", "Overview"), ("pxoi", "Price × open interest"), ("flows", "Flows"),
+#: THE FLOWS' VIEW NAMED AS DATA'S QUESTION (lot 2, third review); its id kept, so a view saved as « flows » still opens
+VIEWS = (("explore", "Explore"), ("overview", "Overview"), ("pxoi", "Price × open interest"),
+         ("flows", "Spot / perps pressure"),
          ("mine", "My columns"))
 VIEW_IDS = tuple(v for v, _ in VIEWS)
 

@@ -549,8 +549,9 @@ function band(k){var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
 //: server from the one rule (`readings`, `asset_page._live`), the one this value gives picked here — ≥ its cut « up »,
 //: ≤ −cut « down », else « flat »; « fail » when the read failed (`x` null) or `ok` refuses this line's crossing — its
 //: blurred placeholder until then, never « Not available » before
-function oiIQ(kind,x,ok){document.querySelectorAll('[data-iq="'+kind+'"]').forEach(function(s){
-  var c=+s.dataset.cut||0,k=x===null||x===undefined||(ok&&!ok(s))?"fail":x>0&&x>=c?"up":x<0&&x<=-c?"down":"flat",
+function oiIQ(kind,x,pick){document.querySelectorAll('[data-iq="'+kind+'"]').forEach(function(s){
+  var c=+s.dataset.cut||0,o=pick?pick(s):null,
+    k=x===null||x===undefined?"fail":o?o:x>0&&x>=c?"up":x<0&&x<=-c?"down":"flat",
     w=s.dataset[k],t=s.querySelector(".w");if(!w||!t)return;
   oiSk.done(t);t.textContent=w;s.classList.remove("na","usual","hot");s.classList.add(s.dataset[k+"Tone"]||"usual");
   //: « NOTHING UNUSUAL » WAITING FOR THIS READ (its period's, every period's for a fixed line): removed when the line
@@ -568,7 +569,8 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
     if(dq&&as&&s!==null)as.textContent=Math.abs(s)+"% of vol.";
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
     //: CROSSED WITH THE PERPS' SHARE ONLY OVER THE SAME WINDOW (its end, `data-end`) AND ABOVE THE SPOT FLOOR
-    oiIQ("cvd",sh,function(q){return c.vol>=(+q.dataset.floor||0)&&c.end===+q.dataset.end;});
+    //: UNDER THE SPOT FLOOR « too thin to read » (read, usual); WINDOWS NOT ENDING TOGETHER, not crossed: « fail »
+    oiIQ("cvd",sh,function(q){return c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
   }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("cvd",null);});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
