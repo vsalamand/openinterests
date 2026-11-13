@@ -541,16 +541,18 @@ function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
 function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return r.json();});}
 function cvd(rows,now){var k=rows.filter(function(x){return +x[0]+H4<=now;}).slice(-6);
   if(k.length<6)return null;for(var i=1;i<6;i++)if(+k[i][0]-+k[i-1][0]!==H4)return null;
-  var usd=0,vol=0;k.forEach(function(x){usd+=2*(+x[10])-(+x[7]);vol+=+x[7];});return {usd:usd,vol:vol};}
+  var usd=0,vol=0;k.forEach(function(x){usd+=2*(+x[10])-(+x[7]);vol+=+x[7];});return {usd:usd,vol:vol,end:+k[5][0]+H4};}
 function band(k){var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
   k.bids.forEach(function(l){if(+l[0]>=mid*0.95)b+=l[0]*l[1];});k.asks.forEach(function(l){if(+l[0]<=mid*1.05)a+=l[0]*l[1];});
   return [b,a];}
 //: A QUESTION'S INTERPRETATION AT THE VALUE OF THE MOMENT (framing 61, §2): the words of each outcome written by the
 //: server from the one rule (`readings`, `asset_page._live`), the one this value gives picked here — ≥ its cut « up »,
-//: ≤ −cut « down », else « flat »; a value never read leaves « Not available »
-function oiIQ(kind,x){document.querySelectorAll('[data-iq="'+kind+'"]').forEach(function(s){
-  var c=+s.dataset.cut||0,k=x>0&&x>=c?"up":x<0&&x<=-c?"down":"flat",w=s.dataset[k],t=s.querySelector(".w");if(!w||!t)return;
-  t.textContent=w;s.classList.remove("na","usual","hot");s.classList.add(s.dataset[k+"Tone"]||"usual");});}
+//: ≤ −cut « down », else « flat »; « fail » when the read failed (`x` null) or `ok` refuses this line's crossing — its
+//: blurred placeholder until then, never « Not available » before
+function oiIQ(kind,x,ok){document.querySelectorAll('[data-iq="'+kind+'"]').forEach(function(s){
+  var c=+s.dataset.cut||0,k=x===null||x===undefined||(ok&&!ok(s))?"fail":x>0&&x>=c?"up":x<0&&x<=-c?"down":"flat",
+    w=s.dataset[k],t=s.querySelector(".w");if(!w||!t)return;
+  oiSk.done(t);t.textContent=w;s.classList.remove("na","usual","hot");s.classList.add(s.dataset[k+"Tone"]||"usual");});}
 window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
@@ -559,8 +561,9 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
     var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;
     if(dq&&as&&s!==null)as.textContent=Math.abs(s)+"% of vol.";
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
-    if(sh!==null)oiIQ("cvd",sh);
-  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");});});
+    //: CROSSED WITH THE PERPS' SHARE ONLY OVER THE SAME WINDOW (its end, `data-end`) AND ABOVE THE SPOT FLOOR
+    oiIQ("cvd",sh,function(q){return c.vol>=(+q.dataset.floor||0)&&c.end===+q.dataset.end;});
+  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("cvd",null);});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
@@ -568,7 +571,7 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
     var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
     //: THE BOOK'S SIDE IN WORDS, as its value shows it (the % said, its sign)
     oiIQ("book",p);
-  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");});});
+  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("book",null);});});
 })();
 (function(){
 var last={main:null,test:null};

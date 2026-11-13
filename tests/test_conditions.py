@@ -22,14 +22,16 @@ def test_a_condition_s_family_is_data_s():
         == "positioning"
     assert readings.family_of({"element": "m.level", "params": {"level": "VWAP 1D"}}) == "price"
     assert readings.family_of({"element": "m.change", "params": {"metric": "price_change", "window": "7d"}}) == "price"
-    assert readings.family_of({"element": "m.x", "params": {"metric": "spot_cvd_pct", "window": "24h"}}) == "flows"
+    assert readings.family_of({"element": "m.x", "params": {"metric": "spot_cvd_pct", "window": "24h"}}) == "pressure"
+    #: THE QUESTION DATA SHOWS IT UNDER (framing 61, review 2): the funding with the book
+    assert readings.family_of({"element": "m.x", "params": {"metric": "funding"}}) == "book"
 
 
 def test_the_fiche_says_conditions_grouped_by_family_then_trigger_and_plan():
     d = next(d for d in _defaults() if d["name"].startswith("Short build-up"))
     got = [(k, fam) for k, fam, *_ in playbook.parts_grouped(d)]
     #: PRICE FIRST, Data's order since framing 61, lot 2 — the fiche follows Data
-    assert got[0] == ("Conditions", "Price") and ("Conditions", "Positioning") in got
+    assert got[0] == ("Conditions", "Price") and ("Conditions", "Positioning change") in got
     assert [k for k, *_ in playbook.parts(d)][:2] == ["Conditions", "Conditions"]
     assert "Context" not in [k for k, *_ in playbook.parts(d)] and "Setup" not in [k for k, *_ in playbook.parts(d)]
 
@@ -77,7 +79,7 @@ def test_an_idea_s_card_says_its_conditions_by_family_a_former_idea_included():
     assert re.findall(r'<div class="ig">([^<]+)</div>', why) == ["Conditions", "Trigger"]
     assert '<div class="if">' in why and ">Context<" not in why and ">Setup<" not in why
     #: a reading named over its measures, as the fiche and the Builder name it (independent review of 536b91b2)
-    assert '<div class="if">Positioning · Short build-up</div>' in why
+    assert '<div class="if">Positioning change · Short build-up</div>' in why
 
 
 @pytest.mark.parametrize("case", ["idea", "condition fails", "setup fails", "trigger fails", "not read"])

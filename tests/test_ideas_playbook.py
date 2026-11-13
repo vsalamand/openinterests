@@ -45,7 +45,7 @@ def test_the_fiche_its_four_parts_its_size_and_not_evaluated(root):
     html = playbook.fiche(root, "short-build-up-breakdown")
     import html as _html
     text = _html.unescape(re.sub(r"<[^>]+>", "|", html))
-    for words in ("Conditions|", "Positioning|", "Short build-up · 24h", "Price ↓ · OI ↑", "Price|", "Price % · 7d < 0",
+    for words in ("Conditions|", "Positioning change|", "Short build-up · 24h", "Price ↓ · OI ↑", "Price|", "Price % · 7d < 0",
                   "Trigger|",
                   "4H close below the 20-candle low", "Plan|", "Entry up to 1 % below the trigger close",
                   "Stop above the trigger candle", "Target 2 R", "Valid 6 candles", "Size|", "Your risk settings",

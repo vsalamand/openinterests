@@ -51,27 +51,37 @@ LEVELS = ("EMA 20 · 1D", "EMA 50 · 1D", "SMA 200 · 1D", "SMA 50 · 1W", "EMA 
 FIXED = {"funding": "%/h", "volatility": "1D", "oi": None}
 
 
+#: THE QUESTION OF DATA EACH MEASURE IS SHOWN UNDER (framing 61, §2): a condition on it is grouped under the same one —
+#: the spot volume beside the CVD it divides, the funding with the book, the dollars open with their change
+QUESTION_OF = {"price_change": "price", "rsi": "price", "adx": "price",
+               "volume_usd": "activity", "volume_x": "activity", "volume_change": "activity",
+               "oi": "positioning", "oi_change": "positioning",
+               "spot_cvd": "pressure", "spot_cvd_pct": "pressure", "cvd_perps": "pressure", "volume_spot": "pressure",
+               "spot_volume_change": "pressure", "volatility": "volatility", "funding": "book"}
+#: A NAMED READING'S QUESTION, by its family
+READING_QUESTION = {"positioning": "positioning", "flows": "pressure", "activity": "activity"}
+
+
 def family_of(c: dict) -> str:
-    """THE DATA FAMILY A CONDITION READS (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les
-    familles de Data »): a reading's own, a level's Price, a measure's — the family Data shows it under."""
+    """THE QUESTION OF DATA A CONDITION READS (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon
+    les familles de Data »; framing 61, §2: Data's families are its questions now): a reading's, a level's Price, a
+    measure's — the question Data shows it under (`QUESTION_OF`)."""
     if c["element"] == "m.reading":
-        return READINGS[c["params"]["reading"]][0]
+        return READING_QUESTION[READINGS[c["params"]["reading"]][0]]
     if c["element"] == "m.level":
         return "price"
-    m = c["params"]["metric"]
-    return next((f for f, ms in MEASURES.items() if m in ms), "price")
+    return QUESTION_OF.get(c["params"]["metric"], "price")
 
 
 def family_name(fid: str) -> str:
-    from .metrics import FAMILIES
-    return next((f["name"] for f in FAMILIES if f["id"] == fid), fid.capitalize())
+    """The question's name as Data says it (« Positioning change », « Spot / perps pressure », « Book & funding »)."""
+    return dict(QUESTIONS).get(fid, fid.capitalize())
 
 
 def by_family(conditions) -> list:
-    """`[(family name, [conditions])]` in Data's order — PRICE FIRST, as Data's six questions now read (framing 61, lot
-    2: one line per question, Price folded to one line); the strategy's page and the library follow the same order."""
-    from .metrics import FAMILIES
-    order = [f["id"] for f in sorted(FAMILIES, key=lambda x: x["id"] != "price")]
+    """`[(question, [conditions])]` in Data's order — Price · Activity · Positioning change · Spot / perps pressure ·
+    Volatility · Book & funding (framing 61, §2); the strategy's page and the library follow it."""
+    order = [q for q, _n in QUESTIONS]
     groups = {}
     for c in conditions:
         groups.setdefault(family_of(c), []).append(c)
@@ -238,13 +248,21 @@ def positioning(f: dict, window: str) -> dict:
     return said(("Positions opening" if oi > 0 else "Positions closing") + into, HOT)
 
 
-def pressure(f: dict, window: str, *, spot=None) -> dict:
+def spot_floor():
+    """THE SPOT VOLUME UNDER WHICH A SPOT SHARE READS NOTHING, in dollars: `SPOT_FLOOR`'s (metrics mandate §0quater.5)."""
+    from .columns import number
+    return number(SPOT_FLOOR["v"][0])
+
+
+def pressure(f: dict, window: str, *, spot=None, spot_volume=None) -> dict:
     """SPOT / PERPS PRESSURE (Binance): each CVD's share of its own volume, both 2 % or more — « Spot buying, perps
-    selling », the inverse, « Buying on both », « Selling on both »; else « No clear pressure ». `spot`: the spot share
-    the browser read, when the facts pass has none."""
+    selling », the inverse, « Buying on both », « Selling on both »; else « No clear pressure ». Under the spot floor
+    (`SPOT_FLOOR`, $1M of spot volume on the period) or its volume not read, the spot share means nothing: not
+    evaluated. `spot`, `spot_volume`: the browser's read, when the facts pass has none."""
     s = _d(spot) if spot is not None else _at(f, "spot_cvd_pct", window)
+    vs = _d(spot_volume) if spot is not None else _at(f, "volume_spot", window)
     p = _at(f, "cvd_perps_pct", window)
-    if s is None or p is None:
+    if s is None or p is None or vs is None or vs < spot_floor():
         return said(NOT_AVAILABLE, NA)
     if abs(s) < PRESSURE or abs(p) < PRESSURE:
         return said("No clear pressure", USUAL)
@@ -282,7 +300,13 @@ def book(f: dict, imbalance=None) -> dict:
 
 def interpret(f: dict, window: str) -> list:
     """`[(id, question, interpretation)]` in the fixed order, at `window` for the period-bound questions; Spot / perps
-    pressure for an asset of the « Crypto » type only (Binance's flows)."""
+    pressure unless the asset is known not to be « Crypto » (`has_pressure`)."""
     got = {"price": price(f), "activity": activity(f, window), "positioning": positioning(f, window),
            "pressure": pressure(f, window), "volatility": volatility(f), "book": book(f)}
-    return [(q, name, got[q]) for q, name in QUESTIONS if q != "pressure" or f.get("type") == "Crypto"]
+    return [(q, name, got[q]) for q, name in QUESTIONS if q != "pressure" or has_pressure(f)]
+
+
+def has_pressure(f: dict) -> bool:
+    """SPOT / PERPS PRESSURE IS BINANCE'S, A CRYPTO'S: asked for a « Crypto » and for an asset whose type is not read (a
+    late capture's) — unknown is not absent: its row stays, « Not available »."""
+    return f.get("type") in ("Crypto", None)

@@ -52,7 +52,7 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
                f'<span class="chg{" neg" if ch < 0 else ""}">{"↓" if ch < 0 else "↑"} {abs(ch).quantize(D("0.1"))}%</span>')
         fr = f.get("funding")
         fund = ("—" if fr is None else
-                f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}% '
+                f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h '
                 f'<span class="{"neg" if fr < 0 else "pos"}">({columns.pct(fr * 24 * 365 * 100)} APR)</span>')
         #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
         #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
@@ -150,16 +150,20 @@ def _tone(x) -> str:
 
 def _said(r: dict, period=None, live: str = "") -> str:
     """A question's collapsed line: its interpretation in words, in its tone — never a value, never a colour; Price's
-    second line under it."""
+    second line under it. A line the browser finishes (`live`) shows the product's blurred placeholder while its read
+    is pending (« Chargement flou par défaut »), never « Not available » before the read has failed."""
     p = f' data-p="{period}"' if period else ""
+    if live:
+        return f'<span class="s usual"{p}{live}>{ui.skeleton("span", cls="w")}</span>'
     l2 = f'<span class="l2">{h(r["line2"])}</span>' if r["line2"] else ""
     return f'<span class="s {r["tone"]}"{p}{live}><span class="w">{h(r["words"])}</span>{l2}</span>'
 
 
-def _live(kind: str, cut, outcomes: dict) -> str:
+def _live(kind: str, cut, outcomes: dict, extra: str = "") -> str:
     """A LINE THE BROWSER FINISHES (the book's depth, the spot CVD it reads itself): the words of each outcome written
-    here by the one rule (`readings`), the browser picking the one its value gives (`ui.LIVE_JS`, `oiIQ`)."""
-    return (f' data-iq="{kind}" data-cut="{cut}"'
+    here by the one rule (`readings`) — « up », « down », « flat », and « fail » when the read fails or cannot be
+    crossed —, the browser picking the one its value gives (`ui.LIVE_JS`, `oiIQ`)."""
+    return (f' data-iq="{kind}" data-cut="{cut}"{extra}'
             + "".join(f' data-{k}="{h(r["words"])}" data-{k}-tone="{r["tone"]}"' for k, r in outcomes.items()))
 
 
@@ -178,14 +182,15 @@ def _na(name: str, period=None) -> str:
     return f'<div class="mr"{p}><span class="mn">{h(name)}</span><span class="mv">{NOT_READ}</span></div>'
 
 
-def _questions(f: dict, *, cvd_pair, books) -> list:
+def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None) -> list:
     """`[(id, collapsed line, detail rows, source)]`: each question's interpretation (`readings`, one definition) and
-    the measures it is read from, in the fixed order."""
+    the measures it is read from, in the fixed order. `perps_end`: the instant the hourly pass's windows end (its last
+    closed hour), the perps' CVD share's."""
     from . import readings as rd
 
     def at(m, w):
         return (f.get(m) or {}).get(w)
-    mark, crypto = f.get("mark"), f.get("type") == "Crypto"
+    mark, crypto = f.get("mark"), rd.has_pressure(f)
     out = []
     #: PRICE, ON THE DAY: its levels with the price's distance, then ADX and RSI on each unit read
     lv, rows = f.get("levels") or {}, []
@@ -239,10 +244,16 @@ def _questions(f: dict, *, cvd_pair, books) -> list:
             rows += [_mr(f"Volume Spot $ · {w}", h(ui.money_short(vs)), period=w)] if vs is not None else []
             live = ""
             if (w == "24h" and cvd_pair and at("spot_cvd_pct", w) is None and at("spot_cvd", w) is None
-                    and at("cvd_perps_pct", w) is not None):
-                cut = rd.PRESSURE
-                live = _live("cvd", cut, {"up": rd.pressure(f, w, spot=cut), "down": rd.pressure(f, w, spot=-cut),
-                                          "flat": rd.pressure(f, w, spot=0)})
+                    and at("cvd_perps_pct", w) is not None and perps_end is not None):
+                #: TWO WINDOWS CROSSED ONLY WHEN THEY END AT THE SAME INSTANT: the browser's six closed 4h candles
+                #: against the pass's last closed hour (`data-end`), its spot volume at the floor or more
+                #: (`data-floor`) — else « fail », not evaluated
+                cut, floor = rd.PRESSURE, rd.spot_floor()
+                live = _live("cvd", cut, {"up": rd.pressure(f, w, spot=cut, spot_volume=floor),
+                                          "down": rd.pressure(f, w, spot=-cut, spot_volume=floor),
+                                          "flat": rd.pressure(f, w, spot=0, spot_volume=floor),
+                                          "fail": rd.said(rd.NOT_AVAILABLE, rd.NA)},
+                             f' data-end="{perps_end}" data-floor="{floor}"')
             lines.append(_said(rd.pressure(f, w), w, live))
         out.append(("pressure", "".join(lines), rows, "Binance only (spot, USDⓈ-M perps)"))
     #: VOLATILITY ON THE DAY, against its 90 days
@@ -259,7 +270,9 @@ def _questions(f: dict, *, cvd_pair, books) -> list:
             _mr("Funding", f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h',
                 f"{columns.pct(fr * 24 * 365 * 100)} APR", tone="pos" if fr > 0 else "neg" if fr < 0 else "")
             if fr is not None else _na("Funding")]
-    live = _live("book", 0, {"up": rd.book(f, 1), "down": rd.book(f, -1), "flat": rd.book(f, 0)}) if books else ""
+    #: THE BOOK NOT READ: the funding's words alone, or « Not available »
+    live = _live("book", 0, {"up": rd.book(f, 1), "down": rd.book(f, -1), "flat": rd.book(f, 0),
+                             "fail": rd.book(f)}) if books else ""
     venues = ", ".join(dict.fromkeys(BOOK_VENUES.get(v.split(":")[0], v.split(":")[0]) for v in (books or "").split()))
     out.append(("book", _said(rd.book(f), live=live), rows,
                 (f"depth {venues} · " if venues else "") + "funding Hyperliquid"))
@@ -283,7 +296,9 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     def at(m, w):
         return (f.get(m) or {}).get(w)
     qs = []
-    for q, line, rows, src in _questions(f, cvd_pair=cvd_pair, books=books):
+    own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
+    perps_end = int(own) // 3_600_000 * 3_600_000 if own else None
+    for q, line, rows, src in _questions(f, cvd_pair=cvd_pair, books=books, perps_end=perps_end):
         name = dict(readings.QUESTIONS)[q]
         #: THE ⓘ FOR A WARNING ONLY (framing 61): open interest does not say who opens or closes
         info = (f'<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="{h(name)}">'
@@ -301,7 +316,6 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
                    + "</button>" for w in PERIODS)
     #: « UPDATED » SAYS BOTH TIMES WHEN THEY DIFFER (§1.2): the capture's, and the last hour closed in the hourly pass
     cap_at = (capture or {}).get("t_ms")
-    own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
     #: ONLY WHEN A VALUE OF THE HOURLY PASS IS SHOWN (independent review: a pass older than its two hours shows none)
     shown_hourly = any((f.get(m) or {}) for m in columns.FROM_FACTS if m != "volume_usd") or any(
         w != "24h" for w in (f.get("volume_usd") or {}) if (f.get("volume_usd") or {}).get(w) is not None)

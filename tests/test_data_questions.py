@@ -16,10 +16,10 @@ from openinterests.research.momentum_breakout import asset_page, readings as rd
 #: THE SIX CONTRASTED CASES (framing 61, §2), the fields the rules read, as kept on 2026-11-13 (truncated to 6 decimals)
 CASES = {
     "XMR": {"mark": "535.865", "levels": {"EMA 20 · 1D": "590.680840", "EMA 50 · 1D": "571.644719", "SMA 200 · 1D": "438.7389"}, "adx": {"1h": "34.770895", "4h": "42.038542", "1D": "27.124364", "1W": "44.455508"}, "rsi": {"1h": "46.500819", "4h": "33.606877", "1D": "39.359181", "1W": "71.489481"}, "volume_x": {"24h": "2.061"}, "cvd_perps_pct": {"24h": "-2.659128"}, "price_change": {"24h": "-3.224052"}, "volatility_x": {"90d": "1.097168"}},  # noqa: E501
-    "ZEC": {"mark": "966.255", "levels": {"EMA 20 · 1D": "1174.142526", "EMA 50 · 1D": "1190.938307", "SMA 200 · 1D": "788.90125"}, "adx": {"1h": "20.329386", "4h": "58.464844", "1D": "15.787144", "1W": "37.650705"}, "rsi": {"1h": "48.570867", "4h": "25.413167", "1D": "33.400887", "1W": "60.904785"}, "volume_x": {"24h": "1.323"}, "spot_cvd_pct": {"24h": "2.000269"}, "cvd_perps_pct": {"24h": "-0.617164"}, "price_change": {"24h": "-4.081446"}, "volatility_x": {"90d": "1.440849"}},  # noqa: E501
+    "ZEC": {"mark": "966.255", "levels": {"EMA 20 · 1D": "1174.142526", "EMA 50 · 1D": "1190.938307", "SMA 200 · 1D": "788.90125"}, "adx": {"1h": "20.329386", "4h": "58.464844", "1D": "15.787144", "1W": "37.650705"}, "rsi": {"1h": "48.570867", "4h": "25.413167", "1D": "33.400887", "1W": "60.904785"}, "volume_x": {"24h": "1.323"}, "spot_cvd_pct": {"24h": "2.000269"}, "volume_spot": {"24h": "239995916.946790"}, "cvd_perps_pct": {"24h": "-0.617164"}, "price_change": {"24h": "-4.081446"}, "volatility_x": {"90d": "1.440849"}},  # noqa: E501
     "xyz:SOXL": {"mark": "65.3925", "levels": {"EMA 20 · 1D": "70.519431", "EMA 50 · 1D": "92.900110"}, "adx": {"1h": "13.930788", "4h": "23.707580", "1D": "37.243769"}, "rsi": {"1h": "51.250610", "4h": "57.786138", "1D": "44.270998"}, "volume_x": {"24h": "0.921"}, "price_change": {"24h": "3.256872"}},  # noqa: E501
     "xyz:HOOD": {"mark": "80.081", "levels": {"EMA 20 · 1D": "86.303005", "EMA 50 · 1D": "94.788941", "SMA 200 · 1D": "97.643705"}, "adx": {"1h": "32.558857", "4h": "17.199560", "1D": "37.967603"}, "rsi": {"1h": "39.829341", "4h": "39.313629", "1D": "39.098781"}, "volume_x": {"24h": "0.810"}, "price_change": {"24h": "-3.497835"}, "volatility_x": {"90d": "1.128620"}},  # noqa: E501
-    "IMX": {"mark": "0.10977", "levels": {"EMA 20 · 1D": "0.126666", "EMA 50 · 1D": "0.138118", "SMA 200 · 1D": "0.141671"}, "adx": {"1h": "43.719665", "4h": "26.680508", "1D": "38.423482", "1W": "16.384365"}, "rsi": {"1h": "36.309546", "4h": "37.349261", "1D": "31.867511", "1W": "41.485945"}, "volume_x": {"24h": "21.448"}, "spot_cvd_pct": {"24h": "5.729190"}, "cvd_perps_pct": {"24h": "-2.069342"}, "price_change": {"24h": "-3.737012"}, "volatility_x": {"90d": "1.134515"}},  # noqa: E501
+    "IMX": {"mark": "0.10977", "levels": {"EMA 20 · 1D": "0.126666", "EMA 50 · 1D": "0.138118", "SMA 200 · 1D": "0.141671"}, "adx": {"1h": "43.719665", "4h": "26.680508", "1D": "38.423482", "1W": "16.384365"}, "rsi": {"1h": "36.309546", "4h": "37.349261", "1D": "31.867511", "1W": "41.485945"}, "volume_x": {"24h": "21.448"}, "spot_cvd_pct": {"24h": "5.729190"}, "volume_spot": {"24h": "4036896.318934"}, "cvd_perps_pct": {"24h": "-2.069342"}, "price_change": {"24h": "-3.737012"}, "volatility_x": {"90d": "1.134515"}},  # noqa: E501
     "xyz:OURA": {"mark": "48.4245", "levels": {"EMA 20 · 1D": "48.492634", "EMA 50 · 1D": "48.818296"}, "adx": {"1h": "43.603020", "4h": "33.750311", "1D": "35.455267"}, "rsi": {"1h": "69.357681", "4h": "48.485652", "1D": "48.945514"}, "volume_x": {"24h": "286.319"}, "price_change": {"24h": "0.401234"}},  # noqa: E501
 }
 
@@ -151,15 +151,31 @@ def test_positioning_says_opening_or_closing_into_the_price_s_move_never_who():
 
 
 def test_pressure_needs_both_shares_at_2_percent():
-    pr = lambda s, p: rd.pressure(_f(spot_cvd_pct={"7d": D(s)}, cvd_perps_pct={"7d": D(p)}), "7d")  # noqa: E731
+    pr = lambda s, p: rd.pressure(_f(spot_cvd_pct={"7d": D(s)}, cvd_perps_pct={"7d": D(p)},  # noqa: E731
+                                     volume_spot={"7d": D("2e6")}), "7d")
     assert pr("2", "-2") == rd.said("Spot buying, perps selling", rd.HOT)
     assert pr("-3", "4")["words"] == "Spot selling, perps buying"
     assert pr("5", "2")["words"] == "Buying on both" and pr("-2", "-9")["words"] == "Selling on both"
     assert pr("11.9", "-1.99") == rd.said("No clear pressure", rd.USUAL) and pr("1.9", "-8")["words"] == "No clear pressure"
     assert rd.pressure(_f(cvd_perps_pct={"7d": D(-3)}), "7d")["words"] == rd.NOT_AVAILABLE
     assert rd.pressure(_f(spot_cvd_pct={"7d": D(3)}), "7d")["words"] == rd.NOT_AVAILABLE
-    #: THE BROWSER'S SPOT SHARE, read when the facts pass has none (the 24h live path)
-    assert rd.pressure(_f(cvd_perps_pct={"24h": D(-3)}), "24h", spot=D(20))["words"] == "Spot buying, perps selling"
+    #: THE BROWSER'S SPOT SHARE AND VOLUME, read when the facts pass has none (the 24h live path)
+    assert rd.pressure(_f(cvd_perps_pct={"24h": D(-3)}), "24h", spot=D(20),
+                       spot_volume=D("6e6"))["words"] == "Spot buying, perps selling"
+
+
+def test_pressure_under_the_spot_floor_is_not_evaluated():
+    """REVIEW 2, IMPORTANT 4: Markets' own floor (`readings.SPOT_FLOOR`, metrics mandate §0quater.5 — $1M of spot volume
+    on the period): a share of a smaller volume reads nothing — « Not available », never « Spot buying » nor « usual »;
+    the spot volume not read, the same."""
+    f = lambda vs: _f(spot_cvd_pct={"24h": D(9)}, cvd_perps_pct={"24h": D(-5)},  # noqa: E731
+                      **({"volume_spot": {"24h": D(vs)}} if vs else {}))
+    assert rd.pressure(f("999999"), "24h") == rd.said(rd.NOT_AVAILABLE, rd.NA)
+    assert rd.pressure(f(None), "24h") == rd.said(rd.NOT_AVAILABLE, rd.NA)
+    assert rd.pressure(f("1000000"), "24h")["words"] == "Spot buying, perps selling"
+    assert rd.spot_floor() == 1_000_000
+    assert rd.pressure(_f(cvd_perps_pct={"24h": D(-5)}), "24h", spot=D(9), spot_volume=D(5e5)) == rd.said(
+        rd.NOT_AVAILABLE, rd.NA)
 
 
 def test_volatility_against_its_90_days():
@@ -217,20 +233,98 @@ def test_data_s_collapsed_rows_say_words_only_and_each_detail_one_source():
     assert '<span class="mn">Open interest % · 24h</span><span class="mv"><b class="neg">−3.5%</b>' in html
 
 
-def test_a_value_not_read_is_never_zero_and_the_browser_s_reads_wait_as_not_available():
-    """Nothing kept but the type: every question not available, every rule's measure named « Not available », no 0; the
-    spot CVD and the book the browser reads wait in their skeleton, their words ready for each outcome."""
-    f = _f(cvd_perps_pct={"24h": D(-3)}, cvd_perps={"24h": D(-1e6)})
-    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair="AVAXUSDT", books="binance-spot:AVAXUSDT")
-    shown = re.findall(r'<span class="s (\w+)"[^>]*><span class="w">([^<]+)', html)
-    assert {t for t, _w in shown} == {"na"} and {w for _t, w in shown} == {"Not available"}
-    assert not re.search(r">\$?0(\.0+)?%?<", html)
-    assert 'data-sk="cvd" data-dq data-fail="Not available" data-pair="AVAXUSDT"' in html
-    assert 'data-sk="book" data-fail="Not available"' in html
-    live = html.split('data-q="pressure"')[1].split("</summary>")[0]
-    assert ('data-iq="cvd" data-cut="2" data-up="Spot buying, perps selling" data-up-tone="hot" '
-            'data-down="Selling on both" data-down-tone="hot" data-flat="No clear pressure" data-flat-tone="usual"') in live
-    #: THE SAME RULE IN THE BROWSER: its cut is `readings.PRESSURE`, its words the server's
+H = 3_600_000
+PASS_MS = 1_790_899_200_000 + 25 * 60_000            # an hourly pass at 12:25 UTC: its windows end at 12:00
+
+
+def _pending_tab(**k):
+    f = _f(cvd_perps_pct={"24h": D(-3)}, cvd_perps={"24h": D(-1e6)}, **k)
+    return asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair="AVAXUSDT", books="binance-spot:AVAXUSDT",
+                               extra={"t_ms": PASS_MS})
+
+
+def test_a_read_still_pending_shows_the_blur_never_not_available():
+    """REVIEW 2, IMPORTANT 1: the book's and the spot CVD's lines leave the server with the product's blurred placeholder
+    (`oi-sk`) — never « Not available » (dimmed) nor the funding's words alone before the browser's read; their words for
+    each outcome ready, « fail » among them: the funding's words alone for the book, « Not available » for the pressure."""
+    html = _pending_tab(funding=D("0.000012"))
+    book = html.split('data-q="book"')[1].split("</summary>")[0]
+    press = html.split('data-q="pressure"')[1].split("</summary>")[0]
+    for line in (book, re.search(r'<span class="s [^>]*data-p="24h"[^>]*>.*?</span></span>', press).group(0)):
+        assert '<span class="w oi-sk" aria-busy="true"></span>' in line and "Not available</span>" not in line, line
+    assert "Longs pay</span>" not in book and 'data-fail="Longs pay" data-fail-tone="usual"' in book
+    assert 'data-fail="Not available" data-fail-tone="na"' in press
+    #: NOTHING THE BROWSER READS (no venue): « Not available » at once, as the field really absent
+    plain = asset_page.data_tab("AVAX", _f(), oi_total=None, capture={}, cvd_pair=None, books=None)
+    assert "oi-sk" not in plain.split('data-q="book"')[1].split("</summary>")[0]
+    #: THE BROWSER: the placeholder done before the words, « fail » on a failed read
     from openinterests.research.momentum_breakout import ui
-    assert "function oiIQ(kind,x)" in ui.LIVE_JS and 'oiIQ("cvd",sh)' in ui.LIVE_JS and 'oiIQ("book",p)' in ui.LIVE_JS
+    assert "oiSk.done(t);t.textContent=w" in ui.LIVE_JS
+    assert ui.LIVE_JS.count('oiIQ("cvd",null)') == 1 and ui.LIVE_JS.count('oiIQ("book",null)') == 1
+
+
+def test_the_spot_and_perps_shares_cross_only_over_windows_ending_together():
+    """REVIEW 2, IMPORTANT 5: the browser's spot share is over six CLOSED 4h candles, the perps' over the pass's last
+    closed hours: the line says where the perps' window ends (`data-end`, the pass's hour) and the spot floor
+    (`data-floor`); the browser crosses them only when its window ends there, else « fail » — « Not available »."""
+    html = _pending_tab()
+    press = html.split('data-q="pressure"')[1].split("</summary>")[0]
+    assert f'data-end="{PASS_MS // H * H}" data-floor="1000000"' in press
+    from openinterests.research.momentum_breakout import ui
+    assert "end:+k[5][0]+H4" in ui.LIVE_JS
+    assert "c.vol>=(+q.dataset.floor||0)&&c.end===+q.dataset.end" in ui.LIVE_JS
+    #: THE PASS'S HOUR NOT KNOWN: nothing to cross — not available at once, no placeholder waiting for ever
+    unknown = asset_page.data_tab("AVAX", _f(cvd_perps_pct={"24h": D(-3)}, cvd_perps={"24h": D(-1e6)}), oi_total=None,
+                                  capture={}, cvd_pair="AVAXUSDT", books=None)
+    line = unknown.split('data-q="pressure"')[1].split("</summary>")[0]
+    assert "data-iq" not in line and '<span class="s na" data-p="24h"><span class="w">Not available' in line
+
+
+def test_a_type_not_read_keeps_the_pressure_question_not_available():
+    """REVIEW 2, MINOR 6: a late capture says no type — unknown is not absent: six questions, Pressure « Not available »;
+    a type read and not « Crypto », five."""
+    html = asset_page.data_tab("AVAX", {"type": None}, oi_total=None, capture={}, cvd_pair=None, books=None)
+    assert re.findall(r'data-q="(\w+)"', html) == [q for q, _n in rd.QUESTIONS]
+    assert [q for q, *_ in rd.interpret({"type": None}, "24h")] == [q for q, _n in rd.QUESTIONS]
+    stock = asset_page.data_tab("xyz:GOLD", {"type": "Stocks"}, oi_total=None, capture={}, cvd_pair=None, books=None)
+    assert "pressure" not in re.findall(r'data-q="(\w+)"', stock)
+
+
+def test_a_value_not_read_is_never_zero():
+    """Nothing kept but the type: every question not available, every rule's measure named « Not available », no 0."""
+    html = asset_page.data_tab("AVAX", _f(), oi_total=None, capture={}, cvd_pair=None, books=None)
+    shown = re.findall(r'<span class="s (\w+)"[^>]*><span class="w">([^<]+)', html)
+    assert len(shown) == 1 + 4 + 4 + 4 + 1 + 1 and {t for t, _w in shown} == {"na"}
+    assert {w for _t, w in shown} == {"Not available"} and not re.search(r">\$?0(\.0+)?%?<", html)
     assert asset_page.data_tab("AVAX", None, oi_total=None, capture={}, cvd_pair=None, books=None) == ""
+
+
+def test_the_header_says_the_funding_per_hour_as_the_detail():
+    """REVIEW 2, MINOR 8: « 0.0012%/h (10.5% APR) » in the header, « 10.5% APR 0.0012%/h » in Data — one unit."""
+    head = asset_page.head("XMR", {"mark": D(535), "volume": D(1), "oi": D(1), "funding": D("0.000012")})
+    assert "0.0012%/h <span" in head and "10.5% APR" in head
+
+
+def test_conditions_group_under_the_question_data_shows_their_measure_under():
+    """REVIEW 2, IMPORTANT 3: a strategy's conditions are grouped by Data's questions, by their names — a funding
+    condition under « Book & funding », a spot CVD under « Spot / perps pressure » — the question whose detail shows the
+    measure."""
+    cond = lambda m: {"element": "m.x", "params": {"metric": m, "window": "24h"}}  # noqa: E731
+    assert [(n, len(cs)) for n, cs in rd.by_family([cond("funding"), cond("spot_cvd_pct"), cond("oi_change"),
+                                                     cond("volatility"), cond("rsi"), cond("volume_x")])] == [
+        ("Price", 1), ("Activity", 1), ("Positioning change", 1), ("Spot / perps pressure", 1), ("Volatility", 1),
+        ("Book & funding", 1)]
+    assert rd.family_of({"element": "m.reading", "params": {"reading": "Spot bid"}}) == "pressure"
+    #: EVERY MEASURE A CONDITION READS HAS ITS QUESTION, and Data shows it in that question's detail
+    every = {m for ms in rd.MEASURES.values() for m in ms}
+    assert every <= set(rd.QUESTION_OF)
+    label = {"funding": "Funding", "oi_change": "Open interest %", "oi": "Open interest $", "volume_spot": "Volume Spot $",
+             "spot_cvd": "CVD Spot $", "cvd_perps": "CVD Perps $", "volume_usd": "Volume Perps $",
+             "volume_x": "Volume vs usual", "volatility": "Volatility · 1D", "rsi": "RSI 14", "adx": "ADX 14"}
+    f = _f(funding=D("0.00001"), oi=D(5e6), oi_change={"24h": D(1)}, volume_spot={"24h": D(5e6)},
+           spot_cvd={"24h": D(1e5)}, cvd_perps={"24h": D(1e5)}, volume_usd={"24h": D(1e7)}, volume_x={"24h": D(1)},
+           volatility={"1D": D(3)}, rsi={"1D": D(50)}, adx={"1D": D(20)})
+    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
+    detail = {q: d for q, d in re.findall(r'<details class="dq" data-q="(\w+)">(.*?)</details>', html)}
+    for m, name in label.items():
+        assert f'<span class="mn">{name}' in detail[rd.QUESTION_OF[m]], (m, rd.QUESTION_OF[m])

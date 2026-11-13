@@ -272,42 +272,70 @@ def _book(bids, asks):
     return json.dumps({"bids": [[str(p), str(q)] for p, q in bids], "asks": [[str(p), str(q)] for p, q in asks]})
 
 
-def _klines(now_s: float, quote="100", taker_buy="60"):
-    """Eight 4h candles of Binance spot, the last six closed: Σ (2 × taker buy − quote) = +20 % of the volume."""
-    h4 = 4 * 3600 * 1000
-    first = int(now_s * 1000) // h4 * h4 - 7 * h4
-    return json.dumps([[first + i * h4, "1", "1", "1", "1", "1", first + (i + 1) * h4 - 1, quote, 1, "1", taker_buy, "0"]
+H4 = 4 * 3_600_000
+
+
+def _klines(end_ms: int, quote="1000000", taker_buy="600000"):
+    """Eight closed 4h candles of Binance spot ending at `end_ms`: Σ (2 × taker buy − quote) = +20 % of the volume."""
+    first = end_ms - 8 * H4
+    return json.dumps([[first + i * H4, "1", "1", "1", "1", "1", first + (i + 1) * H4 - 1, quote, 1, "1", taker_buy, "0"]
                        for i in range(8)])
+
+
+def _data_scene(tmp_path):
+    """AVAX with its hourly pass at a 4h close (`end`): the perps' 24h window ends where Binance's six 4h candles do."""
+    s = scene(tmp_path)
+    end = round(s.now_ms() / H4) * H4
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": end, "markets": {"AVAX": {
+        "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "1W": "47.9"},
+        "adx": {"1D": "31"}, "levels": {"EMA 20 · 1D": "9.8", "EMA 50 · 1D": "9.1", "SMA 200 · 1D": "11"},
+        "volume_x": {"24h": "2.5", "7d": "1.2"}, "volume_usd": {"7d": "20500000"}, "cvd_perps": {"24h": "-3000000"},
+        "cvd_perps_pct": {"24h": "-3"}, "volatility": {"1D": "4.2"}, "volatility_x": {"90d": "0.6"}}}}))
+    return s, end
+
+
+def _venues(end, *, book=True):
+    """The public venues as the browser reads them: the book, Binance's 4h candles ending at `end`."""
+    depth = _book([(10.5, 1000)], [(10.6, 100)])
+
+    def answer(r):
+        u = r.request.url
+        if ("depth" in u or "/book" in u) and book:
+            return r.fulfill(status=200, content_type="application/json", body=depth)
+        if "klines" in u:
+            return r.fulfill(status=200, content_type="application/json", body=_klines(end))
+        return r.abort()
+    return answer
 
 
 @pytest.mark.journey
 def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source(tmp_path, sdk_types, browser):
     """FRAMING 61, §2 (direction ratified by Vincent on 2026-11-13: « interprétations repliées, valeurs dans le
     détail »): collapsed, each question says one interpretation in words — no value, no source —; the browser's own
-    reads (the book, the spot CVD) turn their « Not available » into words; a tap opens the measures and ONE source line;
-    the band changes the period-bound words alone — never Markets' setting (no request), the chart's unit; the ⓘ opens
-    Positioning's warning without opening its row."""
-    import time
-    s = scene(tmp_path)
-    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
-        "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "1W": "47.9"},
-        "adx": {"1D": "31"}, "levels": {"EMA 20 · 1D": "9.8", "EMA 50 · 1D": "9.1", "SMA 200 · 1D": "11"},
-        "volume_x": {"24h": "2.5", "7d": "1.2"}, "volume_usd": {"7d": "20500000"}, "cvd_perps": {"24h": "-3000000"},
-        "cvd_perps_pct": {"24h": "-3"}, "volatility": {"1D": "4.2"}, "volatility_x": {"90d": "0.6"}}}}))
+    reads (the book, the spot CVD) blurred while pending (review 2, IMPORTANT 1), then words; a tap opens the measures
+    and ONE source line; the band changes the period-bound words alone — never Markets' setting (no request), the
+    chart's unit; the ⓘ opens Positioning's warning without opening its row."""
+    s, end = _data_scene(tmp_path)
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
-    book = _book([(10.5, 1000)], [(10.6, 100)])
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.fulfill(status=200, content_type="application/json",
-                                                                              body=book) if "depth" in r.request.url
-            or "/book" in r.request.url else r.fulfill(status=200, content_type="application/json",
-                                                       body=_klines(time.time())) if "klines" in r.request.url
-            else r.abort())
+    held, answer, gate = [], _venues(end), {"open": False}
+    #: THE VENUES' ANSWERS HELD (the book, Binance's candles), every other outside request refused at once
+    venue = re.compile(r"depth|/book|klines")
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: answer(r) if gate["open"] or not venue.search(
+        r.request.url) else held.append(r))
     posts = []
     p.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "127.0.0.1" in r.url else None)
-    p.goto(srv.url())
+    p.goto(srv.url(), wait_until="domcontentloaded")
     said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
-    p.wait_for_function("""() => !document.querySelector('.dq[data-q="book"] .s.na')
-                                 && !document.querySelector('.dq[data-q="pressure"] .s[data-p="24h"].na')""")
+    #: THE READS PENDING: the blur, never « Not available » nor the funding's words alone
+    p.wait_for_function("() => document.querySelector('.dq[data-q=\"book\"] .s .w.oi-sk')")
+    for q in ("book", "pressure"):
+        line = p.locator(f'.dq[data-q="{q}"] > summary .s:visible')
+        assert line.locator(".w.oi-sk").count() == 1 and said(q) == "", q
+    gate["open"] = True
+    for r in list(held):
+        answer(r)
+    p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
     assert said("price") == "Uptrend · 1D\nfirm trend · still below its 200-day"
     assert said("activity") == "Heavy volume · 2.5× the usual" and said("positioning") == "Not available"
     assert said("pressure") == "Spot buying, perps selling" and said("volatility") == "Volatility compressed"
@@ -344,6 +372,28 @@ def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source
     p.wait_for_selector(".cpop")
     assert "who opens or closes" in p.inner_text(".cpop") and "Common readings" in p.inner_text(".cpop")
     assert p.evaluate("""document.querySelector('.dq[data-q="positioning"]').open""") is False
+    srv.server.shutdown()
+
+
+@pytest.mark.journey
+def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_path, sdk_types, browser):
+    """REVIEW 2, IMPORTANTS 1 AND 5: the book unreadable — the funding's words alone; Binance's six closed 4h candles
+    ending 4 hours before the pass's hour — the two shares not crossed, « Not available », the spot value still in the
+    detail over its own window."""
+    s, end = _data_scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end - H4, book=False))
+    p.goto(srv.url())
+    p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
+    said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
+    assert said("book") == "Shorts pay" and said("pressure") == "Not available"
+    assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
+    p.click('.dq[data-q="pressure"] > summary')
+    spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()
+    assert " ".join(spot.split()) == "20% of vol. +$1.2M"
+    p.click('.dq[data-q="book"] > summary')
+    assert p.inner_text('.dq[data-q="book"] .mr:has-text("OB depth") .mv') == "Not available"
     srv.server.shutdown()
 
 
