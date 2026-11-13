@@ -159,7 +159,8 @@ def fiche(root, ident) -> str:
             f'<div class="pbsub">{h(sub(d))}</div>')
     acts = (f'<div class="pbact"><a class="btn wide" href="strategies/{h(ident)}/simple/">Edit</a>'
             f'<a class="btn wide" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
-    return f'{_nav("Playbook")}<div class="pf">{head}{lines}{acts}</div>' + JS
+    #: ITS ACTIONS UNDER ITS NAME (Vincent, 2026-11-13: « je ne vois même pas le bouton Éditer »), never at the bottom
+    return f'{_nav("Playbook")}<div class="pf">{head}{acts}{lines}</div>' + JS
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:

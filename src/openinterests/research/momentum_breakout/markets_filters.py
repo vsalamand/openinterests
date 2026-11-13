@@ -137,34 +137,13 @@ CSS = """
  font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .chd2 .cmeta{color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .top .nsearch{width:36px;height:36px;border:0;background:none}.top .nsearch svg{width:21px;height:21px}
-.lpf{display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 20px);margin:10px 10px 6px 8px;padding:5px 10px;
- border:1px solid var(--oi-up);border-radius:10px;background:rgba(74,222,128,.08);color:var(--oi-up);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;
- text-decoration:none}
-button.lpf{cursor:pointer}.cpop.gpanepop{overflow:auto;width:360px}
-.lpf svg{width:15px;height:15px;stroke:var(--oi-up);fill:none;stroke-width:1.8;stroke-linejoin:round}
 """
-
-
-def pane_words(scope: dict) -> str:
-    scope = scope or {}
-    n = len(scope.get("where") or [])
-    words = [scope.get("tf") or "24h"] + ([type_word(scope["types"])] if scope.get("types") else []) \
-        + ([f"{n} filter{'s' if n > 1 else ''}"] if n else [])
-    return " · ".join(words)
-
-
-def pane_chip(scope: dict) -> str:
-    """THE ASSET PAGE'S LEFT PANE SAYS ITS TIMEFRAME AND FILTERS (independent review of v7: its headers no longer do):
-    « 4h · Crypto · 2 filters »; a tap opens them here, where the column is (Vincent, 2026-11-09: « je m'attends à
-    pouvoir changer le filtre pour la colonne qui est dedans ») — the phone's sheet, its timeframe with it."""
-    return (f'<div id="oifilters" data-mode="pane"><button type="button" class="lpf" data-g="sheet">{FUNNEL}'
-            f'<span>{h(pane_words(scope))}</span></button></div>')
 
 
 #: THE BAR'S SCRIPT: it draws the bar exactly as `bar` writes it, opens its menus — the desktop's anchored, the phone's
 #: sheet a draft —, applies at once and keeps the scope on the server; a reply older than the last change is dropped
 SCRIPT = r"""(function(){
-var O=window.oiColumns,G=document.getElementById("oifilters");if(!O||!G)return;var PANE=G.dataset.mode==="pane";
+var O=window.oiColumns,G=document.getElementById("oifilters");if(!O||!G)return;
 var X=O.ctx(),M=X.M,TF=["1h","4h","24h","7d"],STANDING=["volume_usd","oi"],DOLLARS={oi:1,volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},
   PRESETS={volume_usd:["1M","5M","20M","100M"],oi:["5M","20M","100M","500M"]},SYM={at_least:"≥ ",above:"> ",at_most:"≤ ",below:"< "},
   CHEV='@CHEV@',FUN='@FUN@',CANDLE={"24h":"1D","7d":"1W"},seq=0;
@@ -191,11 +170,7 @@ function grouped(list,attr){var at={};list.forEach(function(m){at[m]=1;});return
 function chip(c){var v=c.v;return label(c)+" "+(c.op==="between"?amount(c.metric,v[0])+"–"+amount(c.metric,v[1]):SYM[c.op]+amount(c.metric,v[0]));}
 function tword(t){return !t.length?"All":t.length<=2?t.join(", "):t[0]+" +"+(t.length-1);}
 function S(){var c=O.config();return c.scope||{tf:"24h",types:[],where:[]};}
-//: AN ASSET'S LEFT PANE: its chip, as `pane_chip` writes it
-function pwords(sc){var n=(sc.where||[]).length;return [sc.tf||"24h"].concat((sc.types||[]).length?[tword(sc.types)]:[])
-  .concat(n?[n+" filter"+(n>1?"s":"")]:[]).join(" · ");}
 function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={},n=(ty.length?1:0)+wh.length;
-  if(PANE){G.innerHTML='<button type="button" class="lpf" data-g="sheet">'+FUN+"<span>"+esc(pwords(sc))+"</span></button>";return;}
   wh.forEach(function(c){by[c.metric]=c;});
   var tfc='<button type="button" class="gch gtfc" data-g="tf">'+esc(tf)+CHEV+"</button>";
   var row=vchip()+'<button type="button" class="gch'+(ty.length?" on":"")+'" data-g="types">'+esc(tword(ty))+CHEV+"</button>"+tfc+'<span class="gsep"></span>'
@@ -229,7 +204,7 @@ function close(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
 function open(anchor,html){close();P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.innerHTML=html;
   if(window.innerWidth<900||!anchor){SC=document.createElement("div");SC.className="cscrim";SC.onclick=close;document.body.appendChild(SC);
     P.classList.add("sheet");document.body.appendChild(P);return P;}
-  var r=anchor.getBoundingClientRect();if(PANE){P.classList.add("gpanepop");P.style.maxHeight=(innerHeight-r.bottom-20)+"px";}
+  var r=anchor.getBoundingClientRect();
   document.body.appendChild(P);var w=P.offsetWidth;
   P.style.top=(window.scrollY+r.bottom+6)+"px";P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";return P;}
 //: THE TYPES OFFERED: the capture's, and those chosen even when absent from it (independent review of L3: never one
@@ -295,8 +270,8 @@ function paint(focus){var all=present();
   var ms=STANDING.concat(DR.where.map(function(c){return c.metric;}).filter(function(m){return STANDING.indexOf(m)<0;}))
     .concat(DR.extra.filter(function(m){return STANDING.indexOf(m)<0&&!dcond(m);}));
   //: in an asset's pane, the timeframe too — the bar is not there
-  var tfs=PANE?'<div class="gsec"><div class="pl">Timeframe</div><div class="pseg">'+TF.map(function(t){return '<button type="button" data-dtf="'+t+'" class="'+(t===DR.tf?"on":"")+'">'+t+"</button>";}).join("")+"</div></div>":"";
-  var p=open(PANE?G.querySelector(".lpf"):null,'<div class="ph3">Filters</div>'+tfs+types+ms.map(sec).join("")+'<button type="button" class="padd" data-dadd="1">+ Filter</button>'
+  var tfs="";
+  var p=open(null,'<div class="ph3">Filters</div>'+tfs+types+ms.map(sec).join("")+'<button type="button" class="padd" data-dadd="1">+ Filter</button>'
     +'<div class="pfoot"><button type="button" class="pno" data-dclear="1">Clear</button><button type="button" class="pgo" data-show="1">Show '+count()+" markets</button></div>");
   if(focus){var f=p.querySelector('[data-sec="'+focus+'"]');if(f)p.scrollTop=f.offsetTop-60;}
   p.oninput=function(e){var i=e.target.closest(".pv");if(!i)return;var m=i.dataset.m,c=read(p,m,Object.assign(keepOf(m,dcond(m)),DR.keep[m]||{}));
@@ -308,7 +283,7 @@ function paint(focus){var all=present();
       DR.keep[m2].unit=b.dataset.unit;if(c2)c2.unit=b.dataset.unit;paint(m2);return;}
     if(t.closest("[data-dadd]")){var used={};DR.where.forEach(function(c){used[c.metric]=1;});DR.extra.forEach(function(x){used[x]=1;});
       var list=Object.keys(M).filter(function(m){return STANDING.indexOf(m)<0&&!used[m];});
-      var q=open(PANE?G.querySelector(".lpf"):null,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-dpick")+"</div>");
+      var q=open(null,'<div class="ph3">Filter</div><div class="plist">'+grouped(list,"data-dpick")+"</div>");
       q.onclick=function(e2){var z=e2.target.closest("[data-dpick]");if(z){DR.extra.push(z.dataset.dpick);paint(z.dataset.dpick);}};
       //: closing the list goes back to the sheet, its draft kept (independent review of L3)
       if(SC)SC.onclick=function(){paint();};return;}

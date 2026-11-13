@@ -1111,7 +1111,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     live, strategies, untraded = ideas or ([], [], frozenset())
     from . import markets_filters
     #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
-    left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope"))
+    #: THE COLUMN STARTS WITH ITS HEADER (Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche
+    #: car ça casse l'UI ») — its scope still applies; it is set in Markets
+    left = ('<aside class="lp">'
             + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
             + '<div class="board">' + ((columns.ideas_column(live, table, shown[i], strategies=strategies, states=states,
                                                              index=i, scope=cfg.get("scope"), untraded=untraded,
@@ -1261,8 +1263,15 @@ function post(changes,say,done){Object.keys(changes).forEach(function(k){pending
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
 //: « USE THIS PLAN » (Trade Ideas mandate §5.3): the idea's plan and origin into this preparation, as one change — the
 //: block's own answer then draws its figures; the only gesture that fills it from an idea
+//: USED, THEN SAID (Vincent, 2026-11-13: « aucune interaction, aucune animation […] le bouton pour continuer est caché »):
+//: once the block holds the plan, the idea's card folds, the trade block comes forward, marked a moment, its button in reach
 document.addEventListener("click",function(e){var u=e.target.closest&&e.target.closest("[data-use]");if(!u||u.disabled)return;
-  var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}post(plan,null);});
+  var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}var card=u.closest(".idea");
+  //: after the answer has redrawn the block (its callbacks run just before), never on the block it replaces
+  post(plan,null,function(){setTimeout(function(){if(card)card.classList.add("used");var b=document.getElementById("oiprep");if(!b)return;
+    var still=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;b.classList.add("flash");
+    setTimeout(function(){b.classList.remove("flash");},1600);b.scrollIntoView({block:"nearest",behavior:still?"auto":"smooth"});
+    var go=b.querySelector(".go:not([disabled])");if(go)go.focus({preventScroll:true});},0);});});
 //: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
 //: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
 function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=+i.value,m=i.dataset.max?+i.dataset.max:Infinity;
@@ -1789,6 +1798,8 @@ CSS = """
 .tri .tfbar button.on{background:none;color:var(--oi-up);font-weight:600}
 .tri .chartcard{border:0;background:none;padding:0}
 .tri .chartbox{position:relative}
+#oiprep.flash{box-shadow:0 0 0 2px var(--oi-up);transition:box-shadow .3s}
+@media (prefers-reduced-motion: reduce){#oiprep.flash{transition:none}}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}

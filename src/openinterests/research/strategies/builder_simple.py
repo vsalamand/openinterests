@@ -64,7 +64,10 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
             "windows": list(readings.WINDOWS), "facts": readings.FACTS,
             "levels": LEVEL_NAMES, "periods": list(LEVEL_PERIODS)}
     payload = json.dumps(data).replace("</", "<\\/")
-    return (f'{nav("Playbook")}<div class="sbb">'
+    #: BEING EDITED, NEVER RELOADED BY THE MINUTE (Vincent, 2026-11-13: « le builder saute et ça m'efface la fenêtre de
+    #: sélection des conditions »): the marker the site's refresh reads (`builder_page.STILL`)
+    from .builder_page import STILL
+    return (f'{nav("Playbook")}{STILL}<div class="sbb">'
             '<div class="btop"><div class="brow"><h1 id="bname" role="button" tabindex="0"></h1><div class="bst" id="bstates"></div>'
             '<button class="bbtn pri" id="bsave">Save</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div>'
@@ -189,7 +192,7 @@ function render(){
     '<div class="kcardlist rrows r-entry">'+row("trigger",(lo()?"Breakout":"Breakdown"),U[F.unit]+" close "+(lo()?"above the high":"below the low")+" of "+F.n+" candles")+"</div></div>";
   h+='<div class="rsec" id="rsec-plan">'+head("plan",null,false)+'<div class="rsub">Exits and size</div><div class="kcardlist rrows r-plan">'+
     row("entry","Entry","Limit up to "+F.entry_pct+" % "+(lo()?"above":"below")+" the close")+row("stop","Stop",stopWords())+row("target","Target",targetWords())+
-    row("validity","Validity",F.candles+" candles")+'<a class="prow" href="portfolio/risk/"><span class="pk">Size</span><span class="pv">Your risk settings</span><span class="chev">›</span></a></div></div>';
+    row("validity","Validity",F.candles+" candles")+row("size","Size","Your risk settings",null,true)+'</div></div>';
   el("bcrit").innerHTML=h;panel();wire();}
 function wire(){var box=el("bcrit"),each=function(q,f){Array.prototype.forEach.call(box.querySelectorAll(q),f);};
   each("[data-dir]",function(b){b.onclick=function(){if(F.direction!==b.dataset.dir){F.direction=b.dataset.dir;auto();changed();}};});

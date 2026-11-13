@@ -177,12 +177,6 @@ def test_the_search_is_in_the_navigation_bar_of_every_page():
     assert 'class="rhead gfh"' in files["index.html"] and 'href="search.html"' not in files["index.html"].split('<div class="page')[1].split('<nav class="tabs">')[0]
 
 
-def test_the_asset_page_left_pane_says_its_scope_back_to_markets():
-    chip = mf.pane_chip(SCOPE)
-    assert 'data-g="sheet"' in chip and "4h · Crypto · 3 filters" in chip
-    assert "24h" in mf.pane_chip(None)
-
-
 # -- in a real browser ---------------------------------------------------------------------------------------------
 
 playwright = pytest.importorskip("playwright.sync_api")
@@ -537,17 +531,3 @@ def _asset_scene(tmp_path):
     return scene, page
 
 
-def test_the_pane_s_chip_opens_the_filters_over_the_column_and_keeps_them(tmp_path, browser):
-    scene, _page = _asset_scene(tmp_path)
-    url = scene.serve().replace("index.html", "asset/btc.html")
-    p = _open(browser, url)
-    assert p.inner_text("aside.lp .lpf") == "24h"
-    p.click("aside.lp .lpf")
-    assert p.url.endswith("asset/btc.html")                            # never sent back to Markets
-    p.click('.cpop [data-dtf="4h"]')
-    p.click('.cpop [data-dty="Commodities"]')
-    p.click(".cpop [data-show]")
-    _settled(p)
-    assert columns.load(scene.root)["scope"] == {"tf": "4h", "types": ["Commodities"], "where": []}
-    assert p.inner_text("aside.lp .lpf") == "4h · Commodities"
-    assert re.findall(r'data-coin="([^"]+)"', p.inner_html("aside.lp .board")) == ["xyz:GOLD"]
