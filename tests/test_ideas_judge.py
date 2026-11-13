@@ -202,7 +202,7 @@ def test_the_book_is_written_whole_and_drops_old_ended_ideas(tmp_path):
     book["ideas"][f"spot-bid-breakout-X-{C}"]["end"] = {"reason": ideas.STOP, "at_ms": C}
     ideas.save(tmp_path, book, now_ms=C + ideas.KEEP_ENDED_MS + 1)
     assert ideas.load(tmp_path)["ideas"] == {}
-    assert ideas.load(tmp_path / "none") == {"ideas": {}, "judged": {}}
+    assert ideas.load(tmp_path / "none") == {"ideas": {}, "judged": {}, "how": {}}
 
 
 def test_the_starting_strategies_are_switched_on_once_and_stay_off_once_switched_off(tmp_path):

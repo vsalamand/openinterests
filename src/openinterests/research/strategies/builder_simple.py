@@ -1,10 +1,11 @@
 """THE BUILDER OF THE FOUR PARTS (Trade Ideas mandate §6.4; Vincent's GO of 2026-11-12: « en reprenant les composants du
 Builder déjà validé »): the validated Builder's components (`builder_page`, mockups 42 rev. 4) on a simple strategy —
 its top bar (the name, Active, Save), its rail, its sections each with its colour, its cards with their « On » switch,
-its « + Add » sheet, its Plan's rows and their sheets, its Preview and « Run ». Context and Setup read Data's families,
+its « + Add » sheet, its Plan's rows and their sheets, its Check and « Run ». Its Conditions read Data's families,
 measures, readings and levels (`readings.MEASURES`, `readings.LEVELS`); the Trigger, a close beyond N candles; the Plan,
 §6.4's (`composition`'s kinds). The page posts its fields to the editor (`/api/strategies/<id>/simple`) and its preview
-to `/api/strategies/ideas-preview` — the judge of the ideas produced, on what the hourly pass kept."""
+to `/api/strategies/ideas-preview` — the Check (D4): Conditions → Trigger now on what the hourly pass kept, and the ideas
+the rules in service produced at the last close."""
 from __future__ import annotations
 
 import json
@@ -69,7 +70,7 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div>'
             '<div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain"><div id="bcrit"></div></main>'
             '<aside class="bpv" id="bpv"></aside></div>'
-            '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span>Preview</span><span>⌃</span></button></div>'
+            '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span>Check</span><span>⌃</span></button></div>'
             f'<script id="sbdata" type="application/json">{payload}</script>{SCRIPT}')
 
 
@@ -198,22 +199,39 @@ function wire(){var box=el("bcrit"),each=function(q,f){Array.prototype.forEach.c
   each("[data-card]",function(r){r.onclick=function(){var p=r.dataset.card.split(":");editCard(p[0],+p[1]);};});
   each("[data-plan]",function(r){r.onclick=function(){editPlan(r.dataset.plan);};});
   Array.prototype.forEach.call(el("brail").querySelectorAll("[data-sec]"),function(b){b.onclick=function(){var t=el("rsec-"+b.dataset.sec);if(t)t.scrollIntoView({behavior:"smooth"});};});}
-// ---- the preview: the ideas the rules would give at their last close, the judge's own ---------------------------------
+// ---- the check (D4, Vincent 2026-11-13): Conditions → Trigger now, the markets, the instants; apart, the ideas the rules
+// ---- in service really produced at the last close — never presented as the draft's -----------------------------------
 function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false});}catch(x){return "";}}
-function panel(){var h='<div class="bpvh"><h3>Preview</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
+var ALL=false;
+function nums(o){return '<span class="pass">'+o.hold+' hold</span><span>'+o.no+" don't</span><span class=\"undecidable\">"+o.no_data+" no data</span>";}
+function slugOf(c){return c.toLowerCase().replace(/:/g,"-");}
+function produced(P,u){if(!D.id)return '<small>Not saved: no idea comes from these rules yet</small>';if(!P)return "";
+  var at=u+" close "+hm(P.close_ms),say=P.state==="judged"?"Judged at "+hm(P.at_ms)+" · "+(P.ideas.length?P.ideas.length+(P.ideas.length===1?" idea":" ideas")+" · "+P.ideas.map(function(c){return c.replace(/^[a-z]+:/,"");}).join(", "):"no idea")+
+      (P.late?" · "+P.late+(P.late===1?" market":" markets")+" not judged, data late":""):
+    P.state==="late"?"Not judged · the data came after "+hm(P.close_ms+75*60000):
+    P.state==="pending"?"Judged by "+hm(P.until_ms):"No idea can come from it now · next close "+hm(P.next_ms);
+  //: THE OBJECTION (Vincent, 2026-11-13): an idea of the past is the rules' in service then, never the draft's
+  var who=(P.version&&P.version!==P.saved)?"From version "+P.version+", before your last save":DIRTY?"From the saved rules, not your changes":"";
+  return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div><small>'+esc(say)+"</small>"+(who?"<small>"+esc(who)+"</small>":"")+
+    (P.active?"":"<small>Inactive: its rules produce no idea</small>")+"</div>";}
+function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
   '<button class="bbtn'+(PV&&PV.fresh&&!BUSY?"":" pri")+'" id="brun"'+(BUSY?" disabled":"")+">"+(BUSY?'<span class="spin" aria-hidden="true"></span>Running…':"Run")+"</button>"+
-  '<button class="bbtn" id="bpvclose" aria-label="Close the preview">×</button></div>';
+  '<button class="bbtn" id="bpvclose" aria-label="Close the check">×</button></div>';
   if(PV&&PV.say)h+='<p class="bstatus no">'+esc(PV.say)+"</p>";
-  else if(PV){var u=PV.unit==="4h"?"4H":"Daily",at=u+" close "+hm(PV.close_ms);
-    h+=PV.ideas.length?PV.ideas.map(function(i){var l=i.direction==="long";return '<div class="bres"><div class="brh"><b>'+esc(i.coin.replace(/^[a-z]+:/,""))+
-      '</b><span class="'+(l?"pass":"fail")+'">'+(l?"Long":"Short")+"</span></div><small>"+esc(at)+" · "+(l?"above ":"below ")+esc(i.level_text)+"</small></div>";}).join("")
-      :'<div class="bres"><div class="brh"><b>'+(PV.late&&!PV.no_signal&&!PV.undecided?esc(at)+" already judged":"No idea at the "+esc(at))+"</b></div>"+
-        (PV.late&&!PV.no_signal&&!PV.undecided?"<small>Next: "+u+" close "+hm(PV.close_ms+(PV.unit==="4h"?4:24)*3600000)+"</small>":"")+"</div>";
-    h+='<p class="bstatus">'+[PV.markets+" markets",PV.ideas.length+(PV.ideas.length===1?" idea":" ideas"),PV.no_signal+" no signal",PV.undecided+" data missing"]
-      .concat(PV.late?[PV.late+" already judged"]:[]).join(" · ")+"</p>";}
-  el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};}
+  else if(PV){var u=PV.unit==="4h"?"4H":"Daily",d=PV.data_ms,c=PV.conditions,t=PV.trigger,close=hm(PV.close_ms);
+    h+='<p class="bstatus">Now · data of '+(d?hm(d[0])+(hm(d[0])!==hm(d[1])?"–"+hm(d[1]):""):"—")+"</p>";
+    h+='<div class="bres bstep"><div class="brh"><b>Conditions</b><small>'+PV.markets+" markets over its volume</small></div><div class=\"bnums\">"+nums(c)+"</div></div>";
+    h+='<div class="bres bstep"><div class="brh"><b>Trigger</b><small>of the '+c.hold+" · "+u+" close "+esc(close)+'</small></div><div class="bnums">'+nums(t)+"</div></div>";
+    if(PV.list.length){var l=ALL?PV.list:PV.list.slice(0,6);
+      h+='<div class="blist"><div class="blt">Conditions hold · '+PV.list.length+"</div>"+l.map(function(m){
+        var w=m.trigger==="hold"?'<small class="pass">Trigger at '+esc(close)+"</small>":m.trigger==="no"?"<small>No trigger at "+esc(close)+"</small>":'<small class="undecidable">No data at '+esc(close)+"</small>";
+        return '<a class="brow2" href="/asset/'+esc(slugOf(m.coin))+'/"><span>'+esc(m.coin.replace(/^[a-z]+:/,""))+"</span>"+w+"</a>";}).join("")+
+        (PV.list.length>6&&!ALL?'<button class="bmore" id="bmore">All '+PV.list.length+"</button>":"")+"</div>";}
+    h+=produced(PV.produced,u);}
+  el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};
+  if(el("bmore"))el("bmore").onclick=function(){ALL=true;panel();};}
 function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify({fields:F})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;panel();})
+  body:JSON.stringify({fields:F,id:D.id})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;ALL=false;panel();})
   .catch(function(){BUSY=false;PV={say:"Not read"};panel();});}
 el("bsheet").onclick=function(){el("bpv").classList.add("open");};
 // ---- the top bar: the name, Active, Save -----------------------------------------------------------------------------
@@ -231,6 +249,14 @@ el("bsave").onclick=function(){var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9
 auto();render();})();</script>"""
 
 CSS = """<style>
+.sbb .bstep .brh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.sbb .bstep .brh small{display:inline;text-align:right}
+.sbb .bnums{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px;font-size:var(--oi-fs-sm)}
+.sbb .blist{border:1px solid var(--oi-line);border-radius:10px;margin:10px 0;overflow:hidden}
+.sbb .blt{padding:8px 12px;font-size:var(--oi-fs-xs);color:var(--oi-sub);border-bottom:1px solid var(--oi-line)}
+.sbb .brow2{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--oi-line);
+ color:var(--oi-text);text-decoration:none;font-size:var(--oi-fs-sm)}.sbb .brow2:last-child{border-bottom:0}.sbb .brow2 small{color:var(--oi-sub)}
+.sbb .bmore{display:block;width:100%;background:none;border:0;padding:8px 12px;text-align:left;color:var(--oi-blue);font:inherit;
+ font-size:var(--oi-fs-xs);cursor:pointer}.sbb .bprod small{margin-top:2px}
 .sbb .rfam{font-size:var(--oi-fs-xs);color:var(--oi-sub);margin:12px 0 6px}
 .sbb .btop{position:static}.sbb #bname{cursor:pointer}
 /* CENTRED ON A DESKTOP, as the account's pages; the name whole, on two lines if it must (never cut) */
