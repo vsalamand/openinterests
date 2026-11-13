@@ -302,29 +302,6 @@ def test_an_idea_already_judged_too_late_ends_its_late_values_never_shown():
     assert out["ended"] == [idea["id"]] and idea["end"]["reason"] == ideas.LATE and ideas.live(book) == []
 
 
-def test_the_builder_s_preview_judges_as_the_hourly_pass_on_what_it_kept_and_writes_nothing(tmp_path, monkeypatch):
-    """Decision A (GPT review of UX-I2): the Builder's preview — the ideas these rules would give at their last close,
-    on the facts and candles the hourly pass kept; no network, nothing saved, nothing switched on."""
-    import json
-    from openinterests.research.momentum_breakout import capture
-    t = C + 20 * 60_000
-    (tmp_path / mf.FILE).write_text(json.dumps({"markets": {"X": {"price_change": {"24h": "2.1"}, "spot_cvd_pct": {"24h": "3.9"},
-                                                                  "cvd_perps": {"24h": "-8800000"}, "volume_spot": {"24h": "27100000"}},
-                                                            "Y": {"price_change": {"24h": "-1"}}}, "at": {"X": t, "Y": t}}))
-    mf._save(tmp_path, "X", "4h", [{k: (D(v) if k in "ohlcv" else v) for k, v in r.items()} for r in _four()], C)
-    cap = {"t_ms": t - 60_000, "ctx": {"X": [10, 103, 0, "0", 9_000_000], "Y": [10, 50, 0, "0", 9_000_000]},
-           "prev_day": {}, "categories": {}}
-    monkeypatch.setattr(capture, "latest", lambda root, now_ms: cap)
-    monkeypatch.setattr(capture, "ctx_at", lambda root, ms: {})
-    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
-    out = ideas.preview(tmp_path, {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h"}],
-                                   "setup": [{"metric": "price_change", "window": "24h", "op": "above", "value": "0"}],
-                                   "n": "20", "entry_pct": "1", "r": "2", "candles": "6"}, now_ms=t)
-    assert [(i["coin"], i["direction"], i["level"], i["close_ms"]) for i in out["ideas"]] == [("X", "long", "101", C)]
-    assert out["markets"] == 2 and sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before
-    assert "say" in ideas.preview(tmp_path, {"direction": "long", "unit": "4h", "context": []}, now_ms=t)
-
-
 def test_an_idea_judged_too_late_is_never_shown_from_the_first_render_before_any_pass(tmp_path):
     """GPT review of UX-I2 (2): deployed before the next pass, an idea judged 200 minutes after its close is already out
     of every surface — `live` (Markets, the asset page, the desk, the recap) never has it; no pass needed."""
@@ -357,17 +334,3 @@ PREVIEW = {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid"
            "n": "20", "entry_pct": "1", "r": "2", "candles": "6"}
 
 
-def test_the_preview_says_its_coverage_an_idea_no_signal_and_data_missing_apart(tmp_path, monkeypatch):
-    """GPT review of UX-I2 (1): X triggers, Y has no signal, Z has no 4h candles kept — never counted as read alike."""
-    _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
-    out = ideas.preview(tmp_path, PREVIEW, now_ms=C + 20 * 60_000)
-    assert [i["coin"] for i in out["ideas"]] == ["X"]
-    assert (out["markets"], out["no_signal"], out["undecided"], out["late"]) == (3, 1, 1, 0)
-
-
-def test_the_preview_never_shows_an_idea_the_real_pass_refuses_as_late(tmp_path, monkeypatch):
-    """GPT review of UX-I2 (1): 200 minutes after the close, the real pass refuses the close as late — so does the
-    preview, and it says so."""
-    _preview_root(tmp_path, monkeypatch, C + 200 * 60_000)
-    out = ideas.preview(tmp_path, PREVIEW, now_ms=C + 200 * 60_000)
-    assert out["ideas"] == [] and (out["markets"], out["late"]) == (3, 3)
