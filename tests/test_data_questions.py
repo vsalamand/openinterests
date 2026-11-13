@@ -70,7 +70,7 @@ def _two(day=None, four=None, **k) -> dict:
 @pytest.mark.parametrize("coin, price, line2, activity", [
     ("XMR", "No confirmed trend 1D · 4H downtrend", "", "Heavy volume · 2.1× the usual"),
     ("ZEC", "No confirmed trend 1D · 4H downtrend", "4H oversold", "Usual volume"),
-    ("xyz:SOXL", "No confirmed trend · 1D and 4H", "", "Usual volume"),
+    ("xyz:SOXL", "No confirmed trend 1D · 4H uptrend", "", "Usual volume"),
     ("xyz:HOOD", "Downtrend 1D · no confirmed 4H trend", "", "Usual volume"),
     ("IMX", "Downtrend 1D · no confirmed 4H trend", "", "Heavy volume · 21.4× the usual"),
     ("xyz:OURA", "No confirmed trend · 1D and 4H", "", "Heavy volume · 286× the usual"),
@@ -107,15 +107,15 @@ def test_the_contrasted_cases_other_questions():
 # -- Price ---------------------------------------------------------------------------------------------------------------
 
 def test_a_unit_trends_only_when_all_four_conditions_hold():
-    """THE RULE ON ONE UNIT: close > EMA 20 > EMA 50, +DI > −DI, ADX 14 ≥ 25, the close ½ ATR 14 beyond the EMA 20."""
+    """THE RULE ON ONE UNIT: close > EMA 20 > EMA 50, +DI > −DI, ADX 14 ≥ 20 (Wilder's floor), the close ½ ATR 14 beyond the EMA 20."""
     one = lambda **k: rd.trend(_put(_f(), "4h", **{**UP, **k}), "4h")  # noqa: E731
     assert one() == "up" and one(c=105) == "up" and one(adx=25) == "up"
     assert one(c="104.9") == "none"                                        # under the half ATR
     assert one(e50=101) == "none" and one(c=99) == "none"                 # the stack broken
-    assert one(plus=10, minus=30) == "none" and one(adx="24.9") == "none"
+    assert one(plus=10, minus=30) == "none" and one(adx="19.9") == "none"
     down = lambda **k: rd.trend(_put(_f(), "1D", **{**DOWN, **k}), "1D")  # noqa: E731
     assert down() == "down" and down(c=95) == "down" and down(c="95.1") == "none"
-    assert down(plus=30, minus=10) == "none" and down(adx=20) == "none" and down(e50=99) == "none"
+    assert down(plus=30, minus=10) == "none" and down(adx="19.9") == "none" and down(adx=20) == "down" and down(e50=99) == "none"
     #: AN INPUT NOT READ: no verdict on that unit, never a guess
     for k in ("c", "e20", "plus", "minus", "adx", "atr"):
         f = _put(_f(), "1D", **{**UP, k: None}) if k != "e20" else _f(levels={"EMA 50 · 1D": D(90)}, close={"1D": D(110)})
@@ -484,14 +484,14 @@ def test_the_hourly_pass_gives_the_trend_s_inputs_on_both_units():
 
 def test_soxl_reads_a_downtrend_once_its_daily_crosses_the_half_atr():
     """SOXL (second review): its Daily has −DI above +DI and EMA 20 under EMA 50 — today its close (67.84) stays above
-    EMA 20 − ½ ATR (64.86): « No confirmed trend ». Its close under that, a Downtrend on 1D; 4H with an ADX at 25 or
-    more as well, « 4H uptrend »."""
+    EMA 20 − ½ ATR (64.86): « No confirmed trend ». Its close under that, a Downtrend on 1D; 4H's ADX at 20 or more
+    (Wilder's floor, Vincent on BTC 2026-11-13), « 4H uptrend »."""
     f = _row("xyz:SOXL")
-    assert rd.price(f)["words"] == "No confirmed trend · 1D and 4H"
+    assert rd.price(f)["words"] == "No confirmed trend 1D · 4H uptrend"           # its 4H rebound, ADX 23.7 ≥ 20
     f["close"]["1D"] = D("64.5")
-    assert rd.price(f)["words"] == "Downtrend 1D · no confirmed 4H trend"               # 4H's ADX 23.7: not confirmed
-    f["adx"]["4h"] = D(26)
-    assert rd.price(f)["words"] == "Downtrend 1D · 4H uptrend"
+    assert rd.price(f)["words"] == "Downtrend 1D · 4H uptrend"                          # 4H's ADX 23.7 ≥ 20
+    f["adx"]["4h"] = D("19.9")
+    assert rd.price(f)["words"] == "Downtrend 1D · no confirmed 4H trend"
 
 
 def test_price_s_detail_measures_the_rule_s_levels_from_the_close_the_rule_reads():
@@ -739,3 +739,24 @@ def test_price_is_not_read_whole_without_its_rsi_on_both_units():
     assert rd.price(_two(NONE, NONE, rsi=both))["read"] is True
     assert rd.price(_two(NONE, NONE, rsi={"1D": D("50")}))["read"] is False           # the 4H RSI missing
     assert rd.price(_two(NONE, NONE, rsi={"4h": D("50")}))["read"] is False           # the 1D RSI missing
+
+
+def test_btc_down_nine_percent_reads_a_downtrend_stretched_and_oversold():
+    """VINCENT ON BTC, 2026-11-13: « no confirmed trend en daily alors qu'on vient de se taper −9 % en 7 jours », then
+    « on est limite en fin de downtrend ». The Daily: close 7 % under its EMA 20, EMA 20 under EMA 50, −DI 27.8 over
+    +DI 11.1, ADX 23.4 — a downtrend (Wilder: no trend only under 20); the close more than two ATR under its EMA 20
+    (Keltner's outer band) and the RSI under 30 on 1D and 4H — stretched and oversold, the data's honest word for a move
+    late in its course; never « forming », never an end the data cannot show."""
+    from decimal import Decimal as D
+    btc = {"close": {"1D": D("71462"), "4h": D("68900")},
+           "di_plus": {"1D": D("11.1"), "4h": D("9.3")}, "di_minus": {"1D": D("27.8"), "4h": D("36.7")},
+           "adx": {"1D": D("23.4"), "4h": D("53.7")}, "atr": {"1D": D("2400"), "4h": D("900")},
+           "levels": {"EMA 20 · 1D": D("76841"), "EMA 50 · 1D": D("78587"), "EMA 20 · 4H": D("72008"),
+                      "EMA 50 · 4H": D("74070"), "SMA 200 · 1D": D("73112")},
+           "rsi": {"1D": D("29.5"), "4h": D("23.4")}}
+    got = rd.price(btc)
+    assert got["words"] == "Downtrend · 1D and 4H" and got["tone"] == rd.HOT
+    assert got["line2"] == "1D and 4H oversold · stretched below its 20-day average"
+    assert rd.price(dict(btc, adx={"1D": D("19.9"), "4h": D("53.7")}))["words"] == "No confirmed trend 1D · 4H downtrend"
+    calm = dict(btc, atr={"1D": D("4000"), "4h": D("900")})                       # 1.3 ATR away: not stretched
+    assert "stretched" not in rd.price(calm)["line2"]
