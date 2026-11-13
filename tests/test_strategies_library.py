@@ -205,7 +205,8 @@ def test_the_picker_groups_every_measure_of_data_by_data_s_family_its_order_and_
     from openinterests.research.momentum_breakout import readings
     from openinterests.research.strategies import document as doc
     got = picker.catalogue()
-    probe = [{"element": "m.data", "params": {"metric": ms[0]}} for ms in readings.MEASURES.values()]
+    #: EVERY MEASURE PROBED, each family met whatever list it sits in (lot 2 moves the funding to « Book & funding »)
+    probe = [{"element": "m.data", "params": {"metric": m}} for ms in readings.MEASURES.values() for m in ms]
     assert [q["name"] for q in got] == [name for name, _ in readings.by_family(probe)]
     assert all(q["name"] == readings.family_name(q["id"]) for q in got)
     keys = [r["key"] for q in got for r in q["rows"]]
@@ -216,7 +217,7 @@ def test_the_picker_groups_every_measure_of_data_by_data_s_family_its_order_and_
     where = {r["key"]: q["id"] for q in got for r in q["rows"]}
     assert all(where[f"m:{m}"] == readings.family_of({"element": "m.data", "params": {"metric": m}})
                for m in doc.DATA_METRICS)
-    assert where["r:Spot bid"] == readings.READINGS["Spot bid"][0] and where[f"l:{readings.LEVELS[0]}"] == "price"
+    assert where["r:Spot bid"] == readings.family_of({"element": "m.reading", "params": {"reading": "Spot bid"}}) and where[f"l:{readings.LEVELS[0]}"] == "price"
     rsi = next(r for q in got for r in q["rows"] if r["key"] == "m:rsi")
     assert (rsi["op"], rsi["value"]) == ("at_most", "30")
     #: THE BUILDER GROUPS ITS CONDITIONS THE SAME WAY, its families in the same order and words

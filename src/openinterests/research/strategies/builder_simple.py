@@ -23,13 +23,16 @@ def families() -> list:
     out = []
     #: IN DATA'S ORDER AND WORDS (lot 4 review): `readings.by_family`'s order and `readings.family_name`'s names, as
     #: the screener, the strategy's page and the library — never an order or a name of the Builder's own
+    #: EACH MEASURE AND READING UNDER THE QUESTION DATA SHOWS IT UNDER (`picker.OF_METRIC`, `OF_READING`): one
+    #: grouping whether `readings` names Data's families or its questions (lot 2: the funding under « Book & funding »)
     for fid, name in picker.questions():
-        if fid not in readings.MEASURES:
+        ms = [m for m, q in picker.OF_METRIC.items() if q == fid]
+        rs = [n for n, q in picker.OF_READING.items() if q == fid]
+        if not ms and not rs and fid != "price":
             continue
-        out.append({"id": fid, "name": name,
-                    "readings": [n for n, v in readings.READINGS.items() if v[0] == fid],
+        out.append({"id": fid, "name": name, "readings": rs,
                     "measures": [{"id": m, "name": columns.METRICS[m]["name"], "fixed": m in readings.FIXED,
-                                  "unit": readings.FIXED.get(m) or ""} for m in readings.MEASURES[fid]],
+                                  "unit": readings.FIXED.get(m) or ""} for m in ms],
                     "levels": list(readings.LEVELS) if fid == "price" else []})
     return out
 

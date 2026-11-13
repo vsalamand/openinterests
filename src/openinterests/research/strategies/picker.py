@@ -22,7 +22,10 @@ OF_READING = {r: readings.family_of({"element": "m.reading", "params": {"reading
 
 
 def questions() -> list:
-    """`[(family id, its name)]` in Data's order — `readings.by_family`'s, probed with one condition per family."""
+    """`[(family id, its name)]` in Data's order — DATA'S QUESTIONS THEMSELVES once `readings` names them (lot 2's
+    `QUESTIONS`: « Book & funding » among them), else `readings.by_family`'s, probed with one condition per family."""
+    if getattr(readings, "QUESTIONS", None):
+        return list(readings.QUESTIONS)
     probe = [{"element": "m.data", "params": {"metric": ms[0]}} for ms in readings.MEASURES.values() if ms]
     probe.append({"element": "m.level", "params": {"level": readings.LEVELS[0]}})
     return [(readings.family_of(group[0]), name) for name, group in readings.by_family(probe)]
