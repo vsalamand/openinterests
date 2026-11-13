@@ -842,10 +842,23 @@ def write_site(fichiers: dict, out_dir, *, sole_owner_of=(), owned=()) -> None:
                 reste.unlink()
     #: `owned`: GLOBS OF PAGES THIS RENDER WRITES WHENEVER THEY EXIST (Strategies, lot 4 review: a deleted strategy's
     #: page stayed served) — a file they match and this render did not write is removed; nothing else is touched
+    #: NEVER OUTSIDE THE SITE, NEVER THROUGH A LINK (lot 4 review: a linked folder's page was removed outside it), and
+    #: the folders it empties removed with it, up to the glob's first folder, never above (no directory left to list)
+    base = racine.resolve()
     for motif in owned:
+        top = racine / Path(motif).parts[0]
         for reste in sorted(racine.glob(motif)):
-            if reste.is_file() and reste.resolve() not in ecrits:
-                reste.unlink()
+            rel = reste.relative_to(racine)
+            if any((racine.joinpath(*rel.parts[:i + 1])).is_symlink() for i in range(len(rel.parts))):
+                continue
+            vrai = reste.resolve()
+            if not reste.is_file() or vrai in ecrits or not vrai.is_relative_to(base):
+                continue
+            reste.unlink()
+            dossier = reste.parent
+            while dossier != top and top in dossier.parents and not any(dossier.iterdir()):
+                dossier.rmdir()
+                dossier = dossier.parent
 
 
 def context(*, rendered, driver_sha, fixture=None, live_href="../index.html",

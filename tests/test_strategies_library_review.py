@@ -318,6 +318,78 @@ def test_inactive_one_tone_everywhere_and_no_awkward_wrap(root):
     assert library.IDLE not in lib.split('data-sid="short-build-up-breakdown"')[1].split('class="slr')[0]
     assert library.IDLE in playbook.fiche(root, ident) and "Not evaluated · Inactive" not in lib
     assert re.search(r'<span class="nw">\+\d conditions</span>', lib) and ".nw{white-space:nowrap}" in library.CSS
+    #: ROUND 4: the separator never begins a line (« · +3 conditions » at 400 px)
+    assert re.search(r' · <span class="nw">\+\d conditions</span>', lib)
+
+
+# -- ROUND 4 (third independent review, 4.5/5) --------------------------------------------------------------------------
+
+def test_removing_a_page_removes_the_folders_it_empties_and_a_folder_is_never_listed(root, tmp_path):
+    """Counter-case: the deleted copy's folders stayed; the editor down, the static server listed
+    « Directory listing for /strategies/gone-copy/ »."""
+    from openinterests.research.paper import dashboard
+    from openinterests.research.strategies import pages
+    gone = _copy(root)
+    site = tmp_path / "site"
+    dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
+    assert (site / "strategies" / gone / "simple").is_dir()
+    editor.Editor(root).delete(gone)
+    dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
+    assert not (site / "strategies" / gone).exists() and (site / "strategies" / "index.html").exists()
+    (site / "strategies" / "empty-one").mkdir()
+    srv, dash = _dashboard(tmp_path, _closed_port(), site)
+    try:
+        status, body = _call(dash.server_port, "GET", "/strategies/empty-one/")
+        assert status == 404 and b"Directory listing" not in body
+    finally:
+        dash.shutdown()
+
+
+def test_the_render_never_removes_through_a_link_nor_outside_the_site(root, tmp_path):
+    """Counter-case (probe): a strategies/linkdir pointing outside the site had its index.html deleted outside."""
+    from openinterests.research.paper import dashboard
+    from openinterests.research.strategies import pages
+    outside = tmp_path / "outside"
+    (outside / "simple").mkdir(parents=True)
+    (outside / "index.html").write_text("not the site's")
+    (outside / "simple" / "index.html").write_text("not the site's either")
+    site = tmp_path / "site"
+    (site / "strategies").mkdir(parents=True)
+    (site / "strategies" / "linkdir").symlink_to(outside, target_is_directory=True)
+    (site / "strategies" / "real").mkdir()
+    (site / "strategies" / "real" / "index.html").symlink_to(outside / "index.html")
+    dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
+    assert (outside / "index.html").read_text() == "not the site's"
+    assert (outside / "simple" / "index.html").read_text() == "not the site's either"
+    assert (site / "strategies" / "linkdir").is_symlink() and (site / "strategies" / "real" / "index.html").is_symlink()
+
+
+def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
+    """Counter-case: during a deploy the dashboard restarts before the editor; the editor of before answers this path a
+    JSON 404, shown raw. Only an HTML answer is relayed, the minute's file otherwise."""
+    from http.server import BaseHTTPRequestHandler
+    site = tmp_path / "site"
+    (site / "strategies").mkdir(parents=True)
+    (site / "strategies" / "index.html").write_text("the minute's library")
+
+    class Before(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            return
+
+        def do_GET(self):
+            data = b'{"say": "no strategy \'page\'"}'
+            self.send_response(404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    api = _serve(Before)
+    srv, dash = _dashboard(tmp_path, api.server_port, site)
+    try:
+        assert _call(dash.server_port, "GET", "/strategies/") == (200, b"the minute's library")
+    finally:
+        dash.shutdown()
+        api.shutdown()
 
 
 @pytest.mark.render

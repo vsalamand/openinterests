@@ -188,7 +188,7 @@ def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(ro
     from openinterests.research.momentum_breakout import readings
     kept = [c for c in d["selection"]["criteria"] if c.get("role") in playbook.CONDITION_ROLES]
     ordered = [picker.words(c) for _n, g in readings.by_family(kept) for c in g]
-    assert (first, second) == (ordered[0], f"{ordered[1]} · +3 conditions")
+    assert (first, second) == (ordered[0], f"{ordered[1]} · +3 conditions")          # the « · » never begins a line
     assert full.count("\n") == 4
     page = library.page(root)
     assert "Price ↓ · OI ↑ · 24h" in page and "Volume ≥ 2× usual · 24h" in page and "≤ 1% · 2 R · 6 candles" in page

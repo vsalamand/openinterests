@@ -76,7 +76,8 @@ def conditions_cell(d: dict) -> tuple:
     kept = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES and c.get("enabled") is not False]
     words = [picker.words(c) for _name, group in readings.by_family(kept) for c in group]
     more = len(words) - 2
-    second = " · ".join(words[1:2] + ([f"+{more} condition{'s' if more > 1 else ''}"] if more > 0 else []))
+    #: THE SEPARATOR HELD TO WHAT IT FOLLOWS (lot 4 review: « · +3 conditions » began a line at 400 px)
+    second = " · ".join(words[1:2] + ([f"+{more} condition{'s' if more > 1 else ''}"] if more > 0 else []))
     return (words[0] if words else ""), second, "\n".join(words)
 
 

@@ -57,7 +57,8 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
             r = c.getresponse()
             return r.status, r.getheader("Location"), r.read()
         assert get("/positions.html")[:2] == (301, "/portfolio/")
-        assert get("/strategies/")[:2] == (200, None)                    # the library's address, never moved (lot 4)
+        #: the library's address, never moved (lot 4); its file absent here, 404 — a folder is never listed
+        assert get("/strategies/")[:2] == (404, None)
         assert get("/strategies/x/edit/") == (200, None, b"builder")
     finally:
         server.shutdown()

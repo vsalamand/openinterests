@@ -124,7 +124,9 @@ class Handler(SimpleHTTPRequestHandler):
             data = r.read()
         except (OSError, http.client.HTTPException):
             return False
-        if r.status not in (200, 404, 410):
+        #: ONLY A PAGE IS RELAYED (lot 4 review: an editor of before, still running while the dashboard restarts, answers
+        #: this path a JSON 404 — never shown raw): anything but HTML, the minute's file
+        if r.status not in (200, 404, 410) or not (r.getheader("Content-Type") or "").startswith("text/html"):
             return False
         if self._gzip_accepted() and len(data) > COMPRESS_ABOVE:
             data, extra = gzip.compress(data, 5), [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
@@ -137,6 +139,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
         return True
+
+    def list_directory(self, path):
+        """A FOLDER IS NEVER LISTED (lot 4 review: « Directory listing for /strategies/gone-copy/ »): without its
+        index.html, 404."""
+        self.send_error(404, "File not found")
+        return None
 
     def _gzip_accepted(self) -> bool:
         return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
