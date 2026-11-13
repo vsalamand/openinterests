@@ -42,9 +42,8 @@ def test_risk_three_lines_their_amounts_the_tolerance_tip_and_the_share_of_the_a
 def test_risk_incomplete_says_dashes_and_set_my_risk_opens_the_first_missing(tmp_path, monkeypatch):
     profile.write_profile(tmp_path, "10000", at_ms=T)
     page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
-    #: the drawdown and the max loss not set, and the free margin not read (no book in this scene)
-    assert page.count("<b>—</b>") == 3 and 'href="portfolio/risk/set/?q=2&amp;from=/portfolio/risk/">Set my risk</a>' in page
-    assert "<span>Free on Hyperliquid perps</span><b>—</b>" in page
+    #: the drawdown and the max loss not set (the phone's lines; the free margin is the desktop card's)
+    assert page.count("<b>—</b>") == 2 and 'href="portfolio/risk/set/?q=2&amp;from=/portfolio/risk/">Set my risk</a>' in page
 
 
 def test_without_the_account_no_share_said(tmp_path, monkeypatch):

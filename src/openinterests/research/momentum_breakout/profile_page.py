@@ -172,10 +172,8 @@ def risk_rows(*, alloc, dd, risk, account, free=None, example=None) -> str:
         return f'<div class="pset rk"><span>{label}{tip}</span><a href="{_edit(q)}"><b>{value}</b><i>›</i></a></div>'
     out = (line(1, "Trading capital", "—" if alloc is None else _set_usd(alloc))
            + f'<div class="pset"><span>Account value</span><b>{"—" if account is None else cents(account)}</b></div>'
-           #: ONE OBJECT, ONE FIGURE AT BOTH WIDTHS (independent review of lot 3): the desktop's card's lines too
-           + f'<div class="pset"><span>Free on Hyperliquid perps</span><b>{"—" if free is None else cents(free)}</b></div>'
-           + (f'<div class="pset amb"><span>Above the account value</span><b>+{cents(alloc - account)}</b></div>'
-              if alloc is not None and account is not None and alloc > account else "")
+           #: THE PHONE KEEPS THE VALIDATED MOCKUP (Vincent, 2026-11-13, on the phone's Risk: « on s'en fout de ça,
+           #: supprime »): no free margin, no amber line here — the desktop's card says them
            + line(2, "Max drawdown", "—" if dd is None else f"{_pct(dd)} · {_set_usd(target)}/day" if target is not None
                   else _pct(dd), tip=ui.info(DD_TIP))
            + line(3, "Max loss per trade", _loss_text(risk, loss)))

@@ -485,15 +485,16 @@ def test_the_chip_s_dot_opens_a_menu_that_leads_to_set_my_risk(width):
         b.close()
 
 
-def test_risk_on_a_phone_says_the_free_margin_and_the_amber_line_as_the_desktop(tmp_path, monkeypatch):
+def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin_and_amber(tmp_path, monkeypatch):
+    """Vincent, 2026-11-13, on the phone's Risk with the free margin and the amber line added: « on s'en fout de ça,
+    supprime ». The phone keeps the validated mockup; the desktop's card says them."""
     _risk_root(tmp_path)
     monkeypatch.setattr(pf, "VALUE", D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
     phone = page.split('<div class="rkp">', 1)[1]
-    assert '<div class="pset"><span>Free on Hyperliquid perps</span><b>$54.39</b></div>' in phone
-    assert '<div class="pset amb"><span>Above the account value</span><b>+$4.81</b></div>' in phone
+    assert "Free on Hyperliquid perps" not in phone and "Above the account value" not in phone
     desk = page.split('<div class="rkd">', 1)[1].split('<div class="rkp">', 1)[0]
-    assert "$54.39" in desk and "+$4.81" in desk                                     # the same figures, both widths
+    assert "$54.39" in desk and "+$4.81" in desk
 
 
 def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instant():
