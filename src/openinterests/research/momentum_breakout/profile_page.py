@@ -172,6 +172,10 @@ def risk_rows(*, alloc, dd, risk, account, free=None, example=None) -> str:
         return f'<div class="pset rk"><span>{label}{tip}</span><a href="{_edit(q)}"><b>{value}</b><i>›</i></a></div>'
     out = (line(1, "Trading capital", "—" if alloc is None else _set_usd(alloc))
            + f'<div class="pset"><span>Account value</span><b>{"—" if account is None else cents(account)}</b></div>'
+           #: ONE OBJECT, ONE FIGURE AT BOTH WIDTHS (independent review of lot 3): the desktop's card's lines too
+           + f'<div class="pset"><span>Free on Hyperliquid perps</span><b>{"—" if free is None else cents(free)}</b></div>'
+           + (f'<div class="pset amb"><span>Above the account value</span><b>+{cents(alloc - account)}</b></div>'
+              if alloc is not None and account is not None and alloc > account else "")
            + line(2, "Max drawdown", "—" if dd is None else f"{_pct(dd)} · {_set_usd(target)}/day" if target is not None
                   else _pct(dd), tip=ui.info(DD_TIP))
            + line(3, "Max loss per trade", _loss_text(risk, loss)))
@@ -250,7 +254,7 @@ def risk_page(*, alloc, dd, risk, account, free=None, example=None) -> str:
 RISK_CSS = """<style>
 .rkd{display:none}.pfr .psets.pcard,.pfs .psets.pcard{margin:12px 16px 0;padding:0 16px;border-radius:14px;
  background:var(--oi-panel);border:1px solid var(--oi-line)}
-.pfr .psets.pcard .pset:last-child,.pfs .psets.pcard .pset:last-child{border-bottom:0}.pfr .pset .neg{color:var(--oi-down)}
+.pfr .psets.pcard .pset:last-child,.pfs .psets.pcard .pset:last-child{border-bottom:0}.pfr .pset .neg{color:var(--oi-down)}.pfr .pset.amb span,.pfr .pset.amb b{color:var(--oi-amber)}
 @media(min-width:900px){.rkd{display:block;padding-top:18px}.rkp{display:none}.pfs .psets.pcard{margin:18px 0 0;max-width:480px}
  .rkgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
  .rkc,.rksz{margin:0;padding:14px 18px 6px}.rksz{margin-top:16px}

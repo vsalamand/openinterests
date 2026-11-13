@@ -122,14 +122,14 @@ def short_line(why, coin: "str | None" = None) -> "str | None":
     order's market's DEX (framing 61), when the market is given; the margin needed is `figures`', the 2 % kept
     included; None for any other reason. Wording only: the rule and its sentence (`choose`, `_SHORT`) unchanged."""
     got = figures(why)
-    return None if got is None else f"Free margin{_on(coin)} ${got[0]:.2f} · ${got[1]:.2f} needed at {got[2]}×"
+    return None if got is None else f"Free margin{_on(coin)} ${got[0]:,.2f} · ${got[1]:,.2f} needed at {got[2]}×"
 
 
 def status_words(why, coin: "str | None" = None) -> "str | None":
     """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « free margin on Hyperliquid perps
     $5.37, $39.64 needed » (`figures`' margin needed); None for any other reason."""
     got = figures(why)
-    return None if got is None else f"free margin{_on(coin)} ${got[0]:.2f}, ${got[1]:.2f} needed"
+    return None if got is None else f"free margin{_on(coin)} ${got[0]:,.2f}, ${got[1]:,.2f} needed"
 
 
 def liquidation(entry, lev: int, max_leverage: int, *, short: bool = False) -> Decimal:

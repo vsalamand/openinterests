@@ -313,6 +313,10 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .oii{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-6px -2px;padding:0;
  border:0;background:none;color:var(--oi-sub);cursor:pointer;vertical-align:middle}
 .oii svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+/* A ⓘ BESIDE A DECISION'S BUTTON (framing 61: « Insufficient margin » and its platform) keeps the ⓘ's own size: the
+   row's buttons grow, never it */
+.decide .row2 .oii,.bact .decide .row2 .oii{flex:none;align-self:center;width:28px;height:28px;min-height:0;margin:0;padding:0;
+ border:0;border-radius:50%;background:none;color:var(--oi-sub);font:inherit}
 .oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;
  background:#1B1B1F;border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:var(--oi-fs-sm);color:var(--oi-text)}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
@@ -327,7 +331,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .acopy{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);
  background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .acopy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
-.anet{display:inline-flex;align-items:center;gap:8px}.anet i{width:7px;height:7px;border-radius:50%;background:var(--oi-up)}
+.anet{display:inline-flex;align-items:center}.cpop .arisk{color:var(--oi-text)}.cpop .arisk b{color:var(--oi-sub);font-weight:400}
 .odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}
 /* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
    the risk profile's card, the periods, the curve; a period shows only what is of it (`data-per`), here or in a sheet */
@@ -483,17 +487,20 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
 .pbrow span{flex:1;color:var(--oi-soft)}.pbrow b{font-weight:600;font-variant-numeric:tabular-nums}.pbrow i{font-style:normal;color:var(--oi-sub)}
 .bals .bal small{font-weight:400;color:var(--oi-sub)}.pbals .bals .srow{display:flex;justify-content:space-between;align-items:center;gap:10px;
  min-height:44px;border-top:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.pbals .bals .srow:first-child{border-top:0}
-.pbals .bals .srow span{color:var(--oi-soft)}.pbals .bals b{font-weight:600;font-variant-numeric:tabular-nums}.pbals .pch{margin-bottom:6px}
+.pbals .bals .srow span{color:var(--oi-soft)}.bwhen{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding:2px 0 4px}.pbals .bals b{font-weight:600;font-variant-numeric:tabular-nums}.pbals .pch{margin-bottom:6px}
 @media(min-width:900px){.pbrow{display:none}}
 /* A DESKTOP'S TRADE JOURNAL, A TABLE (N2); a phone keeps its list */
 .jt.jj{display:none}
-@media(min-width:900px){.pfo>.jrow{display:none}.jt.jj{display:block}
+@media(min-width:900px){.jbook>.jrow{display:none}.jt.jj{display:block}.jbook>.jnone{padding-left:0;padding-right:0}
  .jt.jj .jh,.jt.jj .jr{grid-template-columns:64px minmax(150px,1.1fr) minmax(0,1.3fr) minmax(0,.9fr) minmax(0,1.5fr) minmax(0,.55fr)
   minmax(0,.6fr) 64px}
  .jt.jj .jh>:nth-child(3),.jt.jj .jr>:nth-child(3){text-align:left}
  .jt.jj .jr .logo{width:22px;height:22px}.jt.jj .jr .by{overflow:hidden;text-overflow:ellipsis}
- .jt.jj[data-f=s] .jr:not([data-origin]){display:none}
- .jbar{display:flex;align-items:center;gap:12px;padding:14px 0 6px}.jbar .chips{margin:0}}
+}
+.jbook[data-f=s] .jr:not([data-origin]),.jbook[data-f=s] .jrow:not([data-origin]){display:none}
+.jbar{display:flex;align-items:center;gap:12px;padding:10px 16px 4px;font-size:var(--oi-fs-sm)}.jbar .chips{margin:0}
+.jnone{display:none}.jbook[data-f=s] .jnone{display:block}
+@media(min-width:900px){.jbar{padding:14px 0 6px}}
 /* a task's page (Set my risk, no bottom bar): its tabs where every other Portfolio page has them */
 body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail .page>.btabs.pnav{margin-top:-4px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
@@ -1006,7 +1013,10 @@ def account_menu(network: "str | None") -> str:
     rows = (f'<div class="srow aaddr"><span><small>Address</small><b>{h(short_address(ACCOUNT))}</b></span>'
             f'<button type="button" class="acopy" data-copy="{h(ACCOUNT)}">{ICON_COPY}Copy</button></div>')
     if network:
-        rows += f'<div class="srow"><span>Network</span><b class="anet"><i></i>{h(network)}</b></div>'
+        rows += f'<div class="srow"><span>Network</span><b class="anet">{h(network)}</b></div>'
+    #: THE CHIP'S GREEN DOT SAYS THE RISK PROFILE IS TO SET (independent review of lot 3): its menu leads there
+    if risk_incomplete():
+        rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>'
     return sheet("oiacct", "Account", rows)
 
 

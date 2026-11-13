@@ -21,7 +21,7 @@ def test_the_messages_and_the_pages_name_testnet(monkeypatch):
     assert testnet._head(3, "BTC", "order sent").endswith(" · Testnet")
     #: THE NETWORK IN THE ACCOUNT MENU (framing 61, N3), opened by the chip of every page
     with ui.account("0x2e5000000000000000000000000000000000006ba7"):
-        assert '<span>Network</span><b class="anet"><i></i>Testnet</b>' in ui.shell("Portfolio", "Portfolio", "")
+        assert '<span>Network</span><b class="anet">Testnet</b>' in ui.shell("Portfolio", "Portfolio", "")
     assert "Testnet orders are off" in rt.TRANSIENT
 
 

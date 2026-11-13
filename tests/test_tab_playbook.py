@@ -51,7 +51,7 @@ def test_the_chip_opens_the_account_menu_never_portfolio_and_the_network_lives_t
     assert top.index('class="sfind"') < top.index('class="achip"')
     menu = re.search(r'<template id="oiacct" data-title="Account">(.*?)</template>', page).group(1)
     assert "<small>Address</small><b>0x2e50…6ba7</b>" in menu and f'data-copy="{ADDR}"' in menu
-    assert '<span>Network</span><b class="anet"><i></i>Testnet</b>' in menu
+    assert '<span>Network</span><b class="anet">Testnet</b>' in menu
     assert "portfolio/" not in menu                                # no link to Portfolio in this menu
     assert "<details" not in page and "odot" not in top
 

@@ -56,7 +56,7 @@ def test_every_dashboard_page_names_testnet_in_the_account_menu_its_chip_opens(m
     monkeypatch.setattr(ui, "ACCOUNT", ADDR)
     for page in (ui.shell("Markets", "Markets", "", network="Testnet"),
                  ui.shell("SUI plan", "Markets", "", tabs=False, network="Testnet")):
-        assert '<b class="anet"><i></i>Testnet</b>' in page and "netl" not in page and "acctm" not in page
+        assert '<b class="anet">Testnet</b>' in page and "netl" not in page and "acctm" not in page
         assert 'class="achip" data-sheet="oiacct"' in page and 'class="achip" href' not in page
     #: the chip's short address, and the menu's — its Copy carries the whole address
     assert page.count("0x2e50…6ba7") == 2 and page.count(f'data-copy="{ADDR}"') == 1
@@ -89,7 +89,7 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     #: the admin's reference capital (`capital.json`) is retired (M1b): never read as the trading capital
     assert "Trading capital — ›" in t and "Max drawdown — ›" in t and "Perps · Hyperliquid" not in t
     assert "Set my risk" in t and "portfolio/risk/set/index.html" in files
-    assert '<b class="anet"><i></i>Testnet</b>' in files["index.html"]
+    assert '<b class="anet">Testnet</b>' in files["index.html"]
 
 
 def test_the_dexes_the_active_strategies_can_trade():

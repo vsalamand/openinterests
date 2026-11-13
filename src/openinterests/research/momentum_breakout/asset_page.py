@@ -1788,7 +1788,8 @@ function part(btn){if(W)W.remove();W=document.createElement("div");W.className="
   W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
 P.addEventListener("click",function(e){var t=e.target;
   //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
-  if(t.closest&&t.closest("[data-sheet]"))return;e.stopPropagation();
+  //: AND A ⓘ (framing 61: the margin short's platform behind « Insufficient margin »), the page's one tip component's
+  if(t.closest&&t.closest("[data-sheet],.oii"))return;e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named

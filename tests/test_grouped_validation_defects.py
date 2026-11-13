@@ -151,7 +151,7 @@ def test_a_4h_trigger_s_why_is_unchanged():
 # -- 6. the margin refusal says the numbers the rule compares ----------------------------------------------------
 
 def _money(text):
-    return [D(x) for x in re.findall(r"\$(\d+\.\d\d)", text)]
+    return [D(x.replace(",", "")) for x in re.findall(r"\$([\d,]+\.\d\d)", text)]
 
 
 def test_paxg_s_margin_refusal_shows_more_needed_than_free():

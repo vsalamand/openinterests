@@ -180,7 +180,7 @@ def test_a_desktop_s_trade_journal_is_a_table_like_trade_history():
     assert '<span class="by sec"></span>' in rows[0][2] and "Manual" not in html            # no word for no strategy
     assert '<span class="by sec">Expansion after compression</span>' in rows[1][2]
     assert rows[1][2].endswith('<span class="sec">−0.99R</span>') and rows[0][2].endswith('<span class="sec">—</span>')
-    assert 'data-jf="">All</button>' in table and 'data-jf="s">Strategies</button>' in table
+    assert 'data-jf="">All</button>' in html and 'data-jf="s">Strategies</button>' in html and "jnone" not in html
     assert html.index('class="row hold jrow"') < html.index('class="jt jj"')                # a phone's list kept
 
 
@@ -359,3 +359,128 @@ def test_the_ticket_s_insufficient_margin_says_its_platform_behind_its_i(tmp_pat
     assert re.search(r'<button type="button" class="go" disabled>Insufficient margin</button><button type="button" '
                      r'class="oii" aria-label="More" data-tip="Free margin on Hyperliquid perps \$[\d,.]+ · \$[\d,.]+ '
                      r'needed at \d+×">', page)
+
+
+# -- round 3 ---------------------------------------------------------------------------------------------------------
+
+def _short_ticket(tmp_path):
+    from tests.test_trade_block_never_blocked import _no_profile
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    _no_profile(s)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "risk": "300"})
+    return s.desk.asset_page("avax", "0")
+
+
+def test_the_margin_line_writes_its_amounts_as_the_product_does(tmp_path, sdk_types):
+    from openinterests.research.momentum_breakout import margin as mg
+    _lev, why = mg.choose(notional="15300", limit="10.2", stop="10", short=False, free="1000", max_leverage=10)
+    assert mg.short_line(why, "AVAX") == "Free margin on Hyperliquid perps $1,000.00 · $1,561.23 needed at 10×"
+    assert mg.status_words(why, "AVAX") == "free margin on Hyperliquid perps $1,000.00, $1,561.23 needed"
+    assert re.search(r'data-tip="Free margin on Hyperliquid perps \$1,\d{3}\.\d\d · \$1,\d{3}\.\d\d needed', _short_ticket(tmp_path))
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_ticket_s_margin_i_opens_its_tip_and_leaves_the_button_its_width(width, tmp_path, sdk_types):
+    """Independent review of lot 3: the ⓘ took the row's buttons' style (an invisible 171 px button) and the panel's
+    click handler swallowed its tap — no tip ever opened."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    files = {"index.html": _short_ticket(tmp_path), **ui.assets()}
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, files)
+        row = p.locator("#oiprep .decide .row2")
+        go, i = row.locator(".go"), row.locator(".oii")
+        assert go.inner_text() == "Insufficient margin"
+        gb, ib, rb = go.bounding_box(), i.bounding_box(), row.bounding_box()
+        assert ib["width"] <= 28 and ib["height"] <= 28
+        assert gb["width"] >= rb["width"] - ib["width"] - 12                     # the button keeps the row
+        i.click()
+        tip = p.locator(".oitip")
+        assert tip.count() == 1 and re.match(r"Free margin on Hyperliquid perps \$1,\d{3}\.\d\d · \$", tip.inner_text())
+        b.close()
+
+
+def _journal_page(numbers=()):
+    t = {"coin": "BTC", "side": "Long", "entry": D("76621"), "exit": D("80001"), "size": D("0.00385"),
+         "net": D("12.92"), "fees": D("0.09"), "closed_ms": NOW}
+    u = dict(t, coin="SOL", entry=D("108.09"), exit=D("106.66"), size=D("1.04"), net=D("-1.59"), closed_ms=NOW - 1000)
+    return ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body([t, u], numbers)))
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_strategies_with_no_trade_from_a_strategy_says_so_never_a_bare_header(width):
+    """Independent review of lot 3: « Strategies » with no strategy's trade left the table's header alone."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    rows = ".jrow" if width < 900 else ".jj .jr"
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, {"index.html": _journal_page(), **ui.assets()})
+        assert p.locator(f"{rows}:visible").count() == 2 and not p.locator(".jnone").is_visible()
+        p.click('[data-jf="s"]')
+        assert p.locator(f"{rows}:visible").count() == 0 and p.locator(".jnone").inner_text() == "No trade from a strategy"
+        p.click('[data-jf=""]')
+        assert p.locator(f"{rows}:visible").count() == 2 and not p.locator(".jnone").is_visible()
+        b.close()
+        numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
+        b, p = _page(pw, width, {"index.html": _journal_page(numbers), **ui.assets()})
+        p.click('[data-jf="s"]')
+        assert p.locator(f"{rows}:visible").count() == 1 and p.locator(".jnone").count() == 0
+        assert "SOL" in p.locator(f"{rows}:visible").inner_text()
+        b.close()
+
+
+def test_the_account_menu_leads_to_set_my_risk_while_its_dot_says_it_the_network_without_a_dot():
+    for steps, shown in ((1, True), (3, False), (None, False)):
+        with ui.account(ADDR, steps):
+            page = ui.shell("Markets", "Markets", "", network="Testnet")
+        menu = re.search(r'<template id="oiacct" data-title="Account">(.*?)</template>', page).group(1)
+        assert ('<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>' in menu) is shown
+        assert '<b class="anet">Testnet</b>' in menu and "<i>" not in menu
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_chip_s_dot_opens_a_menu_that_leads_to_set_my_risk(width):
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    with ui.account(ADDR, 1):
+        files = {"index.html": ui.shell("Markets", "Markets", "<p>Markets</p>", network="Testnet"), **ui.assets()}
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, files)
+        assert p.locator(".achip .odot").count() == 1
+        p.click(".achip")
+        with p.expect_request(re.compile(r"/portfolio/risk/set/")):
+            p.click(".cpop .arisk")
+        b.close()
+
+
+def test_risk_on_a_phone_says_the_free_margin_and_the_amber_line_as_the_desktop(tmp_path, monkeypatch):
+    _risk_root(tmp_path)
+    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
+    phone = page.split('<div class="rkp">', 1)[1]
+    assert '<div class="pset"><span>Free on Hyperliquid perps</span><b>$54.39</b></div>' in phone
+    assert '<div class="pset amb"><span>Above the account value</span><b>+$4.81</b></div>' in phone
+    desk = page.split('<div class="rkd">', 1)[1].split('<div class="rkp">', 1)[0]
+    assert "$54.39" in desk and "+$4.81" in desk                                     # the same figures, both widths
+
+
+def test_other_spot_tokens_are_said_not_read_never_left_out_and_the_reads_instant():
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    spot = {"balances": [{"coin": "USDC", "total": "899.0"}, {"coin": "HYPE", "total": "2.5"},
+                         {"coin": "PURR", "total": "0.0"}], "at_ms": NOW}
+    rows = pf.balances(book, spot)
+    assert rows[-2:] == [("Spot USDC", D("899.0"), None), ("Other spot", None, None)]
+    assert '<span>Other spot</span><b>—</b>' in pf.balances_list(rows) and pf.free_to_trade(rows) == D("54.39")
+    assert ("Other spot", None, None) not in pf.balances(book, SPOT)                     # none held: no line
+    #: one instant: nothing said; reads a minute apart: the card says when it was read, the oldest
+    assert pf.read_at(book, spot) is None and "Updated" not in pf.balances_list(rows, pf.read_at(book, spot))
+    late = dict(spot, at_ms=NOW + 120_000)
+    assert pf.read_at(book, late) == NOW
+    assert f'<div class="bwhen">Updated {ui.at(NOW)}</div>' in pf.balances_list(rows, pf.read_at(book, late))

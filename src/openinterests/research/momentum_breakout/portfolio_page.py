@@ -42,12 +42,12 @@ def frame(name: str, body: str, numbers=(), *, book=None) -> str:
     « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
     (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        rows = balances(book, SPOT)
+        rows, when = balances(book, SPOT), read_at(book, SPOT)
         #: WHERE THE MONEY IS (framing 61): a desktop's card beside the positions; a phone's one folded row UNDER them
         #: (Vincent, 2026-11-13: « je préférerais voir les positions »), its platforms in a sheet
         return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{HEAD}{body}{balances_row(rows)}</div>'
-                f'{side_cards(numbers, rows)}</div>'
-                + ui.sheet("oistats", "", STATS) + ui.sheet("oibals", "Balances", balances_list(rows)))
+                f'{side_cards(numbers, rows, when)}</div>'
+                + ui.sheet("oistats", "", STATS) + ui.sheet("oibals", "Balances", balances_list(rows, when)))
     #: THE ACCOUNT'S PAGES ON THE PAGE'S WIDTH (framing 61, N2): Risk and Settings under the tabs, on the grid's edge
     #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
     return f'{nav(name)}<div class="pfo{WIDE.get(name, "")}">{body}</div>'
@@ -357,7 +357,9 @@ def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
                    + (f' · <span class="by">{ui.h(o)}</span>' if o else "") + '</div>')
             end = (f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
                    f'<div class="sub">fee {ui.h(_usd(t["fees"]))}</div>')
-        rows += (f'<a class="row hold jrow" href="{ui.h(trade_href(t, numbers))}">{ui.logo(t["coin"])}<div class="mid">'
+        o = None if card else origin_of(t, numbers)
+        rows += (f'<a class="row hold jrow"{" data-origin" if o else ""} href="{ui.h(trade_href(t, numbers))}">'
+                 f'{ui.logo(t["coin"])}<div class="mid">'
                  f'<div class="name">{ui.name(t["coin"])}{pill}</div>{mid}</div><div class="end">{end}</div></a>')
     return rows
 
@@ -370,7 +372,16 @@ def journal_body(trades, numbers=()) -> str:
     #: ONE STRATEGY'S TRADES (« Your trades » on its fiche, review of the journeys): `?origin=<its name>` keeps its rows,
     #: says the filter and clears it — the rows say their origin (`origin_of`)
     rows = journal_rows(trades, numbers)
-    return rows + journal_table(trades, numbers) + JOURNAL_FILTER_JS if rows else '<div class="empty">No trade closed</div>'
+    if not rows:
+        return '<div class="empty">No trade closed</div>'
+    #: ALL · STRATEGIES (N2), both widths: the list and the table filtered alike; none from a strategy, said
+    #: (independent review of lot 3: a header without rows)
+    none = ("" if any(origin_of(t, numbers) for t in trades)
+            else '<div class="empty jnone">No trade from a strategy</div>')
+    bar = ('<div class="jbar"><div class="chips" role="group" aria-label="Trades"><button type="button" class="ch on" '
+           'data-jf="">All</button><button type="button" class="ch" data-jf="s">Strategies</button></div>'
+           '<span class="grow"></span><span class="sec">Newest first</span></div>')
+    return f'<div class="jbook">{bar}{rows}{journal_table(trades, numbers)}{none}</div>' + JOURNAL_FILTER_JS
 
 
 def _r_text(x) -> str:
@@ -397,16 +408,13 @@ def journal_table(trades, numbers=()) -> str:
                 f'<span>{_px(t["entry"])} → {_px(t["exit"])}</span><span class="sec">{ui.h(_usd(t["fees"]))}</span>'
                 f'<b class="{tone}">{ui.h(_usd(t["net"], sign=True))}</b>'
                 f'<span class="sec">{ui.h(_r_text(r)) if r is not None else "—"}</span></a>')
-    bar = ('<div class="jbar"><div class="chips" role="group" aria-label="Trades"><button type="button" class="ch on" '
-           'data-jf="">All</button><button type="button" class="ch" data-jf="s">Strategies</button></div>'
-           '<span class="grow"></span><span class="sec">Newest first</span></div>')
-    return f'<div class="jt jj">{bar}{head}{out}</div>'
+    return f'<div class="jt jj">{head}{out}</div>'
 
 
 JOURNAL_FILTER_JS = """<script>(function(){
 //: ALL · STRATEGIES (N2): the table's trades, or those of a strategy
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest("[data-jf]");if(!c)return;
-  var t=c.closest(".jj");[].forEach.call(t.querySelectorAll("[data-jf]"),function(b){b.classList.toggle("on",b===c);});
+  var t=c.closest(".jbook");[].forEach.call(t.querySelectorAll("[data-jf]"),function(b){b.classList.toggle("on",b===c);});
   if(c.dataset.jf)t.dataset.f=c.dataset.jf;else delete t.dataset.f;});
 var o=new URLSearchParams(location.search).get("origin");if(!o)return;
 var rows=document.querySelectorAll(".jrow,.jj .jr"),n=0;rows.forEach(function(r){var b=r.querySelector(".by"),k=b&&b.textContent===o;r.hidden=!k;if(k&&r.classList.contains("jrow"))n++;});
@@ -414,11 +422,11 @@ var f=document.createElement("div");f.className="jfilter";f.innerHTML='<span cla
 f.firstChild.textContent=o+" · "+n;var pfo=document.querySelector(".pfo");if(pfo&&rows.length)pfo.insertBefore(f,pfo.firstChild);})();</script>"""
 
 
-def side_cards(numbers=(), rows=None) -> str:
+def side_cards(numbers=(), rows=None, when=None) -> str:
     """A DESKTOP'S RIGHT COLUMN (framing 61, N1 mockup): Balances — where the money is —, then Stats of the period; the
     trades are the Trade history tab, the risk settings Risk's, one place each."""
     return (f'<div class="pcards"><section class="pcard2 pbals"><div class="pch"><h5>Balances</h5></div>'
-            f'{balances_list(rows)}</section><section class="pcard2">{STATS}</section></div>')
+            f'{balances_list(rows, when)}</section><section class="pcard2">{STATS}</section></div>')
 
 
 # -- Balances (framing 61, « Où est l'argent ») ----------------------------------------------------------------------
@@ -440,23 +448,39 @@ def balances(book, spot) -> "list | None":
     usdc = None if spot is None else next((D(str(b["total"])) for b in spot.get("balances") or () if b.get("coin") == "USDC"),
                                           D(0))
     out.append(("Spot USDC", usdc, None))
+    #: THE OTHER SPOT TOKENS (independent review of lot 3: Portfolio's value counts them): their prices are not read
+    #: here — « — », never a figure that would look like their value; no line when the account holds none
+    if spot is not None and any(b.get("coin") != "USDC" and D(str(b.get("total") or 0)) > 0
+                                for b in spot.get("balances") or ()):
+        out.append(("Other spot", None, None))
     return out
+
+
+#: TWO READS THIS FAR APART ARE NOT ONE INSTANT: the card says when it was read
+APART_MS = 60_000
+
+
+def read_at(book, spot) -> "int | None":
+    """THE INSTANT THE BALANCES WERE READ, said when their reads' ages differ (independent review of lot 3) — the oldest
+    of the book's and the spot's; None when they are one instant or a read is missing."""
+    times = [x for x in ((book or {}).get("now_ms"), (spot or {}).get("at_ms")) if x is not None]
+    return min(times) if len(times) == 2 and max(times) - min(times) >= APART_MS else None
 
 
 def free_to_trade(rows) -> "D | None":
     """The free margin of the perp DEXes, the sum — None while one is not read: never a part shown as the whole."""
-    perps = [r for r in rows or () if r[0] != "Spot USDC"]
+    perps = [r for r in rows or () if r[0].endswith(" perps")]
     if not perps or any(r[2] is None for r in perps):
         return None
     return sum((r[2] for r in perps), D(0))
 
 
-def balances_list(rows) -> str:
+def balances_list(rows, at_ms=None) -> str:
     """Each platform's line: its value, the free margin after it when some is used; not read, « — »; loading
-    without a book."""
+    without a book; « Updated HH:MM » first when the reads' ages differ (`read_at`)."""
     if rows is None:
         return ui.skeleton("div", cls="blk") * 3
-    out = ""
+    out = f'<div class="bwhen">Updated {ui.at(at_ms)}</div>' if at_ms else ""
     for label, value, free in rows:
         if value is None:
             fig = "<b>—</b>"
