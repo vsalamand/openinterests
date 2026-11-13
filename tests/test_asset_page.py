@@ -269,24 +269,38 @@ WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+
 
 
 @pytest.mark.journey
-def test_nothing_unusual_leaves_when_the_browser_s_read_turns_notable(tmp_path, sdk_types, browser):
-    """FRAMING 61 (the neutral line): the server says « Nothing unusual over 24h » with the pressure still to read; the
-    spot CVD read turns it notable — the line leaves; on 7d, where nothing fires, it stays."""
+@pytest.mark.parametrize("taker, quiet", [("505000", True), ("600000", False)])
+def test_nothing_unusual_waits_for_the_browser_s_reads(tmp_path, sdk_types, browser, taker, quiet):
+    """FRAMING 61, the neutral line (lot 2, second review): every question read on 24h but the two the browser
+    finishes — the line waits hidden; both reads usual, it shows; the spot CVD notable, it leaves. Never on 7d, where
+    Activity and Positioning are not read."""
     s = scene(tmp_path)
     end = round(s.now_ms() / H4) * H4
+    #: THE OPEN INTEREST 24 HOURS EARLIER (−0.5 %: steady), then the capture of now again, the latest
+    capture.append(s.root, {"t_ms": s.now_ms() - 24 * 3_600_000, "ctx": {
+        "AVAX": ["2010000", "10.4", "10.4", "-0.00001", "40000000"]}, "prev_day": {}})
+    capture.append(s.root, {"t_ms": s.now_ms() - 30_000, "ctx": {
+        "AVAX": ["2000000", "10.4", "10.4", "-0.00001", "50000000"]}, "prev_day": {"AVAX": "10"}})
+    unit ={"close": "10.4", "di_plus": "30", "di_minus": "10", "adx": "30", "atr": "1"}
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": end, "markets": {"AVAX": {
-        "volume_x": {"24h": "1.2", "7d": "1.1"}, "cvd_perps": {"24h": "-3000000"}, "cvd_perps_pct": {"24h": "-3"},
-        "volatility_x": {"90d": "1"}}}}))
+        **{k: {"1D": v, "4h": v} for k, v in unit.items()},
+        "levels": {"EMA 20 · 1D": "10.3", "EMA 50 · 1D": "10", "EMA 20 · 4H": "10.3", "EMA 50 · 4H": "10"},
+        "price_change": {"24h": "1"}, "volume_x": {"24h": "1.2"}, "cvd_perps": {"24h": "-100000"},
+        "cvd_perps_pct": {"24h": "-3"}, "volatility_x": {"90d": "1"}}}}))
+    page = s.desk.asset_page("avax")
+    assert '<div class="dquiet" data-p="24h" data-wait="book cvd" hidden>Nothing unusual over 24h</div>' in page
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end))
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end, taker=taker))
     p.goto(srv.url())
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
-    assert p.inner_text('.dq[data-q="pressure"] .s[data-p="24h"]') == "Spot buying, perps selling"
-    assert p.locator('.dquiet[data-p="24h"]').count() == 0
+    assert p.inner_text('.dq[data-q="price"] .s') == "No confirmed trend · 1D and 4H"
+    words = p.inner_text('.dq[data-q="pressure"] .s[data-p="24h"]')
+    assert words == ("No clear pressure" if quiet else "Spot buying, perps selling")
+    assert (p.locator(".dquiet:visible").all_inner_texts() == ["Nothing unusual over 24h"]) == quiet
+    assert p.locator(".dquiet").count() == (1 if quiet else 0)
     p.click('.dband [data-p="7d"]')
-    assert p.inner_text(".dquiet:visible") == "Nothing unusual over 7d"
-    assert '<div class="dquiet" data-p="24h">Nothing unusual over 24h</div>' in s.desk.asset_page("avax")
+    assert p.locator(".dquiet:visible").count() == 0
     srv.server.shutdown()
 
 
@@ -319,8 +333,9 @@ def _data_scene(tmp_path):
     return s, end
 
 
-def _venues(end, *, book=True):
-    """The public venues as the browser reads them: the book, Binance's 4h candles ending at `end`."""
+def _venues(end, *, book=True, taker="600000"):
+    """The public venues as the browser reads them: the book, Binance's 4h candles ending at `end` (`taker`: each
+    candle's taker buys on $1M — 600K, +20 % of the volume; 505K, +1 %)."""
     depth = _book([(10.5, 1000)], [(10.6, 100)])
 
     def answer(r):
@@ -328,7 +343,7 @@ def _venues(end, *, book=True):
         if ("depth" in u or "/book" in u) and book:
             return r.fulfill(status=200, content_type="application/json", body=depth)
         if "klines" in u:
-            return r.fulfill(status=200, content_type="application/json", body=_klines(end))
+            return r.fulfill(status=200, content_type="application/json", body=_klines(end, taker_buy=taker))
         return r.abort()
     return answer
 
@@ -364,7 +379,7 @@ def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source
     assert said("price") == "Uptrend 1D · pulling back on 4H\nstill below its 200-day"
     assert said("activity") == "Heavy volume · 2.5× the usual" and said("positioning") == "Not available"
     assert said("pressure") == "Spot buying, perps selling" and said("volatility") == "Volatility compressed"
-    assert said("book") == "More bids than asks · shorts pay · 0.8× the base rate"
+    assert said("book") == "More bids than asks · shorts pay"
     #: TWO TONES AND NOT AVAILABLE: white where the rule holds, grey usual, dimmer not read
     color = lambda sel: p.evaluate(f"getComputedStyle(document.querySelector('{sel}')).color")  # noqa: E731
     hot, usual, na = (color('.dq[data-q="activity"] .s[data-p="24h"]'), color('.dq[data-q="book"] .s'),
@@ -412,7 +427,7 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
     p.goto(srv.url())
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
     said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
-    assert said("book") == "Shorts pay · 0.8× the base rate" and said("pressure") == "Not available"
+    assert said("book") == "Shorts pay" and said("pressure") == "Not available"
     assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
     p.click('.dq[data-q="pressure"] > summary')
     spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()

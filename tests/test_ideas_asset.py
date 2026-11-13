@@ -142,12 +142,12 @@ def test_data_asks_the_trader_s_questions_in_their_fixed_order():
 
 
 def test_data_says_price_over_its_band_and_each_level_with_the_price_s_distance():
-    f = _f(levels={"EMA 20 · 1D": D("0.15061"), "SMA 200 · 1D": D("0.081881")}, mark=D("0.12957"),
+    f = _f(levels={"EMA 20 · 1D": D("0.15061"), "SMA 200 · 1D": D("0.081881")}, close={"1D": D("0.12957")},
            volatility={"1D": D("33")}, volatility_x={"90d": D("4.92")})
     html = asset_page.data_tab("INIT", f, oi_total=D(1), capture={}, cvd_pair=None, books=None)
     assert '<div class="dbl">Price %</div>' in html
-    assert 'EMA 20 · 1D</span><span class="mv"><i>price 14.0% below</i><b class="">$0.15061</b>' in html
-    assert 'SMA 200 · 1D</span><span class="mv"><i>price 58.2% above</i><b class="">$0.081881</b>' in html
+    assert 'EMA 20 · 1D</span><span class="mv"><i>close 14.0% below</i><b class="">$0.15061</b>' in html
+    assert 'SMA 200 · 1D</span><span class="mv"><i>close 58.2% above</i><b class="">$0.081881</b>' in html
     #: EMA 50 missing: Price's rule not evaluated, said so — and its measure named, never dropped
     assert re.search(r'EMA 50 · 1D</span><span class="mv"><span class="na">Not available', html)
     assert '<span class="s na"><span class="w">Not available</span>' in html.split('data-q="activity"')[0]

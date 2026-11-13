@@ -167,7 +167,9 @@ PRESSURE = 2
 #: Volatility: the day's range against its 90 days (Data's existing line)
 EXPANDING, COMPRESSED = "1.5", "0.7"
 #: RSI's units, longest first: the longest that crosses an extreme is said, in words
-RSI_UNITS = (("1W", "weekly"), ("1D", "daily"), ("4h", "4h"), ("1h", "1h"))
+#: (lot 2, second review: only the units Price's line speaks of — a weekly RSI of the last closed week can be six days old;
+#: 1W and 1h stay in the detail)
+RSI_UNITS = (("1D", "daily"), ("4h", "4h"))
 #: THE WARNING BEHIND POSITIONING'S ⓘ: what open interest does not say
 POSITIONING_WARNING = ("Open interest counts open contracts. Every contract has a buyer and a seller: it does not say "
                        "who opens or closes them.")
@@ -182,9 +184,10 @@ def _at(f: dict, metric: str, unit: str):
     return _d((f.get(metric) or {}).get(unit))
 
 
-def said(words: str, tone: str, line2: str = "") -> dict:
-    """A question's interpretation: its words, their tone, Price's second line."""
-    return {"words": words, "tone": tone, "line2": line2}
+def said(words: str, tone: str, line2: str = "", *, read: "bool | None" = None) -> dict:
+    """A question's interpretation: its words, their tone, Price's second line; `read`, whether every field its rule
+    names was read — by default, whether it is available (Price says « 4H not available » and is not read whole)."""
+    return {"words": words, "tone": tone, "line2": line2, "read": tone != NA if read is None else read}
 
 
 def times(x) -> str:
@@ -215,16 +218,19 @@ def trend(f: dict, unit: str) -> "str | None":
 
 
 #: THE WORDS OF THE TWO UNITS (framing 61): the Daily's direction first, then what 4H does
-_TREND = {"up": "Uptrend", "down": "Downtrend", "none": "No clear trend"}
-_ON_4H = {"up": "rising on 4H", "down": "falling on 4H", "none": "no clear trend on 4H"}
+#: « NO CONFIRMED TREND » (lot 2, second review): the four conditions do not all hold — never « no clear trend » beside an
+#: ADX ≥ 25 the detail shows (Wilder: the ADX qualifies, it does not decide)
+_TREND = {"up": "Uptrend", "down": "Downtrend", "none": "No confirmed trend"}
+_ON_4H = {"up": "rising on 4H", "down": "falling on 4H", "none": "no confirmed trend on 4H"}
 
 
 def price(f: dict) -> dict:
     """PRICE, ONE LINE, TWO UNITS (framing 61, « Règles de lecture tranchées après recherche »; Elder: the higher unit
     gives the direction, the lower the move): the Daily's trend and 4H's, `trend`'s rule on each. Both agree —
     « Uptrend · 1D and 4H »; the Daily up and 4H down — « Uptrend 1D · pulling back on 4H » (the mirror « rebounding »);
-    the Daily without trend — « No clear trend 1D · rising on 4H »; a unit not read — « … · 4H not available ». Line 2:
-    the SMA 200 only when it contradicts the Daily's direction; the RSI's extreme on the longest unit that crosses one.
+    the Daily without a confirmed trend — « No confirmed trend 1D · rising on 4H »; a unit not read — « … · 4H not
+    available ». Line 2:
+    the SMA 200 against the Daily's close, only when it contradicts its direction; the RSI's extreme on 1D or 4H.
     Notable when a unit states a trend."""
     day, four = trend(f, "1D"), trend(f, "4h")
     if day is None and four is None:
@@ -243,7 +249,8 @@ def price(f: dict) -> dict:
         words = f"{_TREND[day]} 1D · {_ON_4H[four]}"
     more = []
     sma = _d((f.get("levels") or {}).get("SMA 200 · 1D"))
-    now = _d(f.get("mark")) if f.get("mark") is not None else _at(f, "close", "1D")
+    #: THE DAILY'S OWN CLOSE, the one its direction reads (lot 2, second review)
+    now = _at(f, "close", "1D")
     if sma is not None and now is not None and day == "down" and now > sma:
         more.append("still above its 200-day")
     if sma is not None and now is not None and day == "up" and now < sma:
@@ -253,7 +260,8 @@ def price(f: dict) -> dict:
         if r is not None and (r >= OVERBOUGHT or r <= OVERSOLD):
             more.append(f"{word} {'overbought' if r >= OVERBOUGHT else 'oversold'}")
             break
-    return said(words, HOT if "up" in (day, four) or "down" in (day, four) else USUAL, " · ".join(more))
+    return said(words, HOT if "up" in (day, four) or "down" in (day, four) else USUAL, " · ".join(more),
+                read=None not in (day, four))
 
 
 def activity(f: dict, window: str) -> dict:
@@ -330,7 +338,8 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
         parts.append("More bids than asks" if im > 0 else "More asks than bids" if im < 0 else "Bids and asks even")
     if fr is not None:
         parts.append("Longs pay" if fr > 0 else "Shorts pay" if fr < 0 else "Neither side pays")
-        if fr and coin is not None and ":" not in coin:
+        #: A NEGATIVE RATE: the payer alone — never a multiple of a base rate of the opposite sign (second review)
+        if fr > 0 and coin is not None and ":" not in coin:
             x = fr / _d(BASE_RATE)
             if abs(x - 1) <= _d(AT_BASE):
                 parts.append("at the base rate")
@@ -358,7 +367,9 @@ def has_pressure(f: dict) -> bool:
 
 
 def nothing_unusual(lines, window: str) -> "str | None":
-    """THE NEUTRAL LINE (framing 61; TradingView's « Neutral »): « Nothing unusual over <period> » when no question fires
-    its rule on the period — at least one read, none notable; None otherwise. `lines`: the period's interpretations."""
-    tones = [r["tone"] for r in lines]
-    return None if HOT in tones or USUAL not in tones else f"Nothing unusual over {window}"
+    """THE NEUTRAL LINE (framing 61; TradingView's « Neutral »; lot 2, second review): « Nothing unusual over <period> »
+    only when Price and every question that applies to the market are read whole — none « Not available », none
+    partly read — and none fires its rule; None otherwise. `lines`: the period's interpretations (`interpret`)."""
+    if not lines or any(r["tone"] == HOT or not r.get("read", r["tone"] != NA) for r in lines):
+        return None
+    return f"Nothing unusual over {window}"

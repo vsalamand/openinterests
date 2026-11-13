@@ -185,6 +185,14 @@ def sheet_body(family: str, *, crypto: bool) -> str:
     return "".join(out)
 
 
+def question_sheet(metrics) -> str:
+    """A QUESTION'S SHEET in Markets' column editor (framing 61, lot 2): each of its metrics — its name, its text, its
+    venue and frequency —, as a family's (`sheet_body`); facts only, no reading outside an asset."""
+    from html import escape as h
+    return "".join(f'<div class="fm"><b>{h(REGISTRY[m]["name"])}</b><p>{h(REGISTRY[m]["sheet"])}</p>'
+                   f'<span>{h(REGISTRY[m]["venue"])} · {h(REGISTRY[m]["freq"])}</span></div>' for m in metrics)
+
+
 def columns() -> dict:
     """Markets' column metrics, as `columns.METRICS` holds them: name, windows, default, venues, description."""
     out = {}

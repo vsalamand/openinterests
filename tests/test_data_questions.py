@@ -68,21 +68,22 @@ def _two(day=None, four=None, **k) -> dict:
 # -- the six contrasted cases ------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("coin, price, line2, activity", [
-    ("XMR", "No clear trend 1D · falling on 4H", "weekly overbought", "Heavy volume · 2.1× the usual"),
-    ("ZEC", "No clear trend 1D · falling on 4H", "4h oversold", "Usual volume"),
-    ("xyz:SOXL", "No clear trend · 1D and 4H", "", "Usual volume"),
-    ("xyz:HOOD", "Downtrend 1D · no clear trend on 4H", "", "Usual volume"),
-    ("IMX", "Downtrend 1D · no clear trend on 4H", "", "Heavy volume · 21× the usual"),
-    ("xyz:OURA", "No clear trend · 1D and 4H", "", "Heavy volume · 286× the usual"),
+    ("XMR", "No confirmed trend 1D · falling on 4H", "", "Heavy volume · 2.1× the usual"),
+    ("ZEC", "No confirmed trend 1D · falling on 4H", "4h oversold", "Usual volume"),
+    ("xyz:SOXL", "No confirmed trend · 1D and 4H", "", "Usual volume"),
+    ("xyz:HOOD", "Downtrend 1D · no confirmed trend on 4H", "", "Usual volume"),
+    ("IMX", "Downtrend 1D · no confirmed trend on 4H", "", "Heavy volume · 21× the usual"),
+    ("xyz:OURA", "No confirmed trend · 1D and 4H", "", "Heavy volume · 286× the usual"),
 ])
 def test_the_six_contrasted_cases_read_as_the_rules_decided(coin, price, line2, activity):
     """XMR's Daily: price under both averages, but EMA 20 above EMA 50 — the stack does not hold, no trend on 1D; its 4H
     falls. SOXL (+37 % in 7 days) never reads « Downtrend »: its close stays above EMA 20 − ½ ATR. OURA, 0.14 % under
-    its EMA 20, is within half an ATR: no clear trend."""
+    its EMA 20, is within half an ATR: no confirmed trend. XMR's weekly RSI (71.5) is no longer said: the line speaks of
+    1D and 4H (second review)."""
     f = _row(coin)
     got = rd.price(f)
     assert (got["words"], got["line2"]) == (price, line2)
-    assert got["tone"] == (rd.USUAL if "No clear trend ·" in price else rd.HOT)
+    assert got["tone"] == (rd.USUAL if "No confirmed trend ·" in price else rd.HOT)
     assert rd.activity(f, "24h")["words"] == activity
     assert rd.trend(_row("xyz:SOXL"), "1D") == "none" and rd.trend(_row("xyz:OURA"), "1D") == "none"
 
@@ -124,10 +125,10 @@ def test_a_unit_trends_only_when_all_four_conditions_hold():
 @pytest.mark.parametrize("day, four, words", [
     (UP, UP, "Uptrend · 1D and 4H"), (DOWN, DOWN, "Downtrend · 1D and 4H"),
     (UP, DOWN, "Uptrend 1D · pulling back on 4H"), (DOWN, UP, "Downtrend 1D · rebounding on 4H"),
-    (UP, NONE, "Uptrend 1D · no clear trend on 4H"), (DOWN, NONE, "Downtrend 1D · no clear trend on 4H"),
-    (NONE, UP, "No clear trend 1D · rising on 4H"), (NONE, DOWN, "No clear trend 1D · falling on 4H"),
-    (NONE, NONE, "No clear trend · 1D and 4H"),
-    (DOWN, None, "Downtrend 1D · 4H not available"), (NONE, None, "No clear trend 1D · 4H not available"),
+    (UP, NONE, "Uptrend 1D · no confirmed trend on 4H"), (DOWN, NONE, "Downtrend 1D · no confirmed trend on 4H"),
+    (NONE, UP, "No confirmed trend 1D · rising on 4H"), (NONE, DOWN, "No confirmed trend 1D · falling on 4H"),
+    (NONE, NONE, "No confirmed trend · 1D and 4H"),
+    (DOWN, None, "Downtrend 1D · 4H not available"), (NONE, None, "No confirmed trend 1D · 4H not available"),
     (None, UP, "1D not available · rising on 4H"), (None, None, "Not available"),
 ])
 def test_price_says_the_daily_s_direction_then_4h_s_move(day, four, words):
@@ -136,7 +137,7 @@ def test_price_says_the_daily_s_direction_then_4h_s_move(day, four, words):
     trends = {rd.trend(_two(day, four), u) for u in ("1D", "4h")}
     assert got["tone"] == (rd.NA if words == "Not available" else rd.HOT if trends & {"up", "down"} else rd.USUAL)
     #: THE STRENGTH WORDS ARE GONE (not sourced): never « firm » nor « very strong »
-    assert "firm" not in got["words"] + got["line2"] and "strong" not in got["words"] + got["line2"]
+    assert "firm trend" not in got["words"] + got["line2"] and "strong" not in got["words"] + got["line2"]
 
 
 def test_price_names_the_200_day_only_against_the_daily_s_direction():
@@ -149,8 +150,9 @@ def test_price_names_the_200_day_only_against_the_daily_s_direction():
 def test_price_says_the_rsi_extreme_of_the_longest_unit_that_crosses_one():
     rsi = lambda **r: rd.price(_two(NONE, NONE, rsi={u: D(str(v)) for u, v in r.items()}))["line2"]  # noqa: E731
     assert rsi(**{"1h": 75, "4h": 20, "1D": 50}) == "4h oversold"
-    assert rsi(**{"1h": 75, "1D": 70, "1W": 29}) == "weekly oversold"
-    assert rsi(**{"1h": 75}) == "1h overbought" and rsi(**{"1D": 30}) == "daily oversold"
+    assert rsi(**{"1h": 75, "1D": 70, "1W": 29}) == "daily overbought"
+    #: ONLY THE UNITS THE LINE SPEAKS OF (second review): 1W and 1h stay in the detail
+    assert rsi(**{"1h": 75, "1W": 80}) == "" and rsi(**{"1D": 30}) == "daily oversold"
     assert rsi(**{"1D": "30.1", "1W": "69.9"}) == ""
 
 
@@ -244,7 +246,9 @@ def test_book_and_funding_say_sides_and_the_funding_against_hyperliquid_s_base_r
     assert book("0.0000151") == rd.said("Longs pay · 1.2× the base rate", rd.USUAL)
     assert book("0.00003749") == rd.said("Longs pay · 3.0× the base rate", rd.HOT)      # said 3.0×: notable
     assert book("0.0000368") == rd.said("Longs pay · 2.9× the base rate", rd.USUAL)
-    assert book("-0.00004", -80) == rd.said("More asks than bids · shorts pay · 3.2× the base rate", rd.HOT)
+    #: A NEGATIVE RATE: the payer alone, never a multiple of a base rate of the opposite sign (second review)
+    assert book("-0.00004", -80) == rd.said("More asks than bids · shorts pay", rd.USUAL)
+    assert book("-0.0000125")["words"] == "Shorts pay"
     assert book("0.0005", coin="xyz:SOXL") == rd.said("Longs pay", rd.USUAL)            # HIP-3: the payer alone
     assert book("0.0005", coin=None) == rd.said("Longs pay", rd.USUAL)                  # the market not named
     assert rd.book(_f(), 5) == rd.said("More bids than asks", rd.USUAL)
@@ -252,20 +256,43 @@ def test_book_and_funding_say_sides_and_the_funding_against_hyperliquid_s_base_r
     assert rd.book(_f(funding=D(0)), coin="XMR")["words"] == "Neither side pays"
 
 
-def test_nothing_unusual_when_no_question_fires_on_the_period():
-    """The neutral line, TradingView's « Neutral »: none notable and one read at least — per period; never over nothing
-    read."""
-    quiet = _f(volume_x={"24h": D("1.2"), "1h": D("3")}, volatility_x={"90d": D(1)})
-    lines = lambda w: [r for _q, _n, r in rd.interpret(quiet, w)]  # noqa: E731
-    assert rd.nothing_unusual(lines("24h"), "24h") == "Nothing unusual over 24h"
-    assert rd.nothing_unusual(lines("1h"), "1h") is None                                # Heavy volume on 1h
-    assert rd.nothing_unusual(lines("7d"), "7d") == "Nothing unusual over 7d"           # volatility read, usual
-    assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(_f(), "24h")], "24h") is None   # nothing read
-    html = asset_page.data_tab("AVAX", quiet, oi_total=None, capture={}, cvd_pair=None, books=None)
-    assert re.findall(r'<div class="dquiet" data-p="(\w+)">([^<]+)', html) == [
-        ("4h", "Nothing unusual over 4h"), ("24h", "Nothing unusual over 24h"), ("7d", "Nothing unusual over 7d")]
+def _all_read(**k):
+    """A crypto market where every question is read and none fires: Price without a confirmed trend on both units."""
+    f = _two(NONE, NONE, mark=D(100), volume_x={"24h": D("1.2"), "1h": D(3)}, volatility_x={"90d": D(1)},
+             oi_change={"24h": D(1)}, price_change={"24h": D(1)}, spot_cvd_pct={"24h": D(1)},
+             cvd_perps_pct={"24h": D(-1)}, volume_spot={"24h": D(5e6)}, funding=D("0.0000125"))
+    f.update(k)
+    return f
+
+
+def test_nothing_unusual_only_when_every_question_is_read_and_none_fires():
+    """The neutral line, TradingView's « Neutral » (lot 2, second review): Price and every question that applies read
+    whole, none notable — per period; never over a line « Not available » nor a Price partly read."""
+    lines = lambda f, w="24h": [r for _q, _n, r in rd.interpret(f, w, coin="AVAX")]  # noqa: E731
+    assert rd.nothing_unusual(lines(_all_read()), "24h") == "Nothing unusual over 24h"
+    assert rd.nothing_unusual(lines(_all_read(), "1h"), "1h") is None                     # Heavy volume on 1h
+    #: FIVE QUESTIONS UNREAD, ONE USUAL: no line
+    five = _f(volume_x={"24h": D("1.2")})
+    assert [r["tone"] for r in lines(five)].count(rd.NA) == 5 and rd.nothing_unusual(lines(five), "24h") is None
+    #: RIGHT AFTER A DEPLOY, the pass without the trend's new fields: Price unread, no line
+    fresh = {k: v for k, v in _all_read().items() if k not in ("close", "di_plus", "di_minus", "atr")}
+    assert rd.price(fresh)["tone"] == rd.NA and rd.nothing_unusual(lines(fresh), "24h") is None
+    #: PRICE PARTLY READ (4H not available): no line either
+    half = _all_read(atr={"1D": D(10)})
+    assert rd.price(half)["words"].endswith("4H not available") and rd.nothing_unusual(lines(half), "24h") is None
+    #: A MARKET PRESSURE DOES NOT APPLY TO (a HIP-3 stock): read without it
+    stock = _all_read(type="Stocks")
+    assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(stock, "24h", coin="xyz:GOLD")], "24h") \
+        == "Nothing unusual over 24h"
+    #: ON THE PAGE: per period, those read only; a line the browser still reads makes it wait hidden
+    html = asset_page.data_tab("AVAX", _all_read(), oi_total=None, capture={}, cvd_pair=None, books=None)
+    assert re.findall(r'<div class="dquiet" data-p="(\w+)"([^>]*)>([^<]+)', html) == [
+        ("24h", "", "Nothing unusual over 24h")]
+    waiting = asset_page.data_tab("AVAX", _all_read(), oi_total=None, capture={}, cvd_pair=None,
+                                  books="binance-spot:AVAXUSDT")
+    assert '<div class="dquiet" data-p="24h" data-wait="book" hidden>Nothing unusual over 24h</div>' in waiting
     from openinterests.research.momentum_breakout import ui
-    assert 'document.querySelectorAll(".dquiet"' in ui.LIVE_JS
+    assert 'if(s.dataset[k+"Tone"]==="hot"||k==="fail"){q.remove();return;}' in ui.LIVE_JS
 
 
 # -- Data's rows -------------------------------------------------------------------------------------------------------
@@ -431,3 +458,42 @@ def test_the_hourly_pass_gives_the_trend_s_inputs_on_both_units():
     got, why = mf.trend_of(ev.Reading(coin="AVAX", signal_candle_ms=r.signal_candle_ms, at_ms=now, daily="not read",
                                       four_hours="not read", closed_at_ms=r.closed_at_ms))
     assert not got.get("close") and why["close|1D"] and why["levels|EMA 20 · 4H"]
+
+
+def test_soxl_reads_a_downtrend_once_its_daily_crosses_the_half_atr():
+    """SOXL (second review): its Daily has −DI above +DI and EMA 20 under EMA 50 — today its close (67.84) stays above
+    EMA 20 − ½ ATR (64.86): « No confirmed trend ». Its close under that, a Downtrend on 1D; 4H with an ADX at 25 or
+    more as well, « rebounding on 4H »."""
+    f = _row("xyz:SOXL")
+    assert rd.price(f)["words"] == "No confirmed trend · 1D and 4H"
+    f["close"]["1D"] = D("64.5")
+    assert rd.price(f)["words"] == "Downtrend 1D · no confirmed trend on 4H"            # 4H's ADX 23.7: not confirmed
+    f["adx"]["4h"] = D(26)
+    assert rd.price(f)["words"] == "Downtrend 1D · rebounding on 4H"
+
+
+def test_price_s_detail_measures_the_rule_s_levels_from_the_close_the_rule_reads():
+    """Second review: the trend reads each unit's last close — the detail measures its levels from that close, said
+    « close »; the landmarks (weekly averages, VWAPs) from the price now, said « price »."""
+    f = _two(DOWN, NONE, mark=D(80), levels={"SMA 200 · 1D": D(100), "VWAP 1D": D(100)})
+    html = asset_page.data_tab("AVAX", f, oi_total=None, capture={}, cvd_pair=None, books=None)
+    assert 'EMA 20 · 1D</span><span class="mv"><i>close 10.0% below</i>' in html            # 1D close 90
+    assert 'EMA 20 · 4H</span><span class="mv"><i>close 1.0% above</i>' in html             # 4H close 101
+    assert 'SMA 200 · 1D</span><span class="mv"><i>close 10.0% below</i>' in html
+    assert 'VWAP 1D</span><span class="mv"><i>price 20.0% below</i>' in html               # the mark, 80
+
+
+def test_markets_column_editor_groups_its_metrics_by_data_s_questions():
+    """Second review: Markets' column editor groups its metrics as Data and the strategy's page do — under Data's
+    questions, each metric under the question whose detail shows it; one sheet per question, facts only."""
+    import json
+    from openinterests.research.momentum_breakout import columns
+    page = columns.data({}, columns.default(), states={}, hrefs={})
+    doc = json.loads(re.search(r'<script id="oidata" type="application/json">(.*?)</script>', page, re.S).group(1)
+                     .replace("<\\\\/", "</"))
+    fams = doc["fams"]
+    assert [(f["id"], f["name"]) for f in fams] == list(rd.QUESTIONS)
+    by = {f["id"]: f["metrics"] for f in fams}
+    assert "funding" in by["book"] and "spot_cvd" in by["pressure"] and "oi_change" in by["positioning"]
+    assert sorted(m for ms in by.values() for m in ms) == sorted(columns.METRICS)
+    assert all(f'<template id="oifam-{q}"' in page for q, _n in rd.QUESTIONS) and "Common readings" not in page

@@ -184,6 +184,34 @@ def _na(name: str, period=None) -> str:
     return f'<div class="mr"{p}><span class="mn">{h(name)}</span><span class="mv">{NOT_READ}</span></div>'
 
 
+def _cvd_live(f: dict, w: str, cvd_pair, perps_end) -> bool:
+    """IS THE PERIOD'S PRESSURE FINISHED BY THE BROWSER: the 24h spot CVD the pass lacks, read from Binance, crossed with
+    the pass's perps share over the same window (`perps_end`)."""
+    def at(m):
+        return (f.get(m) or {}).get(w)
+    return bool(w == "24h" and cvd_pair and at("spot_cvd_pct") is None and at("spot_cvd") is None
+                and at("cvd_perps_pct") is not None and perps_end is not None)
+
+
+def _quiet(f: dict, w: str, *, coin, books, cvd_pair, perps_end) -> str:
+    """THE NEUTRAL LINE OF A PERIOD (framing 61; lot 2, second review): « Nothing unusual over <period> » when Price and
+    every question that applies are read and none fires. A line the browser still reads (the book, the 24h spot CVD)
+    makes it wait hidden (`data-wait`): shown when every such read turns usual, removed when one fails or turns
+    notable (`ui.LIVE_JS`, `oiIQ`)."""
+    lines = readings.interpret(f, w, coin=coin)
+    waits = (["book"] if books else []) + (["cvd"] if _cvd_live(f, w, cvd_pair, perps_end) else [])
+    held = {"book": "book", "cvd": "pressure"}
+    #: THE LINES STILL READ count by what the server knows of them: notable already (the funding's), or to wait for
+    if any(r["tone"] == readings.HOT for _q, _n, r in lines):
+        return ""
+    known = [r for q, _n, r in lines if q not in {held[k] for k in waits}]
+    said = readings.nothing_unusual(known, w)
+    if not said:
+        return ""
+    wait = f' data-wait="{" ".join(waits)}" hidden' if waits else ""
+    return f'<div class="dquiet" data-p="{w}"{wait}>{h(said)}</div>'
+
+
 def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin: "str | None" = None) -> list:
     """`[(id, collapsed line, detail rows, source)]`: each question's interpretation (`readings`, one definition) and
     the measures it is read from, in the fixed order. `perps_end`: the instant the hourly pass's windows end (its last
@@ -201,10 +229,14 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
         if level is None:
             rows += [_na(label)] if label in RULE_LEVELS else []
             continue
+        #: A LEVEL OF THE TREND'S RULE AGAINST THE CLOSE THE RULE READS (lot 2, second review): its unit's last close,
+        #: said « close »; a landmark against the price now, said « price » — never the one for the other
+        unit = "4h" if label.endswith("· 4H") else "1D"
+        ref, word = (at("close", unit), "close") if label in RULE_LEVELS else (mark, "price")
         gap = ""
-        if mark and level:
-            d = (D(str(mark)) / D(str(level)) - 1) * 100
-            gap = f'price {abs(d).quantize(D("0.1"))}% {"above" if d >= 0 else "below"}'
+        if ref and level:
+            d = (D(str(ref)) / D(str(level)) - 1) * 100
+            gap = f'{word} {abs(d).quantize(D("0.1"))}% {"above" if d >= 0 else "below"}'
         rows.append(_mr(label, h(ui.price_text(level)), gap))
     for m, name in (("adx", "ADX 14"), ("rsi", "RSI 14")):
         got = [(u, at(m, u)) for u in UNITS if at(m, u) is not None]
@@ -254,8 +286,7 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
             vs = at("volume_spot", w)
             rows += [_mr(f"Volume Spot $ · {w}", h(ui.money_short(vs)), period=w)] if vs is not None else []
             live = ""
-            if (w == "24h" and cvd_pair and at("spot_cvd_pct", w) is None and at("spot_cvd", w) is None
-                    and at("cvd_perps_pct", w) is not None and perps_end is not None):
+            if _cvd_live(f, w, cvd_pair, perps_end):
                 #: TWO WINDOWS CROSSED ONLY WHEN THEY END AT THE SAME INSTANT: the browser's six closed 4h candles
                 #: against the pass's last closed hour (`data-end`), its spot volume at the floor or more
                 #: (`data-floor`) — else « fail », not evaluated
@@ -325,10 +356,8 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
                    f'<span>{w}</span>' + ("" if at("price_change", w) is None else
                                           f'<b class="{_tone(at("price_change", w))}">{_sg(at("price_change", w))}</b>')
                    + "</button>" for w in PERIODS)
-    #: THE NEUTRAL LINE ON TOP, PER PERIOD (framing 61; TradingView's « Neutral »): no question fires its rule — a line
-    #: the browser finishes counts once read (`ui.LIVE_JS` removes it when one turns notable)
-    quiet = "".join(f'<div class="dquiet" data-p="{w}">{h(x)}</div>' for w in PERIODS
-                    if (x := readings.nothing_unusual([r for _q, _n, r in readings.interpret(f, w, coin=coin)], w)))
+    #: THE NEUTRAL LINE ON TOP, PER PERIOD (`_quiet`)
+    quiet = "".join(_quiet(f, w, coin=coin, books=books, cvd_pair=cvd_pair, perps_end=perps_end) for w in PERIODS)
     #: « UPDATED » SAYS BOTH TIMES WHEN THEY DIFFER (§1.2): the capture's, and the last hour closed in the hourly pass
     cap_at = (capture or {}).get("t_ms")
     #: ONLY WHEN A VALUE OF THE HOURLY PASS IS SHOWN (independent review: a pass older than its two hours shows none)

@@ -1558,8 +1558,10 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       #: THE VIEWS AND THE FAMILIES (metrics mandate §1.5): the menu's entries, the proposed columns,
                       #: the editor's chips under their family's name
                       "views": [list(v) for v in VIEWS], "proposed": PROPOSED,
-                      "fams": [{"id": f["id"], "name": f["name"], "metrics": [m for m in f["metrics"] if m in METRICS]}
-                               for f in _registry.FAMILIES],
+                      #: GROUPED BY DATA'S QUESTIONS (framing 61, lot 2, second review): each metric under the question
+                      #: whose detail shows it (`readings.QUESTION_OF`), as the strategy's page groups its conditions
+                      "fams": [{"id": q, "name": n, "metrics": [m for m in METRICS if _readings.QUESTION_OF.get(m) == q]}
+                               for q, n in _readings.QUESTIONS],
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
                       "net": net, "off": sorted(off),
@@ -1578,8 +1580,8 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     #: EACH FAMILY'S SHEET (§1.7), opened from the column editor's ⓘ: facts only, no reading outside an asset
-    sheets = "".join(ui.sheet(f"oifam-{f['id']}", f["name"], _registry.sheet_body(f["id"], crypto=False))
-                     for f in _registry.FAMILIES)
+    sheets = "".join(ui.sheet(f"oifam-{q}", n, _registry.question_sheet(
+        [m for m in METRICS if _readings.QUESTION_OF.get(m) == q])) for q, n in _readings.QUESTIONS)
     return f'<script id="oidata" type="application/json">{safe}</script>{sheets}<script>{SCRIPT}</script>'
 
 

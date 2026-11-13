@@ -553,9 +553,12 @@ function oiIQ(kind,x,ok){document.querySelectorAll('[data-iq="'+kind+'"]').forEa
   var c=+s.dataset.cut||0,k=x===null||x===undefined||(ok&&!ok(s))?"fail":x>0&&x>=c?"up":x<0&&x<=-c?"down":"flat",
     w=s.dataset[k],t=s.querySelector(".w");if(!w||!t)return;
   oiSk.done(t);t.textContent=w;s.classList.remove("na","usual","hot");s.classList.add(s.dataset[k+"Tone"]||"usual");
-  //: A LINE TURNED NOTABLE: « Nothing unusual » no longer holds on its period (on every period for a fixed one)
-  if(s.dataset[k+"Tone"]==="hot")document.querySelectorAll(".dquiet"+(s.dataset.p?'[data-p="'+s.dataset.p+'"]':""))
-    .forEach(function(q){q.remove();});});}
+  //: « NOTHING UNUSUAL » WAITING FOR THIS READ (its period's, every period's for a fixed line): removed when the line
+  //: turns notable or the read fails; else this read is done, and the line shows once none is left
+  document.querySelectorAll(".dquiet"+(s.dataset.p?'[data-p="'+s.dataset.p+'"]':"")).forEach(function(q){
+    if(s.dataset[k+"Tone"]==="hot"||k==="fail"){q.remove();return;}
+    if(!q.dataset.wait)return;var left=q.dataset.wait.split(" ").filter(function(x){return x&&x!==kind;});
+    q.dataset.wait=left.join(" ");if(!left.length)q.hidden=false;});});}
 window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
