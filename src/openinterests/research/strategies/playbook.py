@@ -134,9 +134,11 @@ def fiche(root, ident) -> str:
     #: ITS TRADES, ONLY THEIRS (review of the journeys, 2026-11-12): the Journal filtered by its name; none, nothing to open
     said = (f'<a href="/portfolio/journal/?origin={quote(name)}">{trades} trade{"s" if trades != 1 else ""} ›</a>'
             if trades else "0 trades")
-    state = "Archived" if store.archived(root, ident) else library.state_words(root, ident)
+    archived = store.archived(root, ident)
+    state = "Archived" if archived else library.state_words(root, ident)
     head = (f'<a class="scrumb" href="strategies/">Strategies ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
-            f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}</div>')
+            f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}'
+            f'{"" if archived else library.idle(root, ident)}</div>')
     comp = d["result"]["composition"]
     long = comp["direction"] == "long"
     trig = next(w for k, w, _ in parts(d) if k == "Trigger").split(" ", 1)[1]
@@ -206,6 +208,26 @@ def page_at(root, address: str) -> "str | None":
     return files(root, only=rel)[rel + "index.html"]
 
 
+def missing(root, address: str) -> tuple:
+    """WHERE AN ADDRESS NO PAGE ANSWERS SENDS (lot 4 review: a deleted copy stayed served, an archived one's Builder
+    too): `(410, its page)` for an archived strategy's Builder or copy; `(410, the library)` for a strategy deleted;
+    `(404, the library)` otherwise — never the minute's old file."""
+    rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
+    m = _ADDRESS.match(rel if rel.endswith("/") else rel + "/")
+    ident = m["id"] if m else None
+    if not ident or ident == "new":
+        return 404, "/strategies/"
+    try:
+        if store.archived(root, ident):
+            return 410, f"/strategies/{ident}/"
+        return 404, "/strategies/"
+    except store.StoreRefusal:
+        from pathlib import Path
+        gone = any((Path(root) / store.ROOT_NAME / ".deleted").glob(f"{ident}.*"))
+        return (410 if gone else 404), "/strategies/"
+
+
 def files(root, *, only: "str | None" = None) -> dict:
     """The library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's Builder —
     the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
@@ -253,7 +275,7 @@ CSS = """<style>
 .sfi .scrumb{display:inline-block;margin-top:14px;color:var(--oi-sub);font-size:var(--oi-fs-sm);text-decoration:none}
 .pbh{display:flex;align-items:center;gap:12px;padding-top:4px}.pbh .ptitle{flex:1;min-width:0;padding:0}
 .pbsub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}
+.pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}.pbsub .pbin{flex-basis:100%;margin-top:2px}
 .pbact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.pbact .btn{width:auto;min-height:36px;padding:0 16px;font-size:var(--oi-fs-sm)}
 .pbact .btn[disabled]{opacity:.4;cursor:default}.pbwhy{margin-top:6px;font-size:var(--oi-fs-xs);color:var(--oi-sub);text-align:right}
 .sconf{position:relative;z-index:5;max-width:420px;margin-top:10px;padding:16px 18px;border-radius:14px;background:var(--oi-raise);

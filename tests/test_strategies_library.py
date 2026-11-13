@@ -210,7 +210,8 @@ def test_the_picker_groups_every_measure_of_data_by_data_s_family_its_order_and_
     assert all(q["name"] == readings.family_name(q["id"]) for q in got)
     keys = [r["key"] for q in got for r in q["rows"]]
     assert sorted(k[2:] for k in keys if k[0] == "m") == sorted(doc.DATA_METRICS)    # every measure, once
-    assert {k[2:] for k in keys if k[0] == "r"} == set(readings.NAMES)
+    #: a reading that is one measure at one threshold is its measure's row (lot 4 review: one measure, one label)
+    assert {k[2:] for k in keys if k[0] == "r"} == set(readings.NAMES) - set(picker.SAME_AS)
     assert {k[2:] for k in keys if k[0] == "l"} == set(readings.LEVELS)
     where = {r["key"]: q["id"] for q in got for r in q["rows"]}
     assert all(where[f"m:{m}"] == readings.family_of({"element": "m.data", "params": {"metric": m}})

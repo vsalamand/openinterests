@@ -212,6 +212,12 @@ def _title(root, ident, fallback: str) -> str:
         return fallback
 
 
+#: THE PAGES OF STRATEGIES THIS RENDER OWNS (lot 4 review): a strategy's page, its Builder, its copy's — and the generic
+#: pages (`new`, `edit`, `preview`) it writes each time; one it no longer writes is removed (`paper.write_site(owned=)`).
+#: Never the former Builders' (`<id>/edit/`) nor anything outside them
+OWNED = ("strategies/*/index.html", "strategies/*/simple/index.html", "strategies/*/duplicate/index.html")
+
+
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page

@@ -114,6 +114,7 @@ function auto(){if(TYPED)return;var c=(F.context.filter(function(x){return x.rea
 function cardWords(c){
   if(c.reading)return [D.words[c.reading]||c.reading,c.window];
   if(c.level)return ["Price vs "+c.level,(c.op==="above"?"above":"below")+" · "+SY[c.op]+" "+c.value+" %"];
+  if(c.metric==="volume_x")return ["Volume "+SY[c.op]+"\u00a0"+c.value+"×\u00a0usual",c.window];
   var m=MEAS[c.metric]||{name:c.metric};return [m.name,(m.fixed?(m.unit||"now"):c.window)+" · "+SY[c.op]+" "+c.value];}
 function stopWords(){var s=F.stop,side=lo()?"Under":"Above";
   return {signal_extreme:side+" the trigger candle",extreme_n:side+" the "+s.n+"-candle "+(lo()?"low":"high"),
@@ -155,7 +156,9 @@ function pkItem(k){var r=PK[k],row=pkRow(k),t=k[0],v=k.slice(2),g=row.querySelec
   return t==="l"?{level:v,op:op,value:val}:{metric:v,window:w,op:op,value:val};}
 function pkCount(keys){if(!document.querySelector("#blayer .bpick"))return;keys.forEach(function(k){var c=pkRow(k);if(c)c.querySelector(".pcnt").innerHTML='<span class="oi-sk"></span>';});
   var put=function(j){keys.forEach(function(k,i){var row=pkRow(k);if(!row)return;var c=row.querySelector(".pcnt"),x=j&&j.counts?j.counts[i]:null;
-    c.textContent=x?(x[1]?x[0]+" / "+x[1]:"Not available"):"";c.title=x&&x[1]?x[0]+" of "+x[1]+" markets meet it now":"";});
+    //: ONE DENOMINATOR, SAID (lot 4 review): the markets where the measure is read now; « Not available » when none, or
+    //: when the read failed — never in clear while it loads (blurred)
+    c.textContent=x&&x[1]?x[0]+" / "+x[1]:"Not available";c.title=x&&x[1]?x[0]+" meet it, of the "+x[1]+" markets where it is read now":"Not read now";});
     var n=el("pknow");if(n)n.textContent=j&&j.counts?"Markets now":"Markets now · not available";};
   fetch("/api/strategies/counts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({items:keys.map(pkItem)})}).then(function(r){return r.ok?r.json():null;}).then(put).catch(function(){put(null);});}
@@ -215,7 +218,7 @@ function head(sec,n,add){return '<div class="rsech"><h3><i style="background:'+C
   (add?'<button class="radd" data-addto="'+sec+'" style="color:'+C[sec]+";border-color:"+C[sec]+'66">+ Add</button>':"")+"</div>";}
 function card(part,c,i){var w=cardWords(c),on=c.on!==false;
   return '<div class="kcard r-context'+(on?"":" off")+(c._new?" new":"")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
-    '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kcnt" data-kc="'+esc(key(cond(c)))+'">'+esc(KC[key(cond(c))]||"")+'</span><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
+    '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kcnt" data-kc="'+esc(key(cond(c)))+'">'+kcHTML(key(cond(c)))+'</span><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
     '</span><button class="sw" role="switch" aria-checked="'+on+'" aria-label="'+esc(w[0])+'" data-cw="'+part+":"+i+'"></button></div>';}
 function row(k,label,v,sub,nochev){return '<button class="prow" data-plan="'+k+'"'+(nochev?" disabled":"")+'><span class="pk">'+label+'</span><span class="pv">'+esc(v)+(sub?"<small>"+esc(sub)+"</small>":"")+"</span>"+(nochev?"":'<span class="chev">›</span>')+"</button>";}
 function render(){
@@ -240,14 +243,18 @@ function render(){
     row("validity","Validity",F.candles+" candles")+row("size","Size","Your risk settings",null,true)+'</div></div>';
   el("bcrit").innerHTML=h;panel();wire();cardCounts();}
 //: EACH CONDITION'S MARKETS NOW (mockup S3: « 110 of 335 markets now »), the screener's counts (`picker.counts`), kept by
-//: condition so a render never blinks; unread, nothing said
+//: condition so a render never blinks; EVERY CARD (lot 4 review): blurred while read (« chargement flou par défaut »), its
+//: count, or « Not available » when the read failed or no market has the measure
 var KC={},KCT=null;
 function cond(c){var y={};Object.keys(c).forEach(function(q){if(q!=="on"&&q!=="_new")y[q]=c[q];});if(!y.reading&&!y.level&&!y.window)y.window="24h";return y;}
+function said(x){return x&&x[1]?{t:x[0]+" of "+x[1]+" markets now",title:x[0]+" meet it, of the "+x[1]+" markets where it is read now"}:
+  {t:"Not available",title:"Not read now"};}
+function kcHTML(k){var s=KC[k];return s?esc(s.t):'<span class="oi-sk"></span>';}
 function cardCounts(){clearTimeout(KCT);KCT=setTimeout(function(){var all=F.context.concat(F.setup).map(cond),want=all.filter(function(c){return !(key(c) in KC);});
-  if(!want.length)return;fetch("/api/strategies/counts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({items:want})})
-  .then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.counts)return;want.forEach(function(c,i){var x=j.counts[i];
-    KC[key(c)]=x&&x[1]?x[0]+" of "+x[1]+" markets now":"";});
-    Array.prototype.forEach.call(document.querySelectorAll("#bcrit [data-kc]"),function(s){s.textContent=KC[s.dataset.kc]||"";});}).catch(function(){});},300);}
+  if(!want.length)return;var put=function(j){want.forEach(function(c,i){KC[key(c)]=said(j&&j.counts?j.counts[i]:null);});
+    Array.prototype.forEach.call(document.querySelectorAll("#bcrit [data-kc]"),function(s){var v=KC[s.dataset.kc];if(v){s.textContent=v.t;s.title=v.title;}});};
+  fetch("/api/strategies/counts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({items:want})})
+  .then(function(r){return r.ok?r.json():null;}).then(put).catch(function(){put(null);});},300);}
 function wire(){var box=el("bcrit"),each=function(q,f){Array.prototype.forEach.call(box.querySelectorAll(q),f);};
   each("[data-dir]",function(b){b.onclick=function(){if(F.direction!==b.dataset.dir){F.direction=b.dataset.dir;auto();changed();}};});
   each("[data-unit]",function(b){b.onclick=function(){if(F.unit!==b.dataset.unit){F.unit=b.dataset.unit;changed();}};});
@@ -306,7 +313,7 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 el("bcancel").onclick=function(){location.href="/"+D.back;};
 el("bsave").onclick=function(){if(el("bsave").disabled)return;var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);status("Saving…");
   fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,active:ACTIVE,base:D.version},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
+   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,active:ACTIVE,base:D.version,base_active:D.id?INIT.ACTIVE:null},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
    if(r.status!==200)return status("Not saved: "+(j.say||"nothing written"),true);location.href="/strategies/"+j.id+"/";});})
   .catch(function(){status("Not saved",true);});};
 auto();render();})();</script>"""
@@ -336,7 +343,7 @@ CSS = """<style>
 .sbb .brow #bcancel,.sbb .brow #bsave{flex:none;min-height:38px;padding:0 16px}.sbb .brow #bcancel{background:none;border:1px solid #2A2A2F}
 .sbb .brow #bsave[disabled]{opacity:.45;cursor:default}
 .sbb .kcard.new{border-color:rgba(240,169,59,.5)}.sbb .kcnt{flex:none;margin-right:10px;color:#9A9A96;font-size:var(--oi-fs-xs);
- font-variant-numeric:tabular-nums;white-space:nowrap}.sbb .kcnt:empty{display:none}
+ font-variant-numeric:tabular-nums;white-space:nowrap}.sbb .kcnt .oi-sk{min-width:7em}
 .sbb .pkr.dup .pcnt{color:var(--oi-amber)}.sbb .pkr.dup .pkadd{border-color:var(--oi-amber);color:var(--oi-amber)}
 @media(max-width:899px){.sbb .kcard{flex-wrap:wrap}.sbb .kcnt{order:5;flex-basis:100%;margin:2px 0 0}}
 /* THE SCREENER: a side panel on a desktop, the whole screen on a phone */

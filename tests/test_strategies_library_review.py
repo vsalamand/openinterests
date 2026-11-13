@@ -163,6 +163,163 @@ def test_a_comparison_never_breaks_and_an_open_confirmation_holds_the_minute_s_r
     assert "Already in" in __import__("openinterests.research.strategies.builder_simple", fromlist=["x"]).SCRIPT
 
 
+# -- ROUND 3 (second independent review, 4/5) ---------------------------------------------------------------------------
+
+def _dashboard(tmp_path, port, site):
+    spec = importlib.util.spec_from_file_location("srv", ROOT / "scripts/machine/dashboard_server.py")
+    srv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(srv)
+    handler = type("H", (srv.Handler,), {"strategies_port": port})
+    return srv, _serve(functools.partial(handler, directory=str(site)))
+
+
+def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_file(root, tmp_path):
+    """Counter-case: after Delete, Back or an old link showed the deleted copy — Following · Edit · Archive · Delete —
+    from the minute's file the dashboard fell back on; an archived one's /simple/ served its old Builder."""
+    from openinterests.research.strategies import pages
+    e = editor.Editor(root)
+    gone, kept = _copy(root), _copy(root, "short-build-up-breakdown")
+    site = tmp_path / "site"
+    for k, v in pages.render(root).items():                     # the minute's files, written while both lived
+        (site / k).parent.mkdir(parents=True, exist_ok=True)
+        (site / k).write_text(v)
+    e.delete(gone)
+    e.archive(kept)
+    api = _serve(editor.handler(e))
+    srv, dash = _dashboard(tmp_path, api.server_port, site)
+    try:
+        status, body = _call(dash.server_port, "GET", f"/strategies/{gone}/")
+        assert status == 410 and b'url=/strategies/"' in body and b"Delete" not in body
+        assert _call(dash.server_port, "GET", f"/strategies/{gone}/simple/")[0] == 410
+        status, body = _call(dash.server_port, "GET", f"/strategies/{kept}/simple/")
+        assert status == 410 and f'url=/strategies/{kept}/"'.encode() in body       # its page, never its old Builder
+        status, body = _call(dash.server_port, "GET", f"/strategies/{kept}/")
+        assert status == 200 and b'data-act="restore"' in body and b">Edit<" not in body
+        assert _call(dash.server_port, "GET", "/strategies/never-was/")[0] == 404
+    finally:
+        dash.shutdown()
+        api.shutdown()
+    #: THE EDITOR UNREACHABLE: the minute's file, then and only then
+    srv, dash = _dashboard(tmp_path, _closed_port(), site)
+    try:
+        assert _call(dash.server_port, "GET", f"/strategies/{kept}/")[0] == 200
+    finally:
+        dash.shutdown()
+
+
+def _closed_port() -> int:
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def test_the_minute_s_render_removes_the_strategy_pages_it_no_longer_writes_and_nothing_else(root, tmp_path):
+    from openinterests.research.paper import dashboard
+    from openinterests.research.strategies import pages
+    e = editor.Editor(root)
+    gone, kept = _copy(root), _copy(root, "short-build-up-breakdown")
+    site = tmp_path / "site"
+    dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
+    others = {"strategies/momentum-breakout-swing/edit/index.html": "former builder", "strategies/x/v2/index.html": "v2",
+              "portfolio/index.html": "portfolio", "strategies/notes.txt": "kept"}
+    for k, v in others.items():
+        (site / k).parent.mkdir(parents=True, exist_ok=True)
+        (site / k).write_text(v)
+    e.delete(gone)
+    e.archive(kept)
+    dashboard.write_site(pages.render(root), site, owned=pages.OWNED)
+    assert not (site / f"strategies/{gone}/index.html").exists() and not (site / f"strategies/{gone}/simple/index.html").exists()
+    assert not (site / f"strategies/{kept}/simple/index.html").exists() and (site / f"strategies/{kept}/index.html").exists()
+    assert all((site / k).read_text() == v for k, v in others.items())                  # never anything else
+    #: ONLY AFTER A RENDER OF STRATEGIES THAT SUCCEEDED (scripts/machine/paper.py)
+    text = (ROOT / "scripts/machine/paper.py").read_text()
+    assert text.index("owned = strategy_pages.OWNED") < text.index('exception("strategies pages not rendered")')
+    assert "dashboard.write_site(fichiers, site, owned=owned)" in text
+
+
+def test_a_stuck_or_broken_editor_never_holds_the_page(root, tmp_path):
+    import time
+    from http.server import BaseHTTPRequestHandler
+    site = tmp_path / "site"
+    (site / "strategies").mkdir(parents=True)
+    (site / "strategies" / "index.html").write_text("the minute's library")
+
+    class Slow(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            return
+
+        def do_GET(self):
+            time.sleep(6)
+
+    class Broken(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            return
+
+        def do_GET(self):
+            self.wfile.write(b"not http at all\r\n\r\n")
+    for bad in (Slow, Broken):
+        api = _serve(bad)
+        srv, dash = _dashboard(tmp_path, api.server_port, site)
+        t = time.monotonic()
+        try:
+            assert _call(dash.server_port, "GET", "/strategies/") == (200, b"the minute's library"), bad.__name__
+            assert time.monotonic() - t < srv.STRATEGY_PAGE_TIMEOUT_S + 1.5 and srv.STRATEGY_PAGE_TIMEOUT_S <= 3
+        finally:
+            dash.shutdown()
+            api.shutdown()
+
+
+def test_a_save_that_only_switches_active_over_a_service_changed_elsewhere_is_refused(root):
+    """Counter-case: a Save switching Active alone writes no version, so a stale tab passed the version guard and
+    silently flipped the service another tab had set."""
+    e = editor.Editor(root)
+    ident = _copy(root)
+    e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": True, "base": 1, "base_active": False})
+    assert ident in store.observed(root)
+    before = _store(root)
+    with pytest.raises(editor.Refused, match=r"changed elsewhere since you opened it \(now active\): reload"):
+        e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": False, "base": 1,
+                         "base_active": False})
+    assert _store(root) == before and ident in store.observed(root)
+    from openinterests.research.strategies import builder_simple
+    assert "base_active:D.id?INIT.ACTIVE:null" in builder_simple.SCRIPT
+
+
+def test_one_measure_one_label_volume_n_times_usual(root):
+    vx = {"element": "m.data", "params": {"metric": "volume_x", "window": "24h"}, "comparison": "at_least", "values": ["1.5"]}
+    assert picker.words(vx) == "Volume ≥ 1.5× usual · 24h"
+    assert picker.words({"element": "m.reading", "params": {"reading": "Volume spike", "window": "24h"}}) == \
+        "Volume ≥ 2× usual · 24h"
+    rows = {r["key"]: r for q in picker.catalogue() for r in q["rows"]}
+    assert "r:Volume spike" not in rows and rows["m:volume_x"]["name"] == "Volume × usual"
+    assert (rows["m:volume_x"]["op"], rows["m:volume_x"]["value"]) == ("at_least", "2")
+    from openinterests.research.strategies import builder_simple
+    assert 'if(c.metric==="volume_x")return ["Volume "' in builder_simple.SCRIPT
+
+
+def test_every_count_is_blurred_while_read_and_not_available_only_when_unread(root):
+    from openinterests.research.strategies import builder_simple
+    s = builder_simple.SCRIPT
+    assert '''function kcHTML(k){var s=KC[k];return s?esc(s.t):'<span class="oi-sk"></span>';}''' in s
+    assert "put(null)" in s and "markets where it is read now" in s
+    assert ".sbb .kcnt:empty{display:none}" not in builder_simple.CSS                # every card says its count
+
+
+def test_inactive_one_tone_everywhere_and_no_awkward_wrap(root):
+    e = editor.Editor(root)
+    ident = _copy(root)
+    e.simple("many", {"name": "Many", "new": True, "fields": dict(FIELDS, setup=[
+        {"metric": m, "window": "24h", "op": "above", "value": "0"} for m in ("price_change", "oi_change", "rsi")])})
+    lib = library.page(root)
+    assert library.IDLE in lib.split(f'data-sid="{ident}"')[1].split('class="slr')[0]
+    assert library.IDLE not in lib.split('data-sid="short-build-up-breakdown"')[1].split('class="slr')[0]
+    assert library.IDLE in playbook.fiche(root, ident) and "Not evaluated · Inactive" not in lib
+    assert re.search(r'<span class="nw">\+\d conditions</span>', lib) and ".nw{white-space:nowrap}" in library.CSS
+
+
 @pytest.mark.render
 @pytest.mark.journey
 def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a_double(root):

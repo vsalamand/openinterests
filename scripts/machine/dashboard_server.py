@@ -46,6 +46,8 @@ _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
 #: STRATEGIES' PAGES, RENDERED NOW BY THE STRATEGY EDITOR (lot 4 review: a copy saved, an archive, a restore were
 #: missing until the minute's render): the library, a strategy's page, its Builder, its copy's — never the former
 #: Builder (`/strategies/<id>/edit/`) nor the generic pages (`edit`, `preview`)
+#: A STUCK EDITOR NEVER HOLDS A PAGE (lot 4 review): past this, the minute's file
+STRATEGY_PAGE_TIMEOUT_S = 2.5
 _STRATEGY_PAGE = re.compile(r"^/strategies/(?:(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?)?(?:index\.html)?(?:[?#].*)?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
 #: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook
@@ -111,23 +113,24 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def _strategy_page(self) -> bool:
-        """The editor's page of Strategies now, sent; False to serve the minute's file (the editor down, or no such
-        page)."""
+        """The editor's answer for a page of Strategies, sent — its page, or its 410 / 404 that sends on (a strategy
+        deleted, an archived one's Builder: never the minute's old file); False to serve the minute's file only when the
+        editor cannot answer (unreachable, slow past `STRATEGY_PAGE_TIMEOUT_S`, or failing)."""
         from urllib.parse import quote
         try:
-            c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=20)
+            c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=STRATEGY_PAGE_TIMEOUT_S)
             c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]))
             r = c.getresponse()
             data = r.read()
-        except OSError:
+        except (OSError, http.client.HTTPException):
             return False
-        if r.status != 200:
+        if r.status not in (200, 404, 410):
             return False
         if self._gzip_accepted() and len(data) > COMPRESS_ABOVE:
             data, extra = gzip.compress(data, 5), [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
         else:
             extra = []
-        self.send_response(200)
+        self.send_response(r.status)
         for k, v in [("Content-Type", "text/html; charset=utf-8")] + extra:
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(data)))

@@ -812,7 +812,7 @@ def render(snap, ctx) -> dict:
     return fichiers
 
 
-def write_site(fichiers: dict, out_dir, *, sole_owner_of=()) -> None:
+def write_site(fichiers: dict, out_dir, *, sole_owner_of=(), owned=()) -> None:
     """Write the pages, each one replaced atomically.
 
     `sole_owner_of` names directories this render OWNS ENTIRELY: any `.html`
@@ -839,6 +839,12 @@ def write_site(fichiers: dict, out_dir, *, sole_owner_of=()) -> None:
     for dossier in sole_owner_of:
         for reste in sorted((racine / dossier).glob("*.html")):
             if reste.resolve() not in ecrits:
+                reste.unlink()
+    #: `owned`: GLOBS OF PAGES THIS RENDER WRITES WHENEVER THEY EXIST (Strategies, lot 4 review: a deleted strategy's
+    #: page stayed served) — a file they match and this render did not write is removed; nothing else is touched
+    for motif in owned:
+        for reste in sorted(racine.glob(motif)):
+            if reste.is_file() and reste.resolve() not in ecrits:
                 reste.unlink()
 
 

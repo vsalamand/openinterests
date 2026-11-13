@@ -86,17 +86,28 @@ def follow_button(ident: str, on: bool, *, small: bool = False) -> str:
 
 
 def state_words(root, ident) -> str:
-    """« Not evaluated », and « Inactive » when it is not in service: its rules produce no idea."""
-    return "Not evaluated" + ("" if ident in store.observed(root) else " · Inactive")
+    """« Not evaluated »: its economic interest is not established (its service is `idle`'s)."""
+    return "Not evaluated"
+
+
+#: NOT IN SERVICE, ONE WORDING, ONE TONE (lot 4 review): the library, the Playbook and the strategy's page alike
+IDLE = '<em class="pbin">Inactive · no ideas</em>'
+
+
+def idle(root, ident) -> str:
+    return "" if ident in store.observed(root) else IDLE
 
 
 def row(root, s: dict, d: dict, on: bool) -> str:
+    import re
     first, second, full = conditions_cell(d)
     ident = s["id"]
+    #: « +3 conditions » NEVER CUT (400 px)
+    more = re.sub(r"(\+\d+ conditions?)$", r'<span class="nw">\1</span>', h(second))
     return (f'<div class="slr" data-sid="{h(ident)}" data-href="strategies/{h(ident)}/">'
             f'<span class="sln"><a href="strategies/{h(ident)}/">{h(s["name"])}</a>'
-            f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small></span>'
-            f'<span class="slc" title="{h(full)}">{h(first)}<small>{h(second)}</small></span>'
+            f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small>{idle(root, ident)}</span>'
+            f'<span class="slc" title="{h(full)}">{h(first)}<small>{more}</small></span>'
             f'<span class="slt">{h(trigger_words(d))}</span><span class="slp">{h(plan_words(d))}</span>'
             f'<span class="slf">{follow_button(ident, on, small=True)}</span></div>')
 
@@ -156,11 +167,11 @@ def playbook(root) -> str:
         comp, long = d["result"]["composition"], d["result"]["composition"]["direction"] == "long"
         pct = f"{float(comp['entry']['max_over']) * 100:g}%"
         #: FOLLOWED BUT NOT IN SERVICE (lot 4 review, IMPORTANT 5): said, it gives no idea
-        idle = "" if s["id"] in served else '<em class="pbin">Inactive · no ideas</em>'
+        idle = "" if s["id"] in served else IDLE
         rows += (f'<div class="slr" data-sid="{h(s["id"])}" data-href="strategies/{h(s["id"])}/">'
-                 f'<span class="sln"><a href="strategies/{h(s["id"])}/">{h(s["name"])}</a>{idle}'
+                 f'<span class="sln"><a href="strategies/{h(s["id"])}/">{h(s["name"])}</a>'
                  f'<small>{side_pill(d)} {h(unit_of(d))} · {h(target_words(comp["target"]))} · '
-                 f'{h(comp["validity"]["n"])} candles</small></span>'
+                 f'{h(comp["validity"]["n"])} candles</small>{idle}</span>'
                  f'<span class="pbx">{side_pill(d)} <span class="sec">{h(unit_of(d))}</span></span>'
                  f'<span class="pbx">Up to {pct} {"above" if long else "below"} the close</span>'
                  f'<span class="pbx">{h(stop_words(comp["stop"], long).capitalize())}</span>'
@@ -215,7 +226,7 @@ CSS = """<style>
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.slr .pill{margin:0}
 .slc,.slt{min-width:0}.slc small{display:block}.slp{color:var(--oi-sub)}.slf{display:flex;justify-content:flex-end}
 .slr.old .sln a{color:var(--oi-sub);font-weight:500}
-.pbin{display:block;margin-top:3px;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-amber)}
+.pbin{display:block;margin-top:3px;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-amber);white-space:nowrap}.nw{white-space:nowrap}
 .fbtn.sm{min-height:34px;padding:0 14px;font-size:var(--oi-fs-sm)}.slnone{padding:18px 16px;color:var(--oi-sub)}
 .spb .slh,.spb .slr{grid-template-columns:minmax(170px,1.4fr) 100px minmax(140px,1.2fr) minmax(140px,1.2fr) 56px 80px minmax(120px,.9fr) 100px}
 .spb .pbx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

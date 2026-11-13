@@ -125,6 +125,7 @@ def refresh_spot() -> None:
 
 
 def _render_live(snap, paper_dir) -> None:
+    owned = ()
     brut = driver_path().read_bytes()
     site = Path(paper_dir) / "site"
     with _timed("fiches"):
@@ -166,10 +167,13 @@ def _render_live(snap, paper_dir) -> None:
                     _timed("strategies"):
                 fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
                                                       now_ms=int(maintenant * 1000)))
+            #: THE STRATEGIES' PAGES ARE THIS RENDER'S (lot 4 review): one it no longer writes — a strategy deleted,
+            #: an archived one's Builder — is removed; only after a render that succeeded
+            owned = strategy_pages.OWNED
         except Exception:                               # noqa: BLE001
             logging.getLogger(__name__).exception("strategies pages not rendered")
     with _timed("write"):
-        dashboard.write_site(fichiers, site)
+        dashboard.write_site(fichiers, site, owned=owned)
 
 
 def momentum_live(fiches, *, now_ms=None) -> "dict | None":

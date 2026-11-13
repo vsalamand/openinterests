@@ -600,6 +600,11 @@ class Editor:
             vs = store.versions(self.root, ident)
             if body.get("base") is not None and vs and vs[-1]["version"] != body["base"]:
                 raise Refused(f"changed elsewhere since you opened it (version {vs[-1]['version']}): reload")
+            #: AND ITS SERVICE (lot 4 review, MINOR 5): a Save that only switches Active writes no version — the state the
+            #: edit started from is carried too, a change since refused the same way
+            if body.get("base_active") is not None and (ident in store.observed(self.root)) != bool(body["base_active"]):
+                now = "active" if ident in store.observed(self.root) else "inactive"
+                raise Refused(f"changed elsewhere since you opened it (now {now}): reload")
         why = store.contradiction(rules)
         serve = body.get("active") is True or (not body.get("new") and ident in store.observed(self.root)
                                                 and body.get("active") is not False)
@@ -676,19 +681,23 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
 
         def _page(self):
             """A PAGE OF STRATEGIES, NOW (lot 4 review, BLOCKER 1): `?path=strategies/<id>/` — the copy just saved, the
-            library after an archive — rendered from the store at once (`playbook.page_at`); 404 when it is no such
-            page (the dashboard then serves the minute's file)."""
+            library after an archive — rendered from the store at once (`playbook.page_at`). No such page: 410 for a
+            strategy deleted or an archived one's Builder, 404 otherwise, each sending on (`playbook.missing`) — the
+            dashboard serves its answer, never the minute's old file; 503 when it cannot render (the file then)."""
             from urllib.parse import parse_qs, urlsplit
+            from openinterests.research.momentum_breakout import ui
+            from . import playbook
             path = (parse_qs(urlsplit(self.path).query).get("path") or [""])[0]
             try:
-                html = page(editor.root, path)
+                html, status = page(editor.root, path), 200
+                if html is None:
+                    status, href = playbook.missing(editor.root, path)
+                    html = ui.redirect(href)
             except Exception:                           # noqa: BLE001 — the minute's file is served instead
                 log.exception("page %s", path)
-                html = None
-            if html is None:
-                return self._send(404, {"say": "Not found."})
+                return self._send(503, {"say": "Not rendered."})
             data = html.encode()
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Content-Length", str(len(data)))

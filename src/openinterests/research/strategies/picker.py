@@ -39,6 +39,13 @@ SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
 OPS = tuple(SYMBOL)
 
 
+#: A READING THAT IS ONE MEASURE AT ONE THRESHOLD (lot 4 review: « Volume ≥ 2× usual » and « Volume × ≥ 2 » listed
+#: apart, 29/60 each): the screener lists the measure alone, its threshold set to the reading's
+SAME_AS = {"Volume spike": "volume_x"}
+#: THE SCREENER'S ROW OF A MEASURE, in the words its conditions take (`words`)
+ROW_NAMES = {"volume_x": "Volume × usual"}
+
+
 def by_question(conditions) -> list:
     """`[(family name, [criteria])]` in Data's order: `readings.by_family`, the one grouping."""
     return readings.by_family(conditions)
@@ -53,6 +60,9 @@ def words(c: dict) -> str:
     #: THE COMPARISON KEPT WHOLE (lot 4 review: « > 0 / % » wrapped apart at 400 px): no break inside « > 0 % »
     if c["element"] == "m.level":
         return f"Price vs {p['level']} {SYMBOL[c['comparison']]} {c['values'][0]} %"
+    if p["metric"] == "volume_x":
+        #: ONE MEASURE, ONE LABEL (lot 4 review): « Volume ≥ 1.5× usual · 24h », as the reading « Volume ≥ 2× usual »
+        return f"Volume {SYMBOL[c['comparison']]} {c['values'][0]}× usual · {p['window']}"
     unit = readings.unit_of(p["metric"], p["window"])
     return (f"{columns.METRICS[p['metric']]['name']}{' · ' + unit if unit else ''} "
             f"{SYMBOL[c['comparison']]} {c['values'][0]}")
@@ -72,11 +82,13 @@ def catalogue() -> list:
     qs = questions()
     rows = {q: [] for q, _ in qs}
     for r in readings.NAMES:
+        if r in SAME_AS:
+            continue                                    # the measure's own row says it, with its threshold
         rows[OF_READING[r]].append({"key": f"r:{r}", "name": WORDS[r], "windows": list(readings.WINDOWS)})
     for m, q in OF_METRIC.items():
         op, v = START.get(m, ("above", "0"))
         fixed = m in readings.FIXED
-        rows[q].append({"key": f"m:{m}", "name": columns.METRICS[m]["name"], "op": op, "value": v,
+        rows[q].append({"key": f"m:{m}", "name": ROW_NAMES.get(m, columns.METRICS[m]["name"]), "op": op, "value": v,
                         **({"unit": readings.FIXED[m] or "now"} if fixed else {"windows": list(readings.WINDOWS)})})
     for lv in readings.LEVELS:
         rows["price"].append({"key": f"l:{lv}", "name": f"Price vs {lv}", "op": "above", "value": "0", "unit": "%"})
