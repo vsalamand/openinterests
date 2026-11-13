@@ -1,0 +1,34 @@
+"""DORA (docs/LIVRAISON.md): merge and service apart — the VPS repository's reflog dates each deployment and each roll
+back; a figure not read is « unknown », never zero."""
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import dora_week as dw  # noqa: E402
+
+REFLOG = """HEAD@{2026-11-13T08:10:17+00:00} d609b8932beabdc97c74597c156e8ad5ebec59fa merge d609b8932beabdc97c74597c156e8ad5ebec59fa: Fast-forward
+HEAD@{2026-11-12T21:09:57+00:00} 97366b4475324c251763cc4ba34db8244ff66026 merge 97366b4475324c251763cc4ba34db8244ff66026: Fast-forward
+HEAD@{2026-11-12T20:00:00+00:00} 53664c5a4582e2ea12bf3c628bed5b4731dcb696 reset: moving to 53664c5a
+HEAD@{2026-11-12T19:00:00+00:00} 0c6c776fe9633a950bb5c243a4e66694df647c4e checkout: moving from main to x"""
+
+
+def test_the_reflog_gives_deployments_and_roll_backs_dated():
+    got = dw.parse_reflog(REFLOG)
+    assert [(t.isoformat(), k) for t, _s, k in got] == [("2026-11-12T20:00:00+00:00", "rollback"),
+                                                       ("2026-11-12T21:09:57+00:00", "deploy"),
+                                                       ("2026-11-13T08:10:17+00:00", "deploy")]
+
+
+def test_a_merge_is_served_by_the_first_deployment_that_contains_it():
+    deploys = dw.parse_reflog(REFLOG)
+    merged = datetime(2026, 11, 12, 21, 0, tzinfo=timezone.utc)
+    contains = lambda a, b: b.startswith("d609") and a == "m"                         # noqa: E731
+    assert dw.served_at("m", merged, deploys, contains) == datetime(2026, 11, 13, 8, 10, 17, tzinfo=timezone.utc)
+    assert dw.served_at("n", merged, deploys, contains) is None                      # merged, not yet served
+
+
+def test_an_unread_vps_is_unknown_never_zero():
+    assert dw.deployments(None) is None

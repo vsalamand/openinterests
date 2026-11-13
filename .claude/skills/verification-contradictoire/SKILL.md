@@ -10,6 +10,10 @@ constructeur, faite avant la revue indépendante et avant Vincent (décision Vin
 `docs/LIVRAISON.md`, « Ce que vaut une preuve », qui fait foi. Elle n'autorise aucun merge ; l'intégration reste celle
 de `docs/LIVRAISON.md`, « Merger » : l'agent merge lui-même, sans jamais le proposer à Vincent.
 
+Pour les ordres, le capital, les autorisations et l'isolation, la revue indépendante qui suit est de préférence la revue
+**adverse de Codex**, ciblée sur les garanties listées ici : `python3 scripts/codex_review.py adversarial --cwd <worktree>
+--base origin/main --focus "<garanties>"` (`docs/LIVRAISON.md`, « La chaîne de qualité »).
+
 **Proportion.** La profondeur suit le risque (`docs/LIVRAISON.md`, les trois niveaux) : un affichage sans état, une
 passe sur les affirmations du bilan ; ce qui envoie, modifie ou annule des ordres, ou touche le capital, les cinq
 étapes complètes.
