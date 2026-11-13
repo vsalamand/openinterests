@@ -579,8 +579,8 @@ def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, s
     """Vincent's test, 2026-11-08: « toutes les métriques en gras sur la droite, alignées à droite […] les petites infos
     en grisé à gauche du prix »."""
     page = scene(tmp_path).desk.asset_page("avax")
-    #: Open interest $ is in the header only (metrics mandate §1.6): Funding, its rate per year before its rate per hour
-    row = re.search(r'<span>Funding rate %</span><span class="cv">(.*?)</span></div>', page).group(1)
+    #: Funding, its rate per year before its rate per hour — in Data's detail too (framing 61, §2)
+    row = re.search(r'<span class="mn">Funding</span><span class="mv">(.*?)</span></div>', page).group(1)
     assert row.index("<i>") < row.index("<b"), row
 
 

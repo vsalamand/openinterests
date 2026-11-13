@@ -149,10 +149,15 @@ def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):
     assert "<span>Origin</span><b class=\"\">Spot bid · Breakout</b>" in s.desk.asset_page("avax")
 
 
-def test_data_s_readings_wait_hidden_for_the_book_alone():
+def test_data_s_book_alone_waits_as_not_available_for_the_browser():
+    """Framing 61, §2: the book's depth is the browser's — until it is read, Book & funding says « Not available » (never
+    « usual »), with the words of each outcome ready for the browser to pick."""
     from openinterests.research.momentum_breakout import asset_page
-    html = asset_page.readings_block({"type": "Crypto"}, books=True)
-    assert 'class="dfam dread"' in html and " hidden>" in html.split('class="dfh"')[0]
+    html = asset_page.data_tab("AVAX", {"type": "Crypto"}, oi_total=None, capture={}, cvd_pair=None,
+                               books="binance-spot:AVAXUSDT")
+    book = html.split('data-q="book"')[1]
+    assert '<span class="s na" data-iq="book" data-cut="0" data-up="More bids than asks"' in book
+    assert '<span class="w">Not available</span>' in book.split("</summary>")[0]
 
 
 def test_past_the_stop_no_plan_to_use_and_no_order_that_opens_beyond_it(tmp_path, sdk_types):

@@ -87,8 +87,9 @@ def test_a_prepared_trade_shows_its_figures_and_approve_is_open(tmp_path, sdk_ty
 
 
 def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
-    """DATA ON ITS OWN PERIOD (metrics mandate rev. 3, §1.6): a band of the four periods opening on Markets' timeframe;
-    the rows under their family, a row not read absent; Open interest $ and Price % · 24h in the header only."""
+    """DATA ON ITS OWN PERIOD (metrics mandate rev. 3, §1.6), ONE ROW PER TRADER QUESTION (framing 61, §2): a band of the
+    four periods opening on Markets' timeframe; each question's measures in its detail, a measure of its rule not read
+    said « Not available », never zero; Price % in the header and the band only."""
     import re as _re
     s = scene(tmp_path)
 
@@ -96,15 +97,17 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
         return s.desk.asset_page("avax").split('data-panel="Data"')[1].split('data-panel="Position"')[0]
 
     def row(html, label, period=None):
-        """The text of a row, at its period when it follows one."""
-        got = _re.search(r'<div class="cr"' + (f' data-p="{period}"' if period else "") + r'><span>' + _re.escape(label)
-                         + r"</span>(.*?)</div>", html, _re.S)
+        """The text of a measure, at its period when it follows one."""
+        got = _re.search(r'<div class="mr"' + (f' data-p="{period}"' if period else "") + r'><span class="mn">'
+                         + _re.escape(label) + r'</span><span class="mv">(.*?)</span></div>', html, _re.S)
         return got and text(got.group(1))
     html = panel()
-    #: the value on the right, its detail before it (Vincent's test, 2026-11-08); Funding as today, its own unit
-    assert row(html, "Funding rate %") == "−8.8%/yr −0.0010%/h" and row(html, "Volume Perps $", "24h") == "$50.0M"
-    rows = _re.findall(r'<div class="cr"[^>]*><span>([^<]+)</span>', html)
-    assert "Open interest $" not in rows and not any(r.startswith(("Price %", "RSI")) for r in rows)
+    #: Funding as today, its own unit; the perps' 24h volume Hyperliquid's own
+    assert row(html, "Funding") == "−8.8%/yr −0.0010%/h" and row(html, "Volume Perps $ · 24h", "24h") == "$50.0M"
+    assert row(html, "Open interest $") == "$21.0M"
+    #: NO FACTS PASS: the rules' measures said not available, never 0
+    assert row(html, "Volume vs usual · 24h", "24h") == "Not available" and row(html, "EMA 20 · 1D") == "Not available"
+    assert not any(n.startswith("Price %") for n in _re.findall(r'<span class="mn">([^<]+)</span>', html))
     assert '<div class="clist dlist" data-period="24h">' in html
     #: THE HOURLY FACTS PASS, every period
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
@@ -115,24 +118,25 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
     html = panel()
     band = text(html.split('<div class="dband"')[1].split("</div>")[0])
     assert band.split(">", 1)[1].strip() == "1h −0.4% 4h 0.0% 24h +5.0% 7d −5.6%"
-    assert row(html, "Volume Perps $", "24h") == "1.4× usual $50.0M" and row(html, "Volume Perps $", "7d") == "1.2× usual $20.5M"
-    #: THE BAND'S PERIOD, NEVER REPEATED ON ITS ROWS (Vincent, UX-I2): « RSI 14 » at each period
-    assert row(html, "RSI 14", "24h") == "63.5" and row(html, "RSI 14", "4h") == "40.0"
-    assert row(html, "ADX 14", "24h") == "21.2" and row(html, "RSI 14", "7d") is None
+    assert row(html, "Volume vs usual · 24h", "24h") == "1.4×" and row(html, "Volume Perps $ · 7d", "7d") == "$20.5M"
+    #: RSI AND ADX ON EACH UNIT READ, in Price's detail
+    assert row(html, "RSI 14") == "4h 40.0 1D 63.5" and row(html, "ADX 14") == "1D 21.2"
     #: SPOT AND PERPS ONE UNDER THE OTHER, each its share of its own venue's volume (§1.2)
-    assert row(html, "CVD Spot $", "24h") == "+3.0% of volume · Binance +$1.2M"
-    assert row(html, "CVD Perps $", "24h") == "−2.6% of volume · Binance −$332.4M"
+    assert row(html, "CVD Spot $ · 24h", "24h") == "3.0% of vol. +$1.2M"
+    assert row(html, "CVD Perps $ · 24h", "24h") == "2.6% of vol. −$332.4M"
     assert html.index("CVD Spot $") < html.index("CVD Perps $")
-    #: EACH FAMILY'S ⓘ, ITS SHEET: a crypto's Positioning with its common readings
-    assert _re.findall(r'<div class="dfh"><span>([^<]+)</span>', html) == ["Readings", "Activity", "Positioning", "Flows", "Risk &amp; liquidity", "Price"]   # « Readings » first (Trade Ideas §5.5), Price last (Vincent, UX-I2)
+    #: THE QUESTIONS IN THEIR FIXED ORDER; the ⓘ only for Positioning's warning, with a crypto's common readings
+    assert _re.findall(r'<details class="dq" data-q="(\w+)">', html) == [
+        "price", "activity", "positioning", "pressure", "volatility", "book"]
+    assert html.count('class="dfi"') == 1
     sheet = html.split('<template id="oidat-positioning"')[1].split("</template>")[0]
-    assert "Common readings" in sheet and "Price down, open interest up" in sheet
+    assert "who opens or closes" in sheet and "Common readings" in sheet and "Price down, open interest up" in sheet
     assert "hourly data to" in text(html)
-    #: A FACTS PASS OLDER THAN ITS TWO HOURS: its rows absent, and no hour said for them (independent review)
+    #: A FACTS PASS OLDER THAN ITS TWO HOURS: its values absent, and no hour said for them (independent review)
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 3 * 3_600_000, "markets": {"AVAX": {
         "rsi": {"1D": "63.46"}}}}))
     stale = panel()
-    assert "RSI 14" not in text(stale) and "hourly data to" not in text(stale) and "Updated" in text(stale)
+    assert "63.5" not in text(stale) and "hourly data to" not in text(stale) and "Updated" in text(stale)
     #: MARKETS' TIMEFRAME OPENS IT, never written by it
     from openinterests.research.momentum_breakout import columns
     columns.save_scope(s.root, {"tf": "4h", "types": [], "where": []}, at_ms=s.now_ms())
@@ -259,32 +263,87 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
     srv.server.shutdown()
 
 
-def test_data_s_band_changes_its_rows_alone_and_its_info_opens_its_sheet(tmp_path, sdk_types, browser):
-    """METRICS MANDATE §1.6 (D4): a case of Data's band changes this tab's rows — never Markets' setting (no request), the
-    chart's unit; a family's ⓘ opens its sheet, a crypto's Positioning with its readings."""
+#: WHAT A COLLAPSED QUESTION MAY SAY WITH A DIGIT (framing 61, §2): the averages' and units' names, Activity's exact
+#: multiple — never a measured value, a %, a dollar
+WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|· 1D|\b[14]h\b|\d+(?:\.\d)?× the usual")
+
+
+def _book(bids, asks):
+    return json.dumps({"bids": [[str(p), str(q)] for p, q in bids], "asks": [[str(p), str(q)] for p, q in asks]})
+
+
+def _klines(now_s: float, quote="100", taker_buy="60"):
+    """Eight 4h candles of Binance spot, the last six closed: Σ (2 × taker buy − quote) = +20 % of the volume."""
+    h4 = 4 * 3600 * 1000
+    first = int(now_s * 1000) // h4 * h4 - 7 * h4
+    return json.dumps([[first + i * h4, "1", "1", "1", "1", "1", first + (i + 1) * h4 - 1, quote, 1, "1", taker_buy, "0"]
+                       for i in range(8)])
+
+
+@pytest.mark.journey
+def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source(tmp_path, sdk_types, browser):
+    """FRAMING 61, §2 (direction ratified by Vincent on 2026-11-13: « interprétations repliées, valeurs dans le
+    détail »): collapsed, each question says one interpretation in words — no value, no source —; the browser's own
+    reads (the book, the spot CVD) turn their « Not available » into words; a tap opens the measures and ONE source line;
+    the band changes the period-bound words alone — never Markets' setting (no request), the chart's unit; the ⓘ opens
+    Positioning's warning without opening its row."""
+    import time
     s = scene(tmp_path)
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
         "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "1W": "47.9"},
-        "volume_x": {"24h": "1.4", "7d": "1.2"}, "volume_usd": {"7d": "20500000"}, "oi_change": {}}}}))
+        "adx": {"1D": "31"}, "levels": {"EMA 20 · 1D": "9.8", "EMA 50 · 1D": "9.1", "SMA 200 · 1D": "11"},
+        "volume_x": {"24h": "2.5", "7d": "1.2"}, "volume_usd": {"7d": "20500000"}, "cvd_perps": {"24h": "-3000000"},
+        "cvd_perps_pct": {"24h": "-3"}, "volatility": {"1D": "4.2"}, "volatility_x": {"90d": "0.6"}}}}))
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 900})
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    book = _book([(10.5, 1000)], [(10.6, 100)])
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.fulfill(status=200, content_type="application/json",
+                                                                              body=book) if "depth" in r.request.url
+            or "/book" in r.request.url else r.fulfill(status=200, content_type="application/json",
+                                                       body=_klines(time.time())) if "klines" in r.request.url
+            else r.abort())
     posts = []
     p.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "127.0.0.1" in r.url else None)
     p.goto(srv.url())
-    shown = lambda: [x.strip() for x in p.locator('.dlist .cr:visible > span:first-child').all_inner_texts()]  # noqa: E731
-    assert shown().count("RSI 14") == 1 and "RSI 14 · 1D" not in shown()
+    said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
+    p.wait_for_function("""() => !document.querySelector('.dq[data-q="book"] .s.na')
+                                 && !document.querySelector('.dq[data-q="pressure"] .s[data-p="24h"].na')""")
+    assert said("price") == "Uptrend · 1D\nfirm trend · still below its 200-day"
+    assert said("activity") == "Heavy volume · 2.5× the usual" and said("positioning") == "Not available"
+    assert said("pressure") == "Spot buying, perps selling" and said("volatility") == "Volatility compressed"
+    assert said("book") == "More bids than asks · shorts pay"
+    #: TWO TONES AND NOT AVAILABLE: white where the rule holds, grey usual, dimmer not read
+    color = lambda sel: p.evaluate(f"getComputedStyle(document.querySelector('{sel}')).color")  # noqa: E731
+    hot, usual, na = (color('.dq[data-q="activity"] .s[data-p="24h"]'), color('.dq[data-q="book"] .s'),
+                      color('.dq[data-q="positioning"] .s[data-p="24h"]'))
+    assert p.locator('.dq[data-q="book"] .s').get_attribute("class") == "s usual"
+    assert len({hot, usual, na}) == 3 and usual == color('.dq[data-q="price"] .s .l2')
+    #: NO FIGURE AND NO SOURCE COLLAPSED: every summary visible, every detail closed
+    lines = p.locator(".dq > summary").all_inner_texts()
+    assert len(lines) == 6 and not p.locator(".dq .mr:visible, .dq .msrc:visible").count()
+    for line in lines:
+        assert not re.search(r"[\d%$]", WORDS_WITH_DIGITS.sub("", line)) and "Source" not in line, line
     chart_tf = p.evaluate("(document.querySelector('[data-tf].on')||{}).textContent||''")
     p.wait_for_load_state("networkidle")
     posts.clear()
+    #: THE BAND: the period-bound words change, nothing written
     p.click('.dband [data-p="7d"]')
-    assert shown().count("RSI 14") == 1 and p.inner_text('.dlist .cr:visible:has(> span:text-is("RSI 14")) .cv') == "47.9"
-    assert p.inner_text('.dlist .cr:visible:has(> span:text-is("Volume Perps $")) .cv') .replace("\n", " ") == "1.2× usual $20.5M"
+    assert said("activity") == "Usual volume" and said("pressure") == "Not available"
     assert posts == [] and columns_kept(s) and p.evaluate(
         "(document.querySelector('[data-tf].on')||{}).textContent||''") == chart_tf
+    #: A TAP OPENS ITS MEASURES, the period's, then ONE source line
+    p.click('.dq[data-q="activity"] > summary')
+    shown = p.locator('.dq[data-q="activity"] .mr:visible').all_inner_texts()
+    assert [" ".join(x.split()) for x in shown] == ["Volume Perps $ · 7d $20.5M", "Volume vs usual · 7d 1.2×"]
+    assert p.locator('.dq[data-q="activity"] .msrc:visible').all_inner_texts() == ["Source · Hyperliquid"]
+    assert p.locator(".dq .msrc").count() == 6
+    p.click('.dq[data-q="book"] > summary')
+    assert p.inner_text('.dq[data-q="book"] .msrc') == "Source · depth Binance spot, Coinbase · funding Hyperliquid"
+    #: THE ⓘ: Positioning's warning, its row left closed
     p.click('.dfi[data-sheet="oidat-positioning"]')
     p.wait_for_selector(".cpop")
-    assert "Common readings" in p.inner_text(".cpop") and "Price up, open interest down" in p.inner_text(".cpop")
+    assert "who opens or closes" in p.inner_text(".cpop") and "Common readings" in p.inner_text(".cpop")
+    assert p.evaluate("""document.querySelector('.dq[data-q="positioning"]').open""") is False
     srv.server.shutdown()
 
 
@@ -1014,7 +1073,7 @@ def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(t
 
 def test_on_a_phone_a_data_row_keeps_its_value_whole_its_share_under_it(tmp_path, sdk_types, browser):
     """Found by the UX-M2 pass: « CVD Spot $ · 24h » broke its value at the minus sign on a phone (« − » alone on its
-    line). The value stays whole on the name's line; its share and source go under it."""
+    line). The value stays whole on the name's line, its question opened (framing 61, §2)."""
     s = scene(tmp_path)
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": s.now_ms() - 600_000, "markets": {"AVAX": {
         "spot_cvd": {"24h": "-537800"}, "spot_cvd_pct": {"24h": "-8.4"}}}}))
@@ -1022,8 +1081,9 @@ def test_on_a_phone_a_data_row_keeps_its_value_whole_its_share_under_it(tmp_path
     p = browser.new_page(viewport={"width": 400, "height": 860})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url())
-    row = p.locator('.clist .cr:has-text("CVD Spot $")')
-    b, name = row.locator(".cv b"), row.locator("span").first
+    p.click('.dq[data-q="pressure"] > summary')
+    row = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $")')
+    b, name = row.locator(".mv b"), row.locator(".mn")
     assert b.inner_text() == "−$537.8K" and b.bounding_box()["height"] < 30          # one line
     assert abs(b.bounding_box()["y"] - name.bounding_box()["y"]) < 12                 # on the name's line
     srv.server.shutdown()

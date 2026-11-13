@@ -545,22 +545,30 @@ function cvd(rows,now){var k=rows.filter(function(x){return +x[0]+H4<=now;}).sli
 function band(k){var mid=(+k.bids[0][0]+ +k.asks[0][0])/2,b=0,a=0;
   k.bids.forEach(function(l){if(+l[0]>=mid*0.95)b+=l[0]*l[1];});k.asks.forEach(function(l){if(+l[0]<=mid*1.05)a+=l[0]*l[1];});
   return [b,a];}
-window.oiSpot={cvd:cvd,band:band,msig:msig};
+//: A QUESTION'S INTERPRETATION AT THE VALUE OF THE MOMENT (framing 61, §2): the words of each outcome written by the
+//: server from the one rule (`readings`, `asset_page._live`), the one this value gives picked here — ≥ its cut « up »,
+//: ≤ −cut « down », else « flat »; a value never read leaves « Not available »
+function oiIQ(kind,x){document.querySelectorAll('[data-iq="'+kind+'"]').forEach(function(s){
+  var c=+s.dataset.cut||0,k=x>0&&x>=c?"up":x<0&&x<=-c?"down":"flat",w=s.dataset[k],t=s.querySelector(".w");if(!w||!t)return;
+  t.textContent=w;s.classList.remove("na","usual","hot");s.classList.add(s.dataset[k+"Tone"]||"usual");});}
+window.oiSpot={cvd:cvd,band:band,msig:msig,iq:oiIQ};
 document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
   getj("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(e.dataset.pair)+"&interval=4h&limit=8").then(function(rows){
-    var c=cvd(rows,Date.now());if(!c)throw 0;var s=c.vol>0?r0(c.usd/c.vol*100):null;
-    oiSk.fill(e,msig(c.usd)+(s!==null?" <em>"+sg(s)+Math.abs(s)+"% of volume</em>":""),tone(c.usd));
-  }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
+    var c=cvd(rows,Date.now());if(!c)throw 0;var sh=c.vol>0?c.usd/c.vol*100:null,s=sh===null?null:r0(sh);
+    //: DATA'S DETAIL (`data-dq`) SAYS THE SHARE UNSIGNED IN THE GREY ASIDE BEFORE ITS SIGNED DOLLARS, as its server rows
+    var dq=e.hasAttribute("data-dq"),as=e.previousElementSibling;
+    if(dq&&as&&s!==null)as.textContent=Math.abs(s)+"% of vol.";
+    oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
+    if(sh!==null)oiIQ("cvd",sh);
+  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){
     var b=0,a=0;bs.forEach(function(k){var s=band(k);b+=s[0];a+=s[1];});if(!(b+a>0))throw 0;
     var im=Math.round((b-a)/(b+a)*1e4)/1e4,p=r0(im*100);oiSk.fill(e,sg(p)+Math.abs(p)+"%",tone(im));
-    //: THE BOOK'S READING AT THE VALUE OF THE MOMENT (Trade Ideas mandate §5.5): ±30 % or beyond, in Data's « Readings »
-    var rk=document.querySelector('[data-rk="book"]');if(rk&&Math.abs(p)>=30){var row=rk.closest(".rrisk"),b0=rk.parentNode.firstChild;
-      rk.textContent=(b0&&b0!==rk&&b0.textContent?" · ":"")+(p>0?"Bid-heavy book":"Ask-heavy book");if(row)row.hidden=false;
-      var blk=rk.closest(".dread");if(blk){blk.hidden=false;blk.setAttribute("data-in","1h 4h 24h 7d");}}
-  }).catch(function(){oiSk.fail(e,"\u2014 not read");});});
+    //: THE BOOK'S SIDE IN WORDS, as its value shows it (the % said, its sign)
+    oiIQ("book",p);
+  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");});});
 })();
 (function(){
 var last={main:null,test:null};
