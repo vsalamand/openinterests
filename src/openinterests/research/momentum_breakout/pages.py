@@ -1143,7 +1143,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         orders = []
     files.update(trades.pages(fiches + recos + held_waits, root=root, capture=latest, marks=marks or {},
                               account=account, address=state.get("account"), positions=fiches + recos + held_waits,
-                              journal=fiches + recos + held_waits + ended, read_book=read_book, orders=orders))
+                              journal=fiches + recos + held_waits + ended, read_book=read_book, read_ms=rendered_ms,
+                              orders=orders))
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,

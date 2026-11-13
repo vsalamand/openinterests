@@ -924,7 +924,8 @@ def _anomalies(root) -> dict:
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
-          journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True) -> dict:
+          journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True,
+          read_ms=None) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -955,7 +956,9 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
             nets[i] = got or {}
     #: WHAT I RISK (swing trader experience mandate, lot 2): the book read on Hyperliquid at each render
     held = [f["instrument"] for f in positions if ui.is_open(f)]
-    b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
+    #: THE BOOK DATED WHEN IT IS READ (served a154ef66: dated by the market's capture, minutes old, Risk said its
+    #: free margin « — » and Balances « Updated » beside a read of the same minute): the render's own instant
+    b = book(root, address, coins=held, now_ms=read_ms or (capture or {}).get("t_ms") or ms_now(), post=read_book) \
         if address and read_book is not None else None
     from . import portfolio_page as pf
     #: THE APP'S CLOSED TRADES, their market, close and number: a trade of the Trade journal that is one opens its
