@@ -101,19 +101,35 @@ def figures(why) -> "tuple | None":
     return free, ((notional + D("0.005")) / lev / HEADROOM).quantize(D("0.01"), rounding=ROUND_CEILING), lev
 
 
-def short_line(why) -> "str | None":
+#: THE PLATFORM A MARGIN IS ON (framing 61, « Où est l'argent »: the refusal names it), Portfolio's Balances alike: a
+#: perp DEX by its name — Hyperliquid's main one, the builder's xyz, any other its own
+PLATFORMS = {"": "Hyperliquid perps", "xyz": "XYZ perps"}
+
+
+def platform(coin: "str | None") -> str:
+    """« Hyperliquid perps » for a main market, « XYZ perps » for « xyz:HOOD », « ABC perps » for another DEX's."""
+    dex = dex_of(coin or "") or ""
+    return PLATFORMS.get(dex) or f"{dex.upper()} perps"
+
+
+def _on(coin) -> str:
+    return f" on {platform(coin)}" if coin else ""
+
+
+def short_line(why, coin: "str | None" = None) -> "str | None":
     """THE MARGIN REFUSAL IN ONE SHORT LINE (Vincent, 2026-10-13, the trade page beside Approve), from `choose`'s
-    own sentence and figures: « Free margin $5.37 · $19.24 needed at 3× » — the margin needed is `figures`', the
-    2 % kept included; None for any other reason."""
+    own sentence and figures: « Free margin on Hyperliquid perps $5.37 · $19.24 needed at 3× » — its platform, the
+    order's market's DEX (framing 61), when the market is given; the margin needed is `figures`', the 2 % kept
+    included; None for any other reason. Wording only: the rule and its sentence (`choose`, `_SHORT`) unchanged."""
     got = figures(why)
-    return None if got is None else f"Free margin ${got[0]:.2f} · ${got[1]:.2f} needed at {got[2]}×"
+    return None if got is None else f"Free margin{_on(coin)} ${got[0]:.2f} · ${got[1]:.2f} needed at {got[2]}×"
 
 
-def status_words(why) -> "str | None":
-    """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « free margin $5.37, $39.64
-    needed » (`figures`' margin needed); None for any other reason."""
+def status_words(why, coin: "str | None" = None) -> "str | None":
+    """The same refusal in the decision header's words (v6, Vincent 2026-10-13): « free margin on Hyperliquid perps
+    $5.37, $39.64 needed » (`figures`' margin needed); None for any other reason."""
     got = figures(why)
-    return None if got is None else f"free margin ${got[0]:.2f}, ${got[1]:.2f} needed"
+    return None if got is None else f"free margin{_on(coin)} ${got[0]:.2f}, ${got[1]:.2f} needed"
 
 
 def liquidation(entry, lev: int, max_leverage: int, *, short: bool = False) -> Decimal:

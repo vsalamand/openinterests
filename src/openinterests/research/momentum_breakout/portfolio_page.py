@@ -422,8 +422,6 @@ def side_cards(numbers=(), rows=None) -> str:
 
 
 # -- Balances (framing 61, « Où est l'argent ») ----------------------------------------------------------------------
-#: A PERP DEX'S NAME ON ITS LINE: Hyperliquid's main one, the builder's xyz, any other by its own name
-DEX_LABELS = {"": "Hyperliquid perps", "xyz": "XYZ perps"}
 
 
 def balances(book, spot) -> "list | None":
@@ -432,11 +430,12 @@ def balances(book, spot) -> "list | None":
     value not read None, never 0; None without a book (no account, no read)."""
     if not book:
         return None
+    from . import margin
     out = []
     for d in sorted(book.get("dexes") or {}, key=lambda d: (d != "", d != "xyz", d)):
         x = book["dexes"][d]
         read = x.get("positions") and x.get("value") is not None
-        out.append((DEX_LABELS.get(d, f"{d.upper()} perps"), x["value"] if read else None,
+        out.append((margin.platform(f"{d}:" if d else ""), x["value"] if read else None,
                     x.get("usable") if read else None))
     usdc = None if spot is None else next((D(str(b["total"])) for b in spot.get("balances") or () if b.get("coin") == "USDC"),
                                           D(0))

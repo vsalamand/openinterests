@@ -81,14 +81,11 @@ SETTINGS = "/portfolio/settings"
 
 
 def settings_page(*, address) -> str:
-    """Settings: « Notifications › » (its page), the account's short address, the network as a label."""
-    from . import network
-    from .profile import short_address
-    rows = ('<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
-            + (f'<div class="pset"><span>Account</span><b>{ui.h(short_address(address))}</b></div>' if address else "")
-            + (f'<div class="pset"><span>Network</span><b>{ui.h(network.shown())}</b></div>' if network.shown() else ""))
+    """Settings: « Notifications › » (its page). THE ADDRESS AND THE NETWORK ARE THE ACCOUNT MENU'S (framing 61, N3;
+    Vincent: « une chose, un seul endroit »): Settings keeps what lives nowhere else."""
+    rows = '<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
     from . import portfolio_page
-    #: ON THE PAGE'S WIDTH (framing 61, N2): one card under the tabs, on the grid's edge
+    #: ON THE GRID'S EDGE (framing 61, N2): one card under the tabs, sized to its content
     return ui.shell("Settings", "Portfolio", RISK_CSS + portfolio_page.frame("Settings",
                                                                              f'<div class="psets pcard">{rows}</div>'))
 
@@ -254,7 +251,7 @@ RISK_CSS = """<style>
 .rkd{display:none}.pfr .psets.pcard,.pfs .psets.pcard{margin:12px 16px 0;padding:0 16px;border-radius:14px;
  background:var(--oi-panel);border:1px solid var(--oi-line)}
 .pfr .psets.pcard .pset:last-child,.pfs .psets.pcard .pset:last-child{border-bottom:0}.pfr .pset .neg{color:var(--oi-down)}
-@media(min-width:900px){.rkd{display:block;padding-top:18px}.rkp{display:none}.pfs .psets.pcard{margin:18px 0 0}
+@media(min-width:900px){.rkd{display:block;padding-top:18px}.rkp{display:none}.pfs .psets.pcard{margin:18px 0 0;max-width:480px}
  .rkgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
  .rkc,.rksz{margin:0;padding:14px 18px 6px}.rksz{margin-top:16px}
  .rkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}

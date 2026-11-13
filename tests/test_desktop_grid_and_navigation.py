@@ -12,6 +12,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.momentum_breakout import account_history, portfolio_page as pf, profile, profile_page, trades, ui
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 NOW = 1_794_300_000_000
@@ -310,3 +311,51 @@ def test_one_grid_on_a_desktop_and_a_phone_s_positions_before_the_balances(monke
         assert pos["y"] < bal["y"] and "$54.39 free to trade" in p.locator(".pbrow").inner_text()
         assert not p.locator(".pcards").is_visible()
         b.close()
+
+
+# -- round 2: one place for the account, no « Manual », the margin's platform ------------------------------------------
+
+def test_settings_keeps_only_what_lives_nowhere_else_its_card_sized_to_it():
+    """« Une chose, un seul endroit » (Vincent): the address and the network are the account menu's (N3); Settings keeps
+    Notifications, one card on the grid's edge, a content's width on a desktop — never three rows stretched across."""
+    with ui.account(ADDR, 3):
+        page = profile_page.settings_page(address=ADDR)
+    body = page.split('<div class="pfo pfs">', 1)[1].split("</div></div>", 1)[0]
+    assert "Notifications" in body and "Account" not in body and "Network" not in body and "0x2e50" not in body
+    assert ".pfs .psets.pcard{margin:18px 0 0;max-width:480px}" in page
+    assert page.count("0x2e50…6ba7") == 2                         # the chip and its menu, nowhere else
+
+
+def test_a_trade_without_a_strategy_says_nothing_in_its_strategy_cell(tmp_path, sdk_types):
+    """Framing 61, N2: « Manual » leaves the product — the asset's order history says no word for a free trade."""
+    from tests.test_asset_page import _confirmed, scene
+    s = scene(tmp_path)
+    _confirmed(s)
+    rows = s.desk._orders("AVAX")
+    assert rows and all(r["who"] == "" for r in rows)
+    assert ">Manual<" not in s.desk.asset_page("avax", "0") and "Manual" not in json.dumps(rows)
+
+
+def test_the_margin_refusal_names_its_platform_the_rule_unchanged():
+    from openinterests.research.momentum_breakout import margin as mg
+    _lev, why = mg.choose(notional="56.55", limit="0.16493", stop="0.17951", short=True, free="5.37", max_leverage=3)
+    assert mg.figures(why) == (D("5.37"), D("19.24"), 3)                          # the sentence and its parser as before
+    assert mg.short_line(why, "SUI") == "Free margin on Hyperliquid perps $5.37 · $19.24 needed at 3×"
+    assert mg.short_line(why, "xyz:HOOD") == "Free margin on XYZ perps $5.37 · $19.24 needed at 3×"
+    assert mg.status_words(why, "SUI") == "free margin on Hyperliquid perps $5.37, $19.24 needed"
+    assert mg.short_line(why) == "Free margin $5.37 · $19.24 needed at 3×"            # no market, no platform guessed
+    #: Portfolio's Balances name the platforms with the same words
+    assert [r[0] for r in pf.balances(trades.book(None, ADDR, now_ms=NOW, post=_post()), SPOT)] == [
+        mg.platform(""), mg.platform("xyz:HOOD"), "Spot USDC"]
+
+
+def test_the_ticket_s_insufficient_margin_says_its_platform_behind_its_i(tmp_path, sdk_types):
+    from tests.test_trade_block_never_blocked import _no_profile
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    _no_profile(s)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12", "risk": "300"})
+    page = s.desk.asset_page("avax", "0")
+    assert re.search(r'<button type="button" class="go" disabled>Insufficient margin</button><button type="button" '
+                     r'class="oii" aria-label="More" data-tip="Free margin on Hyperliquid perps \$[\d,.]+ · \$[\d,.]+ '
+                     r'needed at \d+×">', page)
