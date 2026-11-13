@@ -199,7 +199,12 @@ fait**, le constructeur :
    c'est un défaut.
 3. **Regarde le rendu final**, menus et feuilles ouverts : alignements,
    débordements, éléments masqués ou rognés, stabilité de la navigation
-   (onglets, colonne choisie, lien qui mène à l'objet).
+   (onglets, colonne choisie, lien qui mène à l'objet). Puis **en juge
+   l'esthétique d'ensemble**, par écrit dans `REVIEW.md`, à part de la revue
+   fonctionnelle (Vincent, 2026-11-13) : hiérarchie, densité, rythme,
+   espaces vides, équilibre de la page à l'ordinateur comme au téléphone,
+   comparés à une référence du marché (Hyperliquid, pump.fun). Conforme aux
+   références ne veut pas dire réussi.
 4. **Couvre les états utiles** : vide, chargement, donnée manquante, refus,
    utilisateur sans configuration. Quand le compte de Vincent ne les montre
    pas, une scène isolée les montre, dite comme telle — jamais une écriture
