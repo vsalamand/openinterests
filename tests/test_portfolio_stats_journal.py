@@ -118,7 +118,8 @@ import pytest  # noqa: E402
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
 def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatch):
-    """The independent review of UX-P2: on a desktop the journal's page showed the asset and its side alone."""
+    """The independent review of UX-P2: on a desktop the journal's page showed the asset and its side alone. A phone's
+    line keeps its figures; a desktop's is a row of the table (framing 61, N2), its figures in their columns."""
     from playwright.sync_api import sync_playwright
     from openinterests.research.momentum_breakout import ui
     from tests.test_portfolio_components import _page
@@ -126,9 +127,13 @@ def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatc
     page = ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body(hf.round_trips(DOC["fills"]))))
     with sync_playwright() as pw:
         b, p = _page(pw, width, {"index.html": page, **ui.assets()})
-        row = p.locator(".jrow").first
-        assert row.locator(".sub").first.is_visible() and "$76,621 → $80,001" in row.inner_text()
-        assert row.locator(".end .fig").is_visible() and "+$12.92" in row.inner_text()
+        if width < 900:
+            row = p.locator(".jrow").first
+            assert row.locator(".sub").first.is_visible() and "$76,621 → $80,001" in row.inner_text()
+            assert row.locator(".end .fig").is_visible() and "+$12.92" in row.inner_text()
+        else:
+            row = p.locator(".jj .jr").filter(has_text="$76,621 → $80,001").first
+            assert row.is_visible() and "+$12.92" in row.inner_text() and not p.locator(".jrow").first.is_visible()
         b.close()
 
 
