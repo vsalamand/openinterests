@@ -19,10 +19,12 @@ FAKE = '''import json, sys, time, pathlib
 mode = sys.argv[1]
 cfg = json.loads(pathlib.Path(__file__).with_name("cfg.json").read_text())
 if mode == "setup":
+    time.sleep(cfg.get("setup_sleep", 0))
     print(json.dumps({"codex": {"available": cfg.get("cli", True), "detail": "x"},
                       "auth": {"loggedIn": cfg.get("auth", True), "detail": "not signed in"}})); sys.exit(0)
 time.sleep(cfg.get("sleep", 0))
 if cfg.get("write"): pathlib.Path("touched.txt").write_text("x")
+if cfg.get("edit"): pathlib.Path(cfg["edit"]).write_text("changed")
 print(json.dumps({"args": sys.argv[1:]}) if cfg.get("out", True) else ""); sys.exit(cfg.get("rc", 0))
 '''
 
@@ -97,3 +99,26 @@ def test_no_plugin_recorded_is_absent_never_a_guessed_path(tmp_path, monkeypatch
     (tmp_path / "installed_plugins.json").write_text(json.dumps(
         {"plugins": {cr.PLUGIN: [{"installPath": str(tmp_path / "codex" / "9.9.9")}]}}))
     assert cr.companion() == run / "codex-companion.mjs"
+
+
+def test_an_untracked_file_or_a_folder_outside_git_changed_is_never_read_only(fake, capsys, tmp_path):
+    """Codex's review of 87a10454 (P2): a draft not yet tracked, or a framing folder outside git, rewritten during the
+    review left the git snapshot the same — the review counted as read-only."""
+    go, repo, tmp = fake
+    (repo / "draft.md").write_text("first")
+    assert go({"edit": str(repo / "draft.md")}) == cr.WROTE
+    outside = tmp / "framing"
+    outside.mkdir()
+    (outside / "mandate.md").write_text("first")
+    (tmp / "brief.md").write_text("b")
+    assert go({"edit": str(outside / "mandate.md")}, "framing", "--cwd", str(repo), "--dir", str(outside),
+              "--brief", str(tmp / "brief.md")) == cr.WROTE
+
+
+def test_a_setup_that_hangs_is_a_time_out_said_never_a_traceback(fake, capsys, monkeypatch, tmp_path):
+    """Codex's review of 87a10454 (P2): a hung setup escaped the exit contract."""
+    go, repo, _ = fake
+    monkeypatch.setattr(cr, "SETUP_TIMEOUT", 1)
+    out = tmp_path / "out.md"
+    assert go({"setup_sleep": 3}, "code", "--cwd", str(repo), "--base", "main", "--out", str(out)) == cr.TIMEOUT
+    assert "CODEX REVIEW: FAILED (timed out)" in out.read_text()

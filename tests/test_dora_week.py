@@ -32,3 +32,13 @@ def test_a_merge_is_served_by_the_first_deployment_that_contains_it():
 
 def test_an_unread_vps_is_unknown_never_zero():
     assert dw.deployments(None) is None
+
+
+def test_recovery_runs_from_the_failed_deployment_to_its_roll_back():
+    """Codex's review of 87a10454 (P2): measured from the roll back to the next release, it said hours for five minutes."""
+    log = """HEAD@{2026-11-12T12:00:00+00:00} 1111111111111111111111111111111111111111 merge 1111: Fast-forward
+HEAD@{2026-11-12T10:05:00+00:00} 2222222222222222222222222222222222222222 reset: moving to 2222
+HEAD@{2026-11-12T10:00:00+00:00} 3333333333333333333333333333333333333333 merge 3333: Fast-forward"""
+    assert dw.recoveries(dw.parse_reflog(log)) == [5 * 60]
+    assert dw.recoveries(dw.parse_reflog("HEAD@{2026-11-12T10:05:00+00:00} 2222222222222222222222222222222222222222 "
+                                         "reset: moving to 2222")) == [None]

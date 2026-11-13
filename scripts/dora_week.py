@@ -60,6 +60,18 @@ def parse_reflog(text: str) -> list:
     return sorted(got)
 
 
+def recoveries(deploys: list) -> list:
+    """FROM THE FAILED DEPLOYMENT TO ITS ROLL BACK (Codex's review of 87a10454), seconds, one per roll back: the
+    deployment it undid is the one just before it; none before it, None — unknown, never the next release."""
+    out = []
+    for k, (t, _sha, kind) in enumerate(deploys):
+        if kind != "rollback":
+            continue
+        prev = next((d for d in reversed(deploys[:k]) if d[2] == "deploy"), None)
+        out.append(None if prev is None else int((t - prev[0]).total_seconds()))
+    return out
+
+
 def served_at(merge_sha: str, merged: datetime, deploys: list, contains) -> "datetime | None":
     """The first deployment after the merge whose served commit contains it."""
     return next((t for t, sha, kind in deploys if kind == "deploy" and t >= merged and contains(merge_sha, sha)), None)
@@ -104,9 +116,9 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
     else:
         mine = [d for d in deploys if since <= d[0] < until]
         shipped = f"{sum(1 for d in mine if d[2] == 'deploy')} to Testnet"
-        backs = [d for d in mine if d[2] == "rollback"]
+        backs = [r for d, r in zip([d for d in deploys if d[2] == "rollback"], recoveries(deploys)) if since <= d[0] < until]
         recovery = ("no deployment rolled back; one fixed forward is not identified" if not backs else
-                    f"{len(backs)} rolled back: " + ", ".join(_h(((next((t for t, _s, k in deploys if k == 'deploy' and t > b[0]), until)) - b[0]).total_seconds() / 3600) for b in backs))
+                    f"{len(backs)} rolled back: " + ", ".join("unknown" if r is None else _h(r / 3600) for r in backs))
     return [f"Change Lead Time: to the merge on main {_lead(leads)}; to service on Testnet "
             + (_lead(served) if deploys is not None else "unknown (the VPS's reflog not read)")
             + (f" ({len(leads) - len(served)} merged, not yet served)" if deploys is not None and len(served) < len(leads) else ""),

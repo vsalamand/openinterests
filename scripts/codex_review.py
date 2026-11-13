@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 
 PLUGIN = "codex@openai-codex"
+SETUP_TIMEOUT = 120
 DONE, ABSENT, NO_AUTH, TIMEOUT, UNUSABLE, WROTE, ARGS = 0, 2, 3, 4, 5, 6, 7
 WHY = {ABSENT: "plugin or runtime absent", NO_AUTH: "Codex CLI or sign-in unavailable", TIMEOUT: "timed out",
        UNUSABLE: "result unusable", WROTE: "the reviewed folder changed", ARGS: "bad arguments"}
@@ -90,7 +91,12 @@ def runner(env) -> list:
 
 
 def ready(cmd, env, cwd) -> None:
-    got = subprocess.run(cmd + ["setup", "--json"], env=env, cwd=cwd, capture_output=True, text=True, timeout=120)
+    #: A HUNG SETUP IS A TIME OUT, said as every failure (Codex's review of 87a10454)
+    try:
+        got = subprocess.run(cmd + ["setup", "--json"], env=env, cwd=cwd, capture_output=True, text=True,
+                             timeout=SETUP_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise Failed(TIMEOUT, f"the runtime's setup gave no answer within {SETUP_TIMEOUT} s")
     try:
         s = json.loads(got.stdout)
     except ValueError:
@@ -101,15 +107,22 @@ def ready(cmd, env, cwd) -> None:
         raise Failed(NO_AUTH, f"sign-in: {(s.get('auth') or {}).get('detail')}")
 
 
-def state(folder: Path) -> "str | None":
-    """The folder's git state — HEAD and every change, tracked or not —; None outside git."""
+def state(folder: Path) -> tuple:
+    """The folder as it stands — its git HEAD, and every file but `.git`'s by path, size and modification time,
+    tracked or not, in git or not (Codex's review of 87a10454: an untracked draft or a folder outside git rewritten
+    during the review went unseen)."""
     head = subprocess.run(["git", "-C", str(folder), "rev-parse", "HEAD"], capture_output=True, text=True)
-    if head.returncode != 0:
-        return None
-    st = subprocess.run(["git", "-C", str(folder), "status", "--porcelain", "--untracked-files=all"],
-                        capture_output=True, text=True)
-    diff = subprocess.run(["git", "-C", str(folder), "diff", "HEAD"], capture_output=True, text=True)
-    return head.stdout + st.stdout + diff.stdout
+    files = []
+    for top, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for n in names:
+            p = os.path.join(top, n)
+            try:
+                st = os.lstat(p)
+            except OSError:
+                continue
+            files.append((p, st.st_size, st.st_mtime_ns))
+    return head.stdout.strip(), tuple(sorted(files))
 
 
 def review(a) -> tuple:
