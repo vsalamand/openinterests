@@ -206,6 +206,9 @@ def _quiet(f: dict, w: str, *, coin, books, cvd_pair, perps_end) -> str:
     #: THE LINES STILL READ count by what the server knows of them: notable already (the funding's), or to wait for
     if any(r["tone"] == readings.HOT for _q, _n, r in lines):
         return ""
+    #: THE BOOK'S READ NEVER COMPLETES BOOK & FUNDING WITHOUT THE FUNDING (Codex on ace767f4): its rule is the funding's
+    if "book" in waits and f.get("funding") is None:
+        return ""
     known = [r for q, _n, r in lines if q not in {held[k] for k in waits}]
     said = readings.nothing_unusual(known, w)
     if not said:

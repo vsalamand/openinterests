@@ -368,7 +368,10 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
             hot = abs(as_shown("funding", fr * 100, "%/h")) >= _d(FUNDING_HOT_RATE) * 100
     if not parts:
         return said(NOT_AVAILABLE, NA)
-    return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), HOT if hot else USUAL)
+    #: READ ONLY WHEN THE FUNDING IS (Codex on ace767f4): the book alone has no rule; a funding unread is a rule not
+    #: evaluated — never « Nothing unusual » over it
+    return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), HOT if hot else USUAL,
+                read=fr is not None)
 
 
 def interpret(f: dict, window: str, *, coin: "str | None" = None, spot_market: "bool | None" = None) -> list:

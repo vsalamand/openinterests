@@ -266,7 +266,7 @@ def test_book_and_funding_say_who_pays_and_its_rate_as_the_header_says_it():
     #: NO CAP: the header's own figure, always
     assert book("0.002")["words"] == "Longs pay · " + columns.pct(D("0.002") * 24 * 365 * 100) + " APR" \
         == "Longs pay · 1752.0% APR"
-    assert rd.book(_f(), 5) == rd.said("More bids than asks", rd.USUAL)
+    assert rd.book(_f(), 5) == rd.said("More bids than asks", rd.USUAL, read=False)        # the book alone: not read whole
     assert rd.book(_f()) == rd.said(rd.NOT_AVAILABLE, rd.NA)
     assert rd.book(_f(funding=D(0)), coin="XMR")["words"] == "Neither side pays"
     assert not any("base rate" in book(x)["words"] for x in ("0.0000125", "-0.0000125", "0.0001"))
@@ -683,3 +683,13 @@ def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     assert "reading" not in got and got["name"] == "Volume × ≥ 3×" == columns.rule_text(got)
     #: THE SCRIPT THE SAME: the order no longer drops the reading, a change gives the rule as title
     assert '(s.order||"highest")!==want.order' not in columns.SCRIPT and "if(s.name===was)" in columns.SCRIPT
+
+
+def test_the_book_alone_never_completes_book_and_funding_nor_reveals_nothing_unusual():
+    """CODEX ON ace767f4: the browser reading the book while the funding is unread made Book & funding « read », and the
+    neutral line showed over a funding rule never evaluated. The book alone is not a reading of Book & funding."""
+    assert rd.book({}, 12)["read"] is False and rd.book({}, 12)["words"] == "More bids than asks"
+    assert rd.book({"funding": D("0.0000125")}, 12)["read"] is True
+    from openinterests.research.momentum_breakout import asset_page
+    f = {"funding": None}
+    assert asset_page._quiet(f, "24h", coin="BTC", books="binance:BTCUSDT", cvd_pair=None, perps_end=None) == ""
