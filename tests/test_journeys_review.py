@@ -7,6 +7,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.momentum_breakout import asset_page, portfolio_page, trades, ui
+from tests.test_markets_columns_browser import browser  # noqa: F401
 
 
 def test_on_testnet_the_asset_header_waits_for_the_order_network_s_mark_never_mainnet_s_first():
@@ -146,3 +147,44 @@ def test_an_app_trade_s_old_address_by_its_number_still_opens_its_closed_trade()
     assert asset_page.chosen_of(trips, numbers, "BTC", trade="72", closed=None) == T + 3_600_000
     assert asset_page.chosen_of(trips, numbers, "BTC", trade=None, closed=str(T + 3_600_000)) == T + 3_600_000
     assert asset_page.chosen_of(trips, numbers, "BTC", trade="9", closed="x") is None
+
+
+# -- D3: the phone's landing in Markets (Vincent, 2026-11-13) ---------------------------------------------------------
+def test_with_no_idea_a_phone_lands_on_the_first_column_with_rows_trade_ideas_when_it_has_some():
+    """Counter-case observed (review of the journeys): the phone opened on an empty Trade Ideas — most of the day."""
+    from openinterests.research.momentum_breakout import columns
+    from tests.test_ideas_markets import IDEAS, STRATS
+    from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
+    cfg = dict(columns.default(), scope=NO_FILTER)
+    empty = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=[], strategies=STRATS)
+    assert '<section class="rd ideas" data-col="0">' in empty and 'class="rd ph" data-col="1"' in empty
+    full = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=IDEAS, strategies=STRATS)
+    assert '<section class="rd ideas ph" data-col="0">' in full
+
+
+@pytest.mark.render
+def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, browser):
+    """D3: without a choice remembered, Trade Ideas when it holds ideas, else a column with rows; a choice made stays;
+    an idea arriving on a refresh never switches the column shown."""
+    from openinterests.research.momentum_breakout import columns
+    from tests.test_ideas_markets import IDEAS, STRATS
+    from tests.test_markets_columns_browser import Scene, _open
+    from tests.test_markets_views import BASES, CAP, FACTS
+    scene = Scene(tmp_path, kept=False)
+    (scene.site / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
+        CAP, bases=BASES, extra=FACTS, config=columns.load(scene.root), ideas=[], strategies=STRATS)))
+    p = _open(browser, scene.serve(), width=400)
+    shown = lambda: p.evaluate("document.querySelector('.rd.ph').dataset.col")      # noqa: E731
+    assert shown() == "1"
+    #: AN IDEA ARRIVES, the board redrawn: the column shown stays
+    p.evaluate(f"window.oiColumns.ctx().D.ideas={__import__('json').dumps(IDEAS)};window.oiColumns.draw()")
+    assert shown() == "1"
+    #: A RELOAD WITHOUT A CHOICE MADE: Trade Ideas now that it holds ideas
+    (scene.site / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
+        CAP, bases=BASES, extra=FACTS, config=columns.load(scene.root), ideas=IDEAS, strategies=STRATS)))
+    p.reload()
+    assert shown() == "0"
+    #: A CHOICE MADE (the title's switcher): kept on reload, ideas or not
+    p.evaluate("sessionStorage.setItem('oiTab.explore','2')")
+    p.reload()
+    assert shown() == "2"

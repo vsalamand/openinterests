@@ -979,6 +979,18 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
             f'<div class="rfoot">{h(foot)}</div></section>')
 
 
+def landing(cols: list, kept: int, filled) -> int:
+    """THE COLUMN A PHONE OPENS ON WITHOUT A CHOICE MADE (D3, Vincent, 2026-11-13: « sans choix mémorisé, privilégie
+    Trade Ideas lorsqu'elle contient des idées, sinon une colonne renseignée »): `kept` when it has rows; else the first
+    column of ideas that has some; else the first column with rows; else `kept`. `filled(spec)` says a column has rows."""
+    if not cols or filled(cols[kept]):
+        return kept
+    ideas = [i for i, s in enumerate(cols) if is_ideas(s) and filled(s)]
+    if ideas:
+        return ideas[0]
+    return next((i for i, s in enumerate(cols) if filled(s)), kept)
+
+
 def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: "int | None" = None,
           extra=None, ideas=None, strategies=None, untraded=frozenset()) -> str:
     """MARKETS' BODY: the search, the capture's instant and the next one, then the columns side by side — as many
@@ -1006,6 +1018,11 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     #: THE TRADE IDEAS (Trade Ideas mandate §4.2): `ideas`, the live ones; `strategies`, the active simple strategies
     #: `{"id", "name", "sub"}`; `untraded`, the markets the order's network does not trade (§5.4)
     of = len(shown_)
+    #: A PHONE LANDS ON ROWS (D3, Vincent, 2026-11-13): the column kept, unless it is empty — then Trade Ideas when it
+    #: holds ideas, else the first column with rows; the page's script keeps a choice made and never moves on a refresh
+    ph = landing(shown_, ph, lambda s: bool((ideas_of(ideas, s, table, scope=config.get("scope"), strategies=strategies,
+                                                       untraded=untraded, cats_read=cats) if is_ideas(s) else
+                                              ranked(table, s, scope=config.get("scope"), cats_read=cats))[0]))
     cols = "".join(ideas_column(ideas, table, s, strategies=strategies, states=states or {}, index=i, phone=i == ph,
                                 scope=config.get("scope"), untraded=untraded, cats_read=cats, of=of) if is_ideas(s)
                    else column(table, s, states=states or {}, hrefs=hrefs or {}, index=i, phone=i == ph,
@@ -1127,7 +1144,13 @@ var B=document.querySelector(".board"),T=document.getElementById("oitabs"),CHEV=
 var TAB={};
 function viewCols(o){if(o.view==="mine")return o.mine;var g=(o.custom||{})[o.view];return g?g.columns:D.proposed[o.view];}
 function tabOf(o){var t=TAB[o.view];if(t==null){try{var x=sessionStorage.getItem("oiTab."+o.view);if(x!=null)t=+x;}catch(e){}}
-  if(t==null||isNaN(t))t=o.view==="mine"?o.mphone:0;return t>=0&&t<o.columns.length?t:0;}
+  if(t==null||isNaN(t))return null;return t>=0&&t<o.columns.length?t:0;}
+//: A PHONE LANDS ON ROWS (D3, Vincent, 2026-11-13), as `columns.landing`: without a choice made, the column kept unless
+//: empty — then Trade Ideas when it holds ideas, else the first column with rows. Decided once, on the page's opening:
+//: a refresh or an idea arriving never moves it
+function filled(s){return s.kind==="ideas"?ideasOf(s)[0].length>0:ranked(s).length>0;}
+function landing(){var k=C.view==="mine"?C.mphone:0,cs=C.columns,i;if(!(k>=0&&k<cs.length))k=0;if(!cs.length||filled(cs[k]))return k;
+  for(i=0;i<cs.length;i++)if(cs[i].kind==="ideas"&&filled(cs[i]))return i;for(i=0;i<cs.length;i++)if(filled(cs[i]))return i;return k;}
 //: AN OPEN PAGE KEEPS THE VIEW IT SHOWS (independent review before UX-M2): another device's choice opens next time
 function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v,view:C?C.view:(j.view||"mine"),
     custom:JSON.parse(JSON.stringify(j.custom||{})),mine:j.mine===false?[]:JSON.parse(JSON.stringify(j.columns||[])),mphone:j.phone||0};
@@ -1291,7 +1314,7 @@ window.oiColumns={draw:draw,refresh:refresh,ranked:ranked,status:status,admit:ad
   saving:function(){return saving();},setView:function(id){setView(id);},
   setScope:setScope,ctx:function(){return {M:M,F:F,D:D};}};
 //: THE TAB REMEMBERED FOR THE VISIT, drawn at once when the server wrote another
-var P0=C.view==="mine"?C.mphone:0;if(!(P0>=0&&P0<C.columns.length))P0=0;
+var P0=landing();if(C.phone==null)C.phone=P0;
 if(D.only==null&&C.phone!==P0)draw();else{watch();reveal();}
 var P=null,S=null;
 function close(){fclose();if(P){P.remove();P=null;}if(S){S.remove();S=null;}}
@@ -1320,7 +1343,7 @@ function save(next,say){if(!saving())CK=snap();
   if(C.view==="mine"){C.mine=next.columns;C.mphone=next.phone;WM=true;}else{C.custom[C.view]={columns:next.columns};WV=true;}
   C.columns=next.columns;C.phone=next.phone<next.columns.length?next.phone:0;TAB[C.view]=C.phone;draw();CS=say;if(!CB)cflush();}
 //: THE VIEW CHOSEN IS NAVIGATION: shown at once, kept for the next opening — never refused, never a change to undo
-function setView(id){C.view=id;C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};
+function setView(id){C.view=id;C.columns=JSON.parse(JSON.stringify(viewCols(C)));C.phone=tabOf(C);N={};if(C.phone==null)C.phone=landing();
   draw();if(window.oiFilters)window.oiFilters.draw();
   fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({view:id})}).catch(function(){});}
@@ -1333,7 +1356,7 @@ function cflush(){var say=CS,body;CB=true;
   fetch("/api/markets/columns",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){
     if(j.ok){C.v=j.v;C.views_v=j.views_v;CB=false;if(WV||WM)return cflush();
-      var t=C.phone;adopt(j);if(t<C.columns.length)C.phone=t;draw();if(window.oiFilters)window.oiFilters.draw();if(say)close();return;}
+      var t=C.phone;adopt(j);if(t<C.columns.length)C.phone=t;if(C.phone==null)C.phone=landing();draw();if(window.oiFilters)window.oiFilters.draw();if(say)close();return;}
     cback(j,say,j.stale?"Changed on another page; the setting kept is shown.":(j.say||"Not saved"));})
   .catch(function(){cback(null,say,"Not saved");});}
 //: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
