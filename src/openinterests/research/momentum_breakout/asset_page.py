@@ -883,7 +883,7 @@ def side_summary(state: dict) -> str:
             f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
             + (f' data-lev="{h((held.get("block") or {})["leverage"])}"' if (held.get("block") or {}).get("leverage") else "")
-            + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
+            ) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}
     if not data and state.get("on_book") and trade.get("limit"):
@@ -961,8 +961,7 @@ def position_tab(state: dict) -> str:
     #: ITS FIGURES FOLLOW THE PRICE, as the panel's (independent review of #1280): the position's live facts on the table
     live = (f' data-net="test" data-coin="{h(state.get("coin") or "")}" data-kind="held" data-entry="{h(hd.get("entry"))}"'
             f' data-size="{h(hd.get("size"))}" data-risk="{h(_live_risk(state.get("held") or {}))}"'
-            + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else "")
-            + (f' data-carry="{h(hd["carry"])}"' if hd.get("carry") else ""))
+            + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else ""))
     return f'<div class="ptab"{live} style="--n:{len(cols)}">{head}{cells}</div>' + phone
 
 

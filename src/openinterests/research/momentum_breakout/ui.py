@@ -584,7 +584,7 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
     d=(r.dataset.side==="short"?s-p:p-s)/p;e.textContent=d>0?"stop −"+(d*100).toFixed(1)+"%":"stop —";});
 });}
 function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){
-  var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size+(+b.dataset.carry||0),k=+b.dataset.risk;
+  var v=mids[b.dataset.coin];if(v===undefined)return;var pnl=(+v-b.dataset.entry)*b.dataset.size,k=+b.dataset.risk;
   var r=b.querySelector("[data-r]");
   //: EVERY P&L OF THE POSITION, toned, and its value at the price now (Portfolio mandate rev. 3 §1.3)
   //: ITS SIGN AND ITS COLOUR BY THE CENTS SHOWN (Vincent, 2026-11-10: « +$0.00 » in red): $0.00 is no gain, no loss;
