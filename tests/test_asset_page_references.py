@@ -9,7 +9,7 @@ import json
 import re
 from pathlib import Path
 
-from tests.test_asset_page import _confirmed, scene
+from tests.test_asset_page import _confirmed, kept_closed, scene
 from tests.test_parcours_common import pinned
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
@@ -30,7 +30,9 @@ def states(tmp_path) -> dict:
     s.fill_at("10.2")
     out["asset-position"] = s.desk.asset_page("avax")
     s.fill_at("12.1")
-    out["asset-history"] = s.desk.asset_page("avax", None, "1")
+    #: THE CLOSED TRADE AS PORTFOLIO KEEPS IT (D2, 2026-11-13): History reads the account's fills, opened by its close
+    at = kept_closed(s)
+    out["asset-history"] = s.desk.asset_page("avax", None, None, None, str(at))
     return out
 
 
