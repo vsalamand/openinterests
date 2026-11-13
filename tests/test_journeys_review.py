@@ -319,3 +319,25 @@ def test_a_hip3_position_on_its_asset_page_is_read_on_its_own_dex(monkeypatch):
     assert asked[-1] == {"type": "clearinghouseState", "user": "0xabc", "dex": "xyz"}
     desk._hl_account("BTC")
     assert asked[-1] == {"type": "clearinghouseState", "user": "0xabc"}
+
+
+@pytest.mark.render
+def test_after_an_action_history_still_marks_the_trade_the_journal_opened(tmp_path, sdk_types, browser):
+    """Vincent, 2026-11-13: « conserve le trade sélectionné dans History après les actions qui redessinent la page »."""
+    import re
+    from tests.test_asset_page import Served, _confirmed, kept_closed, scene
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    at = kept_closed(s)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url() + f"?closed={at}")
+    assert p.locator(".ptab .td.sel").count() > 0
+    with p.expect_response(re.compile(r"/api/asset/prepare")):
+        p.click('#oiprep [data-set="side"][data-v="short"], #oiprep button:text("Short")')
+    p.wait_for_timeout(600)
+    assert p.locator(".ptab .td.sel").count() > 0
+    srv.server.shutdown()

@@ -1504,6 +1504,8 @@ class Desk:
                                                   now_ms=int(self.clock() * 1000),
                                                   net="test" if network.shown() and not st.get("not_traded") else "main"),
                 "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history, chosen=chosen)},
+                #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
+                "kept": closed is not None or trade is not None,
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Position": 1 if position else 0,
                            "History": len(history)}}
 

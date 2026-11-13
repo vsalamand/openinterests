@@ -174,7 +174,7 @@ class Served:
                                                         q.get("closed")), "text/html")
                 if u.path == "/api/asset/view":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
-                    return self._send(200, desk.asset_view(q.get("coin")))
+                    return self._send(200, desk.asset_view(q.get("coin"), closed=q.get("closed"), trade=q.get("trade")))
                 return super().do_GET()
 
             def do_POST(self):
