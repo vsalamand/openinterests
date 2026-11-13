@@ -238,16 +238,16 @@ def files(root, *, only: "str | None" = None) -> dict:
         m = _ADDRESS.match(rel)
         ident, kind = m["id"], m["kind"]
         if ident is None:
-            #: THE LIBRARY AT ITS ADDRESS (S1); the top bar's « Strategies » is lot 3's — the Playbook links it meanwhile
-            html = ui.shell("Strategies", "Portfolio", LIST_CSS + library.page(root))
+            #: THE LIBRARY AT ITS ADDRESS (S1), the top bar's « Strategies » (N1): its own title, none in a phone's bar
+            html = ui.shell("Strategies", "Strategies", LIST_CSS + library.page(root), heading=False)
         elif ident == "new":
-            html = ui.shell("New strategy", "Portfolio", BUILDER_CSS + builder(root, None))
+            html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None), heading=False)
         elif kind == "simple":
-            html = ui.shell(store.name(root, ident), "Portfolio", BUILDER_CSS + builder(root, ident))
+            html = ui.shell(store.name(root, ident), "Strategies", BUILDER_CSS + builder(root, ident), heading=False)
         elif kind == "duplicate":
-            html = ui.shell("New strategy", "Portfolio", BUILDER_CSS + builder(root, None, copy_of=ident))
+            html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None, copy_of=ident), heading=False)
         else:
-            html = ui.shell(store.name(root, ident), "Portfolio", LIST_CSS + CSS + fiche(root, ident))
+            html = ui.shell(store.name(root, ident), "Strategies", LIST_CSS + CSS + fiche(root, ident), heading=False)
         out[rel + "index.html"] = html
     return out
 

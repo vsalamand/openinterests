@@ -1,0 +1,312 @@
+"""FRAMING 61, LOT 3 — THE DESKTOP'S GRID AND THE NAVIGATION (N1 – N4, « Où est l'argent »): Balances per platform from
+the reads the product makes (each perp DEX's `clearinghouseState`, the spot's `spotClearinghouseState`), their sum the
+Portfolio's value, a phone's row under the positions; Risk's three settings and their effect on a trade's size, never a
+limit of the account, its example sized by the order path's own function; the Trade journal a desktop's table; the
+Playbook's count; Search's palette (⌘K, the keyboard); the account menu, which never navigates."""
+from __future__ import annotations
+
+import json
+import re
+from decimal import Decimal as D
+
+import pytest
+
+from openinterests.research.momentum_breakout import account_history, portfolio_page as pf, profile, profile_page, trades, ui
+
+ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
+NOW = 1_794_300_000_000
+
+
+def _post(xyz_fails=False):
+    def post(body):
+        if body["type"] == "clearinghouseState":
+            if body.get("dex") == "xyz":
+                if xyz_fails:
+                    raise OSError("unread")
+                return {"marginSummary": {"accountValue": "0.0"}, "withdrawable": "0.0", "assetPositions": []}
+            return {"marginSummary": {"accountValue": "61.15"}, "withdrawable": "54.39", "assetPositions": []}
+        return []
+    return post
+
+
+SPOT = {"balances": [{"coin": "USDC", "total": "899.0", "hold": "0.0"}], "at_ms": NOW}
+
+
+def _value_doc(value):
+    period = {"accountValueHistory": [[NOW - 1000, "964.96"], [NOW, value]], "pnlHistory": [[NOW - 1000, "0"], [NOW, "-4.81"]]}
+    return {"periods": {p: period for p in ("day", "week", "month", "allTime")}, "at_ms": NOW, "fresh": True}
+
+
+# -- Balances ------------------------------------------------------------------------------------------------------
+
+def test_the_book_keeps_each_dex_s_value_from_the_same_read():
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    assert book["dexes"][""]["value"] == D("61.15") and book["dexes"][""]["usable"] == D("54.39")
+    assert book["dexes"]["xyz"]["value"] == D("0.0")
+
+
+def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
+    """The Balances card decomposes the value Portfolio shows: perps + XYZ + spot USDC = the account's value (the
+    figures read on 2026-11-13, framing 61)."""
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    monkeypatch.setattr(pf, "SPOT", SPOT)
+    monkeypatch.setattr(pf, "HEAD", pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
+    html = pf.frame("Portfolio", "<div class=\"posx\">positions</div>", book=book)
+    card = re.search(r'<section class="pcard2 pbals">(.*?)</section>', html).group(1)
+    lines = re.findall(r'<div class="srow bal"><span>([^<]+)</span><b>(\$[\d,.]+)(?:<small> · (\$[\d,.]+) free</small>)?</b>',
+                       card)
+    assert lines == [("Hyperliquid perps", "$61.15", "$54.39"), ("XYZ perps", "$0.00", ""), ("Spot USDC", "$899.00", "")]
+    total = sum(D(v[1:].replace(",", "")) for _l, v, _f in lines)
+    value = re.search(r'<div class="pbal">\$([\d,.]+)</div>', html).group(1)
+    assert total == D(value.replace(",", "")) == D("960.15")
+
+
+def test_a_phone_s_balances_one_row_under_the_positions_its_platforms_in_a_sheet(monkeypatch):
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    monkeypatch.setattr(pf, "SPOT", SPOT)
+    html = pf.frame("Portfolio", '<div class="posx">positions</div>', book=book)
+    row = '<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><b>$54.39 free to trade</b>'
+    assert row in html and html.index('class="posx"') < html.index(row)          # positions first (Vincent)
+    assert '<template id="oibals" data-title="Balances"><div class="bals">' in html
+
+
+def test_a_platform_not_read_is_unknown_never_zero_and_no_free_total_is_guessed(monkeypatch):
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post(xyz_fails=True))
+    rows = pf.balances(book, None)
+    assert rows == [("Hyperliquid perps", D("61.15"), D("54.39")), ("XYZ perps", None, None), ("Spot USDC", None, None)]
+    assert pf.free_to_trade(rows) is None
+    assert '<span>XYZ perps</span><b>—</b>' in pf.balances_list(rows) and "<b>—</b>" in pf.balances_row(rows)
+    #: without a book (no account, no read): loading, never a figure
+    assert "oi-sk" in pf.balances_list(None) and "oi-sk" in pf.balances_row(None)
+
+
+def test_the_spot_is_read_once_a_minute_read_only_its_last_answer_kept(tmp_path):
+    asked = []
+
+    def read(body):
+        asked.append(body)
+        if len(asked) > 1:
+            raise OSError("down")
+        return {"balances": [{"coin": "USDC", "total": "899.0", "hold": "0.0"}]}
+    assert account_history.spot(tmp_path, "testnet", ADDR, now_ms=NOW, read=read)["balances"][0]["total"] == "899.0"
+    assert account_history.spot(tmp_path, "testnet", ADDR, now_ms=NOW + 30_000, read=read)["at_ms"] == NOW
+    assert len(asked) == 1 and asked[0] == {"type": "spotClearinghouseState", "user": ADDR}
+    got = account_history.spot(tmp_path, "testnet", ADDR, now_ms=NOW + 61_000, read=read)
+    assert len(asked) == 2 and got["at_ms"] == NOW                     # the failed read keeps the last answer
+    assert account_history.spot(tmp_path / "x", "testnet", ADDR, now_ms=NOW, read=lambda b: 1 / 0) is None
+
+
+# -- Risk ----------------------------------------------------------------------------------------------------------
+
+def _risk_root(tmp_path, capital="964.96"):
+    profile.write_profile(tmp_path, capital, at_ms=NOW)
+    profile.write_max_drawdown(tmp_path, "50", at_ms=NOW)
+    profile.write_risk(tmp_path, "pct", "1", at_ms=NOW)
+    (tmp_path / trades.MARGIN_FILE).write_text(json.dumps({"": {"usable": "54.39", "at_ms": NOW}}))
+
+
+def _text(html):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<style>.*?</style>|<script.*?</script>|data-tip=\"[^\"]*\"",
+                                                               "", html, flags=re.S)))
+
+
+def test_risk_never_says_a_limit_of_the_account(tmp_path, monkeypatch):
+    """Vincent's objection (« Risk suggère toujours une limite du compte »): the max drawdown is the targeted daily move
+    of a position; no line speaks of a limit, a loss or a capital « at the limit »; the ⓘ says what it is."""
+    _risk_root(tmp_path)
+    monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: D("0.061"))
+    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
+    words = _text(page)
+    for gone in ("limit", "Loss at the limit", "Capital left", "to reach it", "Max-loss trades"):
+        assert gone not in words, gone
+    assert 'data-tip="Sizes each trade. Not a limit on your account."' in page
+    day = profile.daily_target(D("964.96"), D("50")).quantize(D("0.01"))
+    assert f"50% · ${day} daily swing" in words and day == D("10.10")
+
+
+def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
+    """« Size of a trade »: the smaller of the size the max loss at the stop allows and the size whose daily move is the
+    targeted one — the value `testnet.size_at` gives for a manual trade's budget, its stop one daily range away."""
+    from openinterests.research.momentum_breakout import testnet
+    _risk_root(tmp_path)
+    monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: D("0.061"))
+    ex = profile_page.size_example(tmp_path, now_ms=NOW)
+    budget, _ = profile.manual_budget(tmp_path)
+    price = D(80_000)                                                  # another price: the same value
+    size, _ = testnet.size_at({"initial_stop": str(price * (1 - D("0.061"))), "risk_budget": budget,
+                               "vol_1d": "0.061"}, price, 8)
+    assert abs(size * price - ex["value"]) < D("0.01")
+    assert ex["value"].quantize(D(1)) == min(ex["by_loss"], ex["by_day"]).quantize(D(1)) == D(158)   # 9.65 ÷ 6.1 %
+    assert ex["by_day"].quantize(D(1)) == D(166)                                                     # 10.10 ÷ 6.1 %
+    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    words = _text(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"])
+    assert ("From the max loss per trade ≈ $158 From the daily swing ≈ $166 Position · the smaller of the two ≈ $158"
+            in words)
+    assert "BTC · position, the smaller ≈ $158" in words                               # a phone's line
+    #: no volatility read: no example invented
+    monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: None)
+    assert profile_page.size_example(tmp_path, now_ms=NOW) is None
+
+
+def test_the_capital_beside_the_account_amber_only_above_it(tmp_path, monkeypatch):
+    _risk_root(tmp_path)
+    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
+    assert ('<span class="pk amb">Above the account value</span><span class="pv amb">+$4.81</span>' in page)
+    assert "Account value</span><span class=\"pv\">$960.15" in page
+    assert "Free on Hyperliquid perps</span><span class=\"pv\">$54.39" in page
+    monkeypatch.setattr(pf, "VALUE", D("2000"))
+    assert "Above the account value" not in profile_page.render(
+        tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
+    #: a free margin read too long ago is not now's
+    assert profile_page.free_margin(tmp_path, now_ms=NOW + pf.STALE_MS + 1) is None
+
+
+# -- the Trade journal, the Playbook's count ------------------------------------------------------------------------
+
+def test_a_desktop_s_trade_journal_is_a_table_like_trade_history():
+    t = {"coin": "BTC", "side": "Long", "entry": D("76621"), "exit": D("80001"), "size": D("0.00385"),
+         "net": D("12.92"), "fees": D("0.09"), "closed_ms": NOW}
+    u = dict(t, coin="SOL", entry=D("108.09"), exit=D("106.66"), size=D("1.04"), net=D("-1.59"), closed_ms=NOW - 1000)
+    numbers = [("SOL", NOW - 1000, 9, "Expansion after compression", D("1.6"))]
+    html = pf.journal_body([t, u], numbers)
+    table = re.search(r'<div class="jt jj">(.*)', html).group(1)
+    assert re.findall(r"<span>([^<]+)</span>", re.search(r'<div class="jh">(.*?)</div>', table).group(1)) == [
+        "Closed", "Asset", "Strategy", "Size", "Entry → Exit", "Fees", "Net", "R"]
+    rows = re.findall(r'<a class="jr"( data-origin)? href="([^"]+)">(.*?)</a>', table)
+    assert [r[0] for r in rows] == ["", " data-origin"]
+    assert '<span class="by sec"></span>' in rows[0][2] and "Manual" not in html            # no word for no strategy
+    assert '<span class="by sec">Expansion after compression</span>' in rows[1][2]
+    assert rows[1][2].endswith('<span class="sec">−0.99R</span>') and rows[0][2].endswith('<span class="sec">—</span>')
+    assert 'data-jf="">All</button>' in table and 'data-jf="s">Strategies</button>' in table
+    assert html.index('class="row hold jrow"') < html.index('class="jt jj"')                # a phone's list kept
+
+
+def test_the_playbook_tab_counts_the_strategies_followed_as_the_store_does(tmp_path):
+    from openinterests.research import ideas
+    from openinterests.research.strategies import store
+    ideas.install(tmp_path, now_iso="2026-11-13T09:00:00.000Z")
+    assert pf._count(tmp_path) == len(store.following(tmp_path)) > 0                       # before the first follow
+    store.unfollow(tmp_path, sorted(store.following(tmp_path))[0], now="2026-11-13T09:01:00.000Z")
+    assert pf._count(tmp_path) == len(store.following(tmp_path))                             # the list written
+    with pf.followed(tmp_path):
+        tabs = pf.nav("Portfolio")
+    assert f'>Playbook<em class="pcount">{len(store.following(tmp_path))}</em></a>' in tabs
+    assert "pcount" not in pf.nav("Portfolio") and pf._count(tmp_path / "none") == 0
+
+
+# -- Search's markets -------------------------------------------------------------------------------------------------
+
+def test_search_s_table_by_volume_as_markets_reads_them():
+    cap = {"t_ms": NOW - 1000, "ctx": {"XRP": ["2.4e8", "1.02455", "1.02455", "0", "5.25e8"],
+                                        "XMR": ["180000", "535.87", "535.87", "0", "4.49e7"],
+                                        "xyz:XYZ100": ["900", "28324.5", "28324.5", "0", "2.88e8"]},
+           "prev_day": {"XRP": "1.0519", "XMR": "553.6"}, "categories": {}}
+    rows = ui.search_rows(cap, now_ms=NOW)["rows"]
+    assert [r["c"] for r in rows] == ["XRP", "xyz:XYZ100", "XMR"]
+    xmr = rows[2]
+    assert (xmr["n"], xmr["p"], xmr["d"], xmr["t"], xmr["v"], xmr["o"], xmr["h"]) == (
+        "XMR", "$535.87", "−3.2%", "neg", "$44.9M", "$96.5M", "/asset/xmr/")
+    assert rows[1]["x"] == "xyz" and rows[1]["d"] == "—"                     # no previous day price: not read
+    files = ui.pages([], capture=cap, now_ms=NOW)
+    assert json.loads(files[ui.SEARCH_FILE])["rows"] == json.loads(json.dumps(ui.search_rows(cap, now_ms=NOW)))["rows"]
+
+
+# -- in the browser ----------------------------------------------------------------------------------------------------
+
+def _site(cap=None):
+    cap = cap or {"t_ms": NOW - 1000, "ctx": {"XRP": ["2.4e8", "1.02455", "1.02455", "0", "5.25e8"],
+                                               "XMR": ["180000", "535.87", "535.87", "0", "4.49e7"],
+                                               "BTC": ["95000", "73790", "73790", "0", "2.1e9"]},
+                  "prev_day": {}, "categories": {}}
+    with ui.account(ADDR, 3):
+        page = ui.shell("Markets", "Markets", "<p id=\"away\" style=\"height:400px\">Markets</p>", network="Testnet")
+    return {"index.html": page, ui.SEARCH_FILE: json.dumps(ui.search_rows(cap, now_ms=NOW)), **ui.assets()}
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_command_k_opens_search_the_keyboard_narrows_moves_and_opens(width):
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, _site())
+        p.keyboard.press("Control+k")
+        p.wait_for_selector(".kpal .krow")
+        assert p.evaluate("document.activeElement.closest('.kpal') !== null")
+        assert [r.inner_text().split("\n")[0] for r in p.locator(".krow .kn b").all()] == ["BTC", "XRP", "XMR"]
+        p.keyboard.type("x")
+        assert p.locator(".krow").count() == 2
+        assert p.locator('.krow[aria-selected="true"] .kn b').inner_text() == "XRP"
+        p.keyboard.press("ArrowDown")
+        assert p.locator('.krow[aria-selected="true"] .kn b').inner_text() == "XMR"
+        box = p.locator(".kpal").bounding_box()
+        if width < 900:                                                   # the whole screen on a phone
+            assert box["x"] == 0 and box["y"] == 0 and box["width"] == width
+        else:                                                             # centred on a desktop
+            assert abs(box["x"] + box["width"] / 2 - width / 2) <= 1
+        p.keyboard.press("Escape")
+        assert p.locator(".kpal, .kscrim").count() == 0
+        p.click(".sfind")                                                 # the bar's Search opens it too
+        p.wait_for_selector(".kpal .krow")
+        p.keyboard.type("xm")
+        with p.expect_request(re.compile(r"/asset/xmr/")):
+            p.keyboard.press("Enter")
+        b.close()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [400, 1280])
+def test_the_account_chip_opens_its_menu_never_another_page_and_copy_takes_the_whole_address(width):
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    with sync_playwright() as pw:
+        b, p = _page(pw, width, _site())
+        p.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:function(t){window.__copied=t;"
+                   "return Promise.resolve();}}})")
+        url = p.url
+        p.click(".achip")
+        menu = p.locator(".cpop")
+        assert menu.locator(".ph3").inner_text() == "Account" and p.url == url
+        assert "0x2e50…6ba7" in menu.inner_text() and "Testnet" in menu.inner_text()
+        assert menu.locator("a").count() == 0                            # no link to Portfolio, nor anywhere
+        chip, box = p.locator(".achip").bounding_box(), menu.bounding_box()
+        if width < 900:
+            assert p.locator(".cpop.sheet").count() == 1
+        else:
+            assert box["y"] >= chip["y"] + chip["height"] and box["x"] + box["width"] <= width - 8
+        p.click(".acopy")
+        p.wait_for_selector(".oitoast")
+        assert p.evaluate("window.__copied") == ADDR and p.url == url
+        b.close()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_one_grid_on_a_desktop_and_a_phone_s_positions_before_the_balances(monkeypatch):
+    """N1: the bar's first tab, Portfolio's tabs, the value, the positions' first column on the same 24 px edge, the
+    right card on the bar's right edge; a phone shows the positions, then the Balances row."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    book = trades.book(None, ADDR, now_ms=NOW, post=_post())
+    monkeypatch.setattr(pf, "SPOT", SPOT)
+    monkeypatch.setattr(pf, "HEAD", pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
+    body = ('<div class="posx"><div class="posh"><b>Positions</b></div><div class="lh d"><span>Asset</span></div>'
+            '<div class="row hold"><span class="mid">BTC</span></div></div>')
+    with ui.account(ADDR, 3):
+        files = {"index.html": ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", body, book=book)), **ui.assets()}
+    with sync_playwright() as pw:
+        b, p = _page(pw, 1280, files)
+        left = lambda s: round(p.locator(s).first.bounding_box()["x"])       # noqa: E731
+        assert left("nav.desk a") == left(".btabs.pnav") == left(".pbal") == left(".posx .lh.d") == 24
+        card = p.locator(".pcards").bounding_box()
+        assert round(card["x"] + card["width"]) == 1280 - 24 and not p.locator(".pbrow").is_visible()
+        b.close()
+        b, p = _page(pw, 400, files)
+        pos, bal = p.locator(".posh").bounding_box(), p.locator(".pbrow").bounding_box()
+        assert pos["y"] < bal["y"] and "$54.39 free to trade" in p.locator(".pbrow").inner_text()
+        assert not p.locator(".pcards").is_visible()
+        b.close()

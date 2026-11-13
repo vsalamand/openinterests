@@ -50,15 +50,16 @@ def test_only_a_positive_amount_is_stored(tmp_path, bad):
 
 # -- the account menu ---------------------------------------------------------------------------
 
-def test_every_dashboard_page_names_testnet_as_a_label_then_the_desktop_s_account_chip(monkeypatch):
-    """Portfolio mandate rev. 3 §1.1: « Testnet » a label; the account named by the desktop's chip only (hidden on a
-    phone, where Portfolio's ⋯ opens the same pages)."""
+def test_every_dashboard_page_names_testnet_in_the_account_menu_its_chip_opens(monkeypatch):
+    """Framing 61, N3: the network left the top bar for the account menu, which the chip opens — on every page, a
+    phone's too; the chip never leads to Portfolio."""
     monkeypatch.setattr(ui, "ACCOUNT", ADDR)
     for page in (ui.shell("Markets", "Markets", "", network="Testnet"),
                  ui.shell("SUI plan", "Markets", "", tabs=False, network="Testnet")):
-        assert '<span class="netl">Testnet</span>' in page and "acctm" not in page
-        #: THE CHIP ALONE (review of the journeys: its menu repeated Portfolio's tabs), leading to Portfolio
-    assert page.count("0x2e50") == 1 and 'class="achip" href="portfolio/"' in page
+        assert '<b class="anet"><i></i>Testnet</b>' in page and "netl" not in page and "acctm" not in page
+        assert 'class="achip" data-sheet="oiacct"' in page and 'class="achip" href' not in page
+    #: the chip's short address, and the menu's — its Copy carries the whole address
+    assert page.count("0x2e50…6ba7") == 2 and page.count(f'data-copy="{ADDR}"') == 1
 
 
 def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
@@ -69,7 +70,7 @@ def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):
     p.write_text(json.dumps({"account": ADDR}))
     assert ui.ACCOUNT is None
     seen = []
-    monkeypatch.setattr(ui, "network_label", lambda n: seen.append(ui.ACCOUNT) or "")
+    monkeypatch.setattr(ui, "search_field", lambda: seen.append(ui.ACCOUNT) or "")
     pages.render_live(tmp_path, [], rendered_ms=NOW)
     assert ADDR in seen and ui.ACCOUNT is None
 
@@ -88,7 +89,7 @@ def test_the_live_render_writes_the_page(tmp_path, monkeypatch):
     #: the admin's reference capital (`capital.json`) is retired (M1b): never read as the trading capital
     assert "Trading capital — ›" in t and "Max drawdown — ›" in t and "Perps · Hyperliquid" not in t
     assert "Set my risk" in t and "portfolio/risk/set/index.html" in files
-    assert '<span class="netl">Testnet</span>' in files["index.html"]
+    assert '<b class="anet"><i></i>Testnet</b>' in files["index.html"]
 
 
 def test_the_dexes_the_active_strategies_can_trade():

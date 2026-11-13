@@ -68,15 +68,13 @@ def test_unread_fills_load_never_none_and_no_trade_says_so():
     assert pf.journal_body(None).count("oi-sk") == 3 and pf.journal_body([]) == '<div class="empty">No trade closed</div>'
 
 
-def test_a_desktop_s_cards_stats_and_risk_the_trades_one_tab(monkeypatch):
-    """The mockups validated by Vincent on 2026-11-10 (§ 1): the right column is Stats, then Risk — its three settings,
-    each reopening its question and coming back to Portfolio, and Edit; the trades are the Trade history tab."""
+def test_a_desktop_s_cards_balances_then_stats_the_trades_one_tab(monkeypatch):
+    """Framing 61, N1 mockup: the right column is Balances — where the money is —, then Stats; the risk settings are
+    Risk's tab, the trades the Trade history tab, one place each."""
     monkeypatch.setattr(pf, "STATS", pf.stats(PF, FILLS, DOC["funding"]))
-    monkeypatch.setattr(pf, "RISK", dict(alloc=D("500"), dd=D("50"), risk={"mode": "pct", "value": D("1")}, account=None))
     cards = pf.side_cards()
-    assert "jrow" not in cards and "All trades" not in cards
-    assert '<h5>Risk</h5><a href="portfolio/risk/">Edit</a>' in cards
-    assert cards.count("&amp;from=/portfolio/\"") == 3 and "<b>$500</b>" in cards and "<b>1% · $5</b>" in cards
+    assert "jrow" not in cards and "All trades" not in cards and "<h5>Risk</h5>" not in cards
+    assert cards.index("<h5>Balances</h5>") < cards.index("Stats · 24H")
     frame = pf.frame("Portfolio", "<p>x</p>")
     assert '<template id="oistats" data-title="">' in frame and frame.index("pmain") < frame.index("pcards")
 

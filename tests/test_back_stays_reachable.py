@@ -47,7 +47,7 @@ def test_after_scrolling_the_way_back_and_the_menu_are_still_on_screen(width, tm
         box = lambda sel: p.locator(sel).first.bounding_box()     # noqa: E731
         rest = box(".backbtn")
         if width < 900:                     # Vincent, 2026-10-20: on the phone the way back is on the top line
-            menu = box(".netl")
+            menu = box(".sfind")
             mid = lambda b: b["y"] + b["height"] / 2                    # noqa: E731
             assert rest["y"] < 30 and abs(mid(rest) - mid(menu)) <= 3, (rest, menu)
             assert rest["y"] + rest["height"] <= box(".dh")["y"]                 # the title below it, not under it
@@ -56,7 +56,7 @@ def test_after_scrolling_the_way_back_and_the_menu_are_still_on_screen(width, tm
         p.wait_for_timeout(300)
         assert p.evaluate("window.scrollY") > 400
         way = box(".backbtn" if width < 900 else 'nav.desk a[href="index.html"]')
-        menu = box(".netl")
+        menu = box(".sfind")
         assert 0 <= way["y"] <= 80 and 0 <= menu["y"] <= 40, (way, menu)
         #: clickable: the element at its centre is it (nothing laid over it)
         hit = p.evaluate("([x, y]) => !!document.elementFromPoint(x, y).closest('.backbtn, nav.desk a')",

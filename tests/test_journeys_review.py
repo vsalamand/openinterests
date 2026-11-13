@@ -93,10 +93,13 @@ def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
     try:
         with sync_playwright() as pw:
             br = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-            p = br.new_page()
-            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/portfolio/journal/?origin=Spot%20bid%20%C2%B7%20Breakout")
-            shown = [x.inner_text().split("\n")[0] for x in p.locator(".jrow:visible").all()]
-            assert shown == ["AVAX"] and p.inner_text(".jfilter .fchip") == "Spot bid · Breakout · 1"
+            #: A PHONE'S LIST AND A DESKTOP'S TABLE (framing 61, N2), filtered alike
+            for width, rows in ((400, ".jrow:visible"), (1280, ".jj .jr:visible")):
+                p = br.new_page(viewport={"width": width, "height": 800})
+                p.goto(f"http://127.0.0.1:{srv.server_address[1]}/portfolio/journal/?origin=Spot%20bid%20%C2%B7%20Breakout")
+                shown = [x.get_attribute("href") for x in p.locator(rows).all()]
+                assert shown == [portfolio_page.trade_href(a)] and p.inner_text(".jfilter .fchip") == "Spot bid · Breakout · 1"
+                p.close()
             br.close()
     finally:
         srv.shutdown()

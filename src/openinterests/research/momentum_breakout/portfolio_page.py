@@ -24,29 +24,37 @@ def nav(current: str) -> str:
     lit; the asset page's tabs (`asset_page.tabs`, `.btabs`), as links."""
     #: THE GREEN DOT ON RISK while the risk profile is not complete (§1.2) — the menus that carried it are gone
     dot = ui.DOT if ui.risk_incomplete() else ""
+    #: THE PLAYBOOK'S COUNT, the strategies followed (framing 61, N1 mockup « Playbook 2 »), when the render read it
+    count = f'<em class="pcount">{FOLLOWED}</em>' if FOLLOWED else ""
     return ('<nav class="btabs pnav" aria-label="Portfolio">'
             + "".join(f'<a href="{href[1:]}"' + (' class="on" aria-current="page"' if n == current else "")
-                      + f">{ui.h(n)}{dot if n == 'Risk' else ''}</a>" for n, href in PAGES) + "</nav>")
+                      + f">{ui.h(n)}{dot if n == 'Risk' else ''}{count if n == 'Playbook' else ''}</a>"
+                      for n, href in PAGES) + "</nav>")
 
 
 def file_of(name: str) -> str:
     return ui.file_of(HREFS[name])
 
 
-def frame(name: str, body: str, numbers=()) -> str:
+def frame(name: str, body: str, numbers=(), *, book=None) -> str:
     """Portfolio's body — its head, then `body` —, or a page of its menu's: its way back to Portfolio and its title,
     then `body` (the v9 mockups: « ‹ Back » on the label's line). The page itself is its renderer's (`ui.shell`, with
     « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
     (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>'
-                f'{side_cards(numbers)}</div>'
-                + ui.sheet("oistats", "", STATS))
-    #: THE ACCOUNT'S PAGES, ONE COLUMN ON A DESKTOP (Vincent, 2026-11-10: pages drawn for a desktop, never a window
-    #: over another): Risk and Settings centred, as Notifications and Set my risk
-    acct = " oacct" if name in ("Risk", "Settings") else ""
+        rows = balances(book, SPOT)
+        #: WHERE THE MONEY IS (framing 61): a desktop's card beside the positions; a phone's one folded row UNDER them
+        #: (Vincent, 2026-11-13: « je préférerais voir les positions »), its platforms in a sheet
+        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{HEAD}{body}{balances_row(rows)}</div>'
+                f'{side_cards(numbers, rows)}</div>'
+                + ui.sheet("oistats", "", STATS) + ui.sheet("oibals", "Balances", balances_list(rows)))
+    #: THE ACCOUNT'S PAGES ON THE PAGE'S WIDTH (framing 61, N2): Risk and Settings under the tabs, on the grid's edge
     #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
-    return f'{nav(name)}<div class="pfo{acct}">{body}</div>'
+    return f'{nav(name)}<div class="pfo{WIDE.get(name, "")}">{body}</div>'
+
+
+#: RISK AND SETTINGS, THEIR CARDS ON THE PAGE'S WIDTH (`profile_page.RISK_CSS`)
+WIDE = {"Risk": " pfr", "Settings": " pfs"}
 
 
 def former(path: str) -> str:
@@ -55,8 +63,10 @@ def former(path: str) -> str:
 
 
 # -- the head of Portfolio (§1.2) ----------------------------------------------------------------------------------
+import json                                                                                  # noqa: E402
 from contextlib import contextmanager                                                        # noqa: E402
 from decimal import Decimal                                                                  # noqa: E402
+from pathlib import Path                                                                     # noqa: E402
 
 D = Decimal
 #: A READ OLDER THAN THIS IS NOT NOW'S (§1.2): every figure loads, blurred — never a former value that looks current
@@ -161,12 +171,12 @@ def reads(root, address, *, now_ms: int, read=None) -> dict:
     from . import account_history, network, trader
     net, out = network.current(), {}
     for key, fn in () if not address else (("portfolio", account_history.portfolio), ("fills", account_history.account_fills),
-                    ("funding", account_history.funding)):
+                    ("funding", account_history.funding), ("spot", account_history.spot)):
         try:
             out[key] = fn(root, net, address, now_ms=now_ms, read=read)
         except Exception:                               # noqa: BLE001 — unread: blurred or « — », never 0
             out[key] = None
-    for key in ("portfolio", "fills", "funding"):
+    for key in ("portfolio", "fills", "funding", "spot"):
         out.setdefault(key, None)
     try:
         out["state"] = trader.read_state(root, now_ms)
@@ -180,12 +190,12 @@ def head_of(root, address, *, now_ms: int, read=None) -> str:
     return head(r["portfolio"], r["state"], now_ms=now_ms)
 
 
-#: WHAT THE RENDER READ FOR PORTFOLIO (`scope`): its head, its Stats, its closed trades, its funding, its risk and its
-#: instant; none outside a render
+#: WHAT THE RENDER READ FOR PORTFOLIO (`scope`): its head, its Stats, its closed trades, its funding, its spot
+#: balances and its instant; none outside a render
 STATS = ""
+SPOT = None
 TRADES = None
 FUNDING = None
-RISK = None
 NOW_MS = None
 #: THE ACCOUNT'S VALUE NOW, read with the head (the share of the account a max loss is, §1.5); None unread or stale
 VALUE = None
@@ -195,8 +205,8 @@ VALUE = None
 def scope(root, address, *, now_ms: int, read=None):
     """Portfolio, rendered within, carries the head, the Stats and the trades of `root`'s account, read once; none
     after."""
-    global HEAD, STATS, TRADES, VALUE, FUNDING, RISK, NOW_MS
-    previous = HEAD, STATS, TRADES, VALUE, FUNDING, RISK, NOW_MS
+    global HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT, FOLLOWED
+    previous = HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT, FOLLOWED
     if root:
         r = reads(root, address, now_ms=now_ms, read=read)
         known = _known(r["portfolio"], now_ms)
@@ -206,14 +216,49 @@ def scope(root, address, *, now_ms: int, read=None):
         from . import history_figures
         TRADES = None if r["fills"] is None else history_figures.round_trips(r["fills"]["rows"])
         FUNDING, NOW_MS = r["funding"], now_ms
-        from . import profile
-        p = profile.read_profile(root)
-        RISK = dict(alloc=D(str(p["allocated_usd"])) if p else None, dd=profile.read_max_drawdown(root),
-                    risk=profile.read_risk(root), account=VALUE)
+        #: SPOT, read with the head: a read older than the head's staleness is not now's
+        SPOT = r["spot"] if r["spot"] and now_ms - int(r["spot"].get("at_ms") or 0) <= STALE_MS else None
+        FOLLOWED = _count(root)
     try:
         yield
     finally:
-        HEAD, STATS, TRADES, VALUE, FUNDING, RISK, NOW_MS = previous
+        HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT, FOLLOWED = previous
+
+
+#: HOW MANY STRATEGIES THE USER FOLLOWS, for the Playbook's tab (`followed`); None unread — no count, never 0 guessed
+FOLLOWED = None
+
+
+@contextmanager
+def followed(root):
+    """The pages rendered within count the strategies `root`'s user follows (`strategies.store.following`), read once;
+    the former count after. A store that does not read: no count."""
+    global FOLLOWED
+    previous, FOLLOWED = FOLLOWED, _count(root)
+    try:
+        yield
+    finally:
+        FOLLOWED = previous
+
+
+#: THE STORE'S LIST OF THE STRATEGIES FOLLOWED (`strategies.store.FOLLOWING`), read as a file: nothing of this package
+#: imports the strategies package (tests/test_strategies_guard.py); its count equals the store's (a test compares them)
+FOLLOWING_FILE = ("strategies", "following.json")
+
+
+def _count(root) -> "int | None":
+    """`len(store.following(root))` without the store: the list written at the first follow, else — as the store — the
+    strategies in service (`activations.observed`)."""
+    if not root:
+        return None
+    try:
+        path = Path(root).joinpath(*FOLLOWING_FILE)
+        if path.exists():
+            return len(set(json.loads(path.read_text())["following"]))
+        from openinterests.research import activations
+        return len(activations.observed(root))
+    except Exception:                                   # noqa: BLE001 — a tab without its count rather than no page
+        return None
 
 
 def _known(pf, now_ms: int) -> bool:
@@ -318,29 +363,118 @@ def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
 
 
 def journal_body(trades, numbers=()) -> str:
-    """The Trade journal's page: every trade closed, or « No trade closed »; unread, loading — never « none »."""
+    """The Trade journal's page: every trade closed — a phone's list, a desktop's table (framing 61, N2) —, or « No trade
+    closed »; unread, loading — never « none »."""
     if trades is None:
         return ui.skeleton("div", cls="blk") * 3
     #: ONE STRATEGY'S TRADES (« Your trades » on its fiche, review of the journeys): `?origin=<its name>` keeps its rows,
     #: says the filter and clears it — the rows say their origin (`origin_of`)
     rows = journal_rows(trades, numbers)
-    return rows + JOURNAL_FILTER_JS if rows else '<div class="empty">No trade closed</div>'
+    return rows + journal_table(trades, numbers) + JOURNAL_FILTER_JS if rows else '<div class="empty">No trade closed</div>'
 
 
-JOURNAL_FILTER_JS = """<script>(function(){var o=new URLSearchParams(location.search).get("origin");if(!o)return;
-var rows=document.querySelectorAll(".jrow"),n=0;rows.forEach(function(r){var b=r.querySelector(".by"),k=b&&b.textContent===o;r.hidden=!k;if(k)n++;});
+def _r_text(x) -> str:
+    """« +1.32R », « −0.98R », to the hundredth."""
+    q = D(str(x)).quantize(D("0.01"))
+    return f'{"+" if q > 0 else "−" if q < 0 else ""}{abs(q)}R'
+
+
+def journal_table(trades, numbers=()) -> str:
+    """A DESKTOP'S TRADE JOURNAL, A TABLE (framing 61, N2, as Trade history): Closed · Asset · Strategy · Size · Entry →
+    Exit · Fees · Net · R, newest first; All · Strategies — a trade without a strategy has an empty cell, no word for it
+    (Vincent: « manuel, c'est un peu chelou »); R empty without its recorded risk (`r_of`)."""
+    head = ('<div class="jh"><span>Closed</span><span>Asset</span><span>Strategy</span><span>Size</span>'
+            '<span>Entry → Exit</span><span>Fees</span><span>Net</span><span>R</span></div>')
+    out = ""
+    for t in trades:
+        net = D(str(t["net"])).quantize(D("0.01"))
+        tone = "pos" if net > 0 else "neg" if net < 0 else ""
+        o, r = origin_of(t, numbers), r_of(t, numbers)
+        pill = f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{t["side"]}</span>'
+        out += (f'<a class="jr"{" data-origin" if o else ""} href="{ui.h(trade_href(t, numbers))}"><span class="sec">'
+                f'{_day(t["closed_ms"])}</span><span class="nm">{ui.logo(t["coin"])}{ui.name(t["coin"])}{pill}</span>'
+                f'<span class="by sec">{ui.h(o or "")}</span><span>{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))}</span>'
+                f'<span>{_px(t["entry"])} → {_px(t["exit"])}</span><span class="sec">{ui.h(_usd(t["fees"]))}</span>'
+                f'<b class="{tone}">{ui.h(_usd(t["net"], sign=True))}</b>'
+                f'<span class="sec">{ui.h(_r_text(r)) if r is not None else "—"}</span></a>')
+    bar = ('<div class="jbar"><div class="chips" role="group" aria-label="Trades"><button type="button" class="ch on" '
+           'data-jf="">All</button><button type="button" class="ch" data-jf="s">Strategies</button></div>'
+           '<span class="grow"></span><span class="sec">Newest first</span></div>')
+    return f'<div class="jt jj">{bar}{head}{out}</div>'
+
+
+JOURNAL_FILTER_JS = """<script>(function(){
+//: ALL · STRATEGIES (N2): the table's trades, or those of a strategy
+document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest("[data-jf]");if(!c)return;
+  var t=c.closest(".jj");[].forEach.call(t.querySelectorAll("[data-jf]"),function(b){b.classList.toggle("on",b===c);});
+  if(c.dataset.jf)t.dataset.f=c.dataset.jf;else delete t.dataset.f;});
+var o=new URLSearchParams(location.search).get("origin");if(!o)return;
+var rows=document.querySelectorAll(".jrow,.jj .jr"),n=0;rows.forEach(function(r){var b=r.querySelector(".by"),k=b&&b.textContent===o;r.hidden=!k;if(k&&r.classList.contains("jrow"))n++;});
 var f=document.createElement("div");f.className="jfilter";f.innerHTML='<span class="fchip on"></span><a class="sec" href="portfolio/journal/">Clear</a>';
-f.firstChild.textContent=o+" · "+n;var first=rows[0];if(first)first.parentNode.insertBefore(f,first);})();</script>"""
+f.firstChild.textContent=o+" · "+n;var pfo=document.querySelector(".pfo");if(pfo&&rows.length)pfo.insertBefore(f,pfo.firstChild);})();</script>"""
 
 
-def side_cards(numbers=()) -> str:
-    """A DESKTOP'S RIGHT COLUMN (the mockups validated by Vincent, 2026-11-10, § 1): Stats of the period, then Risk —
-    its three settings, Edit; the trades are the Trade history tab, one place."""
-    from . import profile_page
-    risk = (profile_page.risk_rows(**RISK, back="/portfolio/") if RISK is not None
-            else ui.skeleton("div", cls="blk"))
-    return (f'<div class="pcards"><section class="pcard2">{STATS}</section><section class="pcard2 prk"><div class="pch">'
-            f'<h5>Risk</h5><a href="portfolio/risk/">Edit</a></div><div class="psets">{risk}</div></section></div>')
+def side_cards(numbers=(), rows=None) -> str:
+    """A DESKTOP'S RIGHT COLUMN (framing 61, N1 mockup): Balances — where the money is —, then Stats of the period; the
+    trades are the Trade history tab, the risk settings Risk's, one place each."""
+    return (f'<div class="pcards"><section class="pcard2 pbals"><div class="pch"><h5>Balances</h5></div>'
+            f'{balances_list(rows)}</section><section class="pcard2">{STATS}</section></div>')
+
+
+# -- Balances (framing 61, « Où est l'argent ») ----------------------------------------------------------------------
+#: A PERP DEX'S NAME ON ITS LINE: Hyperliquid's main one, the builder's xyz, any other by its own name
+DEX_LABELS = {"": "Hyperliquid perps", "xyz": "XYZ perps"}
+
+
+def balances(book, spot) -> "list | None":
+    """WHERE THE MONEY IS, PER PLATFORM: each perp DEX the book read (`trades.book`, its `clearinghouseState`: its value
+    and its free margin, `withdrawable`), then the spot USDC (`spotClearinghouseState`) — `[(label, value, free)]`, a
+    value not read None, never 0; None without a book (no account, no read)."""
+    if not book:
+        return None
+    out = []
+    for d in sorted(book.get("dexes") or {}, key=lambda d: (d != "", d != "xyz", d)):
+        x = book["dexes"][d]
+        read = x.get("positions") and x.get("value") is not None
+        out.append((DEX_LABELS.get(d, f"{d.upper()} perps"), x["value"] if read else None,
+                    x.get("usable") if read else None))
+    usdc = None if spot is None else next((D(str(b["total"])) for b in spot.get("balances") or () if b.get("coin") == "USDC"),
+                                          D(0))
+    out.append(("Spot USDC", usdc, None))
+    return out
+
+
+def free_to_trade(rows) -> "D | None":
+    """The free margin of the perp DEXes, the sum — None while one is not read: never a part shown as the whole."""
+    perps = [r for r in rows or () if r[0] != "Spot USDC"]
+    if not perps or any(r[2] is None for r in perps):
+        return None
+    return sum((r[2] for r in perps), D(0))
+
+
+def balances_list(rows) -> str:
+    """Each platform's line: its value, the free margin after it when some is used; not read, « — »; loading
+    without a book."""
+    if rows is None:
+        return ui.skeleton("div", cls="blk") * 3
+    out = ""
+    for label, value, free in rows:
+        if value is None:
+            fig = "<b>—</b>"
+        else:
+            more = (f'<small> · {ui.h(_usd(free))} free</small>' if free is not None and value and free != value else "")
+            fig = f'<b>{ui.h(_usd(value))}{more}</b>'
+        out += f'<div class="srow bal"><span>{ui.h(label)}</span>{fig}</div>'
+    return f'<div class="bals">{out}</div>'
+
+
+def balances_row(rows) -> str:
+    """A PHONE'S ONE ROW UNDER THE POSITIONS: « Balances · $54.39 free to trade › », the platforms in its sheet."""
+    free = free_to_trade(rows)
+    fig = (ui.skeleton("b") if rows is None else "<b>—</b>" if free is None
+           else f"<b>{ui.h(_usd(free))} free to trade</b>")
+    return (f'<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span>{fig}'
+            f'<i aria-hidden="true">›</i></button>')
 
 
 # -- a desktop's Trade history and Funding (the mockups validated by Vincent, 2026-11-10, § 5 and § 6) --------------
