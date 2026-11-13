@@ -290,7 +290,7 @@ def test_nothing_unusual_waits_for_the_browser_s_reads(tmp_path, sdk_types, brow
         **{k: {"1D": v, "4h": v} for k, v in unit.items()},
         "levels": {"EMA 20 · 1D": "10.3", "EMA 50 · 1D": "10", "EMA 20 · 4H": "10.3", "EMA 50 · 4H": "10"},
         "price_change": {"24h": "1"}, "volume_x": {"24h": "1.2"}, "cvd_perps": {"24h": "-100000"},
-        "cvd_perps_pct": {"24h": "-3"}, "volatility_x": {"90d": "1"}}}}))
+        "cvd_perps_pct": {"24h": "-3"}, "volatility_x": {"90d": "1"}, "rsi": {"1D": "50", "4h": "50"}}}}))
     page = s.desk.asset_page("avax")
     assert '<div class="dquiet" data-p="24h" data-wait="book cvd" hidden>Nothing unusual over 24h</div>' in page
     srv = Served(s, tmp_path)

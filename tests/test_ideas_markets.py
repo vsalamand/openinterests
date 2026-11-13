@@ -168,3 +168,13 @@ def test_the_ideas_read_for_the_pages_outside_the_order_path(tmp_path, monkeypat
     assert unknown == frozenset()                                    # unread is never « not traded »
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     assert mpages.trade_ideas(tmp_path, 3 * H4, listing=lambda root, now: frozenset())[2] == frozenset()
+
+
+def test_a_former_setup_saved_keeps_its_period_and_order_when_it_becomes_the_answer():
+    """CODEX ON a053415b: « Long build-up » saved on 7d, lowest, came back 24h, highest — the user's settings reset."""
+    from openinterests.research.momentum_breakout import columns, readings
+    saved = dict(readings.column("Long build-up"), name="Long build-up", reading="Long build-up", window="7d",
+                 order="lowest")
+    col = columns.clean_columns({"columns": [saved]})["columns"][0]
+    assert col["reading"] == readings.FORMER["Long build-up"]
+    assert (col.get("window"), col.get("order")) == ("7d", "lowest")

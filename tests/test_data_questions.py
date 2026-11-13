@@ -276,7 +276,8 @@ def _all_read(**k):
     """A crypto market where every question is read and none fires: Price without a confirmed trend on both units."""
     f = _two(NONE, NONE, mark=D(100), volume_x={"24h": D("1.2"), "1h": D(3)}, volatility_x={"90d": D(1)},
              oi_change={"24h": D(1)}, price_change={"24h": D(1)}, spot_cvd_pct={"24h": D(1)},
-             cvd_perps_pct={"24h": D(-1)}, volume_spot={"24h": D(5e6)}, funding=D("0.0000125"))
+             cvd_perps_pct={"24h": D(-1)}, volume_spot={"24h": D(5e6)}, funding=D("0.0000125"),
+             rsi={"1D": D(50), "4h": D(50)})                  # both RSI read: Price read whole (Codex on a053415b)
     f.update(k)
     return f
 
@@ -524,7 +525,7 @@ def test_an_rsi_extreme_makes_price_notable_and_silences_nothing_unusual():
     """Third review: no confirmed trend on either unit but a daily RSI at 78 — Price is notable (« daily overbought »
     under it), so « Nothing unusual » never sits above it. Fourth review: « Thin volume » is unusual — notable, no
     neutral line; « Spot volume too thin to read » is a reading not made — grey, no neutral line either."""
-    f = _all_read(rsi={"1D": D(78)})
+    f = _all_read(rsi={"1D": D(78), "4h": D(50)})
     got = rd.price(f)
     assert (got["words"], got["line2"], got["tone"]) == ("No confirmed trend · 1D and 4H", "1D overbought", rd.HOT)
     assert rd.nothing_unusual([r for _q, _n, r in rd.interpret(f, "24h", coin="AVAX")], "24h") is None
@@ -729,3 +730,12 @@ def test_a_funding_condition_says_its_unit_and_is_judged_in_it_in_a_column_of_id
     assert columns.holds(held(dict(cond, window="%/yr")), "at_least", ["0.01"]) is True
     assert 'if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")' in columns.SCRIPT
     assert '(c.unit||c.window||"%/yr")' in columns.SCRIPT
+
+
+def test_price_is_not_read_whole_without_its_rsi_on_both_units():
+    """CODEX ON a053415b: both trends read but an RSI missing — Price said read, « Nothing unusual » possible without the
+    overbought/oversold check. UNKNOWN is never FLAT."""
+    both = {"1D": D("50"), "4h": D("50")}
+    assert rd.price(_two(NONE, NONE, rsi=both))["read"] is True
+    assert rd.price(_two(NONE, NONE, rsi={"1D": D("50")}))["read"] is False           # the 4H RSI missing
+    assert rd.price(_two(NONE, NONE, rsi={"4h": D("50")}))["read"] is False           # the 1D RSI missing

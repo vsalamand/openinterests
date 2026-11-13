@@ -516,10 +516,15 @@ def clean_columns(doc) -> dict:
         if r in _readings.FORMER and _same_reading(col, r, _readings.column(r)):
             #: A NAMED SETUP SAVED UNCHANGED opens as the answer that says it — its title the answer's only when the
             #: user kept the setup's name; a name of their own stays (lot 2, fifth review)
-            own = col.get("name")
+            own, saved = col.get("name"), col
             col = clean_columns({"columns": [_rc(_readings.FORMER[r])]})["columns"][0]
             if own and own != r:
                 col["name"] = own
+            #: ITS PERIOD AND ITS ORDER KEPT (Codex on a053415b: « Long build-up » saved on 7d, lowest, came back 24h,
+            #: highest) — the user's settings, never reset by the migration
+            for k in ("window", "order"):
+                if saved.get(k) is not None:
+                    col[k] = saved[k]
         elif r in _readings.ANSWERS and _same_reading(col, r, _readings.answer_column(r)):
             col["reading"] = r
         elif (r in _readings.FORMER or r in _readings.ANSWERS) and col.get("name") == r:

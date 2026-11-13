@@ -268,7 +268,10 @@ def price(f: dict) -> dict:
             more.append(f"{word} {'overbought' if r >= OVERBOUGHT else 'oversold'}")
             break
     hot = "up" in (day, four) or "down" in (day, four) or bool(more)
-    return said(words, HOT if hot else USUAL, " · ".join(more), read=None not in (day, four))
+    #: READ WHOLE ONLY WITH ITS RSI ON BOTH UNITS (Codex on a053415b: an RSI missing, its overbought/oversold never
+    #: checked — « Nothing unusual » would claim it; UNKNOWN is never FLAT)
+    rsi_read = all(_at(f, "rsi", unit) is not None for unit, _w in RSI_UNITS)
+    return said(words, HOT if hot else USUAL, " · ".join(more), read=None not in (day, four) and rsi_read)
 
 
 def activity(f: dict, window: str) -> dict:
