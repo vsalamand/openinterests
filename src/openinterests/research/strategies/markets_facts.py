@@ -396,6 +396,42 @@ def facts_of(r: ev.Reading, perps: "dict | str" = "not read") -> tuple:
     more, unread = levels_of(r)
     out.update(more)
     why.update(unread)
+    #: PRICE'S TREND ON TWO UNITS (framing 61): its inputs, the 4H averages among Data's levels
+    more, unread = trend_of(r)
+    out.setdefault("levels", {}).update(more.pop("levels", {}))
+    out.update(more)
+    why.update(unread)
+    return out, why
+
+
+#: THE UNITS PRICE'S TREND IS READ ON (framing 61, « Règles de lecture tranchées après recherche »): the direction on the
+#: Daily, the current move on 4H — the same rule on each (`readings.trend`)
+TREND_UNITS = ("1D", "4h")
+TREND_EMAS = (("EMA 20 · 4H", 20), ("EMA 50 · 4H", 50))
+
+
+def trend_of(r: ev.Reading) -> tuple:
+    """`({"close"|"di_plus"|"di_minus"|"atr": {unit: x}, "levels": {"EMA 20 · 4H": x, …}}, {key: why})`: on each unit,
+    the last closed candle's close, Wilder's +DI and −DI and ATR 14 — on the ADX's own candles (`m.adx`'s), so the four
+    agree —; the 4H EMA 20 and 50 on the whole 4H history read, as an EMA's (the Daily's are `levels_of`'s)."""
+    out, why = {}, {}
+    f = ev._Facts(r, last=True)
+    for w in TREND_UNITS:
+        got = f.candles(w)
+        if isinstance(got, str):
+            for m in ("close", "di_plus", "di_minus", "atr"):
+                why[f"{m}|{w}"] = got
+            continue
+        cs = got[0]
+        _adx, plus, minus = indicators.dmi_last(cs, 14)
+        for m, x in (("close", cs[-1]["c"]), ("di_plus", plus), ("di_minus", minus), ("atr", indicators.atr_last(cs, 14))):
+            out.setdefault(m, {})[w] = str(x)
+    got = f.candles("4h", full=True)
+    for label, n in TREND_EMAS:
+        if isinstance(got, str) or len(got[0]) < n:
+            why[f"levels|{label}"] = got if isinstance(got, str) else f"{len(got[0])} closed candles, {n} needed"
+            continue
+        out.setdefault("levels", {})[label] = str(indicators.ema_last(got[0], n))
     return out, why
 
 

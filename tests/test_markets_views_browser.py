@@ -82,12 +82,13 @@ def test_a_family_s_info_opens_its_sheet_over_the_editor(tmp_path, browser):
     p = _open(browser, scene.serve())
     p.click('[data-col="0"] [data-act="menu"]')
     fams = p.locator(".cpop .pfam span").all_inner_texts()
-    assert fams == ["Activity", "Price", "Positioning", "Flows", "Risk & liquidity"]
+    #: DATA'S QUESTIONS (framing 61, lot 2, second review), as the strategy's page groups its conditions
+    assert fams[-6:] == ["Price", "Activity", "Positioning change", "Spot / perps pressure", "Volatility", "Book & funding"]
     assert p.locator('.cpop [data-m="volume_x"]').inner_text() == "Volume ×"
     p.click('.cpop [data-fam="positioning"]')
     p.wait_for_selector(".cpop.ffiche")
     sheet = p.inner_text(".cpop.ffiche")
-    assert "How is exposure changing, and at what cost?" in sheet and "Change in the number of open contracts" in sheet
+    assert "Change in the number of open contracts" in sheet and "Funding" not in sheet
     #: OUTSIDE AN ASSET, no reading
     assert "Common readings" not in sheet
     p.keyboard.press("Escape")

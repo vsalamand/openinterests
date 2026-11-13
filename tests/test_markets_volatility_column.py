@@ -63,9 +63,12 @@ def test_a_criterion_in_percent_on_the_daily_candles_whatever_the_bar():
     assert markets_filters.label(crit) == "Volatility · 1D"
     t = columns.facts(CAP, BASES, EXTRA)
     scope = {"tf": "24h", "types": [], "where": [crit]}
-    assert [c for c in t if columns.admit(t[c], scope) == "in"] == ["WIF"]                   # 8.96 ≥ 3; 2.96 not
-    assert columns.admit(t["BTC"], scope) == "failed" and columns.admit(t["SUI"], scope) == "unknown"
-    assert columns.admit(t["BTC"], dict(scope, tf="7d")) == "failed"                        # the Daily's 2.96, at 7d too
+    #: JUDGED AS SHOWN (lot 2, fifth review): BTC's 2.96 reads « 3.0% » and holds ≥ 3; at 3.5 % only WIF
+    assert [c for c in t if columns.admit(t[c], scope) == "in"] == ["BTC", "WIF"]
+    high = dict(scope, where=[dict(crit, v=["3.5"])])
+    assert [c for c in t if columns.admit(t[c], high) == "in"] == ["WIF"]                    # 8.96 ≥ 3.5; 2.96 not
+    assert columns.admit(t["BTC"], high) == "failed" and columns.admit(t["SUI"], high) == "unknown"
+    assert columns.admit(t["BTC"], dict(high, tf="7d")) == "failed"                         # the Daily's 2.96, at 7d too
     assert columns.clean({"columns": [COL], "scope": scope})["scope"]["where"] == [crit]
 
 
@@ -77,10 +80,9 @@ def test_data_says_volatility_on_the_day_after_the_flows_before_rsi():
     t = columns.facts(CAP, BASES, {**EXTRA, "markets": {"WIF": {**EXTRA["markets"]["WIF"], "rsi": {"4h": "61.25"}}}})
     data = _data(t["WIF"])
     assert "Volatility · 1D 9.0%" in data
-    #: UNDER THEIR FAMILIES (metrics mandate §1.6): Price's RSI, Positioning's Funding, then Risk & liquidity's Volatility
-    #: PRICE LAST (Vincent, UX-I2): Positioning, then Risk & liquidity, then Price's RSI
-    assert data.index("Funding rate %") < data.index("Volatility · 1D") < data.index("RSI 14")
-    assert "Volatility" not in _data(columns.facts(CAP, BASES, FACTS)["WIF"])                # not read: nothing said
+    #: UNDER THEIR QUESTIONS, in their fixed order (framing 61, §2): Price's RSI, Volatility, then Book & funding's Funding
+    assert data.index("RSI 14") < data.index("Volatility · 1D") < data.index("Funding")
+    assert "Volatility · 1D" not in _data(columns.facts(CAP, BASES, FACTS)["WIF"])           # not read: nothing said
 
 
 def test_markets_and_data_say_the_order_size_s_number(tmp_path):
@@ -94,7 +96,7 @@ def test_markets_and_data_say_the_order_size_s_number(tmp_path):
     size = chart.volatility_1d(tmp_path, "WIF", now_ms=NOW) * 100
     assert columns.value(f, "volatility", "1D") == size
     #: its value, after its history's ratio when 90 valid days precede it (Trade Ideas mandate §5.5)
-    assert re.search(r"Volatility · 1D (?:\d+\.\d× usual · 90d )?" + re.escape(columns.pct(size)), _data(f))
+    assert "Volatility · 1D " + columns.pct(size) in _data(f)
 
 
 

@@ -40,8 +40,9 @@ def _rows(html):
 def test_explore_opens_a_profile_that_kept_nothing_its_ideas_then_the_readings_that_feed_them(tmp_path):
     got = columns.load(tmp_path)
     assert got["view"] == "explore"
-    assert [columns.title(c) for c in columns.view_columns(got)] == ["Trade Ideas", "Spot bid", "Short build-up",
-                                                                   "Volume spike"]
+    #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review)
+    assert [columns.title(c) for c in columns.view_columns(got)] == [
+        "Trade Ideas", "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
     assert [v for v, _ in columns.VIEWS] == ["explore", "overview", "pxoi", "flows", "mine"]
 
 
@@ -75,10 +76,11 @@ def test_a_column_of_ideas_is_kept_as_the_user_set_it_and_nothing_else():
 
 def test_a_reading_s_column_keeps_its_reading_only_while_it_is_that_reading():
     spot = dict(columns.PROPOSED["flows"][2])
-    assert columns.clean_columns({"columns": [spot]})["columns"][0]["reading"] == "Spot bid"
+    assert columns.clean_columns({"columns": [spot]})["columns"][0]["reading"] == "Spot buying, perps selling"
     changed = dict(spot, where=spot["where"][:2])
     assert "reading" not in columns.clean_columns({"columns": [changed]})["columns"][0]
-    assert "reading" not in columns.clean_columns({"columns": [dict(spot, order="lowest")]})["columns"][0]
+    #: SORTED, IT IS STILL THAT ANSWER (lot 2, sixth review): the order is not part of the reading
+    assert columns.clean_columns({"columns": [dict(spot, order="lowest")]})["columns"][0]["reading"] == spot["reading"]
 
 
 def test_trade_ideas_newest_first_each_with_its_side_and_its_strategy():
@@ -136,8 +138,9 @@ def test_markets_draws_explore_and_hands_the_ideas_to_its_script():
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert data["ideas"][0] == {k: IDEAS[0][k] for k in ("id", "coin", "direction", "strategy", "name", "close_ms")}
     assert data["strategies"] == STRATS and data["untraded"] == ["xyz:NVDA"]
-    assert data["readings"]["Short build-up"]["reading"] == "Short build-up"
-    assert data["rfacts"]["Spot bid"] == "Spot + · Perps − · Binance"
+    assert data["readings"]["OI rising as price falls"]["reading"] == "OI rising as price falls"
+    assert data["rfacts"]["Spot buying, perps selling"] == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
+    assert "Short build-up" not in data["readings"]
     assert 'id="oitabs"' not in page
 
 
@@ -165,3 +168,13 @@ def test_the_ideas_read_for_the_pages_outside_the_order_path(tmp_path, monkeypat
     assert unknown == frozenset()                                    # unread is never « not traded »
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     assert mpages.trade_ideas(tmp_path, 3 * H4, listing=lambda root, now: frozenset())[2] == frozenset()
+
+
+def test_a_former_setup_saved_keeps_its_period_and_order_when_it_becomes_the_answer():
+    """CODEX ON a053415b: « Long build-up » saved on 7d, lowest, came back 24h, highest — the user's settings reset."""
+    from openinterests.research.momentum_breakout import columns, readings
+    saved = dict(readings.column("Long build-up"), name="Long build-up", reading="Long build-up", window="7d",
+                 order="lowest")
+    col = columns.clean_columns({"columns": [saved]})["columns"][0]
+    assert col["reading"] == readings.FORMER["Long build-up"]
+    assert (col.get("window"), col.get("order")) == ("7d", "lowest")

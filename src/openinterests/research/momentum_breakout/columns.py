@@ -31,7 +31,9 @@ SOURCES_OF = {m: x["sources"] for m, x in METRICS.items() if x["sources"] != (x[
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
               "volume_usd", "volume_spot", "volatility", "volume_x", "cvd_perps_pct",
               #: DATA'S LEVELS AND THE VOLATILITY AGAINST ITS HISTORY (Trade Ideas mandate §5.5): in Data only
-              "levels", "volatility_x")
+              "levels", "volatility_x",
+              #: PRICE'S TREND ON 1D AND 4H (framing 61): each unit's last close, +DI, −DI, ATR 14 — in Data only
+              "close", "di_plus", "di_minus", "atr")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active
@@ -54,12 +56,14 @@ DEFAULT = ({"metric": "oi", "order": "highest", "type": "All"},
 #: existing fields — its metric, its order, « Combined with », its name —, changed as any column and reset to its own.
 #: Changing view or changing a proposed view never touches « My columns »; every view shares the bar
 #: EXPLORE FIRST, « MY COLUMNS » LAST (Trade Ideas mandate §4.1, Vincent 2026-11-12: « un thème facultatif »)
-VIEWS = (("explore", "Explore"), ("overview", "Overview"), ("pxoi", "Price × open interest"), ("flows", "Flows"),
+#: THE FLOWS' VIEW NAMED AS DATA'S QUESTION (lot 2, third review); its id kept, so a view saved as « flows » still opens
+VIEWS = (("explore", "Explore"), ("overview", "Overview"), ("pxoi", "Price × open interest"),
+         ("flows", "Spot / perps pressure"),
          ("mine", "My columns"))
 VIEW_IDS = tuple(v for v, _ in VIEWS)
 
 
-from .readings import SPOT_FLOOR, column as _reading       # THE STANDARD READINGS (Trade Ideas mandate §3): one definition
+from .readings import SPOT_FLOOR                            # THE SPOT FLOOR (metrics mandate §0quater.5): one definition
 from . import readings as _readings
 
 #: A COLUMN OF IDEAS (Trade Ideas mandate §4.2): the ideas of every active strategy (« Trade Ideas ») or of one, the
@@ -74,25 +78,27 @@ def is_ideas(spec: dict) -> bool:
     return (spec or {}).get("kind") == IDEAS
 
 
-def _rc(name: str) -> dict:
-    """A READING'S COLUMN (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »): its standard name
-    its title, its measures under it."""
-    return dict(_reading(name), name=name, reading=name)
+def _rc(words: str) -> dict:
+    """AN ANSWER'S COLUMN (Vincent, 2026-11-12: « Spot bid en titre et les metrics en description »; lot 2, fourth
+    review: the same synthesis as Data's): Data's words its title, its rule's measures under it."""
+    return dict(_readings.answer_column(words), name=words, reading=words)
 
 
 _PROPOSED = {
     #: EXPLORE (§4.1): the ideas, then the readings that feed them
-    "explore": (IDEAS_ALL, _rc("Spot bid"), _rc("Short build-up"), _rc("Volume spike")),
+    "explore": (IDEAS_ALL, _rc("Spot buying, perps selling"), _rc("OI rising as price falls"),
+                _rc("Heavy volume")),
     "overview": ({"metric": "volume_x", "order": "highest"}, {"metric": "price_change", "order": "highest"},
                  {"metric": "oi_change", "order": "highest"}, {"metric": "funding", "order": "lowest", "window": "%/yr"}),
     #: THE FOUR CASES SIDE BY SIDE, none put forward: ranked by Price %, its sign and Open interest %'s held
-    "pxoi": tuple(_rc(r) for r in ("Long build-up", "Short build-up", "Short covering", "Long unwinding")),
+    "pxoi": tuple(_rc(r) for r in ("OI rising as price rises", "OI rising as price falls",
+                                   "OI falling as price rises", "OI falling as price falls")),
     #: FLOWS' SPOT FLOOR (§0quater.5): the three columns ranked by CVD Spot % hold a spot volume of at least $1M over
     #: their period, written under their title and changed in « Combined with »
     "flows": ({"metric": "spot_cvd_pct", "order": "highest", "where": [dict(SPOT_FLOOR)]},
               {"metric": "cvd_perps", "order": "highest"},
               #: SPOT AND PERPS OF OPPOSITE SIGNS: CVD Spot % (the sign of CVD Spot $) and CVD Perps $
-              _rc("Spot bid"), _rc("Spot offer")),
+              _rc("Spot buying, perps selling"), _rc("Spot selling, perps buying")),
 }
 #: A PROFILE THAT NEVER KEPT A FILTER (§0quater.4, A3): 24h and « Volume Perps $ ≥ $1M » — changed and removed as any
 #: criterion; its removal kept like any save, never put back
@@ -251,6 +257,36 @@ def number(text) -> "Decimal | None":
     return x * {"": 1, "K": 10 ** 3, "M": 10 ** 6, "B": 10 ** 9}[m.group(2).upper()]
 
 
+#: A VALUE AS IT IS SHOWN (lot 2, fifth review: « one rule for every threshold »): every threshold of Markets and Data
+#: judges the figure the trader reads, rounded as `value_text` and Data's detail round it — « 2.0× » is 2×, « +2.0% » is
+#: 2 %, « $1.0M » is a million
+MONEY = ("oi", "volume", "volume_usd", "volume_spot", "spot_cvd", "cvd_perps")
+
+
+#: FUNDING'S RATE PER HOUR OR PER 8 HOURS, FOUR DECIMALS (lot 2, sixth review): as Data's detail writes it (« 0.0050%/h »)
+#: — never « 0.0% »; per year, the APR's one
+RATE_UNITS = ("%/h", "%/8h")
+
+
+def as_shown(metric: str, x, window: "str | None" = None) -> "Decimal | None":
+    if x is None:
+        return None
+    x = D(str(x))
+    if metric == "funding":
+        return x.quantize(D("0.0001") if window in RATE_UNITS else D("0.1"))
+    if metric == "volume_x":
+        return x.quantize(D("0.1") if abs(x) < 100 else D("1"))
+    if metric in MONEY:
+        for size in (D(10) ** 9, D(10) ** 6, D(10) ** 3):
+            if abs(x) >= size:
+                return (x / size).quantize(D("0.1")) * size
+        return x.quantize(D("1"))
+    q = x.quantize(D("0.1"))
+    #: A SMALL CHANGE KEEPS ITS SIGN as `value_text` writes it (« ↑ 0.04% »), two decimals; under 0.005 % it is 0.00 %, no
+    #: direction anywhere (sixth review)
+    return x.quantize(D("0.01")) if q == 0 and x != 0 and metric not in ("rsi", "adx") else q
+
+
 def holds(x: Decimal, op: str, v) -> bool:
     a = number(v[0])
     if op == "above":
@@ -276,7 +312,7 @@ def conditions_of(spec: dict) -> list:
     return out
 
 
-def status(f: dict, spec: dict) -> str:
+def status(f: dict, spec: dict, *, shown: bool = True) -> str:
     """A MARKET AGAINST A COLUMN (§0quinquies.4): « in » (every condition read and held), « failed » (a condition
     read and not held, whatever is unread), « unknown » (none failed, one not read, or the ranking value not read).
     UNKNOWN is never FLAT, never shown. A column's asset type (« Asset type » among its conditions; formerly Open
@@ -285,7 +321,8 @@ def status(f: dict, spec: dict) -> str:
     if spec.get("type", "All") != "All":
         held.append(None if not f.get("type") else f["type"] == spec["type"])
     for metric, window, op, v in conditions_of(spec):
-        x = value(f, metric, window)
+        #: AS SHOWN for Markets (`as_shown`); a strategy's own judge (`readings.judge`) reads the value itself
+        x = as_shown(metric, value(f, metric, window), window) if shown else value(f, metric, window)
         held.append(None if x is None else holds(x, op, v))
     if False in held:
         return "failed"
@@ -325,7 +362,9 @@ def crit_window(c: dict, tf: str = "24h") -> "str | None":
     """A global criterion's window: Funding's unit; else the timeframe chosen above (Vincent, 2026-11-09: « ce qui est
     mesuré, c'est en fonction du time frame qui est choisi »), an indicator's in candles."""
     if c["metric"] == "funding":
-        return c.get("unit") or "%/yr"
+        #: ITS UNIT AS KEPT — a scope's criterion keeps it as « unit », a column's condition as « window » (lot 2, seventh
+        #: review: a column of ideas judged « Funding %/h ≥ 0.01 » in APR)
+        return c.get("unit") or c.get("window") or "%/yr"
     return tf_window(c["metric"], tf)
 
 
@@ -341,7 +380,8 @@ def admit(f: dict, scope: "dict | None", *, cats_read: bool = True) -> str:
         elif f["type"] not in types:
             return "failed"
     for c in (scope or {}).get("where") or ():
-        x = value(f, c["metric"], crit_window(c, (scope or {}).get("tf") or "24h"), c.get("source"))
+        w = crit_window(c, (scope or {}).get("tf") or "24h")
+        x = as_shown(c["metric"], value(f, c["metric"], w, c.get("source")), w)
         if x is None:
             unknown = True
         elif not holds(x, c["op"], c["v"]):
@@ -473,17 +513,39 @@ def clean_columns(doc) -> dict:
         #: A READING'S COLUMN keeps its reading while it is that reading — its metric, its order, its conditions —: its
         #: measures said under its name (§4.1); changed, it is a column like any other
         r = c.get("reading")
-        if r in _readings.NAMES and _same_reading(col, r):
+        if r in _readings.FORMER and _same_reading(col, r, _readings.column(r)):
+            #: A NAMED SETUP SAVED UNCHANGED opens as the answer that says it — its title the answer's only when the
+            #: user kept the setup's name; a name of their own stays (lot 2, fifth review)
+            own, saved = col.get("name"), col
+            col = clean_columns({"columns": [_rc(_readings.FORMER[r])]})["columns"][0]
+            if own and own != r:
+                col["name"] = own
+            #: ITS PERIOD AND ITS ORDER KEPT (Codex on a053415b: « Long build-up » saved on 7d, lowest, came back 24h,
+            #: highest) — the user's settings, never reset by the migration
+            for k in ("window", "order"):
+                if saved.get(k) is not None:
+                    col[k] = saved[k]
+        elif r in _readings.ANSWERS and _same_reading(col, r, _readings.answer_column(r)):
             col["reading"] = r
+        elif (r in _readings.FORMER or r in _readings.ANSWERS) and col.get("name") == r:
+            #: CHANGED SINCE, it is a plain column: the setup's or the answer's name, which no longer says it (Data says
+            #: « Heavy volume » from 2×, never from 3×), gives way to its rule — ≤ 32 characters — or its metric's
+            #: (lot 2, fifth and sixth reviews)
+            rule = rule_text(col)
+            if rule and len(rule) <= MAX_NAME:
+                col["name"] = rule
+            else:
+                del col["name"]
         out.append(col)
     phone = (doc or {}).get("phone", 0)
     return {"columns": out, "phone": phone if isinstance(phone, int) and 0 <= phone < len(out) else 0}
 
 
-def _same_reading(col: dict, name: str) -> bool:
-    want = _readings.column(name)
+def _same_reading(col: dict, name: str, want: dict) -> bool:
+    """Is the column still the reading: its metric and its conditions — THE ORDER IS NOT PART OF IT (lot 2, sixth
+    review: sorting an answer's column kept it that answer)."""
     cond = lambda xs: [(x["metric"], x["op"], list(x["v"])) for x in xs]          # noqa: E731
-    return (col["metric"], col["order"]) == (want["metric"], want["order"]) and not col.get("filter") \
+    return col["metric"] == want["metric"] and not col.get("filter") \
         and cond(col.get("where") or []) == cond(want["where"]) and col.get("type", "All") == "All"
 
 
@@ -727,7 +789,7 @@ def pct(x, places="0.1") -> str:
     return ("−" if q < 0 else "") + f"{abs(q)}%"
 
 
-def value_text(metric: str, x) -> str:
+def value_text(metric: str, x, window: "str | None" = None) -> str:
     if metric == "volume_x":
         #: « 1.4× », « 434× »: a ratio, one decimal under 100
         q = D(str(x)).quantize(D("0.1") if abs(x) < 100 else D("1"))
@@ -738,14 +800,19 @@ def value_text(metric: str, x) -> str:
         return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
     if metric in ("rsi", "adx"):
         return f"{D(str(x)).quantize(D('0.1'))}"
+    if metric == "funding" and window in RATE_UNITS:
+        q = as_shown(metric, x, window)
+        return f'{"−" if q < 0 else ""}{abs(q)}%'
     #: A VALUE TOO SMALL FOR ONE DECIMAL KEEPS ITS SIGN (independent review: « OI 0.0% » under « Open interest % > 0 »):
-    #: two decimals, then « <0.01% »
+    #: two decimals; ROUNDED TO 0.00 %, NO DIRECTION (lot 2, sixth review): « 0.00% », as the thresholds judge it
     q = D(str(x)).quantize(D("0.1"))
     small = q == 0 and x != 0
     if small:
         q = D(str(x)).quantize(D("0.01"))
-    said = (f"<0.01%" if small and q == 0 else f"{abs(q)}%")
-    if metric == "spot_cvd_pct":
+        if q == 0:
+            return "0.00%"
+    said = f"{abs(q)}%"
+    if metric in ("spot_cvd_pct", "cvd_perps_pct"):
         return ("+" if x > 0 else "−" if x < 0 else "") + said if small else ("+" if x > 0 else "") + pct(x)
     if metric in ("funding", "volatility"):
         return pct(x)
@@ -789,6 +856,9 @@ def cond_text(c: dict) -> str:
     amt = (lambda t: "0" if number(t) == 0 else mf.amount(m, t))
     said = (f"{amt(c['v'][0])}–{amt(c['v'][1])}" if c["op"] == "between" else f"{SYMBOL[c['op']]} {amt(c['v'][0])}")
     w = c.get("window") if m in SUMS and any(number(x) for x in c["v"]) else None
+    if m == "funding":
+        #: FUNDING'S UNIT SAID, as the filter bar says it (« Funding rate %/h ≥ 0.01% »; seventh review)
+        return f"Funding rate {c.get('window') or c.get('unit') or '%/yr'} {said}"
     return f"{METRICS[m]['name']}{' ' + w if w else ''} {said}"
 
 
@@ -797,7 +867,7 @@ def rule_text(spec: dict) -> "str | None":
     conditions in clear, its venue when not Hyperliquid; None for a column of one metric. A READING'S COLUMN, its measures
     (« Price ↓ · OI ↑ », Trade Ideas mandate §4.1); a column of ideas, its conditions alone."""
     if spec.get("reading"):
-        return _readings.FACTS[spec["reading"]]
+        return _readings.ANSWER_FACTS[spec["reading"]]
     if is_ideas(spec):
         return " · ".join(cond_text(c) for c in spec.get("where") or ()) or None
     parts = ([spec["type"]] if spec.get("type", "All") != "All" else []) + [cond_text(c) for c in spec.get("where") or ()]
@@ -812,7 +882,7 @@ def second(f: dict, spec: dict) -> "str | None":
     for c in spec.get("where") or ():
         if c["metric"] != spec["metric"]:
             x = value(f, c["metric"], c.get("window"))
-            return None if x is None else f'{METRICS[c["metric"]]["short"]} {value_text(c["metric"], x)}'
+            return None if x is None else f'{METRICS[c["metric"]]["short"]} {value_text(c["metric"], x, c.get("window"))}'
     return None
 
 
@@ -854,7 +924,8 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
     return (f'<{tag_} class="row cr{" here" if here else ""}"{f" href={chr(34)}{h(href)}{chr(34)}" if href else ""}'
             f' data-net="{h(net)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid"><div class="name">{ui.name(coin)}'
             f'{tag(state)}</div>{px}</div>'
-            f'<div class="end"><div class="px cv{tone(m, v)}">{h(value_text(m, v))}</div>'
+            f'<div class="end"><div class="px cv{tone(m, as_shown(m, v, spec.get("window")))}">'
+            f'{h(value_text(m, v, spec.get("window")))}</div>'
             + (f'<div class="sub lv">{h(under)}</div>' if under else "") + f'</div></{tag_}>')
 
 
@@ -873,7 +944,8 @@ def ideas_of(ideas, spec: dict, table: dict, *, scope: "dict | None", strategies
             continue
         f = table.get(i["coin"])
         ok = f is not None and admit(f, scope, cats_read=cats_read) == "in" and all(
-            (x := value(f, c["metric"], crit_window(c, (scope or {}).get("tf") or "24h"))) is not None
+            (x := as_shown(c["metric"], value(f, c["metric"], cw := crit_window(c, (scope or {}).get("tf") or "24h")), cw))
+            is not None
             and holds(x, c["op"], c["v"]) for c in spec.get("where") or ())
         if ok:
             shown.append(i)
@@ -946,7 +1018,7 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     """ONE COLUMN: its header — its title and menu, its window or unit, its filter (outlined when it filters), its
     order — then its first `TOP` rows and its foot (« 24 markets · Hyperliquid », « 50 of 230 · Hyperliquid »). A
     named column keeps its title's line whole, its drop-down under it."""
-    rows, _unknown = ranked(table, spec, scope=scope, cats_read=cats_read)
+    rows, unknown = ranked(table, spec, scope=scope, cats_read=cats_read)
     shown = effective(spec, scope)
     oi_total = sum((f["oi"] for f in table.values() if f.get("oi") is not None), D(0))
     order = spec.get("order", "highest")
@@ -973,10 +1045,27 @@ def column(table: dict, spec: dict, *, states: dict, hrefs: dict, index: int = 0
     body = "".join(row(c, f, spec=shown, state=states.get(c, ""), href=hrefs.get(c) or ui.asset_href(c, index),
                        oi_total=oi_total, here=c == here, net="main" if c in off else net) for c, f in rows[:TOP])
     n = len(rows)
+    unread = not_read(table, spec, unknown)
     foot = (f"{TOP} of {n}" if n > TOP else f"{n} market{'s' if n != 1 else ''}") \
-        + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
+        + (f" · {unread} not read" if unread else "") + f" · {spec.get('source') or METRICS[spec['metric']]['source']}"
     return (f'<section class="rd{" ph" if phone else ""}" data-col="{index}">{head}{body}'
             f'<div class="rfoot">{h(foot)}</div></section>')
+
+
+def _spot_market(coin: str) -> bool:
+    """A Binance spot market for the coin (the spot CVD's venue), as the asset page reads it."""
+    from openinterests.research.spot import lists
+    return bool(lists.source(coin, "binance-spot"))
+
+
+def not_read(table: dict, spec: dict, unknown) -> int:
+    """AN ANSWER'S COLUMN SAYS THE MARKETS IT COULD NOT READ (lot 2, fifth review): the markets whose inputs for that
+    answer are unread — the 24h spot CVD the asset page reads in the browser among them —, where the question applies;
+    never silently absent. 0 for any other column."""
+    q = (_readings.ANSWERS.get(spec.get("reading") or "") or (None,))[0]
+    if q is None:
+        return 0
+    return sum(1 for c in unknown if q != "pressure" or _readings.has_pressure(table[c], _spot_market(c)))
 
 
 def landing(cols: list, kept: int, filled) -> int:
@@ -1087,7 +1176,7 @@ CSS = """
 .chd{display:flex;align-items:center;gap:4px;min-width:0;padding:10px 12px 10px 16px;border-bottom:1px solid var(--oi-line)}
 .chd.named{border-bottom:0;padding-bottom:2px}.chd.named .ctitle{max-width:78%}
 .chd2{display:flex;padding:0 12px 8px 14px;border-bottom:1px solid var(--oi-line)}
-.ctitle{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:62%;padding:0;border:0;background:none;
+.ctitle{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;max-width:none;padding:0;border:0;background:none;
  color:var(--oi-text);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .ctn{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cdsc{margin-top:-8px;padding:0 12px 9px 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-xs);color:var(--oi-sub);
@@ -1166,7 +1255,7 @@ function ideasOf(s){var act=(D.strategies||[]).map(function(x){return x.id;}),
     ids=s.strategies==="all"?act:s.strategies.filter(function(x){return act.indexOf(x)>=0;}),un=D.untraded||[],
     tf=(C.scope||{}).tf||"24h",out=[],hid=0,off=0;
   (D.ideas||[]).forEach(function(x){if(ids.indexOf(x.strategy)<0)return;if(un.indexOf(x.coin)>=0){off++;return;}var f=F[x.coin];
-    var ok=!!f&&admit(f)==="in"&&(s.where||[]).every(function(c){var v=f.v[key(c.metric,cwin(c,tf))];return v!=null&&holds(v,c.op,c.v);});
+    var ok=!!f&&admit(f)==="in"&&(s.where||[]).every(function(c){var v=sv(f,key(c.metric,cwin(c,tf)));return v!=null&&holds(v,c.op,c.v);});
     if(ok)out.push(x);else hid++;});
   out.sort(function(a,b){return a.coin<b.coin?-1:a.coin>b.coin?1:0;});
   var sg=s.order==="oldest"?1:-1;out=out.map(function(x,k){return [x,k];}).sort(function(a,b){return sg*(a[0].close_ms-b[0].close_ms)||a[1]-b[1];})
@@ -1199,15 +1288,17 @@ function holds(x,op,v){var a=num(v[0]);if(op==="above")return x>a;if(op==="below
   if(op==="at_most")return x<=a;return a<=x&&x<=num(v[1]);}
 function conds(s){var o=[];if(s.filter)o.push([s.metric,s.filter_window||s.window,s.filter.op,s.filter.v]);
   (s.where||[]).forEach(function(c){o.push([c.metric,c.window,c.op,c.v]);});return o;}
-function status(f,s){var held=conds(s).map(function(c){var x=f.v[key(c[0],c[1])];return x==null?null:holds(x,c[2],c[3]);});
+//: A THRESHOLD JUDGES THE VALUE AS SHOWN (`columns.as_shown`, lot 2, fifth review): its rounded figure where it differs
+function sv(f,k){var s=f.s&&f.s[k];return s!=null?s:f.v[k];}
+function status(f,s){var held=conds(s).map(function(c){var x=sv(f,key(c[0],c[1]));return x==null?null:holds(x,c[2],c[3]);});
   if((s.type||"All")!=="All")held.push(f.type?f.type===s.type:null);
   if(held.indexOf(false)>=0)return "failed";if(f.v[key(s.metric,s.window,s.source)]==null||held.indexOf(null)>=0)return "unknown";return "in";}
 //: THE SCOPE FIRST (global filters, lot L1): the universe every column ranks, as `columns.admit` judges it
 //: a criterion on the scope's timeframe; Funding's unit its own
-function cwin(c,tf){return c.metric==="funding"?(c.unit||"%/yr"):tfw(c.metric,tf||"24h");}
+function cwin(c,tf){return c.metric==="funding"?(c.unit||c.window||"%/yr"):tfw(c.metric,tf||"24h");}
 function admit(f,scope){var sc=scope||C.scope||{},u=false,ty=sc.types||[],wh=sc.where||[];
   if(ty.length){if(D.nocats||!f.type)u=true;else if(ty.indexOf(f.type)<0)return "failed";}
-  for(var i=0;i<wh.length;i++){var c=wh[i],x=f.v[key(c.metric,cwin(c,sc.tf),c.source)];if(x==null){u=true;continue;}
+  for(var i=0;i<wh.length;i++){var c=wh[i],x=sv(f,key(c.metric,cwin(c,sc.tf),c.source));if(x==null){u=true;continue;}
     if(!holds(x,c.op,c.v))return "failed";}return u?"unknown":"in";}
 //: A COLUMN AT THE SCOPE'S TIMEFRAME, as `columns.effective` (D1): its window and its conditions' the timeframe's —
 //: Funding's unit its own —; a condition on a retired window not read
@@ -1218,6 +1309,11 @@ function effective(s){var tf=(C.scope||{}).tf||"24h",o=JSON.parse(JSON.stringify
   if(s.metric!=="funding"&&M[s.metric].windows.length){o.window=tfw(s.metric,tf);if(RETIRED[s.window]&&s.filter)o.filter_window="retired";}
   if(o.where)o.where=o.where.map(function(c){return c.metric==="funding"||!M[c.metric].windows.length?c
     :Object.assign({},c,{window:RETIRED[c.window]?"retired":tfw(c.metric,tf)});});return o;}
+//: AN ANSWER'S MARKETS NOT READ (`columns.not_read`): undetermined where the question applies — a Pressure answer,
+//: a crypto with a Binance spot market
+function unread(s){var q=s.reading&&D.aq[s.reading];if(!q)return 0;var e=effective(s),n=0;
+  Object.keys(F).forEach(function(c){var f=F[c],a=admit(f);if(a==="failed")return;var st=status(f,e);
+    if((st==="unknown"||(st==="in"&&a==="unknown"))&&(q!=="pressure"||(f.sp&&(!f.type||f.type==="Crypto"))))n++;});return n;}
 function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.order||"highest")==="highest"?-1:1,r=[];
   Object.keys(F).forEach(function(c){if(admit(F[c])==="in"&&status(F[c],s)==="in")r.push(c);});
   r.sort(function(a,b){var d=sg*F[a].v[k]-sg*F[b].v[k];return d?d:(a<b?-1:a>b?1:0);});return r;}
@@ -1225,7 +1321,7 @@ function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.or
 function wword(s){if(s.reading)return null;var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!x)?"":(x>0?" pos":" neg"),
+  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!sv(f,k))?"":(sv(f,k)>0?" pos":" neg"),
     u=(s.where||[]).length?second(f,s):s.source&&s.source!==M[s.metric].source?"":level(f,s);
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
@@ -1242,7 +1338,8 @@ function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),u=a
 function amount(m,t){if(num(t)===0)return "0";if(SUMS[m]||m==="oi")return money(t);var x=num(t),s=x==null?String(t):String(x);
   return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
 function ctext(c){var m=c.metric,said=c.op==="between"?amount(m,c.v[0])+"–"+amount(m,c.v[1]):SYMB[c.op]+" "+amount(m,c.v[0]),
-  w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;return M[m].name+(w?" "+w:"")+" "+said;}
+  w=SUMS[m]&&c.v.some(function(x){return num(x);})?c.window:null;
+  if(m==="funding")return "Funding rate "+(c.window||c.unit||"%/yr")+" "+said;return M[m].name+(w?" "+w:"")+" "+said;}
 function rule(s){if(s.reading)return D.rfacts[s.reading];var p=((s.type||"All")!=="All"?[s.type]:[]).concat((s.where||[]).map(ctext));if(!p.length)return null;
   var src=s.source||M[s.metric].source;return p.concat(src!=="Hyperliquid"?[src]:[]).join(" · ");}
 function second(f,s){var w=s.where||[];for(var i=0;i<w.length;i++){var c=w[i];if(c.metric!==s.metric){var t=f.t[key(c.metric,c.window)];
@@ -1258,7 +1355,8 @@ function column(s,i){if(s.kind==="ideas")return icol(s,i);var r=ranked(s),w=wwor
    +'<button type="button" class="cbtn srt" data-act="order" aria-label="'+(o==="highest"?"Highest":"Lowest")+' first">'
    +(o==="highest"?DN:UPA)+"</button></div>"+(named&&dd?'<div class="chd2">'+dd+"</div>":"")
    +(rule(e)?'<div class="cdsc rule">'+esc(rule(e))+"</div>":'<div class="cdsc">'+esc(M[s.metric].desc)+"</div>");
-  var n=r.length,foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+" · "+(s.source||M[s.metric].source);
+  var n=r.length,un=unread(s),foot=(n>top?top+" of "+n:n+" market"+(n!==1?"s":""))+(un?" · "+un+" not read":"")
+    +" · "+(s.source||M[s.metric].source);
   return '<section class="rd'+(i===C.phone?" ph":"")+'" data-col="'+i+'">'+h+r.slice(0,top).map(function(c){return row(c,e,i);}).join("")
    +'<div class="rfoot">'+esc(foot)+"</div></section>";}
 //: AN ASSET'S LEFT PANE IS ONE COLUMN (`D.only`, Vincent's test, 2026-11-03: its menus did nothing), the asset marked
@@ -1463,7 +1561,9 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length)delete s.where;
     if(!(s.name||"").trim())delete s.name;
     if(s.reading){var want=D.readings[s.reading],cs=function(xs){return JSON.stringify((xs||[]).map(function(c){return [c.metric,c.op,c.v];}));};
-      if(s.metric!==want.metric||(s.order||"highest")!==want.order||s.filter||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where))delete s.reading;}
+      //: THE ORDER IS NOT PART OF IT (`columns._same_reading`); changed otherwise, its name gives way to its rule
+      if(s.metric!==want.metric||s.filter||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
+        if(s.name===was){var ru=rule(effective(s));if(ru&&ru.length<=D.max[2])s.name=ru;else delete s.name;}}}
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
   if(a==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
@@ -1556,8 +1656,10 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       #: THE VIEWS AND THE FAMILIES (metrics mandate §1.5): the menu's entries, the proposed columns,
                       #: the editor's chips under their family's name
                       "views": [list(v) for v in VIEWS], "proposed": PROPOSED,
-                      "fams": [{"id": f["id"], "name": f["name"], "metrics": [m for m in f["metrics"] if m in METRICS]}
-                               for f in _registry.FAMILIES],
+                      #: GROUPED BY DATA'S QUESTIONS (framing 61, lot 2, second review): each metric under the question
+                      #: whose detail shows it (`readings.QUESTION_OF`), as the strategy's page groups its conditions
+                      "fams": [{"id": q, "name": n, "metrics": [m for m in METRICS if _readings.QUESTION_OF.get(m) == q]}
+                               for q, n in _readings.QUESTIONS],
                       "types": list(TYPES), "ops": OPS, "default": list(DEFAULT), "top": TOP,
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
                       "net": net, "off": sorted(off),
@@ -1569,15 +1671,16 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                                 for i in ideas or ()],
                       "strategies": list(strategies or ()), "untraded": sorted(untraded or ()),
                       #: THE READINGS' COLUMNS AND WHAT EACH SAYS UNDER ITS NAME (§4.1): the menu's « Readings » family
-                      "readings": {n: clean_columns({"columns": [_rc(n)]})["columns"][0] for n in _readings.NAMES},
-                      "rfacts": _readings.FACTS,
+                      "readings": {n: clean_columns({"columns": [_rc(n)]})["columns"][0] for n in _readings.ANSWERS},
+                      "rfacts": _readings.ANSWER_FACTS,
+                      "aq": {w: x[0] for w, x in _readings.ANSWERS.items()},
                       #: WHEN THE CAPTURE STOPS BEING CURRENT (D4), for the page's own clock
                       **({"late_at": int(late_at)} if late_at is not None else {})},
                      separators=(",", ":"))
     safe = doc.replace("</", "<\\/")
     #: EACH FAMILY'S SHEET (§1.7), opened from the column editor's ⓘ: facts only, no reading outside an asset
-    sheets = "".join(ui.sheet(f"oifam-{f['id']}", f["name"], _registry.sheet_body(f["id"], crypto=False))
-                     for f in _registry.FAMILIES)
+    sheets = "".join(ui.sheet(f"oifam-{q}", n, _registry.question_sheet(
+        [m for m in METRICS if _readings.QUESTION_OF.get(m) == q])) for q, n in _readings.QUESTIONS)
     return f'<script id="oidata" type="application/json">{safe}</script>{sheets}<script>{SCRIPT}</script>'
 
 
@@ -1587,21 +1690,26 @@ def per_market(table: dict) -> dict:
     oi_total = sum((f["oi"] for f in table.values() if f.get("oi") is not None), D(0))
     out = {}
     for coin, f in table.items():
-        vals, texts = {}, {}
+        vals, texts, sh = {}, {}, {}
         for m, spec in METRICS.items():
             for w in spec["windows"] or (None,):
                 x = value(f, m, w)
                 key = f"{m}|{w or ''}"
                 vals[key] = None if x is None else float(x)
+                #: THE VALUE AS SHOWN, where it differs, for the script's thresholds (`as_shown`); ranking keeps the value
+                if x is not None and as_shown(m, x, w) != x:
+                    sh[key] = float(as_shown(m, x, w))
                 if x is not None:
-                    texts[key] = value_text(m, x)
+                    texts[key] = value_text(m, x, w)
                 for src in spec["sources"][1:] if spec["sources"][0] == spec["source"] else ():
                     y = value(f, m, w, src)
                     if y is not None:
-                        vals[f"{key}|{src}"], texts[f"{key}|{src}"] = float(y), value_text(m, y)
+                        vals[f"{key}|{src}"], texts[f"{key}|{src}"] = float(y), value_text(m, y, w)
+                        if as_shown(m, y, w) != y:
+                            sh[f"{key}|{src}"] = float(as_shown(m, y, w))
         under = {m: ui.money_short(f[l]) for m, l in LEVEL.items() if f.get(l) is not None}
         if oi_total and f.get("oi") is not None:
             under["oi"] = pct(f["oi"] / oi_total * 100)
         out[coin] = {"v": vals, "t": texts, "u": under, "type": f["type"], "name": ui.name(coin),
-                     "px": ui.price_text(f["mark"])}
+                     "px": ui.price_text(f["mark"]), "sp": _spot_market(coin), **({"s": sh} if sh else {})}
     return out
