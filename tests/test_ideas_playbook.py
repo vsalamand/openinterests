@@ -48,9 +48,11 @@ def test_the_fiche_its_four_parts_its_size_and_not_evaluated(root):
     for words in ("Context|", "Short build-up · 24h", "Price ↓ · OI ↑", "Setup|", "Price % · 7d < 0", "Trigger|",
                   "4H close below the 20-candle low", "Plan|", "Entry up to 1 % below the trigger close",
                   "Stop above the trigger candle", "Target 2 R", "Valid 6 candles", "Size|", "Your risk settings",
-                  "Evaluation|", "Not evaluated", "Your trades|", "0 ›"):
+                  "Evaluation|", "Not evaluated", "Your trades|"):
         assert words in text, words
     assert 'href="strategies/short-build-up-breakdown/duplicate/">Duplicate' in html
+    #: NONE, NOTHING TO OPEN (review of the journeys): never the whole Journal behind « 0 › »
+    assert '<span class="pk">Your trades</span><span class="pv">0</span></div>' in html and "/portfolio/journal/" not in html
 
 
 def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_parts(root):

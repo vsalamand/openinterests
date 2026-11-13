@@ -118,7 +118,10 @@ def funding(root, address, *, until_ms: int, now_ms: int, read=None) -> "list | 
 
 def _write_nets(root, nets: dict) -> None:
     import os
-    keep = {i: {k: str(n[k]) for k in ("net_usd", "r_net") if n.get(k) is not None} for i, n in nets.items()}
+    #: AND WHAT HISTORY MATCHES A CLOSED TRADE OF THE ACCOUNT'S FILLS WITH (D2, 2026-11-13): its market, its close, its
+    #: number, its origin and its initial risk — the Journal's `numbers`, one list for both
+    keep = {i: {k: str(n[k]) for k in ("net_usd", "r_net", "risk_usd", "coin", "exit_ms", "number", "origin")
+                if n.get(k) is not None} for i, n in nets.items()}
     p = Path(root) / NETS_FILE
     tmp = p.with_name(f".{p.name}.tmp")
     tmp.write_text(json.dumps({i: n for i, n in keep.items() if n}, separators=(",", ":")))
@@ -132,7 +135,11 @@ def net_of(f, orders, known, funding_rows) -> "dict | None":
     xs = [x for o in orders for x in known.get(o.get("oid") or -1, [])]
     if not xs:
         return None
-    return testnet.net_result(xs, funding_rows, coin=f["instrument"], stop=f["initial_stop"], short=ui.is_short(f))
+    got = testnet.net_result(xs, funding_rows, coin=f["instrument"], stop=f["initial_stop"], short=ui.is_short(f))
+    #: ITS LAST EXIT FILL'S INSTANT (independent review of 989672ec): what names, exactly, the account's round trip that
+    #: is this trade (`portfolio_page._matched`) — never the instant the trader logged its close
+    outs = [int(x["time"]) for x in xs if x["side"] == ("B" if ui.is_short(f) else "A")]
+    return dict(got, exit_ms=max(outs) if outs else None)
 
 
 def _avg(xs) -> "Decimal | None":
@@ -386,10 +393,11 @@ def tp_sl(book, coin, *, read: bool) -> "tuple":
 
 
 def _tpsl_line(tp, sl) -> str:
-    """« TP/SL $106,000 / $97,000 », « — » for a side without one; loading while not read."""
+    """« Stop · Target $97,000 · $106,000 » — the desktop's column and the asset page's words and order (review of the
+    journeys, 2026-11-12: a phone said « TP/SL » Target first); « — » for a side without one; loading while not read."""
     if tp is ...:
-        return f'<div class="sub">TP/SL {ui.skeleton("span")}</div>'
-    return f'<div class="sub">TP/SL {_px(tp)} / {_px(sl)}</div>'
+        return f'<div class="sub">Stop · Target {ui.skeleton("span")}</div>'
+    return f'<div class="sub">Stop · Target {_px(sl)} · {_px(tp)}</div>'
 
 
 def _tpsl_cell(tp, sl) -> str:
@@ -466,8 +474,9 @@ def _position(coin, pos, mark, *, f=None, book=None, read=True, positions_read=T
     value = abs(size) * D(str(mark)) if mark is not None else pos.get("value")
     pnl = (D(str(mark)) - entry) * size if mark is not None else pos.get("pnl")
     #: A STRATEGY'S TRADE NAMES ITS STRATEGY (Strategy Builder v2 mandate §2.2), after its size; a manual one nothing
-    by = (f' · <span class="by">{h(ui.strategy_name(f))}</span>' if f is not None and f.get("origin") != "manual"
-          else "")
+    #: A TRADE FROM AN IDEA NAMES ITS IDEA (Trade Ideas mandate §7; review of the journeys, 2026-11-12)
+    by = (f' · <span class="by">{h(ui.strategy_name(f))}</span>'
+          if f is not None and (f.get("origin") != "manual" or f.get("idea_name")) else "")
     lines = f'<div class="sub">{h(_qty(size))} {h(ui.short(coin))}{by}</div>' + _tpsl_line(tp, sl)
     #: ITS LAST ANOMALY, DATED (manual trade mandate §0septies.6): what Telegram no longer says
     seen = (anomalies or {}).get(f["approval"]["intention_id"]) if f is not None and f.get("approval") else None
@@ -910,7 +919,7 @@ def _anomalies(root) -> dict:
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
-          journal=None, tops=None, read_funding=None, read_book=None, orders=()) -> dict:
+          journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -939,8 +948,6 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
             got = net_of(v, market.orders_of(journal, v, entry_avg=((summary[i].get("entry") or {}).get("avg"))),
                          known, funding_rows)
             nets[i] = got or {}
-    if root:
-        _write_nets(root, nets)
     #: WHAT I RISK (swing trader experience mandate, lot 2): the book read on Hyperliquid at each render
     held = [f["instrument"] for f in positions if ui.is_open(f)]
     b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
@@ -948,8 +955,25 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     from . import portfolio_page as pf
     #: THE APP'S CLOSED TRADES, their market, close and number: a trade of the Trade journal that is one opens its
     #: History on the asset's page (Portfolio mandate rev. 3 §1.4)
-    numbers = [(v["instrument"], at, v["approval"]["number"]) for at, v, *_ in closed_trades(
-        listed, summary=summary, closes=closes) if (v.get("approval") or {}).get("number") is not None]
+    #: AND ITS ORIGIN, a strategy's or an idea's name (Trade Ideas mandate §7: « le Journal dit l'origine »; review of the
+    #: journeys, 2026-11-12) — a free manual trade none
+    #: AND ITS INITIAL RISK, ITS R'S DENOMINATOR (D2, Vincent, 2026-11-13): the risk its record keeps (`net_of`), else none
+    numbers = []
+    for _at, v, *_ in closed_trades(listed, summary=summary, closes=closes):
+        if (v.get("approval") or {}).get("number") is None:
+            continue
+        i = v["approval"]["intention_id"]
+        origin = ui.strategy_name(v) if v.get("idea_name") or v.get("origin") != "manual" else None
+        risk, exit_ms = (nets.get(i) or {}).get("risk_usd"), (nets.get(i) or {}).get("exit_ms")
+        #: NAMED BY ITS OWN LAST EXIT FILL (independent review of 989672ec), else matched with none: no origin, no R
+        if exit_ms is None:
+            continue
+        numbers.append((v["instrument"], exit_ms, v["approval"]["number"], origin, risk))
+        nets[i] = dict(nets[i], coin=v["instrument"], number=v["approval"]["number"], origin=origin)
+    #: ONCE A MINUTE, BY THE CALL THAT LISTS EVERY TRADE (independent review of 989672ec): a second call — the ended
+    #: recommendations' pages alone — never rewrites it with a part of them
+    if root and keep_nets:
+        _write_nets(root, nets)
     #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
     files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
                  positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),

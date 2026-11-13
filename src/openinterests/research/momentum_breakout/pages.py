@@ -1147,7 +1147,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,
-                        address=state.get("account"), tops=tops)
+                        address=state.get("account"), tops=tops, keep_nets=False)
     for k, v in done.items():
         if k.startswith(("trade/", "order-")):
             files.setdefault(k, v)

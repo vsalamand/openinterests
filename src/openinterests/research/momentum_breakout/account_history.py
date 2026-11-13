@@ -162,6 +162,13 @@ def account_fills(root, net: str, address, *, now_ms: int, read=None, pacer=None
     return None if got is None else {"rows": got["rows"], "complete_from_ms": got.get("complete_from_ms")}
 
 
+def kept_fills(root, net: str) -> "list | None":
+    """THE FILLS KEPT, read on by Portfolio's minute (`account_fills`), never fetched here: what a page rendered on
+    demand reads — the asset's History (D2) — without waiting on Hyperliquid. Nothing kept yet: None, never « none »."""
+    got = _load(folder(root, net) / FILLS_FILE, {})
+    return got.get("rows") if "rows" in got else None
+
+
 def funding(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "list | None":
     """The funding rows of the account (`userFunding`): `trades.funding`'s pages, kept in the network's folder, read
     on when the last read is a minute old."""

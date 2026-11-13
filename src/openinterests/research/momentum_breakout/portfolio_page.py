@@ -22,9 +22,11 @@ def nav(current: str) -> str:
     """PORTFOLIO'S TABS, ALWAYS THERE (Vincent, UX-I2, 2026-11-12: « fais comme sur pump.fun ou Hyperliquid », never a
     way back of its own): Portfolio · Risk · Trade journal · Playbook · Settings, the page's own — or its parent's —
     lit; the asset page's tabs (`asset_page.tabs`, `.btabs`), as links."""
+    #: THE GREEN DOT ON RISK while the risk profile is not complete (§1.2) — the menus that carried it are gone
+    dot = ui.DOT if ui.risk_incomplete() else ""
     return ('<nav class="btabs pnav" aria-label="Portfolio">'
             + "".join(f'<a href="{href[1:]}"' + (' class="on" aria-current="page"' if n == current else "")
-                      + f">{ui.h(n)}</a>" for n, href in PAGES) + "</nav>")
+                      + f">{ui.h(n)}{dot if n == 'Risk' else ''}</a>" for n, href in PAGES) + "</nav>")
 
 
 def file_of(name: str) -> str:
@@ -37,14 +39,14 @@ def frame(name: str, body: str, numbers=()) -> str:
     « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
     (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        return (f'<div class="pfo">{nav("Portfolio")}</div><div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>'
+        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{HEAD}{body}</div>'
                 f'{side_cards(numbers)}</div>'
                 + ui.sheet("oistats", "", STATS))
     #: THE ACCOUNT'S PAGES, ONE COLUMN ON A DESKTOP (Vincent, 2026-11-10: pages drawn for a desktop, never a window
     #: over another): Risk and Settings centred, as Notifications and Set my risk
     acct = " oacct" if name in ("Risk", "Settings") else ""
     #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
-    return f'<div class="pfo{acct}">{nav(name)}{body}</div>'
+    return f'{nav(name)}<div class="pfo{acct}">{body}</div>'
 
 
 def former(path: str) -> str:
@@ -103,14 +105,10 @@ def paused(state) -> bool:
 
 
 def menu() -> str:
-    """⋯ AND ITS MENU (§1.1), a phone's: Risk · Stats · Trade journal · Playbook · Settings; the green dot on ⋯ and on
-    Risk while the risk profile is not complete. Hidden on a desktop, where the account chip opens the same pages."""
-    dot = ui.DOT if ui.risk_incomplete() else ""
-    rows = "".join(
-        (f'<button type="button" class="mrow" data-sheet="oistats">{ui.h(t)}</button>' if href[0] == "#"
-         else f'<a class="mrow" href="{href}">{ui.h(t)}{dot if t == "Risk" else ""}</a>') for t, href in MENU)
-    return (f'<button type="button" class="pfmenu" aria-label="Menu" data-sheet="oimenu" data-anchor>⋯{dot}</button>'
-            + ui.sheet("oimenu", "", rows))
+    """STATS, ON A PHONE (§1.1; review of the journeys, 2026-11-12): Portfolio's tabs reach Risk, the Trade journal, the
+    Playbook and Settings — ⋯ repeated them; what it alone opened, the Stats, is its button. Hidden on a desktop, where
+    the Stats are a card beside the curve."""
+    return '<button type="button" class="pfmenu pfstats" data-sheet="oistats">Stats</button>'
 
 
 def head(pf, state, *, now_ms: int) -> str:
@@ -267,11 +265,32 @@ def _qty(x) -> str:
     return f"{q:,f}" if q >= 1000 else f"{q:f}"
 
 
-def trade_href(t, numbers) -> str:
-    """The asset's page; an app's trade there, its History first (`?trade=N`) — matched by its market and its close
-    within two minutes of the app's (`numbers`, [(coin, close ms, number)])."""
-    n = next((n for coin, at, n in numbers or () if coin == t["coin"] and abs(at - t["closed_ms"]) <= 120_000), None)
-    return ui.asset_href(t["coin"]) + (f"?trade={int(n)}" if n is not None else "")
+def trade_href(t, numbers=()) -> str:
+    """EVERY LINE OPENS ITS OWN CLOSED TRADE (Vincent, 2026-11-13, an IMPORTANT objection: a line led to the asset's
+    page without its trade, a trade made outside the app to nothing): the asset's page, its History on this trade —
+    `?closed=<its close ms>`, the key both read from the same fills (`history_figures.round_trips`)."""
+    return ui.asset_href(t["coin"]) + f"?closed={int(t['closed_ms'])}"
+
+
+def r_of(t, numbers) -> "D | None":
+    """ITS R (D2, Vincent, 2026-11-13): its net ÷ the initial risk its record keeps (`numbers`' fifth item); a trade no
+    record identifies, or whose risk is not recorded, has none — never an R invented."""
+    m = _matched(t, numbers)
+    risk = D(str(m[4])) if m is not None and len(m) > 4 and m[4] is not None else None
+    return D(str(t["net"])) / risk if risk is not None and risk > 0 else None
+
+
+def _matched(t, numbers):
+    """The app's trade a closed round trip is — its market, and its close the app's own last exit fill (independent
+    review of 989672ec: a two minutes' window gave an outside trade an app trade's origin and R) —, or None. `numbers`:
+    `(coin, last exit fill ms, number, origin, initial risk $)`, the last two optional."""
+    return next((m for m in numbers or () if m[0] == t["coin"] and int(m[1]) == int(t["closed_ms"])), None)
+
+
+def origin_of(t, numbers) -> "str | None":
+    """ITS ORIGIN (Trade Ideas mandate §7): the strategy's or the idea's name its record carries; None for a free trade."""
+    m = _matched(t, numbers)
+    return m[3] if m is not None and len(m) > 3 else None
 
 
 def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
@@ -287,8 +306,10 @@ def journal_rows(trades, numbers=(), *, limit=None, card=False) -> str:
             mid = f'<div class="sub">{path} · {_day(t["closed_ms"])}</div>'
             end = f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
         else:
+            o = origin_of(t, numbers)
             mid = (f'<div class="sub">{path}</div>'
-                   f'<div class="sub">{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))} · {_day(t["closed_ms"])}</div>')
+                   f'<div class="sub">{ui.h(_qty(t["size"]))} {ui.h(ui.short(t["coin"]))} · {_day(t["closed_ms"])}'
+                   + (f' · <span class="by">{ui.h(o)}</span>' if o else "") + '</div>')
             end = (f'<div class="fig {tone}">{ui.h(_usd(t["net"], sign=True))}</div>'
                    f'<div class="sub">fee {ui.h(_usd(t["fees"]))}</div>')
         rows += (f'<a class="row hold jrow" href="{ui.h(trade_href(t, numbers))}">{ui.logo(t["coin"])}<div class="mid">'
@@ -300,7 +321,16 @@ def journal_body(trades, numbers=()) -> str:
     """The Trade journal's page: every trade closed, or « No trade closed »; unread, loading — never « none »."""
     if trades is None:
         return ui.skeleton("div", cls="blk") * 3
-    return journal_rows(trades, numbers) or '<div class="empty">No trade closed</div>'
+    #: ONE STRATEGY'S TRADES (« Your trades » on its fiche, review of the journeys): `?origin=<its name>` keeps its rows,
+    #: says the filter and clears it — the rows say their origin (`origin_of`)
+    rows = journal_rows(trades, numbers)
+    return rows + JOURNAL_FILTER_JS if rows else '<div class="empty">No trade closed</div>'
+
+
+JOURNAL_FILTER_JS = """<script>(function(){var o=new URLSearchParams(location.search).get("origin");if(!o)return;
+var rows=document.querySelectorAll(".jrow"),n=0;rows.forEach(function(r){var b=r.querySelector(".by"),k=b&&b.textContent===o;r.hidden=!k;if(k)n++;});
+var f=document.createElement("div");f.className="jfilter";f.innerHTML='<span class="fchip on"></span><a class="sec" href="portfolio/journal/">Clear</a>';
+f.firstChild.textContent=o+" · "+n;var first=rows[0];if(first)first.parentNode.insertBefore(f,first);})();</script>"""
 
 
 def side_cards(numbers=()) -> str:
@@ -364,7 +394,9 @@ def trade_table(trades, numbers, now_ms) -> str:
         tone = "pos" if net > 0 else "neg" if net < 0 else ""
         pill = f'<span class="pill side{" short" if t["side"] == "Short" else ""}">{t["side"]}</span>'
         out += (f'<a class="jr" data-in="{_periods(ms, now_ms)}" href="{ui.h(trade_href(t, numbers))}"><span class="sec">'
-                f'{_day(ms)}</span><span class="nm">{ui.name(t["coin"])}{pill}</span><span>{ui.h(_qty(t["size"]))} '
+                f'{_day(ms)}</span><span class="nm">{ui.name(t["coin"])}{pill}'
+                + (f'<small class="by">{ui.h(origin_of(t, numbers))}</small>' if origin_of(t, numbers) else "")
+                + f'</span><span>{ui.h(_qty(t["size"]))} '
                 f'{ui.h(ui.short(t["coin"]))}</span><span>{_px(t["entry"])} → {_px(t["exit"])}</span><span class="sec">'
                 f'{ui.h(_usd(t["fees"]))}</span><b class="{tone}">{ui.h(_usd(t["net"], sign=True))}</b></a>')
     return f'<div class="jt">{_total(rows, now_ms, total)}{head}{out}</div>'

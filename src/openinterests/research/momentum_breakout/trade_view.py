@@ -669,9 +669,8 @@ def exit_row(f, now_ms, opened_ms) -> str:
 
 
 def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
-    """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position. Given `net`
-    (`testnet.provisional` and the entry's `fees_usd`), the P&L is net so far — the entry's fees and the funding
-    accrued counted, its R provisional — and a Fees · Funding row says both (swing product mandate, lot 4)."""
+    """P&L · Entry · Stop · Target (resting ✓) · Exit rule · Size, and Close position. The P&L is Hyperliquid's
+    unrealized (D1, 2026-11-13); given `net` (`testnet.provisional`), a Fees · Funding row says both apart."""
     from . import web
     from .market import net_tag
     coin = f["instrument"]
@@ -679,15 +678,13 @@ def position_card(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> str:
     return (f'<div class="tb" data-net="{net_tag()}" data-coin="{h(coin)}" data-kind="held" data-entry="{held["entry"]}" '
             f'data-size="{held["size"]}" data-risk="{held["risk"]}"'
             + (f' data-lev="{held["leverage"]}"' if held.get("leverage") else "")
-            + (f' data-carry="{held["carry"]}"' if held["carry"] is not None else "")
             + f'>{"".join(r[1] if r[4] == "raw" else _row(r[0], r[1], r[2], r[3], r[4]) for r in rows)}'
             f'<div class="bact">{web.decision_panel(f)}</div></div>')
 
 
 def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> tuple:
     """THE POSITION'S ROWS, `(label, value, em, cls, attrs)` each — P&L, Entry, Stop, Target, To the stop, Exit rule,
-    Fees · Funding, Size, Leverage, Order — and what the live P&L is computed from (`held`: entry, signed size, risk,
-    carry): one computation for the trade page's card and the asset page's panel and Position tab (lot 2)."""
+    Fees · Funding, Size, Leverage, Order — and what the live P&L is computed from (`held`: entry, signed size, risk): one computation for the trade page's card and the asset page's panel and Position tab (lot 2)."""
     coin = f["instrument"]
     size = hl["size"] if hl else pos["size"]
     entry = hl["entry"] if hl else pos["entry"]
@@ -698,10 +695,11 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     sale = [o for o in orders if o.get("intent") == "take_profit" and o.get("open")]
     target = D(f["target"]["price"])
     sign = -1 if ui.is_short(f) else 1
+    #: ONE P&L FOR AN OPEN POSITION (Vincent, 2026-11-13, D1 of the review of the journeys): Hyperliquid's unrealized,
+    #: as on Portfolio (Portfolio mandate §1.3); the fees and the funding are their own row, never added to it
     carry = None
     if net is not None and net.get("pnl_usd") is not None and pnl is not None:
         carry = net["funding_usd"] - net["fees_usd"]
-        pnl = pnl + carry
     #: A PART FILLED (M3, lot P4; independent review, 2026-10-20): its R is not frozen before its entry ends — no R
     #: multiple said as final, here nor live
     provisional = bool(f.get("partial"))
@@ -769,7 +767,7 @@ def position_figures(f, pos, hl, orders, net=None, now_ms=None, facts=None) -> t
     #: stand, each stop order resting by its size — the entry's attached one apart —, the Target's sale resting or not
     attached = [o for o in orders if o.get("intent") == "attached_stop" and o.get("open")]
     sale_px = next((D(str(o["limit"])) for o in reversed(sale) if o.get("limit")), None)
-    return rows, {"entry": entry, "size": sign_size, "risk": 0 if provisional else pos["risk"], "carry": carry,
+    return rows, {"entry": entry, "size": sign_size, "risk": 0 if provisional else pos["risk"],
                   "liq": (hl or {}).get("liq"), "value": value,
                   "stop": stop, "target": sale_px or target, "mark": mark, "initial_stop": pos["stop"],
                   "stop_sizes": [D(str(o["qty"])) for o in stops if o.get("qty") is not None],

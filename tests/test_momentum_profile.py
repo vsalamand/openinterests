@@ -57,7 +57,8 @@ def test_every_dashboard_page_names_testnet_as_a_label_then_the_desktop_s_accoun
     for page in (ui.shell("Markets", "Markets", "", network="Testnet"),
                  ui.shell("SUI plan", "Markets", "", tabs=False, network="Testnet")):
         assert '<span class="netl">Testnet</span>' in page and "acctm" not in page
-        assert page.count("0x2e50") == 2 and 'class="achip"' in page   # the chip and its menu's title
+        #: THE CHIP ALONE (review of the journeys: its menu repeated Portfolio's tabs), leading to Portfolio
+    assert page.count("0x2e50") == 1 and 'class="achip" href="portfolio/"' in page
 
 
 def test_the_account_is_scoped_to_its_render(tmp_path, monkeypatch):

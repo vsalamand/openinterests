@@ -62,7 +62,7 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
             "windows": list(readings.WINDOWS), "facts": readings.FACTS,
             "levels": LEVEL_NAMES, "periods": list(LEVEL_PERIODS)}
     payload = json.dumps(data).replace("</", "<\\/")
-    return (f'<div class="sbb">{nav("Playbook")}'
+    return (f'{nav("Playbook")}<div class="sbb">'
             '<div class="btop"><div class="brow"><h1 id="bname" role="button" tabindex="0"></h1><div class="bst" id="bstates"></div>'
             '<button class="bbtn pri" id="bsave">Save</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div>'
@@ -197,10 +197,10 @@ function panel(){var h='<div class="bpvh"><h3>Preview</h3>'+(PV&&!PV.fresh?'<spa
   else if(PV){var u=PV.unit==="4h"?"4H":"Daily",at=u+" close "+hm(PV.close_ms);
     h+=PV.ideas.length?PV.ideas.map(function(i){var l=i.direction==="long";return '<div class="bres"><div class="brh"><b>'+esc(i.coin.replace(/^[a-z]+:/,""))+
       '</b><span class="'+(l?"pass":"fail")+'">'+(l?"Long":"Short")+"</span></div><small>"+esc(at)+" · "+(l?"above ":"below ")+esc(i.level_text)+"</small></div>";}).join("")
-      :'<div class="bres"><div class="brh"><b>'+(PV.late&&!PV.no_signal&&!PV.undecided?"The "+esc(at)+" is past its pass":"No idea at the "+esc(at))+"</b></div>"+
+      :'<div class="bres"><div class="brh"><b>'+(PV.late&&!PV.no_signal&&!PV.undecided?esc(at)+" already judged":"No idea at the "+esc(at))+"</b></div>"+
         (PV.late&&!PV.no_signal&&!PV.undecided?"<small>Next: "+u+" close "+hm(PV.close_ms+(PV.unit==="4h"?4:24)*3600000)+"</small>":"")+"</div>";
     h+='<p class="bstatus">'+[PV.markets+" markets",PV.ideas.length+(PV.ideas.length===1?" idea":" ideas"),PV.no_signal+" no signal",PV.undecided+" data missing"]
-      .concat(PV.late?[PV.late+" past the close's pass"]:[]).join(" · ")+"</p>";}
+      .concat(PV.late?[PV.late+" already judged"]:[]).join(" · ")+"</p>";}
   el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};}
 function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
   body:JSON.stringify({fields:F})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;panel();})
@@ -221,8 +221,6 @@ el("bsave").onclick=function(){var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9
 auto();render();})();</script>"""
 
 CSS = """<style>
-.sbb .btabs.pnav{display:flex!important;padding:0 16px;margin:4px 0 0}
-@media(min-width:900px){.sbb .btabs.pnav{max-width:1180px;margin:4px auto 0}}
 .sbb .btop{position:static}.sbb #bname{cursor:pointer}
 /* CENTRED ON A DESKTOP, as the account's pages; the name whole, on two lines if it must (never cut) */
 .page:has(.sbb){max-width:none}.sbb{max-width:1180px;margin:0 auto}

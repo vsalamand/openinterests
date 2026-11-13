@@ -76,7 +76,7 @@ def test_each_position_its_size_tp_sl_value_at_the_price_now_and_p_and_l(tmp_pat
     #: COINA long 10 from 100 at 104: $1,040.00, +$40.00 · AVAX short 389 from 3.4431 at 3.40: $1,322.60, +$16.77
     assert rows["COINA"][1:] == ("$1,040.00", "+$40.00") and rows["AVAX"][1:] == ("$1,322.60", "+$16.77")
     #: AN APP TRADE'S TP AND SL AS POSED (independent review of UX-P2): COINA's stop rests at 95, no Target sale rests
-    assert rows["COINA"][0][0].startswith("10 COINA · <span class=\"by\">") and rows["COINA"][0][1] == "TP/SL — / $95.000"
+    assert rows["COINA"][0][0].startswith("10 COINA · <span class=\"by\">") and rows["COINA"][0][1] == "Stop · Target $95.000 · —"
     #: ONE LIST (Vincent on the real screens, 2026-11-10): the app's positions, then those opened outside it, labelled
     assert "Opened outside the app" not in body and body.index('data-coin="COINA"') < body.index('data-coin="DOGE"')
     doge = body.split('data-coin="DOGE"')[1].split("</a>")[0]
@@ -88,8 +88,8 @@ def test_outside_the_app_its_tp_and_sl_read_a_side_without_one_says_so(tmp_path)
     _b, body = scene(tmp_path, xyz={"usable": "12", "positions": {}, "stops": {}})
     rows = _rows(body)
     #: DOGE short 1 000 from 0.16 at 0.15: $150.00, +$10.00; its TP 0.14 and SL 0.18 rest · LINK none rests
-    assert rows["DOGE"] == (["1,000 DOGE", "TP/SL $0.14000 / $0.18000"], "$150.00", "+$10.00")
-    assert rows["LINK"][0] == ["10 LINK", "TP/SL — / —"] and rows["LINK"][2] == "−$10.00"
+    assert rows["DOGE"] == (["1,000 DOGE", "Stop · Target $0.18000 · $0.14000"], "$150.00", "+$10.00")
+    assert rows["LINK"][0] == ["10 LINK", "Stop · Target — · —"] and rows["LINK"][2] == "−$10.00"
 
 
 def test_a_stop_above_a_long_s_entry_protects_a_gain(tmp_path):
@@ -115,7 +115,7 @@ def test_a_dex_s_orders_not_read_its_positions_listed_their_tp_and_sl_loading(tm
     b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
     assert b["dexes"][""] == {**b["dexes"][""], "read": False, "positions": True}
     body = trades.positions_body([], marks={"DOGE": D("0.15")}, capture=None, book=b)
-    assert "+$10.00" in body and 'TP/SL <span class="oi-sk"' in body and "— / —" not in body
+    assert "+$10.00" in body and 'Stop · Target <span class="oi-sk"' in body and "— · —" not in body
 
 
 def test_the_desktop_reads_value_entry_mark_p_and_l_roe_liq_stop_target(tmp_path):
@@ -161,5 +161,5 @@ def test_an_app_trade_s_stop_moved_or_never_posed_shows_what_protects_never_the_
             return got
         b = trades.book(tmp_path, ADDRESS, coins=["COINA"], now_ms=NOW, post=post)
         return _rows(trades.positions_body(held, marks={"COINA": D("104")}, capture=None, book=b))["COINA"][0][1]
-    assert body({"COINA": ("99", "10")}, sale="112") == "TP/SL $112.00 / $99.000"
-    assert body({}) == "TP/SL — / —"
+    assert body({"COINA": ("99", "10")}, sale="112") == "Stop · Target $99.000 · $112.00"
+    assert body({}) == "Stop · Target — · —"

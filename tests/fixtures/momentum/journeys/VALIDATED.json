@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "329a4bd446fa38b559535461273dbb760e210ec767ed5cb44c1683dc402c3db9",
-  "journeys-wait-page-b": "d2a05d665f7b564e6168bfae0d15ef563bf02c6b5a58fd2582f1bfd0f4ca688c",
-  "journeys-wait-page-c": "b866140909a95a424c6d79bae0688b0392d2fe3fba0047d3235f01aa31be4764"
+  "journeys-positions-orders": "406d6582f85be9724962ca35eef7b8ea1fd736421063dd24adfd0c34ae07f798",
+  "journeys-wait-page-b": "853e1db7e7f8e2df44f01d19eaac6e69a81181ba3a39a89c1c5c995c021c4fbd",
+  "journeys-wait-page-c": "2261e45dc8e9e9117d6b123d298e22292c7b052b31740b407901064edd211095"
  },
  "validated": {
   "by": "Vincent",
@@ -125,5 +125,18 @@
   "from": "Trade Ideas mandate revision 7 and its amendment of 2026-11-12, checkpoint UX-I2 of PR #1294 (https://claude.ai/artifact/ExYuiZ4rZfHdgpn2wdWiNm, reviews 56): Explore and Trade Ideas, the idea card, Data's Readings by family with Price last, Portfolio's tabs, the Playbook and the Builder of §6.4 on the validated Builder's components, Funding as one signed amount, times as ages",
   "head": "eff86e6c",
   "status": "validated by Vincent, 2026-11-12"
+ },
+ "journeys_review": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Avis favorable aux écrans corrigés présentés. » (Vincent, 2026-11-13)",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "Review of the journeys (reviews 58) and Vincent's decisions of 2026-11-13, PR #1297: Portfolio's tabs at one place, Stop · Target on a phone, the Testnet mark, the origin said, tables uncut, Trade Ideas empty says its next close; D1 one unrealized P&L, fees and funding apart; D2 one reconstruction of closed trades for the Journal and History, every Journal line opening its trade; D3 a phone lands on rows; the position once on a phone",
+  "head": "8344a661",
+  "status": "validated by Vincent, 2026-11-13"
  }
 }

@@ -178,7 +178,7 @@ def set_page(*, alloc, dd, risk, account) -> str:
             f' data-capital="{"" if alloc is None else D(str(alloc))}"')
     from .portfolio_page import nav
     back = nav("Risk")
-    return ui.shell("Set my risk", "Portfolio", f'<div class="oacct">{back}<div class="mrisk"{data}>{steps}</div></div>' + SET_JS,
+    return ui.shell("Set my risk", "Portfolio", f'{back}<div class="oacct"><div class="mrisk"{data}>{steps}</div></div>' + SET_JS,
                     tabs=False)
 
 

@@ -13,13 +13,14 @@ def test_risk_and_settings_are_the_column_of_the_account_s_pages():
     risk = profile_page.risk_page(alloc=D(500), dd=D(50), risk={"mode": "pct", "value": D(1)}, account=None)
     settings = profile_page.settings_page(address=None)
     #: PORTFOLIO'S TABS, NEVER A WAY BACK OF ITS OWN (Vincent, UX-I2: « fais comme sur pump.fun ou Hyperliquid »)
-    assert '<div class="pfo oacct">' + portfolio_page.nav("Risk") in risk and "‹ Back" not in risk
+    #: PORTFOLIO'S TABS, ONE PLACE ON EVERY PAGE (review of the journeys): before the page's column, never inside it
+    assert portfolio_page.nav("Risk") + '<div class="pfo oacct">' in risk and "‹ Back" not in risk
     assert '<div class="pfo oacct">' in settings
 
 
 def test_set_my_risk_is_in_the_column_and_its_continue_under_the_field_on_a_desktop():
     page = profile_page.set_page(alloc=None, dd=None, risk=None, account=None)
-    assert '<div class="oacct">' + portfolio_page.nav("Risk") in page and "‹ Back" not in page
+    assert portfolio_page.nav("Risk") + '<div class="oacct">' in page and "‹ Back" not in page
     css = ui.assets()["oi.css"]
     assert ".oacct{max-width:640px;margin:0 auto}" in css
     assert ".oacct .mrisk section{min-height:0}.oacct .mrisk section .btn.go{margin-top:28px}" in css
@@ -27,5 +28,5 @@ def test_set_my_risk_is_in_the_column_and_its_continue_under_the_field_on_a_desk
 
 def test_notifications_is_in_settings_frame_never_a_round_button_of_its_own():
     page = notifications_page.page(prefs={"mode": "close", "times": [], "days": [], "excluded": []}, strategies=[])
-    assert '<div class="pf">' + portfolio_page.nav("Settings") + '<div class="ptitle">Notifications</div>' in page
+    assert portfolio_page.nav("Settings") + '<div class="pf"><div class="ptitle">Notifications</div>' in page
     assert 'class="backbtn"' not in page

@@ -126,7 +126,12 @@ entre producteur et consommateur. Nommer ce qui n'a pas été observé.
 
 ## 5 bis. Contrôles obligatoires avant de noter
 
-Cinq contrôles, chacun conclu par écrit, même quand le résultat est « rien à signaler » :
+Ils appliquent `docs/LIVRAISON.md`, « Les contrôles de parcours, systématiques » (Vincent, 2026-11-13), qui fait foi :
+parcours suivis dans le navigateur, cohérence d'un même objet entre les pages, rendu final, états utiles (scène isolée
+quand le compte ne les montre pas), tests de comportement pour chaque famille de défaut rencontrée. Vincent n'a pas à
+les demander.
+
+Six contrôles, chacun conclu par écrit, même quand le résultat est « rien à signaler » :
 1. **Écran contre référence validée, ligne par ligne,** pour chaque écran du parcours principal, à 400 et à 1 280 px ;
    les autres écrans à une largeur au moins. Une information validée retirée sans décision est IMPORTANT, et BLOCKER
    si elle manque pour décider.
@@ -136,7 +141,11 @@ Cinq contrôles, chacun conclu par écrit, même quand le résultat est « rien 
    est vérifié par un contre-exemple cherché dans le code ou les données.
 4. **Un seul dossier, une seule vérité.** Les documents du dossier (cadrage, inventaire, maquettes, BUILT, REVIEW) se
    contredisent-ils ? Une contradiction sur la règle soumise à validation est un BLOCKER ; ailleurs, IMPORTANT.
-5. **Finition visuelle du rendu final** (Vincent, 2026-11-12 : « pas mal d'éléments d'UI pas très bien faits ou mal
+5. **Un même objet, les mêmes chiffres.** Pour chaque objet du parcours (une position, un trade fermé, une idée),
+   relever ses chiffres, son origine et son état sur chaque surface qui le montre, à données et instants comparables ;
+   une différence non comprise à l'écran est IMPORTANT. Puis les **états utiles** : vide, chargement, donnée manquante,
+   refus, utilisateur sans configuration.
+6. **Finition visuelle du rendu final** (Vincent, 2026-11-12 : « pas mal d'éléments d'UI pas très bien faits ou mal
    alignés »). **Une revue fonctionnelle favorable ne clôt jamais la vérification visuelle** : elle se fait à part, avec
    le skill `frontend-design`, sur chaque surface modifiée, à 400 et à 1 280 px, **menus et panneaux ouverts compris**.
    Regarder chaque capture soi-même et noter : alignements (bords gauches communs, colonnes), espacements, largeurs

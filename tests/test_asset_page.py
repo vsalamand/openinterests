@@ -170,10 +170,11 @@ class Served:
                 m = re.match(r"^/asset/([a-z0-9-]+)/$", u.path)
                 if m:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
-                    return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade")), "text/html")
+                    return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"),
+                                                        q.get("closed")), "text/html")
                 if u.path == "/api/asset/view":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
-                    return self._send(200, desk.asset_view(q.get("coin")))
+                    return self._send(200, desk.asset_view(q.get("coin"), closed=q.get("closed"), trade=q.get("trade")))
                 return super().do_GET()
 
             def do_POST(self):
@@ -462,10 +463,11 @@ def test_from_the_journal_a_phone_shows_history_before_a_new_preparation(tmp_pat
     _confirmed(s)
     s.fill_at("10.2")
     s.fill_at("12.1")
+    at = kept_closed(s)
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 400, "height": 860})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.goto(srv.url() + "?trade=1")
+    p.goto(srv.url() + f"?closed={at}")
     hist, prep = p.locator('.btabs [data-tab="History"]').bounding_box(), p.locator("#oiprep").bounding_box()
     assert hist["y"] < prep["y"]
     assert not p.is_visible(".adock")                                # nothing to review yet: no bar over the history
@@ -484,18 +486,20 @@ def test_a_closed_trade_in_history_the_one_chosen_first_and_marked(tmp_path, sdk
     s.fill_at("10.2")
     s.fill_at("12.1")
     assert s.log("closed"), "the Target should have closed it"
+    #: BEFORE PORTFOLIO KEEPS THE ACCOUNT'S FILLS: no closed trade said — never another reconstruction (D2)
+    assert 'data-tab="History" class="on"' not in s.desk.asset_page("avax", None, "1")
+    at = kept_closed(s)
     page = s.desk.asset_page("avax", None, "1")
     assert '<button type="button" data-tab="History" class="on">History<span class="tc">1</span>' in page
     hist = text(page.split('data-panel="History"')[1].split("</div></div>")[0])
-    assert "Closed Side Size Entry Exit Net R Held" in hist and "Long · Manual 250 AVAX $10.200" in hist
-    #: ITS NET AND R ARE THE JOURNAL'S (one thing, one place): written by the minute's render from the trade's fills
-    #: and the funding paid (`trades.NETS_FILE`); before it, unknown — never the trader's own gross figure
-    assert "250 AVAX $10.200 $11.990 — — 0 min" in hist
-    from openinterests.research.momentum_breakout import trades
-    (s.root / trades.NETS_FILE).write_text(json.dumps({registry_ident(s): {"net_usd": "472.15", "r_net": "1.89"}}))
-    hist = text(s.desk.asset_page("avax", None, "1").split('data-panel="History"')[1].split("</div></div>")[0])
-    assert "+$472.15" in hist and "+1.9R" in hist
+    #: ITS FIGURES ARE THE JOURNAL'S (D2, Vincent, 2026-11-13): the account's fills, net Σ closedPnl − Σ fee = 447.5 −
+    #: 2.50; its R on the initial risk its record keeps, $250 → +1.8R; a free manual trade says no origin
+    assert "Closed Side Size Entry Exit Net R Held" in hist and "Long 250 AVAX $10.200 $11.990 +$445.00 +1.8R 1 min" in hist
     assert '<span class="td sel s0">' in page
+    #: THE JOURNAL'S OWN ADDRESS OPENS IT TOO, and without a recorded risk, no R
+    kept_closed(s, risk=None)
+    hist = text(s.desk.asset_page("avax", None, None, None, str(at)).split('data-panel="History"')[1].split("</div></div>")[0])
+    assert "+$445.00 — 1 min" in hist
 
 
 def test_a_manual_trade_s_address_leads_to_its_asset_s_page(tmp_path, sdk_types):
@@ -674,6 +678,26 @@ def test_a_preparation_or_a_manual_trade_awaiting_confirm_is_never_tagged(tmp_pa
     from openinterests.research.momentum_breakout import pages
     files = pages.render_live(s.root, [], rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
     assert ">Manual<" not in files["index.html"]
+
+
+def kept_closed(s, *, risk="250", net_usd=None, r_net=None) -> int:
+    """THE SCENE'S CLOSED TRADE AS PORTFOLIO KEEPS IT (D2, 2026-11-13): the account's fills — 250 AVAX bought at
+    10.2, sold at 11.99 — and the minute's render's match of the app's record; its close instant."""
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.momentum_breakout import account_history, network, trader, trades
+    line = next(l for l in registry.read(trader.paths(s.root)["trades"])["lines"] if l.get("event") == "closed")
+    at = int(line["at_ms"])
+    folder = account_history.folder(s.root, network.current())
+    folder.mkdir(parents=True, exist_ok=True)
+    fills = [{"coin": "AVAX", "time": at - 60_000, "side": "B", "sz": "250", "startPosition": "0", "px": "10.2",
+              "closedPnl": "0", "fee": "1.15", "dir": "Open Long", "tid": 1, "oid": 1},
+             {"coin": "AVAX", "time": at, "side": "A", "sz": "250", "startPosition": "250", "px": "11.99",
+              "closedPnl": "447.5", "fee": "1.35", "dir": "Close Long", "tid": 2, "oid": 2}]
+    (folder / account_history.FILLS_FILE).write_text(json.dumps({"rows": fills, "read_at_ms": at}))
+    n = {"coin": "AVAX", "exit_ms": str(at), "number": "1", **({"risk_usd": risk} if risk else {}),
+         **({"net_usd": net_usd} if net_usd else {}), **({"r_net": r_net} if r_net else {})}
+    (s.root / trades.NETS_FILE).write_text(json.dumps({line["intention_id"]: n}))
+    return at
 
 
 def registry_ident(s) -> str:

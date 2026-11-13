@@ -97,7 +97,7 @@ def page(*, prefs: dict, strategies: list) -> str:
     #: REACHED FROM PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): its way back there
     #: SETTINGS' FRAME (overall review 52, an ordinary correction authorised by Vincent on 2026-11-10): « ‹ Back » and
     #: the title, as Settings', Risk's and Set my risk's
-    body = (profile_page.CSS + CSS + '<div class="pf">' + _nav("Settings") + ''
+    body = (profile_page.CSS + CSS + _nav("Settings") + '<div class="pf">'
             f'<div class="ptitle">Notifications</div>{data}'
             '<div class="pgh"><span>Opportunity recaps</span></div>'
             f'<section class="pcard" id="nfrec"><div class="nsum">{ui.h(recaps.summary(prefs))}</div></section>'
@@ -108,7 +108,8 @@ def page(*, prefs: dict, strategies: list) -> str:
             '<span class="pv">Immediate</span></div></section>'
             '<div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div>'
             '</div><div id="nflayer"></div>' + JS)
-    return ui.shell("Notifications", "", body, tabs=False)
+    #: A PAGE OF PORTFOLIO (review of the journeys, 2026-11-12): Portfolio lit, its bottom bar, its tabs at their place
+    return ui.shell("Notifications", "Portfolio", body)
 
 
 def render(root) -> dict:

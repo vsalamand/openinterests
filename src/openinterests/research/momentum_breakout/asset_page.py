@@ -38,7 +38,7 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
 
 
-def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
+def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
     hour. A value not read: the placeholder."""
@@ -54,7 +54,12 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None) -> str:
         fund = ("—" if fr is None else
                 f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}% '
                 f'<span class="{"neg" if fr < 0 else "pos"}">({columns.pct(fr * 24 * 365 * 100)} APR)</span>')
-        stats = (f'<div class="kst"><div><em>Mark</em><b class="big"><span data-px>{h(ui.price_text(f["mark"]))}</span> {chg}</b></div>'
+        #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
+        #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
+        #: `live_mark`, loading until the order network's own price arrives
+        mark = (ui.skeleton("span", attrs=" data-px") if live_mark
+                else f'<span data-px>{h(ui.price_text(f["mark"]))}</span>')
+        stats = (f'<div class="kst"><div><em>Mark</em><b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
                  f'<div><em>Funding</em><b>{fund}</b></div>'
@@ -696,6 +701,11 @@ def _block_position(state: dict) -> "tuple[str, list, str]":
         if part and mark is not None and "<span data-r></span>" in v:
             v = v.replace("<span data-r></span>", f"<span data-r>{h(r_of(sign * size * (mark - entry)))}</span>")
         out += f'<div class="hr"><span>P&amp;L</span><b class="{pnl[3]}">{v}</b></div>'
+    #: ITS FEES AND FUNDING APART, UNDER ITS P&L (D1, Vincent, 2026-11-13: « funding et frais restent séparés »;
+    #: independent review of 989672ec: nothing showed them here any more) — « unknown » while unread, never 0
+    ff = rows_by.get("Fees · Funding")
+    if ff:
+        out += _hr("Fees · Funding", ff[1])
     if kind in ("stop", "reduce"):
         out += (f'<div class="hr chg"><span>To the stop</span><b><s>{to_stop(size, stop)}</s>'
                 f'{to_stop(new_size, new_stop, proposed=True)}</b></div>')
@@ -878,7 +888,7 @@ def side_summary(state: dict) -> str:
             f' data-entry="{h(held["held"]["entry"])}"'
             f' data-size="{h(held["held"]["size"])}" data-risk="{h(_live_risk(held))}"'
             + (f' data-lev="{h((held.get("block") or {})["leverage"])}"' if (held.get("block") or {}).get("leverage") else "")
-            + (f' data-carry="{h(held["held"]["carry"])}"' if held["held"].get("carry") else "")) if held.get("held") else ""
+            ) if held.get("held") else ""
     #: AN ORDER ON THE BOOK (§0decies): its side and its prices, for its price window measured from its entry
     trade = state.get("trade") or {}
     if not data and state.get("on_book") and trade.get("limit"):
@@ -956,27 +966,88 @@ def position_tab(state: dict) -> str:
     #: ITS FIGURES FOLLOW THE PRICE, as the panel's (independent review of #1280): the position's live facts on the table
     live = (f' data-net="test" data-coin="{h(state.get("coin") or "")}" data-kind="held" data-entry="{h(hd.get("entry"))}"'
             f' data-size="{h(hd.get("size"))}" data-risk="{h(_live_risk(state.get("held") or {}))}"'
-            + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else "")
-            + (f' data-carry="{h(hd["carry"])}"' if hd.get("carry") else ""))
+            + (f' data-lev="{h(fx["leverage"])}"' if fx.get("leverage") else ""))
     return f'<div class="ptab"{live} style="--n:{len(cols)}">{head}{cells}</div>' + phone
 
 
 # -- the page ------------------------------------------------------------------------------------------------------
+
+def _held(minutes: int) -> str:
+    return f"{minutes // 1440} d" if minutes >= 1440 else f"{minutes // 60} h" if minutes >= 60 else f"{minutes} min"
+
+
+def history_rows(trips, numbers, coin: str) -> list:
+    """HISTORY'S ROWS, THE JOURNAL'S TRADES (D2, Vincent, 2026-11-13: « une seule reconstruction des trades fermés depuis
+    les exécutions Hyperliquid, utilisée par Journal et History »): `coin`'s closed round trips of the account's fills
+    (`history_figures.round_trips`), each with the Journal's prices, size, net and fees; its origin and its R from the
+    app's record it matches (`portfolio_page.origin_of`, `r_of`) — none, none."""
+    from . import portfolio_page as pf
+    from .market import paris_day, price_text, r_text
+    out = []
+    for t in trips or ():
+        if t["coin"] != coin:
+            continue
+        m, o, r = pf._matched(t, numbers), pf.origin_of(t, numbers), pf.r_of(t, numbers)
+        net = D(str(t["net"])).quantize(D("0.01"))
+        out.append({"at_ms": int(t["closed_ms"]), "key": int(t["closed_ms"]), "number": m[2] if m is not None else None,
+                    "day": paris_day(int(t["closed_ms"])).rsplit(" ", 1)[0],
+                    "side": t["side"] + (f" · {o}" if o else ""), "size": f"{pf._qty(t['size'])} {ui.short(coin)}",
+                    "entry": price_text(t["entry"]) if t["entry"] is not None else "—",
+                    "exit": price_text(t["exit"]) if t["exit"] is not None else "—",
+                    "net": pf._usd(t["net"], sign=True), "tone": "pos" if net > 0 else "neg" if net < 0 else "",
+                    "r": r_text(r) if r is not None else "—",
+                    "held": _held(max(0, int(t["closed_ms"]) - int(t.get("opened_ms") or t["closed_ms"])) // 60_000)})
+    return sorted(out, key=lambda x: -x["at_ms"])
+
+
+def closed_of(root, coin: str, net: str) -> tuple:
+    """AN ASSET'S CLOSED TRADES (D2, Vincent, 2026-11-13: one reconstruction, the Journal's): `(trips, numbers)` — the
+    account's closed round trips of `coin` from the fills Portfolio keeps (`account_history.kept_fills`,
+    `history_figures.round_trips`), and the app's records they match, each `(coin, last exit fill ms, number, origin, initial
+    risk)` as the minute's render wrote them (`trades.NETS_FILE`). Unread: no trip, never a guess."""
+    from pathlib import Path
+    from . import account_history, history_figures
+    from .trades import NETS_FILE
+    rows = account_history.kept_fills(root, net)
+    trips = [t for t in history_figures.round_trips(rows or ()) if t["coin"] == coin]
+    try:
+        nets = _json.loads((Path(root) / NETS_FILE).read_text())
+    except (OSError, ValueError):
+        nets = {}
+    numbers = [(n["coin"], int(n["exit_ms"]), int(n["number"]), n.get("origin"),
+                D(n["risk_usd"]) if n.get("risk_usd") is not None else None)
+               for n in nets.values()
+               if n.get("coin") == coin and n.get("exit_ms") is not None and n.get("number") is not None]
+    return trips, numbers
+
+
+def chosen_of(trips, numbers, coin: str, *, trade, closed) -> "int | None":
+    """THE CLOSED TRADE AN ADDRESS NAMES: `?closed=<its close ms>` (every Journal line), or an app's trade by its number
+    (`?trade=N`, its former addresses) — the key of its row in History; None when it names none of `coin`'s."""
+    keys = {r["key"]: r for r in history_rows(trips, numbers, coin)}
+    try:
+        if closed not in (None, "") and int(closed) in keys:
+            return int(closed)
+        if trade not in (None, ""):
+            return next((k for k, r in keys.items() if r["number"] == int(trade)), None)
+    except (TypeError, ValueError):
+        return None
+    return None
+
 
 def history_tab(rows: list, *, chosen: "int | None" = None) -> str:
     """HISTORY (UX-M1 t8c): the asset's closed trades, newest first — Closed, Side, Size, Entry, Exit, Net, R, Held; the
     trade opened from the Journal first and marked, the others after it."""
     if not rows:
         return ""
-    rows = sorted(rows, key=lambda r: (r["number"] != chosen, -r["at_ms"]))
+    rows = sorted(rows, key=lambda r: (r["key"] != chosen, -r["at_ms"]))
     cols = ("Closed", "Side", "Size", "Entry", "Exit", "Net", "R", "Held")
     head = "".join(f'<span class="th">{c}</span>' for c in cols)
     cells = ""
     phone = ""
     for k, r in enumerate(rows):
-        sel = " sel" if chosen is not None and r["number"] == chosen else ""
-        from .market import paris_day
-        vals = (paris_day(r["at_ms"]).rsplit(" ", 1)[0], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
+        sel = " sel" if chosen is not None and r["key"] == chosen else ""
+        vals = (r["day"], r["side"], r["size"], r["entry"], r["exit"], r["net"], r["r"], r["held"])
         cells += "".join(f'<span class="td{sel}{" s0" if sel and i == 0 else ""}{" " + r["tone"] if i in (5, 6) and not sel else ""}">'
                          f'{h(v)}</span>' for i, v in enumerate(vals))
         #: ON A PHONE (UX-M1 t8c): the trade chosen as a card, figure by figure; the others one line each
@@ -1092,7 +1163,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: then the panel; from anywhere else the panel first (a6)
     first = " hfirst" if active == "History" else ""
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart">{head(coin, f, side=side)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
             f'<div class="dside">{ideas_html}{panel(dict(state, funding_rate=(f or {}).get("funding")))}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
@@ -1118,6 +1189,14 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
   if(box)box.style.minHeight=Math.max(box.offsetHeight,parseFloat(box.style.minHeight)||0)+"px";
   document.querySelectorAll(".btabs [data-tab]").forEach(function(x){x.classList.toggle("on",x===b);});
   ps.forEach(function(p){p.hidden=p.dataset.panel!==b.dataset.tab;});});});
+//: ON A PHONE, THE POSITION IS THE PANEL (review of the journeys): a page opening on its Position tab shows Data instead
+(function(){var on=document.querySelector('.btabs [data-tab="Position"].on'),d=document.querySelector('.btabs [data-tab="Data"]');
+  if(on&&d&&window.matchMedia&&window.matchMedia("(max-width:899px)").matches)d.click();})();
+//: OPENED ON A CLOSED TRADE, THE PAGE SHOWS IT (independent review of 989672ec: on a laptop it sat under the fold): its
+//: row in History brought into view — a phone already shows History first
+(function(){var q=new URLSearchParams(location.search),r=document.querySelector('.bpanel[data-panel="History"]:not([hidden]) .td.sel');
+  if(r&&(q.get("closed")||q.get("trade"))&&!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches))
+    r.scrollIntoView({block:"center"});})();
 //: ONE IDEA OPEN AT A TIME (Trade Ideas mandate §5.1): another one opened is the page of that idea — its card and its
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
@@ -1150,17 +1229,26 @@ function toBlock(){P.scrollIntoView({block:"start",behavior:window.matchMedia("(
 function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
   window.oiReplan({stop:p.stop,target:p.target,entry:p.entry,entry_label:p.entry_label,target_rule:p.target_rule,held:p.held});}
 //: A WHOLE VIEW APPLIED: the panel, the chart's prices, the Orders, Position and History tabs and their counts
-function apply(j){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
-  Object.keys(j.panes||{}).forEach(function(t){var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
+//: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
+//: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
+var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
+function apply(j,viewed){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+  var again=false;
+  Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
+    var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
     var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
-    if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});}
+    if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});
+  if(again)setTimeout(function(){view();},0);}
 //: EVERY READ NUMBERED, ONLY THE LATEST ASKED DRAWN (review of 5001f57e): an older answer arriving last — a refresh asked
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
 //: then the read goes
 function view(){if(inflight||acting||Object.keys(pending).length){later=true;return Promise.resolve();}
-  var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin),{cache:"no-store"})
-  .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j);}).catch(function(){});}
+  //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
+  var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"");
+  var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
+  .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j,true);}).catch(function(){});}
 function after(){if(later){later=false;view();}}
 //: AFTER AN ACT, THE PAGE FOLLOWS WHAT THE TRADER DOES NEXT (the order sent, resting, filled), by itself
 function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});}
@@ -1703,7 +1791,10 @@ CSS = """
 .tri .chartbox{position:relative}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
-@media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px}}
+@media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
+/* THE POSITION ONCE ON A PHONE (review of the journeys, 2026-11-13): the trade panel above the tabs is the position —
+   its Position tab, the same rows again, is not shown there; a desktop keeps its table under the chart */
+@media (max-width:899px){.btabs [data-tab="Position"],.bpanel[data-panel="Position"]{display:none!important}}
 .dh.pf .name{font-size:var(--oi-fs-xl);font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}
@@ -1877,6 +1968,10 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 .sumr .row2 button.cl{border-color:rgba(251,113,133,.45);color:var(--oi-down)}
 .ptab .td.mute,.ptabm b.mute{color:var(--oi-sub)}
 .ptab{display:grid;grid-template-columns:repeat(var(--n),auto);justify-content:space-between;column-gap:14px;row-gap:10px;padding:14px 0 18px;overflow-x:auto}
+/* EVERY FIGURE IN VIEW (review of the journeys, 2026-11-12: at 1 280 px a long « Side » pushed Exit, Net and R out of
+   the column): a cell of words wraps, a figure never */
+.ptab{grid-template-columns:repeat(var(--n),minmax(min-content,auto))}div.ptab .td,div.ptab .th{white-space:normal;overflow-wrap:normal}
+@media(min-width:1180px) and (max-width:1439px){.ptab{column-gap:10px}}
 .ptab .th{color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}.ptab .td{color:var(--oi-text);font-size:var(--oi-fs-sm);white-space:nowrap}
 .ptab .td em{font-style:normal;color:var(--oi-sub)}.ptab .td.pos{color:var(--oi-up)}.ptab .td.neg{color:var(--oi-down)}
 .ptabm{display:none}

@@ -59,7 +59,9 @@ def _open(f):
     return pos, hl
 
 
-def test_an_open_position_s_p_and_l_is_net_so_far_with_its_fees_and_funding():
+def test_an_open_position_s_p_and_l_is_hyperliquid_s_unrealized_its_fees_and_funding_apart():
+    """ONE P&L FOR AN OPEN POSITION (Vincent, 2026-11-13, D1 of the review of the journeys): Hyperliquid's unrealized
+    P&L and ROE on every surface — Portfolio, the asset page, the trade page; the fees and the funding said apart."""
     from openinterests.research.momentum_breakout import market
     f = io()
     pos, hl = _open(f)
@@ -67,11 +69,10 @@ def test_an_open_position_s_p_and_l_is_net_so_far_with_its_fees_and_funding():
     net = market.provisional_net(pos, hl, [{"intent": "open", "oid": 9}], known)
     html = trade_view.position_card(f, pos, hl, [], net)
     t = text(html)
-    #: +3 unrealized + 0.02 received − 0.05 fees = +2.97 on a risk of 300 × 0.01951 = 5.853 → +0.5R
-    #: THE ROE (Vincent, 2026-11-10): the move, +6.25 %, times the leverage read, 4×
-    assert t[t.index("P&L"):t.index("Entry")] == ["P&L", "+$2.97", "+0.5R", "·", "+25.0%"]
+    #: +3 unrealized on a risk of 300 × 0.01951 = 5.853 → +0.5R; the ROE: the move, +6.25 %, times 4×
+    assert t[t.index("P&L"):t.index("Entry")] == ["P&L", "+$3.00", "+0.5R", "·", "+25.0%"]
     assert t[t.index("Fees · Funding"):t.index("Size")] == ["Fees · Funding", "−$0.05 · +$0.02"]
-    assert 'data-carry="-0.03"' in html                 # the live P&L keeps them
+    assert "data-carry" not in html                     # the live P&L is the unrealized one too
 
 
 def test_an_open_position_without_its_fees_read_says_unknown():

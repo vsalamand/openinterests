@@ -13,6 +13,7 @@ A renderer: it reads the store and the trades, never the ideas' folder; it decid
 from __future__ import annotations
 
 import json
+from urllib.parse import quote
 from html import escape as h
 
 from openinterests.research.momentum_breakout import readings, ui
@@ -42,7 +43,7 @@ def switch(ident: str, on: bool, *, disabled: bool = False) -> str:
 
 def page(root) -> str:
     """The Playbook's page: its way back to Portfolio, its title and its list, in the column of its fiche and Builder."""
-    return ('<div class="pf">' + _nav("Playbook")
+    return (_nav("Playbook") + '<div class="pf">'
             + listing(root) + "</div>")
 
 
@@ -133,14 +134,18 @@ def fiche(root, ident) -> str:
     lines += ('<div class="pgh"><span>Size</span></div><section class="pcard"><div class="prow"><span class="pk">'
               'Your risk settings</span></div></section><section class="pcard"><div class="prow"><span class="pk">'
               'Evaluation</span><span class="pv">Not evaluated</span></div>'
-              f'<a class="prow" href="/portfolio/journal/?strategy={h(ident)}"><span class="pk">Your trades</span>'
-              f'<span class="pv">{trades} ›</span></a></section>')
-    head = (f'{_nav("Playbook")}<div class="pbh"><div class="ptitle">{h(name)}</div>'
+              #: ITS TRADES, ONLY THEIRS (review of the journeys, 2026-11-12: the whole Journal opened, even at 0): the
+              #: Journal filtered by its name; none, nothing to open
+              + (f'<a class="prow" href="/portfolio/journal/?origin={quote(name)}"><span class="pk">Your trades</span>'
+                 f'<span class="pv">{trades} ›</span></a>' if trades else
+                 '<div class="prow"><span class="pk">Your trades</span><span class="pv">0</span></div>')
+              + '</section>')
+    head = (f'<div class="pbh"><div class="ptitle">{h(name)}</div>'
             f'{switch(ident, ident in store.observed(root))}</div>'
             f'<div class="pbsub">{h(sub(d))}</div>')
     acts = (f'<div class="pbact"><a class="btn wide" href="strategies/{h(ident)}/simple/">Edit</a>'
             f'<a class="btn wide" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
-    return f'<div class="pf">{head}{lines}{acts}</div>' + JS
+    return f'{_nav("Playbook")}<div class="pf">{head}{lines}{acts}</div>' + JS
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
