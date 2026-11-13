@@ -71,7 +71,7 @@ def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_par
 
 
 def _mine(root, ident="mine-one"):
-    """A strategy of the user's own, in service (lot 4: the starting strategies are the platform's)."""
+    """A strategy of the user's own, in service (the starting strategies are the user's)."""
     e = editor.Editor(root)
     e.simple(ident, {"name": "Mine one", "fields": dict(FIELDS, direction="long"), "new": True, "active": True})
     return e
@@ -102,7 +102,7 @@ def test_the_pages_are_written_for_each_simple_strategy(root):
     _mine(root)
     assert {"strategies/new/index.html", "strategies/index.html", "strategies/spot-bid-breakout/index.html",
             "strategies/spot-bid-breakout/duplicate/index.html", "strategies/mine-one/simple/index.html"} <= set(got := playbook.files(root))
-    assert "strategies/old-one/index.html" not in got and "strategies/spot-bid-breakout/simple/index.html" not in got
+    assert "strategies/old-one/index.html" not in got and "strategies/spot-bid-breakout/simple/index.html" in got  # the user's: its Builder
     assert starting.default_name({"direction": "long", "context": [{"reading": "Volume spike"}]}) == "Volume spike · Breakout"
 
 

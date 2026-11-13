@@ -296,19 +296,16 @@ def archived(root, ident) -> bool:
 
 
 # -- ownership, following, history, deletion (Strategies, lot 4; Vincent, 2026-11-13) ---------------------------------
-#: THE OWNER OF A STRATEGY: the platform for the starting strategies, which it keeps and maintains; the user who made it
-#: otherwise. The product has one user today: ownership is a field, and the viewer is always `USER`
-PLATFORM, USER = "platform", "user"
+#: THE OWNER OF A STRATEGY IS ALWAYS A USER (Vincent, 2026-11-13: « une stratégie doit OBLIGATOIREMENT appartenir à un
+#: user, donc moi par défaut »): the starting strategies are the user's, as any strategy the user makes. The product has one
+#: user today: ownership is a field, and the viewer is always `USER`; another user's strategy offers Follow and Duplicate
+USER = "user"
 FOLLOWING = "following.json"
 
 
 def owner(root, ident) -> str:
-    """The identity's owner; one written before the field, the platform's for a starting strategy, else the user's."""
-    s = _identity(root, ident)
-    if s.get("owner"):
-        return s["owner"]
-    from .starting import STARTING
-    return PLATFORM if ident in {x[0] for x in STARTING} else USER
+    """The identity's owner; one written before the field is the user's."""
+    return _identity(root, ident).get("owner") or USER
 
 
 def owns(root, ident, who: str = USER) -> bool:

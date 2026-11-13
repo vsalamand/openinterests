@@ -91,9 +91,11 @@ def test_archive_and_restore_show_at_once_on_the_library_and_the_strategy_s_page
 
 # -- IMPORTANT 3: every route that writes is the owner's, checked before any write ---------------------------------------
 
-def test_every_route_that_writes_a_platform_strategy_is_refused_before_any_write(root):
-    """Counter-case: /rename on a platform strategy wrote its name, then answered an error; /edit, /save, /discard,
-    /restore, /scan checked nothing."""
+def test_every_route_that_writes_another_user_s_strategy_is_refused_before_any_write(root):
+    """Counter-case: /rename on a strategy not the user's wrote its name, then answered an error; /edit, /save,
+    /discard, /restore, /scan checked nothing."""
+    from tests.test_strategies_library import _other
+    _other(root)
     api = _serve(editor.handler(editor.Editor(root)))
     bodies = {"rename": {"name": "Taken over"}, "simple": {"name": "Spot bid · Breakout", "fields": FIELDS},
               "edit": {"op": "noop"}, "scan": {}}
@@ -395,7 +397,7 @@ def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
 @pytest.mark.render
 @pytest.mark.journey
 def test_duplicate_then_save_lands_on_the_copy_s_page_and_the_screener_refuses_a_double(root):
-    """The journey: a platform strategy's page, Duplicate, the screener — RSI added, added again: « Already in », once —,
+    """The journey: a strategy's page, Duplicate, the screener — RSI added, added again: « Already in », once —,
     each card's markets now, Save: the copy's page, at once."""
     import os
     from http.server import SimpleHTTPRequestHandler

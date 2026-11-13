@@ -31,14 +31,26 @@ def _copy(root, src="spot-bid-breakout") -> str:
     return editor.Editor(root).simple(slug, {"name": name, "fields": FIELDS, "new": True})["id"]
 
 
+def _other(root, ident="spot-bid-breakout") -> str:
+    """ANOTHER USER'S STRATEGY: its identity's owner set to someone else (the product has one user today)."""
+    path = root / store.ROOT_NAME / ident / "strategy.json"
+    path.write_text(json.dumps(dict(json.loads(path.read_text()), owner="someone-else")))
+    return ident
+
+
 def _acts(html: str) -> list:
     return re.findall(r'class="btn[^"]*"[^>]*>(✓ Following|Follow|Edit|Duplicate|Archive|Restore|Delete)<', html)
 
 
 # -- ownership -------------------------------------------------------------------------------------------------------
 
-def test_the_starting_strategies_are_the_platform_s_and_offer_follow_and_duplicate_only(root):
-    assert {store.owner(root, i) for i, _n, _r in starting.STARTING} == {store.PLATFORM}
+def test_the_starting_strategies_are_the_user_s_and_another_user_s_offers_follow_and_duplicate_only(root):
+    """Vincent, 2026-11-13: « une stratégie doit OBLIGATOIREMENT appartenir à un user, donc moi par défaut »."""
+    assert {store.owner(root, i) for i, _n, _r in starting.STARTING} == {store.USER}
+    assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Edit", "Duplicate", "Archive",
+                                                                       "Delete"]
+    assert "strategies/short-build-up-breakdown/simple/index.html" in playbook.files(root)
+    _other(root, "short-build-up-breakdown")
     assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Duplicate"]
     files = playbook.files(root)
     assert "strategies/short-build-up-breakdown/simple/index.html" not in files          # no Builder but the owner's
@@ -53,6 +65,7 @@ def test_the_owner_sees_edit_duplicate_archive_delete(root):
 
 
 def test_only_the_owner_edits_archives_deletes_or_switches_on(root):
+    _other(root)
     e = editor.Editor(root)
     for act in (lambda: e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout", "fields": FIELDS}),
                 lambda: e.archive("spot-bid-breakout"), lambda: e.delete("spot-bid-breakout"),
@@ -66,7 +79,7 @@ def test_only_the_owner_edits_archives_deletes_or_switches_on(root):
 def test_a_legacy_identity_without_the_field_is_owned_by_rule(root):
     path = root / store.ROOT_NAME / "spot-bid-breakout" / "strategy.json"
     path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != "owner"}))
-    assert store.owner(root, "spot-bid-breakout") == store.PLATFORM
+    assert store.owner(root, "spot-bid-breakout") == store.USER                          # always a user's
     store.create(root, ident="mine", name="Mine", rules=starting.STARTING[0][2], now=NOW)
     assert store.owner(root, "mine") == store.USER
 
