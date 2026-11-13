@@ -2024,13 +2024,18 @@ class Desk:
         summary = testnet.by_intention(market.read_lines(trader.paths(root)["trades"]))
         avg = ((summary.get(ident) or {}).get("entry") or {}).get("avg")
         orders = market.orders_of(journal, fiche, entry_avg=avg)
-        try:                                                #: through the service's reader, as every read here
-            acct = market.parse_account(self.service._testnet_info({"type": "clearinghouseState",
-                                                                    "user": self._account()}))
-        except Exception:                                   # noqa: BLE001 — the block without Hyperliquid's figures
-            acct = None
+        acct = self._hl_account(coin)
         return {"fiche": fiche, "pos": pos, "hl": (acct or {}).get("positions", {}).get(coin), "orders": orders,
                 "journal": journal}
+
+    def _hl_account(self, coin) -> "dict | None":
+        """THE ACCOUNT ON THE MARKET'S OWN DEX (Vincent, 2026-11-13, on HIP-3): an xyz: position is xyz's — read on the main
+        DEX alone it had none of Hyperliquid's figures, its P&L not D1's (`margin.state_query`, the order path's)."""
+        from . import margin, market
+        try:                                                #: through the service's reader, as every read here
+            return market.parse_account(self.service._testnet_info(margin.state_query(self._account(), coin)))
+        except Exception:                                   # noqa: BLE001 — the block without Hyperliquid's figures
+            return None
 
     def _asset_position(self, f, proposition) -> "dict | None":
         """THE ASSET PAGE'S POSITION (lot 2): its rows (`trade_view.position_figures`, the trade page's card's own),

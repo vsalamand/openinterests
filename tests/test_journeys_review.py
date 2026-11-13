@@ -304,3 +304,18 @@ def test_an_open_position_s_fees_and_funding_stand_apart_beside_its_p_and_l(tmp_
     panel = s.desk.asset_page("avax").split('id="oiprep"')[1].split('class="bact"')[0]
     labels = re.findall(r'<div class="hr[^"]*"><span>([^<]+)</span>', panel)
     assert labels[:2] == ["P&amp;L", "Fees · Funding"]
+
+
+def test_a_hip3_position_on_its_asset_page_is_read_on_its_own_dex(monkeypatch):
+    """Vincent's question on the review (2026-11-13: « les HIP-3 […] est-ce qu'on en a tenu compte ? »): Portfolio reads
+    every DEX, the asset page read the main one only — an xyz: position had none of Hyperliquid's figures there, its P&L
+    the record's, not D1's. It now asks its own DEX, as the order path does (`margin.state_query`)."""
+    from openinterests.research.momentum_breakout import web_decide
+    asked = []
+    desk = web_decide.Desk.__new__(web_decide.Desk)
+    desk.service = type("S", (), {"_testnet_info": lambda self, body: asked.append(body) or {}})()
+    desk._account = lambda: "0xabc"
+    desk._hl_account("xyz:GOLD")
+    assert asked[-1] == {"type": "clearinghouseState", "user": "0xabc", "dex": "xyz"}
+    desk._hl_account("BTC")
+    assert asked[-1] == {"type": "clearinghouseState", "user": "0xabc"}
