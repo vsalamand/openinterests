@@ -1,0 +1,64 @@
+"""THE RULES IN FORCE AT EACH SESSION (Vincent, 2026-11-13: « la session doit retrouver les règles en vigueur et vérifier
+qu'elle ne travaille pas avec des instructions périmées d'un ancien worktree »): the project's SessionStart hook runs
+`scripts/session_rules.py`, which names the authority — docs/LIVRAISON.md as on main — and says when this worktree's
+rules are older than main's. It never blocks a session."""
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import session_rules as sr  # noqa: E402
+
+
+def git(d, *a):
+    return subprocess.run(["git", "-C", str(d), *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def repos(tmp_path):
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    main = tmp_path / "main"
+    subprocess.run(["git", "clone", "-q", str(origin), str(main)], check=True, capture_output=True)
+    for c in (["config", "user.email", "a@b"], ["config", "user.name", "a"]):
+        git(main, *c)
+    (main / "docs").mkdir()
+    (main / "docs" / "LIVRAISON.md").write_text("rules v1\n")
+    (main / "CLAUDE.md").write_text("pointer\n")
+    git(main, "add", "-A"); git(main, "commit", "-qm", "v1"); git(main, "push", "-q", "origin", "HEAD:main")
+    old = tmp_path / "old"
+    git(main, "worktree", "add", "-q", "-b", "feature", str(old))
+    (main / "docs" / "LIVRAISON.md").write_text("rules v2\n")
+    git(main, "commit", "-qam", "v2"); git(main, "push", "-q", "origin", "HEAD:main")
+    return main, old
+
+
+def test_a_worktree_on_main_s_rules_names_them(repos):
+    main, _ = repos
+    out = sr.report(main)
+    assert "docs/LIVRAISON.md" in out and "as on main" in out and "STALE" not in out
+
+
+def test_an_old_worktree_is_told_its_rules_are_stale_and_where_main_s_are(repos):
+    _, old = repos
+    out = sr.report(old)
+    assert out.startswith("STALE RULES") and "docs/LIVRAISON.md" in out
+    assert "git show origin/main:docs/LIVRAISON.md" in out
+
+
+def test_a_branch_on_current_main_that_changes_the_rules_says_so_never_stale(repos):
+    main, old = repos
+    git(old, "merge", "-q", "origin/main")
+    (old / "docs" / "LIVRAISON.md").write_text("rules v3, this branch's\n")
+    git(old, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qam", "v3")
+    out = sr.report(old)
+    assert "STALE" not in out and "this branch changes" in out and "docs/LIVRAISON.md" in out
+
+
+def test_outside_git_or_without_main_it_says_so_and_never_fails(tmp_path):
+    assert "not read" in sr.report(tmp_path) and sr.main([str(tmp_path)]) == 0

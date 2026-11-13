@@ -4,9 +4,12 @@ computed is printed « unknown », never zero.
 
     python scripts/dora_week.py [--until 2026-11-10] [--days 7]
 
-Change Lead Time is measured to the merge on main (the environment of a change without capital); a deploy to the VPS
-is not journaled on GitHub, so its time is not counted here. A PR is a fix of an earlier one when its title says
-fix/correct/revert; rework, a PR with more than one non-cancelled tests run."""
+Merge and service apart (Vincent, 2026-11-13): the lead time runs to the merge on main. The VPS repository's reflog
+(through `OI_VPS`) dates each update of the repository — the fast-forward of `scripts/deploy_testnet.sh` — and each
+reset back; it is said as what it is, « VPS repository updated », NEVER as a service: the fast-forward comes before the
+restarts and the checks, and no proof of a successful deployment is kept (Vincent's objection to #1299). Service stays
+« unknown ». A PR is a fix of an earlier one only when its title says so (fix/correct/revert); rework is any second CI run
+— re-pins and flaky reruns included. Each line gives the week before in brackets."""
 from __future__ import annotations
 
 import argparse
@@ -14,8 +17,11 @@ import json
 import math
 import re
 import statistics
+import os
 import subprocess
 from datetime import datetime, timedelta, timezone
+
+REMOTE_DIR = "/root/openinterests"
 
 
 def gh(*args):
@@ -30,19 +36,73 @@ def _h(x: float) -> str:
     return f"{x:.1f} h" if x >= 1 else f"{x * 60:.0f} min"
 
 
-def week(until: datetime, days: int) -> list:
+def deployments(vps: "str | None") -> "list | None":
+    """[(instant, sha, "deploy" | "rollback")], oldest first, from the VPS repository's reflog; None when unread."""
+    if not vps:
+        return None
+    try:
+        out = subprocess.run(["ssh", "-o", "ConnectTimeout=8", vps, f"git -C {REMOTE_DIR} reflog --date=iso-strict "
+                              '--format="%gd %H %gs"'], check=True, capture_output=True, text=True, timeout=60).stdout
+    except (subprocess.SubprocessError, OSError):
+        return None
+    return parse_reflog(out)
+
+
+def parse_reflog(text: str) -> list:
+    got = []
+    for line in text.splitlines():
+        m = re.match(r"HEAD@\{([^}]+)\} ([0-9a-f]{40}) (.*)", line.strip())
+        if not m:
+            continue
+        kind = "deploy" if "Fast-forward" in m.group(3) else "rollback" if m.group(3).startswith("reset") else None
+        if kind:
+            got.append((_t(m.group(1)), m.group(2), kind))
+    return sorted(got)
+
+
+def recoveries(deploys: list) -> list:
+    """FROM THE FAILED DEPLOYMENT TO ITS ROLL BACK (Codex's review of 87a10454), seconds, one per roll back: the
+    deployment it undid is the one just before it; none before it, None — unknown, never the next release."""
+    out = []
+    for k, (t, _sha, kind) in enumerate(deploys):
+        if kind != "rollback":
+            continue
+        prev = next((d for d in reversed(deploys[:k]) if d[2] == "deploy"), None)
+        out.append(None if prev is None else int((t - prev[0]).total_seconds()))
+    return out
+
+
+def served_at(merge_sha: str, merged: datetime, deploys: list, contains) -> "datetime | None":
+    """The first deployment after the merge whose served commit contains it."""
+    return next((t for t, sha, kind in deploys if kind == "deploy" and t >= merged and contains(merge_sha, sha)), None)
+
+
+def _contains(a: str, b: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", a, b], capture_output=True).returncode == 0
+
+
+def _lead(xs: list) -> str:
+    return (f"median {_h(statistics.median(xs))}, p90 {_h(sorted(xs)[math.ceil(0.9 * len(xs)) - 1])} over {len(xs)} PRs"
+            if xs else "unknown")
+
+
+def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
     since = until - timedelta(days=days)
     span = f"merged:{since.date().isoformat()}..{(until - timedelta(days=1)).date().isoformat()}"
     prs = [p for p in gh("pr", "list", "--state", "merged", "--search", span, "--limit", "100", "--json",
-                         "number,title,mergedAt,headRefName")
+                         "number,title,mergedAt,headRefName,mergeCommit")
            if since <= _t(p["mergedAt"]) < until]
     for p in prs:
         p["commits"] = gh("pr", "view", str(p["number"]), "--json", "commits")["commits"]
-    leads, fixes, reworked = [], [], 0
+    leads, served, fixes, reworked = [], [], [], 0
     for p in prs:
         firsts = [_t(c["committedDate"]) for c in p["commits"] if c.get("committedDate")]
         if firsts:
             leads.append((_t(p["mergedAt"]) - min(firsts)).total_seconds() / 3600)
+            at = (served_at((p.get("mergeCommit") or {}).get("oid") or "", _t(p["mergedAt"]), deploys, _contains)
+                  if deploys else None)
+            if at is not None:
+                served.append((at - min(firsts)).total_seconds() / 3600)
         if re.search(r"\b(fix|fixes|correct|revert)", p["title"], re.I):
             fixes.append(p)
         runs = gh("run", "list", "--workflow", "tests.yml", "--branch", p["headRefName"], "--limit", "30",
@@ -50,13 +110,26 @@ def week(until: datetime, days: int) -> list:
         if len([r for r in runs if r.get("conclusion") != "cancelled"]) > 1:
             reworked += 1
     n = len(prs)
-    lead = (f"median {_h(statistics.median(leads))}, p90 {_h(sorted(leads)[math.ceil(0.9 * len(leads)) - 1])} "
-            f"over {len(leads)} PRs" if leads else "unknown")
-    return [f"Change Lead Time (first commit → merge on main): {lead}",
-            f"Deployment Frequency: {n} merges on main in {days} days",
-            f"Change Fail Rate: {f'{len(fixes) / n:.0%} ({len(fixes)} of {n} PRs fix an earlier one)' if n else 'unknown'}",
-            "Failed Deployment Recovery Time: unknown (the fixed PR is not named in a machine-readable way)",
-            f"Deployment Rework Rate: {f'{reworked / n:.0%} ({reworked} of {n} PRs ran tests more than once)' if n else 'unknown'}"]
+    since = until - timedelta(days=days)
+    if deploys is None:
+        shipped, recovery = "unknown updates (the VPS's reflog not read)", "unknown (the VPS's reflog not read)"
+    else:
+        mine = [d for d in deploys if since <= d[0] < until]
+        shipped = f"{sum(1 for d in mine if d[2] == 'deploy')} updates"
+        backs = [r for d, r in zip([d for d in deploys if d[2] == "rollback"], recoveries(deploys)) if since <= d[0] < until]
+        recovery = ("no deployment rolled back; one fixed forward is not identified" if not backs else
+                    f"{len(backs)} rolled back: " + ", ".join("unknown" if r is None else _h(r / 3600) for r in backs))
+    return [f"Change Lead Time: to the merge on main {_lead(leads)}; to the VPS repository updated "
+            + (_lead(served) if deploys is not None else "unknown (the VPS's reflog not read)")
+            + (f" ({len(leads) - len(served)} merged, not yet in it)" if deploys is not None and len(served) < len(leads)
+               else "") + "; to service on Testnet: unknown (no proof of a successful deployment is kept)",
+            f"Deployment Frequency: {n} merges on main, {shipped} of the VPS repository (not a proof of service), in "
+            f"{days} days",
+            f"Change Fail Rate: {f'{len(fixes) / n:.0%} ({len(fixes)} of {n} PRs fix an earlier one' if n else 'unknown ('}"
+            f"{', ' if n else ''}by PR titles: a fix not titled so is missed)",
+            f"Failed Deployment Recovery Time: {recovery}",
+            f"Deployment Rework Rate: {f'{reworked / n:.0%} ({reworked} of {n} PRs ran tests more than once' if n else 'unknown ('}"
+            f"{'; ' if n else ''}a CI rerun counts: re-pins of validated screens and flaky reruns included)"]
 
 
 def main(argv=None) -> int:
@@ -65,8 +138,10 @@ def main(argv=None) -> int:
     a.add_argument("--days", type=int, default=7)
     x = a.parse_args(argv)
     until = datetime.fromisoformat(x.until).replace(tzinfo=timezone.utc) + timedelta(days=1)
-    for line in week(until, x.days):
-        print("-", line)
+    deploys = deployments(os.environ.get("OI_VPS"))
+    now, before = week(until, x.days, deploys), week(until - timedelta(days=x.days), x.days, deploys)
+    for line, prev in zip(now, before):
+        print("-", line, f"[week before: {prev.split(': ', 1)[1]}]")
     return 0
 
 
