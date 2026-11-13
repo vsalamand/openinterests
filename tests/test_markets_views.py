@@ -136,10 +136,11 @@ def test_the_desk_s_one_route_keeps_a_view(tmp_path):
 def test_a_profile_that_never_kept_a_filter_opens_on_24h_and_volume_perps_at_least_1m(tmp_path):
     got = columns.load(tmp_path)
     assert got["scope"] == columns.INITIAL_SCOPE and "scope_v" not in got
-    assert got["view"] == "overview" and got["mine"] is False and columns.view_columns(dict(got, view="mine")) == []
+    #: EXPLORE, THE VIEW THAT OPENS (Trade Ideas mandate §4.1)
+    assert got["view"] == "explore" and got["mine"] is False and columns.view_columns(dict(got, view="mine")) == []
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=got)
     #: ITS PERIOD WRITTEN IN THE FILTER (§0quater.4)
-    assert "Volume Perps $ 24h ≥ $1M" in page and ">Overview<svg" in page
+    assert "Volume Perps $ 24h ≥ $1M" in page and ">Explore<svg" in page
     #: ITS PERIOD FOLLOWS THE TIMEFRAME, said
     assert markets_filters.chip_text(columns.INITIAL_SCOPE["where"][0], "4h") == "Volume Perps $ 4h ≥ $1M"
     #: REMOVED, IT DOES NOT COME BACK — on any device: the empty bar is kept
@@ -177,20 +178,21 @@ def test_flows_spot_floor_keeps_a_tiny_spot_volume_out_of_every_column_ranked_by
     assert "TINY" not in spot_pct + spot_up + spot_down and "TINY" in perps
     assert spot_pct[0] == "AERO" and spot_up == ["AERO"] and spot_down == []
     assert all("xyz:NVDA" not in col for col in (spot_pct, perps, spot_up, spot_down))
-    #: THE FLOOR WRITTEN UNDER THE TITLE WITH ITS PERIOD, changed in « Combined with »
+    #: A READING'S COLUMN SAYS ITS MEASURES UNDER ITS NAME (Trade Ideas mandate §4.1); its floor is in « Combined with »
     e = columns.effective(columns.PROPOSED["flows"][2], {"tf": "4h"})
-    assert columns.rule_text(e) == "CVD Spot % > 0 · CVD Perps $ < 0 · Volume Spot $ 4h ≥ $1M · Binance"
+    assert columns.title(e) == "Spot bid" and columns.rule_text(e) == "Spot + · Perps − · Binance"
+    assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h ≥ $1M"
 
 
 def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
-    assert '<div class="cdsc rule">CVD Spot % &gt; 0 · CVD Perps $ &lt; 0 · Volume Spot $ 24h ≥ $1M · Binance</div>' in page
+    assert '<div class="cdsc rule">Spot + · Perps − · Binance</div>' in page
     #: ITS RULE SAYS ITS METRIC: no second line repeating it (one thing, one place)
     assert 'class="chd2"' not in page.split('data-col="2"')[1].split("</section>")[0]
     aero = page.split('data-col="2"')[1].split('data-coin="AERO"')[1].split("</a>")[0]
     assert '+25.5%</div><div class="sub lv">Perps −$284.0K</div>' in aero
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="pxoi", scope=NO_FILTER))
-    assert '<div class="cdsc rule">Price % &lt; 0 · Open interest % &gt; 0</div>' in page
+    assert '<div class="cdsc rule">Price ↓ · OI ↑</div>' in page
     nvda = page.split('data-col="1"')[1].split('data-coin="xyz:NVDA"')[1].split("</a>")[0]
     assert "OI ↑ 42.9%" in nvda
     #: A NAMED COLUMN WHOSE RULE DOES NOT SAY ITS METRIC keeps it under its name
@@ -199,11 +201,12 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config={"columns": [squeeze], "phone": 0, "scope": NO_FILTER})
     assert '<div class="chd2"><span class="cmeta">Volume %</span></div>' in page
     #: A COLUMN OF ONE METRIC keeps its level: the 24h volume under Volume ×
-    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=NO_FILTER))
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="overview", scope=NO_FILTER))
     assert '>7.5×</div><div class="sub lv">$40.0M</div>' in page.split('data-coin="AERO"')[1].split("</a>")[0]
     #: ITS PERIOD SAID WHEN THE BAR'S IS ANOTHER (UX-M2, Vincent 2026-11-11): the 24h volume never read as the 7 days'
     for tf in ("1h", "4h", "7d"):
-        page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), scope=dict(NO_FILTER, tf=tf)))
+        page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="overview",
+                                                                        scope=dict(NO_FILTER, tf=tf)))
         aero = page.split('data-coin="AERO"')[1].split("</a>")[0]
         assert '<div class="sub lv">$40.0M · 24h</div>' in aero, tf
     #: …and under Volume %, the same level (its family); the open interest's, a level now, without a period
@@ -224,16 +227,17 @@ def test_volume_x_ranks_and_filters_markets_at_each_period(tf):
 
 # -- the phone ------------------------------------------------------------------------------------------------------
 
-def test_eight_columns_with_names_of_32_characters_are_each_a_tab_whole():
+def test_eight_columns_with_names_of_32_characters_each_titled_whole_with_its_place():
+    """ON A PHONE THE TITLE IS THE COLUMNS' SWITCHER (Trade Ideas mandate §4.1): no tab bar; each title whole, « 8/8 »."""
     names = [f"Spot + · Perps − watch list no {i}"[:32] for i in range(8)]
     assert all(len(n) == 32 for n in names)
     cfg = {"columns": [{"metric": "price_change", "order": "highest", "name": n} for n in names], "phone": 7,
            "scope": NO_FILTER}
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
-    tabs = page.split('<div class="ctabs" id="oitabs" role="tablist">')[1].split("</div>")[0]
-    assert re.findall(r'data-ct="(\d)"[^>]*>([^<]+)<', tabs) == [(str(i), n) for i, n in enumerate(names)]
-    assert 'data-ct="7" class="on"' in tabs and "+ Column" not in tabs          # eight: no more to add
-    #: THE ACTIVE TAB'S COLUMN IS THE ONE A PHONE SHOWS
+    assert 'id="oitabs"' not in page
+    assert re.findall(r'<span class="ctn">([^<]+)</span>.*?<span class="nth">(\d)/8</span>', page) == [
+        (n, str(i + 1)) for i, n in enumerate(names)]
+    #: THE COLUMN A PHONE SHOWS
     assert '<section class="rd ph" data-col="7">' in page
 
 

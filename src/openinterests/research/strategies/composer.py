@@ -49,6 +49,34 @@ def _level(r: ev.Reading, spec: dict, f: "ev._Facts | None" = None) -> "D | str"
     return D(str(cell["value"]))
 
 
+def stop_of(s: dict, long: bool, *, candle, cs, ref, step, r: ev.Reading, f=None, anchor=None) -> "D | str":
+    """THE STOP OF A COMPOSED PLAN, before its rounding (one place, read by `_plan` and by the trade ideas' judge,
+    `ideas.plan_of`): beyond the signal candle — with a sweep, beyond the rejection's wick (Vincent, 2026-10-12) —,
+    beyond the extreme of the last N candles, beyond a key level, or a share away from the reference."""
+    if s["kind"] == "signal_extreme":
+        wick = anchor if anchor is not None else candle
+        return D(str(wick["low" if anchor else "l"])) - step if long else D(str(wick["high" if anchor else "h"])) + step
+    if s["kind"] == "extreme_n":
+        last = cs[-int(s["n"]):]
+        return min(D(str(k["l"])) for k in last) - step if long else max(D(str(k["h"])) for k in last) + step
+    if s["kind"] == "level":
+        lvl = _level(r, s, f)
+        if isinstance(lvl, str):
+            return lvl
+        return lvl - step if long else lvl + step
+    return (ref * (1 - D(s["share"]))) if long else (ref * (1 + D(s["share"])))
+
+
+def target_of(t: dict, long: bool, *, worst, stop, step, r: ev.Reading, f=None) -> "dict | str":
+    """THE TARGET OF A COMPOSED PLAN, a multiple of the risk or a key level (one place, as `stop_of`)."""
+    if t["kind"] == "r_multiple":
+        return {"price": str(r_target(long, worst, stop, t["r"], step)), "kind": f"{D(t['r']).normalize():f} R"}
+    lvl = _level(r, t, f)
+    if isinstance(lvl, str):
+        return lvl
+    return {"price": str(lvl), "kind": f"{t['period']} {lv.NAMES[t['level']]}"}
+
+
 def statuses(doc: dict, comp: dict, worst, stop, at: str = "the worst allowed entry price") -> dict:
     """§1bis.5: the exploration status, and the execution status with every reason — measured from `worst`, the price
     `at` names (a limit's, in the Builder preview)."""
@@ -219,20 +247,10 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
     if s["kind"] == "c":                                    # C, or the short's C′: one step beyond it
         low = D(str(facts["structure"]["low"]))
         stop = low - plans.price_step(low, sz) if long else low + plans.price_step(low, sz)
-    elif s["kind"] == "signal_extreme":
-        #: WITH A SWEEP, BEYOND THE REJECTION'S WICK — not the emission candle's (Vincent, 2026-10-12)
-        wick = anchor if anchor is not None else candle
-        stop = D(str(wick["low" if anchor else "l"])) - step if long else D(str(wick["high" if anchor else "h"])) + step
-    elif s["kind"] == "extreme_n":
-        last = cs[-int(s["n"]):]
-        stop = min(D(str(k["l"])) for k in last) - step if long else max(D(str(k["h"])) for k in last) + step
-    elif s["kind"] == "level":
-        lvl = _level(r, s, f)
-        if isinstance(lvl, str):
-            return lvl
-        stop = lvl - step if long else lvl + step
     else:
-        stop = (ref * (1 - D(s["share"]))) if long else (ref * (1 + D(s["share"])))
+        stop = stop_of(s, long, candle=candle, cs=cs, ref=ref, step=step, r=r, f=f, anchor=anchor)
+        if isinstance(stop, str):
+            return stop
     #: ON ITS OWN PRICE GRID for a version on its units' closes: one step under C at 9.0 stays 8.9999 when the
     #: reference, 11.3, has a coarser grid — a version before keeps its rounding (timeframe mandate §6)
     stop = stop.quantize(plans.price_step(stop, sz) if v2 else step)
@@ -240,13 +258,10 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         return f"the stop {stop.normalize():f} is not {'under' if long else 'above'} the worst allowed entry price {worst.normalize():f}"
     risk_distance = abs(worst - stop)
     # -- the Target ----------------------------------------------------------------------------
-    if t["kind"] == "r_multiple":
-        target = {"price": str(r_target(long, worst, stop, t["r"], step)), "kind": f"{D(t['r']).normalize():f} R"}
-    elif t["kind"] == "level":
-        lvl = _level(r, t, f)
-        if isinstance(lvl, str):
-            return lvl
-        target = {"price": str(lvl), "kind": f"{t['period']} {lv.NAMES[t['level']]}"}
+    if t["kind"] in ("r_multiple", "level"):
+        target = target_of(t, long, worst=worst, stop=stop, step=step, r=r, f=f)
+        if isinstance(target, str):
+            return target
     else:
         if not daily_full:
             return f"{targets.NO_LEVEL}: the Daily history could not be read"

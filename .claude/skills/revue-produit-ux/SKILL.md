@@ -126,7 +126,12 @@ entre producteur et consommateur. Nommer ce qui n'a pas été observé.
 
 ## 5 bis. Contrôles obligatoires avant de noter
 
-Quatre contrôles, chacun conclu par écrit, même quand le résultat est « rien à signaler » :
+Ils appliquent `docs/LIVRAISON.md`, « Les contrôles de parcours, systématiques » (Vincent, 2026-11-13), qui fait foi :
+parcours suivis dans le navigateur, cohérence d'un même objet entre les pages, rendu final, états utiles (scène isolée
+quand le compte ne les montre pas), tests de comportement pour chaque famille de défaut rencontrée. Vincent n'a pas à
+les demander.
+
+Six contrôles, chacun conclu par écrit, même quand le résultat est « rien à signaler » :
 1. **Écran contre référence validée, ligne par ligne,** pour chaque écran du parcours principal, à 400 et à 1 280 px ;
    les autres écrans à une largeur au moins. Une information validée retirée sans décision est IMPORTANT, et BLOCKER
    si elle manque pour décider.
@@ -136,6 +141,18 @@ Quatre contrôles, chacun conclu par écrit, même quand le résultat est « rie
    est vérifié par un contre-exemple cherché dans le code ou les données.
 4. **Un seul dossier, une seule vérité.** Les documents du dossier (cadrage, inventaire, maquettes, BUILT, REVIEW) se
    contredisent-ils ? Une contradiction sur la règle soumise à validation est un BLOCKER ; ailleurs, IMPORTANT.
+5. **Un même objet, les mêmes chiffres.** Pour chaque objet du parcours (une position, un trade fermé, une idée),
+   relever ses chiffres, son origine et son état sur chaque surface qui le montre, à données et instants comparables ;
+   une différence non comprise à l'écran est IMPORTANT. Puis les **états utiles** : vide, chargement, donnée manquante,
+   refus, utilisateur sans configuration.
+6. **Finition visuelle du rendu final** (Vincent, 2026-11-12 : « pas mal d'éléments d'UI pas très bien faits ou mal
+   alignés »). **Une revue fonctionnelle favorable ne clôt jamais la vérification visuelle** : elle se fait à part, avec
+   le skill `frontend-design`, sur chaque surface modifiée, à 400 et à 1 280 px, **menus et panneaux ouverts compris**.
+   Regarder chaque capture soi-même et noter : alignements (bords gauches communs, colonnes), espacements, largeurs
+   (colonne centrée des pages du compte, aucun formulaire collé à gauche), typographie (échelle `--oi-fs-*`), contrôles
+   identiques aux composants validés (cartes `pcard`/`prow`, champs des feuilles, boutons `btn`), **aucun texte rogné ni
+   élément masqué**. Un défaut visuel ordinaire se corrige avant de présenter ; le bilan sépare la qualité des parcours
+   de la qualité visuelle.
 
 Chaque contrôle se conclut en une ou deux lignes. Un défaut que le builder a lui-même noté « ouvert » reste un défaut. Il est corrigé avant de présenter s'il est
 ordinaire. S'il est matériel, il va dans les arbitrages.
@@ -174,6 +191,13 @@ les écrans :
 
 Après l'auto-revue et avant de présenter à validation, confier la revue à un **agent distinct, à contexte neuf**, dans
 les budgets et limites du mandat. Consigne type : [revue-independante.md](references/revue-independante.md).
+
+**Codex tient cette revue quand il convient** (`docs/LIVRAISON.md`, « La chaîne de qualité », qui fait foi) : au cadrage,
+`python3 scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <consigne>` ; sur du code, `… code --cwd
+<worktree> --base origin/main`, ou `… adversarial --focus "<garanties>"` pour les ordres, le capital, les autorisations
+et l'isolation. Seul le code de sortie 0 est une revue obtenue ; sinon l'échec se dit et le repli est l'agent à contexte
+neuf, nommé comme tel. La sortie se garde dans le dossier de revue ; `REVIEW.md` et la PR disent l'outil, la tête, l'issue
+et le sort des constats.
 
 - **Ce qu'il reçoit :** le besoin de l'utilisateur, les décisions ratifiées, le mandat et les sources d'autorité, les
   artefacts sur la tête exacte (code, captures, tests). Il forme son premier avis **avant** de lire l'auto-revue.

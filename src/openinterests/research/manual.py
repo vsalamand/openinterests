@@ -76,6 +76,28 @@ def ended(root, approval_dir, m: dict) -> bool:
         return False
 
 
+def filled(root, approval_dir, m: dict) -> bool:
+    """Did any attempt of the manual trade `m` fill, in the trader's log? Unread: True — an order that may have filled
+    never gives its idea back (Trade Ideas mandate §4.3)."""
+    if approval_dir is None:
+        return True
+    from openinterests.research import recommendations_telegram as rt
+    from openinterests.research.machine.l4 import registry
+    from openinterests.research.machine.l4.lifecycle import PROPOSEE
+    from openinterests.research.momentum_breakout import trader
+    try:
+        lines = registry.read(Path(approval_dir) / rt.INTENTIONS)
+        trades = registry.read(trader.paths(root)["trades"])
+        if lines["verdict"] not in (registry.INTACT, registry.ABSENT) \
+                or trades["verdict"] not in (registry.INTACT, registry.ABSENT):
+            return True
+        tries = {l["intention_id"] for l in lines.get("lines") or () if l.get("event") == PROPOSEE
+                 and rt.is_manual(l) and rt.rec_id_of(l) == m["id"]}
+        return any(l.get("intention_id") in tries and l.get("event") == "entry" for l in trades.get("lines") or ())
+    except Exception:                                   # noqa: BLE001 — unread: may have filled
+        return True
+
+
 #: A PRICE AS IT IS SHOWN (manual trade mandate §0septies.1, 2026-11-03): « $76,541 » typed back is read — the
 #: dollar sign, and commas between groups of three digits; nothing else (« 76.541,5 » is no price here)
 _SHOWN = re.compile(r"\$?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
@@ -124,7 +146,8 @@ def _text(x: D) -> str:
 
 
 def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms: int,
-           approval_dir=None, assisted_prices=None, page: bool = False, risk_usd=None, leverage=None) -> dict:
+           approval_dir=None, assisted_prices=None, page: bool = False, risk_usd=None, leverage=None,
+           origin=None) -> dict:
     """THE RECORD OF A MANUAL TRADE, written once (`build`), one under way per market — with its assisted prices'
     options, recomputed until Confirm (§1.3). Refused, nothing written."""
     m = build(coin=coin, direction=direction, entry=entry, stop=stop, target=target, now_ms=now_ms)
@@ -137,6 +160,10 @@ def create(root, *, coin: str, direction: str, entry: dict, stop, target, now_ms
         m["forced_leverage"] = _leverage(leverage)
     if assisted_prices:
         m["assisted"] = assisted_prices
+    #: ITS IDEA (Trade Ideas mandate §7): the idea it was prepared from — its strategy and its four parts as they were at
+    #: its birth, their fingerprint —, copied by the page at « Use this plan »; a free trade has none
+    if origin:
+        m["idea"] = _origin(origin)
     #: MADE IN A PAGE (2026-11-09, SOL): until Confirm it is that page's preparation, reset at the next visit as its
     #: draft was; one a tool writes (False) is kept — a record without the mark predates it, and is reset
     m["page"] = bool(page)
@@ -178,6 +205,34 @@ def build(*, coin: str, direction: str, entry: dict, stop, target, now_ms: int) 
          "stop": _text(sl), "target": {"price": _text(tp), "kind": "price"},
          "ends": {"contract": True, "fails": []}, "verdicts": [], "events": []}
     return m
+
+
+#: AN IDEA'S ORIGIN AS A TRADE KEEPS IT (Trade Ideas mandate §7): its identity, its strategy, its version and fingerprint,
+#: its close, and its parts as judged at its birth — bounded, each a known shape
+_ORIGIN = {"idea": 160, "strategy": 40, "name": 60}
+
+
+def _origin(o) -> dict:
+    if not isinstance(o, dict):
+        raise Refused("an origin is an idea")
+    out = {}
+    for k, n in _ORIGIN.items():
+        if not isinstance(o.get(k), str) or not 0 < len(o[k]) <= n:
+            raise Refused("an origin names its idea and its strategy")
+        out[k] = o[k]
+    for k in ("version", "close_ms"):
+        if not isinstance(o.get(k), int) or isinstance(o.get(k), bool):
+            raise Refused("an origin has its version and its close")
+        out[k] = o[k]
+    if not isinstance(o.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", o["sha256"]):
+        raise Refused("an origin has its fingerprint")
+    out["sha256"] = o["sha256"]
+    parts = o.get("parts")
+    if not isinstance(parts, list) or not parts or len(parts) > 8 or len(json.dumps(parts)) > 4000 \
+            or not all(isinstance(p, dict) and p.get("role") in ("context", "precondition", "setup") for p in parts):
+        raise Refused("an origin has its four parts")
+    out["parts"] = parts
+    return out
 
 
 # -- the preparation of an asset (manual trade process mandate, revision 6, §0quinquies.8, lot 2) ------------------
@@ -269,11 +324,16 @@ def save_draft(root, coin: str, changes: dict, *, now_ms: int) -> dict:
             for k in ("entry", "stop", "target"):
                 for x in (k, f"{k}_from", f"{k}_opt", f"{k}_why"):
                     d.pop(x, None)
+            d.pop("origin", None)                       # another side is no longer the idea's plan
         d["direction"] = changes["direction"]
     if "kind" in changes:
         if changes["kind"] not in KINDS:
             raise Refused("Market or Limit")
         d["kind"] = changes["kind"]
+    #: « USE THIS PLAN » (Trade Ideas mandate §5.3, §7): the idea's plan and its origin, from the page — kept with the
+    #: preparation until Approve writes them on the trade; nothing in it is ever read again from the ideas
+    if "origin" in changes:
+        d["origin"] = _origin(changes["origin"]) if changes["origin"] else None
     #: THE RISK FORCED FOR THIS TRADE (Portfolio mandate rev. 3 §1.6; R6 §2.2): a positive dollar amount, or empty for
     #: the Profile's; its cap, the max loss, is the sizing's (`profile.attach`), read when the figures are computed
     if "risk" in changes:

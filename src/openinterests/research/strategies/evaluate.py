@@ -560,7 +560,7 @@ def _generic(f, c, r):
     e, w = c["element"], registry.window(c)
     if e in ("m.structure_abc", "m.structure_abc_short") and f.last:
         return _structure(f, w, short=e == "m.structure_abc_short")
-    if e in ("m.reading", "m.data"):
+    if e in ("m.reading", "m.data", "m.level"):
         return _data(r, c)
     if e == "level.condition" and sw.is_sweep(c):
         return _sweep(r, c, f)
@@ -717,7 +717,12 @@ def _data(r: Reading, c: dict):
         if got == "unknown":
             return UNDECIDABLE, None, None, f"{p['reading']} · {p['window']} not read"
         return (PASS if got == "in" else FAIL), p["reading"], r.at_ms, None
-    x = columns.value(r.markets, p["metric"], p["window"])
+    if c["element"] == "m.level":
+        x = readings.level_gap(r.markets, p["level"])
+        if x is None:
+            return UNDECIDABLE, None, None, f"price vs {p['level']} not read"
+        return (PASS if columns.holds(x, c["comparison"], c["values"]) else FAIL), str(x), r.at_ms, None
+    x = readings.measure(r.markets, p["metric"], p["window"])
     name = metrics.REGISTRY[p["metric"]]["name"]
     if x is None:
         return UNDECIDABLE, None, None, f"{name} · {p['window']} not read"

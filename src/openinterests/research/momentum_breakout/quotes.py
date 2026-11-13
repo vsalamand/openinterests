@@ -150,6 +150,15 @@ def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage,
     if why:
         return why
     lim = float(q["limit_px"])
+    #: NEVER AN ORDER THAT OPENS PAST ITS OWN STOP (decision B, to ratify by Vincent; GPT review of UX-I2): the book read
+    #: at the send — the ask for a long, the bid for a short — at or beyond the plan's stop is refused, whatever the order;
+    #: a move after this read is not covered
+    stop = plan.get("initial_stop")
+    if stop is not None and book is not None:
+        short = q.get("side") == "short"
+        if (float(book) >= float(stop)) if short else (float(book) <= float(stop)):
+            return (f"the {_pre()}{'bid' if short else 'ask'} {tn._px(book)} is "
+                    f"{'at or above' if short else 'at or under'} the stop {tn._px(stop)}")
     if q.get("tif"):
         pass                                        # prepared: a limit rests, or B waits its trigger — no book bound (M3)
     elif q.get("side") == "short":

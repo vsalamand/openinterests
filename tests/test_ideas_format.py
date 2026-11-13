@@ -23,16 +23,19 @@ def _sign(m, op):
 
 
 FLOOR = {"metric": "volume_spot", "op": "at_least", "v": ["1M"]}
-#: MARKETS' READING COLUMNS AS VALIDATED AT UX-M2 (2026-11-11), written out: the shared table must give them exactly
+#: MARKETS' READING COLUMNS, written out: their conditions as validated at UX-M2 (2026-11-11), their names the standard
+#: readings' (Trade Ideas mandate §4.1, lot C)
+def _rc(n, m, o, where):
+    return {"metric": m, "order": o, "where": where, "name": n, "reading": n}
+
+
 FROZEN = {
-    "pxoi": [{"metric": "price_change", "order": o, "name": n, "where": [_sign("price_change", p), _sign("oi_change", q)]}
-             for n, o, p, q in (("Price ↑ · OI ↑", "highest", "above", "above"), ("Price ↓ · OI ↑", "lowest", "below", "above"),
-                                ("Price ↑ · OI ↓", "highest", "above", "below"), ("Price ↓ · OI ↓", "lowest", "below", "below"))],
+    "pxoi": [_rc(n, "price_change", o, [_sign("price_change", p), _sign("oi_change", q)])
+             for n, o, p, q in (("Long build-up", "highest", "above", "above"), ("Short build-up", "lowest", "below", "above"),
+                                ("Short covering", "highest", "above", "below"), ("Long unwinding", "lowest", "below", "below"))],
     "flows": [{"metric": "spot_cvd_pct", "order": "highest", "where": [FLOOR]}, {"metric": "cvd_perps", "order": "highest"},
-              {"metric": "spot_cvd_pct", "order": "highest", "name": "Spot + · Perps −",
-               "where": [_sign("spot_cvd_pct", "above"), _sign("cvd_perps", "below"), FLOOR]},
-              {"metric": "spot_cvd_pct", "order": "lowest", "name": "Spot − · Perps +",
-               "where": [_sign("spot_cvd_pct", "below"), _sign("cvd_perps", "above"), FLOOR]}],
+              _rc("Spot bid", "spot_cvd_pct", "highest", [_sign("spot_cvd_pct", "above"), _sign("cvd_perps", "below"), FLOOR]),
+              _rc("Spot offer", "spot_cvd_pct", "lowest", [_sign("spot_cvd_pct", "below"), _sign("cvd_perps", "above"), FLOOR])],
 }
 
 
@@ -116,7 +119,9 @@ def _simple(**comp):
 @pytest.mark.parametrize("change,why", [
     (lambda d: d["result"]["composition"].update(direction="short"), "one trigger"),
     (lambda d: d["result"]["composition"].update(ends="contract"), "simple strategy's plan"),
-    (lambda d: d["result"]["composition"].update(stop={"kind": "extreme_n", "n": "5"}), "beyond the trigger candle"),
+    (lambda d: d["result"]["composition"].update(stop={"kind": "c"}), "beyond the trigger candle"),
+    (lambda d: d["result"]["composition"].update(stop={"kind": "extreme_n", "n": "0"}), "the extreme of N candles"),
+    (lambda d: d["result"]["composition"].update(target={"kind": "key_level"}), "a multiple of R or a key level"),
     (lambda d: d["result"]["composition"]["configuration"].update(timeframe="1h"), "4h or Daily"),
     (lambda d: d["selection"]["criteria"][2]["params"].update(window="1D"), "one trigger"),
     (lambda d: d["selection"]["criteria"].pop(2), "one trigger"),
@@ -151,3 +156,65 @@ def test_data_conditions_stay_out_of_the_builder_until_its_four_parts():
     listed = {m["id"] for f in catalogue.payload()["families"] for m in f["metrics"]}
     assert not listed & set(doc.DATA_ELEMENTS)
     assert not set(doc.EDITABLE_ELEMENTS) & set(doc.DATA_ELEMENTS)
+
+
+def test_context_and_setup_read_every_family_measure_and_level_of_data():
+    """Vincent's GO (UX-I2): « Context et Setup doivent reprendre les familles, mesures et lectures de Data » — every
+    measure Data shows by family, read in its own unit (RSI and ADX on the period's candles, Funding per hour, the day's
+    volatility), the price against a level of Data in %, a card switched off kept but never read."""
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import metrics, readings
+    from openinterests.research.strategies import evaluate as ev, starting
+    shown = {m for f in metrics.FAMILIES for m in f["metrics"]} - {"ob_depth"}          # the book: the browser's, live
+    assert set(doc.DATA_METRICS) == shown and set(readings.MEASURES) == {f["id"] for f in metrics.FAMILIES}
+    row = {"rsi": {"1D": D("72")}, "funding": D("0.0001"), "volatility": {"1D": D("3.1")}, "mark": D("110"),
+           "levels": {"EMA 200 · 1W": D("100")}, "volume": D("9e6")}
+    assert readings.measure(row, "rsi", "24h") == D("72") and readings.measure(row, "funding", "7d") == D("0.01")
+    assert readings.measure(row, "volatility", "1h") == D("3.1") and readings.level_gap(row, "EMA 200 · 1W") == D("10.00")
+    rules = starting.simple_rules({"direction": "long", "unit": "4h", "n": "20",
+                                   "context": [{"reading": "Spot bid", "window": "24h", "on": False},
+                                               {"level": "EMA 200 · 1W", "op": "above", "value": "0"}],
+                                   "setup": [{"metric": "rsi", "window": "24h", "op": "above", "value": "70"}]})
+    crit = rules["selection"]["criteria"]
+    assert crit[0]["enabled"] is False and crit[1]["element"] == "m.level"
+    r = ev.Reading(coin="X", signal_candle_ms=0, at_ms=1, four_hours=[], candles={}, closed_at_ms=0, markets=row)
+    assert ev.judge(crit[1], r).state == ev.PASS and ev.judge(crit[2], r).state == ev.PASS
+    with pytest.raises(ValueError, match="at least one Condition"):
+        starting.simple_rules({"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h",
+                                                                                "on": False}]})
+
+
+@pytest.mark.parametrize("stop,target,want_stop,want_target", [
+    ({"kind": "extreme_n", "n": "10"}, {"kind": "r_multiple", "r": "2.5"}, {"kind": "extreme_n", "n": "10"},
+     {"kind": "r_multiple", "r": "2.5"}),
+    ({"kind": "share", "share": "3"}, {"kind": "level", "level": "prev_high", "period": "Weekly"},
+     {"kind": "share", "share": "0.03"}, {"kind": "level", "level": "prev_high", "period": "Weekly"}),
+    ({"kind": "level", "level": "prev_low", "period": "Daily"}, {"kind": "r_multiple", "r": "20"},
+     {"kind": "level", "level": "prev_low", "period": "Daily"}, {"kind": "r_multiple", "r": "20"}),
+])
+def test_the_builder_s_stop_and_target_are_the_plan_of_section_6_4(stop, target, want_stop, want_target):
+    """§6.4: the Stop beyond the trigger candle, N candles' extreme, a key level or a share; the Target in R or at a key
+    level — written plainly (« 10 », never « 1E+1 ») and valid as rules."""
+    from openinterests.research.strategies import starting
+    rules = starting.simple_rules({"direction": "long", "unit": "4h", "n": "20", "stop": stop, "target": target,
+                                   "context": [{"reading": "Spot bid", "window": "24h"}]})
+    comp = rules["result"]["composition"]
+    assert (comp["stop"], comp["target"]) == (want_stop, want_target)
+    assert doc.validate(dict(rules, schema=doc.SCHEMA, id="x", name="X", version=1, from_version=None, created_at=NOW,
+                             rules_text="")) == []
+
+
+def test_a_stop_in_percent_names_the_trigger_close_it_is_computed_from():
+    """GPT review of UX-I2: the % stop is a share of the trigger's close (`composer.stop_of`, its reference) — close 100,
+    entry bound 101, stop 3 % → 97 —, so the fiche, the Builder's summary and its sheet name the trigger close, never
+    the entry."""
+    from decimal import Decimal as D
+    from openinterests.research import ideas
+    from openinterests.research.strategies import builder_simple, playbook
+    p = ideas.plan_of(True, "100", {"l": "98", "h": "100.5"}, max_over="0.01", sz=2, stop={"kind": "share", "share": "0.03"},
+                      target={"kind": "r_multiple", "r": "2"})
+    assert (D(p["entry"]), D(p["stop"])) == (D("101"), D("97"))
+    assert playbook.stop_words({"kind": "share", "share": "0.03"}, True) == "3 % below the trigger close"
+    assert playbook.stop_words({"kind": "share", "share": "0.03"}, False) == "3 % above the trigger close"
+    assert "the entry" not in builder_simple.SCRIPT and "% from the trigger close" in builder_simple.SCRIPT
+    assert '" % "+(lo()?"below":"above")+" the trigger close"' in builder_simple.SCRIPT

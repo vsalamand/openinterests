@@ -45,7 +45,7 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-10)
+## 2 · Position actuelle (2026-11-12)
 
 **Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 ; les campagnes de
 qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TESTNET.md` §6) :
@@ -56,9 +56,13 @@ Inchangés : la confirmation par l'utilisateur de chaque ordre, le risque du Pro
 le contrôle de retrait. Mainnet garde son propre GO.
 
 **Seuls les trades manuels sont présentés** (Vincent, 2026-11-03) ; les propositions des stratégies sont masquées.
-Le mandat Trade Ideas (ratifié le 2026-11-12) lève la pause pour les idées seulement, à mesure de ses lots.
+Le mandat Trade Ideas (ratifié le 2026-11-12) lève la pause pour les idées seulement : une idée n'est jamais une
+proposition, l'utilisateur prend son plan et confirme son ordre.
 
-**En service sur le VPS : `83775b67`** (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
+**En service sur le VPS : `97366b44`** (2026-11-12 ~21:10 UTC, Testnet, par `scripts/deploy_testnet.sh`) : **Trade
+Ideas**, validé par Vincent sur les vrais écrans le 2026-11-12 (« Écrans validés, avec le raccord du Stop en pourcentage
+décrit sur eff86e6c. », #1294 ; mandat `docs/machine/IDEAS-MANDATE.md` rév. 7 et son amendement du soir) — voir §4.
+Avant lui, `53664c5a` (lots A et B, le juge des idées) puis `32d2b879` (métriques) ; et `83775b67` (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
 écrans le 2026-11-10 (#1267, mandat `docs/machine/PORTFOLIO-MANDATE.md` rév. 3.4, contrat de capital R6 #1264) :
 - Markets · Portfolio, la puce du compte ; Positions en une liste (« Not managed », « Pending order ») ; Stats ;
   Trade journal par trades fermés ; Risk et Set my risk ; Playbook ; Settings ;
@@ -197,13 +201,17 @@ volume à l'ordinateur, les fenêtres sont modales au clavier (#1275).
   l'actif, où ils sont ;
 - le téléphone inchangé, hormis le pourcentage du P&L (le ROE).
 
-**DORA, semaine au 2026-11-10** (`scripts/dora_week.py`, sources de `docs/LIVRAISON.md`, « DORA ») :
-- Change Lead Time, premier commit → merge sur `main` : médiane 14 min, 90e percentile 2,4 h sur 79 PR (cibles : sous
-  une heure, sous quatre heures) ;
-- Deployment Frequency : 79 merges sur `main` en sept jours ;
-- Change Fail Rate : 1 % (1 PR sur 79 se dit correctif d'une précédente, par son titre) ;
-- Failed Deployment Recovery Time : inconnu (un correctif ne nomme pas la PR qu'il répare de façon lisible par machine) ;
-- Deployment Rework Rate : 42 % (33 PR sur 79 ont relancé leurs tests au moins une fois).
+**DORA, semaine au 2026-11-13** (skill `dora`, `scripts/dora_week.py` ; la semaine d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge sur `main`, médiane 21 min, 90e percentile 2,9 h sur 72 PR [12 min · 1,5 h sur 85]
+  (cibles sans capital : sous une heure, sous quatre heures — tenues) ; jusqu'à la **mise à jour du dépôt VPS**, médiane
+  1,9 h, 90e percentile 13,2 h [2,1 h · 23,6 h] ; **mise en service : inconnue** (l'avance du dépôt précède les
+  redémarrages et les contrôles ; aucune preuve de mise en service réussie n'est gardée) ;
+- Deployment Frequency : 72 merges sur `main`, 29 mises à jour du dépôt VPS en sept jours [85 · 33] ;
+- Change Fail Rate : 4 % (3 PR sur 72 se disent correctifs, par leur titre — un correctif autrement titré échappe) [1 %] ;
+- Failed Deployment Recovery Time : aucun retour arrière ; un échec corrigé en avant n'est pas identifié [idem] ;
+- Deployment Rework Rate : 44 % (32 PR sur 72 ont relancé leurs tests ; toute relance compte, réépinglages d'écrans et
+  relances instables compris) [32 %] — à relire la semaine prochaine : la chaîne de qualité doit faire baisser les
+  correctifs sans gonfler les reprises.
 
 ## 3 · Pourquoi cette étape
 
@@ -219,17 +227,36 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Chantier en cours (depuis le 2026-11-12) : Trade Ideas** — « Quels sont mes prochains trades, pourquoi, et qu'est-ce
-que j'attends pour agir ? » Mandat `docs/machine/IDEAS-MANDATE.md`, révision 7, **ratifié par Vincent le 2026-11-12**
-(« ok ratifié et go ») après la revue GPT ciblée (4/5, objection fermée) ; cadrage, maquettes version 7.6 et revues :
-`openinterests-reviews/55-approach-plan-cadrage/`, page https://claude.ai/artifact/RXFnzjDD3qEt59RoMVkFjZ.
-- Trois stratégies simples actives à l'installation, non évaluées : Spot bid · Breakout, Short build-up · Breakdown,
-  Volume spike · Breakout ; leurs idées dans Markets (Explore, Trade Ideas), sur la page de l'actif (carte centrée sur
-  la décision) et dans le récapitulatif Telegram existant ; « Use this plan » pré-remplit un ordre limite à la borne
-  du plan ; Data gagne le bloc « Readings », les moyennes mobiles, les VWAP et la volatilité contre son historique.
-- Lots A → B → (C ‖ D) → E et E+ → G → F ; 3 450 – 5 000 lignes, 10 à 14 PR, arrêt au 18e jour après le premier
-  commit. Un checkpoint, **UX-I2** : les vrais écrans des sept parcours sur Testnet, avec les preuves du §11.
-- Opus construit ; A et B, sans écran, se mergent sur CI verte et se déploient sous l'autorisation permanente Testnet.
+**Livré et déployé le 2026-11-12 : Trade Ideas** — « Quels sont mes prochains trades, pourquoi, et qu'est-ce que
+j'attends pour agir ? » Mandat `docs/machine/IDEAS-MANDATE.md`, révision 7, ratifié le 2026-11-12, et son amendement du
+soir (garde à l'envoi ratifiée, Builder du §6.4 sur les composants du Builder validé, onglets de Portfolio, heures).
+Lots A–G : #1292, #1293, #1294 ; **validés par Vincent à UX-I2** (vrais écrans `openinterests-reviews/56-trade-ideas-ux-i2/`,
+page https://claude.ai/artifact/ExYuiZ4rZfHdgpn2wdWiNm) ; **en service sur Testnet `97366b44`**. Ce qui est en service :
+- trois stratégies simples actives, non évaluées (Spot bid · Breakout, Short build-up · Breakdown, Volume spike ·
+  Breakout), jugées par la passe horaire à la clôture que cette passe couvre (75 min) ; leurs idées dans Markets
+  (Explore, Trade Ideas), sur la page de l'actif (carte, « Why »), dans le récapitulatif Telegram ;
+- « Use this plan » : un ordre limite à la borne du plan, confirmé par l'utilisateur ; l'origine portée jusqu'à la
+  position ; **la garde à l'envoi** refuse un ordre dont le dernier carnet lu a passé le stop (elle ne couvre pas un
+  mouvement après cette lecture) ; Funding en un montant signé ;
+- Data : « Readings », un résumé par famille ; Price en dernier ; moyennes 1D et 1W, VWAP 1D/7D/30D, volatilité contre
+  ses 90 jours ; la période dite une fois ;
+- Portfolio : des onglets sur chaque page (plus de bouton retour) ; le Playbook (liste, fiche, Builder des quatre
+  temps sur les composants du Builder validé : Context et Setup sur les familles, mesures, lectures et niveaux de Data,
+  Plan du §6.4, aperçu calculé comme les idées produites) ;
+- vérifié après déploiement : six services actifs, pages servies à 200 (Playbook, fiche, Builder, Notifications,
+  Markets, Journal, Settings), aucune idée tardive affichée, l'aperçu servi (350 marchés jugés), registre d'incidents
+  sans nouvel incident ; **première passe horaire du nouveau code** (21:20 UTC) : 350/350 marchés en 804 s, poids 7 371
+  (référence 797 s, 7 313 : +1 %), 0 idée née, les 2 idées tardives encore ouvertes terminées « late », récapitulatif
+  sans erreur.
+
+**Limites, dites à la mise en service** : les 3 idées réelles de la première passe (GOLD, MSTR, NATGAS) ont été jugées
+trop tard — elles ne s'affichent nulle part ; aucune idée réelle n'est à l'écran avant la prochaine clôture qui en
+donne une ; la profondeur du carnet n'est pas une condition (lue en direct par le navigateur) ; l'ancienne liste du
+Playbook reste dans le code, non servie, pour un nettoyage séparé ; deux défauts visuels antérieurs restent pour une
+correction séparée — le tableau Position coupé à 1 280 px, la légende du graphique au téléphone.
+
+**Ensuite** : observer les premières idées réelles recevables (à chaque clôture 4H et Daily) ; la correction séparée des
+deux défauts visuels ; le nettoyage de l'ancienne liste ; le cadrage de la bêta Mainnet reste séparé.
 
 **Livré et déployé le 2026-11-11 : mieux comprendre et utiliser les métriques** (mandat
 `docs/machine/METRICS-MANDATE.md`, révision 4 ; cadrage et maquettes `openinterests-reviews/54-metrics-cadrage/`,

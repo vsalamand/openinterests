@@ -96,8 +96,11 @@ def bar(scope: dict, view: "str | None" = None) -> str:
              if types else "")
             + "".join(f'<span class="gtag">{h(chip_text(c, tf))}<button type="button" aria-label="Remove" data-g="unwhere" '
                       f'data-m="{c["metric"]}">×</button></span>' for c in where))
-    phone = (f'<div class="gfr">{vw}<button type="button" class="gch gfil{" on" if n else ""}" data-g="sheet">{FUNNEL}Filters'
-             + (f" ({n})" if n else "") + "</button>" + tfc + "</div>" + (f'<div class="gtags">{tags}</div>' if tags else ""))
+    #: ON A PHONE, ONE LINE (Trade Ideas mandate §4.1, Vincent 2026-11-12: « on devrait arriver à tenir sur 1 seule
+    #: ligne »): the view, the period, the filters as an icon with their number — read and removed in their sheet
+    del tags
+    phone = (f'<div class="gfr">{vw}{tfc}<button type="button" class="gch gfil{" on" if n else ""}" data-g="sheet" '
+             f'aria-label="Filters">{FUNNEL}' + (f"{n}" if n else "") + "</button></div>")
     return f'<div class="gfd">{row}</div><div class="gfm">{phone}</div>'
 
 
@@ -199,9 +202,7 @@ function draw(){var sc=S(),ty=sc.types||[],wh=sc.where||[],tf=sc.tf||"24h",by={}
    +STANDING.map(function(m){return '<button type="button" class="gch'+(by[m]?" on":"")+'" data-g="ed" data-m="'+m+'">'+esc(by[m]?chip(by[m]):label({metric:m}))+CHEV+"</button>";}).join("")
    +wh.filter(function(c){return STANDING.indexOf(c.metric)<0;}).map(function(c){return '<button type="button" class="gch on" data-g="ed" data-m="'+c.metric+'">'+esc(chip(c))+CHEV+"</button>";}).join("")
    +'<button type="button" class="gch gadd" data-g="add">+ Filter</button>'+(ty.length||wh.length?'<button type="button" class="gclr" data-g="clear">Clear</button>':"");
-  var tags=(ty.length?'<span class="gtag">'+esc(tword(ty))+'<button type="button" aria-label="Remove" data-g="untype">×</button></span>':"")
-   +wh.map(function(c){return '<span class="gtag">'+esc(chip(c))+'<button type="button" aria-label="Remove" data-g="unwhere" data-m="'+c.metric+'">×</button></span>';}).join("");
-  G.innerHTML='<div class="gfd">'+row+'</div><div class="gfm"><div class="gfr">'+vchip()+'<button type="button" class="gch gfil'+(n?" on":"")+'" data-g="sheet">'+FUN+"Filters"+(n?" ("+n+")":"")+"</button>"+tfc+"</div>"+(tags?'<div class="gtags">'+tags+"</div>":"")+"</div>";}
+  G.innerHTML='<div class="gfd">'+row+'</div><div class="gfm"><div class="gfr">'+vchip()+tfc+'<button type="button" class="gch gfil'+(n?" on":"")+'" data-g="sheet" aria-label="Filters">'+FUN+(n?String(n):"")+"</button></div></div>";}
 //: THE TOAST, the asset page's (Vincent, 2026-11-08: the web's standard)
 function toast(title,line){var t=document.createElement("div");t.className="oitoast no";t.setAttribute("role","status");
   t.innerHTML="<i></i><div><b>"+esc(title)+"</b><span>"+esc(line||"")+"</span></div>";document.body.appendChild(t);

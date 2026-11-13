@@ -558,12 +558,15 @@ def target_sale_skipped(number: int, coin: str, *, why_text: str) -> str:
 
 
 def exited(number: int, coin: str, *, reason: str, res: dict, page=None) -> str:
-    """The trade's end, in the card's grammar: its NET after the fills, their fees and the funding really paid, and
-    its R (Vincent, 2026-10-14, « ok sur tout »: no longer « funding apart »); the funding unread, « — », never the
-    gross; then the size and the average entry and exit."""
-    net, funding = res.get("net_usd"), res.get("funding_usd")
-    head = (f"Net <b>{esc(fmt_usd(net))}</b>"
-            + (f" · <b>{esc(tg._r1(res['r_net']))}R</b>" if res.get("r_net") is not None else "")
+    """The trade's end, in the card's grammar: its NET AS HISTORY SAYS IT (Vincent, 2026-11-13, D2: « même définition du
+    résultat et du R que dans History ; funding présenté séparément, avec son signe ») — the fills' result after their
+    fees, its R on the initial risk —; the funding really paid apart, signed, « — » unread; then the size and the
+    average entry and exit."""
+    funding = res.get("funding_usd")
+    net = None if res.get("pnl_usd") is None else D(str(res["pnl_usd"])).quantize(D("0.01"))
+    #: ITS R, `result`'s: the result after fees over the risk at the initial stop — History's (`portfolio_page.r_of`)
+    r = None if net is None or res.get("r") is None else D(str(res["r"]))
+    head = (f"Net <b>{esc(fmt_usd(net))}</b>" + (f" · <b>{esc(tg._r1(r))}R</b>" if r is not None else "")
             if net is not None else "Net <b>—</b>")
     exit_ = (f" → exit <b>{esc(_px(res['avg_exit'].quantize(D('0.000001'))))}</b>"
              if res.get("avg_exit") is not None else "")

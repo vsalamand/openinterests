@@ -1,5 +1,30 @@
 # Trade Ideas — « Quels sont mes prochains trades, pourquoi, et qu'est-ce que j'attends pour agir ? » — mandat exécutable du builder (Opus) — révision 7 du 2026-11-12
 
+*Amendement du 2026-11-13, décisions de Vincent après la revue des parcours (« Oui à la fusion de Context et Setup.
+Appelle le volet "Conditions" » ; « Diagnostic du Builder : maquette validée comme direction » ; « Telegram aligné sur
+D2 : oui ») : (1) **trois temps** — **Conditions** (ce qui doit être vrai, regroupé selon les familles de Data, Price en
+dernier comme Data), **Trigger**, **Plan** — sur le Builder, la fiche et la carte d'idée ; Context et Setup étaient jugés
+de la même façon à la clôture du déclencheur : chaque condition garde son rôle enregistré, sa période, son seuil et son
+interrupteur, si bien que les règles, les idées jugées et les idées passées restent les mêmes ; « au moins une
+Condition » remplace « au moins un Context » ; (2) **le « Check » du Builder remplace l'aperçu** : à toute heure, sur ce
+que la passe horaire a gardé, l'entonnoir Conditions → Trigger (tiennent, ne tiennent pas, données insuffisantes), la
+liste des marchés où les Conditions tiennent, l'instant des données ; aucune idée créée ; à part, les idées réellement
+produites à la dernière clôture par les règles en service — jugée, données en retard, pas encore jugée, fenêtre passée —,
+avec leur version, jamais prêtées au brouillon ; la passe note comment elle a jugé chaque clôture (`how`) ; (3) **le
+message Telegram de fin d'un trade** dit le net et le R de History (D2), le funding à part et signé.*
+
+*Amendement du 2026-11-12 au soir, décisions de Vincent au checkpoint UX-I2 (« GO pour terminer les trois points :
+navigation, heures et Builder conforme au mandat, en reprenant les composants du Builder déjà validé. Oui également à la
+garde à l'envoi, avec sa limite clairement dite ») :
+(1) **la garde à l'envoi est ratifiée** — exception à la décision 5 du §13 : à l'envoi d'un ordre préparé, le dernier
+carnet lu (ask d'un Long, bid d'un Short) au niveau du stop ou au-delà refuse l'ordre ; elle ne garantit rien d'un
+mouvement après cette lecture ; (2) **le Builder du §6.4 reprend les composants du Builder validé** (maquettes 42
+rév. 4) : Context et Setup sur les familles, mesures, lectures et niveaux de Data ; le Plan complet du §6.4 dans les
+genres de `composition.py`, calculé par les fonctions du composer (`stop_of`, `target_of`) pour les idées comme pour
+l'aperçu ; le périmètre réduit (Stop sous la bougie, Target en R) est abandonné ; (3) **Portfolio a des onglets
+persistants** (Portfolio · Risk · Trade journal · Playbook · Settings), sans bouton retour, comme Hyperliquid et
+pump.fun ; (4) **les heures** : l'âge d'une idée en relatif (« 3h ago »), les instants dans le fuseau de l'appareil.*
+
 *Projet du 2026-11-12, **révision 7, RATIFIÉE par Vincent le 2026-11-12** (« ok ratifié et go », après la revue GPT
 ciblée de 7.6, 4/5, dont la seule objection est fermée au §5.5 et à la preuve 13). Rédigée par Opus à partir du relais de
 Fable (`HANDOFF-OPUS.md`) et des décisions de Vincent mot pour mot (`DECISIONS-2026-11-12.md`, `-SUITE.md`,

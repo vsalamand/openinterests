@@ -446,6 +446,8 @@ class Editor:
             store.observe(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
+        if store.simple(self.root, ident):              # the Playbook's switch (Trade Ideas mandate §6.1)
+            return {"id": ident, "observed": store.observed(self.root).get(ident)}
         return self.draft(ident)
 
     def unobserve(self, ident) -> dict:
@@ -453,6 +455,8 @@ class Editor:
             store.unobserve(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
+        if store.simple(self.root, ident):              # the Playbook's switch (Trade Ideas mandate §6.1)
+            return {"id": ident, "observed": store.observed(self.root).get(ident)}
         return self.draft(ident)
 
     def observed(self, ident) -> dict:
@@ -515,6 +519,50 @@ class Editor:
         store.discard(self.root, ident)
         return {"discarded": True}
 
+    def simple(self, ident, body: dict) -> dict:
+        """A SIMPLE STRATEGY SAVED FROM ITS BUILDER (Trade Ideas mandate §6.4): its rules from its fields
+        (`starting.simple_rules`), created when new — Inactive —, else its draft then « Save »: a new version, which an
+        active strategy serves at once, its ideas already born keeping theirs (§6.3)."""
+        from . import starting
+        try:
+            rules = starting.simple_rules(body.get("fields") or {})
+        except ValueError as exc:
+            raise Refused(str(exc)) from None
+        name = " ".join(str(body.get("name") or "").split())[:32] or starting.default_name(body.get("fields") or {})
+        known = {s["id"] for s in store.strategies(self.root)}
+        taken = {s["name"].casefold() for s in store.strategies(self.root) if s["id"] != ident or body.get("new")}
+        if name.casefold() in taken:
+            #: ONE NAME, ONE STRATEGY (`store.rename`'s rule): a name the Builder wrote takes the next free one (« · 2 »);
+            #: a name the user wrote is refused — before anything is written (re-review of UX-I2)
+            if not body.get("auto"):
+                raise Refused(f"another strategy is already named {name}")
+            base, k = name[:28], 2
+            while f"{base} {k}".casefold() in taken:
+                k += 1
+            name = f"{base} {k}"
+        if body.get("new"):
+            #: A NEW STRATEGY IS NEW (independent review, UX-I2): « + New strategy » and « Duplicate » never change one that
+            #: exists — its id taken, the next free one
+            base, k = ident, 2
+            while ident in known:
+                ident, k = f"{base[:36]}-{k}", k + 1
+        elif ident not in known:
+            raise Refused("no such strategy")
+        try:
+            if ident not in known:
+                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock))
+            else:
+                store.edit(self.root, ident, rules=rules, now=_now(self.clock))
+                if store.name(self.root, ident) != name:
+                    store.rename(self.root, ident, name)
+            v = store.save(self.root, ident, now=_now(self.clock))
+            if ident in store.observed(self.root) and store.observed(self.root)[ident] != v["version"]:
+                store.unobserve(self.root, ident, now=_now(self.clock))
+                store.observe(self.root, ident, now=_now(self.clock))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+        return {"id": ident, "version": v["version"], "name": name}
+
     def create(self, ident, name) -> dict:
         try:
             return {"draft": store.create(self.root, ident=ident, name=name, rules=copy.deepcopy(NEW_RULES),
@@ -523,10 +571,10 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan|simple))?)?$")
 
 
-def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
+def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_preview=None):
     """The editor process's HTTP handler: reads open, every write behind the press header."""
 
     class API(BaseHTTPRequestHandler):
@@ -576,6 +624,9 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
                     return self._send(200, editor.create(str(body.get("id", "")), str(body.get("name", ""))))
                 if path == "/api/strategies/preview" and preview is not None:
                     return self._send(200, preview(body))
+                #: THE IDEAS A SIMPLE STRATEGY WOULD GIVE NOW (Trade Ideas mandate §6.4): read only, never saved
+                if path == "/api/strategies/ideas-preview" and ideas_preview is not None:
+                    return self._send(200, ideas_preview(body))
                 if path == "/api/strategies/levels" and levels is not None:
                     return self._send(200, levels(body))
                 #: A MANUAL TRADE'S ASSISTED PRICES (`manual_assist`): read only, nothing written
@@ -583,7 +634,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
                     return self._send(200, assisted(body))
                 m = ROUTE.match(path)
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
-                                                    "scan", "observe", "unobserve"):
+                                                    "scan", "observe", "unobserve", "simple"):
                     return self._send(404, {"say": "Not found."})
                 out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
@@ -591,6 +642,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None):
                        "deactivate": lambda: editor.deactivate(m["id"]),
                        "observe": lambda: editor.observe(m["id"]), "unobserve": lambda: editor.unobserve(m["id"]),
                        "rename": lambda: editor.rename(m["id"], body),
+                       "simple": lambda: editor.simple(m["id"], body),
                        "scan": lambda: editor.scan(m["id"], body)}[m["verb"]]()
                 return self._send(200, out)
             except Refused as exc:

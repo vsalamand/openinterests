@@ -200,8 +200,13 @@ def main(argv=None) -> int:
     log.info("strategy store at %s", root / store.ROOT_NAME)
     pacer = cd.pacer_for(root, "strategy-editor")
     from openinterests.research.strategies import manual_assist
+    from openinterests.research import ideas
     api = ed.handler(ed.Editor(root), preview=previewer(root, pacer=pacer), levels=matrix(root, pacer=pacer),
-                     assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)))
+                     assisted=profiled(manual_assist.assisted(root, post=_testnet, pacer=pacer)),
+                     #: THE BUILDER'S CHECK OF A SIMPLE STRATEGY (D4, 2026-11-13): its Conditions → Trigger now, on the
+                     #: data the facts pass keeps, and the ideas its rules in service produced at the last close — nothing
+                     #: read from the network, nothing saved, nothing switched on
+                     ideas_preview=lambda body: ideas.check(root, body, now_ms=int(time.time() * 1000)))
     log.info("strategy editor on 127.0.0.1:%s", args.port)
     ThreadingHTTPServer(("127.0.0.1", args.port), api).serve_forever()
     return 0

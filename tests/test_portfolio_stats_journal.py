@@ -45,18 +45,23 @@ def test_the_journal_one_line_per_trade_closed_its_net_and_fees():
                       r'</span></div><div class="sub">([^<]+)</div><div class="sub">([^<]+)</div></div><div class="end">'
                       r'<div class="fig (\w*)">([^<]+)</div><div class="sub">([^<]+)</div>', pf.journal_body(trades))
     assert len(rows) == 23
-    assert rows[0] == ("/asset/btc/", "BTC", "Long", "$76,621 → $80,001", "0.00385 BTC · 4 Nov", "pos", "+$12.92",
+    assert rows[0] == (f"/asset/btc/?closed={trades[0]['closed_ms']}", "BTC", "Long", "$76,621 → $80,001", "0.00385 BTC · 4 Nov", "pos", "+$12.92",
                        "fee $0.09")
     bnb = next(r for r in rows if r[1] == "BNB")
     assert bnb[5:7] == ("", "$0.00")                                  # +$0.0047: no gain at the cents shown
     assert "Deposit" not in pf.journal_body(trades)
 
 
-def test_an_app_s_trade_opens_its_history_on_the_asset_s_page():
-    [t] = [x for x in hf.round_trips(DOC["fills"]) if x["coin"] == "AAVE"]
+def test_every_trade_opens_its_own_closed_trade_on_the_asset_s_page():
+    """The app's or not (Vincent, 2026-11-13): the line names its close; the app's number names the same closed trade when
+    its record's last exit fill is that close — never another one."""
+    from openinterests.research.momentum_breakout import asset_page
+    trips = hf.round_trips(DOC["fills"])
+    [t] = [x for x in trips if x["coin"] == "AAVE"]
     assert t["net"].quantize(D("0.01")) == D("-1.96")                    # the app's AAVE #3, net of its fees
-    assert pf.trade_href(t, [("AAVE", t["closed_ms"] + 30_000, 3)]) == "/asset/aave/?trade=3"
-    assert pf.trade_href(t, [("AAVE", t["closed_ms"] + 300_000, 3), ("BTC", t["closed_ms"], 4)]) == "/asset/aave/"
+    assert pf.trade_href(t) == f"/asset/aave/?closed={t['closed_ms']}"
+    assert asset_page.chosen_of(trips, [("AAVE", t["closed_ms"], 3)], "AAVE", trade="3", closed=None) == t["closed_ms"]
+    assert asset_page.chosen_of(trips, [("AAVE", t["closed_ms"] + 30_000, 3)], "AAVE", trade="3", closed=None) is None
 
 
 def test_unread_fills_load_never_none_and_no_trade_says_so():

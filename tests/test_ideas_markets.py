@@ -1,0 +1,167 @@
+"""TRADE IDEAS, LOT C (`docs/machine/IDEAS-MANDATE.md` §4): Markets — Explore, the view that opens; the columns of ideas
+(« Trade Ideas » and one per strategy), their rows, order, filters, foot and states; the readings' columns by their
+standard names; on a phone, the title as the columns' switcher and the bar on one line; a kept profile untouched."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from openinterests.research.momentum_breakout import columns, markets_filters
+from openinterests.research.momentum_breakout import pages as mpages
+from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
+
+H4 = 4 * 3_600_000
+STRATS = [{"id": "spot-bid-breakout", "name": "Spot bid · Breakout", "sub": "Long · 4H"},
+          {"id": "short-build-up-breakdown", "name": "Short build-up · Breakdown", "sub": "Short · 4H"}]
+
+
+def _idea(coin, strategy, direction, close_ms, name=None):
+    return {"id": f"{strategy}-{coin}-{close_ms}", "coin": coin, "strategy": strategy, "direction": direction,
+            "close_ms": close_ms, "name": name or next(s["name"] for s in STRATS if s["id"] == strategy)}
+
+
+IDEAS = [_idea("SOL", "spot-bid-breakout", "long", 2 * H4), _idea("BTC", "short-build-up-breakdown", "short", 3 * H4),
+         _idea("SOL", "short-build-up-breakdown", "short", H4), _idea("xyz:NVDA", "short-build-up-breakdown", "short", H4)]
+
+
+def _col(spec=columns.IDEAS_ALL, scope=NO_FILTER, ideas=IDEAS, strategies=STRATS, untraded=frozenset()):
+    table = columns.facts(CAP, BASES, FACTS)
+    return columns.ideas_column(ideas, table, dict(spec), strategies=strategies, states={}, scope=scope,
+                                untraded=untraded)
+
+
+def _rows(html):
+    return re.findall(r'data-coin="([^"]+)" data-idea="[^"]+">.*?<div class="px cv (pos|neg)">(Long|Short)</div>', html)
+
+
+def test_explore_opens_a_profile_that_kept_nothing_its_ideas_then_the_readings_that_feed_them(tmp_path):
+    got = columns.load(tmp_path)
+    assert got["view"] == "explore"
+    assert [columns.title(c) for c in columns.view_columns(got)] == ["Trade Ideas", "Spot bid", "Short build-up",
+                                                                   "Volume spike"]
+    assert [v for v, _ in columns.VIEWS] == ["explore", "overview", "pxoi", "flows", "mine"]
+
+
+def test_a_kept_profile_opens_byte_for_byte_as_before(tmp_path):
+    """Preuve 10: a profile's columns, view and scope kept are read as written — nothing added, reordered or renamed."""
+    kept = {"columns": [{"metric": "oi_change", "order": "highest", "window": "24h"}], "phone": 0, "set_at_ms": 5,
+            "views": {"view": "pxoi", "custom": {"pxoi": {"columns": [
+                {"metric": "price_change", "order": "lowest", "window": "24h", "name": "Price ↓ · OI ↑",
+                 "where": [{"metric": "price_change", "op": "below", "v": ["0"], "window": "24h"},
+                           {"metric": "oi_change", "op": "above", "v": ["0"], "window": "24h"}]}]}}},
+            "views_set_at_ms": 6, "scope": NO_FILTER, "scope_set_at_ms": 7}
+    (tmp_path / "profile.json").write_text(json.dumps({"markets": kept}))
+    got = columns.load(tmp_path)
+    assert got["view"] == "pxoi" and got["columns"] == kept["columns"]
+    assert got["custom"]["pxoi"]["columns"] == kept["views"]["custom"]["pxoi"]["columns"]
+
+
+def test_a_column_of_ideas_is_kept_as_the_user_set_it_and_nothing_else():
+    got = columns.clean_columns({"columns": [
+        {"kind": "ideas", "strategies": "all"},
+        {"kind": "ideas", "strategies": ["spot-bid-breakout"], "order": "oldest", "name": " Spot  bid ",
+         "where": [{"metric": "price_change", "op": "above", "v": ["0"]}], "metric": "oi"}]})["columns"]
+    assert got[0] == {"kind": "ideas", "strategies": "all", "order": "newest"}
+    assert got[1] == {"kind": "ideas", "strategies": ["spot-bid-breakout"], "order": "oldest", "name": "Spot bid",
+                      "where": [{"op": "above", "v": ["0"], "metric": "price_change", "window": "24h"}]}
+    for bad in ({"kind": "ideas", "strategies": []}, {"kind": "ideas", "strategies": ["../x"]},
+                {"kind": "ideas", "strategies": "some"}):
+        with pytest.raises(ValueError):
+            columns.clean_columns({"columns": [bad]})
+
+
+def test_a_reading_s_column_keeps_its_reading_only_while_it_is_that_reading():
+    spot = dict(columns.PROPOSED["flows"][2])
+    assert columns.clean_columns({"columns": [spot]})["columns"][0]["reading"] == "Spot bid"
+    changed = dict(spot, where=spot["where"][:2])
+    assert "reading" not in columns.clean_columns({"columns": [changed]})["columns"][0]
+    assert "reading" not in columns.clean_columns({"columns": [dict(spot, order="lowest")]})["columns"][0]
+
+
+def test_trade_ideas_newest_first_each_with_its_side_and_its_strategy():
+    html = _col()
+    assert _rows(html) == [("BTC", "neg", "Short"), ("SOL", "pos", "Long"), ("SOL", "neg", "Short"),
+                           ("xyz:NVDA", "neg", "Short")]
+    assert '<div class="sub lv">Spot bid · Breakout</div>' in html and "From 2 active strategies" in html
+    assert "4 ideas · " not in html and '<div class="rfoot">4 ideas</div>' in html
+    assert 'href="/asset/sol/?from=0&amp;idea=spot-bid-breakout-SOL-28800000"' in html
+    oldest = _col(dict(columns.IDEAS_ALL, order="oldest"))
+    assert [c for c, _, _ in _rows(oldest)] == ["SOL", "xyz:NVDA", "SOL", "BTC"]
+
+
+def test_a_strategy_s_column_shows_its_side_only():
+    html = _col({"kind": "ideas", "strategies": ["short-build-up-breakdown"], "name": "Short build-up · Breakdown"})
+    assert [c for c, _, _ in _rows(html)] == ["BTC", "SOL", "xyz:NVDA"] and 'class="sub lv"' not in html
+    assert ">Short · 4H<" in html
+
+
+def test_the_bar_s_filters_hide_ideas_and_the_foot_says_how_many():
+    html = _col(scope={"tf": "24h", "types": ["Crypto"], "where": []})
+    assert "xyz:NVDA" not in "".join(c for c, _, _ in _rows(html))
+    assert '<div class="rfoot">3 ideas · 1 hidden by filters</div>' in html
+
+
+def test_its_own_conditions_hide_ideas_too():
+    html = _col(dict(columns.IDEAS_ALL, where=[{"metric": "price_change", "op": "above", "v": ["0"]}]))
+    assert [c for c, _, _ in _rows(html)] == ["SOL", "SOL"] and "· Price % &gt; 0" in html
+
+
+def test_a_market_the_order_s_network_does_not_trade_is_counted_apart():
+    html = _col(untraded=frozenset({"xyz:NVDA"}))
+    assert '<div class="rfoot">3 ideas · 1 not traded on Testnet</div>' in html
+
+
+@pytest.mark.parametrize("spec,strategies,ideas,says", [
+    (columns.IDEAS_ALL, [], IDEAS, ["No active strategy", "<b>No ideas</b>", 'href="/portfolio/playbook/">Choose strategies<']),
+    ({"kind": "ideas", "strategies": ["volume-spike-breakout"], "name": "Volume spike · Breakout"}, STRATS, IDEAS,
+     [">Inactive<", "<b>No ideas</b>"]),
+    #: NO IDEA: WHEN THE NEXT CAN COME, never « 0 ideas » under « No ideas » (review of the journeys, 2026-11-12)
+    (columns.IDEAS_ALL, STRATS, [], ["From 2 active strategies", "<b>No ideas</b>", '<span class="sub">Next close <time data-at=']),
+])
+def test_its_states_without_a_sentence(spec, strategies, ideas, says):
+    html = _col(spec, strategies=strategies, ideas=ideas)
+    assert all(x in html for x in says), html
+    assert "Choose strategies" not in html or not strategies
+    assert "0 ideas" not in html
+
+
+def test_markets_draws_explore_and_hands_the_ideas_to_its_script():
+    cfg = dict(columns.default(), scope=NO_FILTER)
+    page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=IDEAS, strategies=STRATS,
+                         untraded=frozenset({"xyz:NVDA"}))
+    assert '<section class="rd ideas ph" data-col="0">' in page and '<span class="nth">1/4</span>' in page
+    data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
+    assert data["ideas"][0] == {k: IDEAS[0][k] for k in ("id", "coin", "direction", "strategy", "name", "close_ms")}
+    assert data["strategies"] == STRATS and data["untraded"] == ["xyz:NVDA"]
+    assert data["readings"]["Short build-up"]["reading"] == "Short build-up"
+    assert data["rfacts"]["Spot bid"] == "Spot + · Perps − · Binance"
+    assert 'id="oitabs"' not in page
+
+
+def test_the_phone_s_bar_holds_on_one_line():
+    bar = markets_filters.bar({"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least", "v": ["1M"]}]},
+                              view="Explore")
+    phone = bar.split('<div class="gfm">')[1]
+    assert "gtags" not in phone and 'aria-label="Filters"' in phone and "Filters" not in re.sub(r"<[^>]+>", "", phone)
+    assert re.sub(r"<[^>]+>", "", phone) == "Explore24h1"
+
+
+def test_the_ideas_read_for_the_pages_outside_the_order_path(tmp_path, monkeypatch):
+    from openinterests.research import ideas
+    ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
+    book = {"ideas": {i["id"]: dict(i, end=None) for i in [
+        _idea("SOL", "spot-bid-breakout", "long", 2 * H4), _idea("xyz:GOLD", "short-build-up-breakdown", "short", H4),
+        dict(_idea("BTC", "spot-bid-breakout", "long", H4), id="ended")]}, "judged": {}}
+    book["ideas"]["ended"]["end"] = {"reason": "stop", "at_ms": 1}
+    ideas.save(tmp_path, book, now_ms=3 * H4)
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    live, strategies, untraded = mpages.trade_ideas(tmp_path, 3 * H4, listing=lambda root, now: frozenset({"SOL", "BTC"}))
+    assert [i["coin"] for i in live] == ["SOL", "xyz:GOLD"] and untraded == {"xyz:GOLD"}
+    assert {s["id"]: s["sub"] for s in strategies}["volume-spike-breakout"] == "Long · Daily"
+    _, _, unknown = mpages.trade_ideas(tmp_path, 3 * H4, listing=lambda root, now: None)
+    assert unknown == frozenset()                                    # unread is never « not traded »
+    monkeypatch.setenv("OI_NETWORK", "mainnet")
+    assert mpages.trade_ideas(tmp_path, 3 * H4, listing=lambda root, now: frozenset())[2] == frozenset()

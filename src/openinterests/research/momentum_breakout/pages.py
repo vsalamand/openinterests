@@ -971,6 +971,61 @@ def _markets_facts(root) -> dict:
         return {}
 
 
+#: THE ORDER NETWORK'S LISTING, read at most hourly (Trade Ideas mandate §5.4): a market Testnet does not trade
+LISTING_FILE, LISTING_MS = "trade-ideas/testnet-listing.json", 3_600_000
+
+
+def _testnet_listing(root, now_ms: int) -> "frozenset | None":
+    """The markets Testnet trades — its listing less those it retired —, kept an hour; None when it cannot be read:
+    unknown is never « not traded » (`web_decide._traded_here`)."""
+    p = Path(root) / LISTING_FILE
+    try:
+        kept = json.loads(p.read_text())
+        if now_ms - int(kept["at_ms"]) < LISTING_MS:
+            #: AN UNREAD LISTING IS KEPT TOO, for a few minutes: a slow Testnet never delays every render
+            return None if kept["markets"] is None else frozenset(kept["markets"])
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    try:
+        import urllib.request
+        from .market import TESTNET_INFO
+        req = urllib.request.Request(TESTNET_INFO, data=json.dumps({"type": "meta"}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        uni = json.load(urllib.request.urlopen(req, timeout=10))["universe"]
+        got = sorted(a["name"] for a in uni if not a.get("isDelisted"))
+    except Exception:                                   # noqa: BLE001 — unread: unknown, kept 5 minutes
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"at_ms": int(now_ms) - LISTING_MS + 300_000, "markets": None}))
+        except OSError:
+            pass
+        return None
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"at_ms": int(now_ms), "markets": got}))
+    return frozenset(got)
+
+
+def trade_ideas(root, now_ms: int, *, listing=_testnet_listing) -> tuple:
+    """WHAT MARKETS AND AN ASSET'S PAGE SHOW OF THE IDEAS (Trade Ideas mandate §4.2, §5.1): `(live ideas, active
+    strategies {"id", "name", "sub"}, markets the order's network does not trade)` — read here, a renderer, never on the
+    order path (§7). Unread: none, never a page left unrendered."""
+    from openinterests.research import ideas
+    from . import network
+    try:
+        strategies = ideas.summaries(root)
+        book = ideas.load(root)
+    except Exception:                                   # noqa: BLE001
+        return [], [], frozenset()
+    import os
+    gone = ideas.taken(root, os.environ.get("OI_APPROVAL_DIR"))
+    live = [i for i in ideas.live(book, strategies={x["id"] for x in strategies}) if i["id"] not in gone]
+    untraded = frozenset()
+    if network.shown():
+        got = listing(root, now_ms)
+        untraded = frozenset(i["coin"] for i in live if got is not None and i["coin"] not in got)
+    return live, strategies, untraded
+
+
 def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
@@ -1047,7 +1102,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         held=acct["positions"] if acct else {},
         bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
         config=columns.load(root),
-        extra=_markets_facts(root)))
+        extra=_markets_facts(root), ideas=trade_ideas(root, rendered_ms)))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile
@@ -1092,7 +1147,7 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,
-                        address=state.get("account"), tops=tops)
+                        address=state.get("account"), tops=tops, keep_nets=False)
     for k, v in done.items():
         if k.startswith(("trade/", "order-")):
             files.setdefault(k, v)
@@ -1588,7 +1643,8 @@ def fiche_page(f, snap, ctx) -> str:
     value, cls = _result_value(res)
     plus = _plus_2r_event(f)
     etat = {"active": "FOLLOWED", "closed": "ENDED"}[f["status"]]
-    body = ['<a class="back sec" href="portfolio/journal/">‹ Back</a>',
+    from .portfolio_page import nav
+    body = [nav("Trade journal"),
             f'<div class="state"><b>{etat}</b><span class="sec">{h(coin)} LONG · '
             f'Momentum Breakout · {version_of(f)}</span></div>',
             f'<div class="hero" style="padding-top:8px"><div class="big {cls}">{h(value)}</div>'

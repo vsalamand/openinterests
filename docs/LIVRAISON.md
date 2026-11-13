@@ -78,7 +78,7 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
 - **Le contrôle qualité par modèle est un outil à la demande**
   (`.github/workflows/qa.yml`, lancé à la main sur un SHA) : utile sur un
   diff qu'on n'arrive pas à relire seul, jamais un check requis. Un BLOCK
-  est un avis à lire. `/code-review` reste l'autre outil.
+  est un avis à lire. Les autres revues suivent « La chaîne de qualité ».
 - **Les documents seuls** empruntent la voie documentaire : ils ne
   déclenchent pas la suite comportementale.
 
@@ -180,6 +180,138 @@ auto-revue et le traitement de toute revue produit ou UX reçue (décision
 Vincent 2026-10-31) ; il ne change ni cette règle, ni les autorisations, ni
 le rôle de `checkpoint`, seul Skill de livraison.
 
+### Les contrôles de parcours, systématiques
+
+*Décision Vincent 2026-11-13, après la revue des parcours : ces vérifications
+se font sans qu'il ait à les demander. Elles complètent la revue ci-dessus ;
+elles n'ajoutent ni checkpoint, ni registre, ni validation.*
+
+**Avant de présenter une livraison qui change ce qu'un utilisateur voit ou
+fait**, le constructeur :
+
+1. **Suit réellement les parcours concernés** dans le navigateur — arrivée,
+   choix, action, résultat, retour —, au téléphone (400 px) et à l'ordinateur
+   (1 280 px), en commençant par nommer ces parcours.
+2. **Vérifie la cohérence d'un même objet entre les pages** : ses chiffres,
+   son origine et son état, à données et instants comparables (une position
+   dans Portfolio et sur la page de l'actif ; un trade fermé dans le Journal
+   et dans History). Une différence voulue se comprend à l'écran ; sinon,
+   c'est un défaut.
+3. **Regarde le rendu final**, menus et feuilles ouverts : alignements,
+   débordements, éléments masqués ou rognés, stabilité de la navigation
+   (onglets, colonne choisie, lien qui mène à l'objet).
+4. **Couvre les états utiles** : vide, chargement, donnée manquante, refus,
+   utilisateur sans configuration. Quand le compte de Vincent ne les montre
+   pas, une scène isolée les montre, dite comme telle — jamais une écriture
+   sur son compte.
+5. **Fait une seule revue indépendante consolidée** au checkpoint prévu, à
+   l'échelle des parcours concernés (`revue-produit-ux`, §8), puis corrige en
+   autonomie les défauts ordinaires. Aucun objectif obligatoire de 5/5,
+   aucune boucle de revues : la cible est un parcours utilisable, des
+   chiffres cohérents et aucun défaut important restant.
+
+**Les références d'écran se complètent de tests de comportement.** Un défaut
+rencontré devient un test durable de sa famille, pas de son seul cas :
+- **chiffres divergents** — un même objet calculé par une seule fonction,
+  et un test qui compare ce que deux surfaces en disent ;
+- **navigation qui saute** — la place des onglets et la colonne choisie,
+  stables d'une page et d'un rafraîchissement à l'autre ;
+- **lien sans destination utile** — chaque ligne mène à son objet, y compris
+  hors de l'app ;
+- **aperçu inutilisable** — un aperçu répond à toute heure, ou dit pourquoi.
+
+Un comportement porté par le serveur se teste dans la suite rapide ; un
+comportement du script de la page, dans un test de rendu (`-m render`) ;
+marqué aussi `journey` quand il est essentiel à un parcours, il est joué par
+la voie CI des parcours (`tests.yml`, job `journeys`, un vrai navigateur ;
+un test sauté y est un échec).
+
+**Le résumé tient dans ce qui existe** : le `REVIEW.md` du dossier de revue et
+la description de la PR disent brièvement le périmètre et la tête examinés,
+les parcours suivis, **les outils réellement utilisés et l'issue de chacun**,
+les défauts corrigés et les limites. Aucun nouveau registre.
+
+**Après un déploiement**, le constructeur vérifie que le produit servi est le
+résultat validé : le SHA servi, puis les parcours concernés relus sur le
+produit, en lecture seule. Cela n'autorise aucun ordre ni aucune opération
+réelle de plus.
+
+**Une livraison dont ces contrôles restent à faire ne se présente pas comme
+terminée** : ce qui manque se dit. Seuls les arbitrages matériels et les
+blocages réels remontent à Vincent.
+
+## La chaîne de qualité — chaque étape, ses contrôles, leur déclenchement
+
+*Décision Vincent 2026-11-13 (« l'intégration durable concerne toute la chaîne de qualité »). Cette section fait foi ;
+`CLAUDE.md` et les skills y renvoient. Ni la mémoire personnelle ni le cache des plugins ne font autorité, et les
+fichiers installés des plugins ne se modifient jamais. Elle n'ajoute ni registre, ni validation, ni revue à chaque
+réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appliquent.*
+
+| étape | contrôles | outil, et comment il se déclenche |
+|---|---|---|
+| **Cadrage et plan** (choix matériels) | existant compris, besoin de l'utilisateur, parcours, réutilisation, architecture, périmètre, budget, preuves | agents `feature-dev:code-explorer` et `feature-dev:code-architect` (outil Agent, appelés par Claude ; la commande guidée `/feature-dev` impose ses phases et ses questions, elle n'est pas le chemin) ; skill `revue-produit-ux` ; **revue Codex du cadrage**, en lecture seule, sur le dossier nommé : `scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <fichier>` |
+| **Conception frontend** | cohérence avec les écrans validés, hiérarchie, lisibilité, alignements, téléphone et ordinateur | skill `frontend-design` dans le système visuel existant (jetons `--oi-*`, composants validés) ; son appel ne remplace jamais l'inspection du rendu : captures regardées à 400 et 1 280 px (skill `capture-ecrans`) |
+| **Construction et interactions** | vrais gestes, transitions, rafraîchissements, retours, états utiles ; un même objet garde ses chiffres, son origine et son état | « Les contrôles de parcours, systématiques » ci-dessus ; tests de comportement, voie CI `journeys` |
+| **Revue du code** | correction, régressions, maintenabilité, sur la tête réellement livrée | **revue Codex** : `scripts/codex_review.py code --cwd <worktree> --base origin/main` ; **adverse** quand le risque l'appelle (ordres, capital, autorisations, isolation), ciblée sur les garanties annoncées : `… adversarial --focus "<garanties>"` ; skill `verification-contradictoire` |
+| **Sécurité** | accès, sessions, données personnelles, clés, permissions, opérations sensibles | plugin `security-guidance`, **automatique** (avertissements à l'édition, revue du diff en fin de tour et au commit) ; skill intégré `security-review` (appelé par Claude) ; revue Codex adverse ciblée. Aucune absence d'alerte ne vaut garantie |
+| **Après déploiement** | le produit servi est le résultat validé, parcours relus | skill `deployer-testnet`, puis lecture seule du produit servi |
+| **Pilotage** | les cinq lignes DORA | skill `dora` (section suivante) |
+
+**Pourquoi un script pour Codex.** Les commandes du plugin (`/codex:review`,
+`/codex:adversarial-review`) sont `disable-model-invocation` : seul un
+humain peut les taper. `scripts/codex_review.py` (suivi dans Git) lance le
+même moteur, celui du plugin (`codex-companion.mjs`), qu'il trouve par
+l'enregistrement que Claude Code tient de l'installation
+(`~/.claude/plugins/installed_plugins.json`) — jamais un chemin de cache
+figé —, et le CLI Codex sur le PATH ou sous nvm. Il tourne dans le worktree
+ou le dossier nommé, en lecture seule (la revue de code et le cadrage n'ont
+pas `--write` ; l'état git du dossier est comparé avant et après), et dit
+son issue : **0 seulement** est une revue obtenue ; 2 plugin absent, 3 CLI
+ou connexion indisponible, 4 délai dépassé, 5 résultat inexploitable, 6
+dossier modifié, 7 arguments manquants (un cadrage sans dossier nommé n'est
+jamais « rien à revoir »). Le plugin `code-review` officiel est désactivé ici
+et n'est pas un chemin. Le skill `codex:rescue` et l'agent `codex-rescue`
+délèguent une tâche, pas une revue : ils ne la remplacent pas.
+
+**Quand.** Codex tient **la revue indépendante prévue** — celle du
+checkpoint (`revue-produit-ux`, §8) —, pas une revue de plus : au cadrage
+matériel, la revue du dossier de cadrage ; avant de présenter une livraison
+de code, la revue du code sur sa branche et sa base ; pour les ordres, le
+capital, les autorisations et l'isolation, de préférence la revue adverse.
+Une revue de code ne compte comme revue visuelle que si les captures ont été
+regardées.
+
+**Codex relit, Claude corrige.** Codex reste en lecture seule. Claude
+reproduit chaque constat (un avis n'est pas une preuve), corrige en
+autonomie les défauts ordinaires dans le mandat en cours, sans redemander ;
+les changements matériels et les opérations externes gardent leurs
+autorisations propres.
+
+**Si l'outil échoue** (plugin ou CLI absent, connexion indisponible, délai
+dépassé, résultat inexploitable), la revue n'a pas eu lieu : le repli est un
+agent à contexte neuf (`revue-produit-ux`, §8), nommé comme tel, et l'échec
+de Codex est dit. Jamais un remplacement silencieux, jamais un avis Codex
+écrit sans sortie obtenue, jamais une revue lancée et non récupérée comptée
+comme faite.
+
+**À chaque session — démarrage, reprise, autre worktree.** Le hook de
+démarrage du projet, versionné (`.claude/settings.json` →
+`scripts/session_rules.py`), nomme cette autorité telle qu'elle est sur
+`main` et compare les instructions du worktree (`docs/LIVRAISON.md`,
+`CLAUDE.md`, `.claude/skills`) à celles de `main` : un worktree parti d'une
+base plus ancienne, aux instructions différentes, est dit **périmé**, avec
+la façon de lire celles de `main`. Le dépôt de revues
+(`vsalamand/openinterests-reviews`) porte un `CLAUDE.md` qui renvoie ici et
+le même hook (`tools/session_rules.py`), qui lit l'autorité et
+`scripts/codex_review.py` par `gh`, sans clone ni chemin personnel. Aucun
+des deux ne bloque une session ; aucun ne recopie de règle.
+
+**La trace** : dans `REVIEW.md` et la PR, une ligne par contrôle — l'outil
+réellement utilisé, le périmètre et la tête examinés, l'issue (obtenue ou
+échouée, et pourquoi), le sort des constats (reproduit et corrigé, écarté et
+pourquoi, porté à Vincent). La sortie de Codex se garde dans le dossier de
+revue.
+
 ## DORA — le standard permanent de performance technique
 
 *Décision Vincent 2026-09-21. Cadre global, permanent et obligatoire de
@@ -212,8 +344,24 @@ artefact ni gate :
   position.
 
 **Où les lire.** Cinq lignes par semaine dans `docs/PILOTAGE.md`, calculées
-par les commandes ci-dessus sur la semaine écoulée. Une métrique qu'on ne
-sait pas calculer s'écrit « inconnue », jamais zéro.
+par le skill `dora` (`scripts/dora_week.py`) sur la semaine écoulée, la
+semaine d'avant entre crochets. Une métrique qu'on ne sait pas calculer
+s'écrit « inconnue », jamais zéro.
+
+**Sans rappel** (Vincent, 2026-11-13) : le constructeur les écrit à la
+clôture de chaque chantier livré et au moins une fois par semaine. Le délai
+court jusqu'au merge ; le reflog du dépôt du VPS date chaque **mise à jour
+du dépôt VPS** et chaque retour arrière, ce n'est **pas une mise en
+service** : l'avance précède les redémarrages et les contrôles, et aucune
+preuve de mise en service réussie n'est gardée — la mise en service reste
+« inconnue » (objection de Vincent, 2026-11-13). Le taux d'échec se lit aux
+titres des PR (un correctif autrement titré échappe), la reprise à toute
+relance de CI (réépinglages d'écrans et relances instables compris) : ces
+limites s'écrivent avec les chiffres. La comparaison des
+semaines dit si la chaîne de qualité réduit les correctifs après livraison
+(Change Fail Rate) et les reprises (Rework Rate) sans allonger le délai ; une
+dégradation fait corriger le processus, jamais affaiblir une protection de
+capital.
 
 **Ce qu'elle sert.** DORA mesure la performance technique globale. Les
 résultats ultimes restent économiques — R net réel, délai jusqu'au premier

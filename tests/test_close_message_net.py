@@ -1,6 +1,7 @@
-"""THE TELEGRAM CLOSE MESSAGE, NET — Vincent, 2026-10-14 (« ok sur tout »), swing product mandate lot 4: the result
-after the fills, their fees and the funding really paid (`userFunding` between the first entry fill and the last exit
-fill), replacing « funding apart »; « — » when the funding is unread, never the gross. Written before the change."""
+"""THE TELEGRAM CLOSE MESSAGE, NET AS HISTORY SAYS IT — Vincent, 2026-11-13 (« Telegram aligné sur D2 : oui. Même
+définition du résultat et du R que dans History ; funding présenté séparément, avec son signe »): the fills' result after
+their fees (Σ closedPnl − Σ fee), its R on the initial risk; the funding really paid said apart, signed, « — » unread.
+It replaces the net with funding of 2026-10-14."""
 from __future__ import annotations
 
 from decimal import Decimal as D
@@ -19,18 +20,31 @@ def funding(t, usdc):
     return {"time": t, "delta": {"type": "funding", "coin": "HBAR", "usdc": usdc}}
 
 
-def test_the_close_message_is_net_of_fees_and_the_funding_really_paid():
-    #: fills +9.32 gross, fees 0.0461 → +9.26 after fees; funding −0.12 paid → +9.14 net
+def test_the_close_message_says_history_s_net_and_r_its_funding_apart_and_signed():
+    #: fills +9.31 gross, fees 0.0461 → +9.26 after fees, History's net; R on 442 × |0.10532 − 0.10161| = 1.64 → +5.6R;
+    #: the funding paid, −0.12, said apart — never added
     res = tn.net_result(FILLS, [funding(5_000, "-0.12")], coin="HBAR", stop="0.10161")
     text = tn.exited(1, "HBAR", reason="trailing stop", res=res)
-    assert "Net <b>+$9.14</b> · <b>+5.6R</b> · fees −$0.05 · funding −$0.12" in text
-    assert "funding apart" not in text and "Result" not in text
+    assert "Net <b>+$9.26</b> · <b>+5.6R</b> · fees −$0.05 · funding −$0.12" in text
+    assert "+$9.14" not in text and "funding apart" not in text and "Result" not in text
 
 
-def test_funding_unread_leaves_the_net_a_dash_never_the_gross():
+def test_funding_unread_leaves_the_net_and_says_the_funding_a_dash():
     res = tn.net_result(FILLS, None, coin="HBAR", stop="0.10161")
     text = tn.exited(1, "HBAR", reason="trailing stop", res=res)
-    assert "Net <b>—</b> · fees −$0.05 · funding —" in text and "+$9.26" not in text
+    assert "Net <b>+$9.26</b> · <b>+5.6R</b> · fees −$0.05 · funding —" in text
+
+
+def test_the_close_message_and_history_say_the_same_net_and_r():
+    """One closed trade, one net and one R (D2): the message's and History's, from the same fills."""
+    from openinterests.research.momentum_breakout import asset_page, history_figures as hf
+    fills = [dict(f, coin="HBAR", startPosition=s, closedPnl=c, dir="Open Long" if f["side"] == "B" else "Close Long",
+                  tid=i) for i, (f, s, c) in enumerate(zip(FILLS, ("0", "442", "295"),
+                                                          ("0", "3.76908", "5.5401")))]
+    res = tn.net_result(FILLS, [funding(5_000, "-0.12")], coin="HBAR", stop="0.10161")
+    [row] = asset_page.history_rows(hf.round_trips(fills), [("HBAR", 9_500, 1, None, res["risk_usd"])], "HBAR")
+    text = tn.exited(1, "HBAR", reason="trailing stop", res=res)
+    assert f"Net <b>{row['net']}</b> · <b>{row['r']}</b>" in text
 
 
 def test_the_trader_reads_the_funding_and_says_the_net_at_the_close(tmp_path, sdk_types):

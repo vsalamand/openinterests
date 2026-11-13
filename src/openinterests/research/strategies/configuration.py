@@ -89,11 +89,24 @@ def _simple(comp: dict, criteria) -> list:
         errors.append(f"{p}.configuration: a signal on 4h or Daily")
     if set(e) != {"kind", "max_over"} or e["kind"] != "confirmation" or not _num(e["max_over"], Decimal(0), Decimal("0.2")):
         errors.append(f"{p}.entry: up to a share 0–20 % beyond the trigger's close")
-    if comp["stop"] != {"kind": "signal_extreme"}:
-        errors.append(f"{p}.stop: beyond the trigger candle")
-    t = comp["target"]
-    if set(t) != {"kind", "r"} or t["kind"] != "r_multiple" or not _num(t["r"], Decimal("0.1"), Decimal(20)):
-        errors.append(f"{p}.target: a multiple of R, 0.1 to 20")
+    #: THE PLAN OF §6.4, IN THE COMPOSITION'S OWN KINDS (`composition.py`, the validated Builder's): the stop beyond the
+    #: trigger candle, beyond the extreme of N candles, beyond a key level, or a share away; the Target in R or a level
+    s, t = comp["stop"], comp["target"]
+    from .composition import LEVEL_PERIODS
+    from .levels import NAMES as LEVELS
+    stops = {"signal_extreme": {"kind"}, "extreme_n": {"kind", "n"}, "level": {"kind", "level", "period"},
+             "share": {"kind", "share"}}
+    if s.get("kind") not in stops or set(s) != stops[s["kind"]] \
+            or (s["kind"] == "extreme_n" and not _num(s["n"], 1, 299, whole=True)) \
+            or (s["kind"] == "level" and (s["level"] not in LEVELS or s["period"] not in LEVEL_PERIODS)) \
+            or (s["kind"] == "share" and not _num(s["share"], Decimal("0.0001"), Decimal("0.99"))):
+        errors.append(f"{p}.stop: beyond the trigger candle, the extreme of N candles, a key level, or a share away")
+    if t.get("kind") == "r_multiple" and set(t) == {"kind", "r"}:
+        if not _num(t["r"], Decimal("0.1"), Decimal(20)):
+            errors.append(f"{p}.target: a multiple of R, 0.1 to 20")
+    elif t.get("kind") != "level" or set(t) != {"kind", "level", "period"} or t["level"] not in LEVELS \
+            or t["period"] not in LEVEL_PERIODS:
+        errors.append(f"{p}.target: a multiple of R or a key level")
     v = comp["validity"]
     if set(v) != {"kind", "n"} or v["kind"] != "candles" or not _num(v["n"], 1, 500, whole=True):
         errors.append(f"{p}.validity: a whole number of candles of the trigger's unit, 1 to 500")
