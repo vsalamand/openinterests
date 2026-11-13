@@ -180,6 +180,63 @@ auto-revue et le traitement de toute revue produit ou UX reçue (décision
 Vincent 2026-10-31) ; il ne change ni cette règle, ni les autorisations, ni
 le rôle de `checkpoint`, seul Skill de livraison.
 
+### Les contrôles de parcours, systématiques
+
+*Décision Vincent 2026-11-13, après la revue des parcours : ces vérifications
+se font sans qu'il ait à les demander. Elles complètent la revue ci-dessus ;
+elles n'ajoutent ni checkpoint, ni registre, ni validation.*
+
+**Avant de présenter une livraison qui change ce qu'un utilisateur voit ou
+fait**, le constructeur :
+
+1. **Suit réellement les parcours concernés** dans le navigateur — arrivée,
+   choix, action, résultat, retour —, au téléphone (400 px) et à l'ordinateur
+   (1 280 px), en commençant par nommer ces parcours.
+2. **Vérifie la cohérence d'un même objet entre les pages** : ses chiffres,
+   son origine et son état, à données et instants comparables (une position
+   dans Portfolio et sur la page de l'actif ; un trade fermé dans le Journal
+   et dans History). Une différence voulue se comprend à l'écran ; sinon,
+   c'est un défaut.
+3. **Regarde le rendu final**, menus et feuilles ouverts : alignements,
+   débordements, éléments masqués ou rognés, stabilité de la navigation
+   (onglets, colonne choisie, lien qui mène à l'objet).
+4. **Couvre les états utiles** : vide, chargement, donnée manquante, refus,
+   utilisateur sans configuration. Quand le compte de Vincent ne les montre
+   pas, une scène isolée les montre, dite comme telle — jamais une écriture
+   sur son compte.
+5. **Fait une seule revue indépendante consolidée** au checkpoint prévu, à
+   l'échelle des parcours concernés (`revue-produit-ux`, §8), puis corrige en
+   autonomie les défauts ordinaires. Aucune note obligatoire, aucune boucle
+   de revues : la cible est un parcours utilisable, des chiffres cohérents et
+   aucun défaut important restant.
+
+**Les références d'écran se complètent de tests de comportement.** Un défaut
+rencontré devient un test durable de sa famille, pas de son seul cas :
+- **chiffres divergents** — un même objet calculé par une seule fonction,
+  et un test qui compare ce que deux surfaces en disent ;
+- **navigation qui saute** — la place des onglets et la colonne choisie,
+  stables d'une page et d'un rafraîchissement à l'autre ;
+- **lien sans destination utile** — chaque ligne mène à son objet, y compris
+  hors de l'app ;
+- **aperçu inutilisable** — un aperçu répond à toute heure, ou dit pourquoi.
+
+Un comportement porté par le serveur se teste dans la suite rapide ; un
+comportement du script de la page, dans un test de rendu (`-m render`),
+lancé avant de présenter et nommé dans la PR.
+
+**Le résumé tient dans ce qui existe** : le `REVIEW.md` du dossier de revue et
+la description de la PR disent brièvement la tête examinée, les parcours
+suivis, les défauts corrigés et les limites. Aucun nouveau registre.
+
+**Après un déploiement**, le constructeur vérifie que le produit servi est le
+résultat validé : le SHA servi, puis les parcours concernés relus sur le
+produit, en lecture seule. Cela n'autorise aucun ordre ni aucune opération
+réelle de plus.
+
+**Une livraison dont ces contrôles restent à faire ne se présente pas comme
+terminée** : ce qui manque se dit. Seuls les arbitrages matériels et les
+blocages réels remontent à Vincent.
+
 ## DORA — le standard permanent de performance technique
 
 *Décision Vincent 2026-09-21. Cadre global, permanent et obligatoire de
