@@ -276,7 +276,7 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
         if not receivable(close_ms, r.at_ms):
             out["why"][d["id"]] = "its close is past the pass that covers it"
             book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
-            how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "late": True}
+            how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit, "late": True}
             continue
         idea, why = judge(d, r, row, sz=sz)
         if idea is None:
@@ -284,10 +284,10 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
             #: A CLOSE NOT READ IS JUDGED AGAIN at the market's next pass — until its unit's next close; a « no » is final
             if not why.startswith(UNDECIDED):
                 book["judged"][key] = close_ms
-                how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version")}
+                how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit}
             continue
         book["judged"][key] = close_ms
-        how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version")}
+        how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit}
         book["ideas"][idea["id"]] = idea
         out["born"].append(idea["id"])
     return out
@@ -390,8 +390,12 @@ def produced(book: dict, strategy: str, *, unit: str, now_ms: int) -> dict:
     whose data came late, the version that judged), « late » (none judged, its data late), « pending » (not yet: the pass
     covering it may still come, `until_ms`), « passed » (none: no idea can come from it now, `next_ms`)."""
     close = _unit_close(unit, now_ms)
-    hows = [v for k, v in (book.get("how") or {}).items() if k.split("|")[0] == strategy and v["close_ms"] == close]
-    born = [i for i in (book.get("ideas") or {}).values() if i["strategy"] == strategy and i["close_ms"] == close]
+    #: OF ITS UNIT ONLY (Codex's review of ca10ff87): midnight is a 4H and a Daily close — a strategy saved with another
+    #: unit never lends the former unit's ideas to the new one
+    hows = [v for k, v in (book.get("how") or {}).items()
+            if k.split("|")[0] == strategy and v["close_ms"] == close and v.get("unit", unit) == unit]
+    born = [i for i in (book.get("ideas") or {}).values()
+            if i["strategy"] == strategy and i["close_ms"] == close and i.get("unit", unit) == unit]
     done = [v for v in hows if not v.get("late")]
     late = [v for v in hows if v.get("late")]
     #: A BOOK WRITTEN BEFORE THE RECORD (finding 5): the close's ideas themselves say it was judged

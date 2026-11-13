@@ -60,7 +60,7 @@ def test_the_pass_records_how_it_judged_each_close_and_by_which_version(tmp_path
     from tests.test_ideas_judge import _doc, _reading, _spot_bid
     book = {"ideas": {}, "judged": {}}
     ideas.update(book, [_doc(0, version=4)], _reading(), _spot_bid(), sz=2, now_ms=C + 20 * 60_000)
-    assert book["how"]["spot-bid-breakout|X"] == {"close_ms": C, "at_ms": C + 20 * 60_000, "version": 4}
+    assert book["how"]["spot-bid-breakout|X"] == {"close_ms": C, "at_ms": C + 20 * 60_000, "version": 4, "unit": "4h"}
     book = {"ideas": {}, "judged": {}}
     ideas.update(book, [_doc(0, version=4)], _reading(at=C + 80 * 60_000), _spot_bid(), sz=2, now_ms=C + 80 * 60_000)
     assert book["how"]["spot-bid-breakout|X"]["late"] is True
@@ -164,3 +164,21 @@ def test_the_trigger_step_counts_the_trigger_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(I, "plan_of", lambda *a, **k: "stop not under the entry bound")
     out = I.diagnose(tmp_path, PREVIEW, now_ms=C + 20 * 60_000)
     assert dict((m["coin"], m["trigger"]) for m in out["list"])["X"] == "hold"
+
+
+def test_a_close_s_ideas_are_those_of_its_unit_never_another_unit_s_at_the_same_instant():
+    """Codex's review of ca10ff87 (P2): a 4H strategy saved as Daily — the 4H ideas of midnight, a Daily close too, were
+    said « Ideas of the Daily close ». A record and an idea carry their unit; only the unit asked is said."""
+    midnight = C - 12 * H                                        # C is 12:00 UTC: 00:00 is both a 4H and a Daily close
+    book = {"ideas": {"a": {"id": "a", "strategy": "s", "coin": "X", "close_ms": midnight, "unit": "4h", "version": 1}},
+            "judged": {}, "how": {"s|X": {"close_ms": midnight, "at_ms": midnight + 20 * 60_000, "version": 1,
+                                          "unit": "4h"}}}
+    assert ideas.produced(book, "s", unit="Daily", now_ms=midnight + 2 * H)["state"] == "passed"
+    assert ideas.produced(book, "s", unit="4h", now_ms=midnight + 2 * H)["ideas"] == ["X"]
+
+
+def test_the_pass_records_the_unit_it_judged():
+    from tests.test_ideas_judge import _doc, _reading, _spot_bid
+    book = {"ideas": {}, "judged": {}}
+    ideas.update(book, [_doc(0)], _reading(), _spot_bid(), sz=2, now_ms=C + 20 * 60_000)
+    assert book["how"]["spot-bid-breakout|X"]["unit"] == "4h"
