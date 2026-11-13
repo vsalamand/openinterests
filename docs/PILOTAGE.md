@@ -201,17 +201,17 @@ volume à l'ordinateur, les fenêtres sont modales au clavier (#1275).
   l'actif, où ils sont ;
 - le téléphone inchangé, hormis le pourcentage du P&L (le ROE).
 
-**DORA, semaine au 2026-11-13** (skill `dora`, `scripts/dora_week.py` ; la semaine d'avant entre crochets ; mise en
-service lue dans le reflog du dépôt du VPS) :
-- Change Lead Time : jusqu'au merge sur `main`, médiane 21 min, 90e percentile 2,9 h sur 72 PR [12 min · 1,5 h sur 85] ;
-  **jusqu'à la mise en service sur Testnet**, médiane 1,9 h, 90e percentile 13,2 h [2,1 h · 23,6 h] (cibles sans capital :
-  sous une heure, sous quatre heures — tenues au merge, pas à la mise en service : on déploie par lots) ;
-- Deployment Frequency : 72 merges sur `main`, 29 mises en service sur Testnet en sept jours [85 · 33] ;
-- Change Fail Rate : 4 % (3 PR sur 72 se disent correctifs d'une précédente) [1 %] ;
+**DORA, semaine au 2026-11-13** (skill `dora`, `scripts/dora_week.py` ; la semaine d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge sur `main`, médiane 21 min, 90e percentile 2,9 h sur 72 PR [12 min · 1,5 h sur 85]
+  (cibles sans capital : sous une heure, sous quatre heures — tenues) ; jusqu'à la **mise à jour du dépôt VPS**, médiane
+  1,9 h, 90e percentile 13,2 h [2,1 h · 23,6 h] ; **mise en service : inconnue** (l'avance du dépôt précède les
+  redémarrages et les contrôles ; aucune preuve de mise en service réussie n'est gardée) ;
+- Deployment Frequency : 72 merges sur `main`, 29 mises à jour du dépôt VPS en sept jours [85 · 33] ;
+- Change Fail Rate : 4 % (3 PR sur 72 se disent correctifs, par leur titre — un correctif autrement titré échappe) [1 %] ;
 - Failed Deployment Recovery Time : aucun retour arrière ; un échec corrigé en avant n'est pas identifié [idem] ;
-- Deployment Rework Rate : 44 % (32 PR sur 72 ont relancé leurs tests) [32 %] — en hausse : les réépinglages
-  d'écrans validés relancent la CI ; la chaîne de qualité doit faire baisser les correctifs sans gonfler les reprises,
-  à relire la semaine prochaine.
+- Deployment Rework Rate : 44 % (32 PR sur 72 ont relancé leurs tests ; toute relance compte, réépinglages d'écrans et
+  relances instables compris) [32 %] — à relire la semaine prochaine : la chaîne de qualité doit faire baisser les
+  correctifs sans gonfler les reprises.
 
 ## 3 · Pourquoi cette étape
 

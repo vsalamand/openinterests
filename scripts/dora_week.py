@@ -4,12 +4,12 @@ computed is printed « unknown », never zero.
 
     python scripts/dora_week.py [--until 2026-11-10] [--days 7]
 
-Change Lead Time is measured twice (Vincent, 2026-11-13: « distinguer merge et mise en service effective »): to the merge
-on main, and to the first deployment serving it — read from the VPS repository's own reflog (`git reflog`: each
-fast-forward of `scripts/deploy_testnet.sh` and each reset back, dated), through `OI_VPS`; unreachable, « unknown ». A PR
-is a fix of an earlier one when its title says fix/correct/revert; rework, a PR with more than one non-cancelled tests
-run. Each line gives the week before in brackets: whether the checks reduce the fixes and reworks without slowing
-delivery is read there."""
+Merge and service apart (Vincent, 2026-11-13): the lead time runs to the merge on main. The VPS repository's reflog
+(through `OI_VPS`) dates each update of the repository — the fast-forward of `scripts/deploy_testnet.sh` — and each
+reset back; it is said as what it is, « VPS repository updated », NEVER as a service: the fast-forward comes before the
+restarts and the checks, and no proof of a successful deployment is kept (Vincent's objection to #1299). Service stays
+« unknown ». A PR is a fix of an earlier one only when its title says so (fix/correct/revert); rework is any second CI run
+— re-pins and flaky reruns included. Each line gives the week before in brackets."""
 from __future__ import annotations
 
 import argparse
@@ -112,20 +112,24 @@ def week(until: datetime, days: int, deploys: "list | None" = None) -> list:
     n = len(prs)
     since = until - timedelta(days=days)
     if deploys is None:
-        shipped, recovery = "unknown (the VPS's reflog not read)", "unknown (the VPS's reflog not read)"
+        shipped, recovery = "unknown updates (the VPS's reflog not read)", "unknown (the VPS's reflog not read)"
     else:
         mine = [d for d in deploys if since <= d[0] < until]
-        shipped = f"{sum(1 for d in mine if d[2] == 'deploy')} to Testnet"
+        shipped = f"{sum(1 for d in mine if d[2] == 'deploy')} updates"
         backs = [r for d, r in zip([d for d in deploys if d[2] == "rollback"], recoveries(deploys)) if since <= d[0] < until]
         recovery = ("no deployment rolled back; one fixed forward is not identified" if not backs else
                     f"{len(backs)} rolled back: " + ", ".join("unknown" if r is None else _h(r / 3600) for r in backs))
-    return [f"Change Lead Time: to the merge on main {_lead(leads)}; to service on Testnet "
+    return [f"Change Lead Time: to the merge on main {_lead(leads)}; to the VPS repository updated "
             + (_lead(served) if deploys is not None else "unknown (the VPS's reflog not read)")
-            + (f" ({len(leads) - len(served)} merged, not yet served)" if deploys is not None and len(served) < len(leads) else ""),
-            f"Deployment Frequency: {n} merges on main, {shipped}, in {days} days",
-            f"Change Fail Rate: {f'{len(fixes) / n:.0%} ({len(fixes)} of {n} PRs fix an earlier one)' if n else 'unknown'}",
+            + (f" ({len(leads) - len(served)} merged, not yet in it)" if deploys is not None and len(served) < len(leads)
+               else "") + "; to service on Testnet: unknown (no proof of a successful deployment is kept)",
+            f"Deployment Frequency: {n} merges on main, {shipped} of the VPS repository (not a proof of service), in "
+            f"{days} days",
+            f"Change Fail Rate: {f'{len(fixes) / n:.0%} ({len(fixes)} of {n} PRs fix an earlier one' if n else 'unknown ('}"
+            f"{', ' if n else ''}by PR titles: a fix not titled so is missed)",
             f"Failed Deployment Recovery Time: {recovery}",
-            f"Deployment Rework Rate: {f'{reworked / n:.0%} ({reworked} of {n} PRs ran tests more than once)' if n else 'unknown'}"]
+            f"Deployment Rework Rate: {f'{reworked / n:.0%} ({reworked} of {n} PRs ran tests more than once' if n else 'unknown ('}"
+            f"{'; ' if n else ''}a CI rerun counts: re-pins of validated screens and flaky reruns included)"]
 
 
 def main(argv=None) -> int:

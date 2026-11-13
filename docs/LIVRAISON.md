@@ -338,9 +338,14 @@ s'écrit « inconnue », jamais zéro.
 
 **Sans rappel** (Vincent, 2026-11-13) : le constructeur les écrit à la
 clôture de chaque chantier livré et au moins une fois par semaine. Le délai
-se mesure deux fois, jusqu'au merge et jusqu'à la mise en service sur
-Testnet (lue dans le reflog du dépôt du VPS, qui date chaque avance et
-chaque retour arrière ; illisible, « inconnue »). La comparaison des
+court jusqu'au merge ; le reflog du dépôt du VPS date chaque **mise à jour
+du dépôt VPS** et chaque retour arrière, ce n'est **pas une mise en
+service** : l'avance précède les redémarrages et les contrôles, et aucune
+preuve de mise en service réussie n'est gardée — la mise en service reste
+« inconnue » (objection de Vincent, 2026-11-13). Le taux d'échec se lit aux
+titres des PR (un correctif autrement titré échappe), la reprise à toute
+relance de CI (réépinglages d'écrans et relances instables compris) : ces
+limites s'écrivent avec les chiffres. La comparaison des
 semaines dit si la chaîne de qualité réduit les correctifs après livraison
 (Change Fail Rate) et les reprises (Rework Rate) sans allonger le délai ; une
 dégradation fait corriger le processus, jamais affaiblir une protection de

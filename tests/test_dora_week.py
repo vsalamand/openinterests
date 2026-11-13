@@ -42,3 +42,20 @@ HEAD@{2026-11-12T10:00:00+00:00} 3333333333333333333333333333333333333333 merge 
     assert dw.recoveries(dw.parse_reflog(log)) == [5 * 60]
     assert dw.recoveries(dw.parse_reflog("HEAD@{2026-11-12T10:05:00+00:00} 2222222222222222222222222222222222222222 "
                                          "reset: moving to 2222")) == [None]
+
+
+def test_a_repository_updated_is_never_called_served(monkeypatch):
+    """Vincent's objection to #1299 (IMPORTANT): the fast-forward comes before the restarts and the checks — a repository
+    advanced whose restart failed was counted as served. No kept proof of a successful deployment exists: the reflog is
+    said as what it is, « VPS repository updated », and service stays unknown."""
+    from datetime import timedelta
+    advanced = dw.parse_reflog("HEAD@{2026-11-12T10:00:00+00:00} 3333333333333333333333333333333333333333 "
+                               "merge 3333: Fast-forward")                      # its restart failed: nothing says so
+    monkeypatch.setattr(dw, "gh", lambda *a: [] if a[:2] == ("pr", "list") else {"commits": []})
+    lines = dw.week(datetime(2026, 11, 13, tzinfo=timezone.utc), 7, advanced)
+    text = " ".join(lines)
+    import re
+    assert re.search(r"service on Testnet:? (median|\d)", text) is None and "served" not in text
+    assert "to service on Testnet: unknown" in text and "1 updates of the VPS repository" in text
+    #: the limits of the title- and rerun-based figures said with them
+    assert "by PR titles" in text and "a CI rerun counts" in text
