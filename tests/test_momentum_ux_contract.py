@@ -196,7 +196,7 @@ STATES = {
     "cycle-closed": lambda: tn.cycle(1, "HBAR", dict(
         CYCLE, **FILL, stage="closed", reason="trailing stop", pnl_usd="9.26", r="5.6",
         fees_usd="0.0461", bought="1347", sold="1347", avg_entry="0.10532", avg_exit="0.12638",
-        #: NET OF THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »)
+        #: HISTORY'S NET AND R, THE FUNDING APART (Vincent, 2026-11-13, D2; it replaces the net with funding of 2026-10-14)
         funding_usd="-0.12", net_usd="9.14", r_net="5.57")),
     "cycle-not-executed": lambda: tn.cycle(1, "HBAR", dict(CYCLE, stage="not_filled")),
     "cycle-rejected": lambda: tn.cycle(1, "HBAR", dict(

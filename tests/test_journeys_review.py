@@ -2,6 +2,7 @@
 the ordinary defects found and closed, each its counter-case."""
 from __future__ import annotations
 
+import re
 from decimal import Decimal as D
 
 import pytest
@@ -64,6 +65,7 @@ def test_your_trades_open_only_that_strategy_s_trades():
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
     import os
     import threading
@@ -164,6 +166,7 @@ def test_with_no_idea_a_phone_lands_on_the_first_column_with_rows_trade_ideas_wh
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, browser):
     """D3: without a choice remembered, Trade Ideas when it holds ideas, else a column with rows; a choice made stays;
     an idea arriving on a refresh never switches the column shown."""
@@ -192,6 +195,7 @@ def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, br
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_on_a_phone_the_position_is_said_once_by_its_panel(tmp_path, sdk_types, browser):
     """Counter-case observed on the served product (review of the journeys): on a phone, BTC's position stood in the trade
     panel and again, the same rows, in the Position tab under it. A desktop keeps its table under the chart."""
@@ -275,6 +279,7 @@ def test_a_refresh_in_place_keeps_the_trade_the_journal_opened(tmp_path, sdk_typ
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_on_a_laptop_the_trade_the_journal_opened_is_in_view(tmp_path, sdk_types, browser):
     """Independent review, finding 5: at 1 280 × 800 the trade opened from the Journal sat under the fold."""
     import re
@@ -322,6 +327,7 @@ def test_a_hip3_position_on_its_asset_page_is_read_on_its_own_dex(monkeypatch):
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_after_an_action_history_still_marks_the_trade_the_journal_opened(tmp_path, sdk_types, browser):
     """Vincent, 2026-11-13: « conserve le trade sélectionné dans History après les actions qui redessinent la page »."""
     import re
@@ -341,3 +347,34 @@ def test_after_an_action_history_still_marks_the_trade_the_journal_opened(tmp_pa
     p.wait_for_timeout(600)
     assert p.locator(".ptab .td.sel").count() > 0
     srv.server.shutdown()
+
+
+def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_path, sdk_types):
+    """Vincent, 2026-11-13 (« n'attends pas mon premier trade ») — a SCENE, never his account. Hyperliquid's public
+    `userFills` of an account trading xyz: markets (read on 2026-11-13) carries each HIP-3 fill with its DEX's prefix
+    (« xyz:NVDA »); here, such fills kept as Portfolio keeps them: the Journal's line names xyz:GOLD and opens its page,
+    whose History shows the same trade — prefix, figures and R from the app's record."""
+    import json
+    from openinterests.research.momentum_breakout import account_history, capture, history_figures as hf, network
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    t = s.now_ms()
+    capture.append(s.root, {"t_ms": t - 30_000, "ctx": {"AVAX": ["2000000", "10.5", "10.5", "-0.00001", "50000000"],
+                                                       "xyz:GOLD": ["900", "3900", "3900", "0.00001", "8e7"]},
+                            "prev_day": {"AVAX": "10", "xyz:GOLD": "3880"}})
+    fills = [{"coin": "xyz:GOLD", "time": t - 7_200_000, "side": "B", "sz": "0.5", "startPosition": "0", "px": "3880",
+              "closedPnl": "0", "fee": "0.43", "dir": "Open Long", "tid": 11, "oid": 21},
+             {"coin": "xyz:GOLD", "time": t - 3_600_000, "side": "A", "sz": "0.5", "startPosition": "0.5", "px": "3910",
+              "closedPnl": "15", "fee": "0.44", "dir": "Close Long", "tid": 12, "oid": 22}]
+    folder = account_history.folder(s.root, network.current())
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / account_history.FILLS_FILE).write_text(json.dumps({"rows": fills, "read_at_ms": t}))
+    (s.root / trades.NETS_FILE).write_text(json.dumps({"x": {"coin": "xyz:GOLD", "exit_ms": str(t - 3_600_000),
+                                                             "number": "4", "risk_usd": "10"}}))
+    [trip] = hf.round_trips(fills)
+    row = portfolio_page.journal_rows([trip], [("xyz:GOLD", t - 3_600_000, 4, None, D("10"))])
+    href = re.search(r'href="([^"]+)"', row).group(1)
+    assert href == f"/asset/xyz-gold/?closed={t - 3_600_000}" and "+$14.13" in row
+    page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))
+    hist = page.split('data-panel="History"')[1].split("</div></div>")[0]
+    assert '<span class="td sel s0">' in hist and "+$14.13" in hist and "+1.4R" in hist and "0.5 GOLD" in hist

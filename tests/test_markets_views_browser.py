@@ -140,10 +140,12 @@ def test_on_a_phone_eight_columns_of_32_characters_are_each_reached_and_edited(t
     assert p.locator(".cpop").count() == 0 and p.is_visible('[data-col="5"]')
 
 
-def test_a_profile_that_kept_nothing_opens_on_overview_and_its_initial_filter_removed_stays_removed(tmp_path, browser):
+@pytest.mark.journey
+def test_a_profile_that_kept_nothing_opens_on_explore_and_its_initial_filter_removed_stays_removed(tmp_path, browser):
+    """A new user's Markets: Explore, the view that opens since Trade Ideas (mandate §4, refreshed from « Overview »)."""
     scene = Scene(tmp_path, kept=False)
     p = _open(browser, scene.serve())
-    assert p.inner_text('.gfd [data-g="view"]') == "Overview"
+    assert p.inner_text('.gfd [data-g="view"]') == "Explore"
     assert p.inner_text('.gfd [data-m="volume_usd"]') == "Volume Perps $ 24h ≥ $1M"
     p.click('.gfd [data-g="clear"]')
     p.wait_for_selector('.gfd [data-m="volume_usd"]:text("Volume Perps $ 24h")')

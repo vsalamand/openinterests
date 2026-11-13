@@ -100,8 +100,9 @@ def load(root) -> dict:
     try:
         got = json.loads(_path(root).read_text())
     except (OSError, ValueError):
-        return {"ideas": {}, "judged": {}}
-    return {"ideas": dict(got.get("ideas") or {}), "judged": dict(got.get("judged") or {})}
+        return {"ideas": {}, "judged": {}, "how": {}}
+    return {"ideas": dict(got.get("ideas") or {}), "judged": dict(got.get("judged") or {}),
+            "how": dict(got.get("how") or {})}
 
 
 def save(root, book: dict, *, now_ms: int) -> None:
@@ -111,7 +112,8 @@ def save(root, book: dict, *, now_ms: int) -> None:
     p = _path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.tmp")
-    tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": book["judged"]}, separators=(",", ":")))
+    tmp.write_text(json.dumps({"schema": SCHEMA, "ideas": keep, "judged": book["judged"], "how": book.get("how") or {}},
+                              separators=(",", ":")))
     os.replace(tmp, p)
 
 
@@ -268,9 +270,13 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
             continue
         #: THE PASS THAT COVERS THE CLOSE (§3, §4.3; independent review, UX-I2): its Context and Setup are the facts of then
         #: — a close found later (a strategy switched on mid-unit, a market reached late) is never judged on later facts
+        #: HOW THE CLOSE WAS JUDGED, AND BY WHICH VERSION (the Builder's diagnostic, D4; Vincent's objection, 2026-11-13:
+        #: an idea of the past is the rules' in service then): judged at the pass's instant, or its data late
+        how = book.setdefault("how", {})
         if not receivable(close_ms, r.at_ms):
             out["why"][d["id"]] = "its close is past the pass that covers it"
             book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
+            how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit, "late": True}
             continue
         idea, why = judge(d, r, row, sz=sz)
         if idea is None:
@@ -278,8 +284,10 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
             #: A CLOSE NOT READ IS JUDGED AGAIN at the market's next pass — until its unit's next close; a « no » is final
             if not why.startswith(UNDECIDED):
                 book["judged"][key] = close_ms
+                how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit}
             continue
         book["judged"][key] = close_ms
+        how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit}
         book["ideas"][idea["id"]] = idea
         out["born"].append(idea["id"])
     return out
@@ -295,6 +303,133 @@ def install(root, *, now_iso: str) -> list:
     for ident in ids:
         store.observe(root, ident, now=now_iso, via="installation")
     return ids
+
+
+def _unit_close(unit: str, at_ms: int) -> int:
+    return int(at_ms) // STEP[unit] * STEP[unit]
+
+
+def diagnose(root, fields: dict, *, now_ms: int) -> dict:
+    """THE BUILDER'S DIAGNOSTIC (D4, the mockup validated as the direction by Vincent, 2026-11-13; Conditions → Trigger
+    since Context and Setup are one part): at any time, on what the hourly pass kept — each market's facts at its
+    instant, its kept candles —, the markets over the strategy's volume floor; those whose Conditions hold, don't, or
+    lack a figure; of those that hold, the Trigger at the unit's last close — the judge's own (`judge`). `{"markets",
+    "data_ms": [first, last] instants of the data, "close_ms", "conditions", "trigger", "list": [{coin, trigger}]}`.
+    No idea created, nothing saved, nothing read from the network; rules outside the parts said (`{"say"}`)."""
+    from dataclasses import replace
+    from openinterests.research.momentum_breakout import capture, columns
+    from openinterests.research.strategies import daily_cache, markets_facts as mf, starting
+    try:
+        rules = starting.simple_rules(fields)
+    except ValueError as exc:
+        return {"say": str(exc)}
+    d = dict(rules, id="diagnostic", name="Diagnostic", version=0)
+    comp, uni = d["result"]["composition"], d["selection"]["universe"]
+    unit = comp["configuration"]["timeframe"]
+    conds = [c for c in d["selection"]["criteria"] if c.get("role") != "setup" and c.get("enabled") is not False]
+    kept = mf.load(root)
+    j = Judge.__new__(Judge)
+    j.latest = lambda t: capture.latest(root, now_ms=t)
+    j.bases_at = lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()}
+    j.cap = j.bases = None
+    cond = {"hold": 0, "no": 0, "no_data": 0}
+    trig = {"hold": 0, "no": 0, "no_data": 0}
+    trig_c = next(c for c in d["selection"]["criteria"] if c.get("role") == "setup")
+    at_of = {c: int(t) for c, t in (kept.get("at") or {}).items() if t}
+    #: ONE CLOSE FOR THE PANEL, NEVER A MARKET'S OLDER ONE UNDER ITS NAME (independent review of 536b91b2): the unit's
+    #: last close by the newest fresh facts; a market read before it has no trigger said at it; facts older than Markets'
+    #: freshness (`markets_facts.FRESH_MS`) are no data, never « now »
+    fresh = [t for t in at_of.values() if now_ms - t <= mf.FRESH_MS]
+    close_ms = _unit_close(unit, max(fresh) // H * H) if fresh else _unit_close(unit, now_ms // H * H)
+    out, ats = [], []
+    for coin, got in sorted((kept.get("markets") or {}).items()):
+        t = at_of.get(coin)
+        if not t:
+            continue
+        row = j.row(coin, got, t)
+        vol = row.get("volume")
+        if vol is not None and D(str(vol)) < D(uni["notional_24h_floor"]):
+            continue                                    # under its volume floor: not one of its markets
+        if now_ms - t > mf.FRESH_MS or vol is None:
+            cond["no_data"] += 1
+            continue
+        ats.append(t)
+        four = (mf._load(root, coin, "4h") or {}).get("rows") or "its 4h candles not kept"
+        daily = (daily_cache._load(root, coin) or {}).get("rows") or "its Daily candles not kept"
+        r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
+                       four_hours=four, candles={"1h": []}, closed_at_ms=t // H * H)
+        own = _unit_close(unit, r.closed_at_ms)
+        rc = replace(r, closed_at_ms=own, markets=row)
+        states = [ev.judge(c, rc).state for c in conds]
+        if any(x == ev.FAIL for x in states):
+            cond["no"] += 1
+            continue
+        if any(x != ev.PASS for x in states):
+            cond["no_data"] += 1
+            continue
+        cond["hold"] += 1
+        #: THE TRIGGER ALONE (finding 6): its close against its level at the panel's close — a plan the judge would
+        #: refuse is not « no trigger »
+        k = "no_data"
+        if own == close_ms:
+            candles = ev._Facts(rc, True).candles(WINDOW[unit])
+            if not isinstance(candles, str) and candles[1] == close_ms:
+                st = ev.judge(trig_c, rc, ev._Facts(rc, True)).state
+                k = "hold" if st == ev.PASS else "no" if st == ev.FAIL else "no_data"
+        trig[k] += 1
+        out.append({"coin": coin, "trigger": k})
+    order = {"hold": 0, "no": 1, "no_data": 2}
+    return {"unit": unit, "markets": sum(cond.values()), "data_ms": [min(ats), max(ats)] if ats else None,
+            "close_ms": close_ms, "conditions": cond, "trigger": trig,
+            "list": sorted(out, key=lambda m: (order[m["trigger"]], m["coin"]))}
+
+
+def produced(book: dict, strategy: str, *, unit: str, now_ms: int) -> dict:
+    """THE IDEAS REALLY PRODUCED AT THE UNIT'S LAST CLOSE BY THE RULES IN SERVICE THEN (Vincent's objection, 2026-11-13:
+    never the draft's): `{"close_ms", "state", …}` — « judged » (the last pass's instant, the ideas' markets, the markets
+    whose data came late, the version that judged), « late » (none judged, its data late), « pending » (not yet: the pass
+    covering it may still come, `until_ms`), « passed » (none: no idea can come from it now, `next_ms`)."""
+    close = _unit_close(unit, now_ms)
+    #: OF ITS UNIT ONLY (Codex's review of ca10ff87): midnight is a 4H and a Daily close — a strategy saved with another
+    #: unit never lends the former unit's ideas to the new one
+    hows = [v for k, v in (book.get("how") or {}).items()
+            if k.split("|")[0] == strategy and v["close_ms"] == close and v.get("unit", unit) == unit]
+    born = [i for i in (book.get("ideas") or {}).values()
+            if i["strategy"] == strategy and i["close_ms"] == close and i.get("unit", unit) == unit]
+    done = [v for v in hows if not v.get("late")]
+    late = [v for v in hows if v.get("late")]
+    #: A BOOK WRITTEN BEFORE THE RECORD (finding 5): the close's ideas themselves say it was judged
+    done = done or [{"at_ms": i.get("judged_at_ms") or close, "version": i.get("version")} for i in born]
+    base = {"close_ms": close, "unit": unit}
+    if done:
+        got = dict(base, at_ms=max(v["at_ms"] for v in done), ideas=sorted(i["coin"] for i in born), late=len(late),
+                   version=max(v.get("version") or 0 for v in done), judged=len(done))
+        #: STILL JUDGING WHILE ITS WINDOW HOLDS (finding 2): the pass writes market by market for most of an hour
+        if receivable(close, now_ms):
+            return dict(got, state="judging", until_ms=close + COVER_MS)
+        return dict(got, state="judged")
+    if late:
+        return dict(base, state="late", late=len(late), version=max(v.get("version") or 0 for v in late))
+    if receivable(close, now_ms):
+        return dict(base, state="pending", until_ms=close + COVER_MS)
+    return dict(base, state="passed", next_ms=close + STEP[unit])
+
+
+def check(root, body: dict, *, now_ms: int) -> dict:
+    """THE BUILDER'S « CHECK » (D4): the draft's diagnostic now (`diagnose`); and, for a saved strategy, the ideas its
+    rules in service really produced at the unit's last close (`produced`) — with the version saved now and whether it is
+    active, so that the page says when the draft is not what judged them."""
+    from openinterests.research.strategies import store
+    out = diagnose(root, body.get("fields") or {}, now_ms=now_ms)
+    ident = body.get("id")
+    if "say" in out or not ident:
+        return out
+    vs = store.versions(root, ident)
+    if not vs:
+        return out
+    unit = vs[-1]["result"]["composition"]["configuration"]["timeframe"]
+    return dict(out, produced=dict(produced(load(root), ident, unit=unit, now_ms=now_ms), saved=vs[-1].get("version"),
+                                   active=ident in store.observed(root)))
 
 
 class Judge:
@@ -406,48 +541,3 @@ def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, tra
 
 # -- the Builder's preview (Trade Ideas mandate §6.4) ---------------------------------------------------------------
 
-def preview(root, fields: dict, *, now_ms: int) -> dict:
-    """THE IDEAS A SIMPLE STRATEGY WOULD GIVE AT ITS LAST CLOSE, judged as the hourly pass judges (`Judge`), on what
-    that pass kept: each market's facts at its instant, its kept 4h candles and Daily series, the capture current then.
-    `{"unit", "close_ms", "ideas": [{coin, direction, level, close}], "markets", "no_signal", "undecided", "late"}` —
-    each market read in exactly one of: an idea, no signal (a decided no), data missing (undecided), its close past the
-    pass that covers it (`receivable`: what the real pass refuses, never shown). No backtest, nothing
-    read from the network, nothing saved, nothing switched on; rules outside the four parts are said (`{"say"}`)."""
-    from openinterests.research.momentum_breakout import capture, columns
-    from openinterests.research.strategies import daily_cache, markets_facts as mf, starting
-    try:
-        rules = starting.simple_rules(fields)
-    except ValueError as exc:
-        return {"say": str(exc)}
-    d = dict(rules, id="preview", name="Preview", version=0)
-    unit = rules["result"]["composition"]["configuration"]["timeframe"]
-    kept = mf.load(root)
-    j = Judge.__new__(Judge)
-    j.latest = lambda t: capture.latest(root, now_ms=t)
-    j.bases_at = lambda t: {w: capture.ctx_at(root, t - ms) for w, ms in columns.WINDOW_MS.items()}
-    j.cap = j.bases = None
-    out, n, close = [], 0, None
-    count = {"no_signal": 0, "undecided": 0, "late": 0}
-    for coin, got in sorted((kept.get("markets") or {}).items()):
-        t = int((kept.get("at") or {}).get(coin) or 0)
-        if not t:
-            continue
-        four = (mf._load(root, coin, "4h") or {}).get("rows") or "its 4h candles not kept"
-        daily = (daily_cache._load(root, coin) or {}).get("rows") or "its Daily candles not kept"
-        r = ev.Reading(coin=coin, signal_candle_ms=t // (4 * H) * (4 * H) - 4 * H, at_ms=t, daily=daily,
-                       four_hours=four, candles={"1h": []}, closed_at_ms=t // H * H)
-        n += 1
-        last = r.closed_at_ms // STEP[unit] * STEP[unit]
-        close = max(close or 0, last)
-        if not receivable(last, t):
-            count["late"] += 1
-            continue
-        idea, why = judge(d, r, j.row(coin, got, t), sz=lambda: 6)
-        if idea is None:
-            count["undecided" if why.startswith(UNDECIDED) else "no_signal"] += 1
-            continue
-        from openinterests.research.momentum_breakout import ui
-        out.append({"coin": coin, "direction": idea["direction"], "level": idea["trigger"]["level"],
-                    "level_text": ui.price_text(D(idea["trigger"]["level"])),
-                    "close": idea["trigger"]["close"], "close_ms": idea["close_ms"]})
-    return {"unit": unit, "close_ms": close or now_ms // STEP[unit] * STEP[unit], "ideas": out, "markets": n, **count}
