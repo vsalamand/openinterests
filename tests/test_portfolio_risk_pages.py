@@ -29,22 +29,27 @@ def test_risk_three_lines_their_amounts_the_tolerance_tip_and_the_share_of_the_a
     page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
     rows = re.findall(r'<div class="pset rk"><span>([^<]+)(?:<button[^>]*data-tip="([^"]+)"[^>]*>.*?</button>)?</span>'
                       r'<a href="([^"]+)"><b>([^<]+)</b><i>›</i>(?:<small>([^<]+)</small>)?</a></div>', page)
+    #: A PHONE'S LINES (framing 61, N2): the max drawdown's daily move to the cent, the max loss without the share of the
+    #: account — the account's value has its own line
+    day = profile.daily_target(D(10000), D(20)).quantize(D("0.01"))
     assert rows == [("Trading capital", "", "portfolio/risk/set/?q=1&amp;from=/portfolio/risk/", "$10,000", ""),
-                    ("Max drawdown", profile_page.DD_TIP, "portfolio/risk/set/?q=2&amp;from=/portfolio/risk/", "20% · $42 daily swing", ""),
-                    ("Max loss per trade", "", "portfolio/risk/set/?q=3&amp;from=/portfolio/risk/", "1% · $100", "10.2% of account")]
-    assert "Set my risk</a>" not in page and "Usable" not in page and "Hyperliquid" not in page
+                    ("Max drawdown", profile_page.DD_TIP, "portfolio/risk/set/?q=2&amp;from=/portfolio/risk/", f"20% · ${day}/day", ""),
+                    ("Max loss per trade", "", "portfolio/risk/set/?q=3&amp;from=/portfolio/risk/", "1% · $100", "")]
+    assert '<div class="pset"><span>Account value</span><b>$978.18</b></div>' in page
+    assert "Set my risk</a>" not in page and "Usable" not in page and "of account" not in page
 
 
 def test_risk_incomplete_says_dashes_and_set_my_risk_opens_the_first_missing(tmp_path, monkeypatch):
     profile.write_profile(tmp_path, "10000", at_ms=T)
     page = _render(tmp_path, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
+    #: the drawdown and the max loss not set (the phone's lines; the free margin is the desktop card's)
     assert page.count("<b>—</b>") == 2 and 'href="portfolio/risk/set/?q=2&amp;from=/portfolio/risk/">Set my risk</a>' in page
 
 
 def test_without_the_account_no_share_said(tmp_path, monkeypatch):
     _set(tmp_path)
     page = _render(tmp_path, account=None, monkeypatch=monkeypatch)["portfolio/risk/index.html"]
-    assert "of account" not in page and "1% · $100" in page
+    assert "of account" not in page and "1% · $100" in page and "<span>Account value</span><b>—</b>" in page
 
 
 def test_set_my_risk_three_screens_one_figure_each(tmp_path, monkeypatch):

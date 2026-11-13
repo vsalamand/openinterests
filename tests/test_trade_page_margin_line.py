@@ -29,7 +29,7 @@ def test_the_page_says_it_before_the_press_and_approve_waits(tmp_path, sdk_types
     s.tn.sc.t += 60                                                         # past the display reads' reuse
     s.tn.book.withdrawable = D("5.37")
     st = s.desk().state(r["id"])
-    assert st["panel"] == "to_decide" and re.fullmatch(r"Free margin \$5\.37 · \$\d+\.\d\d needed at 7×", st["refusal"])
+    assert st["panel"] == "to_decide" and re.fullmatch(r"Free margin on Hyperliquid perps \$5\.37 · \$\d+\.\d\d needed at 7×", st["refusal"])
 
 
 def test_an_order_that_cannot_leave_shows_its_reason_beside_a_neutral_disabled_approve():
@@ -54,7 +54,7 @@ def test_the_decision_header_s_status_words_and_leverage(tmp_path, sdk_types):
     s.tn.sc.t += 60
     s.tn.book.withdrawable = D("5.37")
     st = s.desk().state(r["id"])
-    assert re.fullmatch(r"free margin \$5\.37, \$\d+\.\d\d needed", st["block"]) and st["lev"] == 7
+    assert re.fullmatch(r"free margin on Hyperliquid perps \$5\.37, \$\d+\.\d\d needed", st["block"]) and st["lev"] == 7
     js = web.DECIDE_JS
     assert 'getElementById("oistatus")' in js and '"Not takeable · " + why' in js
     assert "s.refusal && !st" in js                                       # no second message beside the button

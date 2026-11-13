@@ -68,15 +68,13 @@ def test_unread_fills_load_never_none_and_no_trade_says_so():
     assert pf.journal_body(None).count("oi-sk") == 3 and pf.journal_body([]) == '<div class="empty">No trade closed</div>'
 
 
-def test_a_desktop_s_cards_stats_and_risk_the_trades_one_tab(monkeypatch):
-    """The mockups validated by Vincent on 2026-11-10 (§ 1): the right column is Stats, then Risk — its three settings,
-    each reopening its question and coming back to Portfolio, and Edit; the trades are the Trade history tab."""
+def test_a_desktop_s_cards_balances_then_stats_the_trades_one_tab(monkeypatch):
+    """Framing 61, N1 mockup: the right column is Balances — where the money is —, then Stats; the risk settings are
+    Risk's tab, the trades the Trade history tab, one place each."""
     monkeypatch.setattr(pf, "STATS", pf.stats(PF, FILLS, DOC["funding"]))
-    monkeypatch.setattr(pf, "RISK", dict(alloc=D("500"), dd=D("50"), risk={"mode": "pct", "value": D("1")}, account=None))
     cards = pf.side_cards()
-    assert "jrow" not in cards and "All trades" not in cards
-    assert '<h5>Risk</h5><a href="portfolio/risk/">Edit</a>' in cards
-    assert cards.count("&amp;from=/portfolio/\"") == 3 and "<b>$500</b>" in cards and "<b>1% · $5</b>" in cards
+    assert "jrow" not in cards and "All trades" not in cards and "<h5>Risk</h5>" not in cards
+    assert cards.index("<h5>Balances</h5>") < cards.index("Stats · 24H")
     frame = pf.frame("Portfolio", "<p>x</p>")
     assert '<template id="oistats" data-title="">' in frame and frame.index("pmain") < frame.index("pcards")
 
@@ -120,7 +118,8 @@ import pytest  # noqa: E402
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
 def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatch):
-    """The independent review of UX-P2: on a desktop the journal's page showed the asset and its side alone."""
+    """The independent review of UX-P2: on a desktop the journal's page showed the asset and its side alone. A phone's
+    line keeps its figures; a desktop's is a row of the table (framing 61, N2), its figures in their columns."""
     from playwright.sync_api import sync_playwright
     from openinterests.research.momentum_breakout import ui
     from tests.test_portfolio_components import _page
@@ -128,9 +127,13 @@ def test_the_journal_s_lines_keep_their_figures_at_both_widths(width, monkeypatc
     page = ui.shell("Trade journal", "Portfolio", pf.frame("Trade journal", pf.journal_body(hf.round_trips(DOC["fills"]))))
     with sync_playwright() as pw:
         b, p = _page(pw, width, {"index.html": page, **ui.assets()})
-        row = p.locator(".jrow").first
-        assert row.locator(".sub").first.is_visible() and "$76,621 → $80,001" in row.inner_text()
-        assert row.locator(".end .fig").is_visible() and "+$12.92" in row.inner_text()
+        if width < 900:
+            row = p.locator(".jrow").first
+            assert row.locator(".sub").first.is_visible() and "$76,621 → $80,001" in row.inner_text()
+            assert row.locator(".end .fig").is_visible() and "+$12.92" in row.inner_text()
+        else:
+            row = p.locator(".jj .jr").filter(has_text="$76,621 → $80,001").first
+            assert row.is_visible() and "+$12.92" in row.inner_text() and not p.locator(".jrow").first.is_visible()
         b.close()
 
 

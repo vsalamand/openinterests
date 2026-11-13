@@ -105,13 +105,14 @@ def test_no_in_app_link_leads_to_a_former_address():
                              r'|href="profile/capital/"', text), f.name
 
 
-def test_settings_notifications_the_account_the_network_never_the_risk(tmp_path, monkeypatch):
+def test_settings_notifications_never_the_risk_nor_the_account_menu_s_address_and_network(tmp_path, monkeypatch):
+    """Framing 61, N3: the address and the network are the account menu's — « une chose, un seul endroit »."""
     from openinterests.research.momentum_breakout import profile_page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     files = profile_page.render(tmp_path, address="0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", strategy_dexes=(), now_ms=0)
     page = files["portfolio/settings/index.html"]
     rows = re.findall(r'class="pset"[^>]*><span>([^<]+)</span><b>([^<]+)</b>', page)
-    assert rows == [("Notifications", "›"), ("Account", "0x2e50…6ba7"), ("Network", "Testnet")]
+    assert rows == [("Notifications", "›")]
     assert 'href="profile/notifications/"' in page and portfolio_page.nav("Settings") in page
     for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
         assert gone not in page.split('<div class="pfo')[1].split("</nav>", 1)[1]      # the body; the tabs name Risk

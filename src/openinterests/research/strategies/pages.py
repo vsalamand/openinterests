@@ -224,8 +224,11 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     from openinterests.research.momentum_breakout import portfolio_page, profile_page
     #: THE PLAYBOOK OF THE FOUR PARTS (Trade Ideas mandate §6): the list, each simple strategy's fiche and Builder
     from . import library, playbook
-    files = {portfolio_page.file_of("Playbook"): ui.shell("Playbook", "Portfolio", CSS + profile_page.CSS + playbook.CSS
-                 + library.CSS + playbook.page(root)) if root is not None else catalogue(root, fiches=fiches),
+    #: PORTFOLIO'S TABS COUNT THE STRATEGIES FOLLOWED (framing 61, N1 mockup « Playbook 2 »)
+    with portfolio_page.followed(root):
+        book = (ui.shell("Playbook", "Portfolio", CSS + profile_page.CSS + playbook.CSS + library.CSS + playbook.page(root))
+                if root is not None else catalogue(root, fiches=fiches))
+    files = {portfolio_page.file_of("Playbook"): book,
              #: THE LIBRARY AT /strategies/ (lot 4), no longer the Playbook's former address
              "strategies/index.html": portfolio_page.former("strategies/index.html"),
              **(playbook.files(root) if root is not None else {}),

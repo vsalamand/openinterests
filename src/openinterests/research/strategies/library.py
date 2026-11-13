@@ -212,7 +212,7 @@ fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r
 })();</script>"""
 
 CSS = """<style>
-.page:has(.spg){max-width:none}@media(min-width:900px){.spg{max-width:1232px;margin:0 auto}}
+.page:has(.spg){max-width:none}@media(min-width:900px){.page:has(.spg){padding:0 24px}.spg{max-width:none;margin:0}}
 .spg .stop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px}.spg .stop h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600}
 .spg .snew{margin-left:auto;min-height:38px}.btn.pri{background:var(--oi-text);border-color:var(--oi-text);color:#0A0A0B;font-weight:600}
 .sseg{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-raise);border:1px solid var(--oi-line2)}

@@ -35,11 +35,12 @@ H4_MS = 4 * 3600 * 1000
 SCAN_DELAY_MS = 5_000
 LOGO = "https://app.hyperliquid.xyz/coins/{}.svg"
 STRATEGY = "Momentum Breakout Swing"
-#: TWO TABS, MARKETS AND PORTFOLIO (Portfolio mandate rev. 3 §1.1): Positions are Portfolio's; the Journal, Capital and
-#: risk and the Playbook are pages of its menu; their former addresses answer 301 (`dashboard_server.former_address`)
-TABS = (("Markets", "index.html"), ("Portfolio", "portfolio/"))
-#: THE PHONE'S BOTTOM BAR (§1.1): Search between the two tabs — it leaves the phone's top bar
-PHONE_TABS = (("Markets", "index.html"), ("Search", "search.html"), ("Portfolio", "portfolio/"))
+#: THREE TABS, MARKETS · STRATEGIES · PORTFOLIO (framing 61, S1 and N1): the strategies' library at the top level;
+#: Positions are Portfolio's, the Journal, Risk and the Playbook its tabs; their former addresses answer 301
+#: (`dashboard_server.former_address`)
+TABS = (("Markets", "index.html"), ("Strategies", "strategies/"), ("Portfolio", "portfolio/"))
+#: THE PHONE'S BOTTOM BAR, THE SAME THREE (N1): Search leaves it for the top bar, an icon beside the account chip
+PHONE_TABS = TABS
 FONTS = ("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600"
          "&display=swap")
 
@@ -263,25 +264,74 @@ nav.tabs a{flex:1;min-height:62px;display:flex;flex-direction:column;align-items
 nav.tabs a.on{color:var(--oi-text);font-weight:600}
 nav.tabs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 nav.desk{display:none}
-/* THE NETWORK, A LABEL AT THE TOP RIGHT OF EVERY SCREEN (Portfolio mandate §1.1): no menu; Search leaves the phone's top
-   bar for its bottom bar */
-.netl{display:inline-flex;align-items:center;min-height:36px;padding:0 4px;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap}
-@media(max-width:899px){.top .nsearch{display:none}}
+/* THE TOP BAR (framing 61, N1 · N3 · N4): on a phone the page's name, Search's icon and the account chip; on a desktop
+   the three tabs from the content's edge, the Search field with its shortcut, the chip — the network in its menu */
+.top .ttl{font-size:var(--oi-fs-lg);font-weight:600;white-space:nowrap}
+.sfind{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:40px;height:40px;border-radius:12px;color:var(--oi-sub);
+ flex:none}
+.sfind svg{width:20px;height:20px;fill:none;stroke:var(--oi-text);stroke-width:2;stroke-linecap:round;flex:none}
+.sfind span,.sfind kbd{display:none}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;
+ border:1px solid var(--oi-line2);background:var(--oi-chip);color:var(--oi-sub);font:500 11px 'IBM Plex Sans',system-ui,sans-serif}
+@media(min-width:900px){.sfind{justify-content:flex-start;width:220px;height:34px;padding:0 8px 0 12px;border-radius:10px;
+  border:1px solid var(--oi-line2);background:var(--oi-raise);font-size:var(--oi-fs-sm);cursor:text}
+ .sfind svg{width:15px;height:15px;stroke:var(--oi-sub)}.sfind span{display:inline;flex:1}.sfind kbd{display:inline-flex}
+ .top .ttl{display:none}}
+/* SEARCH, A PALETTE (N4): centred over a scrim on a desktop, the whole screen on a phone; a table of the markets */
+.kscrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.6)}
+.kpal{position:fixed;z-index:71;left:50%;top:12vh;transform:translateX(-50%);width:min(760px,calc(100vw - 48px));
+ display:flex;flex-direction:column;max-height:76vh;border-radius:16px;background:var(--oi-raise);border:1px solid var(--oi-line2);
+ box-shadow:0 24px 64px rgba(0,0,0,.6);overflow:hidden}
+.khead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--oi-line)}
+.khead svg{width:18px;height:18px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;flex:none}
+.khead input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--oi-text);font:var(--oi-fs-lg) 'IBM Plex Sans',system-ui,sans-serif}
+.khead input::-webkit-search-cancel-button{display:none}
+.kcancel{display:none;border:0;background:none;color:var(--oi-soft);font:inherit;font-size:var(--oi-fs-md);min-height:44px;cursor:pointer}
+.kth,.krow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,.9fr) minmax(0,1fr);gap:0 12px;
+ align-items:center;padding:0 16px}
+.kth{padding-top:10px;padding-bottom:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub);border-bottom:1px solid var(--oi-line)}
+.kth span:not(:first-child),.krow>span:not(.kn){text-align:right}
+.klist{overflow:auto;flex:1}
+.krow{min-height:48px;border-bottom:1px solid var(--oi-line);font-variant-numeric:tabular-nums;color:var(--oi-text)}
+.krow[aria-selected=true]{background:var(--oi-chip)}
+.krow .kn{display:flex;align-items:center;gap:10px;min-width:0}.krow .kn b{font-weight:600;display:flex;align-items:center;gap:6px}
+.krow .logo{width:24px;height:24px}.krow small{display:none}.krow .ko,.krow .kv{color:var(--oi-soft)}
+.knone{padding:18px 16px;color:var(--oi-sub)}
+.kfoot{display:flex;align-items:center;gap:4px;padding:10px 16px;font-size:var(--oi-fs-sm);color:var(--oi-sub);border-top:1px solid var(--oi-line)}
+.kfoot kbd:not(:first-child){margin-left:6px}
+@media(max-width:899px){.kpal{inset:0;top:0;left:0;transform:none;width:auto;max-height:none;border-radius:0;border:0}
+ .khead{padding:10px 16px;border:0}.khead input{height:42px;padding:0 12px;border-radius:12px;background:#17171A;border:1px solid var(--oi-line2)}
+ .khead>svg,.kesc,.kth,.kfoot{display:none}.kcancel{display:inline-flex;align-items:center}
+ .krow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n p" "n d";padding:10px 16px;row-gap:2px}
+ .krow .kn{grid-area:n}.krow .kp{grid-area:p;font-weight:600}.krow .kd{grid-area:d;font-size:var(--oi-fs-sm)}
+ .krow .kv,.krow .ko{display:none}.krow small{display:block;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+ .krow .kn>span{display:flex;flex-direction:column;min-width:0}
+ .krow .logo{width:32px;height:32px}.krow[aria-selected=true]{background:none}html.kopen body{overflow:hidden}}
 /* ONE ⓘ, ONE SHEET, ONE TOAST FOR EVERY SCREEN (§0ter.4): the ⓘ opens one line on a tap, closed by a tap outside; the
    sheet is Markets' (`.cpop`, a bottom sheet on a phone, a panel under its button on a desktop); the toast the asset
    page's (`.oitoast`) — `oiUI` in the script */
 .oii{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-6px -2px;padding:0;
  border:0;background:none;color:var(--oi-sub);cursor:pointer;vertical-align:middle}
 .oii svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+/* A ⓘ BESIDE A DECISION'S BUTTON (framing 61: « Insufficient margin » and its platform) keeps the ⓘ's own size: the
+   row's buttons grow, never it */
+.decide .row2 .oii,.bact .decide .row2 .oii{flex:none;align-self:center;width:28px;height:28px;min-height:0;margin:0;padding:0;
+ border:0;border-radius:50%;background:none;color:var(--oi-sub);font:inherit}
 .oitip{position:absolute;z-index:45;max-width:min(320px,calc(100vw - 16px));padding:8px 12px;border-radius:10px;
  background:#1B1B1F;border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:var(--oi-fs-sm);color:var(--oi-text)}
 .cpop .srow{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;
  border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.cpop .srow:last-child{border-bottom:0}
 .cpop .srow b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
-/* THE ACCOUNT CHIP AND ITS MENU, A DESKTOP'S (Portfolio mandate rev. 3 §1.1); the green dot of a risk profile to set */
-.achip{position:relative;display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:999px;
+/* THE ACCOUNT CHIP AND ITS MENU (N3): the address, Copy, the network; the green dot of a risk profile to set */
+.achip{position:relative;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border-radius:999px;
  border:1px solid #2E2E34;background:none;color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm);cursor:pointer;white-space:nowrap}
-@media(max-width:899px){.achip{display:none}}
+.achip .ich{width:16px;height:16px;fill:none;stroke:var(--oi-sub);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cpop .aaddr span{display:flex;flex-direction:column;gap:2px}.cpop .aaddr small{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+.cpop .aaddr b{text-align:left}.cpop .srow{padding:6px 0}
+.acopy{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);
+ background:none;color:var(--oi-text);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+.acopy svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
+.anet{display:inline-flex;align-items:center}.cpop .arisk{color:var(--oi-text)}.cpop .arisk b{color:var(--oi-sub);font-weight:400}
 .odot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:var(--oi-up)}
 /* PORTFOLIO'S HEAD (Portfolio mandate rev. 3 §1.2, the v9 mockups): the value and ⋯, the change of the period, the pill,
    the risk profile's card, the periods, the curve; a period shows only what is of it (`data-per`), here or in a sheet */
@@ -417,15 +467,43 @@ html[data-period=allTime] .jt [data-in~=allTime],html:not([data-period]) .jt [da
    child of the page, the width of Portfolio's own grid, never inside a page's column */
 .btabs.pnav{display:flex!important;box-sizing:border-box;padding:0;margin:4px 16px 0}
 .page:has(>.pnav){max-width:none}
-@media (min-width:900px){.btabs.pnav{max-width:1232px;margin:4px auto 0}}
-@media (min-width:900px) and (max-width:1279px){.btabs.pnav{margin:4px 12px 0}}
-/* THE PAGE UNDER ITS TABS (same review): a column of the account keeps its width, its left edge the tabs' */
-/* the left edge of Portfolio's own figures (24 px at 1 280 px): the tabs, then every column under them */
-@media (min-width:900px){.page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:12px;margin-right:auto}
- .page:has(>.pnav)>.oacct{margin-left:-4px;margin-right:auto}.page:has(>.pnav)>.sbb{max-width:1232px}}
-@media(min-width:1280px){.page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:calc((100% - 1232px) / 2)}
- .page:has(>.pnav)>.oacct{margin-left:calc((100% - 1232px) / 2 - 16px)}}
+/* ONE GRID ON A DESKTOP (framing 61, N1): the top bar, the tabs and every column under them on the same 24 px edges,
+   whatever the window's width — tables put their first column on it */
+@media (min-width:900px){.page:has(>.pnav){padding:0 24px}.btabs.pnav{margin:4px 0 0}
+ .page:has(>.pnav)>.pf,.page:has(>.pnav)>.sbb{margin-left:0;margin-right:auto}.page:has(>.pnav)>.sbb{max-width:1232px}
+ .page:has(>.pnav)>.oacct{margin-left:0;margin-right:auto}.page:has(>.pnav)>.oacct .mrisk{padding-left:0;padding-right:0}
+ .page:has(>.pnav) .pf{padding-left:0;padding-right:0}
+ .pfo .phead{padding-left:0;padding-right:0}.pfo .posx>.otabs{margin-left:0;margin-right:0}
+ .pfo .posx .row,.pfo .posx .lh,.pfo .posx .empty{padding-left:0;padding-right:0}
+ .pfo .jt .jh,.pfo .jt .jr{padding-left:0;padding-right:0}
+ /* Markets' columns: their first words on the same edge, their own 16 px inside */
+ .page.wide:has(>.rhead,>.board){padding:0 8px}}
 @media(max-width:899px){.btabs.pnav{gap:14px}}
+.btabs.pnav .pcount{font-style:normal;font-size:var(--oi-fs-xs);background:var(--oi-chip);color:var(--oi-sub);border-radius:6px;
+ padding:1px 6px;margin-left:6px}@media(max-width:899px){.btabs.pnav .pcount{display:none}}
+/* BALANCES (framing 61): a phone's one row under the positions, its sheet; a desktop's card beside them */
+.pbrow{display:flex;align-items:center;gap:10px;width:calc(100% - 32px);margin:14px 16px 0;padding:14px 16px;border-radius:14px;
+ border:1px solid var(--oi-line);background:var(--oi-panel);color:var(--oi-text);font:inherit;font-size:var(--oi-fs-md);cursor:pointer;text-align:left}
+.pbrow span{flex:1;color:var(--oi-soft)}.pbrow b{font-weight:600;font-variant-numeric:tabular-nums}.pbrow i{font-style:normal;color:var(--oi-sub)}
+.bals .bal small{font-weight:400;color:var(--oi-sub)}.pbals .bals .srow{display:flex;justify-content:space-between;align-items:center;gap:10px;
+ min-height:44px;border-top:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.pbals .bals .srow:first-child{border-top:0}
+.pbals .bals .srow span{color:var(--oi-soft)}.bwhen{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding:2px 0 4px}.pbals .bals b{font-weight:600;font-variant-numeric:tabular-nums}.pbals .pch{margin-bottom:6px}
+@media(min-width:900px){.pbrow{display:none}}
+/* A DESKTOP'S TRADE JOURNAL, A TABLE (N2); a phone keeps its list */
+.jt.jj{display:none}
+@media(min-width:900px){.jbook>.jrow{display:none}.jt.jj{display:block}.jbook>.jnone{padding-left:0;padding-right:0}
+ .jt.jj .jh,.jt.jj .jr{grid-template-columns:64px minmax(150px,1.1fr) minmax(0,1.3fr) minmax(0,.9fr) minmax(0,1.5fr) minmax(0,.55fr)
+  minmax(0,.6fr) 64px}
+ .jt.jj .jh>:nth-child(3),.jt.jj .jr>:nth-child(3){text-align:left}
+ .jt.jj .jr .logo{width:22px;height:22px}.jt.jj .jr .by{overflow:hidden;text-overflow:ellipsis}
+}
+.jbook[data-f=s] .jr:not([data-origin]),.jbook[data-f=s] .jrow:not([data-origin]){display:none}
+.jbar{display:none}.jnone{display:none}
+/* A DESKTOP'S ONLY (the validated mockup n2-400: a phone's list as it was), and never beside an origin's own chip */
+@media(min-width:900px){.jbar{display:flex;align-items:center;gap:12px;padding:14px 0 6px;font-size:var(--oi-fs-sm)}
+ .jbar .chips{margin:0}.jbook[data-origin] .jbar{display:none}.jbook[data-f=s] .jnone{display:block}
+ /* an origin's chip on the grid's edge too */
+ .pfo>.jfilter{padding-left:0;padding-right:0}.pfo>.jfilter .fchip{margin-left:0}}
 /* a task's page (Set my risk, no bottom bar): its tabs where every other Portfolio page has them */
 body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail .page>.btabs.pnav{margin-top:-4px}}
 /* PORTFOLIO › SETTINGS (§1.8): one line each, its value at its end */
@@ -439,8 +517,9 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
  .posx .col{width:104px}.posx .col.st{display:none}.posx .lh.d{gap:12px}
  body{padding-bottom:40px}
  nav.tabs{display:none}
- nav.desk{display:flex;gap:6px}
- nav.desk a{padding:0 12px;min-height:40px;display:inline-flex;align-items:center;color:var(--oi-sub);font-size:var(--oi-fs-md)}
+ /* ONE GRID (N1): the first tab's word on the content's 24 px edge */
+ nav.desk{display:flex;gap:28px}
+ nav.desk a{padding:0;min-height:40px;display:inline-flex;align-items:center;color:var(--oi-sub);font-size:var(--oi-fs-md)}
  nav.desk a.on{color:var(--oi-text)}
  /* THE TOP BAR STAYS (Vincent, 2026-11-10: « la navbar devrait être sticky, même quand je scrolle ») */
  .top{padding:14px 24px 12px;border-bottom:1px solid rgba(255,255,255,.06);position:sticky;top:0;z-index:40;background:var(--oi-bg)}
@@ -469,10 +548,14 @@ body.detail .page>.btabs.pnav{margin-top:8px}@media(max-width:899px){body.detail
 """
 
 ICON_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
+ICON_DOWN = '<svg class="ich" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>'
+ICON_COPY = ('<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"></rect>'
+             '<path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"></path></svg>')
 ICON_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.1"></path></svg>'
 TAB_ICONS = {
     "Markets": '<path d="M4 6h16M4 12h10M4 18h6"></path>',
     "Search": '<circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path>',
+    "Strategies": '<path d="M12 4.5l8 4-8 4-8-4z"></path><path d="M4 13l8 4 8-4"></path>',
     "Portfolio": '<rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path>',
 }
 
@@ -492,7 +575,7 @@ setTimeout(function(){document.documentElement.classList.add("oi-visit");},6000)
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");
   if(!a||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target||a.hasAttribute("download"))return;
   //: A BUTTON INSIDE A ROW'S LINK (⋯, a ⓘ: Portfolio mandate rev. 3) opens its own thing, never the page
-  if(e.target.closest("button,[data-sheet]"))return;
+  if(e.target.closest("button,[data-sheet],[data-palette]"))return;
   var u;try{u=new URL(a.href,location.href);}catch(x){return;}
   if(u.origin!==location.origin||(u.pathname===location.pathname&&u.search===location.search))return;
   document.documentElement.classList.add("oi-nav");a.classList.add("oi-pressed");});
@@ -665,7 +748,7 @@ try{var tn=document.querySelector("nav.desk a.on"),here=tn?tn.textContent.trim()
   if(/^\/asset\//.test(location.pathname)){var was=sessionStorage.getItem("oi.tab");
     if(was&&was!==here)[].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){
       a.classList.toggle("on",a.textContent.trim()===was);});}
-  else if(here==="Markets"||here==="Portfolio")sessionStorage.setItem("oi.tab",here);}catch(x){}
+  else if(here==="Markets"||here==="Strategies"||here==="Portfolio")sessionStorage.setItem("oi.tab",here);}catch(x){}
 //: THE RISK PROFILE AS SAVED, NOW (Vincent, 2026-11-10: « il ne s'enlève pas automatiquement une fois que j'ai rempli
 //: les trois étapes »): the page is the minute's render — its card « Risk profile · N of 3 » and its green dots are
 //: read again from the Profile at once, and after each refresh in place; complete, they go
@@ -689,7 +772,7 @@ function steps(){var c=document.querySelector(".prisk"),ds=[].slice.call(documen
 steps();
 //: A MENU OPEN HOLDS IT TOO (Vincent's test, 2026-11-03: a column being made, lost to the minute's reload): Markets'
 //: menus and sheets (`.cpop`), whatever page holds them
-function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip"))return setTimeout(again,60000);
+function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))return setTimeout(again,60000);
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;
@@ -742,6 +825,74 @@ try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
 //: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");
   if(c)document.documentElement.dataset.period=c.dataset.c;});})();
+"""
+
+
+#: SEARCH, A PALETTE (framing 61, N4): opened by the top bar's Search, ⌘K or Ctrl+K; centred on a desktop, the whole
+#: screen on a phone; the markets of `search.json` by 24h volume, a market's name typed narrows them, ↑ ↓ move, ↵ opens
+#: the market's page, Esc closes. THE ACCOUNT MENU'S COPY (N3): the whole address, said by a toast
+PALETTE_JS = r"""
+(function(){var K=null,S=null,rows=null,sel=0,shown=[],FROM=null;
+var mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||"");
+[].forEach.call(document.querySelectorAll(".sfind kbd"),function(k){if(!mac)k.textContent="Ctrl K";});
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+//: A FIGURE NO LONGER CURRENT IS NEVER SHOWN AS CURRENT (GPT's review of bb356467: a read refused after a minute left
+//: the old prices standing): the markets stay, open as ever; their figures say « — », the product's unread value
+var stale=false;
+function row(r,i){var f=function(v){return stale?"\u2014":esc(v);};
+  return '<a class="krow" role="option" id="kr'+i+'" href="'+esc(r.h)+'" aria-selected="'+(i===sel)+'">'
+  +'<span class="kn"><img class="logo" src="'+esc(r.l)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
+  +'<span><b>'+esc(r.n)+(r.x?'<span class="dex">'+esc(r.x)+'</span>':'')+'</b><small>Vol '+f(r.v)+' · OI '+f(r.o)+'</small></span></span>'
+  +'<span class="kp">'+f(r.p)+'</span><span class="kd '+(stale?"":r.t)+'">'+f(r.d)+'</span><span class="kv">'+f(r.v)+'</span>'
+  +'<span class="ko">'+f(r.o)+'</span></a>';}
+function draw(){if(!K)return;var q=K.querySelector("input").value.trim().toLowerCase(),l=K.querySelector(".klist");
+  if(!rows){l.innerHTML='<div class="knone">'+(rows===false?"Not read":"")+'</div>';return;}
+  shown=rows.filter(function(r){return !q||r.n.toLowerCase().indexOf(q)===0||r.c.toLowerCase().indexOf(q)===0;});
+  sel=Math.max(0,Math.min(sel,shown.length-1));
+  l.innerHTML=shown.length?shown.map(row).join(""):'<div class="knone">No market</div>';
+  K.querySelector("input").setAttribute("aria-activedescendant",shown.length?"kr"+sel:"");}
+function move(d){if(!shown.length)return;sel=(sel+d+shown.length)%shown.length;
+  [].forEach.call(K.querySelectorAll(".krow"),function(a,i){a.setAttribute("aria-selected",i===sel?"true":"false");});
+  K.querySelector("input").setAttribute("aria-activedescendant","kr"+sel);
+  var a=K.querySelector("#kr"+sel);if(a)a.scrollIntoView({block:"nearest"});}
+function close(){if(!K)return;K.remove();S.remove();K=S=null;document.documentElement.classList.remove("kopen");
+  if(FROM&&document.contains(FROM))FROM.focus();FROM=null;}
+function open(from){if(K)return close();FROM=from||document.activeElement;sel=0;
+  S=document.createElement("div");S.className="kscrim";S.onclick=close;document.body.appendChild(S);
+  K=document.createElement("div");K.className="kpal";K.setAttribute("role","dialog");K.setAttribute("aria-modal","true");
+  K.setAttribute("aria-label","Search");
+  K.innerHTML='<div class="khead"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>'
+   +'<input type="search" autocomplete="off" spellcheck="false" placeholder="Search a market" aria-label="Search a market" role="combobox" aria-controls="klist" aria-expanded="true">'
+   +'<kbd class="kesc">esc</kbd><button type="button" class="kcancel">Cancel</button></div>'
+   +'<div class="kth"><span>Market</span><span>Price</span><span>24h</span><span>Volume</span><span>Open interest</span></div>'
+   +'<div class="klist" id="klist" role="listbox"></div>'
+   +'<div class="kfoot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> open <kbd>esc</kbd> close<span class="grow"></span>sorted by volume</div>';
+  document.body.appendChild(K);document.documentElement.classList.add("kopen");
+  var i=K.querySelector("input");i.focus();K.querySelector(".kcancel").onclick=close;
+  i.addEventListener("input",function(){sel=0;draw();});
+  i.addEventListener("keydown",function(e){if(e.key==="ArrowDown"){e.preventDefault();move(1);}
+    else if(e.key==="ArrowUp"){e.preventDefault();move(-1);}
+    else if(e.key==="Enter"){e.preventDefault();var r=shown[sel];if(r)location.href=r.h;}});
+  K.addEventListener("mousemove",function(e){var a=e.target.closest&&e.target.closest(".krow");if(!a)return;
+    var n=+a.id.slice(2);if(n!==sel){sel=n;move(0);}});
+  draw();
+  //: READ AGAIN AT EACH OPENING ONCE A MINUTE OLD (Codex on 910530bc: a page left open showed the first read's prices as
+  //: current) — the last rows stay shown while the new read answers, never stale ones presented as fresh
+  if(!rows||Date.now()-(window.oiSearchAt||0)>=60000)fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(j){rows=j.rows||[];stale=false;window.oiSearchAt=Date.now();draw();})
+    .catch(function(){if(!rows){rows=false;draw();rows=null;}else{stale=true;draw();}});}
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-palette]");
+  if(a){e.preventDefault();open(a);return;}
+  var c=e.target.closest&&e.target.closest("[data-copy]");if(!c)return;e.preventDefault();
+  var v=c.dataset.copy,ok=function(){if(window.oiUI)oiUI.toast(true,"Address copied","");};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(ok,function(){fall(v);ok();});
+  else{fall(v);ok();}});
+function fall(v){var t=document.createElement("textarea");t.value=v;t.style.position="fixed";t.style.opacity="0";
+  document.body.appendChild(t);t.select();try{document.execCommand("copy");}catch(x){}t.remove();}
+document.addEventListener("keydown",function(e){
+  if((e.metaKey||e.ctrlKey)&&!e.altKey&&(e.key==="k"||e.key==="K")){e.preventDefault();open();return;}
+  if(K&&e.key==="Escape"){e.preventDefault();e.stopPropagation();close();}},true);
+window.oiSearch={open:open,close:close};})();
 """
 
 
@@ -833,9 +984,6 @@ def redirect(href: str) -> str:
 ACCOUNT = None
 #: HOW MANY OF THE THREE RISK SETTINGS ARE SET (§1.2): fewer than three puts a green dot on the menus' Risk; None unread
 RISK_STEPS = None
-#: THE ACCOUNT MENU (§1.1): the desktop's chip opens it; the phone reaches the same pages, and Stats, by Portfolio's ⋯
-ACCOUNT_LINKS = (("Risk", "portfolio/risk/"), ("Trade journal", "portfolio/journal/"),
-                 ("Playbook", "portfolio/playbook/"), ("Settings", "portfolio/settings/"))
 DOT = '<i class="odot" aria-label="To set"></i>'
 
 
@@ -856,16 +1004,30 @@ def risk_incomplete() -> bool:
 
 
 def account_chip(network: "str | None") -> str:
-    """THE ACCOUNT CHIP AT THE TOP RIGHT, A DESKTOP'S ONLY (Portfolio mandate rev. 3 §1.1, Fomo's account menu): the
-    short address and ▾, opening the account, its network, then Risk · Trade journal · Playbook · Settings; a green dot
-    while the risk profile is not complete. Nothing while the account is unread."""
+    """THE ACCOUNT CHIP AT THE TOP RIGHT (framing 61, N3): the short address and ▾, opening the account menu — never
+    Portfolio, already in the bar; a green dot while the risk profile is not complete. Nothing while the account is
+    unread."""
     if not ACCOUNT:
         return ""
     from .profile import short_address
-    #: THE ACCOUNT, ITS PORTFOLIO (review of the journeys, 2026-11-12): Portfolio's tabs reach its pages — the menu
-    #: that repeated them is gone; the green dot stays while the risk profile is not complete
     dot = DOT if risk_incomplete() else ""
-    return f'<a class="achip" href="portfolio/" aria-label="Portfolio">{h(short_address(ACCOUNT))}{dot}</a>'
+    return (f'<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
+            f'{h(short_address(ACCOUNT))}{dot}{ICON_DOWN}</button>' + account_menu(network))
+
+
+def account_menu(network: "str | None") -> str:
+    """THE ACCOUNT MENU (N3): the address — its short form shown, Copy copies it whole — and the network, which left the
+    top bar (Vincent, 2026-11-13); on Mainnet (`network` None) no network named — never « Mainnet » in a journey
+    (Vincent, 2026-10-19). A panel under the chip on a desktop, a bottom sheet on a phone (`sheet`)."""
+    from .profile import short_address
+    rows = (f'<div class="srow aaddr"><span><small>Address</small><b>{h(short_address(ACCOUNT))}</b></span>'
+            f'<button type="button" class="acopy" data-copy="{h(ACCOUNT)}">{ICON_COPY}Copy</button></div>')
+    if network:
+        rows += f'<div class="srow"><span>Network</span><b class="anet">{h(network)}</b></div>'
+    #: THE CHIP'S GREEN DOT SAYS THE RISK PROFILE IS TO SET (independent review of lot 3): its menu leads there
+    if risk_incomplete():
+        rows += '<a class="srow arisk" href="portfolio/risk/set/"><span>Set my risk</span><b>›</b></a>'
+    return sheet("oiacct", "Account", rows)
 
 
 def info(text: str) -> str:
@@ -878,35 +1040,37 @@ def sheet(ident: str, title: str, body: str) -> str:
     return f'<template id="{h(ident)}" data-title="{h(title)}">{body}</template>'
 
 
-def network_label(network: "str | None") -> str:
-    """« TESTNET » AT THE TOP RIGHT, A LABEL (Portfolio mandate §1.1: the account menu is gone): on Mainnet (`network`
-    None) nothing — never « Mainnet » in a journey (Vincent, 2026-10-19)."""
-    return f'<span class="netl">{h(network)}</span>' if network else ""
+def search_field() -> str:
+    """SEARCH IN THE TOP BAR (N4): a field and its shortcut on a desktop, an icon on a phone; either opens the palette
+    (`PALETTE_JS`), ⌘K or Ctrl+K too — the Search page its address without the script."""
+    return (f'<a class="sfind" href="search.html" data-palette aria-label="Search" aria-keyshortcuts="Meta+K Control+K">'
+            f'{ICON_SEARCH}<span>Search</span><kbd>⌘K</kbd></a>')
 
 
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
-          wide: bool = False) -> str:
+          wide: bool = False, heading: bool = True) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
-    its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). The top bar names the circuit's network
-    (Mainnet readiness plan, M1): « Testnet », never Mainnet (Vincent, 2026-10-19); on a desktop the account chip after
-    it (Portfolio mandate rev. 3, §1.1)."""
+    its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). ONE GRID (framing 61, N1): the top bar —
+    Markets · Strategies · Portfolio, Search, the account chip — on the content's left edge; the network in the account
+    menu (N3), « Testnet », never Mainnet (Vincent, 2026-10-19). On a phone the bar names the page (`heading`), its
+    search and its chip; the tabs at the bottom."""
     if network is None:
         from . import network as net
         network = net.shown()
-    bar = "".join(f'<a class="{"on" if t == active else ""}" href="{href}">'
+    names = [t for t, _ in TABS]
+    #: SEARCH IS NO TAB: its page keeps Markets lit
+    lit = "Markets" if active == "Search" else active
+    bar = "".join(f'<a class="{"on" if t == lit else ""}" href="{href}">'
                   f'<svg viewBox="0 0 24 24" aria-hidden="true">{TAB_ICONS[t]}</svg>{t}</a>'
                   for t, href in PHONE_TABS)
-    #: SEARCH IS NO DESKTOP TAB: its page keeps Markets lit there
-    desk = "".join(f'<a class="{"on" if t == (active if active != "Search" else "Markets") else ""}" href="{href}">{t}</a>'
-                   for t, href in TABS)
+    desk = "".join(f'<a class="{"on" if t == lit else ""}" href="{href}">{t}</a>' for t, href in TABS)
+    named = f'<b class="ttl">{h(active)}</b>' if tabs and heading and active in names else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<base href="/"><title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
-            f'<div class="top"><nav class="desk">{desk}</nav><span class="grow"></span>'
-            #: THE SEARCH IN THE DESKTOP'S TOP BAR, every page (maquettes v7, validated 2026-11-09); the phone's bottom bar
-            f'<a class="iconbtn nsearch" href="search.html" aria-label="Search">{ICON_SEARCH}</a>'
-            f'{network_label(network)}{account_chip(network)}</div>'
+            f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>'
+            f'{search_field()}{account_chip(network)}</div>'
             f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 
@@ -1047,6 +1211,35 @@ def search_body(fiches, *, capture, now_ms: "int | None" = None) -> str:
 #: ONE STYLE AND ONE SCRIPT FOR EVERY PAGE, served by the site: each page stays a
 #: few kilobytes, rewritten every minute (331 market pages).
 STYLE_FILE, SCRIPT_FILE = "oi.css", "oi.js"
+#: THE SEARCH PALETTE'S MARKETS (N4), written with Markets each minute and read by the palette when it opens
+SEARCH_FILE = "search.json"
+
+
+def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None) -> dict:
+    """THE PALETTE'S TABLE (N4): every market of the capture by 24h volume, as Markets shows it (`columns.facts`, one
+    source) — its price, its 24h change (the facts pass's, else Hyperliquid's previous day price), its 24h volume and
+    its open interest in dollars, its page; a value not read « — », never 0."""
+    from . import columns
+    from .capture import day_change
+    facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
+    rows = []
+    for coin, f in sorted(facts.items(), key=lambda kv: -(kv[1].get("volume") or 0)):
+        ch = columns.value(f, "price_change", "24h")
+        if ch is None and f.get("volume") is not None:            # read, not stale: Hyperliquid's previous day price
+            got = day_change(capture, coin)
+            ch = None if got is None else got * 100
+        rows.append({"c": coin, "n": short(coin), "x": coin.split(":")[0] if ":" in coin else "",
+                     "p": price_text(f["mark"]) if f.get("mark") is not None else "—",
+                     "d": "—" if ch is None else signed_pct(ch), "t": "" if ch is None else tone_of(ch),
+                     "v": "—" if f.get("volume") is None else money_short(f["volume"]),
+                     "o": "—" if f.get("oi") is None else money_short(f["oi"]), "h": asset_href(coin),
+                     "l": LOGO.format(coin)})
+    return {"t_ms": (capture or {}).get("t_ms"), "rows": rows}
+
+
+def tone_of(x) -> str:
+    x = D(str(x))
+    return "pos" if x > 0 else "neg" if x < 0 else ""
 
 
 def assets() -> dict:
@@ -1054,7 +1247,7 @@ def assets() -> dict:
     from . import asset_page, idea_card
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
             + idea_card.CSS,
-            SCRIPT_FILE: LIVE_JS + TIME_JS}
+            SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS}
 
 
 def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None) -> dict:
@@ -1071,4 +1264,6 @@ def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, e
                                                      now_ms=now_ms, extra=extra, ideas=live, strategies=strategies,
                                                      untraded=untraded), wide=True)
     return {**assets(), "index.html": home, "screener.html": home,
-            "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms))}
+            "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms)),
+            SEARCH_FILE: json.dumps(search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
+                                    separators=(",", ":"))}

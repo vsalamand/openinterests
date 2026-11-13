@@ -552,6 +552,11 @@ def prepare_panel(state: dict) -> str:
         label, href = named
         act = (f'<a class="go" href="{h(href)}">{h(label)}</a>' if href
                else f'<button type="button" class="go" disabled>{h(label)}</button>')
+        #: THE MARGIN SHORT, ITS FIGURES AND ITS PLATFORM BEHIND A ⓘ (framing 61, « Où est l'argent »; Vincent,
+        #: 2026-11-09: secondary information behind a ⓘ): « Free margin on Hyperliquid perps $X · $Y needed at N× »
+        from . import margin as mg
+        tip = mg.short_line(why, state.get("coin")) if label == "Insufficient margin" else None
+        act += ui.info(tip) if tip else ""
         go = f'<div class="bact"><div class="decide"><div class="row2">{act}</div></div></div>'
     else:
         go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
@@ -1783,7 +1788,10 @@ function part(btn){if(W)W.remove();W=document.createElement("div");W.className="
   W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
 P.addEventListener("click",function(e){var t=e.target;
   //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
-  if(t.closest&&t.closest("[data-sheet]"))return;e.stopPropagation();
+  //: AND A ⓘ (framing 61: the margin short's platform behind « Insufficient margin »), the page's one tip component's
+  if(t.closest&&t.closest("[data-sheet],.oii"))return;
+  //: ANY OTHER CONTROL CLOSES AN OPEN TIP OR SHEET first (second review of lot 3: the ⓘ's tip stayed over Entry ▾)
+  if(window.oiUI)oiUI.close();e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named

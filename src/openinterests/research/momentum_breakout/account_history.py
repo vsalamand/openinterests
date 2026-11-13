@@ -88,6 +88,29 @@ def portfolio(root, net: str, address, *, now_ms: int, read=None, pacer=None) ->
     return {"periods": dict(kept["answer"]), "at_ms": kept["at_ms"], "fresh": kept["at_ms"] == kept["tried_ms"]}
 
 
+SPOT_FILE = "web-spot.json"
+
+
+def spot(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "dict | None":
+    """THE SPOT BALANCES (framing 61, « Où est l'argent »): `spotClearinghouseState`, read only, at most once a minute —
+    `{"balances": [{coin, total, hold}], "at_ms"}`, the last answer kept when a read fails; None if never read."""
+    path = folder(root, net) / SPOT_FILE
+    kept = _load(path, {"answer": None, "at_ms": None, "tried_ms": -EVERY_MS})
+    if address and now_ms - kept["tried_ms"] >= EVERY_MS:
+        kept["tried_ms"] = now_ms
+        try:
+            got = _asker(net, read, pacer)({"type": "spotClearinghouseState", "user": address})
+            if not isinstance(got.get("balances"), list):
+                raise ValueError("spot: no balances")
+            kept["answer"], kept["at_ms"] = got, now_ms
+        except Exception:                               # noqa: BLE001 — the last answer stays, with its instant
+            pass
+        _keep(path, kept)
+    if kept["answer"] is None:
+        return None
+    return {"balances": kept["answer"]["balances"], "at_ms": kept["at_ms"]}
+
+
 def _forward(ask, body, start, seen: set, key, cap=None) -> list:
     """The rows from `start` on, oldest first, page by page: each page asked from the last instant it holds — that
     instant again, so that rows of the same millisecond split by a page are not lost, the rows already kept dropped
