@@ -226,6 +226,16 @@ marqué aussi `journey` quand il est essentiel à un parcours, il est joué par
 la voie CI des parcours (`tests.yml`, job `journeys`, un vrai navigateur ;
 un test sauté y est un échec).
 
+**Une validation, un seul push** (Vincent, 2026-11-13 : « regroupe
+réépinglage et nommage des références en un seul push, en conservant les
+contrôles et la CI sur la tête finale ») : pendant la construction, les
+références se réépinglent une fois, avec la tête présentée ; après la
+validation de Vincent, le réépinglage (`OI_UX_GOLDENS=write`) et le nommage
+de ses mots dans les manifestes (`scripts/name_validation.py`) font un seul
+commit et un seul push, dont la CI juge la tête finale. Une page ajoutée ou
+retirée ne se nomme jamais en silence (le script refuse, elle s'enregistre
+à la main).
+
 **Le résumé tient dans ce qui existe** : le `REVIEW.md` du dossier de revue et
 la description de la PR disent brièvement le périmètre et la tête examinés,
 les parcours suivis, **les outils réellement utilisés et l'issue de chacun**,
@@ -305,6 +315,14 @@ la façon de lire celles de `main`. Le dépôt de revues
 le même hook (`tools/session_rules.py`), qui lit l'autorité et
 `scripts/codex_review.py` par `gh`, sans clone ni chemin personnel. Aucun
 des deux ne bloque une session ; aucun ne recopie de règle.
+
+**Une session contrainte** (relecture, vérification sur session neuve) :
+`--allowedTools` **ajoute** des permissions à celles du projet, il ne
+confine rien ; `--tools <liste>` retire les autres outils intégrés, mais les
+connecteurs MCP (Drive, Notion…) restent, sauf avec `--strict-mcp-config
+--mcp-config '{"mcpServers":{}}'`. Une restriction revendiquée se prouve
+par une action interdite effectivement refusée, et les commandes réellement
+lancées se relisent dans le journal de la session.
 
 **La trace** : dans `REVIEW.md` et la PR, une ligne par contrôle — l'outil
 réellement utilisé, le périmètre et la tête examinés, l'issue (obtenue ou
