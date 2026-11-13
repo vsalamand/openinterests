@@ -152,7 +152,11 @@ HOT, USUAL, NA = "hot", "usual", "na"
 NOT_AVAILABLE = "Not available"
 #: PRICE'S TREND (framing 61, « Règles de lecture tranchées après recherche »; StockCharts after Wilder): the ADX says a
 #: trend from 25, +DI against −DI its direction; the close beyond the EMA 20 by half an ATR 14 filters the whipsaws
-TREND_ADX, ATR_BUFFER = 25, "0.5"
+TREND_ADX, ATR_BUFFER = 20, "0.5"
+#: STRETCHED: the close beyond the EMA 20 by two ATR or more — a Keltner channel's outer band (EMA 20 ± 2 ATR, Keltner
+#: after Raschke, StockCharts' ChartSchool). Vincent on BTC, 2026-11-13: « on est limite en fin de downtrend » — the data
+#: cannot say an end, it can say a move stretched far from its average and oversold
+STRETCH_ATR = 2
 #: Wilder's RSI extremes
 OVERBOUGHT, OVERSOLD = 70, 30
 #: Activity: the period's volume against its usual (`metrics.REGISTRY["volume_x"]`) — notable from 2× (StockCharts, RVOL:
@@ -214,7 +218,9 @@ def times(x) -> str:
 
 def trend(f: dict, unit: str) -> "str | None":
     """THE TREND ON ONE UNIT (« 1D » or « 4h »), the same rule on each: « up » iff close > EMA 20 > EMA 50, +DI > −DI,
-    ADX 14 ≥ 25 and the close at least half an ATR 14 above the EMA 20; « down » the mirror; else « none ». None when an
+    ADX 14 ≥ 20 (Wilder: under 20, no trend; the ADX lags — BTC down 9 % in a week read « no trend » at 23.4 against a
+    threshold of 25, Vincent 2026-11-13) and the close at least half an ATR 14 above the EMA 20; « down » the mirror; else
+    « none ». None when an
     input is not read — never guessed."""
     lv, tag = f.get("levels") or {}, "1D" if unit == "1D" else "4H"
     c, e20, e50 = _at(f, "close", unit), _d(lv.get(f"EMA 20 · {tag}")), _d(lv.get(f"EMA 50 · {tag}"))
@@ -262,11 +268,18 @@ def price(f: dict) -> dict:
         more.append("still above its 200-day")
     if sma is not None and now is not None and day == "up" and now < sma:
         more.append("still below its 200-day")
-    for unit, word in RSI_UNITS:
-        r = _at(f, "rsi", unit)
-        if r is not None and (r >= OVERBOUGHT or r <= OVERSOLD):
-            more.append(f"{word} {'overbought' if r >= OVERBOUGHT else 'oversold'}")
-            break
+    #: THE RSI'S EXTREMES ON BOTH UNITS THE LINE SPEAKS OF, said once: « 1D and 4H oversold »
+    for side, hit in (("overbought", lambda r: r >= OVERBOUGHT), ("oversold", lambda r: r <= OVERSOLD)):
+        units = [word for unit, word in RSI_UNITS if _at(f, "rsi", unit) is not None and hit(_at(f, "rsi", unit))]
+        if units:
+            more.append(f"{' and '.join(units)} {side}")
+    #: STRETCHED (Keltner's outer band): the Daily's close two ATR or more from its EMA 20, on the side of its trend
+    e20, atr = _d((f.get("levels") or {}).get("EMA 20 · 1D")), _at(f, "atr", "1D")
+    if None not in (now, e20, atr) and atr > 0:
+        if day == "down" and now <= e20 - STRETCH_ATR * atr:
+            more.append("stretched below its 20-day average")
+        if day == "up" and now >= e20 + STRETCH_ATR * atr:
+            more.append("stretched above its 20-day average")
     hot = "up" in (day, four) or "down" in (day, four) or bool(more)
     #: READ WHOLE ONLY WITH ITS RSI ON BOTH UNITS (Codex on a053415b: an RSI missing, its overbought/oversold never
     #: checked — « Nothing unusual » would claim it; UNKNOWN is never FLAT)
