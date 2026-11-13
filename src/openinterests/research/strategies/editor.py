@@ -235,9 +235,12 @@ class Editor:
         self.root, self.clock = root, clock
 
     def catalogue(self) -> dict:
-        out = []
+        out, lib = [], {}
+        on = store.following(self.root)
         for s in store.strategies(self.root):
             if store.simple(self.root, s["id"]):        # the four parts' Builder's (Trade Ideas, lot F)
+                #: THE LIBRARY'S STATES NOW (lot 4): the minute's page corrected at once after a follow or an archive
+                lib[s["id"]] = {"followed": s["id"] in on, "archived": "archived_at" in s}
                 continue
             vs = store.versions(self.root, s["id"])
             d = store.draft(self.root, s["id"])
@@ -245,7 +248,7 @@ class Editor:
                         "running": store.running(self.root).get(s["id"]), "draft": d is not None,
                         "observed": store.observed(self.root).get(s["id"]),
                         "archived": "archived_at" in s})
-        return {"strategies": out}
+        return {"strategies": out, "library": lib}
 
     def _base(self, ident) -> dict:
         d = store.draft(self.root, ident)
@@ -440,8 +443,44 @@ class Editor:
             raise Refused(str(exc)) from None
         return self.draft(ident)
 
+    # -- the library's acts (Strategies, lot 4): none reads or touches an order or a position ------------------------
+    def _owner_only(self, ident, act: str) -> None:
+        try:
+            if not store.owns(self.root, ident):
+                raise Refused(f"only its owner can {act} it: duplicate it to make your own")
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+    def follow(self, ident) -> dict:
+        try:
+            #: ITS SERVICE SAID WITH IT (lot 4 review, IMPORTANT 5): a strategy followed but inactive gives no idea
+            return {"id": ident, "followed": ident in store.follow(self.root, ident, now=_now(self.clock)),
+                    "active": ident in store.observed(self.root)}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+    def unfollow(self, ident) -> dict:
+        try:
+            return {"id": ident, "followed": ident in store.unfollow(self.root, ident, now=_now(self.clock))}
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+    def delete(self, ident) -> dict:
+        try:
+            from .library import history
+            return store.delete(self.root, ident, now=_now(self.clock), history=history(self.root, ident))
+        except store.StoreRefusal as exc:
+            raise Refused(str(exc)) from None
+
+    def counts(self, body: dict) -> dict:
+        """The picker's « markets now » (`picker.counts`): read only."""
+        from . import picker
+        return picker.counts(self.root, body.get("items") or [], now_ms=int(self.clock() * 1000))
+
     #: OBSERVATION, Vincent's act from the Builder (swing product mandate, lot 3)
     def observe(self, ident) -> dict:
+        if store.simple(self.root, ident):              # a simple strategy's service is its owner's (lot 4)
+            self._owner_only(ident, "change")
         try:
             store.observe(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
@@ -451,6 +490,8 @@ class Editor:
         return self.draft(ident)
 
     def unobserve(self, ident) -> dict:
+        if store.simple(self.root, ident):
+            self._owner_only(ident, "change")
         try:
             store.unobserve(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
@@ -528,7 +569,8 @@ class Editor:
             rules = starting.simple_rules(body.get("fields") or {})
         except ValueError as exc:
             raise Refused(str(exc)) from None
-        name = " ".join(str(body.get("name") or "").split())[:32] or starting.default_name(body.get("fields") or {})
+        #: 60 CHARACTERS, the store's rename (lot 4: « Short build-up · Breakdown (copy) » is 33)
+        name = " ".join(str(body.get("name") or "").split())[:60] or starting.default_name(body.get("fields") or {})
         known = {s["id"] for s in store.strategies(self.root)}
         taken = {s["name"].casefold() for s in store.strategies(self.root) if s["id"] != ident or body.get("new")}
         if name.casefold() in taken:
@@ -548,9 +590,30 @@ class Editor:
                 ident, k = f"{base[:36]}-{k}", k + 1
         elif ident not in known:
             raise Refused("no such strategy")
+        else:
+            #: ONLY ITS OWNER EDITS IT (Vincent, 2026-11-13); anyone duplicates it, the copy theirs
+            self._owner_only(ident, "edit")
+            #: EVERYTHING CHECKED BEFORE ANYTHING IS WRITTEN (lot 4 review, IMPORTANT 4: a second tab's Save over an
+            #: archived strategy wrote its version 2, then refused): archived, and a version saved since the edit began
+            if store.archived(self.root, ident):
+                raise Refused("this strategy was archived: restore it first")
+            vs = store.versions(self.root, ident)
+            if body.get("base") is not None and vs and vs[-1]["version"] != body["base"]:
+                raise Refused(f"changed elsewhere since you opened it (version {vs[-1]['version']}): reload")
+            #: AND ITS SERVICE (lot 4 review, MINOR 5): a Save that only switches Active writes no version — the state the
+            #: edit started from is carried too, a change since refused the same way
+            if body.get("base_active") is not None and (ident in store.observed(self.root)) != bool(body["base_active"]):
+                now = "active" if ident in store.observed(self.root) else "inactive"
+                raise Refused(f"changed elsewhere since you opened it (now {now}): reload")
+        why = store.contradiction(rules)
+        serve = body.get("active") is True or (not body.get("new") and ident in store.observed(self.root)
+                                                and body.get("active") is not False)
+        why = why or (store.cadence(rules) if serve else None)
+        if why:
+            raise Refused(why)
         try:
             if ident not in known:
-                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock))
+                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock), owner=store.USER)
             else:
                 store.edit(self.root, ident, rules=rules, now=_now(self.clock))
                 if store.name(self.root, ident) != name:
@@ -559,6 +622,12 @@ class Editor:
             if ident in store.observed(self.root) and store.observed(self.root)[ident] != v["version"]:
                 store.unobserve(self.root, ident, now=_now(self.clock))
                 store.observe(self.root, ident, now=_now(self.clock))
+            #: ACTIVE, ONE CHANGE OF THE EDIT (lot 4: nothing written before Save): its service set with the version
+            want = body.get("active")
+            if want is True and ident not in store.observed(self.root):
+                store.observe(self.root, ident, now=_now(self.clock))
+            elif want is False and ident in store.observed(self.root):
+                store.unobserve(self.root, ident, now=_now(self.clock))
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
         return {"id": ident, "version": v["version"], "name": name}
@@ -571,7 +640,27 @@ class Editor:
             raise Refused(str(exc)) from None
 
 
-ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan|simple))?)?$")
+ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan|simple|follow|unfollow|delete))?)?$")
+
+
+def page(root, path: str) -> "str | None":
+    """A page of Strategies at `path`, rendered now, with the account chip and its risk dot as the minute's render
+    sets them (`scripts/machine/paper.py`): read only."""
+    import contextlib
+    from openinterests.research.momentum_breakout import ui
+    from . import playbook
+    try:
+        from openinterests.research.momentum_breakout import pages as mb_pages, profile as mb_profile
+        ctx = ui.account(mb_pages.trader_account(root), mb_profile.risk_steps(root))
+    except Exception:                                   # noqa: BLE001 — no chip rather than no page
+        ctx = contextlib.nullcontext()
+    with ctx:
+        return playbook.page_at(root, path)
+
+
+#: THE ROUTES THAT WRITE A STRATEGY (its rules, its name, its draft, its service, its archive, its scan), its owner's
+OWNED = frozenset({"edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan",
+                   "observe", "unobserve", "simple", "delete"})
 
 
 def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_preview=None):
@@ -590,6 +679,31 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             self.end_headers()
             self.wfile.write(data)
 
+        def _page(self):
+            """A PAGE OF STRATEGIES, NOW (lot 4 review, BLOCKER 1): `?path=strategies/<id>/` — the copy just saved, the
+            library after an archive — rendered from the store at once (`playbook.page_at`). No such page: 410 for a
+            strategy deleted or an archived one's Builder, 404 otherwise, each sending on (`playbook.missing`) — the
+            dashboard serves its answer, never the minute's old file; 503 when it cannot render (the file then)."""
+            from urllib.parse import parse_qs, urlsplit
+            from openinterests.research.momentum_breakout import ui
+            from . import playbook
+            path = (parse_qs(urlsplit(self.path).query).get("path") or [""])[0]
+            try:
+                html, status = page(editor.root, path), 200
+                if html is None:
+                    status, href = playbook.missing(editor.root, path)
+                    html = ui.redirect(href)
+            except Exception:                           # noqa: BLE001 — the minute's file is served instead
+                log.exception("page %s", path)
+                return self._send(503, {"say": "Not rendered."})
+            data = html.encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:
@@ -601,6 +715,8 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             return got if isinstance(got, dict) else {}
 
         def do_GET(self):
+            if self.path.split("?")[0] == "/api/strategies/page":
+                return self._page()
             m = ROUTE.match(self.path.split("?")[0])
             if not m or m["verb"] not in (None, "draft", "preview", "scan", "observed"):
                 return self._send(404, {"say": "Not found."})
@@ -632,11 +748,20 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
                 #: A MANUAL TRADE'S ASSISTED PRICES (`manual_assist`): read only, nothing written
                 if path == "/api/strategies/assisted" and assisted is not None:
                     return self._send(200, assisted(body))
+                #: THE PICKER'S « MARKETS NOW » (lot 4): read only, nothing written
+                if path == "/api/strategies/counts":
+                    return self._send(200, editor.counts(body))
                 m = ROUTE.match(path)
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
-                                                    "scan", "observe", "unobserve", "simple"):
+                                                    "scan", "observe", "unobserve", "simple", "follow", "unfollow", "delete"):
                     return self._send(404, {"say": "Not found."})
-                out = {"edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
+                #: EVERY ROUTE THAT WRITES A STRATEGY IS ITS OWNER'S, CHECKED BEFORE ANY WRITE (lot 4 review, IMPORTANT 3:
+                #: /rename wrote a platform strategy's name, then refused); Follow is anyone's, a new strategy the user's
+                if m["verb"] in OWNED and not (m["verb"] == "simple" and body.get("new")):
+                    editor._owner_only(m["id"], m["verb"])
+                out = {"follow": lambda: editor.follow(m["id"]), "unfollow": lambda: editor.unfollow(m["id"]),
+                       "delete": lambda: editor.delete(m["id"]),
+                       "edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),
                        "discard": lambda: editor.discard(m["id"]), "archive": lambda: editor.archive(m["id"]),
                        "restore": lambda: editor.restore(m["id"]), "activate": lambda: editor.activate(m["id"]), "apply": lambda: editor.apply(m["id"]),
                        "deactivate": lambda: editor.deactivate(m["id"]),

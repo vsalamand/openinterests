@@ -270,11 +270,12 @@ def test_the_former_builder_never_opens_a_simple_strategy_and_its_pages_stay(tmp
     before = pages.render(empty)
     ideas.install(full, now_iso=NOW)
     after = pages.render(full)
-    listed = {ui.file_of(notifications_page.HREF), "portfolio/playbook/index.html"}
+    #: AND THE LIBRARY (Strategies, lot 4), which lists them
+    listed = {ui.file_of(notifications_page.HREF), "portfolio/playbook/index.html", "strategies/index.html"}
     assert {k: v for k, v in after.items() if k in before and k not in listed} == \
         {k: v for k, v in before.items() if k not in listed}
     e = editor.Editor(full)
-    assert e.catalogue() == {"strategies": []}
+    assert e.catalogue()["strategies"] == [] and set(e.catalogue()["library"]) == {i for i, _, _ in starting.STARTING}
     with pytest.raises(editor.Refused, match="four parts"):
         e.draft("spot-bid-breakout")
 

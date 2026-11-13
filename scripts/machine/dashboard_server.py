@@ -43,13 +43,17 @@ _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
 #: RISK AND SET MY RISK, RENDERED NOW BY THE DESK (Vincent, 2026-11-10: the Profile saved shows at once)
 _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
-#: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses — `/strategies/` is also the
-#: Builder's prefix (`/strategies/<id>/edit/`), so only the list's own addresses move
+#: STRATEGIES' PAGES, RENDERED NOW BY THE STRATEGY EDITOR (lot 4 review: a copy saved, an archive, a restore were
+#: missing until the minute's render): the library, a strategy's page, its Builder, its copy's — never the former
+#: Builder (`/strategies/<id>/edit/`) nor the generic pages (`edit`, `preview`)
+#: A STUCK EDITOR NEVER HOLDS A PAGE (lot 4 review): past this, the minute's file
+STRATEGY_PAGE_TIMEOUT_S = 2.5
+_STRATEGY_PAGE = re.compile(r"^/strategies/(?:(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?)?(?:index\.html)?(?:[?#].*)?$")
+#: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
+#: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook
 _MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",
           "/performance.html": "/portfolio/journal/", "/profile/capital": "/portfolio/risk/",
-          "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/",
-          "/strategies": "/portfolio/playbook/", "/strategies/": "/portfolio/playbook/",
-          "/strategies/index.html": "/portfolio/playbook/"}
+          "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/"}
 
 
 def former_address(path: str):
@@ -107,6 +111,40 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _strategy_page(self) -> bool:
+        """The editor's answer for a page of Strategies, sent — its page, or its 410 / 404 that sends on (a strategy
+        deleted, an archived one's Builder: never the minute's old file); False to serve the minute's file only when the
+        editor cannot answer (unreachable, slow past `STRATEGY_PAGE_TIMEOUT_S`, or failing)."""
+        from urllib.parse import quote
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=STRATEGY_PAGE_TIMEOUT_S)
+            c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]))
+            r = c.getresponse()
+            data = r.read()
+        except (OSError, http.client.HTTPException):
+            return False
+        #: ONLY A PAGE IS RELAYED (lot 4 review: an editor of before, still running while the dashboard restarts, answers
+        #: this path a JSON 404 — never shown raw): anything but HTML, the minute's file
+        if r.status not in (200, 404, 410) or not (r.getheader("Content-Type") or "").startswith("text/html"):
+            return False
+        if self._gzip_accepted() and len(data) > COMPRESS_ABOVE:
+            data, extra = gzip.compress(data, 5), [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
+        else:
+            extra = []
+        self.send_response(r.status)
+        for k, v in [("Content-Type", "text/html; charset=utf-8")] + extra:
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+        return True
+
+    def list_directory(self, path):
+        """A FOLDER IS NEVER LISTED (lot 4 review: « Directory listing for /strategies/gone-copy/ »): without its
+        index.html, 404."""
+        self.send_error(404, "File not found")
+        return None
 
     def _gzip_accepted(self) -> bool:
         return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
@@ -170,6 +208,8 @@ class Handler(SimpleHTTPRequestHandler):
             static = "/portfolio/risk/" + (m.group(1) or "")
             self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET", fallback=static)
+        if self.strategies_port and _STRATEGY_PAGE.match(self.path) and self._strategy_page():
+            return None
         #: A FORMER ADDRESS (Telegram's older links) leads to its object's address now — before any file left there
         now = former_address(self.path)
         if now is not None:
