@@ -36,9 +36,13 @@ def published(root, *, archived: bool = False) -> list:
 def history(root, ident) -> dict:
     """WHAT A STRATEGY LEFT (Delete only without it, framing 61 §4): its ideas in the book (live or ended, kept 30 days)
     and the trades prepared from them — `{"ideas": n, "trades": n}`. Read only, outside the order path."""
-    from openinterests.research import ideas, manual
+    from openinterests.research import activations, ideas, manual
+    #: EVER IN SERVICE, A DURABLE HISTORY (lot 4 review): the ideas' book keeps 30 days only — a strategy the register
+    #: ever put in service may have produced ideas since forgotten, so it keeps Archive, never Delete
     return {"ideas": sum(1 for i in ideas.load(root)["ideas"].values() if i.get("strategy") == ident),
-            "trades": sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)}
+            "trades": sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident),
+            "served": any(e.get("strategy") == ident and e.get("event") in ("activate", "observe")
+                          for e in activations.entries(root))}
 
 
 def side_pill(d: dict) -> str:
@@ -63,12 +67,13 @@ def plan_words(d: dict) -> str:
 
 
 def conditions_cell(d: dict) -> tuple:
-    """(first, second line, full list): the first two conditions in the strategy's own order — its thesis first, as
-    mockup S1 shows the starting ones —, then « +N conditions »; the whole list in its title, and by question on its
-    page."""
+    """(first, second line, full list): the first two conditions IN THE QUESTIONS' ORDER — the one Data and the
+    strategy's page use (`readings.by_family`; mockup S1's note: « l'ordre fixe des questions ») —, then « +N
+    conditions »; the whole list in its title, and by question on its page."""
+    from openinterests.research.momentum_breakout import readings
     from .playbook import CONDITION_ROLES
-    words = [picker.words(c) for c in d["selection"]["criteria"]
-             if c.get("role") in CONDITION_ROLES and c.get("enabled") is not False]
+    kept = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES and c.get("enabled") is not False]
+    words = [picker.words(c) for _name, group in readings.by_family(kept) for c in group]
     more = len(words) - 2
     second = " · ".join(words[1:2] + ([f"+{more} condition{'s' if more > 1 else ''}"] if more > 0 else []))
     return (words[0] if words else ""), second, "\n".join(words)

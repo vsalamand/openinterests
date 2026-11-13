@@ -117,7 +117,9 @@ def actions(root, ident) -> str:
         out.append(f'<button type="button" class="btn" data-act="delete" data-id="{h(ident)}" data-name="{h(name)}"'
                    + (f' disabled title="{h(why.capitalize())}" aria-label="Delete · {h(why)}"' if why else "")
                    + ">Delete</button>")
-    return (f'<div class="pbwrap"><div class="pbact">{"".join(out)}</div>'
+    #: THE REASON SEEN, NOT HOVERED (lot 4 review: a title is never seen on a phone)
+    seen = (f'<div class="pbwhy">Delete · {h(why)}</div>' if mine and not archived and why else "")
+    return (f'<div class="pbwrap"><div class="pbact">{"".join(out)}</div>{seen}'
             '<div class="sconf" id="sconf" role="dialog" hidden></div></div>')
 
 
@@ -210,7 +212,7 @@ CSS = """<style>
 .pbsub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}
 .pbact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.pbact .btn{width:auto;min-height:36px;padding:0 16px;font-size:var(--oi-fs-sm)}
-.pbact .btn[disabled]{opacity:.4;cursor:default}
+.pbact .btn[disabled]{opacity:.4;cursor:default}.pbwhy{margin-top:6px;font-size:var(--oi-fs-xs);color:var(--oi-sub);text-align:right}
 .sconf{position:relative;z-index:5;max-width:420px;margin-top:10px;padding:16px 18px;border-radius:14px;background:var(--oi-raise);
  border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.45)}.sconf[hidden]{display:none}
 .sconf p{margin:6px 0 0;color:var(--oi-soft);font-size:var(--oi-fs-sm)}.sconf .sca{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}

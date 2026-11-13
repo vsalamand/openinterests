@@ -152,7 +152,7 @@ function pkItem(k){var r=PK[k],row=pkRow(k),t=k[0],v=k.slice(2),g=row.querySelec
   return t==="l"?{level:v,op:op,value:val}:{metric:v,window:w,op:op,value:val};}
 function pkCount(keys){if(!document.querySelector("#blayer .bpick"))return;keys.forEach(function(k){var c=pkRow(k);if(c)c.querySelector(".pcnt").innerHTML='<span class="oi-sk"></span>';});
   var put=function(j){keys.forEach(function(k,i){var row=pkRow(k);if(!row)return;var c=row.querySelector(".pcnt"),x=j&&j.counts?j.counts[i]:null;
-    c.textContent=x?(x[1]?x[0]+" / "+x[1]:"Not read"):"";c.title=x&&x[1]?x[0]+" of "+x[1]+" markets meet it now":"";});
+    c.textContent=x?(x[1]?x[0]+" / "+x[1]:"Not available"):"";c.title=x&&x[1]?x[0]+" of "+x[1]+" markets meet it now":"";});
     var n=el("pknow");if(n)n.textContent=j&&j.counts?"Markets now":"Markets now · not available";};
   fetch("/api/strategies/counts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
     body:JSON.stringify({items:keys.map(pkItem)})}).then(function(r){return r.ok?r.json():null;}).then(put).catch(function(){put(null);});}
@@ -279,7 +279,7 @@ function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span 
   if(el("bmore"))el("bmore").onclick=function(){ALL=true;panel();};}
 function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
   body:JSON.stringify({fields:F,id:D.id})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;ALL=false;panel();})
-  .catch(function(){BUSY=false;PV={say:"Not read"};panel();});}
+  .catch(function(){BUSY=false;PV={say:"Not available"};panel();});}
 el("bsheet").onclick=function(){el("bpv").classList.add("open");};
 // ---- the top bar: the name, Active, Save -----------------------------------------------------------------------------
 el("bname").onclick=function(){sheet("Name",field("Name",'<input id="bnamein" class="search" maxlength="60" value="'+esc(NAME)+'">'),[["Cancel",close],["Done",function(){

@@ -354,6 +354,8 @@ def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
     if ident in running(root):
         return "active: deactivate it first"
     said = [f"{n} {w}{'' if n == 1 else 's'}" for w, n in (("idea", history["ideas"]), ("trade", history["trades"])) if n]
+    if not said and history.get("served"):
+        said = ["it has been in service"]
     return " · ".join(said) or None
 
 

@@ -170,7 +170,8 @@ def test_no_action_on_a_strategy_reads_or_touches_an_order_or_a_position(root, m
     ident = _copy(root)
     e.follow(ident), e.unfollow("spot-bid-breakout"), e.follow("spot-bid-breakout")
     e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4"), "active": True})
-    e.archive(ident), e.restore(ident), e.delete(ident)
+    e.archive(ident), e.restore(ident)
+    e.delete(_copy(root))                    # a copy never in service: Delete; the one served keeps Archive only
     assert outside() == before
 
 
@@ -181,8 +182,13 @@ def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(ro
     many = dict(FIELDS, setup=[{"metric": m, "window": "24h", "op": "above", "value": "0"}
                                for m in ("price_change", "volume_x", "oi_change", "rsi")])
     ident = e.simple("many", {"name": "Many", "fields": many, "new": True})["id"]
-    first, second, full = library.conditions_cell(store.versions(root, ident)[-1])
-    assert (first, second) == ("CVD spot > 0 · perps < 0 · 24h", "Price % · 24h > 0 · +3 conditions")
+    d = store.versions(root, ident)[-1]
+    first, second, full = library.conditions_cell(d)
+    #: IN THE QUESTIONS' ORDER, Data's and the page's (lot 4 review), whatever that order is
+    from openinterests.research.momentum_breakout import readings
+    kept = [c for c in d["selection"]["criteria"] if c.get("role") in playbook.CONDITION_ROLES]
+    ordered = [picker.words(c) for _n, g in readings.by_family(kept) for c in g]
+    assert (first, second) == (ordered[0], f"{ordered[1]} · +3 conditions")
     assert full.count("\n") == 4
     page = library.page(root)
     assert "Price ↓ · OI ↑ · 24h" in page and "Volume ≥ 2× usual · 24h" in page and "≤ 1% · 2 R · 6 candles" in page
@@ -323,3 +329,28 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
     finally:
         srv.shutdown()
     assert set(posted) == {"/api/strategies/counts"} and snapshot() == before
+
+
+def test_a_strategy_ever_in_service_keeps_archive_never_delete_its_reason_seen(root):
+    """THE IDEAS' BOOK KEEPS 30 DAYS ONLY (lot 4 review): a copy once put in service may have produced ideas since
+    forgotten — Delete stays greyed, its reason written on the page, not in a title a phone never shows."""
+    ident = _copy(root)
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) is None
+    from openinterests.research import activations
+    path = root / activations.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as f:
+        f.write(json.dumps({"strategy": ident, "event": "observe", "version": 1, "at": NOW}) + "\n")
+        f.write(json.dumps({"strategy": ident, "event": "unobserve", "version": 1, "at": NOW}) + "\n")
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "it has been in service"
+    page = playbook.fiche(root, ident)
+    assert re.search(r'data-act="delete"[^>]* disabled', page)
+    assert '<div class="pbwhy">Delete · it has been in service</div>' in page
+    with pytest.raises(editor.Refused, match="cannot be deleted: it has been in service"):
+        editor.Editor(root).delete(ident)
+
+
+def test_the_picker_says_not_available_never_not_read():
+    """THE THREE STATES (framing 61, Data): a measure not read says « Not available »."""
+    src = Path(builder_simple.__file__).read_text()
+    assert '"Not available"' in src and '"Not read"' not in src
