@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "7d3a6ab4ca27c80f70952eec15a523864c72c395daa6e9f56f33b0af20d72b9a",
-  "asset-empty": "fee87129718ab0f128d78c10e00983b2e0405f7a12cc5b166e1854fa69c3955e",
-  "asset-history": "86ef22696fba512953c4e419bf8ff385fe3d61a35c6fc533344909d6434e7ae5",
-  "asset-order-on-the-book": "2394bf6a8682e496b835fe555ca9798d3813eb8a5dfedb609a9885a514e20dff",
-  "asset-position": "2f4b0c3b819fe8a0c0886d57bf3af226a46a85af25ab52e7848cc91bf634d245",
-  "asset-prepared": "fa0fd9b5043524e7f654b65c4fecebf86cf70f821272519023465cd358f8d3dd"
+  "asset-confirm": "b8ab9e9143c5428c005f9db193ba0eda3b1cafb4cdc1e82642a6c81b4b1ba084",
+  "asset-empty": "44a14ce6dc4bbfbbdc4e047ece77b96ec4f92c27ffeb0fcc9cc67a370c7be04f",
+  "asset-history": "8058d89a257d1b7ff63eeb17f519a9db6e8ca16133d5034fc42cc6d9ea9c254e",
+  "asset-order-on-the-book": "93a2a72b5b1cc5b3393a1f9541ce2343876abb798c5105be778bf8e7f34f9c76",
+  "asset-position": "0aae62242ff4e1e486520d18143eafef1c8f5d80793f200db0926426b87f7c44",
+  "asset-prepared": "2f740f52d399b24410a77aa1363dcd84e824fa1639dca4b231d0e16e84f16d7a"
  },
  "validated": {
   "by": "Vincent",
@@ -250,6 +250,22 @@
   ],
   "from": "PR #1302, screens of lot 1 (review of 2026-11-13 feedback)",
   "head": "6382f62f",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot2_data_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« valide les écrans des lots 2 et 4 examinés, avec avis favorable sur le changement de propriété à 6995692d. Aucun défaut matériel relevé » — Delete après mise en service inclus dans la validation",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1304, lot 2 screens (Data, Markets), validated together with lot 4 (#1305 at 6995692d)",
+  "head": "99484d3e",
   "status": "validated by Vincent, 2026-11-13"
  }
 }
