@@ -294,6 +294,18 @@ de Codex est dit. Jamais un remplacement silencieux, jamais un avis Codex
 écrit sans sortie obtenue, jamais une revue lancée et non récupérée comptée
 comme faite.
 
+**À chaque session — démarrage, reprise, autre worktree.** Le hook de
+démarrage du projet, versionné (`.claude/settings.json` →
+`scripts/session_rules.py`), nomme cette autorité telle qu'elle est sur
+`main` et compare les instructions du worktree (`docs/LIVRAISON.md`,
+`CLAUDE.md`, `.claude/skills`) à celles de `main` : un worktree parti d'une
+base plus ancienne, aux instructions différentes, est dit **périmé**, avec
+la façon de lire celles de `main`. Le dépôt de revues
+(`vsalamand/openinterests-reviews`) porte un `CLAUDE.md` qui renvoie ici et
+le même hook (`tools/session_rules.py`), qui lit l'autorité et
+`scripts/codex_review.py` par `gh`, sans clone ni chemin personnel. Aucun
+des deux ne bloque une session ; aucun ne recopie de règle.
+
 **La trace** : dans `REVIEW.md` et la PR, une ligne par contrôle — l'outil
 réellement utilisé, le périmètre et la tête examinés, l'issue (obtenue ou
 échouée, et pourquoi), le sort des constats (reproduit et corrigé, écarté et

@@ -177,7 +177,9 @@ affirmation  →  observable  →  preuve  →  horodatage
   [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « La chaîne de qualité ».
   Codex tient la revue indépendante prévue, lancé par Claude :
   `scripts/codex_review.py` (les commandes du plugin sont réservées à
-  l'humain) ; seule une sortie obtenue compte comme revue.
+  l'humain) ; seule une sortie obtenue compte comme revue. Chaque session
+  commence par `scripts/session_rules.py` (hook de démarrage) : un worktree
+  aux instructions plus anciennes que `main` est dit périmé.
 - **Où vit le travail** : GitHub pour tout ce qui dure, un seul clone visible
   (`~/Claude/openinterests`), worktrees cachés et retirés après merge —
   règle dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Où vit le travail ».
