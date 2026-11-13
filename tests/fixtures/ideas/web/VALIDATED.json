@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "playbook-builder": "1f14deae49edeb3da619d1b5794b4455d80cd9a32cbd2fa7877585991ef4c2c9",
-  "playbook-fiche": "4125b7e2b3b92bb3727664dc32ce4cac7868ef30df2e122bab290733364d6430",
-  "playbook-list": "e832987ad3e85d385fc8747603254537f73f6e270edcf033a18b26278e2b4732",
-  "playbook-new": "9e549cba8875d9efd0da876fee4f4a9937f3587a1af83f8ac17554099e536747",
+  "playbook-builder": "228a0ce80355a188cdca150a705abfe9b14ef55688a1e300e7b8b38e2228d0b6",
+  "playbook-fiche": "2773f89137c0cd44bb729c21dea4eb4be7afba48aeffeb31b06b107196795664",
+  "playbook-list": "5650fd82b4d528c9a8a85ed61f99d08b6de0667ad123543c5b7488eca776e16e",
+  "playbook-new": "b64b6235f557ec2261a288604a97d16b7453f5e965390b90b4e4c2c72ba01a80",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -40,6 +40,20 @@
   ],
   "from": "Vincent's decisions of 2026-11-13, PR #1298: a simple strategy in three parts — Conditions grouped by Data's families, Trigger, Plan — on the Builder, the fiche and the idea card; the Builder's Check (Conditions → Trigger at any time, the ideas really produced by the rules in service); Telegram's close message with History's net and R, the funding apart",
   "head": "c834429e",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot1_defects_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Écrans du premier lot #1302 validés sur 6382f62f. »",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-list",
+   "playbook-new"
+  ],
+  "from": "PR #1302, screens of lot 1 (review of 2026-11-13 feedback)",
+  "head": "6382f62f",
   "status": "validated by Vincent, 2026-11-13"
  }
 }

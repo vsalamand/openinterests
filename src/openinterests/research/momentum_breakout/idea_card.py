@@ -191,7 +191,7 @@ CSS = """
 .idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
-.iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+.iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.idea.used .ib{display:none}.idea.used .ih .chev{transform:rotate(180deg)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
 .iwhy .il{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:var(--oi-fs-sm)}
 .iwhy .il small{display:block;color:var(--oi-dim);font-size:var(--oi-fs-xs);font-weight:400}.iwhy .il b{text-align:right}
 """

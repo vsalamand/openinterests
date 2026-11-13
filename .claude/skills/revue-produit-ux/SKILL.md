@@ -164,7 +164,9 @@ Six contrôles, chacun conclu par écrit, même quand le résultat est « rien �
 6. **Finition visuelle du rendu final** (Vincent, 2026-11-12 : « pas mal d'éléments d'UI pas très bien faits ou mal
    alignés »). **Une revue fonctionnelle favorable ne clôt jamais la vérification visuelle** : elle se fait à part, avec
    le skill `frontend-design`, sur chaque surface modifiée, à 400 et à 1 280 px, **menus et panneaux ouverts compris**.
-   Regarder chaque capture soi-même et noter : alignements (bords gauches communs, colonnes), espacements, largeurs
+   Regarder chaque capture soi-même et noter, puis **juger l'esthétique d'ensemble** par écrit (hiérarchie, densité,
+   rythme, espaces vides, équilibre, comparés à Hyperliquid ou pump.fun : conforme aux références ne veut pas dire
+   réussi) ; noter aussi : alignements (bords gauches communs, colonnes), espacements, largeurs
    (colonne centrée des pages du compte, aucun formulaire collé à gauche), typographie (échelle `--oi-fs-*`), contrôles
    identiques aux composants validés (cartes `pcard`/`prow`, champs des feuilles, boutons `btn`), **aucun texte rogné ni
    élément masqué**. Un défaut visuel ordinaire se corrige avant de présenter ; le bilan sépare la qualité des parcours

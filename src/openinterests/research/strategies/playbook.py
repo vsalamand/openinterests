@@ -157,9 +157,11 @@ def fiche(root, ident) -> str:
     head = (f'<div class="pbh"><div class="ptitle">{h(name)}</div>'
             f'{switch(ident, ident in store.observed(root))}</div>'
             f'<div class="pbsub">{h(sub(d))}</div>')
-    acts = (f'<div class="pbact"><a class="btn wide" href="strategies/{h(ident)}/simple/">Edit</a>'
-            f'<a class="btn wide" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
-    return f'{_nav("Playbook")}<div class="pf">{head}{lines}{acts}</div>' + JS
+    #: PAGE ACTIONS, COMPACT (aesthetic review of lot 1: two full-width buttons weighed more than the strategy itself)
+    acts = (f'<div class="pbact"><a class="btn" href="strategies/{h(ident)}/simple/">Edit</a>'
+            f'<a class="btn" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
+    #: ITS ACTIONS UNDER ITS NAME (Vincent, 2026-11-13: « je ne vois même pas le bouton Éditer »), never at the bottom
+    return f'{_nav("Playbook")}<div class="pf">{head}{acts}{lines}</div>' + JS
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
@@ -212,7 +214,7 @@ CSS = """<style>
 .pbname{flex:1;min-width:0;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;
  color:var(--oi-text);font:inherit;font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.01em}
 .pf .pgh{display:flex;justify-content:space-between;align-items:center}.pf .pfam{padding:10px 0 0;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
-.pbact{display:flex;gap:8px;margin-top:16px}.pbsave{width:100%;margin-top:16px}#sbsay:not(:empty){margin-top:12px}
+.pbact{display:flex;gap:8px;margin-top:12px}.pbact .btn{width:auto;min-height:36px;padding:0 16px}.pbsave{width:100%;margin-top:16px}#sbsay:not(:empty){margin-top:12px}
 .pf a.prow{color:inherit;text-decoration:none}
 .pbl .pbrow{align-items:center}.pbl .pbrow a.pk{flex:1;min-width:0;color:inherit;text-decoration:none}
 .pbl .pbnew{display:flex;align-items:center;justify-content:center;width:100%;margin-top:16px}.sbnone{color:var(--oi-sub)}

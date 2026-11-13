@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "32236ced220516635943583711d412f0dbc3b415969585181b37f45c8a854af1",
-  "asset-empty": "c6152725e077b4b684d46a3ab9ab19a75f06f1e434a008556b1de604d60d3a9f",
-  "asset-history": "91f59756fdb7df541ed10b6f0cc217cc2f1b95d55ab1aba485079436cbdd49d2",
-  "asset-order-on-the-book": "302c654e90f3ac9fb4c40de12e852146ba60586695c08023b1c65558fc460db2",
-  "asset-position": "815d102cc6f7d490bac859a6ef03564f9298e649d03d740f8e069fbfdd7c614e",
-  "asset-prepared": "dfff88087a4a8b1026d49af82df20fd4c3bd74aeeeed2c9dcf02a2665c09706c"
+  "asset-confirm": "7d3a6ab4ca27c80f70952eec15a523864c72c395daa6e9f56f33b0af20d72b9a",
+  "asset-empty": "fee87129718ab0f128d78c10e00983b2e0405f7a12cc5b166e1854fa69c3955e",
+  "asset-history": "86ef22696fba512953c4e419bf8ff385fe3d61a35c6fc533344909d6434e7ae5",
+  "asset-order-on-the-book": "2394bf6a8682e496b835fe555ca9798d3813eb8a5dfedb609a9885a514e20dff",
+  "asset-position": "2f4b0c3b819fe8a0c0886d57bf3af226a46a85af25ab52e7848cc91bf634d245",
+  "asset-prepared": "fa0fd9b5043524e7f654b65c4fecebf86cf70f821272519023465cd358f8d3dd"
  },
  "validated": {
   "by": "Vincent",
@@ -234,6 +234,22 @@
   ],
   "from": "Review of the journeys (reviews 58) and Vincent's decisions of 2026-11-13, PR #1297: Portfolio's tabs at one place, Stop · Target on a phone, the Testnet mark, the origin said, tables uncut, Trade Ideas empty says its next close; D1 one unrealized P&L, fees and funding apart; D2 one reconstruction of closed trades for the Journal and History, every Journal line opening its trade; D3 a phone lands on rows; the position once on a phone",
   "head": "8344a661",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot1_defects_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Écrans du premier lot #1302 validés sur 6382f62f. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1302, screens of lot 1 (review of 2026-11-13 feedback)",
+  "head": "6382f62f",
   "status": "validated by Vincent, 2026-11-13"
  }
 }

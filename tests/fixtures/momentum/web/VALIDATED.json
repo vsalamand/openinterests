@@ -240,8 +240,8 @@
   "profile-notifications-close": "6c5e24d3e4e73b169899db8a7f653023c32b7421f63b70052ae92c96832a46ea",
   "profile-notifications-times": "9a6e0903075b2d57693bb65e62ef0ee7900fc35f52d70b60291626c943afa146",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
-  "screener-0601": "a1e7708a4033fbf868f1e6af8d0cbfa16da672fb0d75fb9eaabefd14c2187e7f",
-  "screener": "5b87afdd0aa7ee9a5ea145f5b796266ee84428b3766fd78d7f1b8b792bfc6cda",
+  "screener-0601": "3f6009dd5d7ec7c14e44e17630138d90f95a55550fb15fe4a93a0626b528bd70",
+  "screener": "31d89516c185976b857c183361040ae8bf8ced8d9dcf370be2390a9d04cc3611",
   "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
   "trade-closed": "1fccb2ce532870a00d54ccd20915d8833cf1e37888616369240794b0d2b412e9"
  },
@@ -564,6 +564,18 @@
   ],
   "from": "Review of the journeys (reviews 58) and Vincent's decisions of 2026-11-13, PR #1297: Portfolio's tabs at one place, Stop · Target on a phone, the Testnet mark, the origin said, tables uncut, Trade Ideas empty says its next close; D1 one unrealized P&L, fees and funding apart; D2 one reconstruction of closed trades for the Journal and History, every Journal line opening its trade; D3 a phone lands on rows; the position once on a phone",
   "head": "8344a661",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot1_defects_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Écrans du premier lot #1302 validés sur 6382f62f. »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "PR #1302, screens of lot 1 (review of 2026-11-13 feedback)",
+  "head": "6382f62f",
   "status": "validated by Vincent, 2026-11-13"
  }
 }

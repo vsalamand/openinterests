@@ -378,3 +378,74 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))
     hist = page.split('data-panel="History"')[1].split("</div></div>")[0]
     assert '<span class="td sel s0">' in hist and "+$14.13" in hist and "+1.4R" in hist and "0.5 GOLD" in hist
+
+
+# -- lot 1 of 2026-11-13: the defects of Vincent's feedback -------------------------------------------------------------
+def test_an_asset_s_left_column_starts_with_its_header_no_filter_chip(tmp_path, sdk_types):
+    """Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche car ça casse l'UI. La colonne doit
+    commencer par l'entête de colonne » — its scope still applies, set in Markets."""
+    from tests.test_asset_page import scene
+    page = scene(tmp_path).desk.asset_page("avax", "0")
+    left = page.split('<aside class="lp">', 1)[1].split('<div class="board">', 1)[0]
+    assert 'id="oifilters"' not in page and "lpf" not in left and left.startswith('<div class="gempty" id="oilate"')
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_path, sdk_types, browser):
+    """Vincent, 2026-11-13: « quand je clique sur Use this plan […] il n'y a aucune interaction, aucune animation […] le
+    bouton pour continuer est caché » — once the block holds the plan, the idea's card folds, the block is marked a moment
+    and its button has the focus."""
+    import re
+    from openinterests.research import ideas
+    from tests.test_asset_page import Served, scene
+    from tests.test_ideas_asset import _idea
+    s = scene(tmp_path)
+    t = s.now_ms()
+    ideas.install(s.root, now_iso="2026-11-12T12:00:00.000Z")
+    close = t // (4 * 3_600_000) * (4 * 3_600_000)
+    idea = _idea(coin="AVAX", id=f"x-AVAX-{close}", close_ms=close, judged_at_ms=close + 60_000,
+                 valid_until_ms=close + 24 * 3_600_000,
+                 plan={"entry": "10.35", "stop": "10.9", "target": "9.25", "r": "2"},
+                 trigger={"n": "20", "level": "10.46", "close": "10.45", "high": "10.6", "low": "10.4", "open": "10.55",
+                          "t": close - 4 * 3_600_000})
+    ideas.save(s.root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=t)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 800})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url() + f"?idea={idea['id']}")
+    assert p.is_visible("[data-use]")
+    with p.expect_response(re.compile(r"/api/asset/prepare")):
+        p.click("[data-use]")
+    p.wait_for_selector(".idea.used")
+    assert not p.is_visible(".idea.used .ib")
+    assert p.evaluate("document.getElementById('oiprep').classList.contains('flash')")
+    assert p.evaluate("!!document.activeElement && document.activeElement.closest('#oiprep') !== null")
+    srv.server.shutdown()
+
+
+def test_the_builder_being_edited_is_never_reloaded_by_the_minute():
+    """Vincent, 2026-11-13: « au bout d'un moment, le builder saute et ça m'efface la fenêtre de sélection des
+    conditions » — the minute's refresh reloads a page whose content changed unless it says it is being edited
+    (`builder_page.STILL`, read by `ui`'s refresh); the simple Builder did not say it."""
+    from openinterests.research.strategies import builder_page, builder_simple, starting
+    page = builder_simple.page(None, "x", starting.STARTING[1][2], name="Short build-up · Breakdown")
+    assert builder_page.STILL in page
+
+
+def test_the_builder_s_size_row_never_takes_the_user_out_of_the_builder():
+    """Vincent, 2026-11-13: « Your risk settings […] me ramène sur la page des risques du portfolio, donc ça me sort
+    complètement du builder » — the row says the rule, without leaving; a size of the strategy's own is for the framing."""
+    from openinterests.research.strategies import builder_simple
+    assert 'href="portfolio/risk/"' not in builder_simple.SCRIPT
+    assert 'row("size","Size","Your risk settings",null,true)' in builder_simple.SCRIPT
+
+
+def test_a_strategy_s_actions_stand_at_the_top_of_its_fiche(tmp_path):
+    """Vincent, 2026-11-13: « je ne vois même pas le bouton Éditer […] pas de bonnes pratiques de ne pas avoir un accès
+    direct aux actions » — Edit and Duplicate under its name, before its parts. Archive comes with Strategies."""
+    from openinterests.research import ideas
+    from openinterests.research.strategies import playbook
+    ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
+    html = playbook.fiche(tmp_path, "short-build-up-breakdown")
+    assert html.index('class="pbact"') < html.index(">Conditions<") and html.index('class="pbh"') < html.index('class="pbact"')
