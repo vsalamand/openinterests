@@ -16,28 +16,66 @@
 .sbb .prow[disabled]{opacity:1;cursor:default}
 .sbb .bpvh h3{flex:1}
 .sbb #blayer [data-add] .pk{flex:1 1 auto;width:auto;min-width:0;white-space:nowrap;color:var(--oi-text)}.sbb #blayer [data-add] .pv{flex:0 1 auto}
-</style><nav class="btabs pnav" aria-label="Portfolio"><a href="portfolio/">Portfolio</a><a href="portfolio/risk/">Risk</a><a href="portfolio/journal/">Trade journal</a><a href="portfolio/playbook/" class="on" aria-current="page">Playbook</a><a href="portfolio/settings/">Settings</a></nav><i data-still hidden></i><div class="sbb"><div class="btop"><div class="brow"><h1 id="bname" role="button" tabindex="0"></h1><div class="bst" id="bstates"></div><button class="bbtn pri" id="bsave">Save</button></div><p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain"><div id="bcrit"></div></main><aside class="bpv" id="bpv"></aside></div><div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span>Check</span><span>⌃</span></button></div><script id="sbdata" type="application/json">{"id": "short-build-up-breakdown", "name": "Short build-up \u00b7 Breakdown", "active": true, "fields": {"direction": "short", "unit": "4h", "context": [{"reading": "Short build-up", "window": "24h"}], "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "20", "entry_pct": "1", "stop": {"kind": "signal_extreme"}, "target": {"kind": "r_multiple", "r": "2"}, "candles": "6"}, "families": [{"id": "activity", "name": "Activity", "readings": ["Volume spike"], "measures": [{"id": "volume_usd", "name": "Volume Perps $", "fixed": false, "unit": ""}, {"id": "volume_spot", "name": "Volume Spot $", "fixed": false, "unit": ""}, {"id": "volume_x", "name": "Volume \u00d7", "fixed": false, "unit": ""}, {"id": "volume_change", "name": "Volume %", "fixed": false, "unit": ""}, {"id": "spot_volume_change", "name": "Spot volume %", "fixed": false, "unit": ""}, {"id": "oi", "name": "Open interest $", "fixed": true, "unit": ""}], "levels": []}, {"id": "positioning", "name": "Positioning", "readings": ["Long build-up", "Short build-up", "Short covering", "Long unwinding"], "measures": [{"id": "oi_change", "name": "Open interest %", "fixed": false, "unit": ""}, {"id": "funding", "name": "Funding rate %", "fixed": true, "unit": "%/h"}], "levels": []}, {"id": "flows", "name": "Flows", "readings": ["Spot bid", "Spot offer"], "measures": [{"id": "spot_cvd", "name": "CVD Spot $", "fixed": false, "unit": ""}, {"id": "spot_cvd_pct", "name": "CVD Spot %", "fixed": false, "unit": ""}, {"id": "cvd_perps", "name": "CVD Perps $", "fixed": false, "unit": ""}, {"id": "cvd_perps_pct", "name": "CVD Perps %", "fixed": false, "unit": ""}], "levels": []}, {"id": "risk", "name": "Risk & liquidity", "readings": [], "measures": [{"id": "volatility", "name": "Volatility", "fixed": true, "unit": "1D"}], "levels": []}, {"id": "price", "name": "Price", "readings": [], "measures": [{"id": "price_change", "name": "Price %", "fixed": false, "unit": ""}, {"id": "rsi", "name": "RSI 14", "fixed": false, "unit": ""}, {"id": "adx", "name": "ADX 14", "fixed": false, "unit": ""}], "levels": ["EMA 20 \u00b7 1D", "EMA 50 \u00b7 1D", "SMA 200 \u00b7 1D", "SMA 50 \u00b7 1W", "EMA 200 \u00b7 1W", "VWAP 1D", "VWAP 7D", "VWAP 30D"]}], "windows": ["1h", "4h", "24h", "7d"], "facts": {"Long build-up": "Price \u2191 \u00b7 OI \u2191", "Short build-up": "Price \u2193 \u00b7 OI \u2191", "Short covering": "Price \u2191 \u00b7 OI \u2193", "Long unwinding": "Price \u2193 \u00b7 OI \u2193", "Spot bid": "Spot + \u00b7 Perps \u2212 \u00b7 Binance", "Spot offer": "Spot \u2212 \u00b7 Perps + \u00b7 Binance", "Volume spike": "Volume \u00d7 \u2265 2"}, "levels": {"open": "Open", "cur_high": "Current High", "cur_low": "Current Low", "cur_mid": "Current Mid", "prev_high": "Previous High", "prev_low": "Previous Low", "prev_mid": "Previous Mid"}, "periods": ["4H", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly"]}</script><script>(function(){
+/* ONE CANCEL, ONE SAVE (lot 4): the edit's state in the top bar */
+.sbb .brow{gap:10px}.sbb .bedit{color:#9A9A96;font-size:var(--oi-fs-sm)}.sbb .bst{margin:0}
+.sbb .bchg{margin-left:auto;display:inline-flex;align-items:center;gap:7px;color:var(--oi-amber);font-size:var(--oi-fs-sm);white-space:nowrap}
+.sbb .bchg i{width:7px;height:7px;border-radius:50%;background:var(--oi-amber)}.sbb .bchg:empty{display:none}
+.sbb .brow #bcancel,.sbb .brow #bsave{flex:none;min-height:38px;padding:0 16px}.sbb .brow #bcancel{background:none;border:1px solid #2A2A2F}
+.sbb .brow #bsave[disabled]{opacity:.45;cursor:default}
+.sbb .kcard.new{border-color:rgba(240,169,59,.5)}.sbb .kcnt{flex:none;margin-right:10px;color:#9A9A96;font-size:var(--oi-fs-xs);
+ font-variant-numeric:tabular-nums;white-space:nowrap}.sbb .kcnt .oi-sk{min-width:7em}
+.sbb .pkr.dup .pcnt{color:var(--oi-amber)}.sbb .pkr.dup .pkadd{border-color:var(--oi-amber);color:var(--oi-amber)}
+@media(max-width:899px){.sbb .kcard{flex-wrap:wrap}.sbb .kcnt{order:5;flex-basis:100%;margin:2px 0 0}}
+/* THE SCREENER: a side panel on a desktop, the whole screen on a phone */
+.sbb .bpick{width:568px}.sbb .bpick .sheetb{padding-top:0}
+.sbb .bpick #bq{position:sticky;top:0;z-index:1;margin:0;border-radius:0 0 10px 10px;box-shadow:0 -12px 0 #131316}
+.sbb .pkg{display:flex;justify-content:space-between;margin:16px 0 4px;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;color:#9A9A96}
+.sbb .pkg[hidden],.sbb .pkr[hidden]{display:none}
+.sbb .pkr{display:grid;grid-template-columns:minmax(118px,1fr) auto 116px 84px 32px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #1F1F24}
+.sbb .pkn{font-size:var(--oi-fs-sm);color:var(--oi-text);min-width:0}.sbb .pku{color:#9A9A96;font-size:var(--oi-fs-sm);text-align:right}
+.sbb .pkw{margin:0;padding:2px;gap:2px;border-radius:8px}.sbb .pkw button{padding:4px 7px;min-height:0;font-size:var(--oi-fs-xs)}
+.sbb .pkt{display:flex;gap:4px}.sbb .pkt select,.sbb .pkt input{min-height:32px;border-radius:8px;border:1px solid #2A2A2F;background:#0E0E10;
+ color:var(--oi-text);font:inherit;font-size:var(--oi-fs-sm)}.sbb .pkt select{width:44px;padding:0 4px}.sbb .pkt input{width:68px;padding:0 8px;text-align:right}
+.sbb .pcnt{font-size:var(--oi-fs-xs);color:#9A9A96;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sbb .pkadd{border:1px solid #2A2A2F;background:none;color:var(--oi-text);border-radius:8px;width:32px;height:32px;padding:0;font:inherit;
+ font-size:18px;line-height:1;cursor:pointer}.sbb .pkr.added .pkadd{border-color:var(--oi-up);color:var(--oi-up)}
+@media(min-width:900px){body.picking .sbb{margin:0 568px 0 0;max-width:none}body.picking .sbb .bpv{display:none!important}
+ body.picking .sbb .bbody{grid-template-columns:160px minmax(0,1fr)}
+ body.picking .sbb .bedit{display:none}body.picking .sbb .brow{flex-wrap:nowrap}body.picking .sbb .brow h1{flex:1 1 0;min-width:120px}}
+@media(max-width:899px){.sbb .bpick{top:0;bottom:0;max-height:none;height:100%;border-radius:0}
+ .sbb .pkr{grid-template-columns:auto minmax(0,1fr) auto;row-gap:6px}.sbb .pkr .pkn{grid-column:1/3;grid-row:1}
+ .sbb .pkr .pcnt{grid-column:3;grid-row:1}.sbb .pkr .pkw,.sbb .pkr .pku{grid-column:1;grid-row:2;justify-self:start}
+ .sbb .pkr .pkt{grid-column:2;grid-row:2}.sbb .pkr .pkadd{grid-column:3;grid-row:2;justify-self:end}
+ .sbb .brow #bcancel,.sbb .brow #bsave{min-height:36px}}
+</style><i data-still hidden></i><div class="sbb"><div class="btop"><div class="brow"><h1 id="bname" role="button" tabindex="0"></h1><span class="bedit">Editing</span><div class="bst" id="bstates"></div><span class="bchg" id="bchg" aria-live="polite"></span><button class="bbtn" id="bcancel">Cancel</button><button class="bbtn pri" id="bsave">Save</button></div><p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div><div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain"><div id="bcrit"></div></main><aside class="bpv" id="bpv"></aside></div><div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span>Check</span><span>⌃</span></button></div><script id="sbdata" type="application/json">{"id": "short-build-up-breakdown", "name": "Short build-up \u00b7 Breakdown", "active": true, "version": 1, "fields": {"direction": "short", "unit": "4h", "context": [{"reading": "Short build-up", "window": "24h"}], "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "20", "entry_pct": "1", "stop": {"kind": "signal_extreme"}, "target": {"kind": "r_multiple", "r": "2"}, "candles": "6"}, "families": [{"id": "price", "name": "Price", "readings": [], "measures": [{"id": "price_change", "name": "Price %", "fixed": false, "unit": ""}, {"id": "rsi", "name": "RSI 14", "fixed": false, "unit": ""}, {"id": "adx", "name": "ADX 14", "fixed": false, "unit": ""}], "levels": ["EMA 20 \u00b7 1D", "EMA 50 \u00b7 1D", "SMA 200 \u00b7 1D", "SMA 50 \u00b7 1W", "EMA 200 \u00b7 1W", "VWAP 1D", "VWAP 7D", "VWAP 30D"]}, {"id": "activity", "name": "Activity", "readings": ["Volume spike"], "measures": [{"id": "volume_usd", "name": "Volume Perps $", "fixed": false, "unit": ""}, {"id": "volume_x", "name": "Volume \u00d7", "fixed": false, "unit": ""}, {"id": "volume_change", "name": "Volume %", "fixed": false, "unit": ""}], "levels": []}, {"id": "positioning", "name": "Positioning change", "readings": ["Long build-up", "Short build-up", "Short covering", "Long unwinding"], "measures": [{"id": "oi", "name": "Open interest $", "fixed": true, "unit": ""}, {"id": "oi_change", "name": "Open interest %", "fixed": false, "unit": ""}], "levels": []}, {"id": "pressure", "name": "Spot / perps pressure", "readings": ["Spot bid", "Spot offer"], "measures": [{"id": "volume_spot", "name": "Volume Spot $", "fixed": false, "unit": ""}, {"id": "spot_volume_change", "name": "Spot volume %", "fixed": false, "unit": ""}, {"id": "spot_cvd", "name": "CVD Spot $", "fixed": false, "unit": ""}, {"id": "spot_cvd_pct", "name": "CVD Spot %", "fixed": false, "unit": ""}, {"id": "cvd_perps", "name": "CVD Perps $", "fixed": false, "unit": ""}, {"id": "cvd_perps_pct", "name": "CVD Perps %", "fixed": false, "unit": ""}], "levels": []}, {"id": "volatility", "name": "Volatility", "readings": [], "measures": [{"id": "volatility", "name": "Volatility", "fixed": true, "unit": "1D"}], "levels": []}, {"id": "book", "name": "Book & funding", "readings": [], "measures": [{"id": "funding", "name": "Funding rate %", "fixed": true, "unit": "%/h"}], "levels": []}], "windows": ["1h", "4h", "24h", "7d"], "facts": {"Long build-up": "Price \u2191 \u00b7 OI \u2191", "Short build-up": "Price \u2193 \u00b7 OI \u2191", "Short covering": "Price \u2191 \u00b7 OI \u2193", "Long unwinding": "Price \u2193 \u00b7 OI \u2193", "Spot bid": "Spot + \u00b7 Perps \u2212 \u00b7 Binance", "Spot offer": "Spot \u2212 \u00b7 Perps + \u00b7 Binance", "Volume spike": "Volume \u00d7 \u2265 2"}, "levels": {"open": "Open", "cur_high": "Current High", "cur_low": "Current Low", "cur_mid": "Current Mid", "prev_high": "Previous High", "prev_low": "Previous Low", "prev_mid": "Previous Mid"}, "periods": ["4H", "Daily", "Weekly", "Monthly", "Quarterly", "Yearly"], "questions": [{"id": "price", "name": "Price", "rows": [{"key": "m:price_change", "name": "Price %", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:rsi", "name": "RSI 14", "op": "at_most", "value": "30", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:adx", "name": "ADX 14", "op": "at_least", "value": "25", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "l:EMA 20 \u00b7 1D", "name": "Price vs EMA 20 \u00b7 1D", "op": "above", "value": "0", "unit": "%"}, {"key": "l:EMA 50 \u00b7 1D", "name": "Price vs EMA 50 \u00b7 1D", "op": "above", "value": "0", "unit": "%"}, {"key": "l:SMA 200 \u00b7 1D", "name": "Price vs SMA 200 \u00b7 1D", "op": "above", "value": "0", "unit": "%"}, {"key": "l:SMA 50 \u00b7 1W", "name": "Price vs SMA 50 \u00b7 1W", "op": "above", "value": "0", "unit": "%"}, {"key": "l:EMA 200 \u00b7 1W", "name": "Price vs EMA 200 \u00b7 1W", "op": "above", "value": "0", "unit": "%"}, {"key": "l:VWAP 1D", "name": "Price vs VWAP 1D", "op": "above", "value": "0", "unit": "%"}, {"key": "l:VWAP 7D", "name": "Price vs VWAP 7D", "op": "above", "value": "0", "unit": "%"}, {"key": "l:VWAP 30D", "name": "Price vs VWAP 30D", "op": "above", "value": "0", "unit": "%"}]}, {"id": "activity", "name": "Activity", "rows": [{"key": "m:volume_usd", "name": "Volume Perps $", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:volume_x", "name": "Volume \u00d7 usual", "op": "at_least", "value": "2", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:volume_change", "name": "Volume %", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}]}, {"id": "positioning", "name": "Positioning change", "rows": [{"key": "r:Long build-up", "name": "Price \u2191 \u00b7 OI \u2191", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "r:Short build-up", "name": "Price \u2193 \u00b7 OI \u2191", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "r:Short covering", "name": "Price \u2191 \u00b7 OI \u2193", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "r:Long unwinding", "name": "Price \u2193 \u00b7 OI \u2193", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:oi", "name": "Open interest $", "op": "above", "value": "0", "unit": "now"}, {"key": "m:oi_change", "name": "Open interest %", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}]}, {"id": "pressure", "name": "Spot / perps pressure", "rows": [{"key": "r:Spot bid", "name": "CVD spot > 0 \u00b7 perps < 0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "r:Spot offer", "name": "CVD spot < 0 \u00b7 perps > 0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:volume_spot", "name": "Volume Spot $", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:spot_volume_change", "name": "Spot volume %", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:spot_cvd", "name": "CVD Spot $", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:spot_cvd_pct", "name": "CVD Spot %", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:cvd_perps", "name": "CVD Perps $", "op": "below", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}, {"key": "m:cvd_perps_pct", "name": "CVD Perps %", "op": "above", "value": "0", "windows": ["1h", "4h", "24h", "7d"]}]}, {"id": "volatility", "name": "Volatility", "rows": [{"key": "m:volatility", "name": "Volatility", "op": "at_least", "value": "1.5", "unit": "1D"}]}, {"id": "book", "name": "Book & funding", "rows": [{"key": "m:funding", "name": "Funding rate %", "op": "above", "value": "0", "unit": "%/h"}]}], "qof": {"volume_usd": "activity", "volume_spot": "pressure", "volume_x": "activity", "volume_change": "activity", "spot_volume_change": "pressure", "oi": "positioning", "price_change": "price", "rsi": "price", "adx": "price", "oi_change": "positioning", "funding": "book", "spot_cvd": "pressure", "spot_cvd_pct": "pressure", "cvd_perps": "pressure", "cvd_perps_pct": "pressure", "volatility": "volatility"}, "rof": {"Long build-up": "positioning", "Short build-up": "positioning", "Short covering": "positioning", "Long unwinding": "positioning", "Spot bid": "pressure", "Spot offer": "pressure", "Volume spike": "activity"}, "words": {"Long build-up": "Price \u2191 \u00b7 OI \u2191", "Short build-up": "Price \u2193 \u00b7 OI \u2191", "Short covering": "Price \u2191 \u00b7 OI \u2193", "Long unwinding": "Price \u2193 \u00b7 OI \u2193", "Spot bid": "CVD spot > 0 \u00b7 perps < 0", "Spot offer": "CVD spot < 0 \u00b7 perps > 0", "Volume spike": "Volume \u2265 2\u00d7 usual"}, "back": "strategies/short-build-up-breakdown/"}</script><script>(function(){
 var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,el=function(x){return document.getElementById(x);};
-var NAME=D.name,TYPED=!!D.id,ACTIVE=!!D.active,DIRTY=!D.id,PV=null,BUSY=false;
+var NAME=D.name,TYPED=!!D.name,ACTIVE=!!D.active,DIRTY=!D.id,PV=null,BUSY=false;
+//: THE EDIT AS IT OPENED (lot 4): « N unsaved changes » counts against it; Cancel leaves it unwritten
+var INIT=JSON.parse(JSON.stringify({F:F,NAME:NAME,ACTIVE:ACTIVE}));
 var C={conditions:"#2DD4BF",context:"#2DD4BF",setup:"#2DD4BF",trigger:"#A78BFA",plan:"#C9C9C4"},T={conditions:"Conditions",context:"Conditions",setup:"Conditions",trigger:"Trigger",plan:"Plan"};
 //: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les familles
 //: de Data »), Price last as Data shows them; a condition's family, `readings.family_of`'s
-var FID={},FNAME={},FORD=[];D.families.forEach(function(f){FNAME[f.id]=f.name;(f.readings||[]).forEach(function(r){FID["r:"+r]=f.id;});
-  (f.measures||[]).forEach(function(m){FID["m:"+m.id]=f.id;});});
-FORD=D.families.map(function(f){return f.id;}).sort(function(a,b){return (a==="price")-(b==="price");});
-function famOf(c){return c.reading?FID["r:"+c.reading]:c.level?"price":FID["m:"+c.metric]||"price";}
+//: BY DATA'S FAMILY, its order and names (`picker.questions`, `readings.by_family`), as the screener and the strategy's page
+var FNAME={},FORD=D.questions.map(function(q){FNAME[q.id]=q.name;return q.id;});
+function famOf(c){return c.reading?D.rof[c.reading]||"price":c.level?"price":D.qof[c.metric]||"price";}
 var U={"4h":"4H",Daily:"Daily"},SY={above:">",below:"<",at_least:"≥",at_most:"≤"};
 var MEAS={},FAM={};D.families.forEach(function(f){f.measures.forEach(function(m){MEAS[m.id]=m;FAM[m.id]=f.name;});f.readings.forEach(function(r){FAM["r:"+r]=f.name;});});
 function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function lo(){return F.direction==="long";}
 function status(t,no){var s=el("bstatus");s.textContent=t||"";s.className="bstatus"+(no?" no":"");}
-function changed(){DIRTY=true;PV&&(PV.fresh=false);render();}
+function key(o){return JSON.stringify(o,Object.keys(o||{}).filter(function(k){return k!=="_new";}).sort());}
+function nchanges(){var I=INIT.F,n=0;["direction","unit","n","entry_pct","candles"].forEach(function(k){if(String(F[k])!==String(I[k]))n++;});
+  if(key(F.stop)!==key(I.stop))n++;if(key(F.target)!==key(I.target))n++;if(NAME!==INIT.NAME)n++;if(ACTIVE!==INIT.ACTIVE)n++;
+  var a=F.context.concat(F.setup).map(key),b=I.context.concat(I.setup).map(key);
+  return n+Math.max(a.filter(function(x){return b.indexOf(x)<0;}).length,b.filter(function(x){return a.indexOf(x)<0;}).length);}
+function changed(){DIRTY=!D.id||nchanges()>0;PV&&(PV.fresh=false);render();}
 function auto(){if(TYPED)return;var c=(F.context.filter(function(x){return x.reading&&x.on!==false;})[0]||{}).reading;
   NAME=(c?c+" · ":"")+(lo()?"Breakout":"Breakdown");}
 // ---- the words of a card, of a row --------------------------------------------------------------------------------
 function cardWords(c){
-  if(c.reading)return [c.reading,c.window+" · "+(D.facts[c.reading]||"")];
+  if(c.reading)return [D.words[c.reading]||c.reading,c.window];
   if(c.level)return ["Price vs "+c.level,(c.op==="above"?"above":"below")+" · "+SY[c.op]+" "+c.value+" %"];
+  if(c.metric==="volume_x")return ["Volume "+SY[c.op]+"\u00a0"+c.value+"×\u00a0usual",c.window];
   var m=MEAS[c.metric]||{name:c.metric};return [m.name,(m.fixed?(m.unit||"now"):c.window)+" · "+SY[c.op]+" "+c.value];}
 function stopWords(){var s=F.stop,side=lo()?"Under":"Above";
   return {signal_extreme:side+" the trigger candle",extreme_n:side+" the "+s.n+"-candle "+(lo()?"low":"high"),
@@ -50,7 +88,7 @@ function sheet(title,body,actions){
     (actions?'<div class="sheetf">'+actions.map(function(a,i){return '<button class="bbtn'+(a[2]?" pri":"")+'" data-sa="'+i+'">'+a[0]+"</button>";}).join("")+"</div>":"")+"</div>";
   el("bscrim").onclick=close;el("bsx").onclick=close;
   if(actions)Array.prototype.forEach.call(document.querySelectorAll("[data-sa]"),function(b){b.onclick=actions[+b.dataset.sa][1];});}
-function close(){el("blayer").innerHTML="";}
+function close(){el("blayer").innerHTML="";document.body.classList.remove("picking");}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});
 function seg(name,opts,cur){return '<div class="seg'+(opts.length>3?" many":"")+'" role="group" data-seg="'+name+'">'+opts.map(function(o){
   return '<button type="button" data-v="'+esc(o[0])+'" aria-pressed="'+(String(o[0])===String(cur))+'">'+esc(o[1])+"</button>";}).join("")+"</div>";}
@@ -69,20 +107,51 @@ function editCard(part,i,isNew){var c=F[part][i],w=cardWords(c),body="";
     var v=num("bval");if(!c.reading&&(v===""||isNaN(+v)))return status("Not saved: a number",true);
     var ww=segVal("w"),op=segVal("op");if(ww)c.window=ww;if(op)c.op=op;if(!c.reading)c.value=v;close();auto();changed();},true]]);
   wireSegs();}
-// ---- « + Add »: Data's families, each its readings, its measures, its levels -------------------------------------------
+// ---- « + Add »: THE SCREENER (lot 4) — every measure of Data by the trader's question, its period, its threshold and the
+// ---- markets meeting it now (`picker.counts`); a side panel on a desktop, the whole screen on a phone; nothing written
+var PK={},PKT=null;
+function pkRow(k){return document.querySelector('#blayer [data-pk="'+k.replace(/"/g,'\\"')+'"]');}
+function pkItem(k){var r=PK[k],row=pkRow(k),t=k[0],v=k.slice(2),g=row.querySelector('[data-seg="w"] [aria-pressed="true"]'),w=g?g.dataset.v:"24h";
+  if(t==="r")return {reading:v,window:w};
+  var op=row.querySelector("[data-op]").value,val=row.querySelector("[data-val]").value.trim().replace(",",".");
+  return t==="l"?{level:v,op:op,value:val}:{metric:v,window:w,op:op,value:val};}
+function pkCount(keys){if(!document.querySelector("#blayer .bpick"))return;keys.forEach(function(k){var c=pkRow(k);if(c)c.querySelector(".pcnt").innerHTML='<span class="oi-sk"></span>';});
+  var put=function(j){keys.forEach(function(k,i){var row=pkRow(k);if(!row)return;var c=row.querySelector(".pcnt"),x=j&&j.counts?j.counts[i]:null;
+    //: ONE DENOMINATOR, SAID (lot 4 review): the markets where the measure is read now; « Not available » when none, or
+    //: when the read failed — never in clear while it loads (blurred)
+    c.textContent=x&&x[1]?x[0]+" / "+x[1]:"Not available";c.title=x&&x[1]?x[0]+" meet it, of the "+x[1]+" markets where it is read now":"Not read now";});
+    var n=el("pknow");if(n)n.textContent=j&&j.counts?"Markets now":"Markets now · not available";};
+  fetch("/api/strategies/counts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
+    body:JSON.stringify({items:keys.map(pkItem)})}).then(function(r){return r.ok?r.json():null;}).then(put).catch(function(){put(null);});}
 function addTo(part){
-  var h='<input class="search" id="bq" placeholder="Search" aria-label="Search">';
-  D.families.forEach(function(f){var rows="";
-    f.readings.forEach(function(r){rows+='<button class="prow" data-add="r:'+esc(r)+'"><span class="pk">'+esc(r)+'</span><span class="pv"><small>'+esc(D.facts[r]||"")+"</small></span></button>";});
-    f.measures.forEach(function(m){rows+='<button class="prow" data-add="m:'+m.id+'"><span class="pk">'+esc(m.name)+'</span><span class="pv"><small>'+esc(m.unit||"")+"</small></span></button>";});
-    f.levels.forEach(function(l){rows+='<button class="prow" data-add="l:'+esc(l)+'"><span class="pk">Price vs '+esc(l)+"</span></button>";});
-    h+='<div class="rsub" data-fam>'+esc(f.name)+'</div><div class="kcardlist rrows">'+rows+"</div>";});
-  sheet("Add to "+T[part],h);
-  el("bq").oninput=function(){var q=el("bq").value.toLowerCase();Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-add]"),function(b){
-    b.hidden=q&&b.textContent.toLowerCase().indexOf(q)<0;});};
-  Array.prototype.forEach.call(document.querySelectorAll("#blayer [data-add]"),function(b){b.onclick=function(){var k=b.dataset.add,v=k.slice(2),c;
-    c=k[0]==="r"?{reading:v,window:"24h"}:k[0]==="l"?{level:v,op:"above",value:"0"}:{metric:v,window:"24h",op:"above",value:"0"};
-    F[part].push(c);close();auto();changed();if(k[0]!=="r")editCard(part,F[part].length-1,true);};});}
+  var h='<input class="search" id="bq" placeholder="Search measures" aria-label="Search measures">';PK={};
+  D.questions.forEach(function(q,qi){h+='<div class="pkg"><span>'+esc(q.name)+"</span>"+(qi===0?'<span id="pknow">Markets now</span>':"")+"</div>";
+    q.rows.forEach(function(r){PK[r.key]=r;var t=r.key[0];
+      h+='<div class="pkr" data-pk="'+esc(r.key)+'" data-q="'+q.id+'"><span class="pkn">'+esc(r.name)+"</span>"+
+        (r.windows?'<span class="seg pkw" data-seg="w">'+r.windows.map(function(w){return '<button type="button" data-v="'+w+'" aria-pressed="'+(w==="24h")+'">'+w+"</button>";}).join("")+"</span>"
+          :'<span class="pku">'+esc(r.unit||"")+"</span>")+
+        (t==="r"?'<span class="pkt"></span>':'<span class="pkt"><select data-op aria-label="Comparison">'+(t==="l"?["above","below"]:["above","below","at_least","at_most"]).map(function(o){
+          return '<option value="'+o+'"'+(o===r.op?" selected":"")+">"+SY[o]+"</option>";}).join("")+'</select><input data-val inputmode="decimal" aria-label="Threshold" value="'+esc(r.value)+'"></span>')+
+        '<span class="pcnt"></span><button type="button" class="pkadd" data-pkadd aria-label="Add '+esc(r.name)+'" title="Add">+</button></div>';});});
+  el("blayer").innerHTML='<div class="sheet bpick" role="dialog" aria-label="Add a condition"><div class="sheeth"><h3>Add a condition</h3>'+
+    '<button class="icon" id="bsx" aria-label="Close">×</button></div><div class="sheetb">'+h+"</div></div>";
+  document.body.classList.add("picking");el("bsx").onclick=close;
+  el("bq").oninput=function(){var s=el("bq").value.toLowerCase();Array.prototype.forEach.call(document.querySelectorAll("#blayer .pkr"),function(r){
+    r.hidden=!!s&&r.querySelector(".pkn").textContent.toLowerCase().indexOf(s)<0&&FNAME[r.dataset.q].toLowerCase().indexOf(s)<0;});
+    Array.prototype.forEach.call(document.querySelectorAll("#blayer .pkg"),function(g){var n=g.nextElementSibling,any=false;
+      while(n&&n.classList.contains("pkr")){any=any||!n.hidden;n=n.nextElementSibling;}g.hidden=!any;});};
+  Array.prototype.forEach.call(document.querySelectorAll("#blayer .pkr"),function(row){var k=row.dataset.pk;
+    Array.prototype.forEach.call(row.querySelectorAll('[data-seg="w"] button'),function(b){b.onclick=function(){
+      Array.prototype.forEach.call(b.parentNode.children,function(x){x.setAttribute("aria-pressed",x===b?"true":"false");});pkCount([k]);};});
+    var o=row.querySelector("[data-op]"),v=row.querySelector("[data-val]");if(o)o.onchange=function(){pkCount([k]);};
+    if(v)v.oninput=function(){clearTimeout(PKT);PKT=setTimeout(function(){pkCount([k]);},350);};
+    row.querySelector("[data-pkadd]").onclick=function(){var c=pkItem(k);if(c.value!==undefined&&(c.value===""||isNaN(+c.value)))return status("Not added: a number",true);
+      //: THE SAME CONDITION TWICE IS REFUSED, SAID ON ITS ROW (lot 4 review): never a silent double
+      var same=function(x){var y={};Object.keys(x).forEach(function(q){if(q!=="on"&&q!=="_new")y[q]=x[q];});return key(y);};
+      if(F.context.concat(F.setup).some(function(x){return same(x)===same(c);})){var n=row.querySelector(".pcnt"),was=n.textContent;
+        row.classList.add("dup");n.textContent="Already in";setTimeout(function(){row.classList.remove("dup");n.textContent=was;},1400);return;}
+      c._new=true;F[part].push(c);row.classList.add("added");setTimeout(function(){row.classList.remove("added");},900);auto();changed();};});
+  pkCount(Object.keys(PK));}
 // ---- the Plan's sheets ---------------------------------------------------------------------------------------------
 function levelFields(x){return field("Period",seg("per",D.periods.map(function(p){return [p,p];}),x.period||"Weekly"))+
   field("Level",seg("lvl",Object.keys(D.levels).map(function(k){return [k,D.levels[k]];}),x.level||(lo()?"prev_low":"prev_high")));}
@@ -109,14 +178,15 @@ function editPlan(k){
 function head(sec,n,add){return '<div class="rsech"><h3><i style="background:'+C[sec]+'"></i>'+T[sec]+(n==null?"":' <span class="rn">'+n+"</span>")+"</h3>"+
   (add?'<button class="radd" data-addto="'+sec+'" style="color:'+C[sec]+";border-color:"+C[sec]+'66">+ Add</button>':"")+"</div>";}
 function card(part,c,i){var w=cardWords(c),on=c.on!==false;
-  return '<div class="kcard r-context'+(on?"":" off")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
-    '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
+  return '<div class="kcard r-context'+(on?"":" off")+(c._new?" new":"")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
+    '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kcnt" data-kc="'+esc(key(cond(c)))+'">'+kcHTML(key(cond(c)))+'</span><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
     '</span><button class="sw" role="switch" aria-checked="'+on+'" aria-label="'+esc(w[0])+'" data-cw="'+part+":"+i+'"></button></div>';}
 function row(k,label,v,sub,nochev){return '<button class="prow" data-plan="'+k+'"'+(nochev?" disabled":"")+'><span class="pk">'+label+'</span><span class="pv">'+esc(v)+(sub?"<small>"+esc(sub)+"</small>":"")+"</span>"+(nochev?"":'<span class="chev">›</span>')+"</button>";}
 function render(){
   el("bname").textContent=NAME||"New strategy";document.title=NAME||"New strategy";
-  el("bstates").innerHTML=D.id?'<button class="actsw'+(ACTIVE?" on":"")+'" id="bact" role="switch" aria-checked="'+ACTIVE+'"><span class="sw" aria-hidden="true"></span>'+(ACTIVE?"Active":"Inactive")+"</button>":"";
-  el("bsave").disabled=!DIRTY;el("bsave").textContent=DIRTY?"Save":"Saved";el("bsave").className="bbtn"+(DIRTY?" pri":"");
+  el("bstates").innerHTML='<button class="actsw'+(ACTIVE?" on":"")+'" id="bact" role="switch" aria-checked="'+ACTIVE+'"><span class="sw" aria-hidden="true"></span>'+(ACTIVE?"Active":"Inactive")+"</button>";
+  var n=nchanges();el("bchg").innerHTML=n?"<i></i>"+n+(n===1?" unsaved change":" unsaved changes"):"";
+  el("bsave").disabled=!DIRTY;el("bsave").className="bbtn"+(DIRTY?" pri":"");
   el("brail").innerHTML=["conditions","trigger","plan"].map(function(s){return '<button data-sec="'+s+'">'+T[s]+"</button>";}).join("");
   var h='<div class="rtf"><span class="rk">Direction</span>'+'<div class="seg rseg" role="group">'+[["long","Long"],["short","Short"]].map(function(o){
     return '<button type="button" data-dir="'+o[0]+'" aria-pressed="'+(F.direction===o[0])+'">'+o[1]+"</button>";}).join("")+"</div></div>";
@@ -132,7 +202,20 @@ function render(){
   h+='<div class="rsec" id="rsec-plan">'+head("plan",null,false)+'<div class="rsub">Exits and size</div><div class="kcardlist rrows r-plan">'+
     row("entry","Entry","Limit up to "+F.entry_pct+" % "+(lo()?"above":"below")+" the close")+row("stop","Stop",stopWords())+row("target","Target",targetWords())+
     row("validity","Validity",F.candles+" candles")+row("size","Size","Your risk settings",null,true)+'</div></div>';
-  el("bcrit").innerHTML=h;panel();wire();}
+  el("bcrit").innerHTML=h;panel();wire();cardCounts();}
+//: EACH CONDITION'S MARKETS NOW (mockup S3: « 110 of 335 markets now »), the screener's counts (`picker.counts`), kept by
+//: condition so a render never blinks; EVERY CARD (lot 4 review): blurred while read (« chargement flou par défaut »), its
+//: count, or « Not available » when the read failed or no market has the measure
+var KC={},KCT=null;
+function cond(c){var y={};Object.keys(c).forEach(function(q){if(q!=="on"&&q!=="_new")y[q]=c[q];});if(!y.reading&&!y.level&&!y.window)y.window="24h";return y;}
+function said(x){return x&&x[1]?{t:x[0]+" of "+x[1]+" markets now",title:x[0]+" meet it, of the "+x[1]+" markets where it is read now"}:
+  {t:"Not available",title:"Not read now"};}
+function kcHTML(k){var s=KC[k];return s?esc(s.t):'<span class="oi-sk"></span>';}
+function cardCounts(){clearTimeout(KCT);KCT=setTimeout(function(){var all=F.context.concat(F.setup).map(cond),want=all.filter(function(c){return !(key(c) in KC);});
+  if(!want.length)return;var put=function(j){want.forEach(function(c,i){KC[key(c)]=said(j&&j.counts?j.counts[i]:null);});
+    Array.prototype.forEach.call(document.querySelectorAll("#bcrit [data-kc]"),function(s){var v=KC[s.dataset.kc];if(v){s.textContent=v.t;s.title=v.title;}});};
+  fetch("/api/strategies/counts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({items:want})})
+  .then(function(r){return r.ok?r.json():null;}).then(put).catch(function(){put(null);});},300);}
 function wire(){var box=el("bcrit"),each=function(q,f){Array.prototype.forEach.call(box.querySelectorAll(q),f);};
   each("[data-dir]",function(b){b.onclick=function(){if(F.direction!==b.dataset.dir){F.direction=b.dataset.dir;auto();changed();}};});
   each("[data-unit]",function(b){b.onclick=function(){if(F.unit!==b.dataset.unit){F.unit=b.dataset.unit;changed();}};});
@@ -180,18 +263,18 @@ function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span 
   if(el("bmore"))el("bmore").onclick=function(){ALL=true;panel();};}
 function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
   body:JSON.stringify({fields:F,id:D.id})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;ALL=false;panel();})
-  .catch(function(){BUSY=false;PV={say:"Not read"};panel();});}
+  .catch(function(){BUSY=false;PV={say:"Not available"};panel();});}
 el("bsheet").onclick=function(){el("bpv").classList.add("open");};
 // ---- the top bar: the name, Active, Save -----------------------------------------------------------------------------
-el("bname").onclick=function(){sheet("Name",field("Name",'<input id="bnamein" class="search" maxlength="32" value="'+esc(NAME)+'">'),[["Cancel",close],["Done",function(){
+el("bname").onclick=function(){sheet("Name",field("Name",'<input id="bnamein" class="search" maxlength="60" value="'+esc(NAME)+'">'),[["Cancel",close],["Done",function(){
   var v=el("bnamein").value.trim();if(!v)return;NAME=v;TYPED=true;close();changed();},true]]);};
-document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("#bact");if(!b)return;var on=ACTIVE;b.disabled=true;
-  fetch("/api/strategies/"+D.id+"/"+(on?"unobserve":"observe"),{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:"{}"})
-  .then(function(r){return r.json().then(function(j){b.disabled=false;if(r.status!==200)return status(j.say||"Not changed",true);ACTIVE=!!j.observed;render();});})
-  .catch(function(){b.disabled=false;status("Not changed",true);});});
-el("bsave").onclick=function(){var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);status("Saving…");
+//: ACTIVE IS ONE CHANGE OF THE EDIT (lot 4): written with the version, at Save — never at the click
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("#bact");if(!b)return;ACTIVE=!ACTIVE;changed();});
+//: CANCEL DISCARDS EVERY CHANGE: nothing was written; back to where the edit started
+el("bcancel").onclick=function(){location.href="/"+D.back;};
+el("bsave").onclick=function(){if(el("bsave").disabled)return;var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);status("Saving…");
   fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED})}).then(function(r){return r.json().then(function(j){
+   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,active:ACTIVE,base:D.version,base_active:D.id?INIT.ACTIVE:null},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
    if(r.status!==200)return status("Not saved: "+(j.say||"nothing written"),true);location.href="/strategies/"+j.id+"/";});})
   .catch(function(){status("Not saved",true);});};
 auto();render();})();</script></div></div><nav class="tabs"><a class="" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="" href="search.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>Search</a><a class="on" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>

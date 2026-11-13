@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "playbook-builder": "21e0f7655560420d7542641e935966b27c6beb10ef244c2960e0a1730a96e169",
-  "playbook-fiche": "8d352221172f8361077194d87760ddb01a431cfadb7bba86f18cb759e3160419",
-  "playbook-list": "5650fd82b4d528c9a8a85ed61f99d08b6de0667ad123543c5b7488eca776e16e",
-  "playbook-new": "32c2b6b29ed77eed9983e014c7a7297e2348983912abc9d3bf0b523e0f558c31",
+  "playbook-builder": "dfad596fcf11e188503d9892fc95b421a82e9ed0b920bc6e1de58fe4b1bac097",
+  "playbook-fiche": "e0393d27dc8911e39934e195bfcbcdd13194ea1d0e79cf390fe2b1b65e85e07d",
+  "playbook-list": "8884d2e2c55caab175e0ec5058dc4e78496f4b1e9525597030408731f59f3a8b",
+  "playbook-new": "18332196980cc80152d7a3bcd62e6faed38004a8a6425ce4edc8e36faac34cf1",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -67,6 +67,20 @@
   ],
   "from": "PR #1304, lot 2 screens (Data, Markets), validated together with lot 4 (#1305 at 6995692d)",
   "head": "99484d3e",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot4_strategies_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« valide les écrans des lots 2 et 4 examinés, avec avis favorable sur le changement de propriété à 6995692d. Aucun défaut matériel relevé » — Delete après mise en service inclus dans la validation",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-list",
+   "playbook-new"
+  ],
+  "from": "PR #1305, lot 4 screens (Strategies library, Playbook, strategy page, Builder), validated together with lot 2",
+  "head": "6995692d",
   "status": "validated by Vincent, 2026-11-13"
  }
 }
