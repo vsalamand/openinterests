@@ -249,6 +249,30 @@ def test_search_reads_its_data_again_when_a_minute_old():
 
 @pytest.mark.render
 @pytest.mark.journey
+def test_search_never_shows_figures_no_longer_current_as_current():
+    """GPT'S REVIEW OF bb356467: first read fine, reopened after 61 s, the read refused — the old prices stayed as
+    current. The markets stay and open; their figures say « — »."""
+    from playwright.sync_api import sync_playwright
+    from tests.test_portfolio_components import _page
+    with sync_playwright() as pw:
+        b, p = _page(pw, 1280, _site())
+        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
+        first = p.locator(".krow .kp").first.inner_text()
+        assert first != "\u2014"
+        p.keyboard.press("Escape")
+        p.evaluate("window.oiSearchAt = Date.now() - 61000")
+        p.route("**/search.json", lambda r: r.abort())
+        p.keyboard.press("Control+k"); p.wait_for_selector(".kpal .krow")
+        p.wait_for_function("document.querySelector('.krow .kp').textContent === '\u2014'", timeout=5000)
+        assert p.locator(".krow .kn b").first.inner_text().startswith("BTC")          # the market still there
+        assert {c.inner_text() for c in p.locator(".krow .kp, .krow .kd, .krow .kv, .krow .ko").all()} == {"\u2014"}
+        with p.expect_request(re.compile(r"/asset/btc/")):
+            p.keyboard.press("Enter")
+        b.close()
+
+
+@pytest.mark.render
+@pytest.mark.journey
 @pytest.mark.parametrize("width", [400, 1280])
 def test_command_k_opens_search_the_keyboard_narrows_moves_and_opens(width):
     from playwright.sync_api import sync_playwright

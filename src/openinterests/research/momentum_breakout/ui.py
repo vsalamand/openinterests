@@ -836,11 +836,15 @@ PALETTE_JS = r"""
 var mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||"");
 [].forEach.call(document.querySelectorAll(".sfind kbd"),function(k){if(!mac)k.textContent="Ctrl K";});
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function row(r,i){return '<a class="krow" role="option" id="kr'+i+'" href="'+esc(r.h)+'" aria-selected="'+(i===sel)+'">'
+//: A FIGURE NO LONGER CURRENT IS NEVER SHOWN AS CURRENT (GPT's review of bb356467: a read refused after a minute left
+//: the old prices standing): the markets stay, open as ever; their figures say « — », the product's unread value
+var stale=false;
+function row(r,i){var f=function(v){return stale?"\u2014":esc(v);};
+  return '<a class="krow" role="option" id="kr'+i+'" href="'+esc(r.h)+'" aria-selected="'+(i===sel)+'">'
   +'<span class="kn"><img class="logo" src="'+esc(r.l)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">'
-  +'<span><b>'+esc(r.n)+(r.x?'<span class="dex">'+esc(r.x)+'</span>':'')+'</b><small>Vol '+esc(r.v)+' · OI '+esc(r.o)+'</small></span></span>'
-  +'<span class="kp">'+esc(r.p)+'</span><span class="kd '+r.t+'">'+esc(r.d)+'</span><span class="kv">'+esc(r.v)+'</span>'
-  +'<span class="ko">'+esc(r.o)+'</span></a>';}
+  +'<span><b>'+esc(r.n)+(r.x?'<span class="dex">'+esc(r.x)+'</span>':'')+'</b><small>Vol '+f(r.v)+' · OI '+f(r.o)+'</small></span></span>'
+  +'<span class="kp">'+f(r.p)+'</span><span class="kd '+(stale?"":r.t)+'">'+f(r.d)+'</span><span class="kv">'+f(r.v)+'</span>'
+  +'<span class="ko">'+f(r.o)+'</span></a>';}
 function draw(){if(!K)return;var q=K.querySelector("input").value.trim().toLowerCase(),l=K.querySelector(".klist");
   if(!rows){l.innerHTML='<div class="knone">'+(rows===false?"Not read":"")+'</div>';return;}
   shown=rows.filter(function(r){return !q||r.n.toLowerCase().indexOf(q)===0||r.c.toLowerCase().indexOf(q)===0;});
@@ -875,7 +879,8 @@ function open(from){if(K)return close();FROM=from||document.activeElement;sel=0;
   //: READ AGAIN AT EACH OPENING ONCE A MINUTE OLD (Codex on 910530bc: a page left open showed the first read's prices as
   //: current) — the last rows stay shown while the new read answers, never stale ones presented as fresh
   if(!rows||Date.now()-(window.oiSearchAt||0)>=60000)fetch("search.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-    .then(function(j){rows=j.rows||[];window.oiSearchAt=Date.now();draw();}).catch(function(){if(!rows){rows=false;draw();rows=null;}});}
+    .then(function(j){rows=j.rows||[];stale=false;window.oiSearchAt=Date.now();draw();})
+    .catch(function(){if(!rows){rows=false;draw();rows=null;}else{stale=true;draw();}});}
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-palette]");
   if(a){e.preventDefault();open(a);return;}
   var c=e.target.closest&&e.target.closest("[data-copy]");if(!c)return;e.preventDefault();
