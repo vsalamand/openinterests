@@ -24,6 +24,8 @@ Settings, Notifications. Regarder soi-même chaque image avant d'en parler (skil
 1. Avant le changement : `capture_screens.py refs <avant>` puis une seconde fois `refs <avant2>` (quelques pages ont un
    élément vivant qui varie d'une passe à l'autre ; l'horloge est figée, les animations coupées).
 2. Après le changement et la régénération des références (`OI_UX_GOLDENS=write`) : `capture_screens.py refs <après>`.
+   Après une validation de Vincent, réépinglage et nommage (`scripts/name_validation.py`) font un seul commit et un seul
+   push (`docs/LIVRAISON.md`).
 3. `capture_screens.py diff <avant> <après> <avant2>` : chaque image doit être identique au pixel à l'une des deux
    passes « avant ». Le code de sortie 1 signale toute différence.
 

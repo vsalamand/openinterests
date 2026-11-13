@@ -134,8 +134,9 @@ Rien ici ne fonde une décision produit.
     python -m pytest tests -q -m "not sdk_contract and not render" -n 6 -p no:cacheprovider
 # les tests de rendu (navigateur)
 PYTHONPATH=src:. ~/.cache/openinterests/venv312/bin/python -m pytest <tests> -m render
-# réépingler les références après un changement d'écran autorisé, puis nommer l'entrée du manifeste
+# après la validation de Vincent, en un seul commit et un seul push (docs/LIVRAISON.md) : réépingler, nommer ses mots
 OI_UX_GOLDENS=write <la suite rapide>
+python3 scripts/name_validation.py --entry <clé> --words "« ses mots »" --head <tête validée> --from "<PR, écrans>"
 # captures reproductibles et preuve « aucun changement visible » → skill capture-ecrans
 ~/.cache/openinterests/venv312/bin/python scripts/capture_screens.py {live|refs|diff} …
 # déployer un commit de main sur Testnet (autorisation permanente) → skill deployer-testnet
