@@ -149,11 +149,17 @@ QUESTIONS = (("price", "Price"), ("activity", "Activity"), ("positioning", "Posi
 #: THE THREE STATES: notable, usual, not available or not evaluated
 HOT, USUAL, NA = "hot", "usual", "na"
 NOT_AVAILABLE = "Not available"
-#: Wilder's ADX bands (strength, never direction) and RSI extremes
-FIRM, VERY_STRONG = 25, 50
+#: PRICE'S TREND (framing 61, « Règles de lecture tranchées après recherche »; StockCharts after Wilder): the ADX says a
+#: trend from 25, +DI against −DI its direction; the close beyond the EMA 20 by half an ATR 14 filters the whipsaws
+TREND_ADX, ATR_BUFFER = 25, "0.5"
+#: Wilder's RSI extremes
 OVERBOUGHT, OVERSOLD = 70, 30
-#: Activity: the period's volume against its usual (`metrics.REGISTRY["volume_x"]`)
-HEAVY, THIN = "1.5", "0.5"
+#: Activity: the period's volume against its usual (`metrics.REGISTRY["volume_x"]`) — notable from 2× (StockCharts, RVOL:
+#: « above 2 » sought); thin to 0.5×, said in grey (an inference, never notable)
+HEAVY, THIN = "2", "0.5"
+#: FUNDING AGAINST HYPERLIQUID'S BASE RATE (its documentation: interest 0.01 %/8h, 0.00125 %/h, paid by longs): « at the
+#: base rate » within ±20 %, notable from 3× — on its main perps only; a HIP-3 market's rate is its deployer's, not read
+BASE_RATE, AT_BASE, FUNDING_HOT = "0.0000125", "0.2", "3"
 #: Positioning: the open contracts' change on the period, in %
 OI_MOVE = 2
 #: Spot / perps pressure: each CVD's share of its own volume, in %
@@ -191,47 +197,75 @@ def times(x) -> str:
     return f"{one}×" if one > 0 else "<0.1×"
 
 
+def trend(f: dict, unit: str) -> "str | None":
+    """THE TREND ON ONE UNIT (« 1D » or « 4h »), the same rule on each: « up » iff close > EMA 20 > EMA 50, +DI > −DI,
+    ADX 14 ≥ 25 and the close at least half an ATR 14 above the EMA 20; « down » the mirror; else « none ». None when an
+    input is not read — never guessed."""
+    lv, tag = f.get("levels") or {}, "1D" if unit == "1D" else "4H"
+    c, e20, e50 = _at(f, "close", unit), _d(lv.get(f"EMA 20 · {tag}")), _d(lv.get(f"EMA 50 · {tag}"))
+    plus, minus, adx, atr = (_at(f, m, unit) for m in ("di_plus", "di_minus", "adx", "atr"))
+    if None in (c, e20, e50, plus, minus, adx, atr):
+        return None
+    pad = atr * _d(ATR_BUFFER)
+    if c > e20 > e50 and plus > minus and adx >= TREND_ADX and c >= e20 + pad:
+        return "up"
+    if c < e20 < e50 and minus > plus and adx >= TREND_ADX and c <= e20 - pad:
+        return "down"
+    return "none"
+
+
+#: THE WORDS OF THE TWO UNITS (framing 61): the Daily's direction first, then what 4H does
+_TREND = {"up": "Uptrend", "down": "Downtrend", "none": "No clear trend"}
+_ON_4H = {"up": "rising on 4H", "down": "falling on 4H", "none": "no clear trend on 4H"}
+
+
 def price(f: dict) -> dict:
-    """PRICE: its position against EMA 20 and 50 (1D), its strength by ADX 14 (1D). « Downtrend / Uptrend · 1D » only
-    when the price is on the same side of both averages AND the ADX says a trend (≥ 25); else « Below / Above its 20 &
-    50-day averages », or « Between ». Line 2: the strength in Wilder's words; the SMA 200 only when it contradicts the
-    position; the RSI's extreme on the longest unit that crosses one. Never « Downtrend » with « no clear trend »."""
-    lv = f.get("levels") or {}
-    mark, e20, e50 = _d(f.get("mark")), _d(lv.get("EMA 20 · 1D")), _d(lv.get("EMA 50 · 1D"))
-    if mark is None or e20 is None or e50 is None:
+    """PRICE, ONE LINE, TWO UNITS (framing 61, « Règles de lecture tranchées après recherche »; Elder: the higher unit
+    gives the direction, the lower the move): the Daily's trend and 4H's, `trend`'s rule on each. Both agree —
+    « Uptrend · 1D and 4H »; the Daily up and 4H down — « Uptrend 1D · pulling back on 4H » (the mirror « rebounding »);
+    the Daily without trend — « No clear trend 1D · rising on 4H »; a unit not read — « … · 4H not available ». Line 2:
+    the SMA 200 only when it contradicts the Daily's direction; the RSI's extreme on the longest unit that crosses one.
+    Notable when a unit states a trend."""
+    day, four = trend(f, "1D"), trend(f, "4h")
+    if day is None and four is None:
         return said(NOT_AVAILABLE, NA)
-    adx, sma = _at(f, "adx", "1D"), _d(lv.get("SMA 200 · 1D"))
-    side = "down" if mark < e20 and mark < e50 else "up" if mark > e20 and mark > e50 else None
-    trend = side is not None and adx is not None and adx >= FIRM
-    if trend:
-        words = "Downtrend · 1D" if side == "down" else "Uptrend · 1D"
+    if day is None:
+        words = f"1D not available · {_ON_4H[four]}"
+    elif four is None:
+        words = f"{_TREND[day]} 1D · 4H not available"
+    elif day == four:
+        words = f"{_TREND[day]} · 1D and 4H"
+    elif day == "up" and four == "down":
+        words = "Uptrend 1D · pulling back on 4H"
+    elif day == "down" and four == "up":
+        words = "Downtrend 1D · rebounding on 4H"
     else:
-        words = {"down": "Below", "up": "Above", None: "Between"}[side] + " its 20 & 50-day averages"
+        words = f"{_TREND[day]} 1D · {_ON_4H[four]}"
     more = []
-    if adx is not None:
-        more.append("no clear trend" if adx < FIRM else "firm trend" if adx < VERY_STRONG else "very strong trend")
-    if sma is not None and side == "down" and mark > sma:
+    sma = _d((f.get("levels") or {}).get("SMA 200 · 1D"))
+    now = _d(f.get("mark")) if f.get("mark") is not None else _at(f, "close", "1D")
+    if sma is not None and now is not None and day == "down" and now > sma:
         more.append("still above its 200-day")
-    if sma is not None and side == "up" and mark < sma:
+    if sma is not None and now is not None and day == "up" and now < sma:
         more.append("still below its 200-day")
     for unit, word in RSI_UNITS:
         r = _at(f, "rsi", unit)
         if r is not None and (r >= OVERBOUGHT or r <= OVERSOLD):
             more.append(f"{word} {'overbought' if r >= OVERBOUGHT else 'oversold'}")
             break
-    return said(words, HOT if trend else USUAL, " · ".join(more))
+    return said(words, HOT if "up" in (day, four) or "down" in (day, four) else USUAL, " · ".join(more))
 
 
 def activity(f: dict, window: str) -> dict:
-    """ACTIVITY: the period's volume against its usual — « Heavy volume · N× the usual » from 1.5×, « Thin volume · N×
-    the usual » to 0.5×, else « Usual volume »."""
+    """ACTIVITY: the period's volume against its usual — « Heavy volume · N× the usual » from 2×, notable; « Thin
+    volume · N× the usual » to 0.5×, in grey; else « Usual volume »."""
     x = _at(f, "volume_x", window)
     if x is None:
         return said(NOT_AVAILABLE, NA)
     if x >= _d(HEAVY):
         return said(f"Heavy volume · {times(x)} the usual", HOT)
     if x <= _d(THIN):
-        return said(f"Thin volume · {times(x)} the usual", HOT)
+        return said(f"Thin volume · {times(x)} the usual", USUAL)
     return said("Usual volume", USUAL)
 
 
@@ -284,25 +318,36 @@ def volatility(f: dict) -> dict:
     return said("Usual volatility", USUAL)
 
 
-def book(f: dict, imbalance=None) -> dict:
-    """BOOK & FUNDING: the book's imbalance within ±5 % in words, and who pays the funding — no comparison to any
-    baseline (none applicable yet, HIP-3 markets included), so never notable. `imbalance`: the browser's read, in %."""
-    parts = []
+def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
+    """BOOK & FUNDING: the book's imbalance within ±5 % in words (never notable: no tested threshold), who pays the
+    funding, and — on Hyperliquid's main perps, whose base rate is documented — the funding against it: « at the base
+    rate » within ±20 %, else « N× the base rate », notable from 3×. A HIP-3 market (`coin` « dex:NAME ») sets its own
+    rate, not read: the payer alone. `imbalance`: the browser's read, in %."""
+    from decimal import ROUND_HALF_UP
+    parts, hot = [], False
     im, fr = _d(imbalance), _d(f.get("funding"))
     if im is not None:
         parts.append("More bids than asks" if im > 0 else "More asks than bids" if im < 0 else "Bids and asks even")
     if fr is not None:
         parts.append("Longs pay" if fr > 0 else "Shorts pay" if fr < 0 else "Neither side pays")
+        if fr and coin is not None and ":" not in coin:
+            x = fr / _d(BASE_RATE)
+            if abs(x - 1) <= _d(AT_BASE):
+                parts.append("at the base rate")
+            else:
+                q = abs(x).quantize(_d("0.1"), rounding=ROUND_HALF_UP)
+                parts.append(f"{q}× the base rate")
+                hot = q >= _d(FUNDING_HOT)                  # as said: « 3.0× » is notable
     if not parts:
         return said(NOT_AVAILABLE, NA)
-    return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), USUAL)
+    return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), HOT if hot else USUAL)
 
 
-def interpret(f: dict, window: str) -> list:
+def interpret(f: dict, window: str, *, coin: "str | None" = None) -> list:
     """`[(id, question, interpretation)]` in the fixed order, at `window` for the period-bound questions; Spot / perps
     pressure unless the asset is known not to be « Crypto » (`has_pressure`)."""
     got = {"price": price(f), "activity": activity(f, window), "positioning": positioning(f, window),
-           "pressure": pressure(f, window), "volatility": volatility(f), "book": book(f)}
+           "pressure": pressure(f, window), "volatility": volatility(f), "book": book(f, coin=coin)}
     return [(q, name, got[q]) for q, name in QUESTIONS if q != "pressure" or has_pressure(f)]
 
 
@@ -310,3 +355,10 @@ def has_pressure(f: dict) -> bool:
     """SPOT / PERPS PRESSURE IS BINANCE'S, A CRYPTO'S: asked for a « Crypto » and for an asset whose type is not read (a
     late capture's) — unknown is not absent: its row stays, « Not available »."""
     return f.get("type") in ("Crypto", None)
+
+
+def nothing_unusual(lines, window: str) -> "str | None":
+    """THE NEUTRAL LINE (framing 61; TradingView's « Neutral »): « Nothing unusual over <period> » when no question fires
+    its rule on the period — at least one read, none notable; None otherwise. `lines`: the period's interpretations."""
+    tones = [r["tone"] for r in lines]
+    return None if HOT in tones or USUAL not in tones else f"Nothing unusual over {window}"

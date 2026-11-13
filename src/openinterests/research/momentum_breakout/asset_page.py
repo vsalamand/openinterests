@@ -130,7 +130,9 @@ PERIODS = ("1h", "4h", "24h", "7d")
 UNITS = ("1h", "4h", "1D", "1W")
 #: THE LEVELS PRICE'S RULE READS (`readings.price`): named « Not available » in its detail when missing — a field of a
 #: rule is never silently absent (framing 61, « Trois états »); the other levels are landmarks, shown when read
-RULE_LEVELS = ("EMA 20 · 1D", "EMA 50 · 1D", "SMA 200 · 1D")
+RULE_LEVELS = ("EMA 20 · 1D", "EMA 50 · 1D", "EMA 20 · 4H", "EMA 50 · 4H", "SMA 200 · 1D")
+#: THE TREND'S UNITS AS PRICE'S DETAIL NAMES THEM (`readings.trend`): the facts' « 4h », TradingView's « 4H »
+TREND_UNITS = (("1D", "1D"), ("4h", "4H"))
 #: THE BOOK'S VENUES AS ITS SOURCE LINE SAYS THEM (`ui.LIVE_JS`'s `BOOK`)
 BOOK_VENUES = {"binance-spot": "Binance spot", "coinbase": "Coinbase"}
 NOT_READ = f'<span class="na">{readings.NOT_AVAILABLE}</span>'
@@ -182,7 +184,7 @@ def _na(name: str, period=None) -> str:
     return f'<div class="mr"{p}><span class="mn">{h(name)}</span><span class="mv">{NOT_READ}</span></div>'
 
 
-def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None) -> list:
+def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin: "str | None" = None) -> list:
     """`[(id, collapsed line, detail rows, source)]`: each question's interpretation (`readings`, one definition) and
     the measures it is read from, in the fixed order. `perps_end`: the instant the hourly pass's windows end (its last
     closed hour), the perps' CVD share's."""
@@ -208,6 +210,15 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None) -> l
         got = [(u, at(m, u)) for u in UNITS if at(m, u) is not None]
         rows.append(_mr(name, '<span class="strip">' + "".join(
             f"<span><em>{u}</em>{D(str(x)).quantize(D('0.1'))}</span>" for u, x in got) + "</span>") if got else _na(name))
+    #: THE TREND'S OTHER INPUTS, ON EACH UNIT (`readings.trend`): +DI against −DI, ATR 14 — a unit not read said so
+    di = [(tag, at("di_plus", u), at("di_minus", u)) for u, tag in TREND_UNITS]
+    rows.append(_mr("+DI / −DI 14", '<span class="strip">' + "".join(
+        f"<span><em>{tag}</em>{D(str(a)).quantize(D('0.1'))} / {D(str(b)).quantize(D('0.1'))}</span>"
+        for tag, a, b in di if a is not None and b is not None) + "</span>")
+                if any(a is not None and b is not None for _t, a, b in di) else _na("+DI / −DI 14"))
+    atr = [(tag, at("atr", u)) for u, tag in TREND_UNITS if at("atr", u) is not None]
+    rows.append(_mr("ATR 14", '<span class="strip">' + "".join(
+        f"<span><em>{tag}</em>{h(ui.price_text(x))}</span>" for tag, x in atr) + "</span>") if atr else _na("ATR 14"))
     out.append(("price", _said(rd.price(f)), rows, "Hyperliquid"))
     #: ACTIVITY ON THE PERIOD: the perps' volume and its multiple of the usual
     rows = []
@@ -271,10 +282,10 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None) -> l
                 f"{columns.pct(fr * 24 * 365 * 100)} APR", tone="pos" if fr > 0 else "neg" if fr < 0 else "")
             if fr is not None else _na("Funding")]
     #: THE BOOK NOT READ: the funding's words alone, or « Not available »
-    live = _live("book", 0, {"up": rd.book(f, 1), "down": rd.book(f, -1), "flat": rd.book(f, 0),
-                             "fail": rd.book(f)}) if books else ""
+    live = _live("book", 0, {"up": rd.book(f, 1, coin=coin), "down": rd.book(f, -1, coin=coin),
+                             "flat": rd.book(f, 0, coin=coin), "fail": rd.book(f, coin=coin)}) if books else ""
     venues = ", ".join(dict.fromkeys(BOOK_VENUES.get(v.split(":")[0], v.split(":")[0]) for v in (books or "").split()))
-    out.append(("book", _said(rd.book(f), live=live), rows,
+    out.append(("book", _said(rd.book(f, coin=coin), live=live), rows,
                 (f"depth {venues} · " if venues else "") + "funding Hyperliquid"))
     return out
 
@@ -298,7 +309,7 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
     qs = []
     own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
     perps_end = int(own) // 3_600_000 * 3_600_000 if own else None
-    for q, line, rows, src in _questions(f, cvd_pair=cvd_pair, books=books, perps_end=perps_end):
+    for q, line, rows, src in _questions(f, cvd_pair=cvd_pair, books=books, perps_end=perps_end, coin=coin):
         name = dict(readings.QUESTIONS)[q]
         #: THE ⓘ FOR A WARNING ONLY (framing 61): open interest does not say who opens or closes
         info = (f'<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="{h(name)}">'
@@ -314,6 +325,10 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
                    f'<span>{w}</span>' + ("" if at("price_change", w) is None else
                                           f'<b class="{_tone(at("price_change", w))}">{_sg(at("price_change", w))}</b>')
                    + "</button>" for w in PERIODS)
+    #: THE NEUTRAL LINE ON TOP, PER PERIOD (framing 61; TradingView's « Neutral »): no question fires its rule — a line
+    #: the browser finishes counts once read (`ui.LIVE_JS` removes it when one turns notable)
+    quiet = "".join(f'<div class="dquiet" data-p="{w}">{h(x)}</div>' for w in PERIODS
+                    if (x := readings.nothing_unusual([r for _q, _n, r in readings.interpret(f, w, coin=coin)], w)))
     #: « UPDATED » SAYS BOTH TIMES WHEN THEY DIFFER (§1.2): the capture's, and the last hour closed in the hourly pass
     cap_at = (capture or {}).get("t_ms")
     #: ONLY WHEN A VALUE OF THE HOURLY PASS IS SHOWN (independent review: a pass older than its two hours shows none)
@@ -324,7 +339,7 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
                                                                     if hourly and ui.paris(hourly) != ui.paris(cap_at) else ""))
     #: « PRICE % » OVER THE BAND (Vincent, 2026-11-12: « il s'agit du prix ? ce n'est pas clair ») — no sentence added
     return (f'<div class="clist dlist" data-period="{tf}"><div class="dbl">Price %</div>'
-            f'<div class="dband" role="tablist">{band}</div><div class="dqs">{"".join(qs)}</div>'
+            f'<div class="dband" role="tablist">{band}</div><div class="dqs">{quiet}{"".join(qs)}</div>'
             + (f'<div class="cfoot">{foot}</div>' if foot else "") + "</div>" + sheet)
 
 
@@ -1849,6 +1864,9 @@ CSS = """
    white when its rule holds, grey when usual, dimmer when not available — no figure, no colour */
 .dlist{container-type:inline-size}
 .dqs{margin-top:10px;border-top:1px solid var(--oi-line)}
+.dquiet{padding:10px 2px;border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-md)}
+.dlist[data-period="1h"] .dquiet:not([data-p="1h"]),.dlist[data-period="4h"] .dquiet:not([data-p="4h"]),
+.dlist[data-period="24h"] .dquiet:not([data-p="24h"]),.dlist[data-period="7d"] .dquiet:not([data-p="7d"]){display:none}
 .dq{border-bottom:1px solid var(--oi-line)}
 .dq>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"q c" "s c";gap:3px 10px;
  align-items:center;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}

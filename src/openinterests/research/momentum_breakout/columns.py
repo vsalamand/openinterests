@@ -31,7 +31,9 @@ SOURCES_OF = {m: x["sources"] for m, x in METRICS.items() if x["sources"] != (x[
 FROM_FACTS = ("spot_cvd", "volume_change", "price_change", "cvd_perps", "spot_volume_change", "spot_cvd_pct", "rsi", "adx",
               "volume_usd", "volume_spot", "volatility", "volume_x", "cvd_perps_pct",
               #: DATA'S LEVELS AND THE VOLATILITY AGAINST ITS HISTORY (Trade Ideas mandate §5.5): in Data only
-              "levels", "volatility_x")
+              "levels", "volatility_x",
+              #: PRICE'S TREND ON 1D AND 4H (framing 61): each unit's last close, +DI, −DI, ATR 14 — in Data only
+              "close", "di_plus", "di_minus", "atr")
 #: A FACTS PASS OLDER THAN THIS IS NOT READ: its values are absent, never shown as now
 FACTS_FRESH_MS = 2 * 3_600_000
 #: THE SOURCES A COLUMN NAMES (arbitrage J): each metric's own; Coinbase, read by no pass yet, never active

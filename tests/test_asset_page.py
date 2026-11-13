@@ -265,7 +265,29 @@ def test_the_preparation_s_gestures_are_kept_and_the_page_says_them(tmp_path, sd
 
 #: WHAT A COLLAPSED QUESTION MAY SAY WITH A DIGIT (framing 61, §2): the averages' and units' names, Activity's exact
 #: multiple — never a measured value, a %, a dollar
-WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|· 1D|\b[14]h\b|\d+(?:\.\d)?× the usual")
+WORDS_WITH_DIGITS = re.compile(r"20 & 50-day|200-day|\b1D\b|\b4H\b|\b[14]h\b|\d+(?:\.\d)?× the (?:usual|base rate)")
+
+
+@pytest.mark.journey
+def test_nothing_unusual_leaves_when_the_browser_s_read_turns_notable(tmp_path, sdk_types, browser):
+    """FRAMING 61 (the neutral line): the server says « Nothing unusual over 24h » with the pressure still to read; the
+    spot CVD read turns it notable — the line leaves; on 7d, where nothing fires, it stays."""
+    s = scene(tmp_path)
+    end = round(s.now_ms() / H4) * H4
+    (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": end, "markets": {"AVAX": {
+        "volume_x": {"24h": "1.2", "7d": "1.1"}, "cvd_perps": {"24h": "-3000000"}, "cvd_perps_pct": {"24h": "-3"},
+        "volatility_x": {"90d": "1"}}}}))
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), _venues(end))
+    p.goto(srv.url())
+    p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
+    assert p.inner_text('.dq[data-q="pressure"] .s[data-p="24h"]') == "Spot buying, perps selling"
+    assert p.locator('.dquiet[data-p="24h"]').count() == 0
+    p.click('.dband [data-p="7d"]')
+    assert p.inner_text(".dquiet:visible") == "Nothing unusual over 7d"
+    assert '<div class="dquiet" data-p="24h">Nothing unusual over 24h</div>' in s.desk.asset_page("avax")
+    srv.server.shutdown()
 
 
 def _book(bids, asks):
@@ -288,7 +310,10 @@ def _data_scene(tmp_path):
     end = round(s.now_ms() / H4) * H4
     (s.root / "markets-facts.json").write_text(json.dumps({"t_ms": end, "markets": {"AVAX": {
         "price_change": {"1h": "-0.4", "4h": "0", "24h": "5", "7d": "-5.6"}, "rsi": {"1D": "63.46", "1W": "47.9"},
-        "adx": {"1D": "31"}, "levels": {"EMA 20 · 1D": "9.8", "EMA 50 · 1D": "9.1", "SMA 200 · 1D": "11"},
+        "adx": {"1D": "31", "4h": "27"}, "close": {"1D": "10.9", "4h": "10.2"}, "atr": {"1D": "0.6", "4h": "0.2"},
+        "di_plus": {"1D": "30", "4h": "12"}, "di_minus": {"1D": "12", "4h": "28"},
+        "levels": {"EMA 20 · 1D": "9.8", "EMA 50 · 1D": "9.1", "SMA 200 · 1D": "11", "EMA 20 · 4H": "10.5",
+                   "EMA 50 · 4H": "10.6"},
         "volume_x": {"24h": "2.5", "7d": "1.2"}, "volume_usd": {"7d": "20500000"}, "cvd_perps": {"24h": "-3000000"},
         "cvd_perps_pct": {"24h": "-3"}, "volatility": {"1D": "4.2"}, "volatility_x": {"90d": "0.6"}}}}))
     return s, end
@@ -336,10 +361,10 @@ def test_data_says_each_question_in_words_and_opens_its_measures_with_one_source
     for r in list(held):
         answer(r)
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
-    assert said("price") == "Uptrend · 1D\nfirm trend · still below its 200-day"
+    assert said("price") == "Uptrend 1D · pulling back on 4H\nstill below its 200-day"
     assert said("activity") == "Heavy volume · 2.5× the usual" and said("positioning") == "Not available"
     assert said("pressure") == "Spot buying, perps selling" and said("volatility") == "Volatility compressed"
-    assert said("book") == "More bids than asks · shorts pay"
+    assert said("book") == "More bids than asks · shorts pay · 0.8× the base rate"
     #: TWO TONES AND NOT AVAILABLE: white where the rule holds, grey usual, dimmer not read
     color = lambda sel: p.evaluate(f"getComputedStyle(document.querySelector('{sel}')).color")  # noqa: E731
     hot, usual, na = (color('.dq[data-q="activity"] .s[data-p="24h"]'), color('.dq[data-q="book"] .s'),
@@ -387,7 +412,7 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
     p.goto(srv.url())
     p.wait_for_function("""() => !document.querySelector('.dq .s .w.oi-sk')""")
     said = lambda q: p.inner_text(f'.dq[data-q="{q}"] > summary .s:visible').strip()  # noqa: E731
-    assert said("book") == "Shorts pay" and said("pressure") == "Not available"
+    assert said("book") == "Shorts pay · 0.8× the base rate" and said("pressure") == "Not available"
     assert p.locator('.dq[data-q="pressure"] .s[data-p="24h"]').get_attribute("class") == "s na"
     p.click('.dq[data-q="pressure"] > summary')
     spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()
