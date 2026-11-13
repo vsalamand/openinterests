@@ -9,6 +9,7 @@ A renderer: it reads the store, never an order or a position; the follow buttons
 written once a minute."""
 from __future__ import annotations
 
+from decimal import Decimal as D
 from html import escape as h
 
 from . import picker, store
@@ -133,19 +134,31 @@ def page(root) -> str:
             + table(published(root), "library") + table(published(root, archived=True), "archived") + "</div>" + JS)
 
 
+def size_words(root) -> str:
+    """THE SIZE AN IDEA'S TRADE TAKES TODAY (mockup S2, « Profile · $9.65 »): the Profile's max loss per trade, in
+    dollars — the only size rule built (`profile.manual_budget`'s cap); unset, « Your risk settings »."""
+    from openinterests.research.momentum_breakout import profile
+    r, p = profile.read_risk(root), profile.read_profile(root)
+    if r is None or (r["mode"] != "usd" and p is None):
+        return "Your risk settings"
+    return f"Profile · {profile.money(profile.max_usd(r, p['allocated_usd'] if p else 0).quantize(D('0.01')))}"
+
+
 def playbook(root) -> str:
     """PORTFOLIO › PLAYBOOK (S2): the strategies followed, their plans side by side, Unfollow; none created here — the
     library is one link away."""
     from .playbook import stop_words, target_words
-    on = store.following(root)
+    on, served, size = store.following(root), store.observed(root), size_words(root)
     rows = ""
     for s, d in published(root):
         if s["id"] not in on:
             continue
         comp, long = d["result"]["composition"], d["result"]["composition"]["direction"] == "long"
         pct = f"{float(comp['entry']['max_over']) * 100:g}%"
+        #: FOLLOWED BUT NOT IN SERVICE (lot 4 review, IMPORTANT 5): said, it gives no idea
+        idle = "" if s["id"] in served else '<em class="pbin">Inactive · no ideas</em>'
         rows += (f'<div class="slr" data-sid="{h(s["id"])}" data-href="strategies/{h(s["id"])}/">'
-                 f'<span class="sln"><a href="strategies/{h(s["id"])}/">{h(s["name"])}</a>'
+                 f'<span class="sln"><a href="strategies/{h(s["id"])}/">{h(s["name"])}</a>{idle}'
                  f'<small>{side_pill(d)} {h(unit_of(d))} · {h(target_words(comp["target"]))} · '
                  f'{h(comp["validity"]["n"])} candles</small></span>'
                  f'<span class="pbx">{side_pill(d)} <span class="sec">{h(unit_of(d))}</span></span>'
@@ -153,7 +166,7 @@ def playbook(root) -> str:
                  f'<span class="pbx">{h(stop_words(comp["stop"], long).capitalize())}</span>'
                  f'<span class="pbx">{h(target_words(comp["target"]))}</span>'
                  f'<span class="pbx">{h(comp["validity"]["n"])} candles</span>'
-                 f'<span class="pbx sec">Your risk settings</span>'
+                 f'<span class="pbx sec">{h(size)}</span>'
                  f'<span class="slf"><button type="button" class="btn fbtn sm" data-follow="{h(s["id"])}" data-drop '
                  f'aria-pressed="true">Unfollow</button></span></div>')
     head = ('<div class="slh"><span>Followed strategy</span><span>Side · unit</span><span>Entry</span><span>Stop</span>'
@@ -171,7 +184,8 @@ function paint(b,on){if(b.hasAttribute("data-drop"))return;b.setAttribute("aria-
 function empty(){Array.prototype.forEach.call(document.querySelectorAll(".slib"),function(l){var n=l.querySelectorAll(".slr:not([hidden])").length,e=l.querySelector(".slnone");if(e)e.hidden=n>0;});}
 document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-follow]");
  if(b){e.preventDefault();e.stopPropagation();if(b.disabled)return;var on=b.getAttribute("aria-pressed")==="true";b.disabled=true;
-  post(b.dataset.follow,on?"unfollow":"follow").then(function(j){b.disabled=false;if(b.hasAttribute("data-drop")){var r=b.closest(".slr");if(r)r.hidden=true;empty();return;}paint(b,!!j.followed);})
+  post(b.dataset.follow,on?"unfollow":"follow").then(function(j){b.disabled=false;if(b.hasAttribute("data-drop")){var r=b.closest(".slr");if(r)r.hidden=true;empty();return;}paint(b,!!j.followed);
+  if(j.followed&&j.active===false&&window.oiUI&&oiUI.toast)oiUI.toast(true,"Following","Inactive · no ideas until it is switched on");})
   .catch(function(m){b.disabled=false;if(window.oiUI&&oiUI.toast)oiUI.toast(false,typeof m==="string"?m:"The strategy editor is not running","");});return;}
  var s=e.target.closest("[data-show]");if(s){show(s.dataset.show);history.replaceState(null,"",s.dataset.show==="archived"?"#archived":location.pathname);return;}
  var r=e.target.closest(".slr[data-href]");if(r&&!e.target.closest("a"))location.href="/"+r.dataset.href;},true);
@@ -201,6 +215,7 @@ CSS = """<style>
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.slr .pill{margin:0}
 .slc,.slt{min-width:0}.slc small{display:block}.slp{color:var(--oi-sub)}.slf{display:flex;justify-content:flex-end}
 .slr.old .sln a{color:var(--oi-sub);font-weight:500}
+.pbin{display:block;margin-top:3px;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-amber)}
 .fbtn.sm{min-height:34px;padding:0 14px;font-size:var(--oi-fs-sm)}.slnone{padding:18px 16px;color:var(--oi-sub)}
 .spb .slh,.spb .slr{grid-template-columns:minmax(170px,1.4fr) 100px minmax(140px,1.2fr) minmax(140px,1.2fr) 56px 80px minmax(120px,.9fr) 100px}
 .spb .pbx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -46,7 +46,7 @@ def _read(path: Path):
 #: The generic draft page (strategies/edit/) and the editor's routes (/api/strategies/<verb>)
 #: « manual » names the manual trades' proposals (`recommendations_telegram.MANUAL_KEY`): no strategy takes it
 #: « archived » and « counts » name the library's Archived page and the picker's counts (Strategies, lot 4)
-RESERVED = frozenset({"edit", "new", "preview", "levels", "manual", "archived", "counts"})
+RESERVED = frozenset({"edit", "new", "preview", "levels", "manual", "archived", "counts", "page"})
 
 
 def _dir(root, ident: str) -> Path:

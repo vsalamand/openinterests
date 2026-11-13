@@ -26,10 +26,11 @@ def test_a_condition_s_family_is_data_s():
 
 
 def test_the_fiche_says_conditions_grouped_by_question_then_trigger_and_plan():
-    """Since Strategies' lot 4: by the trader's question (framing 61 §2, `picker.QUESTIONS`), as the screener groups them."""
+    """Since Strategies' lot 4: by Data's family, its order and names (`readings.by_family`), as the screener groups them."""
     d = next(d for d in _defaults() if d["name"].startswith("Short build-up"))
     got = [(k, fam) for k, fam, *_ in playbook.parts_grouped(d)]
-    assert got[:2] == [("Conditions", "Price"), ("Conditions", "Positioning change")]
+    conds = [c for c in d["selection"]["criteria"] if c.get("role") in playbook.CONDITION_ROLES]
+    assert got[:2] == [("Conditions", name) for name, _ in readings.by_family(conds)]
     assert [k for k, *_ in playbook.parts(d)][:2] == ["Conditions", "Conditions"]
     assert "Context" not in [k for k, *_ in playbook.parts(d)] and "Setup" not in [k for k, *_ in playbook.parts(d)]
 

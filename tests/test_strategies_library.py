@@ -198,24 +198,31 @@ def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(ro
 
 # -- the screener ----------------------------------------------------------------------------------------------------
 
-def test_the_picker_groups_every_measure_of_data_by_the_trader_s_question(root):
+def test_the_picker_groups_every_measure_of_data_by_data_s_family_its_order_and_names(root):
+    """The screener, the Builder's groups, the strategy's page and the library group alike: Data's families, in
+    `readings.by_family`'s order, under `readings.family_name`'s names (lot 4 review: the Builder sorted Price last on
+    its own) — whatever lot 2 makes of them."""
     from openinterests.research.momentum_breakout import readings
     from openinterests.research.strategies import document as doc
     got = picker.catalogue()
-    assert [q["name"] for q in got] == ["Price", "Activity", "Positioning change", "Spot / perps pressure", "Volatility",
-                                        "Book & funding"]
+    probe = [{"element": "m.data", "params": {"metric": ms[0]}} for ms in readings.MEASURES.values()]
+    assert [q["name"] for q in got] == [name for name, _ in readings.by_family(probe)]
+    assert all(q["name"] == readings.family_name(q["id"]) for q in got)
     keys = [r["key"] for q in got for r in q["rows"]]
     assert sorted(k[2:] for k in keys if k[0] == "m") == sorted(doc.DATA_METRICS)    # every measure, once
     assert {k[2:] for k in keys if k[0] == "r"} == set(readings.NAMES)
     assert {k[2:] for k in keys if k[0] == "l"} == set(readings.LEVELS)
     where = {r["key"]: q["id"] for q in got for r in q["rows"]}
-    assert (where["m:oi_change"], where["m:funding"], where["m:volatility"], where["r:Spot bid"]) == \
-        ("positioning", "book", "volatility", "flows")
+    assert all(where[f"m:{m}"] == readings.family_of({"element": "m.data", "params": {"metric": m}})
+               for m in doc.DATA_METRICS)
+    assert where["r:Spot bid"] == readings.READINGS["Spot bid"][0] and where[f"l:{readings.LEVELS[0]}"] == "price"
     rsi = next(r for q in got for r in q["rows"] if r["key"] == "m:rsi")
     assert (rsi["op"], rsi["value"]) == ("at_most", "30")
-    #: THE BUILDER GROUPS ITS CONDITIONS THE SAME WAY
+    #: THE BUILDER GROUPS ITS CONDITIONS THE SAME WAY, its families in the same order and words
+    assert [(f["id"], f["name"]) for f in builder_simple.families()] == [(q["id"], q["name"]) for q in got]
     page = builder_simple.page(root, None, None)
     assert '"questions": ' in page and "famOf" in page and "D.qof[c.metric]" in builder_simple.SCRIPT
+    assert 'key=lambda x: x["id"] == "price"' not in Path(builder_simple.__file__).read_text()
 
 
 def test_markets_now_counts_the_markets_meeting_each_condition_on_fresh_facts_nothing_written(tmp_path, monkeypatch):
@@ -317,7 +324,7 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
             p.click(f'.pbact a[href="strategies/{ident}/simple/"]')
             p.wait_for_selector("#bcancel")
             p.click('[data-addto="context"]')
-            assert p.locator("#blayer .pkg > span:first-child").all_text_contents()[:2] == ["Price", "Activity"]
+            assert p.locator("#blayer .pkg > span:first-child").all_text_contents() == [q["name"] for q in picker.catalogue()]
             p.wait_for_function("document.querySelector('[data-pk=\"m:rsi\"] .pcnt').textContent==='1 / 2'")
             p.click('[data-pk="m:rsi"] [data-pkadd]')
             p.click("#bsx")

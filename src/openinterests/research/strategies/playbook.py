@@ -11,6 +11,7 @@ the strategy's page and its Builder.
 A renderer: it reads the store and the trades, never the ideas' folder; it decides nothing (the editor writes)."""
 from __future__ import annotations
 
+import re
 from urllib.parse import quote
 from html import escape as h
 
@@ -58,7 +59,7 @@ CONDITION_ROLES = ("context", "precondition")
 
 
 def parts_grouped(d: dict) -> list:
-    """THE THREE PARTS IN LINES, the Conditions by the trader's question (`picker.QUESTIONS`, framing 61 §2):
+    """THE THREE PARTS IN LINES, the Conditions by Data's family (`readings.by_family`, framing 61 §2):
     `[(part, question or "", words, under)]`."""
     from . import picker
     conds = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES]
@@ -144,8 +145,8 @@ def fiche(root, ident) -> str:
               "Plan": [("Entry", f"Up to {float(comp['entry']['max_over']) * 100:g} % {'above' if long else 'below'} "
                                  "the trigger close"),
                        ("Stop", stop_words(comp["stop"], long).capitalize()), ("Target", target_words(comp["target"])),
-                       ("Validity", f"{comp['validity']['n']} candles"), ("Size", "Your risk settings")]}
-    cards = "".join(f'<section class="pcard scard"><div class="sch">{h(k)}</div>'
+                       ("Validity", f"{comp['validity']['n']} candles"), ("Size", library.size_words(root))]}
+    cards = "".join(f'<section class="pcard scard s{k[:4].lower()}"><div class="sch">{h(k)}</div>'
                     + "".join(f'<div class="prow"><span class="pk">{h(a)}</span><span class="pv">{h(b[:1].upper() + b[1:])}'
                               f'</span></div>' for a, b in rows) + "</section>" for k, rows in groups.items())
     return f'<div class="pf sfi">{head}{actions(root, ident)}<div class="sgrid">{cards}</div></div>' + FICHE_JS
@@ -159,39 +160,81 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     base = _latest(root, src) if src and store.simple(root, src) else None
     name = store.name(root, ident) if ident else store.copy_name(root, copy_of) if copy_of else ""
     back = f"strategies/{ident or copy_of}/" if src else "strategies/"
+    #: THE VERSION THE EDIT STARTS FROM (lot 4 review, IMPORTANT 4): a Save over a newer one is refused, never written
+    version = (base or {}).get("version") if ident else None
     return builder_simple.page(root, ident, base, name=name, active=bool(ident) and ident in store.observed(root),
-                               back=back)
+                               back=back, version=version)
 
 
-def files(root) -> dict:
-    """The library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's Builder."""
-    from .pages import CSS as LIST_CSS
+def _css() -> tuple:
+    from .pages import CSS as PAGES_CSS
     from openinterests.research.momentum_breakout import profile_page
     from . import builder_page, builder_simple, library
-    from .pages import CSS as PAGES_CSS
-    LIST_CSS = LIST_CSS + profile_page.CSS + library.CSS
     #: THE VALIDATED BUILDER'S STYLES, ITS OWN STACK (`builder_page`): never the account pages' rows over its rows
-    BUILDER_CSS = PAGES_CSS + builder_page.CSS + builder_simple.CSS
-    out = {"strategies/new/index.html": ui.shell("New strategy", "Portfolio", BUILDER_CSS + builder(root, None)),
-           #: THE LIBRARY AT ITS ADDRESS (S1); the top bar's « Strategies » is lot 3's — the Playbook links it meanwhile
-           "strategies/index.html": ui.shell("Strategies", "Portfolio", LIST_CSS + library.page(root))}
+    return PAGES_CSS + profile_page.CSS + library.CSS, PAGES_CSS + builder_page.CSS + builder_simple.CSS
+
+
+def addresses(root) -> list:
+    """Every address `page_at` answers: the library, the new strategy's Builder, each simple strategy's page, its
+    owner's Builder and its copy's."""
+    out = ["strategies/", "strategies/new/"]
     for s in store.strategies(root):
         if not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
-        out[f"strategies/{s['id']}/index.html"] = ui.shell(s["name"], "Portfolio", LIST_CSS + CSS + fiche(root, s["id"]))
+        out.append(f"strategies/{s['id']}/")
         if "archived_at" in s:
             continue
         if store.owns(root, s["id"]):
-            out[f"strategies/{s['id']}/simple/index.html"] = ui.shell(s["name"], "Portfolio",
-                                                                      BUILDER_CSS + builder(root, s["id"]))
-        out[f"strategies/{s['id']}/duplicate/index.html"] = ui.shell("New strategy", "Portfolio",
-                                                                     BUILDER_CSS + builder(root, None, copy_of=s["id"]))
+            out.append(f"strategies/{s['id']}/simple/")
+        out.append(f"strategies/{s['id']}/duplicate/")
+    return out
+
+
+#: AN ADDRESS OF STRATEGIES: the library, a strategy's page, its Builder, its copy's, the new one's
+_ADDRESS = re.compile(r"^strategies/(?:(?P<id>[a-z0-9-]+)/(?:(?P<kind>simple|duplicate)/)?)?$")
+
+
+def page_at(root, address: str) -> "str | None":
+    """THE PAGE AT AN ADDRESS, NOW (lot 4 review, BLOCKER 1: a copy saved, an archive, a restore were missing from the
+    minute's pages until its next render): the editor answers it at once (`/api/strategies/page`), the minute's render
+    writes the same (`files`). None when the address is no page of a simple strategy."""
+    rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
+    rel = rel if rel.endswith("/") else rel + "/"
+    if _ADDRESS.match(rel) is None or rel not in addresses(root):
+        return None
+    return files(root, only=rel)[rel + "index.html"]
+
+
+def files(root, *, only: "str | None" = None) -> dict:
+    """The library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's Builder —
+    the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
+    from . import library
+    LIST_CSS, BUILDER_CSS = _css()
+    out = {}
+    for rel in ([only] if only else addresses(root)):
+        m = _ADDRESS.match(rel)
+        ident, kind = m["id"], m["kind"]
+        if ident is None:
+            #: THE LIBRARY AT ITS ADDRESS (S1); the top bar's « Strategies » is lot 3's — the Playbook links it meanwhile
+            html = ui.shell("Strategies", "Portfolio", LIST_CSS + library.page(root))
+        elif ident == "new":
+            html = ui.shell("New strategy", "Portfolio", BUILDER_CSS + builder(root, None))
+        elif kind == "simple":
+            html = ui.shell(store.name(root, ident), "Portfolio", BUILDER_CSS + builder(root, ident))
+        elif kind == "duplicate":
+            html = ui.shell("New strategy", "Portfolio", BUILDER_CSS + builder(root, None, copy_of=ident))
+        else:
+            html = ui.shell(store.name(root, ident), "Portfolio", LIST_CSS + CSS + fiche(root, ident))
+        out[rel + "index.html"] = html
     return out
 
 
 #: ARCHIVE AND DELETE, CONFIRMED IN THE PAGE (S3; never a browser dialog): what it does to ideas, and that open positions
 #: and orders are not touched; Restore at once. The minute's pages follow; the library corrects its rows meanwhile
 FICHE_JS = r"""<script>(function(){var box=document.getElementById("sconf");
+//: OPEN, IT HOLDS THE MINUTE'S REFRESH (`data-still`, lot 4 review): a reload never closes a confirmation
+function show(on){box.hidden=!on;if(on)box.setAttribute("data-still","");else box.removeAttribute("data-still");}
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function post(id,verb){return fetch("/api/strategies/"+id+"/"+verb,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:"{}"})
  .then(function(r){return r.json().then(function(j){if(r.status!==200)throw j.say||"Not changed";return j;});});}
@@ -201,10 +244,10 @@ var SAY={archive:["Archive","It stops producing ideas. Open positions and orders
 document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-act]");
  if(b){var a=b.dataset.act,id=b.dataset.id;if(a==="restore"){b.disabled=true;post(id,"restore").then(function(){location.href="/strategies/";}).catch(function(m){b.disabled=false;fail(m);});return;}
   var s=SAY[a];box.innerHTML="<b>"+s[0]+" "+esc(b.dataset.name)+"?</b><p>"+s[1]+'</p><div class="sca"><button type="button" class="btn ghost" data-no>Cancel</button>'+
-   '<button type="button" class="btn pri" data-yes="'+a+'" data-id="'+esc(id)+'">'+s[0]+"</button></div>";box.hidden=false;box.querySelector("[data-yes]").focus();return;}
- if(e.target.closest("[data-no]")){box.hidden=true;return;}
- var y=e.target.closest("[data-yes]");if(y){y.disabled=true;post(y.dataset.id,y.dataset.yes).then(function(){location.href="/strategies/";}).catch(function(m){y.disabled=false;box.hidden=true;fail(m);});}});
-document.addEventListener("keydown",function(e){if(e.key==="Escape"&&box)box.hidden=true;});})();</script>"""
+   '<button type="button" class="btn pri" data-yes="'+a+'" data-id="'+esc(id)+'">'+s[0]+"</button></div>";show(true);box.querySelector("[data-yes]").focus();return;}
+ if(e.target.closest("[data-no]")){show(false);return;}
+ var y=e.target.closest("[data-yes]");if(y){y.disabled=true;post(y.dataset.id,y.dataset.yes).then(function(){location.href="/strategies/";}).catch(function(m){y.disabled=false;show(false);fail(m);});}});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&box)show(false);});})();</script>"""
 
 CSS = """<style>
 .sfi .scrumb{display:inline-block;margin-top:14px;color:var(--oi-sub);font-size:var(--oi-fs-sm);text-decoration:none}
@@ -219,6 +262,8 @@ CSS = """<style>
 .sconf .btn{min-height:36px;padding:0 16px}
 .sgrid{display:grid;gap:12px;margin-top:18px}.sgrid .pcard{margin:0}.scard .sch{padding:12px 0 4px;font-weight:600}
 .scard .prow .pv{text-align:right}
+@media(max-width:899px){.scond .prow{display:block}.scond .prow .pk{display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+ .scond .prow .pv{display:block;text-align:left;margin-top:2px}}
 .pbwrap{position:relative}
 @media(max-width:899px){.pbact .btn{flex:1 1 0;padding:0 8px}.pbact .fbtn{flex-basis:100%;min-height:40px}}
 @media(min-width:900px){.page:has(.sfi){max-width:none}.sfi{max-width:1232px;margin:0 auto}.sgrid{grid-template-columns:1.35fr 1fr 1.15fr;align-items:start}

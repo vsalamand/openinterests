@@ -453,7 +453,9 @@ class Editor:
 
     def follow(self, ident) -> dict:
         try:
-            return {"id": ident, "followed": ident in store.follow(self.root, ident, now=_now(self.clock))}
+            #: ITS SERVICE SAID WITH IT (lot 4 review, IMPORTANT 5): a strategy followed but inactive gives no idea
+            return {"id": ident, "followed": ident in store.follow(self.root, ident, now=_now(self.clock)),
+                    "active": ident in store.observed(self.root)}
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
@@ -591,6 +593,19 @@ class Editor:
         else:
             #: ONLY ITS OWNER EDITS IT (Vincent, 2026-11-13); anyone duplicates it, the copy theirs
             self._owner_only(ident, "edit")
+            #: EVERYTHING CHECKED BEFORE ANYTHING IS WRITTEN (lot 4 review, IMPORTANT 4: a second tab's Save over an
+            #: archived strategy wrote its version 2, then refused): archived, and a version saved since the edit began
+            if store.archived(self.root, ident):
+                raise Refused("this strategy was archived: restore it first")
+            vs = store.versions(self.root, ident)
+            if body.get("base") is not None and vs and vs[-1]["version"] != body["base"]:
+                raise Refused(f"changed elsewhere since you opened it (version {vs[-1]['version']}): reload")
+        why = store.contradiction(rules)
+        serve = body.get("active") is True or (not body.get("new") and ident in store.observed(self.root)
+                                                and body.get("active") is not False)
+        why = why or (store.cadence(rules) if serve else None)
+        if why:
+            raise Refused(why)
         try:
             if ident not in known:
                 store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock), owner=store.USER)
@@ -623,6 +638,26 @@ class Editor:
 ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan|simple|follow|unfollow|delete))?)?$")
 
 
+def page(root, path: str) -> "str | None":
+    """A page of Strategies at `path`, rendered now, with the account chip and its risk dot as the minute's render
+    sets them (`scripts/machine/paper.py`): read only."""
+    import contextlib
+    from openinterests.research.momentum_breakout import ui
+    from . import playbook
+    try:
+        from openinterests.research.momentum_breakout import pages as mb_pages, profile as mb_profile
+        ctx = ui.account(mb_pages.trader_account(root), mb_profile.risk_steps(root))
+    except Exception:                                   # noqa: BLE001 — no chip rather than no page
+        ctx = contextlib.nullcontext()
+    with ctx:
+        return playbook.page_at(root, path)
+
+
+#: THE ROUTES THAT WRITE A STRATEGY (its rules, its name, its draft, its service, its archive, its scan), its owner's
+OWNED = frozenset({"edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan",
+                   "observe", "unobserve", "simple", "delete"})
+
+
 def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_preview=None):
     """The editor process's HTTP handler: reads open, every write behind the press header."""
 
@@ -639,6 +674,27 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             self.end_headers()
             self.wfile.write(data)
 
+        def _page(self):
+            """A PAGE OF STRATEGIES, NOW (lot 4 review, BLOCKER 1): `?path=strategies/<id>/` — the copy just saved, the
+            library after an archive — rendered from the store at once (`playbook.page_at`); 404 when it is no such
+            page (the dashboard then serves the minute's file)."""
+            from urllib.parse import parse_qs, urlsplit
+            path = (parse_qs(urlsplit(self.path).query).get("path") or [""])[0]
+            try:
+                html = page(editor.root, path)
+            except Exception:                           # noqa: BLE001 — the minute's file is served instead
+                log.exception("page %s", path)
+                html = None
+            if html is None:
+                return self._send(404, {"say": "Not found."})
+            data = html.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:
@@ -650,6 +706,8 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             return got if isinstance(got, dict) else {}
 
         def do_GET(self):
+            if self.path.split("?")[0] == "/api/strategies/page":
+                return self._page()
             m = ROUTE.match(self.path.split("?")[0])
             if not m or m["verb"] not in (None, "draft", "preview", "scan", "observed"):
                 return self._send(404, {"say": "Not found."})
@@ -688,6 +746,10 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
                 if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
                                                     "scan", "observe", "unobserve", "simple", "follow", "unfollow", "delete"):
                     return self._send(404, {"say": "Not found."})
+                #: EVERY ROUTE THAT WRITES A STRATEGY IS ITS OWNER'S, CHECKED BEFORE ANY WRITE (lot 4 review, IMPORTANT 3:
+                #: /rename wrote a platform strategy's name, then refused); Follow is anyone's, a new strategy the user's
+                if m["verb"] in OWNED and not (m["verb"] == "simple" and body.get("new")):
+                    editor._owner_only(m["id"], m["verb"])
                 out = {"follow": lambda: editor.follow(m["id"]), "unfollow": lambda: editor.unfollow(m["id"]),
                        "delete": lambda: editor.delete(m["id"]),
                        "edit": lambda: editor.edit(m["id"], body), "save": lambda: editor.save(m["id"]),

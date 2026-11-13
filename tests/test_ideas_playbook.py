@@ -46,7 +46,9 @@ def test_the_fiche_its_three_parts_by_question_its_size_and_not_evaluated(root):
     html = playbook.fiche(root, "short-build-up-breakdown")
     import html as _html
     text = _html.unescape(re.sub(r"<[^>]+>", "|", html))
-    for words in ("Conditions|", "Positioning change|", "Price ↓ · OI ↑ · 24h", "Price|", "Price % · 7d < 0",
+    from openinterests.research.momentum_breakout import readings
+    for words in ("Conditions|", f"{readings.family_name('positioning')}|", "Price ↓ · OI ↑ · 24h", "Price|",
+                  "Price % · 7d < 0",
                   "Trigger|", "Unit|", "4H", "Breakdown|", "Close below the 20-candle low", "Plan|", "Entry|",
                   "Up to 1 % below the trigger close", "Stop|", "Above the trigger candle", "Target|", "2 R", "Validity|",
                   "6 candles", "Size|", "Your risk settings", "Not evaluated", "0 trades"):
@@ -185,17 +187,19 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
             p.goto(f"http://127.0.0.1:{srv.server_address[1]}/strategies/mine-one/simple/")
-            #: ONE PART, « CONDITIONS » (Vincent, 2026-11-13): its « + Add », Data's families, Price last
-            #: SINCE LOT 4, THE SCREENER: the trader's questions, a period and a threshold on each row, « + »
+            #: ONE PART, « CONDITIONS » (Vincent, 2026-11-13): its « + Add », Data's families in Data's order and words
+            #: SINCE LOT 4, THE SCREENER: a period and a threshold on each row, « + »
+            from openinterests.research.strategies import picker
+            fams = [q["name"] for q in picker.catalogue()]
             p.click('[data-addto="context"]')
-            assert p.locator("#blayer .pkg > span:first-child").all_text_contents() == [
-                "Price", "Activity", "Positioning change", "Spot / perps pressure", "Volatility", "Book & funding"]
+            assert p.locator("#blayer .pkg > span:first-child").all_text_contents() == fams
             p.select_option('[data-pk="m:rsi"] [data-op]', "above")
             p.fill('[data-pk="m:rsi"] [data-val]', "70")
             p.click('[data-pk="m:rsi"] [data-pkadd]')
             p.click("#bsx")
             assert "RSI 14" in p.inner_text("#rsec-conditions") and "24h · > 70" in p.inner_text("#rsec-conditions")
-            assert p.locator("#rsec-conditions .rfam").all_text_contents() == ["Price", "Positioning change"]
+            assert p.locator("#rsec-conditions .rfam").all_text_contents() == [
+                q["name"] for q in picker.catalogue() if q["id"] in ("price", "positioning")]
             p.click('[data-plan="stop"]')
             p.click('#blayer [data-seg="kind"] [data-v="extreme_n"]')
             p.fill("#bval", "10")
@@ -206,7 +210,8 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
             b.close()
     finally:
         srv.shutdown()
-    path, body = posted[-1]
+    #: THE SAVE, among the cards' and the screener's counts (lot 4 review: « N of M markets now »)
+    path, body = [x for x in posted if x[0] != "/api/strategies/counts"][-1]
     assert path == "/api/strategies/mine-one/simple"
     f = body["fields"]
     assert f["stop"] == {"kind": "extreme_n", "n": "10"} and f["context"][-1] == {"metric": "rsi", "window": "24h",

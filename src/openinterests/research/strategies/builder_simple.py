@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from html import escape as h
 
-from openinterests.research.momentum_breakout import columns, metrics, readings
+from openinterests.research.momentum_breakout import columns, readings
 
 from . import store
 from .composition import LEVEL_PERIODS
@@ -19,16 +19,18 @@ from .levels import NAMES as LEVEL_NAMES
 
 #: DATA'S FAMILIES, AS DATA SHOWS THEM: each its readings first, then its measures, Price its levels
 def families() -> list:
+    from . import picker
     out = []
-    #: IN DATA'S ORDER, PRICE LAST (the asset page's Data, UX-I2): the sheet and the Conditions' groups alike
-    for f in sorted(metrics.FAMILIES, key=lambda x: x["id"] == "price"):
-        if f["id"] not in readings.MEASURES:
+    #: IN DATA'S ORDER AND WORDS (lot 4 review): `readings.by_family`'s order and `readings.family_name`'s names, as
+    #: the screener, the strategy's page and the library — never an order or a name of the Builder's own
+    for fid, name in picker.questions():
+        if fid not in readings.MEASURES:
             continue
-        out.append({"id": f["id"], "name": f["name"],
-                    "readings": [n for n, v in readings.READINGS.items() if v[0] == f["id"]],
+        out.append({"id": fid, "name": name,
+                    "readings": [n for n, v in readings.READINGS.items() if v[0] == fid],
                     "measures": [{"id": m, "name": columns.METRICS[m]["name"], "fixed": m in readings.FIXED,
-                                  "unit": readings.FIXED.get(m) or ""} for m in readings.MEASURES[f["id"]]],
-                    "levels": list(readings.LEVELS) if f["id"] == "price" else []})
+                                  "unit": readings.FIXED.get(m) or ""} for m in readings.MEASURES[fid]],
+                    "levels": list(readings.LEVELS) if fid == "price" else []})
     return out
 
 
@@ -59,9 +61,10 @@ def fields_of(base: "dict | None") -> dict:
 
 
 def page(root, ident: "str | None", base: "dict | None", *, name: str = "", active: bool = False,
-         back: str = "strategies/") -> str:
+         back: str = "strategies/", version: "int | None" = None) -> str:
     from . import picker
-    data = {"id": ident, "name": name, "active": active, "fields": fields_of(base), "families": families(),
+    data = {"id": ident, "name": name, "active": active, "version": version, "fields": fields_of(base),
+            "families": families(),
             "windows": list(readings.WINDOWS), "facts": readings.FACTS,
             "levels": LEVEL_NAMES, "periods": list(LEVEL_PERIODS),
             #: THE SCREENER'S ROWS BY QUESTION (lot 4), the readings said by their measures; where Cancel leads
@@ -91,7 +94,7 @@ var INIT=JSON.parse(JSON.stringify({F:F,NAME:NAME,ACTIVE:ACTIVE}));
 var C={conditions:"#2DD4BF",context:"#2DD4BF",setup:"#2DD4BF",trigger:"#A78BFA",plan:"#C9C9C4"},T={conditions:"Conditions",context:"Conditions",setup:"Conditions",trigger:"Trigger",plan:"Plan"};
 //: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les familles
 //: de Data »), Price last as Data shows them; a condition's family, `readings.family_of`'s
-//: SINCE LOT 4, BY THE TRADER'S QUESTION (`picker.QUESTIONS`), as the screener groups them and the strategy's page says them
+//: BY DATA'S FAMILY, its order and names (`picker.questions`, `readings.by_family`), as the screener and the strategy's page
 var FNAME={},FORD=D.questions.map(function(q){FNAME[q.id]=q.name;return q.id;});
 function famOf(c){return c.reading?D.rof[c.reading]||"price":c.level?"price":D.qof[c.metric]||"price";}
 var U={"4h":"4H",Daily:"Daily"},SY={above:">",below:"<",at_least:"≥",at_most:"≤"};
@@ -179,6 +182,10 @@ function addTo(part){
     var o=row.querySelector("[data-op]"),v=row.querySelector("[data-val]");if(o)o.onchange=function(){pkCount([k]);};
     if(v)v.oninput=function(){clearTimeout(PKT);PKT=setTimeout(function(){pkCount([k]);},350);};
     row.querySelector("[data-pkadd]").onclick=function(){var c=pkItem(k);if(c.value!==undefined&&(c.value===""||isNaN(+c.value)))return status("Not added: a number",true);
+      //: THE SAME CONDITION TWICE IS REFUSED, SAID ON ITS ROW (lot 4 review): never a silent double
+      var same=function(x){var y={};Object.keys(x).forEach(function(q){if(q!=="on"&&q!=="_new")y[q]=x[q];});return key(y);};
+      if(F.context.concat(F.setup).some(function(x){return same(x)===same(c);})){var n=row.querySelector(".pcnt"),was=n.textContent;
+        row.classList.add("dup");n.textContent="Already in";setTimeout(function(){row.classList.remove("dup");n.textContent=was;},1400);return;}
       c._new=true;F[part].push(c);row.classList.add("added");setTimeout(function(){row.classList.remove("added");},900);auto();changed();};});
   pkCount(Object.keys(PK));}
 // ---- the Plan's sheets ---------------------------------------------------------------------------------------------
@@ -208,7 +215,7 @@ function head(sec,n,add){return '<div class="rsech"><h3><i style="background:'+C
   (add?'<button class="radd" data-addto="'+sec+'" style="color:'+C[sec]+";border-color:"+C[sec]+'66">+ Add</button>':"")+"</div>";}
 function card(part,c,i){var w=cardWords(c),on=c.on!==false;
   return '<div class="kcard r-context'+(on?"":" off")+(c._new?" new":"")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
-    '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
+    '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kcnt" data-kc="'+esc(key(cond(c)))+'">'+esc(KC[key(cond(c))]||"")+'</span><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
     '</span><button class="sw" role="switch" aria-checked="'+on+'" aria-label="'+esc(w[0])+'" data-cw="'+part+":"+i+'"></button></div>';}
 function row(k,label,v,sub,nochev){return '<button class="prow" data-plan="'+k+'"'+(nochev?" disabled":"")+'><span class="pk">'+label+'</span><span class="pv">'+esc(v)+(sub?"<small>"+esc(sub)+"</small>":"")+"</span>"+(nochev?"":'<span class="chev">›</span>')+"</button>";}
 function render(){
@@ -231,7 +238,16 @@ function render(){
   h+='<div class="rsec" id="rsec-plan">'+head("plan",null,false)+'<div class="rsub">Exits and size</div><div class="kcardlist rrows r-plan">'+
     row("entry","Entry","Limit up to "+F.entry_pct+" % "+(lo()?"above":"below")+" the close")+row("stop","Stop",stopWords())+row("target","Target",targetWords())+
     row("validity","Validity",F.candles+" candles")+row("size","Size","Your risk settings",null,true)+'</div></div>';
-  el("bcrit").innerHTML=h;panel();wire();}
+  el("bcrit").innerHTML=h;panel();wire();cardCounts();}
+//: EACH CONDITION'S MARKETS NOW (mockup S3: « 110 of 335 markets now »), the screener's counts (`picker.counts`), kept by
+//: condition so a render never blinks; unread, nothing said
+var KC={},KCT=null;
+function cond(c){var y={};Object.keys(c).forEach(function(q){if(q!=="on"&&q!=="_new")y[q]=c[q];});if(!y.reading&&!y.level&&!y.window)y.window="24h";return y;}
+function cardCounts(){clearTimeout(KCT);KCT=setTimeout(function(){var all=F.context.concat(F.setup).map(cond),want=all.filter(function(c){return !(key(c) in KC);});
+  if(!want.length)return;fetch("/api/strategies/counts",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:JSON.stringify({items:want})})
+  .then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.counts)return;want.forEach(function(c,i){var x=j.counts[i];
+    KC[key(c)]=x&&x[1]?x[0]+" of "+x[1]+" markets now":"";});
+    Array.prototype.forEach.call(document.querySelectorAll("#bcrit [data-kc]"),function(s){s.textContent=KC[s.dataset.kc]||"";});}).catch(function(){});},300);}
 function wire(){var box=el("bcrit"),each=function(q,f){Array.prototype.forEach.call(box.querySelectorAll(q),f);};
   each("[data-dir]",function(b){b.onclick=function(){if(F.direction!==b.dataset.dir){F.direction=b.dataset.dir;auto();changed();}};});
   each("[data-unit]",function(b){b.onclick=function(){if(F.unit!==b.dataset.unit){F.unit=b.dataset.unit;changed();}};});
@@ -290,7 +306,7 @@ document.addEventListener("click",function(e){var b=e.target.closest&&e.target.c
 el("bcancel").onclick=function(){location.href="/"+D.back;};
 el("bsave").onclick=function(){if(el("bsave").disabled)return;var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40);status("Saving…");
   fetch("/api/strategies/"+id+"/simple",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,active:ACTIVE},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
+   body:JSON.stringify({name:NAME,fields:F,"new":!D.id,auto:!TYPED,active:ACTIVE,base:D.version},function(k,v){return k==="_new"?undefined:v;})}).then(function(r){return r.json().then(function(j){
    if(r.status!==200)return status("Not saved: "+(j.say||"nothing written"),true);location.href="/strategies/"+j.id+"/";});})
   .catch(function(){status("Not saved",true);});};
 auto();render();})();</script>"""
@@ -319,13 +335,16 @@ CSS = """<style>
 .sbb .bchg i{width:7px;height:7px;border-radius:50%;background:var(--oi-amber)}.sbb .bchg:empty{display:none}
 .sbb .brow #bcancel,.sbb .brow #bsave{flex:none;min-height:38px;padding:0 16px}.sbb .brow #bcancel{background:none;border:1px solid #2A2A2F}
 .sbb .brow #bsave[disabled]{opacity:.45;cursor:default}
-.sbb .kcard.new{border-color:rgba(240,169,59,.5)}
+.sbb .kcard.new{border-color:rgba(240,169,59,.5)}.sbb .kcnt{flex:none;margin-right:10px;color:#9A9A96;font-size:var(--oi-fs-xs);
+ font-variant-numeric:tabular-nums;white-space:nowrap}.sbb .kcnt:empty{display:none}
+.sbb .pkr.dup .pcnt{color:var(--oi-amber)}.sbb .pkr.dup .pkadd{border-color:var(--oi-amber);color:var(--oi-amber)}
+@media(max-width:899px){.sbb .kcard{flex-wrap:wrap}.sbb .kcnt{order:5;flex-basis:100%;margin:2px 0 0}}
 /* THE SCREENER: a side panel on a desktop, the whole screen on a phone */
-.sbb .bpick{width:540px}.sbb .bpick .sheetb{padding-top:0}
+.sbb .bpick{width:568px}.sbb .bpick .sheetb{padding-top:0}
 .sbb .bpick #bq{position:sticky;top:0;z-index:1;margin:0;border-radius:0 0 10px 10px;box-shadow:0 -12px 0 #131316}
 .sbb .pkg{display:flex;justify-content:space-between;margin:16px 0 4px;font-size:var(--oi-fs-xs);letter-spacing:.06em;text-transform:uppercase;color:#9A9A96}
 .sbb .pkg[hidden],.sbb .pkr[hidden]{display:none}
-.sbb .pkr{display:grid;grid-template-columns:minmax(118px,1fr) auto 116px 56px 32px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #1F1F24}
+.sbb .pkr{display:grid;grid-template-columns:minmax(118px,1fr) auto 116px 84px 32px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #1F1F24}
 .sbb .pkn{font-size:var(--oi-fs-sm);color:var(--oi-text);min-width:0}.sbb .pku{color:#9A9A96;font-size:var(--oi-fs-sm);text-align:right}
 .sbb .pkw{margin:0;padding:2px;gap:2px;border-radius:8px}.sbb .pkw button{padding:4px 7px;min-height:0;font-size:var(--oi-fs-xs)}
 .sbb .pkt{display:flex;gap:4px}.sbb .pkt select,.sbb .pkt input{min-height:32px;border-radius:8px;border:1px solid #2A2A2F;background:#0E0E10;
@@ -333,8 +352,9 @@ CSS = """<style>
 .sbb .pcnt{font-size:var(--oi-fs-xs);color:#9A9A96;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sbb .pkadd{border:1px solid #2A2A2F;background:none;color:var(--oi-text);border-radius:8px;width:32px;height:32px;padding:0;font:inherit;
  font-size:18px;line-height:1;cursor:pointer}.sbb .pkr.added .pkadd{border-color:var(--oi-up);color:var(--oi-up)}
-@media(min-width:900px){body.picking .sbb{margin:0 540px 0 0;max-width:none}body.picking .sbb .bpv{display:none!important}
- body.picking .sbb .bbody{grid-template-columns:160px minmax(0,1fr)}}
+@media(min-width:900px){body.picking .sbb{margin:0 568px 0 0;max-width:none}body.picking .sbb .bpv{display:none!important}
+ body.picking .sbb .bbody{grid-template-columns:160px minmax(0,1fr)}
+ body.picking .sbb .bedit{display:none}body.picking .sbb .brow{flex-wrap:nowrap}body.picking .sbb .brow h1{flex:1 1 0;min-width:120px}}
 @media(max-width:899px){.sbb .bpick{top:0;bottom:0;max-height:none;height:100%;border-radius:0}
  .sbb .pkr{grid-template-columns:auto minmax(0,1fr) auto;row-gap:6px}.sbb .pkr .pkn{grid-column:1/3;grid-row:1}
  .sbb .pkr .pcnt{grid-column:3;grid-row:1}.sbb .pkr .pkw,.sbb .pkr .pku{grid-column:1;grid-row:2;justify-self:start}

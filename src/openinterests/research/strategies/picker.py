@@ -12,22 +12,26 @@ from decimal import Decimal, InvalidOperation
 
 from openinterests.research.momentum_breakout import readings
 
-#: THE TRADER'S QUESTIONS, in their fixed order (framing 61 §2): (id, name)
-QUESTIONS = (("price", "Price"), ("activity", "Activity"), ("positioning", "Positioning change"),
-             ("flows", "Spot / perps pressure"), ("volatility", "Volatility"), ("book", "Book & funding"))
-NAMES = dict(QUESTIONS)
-#: EACH MEASURE OF DATA (`readings.MEASURES`) UNDER ITS QUESTION
-OF_METRIC = {"price_change": "price", "rsi": "price", "adx": "price",
-             "volume_usd": "activity", "volume_spot": "activity", "volume_x": "activity", "volume_change": "activity",
-             "spot_volume_change": "activity", "oi": "activity",
-             "oi_change": "positioning", "spot_cvd": "flows", "spot_cvd_pct": "flows", "cvd_perps": "flows",
-             "volatility": "volatility", "funding": "book"}
+#: THE TRADER'S QUESTIONS ARE DATA'S FAMILIES (lot 4 review): their order, their names and each measure's are
+#: `readings`' — `family_of`, `family_name`, the order of `by_family` —, never a list of this module's, so that Data, the
+#: library, the strategy's page, the Builder and this screener say one thing once lot 2 renames them
+#: EACH MEASURE OF DATA (`readings.MEASURES`) UNDER ITS FAMILY, each reading under its own
+OF_METRIC = {m: readings.family_of({"element": "m.data", "params": {"metric": m}})
+             for ms in readings.MEASURES.values() for m in ms}
+OF_READING = {r: readings.family_of({"element": "m.reading", "params": {"reading": r}}) for r in readings.NAMES}
+
+
+def questions() -> list:
+    """`[(family id, its name)]` in Data's order — `readings.by_family`'s, probed with one condition per family."""
+    probe = [{"element": "m.data", "params": {"metric": ms[0]}} for ms in readings.MEASURES.values() if ms]
+    probe.append({"element": "m.level", "params": {"level": readings.LEVELS[0]}})
+    return [(readings.family_of(group[0]), name) for name, group in readings.by_family(probe)]
+
+
 #: A READING SAID BY ITS MEASURES (`readings.READINGS`' conditions), never as a fact of the market
 WORDS = {"Long build-up": "Price ↑ · OI ↑", "Short build-up": "Price ↓ · OI ↑", "Short covering": "Price ↑ · OI ↓",
          "Long unwinding": "Price ↓ · OI ↓", "Spot bid": "CVD spot > 0 · perps < 0",
          "Spot offer": "CVD spot < 0 · perps > 0", "Volume spike": "Volume ≥ 2× usual"}
-OF_READING = {"Long build-up": "positioning", "Short build-up": "positioning", "Short covering": "positioning",
-              "Long unwinding": "positioning", "Spot bid": "flows", "Spot offer": "flows", "Volume spike": "activity"}
 #: A THRESHOLD TO START FROM, the catalogue's or the conventions' (Wilder's RSI and ADX), never a recommendation
 START = {"rsi": ("at_most", "30"), "adx": ("at_least", "25"), "volume_x": ("at_least", "2"),
          "volatility": ("at_least", "1.5"), "cvd_perps": ("below", "0")}
@@ -35,23 +39,9 @@ SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
 OPS = tuple(SYMBOL)
 
 
-def question_of(c: dict) -> str:
-    """A condition's question — a criterion (`element`, `params`) or a Builder field (`reading`, `metric`, `level`)."""
-    p = c.get("params") or c
-    if c.get("element") == "m.level" or p.get("level"):
-        return "price"
-    if c.get("element") == "m.reading" or p.get("reading"):
-        return OF_READING.get(p.get("reading"), "price")
-    return OF_METRIC.get(p.get("metric"), "price")
-
-
 def by_question(conditions) -> list:
-    """`[(question name, [conditions])]` in the questions' fixed order."""
-    order = [q for q, _ in QUESTIONS]
-    groups = {}
-    for c in conditions:
-        groups.setdefault(question_of(c), []).append(c)
-    return [(NAMES[q], groups[q]) for q in order if q in groups]
+    """`[(family name, [criteria])]` in Data's order: `readings.by_family`, the one grouping."""
+    return readings.by_family(conditions)
 
 
 def words(c: dict) -> str:
@@ -60,10 +50,12 @@ def words(c: dict) -> str:
     p = c["params"]
     if c["element"] == "m.reading":
         return f"{WORDS.get(p['reading'], p['reading'])} · {p['window']}"
+    #: THE COMPARISON KEPT WHOLE (lot 4 review: « > 0 / % » wrapped apart at 400 px): no break inside « > 0 % »
     if c["element"] == "m.level":
-        return f"Price vs {p['level']} {SYMBOL[c['comparison']]} {c['values'][0]} %"
+        return f"Price vs {p['level']} {SYMBOL[c['comparison']]} {c['values'][0]} %"
     unit = readings.unit_of(p["metric"], p["window"])
-    return f"{columns.METRICS[p['metric']]['name']}{' · ' + unit if unit else ''} {SYMBOL[c['comparison']]} {c['values'][0]}"
+    return (f"{columns.METRICS[p['metric']]['name']}{' · ' + unit if unit else ''} "
+            f"{SYMBOL[c['comparison']]} {c['values'][0]}")
 
 
 def conditions(d: dict) -> list:
@@ -77,7 +69,8 @@ def catalogue() -> list:
     """THE PICKER'S ROWS BY QUESTION: `[{"id", "name", "rows": [{"key", "name", "windows" | "unit", "op", "value"}]}]` —
     the readings by their measures, every measure of Data, the price against each level."""
     from openinterests.research.momentum_breakout import columns
-    rows = {q: [] for q, _ in QUESTIONS}
+    qs = questions()
+    rows = {q: [] for q, _ in qs}
     for r in readings.NAMES:
         rows[OF_READING[r]].append({"key": f"r:{r}", "name": WORDS[r], "windows": list(readings.WINDOWS)})
     for m, q in OF_METRIC.items():
@@ -87,7 +80,7 @@ def catalogue() -> list:
                         **({"unit": readings.FIXED[m] or "now"} if fixed else {"windows": list(readings.WINDOWS)})})
     for lv in readings.LEVELS:
         rows["price"].append({"key": f"l:{lv}", "name": f"Price vs {lv}", "op": "above", "value": "0", "unit": "%"})
-    return [{"id": q, "name": n, "rows": rows[q]} for q, n in QUESTIONS if rows[q]]
+    return [{"id": q, "name": n, "rows": rows[q]} for q, n in qs if rows[q]]
 
 
 def _item(it: dict) -> "dict | None":
