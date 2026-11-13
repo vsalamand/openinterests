@@ -37,7 +37,7 @@ def test_the_journal_says_a_trade_s_origin_as_the_mandate_promised():
     product, no row said it. A round trip matched to the app's trade carries its idea's name; a free trade nothing."""
     t = {"coin": "AVAX", "side": "Long", "entry": D("10.6"), "exit": D("11.6"), "size": D("98.81"), "net": D("98"),
          "fees": D("0.4"), "closed_ms": 1_762_948_800_000}
-    numbers = [("AVAX", 1_762_948_860_000, 7, "Spot bid · Breakout")]
+    numbers = [("AVAX", 1_762_948_800_000, 7, "Spot bid · Breakout")]
     row = portfolio_page.journal_rows([t], numbers)
     assert '<span class="by">Spot bid · Breakout</span>' in row and "?closed=" in row
     table = portfolio_page.trade_table([t], numbers, 1_762_948_900_000)
@@ -117,7 +117,7 @@ def test_one_closed_trade_says_the_same_figures_in_the_journal_and_in_its_histor
     from openinterests.research.momentum_breakout import history_figures as hf
     T, fills = _trip_fills()
     trips = hf.round_trips(fills)
-    numbers = [("BTC", T + 3_600_000 + 30_000, 72, None, D("8"))]          # its record: number 72, $8 at risk
+    numbers = [("BTC", T + 3_600_000, 72, None, D("8"))]          # its record: number 72, $8 at risk
     [btc] = [t for t in trips if t["coin"] == "BTC"]
     journal = portfolio_page.journal_rows(trips, numbers)
     [row] = asset_page.history_rows(trips, numbers, "BTC")
@@ -210,3 +210,49 @@ def test_on_a_phone_the_position_is_said_once_by_its_panel(tmp_path, sdk_types, 
                            ".map(function(x){return x.dataset.panel;})")
         assert shown == (["Position"] if tab else ["Data"])
     srv.server.shutdown()
+
+
+# -- the independent review of 989672ec ------------------------------------------------------------------------------
+def test_the_minute_s_render_keeps_a_closed_manual_trade_s_record_for_history(tmp_path, sdk_types, monkeypatch):
+    """Independent review, finding 7: the render called `trades.pages` twice, the second — the ended recommendations
+    alone — rewriting the file the first had written: a manual trade closed lost its number, origin and risk."""
+    from openinterests.research.momentum_breakout import pages
+    from tests.test_asset_page import _confirmed, registry_ident, scene
+    s = scene(tmp_path)
+    _confirmed(s)
+    s.fill_at("10.2")
+    s.fill_at("12.1")
+    writes, write = [], trades._write_nets
+    monkeypatch.setattr(trades, "_write_nets", lambda root, nets: (writes.append(sorted(nets)), write(root, nets)))
+    pages.render_live(s.root, pages.load_fiches(s.root), rendered_ms=s.now_ms(), approval_dir=s.tn.sc.approval)
+    #: once, with every trade the Journal lists — never a part of them
+    assert writes == [[registry_ident(s)]]
+
+
+def test_an_app_trade_is_recognised_by_its_own_exit_fill_never_by_a_time_window():
+    """Independent review, finding 2 (its probe): the app's #5 closed at T+60 s and a trade made outside the app at
+    T+150 s — the outside one took #5's origin and an invented R. A record now names the instant of its own last exit
+    fill (`trades.net_of`), and only the round trip that ends at that fill is its trade."""
+    from openinterests.research.momentum_breakout import history_figures as hf
+    from tests.test_trade_journal_round_trips import T, fill
+    fills = [fill(T, "B", "1", "0", "100", tid=1), fill(T + 60_000, "A", "1", "1", "101", pnl="1", tid=2),
+             fill(T + 90_000, "B", "1", "0", "100", tid=3), fill(T + 150_000, "A", "1", "1", "99", pnl="-1", tid=4)]
+    trips = hf.round_trips(fills)
+    numbers = [("BTC", T + 60_000, 5, "Spot bid", D("0.5"))]
+    rows = {r["key"]: r for r in asset_page.history_rows(trips, numbers, "BTC")}
+    assert rows[T + 150_000]["r"] == "—" and rows[T + 150_000]["side"] == "Long"
+    assert rows[T + 60_000]["side"] == "Long · Spot bid" and rows[T + 60_000]["r"] == "+2.0R"
+    assert asset_page.chosen_of(trips, numbers, "BTC", trade="5", closed=None) == T + 60_000
+    #: a record whose exit fill is not the round trip's end — a minute apart — names none
+    assert asset_page.history_rows(trips, [("BTC", T + 120_000, 5, "Spot bid", D("0.5"))], "BTC")[0]["r"] == "—"
+
+
+def test_a_trade_s_record_names_its_last_exit_fill():
+    from tests.test_trade_page_lot4 import _open
+    from tests.test_trade_page_signal import io
+    f = io()
+    known = {9: [{"fee": "0.05", "px": "0.16", "sz": "300", "side": "A", "time": 1}],
+             10: [{"fee": "0.05", "px": "0.15", "sz": "200", "side": "B", "time": 7},
+                  {"fee": "0.05", "px": "0.15", "sz": "100", "side": "B", "time": 9}]}
+    got = trades.net_of(f, [{"intent": "open", "oid": 9}, {"intent": "close", "oid": 10}], known, [])
+    assert got["exit_ms"] == 9                          # a short: its exit is the buy back

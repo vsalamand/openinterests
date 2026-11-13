@@ -53,16 +53,15 @@ def test_the_journal_one_line_per_trade_closed_its_net_and_fees():
 
 
 def test_every_trade_opens_its_own_closed_trade_on_the_asset_s_page():
-    """The app's or not (Vincent, 2026-11-13): the line names its close; the app's number, matched within two minutes,
-    names the same closed trade — never another one beyond them."""
+    """The app's or not (Vincent, 2026-11-13): the line names its close; the app's number names the same closed trade when
+    its record's last exit fill is that close — never another one."""
     from openinterests.research.momentum_breakout import asset_page
     trips = hf.round_trips(DOC["fills"])
     [t] = [x for x in trips if x["coin"] == "AAVE"]
     assert t["net"].quantize(D("0.01")) == D("-1.96")                    # the app's AAVE #3, net of its fees
     assert pf.trade_href(t) == f"/asset/aave/?closed={t['closed_ms']}"
-    assert asset_page.chosen_of(trips, [("AAVE", t["closed_ms"] + 30_000, 3)], "AAVE", trade="3", closed=None) \
-        == t["closed_ms"]
-    assert asset_page.chosen_of(trips, [("AAVE", t["closed_ms"] + 300_000, 3)], "AAVE", trade="3", closed=None) is None
+    assert asset_page.chosen_of(trips, [("AAVE", t["closed_ms"], 3)], "AAVE", trade="3", closed=None) == t["closed_ms"]
+    assert asset_page.chosen_of(trips, [("AAVE", t["closed_ms"] + 30_000, 3)], "AAVE", trade="3", closed=None) is None
 
 
 def test_unread_fills_load_never_none_and_no_trade_says_so():

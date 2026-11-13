@@ -281,9 +281,10 @@ def r_of(t, numbers) -> "D | None":
 
 
 def _matched(t, numbers):
-    """The app's trade a closed round trip is — its market, its close within two minutes —, or None. `numbers`:
-    `(coin, close ms, number, origin, initial risk $)`, the last two optional."""
-    return next((m for m in numbers or () if m[0] == t["coin"] and abs(m[1] - t["closed_ms"]) <= 120_000), None)
+    """The app's trade a closed round trip is — its market, and its close the app's own last exit fill (independent
+    review of 989672ec: a two minutes' window gave an outside trade an app trade's origin and R) —, or None. `numbers`:
+    `(coin, last exit fill ms, number, origin, initial risk $)`, the last two optional."""
+    return next((m for m in numbers or () if m[0] == t["coin"] and int(m[1]) == int(t["closed_ms"])), None)
 
 
 def origin_of(t, numbers) -> "str | None":

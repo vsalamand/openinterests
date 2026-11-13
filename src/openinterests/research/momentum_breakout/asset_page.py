@@ -998,7 +998,7 @@ def history_rows(trips, numbers, coin: str) -> list:
 def closed_of(root, coin: str, net: str) -> tuple:
     """AN ASSET'S CLOSED TRADES (D2, Vincent, 2026-11-13: one reconstruction, the Journal's): `(trips, numbers)` — the
     account's closed round trips of `coin` from the fills Portfolio keeps (`account_history.kept_fills`,
-    `history_figures.round_trips`), and the app's records they match, each `(coin, close ms, number, origin, initial
+    `history_figures.round_trips`), and the app's records they match, each `(coin, last exit fill ms, number, origin, initial
     risk)` as the minute's render wrote them (`trades.NETS_FILE`). Unread: no trip, never a guess."""
     from pathlib import Path
     from . import account_history, history_figures
@@ -1009,9 +1009,10 @@ def closed_of(root, coin: str, net: str) -> tuple:
         nets = _json.loads((Path(root) / NETS_FILE).read_text())
     except (OSError, ValueError):
         nets = {}
-    numbers = [(n["coin"], int(n["at"]), int(n["number"]), n.get("origin"),
+    numbers = [(n["coin"], int(n["exit_ms"]), int(n["number"]), n.get("origin"),
                 D(n["risk_usd"]) if n.get("risk_usd") is not None else None)
-               for n in nets.values() if n.get("coin") == coin and n.get("at") is not None and n.get("number") is not None]
+               for n in nets.values()
+               if n.get("coin") == coin and n.get("exit_ms") is not None and n.get("number") is not None]
     return trips, numbers
 
 

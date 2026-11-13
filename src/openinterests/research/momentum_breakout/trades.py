@@ -120,7 +120,7 @@ def _write_nets(root, nets: dict) -> None:
     import os
     #: AND WHAT HISTORY MATCHES A CLOSED TRADE OF THE ACCOUNT'S FILLS WITH (D2, 2026-11-13): its market, its close, its
     #: number, its origin and its initial risk — the Journal's `numbers`, one list for both
-    keep = {i: {k: str(n[k]) for k in ("net_usd", "r_net", "risk_usd", "coin", "at", "number", "origin")
+    keep = {i: {k: str(n[k]) for k in ("net_usd", "r_net", "risk_usd", "coin", "exit_ms", "number", "origin")
                 if n.get(k) is not None} for i, n in nets.items()}
     p = Path(root) / NETS_FILE
     tmp = p.with_name(f".{p.name}.tmp")
@@ -135,7 +135,11 @@ def net_of(f, orders, known, funding_rows) -> "dict | None":
     xs = [x for o in orders for x in known.get(o.get("oid") or -1, [])]
     if not xs:
         return None
-    return testnet.net_result(xs, funding_rows, coin=f["instrument"], stop=f["initial_stop"], short=ui.is_short(f))
+    got = testnet.net_result(xs, funding_rows, coin=f["instrument"], stop=f["initial_stop"], short=ui.is_short(f))
+    #: ITS LAST EXIT FILL'S INSTANT (independent review of 989672ec): what names, exactly, the account's round trip that
+    #: is this trade (`portfolio_page._matched`) — never the instant the trader logged its close
+    outs = [int(x["time"]) for x in xs if x["side"] == ("B" if ui.is_short(f) else "A")]
+    return dict(got, exit_ms=max(outs) if outs else None)
 
 
 def _avg(xs) -> "Decimal | None":
@@ -915,7 +919,7 @@ def _anomalies(root) -> dict:
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
-          journal=None, tops=None, read_funding=None, read_book=None, orders=()) -> dict:
+          journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -955,16 +959,20 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     #: journeys, 2026-11-12) — a free manual trade none
     #: AND ITS INITIAL RISK, ITS R'S DENOMINATOR (D2, Vincent, 2026-11-13): the risk its record keeps (`net_of`), else none
     numbers = []
-    for at, v, *_ in closed_trades(listed, summary=summary, closes=closes):
+    for _at, v, *_ in closed_trades(listed, summary=summary, closes=closes):
         if (v.get("approval") or {}).get("number") is None:
             continue
         i = v["approval"]["intention_id"]
         origin = ui.strategy_name(v) if v.get("idea_name") or v.get("origin") != "manual" else None
-        risk = (nets.get(i) or {}).get("risk_usd")
-        numbers.append((v["instrument"], at, v["approval"]["number"], origin, risk))
-        if i in nets:
-            nets[i] = dict(nets[i], coin=v["instrument"], at=at, number=v["approval"]["number"], origin=origin)
-    if root:
+        risk, exit_ms = (nets.get(i) or {}).get("risk_usd"), (nets.get(i) or {}).get("exit_ms")
+        #: NAMED BY ITS OWN LAST EXIT FILL (independent review of 989672ec), else matched with none: no origin, no R
+        if exit_ms is None:
+            continue
+        numbers.append((v["instrument"], exit_ms, v["approval"]["number"], origin, risk))
+        nets[i] = dict(nets[i], coin=v["instrument"], number=v["approval"]["number"], origin=origin)
+    #: ONCE A MINUTE, BY THE CALL THAT LISTS EVERY TRADE (independent review of 989672ec): a second call — the ended
+    #: recommendations' pages alone — never rewrites it with a part of them
+    if root and keep_nets:
         _write_nets(root, nets)
     #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
     files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
