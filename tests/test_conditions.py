@@ -25,10 +25,11 @@ def test_a_condition_s_family_is_data_s():
     assert readings.family_of({"element": "m.x", "params": {"metric": "spot_cvd_pct", "window": "24h"}}) == "flows"
 
 
-def test_the_fiche_says_conditions_grouped_by_family_then_trigger_and_plan():
+def test_the_fiche_says_conditions_grouped_by_question_then_trigger_and_plan():
+    """Since Strategies' lot 4: by the trader's question (framing 61 §2, `picker.QUESTIONS`), as the screener groups them."""
     d = next(d for d in _defaults() if d["name"].startswith("Short build-up"))
     got = [(k, fam) for k, fam, *_ in playbook.parts_grouped(d)]
-    assert got[0] == ("Conditions", "Positioning") and ("Conditions", "Price") in got
+    assert got[:2] == [("Conditions", "Price"), ("Conditions", "Positioning change")]
     assert [k for k, *_ in playbook.parts(d)][:2] == ["Conditions", "Conditions"]
     assert "Context" not in [k for k, *_ in playbook.parts(d)] and "Setup" not in [k for k, *_ in playbook.parts(d)]
 

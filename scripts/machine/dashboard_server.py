@@ -43,13 +43,11 @@ _MARKET = re.compile(r"^/(?:market/[A-Za-z0-9-]+(?:/(?:index\.html)?)?|market-[^
 _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
 #: RISK AND SET MY RISK, RENDERED NOW BY THE DESK (Vincent, 2026-11-10: the Profile saved shows at once)
 _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
-#: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses — `/strategies/` is also the
-#: Builder's prefix (`/strategies/<id>/edit/`), so only the list's own addresses move
+#: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
+#: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook
 _MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",
           "/performance.html": "/portfolio/journal/", "/profile/capital": "/portfolio/risk/",
-          "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/",
-          "/strategies": "/portfolio/playbook/", "/strategies/": "/portfolio/playbook/",
-          "/strategies/index.html": "/portfolio/playbook/"}
+          "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/"}
 
 
 def former_address(path: str):

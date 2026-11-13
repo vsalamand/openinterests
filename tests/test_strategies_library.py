@@ -1,0 +1,325 @@
+"""STRATEGIES, LOT 4 (framing 61 §4, mockups S1–S3; Vincent, 2026-11-13): the library, the Playbook of the strategies
+followed, the strategy's page by ownership, archive and delete, the Builder's one Cancel / Save and its screener."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from openinterests.research import ideas
+from openinterests.research.strategies import builder_simple, editor, library, picker, playbook, starting, store
+
+NOW = "2026-11-13T09:00:00.000Z"
+FIELDS = {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h"}],
+          "setup": [{"metric": "price_change", "window": "24h", "op": "above", "value": "0"}], "n": "20",
+          "entry_pct": "1", "r": "2", "candles": "6"}
+
+
+@pytest.fixture
+def root(tmp_path):
+    ideas.install(tmp_path, now_iso=NOW)
+    return tmp_path
+
+
+def _copy(root, src="spot-bid-breakout") -> str:
+    """Duplicate as the Builder does it: the copy's Builder prefilled, Save writes it — the user's."""
+    page = playbook.builder(root, None, copy_of=src)
+    name = json.loads(re.search(r'id="sbdata" type="application/json">(.*?)</script>', page).group(1))["name"]
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40]              # the Builder's id of a new strategy
+    return editor.Editor(root).simple(slug, {"name": name, "fields": FIELDS, "new": True})["id"]
+
+
+def _acts(html: str) -> list:
+    return re.findall(r'class="btn[^"]*"[^>]*>(✓ Following|Follow|Edit|Duplicate|Archive|Restore|Delete)<', html)
+
+
+# -- ownership -------------------------------------------------------------------------------------------------------
+
+def test_the_starting_strategies_are_the_platform_s_and_offer_follow_and_duplicate_only(root):
+    assert {store.owner(root, i) for i, _n, _r in starting.STARTING} == {store.PLATFORM}
+    assert _acts(playbook.fiche(root, "short-build-up-breakdown")) == ["✓ Following", "Duplicate"]
+    files = playbook.files(root)
+    assert "strategies/short-build-up-breakdown/simple/index.html" not in files          # no Builder but the owner's
+    assert "strategies/short-build-up-breakdown/duplicate/index.html" in files
+
+
+def test_the_owner_sees_edit_duplicate_archive_delete(root):
+    ident = _copy(root)
+    assert store.owner(root, ident) == store.USER
+    assert _acts(playbook.fiche(root, ident)) == ["Follow", "Edit", "Duplicate", "Archive", "Delete"]
+    assert f"strategies/{ident}/simple/index.html" in playbook.files(root)
+
+
+def test_only_the_owner_edits_archives_deletes_or_switches_on(root):
+    e = editor.Editor(root)
+    for act in (lambda: e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout", "fields": FIELDS}),
+                lambda: e.archive("spot-bid-breakout"), lambda: e.delete("spot-bid-breakout"),
+                lambda: e.unobserve("spot-bid-breakout")):
+        with pytest.raises(editor.Refused, match="only its owner"):
+            act()
+    assert [v["version"] for v in store.versions(root, "spot-bid-breakout")] == [1]
+    assert "spot-bid-breakout" in store.observed(root) and not store.archived(root, "spot-bid-breakout")
+
+
+def test_a_legacy_identity_without_the_field_is_owned_by_rule(root):
+    path = root / store.ROOT_NAME / "spot-bid-breakout" / "strategy.json"
+    path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != "owner"}))
+    assert store.owner(root, "spot-bid-breakout") == store.PLATFORM
+    store.create(root, ident="mine", name="Mine", rules=starting.STARTING[0][2], now=NOW)
+    assert store.owner(root, "mine") == store.USER
+
+
+# -- duplicate -------------------------------------------------------------------------------------------------------
+
+def test_duplicate_is_named_copy_owned_by_the_user_unfollowed_inactive_and_the_next_one_copy_2(root):
+    assert store.copy_name(root, "short-build-up-breakdown") == "Short build-up · Breakdown (copy)"
+    one = _copy(root)
+    assert store.name(root, one) == "Spot bid · Breakout (copy)" and store.owns(root, one)
+    assert one not in store.following(root) and one not in store.observed(root)
+    assert store.copy_name(root, "spot-bid-breakout") == "Spot bid · Breakout (copy 2)"
+    #: NOTHING WRITTEN BY OPENING THE COPY'S BUILDER
+    before = sorted(p.name for p in (root / store.ROOT_NAME).iterdir())
+    playbook.files(root)
+    assert sorted(p.name for p in (root / store.ROOT_NAME).iterdir()) == before
+
+
+# -- follow ----------------------------------------------------------------------------------------------------------
+
+def test_following_starts_from_the_strategies_in_service_and_the_playbook_lists_only_them(root):
+    assert store.following(root) == set(store.observed(root))
+    store.unfollow(root, "volume-spike-breakout", now=NOW)
+    html = library.playbook(root)
+    assert re.findall(r'class="slr" data-sid="([^"]+)"', html) == ["short-build-up-breakdown", "spot-bid-breakout"]
+    assert "New strategy" not in html and 'href="strategies/"' in html
+
+
+def test_unfollow_keeps_the_strategy_in_service_its_ideas_in_markets_and_stops_its_notifications(root, monkeypatch):
+    idea = {"id": "spot-bid-breakout-AVAX-1", "strategy": "spot-bid-breakout", "coin": "AVAX", "unit": "4h",
+            "close_ms": 1_762_948_800_000, "judged_at_ms": 1_762_948_860_000, "direction": "long", "name": "Spot bid"}
+    ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=1_762_948_900_000)
+    store.unfollow(root, "spot-bid-breakout", now=NOW)
+    assert "spot-bid-breakout" in store.observed(root)                      # still in service: its ideas are born
+    on = {s["id"] for s in ideas.summaries(root)}                           # Markets' strategies (`trade_ideas`)
+    assert "spot-bid-breakout" in on and [i["id"] for i in ideas.live(ideas.load(root), strategies=on)] == [idea["id"]]
+    sent = []
+    ideas.notify(root, now_ms=1_762_948_900_000, send=sent.append, url=None)
+    assert sent == []                                                       # unfollowed: no notification
+    store.follow(root, "spot-bid-breakout", now=NOW)
+    ideas.notify(root, now_ms=1_762_948_900_000, send=sent.append, url=None)
+    assert len(sent) == 1 and "AVAX" in sent[0]
+
+
+# -- archive and delete ----------------------------------------------------------------------------------------------
+
+def test_archive_takes_it_out_of_service_and_of_the_library_its_register_says_so(root):
+    e = editor.Editor(root)
+    ident = _copy(root)
+    e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": True})
+    assert ident in store.observed(root)
+    e.archive(ident)
+    assert ident not in store.observed(root) and store.archived(root, ident)
+    assert store.register(root)[-1]["event"] == "unobserve" and store.register(root)[-1]["via"] == "archive"
+    page = library.page(root)
+    lib, arch = page.split('class="slib" data-list="archived"')
+    assert f'data-sid="{ident}"' not in lib and f'data-sid="{ident}"' in arch
+    assert _acts(playbook.fiche(root, ident)) == ["Restore", "Delete"]
+    assert "It stops producing ideas. Open positions and orders are not touched." in playbook.FICHE_JS
+    with pytest.raises(store.StoreRefusal, match="restore it first"):
+        store.follow(root, ident, now=NOW)
+
+
+def test_delete_only_without_history_greyed_with_its_reason(root):
+    ident = _copy(root)
+    idea = {"id": f"{ident}-AVAX-1", "strategy": ident, "coin": "AVAX", "close_ms": 1, "end": {"at_ms": 2}}
+    ideas.save(root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=3)
+    assert store.why_not_deleted(root, ident, library.history(root, ident)) == "1 idea"
+    assert re.search(r'data-act="delete"[^>]* disabled title="1 idea"', playbook.fiche(root, ident))
+    with pytest.raises(editor.Refused, match="cannot be deleted: 1 idea"):
+        editor.Editor(root).delete(ident)
+    ideas.save(root, {"ideas": {}, "judged": {}, "how": {}}, now_ms=3)
+    assert editor.Editor(root).delete(ident)["id"] == ident
+    assert ident not in {s["id"] for s in store.strategies(root)} and ident not in store.following(root)
+    assert list((root / store.ROOT_NAME / ".deleted").iterdir())                      # moved aside, never erased
+
+
+def test_no_action_on_a_strategy_reads_or_touches_an_order_or_a_position(root, monkeypatch):
+    """Vincent (framing 61 §4): « aucun effet sur les positions ni les ordres ». Every act of the library, the page and
+    the Builder, with the order path poisoned and every file outside the strategy store unchanged."""
+    from openinterests.research.machine import execution
+    from openinterests.research.momentum_breakout import trader
+
+    def poisoned(*_a, **_k):
+        raise AssertionError("an order path was reached")
+    for mod in (execution, trader):
+        for k, v in list(vars(mod).items()):
+            if callable(v) and not isinstance(v, type) and getattr(v, "__module__", "") == mod.__name__:
+                monkeypatch.setattr(mod, k, poisoned)
+    monkeypatch.setattr(execution.Executor, "__init__", poisoned)
+    for rel, text in (("testnet/journal.jsonl", '{"order": 1}\n'), ("testnet/state.json", '{"open": true}'),
+                      ("recommendations/manual/1.json", json.dumps({"instrument": "AVAX", "status": "open"}))):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+
+    def outside():
+        return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
+                if p.is_file() and p.relative_to(root).parts[0] != store.ROOT_NAME}
+    before = outside()
+    e = editor.Editor(root)
+    ident = _copy(root)
+    e.follow(ident), e.unfollow("spot-bid-breakout"), e.follow("spot-bid-breakout")
+    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4"), "active": True})
+    e.archive(ident), e.restore(ident), e.delete(ident)
+    assert outside() == before
+
+
+# -- the library -----------------------------------------------------------------------------------------------------
+
+def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(root):
+    e = editor.Editor(root)
+    many = dict(FIELDS, setup=[{"metric": m, "window": "24h", "op": "above", "value": "0"}
+                               for m in ("price_change", "volume_x", "oi_change", "rsi")])
+    ident = e.simple("many", {"name": "Many", "fields": many, "new": True})["id"]
+    first, second, full = library.conditions_cell(store.versions(root, ident)[-1])
+    assert (first, second) == ("CVD spot > 0 · perps < 0 · 24h", "Price % · 24h > 0 · +3 conditions")
+    assert full.count("\n") == 4
+    page = library.page(root)
+    assert "Price ↓ · OI ↑ · 24h" in page and "Volume ≥ 2× usual · 24h" in page and "≤ 1% · 2 R · 6 candles" in page
+    assert "Short build-up · 24h" not in page                               # a thesis never shown as a fact
+    assert 'href="strategies/new/">+ New strategy' in page and 'data-show="archived"' in page
+
+
+# -- the screener ----------------------------------------------------------------------------------------------------
+
+def test_the_picker_groups_every_measure_of_data_by_the_trader_s_question(root):
+    from openinterests.research.momentum_breakout import readings
+    from openinterests.research.strategies import document as doc
+    got = picker.catalogue()
+    assert [q["name"] for q in got] == ["Price", "Activity", "Positioning change", "Spot / perps pressure", "Volatility",
+                                        "Book & funding"]
+    keys = [r["key"] for q in got for r in q["rows"]]
+    assert sorted(k[2:] for k in keys if k[0] == "m") == sorted(doc.DATA_METRICS)    # every measure, once
+    assert {k[2:] for k in keys if k[0] == "r"} == set(readings.NAMES)
+    assert {k[2:] for k in keys if k[0] == "l"} == set(readings.LEVELS)
+    where = {r["key"]: q["id"] for q in got for r in q["rows"]}
+    assert (where["m:oi_change"], where["m:funding"], where["m:volatility"], where["r:Spot bid"]) == \
+        ("positioning", "book", "volatility", "flows")
+    rsi = next(r for q in got for r in q["rows"] if r["key"] == "m:rsi")
+    assert (rsi["op"], rsi["value"]) == ("at_most", "30")
+    #: THE BUILDER GROUPS ITS CONDITIONS THE SAME WAY
+    page = builder_simple.page(root, None, None)
+    assert '"questions": ' in page and "famOf" in page and "D.qof[c.metric]" in builder_simple.SCRIPT
+
+
+def test_markets_now_counts_the_markets_meeting_each_condition_on_fresh_facts_nothing_written(tmp_path, monkeypatch):
+    from tests.test_ideas_judge import C, _preview_root
+    at = C + 20 * 60_000
+    _preview_root(tmp_path, monkeypatch, at)
+    before = sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*"))
+    got = picker.counts(tmp_path, [{"metric": "price_change", "window": "24h", "op": "above", "value": "0"},
+                                   {"reading": "Spot bid", "window": "24h"},
+                                   {"metric": "rsi", "window": "24h", "op": "at_most", "value": "30"},
+                                   {"metric": "nothing", "op": "above", "value": "0"}], now_ms=at)
+    assert got["counts"] == [[2, 3], [2, 3], [0, 0], None] and got["markets"] == 3
+    assert sorted(p.relative_to(tmp_path) for p in tmp_path.rglob("*")) == before
+    assert picker.counts(tmp_path, [{"reading": "Spot bid", "window": "24h"}], now_ms=at + 3 * 3_600_000)["counts"] \
+        == [[0, 0]]                                                         # stale facts are no market « now »
+
+
+# -- the Builder: one Cancel, one Save --------------------------------------------------------------------------------
+
+def test_the_builder_has_one_cancel_and_one_save_and_active_is_a_change_of_the_edit():
+    page = builder_simple.page(None, "x", starting.STARTING[0][2], name="X", back="strategies/x/")
+    assert page.count('id="bcancel"') == 1 and page.count('id="bsave"') == 1 and "Editing" in page
+    assert '"back": "strategies/x/"' in page
+    s = builder_simple.SCRIPT
+    #: the switch writes nothing at its click: no observe / unobserve call left in the Builder
+    assert "/observe" not in s and "unobserve" not in s and "active:ACTIVE" in s
+    assert 'el("bcancel").onclick=function(){location.href="/"+D.back;}' in s
+    assert 'n+(n===1?" unsaved change":" unsaved changes")' in s
+
+
+def test_save_sets_the_service_with_the_version(root):
+    e = editor.Editor(root)
+    ident = _copy(root)
+    e.simple(ident, {"name": store.name(root, ident), "fields": dict(FIELDS, candles="4"), "active": True})
+    assert store.observed(root)[ident] == 2
+    e.simple(ident, {"name": store.name(root, ident), "fields": FIELDS, "active": False})
+    assert ident not in store.observed(root)
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
+    """The journey (framing 61 §7, lot 4): the library, a strategy's page, Edit, a condition added from the screener and
+    the direction changed — « 2 unsaved changes » —, Cancel: back on the page, nothing posted, the store unchanged."""
+    import os
+    import threading
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from playwright.sync_api import sync_playwright
+    from openinterests.research.momentum_breakout import ui
+    from openinterests.research.strategies import pages
+    ident = _copy(root)
+    site = root / "site"
+    for k, v in {**ui.assets(), **pages.render(root)}.items():
+        (site / k).parent.mkdir(parents=True, exist_ok=True)
+        (site / k).write_text(v)
+    posted = []
+
+    def snapshot():
+        return {str(p.relative_to(root)): p.read_bytes() for p in sorted((root / store.ROOT_NAME).rglob("*")) if p.is_file()}
+    before = snapshot()
+
+    class H(SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(site), **k)
+
+        def log_message(self, *a):
+            return
+
+        def _json(self, body):
+            data = json.dumps(body).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            if self.path.startswith("/api/strategies"):
+                return self._json(editor.Editor(root).catalogue())
+            return super().do_GET()
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            posted.append(self.path)
+            if self.path == "/api/strategies/counts":
+                return self._json({"counts": [[1, 2] for _ in body.get("items") or []]})
+            return self._json({"say": "refused in this test"})
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
+            p = b.new_page(viewport={"width": 1280, "height": 900})
+            p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+            p.goto(base + "/strategies/")
+            p.click(f'.slr[data-sid="{ident}"] .sln a')
+            p.wait_for_url(re.compile(rf"/strategies/{ident}/$"))
+            p.click(f'.pbact a[href="strategies/{ident}/simple/"]')
+            p.wait_for_selector("#bcancel")
+            p.click('[data-addto="context"]')
+            assert p.locator("#blayer .pkg > span:first-child").all_text_contents()[:2] == ["Price", "Activity"]
+            p.wait_for_function("document.querySelector('[data-pk=\"m:rsi\"] .pcnt').textContent==='1 / 2'")
+            p.click('[data-pk="m:rsi"] [data-pkadd]')
+            p.click("#bsx")
+            p.click('[data-dir="short"]')
+            assert p.inner_text("#bchg") == "2 unsaved changes" and "RSI 14" in p.inner_text("#rsec-conditions")
+            p.click("#bcancel")
+            p.wait_for_url(re.compile(rf"/strategies/{ident}/$"))
+            b.close()
+    finally:
+        srv.shutdown()
+    assert set(posted) == {"/api/strategies/counts"} and snapshot() == before

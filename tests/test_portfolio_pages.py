@@ -30,14 +30,15 @@ def _server_module():
     ("/positions.html", "/portfolio/"), ("/journal.html", "/portfolio/journal/"),
     ("/performance.html", "/portfolio/journal/"), ("/profile/capital", "/portfolio/risk/"),
     ("/profile/capital/", "/portfolio/risk/"), ("/profile/capital/index.html", "/portfolio/risk/"),
-    ("/strategies", "/portfolio/playbook/"), ("/strategies/", "/portfolio/playbook/"),
-    ("/strategies/index.html", "/portfolio/playbook/"), ("/positions.html?x=1", "/portfolio/")])
+    ("/positions.html?x=1", "/portfolio/")])
 def test_each_former_page_leads_to_its_view(path, view):
     assert _server_module().former_address(path) == view
 
 
+#: `/strategies/` IS THE STRATEGIES LIBRARY AGAIN (framing 61, lot 4): never moved to the Playbook
 @pytest.mark.parametrize("path", ["/strategies/momentum/edit/", "/strategies/edit/?id=x", "/strategies/preview/",
-                                  "/strategies/x/v2/", "/portfolio/", "/profile/notifications/", "/journal.htmlx"])
+                                  "/strategies/x/v2/", "/portfolio/", "/profile/notifications/", "/journal.htmlx",
+                                  "/strategies", "/strategies/", "/strategies/index.html"])
 def test_the_builder_s_addresses_and_the_views_are_not_moved(path):
     assert _server_module().former_address(path) is None
 
@@ -56,7 +57,7 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
             r = c.getresponse()
             return r.status, r.getheader("Location"), r.read()
         assert get("/positions.html")[:2] == (301, "/portfolio/")
-        assert get("/strategies/")[:2] == (301, "/portfolio/playbook/")
+        assert get("/strategies/")[:2] == (200, None)                    # the library's address, never moved (lot 4)
         assert get("/strategies/x/edit/") == (200, None, b"builder")
     finally:
         server.shutdown()
@@ -98,7 +99,8 @@ def test_no_in_app_link_leads_to_a_former_address():
     src = ROOT / "src" / "openinterests" / "research"
     for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")):
         text = f.read_text()
-        assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)|href="strategies/"'
+        #: `strategies/` is the library since lot 4, no longer a former address
+        assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)'
                              r'|href="profile/capital/"', text), f.name
 
 

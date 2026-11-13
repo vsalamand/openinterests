@@ -119,7 +119,9 @@ def render(root) -> dict:
     from openinterests.research import activations, ideas
     from . import store
     try:
-        strategies = [dict(x) for x in ideas.summaries(root)]
+        #: THE STRATEGIES FOLLOWED (lot 4): only theirs are notified (`ideas.notify`)
+        on = store.following(root)
+        strategies = [dict(x) for x in ideas.summaries(root) if x["id"] in on]
     except Exception:                                   # noqa: BLE001 — unread: none listed, the page still served
         strategies = []
     for sid, version in sorted(activations.running(root).items()):

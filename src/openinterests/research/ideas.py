@@ -515,7 +515,8 @@ def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, tra
     from openinterests.research import recaps
     from openinterests.research.momentum_breakout import ui
     prefs = recaps.read(root)
-    on = {d["id"] for d in active(root)}
+    #: ONLY THE STRATEGIES FOLLOWED (Strategies, lot 4): an unfollowed one keeps its ideas in Markets, unnotified
+    on = {d["id"] for d in active(root)} & store.following(root)
     done, gone = notified(root), taken(root, approval_dir)
     #: ONLY WHAT CAN BE TRADED HERE (independent review, UX-I2): `traded`, the order network's markets — None, every one
     pending = [i for i in live(load(root), strategies=on) if i["id"] not in done and i["id"] not in gone

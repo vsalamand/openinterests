@@ -217,11 +217,12 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     from . import builder_page, preview_page
     from openinterests.research.momentum_breakout import portfolio_page, profile_page
     #: THE PLAYBOOK OF THE FOUR PARTS (Trade Ideas mandate §6): the list, each simple strategy's fiche and Builder
-    from . import playbook
+    from . import library, playbook
     files = {portfolio_page.file_of("Playbook"): ui.shell("Playbook", "Portfolio", CSS + profile_page.CSS + playbook.CSS
-                 + playbook.page(root)) if root is not None else catalogue(root, fiches=fiches),
-             **(playbook.files(root) if root is not None else {}),
+                 + library.CSS + playbook.page(root)) if root is not None else catalogue(root, fiches=fiches),
+             #: THE LIBRARY AT /strategies/ (lot 4), no longer the Playbook's former address
              "strategies/index.html": portfolio_page.former("strategies/index.html"),
+             **(playbook.files(root) if root is not None else {}),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}
