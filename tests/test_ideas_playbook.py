@@ -45,7 +45,8 @@ def test_the_fiche_its_four_parts_its_size_and_not_evaluated(root):
     html = playbook.fiche(root, "short-build-up-breakdown")
     import html as _html
     text = _html.unescape(re.sub(r"<[^>]+>", "|", html))
-    for words in ("Context|", "Short build-up · 24h", "Price ↓ · OI ↑", "Setup|", "Price % · 7d < 0", "Trigger|",
+    for words in ("Conditions|", "Positioning|", "Short build-up · 24h", "Price ↓ · OI ↑", "Price|", "Price % · 7d < 0",
+                  "Trigger|",
                   "4H close below the 20-candle low", "Plan|", "Entry up to 1 % below the trigger close",
                   "Stop above the trigger candle", "Target 2 R", "Valid 6 candles", "Size|", "Your risk settings",
                   "Evaluation|", "Not evaluated", "Your trades|"):
@@ -63,7 +64,7 @@ def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_par
     comp = v["result"]["composition"]
     assert comp["entry"]["max_over"] == "0.005" and comp["target"]["r"] == "3" and comp["validity"]["n"] == "4"
     assert "short-covering-breakdown" not in store.observed(root)
-    assert list(dict.fromkeys(p[0] for p in playbook.parts(v))) == ["Context", "Setup", "Trigger", "Plan"]
+    assert list(dict.fromkeys(p[0] for p in playbook.parts(v))) == ["Conditions", "Trigger", "Plan"]
 
 
 def test_save_on_an_active_strategy_serves_its_new_version_at_once(root):
@@ -130,7 +131,7 @@ def test_a_name_the_builder_wrote_takes_the_next_free_one_a_typed_one_is_refused
 
 
 def test_a_strategy_reads_at_least_one_context_and_a_new_one_opens_empty(root):
-    with pytest.raises(editor.Refused, match="Context"):
+    with pytest.raises(editor.Refused, match="Condition"):
         editor.Editor(root).simple("bare", {"name": "Bare", "fields": dict(FIELDS, context=[], setup=[]), "new": True})
     page = playbook.builder(root, None)
     assert '"context": []' in page and '"setup": []' in page
@@ -174,13 +175,15 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
             p.goto(f"http://127.0.0.1:{srv.server_address[1]}/strategies/short-build-up-breakdown/simple/")
-            p.click('[data-addto="setup"]')
-            assert p.locator("#blayer .rsub").all_inner_texts() == ["Activity", "Price", "Positioning", "Flows",
-                                                                     "Risk & liquidity"]
+            #: ONE PART, « CONDITIONS » (Vincent, 2026-11-13): its « + Add », Data's families, Price last
+            p.click('[data-addto="context"]')
+            assert p.locator("#blayer .rsub").all_inner_texts() == ["Activity", "Positioning", "Flows",
+                                                                     "Risk & liquidity", "Price"]
             p.click('#blayer [data-add="m:rsi"]')
             p.fill("#bval", "70")
             p.click('#blayer [data-sa="1"]')
-            assert "RSI 14" in p.inner_text("#rsec-setup") and "24h · > 70" in p.inner_text("#rsec-setup")
+            assert "RSI 14" in p.inner_text("#rsec-conditions") and "24h · > 70" in p.inner_text("#rsec-conditions")
+            assert p.locator("#rsec-conditions .rfam").all_inner_texts() == ["Positioning", "Price"]
             p.click('[data-plan="stop"]')
             p.click('#blayer [data-seg="kind"] [data-v="extreme_n"]')
             p.fill("#bval", "10")
@@ -194,8 +197,9 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
     path, body = posted[-1]
     assert path == "/api/strategies/short-build-up-breakdown/simple"
     f = body["fields"]
-    assert f["stop"] == {"kind": "extreme_n", "n": "10"} and f["setup"][-1] == {"metric": "rsi", "window": "24h",
-                                                                               "op": "above", "value": "70"}
+    assert f["stop"] == {"kind": "extreme_n", "n": "10"} and f["context"][-1] == {"metric": "rsi", "window": "24h",
+                                                                                 "op": "above", "value": "70"}
     rules = starting.simple_rules(f)
     assert rules["result"]["composition"]["stop"] == {"kind": "extreme_n", "n": "10"}
-    assert rules["selection"]["criteria"][-2]["params"] == {"metric": "rsi", "window": "24h"}
+    assert [c["role"] for c in rules["selection"]["criteria"] if c["params"] == {"metric": "rsi", "window": "24h"}] \
+        == ["context"]                                  # a condition added: a Condition, judged as every other

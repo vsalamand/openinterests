@@ -1,10 +1,11 @@
 """THE BUILDER OF THE FOUR PARTS (Trade Ideas mandate §6.4; Vincent's GO of 2026-11-12: « en reprenant les composants du
 Builder déjà validé »): the validated Builder's components (`builder_page`, mockups 42 rev. 4) on a simple strategy —
 its top bar (the name, Active, Save), its rail, its sections each with its colour, its cards with their « On » switch,
-its « + Add » sheet, its Plan's rows and their sheets, its Preview and « Run ». Context and Setup read Data's families,
+its « + Add » sheet, its Plan's rows and their sheets, its Check and « Run ». Its Conditions read Data's families,
 measures, readings and levels (`readings.MEASURES`, `readings.LEVELS`); the Trigger, a close beyond N candles; the Plan,
 §6.4's (`composition`'s kinds). The page posts its fields to the editor (`/api/strategies/<id>/simple`) and its preview
-to `/api/strategies/ideas-preview` — the judge of the ideas produced, on what the hourly pass kept."""
+to `/api/strategies/ideas-preview` — the Check (D4): Conditions → Trigger now on what the hourly pass kept, and the ideas
+the rules in service produced at the last close."""
 from __future__ import annotations
 
 import json
@@ -20,7 +21,8 @@ from .levels import NAMES as LEVEL_NAMES
 #: DATA'S FAMILIES, AS DATA SHOWS THEM: each its readings first, then its measures, Price its levels
 def families() -> list:
     out = []
-    for f in metrics.FAMILIES:
+    #: IN DATA'S ORDER, PRICE LAST (the asset page's Data, UX-I2): the sheet and the Conditions' groups alike
+    for f in sorted(metrics.FAMILIES, key=lambda x: x["id"] == "price"):
         if f["id"] not in readings.MEASURES:
             continue
         out.append({"id": f["id"], "name": f["name"],
@@ -68,14 +70,20 @@ def page(root, ident: "str | None", base: "dict | None", *, name: str = "", acti
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p></div>'
             '<div class="bbody"><nav class="brail" id="brail"></nav><main class="bmain"><div id="bcrit"></div></main>'
             '<aside class="bpv" id="bpv"></aside></div>'
-            '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span>Preview</span><span>⌃</span></button></div>'
+            '<div id="blayer"></div><button class="bsheetbtn" id="bsheet"><span>Check</span><span>⌃</span></button></div>'
             f'<script id="sbdata" type="application/json">{payload}</script>{SCRIPT}')
 
 
 SCRIPT = r"""<script>(function(){
 var D=JSON.parse(document.getElementById("sbdata").textContent),F=D.fields,el=function(x){return document.getElementById(x);};
 var NAME=D.name,TYPED=!!D.id,ACTIVE=!!D.active,DIRTY=!D.id,PV=null,BUSY=false;
-var C={context:"#2DD4BF",setup:"#58A6FF",trigger:"#A78BFA",plan:"#C9C9C4"},T={context:"Context",setup:"Setup",trigger:"Trigger",plan:"Plan"};
+var C={conditions:"#2DD4BF",context:"#2DD4BF",setup:"#2DD4BF",trigger:"#A78BFA",plan:"#C9C9C4"},T={conditions:"Conditions",context:"Conditions",setup:"Conditions",trigger:"Trigger",plan:"Plan"};
+//: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: « Conditions : ce qui doit être vrai, regroupé selon les familles
+//: de Data »), Price last as Data shows them; a condition's family, `readings.family_of`'s
+var FID={},FNAME={},FORD=[];D.families.forEach(function(f){FNAME[f.id]=f.name;(f.readings||[]).forEach(function(r){FID["r:"+r]=f.id;});
+  (f.measures||[]).forEach(function(m){FID["m:"+m.id]=f.id;});});
+FORD=D.families.map(function(f){return f.id;}).sort(function(a,b){return (a==="price")-(b==="price");});
+function famOf(c){return c.reading?FID["r:"+c.reading]:c.level?"price":FID["m:"+c.metric]||"price";}
 var U={"4h":"4H",Daily:"Daily"},SY={above:">",below:"<",at_least:"≥",at_most:"≤"};
 var MEAS={},FAM={};D.families.forEach(function(f){f.measures.forEach(function(m){MEAS[m.id]=m;FAM[m.id]=f.name;});f.readings.forEach(function(r){FAM["r:"+r]=f.name;});});
 function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
@@ -159,7 +167,7 @@ function editPlan(k){
 function head(sec,n,add){return '<div class="rsech"><h3><i style="background:'+C[sec]+'"></i>'+T[sec]+(n==null?"":' <span class="rn">'+n+"</span>")+"</h3>"+
   (add?'<button class="radd" data-addto="'+sec+'" style="color:'+C[sec]+";border-color:"+C[sec]+'66">+ Add</button>':"")+"</div>";}
 function card(part,c,i){var w=cardWords(c),on=c.on!==false;
-  return '<div class="kcard r-'+(part==="setup"?"setup":"context")+(on?"":" off")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
+  return '<div class="kcard r-context'+(on?"":" off")+'" data-card="'+part+":"+i+'" role="button" tabindex="0"><div class="kmid"><div class="knm">'+esc(w[0])+
     '</div><div class="kval">'+esc(w[1])+'</div></div><span class="kstate '+(on?"on":"off")+'">'+(on?"On":"Paused")+
     '</span><button class="sw" role="switch" aria-checked="'+on+'" aria-label="'+esc(w[0])+'" data-cw="'+part+":"+i+'"></button></div>';}
 function row(k,label,v,sub,nochev){return '<button class="prow" data-plan="'+k+'"'+(nochev?" disabled":"")+'><span class="pk">'+label+'</span><span class="pv">'+esc(v)+(sub?"<small>"+esc(sub)+"</small>":"")+"</span>"+(nochev?"":'<span class="chev">›</span>')+"</button>";}
@@ -167,12 +175,15 @@ function render(){
   el("bname").textContent=NAME||"New strategy";document.title=NAME||"New strategy";
   el("bstates").innerHTML=D.id?'<button class="actsw'+(ACTIVE?" on":"")+'" id="bact" role="switch" aria-checked="'+ACTIVE+'"><span class="sw" aria-hidden="true"></span>'+(ACTIVE?"Active":"Inactive")+"</button>":"";
   el("bsave").disabled=!DIRTY;el("bsave").textContent=DIRTY?"Save":"Saved";el("bsave").className="bbtn"+(DIRTY?" pri":"");
-  el("brail").innerHTML=["context","setup","trigger","plan"].map(function(s){return '<button data-sec="'+s+'">'+T[s]+"</button>";}).join("");
+  el("brail").innerHTML=["conditions","trigger","plan"].map(function(s){return '<button data-sec="'+s+'">'+T[s]+"</button>";}).join("");
   var h='<div class="rtf"><span class="rk">Direction</span>'+'<div class="seg rseg" role="group">'+[["long","Long"],["short","Short"]].map(function(o){
     return '<button type="button" data-dir="'+o[0]+'" aria-pressed="'+(F.direction===o[0])+'">'+o[1]+"</button>";}).join("")+"</div></div>";
-  h+='<div class="rsec" id="rsec-context">'+head("context",F.context.length,true)+'<div class="rsub">Must be true</div>'+
-    (F.context.length?F.context.map(function(c,i){return card("context",c,i);}).join(""):'<div class="kcard r-context off"><div class="kmid"><div class="kval">At least one reading or measure</div></div></div>')+"</div>";
-  h+='<div class="rsec" id="rsec-setup">'+head("setup",F.setup.length,true)+(F.setup.length?F.setup.map(function(c,i){return card("setup",c,i);}).join(""):"")+"</div>";
+  //: ONE PART, « CONDITIONS »: the former Context and Setup cards, each kept in its own list (its role unchanged), shown
+  //: together under their families; a condition added joins the first
+  var all=F.context.map(function(c,i){return ["context",c,i];}).concat(F.setup.map(function(c,i){return ["setup",c,i];}));
+  h+='<div class="rsec" id="rsec-conditions">'+head("conditions",all.length,true).replace('data-addto="conditions"','data-addto="context"')+'<div class="rsub">Must be true</div>'+
+    (all.length?FORD.map(function(f){var g=all.filter(function(x){return famOf(x[1])===f;});return g.length?'<div class="rfam">'+esc(FNAME[f]||f)+"</div>"+
+      g.map(function(x){return card(x[0],x[1],x[2]);}).join(""):"";}).join(""):'<div class="kcard r-context off"><div class="kmid"><div class="kval">At least one reading or measure</div></div></div>')+"</div>";
   h+='<div class="rsec" id="rsec-trigger">'+head("trigger",null,false)+'<div class="rtf"><span class="rk">Timeframe</span><div class="seg rseg" role="group">'+
     ["4h","Daily"].map(function(x){return '<button type="button" data-unit="'+x+'" aria-pressed="'+(F.unit===x)+'">'+U[x]+"</button>";}).join("")+"</div></div>"+
     '<div class="kcardlist rrows r-entry">'+row("trigger",(lo()?"Breakout":"Breakdown"),U[F.unit]+" close "+(lo()?"above the high":"below the low")+" of "+F.n+" candles")+"</div></div>";
@@ -188,22 +199,45 @@ function wire(){var box=el("bcrit"),each=function(q,f){Array.prototype.forEach.c
   each("[data-card]",function(r){r.onclick=function(){var p=r.dataset.card.split(":");editCard(p[0],+p[1]);};});
   each("[data-plan]",function(r){r.onclick=function(){editPlan(r.dataset.plan);};});
   Array.prototype.forEach.call(el("brail").querySelectorAll("[data-sec]"),function(b){b.onclick=function(){var t=el("rsec-"+b.dataset.sec);if(t)t.scrollIntoView({behavior:"smooth"});};});}
-// ---- the preview: the ideas the rules would give at their last close, the judge's own ---------------------------------
+// ---- the check (D4, Vincent 2026-11-13): Conditions → Trigger now, the markets, the instants; apart, the ideas the rules
+// ---- in service really produced at the last close — never presented as the draft's -----------------------------------
 function hm(ms){try{return new Date(ms).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false});}catch(x){return "";}}
-function panel(){var h='<div class="bpvh"><h3>Preview</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
+var ALL=false;
+function nums(o){return '<span class="pass">'+o.hold+' hold</span><span>'+o.no+" don't</span><span class=\"undecidable\">"+o.no_data+" no data</span>";}
+function slugOf(c){return c.toLowerCase().replace(/:/g,"-");}
+function hmd(ms){var d=new Date(ms),n=new Date();if(d.toDateString()===n.toDateString())return hm(ms);
+  try{return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+hm(ms);}catch(x){return hm(ms);}}
+function produced(P){if(!D.id)return '<small>Not saved: no idea comes from these rules yet</small>';if(!P)return "";
+  //: ITS OWN UNIT, THE RULES IN SERVICE'S (independent review of 536b91b2), never the draft's
+  var u=P.unit==="4h"?"4H":"Daily",at=u+" close "+hm(P.close_ms),n=(P.ideas||[]).length,
+    list=n?n+(n===1?" idea":" ideas")+" · "+P.ideas.map(function(c){return c.replace(/^[a-z]+:/,"");}).join(", "):"no idea",
+    lat=P.late?" · "+P.late+(P.late===1?" market":" markets")+" not judged, data late":"";
+  var say=!P.active&&P.state==="pending"?"":P.state==="judged"?"Judged at "+hm(P.at_ms)+" · "+list+lat:
+    P.state==="judging"?"Judging · "+P.judged+(P.judged===1?" market":" markets")+" so far · "+list+lat+" · until "+hm(P.until_ms):
+    P.state==="late"?"Not judged · the data came after "+hm(P.close_ms+75*60000):
+    P.state==="pending"?"Judged by "+hm(P.until_ms):"No idea can come from it now · next close "+hm(P.next_ms);
+  //: THE OBJECTION (Vincent, 2026-11-13): an idea of the past is the rules' in service then, never the draft's
+  var who=(P.version&&P.version!==P.saved)?"From version "+P.version+", before your last save":DIRTY?"From the saved rules, not your changes":"";
+  return '<div class="bres bprod"><div class="brh"><b>Ideas of the '+esc(at)+'</b></div>'+(say?"<small>"+esc(say)+"</small>":"")+(who?"<small>"+esc(who)+"</small>":"")+
+    (P.active?"":"<small>Inactive: its rules produce no idea</small>")+"</div>";}
+function panel(){var h='<div class="bpvh"><h3>Check</h3>'+(PV&&!PV.fresh?'<span class="dir d-wait">Outdated</span>':"")+
   '<button class="bbtn'+(PV&&PV.fresh&&!BUSY?"":" pri")+'" id="brun"'+(BUSY?" disabled":"")+">"+(BUSY?'<span class="spin" aria-hidden="true"></span>Running…':"Run")+"</button>"+
-  '<button class="bbtn" id="bpvclose" aria-label="Close the preview">×</button></div>';
+  '<button class="bbtn" id="bpvclose" aria-label="Close the check">×</button></div>';
   if(PV&&PV.say)h+='<p class="bstatus no">'+esc(PV.say)+"</p>";
-  else if(PV){var u=PV.unit==="4h"?"4H":"Daily",at=u+" close "+hm(PV.close_ms);
-    h+=PV.ideas.length?PV.ideas.map(function(i){var l=i.direction==="long";return '<div class="bres"><div class="brh"><b>'+esc(i.coin.replace(/^[a-z]+:/,""))+
-      '</b><span class="'+(l?"pass":"fail")+'">'+(l?"Long":"Short")+"</span></div><small>"+esc(at)+" · "+(l?"above ":"below ")+esc(i.level_text)+"</small></div>";}).join("")
-      :'<div class="bres"><div class="brh"><b>'+(PV.late&&!PV.no_signal&&!PV.undecided?esc(at)+" already judged":"No idea at the "+esc(at))+"</b></div>"+
-        (PV.late&&!PV.no_signal&&!PV.undecided?"<small>Next: "+u+" close "+hm(PV.close_ms+(PV.unit==="4h"?4:24)*3600000)+"</small>":"")+"</div>";
-    h+='<p class="bstatus">'+[PV.markets+" markets",PV.ideas.length+(PV.ideas.length===1?" idea":" ideas"),PV.no_signal+" no signal",PV.undecided+" data missing"]
-      .concat(PV.late?[PV.late+" already judged"]:[]).join(" · ")+"</p>";}
-  el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};}
+  else if(PV){var u=PV.unit==="4h"?"4H":"Daily",d=PV.data_ms,c=PV.conditions,t=PV.trigger,close=hm(PV.close_ms);
+    h+='<p class="bstatus">Now · data of '+(d?hmd(d[0])+(hmd(d[0])!==hmd(d[1])?"–"+hmd(d[1]):""):"—")+"</p>";
+    h+='<div class="bres bstep"><div class="brh"><b>Conditions</b><small>'+PV.markets+" markets over its volume</small></div><div class=\"bnums\">"+nums(c)+"</div></div>";
+    h+='<div class="bres bstep"><div class="brh"><b>Trigger</b><small>of the '+c.hold+" · "+u+" close "+esc(close)+'</small></div><div class="bnums">'+nums(t)+"</div></div>";
+    if(PV.list.length){var l=ALL?PV.list:PV.list.slice(0,6);
+      h+='<div class="blist"><div class="blt">Conditions hold · '+PV.list.length+"</div>"+l.map(function(m){
+        var w=m.trigger==="hold"?'<small class="pass">Trigger at '+esc(close)+"</small>":m.trigger==="no"?"<small>No trigger at "+esc(close)+"</small>":'<small class="undecidable">No data at '+esc(close)+"</small>";
+        return '<a class="brow2" href="/asset/'+esc(slugOf(m.coin))+'/"><span>'+esc(m.coin.replace(/^[a-z]+:/,""))+"</span>"+w+"</a>";}).join("")+
+        (PV.list.length>6&&!ALL?'<button class="bmore" id="bmore">All '+PV.list.length+"</button>":"")+"</div>";}
+    h+=produced(PV.produced);}
+  el("bpv").innerHTML=h;el("brun").onclick=run;el("bpvclose").onclick=function(){el("bpv").classList.remove("open");};
+  if(el("bmore"))el("bmore").onclick=function(){ALL=true;panel();};}
 function run(){BUSY=true;panel();fetch("/api/strategies/ideas-preview",{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},
-  body:JSON.stringify({fields:F})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;panel();})
+  body:JSON.stringify({fields:F,id:D.id})}).then(function(r){return r.json();}).then(function(j){BUSY=false;PV=j;PV.fresh=true;ALL=false;panel();})
   .catch(function(){BUSY=false;PV={say:"Not read"};panel();});}
 el("bsheet").onclick=function(){el("bpv").classList.add("open");};
 // ---- the top bar: the name, Active, Save -----------------------------------------------------------------------------
@@ -221,6 +255,15 @@ el("bsave").onclick=function(){var id=D.id||NAME.toLowerCase().replace(/[^a-z0-9
 auto();render();})();</script>"""
 
 CSS = """<style>
+.sbb .bstep .brh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.sbb .bstep .brh small{display:inline;text-align:right}
+.sbb .bnums{display:flex;flex-wrap:wrap;gap:12px;margin-top:4px;font-size:var(--oi-fs-sm)}
+.sbb .blist{border:1px solid var(--oi-line);border-radius:10px;margin:10px 0;overflow:hidden}
+.sbb .blt{padding:8px 12px;font-size:var(--oi-fs-xs);color:var(--oi-sub);border-bottom:1px solid var(--oi-line)}
+.sbb .brow2{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--oi-line);
+ color:var(--oi-text);text-decoration:none;font-size:var(--oi-fs-sm)}.sbb .brow2:last-child{border-bottom:0}.sbb .brow2 small{color:var(--oi-sub)}
+.sbb .bmore{display:block;width:100%;background:none;border:0;padding:8px 12px;text-align:left;color:var(--oi-blue);font:inherit;
+ font-size:var(--oi-fs-xs);cursor:pointer}.sbb .bprod small{margin-top:2px}
+.sbb .rfam{font-size:var(--oi-fs-xs);color:var(--oi-sub);margin:12px 0 6px}
 .sbb .btop{position:static}.sbb #bname{cursor:pointer}
 /* CENTRED ON A DESKTOP, as the account's pages; the name whole, on two lines if it must (never cut) */
 .page:has(.sbb){max-width:none}.sbb{max-width:1180px;margin:0 auto}

@@ -87,12 +87,23 @@ def _part(c: dict) -> tuple:
             f"{c['values'][0]}"), ""
 
 
+#: THE CONDITIONS' ROLES (Vincent, 2026-11-13): the former Context and Setup, judged alike, said as one part
+CONDITION_ROLES = ("context", "precondition")
+
+
+def parts_grouped(d: dict) -> list:
+    """THE THREE PARTS IN LINES, the Conditions by Data's family: `[(part, family or "", words, under)]`."""
+    from openinterests.research.momentum_breakout import readings
+    conds = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES]
+    out = [("Conditions", fam, *_part(c)) for fam, cs in readings.by_family(conds) for c in cs]
+    return out + [(k, "", v, under) for k, v, under in parts(d) if k != "Conditions"]
+
+
 def parts(d: dict) -> list:
-    """THE FOUR PARTS IN LINES (§6.2), the card's words: `[(part, words)]`."""
+    """THE THREE PARTS IN LINES (§6.2; Conditions, Trigger, Plan since 2026-11-13), the card's words: `[(part, words)]`."""
     comp, crit = d["result"]["composition"], d["selection"]["criteria"]
     long = comp["direction"] == "long"
-    out = [("Context", *_part(c)) for c in crit if c.get("role") == "context"]
-    out += [("Setup", *_part(c)) for c in crit if c.get("role") == "precondition"]
+    out = [("Conditions", *_part(c)) for c in crit if c.get("role") in CONDITION_ROLES]
     t = next(c for c in crit if c.get("role") == "setup")
     out.append(("Trigger", f"{UNIT[comp['configuration']['timeframe']]} close {'above' if long else 'below'} the "
                            f"{t['params'].get('n', '20')}-candle {'high' if long else 'low'}", ""))
@@ -125,10 +136,13 @@ def fiche(root, ident) -> str:
     name = store.name(root, ident)
     from openinterests.research import manual
     trades = sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)
-    groups = {}
-    for k, v, under in parts(d):
-        groups.setdefault(k, []).append(f'<div class="prow"><span class="pk">{h(v)}'
-                                         + (f'<small>{h(under)}</small>' if under else "") + "</span></div>")
+    groups, seen = {}, set()
+    for k, fam, v, under in parts_grouped(d):
+        #: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13): the family's name over its first line
+        head = (f'<div class="pfam">{h(fam)}</div>' if fam and (k, fam) not in seen else "")
+        seen.add((k, fam))
+        groups.setdefault(k, []).append(head + f'<div class="prow"><span class="pk">{h(v)}'
+                                        + (f'<small>{h(under)}</small>' if under else "") + "</span></div>")
     lines = "".join(f'<div class="pgh"><span>{h(k)}</span></div><section class="pcard">{"".join(rows)}</section>'
                     for k, rows in groups.items())
     lines += ('<div class="pgh"><span>Size</span></div><section class="pcard"><div class="prow"><span class="pk">'
@@ -197,7 +211,7 @@ CSS = """<style>
 .pbsub{margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .pbname{flex:1;min-width:0;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;
  color:var(--oi-text);font:inherit;font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.01em}
-.pf .pgh{display:flex;justify-content:space-between;align-items:center}
+.pf .pgh{display:flex;justify-content:space-between;align-items:center}.pf .pfam{padding:10px 0 0;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
 .pbact{display:flex;gap:8px;margin-top:16px}.pbsave{width:100%;margin-top:16px}#sbsay:not(:empty){margin-top:12px}
 .pf a.prow{color:inherit;text-decoration:none}
 .pbl .pbrow{align-items:center}.pbl .pbrow a.pk{flex:1;min-width:0;color:inherit;text-decoration:none}

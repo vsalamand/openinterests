@@ -33,6 +33,10 @@ markers = [
     # désélectionne toujours (réforme du 2026-09-21 : le produit éditorial
     # qui les motivait est mort) ; lancés à la main, un skip reste un échec.
     "render: launches a real headless browser; deselected by the ordinary CI lane",
+    # LES PARCOURS DANS UN NAVIGATEUR, EN CI (Vincent, 2026-11-13 : « voie CI navigateur ciblée : oui ») — les tests de
+    # comportement essentiels des parcours (Journal → History, colonne d'un téléphone, position une fois, trade gardé),
+    # lancés par leur propre voie ; le reste du rendu reste hors CI.
+    "journey: an essential journey's behaviour in a real browser, run by the CI's journeys lane",
     # LA VOLATILITÉ RÉELLE — les scènes ont des marchés calmes (`tests/conftest.py`) ; un test qui lit les
     # bougies journalières gardées pour la taille d'un ordre le dit.
     "real_volatility: reads the kept Daily candles for an order's size instead of the scenes' quiet markets",
