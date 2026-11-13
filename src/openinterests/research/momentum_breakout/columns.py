@@ -86,13 +86,13 @@ def _rc(words: str) -> dict:
 
 _PROPOSED = {
     #: EXPLORE (§4.1): the ideas, then the readings that feed them
-    "explore": (IDEAS_ALL, _rc("Spot buying, perps selling"), _rc("Positions opening into the drop"),
+    "explore": (IDEAS_ALL, _rc("Spot buying, perps selling"), _rc("OI rising as price falls"),
                 _rc("Heavy volume")),
     "overview": ({"metric": "volume_x", "order": "highest"}, {"metric": "price_change", "order": "highest"},
                  {"metric": "oi_change", "order": "highest"}, {"metric": "funding", "order": "lowest", "window": "%/yr"}),
     #: THE FOUR CASES SIDE BY SIDE, none put forward: ranked by Price %, its sign and Open interest %'s held
-    "pxoi": tuple(_rc(r) for r in ("Positions opening into the rise", "Positions opening into the drop",
-                                   "Positions closing into the rise", "Positions closing into the drop")),
+    "pxoi": tuple(_rc(r) for r in ("OI rising as price rises", "OI rising as price falls",
+                                   "OI falling as price rises", "OI falling as price falls")),
     #: FLOWS' SPOT FLOOR (§0quater.5): the three columns ranked by CVD Spot % hold a spot volume of at least $1M over
     #: their period, written under their title and changed in « Combined with »
     "flows": ({"metric": "spot_cvd_pct", "order": "highest", "where": [dict(SPOT_FLOOR)]},
@@ -1095,7 +1095,7 @@ CSS = """
 .chd{display:flex;align-items:center;gap:4px;min-width:0;padding:10px 12px 10px 16px;border-bottom:1px solid var(--oi-line)}
 .chd.named{border-bottom:0;padding-bottom:2px}.chd.named .ctitle{max-width:78%}
 .chd2{display:flex;padding:0 12px 8px 14px;border-bottom:1px solid var(--oi-line)}
-.ctitle{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:62%;padding:0;border:0;background:none;
+.ctitle{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;max-width:none;padding:0;border:0;background:none;
  color:var(--oi-text);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .ctn{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cdsc{margin-top:-8px;padding:0 12px 9px 16px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-xs);color:var(--oi-sub);

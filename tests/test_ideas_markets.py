@@ -42,7 +42,7 @@ def test_explore_opens_a_profile_that_kept_nothing_its_ideas_then_the_readings_t
     assert got["view"] == "explore"
     #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review)
     assert [columns.title(c) for c in columns.view_columns(got)] == [
-        "Trade Ideas", "Spot buying, perps selling", "Positions opening into the drop", "Heavy volume"]
+        "Trade Ideas", "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
     assert [v for v, _ in columns.VIEWS] == ["explore", "overview", "pxoi", "flows", "mine"]
 
 
@@ -137,7 +137,7 @@ def test_markets_draws_explore_and_hands_the_ideas_to_its_script():
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert data["ideas"][0] == {k: IDEAS[0][k] for k in ("id", "coin", "direction", "strategy", "name", "close_ms")}
     assert data["strategies"] == STRATS and data["untraded"] == ["xyz:NVDA"]
-    assert data["readings"]["Positions opening into the drop"]["reading"] == "Positions opening into the drop"
+    assert data["readings"]["OI rising as price falls"]["reading"] == "OI rising as price falls"
     assert data["rfacts"]["Spot buying, perps selling"] == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
     assert "Short build-up" not in data["readings"]
     assert 'id="oitabs"' not in page

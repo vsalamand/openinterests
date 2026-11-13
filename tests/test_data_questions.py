@@ -72,7 +72,7 @@ def _two(day=None, four=None, **k) -> dict:
     ("ZEC", "No confirmed trend 1D · 4H downtrend", "4H oversold", "Usual volume"),
     ("xyz:SOXL", "No confirmed trend · 1D and 4H", "", "Usual volume"),
     ("xyz:HOOD", "Downtrend 1D · no confirmed 4H trend", "", "Usual volume"),
-    ("IMX", "Downtrend 1D · no confirmed 4H trend", "", "Heavy volume · 21× the usual"),
+    ("IMX", "Downtrend 1D · no confirmed 4H trend", "", "Heavy volume · 21.4× the usual"),
     ("xyz:OURA", "No confirmed trend · 1D and 4H", "", "Heavy volume · 286× the usual"),
 ])
 def test_the_six_contrasted_cases_read_as_the_rules_decided(coin, price, line2, activity):
@@ -184,19 +184,22 @@ def test_activity_is_notable_from_twice_the_usual_and_when_thin():
     #: UNUSUAL BY DEFINITION (fourth review): notable
     assert act("0.5") == rd.said("Thin volume · 0.5× the usual", rd.HOT)
     assert act("9.94")["words"] == "Heavy volume · 9.9× the usual"
-    assert act("9.96")["words"] == "Heavy volume · 10× the usual"                          # never « 10.0× »
+    assert act("9.96")["words"] == "Heavy volume · 10.0× the usual"                        # as Markets says it
     assert act("0.04")["words"] == "Thin volume · <0.1× the usual"                         # never « 0.0× »
     assert rd.activity(_f(volume_x={"4h": D(3)}), "24h") == rd.said(rd.NOT_AVAILABLE, rd.NA)  # its period only
-    assert [rd.times(x) for x in ("2.061", "21.448", "286.319", "10")] == ["2.1×", "21×", "286×", "10×"]
+    from openinterests.research.momentum_breakout import columns
+    #: ONE OBJECT, ONE FIGURE: the multiple exactly as Markets and the detail say it
+    assert [rd.times(x) for x in ("2.061", "21.448", "286.319", "10")] == ["2.1×", "21.4×", "286×", "10.0×"]
+    assert all(rd.times(x) == columns.value_text("volume_x", D(x)) for x in ("2.061", "21.448", "286.319", "10"))
 
 
 def test_positioning_says_opening_or_closing_into_the_price_s_move_never_who():
     pos = lambda oi, px=None: rd.positioning(_f(oi_change={"1h": D(oi)}, price_change={"1h": D(px)} if px else {}), "1h")  # noqa: E731
-    assert pos("-3.5", "-3.2") == rd.said("Positions closing into the drop", rd.HOT)
-    assert pos("2", "1")["words"] == "Positions opening into the rise"
-    assert pos("-2", "1")["words"] == "Positions closing into the rise" and pos("2", "-1")["words"] == "Positions opening into the drop"
+    assert pos("-3.5", "-3.2") == rd.said("OI falling as price falls", rd.HOT)
+    assert pos("2", "1")["words"] == "OI rising as price rises"
+    assert pos("-2", "1")["words"] == "OI falling as price rises" and pos("2", "-1")["words"] == "OI rising as price falls"
     assert pos("1.99", "-5") == rd.said("Positioning steady", rd.USUAL) and pos("-1.99")["words"] == "Positioning steady"
-    assert pos("4")["words"] == "Positions opening"                                         # the price's move not read
+    assert pos("4")["words"] == "OI rising"                                         # the price's move not read
     assert rd.positioning(_f(price_change={"1h": D(1)}), "1h")["words"] == rd.NOT_AVAILABLE
     every = {pos(o, p)["words"] for o in ("-5", "-1", "1", "5") for p in ("-1", "1", None)}
     assert not any(re.search(r"\b(longs?|shorts?)\b", w, re.I) for w in every)
@@ -331,9 +334,9 @@ def test_data_s_collapsed_rows_say_words_only_and_each_detail_one_source():
     #: THE PERIOD-BOUND QUESTIONS: one line per period, the band shows one
     act = html.split('data-q="activity"')[1].split("</summary>")[0]
     assert re.findall(r'data-p="(\w+)"', act) == ["1h", "4h", "24h", "7d"]
-    assert '<span class="s hot" data-p="24h"><span class="w">Heavy volume · 21× the usual</span>' in act
+    assert '<span class="s hot" data-p="24h"><span class="w">Heavy volume · 21.4× the usual</span>' in act
     pos = html.split('data-q="positioning"')[1].split("</summary>")[0]
-    assert '<span class="s hot" data-p="24h"><span class="w">Positions closing into the drop</span>' in pos
+    assert '<span class="s hot" data-p="24h"><span class="w">OI falling as price falls</span>' in pos
     assert '<span class="s na" data-p="1h"><span class="w">Not available</span>' in pos
     #: THE VALUES LIVE IN THE DETAIL, with their colours
     assert '<span class="mn">Open interest % · 24h</span><span class="mv"><b class="neg">−3.5%</b>' in html

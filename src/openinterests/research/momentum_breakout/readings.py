@@ -193,13 +193,11 @@ def said(words: str, tone: str, line2: str = "", *, read: "bool | None" = None) 
 
 
 def times(x) -> str:
-    """« 2.1× », « 21× », « 286× »: the multiple exact — one decimal under 10×, whole from 10× up."""
-    from decimal import ROUND_HALF_UP, Decimal
+    """« 2.1× », « 21.4× », « 286× »: the multiple SAID AS MARKETS AND THE DETAIL SAY IT (`columns.value_text`, one decimal
+    under 100×; lot 2 review: « 21× » beside Markets' « 21.4× » was one object, two figures); « <0.1× » under it."""
+    from . import columns
     x = _d(x)
-    one = x.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-    if one >= 10:
-        return f"{x.quantize(Decimal('1'), rounding=ROUND_HALF_UP)}×"
-    return f"{one}×" if one > 0 else "<0.1×"
+    return "<0.1×" if x < _d("0.05") else columns.value_text("volume_x", x)
 
 
 def trend(f: dict, unit: str) -> "str | None":
@@ -277,15 +275,15 @@ def activity(f: dict, window: str) -> dict:
 
 def positioning(f: dict, window: str) -> dict:
     """POSITIONING CHANGE: open contracts moving 2 % or more on the period, with the price's direction — « Positions
-    opening / closing into the rise / drop »; never « longs » or « shorts » (open interest does not say who). Else
+    rising / falling as price rises / falls » (Coinglass's own terms: « OI rising, price falling »); never « longs » or « shorts » (open interest does not say who). Else
     « Positioning steady »."""
     oi, px = _at(f, "oi_change", window), _at(f, "price_change", window)
     if oi is None:
         return said(NOT_AVAILABLE, NA)
     if abs(oi) < OI_MOVE:
         return said("Positioning steady", USUAL)
-    into = "" if px is None or px == 0 else " into the rise" if px > 0 else " into the drop"
-    return said(("Positions opening" if oi > 0 else "Positions closing") + into, HOT)
+    into = "" if px is None or px == 0 else " as price rises" if px > 0 else " as price falls"
+    return said(("OI rising" if oi > 0 else "OI falling") + into, HOT)
 
 
 THIN_SPOT = "Spot volume too thin to read"
@@ -402,13 +400,13 @@ def _at_most(metric: str, x) -> dict:
 
 #: words → (question, ranked metric, order, conditions)
 ANSWERS = {
-    "Positions opening into the rise": ("positioning", "oi_change", "highest",
+    "OI rising as price rises": ("positioning", "oi_change", "highest",
                                         (_at_least("oi_change", OI_MOVE), _sign("price_change", "above"))),
-    "Positions opening into the drop": ("positioning", "oi_change", "highest",
+    "OI rising as price falls": ("positioning", "oi_change", "highest",
                                         (_at_least("oi_change", OI_MOVE), _sign("price_change", "below"))),
-    "Positions closing into the rise": ("positioning", "oi_change", "lowest",
+    "OI falling as price rises": ("positioning", "oi_change", "lowest",
                                         (_at_most("oi_change", -OI_MOVE), _sign("price_change", "above"))),
-    "Positions closing into the drop": ("positioning", "oi_change", "lowest",
+    "OI falling as price falls": ("positioning", "oi_change", "lowest",
                                         (_at_most("oi_change", -OI_MOVE), _sign("price_change", "below"))),
     "Spot buying, perps selling": ("pressure", "spot_cvd_pct", "highest",
                                    (_at_least("spot_cvd_pct", PRESSURE), _at_most("cvd_perps_pct", -PRESSURE), SPOT_FLOOR)),
@@ -417,14 +415,14 @@ ANSWERS = {
     "Heavy volume": ("activity", "volume_x", "highest", (_at_least("volume_x", HEAVY),)),
 }
 #: WHAT AN ANSWER'S COLUMN SAYS UNDER ITS TITLE: its rule's measures
-ANSWER_FACTS = {"Positions opening into the rise": "OI ≥ +2% · Price ↑", "Positions opening into the drop": "OI ≥ +2% · Price ↓",
-                "Positions closing into the rise": "OI ≤ −2% · Price ↑", "Positions closing into the drop": "OI ≤ −2% · Price ↓",
+ANSWER_FACTS = {"OI rising as price rises": "OI ≥ +2% · Price ↑", "OI rising as price falls": "OI ≥ +2% · Price ↓",
+                "OI falling as price rises": "OI ≤ −2% · Price ↑", "OI falling as price falls": "OI ≤ −2% · Price ↓",
                 "Spot buying, perps selling": "Spot ≥ +2% · Perps ≤ −2% of volume · Binance",
                 "Spot selling, perps buying": "Spot ≤ −2% · Perps ≥ +2% of volume · Binance",
                 "Heavy volume": "Volume ≥ 2× the usual"}
 #: A SAVED COLUMN OF A NAMED SETUP opens as the answer that says it (Markets' views kept, fourth review)
-FORMER = {"Long build-up": "Positions opening into the rise", "Short build-up": "Positions opening into the drop",
-          "Short covering": "Positions closing into the rise", "Long unwinding": "Positions closing into the drop",
+FORMER = {"Long build-up": "OI rising as price rises", "Short build-up": "OI rising as price falls",
+          "Short covering": "OI falling as price rises", "Long unwinding": "OI falling as price falls",
           "Spot bid": "Spot buying, perps selling", "Spot offer": "Spot selling, perps buying",
           "Volume spike": "Heavy volume"}
 

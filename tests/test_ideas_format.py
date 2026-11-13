@@ -35,10 +35,10 @@ def _c(m, op, v):
 
 FROZEN = {
     "pxoi": [_rc(n, "oi_change", o, [_c("oi_change", op, v), _sign("price_change", p)])
-             for n, o, op, v, p in (("Positions opening into the rise", "highest", "at_least", "2", "above"),
-                                    ("Positions opening into the drop", "highest", "at_least", "2", "below"),
-                                    ("Positions closing into the rise", "lowest", "at_most", "-2", "above"),
-                                    ("Positions closing into the drop", "lowest", "at_most", "-2", "below"))],
+             for n, o, op, v, p in (("OI rising as price rises", "highest", "at_least", "2", "above"),
+                                    ("OI rising as price falls", "highest", "at_least", "2", "below"),
+                                    ("OI falling as price rises", "lowest", "at_most", "-2", "above"),
+                                    ("OI falling as price falls", "lowest", "at_most", "-2", "below"))],
     "flows": [{"metric": "spot_cvd_pct", "order": "highest", "where": [FLOOR]}, {"metric": "cvd_perps", "order": "highest"},
               _rc("Spot buying, perps selling", "spot_cvd_pct", "highest",
                   [_c("spot_cvd_pct", "at_least", "2"), _c("cvd_perps_pct", "at_most", "-2"), FLOOR]),
