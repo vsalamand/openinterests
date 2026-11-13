@@ -572,11 +572,14 @@ document.querySelectorAll('[data-sk="cvd"]').forEach(function(e){
     //: ONE DECIMAL, AS THE SERVER WRITES IT (`columns.pct`; fourth review)
     if(dq&&as&&sh!==null)as.textContent=Math.abs(q1(sh)).toFixed(1)+"% of vol.";
     oiSk.fill(e,msig(c.usd)+(s===null||dq?"":" <em>"+sg(s)+Math.abs(s)+"% of volume</em>"),tone(c.usd));
+    //: THE VOLUME THE SHARE IS OF, ITS OWN (`asset_page`, `data-svol`; sixth review): one object, one figure
+    document.querySelectorAll("[data-svol]").forEach(function(v){oiSk.fill(v,msig(c.vol).replace("+",""));});
     //: CROSSED WITH THE PERPS' SHARE ONLY OVER THE SAME WINDOW (its end, `data-end`) AND ABOVE THE SPOT FLOOR
     //: UNDER THE SPOT FLOOR « too thin to read » (read, usual); WINDOWS NOT ENDING TOGETHER, not crossed: « fail »
     //: THE SHARE AS SHOWN, one decimal (lot 2, fifth review: thresholds judge the figure read)
     oiIQ("cvd",sh===null?null:q1(sh),function(q){return c.vol<(+q.dataset.floor||0)?"thin":c.end!==+q.dataset.end?"fail":null;});
-  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("cvd",null);});});
+  }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("cvd",null);
+    document.querySelectorAll("[data-svol].oi-sk").forEach(function(v){oiSk.fail(v,v.dataset.fail);});});});
 document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   var v=e.dataset.books.split(" ").map(function(x){var i=x.indexOf(":");return [x.slice(0,i),x.slice(i+1)];});
   Promise.all(v.map(function(x){if(!BOOK[x[0]])throw 0;return getj(BOOK[x[0]].replace("%s",encodeURIComponent(x[1])));})).then(function(bs){

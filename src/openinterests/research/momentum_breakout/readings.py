@@ -363,7 +363,9 @@ def book(f: dict, imbalance=None, *, coin: "str | None" = None) -> dict:
         parts.append("Longs pay" if fr > 0 else "Shorts pay" if fr < 0 else "Neither side pays")
         if fr:
             parts.append(a_year(fr))
-            hot = abs(fr) >= _d(FUNDING_HOT_RATE)
+            #: AS SHOWN, the rate per hour at four decimals (sixth review), as Markets' filter judges it
+            from .columns import as_shown
+            hot = abs(as_shown("funding", fr * 100, "%/h")) >= _d(FUNDING_HOT_RATE) * 100
     if not parts:
         return said(NOT_AVAILABLE, NA)
     return said(" · ".join([parts[0], *(p[0].lower() + p[1:] for p in parts[1:])]), HOT if hot else USUAL)

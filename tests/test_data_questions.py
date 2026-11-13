@@ -580,13 +580,14 @@ def test_a_saved_column_of_a_named_setup_opens_as_data_s_answer():
     assert all(c["name"] == c["reading"] and columns.rule_text(c) == rd.ANSWER_FACTS[c["reading"]] for c in got)
     mine = columns.clean_columns({"columns": [dict(rd.column("Spot bid"), name="My spot", reading="Spot bid")]})
     assert mine["columns"][0]["name"] == "My spot" and mine["columns"][0]["reading"] == "Spot buying, perps selling"
-    changed = dict(rd.column("Short build-up"), name="Short build-up", reading="Short build-up", order="highest")
+    changed = dict(rd.column("Short build-up"), name="Short build-up", reading="Short build-up")
+    changed["where"] = changed["where"][:1]
     kept = columns.clean_columns({"columns": [changed]})["columns"][0]
     assert "reading" not in kept and kept.get("name", "") != "Short build-up" and kept.get("name") in (None, columns.rule_text(kept))
-    long = dict(rd.column("Spot bid"), name="Spot bid", reading="Spot bid", order="lowest")
+    long = dict(rd.column("Spot bid"), name="Spot bid", reading="Spot bid", type="Crypto")
     kept = columns.clean_columns({"columns": [long]})["columns"][0]
     assert "reading" not in kept and "name" not in kept                                   # its rule too long a title
-    own = dict(rd.column("Spot bid"), name="My spot", reading="Spot bid", order="lowest")
+    own = dict(rd.column("Spot bid"), name="My spot", reading="Spot bid", type="Crypto")
     assert columns.clean_columns({"columns": [own]})["columns"][0]["name"] == "My spot"
 
 
@@ -636,3 +637,49 @@ def test_data_s_candle_units_one_spelling_one_order():
     assert text("ADX 14").split()[::2] == ["1H", "4H", "1D", "1W"] and text("RSI 14").split()[::2] == ["1H", "1W"]
     assert text("+DI / −DI 14").split()[0] == "4H" and text("ATR 14").split()[0] == "4H"
     assert ">1h<" in html and ">24h<" in html and "<em>1h</em>" not in html
+
+
+
+def test_funding_per_hour_is_judged_and_shown_at_four_decimals_in_markets_as_in_data():
+    """Sixth review, a regression: « Funding %/h ≥ 0.00375 » rejected a market Data calls notable (0.0050 %/h, 43.8 %
+    APR) — the rate per hour is shown and judged at four decimals, as Data's detail writes it; never « 0.0% »."""
+    from openinterests.research.momentum_breakout import columns
+    f = lambda fr: {"type": "Crypto", "mark": D(1), "funding": D(fr)}  # noqa: E731
+    scope = {"tf": "24h", "types": [], "where": [{"metric": "funding", "unit": "%/h", "op": "at_least", "v": ["0.00375"]}]}
+    assert columns.admit(f("0.00005"), scope) == "in" and columns.admit(f("0.00003"), scope) == "failed"
+    assert columns.value_text("funding", D("0.0050"), "%/h") == "0.0050%" and columns.value_text("funding", D("-0.0030"), "%/h") == "−0.0030%"
+    assert columns.value_text("funding", D("43.8"), "%/yr") == "43.8%"
+    assert rd.book(f("0.00005"), coin="XMR") == rd.said("Longs pay · 43.8% APR", rd.HOT)
+    assert rd.book(f("0.00003"), coin="XMR")["tone"] == rd.USUAL
+    per = columns.per_market({"XMR": {**f("0.00005"), "oi": D(1), "volume": D(1), "oi_change": {}, "src": {}}})["XMR"]
+    assert per["t"]["funding|%/h"] == "0.0050%" and per["v"]["funding|%/h"] == 0.005
+
+
+def test_a_change_rounded_to_nothing_has_no_direction_anywhere():
+    """Sixth review: a price change under 0.005 % reads « 0.00% » in Markets — no arrow —, Data says « OI rising »
+    without a direction, and « Price % > 0 » does not hold: one rule, judged and shown as displayed."""
+    from openinterests.research.momentum_breakout import columns
+    f = _f(mark=D(1), oi_change={"24h": D(3)}, price_change={"24h": D("0.004")})
+    assert columns.value_text("price_change", D("0.004")) == "0.00%"
+    assert rd.positioning(f, "24h")["words"] == "OI rising"
+    assert columns.status(f, {"metric": "oi_change", "window": "24h",
+                              "where": [{"metric": "price_change", "window": "24h", "op": "above", "v": ["0"]}]}) == "failed"
+    rising = dict(rd.answer_column("OI rising as price rises"), window="24h")
+    assert columns.status(f, columns.effective(rising, {"tf": "24h"})) == "failed"
+
+
+def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
+    """Sixth review: sorting « Heavy volume » keeps it that answer — title, rule, « not read »; set to ≥ 3×, it is no
+    longer Data's « Heavy volume » (from 2×): its rule its title."""
+    from openinterests.research.momentum_breakout import columns
+    heavy = dict(columns.PROPOSED["explore"][3])
+    sorted_ = columns.clean_columns({"columns": [dict(heavy, order="lowest")]})["columns"][0]
+    assert sorted_["reading"] == "Heavy volume" and sorted_["name"] == "Heavy volume" and sorted_["order"] == "lowest"
+    assert columns.rule_text(sorted_) == rd.ANSWER_FACTS["Heavy volume"]
+    t = {"AVAX": _f(mark=D(1), volume_x={"24h": D(3)}), "BTC": _f(mark=D(1))}
+    assert columns.not_read(t, sorted_, columns.ranked(t, sorted_)[1]) == 1                  # BTC: its multiple unread
+    three = dict(heavy, where=[dict(heavy["where"][0], v=["3"])])
+    got = columns.clean_columns({"columns": [three]})["columns"][0]
+    assert "reading" not in got and got["name"] == "Volume × ≥ 3×" == columns.rule_text(got)
+    #: THE SCRIPT THE SAME: the order no longer drops the reading, a change gives the rule as title
+    assert '(s.order||"highest")!==want.order' not in columns.SCRIPT and "if(s.name===was)" in columns.SCRIPT

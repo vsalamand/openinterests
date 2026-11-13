@@ -435,6 +435,8 @@ def test_data_says_not_available_when_a_read_fails_or_its_windows_differ(tmp_pat
     p.click('.dq[data-q="pressure"] > summary')
     spot = p.locator('.dq .mr[data-p="24h"]:has-text("CVD Spot $") .mv').inner_text()
     assert " ".join(spot.split()) == "20.0% of vol. +$1.2M"                              # one decimal, as the server
+    #: THE VOLUME THAT SHARE IS OF, THE BROWSER'S OWN, in its row (sixth review): $1.2M is 20.0 % of $6.0M
+    assert p.locator('.dq .mr[data-p="24h"]:has-text("Volume Spot $") .mv').inner_text() == "$6.0M"
     p.click('.dq[data-q="book"] > summary')
     assert p.inner_text('.dq[data-q="book"] .mr:has-text("OB depth") .mv') == "Not available"
     srv.server.shutdown()

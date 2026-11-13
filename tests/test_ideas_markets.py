@@ -79,7 +79,8 @@ def test_a_reading_s_column_keeps_its_reading_only_while_it_is_that_reading():
     assert columns.clean_columns({"columns": [spot]})["columns"][0]["reading"] == "Spot buying, perps selling"
     changed = dict(spot, where=spot["where"][:2])
     assert "reading" not in columns.clean_columns({"columns": [changed]})["columns"][0]
-    assert "reading" not in columns.clean_columns({"columns": [dict(spot, order="lowest")]})["columns"][0]
+    #: SORTED, IT IS STILL THAT ANSWER (lot 2, sixth review): the order is not part of the reading
+    assert columns.clean_columns({"columns": [dict(spot, order="lowest")]})["columns"][0]["reading"] == spot["reading"]
 
 
 def test_trade_ideas_newest_first_each_with_its_side_and_its_strategy():

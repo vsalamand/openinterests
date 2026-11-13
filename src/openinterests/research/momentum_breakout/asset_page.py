@@ -288,7 +288,13 @@ def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin
                 else:
                     rows.append(_na(label, w))
             vs = at("volume_spot", w)
-            rows += [_mr(f"Volume Spot $ · {w}", h(ui.money_short(vs)), period=w)] if vs is not None else []
+            if w == "24h" and cvd_pair and at("spot_cvd", w) is None:
+                #: THE VOLUME THE BROWSER'S SHARE IS OF (lot 2, sixth review): its own six 4H candles', written by it in
+                #: this row — one object, one figure —, never the pass's beside a share of another volume
+                rows.append(f'<div class="mr" data-p="{w}"><span class="mn">Volume Spot $ · {w}</span><span class="mv">'
+                            f'<b class="oi-sk" data-svol data-fail="{rd.NOT_AVAILABLE}" aria-busy="true"></b></span></div>')
+            elif vs is not None:
+                rows.append(_mr(f"Volume Spot $ · {w}", h(ui.money_short(vs)), period=w))
             live = ""
             if _cvd_live(f, w, cvd_pair, perps_end):
                 #: TWO WINDOWS CROSSED ONLY WHEN THEY END AT THE SAME INSTANT: the browser's six closed 4h candles

@@ -263,10 +263,17 @@ def number(text) -> "Decimal | None":
 MONEY = ("oi", "volume", "volume_usd", "volume_spot", "spot_cvd", "cvd_perps")
 
 
-def as_shown(metric: str, x) -> "Decimal | None":
+#: FUNDING'S RATE PER HOUR OR PER 8 HOURS, FOUR DECIMALS (lot 2, sixth review): as Data's detail writes it (« 0.0050%/h »)
+#: — never « 0.0% »; per year, the APR's one
+RATE_UNITS = ("%/h", "%/8h")
+
+
+def as_shown(metric: str, x, window: "str | None" = None) -> "Decimal | None":
     if x is None:
         return None
     x = D(str(x))
+    if metric == "funding":
+        return x.quantize(D("0.0001") if window in RATE_UNITS else D("0.1"))
     if metric == "volume_x":
         return x.quantize(D("0.1") if abs(x) < 100 else D("1"))
     if metric in MONEY:
@@ -275,7 +282,8 @@ def as_shown(metric: str, x) -> "Decimal | None":
                 return (x / size).quantize(D("0.1")) * size
         return x.quantize(D("1"))
     q = x.quantize(D("0.1"))
-    #: A SMALL CHANGE KEEPS ITS SIGN as `value_text` writes it (« ↑ 0.04% »), two decimals
+    #: A SMALL CHANGE KEEPS ITS SIGN as `value_text` writes it (« ↑ 0.04% »), two decimals; under 0.005 % it is 0.00 %, no
+    #: direction anywhere (sixth review)
     return x.quantize(D("0.01")) if q == 0 and x != 0 and metric not in ("rsi", "adx") else q
 
 
@@ -314,7 +322,7 @@ def status(f: dict, spec: dict, *, shown: bool = True) -> str:
         held.append(None if not f.get("type") else f["type"] == spec["type"])
     for metric, window, op, v in conditions_of(spec):
         #: AS SHOWN for Markets (`as_shown`); a strategy's own judge (`readings.judge`) reads the value itself
-        x = as_shown(metric, value(f, metric, window)) if shown else value(f, metric, window)
+        x = as_shown(metric, value(f, metric, window), window) if shown else value(f, metric, window)
         held.append(None if x is None else holds(x, op, v))
     if False in held:
         return "failed"
@@ -370,7 +378,8 @@ def admit(f: dict, scope: "dict | None", *, cats_read: bool = True) -> str:
         elif f["type"] not in types:
             return "failed"
     for c in (scope or {}).get("where") or ():
-        x = as_shown(c["metric"], value(f, c["metric"], crit_window(c, (scope or {}).get("tf") or "24h"), c.get("source")))
+        w = crit_window(c, (scope or {}).get("tf") or "24h")
+        x = as_shown(c["metric"], value(f, c["metric"], w, c.get("source")), w)
         if x is None:
             unknown = True
         elif not holds(x, c["op"], c["v"]):
@@ -509,23 +518,27 @@ def clean_columns(doc) -> dict:
             col = clean_columns({"columns": [_rc(_readings.FORMER[r])]})["columns"][0]
             if own and own != r:
                 col["name"] = own
-        elif r in _readings.FORMER and col.get("name") == r:
-            #: CHANGED SINCE, it is a plain column: the setup's name, which no longer says it, gives way to its rule
+        elif r in _readings.ANSWERS and _same_reading(col, r, _readings.answer_column(r)):
+            col["reading"] = r
+        elif (r in _readings.FORMER or r in _readings.ANSWERS) and col.get("name") == r:
+            #: CHANGED SINCE, it is a plain column: the setup's or the answer's name, which no longer says it (Data says
+            #: « Heavy volume » from 2×, never from 3×), gives way to its rule — ≤ 32 characters — or its metric's
+            #: (lot 2, fifth and sixth reviews)
             rule = rule_text(col)
             if rule and len(rule) <= MAX_NAME:
                 col["name"] = rule
             else:
                 del col["name"]
-        elif r in _readings.ANSWERS and _same_reading(col, r, _readings.answer_column(r)):
-            col["reading"] = r
         out.append(col)
     phone = (doc or {}).get("phone", 0)
     return {"columns": out, "phone": phone if isinstance(phone, int) and 0 <= phone < len(out) else 0}
 
 
 def _same_reading(col: dict, name: str, want: dict) -> bool:
+    """Is the column still the reading: its metric and its conditions — THE ORDER IS NOT PART OF IT (lot 2, sixth
+    review: sorting an answer's column kept it that answer)."""
     cond = lambda xs: [(x["metric"], x["op"], list(x["v"])) for x in xs]          # noqa: E731
-    return (col["metric"], col["order"]) == (want["metric"], want["order"]) and not col.get("filter") \
+    return col["metric"] == want["metric"] and not col.get("filter") \
         and cond(col.get("where") or []) == cond(want["where"]) and col.get("type", "All") == "All"
 
 
@@ -769,7 +782,7 @@ def pct(x, places="0.1") -> str:
     return ("−" if q < 0 else "") + f"{abs(q)}%"
 
 
-def value_text(metric: str, x) -> str:
+def value_text(metric: str, x, window: "str | None" = None) -> str:
     if metric == "volume_x":
         #: « 1.4× », « 434× »: a ratio, one decimal under 100
         q = D(str(x)).quantize(D("0.1") if abs(x) < 100 else D("1"))
@@ -780,13 +793,18 @@ def value_text(metric: str, x) -> str:
         return ("+" if x > 0 else "−" if x < 0 else "") + ui.money_short(abs(x))
     if metric in ("rsi", "adx"):
         return f"{D(str(x)).quantize(D('0.1'))}"
+    if metric == "funding" and window in RATE_UNITS:
+        q = as_shown(metric, x, window)
+        return f'{"−" if q < 0 else ""}{abs(q)}%'
     #: A VALUE TOO SMALL FOR ONE DECIMAL KEEPS ITS SIGN (independent review: « OI 0.0% » under « Open interest % > 0 »):
-    #: two decimals, then « <0.01% »
+    #: two decimals; ROUNDED TO 0.00 %, NO DIRECTION (lot 2, sixth review): « 0.00% », as the thresholds judge it
     q = D(str(x)).quantize(D("0.1"))
     small = q == 0 and x != 0
     if small:
         q = D(str(x)).quantize(D("0.01"))
-    said = (f"<0.01%" if small and q == 0 else f"{abs(q)}%")
+        if q == 0:
+            return "0.00%"
+    said = f"{abs(q)}%"
     if metric in ("spot_cvd_pct", "cvd_perps_pct"):
         return ("+" if x > 0 else "−" if x < 0 else "") + said if small else ("+" if x > 0 else "") + pct(x)
     if metric in ("funding", "volatility"):
@@ -854,7 +872,7 @@ def second(f: dict, spec: dict) -> "str | None":
     for c in spec.get("where") or ():
         if c["metric"] != spec["metric"]:
             x = value(f, c["metric"], c.get("window"))
-            return None if x is None else f'{METRICS[c["metric"]]["short"]} {value_text(c["metric"], x)}'
+            return None if x is None else f'{METRICS[c["metric"]]["short"]} {value_text(c["metric"], x, c.get("window"))}'
     return None
 
 
@@ -896,7 +914,8 @@ def row(coin: str, f: dict, *, spec: dict, state: str = "", href: "str | None" =
     return (f'<{tag_} class="row cr{" here" if here else ""}"{f" href={chr(34)}{h(href)}{chr(34)}" if href else ""}'
             f' data-net="{h(net)}" data-coin="{h(coin)}">{ui.logo(coin)}<div class="mid"><div class="name">{ui.name(coin)}'
             f'{tag(state)}</div>{px}</div>'
-            f'<div class="end"><div class="px cv{tone(m, v)}">{h(value_text(m, v))}</div>'
+            f'<div class="end"><div class="px cv{tone(m, as_shown(m, v, spec.get("window")))}">'
+            f'{h(value_text(m, v, spec.get("window")))}</div>'
             + (f'<div class="sub lv">{h(under)}</div>' if under else "") + f'</div></{tag_}>')
 
 
@@ -915,7 +934,8 @@ def ideas_of(ideas, spec: dict, table: dict, *, scope: "dict | None", strategies
             continue
         f = table.get(i["coin"])
         ok = f is not None and admit(f, scope, cats_read=cats_read) == "in" and all(
-            (x := as_shown(c["metric"], value(f, c["metric"], crit_window(c, (scope or {}).get("tf") or "24h")))) is not None
+            (x := as_shown(c["metric"], value(f, c["metric"], cw := crit_window(c, (scope or {}).get("tf") or "24h")), cw))
+            is not None
             and holds(x, c["op"], c["v"]) for c in spec.get("where") or ())
         if ok:
             shown.append(i)
@@ -1291,7 +1311,7 @@ function ranked(s){s=effective(s);var k=key(s.metric,s.window,s.source),sg=(s.or
 function wword(s){if(s.reading)return null;var w=s.metric==="funding"?(s.window||"%/yr"):null;return s.name?(w?M[s.metric].name+" · "+w:M[s.metric].name):w;}
 function slug(c){return c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");}
 function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.states[c]||"",href=D.hrefs[c]||"/asset/"+slug(c)+"/?from="+i,t=href?"a":"div";
-  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!x)?"":(x>0?" pos":" neg"),
+  var tone=(s.metric==="oi"||s.metric==="volume_usd"||s.metric==="volume_spot"||s.metric==="volume_x"||s.metric==="rsi"||s.metric==="adx"||s.metric==="volatility"||!sv(f,k))?"":(sv(f,k)>0?" pos":" neg"),
     u=(s.where||[]).length?second(f,s):s.source&&s.source!==M[s.metric].source?"":level(f,s);
   var net=(D.off||[]).indexOf(c)>=0?"main":(D.net||"main"),px=net==="main"?'<div class="sub cp" data-px>'+esc(f.px)+"</div>"
    :'<div class="sub cp oi-sk" data-px aria-busy="true"></div>';
@@ -1530,7 +1550,9 @@ function menu(btn,i,draft){var s=JSON.parse(JSON.stringify(draft||C.columns[i]))
     read();s.where=where.filter(function(c){return (c.v[0]||"").trim();});if(!s.where.length)delete s.where;
     if(!(s.name||"").trim())delete s.name;
     if(s.reading){var want=D.readings[s.reading],cs=function(xs){return JSON.stringify((xs||[]).map(function(c){return [c.metric,c.op,c.v];}));};
-      if(s.metric!==want.metric||(s.order||"highest")!==want.order||s.filter||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where))delete s.reading;}
+      //: THE ORDER IS NOT PART OF IT (`columns._same_reading`); changed otherwise, its name gives way to its rule
+      if(s.metric!==want.metric||s.filter||(s.type&&s.type!=="All")||cs(s.where)!==cs(want.where)){var was=s.reading;delete s.reading;
+        if(s.name===was){var ru=rule(effective(s));if(ru&&ru.length<=D.max[2])s.name=ru;else delete s.name;}}}
     n=copy();if(draft)n.columns.push(s);else n.columns[i]=s;n.phone=draft?n.columns.length-1:i;save(n,p.querySelector(".psay"));};}
 B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
   if(a==="add")return menu(b,C.columns.length,{metric:"price_change",order:"highest",window:"24h"});
@@ -1664,16 +1686,16 @@ def per_market(table: dict) -> dict:
                 key = f"{m}|{w or ''}"
                 vals[key] = None if x is None else float(x)
                 #: THE VALUE AS SHOWN, where it differs, for the script's thresholds (`as_shown`); ranking keeps the value
-                if x is not None and as_shown(m, x) != x:
-                    sh[key] = float(as_shown(m, x))
+                if x is not None and as_shown(m, x, w) != x:
+                    sh[key] = float(as_shown(m, x, w))
                 if x is not None:
-                    texts[key] = value_text(m, x)
+                    texts[key] = value_text(m, x, w)
                 for src in spec["sources"][1:] if spec["sources"][0] == spec["source"] else ():
                     y = value(f, m, w, src)
                     if y is not None:
-                        vals[f"{key}|{src}"], texts[f"{key}|{src}"] = float(y), value_text(m, y)
-                        if as_shown(m, y) != y:
-                            sh[f"{key}|{src}"] = float(as_shown(m, y))
+                        vals[f"{key}|{src}"], texts[f"{key}|{src}"] = float(y), value_text(m, y, w)
+                        if as_shown(m, y, w) != y:
+                            sh[f"{key}|{src}"] = float(as_shown(m, y, w))
         under = {m: ui.money_short(f[l]) for m, l in LEVEL.items() if f.get(l) is not None}
         if oi_total and f.get("oi") is not None:
             under["oi"] = pct(f["oi"] / oi_total * 100)
