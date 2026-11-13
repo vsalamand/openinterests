@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "playbook-builder": "dfad596fcf11e188503d9892fc95b421a82e9ed0b920bc6e1de58fe4b1bac097",
-  "playbook-fiche": "e0393d27dc8911e39934e195bfcbcdd13194ea1d0e79cf390fe2b1b65e85e07d",
-  "playbook-list": "8884d2e2c55caab175e0ec5058dc4e78496f4b1e9525597030408731f59f3a8b",
-  "playbook-new": "18332196980cc80152d7a3bcd62e6faed38004a8a6425ce4edc8e36faac34cf1",
+  "playbook-builder": "d4b4985d0c707ffe56a07f93446ff4fc333919549f8cbe231d44b33a1cbeb140",
+  "playbook-fiche": "1f60dff379ab634b4bdb17f20a157f49360d25fd68eb93b8f748b2988a937a44",
+  "playbook-list": "98bd0032f19203ad3c6dca42c6873b5c5b2fcb58923110523b6335e68e64e636",
+  "playbook-new": "090f321d08b6d7a420e60bad311776f5db0665a37699b051df737e27d7146bb7",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -81,6 +81,20 @@
   ],
   "from": "PR #1305, lot 4 screens (Strategies library, Playbook, strategy page, Builder), validated together with lot 2",
   "head": "6995692d",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot3_desktop_nav_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Je valide » — the lot 3 screens at cb6a8dae, with the four deviations named (Set my risk in the account menu, the network without a dot, Settings reduced to Notifications, Other spot named without a value) and the phone's Risk kept as its validated mockup",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-list",
+   "playbook-new"
+  ],
+  "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
+  "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
  }
 }

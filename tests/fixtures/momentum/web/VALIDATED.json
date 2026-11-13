@@ -227,23 +227,23 @@
  },
  "chart_library_sha256": "c0992580867c4912cc9385b3c2728315bcc1a76c7f1087dca908430fccdf31d7",
  "states": {
-  "journal": "f8730fa269943f00b7da82f9fc2a1409519ceb998ca6bace7345c1c170cfec73",
+  "journal": "44fa8cd85c1497c19426aefcd77a63defe70c38f5ab7602d21349b1c124b34e0",
   "performance": "0151f5b3b0ea5fb939eea8132261a8a0911de5f6cf48ffc0414b8bf1ce197d01",
-  "plan-after-the-fill": "5eb230c3be127d098b5af37580e88438616b535893ff07c2b339ec5b11543c62",
-  "plan-before-the-trade": "b00c98685c1ce2943bcf979ff3f0aac0056f930ddfb132de61015582a56021b8",
-  "plan-valid-again": "b5440f5ed5f623f675b2f5a31a93c107e3195aacb7b324c9214a52d1cde791ec",
-  "portfolio-risk-set": "2f054edf83c1a156ae1bbed5297283475761baa63d04ee8dd1cb87e6883606d8",
-  "portfolio-risk": "75241649ec9d4200962f6d7eea7cc07b2738d37f4cdcd1bcbcdb40253d3bb6ef",
-  "portfolio-settings": "f81ce47addc59e5d772ba49f94ad65f713b23246dfb76821d50524771317a8dc",
-  "position-sui": "892bd9bc6d745d1cb22b395241ecb16863b0b6325189e21965b184fa2d4016ab",
-  "positions": "9c6e1373ec681a8269a5e057ae4b1e845ee6baeef8fe22ee969b43eb3b3ba4c3",
-  "profile-notifications-close": "6c5e24d3e4e73b169899db8a7f653023c32b7421f63b70052ae92c96832a46ea",
-  "profile-notifications-times": "9a6e0903075b2d57693bb65e62ef0ee7900fc35f52d70b60291626c943afa146",
+  "plan-after-the-fill": "cfb65830df59bdabcc4ef18c29c12bda74cf8d8daf5a2da671e700b4a2c343ba",
+  "plan-before-the-trade": "990f46ed3825237dc361cf01cd31afb82a053461c6f6cbb348f37ade25bf2edc",
+  "plan-valid-again": "564668b0f4f1be7878afa785a5af39c2e99e3056575ca2997f39cf9128169153",
+  "portfolio-risk-set": "912d67e6435e3fcedebb32f389a109967a54e32f6f2f8b8cb2b53785834c94c2",
+  "portfolio-risk": "a8a0e2091837d8e5d94e107193ee1c76f48ae4f0b6a7966f6bf970e606f18bf4",
+  "portfolio-settings": "62fb3878083ade44c880f9762938b356c920b85a495ac075ab19399602804ba4",
+  "position-sui": "a58f6cf341075aa3f11f094e96814874724f85fe91e1b537b0073c21aa4a9d94",
+  "positions": "52c85ab8d3214d1745cc003af14704833d720a08a654e4a4bc41a7595564bb69",
+  "profile-notifications-close": "2ed212791069adec85bdf224d9650b5d8a184cce9215a85eb22042d1b9c66287",
+  "profile-notifications-times": "86bad0327df1be88ae79638261eddbcf5a2d912e01c0f6e8de00092a1f156f22",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
-  "screener-0601": "c286fd6341ed2d9471cfafe97cae60b6a0ae84eb7245ae75e62c674edb6e08f4",
-  "screener": "10fa227c563ad17c7248de9b5c9d9c25746328a2c1e1ac4b195350b976be920d",
-  "search": "c74c1597cc8be2fda214611fbf4d71ef173c75c011fb5b2536af97e37f28bd2b",
-  "trade-closed": "1fccb2ce532870a00d54ccd20915d8833cf1e37888616369240794b0d2b412e9"
+  "screener-0601": "e5f124aa15fdca6ce5fb04facce853eff40f70c0dc1db54b8d71519d817dba69",
+  "screener": "7a36d40064f73709956913d6f367476101b130e886dce1fb3ee6e9e6856a7274",
+  "search": "4b3b835f1aa7ce460491e7dba39b1e25910117dad38490b305ca8beb2376a98c",
+  "trade-closed": "ccfdb4a38118269d40b88758f3a30f54a230d063e13b8c9c7dc8ea3a606c4254"
  },
  "repinned": [
   {
@@ -588,6 +588,31 @@
   ],
   "from": "PR #1304, lot 2 screens (Data, Markets), validated together with lot 4 (#1305 at 6995692d)",
   "head": "99484d3e",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot3_desktop_nav_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Je valide » — the lot 3 screens at cb6a8dae, with the four deviations named (Set my risk in the account menu, the network without a dot, Settings reduced to Notifications, Other spot named without a value) and the phone's Risk kept as its validated mockup",
+  "pages": [
+   "journal",
+   "plan-after-the-fill",
+   "plan-before-the-trade",
+   "plan-valid-again",
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings",
+   "position-sui",
+   "positions",
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "screener",
+   "screener-0601",
+   "search",
+   "trade-closed"
+  ],
+  "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
+  "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
  }
 }

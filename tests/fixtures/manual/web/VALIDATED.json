@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "b8ab9e9143c5428c005f9db193ba0eda3b1cafb4cdc1e82642a6c81b4b1ba084",
-  "asset-empty": "44a14ce6dc4bbfbbdc4e047ece77b96ec4f92c27ffeb0fcc9cc67a370c7be04f",
-  "asset-history": "8058d89a257d1b7ff63eeb17f519a9db6e8ca16133d5034fc42cc6d9ea9c254e",
-  "asset-order-on-the-book": "93a2a72b5b1cc5b3393a1f9541ce2343876abb798c5105be778bf8e7f34f9c76",
-  "asset-position": "0aae62242ff4e1e486520d18143eafef1c8f5d80793f200db0926426b87f7c44",
-  "asset-prepared": "2f740f52d399b24410a77aa1363dcd84e824fa1639dca4b231d0e16e84f16d7a"
+  "asset-confirm": "75bcf84d5103363a2bd95fafc8817435429dcc8b6f1aeee0bb10206cd65ec7b6",
+  "asset-empty": "d9df9f3fb2d7265a09993fac45f1859b11af3b4f01cb79cfe0580dbaf7a6bf7a",
+  "asset-history": "4f704d166ea24b64e7e48b6a3035e5eb06f9b5f68a769ff1dd2c9f7ede721427",
+  "asset-order-on-the-book": "83155b7b0950e480753dd6b3b27965682ada39fdca426f975d6e04fe2fcdbc86",
+  "asset-position": "4a150a9ab17841ab1f16acb3844b4080f94ca4e962e05e561fce491e8ddc317f",
+  "asset-prepared": "125ec1ade1af103714480c7ff45b32f5a58a3f7341d6e9ba9d9958b17943308d"
  },
  "validated": {
   "by": "Vincent",
@@ -266,6 +266,22 @@
   ],
   "from": "PR #1304, lot 2 screens (Data, Markets), validated together with lot 4 (#1305 at 6995692d)",
   "head": "99484d3e",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot3_desktop_nav_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Je valide » — the lot 3 screens at cb6a8dae, with the four deviations named (Set my risk in the account menu, the network without a dot, Settings reduced to Notifications, Other spot named without a value) and the phone's Risk kept as its validated mockup",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
+  "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
  }
 }
