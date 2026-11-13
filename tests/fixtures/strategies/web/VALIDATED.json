@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "20ebd43e1418036f8d8971b8d778debc8524c788b6f8ede9e1e14f34ca229154",
+  "rec-markets": "ab1af394a5d08b4242c0997622dbfdf0f733370dc1748506ce0a445ebc838917",
   "rec-trade-page-conditions-roles": "c44819a86cbf39c04daea74f499bff8453d17d195ec5f9424ba79d360784343a",
   "rec-trade-page-conditions": "51d00587b6c5ebd80adcda6187881a38767320a4a86f57e3a1a86ca4eb98582f",
   "rec-trade-page-thesis-exit": "906ea8b57934e6b5fd1351d4d13b70f4bed0cbf063fde412aacb6571d3b9b17f",
@@ -386,6 +386,17 @@
   ],
   "from": "Review of the journeys (reviews 58) and Vincent's decisions of 2026-11-13, PR #1297: Portfolio's tabs at one place, Stop · Target on a phone, the Testnet mark, the origin said, tables uncut, Trade Ideas empty says its next close; D1 one unrealized P&L, fees and funding apart; D2 one reconstruction of closed trades for the Journal and History, every Journal line opening its trade; D3 a phone lands on rows; the position once on a phone",
   "head": "8344a661",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot1_defects_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Écrans du premier lot #1302 validés sur 6382f62f. »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "PR #1302, screens of lot 1 (review of 2026-11-13 feedback)",
+  "head": "6382f62f",
   "status": "validated by Vincent, 2026-11-13"
  }
 }
