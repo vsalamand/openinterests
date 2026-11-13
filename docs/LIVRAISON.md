@@ -276,6 +276,7 @@ réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appli
 
 | étape | contrôles | outil, et comment il se déclenche |
 |---|---|---|
+| **Recherche avant toute proposition** (avant d'offrir des options à Vincent, de lui demander de trancher, ou de fixer une règle, un libellé, un seuil, un comportement) | ce que font les produits de référence (plateformes et apps de trading, outils d'analyse), ce que définissent les sources primaires et les praticiens, ce que l'utilisateur se demande réellement ; **trancher d'après cette étude** et présenter une recommandation sourcée, jamais une liste d'options nues | agent de recherche (outil Agent, recherche web ; skill `anthropic-skills:deep-research` pour une étude large), appelé par Claude **avant** la question ; notes et sources jointes au dossier du chantier (`openinterests-reviews/<chantier>/`) |
 | **Cadrage et plan** (choix matériels) | existant compris, besoin de l'utilisateur, parcours, réutilisation, architecture, périmètre, budget, preuves | agents `feature-dev:code-explorer` et `feature-dev:code-architect` (outil Agent, appelés par Claude ; la commande guidée `/feature-dev` impose ses phases et ses questions, elle n'est pas le chemin) ; skill `revue-produit-ux` ; **revue Codex du cadrage**, en lecture seule, sur le dossier nommé : `scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <fichier>` |
 | **Conception frontend** | cohérence avec les écrans validés, hiérarchie, lisibilité, alignements, téléphone et ordinateur | skill `frontend-design` dans le système visuel existant (jetons `--oi-*`, composants validés) ; son appel ne remplace jamais l'inspection du rendu : captures regardées à 400 et 1 280 px (skill `capture-ecrans`) |
 | **Construction et interactions** | vrais gestes, transitions, rafraîchissements, retours, états utiles ; un même objet garde ses chiffres, son origine et son état | « Les contrôles de parcours, systématiques » ci-dessus ; tests de comportement, voie CI `journeys` |
@@ -283,6 +284,18 @@ réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appli
 | **Sécurité** | accès, sessions, données personnelles, clés, permissions, opérations sensibles | plugin `security-guidance`, **automatique** (avertissements à l'édition, revue du diff en fin de tour et au commit) ; skill intégré `security-review` (appelé par Claude) ; revue Codex adverse ciblée. Aucune absence d'alerte ne vaut garantie |
 | **Après déploiement** | le produit servi est le résultat validé, parcours relus | skill `deployer-testnet`, puis lecture seule du produit servi |
 | **Pilotage** | les cinq lignes DORA | skill `dora` (section suivante) |
+
+**Rechercher avant de proposer** (décision Vincent, 2026-11-13 : « toujours faire ce genre de recherche avant de me
+proposer, de me demander de trancher ou de me proposer des options à choisir […] trouver ce qui se fait de mieux dans
+les standards et d'après ce que veulent les utilisateurs »). Avant toute question de décision à Vincent, et avant de
+fixer une règle produit, un libellé, un seuil ou un comportement, Claude étudie : les produits de référence, les sources
+primaires (documentation d'échange, auteurs de l'indicateur, praticiens reconnus), ce que l'utilisateur se demande. Il
+distingue ce que font les produits, ce que définissent les sources et son inférence ; il tranche lui-même ce qui ne lui
+est pas réservé et présente la recommandation avec ses sources. Les décisions réservées à Vincent (règles d'exécution,
+capital, autorisations, changement matériel de parcours) lui arrivent avec cette étude et une recommandation, jamais
+comme des options nues. Exemple d'origine : une lecture « Downtrend · 1D » soumise sans regarder comment TradingView,
+Wilder ou Elder traitent le sens et les unités de temps. Cette recherche n'est pas une revue de plus : elle précède la
+proposition, une fois par sujet.
 
 **Pourquoi un script pour Codex.** Les commandes du plugin (`/codex:review`,
 `/codex:adversarial-review`) sont `disable-model-invocation` : seul un

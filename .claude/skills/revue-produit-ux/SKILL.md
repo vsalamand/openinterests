@@ -69,6 +69,11 @@ Exemple vécu (2026-11-07, bornes du Fib) : deux listes de pivots, une mention �
 
 ## 1. Prendre de la hauteur
 
+- **Rechercher avant de proposer** (`docs/LIVRAISON.md`, « Rechercher avant de proposer ») : avant de soumettre une option,
+  une règle, un libellé ou un seuil, regarder ce que font les produits de référence et ce que définissent les sources
+  primaires ; trancher d'après cette étude ; une décision réservée à Vincent lui arrive avec ses sources et une
+  recommandation, jamais en options nues.
+
 - Quel besoin réel ? La solution le résout-elle, ou déplace-t-elle la complexité ailleurs ?
 - Quelle complexité est introduite : nouvel état, nouvelle règle, nouveau champ, nouvelle surface ? Est-elle justifiée
   par une décision de l'utilisateur ?
