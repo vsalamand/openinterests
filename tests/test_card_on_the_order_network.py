@@ -77,3 +77,14 @@ def test_the_ticket_s_funding_names_its_rate_mainnet_s_on_testnet(monkeypatch):
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     row = asset_page.funding_row("0.000683", fig, "long")
     assert "<span>Funding</span>" in row and "Mainnet" not in row
+
+
+def test_a_price_read_again_after_a_miss_draws_the_plan_again_in_place():
+    """Codex on fb81d6ea: a page left open redraws its card only when its signature changes (`asset_page.SCRIPT`) — a
+    price missed once, then read, must change it, or the plan stays withheld until a reload."""
+    def sig(mark):
+        html, _ = asset_page.ideas_html("AVAX", ([SHORT], [], frozenset()), {"mark": "10.5"}, idea="avax-short",
+                                        asked=None, prepare=True, mark=mark)
+        return re.search(r'data-sig="([^"]*)"', html).group(1)
+    assert sig(None) != sig("9.625")
+    assert sig("9.625") == sig("9.7")                   # a price that moves but keeps the plan: the card stays as it is

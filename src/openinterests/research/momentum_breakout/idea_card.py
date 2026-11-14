@@ -209,8 +209,12 @@ def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", u
     mine = [i for i in ideas or () if i["coin"] == coin]
     if not mine and not lost and not ended:
         return ""
-    on = (opened(mine, chosen) or {}).get("id")
-    sig = ("|".join(i["id"] for i in mine) + f"/{on or ''}" + ("/lost" if lost else "") + ("/use" if use else "")
+    first = opened(mine, chosen)
+    on = (first or {}).get("id")
+    #: THE PLAN OFFERED OR NOT, IN ITS SIGNATURE (Codex on fb81d6ea): the order network's price missed, then read, draws
+    #: « Use this plan » again in place — a price that only moves leaves the card as it is
+    offered = use and first is not None and rr_now(first, mark) is not None
+    sig = ("|".join(i["id"] for i in mine) + f"/{on or ''}" + ("/lost" if lost else "") + ("/use" if offered else "")
            + (f"/ended:{(ended.get('end') or {}).get('reason')}" if ended else ""))
     gone = ('<div class="idea gone" role="status"><div class="ih"><b>Idea not found</b></div></div>' if lost
             else ended_card(ended) if ended else "")
