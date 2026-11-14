@@ -180,6 +180,33 @@ def test_the_target_touched_cancels_the_remainder_and_covers_the_whole_position_
     assert sum(D(str(o["sz"])) for o in _stops(s)) >= 64
 
 
+@pytest.mark.parametrize("short", [False, True])
+def test_the_target_then_the_entry_s_end_between_two_passes_still_cover_the_whole_position(tmp_path, sdk_types, short):
+    """By the exchange's chronology, not the order the trader reads them (Codex, 2026-11-14): the sale executed in part,
+    then the entry filled to its end, both before the next pass — one sale covers the whole position, also after a
+    restart."""
+    s, entry, sale = _target_partly(tmp_path, short)
+    price = D(str(sale["limit"]))
+    s.tn.book.fill_part(sale["cloid"], 40)              # the Target executes in part, the entry still rests …
+    s.tn.book.fill_part(entry, 150)                     # … then fills to its end: 210 held
+    _cycles(s)
+    assert s.log("entry_end") and s.log("target_touched") and abs(s.held()) == 210
+    assert [(D(str(o["sz"])), D(str(o["limit"]))) for o in _sales(s)] == [(210, price)]
+    s.tn.book.cancel("AVAX", _sales(s)[0]["cloid"])     # the sale gone from the book, the trader restarted
+    s.tn.restart()
+    _cycles(s)
+    assert [(D(str(o["sz"])), D(str(o["limit"]))) for o in _sales(s)] == [(210, price)]
+
+
+def test_the_entry_s_end_then_the_target_between_two_passes_keep_today_s_rule(tmp_path, sdk_types):
+    """Control: the entry filled to its end first, then the sale executed in part — never replaced (today's rule)."""
+    s, entry, sale = _target_partly(tmp_path, False)
+    s.tn.book.fill_part(entry, 150)
+    s.tn.book.fill_part(sale["cloid"], 40)
+    _cycles(s)
+    assert [D(str(o["sz"])) for o in _sales(s)] == [60] and not s.log("target_touched")
+
+
 def test_without_the_target_touched_a_sale_executed_is_never_replaced(tmp_path, sdk_types):
     """Control: the entry ended first (filled whole), the Target executed in part — the sale left rests as it is, and
     gone from the book it is not placed again (today's rule, unchanged)."""

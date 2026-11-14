@@ -688,7 +688,7 @@ class Trader:
             return self._no_trade(prop, why, out)
         #: AN IDEA DEAD BETWEEN CONFIRM AND THE SEND (framing 61 §5.3): nothing sent, said — its prices read once
         from . import idea_dead
-        why = idea_dead.why(self.root, plan, coin, now_ms=self._now_ms(), mainnet=self._mainnet_post,
+        why = idea_dead.why(self.root, plan, coin, clock=self._now_ms, mainnet=self._mainnet_post,
                             count=self._pacer.count if self._pacer is not None else None)
         if why:
             return self._no_trade(prop, why, out)
@@ -789,6 +789,11 @@ class Trader:
         if prepared and attached is None:
             return self._no_trade(prop, "the stop is not representable on this contract", out)
         try:
+            #: THE IDEA'S END ON A FRESH CLOCK, THE LAST CHECK BEFORE THE ORDER LEAVES (framing 61 §5.3; Codex,
+            #: 2026-11-14): the reads above take time — an idea that ended meanwhile sends nothing
+            why = idea_dead.ended(plan, self._now_ms())
+            if why:
+                return self._no_trade(prop, why, out)
             issue = runner.envoyer(ident, boundary=number,
                                    within={"qty": float(size), "limit_px": limit},
                                    **({"stop": attached} if prepared else {}))
@@ -1673,11 +1678,22 @@ class Trader:
         Target covers the whole remaining position at the same price. A sale executed after the entry ended is not."""
         if any(l["event"] == "target_touched" for l in t["log"]):
             return True
-        if t["prop"].get("tif") != "Gtc" or any(l["event"] == "entry_end" for l in t["log"]):
+        if t["prop"].get("tif") != "Gtc":
             return False
-        if not any(o.get("kind") == "take_profit" and o["filled"] > _EPS
-                   for c, o in self.ex.orders().items() if c in t["own"]):
+        own = {c: o for c, o in self.ex.orders().items() if c in t["own"]}
+        sold = set().union(*(self._oids(o) for o in own.values() if o.get("kind") == "take_profit" and o["filled"] > _EPS))
+        if not sold:
             return False
+        #: BY THE EXCHANGE'S CHRONOLOGY (Codex, 2026-11-14), not by the order the trader reads them: the sale and the
+        #: entry's last fills may both come between two passes — a sale executed at or before the entry's last fill
+        #: was executed while the entry still filled. An entry ended by a cancel ends where its `entry_end` is written
+        if any(l["event"] == "entry_end" for l in t["log"]):
+            fills = self._fills()
+            bought = self._oids(own[t["prop"]["cloid"]])
+            first_sale = min((int(f["time"]) for f in fills if f.get("oid") in sold), default=None)
+            if first_sale is None or first_sale > max((int(f["time"]) for f in fills if f.get("oid") in bought),
+                                                      default=first_sale - 1):
+                return False
         t["log"].append(self._note("target_touched", intention_id=t["ident"]))
         return True
 

@@ -434,7 +434,7 @@ class Service:
         if phase == "confirm":
             #: AN IDEA DEAD BEFORE CONFIRM (framing 61 §5.3): refused, nothing confirmed, said — its prices read once
             from ...momentum_breakout import candles as cd, idea_dead, network
-            dead = idea_dead.why(self._momentum, plan, coin, now_ms=now_ms,
+            dead = idea_dead.why(self._momentum, plan, coin, clock=lambda: parse_utc(self._now()) * 1000,
                                  mainnet=self._mainnet_info or network.reader(network.MAINNET),
                                  count=lambda w: cd.pacer_for(self._momentum, "confirm").count(w))
             if dead:

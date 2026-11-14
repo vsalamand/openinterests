@@ -149,6 +149,30 @@ def test_the_minute_not_closed_is_seen_through_the_mark(tmp_path, sdk_types):
     _refused(got, f"the idea's stop was touched at {_at(s, s.now_ms())}")
 
 
+@pytest.mark.parametrize("during", ["its prices' read", "the isolation"])
+def test_an_idea_ending_during_the_send_s_reads_sends_nothing(tmp_path, sdk_types, monkeypatch, during):
+    """Its end judged on the clock after the guard's own reads, and again just before the order leaves (Codex, 2026-11-14)."""
+    s, h0 = _scene(tmp_path)
+    _pid, got = _confirm(s, _plan(s, h0, ends=30 * M))
+    assert got["ok"], got
+
+    def late(f):
+        def slow(*a, **k):
+            s.tn.sc.t += 600                            # ten minutes in this read: past the idea's end at 12:30
+            return f(*a, **k)
+        return slow
+    if during == "its prices' read":
+        s.tn.main._prices = late(s.tn.main._prices)
+    else:
+        monkeypatch.setattr(s.tn.trader, "_isolate", late(s.tn.trader._isolate))
+    s.tn.cycle(dt=2)
+    s.tn.cycle()
+    assert s.entries() == []
+    assert [l["why"] for l in s.log("no_trade")] == [f"the idea ended at {_at(s, h0 + 30 * M)}"]
+    if during == "its prices' read":                    # judged at once: no margin set for an idea already over
+        assert s.log("margin") == []
+
+
 # -- controls: today's behaviour ---------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("which", ["idea", "free", "before"])

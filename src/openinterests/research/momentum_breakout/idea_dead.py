@@ -28,13 +28,20 @@ def _said(hit: dict, now_ms: int) -> str:
     return f"the idea's {'stop' if hit['reason'] == 'stop' else 'Target'} was touched at {_when(hit['at_ms'], now_ms)}"
 
 
-def why(root, plan: dict, coin: str, *, now_ms: int, mainnet, count=None) -> "str | None":
-    """Why this trade's idea is dead now, or None — never for a plan without the idea's levels."""
-    lv = plan.get("idea_levels")
+def ended(plan: dict, now_ms: int) -> "str | None":
+    """The idea's validity end passed at `now_ms`, said; None — and never for a plan without an idea's end."""
+    end = plan.get("idea_end_ms")
+    return f"the idea ended at {_when(end, now_ms)}" if end is not None and now_ms >= end else None
+
+
+def why(root, plan: dict, coin: str, *, clock, mainnet, count=None) -> "str | None":
+    """Why this trade's idea is dead now, or None — never for a plan without the idea's levels. `clock()`: the instant in
+    ms, read again after the reads (Codex, 2026-11-14: an idea may end while its prices are read)."""
+    lv, now_ms = plan.get("idea_levels"), clock()
     if not lv:
         return None
-    if now_ms >= plan["idea_end_ms"]:
-        return f"the idea ended at {_when(plan['idea_end_ms'], now_ms)}"
+    if ended(plan, now_ms):
+        return ended(plan, now_ms)
     seen = next((e for e in recs.events_of(root, plan["plan_id"]) if e.get("kind") == DEAD), None)
     if seen:
         return _said(seen, now_ms)
@@ -44,7 +51,7 @@ def why(root, plan: dict, coin: str, *, now_ms: int, mainnet, count=None) -> "st
     except Exception:                                   # noqa: BLE001 — unread is never fine
         return UNREAD
     if hit is None:
-        return None
+        return ended(plan, clock())
     recs.note(root, plan["plan_id"], {"kind": DEAD, **hit, "seen_ms": now_ms})
     return _said(hit, now_ms)
 
