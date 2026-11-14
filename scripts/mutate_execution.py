@@ -6041,6 +6041,12 @@ ORDER_PATH_MUTATIONS = [
             self._closing[ident].update(state="closing")""",
      "new": """        if now <= _EPS:
             self._closing[ident].update(state="closing")"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the close of a reopened position is sent every cycle forever",
+     "old": """        if len(sent) >= MAX_CLOSE_ATTEMPTS:
+            net = self.ex.exposure().get(t["coin"], 0.0)""",
+     "new": """        if False:
+            net = self.ex.exposure().get(t["coin"], 0.0)"""},
     {"property": "S7", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a close refused before sending counts as an attempt",
      "old": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)""",

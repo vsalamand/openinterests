@@ -224,3 +224,25 @@ def test_a_stop_covering_the_whole_position_after_a_refused_replacement_still_pr
     assert [m for m in s.tn.sent if "the previous stop stays" in m]
     assert not [m for m in s.tn.sent if "partly protected" in m]
     assert not _closes(s.tn, short) and s.tn.held() != 0
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_a_reopened_position_no_close_can_fill_is_tried_five_times_then_alerted_under_its_stop(tmp_path, sdk_types,
+                                                                                              short):
+    """A thin market (Testnet PYTH had no trade for 243 of ~770 hours): the close of what the remainder reopened finds
+    no match. It is sent `MAX_CLOSE_ATTEMPTS` times, never once every cycle forever, then said once — under its stop."""
+    from openinterests.research.momentum_breakout import trader as T
+    s, entry = _partly(tmp_path, short=short)
+    s.tn.book.cancel_noop.add(entry)
+    s.tn.tick("3.75" if short else "3.10")
+    for _ in range(2):
+        s.tn.cycle()
+    s.tn.tick("3.45")
+    s.tn.book.fill_part(entry, 40, px="3.45")
+    s.tn.book.ioc_fraction = D(0)                           # no counterpart: every close finds nothing
+    for _ in range(T.MAX_CLOSE_ATTEMPTS + 6):
+        s.tn.cycle()
+        assert _covered(s.tn, short)
+    assert len([c for c in _closes(s.tn, short) if c["sz"] == 40.0]) == T.MAX_CLOSE_ATTEMPTS
+    [alert] = [x for x in s.tn.sent if "reopened after the exit" in x]
+    assert alert.startswith("⚠️") and "40" in alert

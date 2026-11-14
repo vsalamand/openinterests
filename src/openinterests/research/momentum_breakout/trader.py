@@ -1643,12 +1643,27 @@ class Trader:
         if any(o.get("intent") == "close" and o["closed"] is None and o["phase"] != RECONCILED
                for c, o in self.ex.orders().items() if c in t["own"]):
             return
+        #: BOUNDED, AS EVERY CLOSE (S7): at most `MAX_CLOSE_ATTEMPTS` closes that LEFT — a thin market must never get
+        #: one every cycle forever —, then said once; the stop keeps protecting what is left
+        refused = {l.get("boundary") for l in t["log"] if l["event"] == "close_refused"}
+        sent = [l for l in t["log"] if l["event"] == "close" and l.get("why") == REOPENED
+                and l.get("boundary") not in refused]
+        if len(sent) >= MAX_CLOSE_ATTEMPTS:
+            net = self.ex.exposure().get(t["coin"], 0.0)
+            left = "?" if net is UNDETERMINED else tn.qty_text(D(str(abs(net))))
+            self._say(f"{t['ident']}:reopened_stalled", tn.alert(t["number"], t["coin"], (
+                f"the position reopened after the exit is not closed after {MAX_CLOSE_ATTEMPTS} attempts — "
+                f"{left} still held, under its stop; close it")), alert=True)
+            return
         boundary = self._close_boundary(t)
         t["log"].append(self._note("close", intention_id=t["ident"], why=REOPENED, boundary=boundary))
         try:
             self.ex.close_position(coin=t["coin"], boundary=boundary)
         except ExecutionRefusal as exc:
             log.error("close of %s refused: %s", t["ident"], exc)
+            if exc.outcome is None:                         # ours, before anything left: not an attempt
+                t["log"].append(self._note("close_refused", intention_id=t["ident"], boundary=boundary,
+                                           why=str(exc)[:200]))
 
     def _exit(self, t, orders, plan) -> None:
         """The position is flat on Testnet: cancel what is left, and once
