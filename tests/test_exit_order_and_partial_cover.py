@@ -305,3 +305,30 @@ def test_close_pressed_while_a_reopen_is_exited_never_rewrites_the_exit_reason(t
         s.tn.cycle()
     _ends_once_the_remainder_is_cancelled(s, entry, short)
     assert s.tn.log("closed")[0]["outcome"] == "stop"
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_refusals_before_sending_alternating_with_unfilled_closes_still_end_at_the_budget(tmp_path, sdk_types, short):
+    """Codex adversarial review, second pass: a refused attempt's boundary was handed out again, and the send that then
+    left under it was excused from the budget with the refusal — alternating refusals and unfilled sends never ended."""
+    from openinterests.research.machine.execution import ExecutionRefusal
+    from openinterests.research.momentum_breakout import trader as T
+    s, entry = _partly(tmp_path, short=short)
+    s.tn.book.cancel_noop.add(entry)
+    s.tn.tick("3.75" if short else "3.10")
+    for _ in range(2):
+        s.tn.cycle()
+    s.tn.tick("3.45")
+    s.tn.book.fill_part(entry, 40, px="3.45")
+    s.tn.book.ioc_fraction = D(0)
+    real, calls = s.tn.trader.ex.close_position, {"n": 0}
+
+    def every_other(**kw):
+        calls["n"] += 1
+        if calls["n"] % 2:
+            raise ExecutionRefusal("COINA: a fresh reading failed before sending")
+        return real(**kw)
+    s.tn.trader.ex.close_position = every_other
+    for _ in range(4 * T.MAX_CLOSE_ATTEMPTS):
+        s.tn.cycle()
+    assert len([c for c in _closes(s.tn, short) if c["sz"] == 40.0]) == T.MAX_CLOSE_ATTEMPTS

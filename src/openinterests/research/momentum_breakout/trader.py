@@ -1965,6 +1965,10 @@ class Trader:
                 if l.get("event") == "target" and l.get("intent") == "close"
                 and int(l.get("boundary", -1)) // PER_TRADE == t["number"]]
         used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close_sent"]
+        #: EVERY ATTEMPT RECORDED KEEPS ITS OWN BOUNDARY (Codex adversarial review of S3, second pass): a close refused
+        #: before sending was handed out again, and the send under it was excused from the budget with the refusal
+        used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close" and l.get("boundary") is not None
+                 and int(l["boundary"]) // PER_TRADE == t["number"]]
         return base + 1 + max([0, *used])
 
     @staticmethod

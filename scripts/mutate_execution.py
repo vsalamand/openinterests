@@ -6055,6 +6055,12 @@ ORDER_PATH_MUTATIONS = [
      "what": "a recovery fill after the flat reading rewrites the trade's exit reason",
      "old": """            ro = {c: o for c, o in orders.items() if c in set(flat["ended_by"])}""",
      "new": """            ro = orders"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a close refused before sending hands its boundary out again (the next send escapes the budget)",
+     "old": """        used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close" and l.get("boundary") is not None
+                 and int(l["boundary"]) // PER_TRADE == t["number"]]
+""",
+     "new": ""},
     {"property": "S7", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a close refused before sending counts as an attempt",
      "old": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)""",
