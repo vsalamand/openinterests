@@ -95,7 +95,7 @@ def test_the_stop_dragged_down_is_the_ticket_s_price_its_figures_as_typed(tmp_pa
     _saved(p, s, "stop", want)
     assert p.evaluate(VIEW) == view and p.evaluate("window.scrollY") == scroll   # the chart and the page held still
     assert abs(p.evaluate(f"{CHART}.oiHeld.Stop.options().price") - want) < 1e-9
-    dragged = text(p.inner_html("#oiprep"))
+    dragged = _figures(p)
     assert "RR 9.0" not in dragged and "Risk $50.00" in dragged
     #: THE SAME PRICE TYPED: the same figures, to the character
     p.click('#oiprep [data-menu="stop"]')
@@ -103,9 +103,16 @@ def test_the_stop_dragged_down_is_the_ticket_s_price_its_figures_as_typed(tmp_pa
     p.click(".pm .pgo")
     p.wait_for_selector(".pm", state="detached")
     p.wait_for_function(IDLE)
-    assert text(p.inner_html("#oiprep")) == dragged
+    assert _figures(p) == dragged
     srv.server.shutdown()
 
+
+
+def _figures(p) -> str:
+    """THE TICKET'S FIGURES, its live « Testnet price » aside: the order network's stream may tick between two reads
+    (CI reached Testnet's, 2026-11-14: the row a skeleton, then $7.0779) — what the drag and the typed price must agree
+    on is the rest."""
+    return re.sub(r"Testnet price( \$[\d,.]+)?", "Testnet price", text(p.inner_html("#oiprep")))
 
 def test_the_entry_and_the_target_dragged(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
@@ -126,14 +133,14 @@ def test_a_stop_dragged_over_a_long_s_entry_reads_as_that_price_typed(tmp_path, 
     want, shown = _drag(p, "Stop", p.evaluate(LINE_Y, "Entry") - p.evaluate(LINE_Y, "Stop") - 25)
     assert want > 10.2 and shown == _px(want)
     _saved(p, s, "stop", want)
-    dragged = text(p.inner_html("#oiprep"))
+    dragged = _figures(p)
     assert "is not under the entry" in dragged and p.is_disabled('#oiprep [data-go="place"]'), dragged
     p.click('#oiprep [data-menu="stop"]')
     p.fill(".pm .pin", str(want))
     p.click(".pm .pgo")
     p.wait_for_selector(".pm", state="detached")
     p.wait_for_function(IDLE)
-    assert text(p.inner_html("#oiprep")) == dragged
+    assert _figures(p) == dragged
     srv.server.shutdown()
 
 
