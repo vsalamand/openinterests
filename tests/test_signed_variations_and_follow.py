@@ -20,6 +20,7 @@ import pytest
 from openinterests.research import ideas, recaps
 from openinterests.research.momentum_breakout import asset_page, columns, idea_card
 from openinterests.research.strategies import editor, library, playbook, store
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 #: A VARIATION WRITTEN WITH AN ARROW: an arrow before a figure (« ↓ 3.2% », « ↑ 0.04% »)
 ARROWED = re.compile(r"[↑↓]\s*[+−-]?\d")
@@ -235,3 +236,39 @@ def test_before_any_follow_is_written_every_strategy_s_recommendations_go_as_bef
     s.run()
     [text] = sent(s)
     assert "SOL" in text and "ETH" in text and "AAVE" in text
+
+
+# -- 2c. Every notification path (Vincent, 2026-11-14: « Termine aussi la correction Unfollow sur tous les chemins de
+# notification concernés, sans effet sur les idées dans Markets, les ordres ou les positions. ») ------------------
+
+def test_a_builder_scan_the_user_just_asked_is_answered_even_unfollowed(tmp_path):
+    """« Scan now » is the user's own act on that strategy: its list is the answer, never a recap — kept."""
+    from tests.test_recaps import sent
+    from tests.test_recommendations_telegram import SOL, Scene
+    s = Scene(tmp_path, SOL)                                                # a scan of « ttttt »
+    _follow_only(s.root, "fade")
+    s.run()
+    [text] = sent(s)
+    assert text.startswith("<b>Scan") and "SOL" in text
+
+
+def _traded(tmp_path, *, unfollowed: bool):
+    """A recommendation of « fade » approved and confirmed, then — or not — « fade » unfollowed, then its order filled
+    and protected: what the trader says, and what it holds on the book."""
+    from tests.test_recommendations_trader import RecTN
+    s = RecTN(tmp_path)
+    s.confirm()
+    if unfollowed:
+        _follow_only(s.tn.sc.root, "ttttt")
+    for dt in (2, 11, 11):
+        s.tn.cycle(dt=dt)
+    return s.tn.sent, s.tn.held(), sorted((o["side"], str(o["trigger"])) for o in s.tn.stops().values())
+
+
+def test_an_unfollowed_strategy_s_open_trade_keeps_its_fill_and_protection_alerts(tmp_path, sdk_types):
+    """Order, fill, protection and position messages are the trade's, never a strategy's notification: Unfollow
+    changes none of them, nor the position or its protection."""
+    kept = _traded(tmp_path / "followed", unfollowed=False)
+    got = _traded(tmp_path / "unfollowed", unfollowed=True)
+    assert got[0] and got == kept
+    assert got[1] != 0 and got[2]                                           # its position held, its stop on the book
