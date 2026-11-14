@@ -199,8 +199,8 @@ def test_the_target_then_the_entry_s_end_between_two_passes_still_cover_the_whol
 
 
 def test_the_target_touched_written_holds_after_the_remainder_s_cancel_and_a_restart(tmp_path, sdk_types):
-    """The entry ended by the remainder's cancel, no fill after the sale's: only the line written says the Target was
-    touched while it filled — the sale is placed again after a restart."""
+    """The entry ended by the remainder's cancel, then the exchange's fills no longer served (its window rolled): only
+    the line written says the Target was touched while it filled — the sale is placed again after a restart."""
     s, entry, sale = _target_partly(tmp_path, False)
     price = D(str(sale["limit"]))
     s.tn.book.fill_part(sale["cloid"], 40)
@@ -210,6 +210,8 @@ def test_the_target_touched_written_holds_after_the_remainder_s_cancel_and_a_res
     assert s.log("entry_end") and abs(s.held()) == 60
     s.tn.book.cancel("AVAX", _sales(s)[0]["cloid"])
     s.tn.restart()
+    s.tn.book.fills = [f for f in s.tn.book.fills if f["oid"] not in {o["oid"] for o in s.tn.trader.ex.orders().values()
+                                                                       if o.get("kind") == "take_profit"}]
     _cycles(s)
     assert [(D(str(o["sz"])), D(str(o["limit"]))) for o in _sales(s)] == [(60, price)]
 
