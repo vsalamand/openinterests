@@ -45,10 +45,11 @@ _ASSET = re.compile(r"^/asset/([a-z0-9-]+)/?(?:\?(.*))?$")
 _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
 #: STRATEGIES' PAGES, RENDERED NOW BY THE STRATEGY EDITOR (lot 4 review: a copy saved, an archive, a restore were
 #: missing until the minute's render): the library, a strategy's page, its Builder, its copy's — never the former
-#: Builder (`/strategies/<id>/edit/`) nor the generic pages (`edit`, `preview`)
+#: Builder (`/strategies/<id>/edit/`) nor the generic pages (`edit`, `preview`). NEVER IDEAS (`/strategies/`, Strategies ›
+#: Ideas mandate §3.1): the minute's render, whose process reads the orders' register as Markets and the asset do
 #: A STUCK EDITOR NEVER HOLDS A PAGE (lot 4 review): past this, the minute's file
 STRATEGY_PAGE_TIMEOUT_S = 2.5
-_STRATEGY_PAGE = re.compile(r"^/strategies/(?:(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?)?(?:index\.html)?(?:[?#].*)?$")
+_STRATEGY_PAGE = re.compile(r"^/strategies/(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?(?:index\.html)?(?:[?#].*)?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
 #: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook
 _MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",

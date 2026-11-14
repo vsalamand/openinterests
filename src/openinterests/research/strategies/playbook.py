@@ -179,9 +179,9 @@ def _css() -> tuple:
 
 
 def addresses(root) -> list:
-    """Every address `page_at` answers: the library, the new strategy's Builder, each simple strategy's page, its
-    owner's Builder and its copy's."""
-    out = ["strategies/", "strategies/new/"]
+    """Every address `page_at` answers: Ideas, the library (Strategies › Ideas mandate §2), the new strategy's Builder,
+    each simple strategy's page, its owner's Builder and its copy's."""
+    out = ["strategies/", "strategies/library/", "strategies/new/"]
     for s in store.strategies(root):
         if not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
@@ -230,18 +230,23 @@ def missing(root, address: str) -> tuple:
         return (410 if gone else 404), "/strategies/"
 
 
-def files(root, *, only: "str | None" = None) -> dict:
-    """The library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's Builder —
-    the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
-    from . import library
+def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> dict:
+    """Ideas, the library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's
+    Builder — the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
+    import time
+    from . import ideas_page, library
     LIST_CSS, BUILDER_CSS = _css()
     out = {}
     for rel in ([only] if only else addresses(root)):
         m = _ADDRESS.match(rel)
         ident, kind = m["id"], m["kind"]
         if ident is None:
-            #: THE LIBRARY AT ITS ADDRESS (S1), the top bar's « Strategies » (N1): its own title, none in a phone's bar
-            html = ui.shell("Strategies", "Strategies", LIST_CSS + library.page(root), heading=False)
+            #: IDEAS AT THE TOP BAR'S « Strategies » (Strategies › Ideas mandate §2): its own title, none in a phone's bar
+            html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(
+                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
+        elif ident == "library":
+            #: THE LIBRARY AT ITS OWN ADDRESS (§2), « Ideas · Library » beside the title
+            html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(root), heading=False)
         elif ident == "new":
             html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None), heading=False)
         elif kind == "simple":

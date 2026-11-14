@@ -1,0 +1,8 @@
+{
+ "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
+ "states": {
+  "strategies-ideas-empty": "e994179a0d216fac1e30711b1f5090f4f430493758b13468d55ffc8691f29d91",
+  "strategies-ideas": "97debde82c1e9b1649b4667cde342670a66820786ba7d33cb375869b647b6814",
+  "strategies-library": "ddbbfa86e566a1b93432598aba729cd8a27ea629880c8d8bc60812fb595a864f"
+ }
+}

@@ -206,7 +206,7 @@ def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(ro
     page = library.page(root)
     assert "Price ↓ · OI ↑ · 24h" in page and "Volume ≥ 2× usual · 24h" in page and "≤ 1% · 2 R · 6 candles" in page
     assert "Short build-up · 24h" not in page                               # a thesis never shown as a fact
-    assert 'href="strategies/new/">+ New strategy' in page and 'data-show="archived"' in page
+    assert 'href="strategies/new/">+ New strategy' in page and 'data-archived aria-pressed="false">Archived' in page
 
 
 # -- the screener ----------------------------------------------------------------------------------------------------
@@ -333,7 +333,7 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
             p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-            p.goto(base + "/strategies/")
+            p.goto(base + "/strategies/library/")
             p.click(f'.slr[data-sid="{ident}"] .sln a')
             p.wait_for_url(re.compile(rf"/strategies/{ident}/$"))
             p.click(f'.pbact a[href="strategies/{ident}/simple/"]')

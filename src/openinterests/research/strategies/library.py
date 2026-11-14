@@ -128,8 +128,8 @@ def former(root) -> str:
 
 
 def page(root) -> str:
-    """THE LIBRARY (S1): « Strategies », Library · Archived, « New strategy »; the table — both lists written, the
-    toggle shows one (`#archived`)."""
+    """THE LIBRARY (S1) at `/strategies/library/`: « Strategies », « Ideas · Library », « New strategy », « Archived »;
+    the table — both lists written, the toggle shows one (`#archived`)."""
     on = store.following(root)
     head = ('<div class="slh"><span>Strategy</span><span>Conditions</span><span>Trigger</span><span>Plan</span>'
             '<span></span></div>')
@@ -139,11 +139,13 @@ def page(root) -> str:
         empty = "No strategy" if which == "library" else "No strategy archived"
         return (f'<div class="slib" data-list="{which}"{" hidden" if which == "archived" else ""}>{head}{rows}'
                 f'<div class="slnone"{" hidden" if items else ""}>{empty}</div></div>')
-    return ('<div class="spg"><div class="stop"><h1>Strategies</h1><div class="seg sseg" role="group">'
-            '<button type="button" data-show="library" aria-pressed="true">Library</button>'
-            '<button type="button" data-show="archived" aria-pressed="false">Archived</button></div>'
-            '<a class="btn pri snew" href="strategies/new/">+ New strategy</a></div>'
-            + table(published(root), "library") + table(published(root, archived=True), "archived") + "</div>" + JS)
+    from .ideas_page import ARCHIVED_JS, selector
+    #: « IDEAS · LIBRARY » BESIDE THE TITLE (Strategies › Ideas mandate §2); « Archived » a toggle under it (§4)
+    return ('<div class="spg"><div class="stop"><h1>Strategies</h1>' + selector("Library")
+            + '<a class="btn pri snew" href="strategies/new/">+ New strategy</a></div>'
+            '<div class="ibar"><button type="button" class="gch" data-archived aria-pressed="false">Archived</button></div>'
+            + table(published(root), "library") + table(published(root, archived=True), "archived") + "</div>" + JS
+            + ARCHIVED_JS)
 
 
 def size_words(root) -> str:
