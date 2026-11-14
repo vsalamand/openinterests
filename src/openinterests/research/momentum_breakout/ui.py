@@ -579,6 +579,13 @@ LIVE_JS = r"""
 //: faut reset »), restored from the browser's cache too: the asset's page, shown again, then starts a new one
 window.addEventListener("pageshow",function(){try{if(!document.getElementById("oiprep"))sessionStorage.setItem("oi.visit","");}
   catch(e){}});
+//: THE STRATEGIES LIST COMES BACK AT THE HEIGHT IT WAS LEFT (Strategies › Ideas mandate §5.1): left for an asset, given
+//: back by the Strategies tab or the browser's back at its scroll height — kept for the visit (`sessionStorage`); its
+//: filters and its tab are the list's own
+(function(){if(location.pathname!=="/strategies/")return;var k="oi.scroll"+location.pathname;
+  window.addEventListener("pagehide",function(){try{sessionStorage.setItem(k,String(window.scrollY));}catch(e){}});
+  window.addEventListener("pageshow",function(e){if(e.persisted)return;var y=0;try{y=+sessionStorage.getItem(k)||0;}catch(x){}
+    if(y>0)window.scrollTo(0,y);});})();
 //: NEVER A PANEL HIDDEN FOR GOOD: the asset's page's script failed, its visit undecided after 6 s — shown
 setTimeout(function(){document.documentElement.classList.add("oi-visit");},6000);
 //: A TAP SAYS AT ONCE THAT THE PAGE IS OPENING (Vincent, 2026-11-03: a page rendered on demand took seconds, the tap
@@ -1258,9 +1265,9 @@ def tone_of(x) -> str:
 
 def assets() -> dict:
     from . import columns, market, markets_filters
-    from . import asset_page, idea_card
+    from . import asset_page, idea_card, idea_list
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
-            + idea_card.CSS,
+            + idea_card.CSS + idea_list.CSS,
             SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS}
 
 

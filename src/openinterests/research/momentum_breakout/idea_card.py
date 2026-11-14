@@ -163,14 +163,18 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
 
 
-def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool) -> str:
+def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool, lost: bool = False) -> str:
     """THE ASSET'S IDEAS ABOVE ITS TRADE BLOCK, the newest first; the one named by `chosen` open, none named the first;
-    none: nothing — the page is today's."""
+    none: nothing — the page is today's. `lost`, the idea the address names is no idea of this asset's (Strategies ›
+    Ideas mandate §5.2): « Idea not found » in place of its card, the others folded. Its `data-sig`, what it says —
+    its ideas, the one open, « not found » —: a page left open redraws it only when that changes."""
     mine = [i for i in ideas or () if i["coin"] == coin]
-    if not mine:
+    if not mine and not lost:
         return ""
     on = (opened(mine, chosen) or {}).get("id")
-    return ('<div class="ideas" id="oiideas">'
+    sig = "|".join(i["id"] for i in mine) + f"/{on or ''}" + ("/lost" if lost else "") + ("/use" if use else "")
+    gone = ('<div class="idea gone" role="status"><div class="ih"><b>Idea not found</b></div></div>' if lost else "")
+    return (f'<div class="ideas" id="oiideas" data-sig="{h(sig)}">' + gone
             + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use) for i in mine) + "</div>")
 
 
@@ -201,7 +205,7 @@ CSS = """
 .idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;
  border:0;background:none;color:var(--oi-text);font:inherit;text-align:left;cursor:pointer}
 .idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{font-style:normal;color:var(--oi-sub)}
-.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
+.idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
 .idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
