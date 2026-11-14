@@ -1184,7 +1184,8 @@ class Desk:
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
-                               from_ideas=from_ideas, followed=idea_list.followed(root) if from_ideas else None)
+                               from_ideas=from_ideas, followed=idea_list.followed(root) if from_ideas else None,
+                               order_mark=self._order_mark(coin, live))
 
     def _idea_fate(self, root, coin, idea, ideas) -> dict:
         """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and
@@ -1551,6 +1552,18 @@ class Desk:
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Position": 1 if position else 0,
                            "History": len(history)}}
 
+    def _order_mark(self, coin, live):
+        """THE ORDER NETWORK'S PRICE OF `coin` for its ideas' cards (Ideas mandate §5.4): the mark the ticket prices a
+        market order at (`_prix_testnet`, the circuit's network, the display's few-seconds read); None for a market the
+        network does not trade, or unread — never Mainnet's in its place."""
+        if live is not None and coin not in live:
+            return None
+        try:
+            got = self.service._prix_testnet(coin)
+        except Exception:                                  # noqa: BLE001 — a display: unread is « — », never a guess
+            return None
+        return None if got is None else got[0]
+
     def _ideas_now(self, coin, idea, st, now_ms, *, listing: bool = False) -> tuple:
         """The asset's ideas as its page draws them (`asset_page.ideas_html`), read now, and its list from Ideas when
         `listing` (`idea_list.section`): `(html, the idea open, the list or None)`."""
@@ -1561,7 +1574,7 @@ class Desk:
         live = self._traded_here()
         ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
         html, opened = asset_page.ideas_html(coin, ideas, centre.get(coin), idea=idea,
-                                             prepare=st.get("panel") == "prepare",
+                                             prepare=st.get("panel") == "prepare", mark=self._order_mark(coin, live),
                                              **self._idea_fate(root, coin, idea, ideas))
         if not listing:
             return html, opened, None

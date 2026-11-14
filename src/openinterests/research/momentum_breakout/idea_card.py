@@ -132,8 +132,9 @@ def _chev() -> str:
     return CHEV
 
 
-def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
-    """ONE IDEA: its row, and when open its card (§5.2)."""
+def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> str:
+    """ONE IDEA: its row, and when open its card (§5.2). `mark`, the order network's price, judges its RR and its plan
+    (§5.4); `price`, Mainnet's, its « Mainnet price » row."""
     long = idea["direction"] == "long"
     side = f'<span class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</span>'
     head = (f'<button type="button" class="ih" data-idea="{h(idea["id"])}" aria-expanded="{"true" if open_ else "false"}">'
@@ -147,7 +148,7 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     from . import network
     two = network.two_networks()
     price = (f'<div data-net="main" data-coin="{h(idea["coin"])}">'
-             + _row("Mainnet price", f'<span data-px>{h(ui.price_text(mark))}</span>' if mark is not None
+             + _row("Mainnet price", f'<span data-px>{h(ui.price_text(price))}</span>' if price is not None
                     else ui.skeleton("span", attrs=" data-px")) + "</div>") if two else ""
     plan = (price + _row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
@@ -199,7 +200,7 @@ def ended_card(idea: dict) -> str:
 
 
 def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool, lost: bool = False,
-          ended: "dict | None" = None) -> str:
+          ended: "dict | None" = None, price=None) -> str:
     """THE ASSET'S IDEAS ABOVE ITS TRADE BLOCK, the newest first; the one named by `chosen` open, none named the first;
     none: nothing — the page is today's. `lost`, the idea the address names is no idea of this asset's (Strategies ›
     Ideas mandate §5.2): « Idea not found » in place of its card, the others folded. Its `data-sig`, what it says —
@@ -214,7 +215,7 @@ def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", u
     gone = ('<div class="idea gone" role="status"><div class="ih"><b>Idea not found</b></div></div>' if lost
             else ended_card(ended) if ended else "")
     return (f'<div class="ideas" id="oiideas" data-sig="{h(sig)}">' + gone
-            + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use) for i in mine) + "</div>")
+            + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use, price=price) for i in mine) + "</div>")
 
 
 def opened(mine: list, chosen: "str | None") -> "dict | None":

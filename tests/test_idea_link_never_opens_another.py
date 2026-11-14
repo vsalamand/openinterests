@@ -45,7 +45,8 @@ def _live(tmp_path, short: dict) -> list:
 def _page(live: list, idea) -> str:
     return asset_page.page("BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
                            state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
-                           now_ms=NOW, net="main", extra=FACTS, ideas=(live, [], frozenset()), idea=idea)
+                           now_ms=NOW, net="main", extra=FACTS, ideas=(live, [], frozenset()), idea=idea,
+                           order_mark="100000")       # the order network's price, as the capture's (§5.4)
 
 
 def _opened(html: str) -> list:

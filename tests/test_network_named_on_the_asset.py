@@ -20,7 +20,7 @@ from tests.test_ideas_use_plan import _idea
 
 
 def _card(mark="3955"):
-    return idea_card.block("xyz:GOLD", [_idea()], {}, mark=mark, chosen=None, use=True)
+    return idea_card.block("xyz:GOLD", [_idea()], {}, mark=mark, price=mark, chosen=None, use=True)
 
 
 def test_on_testnet_the_idea_card_names_its_price_mainnet_s_first_and_live_on_mainnet_s_stream():

@@ -463,7 +463,10 @@ def funding_row(rate, fig: dict, direction) -> str:
     day = D(str(rate)) * 24 * value
     pays = (day > 0) == (direction == "long") and day != 0
     usd = abs(day).quantize(D("0.01"))
-    return _hr("Funding", f'{"−" if pays else "+"}${usd:,}/day', "neg" if pays else "pos")
+    #: ITS RATE IS MAINNET'S, NAMED ON TESTNET (Vincent's objection on 2e975c87: read as the Testnet trade's cost)
+    from . import network
+    return _hr("Mainnet funding" if network.two_networks() else "Funding", f'{"−" if pays else "+"}${usd:,}/day',
+               "neg" if pays else "pos")
 
 
 #: THE ⓘ OF A LIMIT BORN FROM AN IDEA (framing 61 §5.2, §5.7, C1): its written limits, in the ticket
@@ -1187,18 +1190,21 @@ def trade_ideas(root, now_ms: int, **k) -> tuple:
 
 
 def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", asked: "str | None",
-               prepare: bool, ended: "dict | None" = None) -> tuple:
+               prepare: bool, ended: "dict | None" = None, mark=None) -> tuple:
     """THE ASSET'S IDEAS AND THE ONE OPEN, ONE RULE FOR THE PAGE AND ITS MINUTE (Trade Ideas mandate §5.1; Strategies ›
     Ideas mandate §5.2): above the trade block; the one the address names open, never another (issue #1320); named and
     unknown (`asked`, `pages.idea_fate`), « Idea not found ». « Use this plan » only while the block prepares, on a
-    market the order's network trades; ended (`ended`, the idea itself), its « Ended » card. `(html, the idea open)`."""
+    market the order's network trades; ended (`ended`, the idea itself), its « Ended » card. `(html, the idea open)`.
+    `mark`: THE ORDER NETWORK'S PRICE (§5.4; Vincent's objection on 2e975c87: the card offered a Long the ticket refused
+    at once) — it decides the card's RR and « Use this plan », as the ticket's quote and bound do; None, not read: « — »
+    and no plan, never Mainnet's in its place. The card's « Mainnet price » is the row's, the idea's own."""
     from . import idea_card
     from .pages import ENDED, UNKNOWN
     live, _strategies, untraded = ideas or ([], [], frozenset())
     mine = [i for i in live if i["coin"] == coin]
     opened = idea_card.opened(mine, idea)
     lost = idea is not None and opened is None and asked == UNKNOWN
-    return (idea_card.block(coin, mine, row, mark=(row or {}).get("mark"), chosen=idea,
+    return (idea_card.block(coin, mine, row, mark=mark, price=(row or {}).get("mark"), chosen=idea,
                             use=prepare and coin not in untraded, lost=lost,
                             ended=ended if opened is None and asked == ENDED else None), opened)
 
@@ -1218,7 +1224,8 @@ def ticket(state: dict, row: "dict | None") -> str:
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
-         asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None) -> str:
+         asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
+         order_mark=None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
     — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
@@ -1277,7 +1284,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
     #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
     block, opened = ideas_html(coin, ideas, f, idea=idea, asked=asked, prepare=state.get("panel") == "prepare",
-                               ended=ended)
+                               ended=ended, mark=order_mark)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
     oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
