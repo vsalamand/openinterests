@@ -127,12 +127,17 @@ def _trigger_words(idea: dict) -> str:
            f"{h(ui.price_text(t['level']))}"
 
 
+def _chev() -> str:
+    from .asset_page import CHEV
+    return CHEV
+
+
 def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     """ONE IDEA: its row, and when open its card (§5.2)."""
     long = idea["direction"] == "long"
     side = f'<span class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</span>'
     head = (f'<button type="button" class="ih" data-idea="{h(idea["id"])}" aria-expanded="{"true" if open_ else "false"}">'
-            f'<b>{h(idea["name"])}</b><span>{side}<i class="chev">{"⌃" if open_ else "⌄"}</i></span></button>')
+            f'<b>{h(idea["name"])}</b><span>{side}<i class="chev">{_chev()}</i></span></button>')
     if not open_:
         return f'<div class="idea shut">{head}</div>'
     p = idea["plan"]
@@ -231,7 +236,8 @@ CSS = """
 .idea{border:1px solid #26262B;border-radius:16px;background:#121214}
 .idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;
  border:0;background:none;color:var(--oi-text);font:inherit;text-align:left;cursor:pointer}
-.idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{font-style:normal;color:var(--oi-sub)}
+.idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{display:inline-flex;font-style:normal;color:var(--oi-sub)}
+.idea:not(.shut) .ih .chev svg{transform:rotate(180deg)}
 .idea.ended .ih{cursor:default}.idea.ended .ih span{color:var(--oi-sub)}.idea.ended .ib{padding-bottom:6px}
 .idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
 .idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}

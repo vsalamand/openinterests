@@ -83,7 +83,8 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
             f'<div class="irows">{rows}</div>'
             f'<div class="cempty" data-empty="none"{"" if not listed else " hidden"}><b>No ideas</b>'
             f'<span class="sub">Next close {ui.at(nxt)}</span></div>'
-            '<div class="cempty" data-empty="match" hidden><b>No ideas match</b></div>'
+            '<div class="cempty" data-empty="match" hidden><b>No ideas match</b>'
+            '<button type="button" class="btn" data-iclear>Clear filters</button></div>'
             f'<div class="rfoot" data-off{"" if off else " hidden"}><span data-n>{len(off)}</span> not traded on Testnet</div>'
             f'<script type="application/json" class="oild">{blob}</script></section>')
 
@@ -102,19 +103,25 @@ F.strategies=F.strategies.filter(function(x){return ids.indexOf(x)>=0;});
 var on=ids.filter(function(x){return (!F.strategies.length||F.strategies.indexOf(x)>=0)
   &&(!F.followed||D.followed===null||D.followed.indexOf(x)>=0);}),n=0,rows=R.querySelectorAll(".irow");
 [].forEach.call(rows,function(r){r.hidden=on.indexOf(r.dataset.s)<0;if(!r.hidden)n++;
-  if(F.url){var u=new URL(r.href);if(F.followed)u.searchParams.set("followed","1");
-    if(F.strategies.length)u.searchParams.set("strategy",F.strategies.join(","));r.href=u.pathname+u.search;}});
+  var u=new URL(r.href);u.searchParams.delete("followed");u.searchParams.delete("strategy");
+  if(F.url){if(F.followed)u.searchParams.set("followed","1");if(F.strategies.length)u.searchParams.set("strategy",F.strategies.join(","));}
+  r.href=u.pathname+u.search;});
 R.querySelector('[data-empty="match"]').hidden=!(rows.length&&!n);
 var off=D.off.filter(function(o){return on.indexOf(o[0])>=0;}).length,ft=R.querySelector("[data-off]");
 ft.hidden=!off;ft.querySelector("[data-n]").textContent=off;
 var pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;}),
   said=[F.followed?"Followed":"",!F.strategies.length?(F.followed?"":"All strategies"):pick.length===1?pick[0].name:pick.length+" strategies"];
-R.querySelector("[data-said]").textContent=said.filter(Boolean).join(" · ");};window.oiIdeaList();"""
+R.querySelector("[data-said]").textContent=said.filter(Boolean).join(" · ");};window.oiIdeaList();
+//: « CLEAR FILTERS », IDEAS' OWN (§3.6): no filter in the address nor on the device, every idea listed again
+if(!window.__oiIL){window.__oiIL=1;document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest("[data-iclear]"))return;
+  try{localStorage.setItem("oi.ideas",JSON.stringify({followed:false,strategies:[]}));}catch(x){}
+  var u=new URL(location.href);u.searchParams.delete("followed");u.searchParams.delete("strategy");
+  try{history.replaceState(null,"",u.pathname+u.search);}catch(x){}window.oiIdeaList();});}"""
 
 CSS = """
 .lp .ilist .chd .ctitle{cursor:default}
 .lp .irow{flex-wrap:wrap;row-gap:2px}.lp .irow[hidden]{display:none}
 .lp .irow .ist{flex-basis:100%;padding-left:40px;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis}
-.lp .ilist .cempty[hidden],.lp .ilist .rfoot[hidden]{display:none}
+.lp .ilist .cempty[hidden],.lp .ilist .rfoot[hidden]{display:none}.lp .ilist .cempty .btn{width:auto;padding:0 14px}
 """

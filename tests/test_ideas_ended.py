@@ -65,9 +65,9 @@ def test_no_ended_row_says_a_result(tmp_path):
 
 def test_no_live_idea_the_ended_section_in_place_of_browse_library(tmp_path):
     html = ideas_page.page(scene(tmp_path, [_ended("ARB", "stop", 2)]), now_ms=NOW)
-    assert "No ideas" in html and 'class="iend"' in html and 'class="slgo"' not in html
+    assert "No ideas" in html and 'class="iend"' in html and 'class="ibrowse"' not in html
     html = ideas_page.page(scene(tmp_path / "none", []), now_ms=NOW)
-    assert 'class="iend"' not in html and 'class="slgo" href="strategies/library/"' in html
+    assert 'class="iend"' not in html and '<div class="ibrowse"><a class="btn" href="strategies/library/">' in html
 
 
 @pytest.mark.parametrize("reason", list(REASONS))

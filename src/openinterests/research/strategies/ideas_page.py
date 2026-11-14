@@ -97,8 +97,28 @@ def read(root, now_ms: int) -> dict:
         v = (table.get(coin) or {}).get("volume")
         return -1 if v is None else v
     listed_.sort(key=lambda i: (-int(i["close_ms"]), -volume(i["coin"]), i["coin"].casefold(), i["name"]))
+    #: THE FOLLOWED STRATEGIES LIBRARY COUNTS (« Followed n »): the published ones followed — one object, one figure
+    from . import library
+    on = store.following(root)
     return {"listed": listed_, "off": off, "strategies": strategies,
-            "followed": sorted(store.following(root)), "table": table, "states": _states(root), "ended": ended}
+            "followed": sorted(s["id"] for s, _ in library.published(root) if s["id"] in on),
+            "next": _next_closes(root, now_ms), "table": table, "states": _states(root), "ended": ended}
+
+
+def _next_closes(root, now_ms: int) -> dict:
+    """{side: the earliest next close of that side's strategies in service} — a Daily strategy's is the day's, never the
+    4H's (§3.6); a side without a strategy in service, none."""
+    from openinterests.research import ideas
+    out = {}
+    try:
+        for d in ideas.active(root):
+            comp = d["result"]["composition"]
+            step = ideas.STEP[comp["configuration"]["timeframe"]]
+            at = (int(now_ms) // step + 1) * step
+            out[comp["direction"]] = min(out.get(comp["direction"], at), at)
+    except Exception:                                   # noqa: BLE001 — unread: no close said, never a guessed one
+        return {}
+    return out
 
 
 def row(idea: dict, *, mark, state: str) -> str:
@@ -135,7 +155,6 @@ def page(root, *, now_ms: int) -> str:
     « Clear filters » when the filters leave nothing (§3.6); « Browse Library » when no idea is live. Written
     unfiltered: the script applies the filters at once."""
     got = read(root, now_ms)
-    nxt = (int(now_ms) // H4 + 1) * H4
     cols = tabs = ""
     for side, word, tone in SIDES:
         mine = [i for i in got["listed"] if i["direction"] == side]
@@ -147,7 +166,8 @@ def page(root, *, now_ms: int) -> str:
                  '<span>Strategy</span><span>Signal · valid until</span></div>'
                  f'<div class="irows">{rows}</div>'
                  f'<div class="cempty" data-empty="none"{"" if not mine else " hidden"}><b>No ideas</b>'
-                 f'<span class="sub">Next close {ui.at(nxt)}</span></div>'
+                 + (f'<span class="sub">Next close {ui.at(got["next"][side])}</span>' if side in got["next"] else "")
+                 + '</div>'
                  f'<div class="rfoot" data-off{"" if off else " hidden"}><span data-n>{off}</span> not traded on Testnet</div>'
                  "</section>")
         tabs += (f'<button type="button" role="tab" data-tab="{side}" aria-selected="false">{word} · '
@@ -159,12 +179,13 @@ def page(root, *, now_ms: int) -> str:
     #: « ENDED · 24h », FOLDED, UNDER THE COLUMNS (§3.5, §3.6): only with rows; none and no idea live, « Browse Library »
     ended = (f'<details class="iend"><summary><b>Ended · 24h</b> <span data-n>{len(got["ended"])}</span>{CHEV}</summary>'
              f'<div class="erows">{"".join(ended_row(i) for i in got["ended"])}</div></details>' if got["ended"] else "")
-    browse = ('<a class="slgo" href="strategies/library/">Browse Library<span>›</span></a>'
+    browse = ('<div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a></div>'
               if not got["listed"] and not got["ended"] else "")
     return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") + "</div>"
-            '<div class="ibar"><button type="button" class="gch" data-f="followed" aria-pressed="false">Followed</button>'
+            '<div class="ibar"><button type="button" class="gch" data-f="followed" aria-pressed="false">'
+            f'Followed <em data-lfn>{len(got["followed"])}</em></button>'
             f'<button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">All strategies{CHEV}</button>'
-            f'<span class="icap">Updated {ui.at(now_ms)} · next close {ui.at(nxt)}</span></div>'
+            f'<span class="icap">Updated {ui.at(now_ms)}</span></div>'
             f'<div id="sideas"><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
             '<a class="btn" href="strategies/library/">Browse Library</a></div>'
@@ -217,6 +238,7 @@ function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={}
     r.hidden=!((!F.strategies.length||F.strategies.indexOf(s)>=0)&&(!F.followed||D.followed.indexOf(s)>=0));if(!r.hidden)en++;});
     E.hidden=none||!en;E.querySelector("summary [data-n]").textContent=en;}
   var fo=document.querySelector('[data-f="followed"]');fo.setAttribute("aria-pressed",F.followed?"true":"false");fo.classList.toggle("on",F.followed);
+  var fn=fo.querySelector("[data-lfn]");if(fn)fn.textContent=D.followed.length;
   var st=document.querySelector('[data-f="strategies"]'),pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;});
   st.firstChild.textContent=!F.strategies.length?"All strategies":pick.length===1?pick[0].name:F.strategies.length+" strategies";
   st.classList.toggle("on",F.strategies.length>0);
@@ -274,8 +296,11 @@ CSS = """<style>
 .ich{padding:10px 16px;font-size:var(--oi-fs-sm);color:var(--oi-sub);border-bottom:1px solid var(--oi-line)}
 .ich>span:first-child{grid-column:1/3}.ich b{font-weight:600}.ich>span:last-child{text-align:right}
 .cpop [data-st] .n{margin-left:auto;color:var(--oi-sub);font-weight:400}.cpop [data-st] .ck{min-width:14px}
-.irow{grid-template-areas:"lg nm st ag" "lg px wy vu";row-gap:2px;padding:11px 16px;border-top:1px solid var(--oi-line)}
-.irows .irow:first-child{border-top:0}.irow:hover{background:var(--oi-raise)}
+.irow{grid-template-areas:"lg nm st ag" "lg px wy vu";row-gap:2px;padding:11px 16px}
+.irows .irow:not([hidden])~.irow:not([hidden]){border-top:1px solid var(--oi-line)}.irow:hover{background:var(--oi-raise)}
+.irow .ipx.oi-sk{justify-self:start;width:6em;max-width:6em}
+.ibar .gch em{font-style:normal;margin-left:4px;color:var(--oi-sub)}.ibar .gch.on em{color:inherit}
+.ibrowse{margin-top:14px}.ibrowse .btn{display:inline-flex;width:auto;padding:0 16px}
 .irow .logo{grid-area:lg;width:32px;height:32px}.irow .inm{grid-area:nm;font-size:var(--oi-fs-md);min-width:0;flex-wrap:wrap;row-gap:2px}.irow .inm .pill{white-space:nowrap}
 .irow .ipx{grid-area:px}.irow .ist{grid-area:st;min-width:0;align-self:end}
 .irow .iwy{grid-area:wy;min-width:0;align-self:start}
@@ -286,9 +311,10 @@ CSS = """<style>
 .iend summary{display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;list-style:none;color:var(--oi-sub)}
 .iend summary::-webkit-details-marker{display:none}.iend summary b{font-weight:600;color:var(--oi-text)}
 .iend .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2;margin-left:auto}.iend[open] .chev{transform:rotate(180deg)}
-.erow{display:grid;grid-template-columns:28px minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1fr) 110px;grid-template-areas:"lg nm st wy at";
- column-gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--oi-line);color:var(--oi-text)}
-.erow[hidden]{display:none}.erow:hover{background:var(--oi-raise)}.erow .logo{grid-area:lg;width:28px;height:28px}
+.erow{display:grid;grid-template-columns:32px calc(100%/6 - 70.67px) calc(100%/3 - 141.33px) minmax(0,1fr) 110px;
+ grid-template-areas:"lg nm st wy at";column-gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--oi-line);
+ color:var(--oi-text)}
+.erow[hidden]{display:none}.erow:hover{background:var(--oi-raise)}.erow .logo{grid-area:lg;width:32px;height:32px}
 .erow .enm{grid-area:nm;gap:8px;font-size:var(--oi-fs-md)}.erow .ist{grid-area:st;min-width:0}.erow .ewy{grid-area:wy}.erow .eat{grid-area:at;text-align:right;white-space:nowrap}
 .inone{margin-top:12px;padding:30px 16px;text-align:center;border:1px dashed var(--oi-line2);border-radius:14px}
 .inone b{display:block;font-size:var(--oi-fs-lg);font-weight:600}.inone .btn{display:inline-flex;margin-top:12px;width:auto;padding:0 16px}
@@ -301,7 +327,7 @@ CSS = """<style>
  .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}.ich{display:none}
  .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm nm" "lg px ag" "lg st st";padding:12px 16px}
  .irow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.irow .ist{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .irow .iwy,.irow .ivu{display:none}.sideas .slgo,.inone,.iend{margin:14px 16px 0}
- .erow{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"lg nm at" "lg st wy";row-gap:2px}
- .erow .logo{align-self:start;margin-top:2px}.erow .ist,.erow .ewy{font-size:var(--oi-fs-sm);color:var(--oi-sub)}.erow .ewy{text-align:right}}
+ .irow .iwy,.irow .ivu{display:none}.ibrowse,.inone,.iend{margin:14px 16px 0}
+ .erow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm at" "lg st wy";row-gap:2px}
+ .erow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.erow .ist,.erow .ewy{font-size:var(--oi-fs-sm);color:var(--oi-sub)}.erow .ewy{text-align:right}}
 </style>"""

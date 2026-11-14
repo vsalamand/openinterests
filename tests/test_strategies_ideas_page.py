@@ -166,7 +166,7 @@ def test_every_idea_on_markets_testnet_does_not_trade_no_rows_their_count_and_th
     html = ideas_page.page(scene(tmp_path, book), now_ms=NOW)
     assert rows(html, "short") == rows(html, "long") == []
     assert "4 not traded on Testnet" in text(column(html, "short"))
-    assert re.search(r'<a class="slgo" href="strategies/library/">Browse Library', html)
+    assert '<div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a>' in html
 
 
 def test_no_idea_at_all_says_no_ideas_and_the_next_close_in_each_column_then_the_library(tmp_path):
@@ -177,9 +177,9 @@ def test_no_idea_at_all_says_no_ideas_and_the_next_close_in_each_column_then_the
     for side in ("long", "short"):
         col = column(html, side)
         assert "No ideas" in text(col) and f'Next close <time data-at="{nxt}"' in col and "not traded" not in text(col)
-    assert 'class="slgo" href="strategies/library/"' in html
+    assert '<div class="ibrowse"><a class="btn" href="strategies/library/">' in html
     #: WITH IDEAS, NO WAY TO THE LIBRARY UNDER THE COLUMNS (the selector is beside the title)
-    assert 'class="slgo"' not in ideas_page.page(real_day(tmp_path / "x"), now_ms=NOW)
+    assert 'class="ibrowse"' not in ideas_page.page(real_day(tmp_path / "x"), now_ms=NOW)
 
 
 def test_an_idea_a_trade_was_prepared_from_is_not_listed_and_comes_back_when_its_order_ends_unfilled(tmp_path,
