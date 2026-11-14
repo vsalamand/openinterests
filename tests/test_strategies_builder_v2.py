@@ -143,6 +143,28 @@ def page(tmp_path, request):
         s.shutdown()
 
 
+#: THE FIRST EDIT WRITES THE CONTRACT'S FORM, AND THE BUILDER READS IT AS SUCH (Builder lot B7, 2e815a72; lot B11,
+#: 083bca78 via #1133 — Builder cadrage 42 § 1, its rules ratified by Vincent 2026-11-01, the Builder chantier
+#: delivered on Testnet 0a3dcdf0): the Entry section becomes « Confirmation » — its unit the section's own Timeframe,
+#: its rules cards with their switch (+ Add picks one from « Close above » / « Close below »), the entry's kind
+#: following them, never chosen apart; no Confirmation row nor « At Confirm » / « After a trigger » segment, the order
+#: chosen at the trade, a limit kept said « placed at Confirm »; a level the entry closes beyond is one of its cards, the
+#: Setup's Level row the Setup's alone. The version before keeps its Entry block until that first edit: each guarantee
+#: below is checked on the form it reaches.
+
+def contract_form(p):
+    p.wait_for_function("(() => { const h = document.querySelector('#rsec-entry .rsech h3');"
+                        " return !!h && h.innerText.indexOf('Confirmation') === 0; })()", timeout=10000)
+
+
+def closed(p):
+    p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
+
+
+def entries(root):
+    return [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "entry"]
+
+
 @pytest.mark.render
 def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(page):
     p, root = page
@@ -157,7 +179,7 @@ def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(
     #: THE PLAYBOOK PAGE SAYS IT IN ITS SECTIONS (v15): the movement, the exits, the delays with their origins
     assert "Pullback A-B-C" in p.inner_text('#bcrit [data-rsec="setup"]').replace("–", "-")
     assert p.inner_text("#bexits [data-rm=stop] .pv") == "Under C"
-    assert "max 0.5 % above the close" in p.inner_text("#bentry")
+    assert "max 0.5% above the close" in p.inner_text("#bentry")
     #: A ROW OPENS ITS OWN SETTINGS (Playbook v15 review): the Confirmation — its unit, its trigger, its wait
     p.locator("#bentry [data-rr=ent-conf]").click()
     p.wait_for_selector(".sheet")
@@ -170,8 +192,12 @@ def test_the_plan_reads_configuration_and_entry_and_the_entry_sheet_writes_them(
     p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
     d = store.draft(root, ID)
     assert d["result"]["composition"]["entry"] == {"kind": "confirmation", "max_over": "0.005"}
-    p.wait_for_function("document.getElementById('bentry').innerText.indexOf('At once · max 0.5 %') >= 0")
-    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "At Confirm"
+    assert d["result"]["composition"]["ends"] == "contract"
+    #: WHAT IT WROTE, READ IN THE CONTRACT'S FORM (see `contract_form`): Confirmation, none of its rules left, no
+    #: « At Confirm » / « After a trigger » to press, no Order row — the order is chosen at the trade
+    contract_form(p)
+    assert p.locator("#rsec-entry .kcard").count() == 0 and p.locator("[data-ek]").count() == 0
+    assert p.locator("#bentry").count() == 0
 
 
 @pytest.mark.render
@@ -199,7 +225,13 @@ def test_a_daily_setup_without_a_b_c_from_the_catalogue_to_the_plan(page):
     setups = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "setup"]
     assert [(c["element"], c["params"]["window"]) for c in setups] == [("m.breakout_high", "1D")]
     assert "Breakout · 20-candle high" in p.inner_text('#bcrit [data-rsec="setup"] .kcard') and p.locator("#btrade .inc").count() == 0
-    assert p.inner_text('#bcrit [data-rsec="entry"] [data-ek][aria-pressed=true]') == "After a trigger"
+    #: ITS ENTRY STILL AFTER ITS TRIGGER, read in the contract's form (see `contract_form`): the Confirmation's one rule,
+    #: the 6-candle breakout on its 1H unit
+    contract_form(p)
+    assert store.draft(root, ID)["result"]["composition"]["entry"]["kind"] == "trigger"
+    assert [(c["element"], c["params"]) for c in entries(root)] == [("m.breakout_high", {"n": "6", "window": "1h"})]
+    assert p.inner_text("#bctfseg [aria-pressed=true]") == "1H"
+    assert p.locator("#rsec-entry .kcard").count() == 1 and "6 candles" in p.inner_text("#rsec-entry .kcard .kval")
 
 
 def test_a_name_is_resolved_against_the_names_hyperliquid_serves():
@@ -328,10 +360,12 @@ def test_the_entry_sheet_s_two_decisions_send_and_order_write_a_limit(page):
     assert store.draft(root, ID)["result"]["composition"]["entry"]["order"] == {"kind": "limit",
                                                                                 "price": "breakout_level"}
     p.wait_for_function("document.getElementById('bentry').innerText.indexOf('Limit on the level') >= 0")
-    #: ON THE RULES PAGE, WHEN IT IS PLACED AND HOW LONG IT RESTS (review of v10, objection 1)
+    #: ON THE RULES PAGE, WHEN IT IS PLACED AND HOW LONG IT RESTS (review of v10, objection 1) — in the contract's form
+    #: the edit wrote (see `contract_form`), placed at Confirm: the close at which the Confirmation's rules all hold
+    contract_form(p)
     p.locator("[data-sec=entry]:visible").first.click()
-    entry, inv = p.inner_text("#bentry"), p.inner_text("#binv")
-    assert "Limit on the level" in entry and "placed at the trigger close" in entry
+    entry, inv = p.inner_text("#rsec-entry #bentry"), p.inner_text("#binv")
+    assert "Limit on the level" in entry and "placed at Confirm" in entry
     #: NO VALIDITY IN THE CONTRACT'S FORM (Builder cadrage 42, § 2): the order is GTC, no row counts its rest
     assert "Rests" not in inv and "Daily close under C" in inv
 
@@ -341,19 +375,33 @@ def test_the_entry_sheet_names_the_recognised_lengths_never_a_number_to_type(pag
     """Builder cadrage 42, § 3: a trigger's EMA is 20 · 50 · 200 (StockCharts), its breakout the 20- or 55-candle high
     (Faith, Original Turtle Trading Rules) — named buttons, no field."""
     p, root = page
-    for kind, said, pick, n in (("ema", ["EMA 20", "EMA 50", "EMA 200"], "200", "200"),
-                                ("breakout", ["20 candles", "55 candles"], "55", "55")):
-        p.locator("[data-sec=plan]:visible").first.click()
-        p.locator("#bentry [data-rr=ent-conf]").click()
-        p.wait_for_selector(".sheet")
+    kinds = (("ema", ["EMA 20", "EMA 50", "EMA 200"]), ("breakout", ["20 candles", "55 candles"]))
+    #: THE VERSION BEFORE: its Confirmation row's sheet names both kinds' lengths; the EMA 200 written in its place
+    p.locator("[data-sec=plan]:visible").first.click()
+    p.locator("#bentry [data-rr=ent-conf]").click()
+    p.wait_for_selector(".sheet")
+    for kind, said in reversed(kinds):
         p.locator(f'#blayer [data-seg="etrig"] button[data-v="{kind}"]').click()
+        assert p.locator('#blayer [data-seg="en"] button').all_inner_texts() == said
+        assert p.locator('#blayer [data-num="en"]').count() == 0
+    p.locator('#blayer [data-seg="en"] button[data-v="200"]').click()
+    p.locator("#blayer [data-sa='1']").click()
+    closed(p)
+    [c] = entries(root)
+    assert (c["element"], c["params"]["n"]) == ("m.close_vs_ema", "200"), c
+    #: IN THE CONTRACT'S FORM IT WROTE (see `contract_form`): a rule added to the Confirmation, picked from its group,
+    #: names its lengths the same way, and is written as picked
+    contract_form(p)
+    for (kind, said), (pick, element) in zip(kinds, (("50", "m.close_vs_ema"), ("55", "m.breakout_high"))):
+        p.click("#badd-entry")
+        p.locator(f'#blayer .pick[data-pick="{kind}"][data-dir="above"]').click()
         assert p.locator('#blayer [data-seg="en"] button').all_inner_texts() == said
         assert p.locator('#blayer [data-num="en"]').count() == 0
         p.locator(f'#blayer [data-seg="en"] button[data-v="{pick}"]').click()
         p.locator("#blayer [data-sa='1']").click()
-        p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
-        [c] = [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "entry"]
-        assert c["params"]["n"] == n, c
+        closed(p)
+        c = entries(root)[-1]
+        assert (c["element"], c["params"]["n"]) == (element, pick), c
 
 
 @pytest.mark.render
@@ -379,17 +427,25 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
     as a close beyond its level on the entry's unit."""
     p, root = page
 
-    def choose(kind, *segs):
-        p.locator("[data-sec=plan]:visible").first.click()
-        p.locator("#bentry [data-rr=ent-conf]").click()
-        p.wait_for_selector(".sheet")
-        p.locator(f'#blayer [data-seg="etrig"] button[data-v="{kind}"]').click()
+    def card():
+        """The Confirmation's last card, its name and its value: in the contract's form, a level the entry closes beyond
+        is one of the Confirmation's cards, no longer the Setup's Level row (lot B11, see `contract_form`)."""
+        last = p.locator("#rsec-entry .kcard").last
+        return last.locator(".knm").inner_text(), last.locator(".kval").inner_text()
+
+    def added(kind, *segs):
+        """A rule added to the Confirmation, picked from « Close above », then its settings alone."""
+        p.click("#badd-entry")
+        p.locator(f'#blayer .pick[data-pick="{kind}"][data-dir="above"]').click()
+        got = p.locator("#blayer [data-seg], #blayer [data-num]").evaluate_all("xs => xs.map(x => x.dataset.seg || x.dataset.num)")
         for seg, v in segs:
             p.locator(f'#blayer [data-seg="{seg}"] button[data-v="{v}"]').click()
         p.locator("#blayer [data-sa='1']").click()
-        p.wait_for_function("document.getElementById('blayer').innerHTML === ''", timeout=10000)
-        return [c for c in store.draft(root, ID)["selection"]["criteria"] if c.get("role") == "entry"]
+        closed(p)
+        return got, entries(root)[-1]
 
+    #: THE VERSION BEFORE: its Confirmation row's sheet offers the identifiable levels beside the N-candle high and the
+    #: EMA, each with its own settings; « Close above B » written in its place
     p.locator("[data-sec=plan]:visible").first.click()
     p.locator("#bentry [data-rr=ent-conf]").click()
     p.wait_for_selector(".sheet")
@@ -401,31 +457,33 @@ def test_the_entry_sheet_offers_the_identifiable_levels_each_with_its_own_settin
     p.locator('#blayer [data-seg="etrig"] button[data-v="level"]').click()
     assert p.locator('#blayer [data-seg="elev"] button').all_inner_texts() == ["Open", "Previous high", "Previous low",
                                                                               "Previous mid"]
-    p.locator("#blayer [data-sa='0']").click()
-    [c] = choose("b")
-    assert c == {"element": "level.condition", "params": {"candle": "1H", "kind": "b"}, "comparison": "closes_above",
-                 "values": [], "role": "entry"}
-    [c] = choose("level", ("eper", "Weekly"), ("elev", "prev_high"))
-    assert c["params"] == {"candle": "1H", "kind": "period", "period": "Weekly", "level": "prev_high"}
-    p.locator("[data-sec=plan]:visible").first.click()
-    p.locator("#bentry [data-rr=ent-conf]").click()
-    p.wait_for_selector(".sheet")
     p.locator('#blayer [data-seg="etrig"] button[data-v="pivot"]').click()
     #: WILLIAMS' 2 CANDLES EACH SIDE, NEVER ASKED (Builder cadrage 42, § 3)
     assert p.locator('#blayer [data-seg="estr"]').count() == 0
-    p.locator("#blayer [data-sa='0']").click()
-    [c] = choose("pivot")
-    assert c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "2"}
-    assert "swing high" in p.inner_text("#blevel").lower()
-    #: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27): no setting — the engine chooses the reference
-    p.locator("[data-sec=plan]:visible").first.click()
-    p.locator("#bentry [data-rr=ent-conf]").click()
-    p.wait_for_selector(".sheet")
     p.locator('#blayer [data-seg="etrig"] button[data-v="key"]').click()
     assert p.locator('#blayer [data-seg="eper"]').count() == 0 and p.locator('#blayer [data-seg="estr"]').count() == 0
-    p.locator("#blayer [data-sa='0']").click()
-    [c] = choose("key")
-    assert c == {"element": "level.condition", "params": {"candle": "1H", "kind": "key"}, "comparison": "closes_above",
+    p.locator('#blayer [data-seg="etrig"] button[data-v="b"]').click()
+    p.locator("#blayer [data-sa='1']").click()
+    closed(p)
+    [c] = entries(root)
+    assert c == {"element": "level.condition", "params": {"candle": "1H", "kind": "b"}, "comparison": "closes_above",
                  "values": [], "role": "entry"}
-    level = p.inner_text("#blevel")
-    assert "Key level" in level and "Just crossed, else nearest ahead" in level
+    #: IN THE CONTRACT'S FORM IT WROTE: the level its card, named, said as a close beyond it on the entry's unit; another
+    #: added from « Close above » with its settings alone — a period and its fixed level, nothing for the pivot or the key
+    contract_form(p)
+    assert p.locator("#blevel").count() == 0 and card() == ("B", "1H close · close above B")
+    got, c = added("level", ("eper", "Weekly"), ("elev", "prev_high"))
+    assert got == ["eper", "elev"]
+    assert c["params"] == {"candle": "1H", "kind": "period", "period": "Weekly", "level": "prev_high"}
+    assert card() == ("Weekly · Previous High", "1H close · above Weekly · Previous High")
+    got, c = added("pivot")
+    assert got == [] and c["params"] == {"candle": "1H", "kind": "pivot", "side": "high", "strength": "2"}
+    assert card()[0] == "Swing high" and "swing high" in card()[1]
+    #: THE AUTOMATIC KEY LEVEL (Vincent, 2026-10-27): no setting — the engine chooses the reference
+    got, c = added("key")
+    assert got == [] and c == {"element": "level.condition", "params": {"candle": "1H", "kind": "key"},
+                               "comparison": "closes_above", "values": [], "role": "entry"}
+    name, value = card()
+    assert name == "Key level" and "just crossed, else nearest ahead" in value
+    #: NEVER A NAME THE PAGE CANNOT WRITE (B's, the pivot's and the key level's cards read « undefined · undefined »)
+    assert all("undefined" not in t for t in p.locator("#rsec-entry .kcard").all_inner_texts())

@@ -418,7 +418,9 @@ SCRIPT = r"""
   function ruleCard(i, sec) {
     var c = S.doc.selection.criteria[i], w = S.words.criteria[i], b = S.builder[i], on = c.enabled !== false, lvl = c.element === "level.condition", name, val, tags = "";
     if (lvl && b) { var sc = SW[b.comparison] ? sweepCard(b) : null;
-      name = sc ? sc[0] : b.params.period + " · " + (K.names[b.params.level] || b.params.level);
+      //: A CONFIRMATION'S LEVEL NAMED AS ITS LEVEL ROW NAMES IT (« B », « Swing high », « Key level »), never by a period
+      //: it has not (lot B11 made it a card: « undefined · undefined »)
+      name = sc ? sc[0] : levelName(i, !compOf() || compOf().direction !== "short");
       val = sc ? sc[1] : w[1] + " · " + w[2];
       //: A SWEEP IN THE SETUP (Playbook v15): its card says the movement, the Level row the level it relates to
       if (sc && sec === "setup") { name = b.comparison === "swept_above" ? "Swept above, closed back under" : "Swept below, closed back above";
@@ -1013,6 +1015,12 @@ SCRIPT = r"""
     var L = K.cat.levels, add = i < 0, pre = preset || {}, c = add ? {element: "level.condition", comparison: pre.comparison || "closes_above", values: [],
       params: {candle: pre.candle || "4H", level: "prev_high", period: "Weekly"}} : JSON.parse(JSON.stringify(S.builder[i]));
     var role = add ? pre.role : S.doc.selection.criteria[i].role;
+    //: A LEVEL THIS FORM CANNOT WRITE — B, the key level, a Confirmation's pivot — has no setting here: its words and
+    //: Remove, never a period level's form whose Done would rewrite it silently (a Confirmation card since lot B11)
+    var k0 = add ? null : (c.params || {}).kind;
+    if (k0 === "b" || k0 === "key" || (k0 === "pivot" && role === "entry")) { var w = S.words.criteria[i];
+      return sheet(levelName(i, !compOf() || compOf().direction !== "short"), '<div class="kval">' + esc(w[1] + " · " + w[2]) + "</div>",
+                   [["Remove", function () { confirmOp({op: "remove", index: i}, "Removed"); }]]); }
     c._sec = add ? pre.role : sectionOf(S.doc.selection.criteria[i]);
     //: the defaults a kind or a sweep shows when first chosen — written only for the kind and the comparison that use them
     c.params = Object.assign({level: "prev_high", period: "Weekly", side: "high", strength: "2", life: L.life, again: "yes"}, c.params);

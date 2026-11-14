@@ -173,15 +173,15 @@ def test_the_short_pullback_is_a_short_criterion_and_composes_short_above_c(page
 def test_funding_offers_rates_with_their_yearly_value_and_a_custom_one(page):
     p, root, _w = page
     p.locator("#bcrit .kcard", has_text="Funding").click()
-    assert "87.6 %/yr" in p.inner_text('#blayer [data-seg="pre"]')
+    assert "87.6%/yr" in p.inner_text('#blayer [data-seg="pre"]')
     p.click('#blayer [data-seg="pre"] [data-v="custom"]')
     p.fill("#blayer [data-val='0']", "0.02")
-    assert p.inner_text("#blayer [data-yr]") == "175.2 %/yr"
+    assert p.inner_text("#blayer [data-yr]") == "175.2%/yr"
     p.click("#blayer [data-sa='1']")                                            # « Done »
     closed(p)
     f = [c for c in draft(root)["selection"]["criteria"] if c["element"] in ("ctx.funding", "m.funding")][0]
     assert (f["comparison"], f["values"]) == ("below", ["0.0002"])
-    assert "175.2 %/yr" in p.locator("#bcrit .kcard", has_text="Funding").inner_text()
+    assert "175.2%/yr" in p.locator("#bcrit .kcard", has_text="Funding").inner_text()
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
@@ -201,7 +201,7 @@ def test_a_decisive_candle_shows_its_example(page):
     p, _root, _w = page
     p.click("#badd-setup")
     p.click("#blayer .pick[data-add='m.body']")
-    assert p.locator("#blayer .ex figure").all_inner_texts() == ["Body 91 %", "Body 14 %"]
+    assert p.locator("#blayer .ex figure").all_inner_texts() == ["Body 91%", "Body 14%"]
 
 
 @pytest.mark.parametrize("page", WIDTHS, indirect=True)
