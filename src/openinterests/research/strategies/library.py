@@ -161,14 +161,17 @@ def row(root, s: dict, d: dict, on: bool, live: "int | None" = None) -> str:
 
 def former(root) -> str:
     """THE STRATEGIES OF BEFORE (paused in the journey since 2026-11-03), after the library's, greyed: their former
-    Builder still reached — as the Playbook listed them until lot 4 —, never followed, never a simple strategy's page."""
-    out = ""
+    Builder still reached — as the Playbook listed them until lot 4 —, never followed, never a simple strategy's page.
+    Each says its state as that Builder says it — « Active » in service, « Inactive » otherwise —, never « Paused » over
+    a strategy in service."""
+    out, on = "", store.running(root)
     for s in sorted(store.strategies(root), key=lambda x: x["name"].casefold()):
         if "archived_at" in s or store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
         out += (f'<div class="slr old" data-sid="{h(s["id"])}" data-href="strategies/{h(s["id"])}/edit/">'
                 f'<span class="sln"><a href="strategies/{h(s["id"])}/edit/">{h(s["name"])}</a>'
-                '<small>Former strategy · Paused</small></span><span class="slc"></span><span class="slt"></span>'
+                f'<small>Former strategy · {"Active" if s["id"] in on else "Inactive"}</small></span>'
+                '<span class="slc"></span><span class="slt"></span>'
                 '<span class="slp"></span><span class="sli"></span><span class="slf"></span></div>')
     return out
 

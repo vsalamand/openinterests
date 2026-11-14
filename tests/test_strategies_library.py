@@ -376,3 +376,16 @@ def test_the_picker_says_not_available_never_not_read():
     """THE THREE STATES (framing 61, Data): a measure not read says « Not available »."""
     src = Path(builder_simple.__file__).read_text()
     assert '"Not available"' in src and '"Not read"' not in src
+
+
+def test_a_former_strategy_says_its_real_state_in_its_builder_s_words_never_paused_when_in_service(tmp_path):
+    """A FORMER STRATEGY'S ROW SAYS ITS STATE AS ITS BUILDER — the page the row opens — SAYS IT: « Active » in service,
+    « Inactive » otherwise; never « Paused » over a strategy in service (found on the integration of the Strategies ›
+    Ideas lots: every former strategy read « Former strategy · Paused »). No new word."""
+    from tests.test_strategies_list_sections import scene
+    scene(tmp_path)
+    said = dict(re.findall(r'<div class="slr old" data-sid="([^"]+)".*?<small>(.*?)</small>', library.former(tmp_path)))
+    on = store.running(tmp_path)
+    assert {"ttttt", "edited-live", "momentum-breakout-swing"} <= set(on) and "resting" in said
+    assert said and all(w == ("Former strategy · Active" if i in on else "Former strategy · Inactive")
+                        for i, w in said.items()), said
