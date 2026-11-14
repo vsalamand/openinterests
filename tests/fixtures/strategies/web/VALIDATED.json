@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "2a1d6c6d2581396a3d2051de2ac5859a8e45dd6924fa4f5cd6e8a3ac10bf1f3f",
+  "rec-markets": "e98b373ab7bb23e366a4bf526d89800578bccea0524ec2804aebf9a0143628b2",
   "rec-trade-page-conditions-roles": "608d6e9d6679f26f2b750fd236bd7ce9850b54fb49e64696560c3bbe4f360f59",
   "rec-trade-page-conditions": "ca396ff9b6236dc59f88c3556b410b3cdeacc45cab923de25d67e393659dfd5f",
   "rec-trade-page-thesis-exit": "02ae5fc72e794252be962957b18f2ed71d2554fc7fac85f6b28de8a06aeb625c",
@@ -425,5 +425,16 @@
   "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
   "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "compact_money_boundary_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je ratifie le réépinglage des neuf références de #1316 sur ade8603c. »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "PR #1316: unit chosen after rounding, no visible change (76 captures identical)",
+  "head": "ade8603c",
+  "status": "validated by Vincent, 2026-11-14"
  }
 }

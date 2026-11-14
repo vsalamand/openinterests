@@ -1333,7 +1333,8 @@ function row(c,s,i){var f=F[c],k=key(s.metric,s.window,s.source),x=f.v[k],st=D.s
 //: A COMBINED COLUMN (§1.5): its rule in clear under its title, as `columns.rule_text`; under each value its first
 //: condition on another metric, as `columns.second`
 var SUMS={volume_usd:1,volume_spot:1,spot_cvd:1,cvd_perps:1},SYMB={above:">",below:"<",at_least:"≥",at_most:"≤"};
-function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),u=a>=1e12?[1e12,"T"]:a>=1e9?[1e9,"B"]:a>=1e6?[1e6,"M"]:a>=1e3?[1e3,"K"]:[1,""];
+function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
+  while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
   return "$"+(x<0?"−":"")+(Math.round(a/u[0]*10)/10).toFixed(1).replace(/\.0$/,"")+u[1];}
 function amount(m,t){if(num(t)===0)return "0";if(SUMS[m]||m==="oi")return money(t);var x=num(t),s=x==null?String(t):String(x);
   return s.replace("-","−")+(m==="rsi"||m==="adx"?"":"%");}
