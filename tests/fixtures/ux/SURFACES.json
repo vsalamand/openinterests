@@ -566,6 +566,14 @@
       "playbook-builder",
       "playbook-new"
      ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies_ideas/web/VALIDATED.json",
+     "states": [
+      "strategies-ideas",
+      "strategies-ideas-empty",
+      "strategies-library"
+     ]
     }
    ]
   }

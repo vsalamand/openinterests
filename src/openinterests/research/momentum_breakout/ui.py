@@ -788,6 +788,8 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.k
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;
+    //: A PAGE THAT DRAWS ITS OWN NEW VERSION (Strategies › Ideas, mandate §3.4): it takes it, its filters and scroll kept
+    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=nw.innerHTML;["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});return;}}catch(e){}
     //: MARKETS' NEW FIGURES DRAWN IN PLACE (Vincent's test, 2026-11-03): its columns' rows loaded and the scroll kept
     var od=nw.querySelector("#oidata");
     //: the capture's line only — the global filters are the page's own, drawn from the setting it holds (lot L3)

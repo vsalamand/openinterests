@@ -64,7 +64,7 @@ def fields_of(base: "dict | None") -> dict:
 
 
 def page(root, ident: "str | None", base: "dict | None", *, name: str = "", active: bool = False,
-         back: str = "strategies/", version: "int | None" = None) -> str:
+         back: str = "strategies/library/", version: "int | None" = None) -> str:
     from . import picker
     data = {"id": ident, "name": name, "active": active, "version": version, "fields": fields_of(base),
             "families": families(),

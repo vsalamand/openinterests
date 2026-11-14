@@ -333,7 +333,7 @@ def test_library_to_page_to_builder_then_cancel_writes_nothing(root):
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
             p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-            p.goto(base + "/strategies/")
+            p.goto(base + "/strategies/library/")
             p.click(f'.slr[data-sid="{ident}"] .sln a')
             p.wait_for_url(re.compile(rf"/strategies/{ident}/$"))
             p.click(f'.pbact a[href="strategies/{ident}/simple/"]')

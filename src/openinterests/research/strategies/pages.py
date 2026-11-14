@@ -225,7 +225,7 @@ def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     from . import library, playbook
     #: PORTFOLIO'S PLAYBOOK IS LIBRARY'S « FOLLOWED » (Strategies › Ideas mandate §4): its former page sends there
     files = {"portfolio/playbook/index.html": ui.redirect(library.FOLLOWED),
-             **(playbook.files(root) if root is not None else {}),
+             **(playbook.files(root, now_ms=now_ms) if root is not None else {}),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}

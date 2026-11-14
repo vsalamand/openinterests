@@ -29,7 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _idea(coin, strategy, close_ms, end=None):
     return {"id": f"{strategy}-{coin}-{close_ms}", "coin": coin, "strategy": strategy, "direction": "short",
-            "close_ms": close_ms, "name": strategy, "end": end}
+            "close_ms": close_ms, "name": strategy, "end": end, "unit": "4h", "trigger": {"level": 1.5},
+            "valid_until_ms": close_ms + 3 * H4}
 
 
 @pytest.fixture
@@ -53,9 +54,11 @@ def _rows(html: str, which="library") -> list:
 def test_the_toggles_followed_n_mine_archived_replace_the_library_archived_selector(root):
     store.unfollow(root, VOLUME, now=NOW)
     html = library.page(root)
-    chips = re.findall(r'<button type="button" class="ch[^"]*" data-lf="(\w+)" aria-pressed="false">(.*?)</button>', html)
+    chips = re.findall(r'<button type="button" class="gch" data-lf="(\w+)" aria-pressed="false">(.*?)</button>', html)
     assert chips == [("followed", 'Followed <em data-lfn>2</em>'), ("mine", "Mine"), ("archived", "Archived")]
-    assert "data-show=" not in html and ">Library<" not in html
+    assert "data-show=" not in html and ">Archived</button>" not in html.split('class="ibar sltg"')[0]
+    #: « Ideas · Library » beside the title (§2), Library marked: the two views, never a Library · Archived selector
+    assert re.search(r'<nav class="sview"[^>]*><a href="strategies/">Ideas</a><a href="strategies/library/" aria-current="page">Library</a></nav>', html)
     #: EACH ROW SAYS WHAT THE TOGGLES READ — followed, the user's own
     assert re.findall(r'data-sid="([^"]+)" data-followed="(\d)" data-mine="(\d)"', html)[:3] == [
         (SHORT, "1", "1"), (SPOT, "1", "1"), (VOLUME, "0", "1")]

@@ -53,7 +53,7 @@ def test_a_copy_s_page_and_the_library_exist_right_after_save_through_the_dashbo
     ident = _copy(root)
     page = editor.page(root, f"/strategies/{ident}/")
     assert page and "Spot bid · Breakout (copy)" in page and f'href="strategies/{ident}/simple/">Edit' in page
-    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/")
+    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/library/")
     assert editor.page(root, f"/strategies/{ident}/simple/") and editor.page(root, "/strategies/nothing-here/") is None
     #: THE DASHBOARD ASKS THE EDITOR FIRST, the minute's file otherwise (the editor down, or no such page)
     spec = importlib.util.spec_from_file_location("srv", ROOT / "scripts/machine/dashboard_server.py")
@@ -80,13 +80,13 @@ def test_archive_and_restore_show_at_once_on_the_library_and_the_strategy_s_page
     still offered Edit, Archive and Delete."""
     ident = _copy(root)
     editor.Editor(root).archive(ident)
-    lib = editor.page(root, "/strategies/")
+    lib = editor.page(root, "/strategies/library/")
     assert f'data-sid="{ident}"' in lib.split('class="slib" data-list="archived"')[1]
     assert f'data-sid="{ident}"' not in lib.split('class="slib" data-list="archived"')[0]
     page = editor.page(root, f"/strategies/{ident}/")
     assert 'data-act="restore"' in page and ">Edit<" not in page and 'data-act="archive"' not in page
     editor.Editor(root).restore(ident)
-    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/").split('class="slib" data-list="archived"')[0]
+    assert f'data-sid="{ident}"' in editor.page(root, "/strategies/library/").split('class="slib" data-list="archived"')[0]
 
 
 # -- IMPORTANT 3: every route that writes is the owner's, checked before any write ---------------------------------------
@@ -191,7 +191,7 @@ def test_a_deleted_or_archived_strategy_is_gone_at_its_address_never_its_old_fil
     srv, dash = _dashboard(tmp_path, api.server_port, site)
     try:
         status, body = _call(dash.server_port, "GET", f"/strategies/{gone}/")
-        assert status == 410 and b'url=/strategies/"' in body and b"Delete" not in body
+        assert status == 410 and b'url=/strategies/library/"' in body and b"Delete" not in body
         assert _call(dash.server_port, "GET", f"/strategies/{gone}/simple/")[0] == 410
         status, body = _call(dash.server_port, "GET", f"/strategies/{kept}/simple/")
         assert status == 410 and f'url=/strategies/{kept}/"'.encode() in body       # its page, never its old Builder
@@ -246,8 +246,8 @@ def test_a_stuck_or_broken_editor_never_holds_the_page(root, tmp_path):
     import time
     from http.server import BaseHTTPRequestHandler
     site = tmp_path / "site"
-    (site / "strategies").mkdir(parents=True)
-    (site / "strategies" / "index.html").write_text("the minute's library")
+    (site / "strategies" / "library").mkdir(parents=True)
+    (site / "strategies" / "library" / "index.html").write_text("the minute's library")
 
     class Slow(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -267,7 +267,7 @@ def test_a_stuck_or_broken_editor_never_holds_the_page(root, tmp_path):
         srv, dash = _dashboard(tmp_path, api.server_port, site)
         t = time.monotonic()
         try:
-            assert _call(dash.server_port, "GET", "/strategies/") == (200, b"the minute's library"), bad.__name__
+            assert _call(dash.server_port, "GET", "/strategies/library/") == (200, b"the minute's library"), bad.__name__
             assert time.monotonic() - t < srv.STRATEGY_PAGE_TIMEOUT_S + 1.5 and srv.STRATEGY_PAGE_TIMEOUT_S <= 3
         finally:
             dash.shutdown()
@@ -371,8 +371,8 @@ def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
     JSON 404, shown raw. Only an HTML answer is relayed, the minute's file otherwise."""
     from http.server import BaseHTTPRequestHandler
     site = tmp_path / "site"
-    (site / "strategies").mkdir(parents=True)
-    (site / "strategies" / "index.html").write_text("the minute's library")
+    (site / "strategies" / "library").mkdir(parents=True)
+    (site / "strategies" / "library" / "index.html").write_text("the minute's library")
 
     class Before(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -388,7 +388,7 @@ def test_an_editor_s_answer_that_is_no_page_is_never_relayed(root, tmp_path):
     api = _serve(Before)
     srv, dash = _dashboard(tmp_path, api.server_port, site)
     try:
-        assert _call(dash.server_port, "GET", "/strategies/") == (200, b"the minute's library")
+        assert _call(dash.server_port, "GET", "/strategies/library/") == (200, b"the minute's library")
     finally:
         dash.shutdown()
         api.shutdown()
