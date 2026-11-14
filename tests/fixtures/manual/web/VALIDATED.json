@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "a7e9104fdc66fa41aa08ca69603e1ffa4b5025936a610f4b038056c6e7a09e67",
-  "asset-empty": "5d19a38497ad16fb25357adbc96d02fd93f2a28c5e2b495117b42ec8d9aed0cc",
-  "asset-history": "f777aa85a2b2904d3cd9cc77de4fe3c14dc2b2bca5930ab4b96f14cbc817d99c",
-  "asset-order-on-the-book": "7a4ebee5b8cedcb2db470b69aabe71a3786b11fe52c299c5167d5d5419fdd57f",
-  "asset-position": "7311e795f5d6ff8827355f6590754c1e8a1702581ee0a2fec56e411facaabecc",
-  "asset-prepared": "07043ebdac08f6f1f4dacdaa6debcfea69b3182e69bee00a9ee139772a3b6a6b"
+  "asset-confirm": "005bbaef4bfdbc686d03c7b14b2ab6516dd304b85cd6a4b858c6f33321cf0001",
+  "asset-empty": "f39bb7b46cf236f7ace51ce1b0527803d7e2eab76c6fc2746ead83544e31c445",
+  "asset-history": "e59830d9903ade67a0e4cebd04b74da6c784382f6579ec50075cca90338b3804",
+  "asset-order-on-the-book": "3d81fd5a2babd949a0ae30236ee344b577be6c25293239297dd7916ae0a11969",
+  "asset-position": "d838d42cfad4275eb9bf8fc764e1917d5b4ac17ea26f1281b4feae8fca6b81d3",
+  "asset-prepared": "a82af38d3cbe4a941023687e5a3b82de8ef4379ca8616522cba9ea63f68c28c1"
  },
  "validated": {
   "by": "Vincent",
@@ -298,6 +298,22 @@
   ],
   "from": "PR #1316: unit chosen after rounding, no visible change (76 captures identical)",
   "head": "ade8603c",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "lot6_drag_plan_lines_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide le déplacement des lignes du ticket et ratifie le réépinglage des six références de #1317 sur 8b272b0d. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1317, lot 6: drag Entry/Stop/Target lines of the ticket; six asset references re-pinned (script and CSS only, 76 captures identical)",
+  "head": "8b272b0d",
   "status": "validated by Vincent, 2026-11-14"
  }
 }

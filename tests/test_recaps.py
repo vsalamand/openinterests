@@ -148,15 +148,24 @@ def test_an_unselected_day_sends_nothing(tmp_path):
     assert sent(s) == []
 
 
-def test_a_strategy_left_out_is_never_listed_and_keeps_its_activation(tmp_path):
+def former_left_out(root, *ids, **prefs):
+    """A per-strategy « In recaps » list saved before 2026-11-14, as `profile.json` holds it."""
+    (root / "profile.json").write_text(json.dumps({"notifications": dict({"mode": "close"}, **prefs,
+                                                                         excluded=list(ids))}))
+
+
+def test_a_former_left_out_list_is_no_longer_read_and_keeps_its_activation(tmp_path):
+    """Was « a strategy left out is never listed »: the per-strategy switch is gone (ONE FOLLOW SETTING, Vincent
+    2026-11-14), a list saved before is no longer read — every strategy in the recaps
+    by the global preference, its activation untouched."""
     eth = a_short("ETH", "2521.4", "2551.2", "2461.8", "0.1678", "5.00")
     s = Scene(tmp_path, SOL, eth, scan=False)
     act = s.root / "strategies" / "activations.jsonl"
     act.parent.mkdir(parents=True, exist_ok=True)
     act.write_text('{"event": "activated", "strategy": "fade"}\n')
-    recaps.write(s.root, {"mode": "close", "excluded": ["fade"]}, at_ms=0)
+    former_left_out(s.root, "fade")
     s.run()
-    assert "Divergence fade" not in sent(s)[0] and "Ttttt" in sent(s)[0]
+    assert "Divergence fade" in sent(s)[0] and "Ttttt" in sent(s)[0]
     assert act.read_text() == '{"event": "activated", "strategy": "fade"}\n'
 
 
@@ -249,14 +258,16 @@ def _ms_of(iso):
     return int(datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp() * 1000)
 
 
-def test_a_strategy_left_out_is_nowhere_in_a_recap_watching_included(tmp_path):
+def test_a_former_left_out_list_hides_nothing_in_a_recap_watching_included(tmp_path):
+    """Was « a strategy left out is nowhere in a recap »: the switch is gone (ONE FOLLOW SETTING, Vincent
+    2026-11-14), the former list no longer read — its Watching changes are said with the others'."""
     s = Scene(tmp_path, SOL, scan=False)
-    prefs(s, at("12:00"), times=["17:30"], excluded=["fade"])
+    former_left_out(s.root, "fade", mode="times", times=["17:30"], set_at_ms=at("12:00") * 1000)
     _armed(s.root, CLOSE, "AAVE", "fade")
     _armed(s.root, CLOSE, "TIA", "ttttt")
     run_at(s, "17:30")
     [text] = sent(s)
-    assert "SOL" in text and "TIA · ttttt · armed" in text and "AAVE" not in text and "fade" not in text
+    assert "SOL" in text and "TIA · ttttt · armed" in text and "AAVE" in text
 
 
 def test_the_window_is_the_recommendation_s_production_time_never_the_notifier_s_pass(tmp_path):
