@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "playbook-builder": "d4b4985d0c707ffe56a07f93446ff4fc333919549f8cbe231d44b33a1cbeb140",
+  "playbook-builder": "8df8c3b6dd98d3260f224f997142006f496bc431210d7f732b2f7962ae4b6b56",
   "playbook-fiche": "1f60dff379ab634b4bdb17f20a157f49360d25fd68eb93b8f748b2988a937a44",
   "playbook-list": "98bd0032f19203ad3c6dca42c6873b5c5b2fcb58923110523b6335e68e64e636",
-  "playbook-new": "090f321d08b6d7a420e60bad311776f5db0665a37699b051df737e27d7146bb7",
+  "playbook-new": "a3f13ba8025c41cdac4b828060a44aca0ff05eacda6321cea09fa0f31615c87c",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -96,5 +96,17 @@
   "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
   "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot5a_plan_rules_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Les maquettes du plan et de confirmation sont validées pour ce périmètre, avec les limites de protection explicitement indiquées. »",
+  "pages": [
+   "playbook-builder",
+   "playbook-new"
+  ],
+  "from": "lot 5a (plan rules, minimal set): maquettes P1 et C1, openinterests-reviews 61-cadrage-retours, 2026-11-14",
+  "head": "82c28646",
+  "status": "validated by Vincent, 2026-11-14"
  }
 }
