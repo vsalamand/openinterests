@@ -37,9 +37,15 @@ def money(text) -> str:
     x = cl.number(text)
     if x is None:
         return str(text)
-    for unit, word in ((10 ** 12, "T"), (10 ** 9, "B"), (10 ** 6, "M"), (10 ** 3, "K"), (1, "")):
+    #: THE UNIT CHOSEN ON THE ROUNDED VALUE (framing 61, Vincent's small items): never « $1000K »
+    units = ((10 ** 12, "T"), (10 ** 9, "B"), (10 ** 6, "M"), (10 ** 3, "K"), (1, ""))
+    for i, (unit, word) in enumerate(units):
         if abs(x) >= unit or unit == 1:
-            q = (x / unit).quantize(Decimal("0.1")).normalize()
+            q = (x / unit).quantize(Decimal("0.1"))
+            if abs(q) >= 1000 and i:
+                unit, word = units[i - 1]
+                q = (x / unit).quantize(Decimal("0.1"))
+            q = q.normalize()
             return f"${'−' if q < 0 else ''}{abs(q):f}{word}"
     return str(text)
 
@@ -152,7 +158,8 @@ function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&am
 function num(t){var s=String(t==null?"":t).trim().replace(/−/g,"-").replace(/[,$%]/g,"");
   var m=/^(-?\d+(?:\.\d+)?)\s*([KMBkmb]?)$/.exec(s);if(!m)return null;return +m[1]*({"":1,K:1e3,M:1e6,B:1e9})[m[2].toUpperCase()];}
 function trim(x){var s=(Math.round(x*10)/10).toFixed(1);return s.replace(/\.0$/,"");}
-function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),u=a>=1e12?[1e12,"T"]:a>=1e9?[1e9,"B"]:a>=1e6?[1e6,"M"]:a>=1e3?[1e3,"K"]:[1,""];
+function money(t){var x=num(t);if(x==null)return String(t);var a=Math.abs(x),us=[[1e12,"T"],[1e9,"B"],[1e6,"M"],[1e3,"K"],[1,""]],i=0;
+  while(i<4&&a<us[i][0])i++;if(i>0&&Math.round(a/us[i][0]*10)/10>=1000)i--;var u=us[i];
   return "$"+(x<0?"−":"")+trim(a/u[0])+u[1];}
 function amount(m,t){if(DOLLARS[m])return money(t);var x=num(t),s=x==null?String(t):String(x);return s.replace("-","−")+(m==="rsi"||m==="adx"?"":m==="volume_x"?"×":"%");}
 
