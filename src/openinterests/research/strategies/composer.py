@@ -70,7 +70,12 @@ def stop_of(s: dict, long: bool, *, candle, cs, ref, step, r: ev.Reading, f=None
     Daily ATR 14 beyond the entry `bound` (framing 61 §5.4)."""
     if s["kind"] == "atr":
         atr = _atr_1d(r, f)
-        return atr if isinstance(atr, str) else bound - D(s["mult"]) * atr if long else bound + D(s["mult"]) * atr
+        if isinstance(atr, str):
+            return atr
+        stop = bound - D(s["mult"]) * atr if long else bound + D(s["mult"]) * atr
+        #: A STOP AT OR UNDER ZERO IS NO STOP (security review): a volatile cheap asset is refused with its reason, never
+        #: handed to the price grid, where it would stop the whole judging pass
+        return stop if stop > 0 else f"the {s['mult']} × ATR stop ({stop:f}) is at or under zero"
     if s["kind"] == "signal_extreme":
         wick = anchor if anchor is not None else candle
         return D(str(wick["low" if anchor else "l"])) - step if long else D(str(wick["high" if anchor else "h"])) + step

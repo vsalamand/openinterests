@@ -186,3 +186,13 @@ def test_the_builder_sets_the_atr_stop_and_says_the_validity(tmp_path):
         srv.shutdown()
     saves = [x for x in posted if x[0] != "/api/strategies/counts"]
     assert saves and saves[-1][1]["fields"]["stop"] == {"kind": "atr", "mult": "2.5"}
+
+
+def test_an_atr_stop_at_or_under_zero_is_refused_never_crashing_the_judging_pass():
+    """Security review: a very volatile cheap asset — 5 × ATR 2.5 = 12.5 above the bound 4.04 — would put a long's stop
+    under zero; refused with its reason, never a crash of the pass on the price grid."""
+    r = _reading(_daily())
+    rc = replace(r, closed_at_ms=C, signal_candle_ms=C - H4)
+    got = ideas.plan_of(True, "4", _four()[-1], max_over="0.01", sz=2, stop={"kind": "atr", "mult": "5"},
+                        target={"kind": "r_multiple", "r": "2"}, reading=rc, facts=ev._Facts(rc, True))
+    assert isinstance(got, str) and "zero" in got
