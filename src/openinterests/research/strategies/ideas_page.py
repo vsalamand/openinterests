@@ -274,7 +274,7 @@ CSS = """<style>
 .erow{display:grid;grid-template-columns:28px minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1fr) 110px;grid-template-areas:"lg nm st wy at";
  column-gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--oi-line);color:var(--oi-text)}
 .erow[hidden]{display:none}.erow:hover{background:var(--oi-raise)}.erow .logo{grid-area:lg;width:28px;height:28px}
-.erow .enm{grid-area:nm;gap:8px}.erow .ist{grid-area:st;min-width:0}.erow .ewy{grid-area:wy}.erow .eat{grid-area:at;text-align:right;white-space:nowrap}
+.erow .enm{grid-area:nm;gap:8px;font-size:var(--oi-fs-md)}.erow .ist{grid-area:st;min-width:0}.erow .ewy{grid-area:wy}.erow .eat{grid-area:at;text-align:right;white-space:nowrap}
 .inone{margin-top:12px;padding:30px 16px;text-align:center;border:1px dashed var(--oi-line2);border-radius:14px}
 .inone b{display:block;font-size:var(--oi-fs-lg);font-weight:600}.inone .btn{display:inline-flex;margin-top:12px;width:auto;padding:0 16px}
 @media(max-width:899px){.spg .sview{order:3}.spg .stop{row-gap:12px}.spg .stop h1{line-height:38px}.spg .stop::after{content:"";order:2;flex-basis:100%;height:0}
