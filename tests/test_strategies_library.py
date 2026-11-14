@@ -100,12 +100,12 @@ def test_duplicate_is_named_copy_owned_by_the_user_unfollowed_inactive_and_the_n
 
 # -- follow ----------------------------------------------------------------------------------------------------------
 
-def test_following_starts_from_the_strategies_in_service_and_the_playbook_lists_only_them(root):
+def test_following_starts_from_the_strategies_in_service_and_followed_marks_only_them(root):
+    """The Playbook is Library's « Followed » (Strategies › Ideas mandate §4)."""
     assert store.following(root) == set(store.observed(root))
     store.unfollow(root, "volume-spike-breakout", now=NOW)
-    html = library.playbook(root)
-    assert re.findall(r'class="slr" data-sid="([^"]+)"', html) == ["short-build-up-breakdown", "spot-bid-breakout"]
-    assert "New strategy" not in html and 'href="strategies/"' in html
+    html = library.page(root)
+    assert re.findall(r'data-sid="([^"]+)" data-followed="1"', html) == ["short-build-up-breakdown", "spot-bid-breakout"]
 
 
 def test_unfollow_keeps_the_strategy_in_service_its_ideas_in_markets_and_stops_its_notifications(root, monkeypatch):
@@ -206,7 +206,7 @@ def test_the_library_row_its_conditions_as_measures_the_first_two_then_plus_n(ro
     page = library.page(root)
     assert "Price ↓ · OI ↑ · 24h" in page and "Volume ≥ 2× usual · 24h" in page and "≤ 1% · 2 R · 6 candles" in page
     assert "Short build-up · 24h" not in page                               # a thesis never shown as a fact
-    assert 'href="strategies/new/">+ New strategy' in page and 'data-show="archived"' in page
+    assert 'href="strategies/new/">+ New strategy' in page and 'data-lf="archived"' in page
 
 
 # -- the screener ----------------------------------------------------------------------------------------------------

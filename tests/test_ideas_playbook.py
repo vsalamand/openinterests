@@ -37,9 +37,9 @@ def test_the_library_lists_the_simple_strategies_then_the_former_greyed_the_play
     assert re.findall(r'class="slr[^"]*" data-sid="([^"]+)"', html) == [
         "short-build-up-breakdown", "spot-bid-breakout", "volume-spike-breakout", "old-one"]
     assert 'href="strategies/old-one/edit/"' in html and html.count('data-follow="') == 3
-    pb = library.playbook(root)
-    assert re.findall(r'class="slr" data-sid="([^"]+)"', pb) == ["short-build-up-breakdown", "spot-bid-breakout"]
-    assert "New strategy" not in pb and "v1" not in pb and "Observed" not in pb
+    #: THE PLAYBOOK IS « FOLLOWED » (Strategies › Ideas mandate §4): those followed, marked for the toggle
+    assert re.findall(r'data-sid="([^"]+)" data-followed="1"', html) == ["short-build-up-breakdown", "spot-bid-breakout"]
+    assert "v1" not in html and "Observed" not in html
 
 
 def test_the_fiche_its_three_parts_by_question_its_size_and_not_evaluated(root):

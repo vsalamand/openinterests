@@ -63,9 +63,14 @@ def test_an_idea_card_s_values_and_a_combined_column_s_second_measure_are_signed
     assert f'{columns.METRICS["oi_change"]["short"]} {columns.value_text("oi_change", D("38.7"))}'.endswith("+38.7%")
 
 
-def test_the_playbook_and_a_telegram_recap_say_no_arrowed_variation(tmp_path):
+def test_library_followed_and_a_telegram_recap_say_no_arrowed_variation(tmp_path):
+    """The Playbook is Library's « Followed » (Strategies › Ideas mandate §4): Library — every row, followed or not —,
+    a strategy's page and a recap, none with an arrowed variation."""
     ideas.install(tmp_path, now_iso="2026-11-14T09:00:00.000Z")
-    for html in (library.playbook(tmp_path), playbook.fiche(tmp_path, "short-build-up-breakdown")):
+    store.unfollow(tmp_path, "volume-spike-breakout", now="2026-11-14T09:00:00.000Z")
+    page = library.page(tmp_path)
+    assert re.findall(r'data-sid="([^"]+)" data-followed="1"', page) == ["short-build-up-breakdown", "spot-bid-breakout"]
+    for html in (page, playbook.fiche(tmp_path, "short-build-up-breakdown")):
         assert not ARROWED.search(html)
     text = ideas.message([{"id": "i", "coin": "BTC", "direction": "short", "name": "Short build-up · Breakdown"}],
                          header="New ideas · 4H close 13:00", url="https://oi.example")
@@ -146,7 +151,9 @@ def test_saving_the_page_never_erases_a_stored_list_and_never_writes_one(root):
     assert "excluded" not in json.loads((fresh / "profile.json").read_text())["notifications"]
 
 
-def test_unfollow_out_of_the_playbook_no_notification_its_ideas_in_markets_orders_and_positions_untouched(root):
+def test_unfollow_out_of_library_followed_no_notification_its_ideas_in_markets_orders_and_positions_untouched(root):
+    """« Unfollow retire du Playbook et coupe les notifications, sans effet sur les idées dans Markets, les ordres ou les
+    positions » — the Playbook being Library's « Followed » now (Strategies › Ideas mandate §4)."""
     for rel, text in (("testnet/journal.jsonl", '{"order": 1}\n'), ("testnet/state.json", '{"open": true}'),
                       ("recommendations/manual/1.json", json.dumps({"instrument": "BTC", "status": "open"}))):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -156,7 +163,10 @@ def test_unfollow_out_of_the_playbook_no_notification_its_ideas_in_markets_order
     before = outside()
     assert editor.Editor(root).unfollow("short-build-up-breakdown")["followed"] is False
     assert outside() == before                                              # no order, no position, no idea touched
-    assert 'data-sid="short-build-up-breakdown"' not in library.playbook(root)
+    page = library.page(root)
+    assert re.search(r'data-sid="short-build-up-breakdown" data-followed="0"', page)    # out of « Followed »
+    assert re.findall(r'data-sid="([^"]+)" data-followed="1"', page) == ["spot-bid-breakout", "volume-spike-breakout"]
+    assert "Followed <em data-lfn>2</em>" in page                           # still in Library, not followed
     [text] = _sent(root)
     assert "AVAX" in text and "BTC" not in text                             # its notifications cut
     on = {s["id"] for s in ideas.summaries(root)}                           # Markets' strategies (`trade_ideas`)

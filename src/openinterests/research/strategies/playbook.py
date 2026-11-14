@@ -1,14 +1,16 @@
-"""A SIMPLE STRATEGY'S PAGES (`docs/machine/IDEAS-MANDATE.md` §6; framing 61 §4, mockups S2–S3): Portfolio › Playbook,
-the strategy's page and its Builder.
+"""A SIMPLE STRATEGY'S PAGES (`docs/machine/IDEAS-MANDATE.md` §6; framing 61 §4, mockups S2–S3): the library, the
+strategy's page and its Builder.
 
-- THE PLAYBOOK: the strategies followed, their plans side by side, Unfollow (`library.playbook`); none created there.
+- THE LIBRARY (`library.page`), at `/strategies/` and at its own address `/strategies/library/` (Strategies › Ideas
+  mandate §2, §4): Portfolio's Playbook is its « Followed » toggle now, its former address sent there.
 - THE STRATEGY'S PAGE: « Strategies › », its name, side, unit, evaluation and trades; its actions at the top by
   ownership — the owner Follow · Edit · Duplicate · Archive · Delete, anyone else Follow · Duplicate —, Archive and
   Delete confirmed in the page; its Conditions by question, its Trigger, its Plan. No action reads or touches an order or
   a position.
 - THE BUILDER: Conditions · Trigger · Plan (`builder_simple`), one Cancel and one Save for the whole edit.
 
-A renderer: it reads the store and the trades, never the ideas' folder; it decides nothing (the editor writes)."""
+A renderer: it reads the store, the trades and — for the library's live ideas — the ideas' book; it decides nothing
+(the editor writes)."""
 from __future__ import annotations
 
 import re
@@ -16,7 +18,6 @@ from urllib.parse import quote
 from html import escape as h
 
 from openinterests.research.momentum_breakout import readings, ui
-from openinterests.research.momentum_breakout.portfolio_page import nav as _nav
 
 from . import store
 
@@ -32,12 +33,6 @@ def _latest(root, ident) -> "dict | None":
 def sub(d: dict) -> str:
     comp = d["result"]["composition"]
     return f"{comp['direction'].capitalize()} · {UNIT[comp['configuration']['timeframe']]}"
-
-
-def page(root) -> str:
-    """Portfolio › Playbook: its tabs, then the strategies followed (S2)."""
-    from . import library
-    return _nav("Playbook") + '<div class="pf spf">' + library.playbook(root) + "</div>"
 
 
 def _part(c: dict) -> tuple:
@@ -181,7 +176,7 @@ def _css() -> tuple:
 def addresses(root) -> list:
     """Every address `page_at` answers: the library, the new strategy's Builder, each simple strategy's page, its
     owner's Builder and its copy's."""
-    out = ["strategies/", "strategies/new/"]
+    out = ["strategies/", "strategies/library/", "strategies/new/"]
     for s in store.strategies(root):
         if not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
@@ -239,7 +234,7 @@ def files(root, *, only: "str | None" = None) -> dict:
     for rel in ([only] if only else addresses(root)):
         m = _ADDRESS.match(rel)
         ident, kind = m["id"], m["kind"]
-        if ident is None:
+        if ident is None or ident == "library":
             #: THE LIBRARY AT ITS ADDRESS (S1), the top bar's « Strategies » (N1): its own title, none in a phone's bar
             html = ui.shell("Strategies", "Strategies", LIST_CSS + library.page(root), heading=False)
         elif ident == "new":
