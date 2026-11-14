@@ -78,26 +78,13 @@ def stop_line(d: dict) -> str:
     return f"Stop {stop_words(comp['stop'], comp['direction'] == 'long')}"
 
 
-def _kept_listing(root, _now_ms) -> "frozenset | None":
-    """THE TESTNET LISTING THE MINUTE'S RENDER KEPT, whatever its age — never fetched from this page (the editor answers
-    it at once); unread, None: unknown is never « not traded » (`pages.trade_ideas`)."""
-    import json
-    from pathlib import Path
-    from openinterests.research.momentum_breakout import pages as mpages
-    try:
-        got = json.loads((Path(root) / mpages.LISTING_FILE).read_text())["markets"]
-    except (OSError, ValueError, TypeError, KeyError):
-        return None
-    return None if got is None else frozenset(got)
-
-
-def live_ideas(root, *, listing=_kept_listing) -> dict:
-    """LIVE IDEAS, BY STRATEGY (§4): the ideas Ideas lists — `pages.trade_ideas`, Markets' and the asset's reading —, a
-    market the order's network does not trade left out (Ideas counts it at its foot, never in a column)."""
+def live_ideas(root, now_ms: "int | None" = None) -> dict:
+    """LIVE IDEAS, BY STRATEGY (§4): EXACTLY THE IDEAS IDEAS LISTS — its own reading (`ideas_page.listed`), its listing's
+    freshness and its exclusions; one object, the same figures."""
+    import time
     from collections import Counter
-    from openinterests.research.momentum_breakout import pages as mpages
-    live, _, untraded = mpages.trade_ideas(root, 0, listing=listing)
-    return dict(Counter(i["strategy"] for i in live if i["coin"] not in untraded))
+    from .ideas_page import listed
+    return dict(Counter(i["strategy"] for i in listed(root, int(time.time() * 1000) if now_ms is None else now_ms)[0]))
 
 
 def live_cell(ident: str, n: "int | None") -> str:
@@ -176,13 +163,13 @@ def former(root) -> str:
     return out
 
 
-def page(root) -> str:
+def page(root, now_ms: "int | None" = None) -> str:
     """THE LIBRARY (S1; mandate §2, §4) at `/strategies/library/`: « Strategies », « Ideas · Library » beside it,
     « New strategy », the toggles « Followed n », « Mine », « Archived » — off at first, the address's (`?followed=1`,
     `?mine=1`, `?archived=1`) applied by the page; the table — both lists written, « Archived » shows the second."""
     on, lib = store.following(root), published(root)
     try:
-        live = live_ideas(root)
+        live = live_ideas(root, now_ms)
     except Exception:                                   # noqa: BLE001 — the library without its counts, never a 0
         live = None
     head = ('<div class="slh"><span>Strategy</span><span>Conditions</span><span>Trigger</span><span>Plan</span>'

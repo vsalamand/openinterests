@@ -58,6 +58,15 @@ def _listing(root, now_ms: int) -> "frozenset | None":
         return None
 
 
+def listed(root, now_ms: int) -> tuple:
+    """THE LIVE IDEAS THIS PAGE LISTS, ONE READING — Library's « Live ideas » counts these (§4): `(listed, off,
+    strategies in service)`, Markets' and the asset's ideas (`pages.trade_ideas`) under Testnet's listing as the
+    minute's render keeps it, fresh (`_listing`): a market it does not trade off the list."""
+    from openinterests.research.momentum_breakout import pages as mb_pages
+    live, strategies, untraded = mb_pages.trade_ideas(root, now_ms, listing=_listing)
+    return [i for i in live if i["coin"] not in untraded], [i for i in live if i["coin"] in untraded], strategies
+
+
 def read(root, now_ms: int) -> dict:
     """The live ideas listed (Testnet trades their market) in each column's order (§3.4) — the newest close, then the
     highest 24h volume, then the name; never what moves with the price —, those out of the list, the strategies in
@@ -66,11 +75,17 @@ def read(root, now_ms: int) -> dict:
     import os
     from openinterests.research import ideas
     from openinterests.research.momentum_breakout import capture, columns, network, pages as mb_pages
-    live, strategies, untraded = mb_pages.trade_ideas(root, now_ms, listing=_listing)
+    listed_, off, strategies = listed(root, now_ms)
     try:
         got, gone = (_listing(root, now_ms) if network.shown() else None), ideas.taken(root, os.environ.get("OI_APPROVAL_DIR"))
-        ended = [i for i in ideas.ended(ideas.load(root), since_ms=int(now_ms) - DAY)
-                 if i["id"] not in gone and (got is None or i["coin"] in got)]
+        book, on = ideas.load(root), {s["id"] for s in strategies}
+        #: ITS STRATEGY SWITCHED OFF, NOT YET WRITTEN BY A PASS: « Strategy off » at the register's moment
+        off_now = [mb_pages.end_known(root, i) for i in book["ideas"].values() if not i.get("end") and i["strategy"] not in on
+                   and ideas.receivable(i["close_ms"], i.get("judged_at_ms") or i["close_ms"])]
+        ended = sorted([i for i in ideas.ended(book, since_ms=int(now_ms) - DAY)
+                        + [i for i in off_now if (i["end"]["at_ms"] or -1) >= int(now_ms) - DAY]
+                        if i["id"] not in gone and (got is None or i["coin"] in got)],
+                       key=lambda i: (-int(i["end"]["at_ms"]), i["coin"], i["strategy"]))
     except Exception:                                   # noqa: BLE001 — unread: no section, never a false end
         ended = []
     try:
@@ -81,9 +96,8 @@ def read(root, now_ms: int) -> dict:
     def volume(coin):
         v = (table.get(coin) or {}).get("volume")
         return -1 if v is None else v
-    listed = [i for i in live if i["coin"] not in untraded]
-    listed.sort(key=lambda i: (-int(i["close_ms"]), -volume(i["coin"]), i["coin"].casefold(), i["name"]))
-    return {"listed": listed, "off": [i for i in live if i["coin"] in untraded], "strategies": strategies,
+    listed_.sort(key=lambda i: (-int(i["close_ms"]), -volume(i["coin"]), i["coin"].casefold(), i["name"]))
+    return {"listed": listed_, "off": off, "strategies": strategies,
             "followed": sorted(store.following(root)), "table": table, "states": _states(root), "ended": ended}
 
 

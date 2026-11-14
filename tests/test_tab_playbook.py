@@ -89,7 +89,7 @@ def test_the_strategies_pages_keep_their_own_title_and_light_strategies():
     import inspect
     src = inspect.getsource(pages)
     assert 'ui.redirect(library.FOLLOWED)' in src                   # the Playbook is Library's « Followed »
-    assert 'ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(root), heading=False)' \
+    assert 'ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(' \
         in inspect.getsource(playbook)
     assert 'html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(' \
         in inspect.getsource(playbook)

@@ -80,6 +80,23 @@ def test_the_asset_s_ended_card_its_reason_and_hour_no_plan_no_button(reason):
     assert _opened(html) == [] and "Idea not found" not in html
 
 
+def test_a_strategy_switched_off_before_its_book_says_so_the_hour_the_register_knows(tmp_path):
+    """« Strategy off » not yet written by a pass: its hour is the register's — the moment the strategy left service —,
+    in the section and on the card alike; never a guessed one. Unknown, « Strategy off » alone."""
+    from datetime import datetime, timezone
+    from openinterests.research.strategies import store
+    root = scene(tmp_path, [an_idea("ARB", level="0.14189")])
+    off = NOW - 2 * H + 25 * 60_000
+    store.unobserve(root, "short-build-up-breakdown", now=datetime.fromtimestamp(off / 1000, timezone.utc).isoformat())
+    sec = _section(ideas_page.page(root, now_ms=NOW))
+    hour = ui.at(off // H * H, "dhm")
+    assert "ARB" in text(sec) and "Strategy off" in text(sec) and hour in sec
+    fate, idea = mpages.requested(root, an_idea("ARB")["id"], "ARB")
+    assert fate == mpages.ENDED and idea["end"] == {"reason": "strategy_off", "at_ms": off}
+    assert hour in idea_card.ended_card(idea)
+    assert _text(idea_card.ended_card(dict(idea, end=None))).endswith("Ended Strategy off")
+
+
 def test_an_idea_that_ends_with_the_page_open_its_card_ends_the_preparation_kept(tmp_path, sdk_types):
     s, short = _desk_scene(tmp_path)
     assert s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.2"})["ok"]

@@ -243,7 +243,9 @@ def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> di
                 root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
         elif ident == "library":
             #: THE LIBRARY AT ITS OWN ADDRESS (§2), « Ideas · Library » beside the title
-            html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(root), heading=False)
+            #: ITS « LIVE IDEAS » READ AT THE SAME INSTANT AS IDEAS: the same ideas, the same figures
+            html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(
+                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
         elif ident == "new":
             html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None), heading=False)
         elif kind == "simple":

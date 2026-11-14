@@ -1050,9 +1050,27 @@ def requested(root, ident: str, coin: str, approval_dir=None) -> tuple:
             return UNKNOWN, None
         #: THE SAME REGISTER AS THE LIVE LIST'S (`trade_ideas`)
         gone = ideas.taken(root, approval_dir if approval_dir is not None else os.environ.get("OI_APPROVAL_DIR"))
-        return (TAKEN, None) if ident in gone else (ENDED, idea)
+        return (TAKEN, None) if ident in gone else (ENDED, end_known(root, idea))
     except Exception:                                   # noqa: BLE001 — unread: the page as before, nothing said
         return None, None
+
+
+def end_known(root, idea: dict) -> dict:
+    """AN IDEA NOT LIVE WHOSE BOOK WRITES NO END is its strategy's, switched off before a pass wrote it: « Strategy off »
+    at the moment the register says it left service (its last « unobserve » or « deactivate »); unread or never written,
+    no hour — never a guessed one (`idea_card.end_of`)."""
+    if idea.get("end"):
+        return idea
+    from datetime import datetime
+    from openinterests.research import activations
+    at = None
+    try:
+        for e in activations.entries(root):
+            if e.get("strategy") == idea["strategy"] and e.get("event") in ("unobserve", "deactivate") and e.get("at"):
+                at = int(datetime.fromisoformat(e["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    except (OSError, ValueError, TypeError):
+        at = None
+    return dict(idea, end={"reason": "strategy_off", "at_ms": at})
 
 
 def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:

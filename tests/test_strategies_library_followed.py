@@ -9,6 +9,7 @@ import http.client
 import json
 import re
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -42,7 +43,8 @@ def root(tmp_path):
             _idea("XRP", SHORT, H4, end={"reason": "stop", "at_ms": 3 * H4})]
     ideas.save(tmp_path, {"ideas": {i["id"]: i for i in book}, "judged": {}}, now_ms=3 * H4)
     listing = tmp_path / mpages.LISTING_FILE
-    listing.write_text(json.dumps({"at_ms": 0, "markets": ["BNB", "ARB", "XRP"]}))
+    #: READ NOW (the minute's render keeps it an hour): fresh, as Ideas requires it
+    listing.write_text(json.dumps({"at_ms": int(time.time() * 1000), "markets": ["BNB", "ARB", "XRP"]}))
     return tmp_path
 
 
@@ -80,6 +82,19 @@ def test_live_ideas_counts_the_ideas_ideas_lists_and_leads_there_filtered(root, 
     assert re.search(rf'data-sid="{SPOT}".*?<span class="sli"><em>0</em></span>', html, re.S)
     assert '<span class="slh-l">Live ideas</span>' in html
     monkeypatch.setenv("OI_NETWORK", "mainnet")                       # no market left out on Mainnet
+    assert library.live_ideas(root) == {SHORT: 3}
+
+
+def test_live_ideas_counts_exactly_what_ideas_lists_a_stale_listing_too(root, monkeypatch):
+    """ONE OBJECT, THE SAME FIGURES: Library's « Live ideas » is Ideas' own reading — its freshness rule, its exclusions.
+    A listing older than Ideas accepts is unknown on both pages (never « not traded »): xyz:HOOD listed by both."""
+    from openinterests.research.strategies import ideas_page
+    monkeypatch.setenv("OI_NETWORK", "testnet")
+    now = int(time.time() * 1000)
+    for at in (now, now - 3 * mpages.LISTING_MS):
+        (root / mpages.LISTING_FILE).write_text(json.dumps({"at_ms": at, "markets": ["BNB", "ARB", "XRP"]}))
+        listed = ideas_page.read(root, now)["listed"]
+        assert library.live_ideas(root) == {SHORT: len([i for i in listed if i["strategy"] == SHORT])}
     assert library.live_ideas(root) == {SHORT: 3}
 
 
