@@ -215,3 +215,13 @@ def test_one_strategy_failing_to_be_judged_never_stops_the_pass(monkeypatch):
     assert len(calls) == 2
     assert out["why"][first["id"]].startswith(ideas.UNDECIDED)
     assert not any(k.startswith(first["id"]) for k in book["judged"])     # judged again at the next pass
+
+
+def test_a_share_stop_rounding_to_zero_is_refused_whatever_its_kind():
+    """Security review: a stop just above zero that the price grid rounds to zero is refused, for every stop kind."""
+    r = _reading(_daily())
+    rc = replace(r, closed_at_ms=C, signal_candle_ms=C - H4)
+    #: close 0.02 on a 4-decimal size grid (price step 0.01): the stop 99 % away is 0.0002, which the grid makes 0.00
+    got = ideas.plan_of(True, "0.02", _four()[-1], max_over="0.01", sz=4, stop={"kind": "share", "share": "0.99"},
+                        target={"kind": "r_multiple", "r": "2"}, reading=rc, facts=ev._Facts(rc, True))
+    assert isinstance(got, str) and "zero" in got

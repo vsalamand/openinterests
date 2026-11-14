@@ -276,7 +276,12 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
             return stop
     #: ON ITS OWN PRICE GRID for a version on its units' closes: one step under C at 9.0 stays 8.9999 when the
     #: reference, 11.3, has a coarser grid — a version before keeps its rounding (timeframe mandate §6)
+    #: NO STOP AT OR UNDER ZERO, whatever its kind (security review): refused before the price grid, and after it
+    if stop <= 0:
+        return f"the stop {stop:f} is at or under zero"
     stop = stop.quantize(plans.price_step(stop, sz) if v2 else step)
+    if stop <= 0:
+        return f"the stop {stop:f} rounds to zero on this market's price grid"
     if (long and stop >= worst) or (not long and stop <= worst):
         return f"the stop {stop.normalize():f} is not {'under' if long else 'above'} the worst allowed entry price {worst.normalize():f}"
     risk_distance = abs(worst - stop)

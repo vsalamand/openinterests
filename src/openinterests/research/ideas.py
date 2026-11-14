@@ -145,7 +145,12 @@ def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=
     got = composer.stop_of(s, long, candle=candle, cs=list(cs), ref=ref, step=step, r=reading, f=facts, bound=bound)
     if isinstance(got, str):
         return got
+    #: NO STOP AT OR UNDER ZERO, whatever its kind (security review): refused before the price grid, and after it
+    if got <= 0:
+        return f"the stop {got:f} is at or under zero"
     sp = got.quantize(plans.price_step(got, sz))
+    if sp <= 0:
+        return f"the stop {sp:f} rounds to zero on this market's price grid"
     if (long and sp >= bound) or (not long and sp <= bound):
         return f"the stop {sp.normalize():f} is not {'under' if long else 'above'} the entry bound {bound.normalize():f}"
     tg = composer.target_of(t, long, worst=bound, stop=sp, step=step, r=reading, f=facts)
