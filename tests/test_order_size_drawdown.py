@@ -144,8 +144,10 @@ def test_the_size_reads_the_kept_daily_candles_and_the_day_just_closed(root, mon
 
 
 def test_a_volatility_or_a_risk_changed_between_the_quote_and_the_send_asks_to_confirm_again(root, monkeypatch):
-    """The quote freezes the size (`quotes.quote`); the send reads the plan again (`profile.attach`): the asset's daily
-    move changed since, or the risk forced for the trade, its size changes and nothing is sent as it was."""
+    """The quote freezes the size (`quotes.quote`); its check (`quotes.sendable`) reads the plan it is given — at
+    Confirm, read again (`profile.attach`): the asset's daily move changed since, or the risk forced for the trade, its
+    size changes and nothing is confirmed as it was. At the send, the volatility is the one frozen with the confirmed
+    quote (`quotes.frozen`; tests/test_volatility_frozen_with_the_quote.py)."""
     from openinterests.research.momentum_breakout import quotes
     p = plan(root, monkeypatch)
     q, why = quotes.quote(p, book="100000", sz_decimals=5, limit_px="100000", free="1000000", max_leverage=10)

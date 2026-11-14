@@ -438,8 +438,10 @@ class Service:
             if shown is not None:
                 kept = {k: v for k, v in shown.items() if k not in ("intention_id", "event", "via", "at_ms")}
                 #: the confirmed line keeps the shown one's id: the trader sends the figures that were shown
-                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd, free=free, max_leverage=top,
-                                        sealed_qty=proposition.get("quantity"))
+                #: THE SHOWN QUOTE IS JUDGED ON ITS OWN VOLATILITY (R6 §2.2, framing 61 §5.1, S5; Codex adversarial
+                #: review): « lue à la cotation et gelée avec elle » — never one read between Approve and Confirm
+                moved = quotes.sendable(kept, quotes.frozen(plan, kept), book=book, sz_decimals=szd, free=free,
+                                        max_leverage=top, sealed_qty=proposition.get("quantity"))
                 if not moved:
                     return {"ok": True, "quote": quotes.record(self._approval_dir, ident, kept, quotes.CONFIRMED,
                                                                via="press", now_ms=now_ms), "why": ""}
