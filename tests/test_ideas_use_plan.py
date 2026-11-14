@@ -120,9 +120,10 @@ def test_the_block_says_the_funding_per_day_of_an_open_position_and_the_order_s_
     assert asset_page.funding_row(None, fig, "long") == "" and asset_page.funding_row("0.0001", {}, "long") == ""
 
 
-def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_cancelled(tmp_path, sdk_types):
+def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_the_idea_s_end(tmp_path, sdk_types):
     """« Use this plan » on a Long whose ask is under its bound: the order fills at once, never beyond the bound — its
-    figures « ≈ » at the quote; the block says « Order · Good till cancelled »."""
+    figures « ≈ » at the quote; the block says « Order · Limit · until » the idea's end (framing 61 §5.2, amendment 2:
+    it said « Good till cancelled »)."""
     from decimal import Decimal as D
     from tests.test_asset_page import scene
     s = scene(tmp_path)
@@ -133,7 +134,8 @@ def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_canc
     fig = st["figures"]
     assert fig.get("at_quote") is True and D(fig["quote"]["book"]) < D("100")
     page = s.desk.asset_page("avax")
-    assert re.search(r"<span>RR</span><b class=\"\">≈ ", page) and "<span>Order</span><b class=\"\">Good till cancelled" in page
+    assert re.search(r"<span>RR</span><b class=\"\">≈ ", page) and "Limit · until <time" in page
+    assert "Good till cancelled" not in page
 
 
 def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):

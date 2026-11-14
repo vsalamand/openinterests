@@ -285,6 +285,8 @@ ORDER_PATH_SUITES = [
     "tests/test_protect_under_an_uncertain_outcome.py",
     "tests/test_close_path_short_and_attempts.py",
     "tests/test_exit_order_and_partial_cover.py",
+    #: LOT 5a: THE ORDER BORN FROM AN IDEA ENDS WITH IT; THE TARGET TOUCHED WHILE THE ENTRY FILLS (framing 61 §5.2, §5.5)
+    "tests/test_lot5a_idea_orders.py",
     "tests/test_close_position_short.py",
     "tests/test_close_bound.py",
     "tests/test_network_circuit.py",
@@ -6196,6 +6198,50 @@ ORDER_PATH_MUTATIONS = [
             return None""",
      "new": """            log.error("trade %s: the stops resting are not read: %s", t["ident"], exc)
             read = []"""},
+    # -- lot 5a: the order born from an idea ends with it; the Target touched while the entry fills (framing 61 §5.2,
+    # §5.5; ratified by Vincent, 2026-11-14) ------------------------------------------------------------------------
+    {"property": "5a-idea-end", "file": "src/openinterests/research/manual.py",
+     "what": "« Use this plan » does not record the idea's end in the trade's origin",
+     "old": """        out.update(valid_until_ms=end, stop=""",
+     "new": """        out.update(stop="""},
+    {"property": "5a-idea-end", "file": "src/openinterests/research/recommendations.py",
+     "what": "the plan of a trade born from an idea carries no end",
+     "old": """           if manual and isinstance((r.get("idea") or {}).get("valid_until_ms"), int) else {}),""",
+     "new": """           if False else {}),"""},
+    {"property": "5a-idea-end", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the order born from an idea rests past the idea's end",
+     "old": """        idea_end = plan.get("idea_end_ms") if plan.get("contract") else None""",
+     "new": """        idea_end = None"""},
+    {"property": "5a-target-touched", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the Target touched while the entry fills leaves the remainder resting",
+     "old": """        if self._target_touched(t):
+            return TARGET_TOUCHED""",
+     "new": """        if False:
+            return TARGET_TOUCHED"""},
+    {"property": "5a-target-touched", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a sale executed after the entry ended is read as the Target touched (a sale replaced)",
+     "old": """        if t["prop"].get("tif") != "Gtc" or any(l["event"] == "entry_end" for l in t["log"]):
+            return False""",
+     "new": """        if t["prop"].get("tif") != "Gtc":
+            return False"""},
+    {"property": "5a-target-touched", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the Target touched is forgotten at a restart once the entry ended",
+     "old": """        if any(l["event"] == "target_touched" for l in t["log"]):
+            return True""",
+     "new": """        if False:
+            return True"""},
+    {"property": "5a-target-touched", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the Target touched does not grow to the whole position the remainder adds",
+     "old": """        if touched and live:""",
+     "new": """        if False:"""},
+    {"property": "5a-target-touched", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the Target touched is never placed again once a sale executed",
+     "old": """        if any(o["filled"] > _EPS for o in sales) and not touched:""",
+     "new": """        if any(o["filled"] > _EPS for o in sales):"""},
+    {"property": "5a-target-touched", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a remainder under Hyperliquid's minimum loses its Target without an alert",
+     "old": """            if touched:                                     # framing 61 §5.5, its written limit""",
+     "new": """            if False:"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Reduce leaves the entry's remainder resting",
      "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
