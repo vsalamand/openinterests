@@ -1901,6 +1901,14 @@ class Trader:
         used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close_sent"]
         return base + 1 + max([0, *used])
 
+    @staticmethod
+    def _close_tries(t) -> int:
+        """The closes that LEFT since the last request: those refused by us before sending are not counted (S7)."""
+        refused = {l.get("boundary") for l in t["log"] if l["event"] == "close_refused"}
+        lines = [l for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
+        last = max(i for i, l in enumerate(lines) if l["event"] == "close_requested")
+        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)
+
     def _close(self, t, orders, net, plan, szd, mark) -> bool:
         """One step of the close asked: True when this cycle's management is
         done; False when the position reads flat (the exit follows, as for
@@ -1913,8 +1921,7 @@ class Trader:
             #: main path does (2026-10-14: a Short's remainder was rounded, compared and checked as a Long's)
             self._protect(t, net, self._level(t, plan), szd, mark, short=tn.is_short(plan))
         self._cancel_remainder(orders)
-        lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
-        tries = len(lines) - 1 - max(i for i, e in enumerate(lines) if e == "close_requested")
+        tries = self._close_tries(t)
         in_flight = any(o.get("intent") == "close" and o["closed"] is None
                         and o["phase"] != RECONCILED for o in orders.values())
         if not in_flight and tries < MAX_CLOSE_ATTEMPTS:
@@ -1924,11 +1931,16 @@ class Trader:
                               cloid=client_id(self.ex.candidate, coin, boundary, "close"),
                               **({"rule": rule} if rule else {}))
             t["log"].append(line)
-            tries += 1
             try:
                 self.ex.close_position(coin=coin, boundary=boundary)
             except ExecutionRefusal as exc:
                 log.error("close of %s: %s", ident, exc)
+                #: A CLOSE REFUSED BEFORE ANYTHING LEFT IS NOT AN ATTEMPT (framing 61 §5.1, S7; as the margin close,
+                #: review of #894): no exchange outcome means ours — an exchange's answer, even unknown, counts
+                if exc.outcome is None:
+                    t["log"].append(self._note("close_refused", intention_id=ident, boundary=boundary,
+                                               why=str(exc)[:200]))
+            tries = self._close_tries(t)
         now = self.ex.exposure().get(coin, 0.0)
         last = [l for l in t["log"] if l["event"] == "close_requested"][-1]
         #: WHAT THE PAGE SAYS OF IT (swing trader experience mandate, lot 1b): the rule closing it, if one does — its
@@ -1938,7 +1950,8 @@ class Trader:
         if now is UNDETERMINED or net is UNDETERMINED:
             self._closing[ident].update(state="unknown")
             return False
-        if now <= _EPS:
+        #: A SHORT HELD IS NEGATIVE (framing 61 §5.1, S6): flat is judged in absolute value, never « now <= 0 »
+        if abs(now) <= _EPS:
             self._closing[ident].update(state="closing")
             return True
         mine = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
