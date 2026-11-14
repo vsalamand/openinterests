@@ -62,7 +62,10 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         #: `live_mark`, loading until the order network's own price arrives
         mark = (ui.skeleton("span", attrs=" data-px") if live_mark
                 else f'<span data-px>{h(ui.price_text(f["mark"]))}</span>')
-        stats = (f'<div class="kst"><div><em>Mark</em><b class="big">{mark} {chg}</b></div>'
+        #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14; independent review: the legend alone said it):
+        #: « Testnet mark » while the page reads Testnet's — a market Testnet does not trade keeps « Mark », Mainnet's
+        said = "Testnet mark" if live_mark else "Mark"
+        stats = (f'<div class="kst"><div><em>{said}</em><b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
                  f'<div><em>Funding</em><b>{fund}</b></div>'

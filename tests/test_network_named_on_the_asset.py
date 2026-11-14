@@ -5,7 +5,8 @@ observations Mainnet de l'idée, et le contexte d'exécution Testnet du graphiqu
 - the idea's card: « Mainnet price », its first row, live on Mainnet's stream; its trigger « Trigger · Mainnet »;
 - the ticket: « Testnet price », live on Testnet's stream, from the preparation's first row;
 - on Mainnet nothing is named (Vincent, 2026-10-19: Mainnet never is), and the figures are the same;
-- the lists of ideas — Markets' column, Strategies › Ideas, the asset's left list —: « Mainnet prices »;
+- the header's Mark, Testnet's: « Testnet mark »; a market Testnet does not trade keeps « Mark »;
+- the lists of ideas — Strategies › Ideas, the asset's left list —: « Mainnet prices »;
 - a price inside a block of the other network follows its own network's stream only (`ui.LIVE_JS`)."""
 from __future__ import annotations
 
@@ -75,22 +76,26 @@ ONE = dict(_idea(), coin="SOL")
 def test_each_list_of_ideas_names_its_prices_mainnet_s_on_testnet_and_none_on_mainnet(tmp_path, monkeypatch):
     from openinterests.research.momentum_breakout import idea_list
     from openinterests.research.strategies import ideas_page
-    from tests import test_ideas_markets as tm, test_strategies_ideas_page as tp
+    from tests import test_strategies_ideas_page as tp
     tp.real_day(tmp_path)
 
     def lists():
-        return (re.search(r'<div class="cdsc">([^<]*)</div>', tm._col()).group(1),
-                re.search(r'<span class="icap">(.*?)<span class="iupd">', ideas_page.page(tmp_path, now_ms=tp.NOW)).group(1),
+        return (re.search(r'<span class="icap">(.*?)<span class="iupd">', ideas_page.page(tmp_path, now_ms=tp.NOW)).group(1),
                 re.search(r'<div class="chd">(.*?)</div>', idea_list.section(
                     [ONE], {}, strategies=[], states={}, now_ms=tp.NOW)).group(1))
-    col, cap, left = lists()
+    cap, left = lists()
     #: A LIST WITHOUT A PRICE NAMES NONE
     assert "Mainnet" not in idea_list.section([], {}, strategies=[], states={}, now_ms=tp.NOW)
-    assert "Mainnet" not in tm._col(ideas=[])
-    assert col.endswith(" · Mainnet prices") and cap == "<span class=inet>Mainnet prices<i> · </i></span>"
+    assert cap == "<span class=inet>Mainnet prices<i> · </i></span>"
     assert left.endswith('<span class="grow"></span><span class="cnet">Mainnet prices</span>')
     monkeypatch.setenv("OI_NETWORK", "mainnet")
     assert not any("Mainnet" in x for x in lists())
+
+
+def test_the_header_names_its_mark_testnet_s_and_a_market_testnet_does_not_trade_keeps_mark():
+    f = {"mark": "10.5", "volume": "1", "oi": "1", "funding": None, "price_change": {}}
+    assert "<em>Testnet mark</em>" in asset_page.head("SOL", f, live_mark=True)
+    assert "<em>Mark</em>" in asset_page.head("SOL", f, live_mark=False)
 
 
 @pytest.mark.render
