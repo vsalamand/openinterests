@@ -245,7 +245,7 @@ def test_market_states_say_a_position_or_a_limit_never_a_preparation():
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, extra=FACTS)
     home = files["index.html"]
-    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 4
+    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 3
     for gone in ("Last scan", "Next scan", "Watching", "RR "):
         assert gone not in home
     assert files["screener.html"] == home
