@@ -121,7 +121,7 @@ def test_candles_unread_or_with_a_gap_refuse_confirm(tmp_path, sdk_types, how):
         plan = _plan(s, h0 - 3 * H)
         s.tn.main.moves[("AVAX", "1h")] = {h0 - 2 * H: None}
     _pid, got = _confirm(s, plan)
-    _refused(got, "the idea's prices could not be read")
+    assert not got["ok"] and got["say"] == "the idea's prices could not be read in time — try again", got
     assert _sent(s) == []
 
 
@@ -171,6 +171,63 @@ def test_an_idea_ending_during_the_send_s_reads_sends_nothing(tmp_path, sdk_type
     assert [l["why"] for l in s.log("no_trade")] == [f"the idea ended at {_at(s, h0 + 30 * M)}"]
     if during == "its prices' read":                    # judged at once: no margin set for an idea already over
         assert s.log("margin") == []
+
+
+def test_a_slow_price_service_never_holds_the_cycle_the_send_waits_for_the_next(tmp_path, sdk_types, monkeypatch):
+    """Codex, 2026-11-14: the guard's reads run on the trader's loop — each bounded, the whole bounded. Slow: that send is
+    not made this cycle (said once), the management of another trade happens in the same cycle; read in time, it leaves."""
+    import time
+    from decimal import Decimal as D
+    from openinterests.research.momentum_breakout import idea_dead
+    s, h0 = _scene(tmp_path)
+    free = {k: v for k, v in _plan(s, h0).items() if k != "origin"}
+    _pid, got = _confirm(s, free)                       # another trade, AVAX, resting
+    assert got["ok"] and len(_sent(s)) == 1
+    [avax] = [o["cloid"] for o in s.tn.book.resting.values() if o["coin"] == "AVAX" and not o["reduce_only"]]
+    b = s.tn.book
+    b.szd["BTC"], b.marks["BTC"], s.tn.main.mids["BTC"] = 4, D("100000"), "100000"
+    b.max_leverage.setdefault("BTC", 10)
+    idea = idea_card.plan_of(_idea("long", coin="BTC", id="spot-bid-breakout-BTC-1", name="Spot bid · Breakout",
+                                   strategy="spot-bid-breakout", close_ms=h0, valid_until_ms=h0 + 10 * H,
+                                   plan={"entry": "99000", "stop": "98000", "target": "104000", "r": "2"}))
+    assert s.desk.prepare("BTC", idea)["ok"]
+    st = s.desk.approve_asset("BTC")["state"]
+    assert s.desk.press(st["plan_id"], "confirm", quote_at=st["quote"]["id"])["ok"]
+    monkeypatch.setattr(idea_dead, "READ_S", 0.2)
+    monkeypatch.setattr(idea_dead, "DEADLINE_S", 0.4)
+    s.tn.main.latency = 2.0
+    b.fill_part(avax, 100)                              # the other trade needs its stop
+    for _ in range(2):
+        began = time.monotonic()
+        s.tn.cycle()
+        assert time.monotonic() - began < 1.5
+        btc = [c for c in b.calls if c["verb"] in ("order", "bulk") and c.get("coin") == "BTC"]
+        assert btc == [] and s.log("no_trade") == []
+    assert sum(o["sz"] for o in b.resting.values() if o["coin"] == "AVAX" and o["trigger"] is not None
+               and o.get("parent") is None) == 100     # managed in the same cycle
+    assert len(s.log("idea_late")) == 1
+    s.tn.main.latency = 0.0
+    s.tn.cycle()
+    assert [c for c in b.calls if c["verb"] in ("order", "bulk") and c.get("coin") == "BTC"]
+
+
+def test_reads_each_in_time_but_late_together_are_unread(tmp_path, monkeypatch):
+    """The whole guard's deadline, apart from each read's timeout: two reads of 0.15 s, each under 0.2 s, past 0.25 s."""
+    import time
+    from openinterests.research.momentum_breakout import idea_dead
+    from tests.momentum_testnet_double import Mainnet
+    monkeypatch.setattr(idea_dead, "READ_S", 0.2)
+    monkeypatch.setattr(idea_dead, "DEADLINE_S", 0.25)
+    h0 = 1_790_899_200_000
+    main = Mainnet({"AVAX": "10.5"})
+    main.latency = 0.15
+    plan = {"plan_id": "manual-AVAX-1", "direction": "long", "idea_end_ms": h0 + H,
+            "idea_levels": {"close_ms": h0, "stop": "10", "target": "12", "network": "mainnet"}}
+    began = time.monotonic()
+    assert idea_dead.why(tmp_path, plan, "AVAX", clock=lambda: h0 + 25 * M, mainnet=main) == idea_dead.UNREAD
+    assert time.monotonic() - began < 0.4
+    main.latency = 0.0
+    assert idea_dead.why(tmp_path, plan, "AVAX", clock=lambda: h0 + 25 * M, mainnet=main) is None
 
 
 # -- controls: today's behaviour ---------------------------------------------------------------------------------

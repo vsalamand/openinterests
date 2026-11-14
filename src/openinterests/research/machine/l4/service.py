@@ -435,10 +435,12 @@ class Service:
             #: AN IDEA DEAD BEFORE CONFIRM (framing 61 §5.3): refused, nothing confirmed, said — its prices read once
             from ...momentum_breakout import candles as cd, idea_dead, network
             dead = idea_dead.why(self._momentum, plan, coin, clock=lambda: parse_utc(self._now()) * 1000,
-                                 mainnet=self._mainnet_info or network.reader(network.MAINNET),
+                                 mainnet=self._mainnet_info or (lambda body, timeout: network.reader(
+                                     network.MAINNET, timeout=timeout)(body)),
                                  count=lambda w: cd.pacer_for(self._momentum, "confirm").count(w))
             if dead:
-                return {"ok": False, "quote": None, "why": f"Not placed — {dead}"}
+                return {"ok": False, "quote": None,
+                        "why": dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"}
             shown = quotes.last(self._approval_dir, ident, quotes.SHOWN)
             web = self.web_quote
             if shown is not None and web is not None and web[0] == ident and web[1] != shown.get("id"):

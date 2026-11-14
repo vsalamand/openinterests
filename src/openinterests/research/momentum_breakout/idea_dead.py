@@ -5,11 +5,13 @@ and nothing is sent at the trader's last validation, when the idea has ended: it
 touched its ORIGINAL Stop or Target at any instant since the signal close. Seen on the idea's own prices: the 1h candles
 closed up to the last closed hour, then the 1m candles closed since, then the mark now — one read of each per Confirm or
 per send attempt, counted in the shared read budget, never waited on. A crossing seen is written once in the trade's
-events and never revived. Unread, or a gap: refused, never assumed fine. WRITTEN LIMIT: the minute not yet closed is
+events and never revived. Unread, late, or a gap: refused, never assumed fine — Confirm asks again, the trader tries
+again at its next cycle while the idea lasts. WRITTEN LIMIT: the minute not yet closed is
 seen only through the mark. A free trade, and a record from before the rule (no levels), are never judged here."""
 from __future__ import annotations
 
 import re
+import time
 from decimal import Decimal as D
 
 from .. import recommendations as recs
@@ -17,7 +19,9 @@ from . import candles as cd, network, ui
 
 H, M = cd.INTERVAL_MS["1h"], cd.INTERVAL_MS["1m"]
 DEAD = "idea_dead"
-UNREAD = "the idea's prices could not be read"
+UNREAD = "the idea's prices could not be read in time — try again"
+#: ONE READ'S TIMEOUT AND THE WHOLE GUARD'S DEADLINE, in seconds (Codex, 2026-11-14)
+READ_S, DEADLINE_S = 3.0, 5.0
 
 
 def _when(ms: int, now_ms: int) -> str:
@@ -45,9 +49,22 @@ def why(root, plan: dict, coin: str, *, clock, mainnet, count=None) -> "str | No
     seen = next((e for e in recs.events_of(root, plan["plan_id"]) if e.get("kind") == DEAD), None)
     if seen:
         return _said(seen, now_ms)
-    read = mainnet if lv["network"] == network.MAINNET else network.reader(lv["network"])
+    read = mainnet if lv["network"] == network.MAINNET else \
+        (lambda body, timeout: network.reader(lv["network"], timeout=timeout)(body))
+    #: BOUNDED, ON THE TRADER'S LOOP (Codex, 2026-11-14): each read at most READ_S, all of them DEADLINE_S — in this
+    #: thread, none left running; late is unread, and an unread send waits for the next cycle (`trader._send_one`)
+    stop_at = time.monotonic() + DEADLINE_S
+
+    def timed(body):
+        left = stop_at - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the idea's prices are late")
+        got = read(body, timeout=min(READ_S, left))
+        if time.monotonic() > stop_at:
+            raise TimeoutError("the idea's prices are late")
+        return got
     try:
-        hit = _crossing(lv, plan.get("direction") == "short", coin, now_ms, read, count or (lambda w: None))
+        hit = _crossing(lv, plan.get("direction") == "short", coin, now_ms, timed, count or (lambda w: None))
     except Exception:                                   # noqa: BLE001 — unread is never fine
         return UNREAD
     if hit is None:

@@ -28,6 +28,7 @@ real SDK's contract (memory, 2026-09).
 """
 from __future__ import annotations
 
+import time
 from decimal import ROUND_FLOOR, Decimal
 
 D = Decimal
@@ -451,6 +452,8 @@ class Mainnet:
         #: AN IDEA'S PRICES (framing 61 §5.3): 1h and 1m candles flat at the mid but `moves[(coin, interval)][t]`,
         #: `(low, high)` or None (missing); an interval in `unread` fails; the mark is `marks`, else the mid
         self.moves, self.unread, self.marks = {}, set(), {}
+        #: A SLOW PRICE SERVICE: each read answers after `latency` seconds — or, given a shorter `timeout`, times out then
+        self.latency = 0.0
 
     def _prices(self, req):
         iv, coin = req["interval"], req["coin"]
@@ -461,8 +464,12 @@ class Mainnet:
                 for t in range(-(-req["startTime"] // step) * step, req["endTime"] + 1, step)
                 if moved.get(t, 0) is not None for lo, hi in [moved.get(t) or (flat, flat)]]
 
-    def __call__(self, body):
+    def __call__(self, body, timeout=None):
         self.reads.append(body["type"])
+        if self.latency:
+            time.sleep(min(self.latency, timeout or self.latency))
+            if timeout is not None and self.latency > timeout:
+                raise TimeoutError("timed out")
         if body["type"] == "allMids":
             return dict(self.mids)
         if body["type"] == "metaAndAssetCtxs":

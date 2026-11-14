@@ -690,6 +690,12 @@ class Trader:
         from . import idea_dead
         why = idea_dead.why(self.root, plan, coin, clock=self._now_ms, mainnet=self._mainnet_post,
                             count=self._pacer.count if self._pacer is not None else None)
+        if why == idea_dead.UNREAD:
+            #: LATE OR UNREAD: not sent THIS cycle, tried again at the next while the idea lasts — said once (Codex)
+            if not self._done("idea_late", ident):
+                self._note("idea_late", intention_id=ident, coin=coin, why=why)
+                self._say(f"{ident}:idea_late", tn._head(number, coin, f"not sent yet: {why}"))
+            return None
         if why:
             return self._no_trade(prop, why, out)
         try:
