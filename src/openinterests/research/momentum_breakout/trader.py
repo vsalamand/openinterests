@@ -1692,13 +1692,16 @@ class Trader:
             return False
         #: BY THE EXCHANGE'S CHRONOLOGY (Codex, 2026-11-14), not by the order the trader reads them: the sale and the
         #: entry's last fills may both come between two passes — a sale executed at or before the entry's last fill
-        #: was executed while the entry still filled. An entry ended by a cancel ends where its `entry_end` is written
-        if any(l["event"] == "entry_end" for l in t["log"]):
-            fills = self._fills()
-            bought = self._oids(own[t["prop"]["cloid"]])
+        #: was executed while the entry still filled. AN ENTRY ENDED BY A CANCEL ends when its end is seen (`entry_end`'s
+        #: instant: the cautious side — a sale placed again at the same Target is reduce-only, it opens nothing)
+        end = next((l for l in t["log"] if l["event"] == "entry_end"), None)
+        if end is not None:
+            fills, entry = self._fills(), own[t["prop"]["cloid"]]
             first_sale = min((int(f["time"]) for f in fills if f.get("oid") in sold), default=None)
-            if first_sale is None or first_sale > max((int(f["time"]) for f in fills if f.get("oid") in bought),
-                                                      default=first_sale - 1):
+            whole = D(str(entry["filled"])) >= D(str(self._sealed(t)["quantity"])) - D(str(_EPS))
+            ended_ms = max((int(f["time"]) for f in fills if f.get("oid") in self._oids(entry)),
+                           default=-1) if whole else int(end["at_ms"])
+            if first_sale is None or first_sale > ended_ms:
                 return False
         t["log"].append(self._note("target_touched", intention_id=t["ident"]))
         return True

@@ -214,6 +214,44 @@ def test_the_target_touched_written_holds_after_the_remainder_s_cancel_and_a_res
     assert [(D(str(o["sz"])), D(str(o["limit"]))) for o in _sales(s)] == [(60, price)]
 
 
+def _cancelled_at_the_exchange(s, entry):
+    s.tn.book.cancel_noop.discard(entry)
+    s.tn.book.cancel("AVAX", entry)
+
+
+@pytest.mark.parametrize("short", [False, True])
+def test_the_target_then_the_remainder_s_cancel_between_two_passes_still_cover_the_whole_position(
+        tmp_path, sdk_types, short):
+    """An entry ended by a cancel ends when its end is seen (Codex, 2026-11-14): the sale executed in part after the
+    entry's last fill, then the remainder cancelled, both before the next pass — the Target was touched while it filled;
+    the sale gone, it is placed again for the whole remaining position, also after a restart."""
+    s, entry, sale = _target_partly(tmp_path, short)
+    price = D(str(sale["limit"]))
+    s.tn.book.fill_part(sale["cloid"], 40)
+    _cancelled_at_the_exchange(s, entry)
+    _cycles(s)
+    assert s.log("entry_end") and s.log("target_touched") and abs(s.held()) == 60
+    for restart in (False, True):
+        s.tn.book.cancel("AVAX", _sales(s)[0]["cloid"])
+        if restart:
+            s.tn.restart()
+        _cycles(s)
+        assert [(D(str(o["sz"])), D(str(o["limit"]))) for o in _sales(s)] == [(60, price)]
+
+
+def test_the_remainder_s_cancel_seen_then_the_target_keep_today_s_rule(tmp_path, sdk_types):
+    """Control: the entry's end by a cancel seen first, then the sale executed in part — never replaced."""
+    s, entry, sale = _target_partly(tmp_path, False)
+    _cancelled_at_the_exchange(s, entry)
+    _cycles(s)
+    assert s.log("entry_end")
+    s.tn.book.fill_part(sale["cloid"], 40)
+    _cycles(s)
+    s.tn.book.cancel("AVAX", sale["cloid"])
+    _cycles(s)
+    assert _sales(s) == [] and not s.log("target_touched")
+
+
 def test_the_entry_s_end_then_the_target_between_two_passes_keep_today_s_rule(tmp_path, sdk_types):
     """Control: the entry filled to its end first, then the sale executed in part — never replaced (today's rule)."""
     s, entry, sale = _target_partly(tmp_path, False)
