@@ -131,7 +131,8 @@ def test_a_row_says_market_price_state_strategy_reason_age_and_validity_never_rr
     html = ideas_page.page(tmp_path, now_ms=NOW)
     idea = an_idea("BNB", level="622.21")
     row = re.search(r'<a class="irow"[^>]*data-coin="BNB".*?</a>', html, re.S).group(0)
-    assert f'href="/asset/bnb/?idea={idea["id"]}"' in row and 'data-net="main"' in row
+    #: OPENED FROM IDEAS (§5.1): the asset's own list of ideas on its left, the same address as that list's rows
+    assert f'href="/asset/bnb/?idea={idea["id"]}&amp;from=ideas"' in row and 'data-net="main"' in row
     assert '<div class="ipx sub" data-px>$610.51</div>' in row
     assert '<span class="pill side short">Short</span>' in row
     assert '<div class="ist">Short build-up · Breakdown</div>' in row

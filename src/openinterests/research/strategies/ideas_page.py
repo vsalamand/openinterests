@@ -80,10 +80,11 @@ def row(idea: dict, *, mark, state: str) -> str:
     """ONE IDEA (§3.2, §3.3): the market, its price — live, Mainnet's, as Markets —, its tag; the strategy and the
     reason; the age and the validity's end, as the card says them. A phone keeps the market, the price, the strategy
     and the age."""
-    from openinterests.research.momentum_breakout import columns, idea_card
+    from openinterests.research.momentum_breakout import columns, idea_card, idea_list
     px = (f'<div class="ipx sub" data-px>{h(ui.price_text(mark))}</div>' if mark is not None
           else ui.skeleton("div", cls="ipx sub", attrs=" data-px"))
-    return (f'<a class="irow" href="{h(ui.asset_href(idea["coin"]))}?idea={h(idea["id"])}" data-net="main" '
+    #: THE ASSET OPENED FROM IDEAS (§5.1): its own list of ideas on its left — the filters added by the script
+    return (f'<a class="irow" href="{h(idea_list.href(idea))}" data-base="{h(idea_list.href(idea))}" data-net="main" '
             f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}">'
             f'{ui.logo(idea["coin"])}<div class="inm name">{ui.name(idea["coin"])}{columns.tag(state)}</div>{px}'
             f'<div class="ist">{h(idea["name"])}</div><div class="iwy sub">{h(reason(idea))}</div>'
@@ -177,6 +178,9 @@ function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={}
   st.firstChild.textContent=!F.strategies.length?"All strategies":pick.length===1?pick[0].name:F.strategies.length+" strategies";
   st.classList.toggle("on",F.strategies.length>0);
   if(TAB===null){try{TAB=localStorage.getItem("oi.ideas.tab");}catch(e){}if(TAB!=="long"&&TAB!=="short")TAB=shown.long||!shown.short?"long":"short";}
+  //: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list on the left shows what this page shows
+  var fq=(F.followed?"&followed=1":"")+(F.strategies.length?"&strategy="+F.strategies.map(encodeURIComponent).join(","):"");
+  [].forEach.call(R.querySelectorAll(".irow[data-base]"),function(r){r.setAttribute("href",r.dataset.base+fq);});
   tab(TAB);if(P)menu();}
 function tab(side){[].forEach.call(R.querySelectorAll(".itabs [data-tab]"),function(b){b.setAttribute("aria-selected",b.dataset.tab===side?"true":"false");});
   [].forEach.call(R.querySelectorAll(".icol"),function(c){c.classList.toggle("on",c.dataset.side===side);});}

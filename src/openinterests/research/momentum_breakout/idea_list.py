@@ -40,8 +40,8 @@ def order(ideas, table: dict) -> list:
 
 
 def href(idea: dict) -> str:
-    """The asset on this idea, opened from Ideas: its list on the left."""
-    return f"{ui.asset_href(idea['coin'])}?from=ideas&idea={idea['id']}"
+    """The asset on this idea, opened from Ideas: its list on the left — Ideas' rows and this list's, one address."""
+    return f"{ui.asset_href(idea['coin'])}?idea={idea['id']}&from=ideas"
 
 
 def _row(idea: dict, f: "dict | None", *, state: str, here: bool) -> str:

@@ -91,8 +91,11 @@ def test_strategies_a_row_then_the_asset_with_that_idea_s_card_open(tmp_path, sd
         assert shown(p, "short") == ["AVAX", "BTC"] and shown(p, "long") == ["BTC", "SOL"]
         want = next(i for i in _book(site.close) if i["coin"] == "BTC" and i["direction"] == "long")
         p.click(f'[data-side="long"] .irow[data-idea="{want["id"]}"]')
-        p.wait_for_url(re.compile(rf"/asset/btc/\?idea={re.escape(want['id'])}$"))
+        p.wait_for_url(re.compile(rf"/asset/btc/\?idea={re.escape(want['id'])}&from=ideas$"))
         assert p.get_attribute(f'.idea [data-idea="{want["id"]}"]', "aria-expanded") == "true"
+        #: THE ASSET'S OWN LIST ON THE LEFT (§5.1), each row its strategy — not a Markets column (the desk's scene
+        #: trades AVAX only on Testnet: BTC's ideas are counted at the list's foot)
+        assert p.is_visible("#oilist") and "Short build-up · Breakdown" in p.inner_text("#oilist .irow")
         other = next(i for i in _book(site.close) if i["coin"] == "BTC" and i["direction"] == "short")
         assert p.get_attribute(f'.idea [data-idea="{other["id"]}"]', "aria-expanded") == "false"
         assert "Spot bid · Breakout" in p.inner_text(".idea:not(.shut)")
@@ -120,6 +123,9 @@ def test_the_filters_the_address_wins_a_bare_address_takes_the_device_s_last_cho
             assert "on" in p.get_attribute('[data-f="followed"]', "class")
             assert p.evaluate("location.search") == "?followed=1"
             assert shown(p, "long") == ["SOL"] and shown(p, "short") == ["AVAX", "BTC"]
+            #: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list shows what Ideas showed
+            assert all("from=ideas" in h_ and h_.endswith("&followed=1") for h_ in p.evaluate(
+                "[].map.call(document.querySelectorAll('.icol .irow'),function(r){return r.getAttribute('href');})"))
             p.goto(site.base() + "/strategies/")
             assert shown(p, "long") == ["SOL"] and p.get_attribute('[data-f="followed"]', "aria-pressed") == "true"
             p.goto(site.base() + f"/strategies/?strategy={SPOT}")

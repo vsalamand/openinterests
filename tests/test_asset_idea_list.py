@@ -91,7 +91,7 @@ def test_each_row_names_its_strategy_its_side_its_price_and_its_age():
         #: never an RR in a list's row
         assert "RR" not in said
     #: the row opens the asset on this idea, from Ideas
-    assert re.search(r'href="/asset/sui/\?from=ideas&amp;idea=SUI-long-\d+"', left)
+    assert re.search(r'href="/asset/sui/\?idea=SUI-long-\d+&amp;from=ideas"', left)
 
 
 def test_the_open_idea_is_marked_not_its_market():
