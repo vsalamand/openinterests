@@ -186,7 +186,8 @@ Joindre l'auto-revue au dossier de revue (`REVIEW.md` dans `openinterests-review
 les écrans :
 
 0. **Le besoin de l'utilisateur et ce que l'écran lui demande** (section 0 bis), l'écart en une ligne.
-1. **Verdict et note sur cinq**, argumentés et bornés au stade revu :
+1. **Verdict et note sur cinq — sur la solution pour l'utilisateur, jamais sur le document** (`docs/LIVRAISON.md`,
+   « La note juge la solution pour l'utilisateur »), argumentés et bornés au stade revu :
    - 3 : présent mais ambigu ;
    - 4 : parcours principal autonome, limites dites ;
    - 5 : parcours représentatifs simples et démontrés au stade annoncé. Jamais 5/5 sur des maquettes seules pour un
@@ -204,6 +205,8 @@ les écrans :
 - **S'arrêter** quand les critères du stade sont démontrés et qu'aucun défaut matériel ne reste ouvert. La recherche
   d'une meilleure note ne justifie pas une nouvelle passe ; une nouvelle revue seulement si une correction change ce
   qu'un utilisateur voit ou risque.
+- **Deux passes sur un document sans changement pour l'utilisateur : s'arrêter**, puis prototyper ou mesurer sur les
+  données d'usage ; un défaut du produit en service trouvé en chemin part seul, tout de suite, test d'abord.
 - **Fermer explicitement** chaque objection : « fermée par … », après l'avoir reproduite (`docs/LIVRAISON.md`, « Ce que
   vaut une preuve »). Ne pas la rouvrir sous une autre forme ; ne pas rouvrir une surface validée sans conséquence
   démontrée.

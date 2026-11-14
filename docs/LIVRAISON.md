@@ -297,6 +297,24 @@ comme des options nues. Exemple d'origine : une lecture « Downtrend · 1D » so
 Wilder ou Elder traitent le sens et les unités de temps. Cette recherche n'est pas une revue de plus : elle précède la
 proposition, une fois par sujet.
 
+**La note juge la solution pour l'utilisateur, jamais le document** (décision Vincent, 2026-11-14 : « Je me fous
+d'avoir la meilleure note du document. Je veux la meilleure note sur la solution pour l'utilisateur »). Toute revue, de
+Claude, d'un agent ou de Codex, et toute note sur cinq, répondent à une seule question : **l'utilisateur obtient-il ce
+qu'il veut**, son besoin dans ses mots, par le chemin le plus court, avec les bons défauts, des écrans vrais et son
+risque tenu ?
+- **On juge au plus près du produit** : prototype cliquable, scène de test, produit servi. Un cadrage est un moyen ; sa
+  cohérence interne, ses citations et ses numéros se corrigent sans nouvelle revue.
+- **Des preuves d'usage avant de choisir quoi construire** : ce que disent les données de nos utilisateurs (journal
+  Testnet : idées confirmées, ordres au carnet, remplissages, sorties) et, quand c'est possible, des traders ; la valeur
+  pour l'utilisateur est pesée contre la complexité avant de construire, et ce qu'il demande le plus passe d'abord.
+- **Une passe de revue de plus seulement si elle peut changer ce que l'utilisateur obtient ou risque.** Deux passes sur un
+  document sans changement pour lui : s'arrêter, puis prototyper ou mesurer.
+- **Un défaut du produit en service trouvé en chemin part seul et tout de suite**, test d'abord, sans attendre la
+  ratification d'une règle nouvelle.
+Exemple d'origine : le §5 du cadrage 61 — cinq passes de revue, la note du document de 3 à 3,5, sept défauts réels du
+négociant en service retenus derrière une ratification, aucune donnée d'usage, et l'entrée la plus complexe à construire
+contredisait le besoin écrit par chaque revue (« je suis dedans tout de suite »).
+
 **Pourquoi un script pour Codex.** Les commandes du plugin (`/codex:review`,
 `/codex:adversarial-review`) sont `disable-model-invocation` : seul un
 humain peut les taper. `scripts/codex_review.py` (suivi dans Git) lance le
