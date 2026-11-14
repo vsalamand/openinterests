@@ -67,7 +67,7 @@ from pathlib import Path
 
 from openinterests.research.machine.execution import (_EPS, ACCEPTED, RECONCILED, UNDETERMINED,
                                                       UNKNOWN, ExecutionRefusal, Journal,
-                                                      client_id, is_a_stop)
+                                                      client_id, is_a_stop, read_oid)
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4.approved_order import ApprovedOrderRunner
 from openinterests.research.machine.l4.consumable import juger
@@ -122,6 +122,8 @@ CLOSES = "close-requests.jsonl"
 #: A CLOSE IS REPEATED while some of the position is left, this many times
 #: per request at most; then it is said, and a new press asks again.
 MAX_CLOSE_ATTEMPTS = 5
+#: THE CLOSE OF A POSITION REOPENED AFTER THE EXIT (framing 61 §5.1, S3): never the trade's exit reason
+REOPENED = "reopened after the exit"
 TESTNET_DIR = "testnet"
 JOURNAL, TRADES, STATE, GO = "journal.jsonl", "trades.jsonl", "state.json", "go.json"
 POLL_S, MANAGE_S = 2, 10
@@ -712,6 +714,8 @@ class Trader:
         q = quotes.last(self.approval, ident, quotes.CONFIRMED)
         if q is None:
             return self._no_trade(prop, "no confirmed figures — confirm again", out)
+        #: THE VOLATILITY FROZEN WITH THE QUOTE (R6 §2.2; framing 61 §5.1, S5): the send sizes on the one Confirm accepted
+        plan = quotes.frozen(plan, q)
         short = tn.is_short(plan)
         if q.get("side", "long") != ("short" if short else "long"):
             return self._no_trade(prop, "the confirmed figures are another side's — confirm again", out)
@@ -976,7 +980,7 @@ class Trader:
             self._say(f"{ident}:uncertain:{episode}", tn.alert(number, coin, (
                 f"an order outcome is not confirmed by {_where()} — nothing new on this "
                 "contract until it is")), alert=True)
-            return
+            return self._uncertain(t, orders, plan, szd, mark)
         prepared = t["prop"].get("tif") == "Gtc"
         if entry["filled"] <= _EPS:
             if prepared:
@@ -994,6 +998,10 @@ class Trader:
             level = self._level(t, plan)
             short = tn.is_short(plan)
             protected = self._protect(t, net, level, szd, mark, short=short)
+            #: A POSITION REOPENED AFTER THE FLAT READING (framing 61 §5.1, S3): the remainder filled after the exit —
+            #: protected above, then exited again, the remainder cancelled
+            if any(l["event"] == "flat" for l in t["log"]):
+                return self._exit_again(t, orders)
             #: THE REMAINDER'S END COMES AFTER THE STOP FOR WHAT FILLED (review, 2026-10-20): cancelling a partly
             #: filled parent takes its child with it — whatever the protection's outcome, the end is not held back
             if prepared:
@@ -1004,6 +1012,79 @@ class Trader:
                 self._target_sale(t, orders, entry["filled"], plan, szd)
             return
         self._exit(t, orders, plan)
+
+    def _uncertain(self, t, orders, plan, szd, mark) -> None:
+        """AN UNCERTAIN ORDER OUTCOME IS NOT AN UNREADABLE POSITION (framing 61 §5.1, S1): the journal cannot say the
+        position, the exchange can. Read FRESH, it keeps a reduce-only stop sized to that reading — reduce-only can
+        neither open nor enlarge — and the remainder's cancel goes again, once a minute at most: a cancel opens nothing.
+        Nothing that opens is sent. Unreadable: nothing automatic, the alert said and an explicit intervention."""
+        try:
+            reading = self.ex.reading()
+            held = next((row["net"] for row in reading["positions"] if row["coin"] == t["coin"]), 0.0)
+        except ExecutionRefusal as exc:
+            log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
+            return
+        short = tn.is_short(plan)
+        #: A POSITION READ ON THE OTHER SIDE IS NOT THIS TRADE'S: no stop guessed for it, the alert stands
+        if abs(held) > _EPS and (held < 0) == short:
+            read = self._stops_read(t)
+            if read is not None:                            # our stops unread: none placed blind
+                self._protect(t, held, self._level(t, plan), szd, mark, short=short, read=read)
+        #: THE REMAINDER'S CANCEL ALREADY SENT GOES AGAIN, AFTER THE STOP FOR WHAT FILLED — never a new decision taken
+        #: on an uncertainty
+        sent = {l.get("cloid") for l in self._lines() if l["event"] == "cancel"}
+        for c in self._remainder(orders):
+            if c in sent:
+                self._cancel(c)
+
+    def _stops_read(self, t) -> "dict | None":
+        """OUR STOPS AS THE EXCHANGE HOLDS THEM, READ FRESH (framing 61 §5.1, S1; Codex review of a104a422): under an
+        uncertain outcome the coverage is judged on `frontendOpenOrders`, never on the journal in doubt. A row is ours
+        by its `cloid` when the row carries one (the SDK does not document it: never assumed), or by an oid our
+        journal holds; its size and trigger are the ones read — an absent field stays None, never guessed. Unread, or
+        a row unreadable: None, and no stop is placed on it.
+
+        `doubt`: our stops not closed whose resting form the reading does not establish — sent without an answer and
+        not identified, or identified without a trigger read. While one SENT IN THIS UNCERTAIN EPISODE stays so, no
+        stop is placed again: one placement at most per episode. The limit left: a stop never identified is never
+        cancelled by us — the alert asks for a check on Hyperliquid."""
+        coin, dex = t["coin"], mg.dex_of(t["coin"])
+        try:
+            rows = [r for r in self.tx._info({"type": "frontendOpenOrders", "user": self.account,
+                                              **({"dex": dex} if dex else {})}) if r.get("coin") == coin]
+            read = [{"oid": read_oid(r.get("oid")), "qty": _positive(r.get("sz")),
+                     "cloid": r["cloid"].lower() if isinstance(r.get("cloid"), str) else None,
+                     "trigger_px": _positive(r.get("triggerPx")) if r.get("isTrigger") is True else None}
+                    for r in rows]
+        except Exception as exc:                            # noqa: BLE001 — unread is never « none resting »
+            log.error("trade %s: the stops resting are not read: %s", t["ident"], exc)
+            return None
+        if any(r["oid"] is None or r["qty"] is None for r in read):
+            return None
+        live, doubt = [], []
+        for c, o in sorted(self.ex.orders().items()):
+            if (c not in t["own"] or not is_a_stop(o) or o.get("intent") == "attached_stop" or o["closed"]
+                    or o["phase"] == RECONCILED):
+                continue
+            row = next((r for r in read if r["cloid"] == c.lower() or r["oid"] in self._oids(o)), None)
+            if row is not None:
+                live.append(dict(o, qty=row["qty"], trigger_px=row["trigger_px"]))
+            if (row["trigger_px"] is None) if row is not None else (o["undetermined"] or o["oid"] is None):
+                doubt.append(c)
+        #: THE UNCERTAIN EPISODE opens at the earliest doubt still open on the coin; a stop sent after it counts
+        journal, opened, start = self.ex.journal.read(), {}, None
+        for i, l in enumerate(journal):
+            if l.get("event") in ("undetermined", "reconciled") and l.get("coin") == coin:
+                key = l.get("cloid") or ""
+                if l.get("event") == "undetermined" and not l.get("resolved"):
+                    opened.setdefault(key, i)
+                else:
+                    opened.pop(key, None)
+        if opened:
+            start = min(opened.values())
+        sent = {l["cloid"]: i for i, l in enumerate(journal) if l.get("event") == "target"}
+        again = [c for c in doubt if start is not None and sent.get(c, -1) > start]
+        return {"live": live, "doubt": doubt, "may_place": not again, "episode": start}
 
     def _divergence(self, t, mark) -> None:
         """An open trade whose Testnet price drifts more than 2 % from
@@ -1139,13 +1220,25 @@ class Trader:
         #: SEALED, OR AS LAST MODIFIED ON THE BOOK (§0decies): the limit and the size the exchange holds
         sealed = self._sealed(t)
         try:
-            sized = self._plan_of(prop, at_send=True)
+            #: THE VOLATILITY FROZEN WITH THE ORDER (R6 §2.2; framing 61 §5.1, S5): « lue à la cotation et gelée avec
+            #: elle » — the Daily candle changing at 00:00 UTC never cancels it
+            from . import quotes
+            sized = quotes.frozen(self._plan_of(prop, at_send=True), self._frozen_with(t))
             size, _why = tn.size_at(sized, sealed["limit_px"], self._meta()[prop["coin"]][0])
         except Exception:                                   # noqa: BLE001 — unread is no reason to cancel
             return None
         if size is None or D(str(size)) != D(str(sealed["quantity"])):
             return f"the profile no longer gives the sealed size {D(str(sealed['quantity'])).normalize():f}"
         return None
+
+    def _frozen_with(self, t) -> "dict | None":
+        """WHERE THE ORDER'S VOLATILITY IS FROZEN (R6 §2.2; framing 61 §5.1, S5): its last change on the book, sized
+        when it was made (`entry_modified`), else the quote Confirm accepted; a line from before the rule carries none."""
+        m = next((l for l in reversed(t["log"]) if l["event"] == "entry_modified"), None)
+        if m is not None:
+            return m
+        from . import quotes
+        return quotes.last(self.approval, t["ident"], quotes.CONFIRMED)
 
     @staticmethod
     def _oids(order) -> set:
@@ -1206,11 +1299,15 @@ class Trader:
             return refuse(why or "no size at these prices")
         if D(str(size)) != D(str(r.get("quantity"))):
             return refuse(f"the size changed: {D(str(size)).normalize():f} — confirm again")
+        #: A CHANGE IS SIZED NOW, ITS VOLATILITY FROZEN WITH IT (R6 §2.2; framing 61 §5.1, S5): kept with the change,
+        #: the one every later check of the order resting reads (`_frozen_with`)
+        vol = {"vol_1d": sized.get("vol_1d")}
         if limit == D(str(sealed["limit_px"])) and stop == D(str(plan["initial_stop"])):
             #: THE TARGET ALONE IS NOT ON THE BOOK (Hyperliquid's own; consolidated review of lot B): nothing sent, the
             #: order keeps its place — the change the trade's
             t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
-                                       limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+                                       limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target),
+                                       **vol))
             return self._modify_done(t, r["request_id"], limit, size, stop, target)
         #: THE ORDER'S LEVERAGE KEEPS THE LIQUIDATION BEYOND THE NEW STOP (consolidated review of lot B, BLOCKER: a stop
         #: under the liquidation closed the position at its fill) — the leverage set at the send, never changed here
@@ -1231,7 +1328,7 @@ class Trader:
         old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
                "trigger": tn.stop_price(D(str(plan["initial_stop"])), szd, short=short)}
         t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
-                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target), **vol))
         try:
             out = self.ex.modify_orders(changes)
         except ExecutionRefusal as exc:
@@ -1305,8 +1402,12 @@ class Trader:
 
     def _modify_done(self, t, request_id, limit, size, stop, target) -> bool:
         prop = t["prop"]
+        #: THE VOLATILITY THE CHANGE WAS SIZED WITH (framing 61 §5.1, S5), from its sent line; none before the rule
+        sent = next((l for l in reversed(t["log"]) if l["event"] == "entry_modify_sent"
+                     and l.get("request_id") == request_id), {})
         t["log"].append(self._note("entry_modified", intention_id=t["ident"], request_id=request_id,
-                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target),
+                                   **({"vol_1d": sent["vol_1d"]} if "vol_1d" in sent else {})))
         if rt.is_recommendation(prop):
             recs.note(self.root, rt.rec_id_of(prop), {"kind": recs.ORDER_MODIFIED, "price": str(limit),
                                                       "stop": str(stop), "target": str(target),
@@ -1396,13 +1497,14 @@ class Trader:
                 if c in t["own"] and is_a_stop(o) and not o["closed"] and o.get("intent") != "attached_stop"
                 and not o["undetermined"] and o["phase"] != RECONCILED]
 
-    def _protect(self, t, net, level, szd, mark, *, short: bool = False) -> bool:
+    def _protect(self, t, net, level, szd, mark, *, short: bool = False, read=None) -> bool:
         """A stop sized to the position at the level, resting on Testnet. A
         stop that no longer fits (size changed, level raised) is REPLACED:
         the new one placed and accepted first, then the old one cancelled."""
         ident, number, coin = t["ident"], t["number"], t["coin"]
         want = tn.stop_price(level, szd, short=short)
-        live = self._stops(t)
+        #: UNDER AN UNCERTAIN OUTCOME (framing 61 §5.1, S1), our stops as the fresh reading holds them
+        live = self._stops(t) if read is None else read["live"]
         #: a stop fits when it protects at least as well: a long's not lower, a short's not higher — and, once a stop was
         #: moved on the page, only one AT the level asked: lowered as raised, the new placed and accepted first
         moved = any(l["event"] == "level" and l.get("set") for l in t["log"])
@@ -1415,10 +1517,19 @@ class Trader:
                     self._cancel(o["cloid"])
             self._drop_attached(t)
             return True
+        #: A STOP OF OURS IN DOUBT, NOT ESTABLISHED BY THE READING (S1): the alert asks for a check; one placement at
+        #: most per uncertain episode — never one more stop each cycle
+        if read is not None and read["doubt"]:
+            self._say(f"{ident}:protection_uncertain:{read['episode']}", tn.alert(number, coin, (
+                "position protection uncertain — check the stops on Hyperliquid")), alert=True)
+            if not read["may_place"]:
+                return False
         k = 1 + sum(1 for l in self.ex.journal.read() if l.get("event") == "target"
                     and l.get("intent") == "protect" and l["cloid"] in t["own"])
         try:
-            res = self.ex.protect(coin=coin, boundary=number * PER_TRADE + k, trigger_px=want)
+            #: UNDER AN UNCERTAIN OUTCOME (S1), the stop sized by the exchange's fresh reading, never by the book
+            res = self.ex.protect(coin=coin, boundary=number * PER_TRADE + k, trigger_px=want,
+                                  **({"fresh": True} if read is not None else {}))
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
@@ -1429,16 +1540,27 @@ class Trader:
                 self._cancel(o["cloid"])
             self._drop_attached(t)
             return True
-        if live:
+        #: THREE STATES, FULLY, PARTLY, NOT COVERED (framing 61 §5.1, S4): a live stop for less than the position held
+        #: is no protection — said « partly protected », retried every cycle, never answered protected
+        covered = sum(o["qty"] for o in live)
+        if live and covered >= abs(net) - _EPS:
             self._say(f"{ident}:replace_failed", tn.alert(number, coin, (
                 f"the stop could not be replaced at {want} ({res.get('why') or res['outcome']}); "
                 f"the previous stop stays")), alert=True)
             return True
-        self._say(f"{ident}:unprotected", tn.alert(number, coin, (
-            f"position NOT protected — the stop at {want} was not accepted "
-            f"({res.get('why') or res['outcome']}); retrying")), alert=True)
-        if mark is not None and (mark >= level if short else mark <= level):
-            #: THE STOP IS THE EXIT: crossed before any protection held, the
+        if live:
+            self._say(f"{ident}:partly:{tn.qty_text(covered)}:{tn.qty_text(abs(net))}", tn.alert(number, coin, (
+                f"position partly protected — {tn.qty_text(covered)} of {tn.qty_text(abs(net))}: the stop at "
+                f"{want} was not accepted ({res.get('why') or res['outcome']}); retrying")), alert=True)
+        else:
+            self._say(f"{ident}:unprotected", tn.alert(number, coin, (
+                f"position NOT protected — the stop at {want} was not accepted "
+                f"({res.get('why') or res['outcome']}); retrying")), alert=True)
+        #: AFTER THE FLAT READING, ONE BUDGET (Codex adversarial review of S3): what the remainder reopened is closed by
+        #: `_exit_again`, bounded — never also here, every cycle
+        reopened = any(l["event"] == "flat" for l in t["log"])
+        if not reopened and mark is not None and (mark >= level if short else mark <= level):
+            #: THE STOP IS THE EXIT: crossed before a protection held for the whole position (S4), the
             #: position is closed reduce-only, sized by a fresh reading.
             try:
                 self.ex.close_position(coin=coin, boundary=self._close_boundary(t))
@@ -1622,16 +1744,55 @@ class Trader:
         return any(o["closed"] is None and o["phase"] != RECONCILED
                    for c, o in self.ex.orders().items() if c in t["own"])
 
+    def _exit_again(self, t, orders) -> None:
+        """THE EXIT, AGAIN, OF WHAT THE REMAINDER REOPENED (framing 61 §5.1, S3): the remainder cancelled, the position
+        closed reduce-only, sized by a fresh reading — one close in flight at most; its stop protects meanwhile."""
+        self._cancel_remainder(orders)
+        if any(o.get("intent") == "close" and o["closed"] is None and o["phase"] != RECONCILED
+               for c, o in self.ex.orders().items() if c in t["own"]):
+            return
+        #: BOUNDED, AS EVERY CLOSE (S7): at most `MAX_CLOSE_ATTEMPTS` closes that LEFT — a thin market must never get
+        #: one every cycle forever —, then said once; the stop keeps protecting what is left
+        refused = {l.get("boundary") for l in t["log"] if l["event"] == "close_refused"}
+        sent = [l for l in t["log"] if l["event"] == "close" and l.get("why") == REOPENED
+                and l.get("boundary") not in refused]
+        if len(sent) >= MAX_CLOSE_ATTEMPTS:
+            net = self.ex.exposure().get(t["coin"], 0.0)
+            left = "?" if net is UNDETERMINED else tn.qty_text(D(str(abs(net))))
+            self._say(f"{t['ident']}:reopened_stalled", tn.alert(t["number"], t["coin"], (
+                f"the position reopened after the exit is not closed after {MAX_CLOSE_ATTEMPTS} attempts — "
+                f"{left} still held, under its stop; close it")), alert=True)
+            return
+        boundary = self._close_boundary(t)
+        t["log"].append(self._note("close", intention_id=t["ident"], why=REOPENED, boundary=boundary))
+        try:
+            self.ex.close_position(coin=t["coin"], boundary=boundary)
+        except ExecutionRefusal as exc:
+            log.error("close of %s refused: %s", t["ident"], exc)
+            if exc.outcome is None:                         # ours, before anything left: not an attempt
+                t["log"].append(self._note("close_refused", intention_id=t["ident"], boundary=boundary,
+                                           why=str(exc)[:200]))
+
     def _exit(self, t, orders, plan) -> None:
         """The position is flat on Testnet: cancel what is left, and once
         every order is confirmed, say the result from the fills — once. WHAT IS LEFT INCLUDES THE ENTRY'S REMAINDER
         (Mainnet readiness plan, M3, lot P2): an entry that rests outlives the position it opened, and would re-open
         one nobody protects; an Ioc entry is already reconciled here, so the immediate path sends nothing more."""
+        #: ONE END CONDITION, THE STOP CANCELLED LAST (framing 61 §5.1, S3): the flat reading noted once — a position
+        #: the remainder reopens after it is protected and exited again (`_manage_one`) —, the remainder cancelled
+        #: first; the reduce-only orders only once the entry reads terminal, its fills reconciled with the flat reading
+        if not any(l["event"] == "flat" for l in t["log"]):
+            #: the orders that ENDED the trade, as the flat reading finds them filled — never a clock compared
+            t["log"].append(self._note("flat", intention_id=t["ident"],
+                                       ended_by=sorted(c for c, o in orders.items() if o["filled"] > _EPS)))
+        self._cancel_remainder(orders)
+        if any(o.get("intent") == "open" and o["closed"] is None and o["phase"] != RECONCILED
+               for o in orders.values()):
+            return                                          # the remainder alive: the stops stay
         for c, o in orders.items():
             if o["closed"] is None and o["phase"] != RECONCILED and o.get("reduce_only") \
                     and not o.get("neutralised") and o["oid"] is not None:
                 self._cancel(c)
-        self._cancel_remainder(orders)
         if self._in_flight(t):
             return
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
@@ -1639,21 +1800,31 @@ class Trader:
         short = tn.is_short(plan)
         #: THE NET, AFTER THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »): unread, unknown
         res = tn.net_result(fills, self._funding(fills), coin=t["coin"], stop=plan["initial_stop"], short=short)
+        #: THE EXIT'S REASON IS THE ONE THAT ENDED THE TRADE (Codex adversarial review of S3): only the orders filled by
+        #: the flat reading say it — a close pressed, a stop executing, on what the remainder reopened after it never do;
+        #: their fills still count in the result
+        flat = next((l for l in t["log"] if l["event"] == "flat"), None)
+        if flat is not None and flat.get("ended_by") is not None:
+            ro = {c: o for c, o in orders.items() if c in set(flat["ended_by"])}
+        else:
+            ro = orders
         yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
         #: A CLOSE BY THE RULE AFTER THE FILL IS SAID BY ITS RULE (lot 6b), never « closed by you »
         ruled = {l["cloid"]: l["rule"] for l in t["log"] if l["event"] == "close_sent" and l.get("rule")}
-        by_rule = [ruled[c] for c, o in orders.items() if c in ruled and o["filled"]]
-        by_you = [o for c, o in orders.items() if c in yours and c not in ruled and o["filled"]]
+        by_rule = [ruled[c] for c, o in ro.items() if c in ruled and o["filled"]]
+        by_you = [o for c, o in ro.items() if c in yours and c not in ruled and o["filled"]]
         #: A CLOSE FOR ITS MARGIN IS SAID SO (review of #894: it read « stop crossed before protection »)
         margin_bounds = {int(l["boundary"]) for l in t["log"] if l["event"] == "close"
                          and str(l.get("why", "")).startswith("margin: ") and l.get("boundary") is not None}
-        for_margin = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"] and c not in yours
+        for_margin = [o for c, o in ro.items() if o.get("intent") == "close" and o["filled"] and c not in yours
                       and o.get("boundary") is not None and int(o["boundary"]) in margin_bounds]
-        closers = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"]
-                   and c not in yours and o not in for_margin]
-        stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
+        again = {int(l["boundary"]) for l in t["log"] if l["event"] == "close" and l.get("why") == REOPENED}
+        closers = [o for c, o in ro.items() if o.get("intent") == "close" and o["filled"]
+                   and c not in yours and o not in for_margin
+                   and (o.get("boundary") is None or int(o["boundary"]) not in again)]
+        stops = [o for o in ro.values() if is_a_stop(o) and o["filled"]]
         #: THE TARGET SALE IS THE EXIT (Vincent, 2026-10-07: « tout vendre à la Target »)
-        sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
+        sold_at_target = [o for o in ro.values() if o.get("kind") == "take_profit" and o["filled"]]
         margin_why = next((str(l.get("why", "")) for l in reversed(t["log"]) if l["event"] == "close"
                            and str(l.get("why", "")).startswith("margin: ")), "")
         reason = ("closed by you" if by_you else by_rule[-1] if by_rule else
@@ -1899,7 +2070,19 @@ class Trader:
                 if l.get("event") == "target" and l.get("intent") == "close"
                 and int(l.get("boundary", -1)) // PER_TRADE == t["number"]]
         used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close_sent"]
+        #: EVERY ATTEMPT RECORDED KEEPS ITS OWN BOUNDARY (Codex adversarial review of S3, second pass): a close refused
+        #: before sending was handed out again, and the send under it was excused from the budget with the refusal
+        used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close" and l.get("boundary") is not None
+                 and int(l["boundary"]) // PER_TRADE == t["number"]]
         return base + 1 + max([0, *used])
+
+    @staticmethod
+    def _close_tries(t) -> int:
+        """The closes that LEFT since the last request: those refused by us before sending are not counted (S7)."""
+        refused = {l.get("boundary") for l in t["log"] if l["event"] == "close_refused"}
+        lines = [l for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
+        last = max(i for i, l in enumerate(lines) if l["event"] == "close_requested")
+        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)
 
     def _close(self, t, orders, net, plan, szd, mark) -> bool:
         """One step of the close asked: True when this cycle's management is
@@ -1913,8 +2096,7 @@ class Trader:
             #: main path does (2026-10-14: a Short's remainder was rounded, compared and checked as a Long's)
             self._protect(t, net, self._level(t, plan), szd, mark, short=tn.is_short(plan))
         self._cancel_remainder(orders)
-        lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]
-        tries = len(lines) - 1 - max(i for i, e in enumerate(lines) if e == "close_requested")
+        tries = self._close_tries(t)
         in_flight = any(o.get("intent") == "close" and o["closed"] is None
                         and o["phase"] != RECONCILED for o in orders.values())
         if not in_flight and tries < MAX_CLOSE_ATTEMPTS:
@@ -1924,11 +2106,16 @@ class Trader:
                               cloid=client_id(self.ex.candidate, coin, boundary, "close"),
                               **({"rule": rule} if rule else {}))
             t["log"].append(line)
-            tries += 1
             try:
                 self.ex.close_position(coin=coin, boundary=boundary)
             except ExecutionRefusal as exc:
                 log.error("close of %s: %s", ident, exc)
+                #: A CLOSE REFUSED BEFORE ANYTHING LEFT IS NOT AN ATTEMPT (framing 61 §5.1, S7; as the margin close,
+                #: review of #894): no exchange outcome means ours — an exchange's answer, even unknown, counts
+                if exc.outcome is None:
+                    t["log"].append(self._note("close_refused", intention_id=ident, boundary=boundary,
+                                               why=str(exc)[:200]))
+            tries = self._close_tries(t)
         now = self.ex.exposure().get(coin, 0.0)
         last = [l for l in t["log"] if l["event"] == "close_requested"][-1]
         #: WHAT THE PAGE SAYS OF IT (swing trader experience mandate, lot 1b): the rule closing it, if one does — its
@@ -1938,7 +2125,8 @@ class Trader:
         if now is UNDETERMINED or net is UNDETERMINED:
             self._closing[ident].update(state="unknown")
             return False
-        if now <= _EPS:
+        #: A SHORT HELD IS NEGATIVE (framing 61 §5.1, S6): flat is judged in absolute value, never « now <= 0 »
+        if abs(now) <= _EPS:
             self._closing[ident].update(state="closing")
             return True
         mine = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
@@ -2111,6 +2299,17 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
         plan["reference_capital_usd"] = cap["amount"]
         plan["base_read"] = {"amount": cap["amount"], "set_at": cap["set_at"], "read_ms": now_ms}
     return plan
+
+
+def _positive(value) -> "float | None":
+    """A size or a price as Hyperliquid writes it (a decimal string), finite and positive — anything else None."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    try:
+        number = D(str(value))
+    except ArithmeticError:
+        return None
+    return float(number) if number.is_finite() and number > 0 else None
 
 
 def _iso_ms(text) -> "int | None":
