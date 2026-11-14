@@ -67,7 +67,7 @@ from pathlib import Path
 
 from openinterests.research.machine.execution import (_EPS, ACCEPTED, RECONCILED, UNDETERMINED,
                                                       UNKNOWN, ExecutionRefusal, Journal,
-                                                      client_id, is_a_stop)
+                                                      client_id, is_a_stop, read_oid)
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4.approved_order import ApprovedOrderRunner
 from openinterests.research.machine.l4.consumable import juger
@@ -978,7 +978,7 @@ class Trader:
             self._say(f"{ident}:uncertain:{episode}", tn.alert(number, coin, (
                 f"an order outcome is not confirmed by {_where()} — nothing new on this "
                 "contract until it is")), alert=True)
-            return
+            return self._uncertain(t, orders, plan, szd, mark)
         prepared = t["prop"].get("tif") == "Gtc"
         if entry["filled"] <= _EPS:
             if prepared:
@@ -1010,6 +1010,29 @@ class Trader:
                 self._target_sale(t, orders, entry["filled"], plan, szd)
             return
         self._exit(t, orders, plan)
+
+    def _uncertain(self, t, orders, plan, szd, mark) -> None:
+        """AN UNCERTAIN ORDER OUTCOME IS NOT AN UNREADABLE POSITION (framing 61 §5.1, S1): the journal cannot say the
+        position, the exchange can. Read FRESH, it keeps a reduce-only stop sized to that reading — reduce-only can
+        neither open nor enlarge — and the remainder's cancel goes again, once a minute at most: a cancel opens nothing.
+        Nothing that opens is sent. Unreadable: nothing automatic, the alert said and an explicit intervention."""
+        try:
+            reading = self.ex.reading()
+            held = next((row["net"] for row in reading["positions"] if row["coin"] == t["coin"]), 0.0)
+        except ExecutionRefusal as exc:
+            log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
+            return
+        short = tn.is_short(plan)
+        #: A POSITION READ ON THE OTHER SIDE IS NOT THIS TRADE'S: no stop guessed for it, the alert stands
+        if abs(held) > _EPS and (held < 0) == short:
+            resting = {read_oid(row.get("oid")) for row in reading["open"]} - {None}
+            self._protect(t, held, self._level(t, plan), szd, mark, short=short, read_live=resting)
+        #: THE REMAINDER'S CANCEL ALREADY SENT GOES AGAIN, AFTER THE STOP FOR WHAT FILLED — never a new decision taken
+        #: on an uncertainty
+        sent = {l.get("cloid") for l in self._lines() if l["event"] == "cancel"}
+        for c in self._remainder(orders):
+            if c in sent:
+                self._cancel(c)
 
     def _divergence(self, t, mark) -> None:
         """An open trade whose Testnet price drifts more than 2 % from
@@ -1391,7 +1414,7 @@ class Trader:
         #: a SHORT's stop only ever comes DOWN
         return (min if tn.is_short(plan) else max)([D(plan["initial_stop"]), *levels])
 
-    def _stops(self, t) -> list:
+    def _stops(self, t, read_live=frozenset()) -> list:
         """The trade's live stops, with their trigger price."""
         journal = self.ex.journal.read()
         trig = {l["cloid"]: l.get("trigger_px") for l in journal if l.get("event") == "stop"}
@@ -1400,21 +1423,25 @@ class Trader:
         #: that protection is still to prove (V8 – V9): a provisional exclusion, the trader's own stop protects
         return [dict(o, trigger_px=trig.get(c)) for c, o in self.ex.orders().items()
                 if c in t["own"] and is_a_stop(o) and not o["closed"] and o.get("intent") != "attached_stop"
-                and not o["undetermined"] and o["phase"] != RECONCILED]
+                #: A STOP OF OURS IN DOUBT COUNTS ONLY READ RESTING BY THE SAME FRESH READING (framing 61 §5.1, S1)
+                and (not o["undetermined"] or self._oids(o) & read_live) and o["phase"] != RECONCILED]
 
-    def _protect(self, t, net, level, szd, mark, *, short: bool = False) -> bool:
+    def _protect(self, t, net, level, szd, mark, *, short: bool = False, read_live=None) -> bool:
         """A stop sized to the position at the level, resting on Testnet. A
         stop that no longer fits (size changed, level raised) is REPLACED:
         the new one placed and accepted first, then the old one cancelled."""
         ident, number, coin = t["ident"], t["number"], t["coin"]
         want = tn.stop_price(level, szd, short=short)
-        live = self._stops(t)
+        live = self._stops(t, read_live or frozenset())
         #: a stop fits when it protects at least as well: a long's not lower, a short's not higher — and, once a stop was
         #: moved on the page, only one AT the level asked: lowered as raised, the new placed and accepted first
         moved = any(l["event"] == "level" and l.get("set") for l in t["log"])
         fits = [o for o in live if abs(o["qty"] - abs(net)) <= _EPS and o["trigger_px"] is not None
                 and ((abs(D(str(o["trigger_px"])) - D(str(want))) <= D("1e-12")) if moved else
                      (o["trigger_px"] <= want if short else o["trigger_px"] >= want))]
+        #: A STOP OF OURS IN DOUBT, READ RESTING (framing 61 §5.1, S1): sent by us at its time's level, its answer lost —
+        #: it fits on its quantity; re-sent each cycle instead, every lost answer would pile one more stop up
+        fits += [o for o in live if o["undetermined"] and o["trigger_px"] is None and abs(o["qty"] - abs(net)) <= _EPS]
         if fits:
             for o in live:
                 if o["cloid"] != fits[0]["cloid"]:
@@ -1424,7 +1451,9 @@ class Trader:
         k = 1 + sum(1 for l in self.ex.journal.read() if l.get("event") == "target"
                     and l.get("intent") == "protect" and l["cloid"] in t["own"])
         try:
-            res = self.ex.protect(coin=coin, boundary=number * PER_TRADE + k, trigger_px=want)
+            #: UNDER AN UNCERTAIN OUTCOME (S1), the stop sized by the exchange's fresh reading, never by the book
+            res = self.ex.protect(coin=coin, boundary=number * PER_TRADE + k, trigger_px=want,
+                                  **({"fresh": True} if read_live is not None else {}))
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":

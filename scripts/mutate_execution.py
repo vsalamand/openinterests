@@ -279,6 +279,8 @@ ORDER_PATH_SUITES = [
     "tests/test_swing_move_stop.py",
     "tests/test_swing_target_reduce.py",
     "tests/test_momentum_close_position.py",
+    #: AN UNCERTAIN ORDER OUTCOME NEVER STOPS THE PROTECTION (framing 61 §5.1, S1)
+    "tests/test_protect_under_an_uncertain_outcome.py",
     "tests/test_close_position_short.py",
     "tests/test_close_bound.py",
     "tests/test_network_circuit.py",
@@ -6090,6 +6092,48 @@ ORDER_PATH_MUTATIONS = [
             #: THE STOP IS THE EXIT: crossed before a protection held""",
      "new": """        if not reopened and not live and mark is not None and (mark >= level if short else mark <= level):
             #: THE STOP IS THE EXIT: crossed before a protection held"""},
+    # -- an uncertain order outcome never stops the protection (framing 61 §5.1, S1; Vincent, 2026-11-14) -------------
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "an uncertain order outcome stops the protection and the remainder's cancel",
+     "old": """            return self._uncertain(t, orders, plan, szd, mark)""",
+     "new": """            return"""},
+    {"property": "S1", "file": f"{MODULE}/execution.py",
+     "what": "a stop asked on the fresh reading is refused on an undetermined coin",
+     "old": """        if net is UNDETERMINED and fresh:""",
+     "new": """        if False:"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "under an uncertain outcome the stop is not asked on the fresh reading",
+     "old": """                                  **({"fresh": True} if read_live is not None else {}))""",
+     "new": """                                  **{})"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "under an uncertain outcome the remainder's cancel is never sent again",
+     "old": """            if c in sent:
+                self._cancel(c)""",
+     "new": """            if False:
+                self._cancel(c)"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a cancel is sent again every cycle, not once a minute",
+     "old": """        if sent and self._now_ms() - max(sent) < 60_000:""",
+     "new": """        if False:"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "an unreadable position still sends the remainder's cancel again",
+     "old": """            log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
+            return""",
+     "new": """            log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
+            reading, held = {"open": []}, 0.0"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a position read on the other side gets a stop guessed for it",
+     "old": """        if abs(held) > _EPS and (held < 0) == short:""",
+     "new": """        if abs(held) > _EPS:"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a stop of ours in doubt read resting is not counted: one more stop each cycle",
+     "old": """                and (not o["undetermined"] or self._oids(o) & read_live) and o["phase"] != RECONCILED]""",
+     "new": """                and not o["undetermined"] and o["phase"] != RECONCILED]"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a stop of ours in doubt read resting never fits: one more stop each cycle",
+     "old": """        fits += [o for o in live if o["undetermined"] and o["trigger_px"] is None and abs(o["qty"] - abs(net)) <= _EPS]
+""",
+     "new": ""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Reduce leaves the entry's remainder resting",
      "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
