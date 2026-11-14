@@ -67,7 +67,7 @@ from pathlib import Path
 
 from openinterests.research.machine.execution import (_EPS, ACCEPTED, RECONCILED, UNDETERMINED,
                                                       UNKNOWN, ExecutionRefusal, Journal,
-                                                      client_id, is_a_stop)
+                                                      client_id, is_a_stop, read_oid)
 from openinterests.research.machine.l4 import registry
 from openinterests.research.machine.l4.approved_order import ApprovedOrderRunner
 from openinterests.research.machine.l4.consumable import juger
@@ -980,7 +980,7 @@ class Trader:
             self._say(f"{ident}:uncertain:{episode}", tn.alert(number, coin, (
                 f"an order outcome is not confirmed by {_where()} — nothing new on this "
                 "contract until it is")), alert=True)
-            return
+            return self._uncertain(t, orders, plan, szd, mark)
         prepared = t["prop"].get("tif") == "Gtc"
         if entry["filled"] <= _EPS:
             if prepared:
@@ -1012,6 +1012,79 @@ class Trader:
                 self._target_sale(t, orders, entry["filled"], plan, szd)
             return
         self._exit(t, orders, plan)
+
+    def _uncertain(self, t, orders, plan, szd, mark) -> None:
+        """AN UNCERTAIN ORDER OUTCOME IS NOT AN UNREADABLE POSITION (framing 61 §5.1, S1): the journal cannot say the
+        position, the exchange can. Read FRESH, it keeps a reduce-only stop sized to that reading — reduce-only can
+        neither open nor enlarge — and the remainder's cancel goes again, once a minute at most: a cancel opens nothing.
+        Nothing that opens is sent. Unreadable: nothing automatic, the alert said and an explicit intervention."""
+        try:
+            reading = self.ex.reading()
+            held = next((row["net"] for row in reading["positions"] if row["coin"] == t["coin"]), 0.0)
+        except ExecutionRefusal as exc:
+            log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
+            return
+        short = tn.is_short(plan)
+        #: A POSITION READ ON THE OTHER SIDE IS NOT THIS TRADE'S: no stop guessed for it, the alert stands
+        if abs(held) > _EPS and (held < 0) == short:
+            read = self._stops_read(t)
+            if read is not None:                            # our stops unread: none placed blind
+                self._protect(t, held, self._level(t, plan), szd, mark, short=short, read=read)
+        #: THE REMAINDER'S CANCEL ALREADY SENT GOES AGAIN, AFTER THE STOP FOR WHAT FILLED — never a new decision taken
+        #: on an uncertainty
+        sent = {l.get("cloid") for l in self._lines() if l["event"] == "cancel"}
+        for c in self._remainder(orders):
+            if c in sent:
+                self._cancel(c)
+
+    def _stops_read(self, t) -> "dict | None":
+        """OUR STOPS AS THE EXCHANGE HOLDS THEM, READ FRESH (framing 61 §5.1, S1; Codex review of a104a422): under an
+        uncertain outcome the coverage is judged on `frontendOpenOrders`, never on the journal in doubt. A row is ours
+        by its `cloid` when the row carries one (the SDK does not document it: never assumed), or by an oid our
+        journal holds; its size and trigger are the ones read — an absent field stays None, never guessed. Unread, or
+        a row unreadable: None, and no stop is placed on it.
+
+        `doubt`: our stops not closed whose resting form the reading does not establish — sent without an answer and
+        not identified, or identified without a trigger read. While one SENT IN THIS UNCERTAIN EPISODE stays so, no
+        stop is placed again: one placement at most per episode. The limit left: a stop never identified is never
+        cancelled by us — the alert asks for a check on Hyperliquid."""
+        coin, dex = t["coin"], mg.dex_of(t["coin"])
+        try:
+            rows = [r for r in self.tx._info({"type": "frontendOpenOrders", "user": self.account,
+                                              **({"dex": dex} if dex else {})}) if r.get("coin") == coin]
+            read = [{"oid": read_oid(r.get("oid")), "qty": _positive(r.get("sz")),
+                     "cloid": r["cloid"].lower() if isinstance(r.get("cloid"), str) else None,
+                     "trigger_px": _positive(r.get("triggerPx")) if r.get("isTrigger") is True else None}
+                    for r in rows]
+        except Exception as exc:                            # noqa: BLE001 — unread is never « none resting »
+            log.error("trade %s: the stops resting are not read: %s", t["ident"], exc)
+            return None
+        if any(r["oid"] is None or r["qty"] is None for r in read):
+            return None
+        live, doubt = [], []
+        for c, o in sorted(self.ex.orders().items()):
+            if (c not in t["own"] or not is_a_stop(o) or o.get("intent") == "attached_stop" or o["closed"]
+                    or o["phase"] == RECONCILED):
+                continue
+            row = next((r for r in read if r["cloid"] == c.lower() or r["oid"] in self._oids(o)), None)
+            if row is not None:
+                live.append(dict(o, qty=row["qty"], trigger_px=row["trigger_px"]))
+            if (row["trigger_px"] is None) if row is not None else (o["undetermined"] or o["oid"] is None):
+                doubt.append(c)
+        #: THE UNCERTAIN EPISODE opens at the earliest doubt still open on the coin; a stop sent after it counts
+        journal, opened, start = self.ex.journal.read(), {}, None
+        for i, l in enumerate(journal):
+            if l.get("event") in ("undetermined", "reconciled") and l.get("coin") == coin:
+                key = l.get("cloid") or ""
+                if l.get("event") == "undetermined" and not l.get("resolved"):
+                    opened.setdefault(key, i)
+                else:
+                    opened.pop(key, None)
+        if opened:
+            start = min(opened.values())
+        sent = {l["cloid"]: i for i, l in enumerate(journal) if l.get("event") == "target"}
+        again = [c for c in doubt if start is not None and sent.get(c, -1) > start]
+        return {"live": live, "doubt": doubt, "may_place": not again, "episode": start}
 
     def _divergence(self, t, mark) -> None:
         """An open trade whose Testnet price drifts more than 2 % from
@@ -1424,13 +1497,14 @@ class Trader:
                 if c in t["own"] and is_a_stop(o) and not o["closed"] and o.get("intent") != "attached_stop"
                 and not o["undetermined"] and o["phase"] != RECONCILED]
 
-    def _protect(self, t, net, level, szd, mark, *, short: bool = False) -> bool:
+    def _protect(self, t, net, level, szd, mark, *, short: bool = False, read=None) -> bool:
         """A stop sized to the position at the level, resting on Testnet. A
         stop that no longer fits (size changed, level raised) is REPLACED:
         the new one placed and accepted first, then the old one cancelled."""
         ident, number, coin = t["ident"], t["number"], t["coin"]
         want = tn.stop_price(level, szd, short=short)
-        live = self._stops(t)
+        #: UNDER AN UNCERTAIN OUTCOME (framing 61 §5.1, S1), our stops as the fresh reading holds them
+        live = self._stops(t) if read is None else read["live"]
         #: a stop fits when it protects at least as well: a long's not lower, a short's not higher — and, once a stop was
         #: moved on the page, only one AT the level asked: lowered as raised, the new placed and accepted first
         moved = any(l["event"] == "level" and l.get("set") for l in t["log"])
@@ -1443,10 +1517,19 @@ class Trader:
                     self._cancel(o["cloid"])
             self._drop_attached(t)
             return True
+        #: A STOP OF OURS IN DOUBT, NOT ESTABLISHED BY THE READING (S1): the alert asks for a check; one placement at
+        #: most per uncertain episode — never one more stop each cycle
+        if read is not None and read["doubt"]:
+            self._say(f"{ident}:protection_uncertain:{read['episode']}", tn.alert(number, coin, (
+                "position protection uncertain — check the stops on Hyperliquid")), alert=True)
+            if not read["may_place"]:
+                return False
         k = 1 + sum(1 for l in self.ex.journal.read() if l.get("event") == "target"
                     and l.get("intent") == "protect" and l["cloid"] in t["own"])
         try:
-            res = self.ex.protect(coin=coin, boundary=number * PER_TRADE + k, trigger_px=want)
+            #: UNDER AN UNCERTAIN OUTCOME (S1), the stop sized by the exchange's fresh reading, never by the book
+            res = self.ex.protect(coin=coin, boundary=number * PER_TRADE + k, trigger_px=want,
+                                  **({"fresh": True} if read is not None else {}))
         except ExecutionRefusal as exc:
             res = {"outcome": "refused", "why": str(exc)}
         if res["outcome"] == "accepted":
@@ -2216,6 +2299,17 @@ def _plan_of(root, store, prop, now_ms: int, *, at_send: bool) -> dict:
         plan["reference_capital_usd"] = cap["amount"]
         plan["base_read"] = {"amount": cap["amount"], "set_at": cap["set_at"], "read_ms": now_ms}
     return plan
+
+
+def _positive(value) -> "float | None":
+    """A size or a price as Hyperliquid writes it (a decimal string), finite and positive — anything else None."""
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    try:
+        number = D(str(value))
+    except ArithmeticError:
+        return None
+    return float(number) if number.is_finite() and number > 0 else None
 
 
 def _iso_ms(text) -> "int | None":

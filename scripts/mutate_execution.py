@@ -281,6 +281,8 @@ ORDER_PATH_SUITES = [
     "tests/test_swing_move_stop.py",
     "tests/test_swing_target_reduce.py",
     "tests/test_momentum_close_position.py",
+    #: AN UNCERTAIN ORDER OUTCOME NEVER STOPS THE PROTECTION (framing 61 §5.1, S1)
+    "tests/test_protect_under_an_uncertain_outcome.py",
     "tests/test_close_path_short_and_attempts.py",
     "tests/test_exit_order_and_partial_cover.py",
     "tests/test_close_position_short.py",
@@ -6135,6 +6137,65 @@ ORDER_PATH_MUTATIONS = [
             #: THE STOP IS THE EXIT: crossed before a protection held""",
      "new": """        if not reopened and not live and mark is not None and (mark >= level if short else mark <= level):
             #: THE STOP IS THE EXIT: crossed before a protection held"""},
+    # -- an uncertain order outcome never stops the protection (framing 61 §5.1, S1; Vincent, 2026-11-14) -------------
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "an uncertain order outcome stops the protection and the remainder's cancel",
+     "old": """            return self._uncertain(t, orders, plan, szd, mark)""",
+     "new": """            return"""},
+    {"property": "S1", "file": f"{MODULE}/execution.py",
+     "what": "a stop asked on the fresh reading is refused on an undetermined coin",
+     "old": """        if net is UNDETERMINED and fresh:""",
+     "new": """        if False:"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "under an uncertain outcome the stop is not asked on the fresh reading",
+     "old": """                                  **({"fresh": True} if read is not None else {}))""",
+     "new": """                                  **{})"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "under an uncertain outcome the remainder's cancel is never sent again",
+     "old": """            if c in sent:
+                self._cancel(c)""",
+     "new": """            if False:
+                self._cancel(c)"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a cancel is sent again every cycle, not once a minute",
+     "old": """        if sent and self._now_ms() - max(sent) < 60_000:""",
+     "new": """        if False:"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "an unreadable position still sends the remainder's cancel again",
+     "old": """            log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
+            return""",
+     "new": """            log.error("trade %s: an outcome uncertain and the position unreadable: %s", t["ident"], exc)
+            reading, held = {"open": []}, 0.0"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a position read on the other side gets a stop guessed for it",
+     "old": """        if abs(held) > _EPS and (held < 0) == short:""",
+     "new": """        if abs(held) > _EPS:"""},
+    # -- Codex adversarial review of a104a422: coverage judged on the fresh reading, one placement per episode ------
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a stop of ours in doubt sent in the episode does not bound the placements: one more stop each cycle",
+     "old": """        return {"live": live, "doubt": doubt, "may_place": not again, "episode": start}""",
+     "new": """        return {"live": live, "doubt": doubt, "may_place": True, "episode": start}"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a row's cloid never identifies our stop whose answer was lost",
+     "old": """            row = next((r for r in read if r["cloid"] == c.lower() or r["oid"] in self._oids(o)), None)""",
+     "new": """            row = next((r for r in read if r["oid"] in self._oids(o)), None)"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a stop identified without a trigger read is not in doubt: placements unbounded",
+     "old": """            if (row["trigger_px"] is None) if row is not None else (o["undetermined"] or o["oid"] is None):""",
+     "new": """            if row is None and (o["undetermined"] or o["oid"] is None):"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a stop of ours fits on its quantity alone: a level moved on the page is bypassed",
+     "old": """        if fits:
+            for o in live:""",
+     "new": """        fits = fits or [o for o in live if abs(o["qty"] - abs(net)) <= _EPS]
+        if fits:
+            for o in live:"""},
+    {"property": "S1", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "stops that cannot be read are judged absent: a stop placed blind",
+     "old": """            log.error("trade %s: the stops resting are not read: %s", t["ident"], exc)
+            return None""",
+     "new": """            log.error("trade %s: the stops resting are not read: %s", t["ident"], exc)
+            read = []"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Reduce leaves the entry's remainder resting",
      "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
