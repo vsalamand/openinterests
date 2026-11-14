@@ -140,6 +140,8 @@ NOT_READ = "not read"
 TARGET_K, CLOSE_K = 500, 900
 #: A REDUCE'S BOUNDARIES in the trade's range (swing trader experience mandate, lot 4)
 REDUCE_K = 800
+#: THE ENDS OF A RESTING ENTRY THAT LOT 5a ADDS (framing 61 §5.2, §5.5), each said once
+IDEA_ENDED, TARGET_TOUCHED = "the idea ended", "the Target was reached while the entry filled"
 #: The state file is fresh this long: older, the trader is not running.
 FRESH_MS = 120_000
 #: THE TWO NETWORKS' PRICES MUST MATCH: at the send, within 1 %; an open
@@ -1197,7 +1199,14 @@ class Trader:
             why = self._contract_end(prop, plan)
             if why:
                 return why
-        #: NO DURATION FOR AN ORDER OF THE CONTRACT'S FORM (Builder cadrage 42, § 2): GTC, ended by its events alone
+        #: THE TARGET TOUCHED WHILE THE ENTRY STILL FILLS (framing 61 §5.5): the idea reached its goal, the rest goes
+        if self._target_touched(t):
+            return TARGET_TOUCHED
+        #: NO DURATION FOR AN ORDER OF THE CONTRACT'S FORM (Builder cadrage 42, § 2): GTC, ended by its events alone —
+        #: BUT ONE BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2): the idea's end its origin recorded, never moved
+        idea_end = plan.get("idea_end_ms") if plan.get("contract") else None
+        if idea_end is not None and self._now_ms() >= idea_end:
+            return IDEA_ENDED
         end = None if plan.get("contract") else millisecondes(prop.get("not_after"))
         if prop.get("send_after") and not plan.get("contract"):
             #: C RESTS FOR ITS VERSION'S VALIDITY COUNTED FROM THE PLACING (M3), not from the wait's end
@@ -1626,9 +1635,10 @@ class Trader:
             return
         sales = [o for o in orders.values() if o.get("kind") == "take_profit"]
         if sales:
+            touched = self._target_touched(t)
             if t["prop"].get("tif") == "Gtc":
-                self._target_grow(t, sales, filled, plan, szd)
-            return self._target_again(t, sales, plan, szd)
+                self._target_grow(t, sales, filled, plan, szd, touched=touched)
+            return self._target_again(t, sales, plan, szd, touched=touched)
         share, why = tn.target_share(D(str(filled)), plan, szd)
         if share is None:
             self._note("target_sale_skipped", intention_id=ident, why=why)
@@ -1651,28 +1661,51 @@ class Trader:
             f"({res.get('why') or res['outcome']}); the stop still covers the whole "
             f"position")), alert=True)
 
-    def _target_grow(self, t, sales, filled, plan, szd) -> None:
+    def _target_touched(self, t) -> bool:
+        """THE TARGET TOUCHED WHILE THE ENTRY STILL FILLS (framing 61 §5.5): a sale of the trade executed, even in part,
+        before its prepared entry ended — written once, so a restart reads it: the remainder is then cancelled and the
+        Target covers the whole remaining position at the same price. A sale executed after the entry ended is not."""
+        if any(l["event"] == "target_touched" for l in t["log"]):
+            return True
+        if t["prop"].get("tif") != "Gtc" or any(l["event"] == "entry_end" for l in t["log"]):
+            return False
+        if not any(o.get("kind") == "take_profit" and o["filled"] > _EPS
+                   for c, o in self.ex.orders().items() if c in t["own"]):
+            return False
+        t["log"].append(self._note("target_touched", intention_id=t["ident"]))
+        return True
+
+    def _target_grow(self, t, sales, filled, plan, szd, *, touched=False) -> None:
         """THE TARGET FOLLOWS A PREPARED ENTRY'S GROWTH (Mainnet readiness plan, M3, lot P2): when the quantity filled
         calls for a larger sale than the one resting, the one resting is cancelled and `_target_again` places the new
         one for the quantity held once none is read resting — never two Targets, as a Move Target; a growth is said
-        on the trade's message, never as an alert. A sale executed, even in part, is never replaced."""
+        on the trade's message, never as an alert. A sale executed, even in part, is never replaced — unless it executed
+        while the entry still filled (`touched`, framing 61 §5.5): ONE sale then covers the whole position held."""
         live = [o for o in sales if not o["closed"] and o["phase"] != RECONCILED and o["oid"] is not None]
-        if not live or any(o["filled"] > _EPS for o in sales):
-            return
-        want, _why = tn.target_share(D(str(filled)), self._target_plan(t, plan), szd)
-        if want is None or D(str(want)) <= max(D(str(o["qty"])) for o in live):
-            return
+        if touched and live:
+            held = self.ex.exposure().get(t["coin"], 0.0)
+            if held is UNDETERMINED or (len(live) == 1 and D(str(live[0]["qty"])) - D(str(live[0]["filled"]))
+                                        >= D(str(abs(held))) - D(str(_EPS))):
+                return
+            want = D(str(abs(held)))
+        else:
+            if not live or any(o["filled"] > _EPS for o in sales):
+                return
+            want, _why = tn.target_share(D(str(filled)), self._target_plan(t, plan), szd)
+            if want is None or D(str(want)) <= max(D(str(o["qty"])) for o in live):
+                return
         t["log"].append(self._note("target_grow", intention_id=t["ident"], qty=str(want)))
         for o in live:
             self._cancel(o["cloid"])
 
-    def _target_again(self, t, sales, plan, szd) -> None:
+    def _target_again(self, t, sales, plan, szd, *, touched=False) -> None:
         """THE TARGET RECONCILED WITH HYPERLIQUID (swing trader experience mandate, lot 1a): placed again when no sale of
         the trade rests there — READ in `frontendOpenOrders` before anything is placed, never the journal's belief —,
-        the position still open there, and no sale of the trade has executed, even in part; at most one, said by an
-        alert. A read that fails places nothing: the stop protects meanwhile."""
+        the position still open there, and no sale of the trade has executed, even in part — unless it executed while
+        the entry still filled (`touched`, framing 61 §5.5); at most one, said by an alert. A read that fails places
+        nothing: the stop protects meanwhile."""
         ident, number, coin = t["ident"], t["number"], t["coin"]
-        if any(o["filled"] > _EPS for o in sales):
+        if any(o["filled"] > _EPS for o in sales) and not touched:
             return                                          # executed: never placed again
         if any(o["oid"] is None and not o["closed"] for o in sales):
             return                                          # one not answered yet
@@ -1700,6 +1733,9 @@ class Trader:
             return
         share, _why = tn.target_share(held, self._target_plan(t, plan), szd)
         if share is None:
+            if touched:                                     # framing 61 §5.5, its written limit
+                self._say(f"{ident}:target_minimum", tn.alert(number, coin, (
+                    "Target not placed: under Hyperliquid's minimum · the stop stays")), alert=True)
             return
         price, k = tn.target_price(self._target_plan(t, plan), szd), len(sales)
         try:

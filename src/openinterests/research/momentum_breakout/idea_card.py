@@ -44,7 +44,10 @@ def plan_of(idea: dict) -> dict:
             "target": p["target"],
             "origin": {"idea": idea["id"], "strategy": idea["strategy"], "name": idea["name"], "version": idea["version"],
                        "sha256": idea["sha256"], "close_ms": idea["close_ms"],
-                       "parts": [{k: v[k] for k in ("role", "element", "params", "comparison", "values", "value")}
+                       #: ITS END, ITS LEVELS, THE NETWORK THAT JUDGES IT (framing 61 §5.2): Mainnet's candles
+                       "valid_until_ms": idea["valid_until_ms"], "stop": p["stop"], "target": p["target"],
+                       "network": "mainnet",
+                       "parts":[{k: v[k] for k in ("role", "element", "params", "comparison", "values", "value")}
                                  for v in idea["values"]]}}
 
 

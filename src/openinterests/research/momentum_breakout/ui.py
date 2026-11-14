@@ -77,6 +77,13 @@ def at(ms_: int, fmt: str = "hm") -> str:
     return f'<time data-at="{int(ms_)}" data-f="{fmt}">{d.strftime(_FMT[fmt])}</time>'
 
 
+def until(ms_: int, now_ms: "int | None" = None) -> str:
+    """AN END, WITH ITS DAY WHEN IT IS NOT TODAY (framing 61 §5.0): « 01:00 », « Sun 01:00 » — Paris, as `at`."""
+    import time
+    day = lambda x: datetime.fromtimestamp(x / 1000, timezone.utc).astimezone(PARIS).date()  # noqa: E731
+    return at(ms_, "hm" if day(ms_) == day(time.time() * 1000 if now_ms is None else now_ms) else "dhm")
+
+
 TIME_JS = r"""
 (function(){var F={hm:{hour:"2-digit",minute:"2-digit",hour12:false},dhm:{weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false},
  dm:{weekday:"short",day:"numeric",month:"short"}};

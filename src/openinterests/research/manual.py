@@ -232,6 +232,16 @@ def _origin(o) -> dict:
             or not all(isinstance(p, dict) and p.get("role") in ("context", "precondition", "setup") for p in parts):
         raise Refused("an origin has its four parts")
     out["parts"] = parts
+    #: ITS END, ITS LEVELS AND ITS NETWORK, IMMUTABLE (framing 61 §5.2): the idea's validity end — the order born from it
+    #: ends there (`recs.as_plan`, `idea_end_ms`) —, its Stop and Target apart from the trade's, the network that judges
+    #: it. An origin written before the rule has none: its order keeps no end (« a rule never judges an earlier order »)
+    if "valid_until_ms" in o:
+        end = o["valid_until_ms"]
+        if not isinstance(end, int) or isinstance(end, bool) or end <= out["close_ms"] \
+                or o.get("network") not in ("mainnet", "testnet"):
+            raise Refused("an origin has its end and its network")
+        out.update(valid_until_ms=end, stop=_text(_price(o.get("stop"), "stop")),
+                   target=_text(_price(o.get("target"), "Target")), network=o["network"])
     return out
 
 
