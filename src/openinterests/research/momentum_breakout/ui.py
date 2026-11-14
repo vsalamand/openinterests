@@ -582,8 +582,15 @@ window.addEventListener("pageshow",function(){try{if(!document.getElementById("o
 //: THE STRATEGIES LIST COMES BACK AT THE HEIGHT IT WAS LEFT (Strategies › Ideas mandate §5.1): left for an asset, given
 //: back by the Strategies tab or the browser's back at its scroll height — kept for the visit (`sessionStorage`); its
 //: filters and its tab are the list's own
+//: AND WITH THE FILTERS OF THE LIST LEFT (Vincent at UX-S2, 2026-11-14: an address's filters, given back as the device's
+//: older choice): the address the list was left at — its filters in it, the page writes each choice there — is kept for
+//: the visit, and the Strategies tab leads back to it; the browser's back has it already. The device's choice untouched
+(function(){try{var a=sessionStorage.getItem("oi.ideas.at");if(a&&/^\/strategies\/\?/.test(a))
+  [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(x){
+    if(x.textContent.trim()==="Strategies")x.setAttribute("href",a);});}catch(e){}})();
 (function(){if(location.pathname!=="/strategies/")return;var k="oi.scroll"+location.pathname;
-  window.addEventListener("pagehide",function(){try{sessionStorage.setItem(k,String(window.scrollY));}catch(e){}});
+  window.addEventListener("pagehide",function(){try{sessionStorage.setItem(k,String(window.scrollY));
+    sessionStorage.setItem("oi.ideas.at",location.pathname+location.search);}catch(e){}});
   window.addEventListener("pageshow",function(e){if(e.persisted)return;var y=0;try{y=+sessionStorage.getItem(k)||0;}catch(x){}
     if(y>0)window.scrollTo(0,y);});})();
 //: NEVER A PANEL HIDDEN FOR GOOD: the asset's page's script failed, its visit undecided after 6 s — shown

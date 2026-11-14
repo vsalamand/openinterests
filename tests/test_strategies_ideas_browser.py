@@ -263,3 +263,35 @@ def test_the_minute_s_refresh_takes_the_follows_the_server_renders_now(tmp_path,
         assert shown(p, "long") == ["SOL"] and p.evaluate("window.oiLoaded") == 1
     finally:
         site.close_()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+@pytest.mark.parametrize("width", [1280, 400])
+def test_the_return_to_the_list_gives_back_the_filters_of_the_list_left(tmp_path, sdk_types, browser, width):
+    """Vincent's objection at UX-S2 (2026-11-14): Ideas opened through a filtered address, an idea opened on the asset,
+    the Strategies tab — or the browser's back — gives back THAT list, its filters, never the device's older choice;
+    BTC, listed under « Spot bid · Breakout », is still there."""
+    site = Site(tmp_path, unfollow=(SPOT,))
+    try:
+        p = site.open(browser, width=width)
+        p.evaluate("localStorage.clear()")
+        p.reload()
+        p.click('[data-f="followed"]')                                   # the device's choice: Followed
+        assert shown(p, "long") == ["SOL"]
+        p.goto(site.base() + f"/strategies/?strategy={SPOT}")
+        if width < 900:
+            p.click('.itabs [data-tab="long"]')
+        assert shown(p, "long") == ["BTC"]
+        tab = "nav.desk a:text('Strategies')" if width >= 900 else "nav.tabs a:has-text('Strategies')"
+        for back in (lambda: p.click(tab), p.go_back):
+            p.click('[data-side="long"] .irow[data-coin="BTC"]')
+            p.wait_for_url(re.compile(r"/asset/btc/"))
+            back()
+            p.wait_for_url(re.compile(r"/strategies/\?"))
+            if width < 900:
+                p.click('.itabs [data-tab="long"]')
+            assert shown(p, "long") == ["BTC"] and p.inner_text('[data-f="strategies"]').strip() == "Spot bid · Breakout"
+            assert p.get_attribute('[data-f="followed"]', "aria-pressed") == "false"
+    finally:
+        site.close_()
