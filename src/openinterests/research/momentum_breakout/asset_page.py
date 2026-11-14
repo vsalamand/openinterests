@@ -1231,7 +1231,8 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
     from . import idea_card
     mine = [i for i in live if i["coin"] == coin]
-    opened = next((i for i in mine if i["id"] == idea), mine[0] if mine else None)
+    #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
+    opened = idea_card.opened(mine, idea)
     ideas_html = idea_card.block(coin, mine, f, mark=(f or {}).get("mark"), chosen=idea,
                                  use=state.get("panel") == "prepare" and coin not in untraded)
     if opened and not p.get("held"):
