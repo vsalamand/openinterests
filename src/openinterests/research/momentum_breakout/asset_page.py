@@ -503,6 +503,12 @@ def prepare_panel(state: dict) -> str:
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
     out = side + kind
+    #: THE TICKET SAYS WHERE IT EXECUTES (Vincent, 2026-11-14: « le contexte d'exécution Testnet du graphique et du
+    #: ticket »): on Testnet, the order network's price, live — an idea's above it is Mainnet's (`idea_card`, « Mainnet
+    #: price »); on Mainnet nothing is named
+    from . import network
+    if network.two_networks():
+        out += _hr("Testnet price", ui.skeleton("span", attrs=" data-px"))
     #: A MARKET HAS NO ENTRY LINE (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »):
     #: Market buy says it; its fill is the book's at the press, not a figure to show — its RR (≈) and Risk (≤) say the rest
     if limit:

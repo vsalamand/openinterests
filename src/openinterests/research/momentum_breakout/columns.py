@@ -991,6 +991,11 @@ def ideas_column(ideas, table: dict, spec: dict, *, strategies, states: dict, in
     else:
         desc = mine["sub"] if mine else "Inactive"
     rule = rule_text(spec)
+    #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT SHOWS ANY (Vincent, 2026-11-14) — the other columns are the order
+    #: network's
+    from . import network
+    if shown and network.two_networks():
+        desc += " · Mainnet prices"
     head = (f'<div class="chd"><button type="button" class="ctitle" data-act="menu"><span class="ctn">{h(title(spec))}'
             f'</span>{CHEV}{nth(index, of)}</button><span class="grow"></span>'
             f'<button type="button" class="cbtn srt" data-act="order" aria-label="{"Newest" if order == "newest" else "Oldest"} first">'

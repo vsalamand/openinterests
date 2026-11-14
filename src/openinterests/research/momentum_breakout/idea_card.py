@@ -142,7 +142,14 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
         return f'<div class="idea shut">{head}</div>'
     p = idea["plan"]
     rr = rr_now(idea, mark)
-    plan = (_row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
+    #: ITS PRICE, MAINNET'S, NAMED ON TESTNET (Vincent, 2026-11-14: « identifier explicitement le prix et les observations
+    #: Mainnet de l'idée »): the price its RR is read at, live on Mainnet's stream — beside the ticket's « Testnet price »
+    from . import network
+    two = network.two_networks()
+    price = (f'<div data-net="main" data-coin="{h(idea["coin"])}">'
+             + _row("Mainnet price", f'<span data-px>{h(ui.price_text(mark))}</span>' if mark is not None
+                    else ui.skeleton("span", attrs=" data-px")) + "</div>") if two else ""
+    plan = (price + _row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
             + _funding(idea, row.get("funding"))
@@ -164,7 +171,7 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
             f'<b>{h(ui.price_text(t["close"]))}<small>{"&gt;" if long else "&lt;"} {h(ui.price_text(t["level"]))}</small></b></div>')
     why = (f'<details class="iwhy"><summary><span>Why</span><b>{_trigger_words(idea)}</b></summary>'
-           f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger</div>{trig}</details>')
+           f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger{" · Mainnet" if two else ""}</div>{trig}</details>')
     return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
 
 
@@ -231,6 +238,9 @@ def lines(idea: "dict | None") -> list:
 
 CSS = """
 .ideas{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+/* ON A PHONE, THE TICKET'S EDGES (served a77eac4f, 2026-11-14: the cards ran edge to edge): 16 px from the screen's, as
+   `.v6 .tb`; on a desktop, the side column's */
+@media(max-width:899px){.v6 .ideas{margin:10px 16px 12px}}
 .iwhy .iw{margin:6px 0 0;font-size:var(--oi-fs-sm);color:var(--oi-text)}.iwhy .il .cw{color:var(--oi-text)}
 /* THE TRADE BLOCK'S CARD (`trade_view` .tb, Vincent UX-I2: « je ne veux pas multiplier les composants UI ») */
 .idea{border:1px solid #26262B;border-radius:16px;background:#121214}
@@ -240,7 +250,7 @@ CSS = """
 .idea:not(.shut) .ih .chev svg{transform:rotate(180deg)}
 .idea.ended .ih{cursor:default}.idea.ended .ih span{color:var(--oi-sub)}.idea.ended .ib{padding-bottom:6px}
 .idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
-.idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
+.idea .cr>span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
 .iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.idea.used .ib{display:none}.idea.used .ih .chev{transform:rotate(180deg)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}

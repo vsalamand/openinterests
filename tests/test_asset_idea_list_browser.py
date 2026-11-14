@@ -174,3 +174,23 @@ def test_the_strategies_list_comes_back_at_the_height_it_was_left(tmp_path, sdk_
     p.click("nav.desk a:text('Strategies')" if width >= 900 else "nav.tabs a[href='strategies/']")
     p.wait_for_function("() => location.pathname === '/strategies/' && Math.abs(window.scrollY - 1500) < 4", timeout=5000)
     srv.server.shutdown()
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_the_idea_cards_share_the_ticket_s_edges_never_the_screen_s(tmp_path, sdk_types, browser, width):
+    """ON A PHONE THE CARDS RAN EDGE TO EDGE (served a77eac4f, 2026-11-14): the asset's ideas, its open card and its folded
+    ones, line up with the order ticket under them — its 16 px from the screen's edges on a phone, its column on a desktop;
+    each card names its price Mainnet's, the ticket its own Testnet's (Vincent, 2026-11-14)."""
+    s, _short = _desk_scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-long", width=width)
+    tb = p.eval_on_selector("#oiprep", "e => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }")
+    cards = p.eval_on_selector_all(".ideas .idea", "es => es.map(e => { const r = e.getBoundingClientRect(); "
+                                                  "return [r.left, r.right]; })")
+    assert len(cards) == 2 and all(c == tb for c in cards), (cards, tb)
+    if width < 900:
+        assert tb == [16, width - 16]
+    assert p.inner_text(".idea:not(.shut) .ib .cr >> nth=0").split("\n")[0] == "Mainnet price"
+    assert p.inner_text("#oiprep .hr >> nth=0").split("\n")[0] == "Testnet price"
+    _shot(p, f"c-network-{width}.png")
+    srv.server.shutdown()

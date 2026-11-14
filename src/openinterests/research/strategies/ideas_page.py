@@ -13,7 +13,7 @@ import json
 from html import escape as h
 from pathlib import Path
 
-from openinterests.research.momentum_breakout import ui
+from openinterests.research.momentum_breakout import network, ui
 
 from . import store
 
@@ -185,7 +185,9 @@ def page(root, *, now_ms: int) -> str:
             '<div class="ibar"><button type="button" class="gch" data-f="followed" aria-pressed="false">'
             f'Followed <em data-lfn>{len(got["followed"])}</em></button>'
             f'<button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">All strategies{CHEV}</button>'
-            f'<span class="icap">Updated {ui.at(now_ms)}</span></div>'
+            #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
+            f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
+            f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
             f'<div id="sideas"><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
             '<a class="btn" href="strategies/library/">Browse Library</a></div>'
@@ -289,7 +291,7 @@ CSS = """<style>
 .sview a[aria-current=page]{background:var(--oi-chip);color:var(--oi-text)}
 .ibar{display:flex;align-items:center;gap:8px;margin-top:14px}.ibar .gch .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2}
 .ibar .gch.on .chev{stroke:var(--oi-up)}.ibar .gch[data-f=followed]{padding-right:12px}
-.icap{margin-left:auto;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap}
+.icap{margin-left:auto;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap}.icap .inet i{font-style:normal}
 .icols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
 .icol{border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel);overflow:hidden}
 .ich,.irow{display:grid;grid-template-columns:32px minmax(0,.75fr) minmax(0,1.5fr) 120px;column-gap:12px;align-items:center}
@@ -319,7 +321,7 @@ CSS = """<style>
 .inone{margin-top:12px;padding:30px 16px;text-align:center;border:1px dashed var(--oi-line2);border-radius:14px}
 .inone b{display:block;font-size:var(--oi-fs-lg);font-weight:600}.inone .btn{display:inline-flex;margin-top:12px;width:auto;padding:0 16px}
 @media(max-width:899px){.spg .sview{order:3}.spg .stop{row-gap:12px}.spg .stop h1{line-height:38px}.spg .stop::after{content:"";order:2;flex-basis:100%;height:0}
- .sideas{padding:0 0 24px}.sideas .stop,.sideas .ibar{padding-left:16px;padding-right:16px}.icap{display:none}
+ .sideas{padding:0 0 24px}.sideas .stop,.sideas .ibar{padding-left:16px;padding-right:16px}.icap .iupd,.icap .inet i{display:none}
  .itabs{display:flex;gap:16px;margin:12px 0 0;padding:0 16px;border-bottom:1px solid var(--oi-line)}
  .itabs button{flex:none;min-height:40px;padding:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--oi-sub);
   font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}

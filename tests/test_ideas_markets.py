@@ -97,7 +97,7 @@ def test_trade_ideas_newest_first_each_with_its_side_and_its_strategy():
 def test_a_strategy_s_column_shows_its_side_only():
     html = _col({"kind": "ideas", "strategies": ["short-build-up-breakdown"], "name": "Short build-up · Breakdown"})
     assert [c for c, _, _ in _rows(html)] == ["BTC", "SOL", "xyz:NVDA"] and 'class="sub lv"' not in html
-    assert ">Short · 4H<" in html
+    assert ">Short · 4H · Mainnet prices<" in html
 
 
 def test_the_bar_s_filters_hide_ideas_and_the_foot_says_how_many():
