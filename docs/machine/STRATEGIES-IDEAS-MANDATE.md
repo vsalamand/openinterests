@@ -1,7 +1,8 @@
 # Strategies : découvrir des trades et choisir ses méthodes — mandat exécutable du builder (Opus) — révision 1 du 2026-11-14
 
-*Rédigé par Fable. **Direction du cadrage validée par Vincent le 2026-11-14**, avec quatre décisions et deux raccords
-(§0). Cadrage, maquettes légères, relevé du code, recherche comparée et revue indépendante :
+*Rédigé par Fable. **Ratifié par Vincent le 2026-11-14** sur la tête `30695e4` (#1321 : « Je ratifie le mandat de la
+PR #1321 sur la tête 30695e4 »), le texte inchangé depuis ; direction du cadrage validée le même jour, avec quatre
+décisions et deux raccords (§0). Cadrage, maquettes légères, relevé du code, recherche comparée et revue indépendante :
 `openinterests-reviews/62-strategies-ideas-cadrage/` (`index.html`, `RELEVE-CODE.md`, `RECHERCHE.md`,
 `CODEX-FRAMING.md`, `REVIEW.md`, `HANDOFF-OPUS.md` ; page https://claude.ai/artifact/7DM2mWhCM4gHyoDVMcbZtU). Là où ce
 mandat et les maquettes diffèrent, le mandat prime. Base : `main` `05b234b1`. Autorité de livraison
