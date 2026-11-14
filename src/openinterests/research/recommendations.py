@@ -289,7 +289,9 @@ def as_plan(r: dict, now_ms: "int | None" = None, events=(), attempt: "str | Non
         **({"forced_leverage": int(r["forced_leverage"])} if manual and r.get("forced_leverage") else {}),
         #: THE ORDER BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2): its idea's validity end, recorded in its origin at
         #: « Use this plan » and never after; none for a free trade or an origin from before the rule
-        **({"idea_end_ms": int(r["idea"]["valid_until_ms"])}
+        #: AND ITS ORIGINAL LEVELS, ITS CLOSE AND ITS NETWORK: what judges it dead before the send (§5.3, `idea_dead`)
+        **({"idea_end_ms": int(r["idea"]["valid_until_ms"]),
+            "idea_levels": {k: r["idea"][k] for k in ("close_ms", "stop", "target", "network")}}
            if manual and isinstance((r.get("idea") or {}).get("valid_until_ms"), int) else {}),
         "signal_expires_at": r["valid_until"], "size_ref": None if manual else str(risk["size"]),
         "execution": {"suggested": {"entry_price": ref or worst},

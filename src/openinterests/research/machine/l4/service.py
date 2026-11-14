@@ -196,7 +196,7 @@ class Service:
     """
 
     def __init__(self, config, *, transport, now=maintenant_utc,
-                 pause=None, testnet_info=None, draw=None):
+                 pause=None, testnet_info=None, draw=None, mainnet_info=None):
         from pathlib import Path
         self._jeton, self._chat = config["jeton"], config["chat"]
         #: THE MISSING PICTURES DRAWN AT A CARD'S OPENING (`chart.draw_now` in production), or None — in a
@@ -207,6 +207,8 @@ class Service:
         #: THE READER, AND WHAT A PRESS SHARES (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads, the
         #: same again and again): within one press (`press_reads`), each answer read once, afresh; never across presses
         self._reader = testnet_info or testnet_reader()
+        #: MAINNET'S PUBLIC INFO, an idea's own prices (framing 61 §5.3), read at Confirm; None: the real one, then
+        self._mainnet_info = mainnet_info
         self._testnet_info = self._read_testnet
         self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
         #: A WEB CONFIRM's figures, as the page showed them: `(intention, at_ms)` during its press, or None
@@ -430,6 +432,13 @@ class Service:
         except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm
             return {"ok": False, "quote": None, "why": f"the order's figures could not be read ({type(exc).__name__})"}
         if phase == "confirm":
+            #: AN IDEA DEAD BEFORE CONFIRM (framing 61 §5.3): refused, nothing confirmed, said — its prices read once
+            from ...momentum_breakout import candles as cd, idea_dead, network
+            dead = idea_dead.why(self._momentum, plan, coin, now_ms=now_ms,
+                                 mainnet=self._mainnet_info or network.reader(network.MAINNET),
+                                 count=lambda w: cd.pacer_for(self._momentum, "confirm").count(w))
+            if dead:
+                return {"ok": False, "quote": None, "why": f"Not placed — {dead}"}
             shown = quotes.last(self._approval_dir, ident, quotes.SHOWN)
             web = self.web_quote
             if shown is not None and web is not None and web[0] == ident and web[1] != shown.get("id"):

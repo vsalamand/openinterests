@@ -21,6 +21,12 @@ def _plan():
     return idea_card.plan_of(_idea())
 
 
+def _living(s) -> dict:
+    """An idea closed at the scene's last hour, living ten hours more."""
+    h = 3_600_000
+    return {"close_ms": s.now_ms() // h * h, "valid_until_ms": s.now_ms() + 10 * h}
+
+
 def test_use_this_plan_prepares_a_limit_at_the_bound_with_its_origin():
     p = _plan()
     assert {k: p[k] for k in ("direction", "kind", "entry", "stop", "target")} == {
@@ -88,8 +94,9 @@ def test_use_this_plan_to_the_order_end_to_end_the_trade_keeps_its_idea(tmp_path
     from tests.test_asset_page import scene
     from tests.test_trade_block_never_blocked import _send
     s = scene(tmp_path)
+    #: AN IDEA STILL LIVING (framing 61 §5.3: one ended is refused at Confirm), closed at the scene's last hour
     idea = _idea("long", coin="AVAX", id="spot-bid-breakout-AVAX-1", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"})
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
     assert s.desk.prepare("AVAX", idea_card.plan_of(idea))["ok"]
     q = s.desk.asset("AVAX")["figures"]["quote"]
     assert s.desk.place("AVAX", q["id"])["ok"]
@@ -143,7 +150,7 @@ def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):
     from tests.test_trade_block_never_blocked import _send
     s = scene(tmp_path)
     idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"})
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
     s.desk.place("AVAX", s.desk.asset("AVAX")["figures"]["quote"]["id"])
     _send(s)

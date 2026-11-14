@@ -686,6 +686,12 @@ class Trader:
         why = admissible(self.root, plan) or recs.setup_refusal(plan)
         if why:
             return self._no_trade(prop, why, out)
+        #: AN IDEA DEAD BETWEEN CONFIRM AND THE SEND (framing 61 §5.3): nothing sent, said — its prices read once
+        from . import idea_dead
+        why = idea_dead.why(self.root, plan, coin, now_ms=self._now_ms(), mainnet=self._mainnet_post,
+                            count=self._pacer.count if self._pacer is not None else None)
+        if why:
+            return self._no_trade(prop, why, out)
         try:
             reading = self.ex.reading()
             orders = self.ex.orders()
