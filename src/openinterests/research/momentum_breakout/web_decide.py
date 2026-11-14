@@ -1541,7 +1541,10 @@ class Desk:
                               **({"list": pane, "list_sig": _sig(pane, "oilist")} if pane else {})}}
             if opened and not p.get("held"):
                 p = dict(p, held=idea_card.lines(opened))
-        return {"state": st, "panel": asset_page.panel(st), "chart": p, **said,
+        #: THE TICKET AS THE PAGE DRAWS IT, its « Funding » row included (served a77eac4f, 2026-11-14: gone at a redraw)
+        cap, bases, extra, (table, _per) = self._left_table(Path(self.service._momentum), now_ms)
+        row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
+        return {"state": st, "panel": asset_page.ticket(st, row), "chart": p, **said,
                 "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history, chosen=chosen)},
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,

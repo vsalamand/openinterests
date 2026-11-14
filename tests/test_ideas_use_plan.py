@@ -179,3 +179,17 @@ def test_past_the_stop_no_plan_to_use_and_no_order_that_opens_beyond_it(tmp_path
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.9", "stop": "10.6", "target": "12"})
     st = s.desk.asset("AVAX")
     assert st["why"].startswith("the price is not above the stop") and not (st["figures"] or {}).get("quote")
+
+
+def test_the_ticket_s_funding_line_is_kept_when_the_ticket_is_drawn_again_in_place(tmp_path, sdk_types):
+    """SERVED a77eac4f, 2026-11-14: the ticket's « Funding » row (§5.3, before Place order) was on the page and gone from
+    the panel the page draws again in place — after « Use this plan », a side, a price, the 10 s requote —, the view
+    rendering the panel without the asset's funding rate. Both now say the same row, from the same capture."""
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
+    s.desk.prepare("AVAX", idea_card.plan_of(idea))
+    row = re.search(r'<div class="hr"><span>Funding</span>.*?</div>', s.desk.asset_page("avax")).group(0)
+    assert "/day</b>" in row
+    assert row in s.desk.asset_view("AVAX")["panel"]

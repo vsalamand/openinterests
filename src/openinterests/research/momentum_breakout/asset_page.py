@@ -1194,6 +1194,18 @@ def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", aske
                             ended=ended if opened is None and asked == ENDED else None), opened)
 
 
+def centre_table(capture, bases, extra, table: dict, now_ms: int) -> dict:
+    """THE CENTRE KEEPS ITS CAPTURE'S FIGURES (D4 governs the lists, Markets and the left pane): a late capture's table
+    holds no value, and the header, the Data tab and the ticket's funding are the asset's own, read as before."""
+    return columns.facts(capture, bases, extra) if columns.is_stale(capture, now_ms) else table
+
+
+def ticket(state: dict, row: "dict | None") -> str:
+    """THE TICKET AS THE PAGE AND ITS IN-PLACE REDRAW BOTH DRAW IT (served a77eac4f, 2026-11-14: the redraw lost its
+    « Funding » row): the panel, with the asset's funding rate from its capture row."""
+    return panel(dict(state, funding_rate=(row or {}).get("funding")))
+
+
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
@@ -1244,9 +1256,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
         net = "main"
-    #: THE CENTRE KEEPS ITS CAPTURE'S FIGURES (D4 governs the lists, Markets and this pane): a late capture's table holds
-    #: no value, and the header and Data tab are the asset's own, read as before
-    centre = columns.facts(capture, bases, extra) if stale else table
+    centre = centre_table(capture, bases, extra, table, now_ms)
     f = centre.get(coin)
     #: AN ORDER WITHOUT A POSITION IS « Pending » (§0septies.4; Vincent, 2026-11-10), in the header as in Markets
     side = (ui.PENDING if states.get(coin) == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
@@ -1279,7 +1289,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     first = " hfirst" if active == "History" else ""
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside">{block}{panel(dict(state, funding_rate=(f or {}).get("funding")))}</div><div class="dpos">{below}</div></div></div></div>'
+            f'<div class="dside">{block}{ticket(state, f)}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
