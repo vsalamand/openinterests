@@ -118,16 +118,21 @@ def test_the_entry_and_the_target_dragged(tmp_path, sdk_types, browser):
     srv.server.shutdown()
 
 
-def test_a_stop_dragged_over_a_long_s_entry_returns(tmp_path, sdk_types, browser):
+def test_a_stop_dragged_over_a_long_s_entry_reads_as_that_price_typed(tmp_path, sdk_types, browser):
+    """THE SAME PATH AS A PRICE TYPED: saved, the block saying the desk's reason — never a rule of the page's own."""
     s = scene(tmp_path)
     srv, p = _open(s, tmp_path, browser)
-    rev = manual.revision(s.root, "AVAX")
     want, shown = _drag(p, "Stop", p.evaluate(LINE_Y, "Entry") - p.evaluate(LINE_Y, "Stop") - 25)
-    assert want > 10.2 and shown == _px(want)                   # followed, then refused at the release
-    p.wait_for_timeout(300)
-    assert p.evaluate(f"{CHART}.oiHeld.Stop.options().price") == 10
-    assert p.inner_text('#oiprep [data-menu="stop"]') == "$10.000"
-    assert manual.revision(s.root, "AVAX") == rev and manual.draft(s.root, "AVAX")["stop"] == "10"
+    assert want > 10.2 and shown == _px(want)
+    _saved(p, s, "stop", want)
+    dragged = text(p.inner_html("#oiprep"))
+    assert "is not under the entry" in dragged and p.is_disabled('#oiprep [data-go="place"]'), dragged
+    p.click('#oiprep [data-menu="stop"]')
+    p.fill(".pm .pin", str(want))
+    p.click(".pm .pgo")
+    p.wait_for_selector(".pm", state="detached")
+    p.wait_for_function(IDLE)
+    assert text(p.inner_html("#oiprep")) == dragged
     srv.server.shutdown()
 
 

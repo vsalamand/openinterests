@@ -1472,8 +1472,8 @@ var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",f
 //: A PREPARATION'S LINE DRAGGED ON THE CHART (framing 61, lot 6: « glisser Entry, Stop, Target sur le graphique change
 //: le prix dans le ticket »), as Hyperliquid's order lines: pointed within a few pixels it moves, on the market's grid,
 //: its box and the ticket's field with it; released, the ticket's own change is sent (`post`) — its figures the desk's,
-//: as for a price typed. Before Review order only: an order's, a position's, an idea's lines and the key levels stay. A
-//: price on its wrong side (a long's stop over its entry) returns, nothing sent; off the lines the chart pans as before
+//: as for a price typed, on its wrong side too (the desk's reason said). Before Review order only: an order's, a
+//: position's, an idea's lines and the key levels stay; off the lines the chart pans as before
 var DG=null,RN={entry:"Entry",stop:"Stop",target:"Target"};
 function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');return b?+b.dataset.v:null;}
 function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return null;
@@ -1486,12 +1486,6 @@ function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');
     if(k!=="target"&&x[1])x[1][k==="stop"?"p0":"p1"]=v;if(k!=="stop"&&x[0])x[0][k==="entry"?"p0":"p1"]=v;
     x.forEach(function(q){if(q&&q.a&&q.a.requestUpdate)q.a.requestUpdate();});});
   if(window.oiHeldLine)oiHeldLine(RN[k],v);}
-//: THE TICKET'S ORDER OF PRICES: a long's stop under its entry, its Target over it — a short's mirrored; a Market's entry
-//: the chart's price now
-function fits(k,v){var sh=!!P.querySelector('[data-set="direction"].s'),o={entry:rowV("entry"),stop:rowV("stop"),target:rowV("target")};
-  if(!P.querySelector('[data-row="entry"]')){var d=chartSeries()&&chartSeries().data();o.entry=d&&d.length?d[d.length-1].close:null;}
-  o[k]=v;function lt(a,b){return a===null||b===null||(sh?a>b:a<b);}
-  return v>0&&lt(o.stop,o.entry)&&lt(o.entry,o.target)&&lt(o.stop,o.target);}
 if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(e);if(!g)return;
     e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}},true);
   CH.addEventListener("pointermove",function(e){
@@ -1499,9 +1493,9 @@ if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(
     if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
     var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
     if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");if(v!==DG.v){DG.v=v;dragTo(DG.k,v);}},true);
-  //: REFUSED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
+  //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
   var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;var v0=rowV(g.k)===null?g.v0:rowV(g.k);
-    if(e.type!=="pointerup"||g.v===v0||!fits(g.k,g.v)){dragTo(g.k,v0);return after();}
+    if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
     var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};
   CH.addEventListener("pointerup",drop,true);CH.addEventListener("pointercancel",drop,true);
   CH.addEventListener("pointerleave",function(){if(!DG)CH.classList.remove("oigrab");});
