@@ -196,3 +196,22 @@ def test_an_atr_stop_at_or_under_zero_is_refused_never_crashing_the_judging_pass
     got = ideas.plan_of(True, "4", _four()[-1], max_over="0.01", sz=2, stop={"kind": "atr", "mult": "5"},
                         target={"kind": "r_multiple", "r": "2"}, reading=rc, facts=ev._Facts(rc, True))
     assert isinstance(got, str) and "zero" in got
+
+
+def test_one_strategy_failing_to_be_judged_never_stops_the_pass(monkeypatch):
+    """Security review: an exception while judging one strategy on a market is isolated — said undecided, judged again
+    at the next pass — and the other strategies of the pass are still judged."""
+    real, calls = ideas.judge, []
+
+    def judge(d, r, row, *, sz):
+        calls.append(d["id"])
+        if len(calls) == 1:
+            raise ArithmeticError("a price grid on a non-positive price")
+        return real(d, r, row, sz=sz)
+    monkeypatch.setattr(ideas, "judge", judge)
+    first, second = _doc(i=0), _doc(i=1)
+    book = {"ideas": {}, "judged": {}}
+    out = ideas.update(book, [first, second], _reading(_daily()), _row(), sz=2, now_ms=C + 1)
+    assert len(calls) == 2
+    assert out["why"][first["id"]].startswith(ideas.UNDECIDED)
+    assert not any(k.startswith(first["id"]) for k in book["judged"])     # judged again at the next pass

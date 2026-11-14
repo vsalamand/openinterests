@@ -20,6 +20,8 @@ OUTSIDE THE ORDER PATH, as the observed records (`observed.py`): no module of th
 reads its folder (tests/test_ideas_judge.py)."""
 from __future__ import annotations
 
+import logging
+
 import json
 import os
 from dataclasses import replace
@@ -279,7 +281,12 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
             book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
             how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit, "late": True}
             continue
-        idea, why = judge(d, r, row, sz=sz)
+        #: ONE STRATEGY'S FAILURE NEVER STOPS THE PASS (security review): judged again at the market's next pass, said
+        try:
+            idea, why = judge(d, r, row, sz=sz)
+        except Exception as exc:                            # noqa: BLE001 — isolated, never a guessed idea
+            logging.getLogger(__name__).exception("judging %s on %s", d.get("id"), r.coin)
+            idea, why = None, f"{UNDECIDED}: the judging failed ({type(exc).__name__})"
         if idea is None:
             out["why"][d["id"]] = why
             #: A CLOSE NOT READ IS JUDGED AGAIN at the market's next pass — until its unit's next close; a « no » is final
