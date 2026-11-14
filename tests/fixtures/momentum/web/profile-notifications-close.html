@@ -50,18 +50,12 @@
  border:1px dashed #3A3A40;background:transparent;color:#9A9A96;font:500 var(--oi-fs-sm) inherit;font-family:inherit}
 .ndays button[aria-pressed=true]{border:1px solid #4A4A52;background:#26262B;color:#F2F2F0}
 .nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
-.pgh .nin{font-size:var(--oi-fs-sm);color:#C8C8C4}
-.prow.sws{align-items:center}.prow .pk.off{color:#7A7A76}
-.prow .pk small{display:block;margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}
-.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#9A9A96}
-.sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}
 .nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;
  font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:#1A1A1D;color:#7A7A76}
 .nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:#F87171}
-</style><nav class="btabs pnav" aria-label="Portfolio"><a href="portfolio/">Portfolio</a><a href="portfolio/risk/">Risk</a><a href="portfolio/journal/">Trade journal</a><a href="portfolio/playbook/">Playbook</a><a href="portfolio/settings/" class="on" aria-current="page">Settings</a></nav><div class="pf"><div class="ptitle">Notifications</div><div id="nfstate" hidden data-prefs="{&quot;mode&quot;: &quot;close&quot;, &quot;times&quot;: [], &quot;days&quot;: [&quot;Mon&quot;, &quot;Tue&quot;, &quot;Wed&quot;, &quot;Thu&quot;, &quot;Fri&quot;, &quot;Sat&quot;, &quot;Sun&quot;], &quot;excluded&quot;: []}" data-strategies="[{&quot;id&quot;: &quot;fade&quot;, &quot;name&quot;: &quot;Divergence fade&quot;}, {&quot;id&quot;: &quot;pullback&quot;, &quot;name&quot;: &quot;Pullback in a trend&quot;}]"></div><div class="pgh"><span>Opportunity recaps</span></div><section class="pcard" id="nfrec"><div class="nsum">After each close · every day · Paris</div></section><div class="pgh"><span>Strategies</span><span class="nin">In recaps</span></div><section class="pcard" id="nfstr"></section><div class="pgh"><span>Orders and alerts</span></div><section class="pcard"><div class="prow"><span class="pk">Orders, fills, protections, alerts</span><span class="pv">Immediate</span></div></section><div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div></div><div id="nflayer"></div><script>(function(){
+</style><nav class="btabs pnav" aria-label="Portfolio"><a href="portfolio/">Portfolio</a><a href="portfolio/risk/">Risk</a><a href="portfolio/journal/">Trade journal</a><a href="portfolio/playbook/">Playbook</a><a href="portfolio/settings/" class="on" aria-current="page">Settings</a></nav><div class="pf"><div class="ptitle">Notifications</div><div id="nfstate" hidden data-prefs="{&quot;mode&quot;: &quot;close&quot;, &quot;times&quot;: [], &quot;days&quot;: [&quot;Mon&quot;, &quot;Tue&quot;, &quot;Wed&quot;, &quot;Thu&quot;, &quot;Fri&quot;, &quot;Sat&quot;, &quot;Sun&quot;]}"></div><div class="pgh"><span>Opportunity recaps</span></div><section class="pcard" id="nfrec"><div class="nsum">After each close · every day · Paris</div></section><div class="pgh"><span>Orders and alerts</span></div><section class="pcard"><div class="prow"><span class="pk">Orders, fills, protections, alerts</span><span class="pv">Immediate</span></div></section><div class="nsave"><button id="nfsave" disabled>Saved</button><div class="neg" id="nfsaysave"></div></div></div><div id="nflayer"></div><script>(function(){
 var B=document.getElementById("nfstate"),L=document.getElementById("nflayer"),S=JSON.parse(B.dataset.prefs),
-  N=JSON.parse(B.dataset.strategies),D=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],saved=JSON.stringify(S),
+  D=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],saved=JSON.stringify(S),
   el=function(i){return document.getElementById(i);};
 function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function summary(){if(S.mode!=="times")return "After each close · every day · Paris";
@@ -77,9 +71,6 @@ function paint(){
     '<div class="ndays" role="group">'+D.map(function(d){return '<button type="button" data-d="'+d+'" aria-pressed="'+
       (S.days.indexOf(d)>=0)+'">'+d+'</button>';}).join("")+'</div>';}
   el("nfrec").innerHTML=h+'<div class="nsum">'+esc(summary())+'</div>';
-  el("nfstr").innerHTML=N.length?N.map(function(s){var off=S.excluded.indexOf(s.id)>=0;return '<div class="prow sws"><span class="pk'+
-    (off?" off":"")+'">'+esc(s.name)+(s.sub?'<small>'+esc(s.sub)+'</small>':"")+'</span><button class="sw" role="switch" data-s="'+esc(s.id)+'" aria-checked="'+!off+
-    '" aria-label="'+esc(s.name)+'"></button></div>';}).join(""):'<div class="prow"><span class="pk off">—</span></div>';
   var dirty=JSON.stringify(S)!==saved,ok=S.mode==="close"||(S.times.length>0&&S.days.length>0),b=el("nfsave");
   b.disabled=!dirty||!ok;b.textContent=dirty?"Save":"Saved";
   document.querySelectorAll(".nseg button").forEach(function(x){x.onclick=function(){S.mode=x.dataset.m;
@@ -88,8 +79,6 @@ function paint(){
   document.querySelectorAll(".nx").forEach(function(x){x.onclick=function(){S.times.splice(+x.dataset.x,1);paint();};});
   document.querySelectorAll(".ndays button").forEach(function(x){x.onclick=function(){var d=x.dataset.d,i=S.days.indexOf(d);
     if(i>=0)S.days.splice(i,1);else S.days=D.filter(function(y){return y===d||S.days.indexOf(y)>=0;});paint();};});
-  document.querySelectorAll(".sw").forEach(function(x){x.onclick=function(){var id=x.dataset.s,i=S.excluded.indexOf(id);
-    if(i>=0)S.excluded.splice(i,1);else S.excluded.push(id);paint();};});
   if(el("nfadd"))el("nfadd").onclick=function(){time(-1);};}
 function close(){L.innerHTML="";document.body.removeAttribute("data-still");}
 function time(i){var v=i<0?"":S.times[i];document.body.setAttribute("data-still","");
