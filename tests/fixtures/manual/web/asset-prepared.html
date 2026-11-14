@@ -598,8 +598,8 @@ function apply(j,viewed){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks(
 //: EVERY READ NUMBERED, ONLY THE LATEST ASKED DRAWN (review of 5001f57e): an older answer arriving last — a refresh asked
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
-//: then the read goes
-function view(){if(inflight||acting||Object.keys(pending).length){later=true;return Promise.resolve();}
+//: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
+function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
     +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"");
@@ -735,6 +735,39 @@ function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}window.oiOrigi
   try{PM=window.oiOriginMarks=LightweightCharts.createSeriesMarkers(s,ends(o.move));}catch(e){}}
 //: THE CHART DRAWN — at the opening as its candles come, at a unit chosen —: the marks and the window's move drawn on it
 var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",function(){FD=null;originMarks();if(M&&M.oiRedraw)M.oiRedraw();});
+//: A PREPARATION'S LINE DRAGGED ON THE CHART (framing 61, lot 6: « glisser Entry, Stop, Target sur le graphique change
+//: le prix dans le ticket »), as Hyperliquid's order lines: pointed within a few pixels it moves, on the market's grid,
+//: its box and the ticket's field with it; released, the ticket's own change is sent (`post`) — its figures the desk's,
+//: as for a price typed, on its wrong side too (the desk's reason said). Before Review order only: an order's, a
+//: position's, an idea's lines and the key levels stay; off the lines the chart pans as before
+var DG=null,RN={entry:"Entry",stop:"Stop",target:"Target"};
+function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');return b?+b.dataset.v:null;}
+function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return null;
+  var y=e.clientY-c.chartElement().getBoundingClientRect().top,tol=e.pointerType==="mouse"?5:12,best=null;
+  Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],v=rowV(k);if(!l||v===null)return;
+    var ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
+    if(d<=tol&&(!best||d<best.d))best={k:k,d:d,v0:v,v:v,c:c};});return best;}
+function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');if(b&&b.firstChild)b.firstChild.nodeValue=pxw(v);
+  (window.oiCharts||[]).forEach(function(c){var x=c.oiBoxes||[];
+    if(k!=="target"&&x[1])x[1][k==="stop"?"p0":"p1"]=v;if(k!=="stop"&&x[0])x[0][k==="entry"?"p0":"p1"]=v;
+    x.forEach(function(q){if(q&&q.a&&q.a.requestUpdate)q.a.requestUpdate();});});
+  if(window.oiHeldLine)oiHeldLine(RN[k],v);}
+if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(e);if(!g)return;
+    e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}},true);
+  CH.addEventListener("pointermove",function(e){
+    if(!DG){if(e.pointerType==="mouse")CH.classList.toggle("oigrab",!e.buttons&&!!grabAt(e));return;}
+    if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
+    var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
+    if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");if(v!==DG.v){DG.v=v;dragTo(DG.k,v);}},true);
+  //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
+  var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;var v0=rowV(g.k)===null?g.v0:rowV(g.k);
+    if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
+    var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};
+  CH.addEventListener("pointerup",drop,true);CH.addEventListener("pointercancel",drop,true);
+  CH.addEventListener("pointerleave",function(){if(!DG)CH.classList.remove("oigrab");});
+  //: THE CHART'S OWN PAN AND ZOOM NEVER SEE A DRAG, NOR THE PAGE'S SCROLL
+  ["mousedown","mousemove","touchstart","touchmove"].forEach(function(t){CH.addEventListener(t,function(e){if(!DG)return;
+    e.stopPropagation();if(t==="touchmove"&&e.cancelable)e.preventDefault();},{capture:true,passive:false});});}
 //: A DAY AS THE CHART'S AXIS READS IT (UTC)
 function day(ms){return new Date(+ms).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});}
 function pctw(v,ref){var x=(+v/(+ref)-1)*100;return (x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"%";}
