@@ -44,11 +44,8 @@
 .page:has(.spg){max-width:none}@media(min-width:900px){.page:has(.spg){padding:0 24px}.spg{max-width:none;margin:0}}
 .spg .stop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px}.spg .stop h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600}
 .spg .snew{margin-left:auto;min-height:38px}.btn.pri{background:var(--oi-text);border-color:var(--oi-text);color:#0A0A0B;font-weight:600}
-.sseg{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-raise);border:1px solid var(--oi-line2)}
-.sseg button{border:0;background:none;color:var(--oi-sub);font:inherit;font-size:var(--oi-fs-sm);padding:5px 12px;border-radius:7px;cursor:pointer}
-.sseg button[aria-pressed=true]{background:var(--oi-chip);color:var(--oi-text)}
 .slib{margin-top:16px;border:1px solid var(--oi-line);border-radius:14px;overflow:hidden;background:var(--oi-panel)}
-.slh,.slr{display:grid;grid-template-columns:minmax(200px,1.3fr) minmax(200px,1.4fr) minmax(170px,1.2fr) minmax(130px,.8fr) 128px;
+.slh,.slr{display:grid;grid-template-columns:minmax(190px,1.2fr) minmax(190px,1.2fr) minmax(190px,1.3fr) minmax(180px,1fr) 72px 128px;
  gap:16px;align-items:center;padding:12px 16px}
 .slh{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding-top:10px;padding-bottom:10px}
 .slr{border-top:1px solid var(--oi-line);cursor:pointer}.slr:hover{background:var(--oi-raise)}.slr[hidden]{display:none}
@@ -58,17 +55,17 @@
 .slr.old .sln a{color:var(--oi-sub);font-weight:500}
 .pbin{display:block;margin-top:3px;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-amber);white-space:nowrap}.nw{white-space:nowrap}
 .fbtn.sm{min-height:34px;padding:0 14px;font-size:var(--oi-fs-sm)}.slnone{padding:18px 16px;color:var(--oi-sub)}
-.spb .slh,.spb .slr{grid-template-columns:minmax(170px,1.4fr) 100px minmax(140px,1.2fr) minmax(140px,1.2fr) 56px 80px minmax(120px,.9fr) 100px}
-.spb .pbx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.spb .sln small{display:none}
-.slgo{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:12px 16px;border-radius:12px;
- border:1px solid var(--oi-line);color:var(--oi-text);text-decoration:none}.slgo span{color:var(--oi-sub)}
+.spg .sltg{margin:14px 0 0}.sltg .gch{cursor:pointer;padding-right:12px}.sltg .gch em{font-style:normal;margin-left:4px;color:var(--oi-sub)}
+.sltg .gch.on em{color:inherit}
+.slh-l,.sli{text-align:right}.sli a{color:var(--oi-text);text-decoration:none;font-variant-numeric:tabular-nums}.sli a span{display:none}
+.sli em{font-style:normal;color:var(--oi-sub)}.slp small{display:block;margin-top:3px}
 @media(max-width:899px){.slh{display:none}.slib{border:0;background:none;display:grid;gap:10px}
  .slr{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 16px;border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel)}
  .slr .sln{grid-column:1}.slr .slf{grid-column:2;grid-row:1}.slr .slc,.slr .slt{grid-column:1/-1;color:var(--oi-soft);font-size:var(--oi-fs-sm)}
  .slr .slc small{display:inline;color:var(--oi-sub)}.slr .slc small:not(:empty)::before{content:" · "}.slr .slp{display:none}
- .spb .slr{grid-template-columns:minmax(0,1fr) auto}.spb .sln small{display:flex}.spb .pbx{display:none}.spg{padding:0 16px 24px}.spg .stop{gap:12px}
- .spg .snew{min-height:36px;padding:0 12px}.spg .sseg{order:3;flex-basis:100%;max-width:max-content}}
+ .slr .sli{grid-column:1/-1;text-align:left;font-size:var(--oi-fs-sm)}.slr .sli a span{display:inline}.slr .sli:has(em){display:none}
+ .spg{padding:0 16px 24px}.spg .stop{gap:12px}.spg .sltg{margin-top:12px}
+ .spg .snew{min-height:36px;padding:0 12px}}
 </style><style>
 .sideas .stop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px}
 .sview{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-raise);border:1px solid var(--oi-line2)}
@@ -91,6 +88,14 @@
 .irow .iag{grid-area:ag;text-align:right}.irow .ivu{grid-area:vu;text-align:right;white-space:nowrap}
 .icol .rfoot{padding:10px 16px}.icol .cempty{padding:18px 16px}
 .itabs{display:none}
+.iend{margin-top:14px;border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel);overflow:hidden}.iend[hidden]{display:none}
+.iend summary{display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;list-style:none;color:var(--oi-sub)}
+.iend summary::-webkit-details-marker{display:none}.iend summary b{font-weight:600;color:var(--oi-text)}
+.iend .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2;margin-left:auto}.iend[open] .chev{transform:rotate(180deg)}
+.erow{display:grid;grid-template-columns:28px minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1fr) 110px;grid-template-areas:"lg nm st wy at";
+ column-gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--oi-line);color:var(--oi-text)}
+.erow[hidden]{display:none}.erow:hover{background:var(--oi-raise)}.erow .logo{grid-area:lg;width:28px;height:28px}
+.erow .enm{grid-area:nm;gap:8px}.erow .ist{grid-area:st;min-width:0}.erow .ewy{grid-area:wy}.erow .eat{grid-area:at;text-align:right;white-space:nowrap}
 .inone{margin-top:12px;padding:30px 16px;text-align:center;border:1px dashed var(--oi-line2);border-radius:14px}
 .inone b{display:block;font-size:var(--oi-fs-lg);font-weight:600}.inone .btn{display:inline-flex;margin-top:12px;width:auto;padding:0 16px}
 @media(max-width:899px){.spg .sview{order:3}.spg .stop{row-gap:12px}.spg .stop h1{line-height:38px}.spg .stop::after{content:"";order:2;flex-basis:100%;height:0}
@@ -102,7 +107,9 @@
  .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}.ich{display:none}
  .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm nm" "lg px ag" "lg st st";padding:12px 16px}
  .irow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.irow .ist{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .irow .iwy,.irow .ivu{display:none}.sideas .slgo,.inone{margin:14px 16px 0}}
+ .irow .iwy,.irow .ivu{display:none}.sideas .slgo,.inone,.iend{margin:14px 16px 0}
+ .erow{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"lg nm at" "lg st wy";row-gap:2px}
+ .erow .logo{align-self:start;margin-top:2px}.erow .ist,.erow .ewy{font-size:var(--oi-fs-sm);color:var(--oi-sub)}.erow .ewy{text-align:right}}
 </style><div class="spg sideas"><div class="stop"><h1>Strategies</h1><nav class="sview" aria-label="Strategies"><a href="strategies/" aria-current="page">Ideas</a><a href="strategies/library/">Library</a></nav></div><div class="ibar"><button type="button" class="gch" data-f="followed" aria-pressed="false">Followed</button><button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">All strategies<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><span class="icap">Updated <time data-at="1794662700000" data-f="hm">14:25</time> · next close <time data-at="1794672000000" data-f="hm">17:00</time></span></div><div id="sideas"><div class="itabs" role="tablist"><button type="button" role="tab" data-tab="long" aria-selected="false">Long · <span data-n>0</span></button><button type="button" role="tab" data-tab="short" aria-selected="false">Short · <span data-n>0</span></button></div><div class="icols"><section class="icol" data-side="long"><div class="ich"><span><b class="pos">Long</b> · <span data-n>0</span></span><span>Strategy</span><span>Signal · valid until</span></div><div class="irows"></div><div class="cempty" data-empty="none"><b>No ideas</b><span class="sub">Next close <time data-at="1794672000000" data-f="hm">17:00</time></span></div><div class="rfoot" data-off hidden><span data-n>0</span> not traded on Testnet</div></section><section class="icol" data-side="short"><div class="ich"><span><b class="neg">Short</b> · <span data-n>0</span></span><span>Strategy</span><span>Signal · valid until</span></div><div class="irows"></div><div class="cempty" data-empty="none"><b>No ideas</b><span class="sub">Next close <time data-at="1794672000000" data-f="hm">17:00</time></span></div><div class="rfoot" data-off hidden><span data-n>0</span> not traded on Testnet</div></section></div><div class="inone" data-state="none" hidden><b>You follow no strategy</b><a class="btn" href="strategies/library/">Browse Library</a></div><div class="inone" data-state="match" hidden><b>No ideas match</b><button type="button" class="btn" data-clear>Clear filters</button></div><a class="slgo" href="strategies/library/">Browse Library<span>›</span></a><script type="application/json" id="sidata">{"strategies":[{"id":"short-build-up-breakdown","name":"Short build-up \u00b7 Breakdown"},{"id":"spot-bid-breakout","name":"Spot bid \u00b7 Breakout"},{"id":"volume-spike-breakout","name":"Volume spike \u00b7 Breakout"}],"followed":["short-build-up-breakdown","spot-bid-breakout","volume-spike-breakout"],"off":[]}</script></div></div><script>(function(){
 var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
@@ -136,11 +143,17 @@ function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={}
   var match=!none&&!(shown.long+shown.short)&&R.querySelectorAll(".irow").length>0;
   R.querySelector(".icols").hidden=none||match;R.querySelector(".itabs").hidden=none||match;
   R.querySelector('[data-state="none"]').hidden=!none;R.querySelector('[data-state="match"]').hidden=!match;
+  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){var s=r.dataset.s;
+    r.hidden=!((!F.strategies.length||F.strategies.indexOf(s)>=0)&&(!F.followed||D.followed.indexOf(s)>=0));if(!r.hidden)en++;});
+    E.hidden=none||!en;E.querySelector("summary [data-n]").textContent=en;}
   var fo=document.querySelector('[data-f="followed"]');fo.setAttribute("aria-pressed",F.followed?"true":"false");fo.classList.toggle("on",F.followed);
   var st=document.querySelector('[data-f="strategies"]'),pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;});
   st.firstChild.textContent=!F.strategies.length?"All strategies":pick.length===1?pick[0].name:F.strategies.length+" strategies";
   st.classList.toggle("on",F.strategies.length>0);
   if(TAB===null){try{TAB=localStorage.getItem("oi.ideas.tab");}catch(e){}if(TAB!=="long"&&TAB!=="short")TAB=shown.long||!shown.short?"long":"short";}
+  //: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list on the left shows what this page shows
+  var fq=(F.followed?"&followed=1":"")+(F.strategies.length?"&strategy="+F.strategies.map(encodeURIComponent).join(","):"");
+  [].forEach.call(R.querySelectorAll("[data-base]"),function(r){r.setAttribute("href",r.dataset.base+fq);});
   tab(TAB);if(P)menu();}
 function tab(side){[].forEach.call(R.querySelectorAll(".itabs [data-tab]"),function(b){b.setAttribute("aria-selected",b.dataset.tab===side?"true":"false");});
   [].forEach.call(R.querySelectorAll(".icol"),function(c){c.classList.toggle("on",c.dataset.side===side);});}
@@ -171,7 +184,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
   if(!j||!j.library)return;D.followed=Object.keys(j.library).filter(function(k){return j.library[k].followed&&!j.library[k].archived;});apply();}).catch(function(){});
 //: THE MINUTE IN PLACE (`ui.LIVE_JS`, `again`): the columns and their data swapped, the filters, the tab, the scroll kept
-window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var f=D.followed;
-  R.innerHTML=n.innerHTML;D=data();D.followed=f;var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
+window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var f=D.followed,e=R.querySelector(".iend[open]");
+  R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();D.followed=f;var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
   if(c&&m)m.innerHTML=c.innerHTML;apply();if(window.oiTimes)window.oiTimes();return true;};
 apply();})();</script></div></div><nav class="tabs"><a class="" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"></path></svg>Markets</a><a class="on" href="strategies/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5l8 4-8 4-8-4z"></path><path d="M4 13l8 4 8-4"></path></svg>Strategies</a><a class="" href="portfolio/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"></rect><path d="M9 7V5.5h6V7M3.5 12.5h17"></path></svg>Portfolio</a></nav><script src="oi.js"></script></body></html>
