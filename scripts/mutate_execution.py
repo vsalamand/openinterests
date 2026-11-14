@@ -6033,8 +6033,18 @@ ORDER_PATH_MUTATIONS = [
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Close leaves the entry's remainder resting",
      "old": """        self._cancel_remainder(orders)
-        lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]""",
-     "new": """        lines = [l["event"] for l in t["log"] if l["event"] in ("close_requested", "close_sent")]"""},
+        tries = self._close_tries(t)""",
+     "new": """        tries = self._close_tries(t)"""},
+    {"property": "S6", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a Short still held reads flat in the close path (no stalled alert)",
+     "old": """        if abs(now) <= _EPS:
+            self._closing[ident].update(state="closing")""",
+     "new": """        if now <= _EPS:
+            self._closing[ident].update(state="closing")"""},
+    {"property": "S7", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a close refused before sending counts as an attempt",
+     "old": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)""",
+     "new": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent")"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Reduce leaves the entry's remainder resting",
      "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
