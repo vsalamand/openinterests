@@ -1,7 +1,7 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "e98b373ab7bb23e366a4bf526d89800578bccea0524ec2804aebf9a0143628b2",
+  "rec-markets": "803855a06532bc3da22af22ba88498676b25f2bb7e4f2fd3cf2f1995cdcd8c4e",
   "rec-trade-page-conditions-roles": "608d6e9d6679f26f2b750fd236bd7ce9850b54fb49e64696560c3bbe4f360f59",
   "rec-trade-page-conditions": "ca396ff9b6236dc59f88c3556b410b3cdeacc45cab923de25d67e393659dfd5f",
   "rec-trade-page-thesis-exit": "02ae5fc72e794252be962957b18f2ed71d2554fc7fac85f6b28de8a06aeb625c",
@@ -435,6 +435,17 @@
   ],
   "from": "PR #1316: unit chosen after rounding, no visible change (76 captures identical)",
   "head": "ade8603c",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "rec-markets"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015",
   "status": "validated by Vincent, 2026-11-14"
  }
 }

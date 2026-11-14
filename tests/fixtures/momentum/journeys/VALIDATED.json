@@ -7,7 +7,7 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "9a6b01cb249e5e0968b1a5a6a668df1c65c5676ce00ed441e7b8a8116439446f",
+  "journeys-positions-orders": "30fdd112269fa4074101a8832d101f17a9a6f8ae086dd7ad62a588833dc2779f",
   "journeys-wait-page-b": "c94344b3e4f9c2faaf0cc7bca74c09f66666ff99a8aab8ccf75c217963323d06",
   "journeys-wait-page-c": "afbc7c88a3a82df68d96891d5d865bb56166afb09f4cf528a25209f6cdabbf92"
  },
@@ -151,5 +151,16 @@
   "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
   "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015",
+  "status": "validated by Vincent, 2026-11-14"
  }
 }

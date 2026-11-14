@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
+  "library-list": "62f48f166152285cd21f31df256b84c0b862193af1d759f5069cc6497eba663d",
   "playbook-builder": "8df8c3b6dd98d3260f224f997142006f496bc431210d7f732b2f7962ae4b6b56",
-  "playbook-fiche": "1f60dff379ab634b4bdb17f20a157f49360d25fd68eb93b8f748b2988a937a44",
-  "playbook-list": "98bd0032f19203ad3c6dca42c6873b5c5b2fcb58923110523b6335e68e64e636",
-  "playbook-new": "a3f13ba8025c41cdac4b828060a44aca0ff05eacda6321cea09fa0f31615c87c",
+  "playbook-fiche": "d48c6ad050ea3bd0d992d97fe43123021548695aa1aea3e8a8d9774d4cd64c65",
+  "playbook-new": "16ac86bd900a60d7542e8c36d82374004e70869d58f9bcc8aafe3624a1b189d7",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -107,6 +107,25 @@
   ],
   "from": "lot 5a (plan rules, minimal set): maquettes P1 et C1, openinterests-reviews 61-cadrage-retours, 2026-11-14",
   "head": "82c28646",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "playbook-fiche",
+   "playbook-new",
+   "library-list"
+  ],
+  "added": [
+   "library-list"
+  ],
+  "removed": [
+   "playbook-list"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Library (library-list) replaces the Playbook list (playbook-list removed); 400 and 1280 px",
+  "head": "ad142015",
   "status": "validated by Vincent, 2026-11-14"
  }
 }

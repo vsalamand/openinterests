@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "005bbaef4bfdbc686d03c7b14b2ab6516dd304b85cd6a4b858c6f33321cf0001",
-  "asset-empty": "f39bb7b46cf236f7ace51ce1b0527803d7e2eab76c6fc2746ead83544e31c445",
-  "asset-history": "e59830d9903ade67a0e4cebd04b74da6c784382f6579ec50075cca90338b3804",
-  "asset-order-on-the-book": "3d81fd5a2babd949a0ae30236ee344b577be6c25293239297dd7916ae0a11969",
-  "asset-position": "d838d42cfad4275eb9bf8fc764e1917d5b4ac17ea26f1281b4feae8fca6b81d3",
-  "asset-prepared": "a82af38d3cbe4a941023687e5a3b82de8ef4379ca8616522cba9ea63f68c28c1"
+  "asset-confirm": "051977bf2fa7b523831eea9e943c7c1d2c464dabbc556facaa70c08711e5c972",
+  "asset-empty": "f5d8567b8aca0c5b0fbc1b3b884a02b7ea7351fd4e7576f572d5a899cc315989",
+  "asset-history": "db21ed816d5cf62536cff06af693f8fce6400ab0e339545236ad8c82ebc535f5",
+  "asset-order-on-the-book": "835319af2c57045bd64824356c3631d9fa119803d924189a0390b6ca5245affa",
+  "asset-position": "b834bbc3acee9ab8d33abf5309dcf469d263d8f94dd79c07a9cb40830621bc60",
+  "asset-prepared": "a527528a99d973c5b89f89a3da2526224ad86806decfe1678eab463be1c6da29"
  },
  "validated": {
   "by": "Vincent",
@@ -314,6 +314,22 @@
   ],
   "from": "PR #1317, lot 6: drag Entry/Stop/Target lines of the ticket; six asset references re-pinned (script and CSS only, 76 captures identical)",
   "head": "8b272b0d",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015",
   "status": "validated by Vincent, 2026-11-14"
  }
 }
