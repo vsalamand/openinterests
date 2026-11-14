@@ -175,7 +175,7 @@ def playbook(root) -> str:
                  f'{h(comp["validity"]["n"])} candles</small>{idle}</span>'
                  f'<span class="pbx">{side_pill(d)} <span class="sec">{h(unit_of(d))}</span></span>'
                  f'<span class="pbx">Up to {pct} {"above" if long else "below"} the close</span>'
-                 f'<span class="pbx">{h(stop_words(comp["stop"], long).capitalize())}</span>'
+                 f'<span class="pbx">{h((lambda w: w[:1].upper() + w[1:])(stop_words(comp["stop"], long)))}</span>'
                  f'<span class="pbx">{h(target_words(comp["target"]))}</span>'
                  f'<span class="pbx">{h(comp["validity"]["n"])} candles</span>'
                  f'<span class="pbx sec">{h(size)}</span>'

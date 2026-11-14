@@ -40,7 +40,7 @@ def families() -> list:
 def fields_of(base: "dict | None") -> dict:
     """The Builder's fields from a simple strategy's rules — or the defaults of a new one, its parts empty."""
     out = {"direction": "long", "unit": "4h", "context": [], "setup": [], "n": "20", "entry_pct": "1",
-           "stop": {"kind": "signal_extreme"}, "target": {"kind": "r_multiple", "r": "2"}, "candles": "6"}
+           "stop": {"kind": "signal_extreme"}, "target": {"kind": "r_multiple", "r": "2"}, "candles": "3"}
     if base is None:
         return out
     comp, crit = base["result"]["composition"], base["selection"]["criteria"]
@@ -121,7 +121,7 @@ function cardWords(c){
   var m=MEAS[c.metric]||{name:c.metric};return [m.name,(m.fixed?(m.unit||"now"):c.window)+" · "+SY[c.op]+" "+c.value];}
 function stopWords(){var s=F.stop,side=lo()?"Under":"Above";
   return {signal_extreme:side+" the trigger candle",extreme_n:side+" the "+s.n+"-candle "+(lo()?"low":"high"),
-    level:side+" "+s.period+" · "+(D.levels[s.level]||s.level),share:s.share+" % "+(lo()?"below":"above")+" the trigger close"}[s.kind];}
+    level:side+" "+s.period+" · "+(D.levels[s.level]||s.level),share:s.share+" % "+(lo()?"below":"above")+" the trigger close",atr:s.mult+" × ATR 14 · 1D"}[s.kind];}
 function targetWords(){var t=F.target;return t.kind==="r_multiple"?t.r+" R":t.period+" · "+(D.levels[t.level]||t.level);}
 // ---- the sheet, the validated Builder's -----------------------------------------------------------------------------
 function sheet(title,body,actions){
@@ -202,10 +202,12 @@ function editPlan(k){
     [["Cancel",close],["Done",function(){var v=num("bval");if(v===""||isNaN(+v))return status("Not saved: a number",true);F.entry_pct=v;close();changed();},true]]);
   if(k==="validity")return sheet("Validity",field("Candles of "+U[F.unit],'<input id="bval" class="search" inputmode="numeric" value="'+esc(F.candles)+'">'),
     [["Cancel",close],["Done",function(){var v=num("bval");if(!/^\d+$/.test(v))return status("Not saved: a whole number",true);F.candles=v;close();changed();},true]]);
-  if(k==="stop"){var s=F.stop,body=function(kind){return field("Stop",seg("kind",[["signal_extreme","Trigger candle"],["extreme_n","N candles"],["level","Key level"],["share","%"]],kind))+
-      (kind==="extreme_n"?field("N candles",'<input id="bval" class="search" inputmode="numeric" value="'+esc(s.n||"10")+'">'):kind==="share"?field("% from the trigger close",'<input id="bval" class="search" inputmode="decimal" value="'+esc(s.share||"3")+'">'):kind==="level"?levelFields(s):"");};
+  if(k==="stop"){var s=F.stop,body=function(kind){return field("Stop",seg("kind",[["signal_extreme","Trigger candle"],["extreme_n","N candles"],["level","Key level"],["share","%"],["atr","ATR"]],kind))+
+      (kind==="extreme_n"?field("N candles",'<input id="bval" class="search" inputmode="numeric" value="'+esc(s.n||"10")+'">'):kind==="share"?field("% from the trigger close",'<input id="bval" class="search" inputmode="decimal" value="'+esc(s.share||"3")+'">'):
+       kind==="atr"?field("× ATR 14 · 1D",'<input id="bval" class="search" inputmode="decimal" value="'+esc(s.mult||"2")+'">'):kind==="level"?levelFields(s):"");};
     var draw=function(kind){sheet("Stop",body(kind),[["Cancel",close],["Done",function(){var kk=segVal("kind"),n={kind:kk};
-      if(kk==="extreme_n"||kk==="share"){var v=num("bval");if(v===""||isNaN(+v))return status("Not saved: a number",true);n[kk==="share"?"share":"n"]=v;}
+      if(kk==="extreme_n"||kk==="share"||kk==="atr"){var v=num("bval");if(v===""||isNaN(+v))return status("Not saved: a number",true);
+        if(kk==="atr"&&(+v<0.5||+v>5))return status("Not saved: 0.5 to 5",true);n[{share:"share",atr:"mult"}[kk]||"n"]=v;}
       if(kk==="level"){n.level=segVal("lvl");n.period=segVal("per");}F.stop=n;close();changed();},true]]);wireSegs(function(){draw(segVal("kind"));});};
     return draw(s.kind);}
   if(k==="target"){var t=F.target,tb=function(kind){return field("Target",seg("kind",[["r_multiple","R"],["level","Key level"]],kind))+
@@ -243,7 +245,7 @@ function render(){
     '<div class="kcardlist rrows r-entry">'+row("trigger",(lo()?"Breakout":"Breakdown"),U[F.unit]+" close "+(lo()?"above the high":"below the low")+" of "+F.n+" candles")+"</div></div>";
   h+='<div class="rsec" id="rsec-plan">'+head("plan",null,false)+'<div class="rsub">Exits and size</div><div class="kcardlist rrows r-plan">'+
     row("entry","Entry","Limit up to "+F.entry_pct+" % "+(lo()?"above":"below")+" the close")+row("stop","Stop",stopWords())+row("target","Target",targetWords())+
-    row("validity","Validity",F.candles+" candles")+row("size","Size","Your risk settings",null,true)+'</div></div>';
+    row("validity","Validity",F.candles+" candles · "+(F.unit==="Daily"?F.candles+"d":F.candles*4+"h"))+row("size","Size","Your risk settings",null,true)+'</div></div>';
   el("bcrit").innerHTML=h;panel();wire();cardCounts();}
 //: EACH CONDITION'S MARKETS NOW (mockup S3: « 110 of 335 markets now »), the screener's counts (`picker.counts`), kept by
 //: condition so a render never blinks; EVERY CARD (lot 4 review): blurred while read (« chargement flou par défaut »), its

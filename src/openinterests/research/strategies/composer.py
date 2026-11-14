@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
-from openinterests.research.momentum_breakout import pivot4h, plans, targets
+from openinterests.research.momentum_breakout import indicators, pivot4h, plans, targets
 
 from . import composition as cp
 from . import evaluate as ev
@@ -49,10 +49,28 @@ def _level(r: ev.Reading, spec: dict, f: "ev._Facts | None" = None) -> "D | str"
     return D(str(cell["value"]))
 
 
-def stop_of(s: dict, long: bool, *, candle, cs, ref, step, r: ev.Reading, f=None, anchor=None) -> "D | str":
+def _atr_1d(r: ev.Reading, f=None) -> "D | str":
+    """WILDER'S ATR 14 OF THE DAILY CANDLES CLOSED AT THE JUDGED CLOSE (framing 61 §5.4), `indicators.atr_last` on the
+    last `indicators.WINDOW` of them — frozen there: a later day never enters. The Daily closed at the last 00:00 UTC
+    unread, or the Daily unread, is undecided (`ideas.UNDECIDED`), never a guessed stop."""
+    end = (f or ev._Facts(r)).until(r.signal_candle_ms + ev.H4)
+    if isinstance(r.daily, str) or not any(k["t"] == end // ev.DAY * ev.DAY - ev.DAY for k in r.daily):
+        return "undecided: ATR 14 · 1D: " + (r.daily if isinstance(r.daily, str) else "the last Daily close not read")
+    cs = [{x: D(str(k[x])) for x in "hlc"} for k in r.daily if k["t"] + ev.DAY <= end][-indicators.WINDOW:]
+    if len(cs) < 15:
+        return f"ATR 14 · 1D: {len(cs)} closed Daily candles, 15 needed"
+    return indicators.atr_last(cs, 14)
+
+
+def stop_of(s: dict, long: bool, *, candle, cs, ref, step, r: ev.Reading, f=None, anchor=None,
+            bound=None) -> "D | str":
     """THE STOP OF A COMPOSED PLAN, before its rounding (one place, read by `_plan` and by the trade ideas' judge,
     `ideas.plan_of`): beyond the signal candle — with a sweep, beyond the rejection's wick (Vincent, 2026-10-12) —,
-    beyond the extreme of the last N candles, beyond a key level, or a share away from the reference."""
+    beyond the extreme of the last N candles, beyond a key level, a share away from the reference, or a multiple of the
+    Daily ATR 14 beyond the entry `bound` (framing 61 §5.4)."""
+    if s["kind"] == "atr":
+        atr = _atr_1d(r, f)
+        return atr if isinstance(atr, str) else bound - D(s["mult"]) * atr if long else bound + D(s["mult"]) * atr
     if s["kind"] == "signal_extreme":
         wick = anchor if anchor is not None else candle
         return D(str(wick["low" if anchor else "l"])) - step if long else D(str(wick["high" if anchor else "h"])) + step
@@ -248,7 +266,7 @@ def _plan(doc: dict, r: ev.Reading, *, sz: int, capital_usd, daily_full: list, a
         low = D(str(facts["structure"]["low"]))
         stop = low - plans.price_step(low, sz) if long else low + plans.price_step(low, sz)
     else:
-        stop = stop_of(s, long, candle=candle, cs=cs, ref=ref, step=step, r=r, f=f, anchor=anchor)
+        stop = stop_of(s, long, candle=candle, cs=cs, ref=ref, step=step, r=r, f=f, anchor=anchor, bound=worst)
         if isinstance(stop, str):
             return stop
     #: ON ITS OWN PRICE GRID for a version on its units' closes: one step under C at 9.0 stays 8.9999 when the

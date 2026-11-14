@@ -131,7 +131,8 @@ def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=
             reading: "ev.Reading | None" = None, facts=None) -> "dict | str":
     """THE SIMPLE STRATEGY'S PLAN, THE COMPOSER'S OWN ARITHMETIC (`composer.stop_of`, `composer.target_of`, read by
     `composer._plan` too): the bound `max_over` beyond the close on the price grid; the stop of §6.4 — beyond the
-    trigger candle, the extreme of the last N candles `cs`, a key level, a share away — on its own grid; the Target in R
+    trigger candle, the extreme of the last N candles `cs`, a key level, a share away, N × ATR 14 · 1D from the bound —
+    on its own grid; the Target in R
     from the bound, or at a key level. `r` alone: the stop beyond the candle, the Target `r` times the risk."""
     ref = D(str(close))
     step = plans.price_step(ref, sz)
@@ -139,7 +140,7 @@ def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=
     bound = raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP)
     s = stop or {"kind": "signal_extreme"}
     t = target or {"kind": "r_multiple", "r": str(r)}
-    got = composer.stop_of(s, long, candle=candle, cs=list(cs), ref=ref, step=step, r=reading, f=facts)
+    got = composer.stop_of(s, long, candle=candle, cs=list(cs), ref=ref, step=step, r=reading, f=facts, bound=bound)
     if isinstance(got, str):
         return got
     sp = got.quantize(plans.price_step(got, sz))

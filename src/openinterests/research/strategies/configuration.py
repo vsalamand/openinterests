@@ -56,7 +56,7 @@ DEFAULTS = {"direction": "long", "configuration": {"kind": "signal", "timeframe"
             "entry": {"kind": "confirmation", "max_over": DEFAULT_MAX_OVER}, "stop": {"kind": "signal_extreme"},
             #: A NEW STRATEGY IS IN THE CONTRACT'S FORM (Builder cadrage 42): no invalidation until one is chosen (§ 7)
             "ends": CONTRACT,
-            "target": {"kind": "r_multiple", "r": "2"}, "validity": {"kind": "candles", "n": "6"}}
+            "target": {"kind": "r_multiple", "r": "2"}, "validity": {"kind": "candles", "n": "3"}}
 
 
 #: THE SIMPLE STRATEGY (Trade Ideas mandate §2, §3, ratified by Vincent 2026-11-12): four parts, the same words on the
@@ -90,17 +90,20 @@ def _simple(comp: dict, criteria) -> list:
     if set(e) != {"kind", "max_over"} or e["kind"] != "confirmation" or not _num(e["max_over"], Decimal(0), Decimal("0.2")):
         errors.append(f"{p}.entry: up to a share 0–20 % beyond the trigger's close")
     #: THE PLAN OF §6.4, IN THE COMPOSITION'S OWN KINDS (`composition.py`, the validated Builder's): the stop beyond the
-    #: trigger candle, beyond the extreme of N candles, beyond a key level, or a share away; the Target in R or a level
+    #: trigger candle, beyond the extreme of N candles, beyond a key level, or a share away — or, framing 61 §5.4, a
+    #: multiple of the Daily ATR 14 beyond the entry bound; the Target in R or a level
     s, t = comp["stop"], comp["target"]
     from .composition import LEVEL_PERIODS
     from .levels import NAMES as LEVELS
     stops = {"signal_extreme": {"kind"}, "extreme_n": {"kind", "n"}, "level": {"kind", "level", "period"},
-             "share": {"kind", "share"}}
+             "share": {"kind", "share"}, "atr": {"kind", "mult"}}
     if s.get("kind") not in stops or set(s) != stops[s["kind"]] \
             or (s["kind"] == "extreme_n" and not _num(s["n"], 1, 299, whole=True)) \
             or (s["kind"] == "level" and (s["level"] not in LEVELS or s["period"] not in LEVEL_PERIODS)) \
-            or (s["kind"] == "share" and not _num(s["share"], Decimal("0.0001"), Decimal("0.99"))):
-        errors.append(f"{p}.stop: beyond the trigger candle, the extreme of N candles, a key level, or a share away")
+            or (s["kind"] == "share" and not _num(s["share"], Decimal("0.0001"), Decimal("0.99"))) \
+            or (s["kind"] == "atr" and not _num(s["mult"], Decimal("0.5"), Decimal(5))):
+        errors.append(f"{p}.stop: beyond the trigger candle, the extreme of N candles, a key level, a share away, or "
+                      "0.5 to 5 × ATR 14 · 1D")
     if t.get("kind") == "r_multiple" and set(t) == {"kind", "r"}:
         if not _num(t["r"], Decimal("0.1"), Decimal(20)):
             errors.append(f"{p}.target: a multiple of R, 0.1 to 20")
