@@ -5947,8 +5947,8 @@ ORDER_PATH_MUTATIONS = [
      "new": '                pass\n            if protected'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'the remainder is cancelled before the stop for what filled',
-     "old": "            protected = self._protect(t, net, level, szd, mark, short=short)\n            #: THE REMAINDER'S END COMES AFTER THE STOP FOR WHAT FILLED (review, 2026-10-20): cancelling a partly\n            #: filled parent takes its child with it — whatever the protection's outcome, the end is not held back\n            if prepared:\n                #: A CHANGE ASKED AFTER A FILL (§0decies, M4): refused, its reason said — nothing sent\n                self._order_modify(t, orders, entry, plan, szd, mark)\n                self._resting_ends(t, entry, plan)\n",
-     "new": '            if prepared:\n                self._resting_ends(t, entry, plan)\n            protected = self._protect(t, net, level, szd, mark, short=short)\n            if prepared:\n                self._order_modify(t, orders, entry, plan, szd, mark)\n'},
+     "old": "            protected = self._protect(t, net, level, szd, mark, short=short)\n            #: A POSITION REOPENED AFTER THE FLAT READING (framing 61 §5.1, S3): the remainder filled after the exit —\n            #: protected above, then exited again, the remainder cancelled\n            if any(l[\"event\"] == \"flat\" for l in t[\"log\"]):\n                return self._exit_again(t, orders)\n            #: THE REMAINDER'S END COMES AFTER THE STOP FOR WHAT FILLED (review, 2026-10-20): cancelling a partly\n            #: filled parent takes its child with it — whatever the protection's outcome, the end is not held back\n            if prepared:\n                #: A CHANGE ASKED AFTER A FILL (§0decies, M4): refused, its reason said — nothing sent\n                self._order_modify(t, orders, entry, plan, szd, mark)\n                self._resting_ends(t, entry, plan)\n",
+     "new": '            if prepared:\n                self._resting_ends(t, entry, plan)\n            protected = self._protect(t, net, level, szd, mark, short=short)\n            if any(l["event"] == "flat" for l in t["log"]):\n                return self._exit_again(t, orders)\n            if prepared:\n                self._order_modify(t, orders, entry, plan, szd, mark)\n'},
     {"property": "M3-vie", "file": 'src/openinterests/research/momentum_breakout/trader.py',
      "what": 'a cancel decided stops when its reason goes',
      "old": '        self._cancel(entry["cloid"])',
@@ -6027,9 +6027,9 @@ ORDER_PATH_MUTATIONS = [
      "new": """        return [c for c, o in orders.items() if False and o["closed"] is None"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "an exit at the stop leaves the entry's remainder resting",
-     "old": """                self._cancel(c)
+     "old": """                                       ended_by=sorted(c for c, o in orders.items() if o["filled"] > _EPS)))
         self._cancel_remainder(orders)""",
-     "new": """                self._cancel(c)"""},
+     "new": """                                       ended_by=sorted(c for c, o in orders.items() if o["filled"] > _EPS)))"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Close leaves the entry's remainder resting",
      "old": """        self._cancel_remainder(orders)
@@ -6041,10 +6041,55 @@ ORDER_PATH_MUTATIONS = [
             self._closing[ident].update(state="closing")""",
      "new": """        if now <= _EPS:
             self._closing[ident].update(state="closing")"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the close of a reopened position is sent every cycle forever",
+     "old": """        if len(sent) >= MAX_CLOSE_ATTEMPTS:
+            net = self.ex.exposure().get(t["coin"], 0.0)""",
+     "new": """        if False:
+            net = self.ex.exposure().get(t["coin"], 0.0)"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "after the flat reading the crossed-level close bypasses the reopen's budget",
+     "old": """        reopened = any(l["event"] == "flat" for l in t["log"])""",
+     "new": """        reopened = False"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a recovery fill after the flat reading rewrites the trade's exit reason",
+     "old": """            ro = {c: o for c, o in orders.items() if c in set(flat["ended_by"])}""",
+     "new": """            ro = orders"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a close refused before sending hands its boundary out again (the next send escapes the budget)",
+     "old": """        used += [int(l["boundary"]) - base for l in t["log"] if l["event"] == "close" and l.get("boundary") is not None
+                 and int(l["boundary"]) // PER_TRADE == t["number"]]
+""",
+     "new": ""},
     {"property": "S7", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a close refused before sending counts as an attempt",
      "old": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)""",
      "new": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent")"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the stops are cancelled at the flat reading while the entry's remainder still rests",
+     "old": """            return                                          # the remainder alive: the stops stay""",
+     "new": """            pass"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a position the remainder reopens after the flat reading is not exited again",
+     "old": """            if any(l["event"] == "flat" for l in t["log"]):
+                return self._exit_again(t, orders)""",
+     "new": """            if False:
+                return self._exit_again(t, orders)"""},
+    {"property": "S3", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the close of a reopened position is said as the trade's exit reason",
+     "old": """and o not in for_margin
+                   and (o.get("boundary") is None or int(o["boundary"]) not in again)]""",
+     "new": """and o not in for_margin]"""},
+    {"property": "S4", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a live stop for part of the position reads as protection (« the previous stop stays »)",
+     "old": """        if live and covered >= abs(net) - _EPS:""",
+     "new": """        if live:"""},
+    {"property": "S4", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a level crossed while the position is partly covered is never closed",
+     "old": """        if not reopened and mark is not None and (mark >= level if short else mark <= level):
+            #: THE STOP IS THE EXIT: crossed before a protection held""",
+     "new": """        if not reopened and not live and mark is not None and (mark >= level if short else mark <= level):
+            #: THE STOP IS THE EXIT: crossed before a protection held"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Reduce leaves the entry's remainder resting",
      "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})
