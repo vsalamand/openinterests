@@ -324,6 +324,13 @@ def following(root) -> set:
     return set(got["following"]) if got is not None else set(observed(root))
 
 
+def chosen(root) -> "set | None":
+    """THE STRATEGIES FOLLOWED ONCE THE USER HAS CHOSEN (a Follow or an Unfollow written), else None: the notifier's
+    recommendation lists before any choice go as they went, nothing changed unasked."""
+    got = _read(Path(root) / ROOT_NAME / FOLLOWING)
+    return set(got["following"]) if got is not None else None
+
+
 def _following_write(root, ids: set, now: str) -> None:
     _write(Path(root) / ROOT_NAME / FOLLOWING, {"following": sorted(ids), "at": now})
 

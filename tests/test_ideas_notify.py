@@ -33,10 +33,15 @@ def test_one_message_per_close_a_line_per_new_idea_never_twice(root):
     assert ideas.notify(root, now_ms=C + 660_000, send=sent.append, url=None) == [] and len(sent) == 1
 
 
-def test_a_strategy_left_out_of_the_recaps_is_never_sent(root):
-    recaps.write(root, dict(recaps.DEFAULT, excluded=["short-build-up-breakdown"]), at_ms=C)
-    sent = []
-    assert ideas.notify(root, now_ms=C + 600_000, send=sent.append, url=None) == [f"spot-bid-breakout-X-{C}"]
+def test_a_strategy_unfollowed_is_never_sent_a_former_left_out_list_no_longer_read(root):
+    """Was « a strategy left out of the recaps is never sent »: Follow is the one setting (Vincent,
+    2026-11-14: « Unfollow retire du Playbook et coupe les notifications »). A per-strategy list saved before is not read; Unfollow cuts."""
+    import json
+    from openinterests.research.strategies import store
+    (root / "profile.json").write_text(json.dumps({"notifications": dict(recaps.DEFAULT,
+                                                                         excluded=["short-build-up-breakdown"])}))
+    store.unfollow(root, "spot-bid-breakout", now=NOW_ISO)
+    assert ideas.notify(root, now_ms=C + 600_000, send=lambda t: None, url=None) == ["short-x"]
 
 
 def test_a_message_refused_marks_nothing_and_is_sent_again(root):
@@ -66,15 +71,12 @@ def test_at_chosen_times_one_recap_at_the_slot_due_only(root, monkeypatch):
     assert sent[0].splitlines()[0] == "<b>New ideas · Recap 08:00</b>"
 
 
-def test_the_notifications_page_lists_the_active_strategies_with_side_and_unit(root):
+def test_the_notifications_page_lists_no_strategy_follow_is_the_one_setting(root):
+    """Was « the notifications page lists the active strategies with side and unit », each with its « In recaps »
+    switch: gone (ONE FOLLOW SETTING, Vincent 2026-11-14) — the strategies in the recaps are those followed."""
     from openinterests.research.strategies import notifications_page
-    import json
-    import re
     page = next(iter(notifications_page.render(root).values()))
-    got = json.loads(re.search(r'data-strategies="([^"]+)"', page).group(1).replace("&quot;", '"'))
-    assert {x["name"]: x["sub"] for x in got} == {"Spot bid · Breakout": "Long · 4H",
-                                                   "Short build-up · Breakdown": "Short · 4H",
-                                                   "Volume spike · Breakout": "Long · Daily"}
+    assert "data-strategies" not in page and "In recaps" not in page and "Spot bid · Breakout" not in page
 
 
 

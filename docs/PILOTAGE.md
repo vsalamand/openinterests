@@ -232,6 +232,26 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
+**Ratifié le 2026-11-14, à construire : Strategies — découvrir des trades et choisir ses méthodes.** Mandat
+`docs/machine/STRATEGIES-IDEAS-MANDATE.md`, révision 1, ratifié par Vincent sur la tête `30695e4` (#1321) ; cadrage,
+maquettes, relevé du code, recherche comparée, revue Codex et relais du builder :
+`openinterests-reviews/62-strategies-ideas-cadrage/` (page https://claude.ai/artifact/7DM2mWhCM4gHyoDVMcbZtU). Rien
+n'est construit.
+- **Décisions de Vincent** : Strategies pour découvrir les idées et gérer ses stratégies, Asset pour examiner et
+  confirmer, Portfolio pour suivre ; la colonne Trade Ideas quitte Markets ; les idées terminées restent 24 heures dans
+  une section repliée, jamais présentées comme des résultats de trades ; Library filtrée sur Followed remplace
+  Portfolio › Playbook ; deux colonnes Long et Short à l'ordinateur, les onglets correspondants au téléphone ; chaque
+  ligne de la liste d'idées sur l'actif nomme sa stratégie ; un lien vers une idée introuvable le dit et n'ouvre jamais
+  une autre idée. Le Builder reste inchangé ; ni les signaux, ni le plan, ni le risque, ni le chemin d'ordre ne changent.
+- **Budget** : 1 650 à 2 550 lignes, tests compris, 6 à 9 jours, arrêt au 13ᵉ jour compté du premier commit.
+- **Séquence** : Ideas, Library et Markets (lots A, B, D) dès maintenant ; la partie de l'actif (lot C et la carte
+  « Ended ») attend la stabilisation du chantier en cours. **Aucun merge du produit avant la validation par Vincent
+  des vrais écrans intégrés** (checkpoint UX-S2), où il examine aussi les choix du cadrage qu'il n'a pas tranchés
+  (départage par volume à clôture égale, mots des états, place de la section « Ended », onglets du téléphone).
+- **À part** : un lien vers une idée qui n'est plus en cours ouvre aujourd'hui en silence une autre idée du même actif
+  — défaut du produit en service, suivi dans l'issue #1320, corrigé séparément.
+- **Prochaine décision de Vincent** : la validation des vrais écrans au checkpoint UX-S2.
+
 **Livré et déployé le 2026-11-13 : la revue des parcours** (#1297, #1298, #1299 ; validées par Vincent, relues en lecture
 seule sur le produit servi, `openinterests-reviews/58-revue-parcours`, `59-conditions-check`, `60-chaine-qualite`). La
 chaîne de qualité est sur `main` (`docs/LIVRAISON.md`, « La chaîne de qualité ») ; une session neuve l'a retrouvée et
@@ -422,7 +442,7 @@ détection échoue (l'alerte existe, #714).
 
 **Vincent** : les décisions nommées au §4. **Claude, builder (Opus)**
 tient les stratégies actives en production et déploie le code de `main`,
-dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17), l'expérience du swing trader (2026-10-17) Portfolio (2026-11-09, mandat `docs/machine/PORTFOLIO-MANDATE.md`) et les métriques (2026-11-11, mandat `docs/machine/METRICS-MANDATE.md`) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
+dans les bornes de `docs/LIVRAISON.md`, sans revenir pour un choix ordinaire. **Fable** a cadré l'éditeur (2026-10-07), l'unité de temps (2026-10-17), l'expérience du swing trader (2026-10-17) Portfolio (2026-11-09, mandat `docs/machine/PORTFOLIO-MANDATE.md`) les métriques (2026-11-11, mandat `docs/machine/METRICS-MANDATE.md`) et Strategies (2026-11-14, mandat `docs/machine/STRATEGIES-IDEAS-MANDATE.md`) et sort de ces boucles : aucune revue Fable systématique sur les corrections ordinaires du chantier. **ChatGPT (SOL6, Astra)** : revue en lecture seule sur
 demande de Vincent, à partir des artefacts de `openinterests-reviews`.
 
 **Choix du modèle — bascule Fable (règle Vincent, 2026-09-01).** Claude ne
@@ -442,7 +462,7 @@ IMPORTANT / MINOR ; verdict et prochaine action autorisée.
 
 ---
 *Sources : carte de `docs/` `docs/README.md` · mandats en cours
-`docs/machine/METRICS-MANDATE.md`, `docs/machine/PORTFOLIO-MANDATE.md` et `docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
+`docs/machine/STRATEGIES-IDEAS-MANDATE.md`, `docs/machine/METRICS-MANDATE.md`, `docs/machine/PORTFOLIO-MANDATE.md` et `docs/machine/MANUAL-TRADE-PROCESS-MANDATE.md` · plan Mainnet `docs/machine/MAINNET-READINESS-PLAN.md`
 · mandat unité de temps `docs/machine/TIMEFRAME-CONFIGURATION-ENTRY-MANDATE.md`
 · mandat Momentum `docs/machine/MOMENTUM-BREAKOUT-SWING-MANDATE.md`
 · mandat de l'éditeur de stratégies `docs/machine/STRATEGY-EDITOR-MANDATE.md`

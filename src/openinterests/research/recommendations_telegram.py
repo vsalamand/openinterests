@@ -364,13 +364,21 @@ def _heads(rows: list) -> dict:
 WATCHING_EVENTS = ("armed", "invalidated", "expired")
 
 
-def watching_changed(root, exclude=()) -> dict:
+def followed(root) -> "set | None":
+    """THE STRATEGIES NOTIFIED (Vincent, 2026-11-14: « Unfollow retire du Playbook et coupe les notifications »): those
+    followed once the user has chosen — an unfollowed strategy's lists and Watching never sent, its recommendations
+    kept as written —, every one before any choice (`store.chosen`: nothing changed unasked)."""
+    from openinterests.research.strategies import store
+    return store.chosen(root)
+
+
+def watching_changed(root) -> dict:
     """{close iso: [« AAVE · Pullback in a trend · armed »]} from the armed markets' cycle (`armed.LOG`), in its order;
-    a strategy's name read once, its id when unread; the strategies `exclude`d from the recaps never said."""
+    a strategy's name read once, its id when unread; an unfollowed strategy's never said (`followed`)."""
     from openinterests.research.strategies import armed, store
-    names, out = {}, {}
+    names, out, on = {}, {}, followed(root)
     for e in armed.cycle(root):
-        if e.get("event") not in WATCHING_EVENTS or e["strategy"] in set(exclude):
+        if e.get("event") not in WATCHING_EVENTS or (on is not None and e["strategy"] not in on):
             continue
         sid = e["strategy"]
         if sid not in names:
@@ -1121,17 +1129,18 @@ class Notifier:
         return any(c.get("close_ms") == close_ms and c.get("status") == "done" for c in engine.closes(self.root))
 
     def _schedule(self, groups: dict, prefs: dict) -> tuple:
-        """`(groups to send now, the slot or None)`. A Builder scan always now. A strategy left out of the recaps never
-        listed. At each close: today's lists — those held by a former schedule leave as one, with the latest close's.
+        """`(groups to send now, the slot or None)`. A Builder scan always now. Every strategy followed at the global
+        preference's moments: no per-strategy « In recaps » switch any more (Vincent, 2026-11-14), a former list never
+        read. At each close: today's lists — those held by a former schedule leave as one, with the latest close's.
         At chosen times: nothing but the slot due, one recap of what is decidable now from the closes up to it — the
         trade page's own `stale_ms` — and what changed in Watching since the previous recap."""
         scans = {k: g for k, g in groups.items() if k.startswith("scan@")}
-        closes = {k: dict(g, recs=[r for r in g["recs"] if not recaps.excluded(prefs, r["strategy"]["id"])])
+        #: UNFOLLOW CUTS THE NOTIFICATIONS (Vincent, 2026-11-14; Codex adversarial review of 98f31fd7): an unfollowed
+        #: strategy's rows never listed, at each close or at chosen times — its recommendations untouched
+        on = followed(self.root)
+        closes = {k: dict(g, recs=[r for r in g["recs"] if on is None or r["strategy"]["id"] in on])
                   for k, g in groups.items() if not k.startswith("scan@")}
         closes = {k: g for k, g in closes.items() if g["recs"]}
-        if prefs.get("excluded"):                       # a strategy left out: nothing of it, Watching included
-            changed = watching_changed(self.root, prefs["excluded"])
-            closes = {k: dict(g, watching=changed.get(k[len("close@"):], [])) for k, g in closes.items()}
         if prefs["mode"] != "times":
             set_at = prefs.get("set_at_ms") or 0
             if set_at and len(closes) > 1 and any(_ms(r["issued_at"]) < set_at for g in closes.values()
@@ -1142,7 +1151,7 @@ class Notifier:
                                      watching=[x for k in sorted(closes) for x in closes[k].get("watching", [])])}
             #: WATCHING ALONE AT A CLOSE (Vincent, 2026-10-30, « watching-alone »): the latest close's changes with nothing
             #: to decide — the recaps' message, once; never an older close's (no catch-up)
-            changed = watching_changed(self.root, prefs.get("excluded") or ())
+            changed = watching_changed(self.root)
             last = max((c for c in changed if self.now_ms - HOUR_MS < _ms(c) <= self.now_ms), key=_ms, default=None)
             if last is not None and f"close@{last}" not in closes:
                 closes[f"close@{last}"] = {"at_ms": _ms(last), "recs": [], "watching": changed[last], "alone": True,
@@ -1157,7 +1166,7 @@ class Notifier:
         rs = [r for g in closes.values() for r in g["recs"] if _ms(r["close"]) <= slot["at_ms"]
               and _ms(r["issued_at"]) <= end and trade_top.stale_ms(self.root, r["instrument"], now_ms=self.now_ms) is None]
         since, last = recaps.last_sent_ms(self.root) or prefs.get("set_at_ms", 0), {}
-        for close, xs in sorted(watching_changed(self.root, prefs.get("excluded") or ()).items()):
+        for close, xs in sorted(watching_changed(self.root).items()):
             if since < _ms(close) <= slot["at_ms"]:
                 last.update({x.rsplit(" · ", 1)[0]: x for x in xs})
         g = {"at_ms": slot["at_ms"], "recs": sorted(rs, key=_order), "recap": True,
