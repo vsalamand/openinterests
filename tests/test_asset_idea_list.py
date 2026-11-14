@@ -40,11 +40,11 @@ STRATS = [{"id": SHORT, "name": "Short build-up · Breakdown", "sub": "Short · 
 
 
 def _page(coin="BTC", *, live=LIVE, idea=None, from_ideas=True, asked=None, untraded=frozenset(), followed=None,
-          state=None, origin=None):
+          state=None, origin=None, ended=None):
     return asset_page.page(coin, capture=CAP, bases=BASES, config=columns.default(), origin=origin, states={},
                            hrefs={}, state=state or {"panel": "prepare", "coin": coin, "now": "100000", "draft": {}},
                            candles=[], now_ms=NOW, net="main", extra=FACTS, ideas=(live, STRATS, untraded), idea=idea,
-                           from_ideas=from_ideas, asked=asked, followed=followed)
+                           from_ideas=from_ideas, asked=asked, followed=followed, ended=ended)
 
 
 def _left(html: str) -> str:

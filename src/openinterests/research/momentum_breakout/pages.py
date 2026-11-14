@@ -1031,9 +1031,14 @@ TAKEN, ENDED, UNKNOWN = "taken", "ended", "unknown"
 
 
 def idea_fate(root, ident: str, coin: str, approval_dir=None) -> "str | None":
+    return requested(root, ident, coin, approval_dir)[0]
+
+
+def requested(root, ident: str, coin: str, approval_dir=None) -> tuple:
     """AN IDEA THE ADDRESS NAMES, NOT LIVE ON THE ASSET (§5.2): `TAKEN` by a trade — the asset shows the trade —, `ENDED`
     — its stop, its Target, its validity, its strategy off —, or `UNKNOWN`: never shown (judged too late), forgotten
-    after 30 days, another market's, no idea at all — « Idea not found ». Unread: None, never a false « not found »."""
+    after 30 days, another market's, no idea at all — « Idea not found ». Unread: None, never a false « not found ».
+    `(fate, the idea when ended)`: its « Ended » card says its reason and hour (lot E)."""
     import os
     from openinterests.research import ideas
     try:
@@ -1042,12 +1047,12 @@ def idea_fate(root, ident: str, coin: str, approval_dir=None) -> "str | None":
         idea = (json.loads(path.read_text())["ideas"] if path.exists() else {}).get(ident)
         if idea is None or idea.get("coin") != coin or (idea.get("end") or {}).get("reason") == ideas.LATE \
                 or not ideas.receivable(idea["close_ms"], idea.get("judged_at_ms") or idea["close_ms"]):
-            return UNKNOWN
+            return UNKNOWN, None
         #: THE SAME REGISTER AS THE LIVE LIST'S (`trade_ideas`)
         gone = ideas.taken(root, approval_dir if approval_dir is not None else os.environ.get("OI_APPROVAL_DIR"))
-        return TAKEN if ident in gone else ENDED
+        return (TAKEN, None) if ident in gone else (ENDED, idea)
     except Exception:                                   # noqa: BLE001 — unread: the page as before, nothing said
-        return None
+        return None, None
 
 
 def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:

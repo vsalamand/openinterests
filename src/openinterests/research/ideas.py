@@ -129,6 +129,14 @@ def live(book: dict, *, strategies: "set | None" = None) -> list:
     return sorted(out, key=lambda i: (-int(i["close_ms"]), i["coin"], i["strategy"]))
 
 
+def ended(book: dict, *, since_ms: int) -> list:
+    """THE IDEAS SHOWN THAT ENDED SINCE `since_ms` (Strategies › Ideas mandate §3.5) — by their stop, their Target, their
+    validity or their strategy switched off; never one judged too late, never shown —, the latest end first."""
+    out = [i for i in book["ideas"].values() if (i.get("end") or {}).get("reason") in (STOP, TARGET, EXPIRED, OFF)
+           and int(i["end"]["at_ms"]) >= since_ms and receivable(i["close_ms"], i.get("judged_at_ms") or i["close_ms"])]
+    return sorted(out, key=lambda i: (-int(i["end"]["at_ms"]), i["coin"], i["strategy"]))
+
+
 def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=None, target=None, cs=(),
             reading: "ev.Reading | None" = None, facts=None) -> "dict | str":
     """THE SIMPLE STRATEGY'S PLAN, THE COMPOSER'S OWN ARITHMETIC (`composer.stop_of`, `composer.target_of`, read by

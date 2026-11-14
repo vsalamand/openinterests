@@ -18,6 +18,8 @@ from openinterests.research.momentum_breakout import ui
 from . import store
 
 H4 = 4 * 3_600_000
+#: THE ENDED IDEAS' WINDOW (§3.5)
+DAY = 24 * 3_600_000
 SIDES = (("long", "Long", "pos"), ("short", "Short", "neg"))
 
 
@@ -59,9 +61,18 @@ def _listing(root, now_ms: int) -> "frozenset | None":
 def read(root, now_ms: int) -> dict:
     """The live ideas listed (Testnet trades their market) in each column's order (§3.4) — the newest close, then the
     highest 24h volume, then the name; never what moves with the price —, those out of the list, the strategies in
-    service, those followed, each market's price and state."""
-    from openinterests.research.momentum_breakout import capture, columns, pages as mb_pages
+    service, those followed, each market's price and state; the ideas ended within 24 hours (§3.5) — never one taken by
+    a trade (the asset shows the trade), never on a market the order's network does not trade (never listed)."""
+    import os
+    from openinterests.research import ideas
+    from openinterests.research.momentum_breakout import capture, columns, network, pages as mb_pages
     live, strategies, untraded = mb_pages.trade_ideas(root, now_ms, listing=_listing)
+    try:
+        got, gone = (_listing(root, now_ms) if network.shown() else None), ideas.taken(root, os.environ.get("OI_APPROVAL_DIR"))
+        ended = [i for i in ideas.ended(ideas.load(root), since_ms=int(now_ms) - DAY)
+                 if i["id"] not in gone and (got is None or i["coin"] in got)]
+    except Exception:                                   # noqa: BLE001 — unread: no section, never a false end
+        ended = []
     try:
         table = columns.facts(capture.latest(root, now_ms=now_ms), now_ms=now_ms)
     except Exception:                                   # noqa: BLE001 — no price read: the skeleton, never no page
@@ -73,7 +84,7 @@ def read(root, now_ms: int) -> dict:
     listed = [i for i in live if i["coin"] not in untraded]
     listed.sort(key=lambda i: (-int(i["close_ms"]), -volume(i["coin"]), i["coin"].casefold(), i["name"]))
     return {"listed": listed, "off": [i for i in live if i["coin"] in untraded], "strategies": strategies,
-            "followed": sorted(store.following(root)), "table": table, "states": _states(root)}
+            "followed": sorted(store.following(root)), "table": table, "states": _states(root), "ended": ended}
 
 
 def row(idea: dict, *, mark, state: str) -> str:
@@ -89,6 +100,18 @@ def row(idea: dict, *, mark, state: str) -> str:
             f'{ui.logo(idea["coin"])}<div class="inm name">{ui.name(idea["coin"])}{columns.tag(state)}</div>{px}'
             f'<div class="ist">{h(idea["name"])}</div><div class="iwy sub">{h(reason(idea))}</div>'
             f'<div class="iag sub">{ui.ago(idea["close_ms"])}</div><div class="ivu sub">{idea_card._until(idea)}</div></a>')
+
+
+def ended_row(idea: dict) -> str:
+    """AN IDEA ENDED (§3.5): the market, its side, its strategy, the end's reason and hour — in a signal's words, no
+    colour of a gain or a loss; the whole row opens the asset on this idea, its « Ended » card (§5.2)."""
+    from openinterests.research.momentum_breakout import idea_card, idea_list
+    words, at = idea_card.end_of(idea)
+    return (f'<a class="erow" href="{h(idea_list.href(idea))}" data-base="{h(idea_list.href(idea))}" '
+            f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}">'
+            f'{ui.logo(idea["coin"])}<div class="enm name">{ui.name(idea["coin"])}'
+            f'<span class="sub">{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
+            f'<div class="ist">{h(idea["name"])}</div><div class="ewy">{h(words)}</div><div class="eat sub">{at}</div></a>')
 
 
 def page(root, *, now_ms: int) -> str:
@@ -119,8 +142,11 @@ def page(root, *, now_ms: int) -> str:
             "followed": got["followed"], "off": [[i["strategy"], i["direction"]] for i in got["off"]]}
     #: RAW TEXT IN A SCRIPT ELEMENT: never a « </script> » inside it
     blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
+    #: « ENDED · 24h », FOLDED, UNDER THE COLUMNS (§3.5, §3.6): only with rows; none and no idea live, « Browse Library »
+    ended = (f'<details class="iend"><summary><b>Ended · 24h</b> <span data-n>{len(got["ended"])}</span>{CHEV}</summary>'
+             f'<div class="erows">{"".join(ended_row(i) for i in got["ended"])}</div></details>' if got["ended"] else "")
     browse = ('<a class="slgo" href="strategies/library/">Browse Library<span>›</span></a>'
-              if not got["listed"] else "")
+              if not got["listed"] and not got["ended"] else "")
     return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") + "</div>"
             '<div class="ibar"><button type="button" class="gch" data-f="followed" aria-pressed="false">Followed</button>'
             f'<button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">All strategies{CHEV}</button>'
@@ -129,7 +155,7 @@ def page(root, *, now_ms: int) -> str:
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
             '<a class="btn" href="strategies/library/">Browse Library</a></div>'
             '<div class="inone" data-state="match" hidden><b>No ideas match</b>'
-            f'<button type="button" class="btn" data-clear>Clear filters</button></div>{browse}'
+            f'<button type="button" class="btn" data-clear>Clear filters</button></div>{ended}{browse}'
             f'<script type="application/json" id="sidata">{blob}</script>'
             f"</div></div><script>{JS}</script>")
 
@@ -173,6 +199,9 @@ function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={}
   var match=!none&&!(shown.long+shown.short)&&R.querySelectorAll(".irow").length>0;
   R.querySelector(".icols").hidden=none||match;R.querySelector(".itabs").hidden=none||match;
   R.querySelector('[data-state="none"]').hidden=!none;R.querySelector('[data-state="match"]').hidden=!match;
+  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){var s=r.dataset.s;
+    r.hidden=!((!F.strategies.length||F.strategies.indexOf(s)>=0)&&(!F.followed||D.followed.indexOf(s)>=0));if(!r.hidden)en++;});
+    E.hidden=none||!en;E.querySelector("summary [data-n]").textContent=en;}
   var fo=document.querySelector('[data-f="followed"]');fo.setAttribute("aria-pressed",F.followed?"true":"false");fo.classList.toggle("on",F.followed);
   var st=document.querySelector('[data-f="strategies"]'),pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;});
   st.firstChild.textContent=!F.strategies.length?"All strategies":pick.length===1?pick[0].name:F.strategies.length+" strategies";
@@ -180,7 +209,7 @@ function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={}
   if(TAB===null){try{TAB=localStorage.getItem("oi.ideas.tab");}catch(e){}if(TAB!=="long"&&TAB!=="short")TAB=shown.long||!shown.short?"long":"short";}
   //: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list on the left shows what this page shows
   var fq=(F.followed?"&followed=1":"")+(F.strategies.length?"&strategy="+F.strategies.map(encodeURIComponent).join(","):"");
-  [].forEach.call(R.querySelectorAll(".irow[data-base]"),function(r){r.setAttribute("href",r.dataset.base+fq);});
+  [].forEach.call(R.querySelectorAll("[data-base]"),function(r){r.setAttribute("href",r.dataset.base+fq);});
   tab(TAB);if(P)menu();}
 function tab(side){[].forEach.call(R.querySelectorAll(".itabs [data-tab]"),function(b){b.setAttribute("aria-selected",b.dataset.tab===side?"true":"false");});
   [].forEach.call(R.querySelectorAll(".icol"),function(c){c.classList.toggle("on",c.dataset.side===side);});}
@@ -211,8 +240,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
   if(!j||!j.library)return;D.followed=Object.keys(j.library).filter(function(k){return j.library[k].followed&&!j.library[k].archived;});apply();}).catch(function(){});
 //: THE MINUTE IN PLACE (`ui.LIVE_JS`, `again`): the columns and their data swapped, the filters, the tab, the scroll kept
-window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var f=D.followed;
-  R.innerHTML=n.innerHTML;D=data();D.followed=f;var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
+window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var f=D.followed,e=R.querySelector(".iend[open]");
+  R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();D.followed=f;var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
   if(c&&m)m.innerHTML=c.innerHTML;apply();if(window.oiTimes)window.oiTimes();return true;};
 apply();})();"""
 
@@ -238,6 +267,14 @@ CSS = """<style>
 .irow .iag{grid-area:ag;text-align:right}.irow .ivu{grid-area:vu;text-align:right;white-space:nowrap}
 .icol .rfoot{padding:10px 16px}.icol .cempty{padding:18px 16px}
 .itabs{display:none}
+.iend{margin-top:14px;border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel);overflow:hidden}.iend[hidden]{display:none}
+.iend summary{display:flex;align-items:center;gap:8px;padding:12px 16px;cursor:pointer;list-style:none;color:var(--oi-sub)}
+.iend summary::-webkit-details-marker{display:none}.iend summary b{font-weight:600;color:var(--oi-text)}
+.iend .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2;margin-left:auto}.iend[open] .chev{transform:rotate(180deg)}
+.erow{display:grid;grid-template-columns:28px minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1fr) 110px;grid-template-areas:"lg nm st wy at";
+ column-gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--oi-line);color:var(--oi-text)}
+.erow[hidden]{display:none}.erow:hover{background:var(--oi-raise)}.erow .logo{grid-area:lg;width:28px;height:28px}
+.erow .enm{grid-area:nm;gap:8px}.erow .ist{grid-area:st;min-width:0}.erow .ewy{grid-area:wy}.erow .eat{grid-area:at;text-align:right;white-space:nowrap}
 .inone{margin-top:12px;padding:30px 16px;text-align:center;border:1px dashed var(--oi-line2);border-radius:14px}
 .inone b{display:block;font-size:var(--oi-fs-lg);font-weight:600}.inone .btn{display:inline-flex;margin-top:12px;width:auto;padding:0 16px}
 @media(max-width:899px){.spg .sview{order:3}.spg .stop{row-gap:12px}.spg .stop h1{line-height:38px}.spg .stop::after{content:"";order:2;flex-basis:100%;height:0}
@@ -249,5 +286,7 @@ CSS = """<style>
  .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}.ich{display:none}
  .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm nm" "lg px ag" "lg st st";padding:12px 16px}
  .irow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.irow .ist{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .irow .iwy,.irow .ivu{display:none}.sideas .slgo,.inone{margin:14px 16px 0}}
+ .irow .iwy,.irow .ivu{display:none}.sideas .slgo,.inone,.iend{margin:14px 16px 0}
+ .erow{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"lg nm at" "lg st wy";row-gap:2px}
+ .erow .logo{align-self:start;margin-top:2px}.erow .ist,.erow .ewy{font-size:var(--oi-fs-sm);color:var(--oi-sub)}.erow .ewy{text-align:right}}
 </style>"""

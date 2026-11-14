@@ -1183,15 +1183,17 @@ class Desk:
                                hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
-                               ideas=ideas, idea=idea, asked=self._idea_fate(root, coin, idea, ideas),
+                               ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
                                from_ideas=from_ideas, followed=idea_list.followed(root) if from_ideas else None)
 
-    def _idea_fate(self, root, coin, idea, ideas) -> "str | None":
-        """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2)."""
+    def _idea_fate(self, root, coin, idea, ideas) -> dict:
+        """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and
+        `ended`, the idea when it ended (its « Ended » card)."""
         from . import pages
         if not idea or any(i["id"] == idea and i["coin"] == coin for i in ideas[0]):
-            return None
-        return pages.idea_fate(root, idea, coin)
+            return {"asked": None, "ended": None}
+        fate, ended = pages.requested(root, idea, coin)
+        return {"asked": fate, "ended": ended}
 
     def _left_table(self, root, now_ms: int) -> tuple:
         """`(capture, bases, facts, (table, per_market))` for the asset's page and its view, kept while their inputs hold."""
@@ -1556,8 +1558,8 @@ class Desk:
         live = self._traded_here()
         ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
         html, opened = asset_page.ideas_html(coin, ideas, centre.get(coin), idea=idea,
-                                             asked=self._idea_fate(root, coin, idea, ideas),
-                                             prepare=st.get("panel") == "prepare")
+                                             prepare=st.get("panel") == "prepare",
+                                             **self._idea_fate(root, coin, idea, ideas))
         if not listing:
             return html, opened, None
         try:
