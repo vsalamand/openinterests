@@ -6,8 +6,7 @@ from __future__ import annotations
 
 import json
 
-from openinterests.research import recaps
-from tests.test_recaps import _armed, sent
+from tests.test_recaps import _armed, former_left_out, sent
 from tests.test_recommendations_telegram import SOL, Scene, pinned
 
 LAST = "2026-10-10T14:00:00.000Z"                       # 16:00 Paris, the close just passed (now 16:58)
@@ -28,14 +27,16 @@ def test_a_close_with_only_a_wait_armed_says_it_once_without_a_button(tmp_path):
     assert len(sent(s)) == 1
 
 
-def test_a_strategy_left_out_says_nothing(tmp_path):
+def test_a_former_left_out_list_silences_nothing(tmp_path):
+    """Was « a strategy left out says nothing »: the per-strategy « In recaps » switch is gone (ONE FOLLOW SETTING,
+    Vincent 2026-11-14), a list saved before no longer read — its Watching change is said with the others'."""
     s = Scene(tmp_path, scan=False)
-    recaps.write(s.root, {"mode": "close", "excluded": ["fade"]}, at_ms=0)
+    former_left_out(s.root, "fade")
     _armed(s.root, LAST, "COINC", "ttttt")
     _armed(s.root, LAST, "AAVE", "fade")
     s.run()
     [text] = sent(s)
-    assert "COINC · ttttt · armed" in text and "AAVE" not in text and "fade" not in text
+    assert "COINC · ttttt · armed" in text and "AAVE" in text
 
 
 def test_a_close_with_something_to_decide_keeps_its_list_unchanged(tmp_path):

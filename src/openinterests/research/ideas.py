@@ -528,12 +528,14 @@ def notify(root, *, now_ms: int, send, url: "str | None", approval_dir=None, tra
     from openinterests.research import recaps
     from openinterests.research.momentum_breakout import ui
     prefs = recaps.read(root)
-    #: ONLY THE STRATEGIES FOLLOWED (Strategies, lot 4): an unfollowed one keeps its ideas in Markets, unnotified
+    #: ONLY THE STRATEGIES FOLLOWED (Strategies, lot 4): an unfollowed one keeps its ideas in Markets, unnotified.
+    #: FOLLOW IS THE ONE SETTING (Vincent, 2026-11-14: « un seul réglage Follow, qui inclut les récapitulatifs selon
+    #: les préférences globales »): every strategy followed is in the recaps, at the global preference's moments
     on = {d["id"] for d in active(root)} & store.following(root)
     done, gone = notified(root), taken(root, approval_dir)
     #: ONLY WHAT CAN BE TRADED HERE (independent review, UX-I2): `traded`, the order network's markets — None, every one
     pending = [i for i in live(load(root), strategies=on) if i["id"] not in done and i["id"] not in gone
-               and not recaps.excluded(prefs, i["strategy"]) and (traded is None or i["coin"] in traded)]
+               and (traded is None or i["coin"] in traded)]
     groups = []
     if prefs["mode"] == "times":
         slot = recaps.due(prefs, now_ms=now_ms, done_keys=set(recaps.done(root)), pass_done=lambda close: True)

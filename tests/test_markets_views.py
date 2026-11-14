@@ -197,7 +197,8 @@ def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="pxoi", scope=NO_FILTER))
     assert '<div class="cdsc rule">OI ≥ +2% · Price ↓</div>' in page
     nvda = page.split('data-col="1"')[1].split('data-coin="xyz:NVDA"')[1].split("</a>")[0]
-    assert "↑ 42.9%</div><div class=\"sub lv\">Price ↓ 4.5%" in nvda
+    #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
+    assert "+42.9%</div><div class=\"sub lv\">Price −4.5%" in nvda
     #: A NAMED COLUMN WHOSE RULE DOES NOT SAY ITS METRIC keeps it under its name
     squeeze = {"metric": "volume_change", "order": "highest", "name": "Squeeze watch",
                "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]}]}
@@ -264,9 +265,10 @@ def test_the_view_chosen_is_navigation_never_refused_nor_overwriting_a_changed_v
 
 def test_a_change_too_small_for_one_decimal_keeps_its_sign():
     """Independent review, objection 3: « OI 0.0% » under a rule « Open interest % > 0 »."""
-    assert columns.value_text("oi_change", D("0.03")) == "↑ 0.03%"
-    assert columns.value_text("price_change", D("-0.04")) == "↓ 0.04%"
-    assert columns.value_text("oi_change", D("0")) == "0.0%" and columns.value_text("oi_change", D("0.06")) == "↑ 0.1%"
+    #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
+    assert columns.value_text("oi_change", D("0.03")) == "+0.03%"
+    assert columns.value_text("price_change", D("-0.04")) == "−0.04%"
+    assert columns.value_text("oi_change", D("0")) == "0.0%" and columns.value_text("oi_change", D("0.06")) == "+0.1%"
     #: ROUNDED TO 0.00 %, NO DIRECTION (lot 2, sixth review): judged and shown as displayed, Markets and Data alike
     assert columns.value_text("oi_change", D("0.003")) == "0.00%" and columns.as_shown("price_change", D("0.004")) == 0
     assert columns.value_text("spot_cvd_pct", D("-0.02")) == "−0.02%" and columns.value_text("spot_cvd_pct", D("2.5")) == "+2.5%"

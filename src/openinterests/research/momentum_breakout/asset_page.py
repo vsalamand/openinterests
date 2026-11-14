@@ -48,8 +48,8 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         stats = ui.skeleton("div", cls="kst")
     else:
         ch = (f.get("price_change") or {}).get("24h")
-        #: THE HEADER'S CHANGE AS MARKETS WRITES IT (`columns.value_text`; lot 2, seventh review): « ↑ 0.04% », « 0.00% »
-        #: without an arrow nor a colour once it rounds to nothing
+        #: THE HEADER'S CHANGE AS MARKETS WRITES IT (`columns.value_text`; lot 2, seventh review): signed, never an arrow
+        #: (Vincent, 2026-11-14) — « −3.2% », « +0.04% », « 0.00% » without a sign nor a colour once it rounds to nothing
         q = None if ch is None else columns.as_shown("price_change", ch)
         chg = ("" if ch is None else
                f'<span class="chg{" neg" if q < 0 else " zero" if q == 0 else ""}">{h(columns.value_text("price_change", ch))}</span>')
