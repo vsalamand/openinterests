@@ -122,6 +122,8 @@ CLOSES = "close-requests.jsonl"
 #: A CLOSE IS REPEATED while some of the position is left, this many times
 #: per request at most; then it is said, and a new press asks again.
 MAX_CLOSE_ATTEMPTS = 5
+#: THE CLOSE OF A POSITION REOPENED AFTER THE EXIT (framing 61 §5.1, S3): never the trade's exit reason
+REOPENED = "reopened after the exit"
 TESTNET_DIR = "testnet"
 JOURNAL, TRADES, STATE, GO = "journal.jsonl", "trades.jsonl", "state.json", "go.json"
 POLL_S, MANAGE_S = 2, 10
@@ -994,6 +996,10 @@ class Trader:
             level = self._level(t, plan)
             short = tn.is_short(plan)
             protected = self._protect(t, net, level, szd, mark, short=short)
+            #: A POSITION REOPENED AFTER THE FLAT READING (framing 61 §5.1, S3): the remainder filled after the exit —
+            #: protected above, then exited again, the remainder cancelled
+            if any(l["event"] == "flat" for l in t["log"]):
+                return self._exit_again(t, orders)
             #: THE REMAINDER'S END COMES AFTER THE STOP FOR WHAT FILLED (review, 2026-10-20): cancelling a partly
             #: filled parent takes its child with it — whatever the protection's outcome, the end is not held back
             if prepared:
@@ -1429,16 +1435,24 @@ class Trader:
                 self._cancel(o["cloid"])
             self._drop_attached(t)
             return True
-        if live:
+        #: THREE STATES, FULLY, PARTLY, NOT COVERED (framing 61 §5.1, S4): a live stop for less than the position held
+        #: is no protection — said « partly protected », retried every cycle, never answered protected
+        covered = sum(o["qty"] for o in live)
+        if live and covered >= abs(net) - _EPS:
             self._say(f"{ident}:replace_failed", tn.alert(number, coin, (
                 f"the stop could not be replaced at {want} ({res.get('why') or res['outcome']}); "
                 f"the previous stop stays")), alert=True)
             return True
-        self._say(f"{ident}:unprotected", tn.alert(number, coin, (
-            f"position NOT protected — the stop at {want} was not accepted "
-            f"({res.get('why') or res['outcome']}); retrying")), alert=True)
+        if live:
+            self._say(f"{ident}:partly:{tn.qty_text(covered)}:{tn.qty_text(abs(net))}", tn.alert(number, coin, (
+                f"position partly protected — {tn.qty_text(covered)} of {tn.qty_text(abs(net))}: the stop at "
+                f"{want} was not accepted ({res.get('why') or res['outcome']}); retrying")), alert=True)
+        else:
+            self._say(f"{ident}:unprotected", tn.alert(number, coin, (
+                f"position NOT protected — the stop at {want} was not accepted "
+                f"({res.get('why') or res['outcome']}); retrying")), alert=True)
         if mark is not None and (mark >= level if short else mark <= level):
-            #: THE STOP IS THE EXIT: crossed before any protection held, the
+            #: THE STOP IS THE EXIT: crossed before a protection held for the whole position (S4), the
             #: position is closed reduce-only, sized by a fresh reading.
             try:
                 self.ex.close_position(coin=coin, boundary=self._close_boundary(t))
@@ -1622,16 +1636,38 @@ class Trader:
         return any(o["closed"] is None and o["phase"] != RECONCILED
                    for c, o in self.ex.orders().items() if c in t["own"])
 
+    def _exit_again(self, t, orders) -> None:
+        """THE EXIT, AGAIN, OF WHAT THE REMAINDER REOPENED (framing 61 §5.1, S3): the remainder cancelled, the position
+        closed reduce-only, sized by a fresh reading — one close in flight at most; its stop protects meanwhile."""
+        self._cancel_remainder(orders)
+        if any(o.get("intent") == "close" and o["closed"] is None and o["phase"] != RECONCILED
+               for c, o in self.ex.orders().items() if c in t["own"]):
+            return
+        boundary = self._close_boundary(t)
+        t["log"].append(self._note("close", intention_id=t["ident"], why=REOPENED, boundary=boundary))
+        try:
+            self.ex.close_position(coin=t["coin"], boundary=boundary)
+        except ExecutionRefusal as exc:
+            log.error("close of %s refused: %s", t["ident"], exc)
+
     def _exit(self, t, orders, plan) -> None:
         """The position is flat on Testnet: cancel what is left, and once
         every order is confirmed, say the result from the fills — once. WHAT IS LEFT INCLUDES THE ENTRY'S REMAINDER
         (Mainnet readiness plan, M3, lot P2): an entry that rests outlives the position it opened, and would re-open
         one nobody protects; an Ioc entry is already reconciled here, so the immediate path sends nothing more."""
+        #: ONE END CONDITION, THE STOP CANCELLED LAST (framing 61 §5.1, S3): the flat reading noted once — a position
+        #: the remainder reopens after it is protected and exited again (`_manage_one`) —, the remainder cancelled
+        #: first; the reduce-only orders only once the entry reads terminal, its fills reconciled with the flat reading
+        if not any(l["event"] == "flat" for l in t["log"]):
+            t["log"].append(self._note("flat", intention_id=t["ident"]))
+        self._cancel_remainder(orders)
+        if any(o.get("intent") == "open" and o["closed"] is None and o["phase"] != RECONCILED
+               for o in orders.values()):
+            return                                          # the remainder alive: the stops stay
         for c, o in orders.items():
             if o["closed"] is None and o["phase"] != RECONCILED and o.get("reduce_only") \
                     and not o.get("neutralised") and o["oid"] is not None:
                 self._cancel(c)
-        self._cancel_remainder(orders)
         if self._in_flight(t):
             return
         oids = {o["oid"] for o in orders.values() if o["oid"] is not None}
@@ -1649,8 +1685,10 @@ class Trader:
                          and str(l.get("why", "")).startswith("margin: ") and l.get("boundary") is not None}
         for_margin = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"] and c not in yours
                       and o.get("boundary") is not None and int(o["boundary"]) in margin_bounds]
+        again = {int(l["boundary"]) for l in t["log"] if l["event"] == "close" and l.get("why") == REOPENED}
         closers = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"]
-                   and c not in yours and o not in for_margin]
+                   and c not in yours and o not in for_margin
+                   and (o.get("boundary") is None or int(o["boundary"]) not in again)]
         stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
         #: THE TARGET SALE IS THE EXIT (Vincent, 2026-10-07: « tout vendre à la Target »)
         sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
