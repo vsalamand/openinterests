@@ -146,7 +146,7 @@ def test_the_playbook_s_address_opens_library_on_followed_unfollow_there_then_ev
     p.wait_for_url(re.compile(r"/strategies/library/\?followed=1$"))
     shown = lambda: [r.get_attribute("data-sid") for r in p.locator('.slib[data-list="library"] .slr:visible').all()]
     p.wait_for_function("document.querySelector('[data-lf=followed]').getAttribute('aria-pressed')==='true'")
-    assert shown() == [SHORT, SPOT, VOLUME] and p.inner_text("[data-lf=followed]") == "Followed 3"
+    assert shown() == [SHORT, SPOT, VOLUME] and p.inner_text("[data-lf=followed]").split() == ["Followed", "3"]
     p.click(f'.slr[data-sid="{SPOT}"] [data-follow]')                      # « ✓ Following »: unfollowed, out of the list
     p.wait_for_function("document.querySelector('[data-lfn]').textContent==='2'")
     assert shown() == [SHORT, VOLUME] and SPOT not in store.following(root)
