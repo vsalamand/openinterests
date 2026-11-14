@@ -165,3 +165,40 @@ def test_a_modified_order_keeps_the_volatility_its_change_was_sized_with(tmp_pat
         s.tn.cycle()
     assert not _log(s, "entry_cancel")
     assert [sz for trig, _px, sz, _c in _book(s)] == [moved, moved]
+
+
+# (f) Codex adversarial review: Confirm checks the shown quote on ITS volatility, never on one read since.
+
+@pytest.mark.parametrize("later", [D("0.05"), None], ids=["changed", "unreadable"])
+def test_confirm_keeps_the_shown_quote_when_the_volatility_changed_since(tmp_path, sdk_types, vol, later):
+    from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
+    from openinterests.research import recommendations_telegram as rt
+    from tests.test_momentum_testnet_trader import ACCOUNT
+    s = _scene(tmp_path)
+    m = s.create(kind="limit", price="10", stop="9.5", target="12")
+    sc = s.tn.sc
+    line = rt.propose_manual(sc.root, sc.approval, m, account=ACCOUNT, sz_decimals=2, now_ms=s.now_ms())
+    shown = sc.service.coter(line, "show")
+    assert shown["ok"] and D(shown["quote"]["qty"]) == D("52.34")
+    vol["v"] = later                                       # the Daily candle changed between Approve and Confirm
+    sc.service._decideur.enregistrer({"verdict": DECISION_APPROUVEE, "proposition": line})
+    got = sc.service.coter(line, "confirm")
+    assert got["ok"], got
+    assert D(got["quote"]["qty"]) == D("52.34") and got["quote"]["vol_1d"] == "0.04"
+
+
+def test_confirm_of_a_shown_quote_without_frozen_volatility_still_reads_it_now(tmp_path, sdk_types, vol):
+    """Control: a quote shown before the rule keeps today's behaviour — the volatility read now decides."""
+    from openinterests.research.machine.l4.approval_click import DECISION_APPROUVEE
+    from openinterests.research import recommendations_telegram as rt
+    from tests.test_momentum_testnet_trader import ACCOUNT
+    s = _scene(tmp_path)
+    m = s.create(kind="limit", price="10", stop="9.5", target="12")
+    sc = s.tn.sc
+    line = rt.propose_manual(sc.root, sc.approval, m, account=ACCOUNT, sz_decimals=2, now_ms=s.now_ms())
+    assert sc.service.coter(line, "show")["ok"]
+    _unfrozen(s)
+    vol["v"] = D("0.05")
+    sc.service._decideur.enregistrer({"verdict": DECISION_APPROUVEE, "proposition": line})
+    got = sc.service.coter(line, "confirm")
+    assert not got["ok"] or D(got["quote"]["qty"]) != D("52.34")

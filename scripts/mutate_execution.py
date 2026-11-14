@@ -6065,6 +6065,10 @@ ORDER_PATH_MUTATIONS = [
                  and int(l["boundary"]) // PER_TRADE == t["number"]]
 """,
      "new": ""},
+    {"property": "S5", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "Confirm judges the shown quote on the volatility read now, not its own",
+     "old": """                moved = quotes.sendable(kept, quotes.frozen(plan, kept), book=book, sz_decimals=szd, free=free,""",
+     "new": """                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd, free=free,"""},
     {"property": "S7", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a close refused before sending counts as an attempt",
      "old": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)""",
