@@ -463,6 +463,11 @@ def funding_row(rate, fig: dict, direction) -> str:
     return _hr("Funding", f'{"−" if pays else "+"}${usd:,}/day', "neg" if pays else "pos")
 
 
+#: THE ⓘ OF A LIMIT BORN FROM AN IDEA (framing 61 §5.2, §5.7, C1): its written limits, in the ticket
+IDEA_ORDER_TIP = "Cancelled at the end of the idea · not while the app is stopped"
+IDEA_STOP_TIP = "With the order · a partial fill is protected by the app, not while it is stopped"
+
+
 def prepare_panel(state: dict) -> str:
     """THE TRADE PANEL OF A PREPARATION (§0quinquies.8; arbitrages B, C, F): Long · Short; Market buy · Limit buy (sell
     for a short); Entry, Stop and Target, each a menu that shows its price alone, « Set › » until it is set; RR, Risk,
@@ -502,7 +507,11 @@ def prepare_panel(state: dict) -> str:
     #: Market buy says it; its fill is the book's at the press, not a figure to show — its RR (≈) and Risk (≤) say the rest
     if limit:
         out += _hr("Entry", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("Stop", menu("stop", d.get("stop")), attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
+    #: A LIMIT BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2, C1): its end, and the limits of its protection, behind a ⓘ
+    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit else None
+    stop_tip = ui.info(IDEA_STOP_TIP) if idea_end else ""
+    out += _hr("Stop", stop_tip + menu("stop", d.get("stop")),
+               attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     est = "≈ " if q and (not limit or fig.get("at_quote")) else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
@@ -537,10 +546,12 @@ def prepare_panel(state: dict) -> str:
     else:
         out += _hr("Leverage", lev)
     #: FUNDING AND THE ORDER'S DURATION, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of
-    #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a limit
-    #: rests until cancelled, whatever an idea's validity
+    #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a free
+    #: limit rests until cancelled, one born from an idea until the idea's end (framing 61 §5.2, amendment 2)
     out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
-    if limit:
+    if idea_end:
+        out += _hr("Order", ui.info(IDEA_ORDER_TIP) + f"Limit · until {ui.until(int(idea_end), state.get('now_ms'))}")
+    elif limit:
         out += _hr("Order", "Good till cancelled")
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why

@@ -36,14 +36,14 @@ def _trigger(direction: str, window: str) -> dict:
             "comparison": "closes_above" if long else "closes_below", "values": [], "role": "setup"}
 
 
-def _rules(direction: str, unit: str, criteria: list) -> dict:
+def _rules(direction: str, unit: str, criteria: list, validity: str = "6") -> dict:
     return {"selection": {"universe": {"markets": "all", "notional_24h_floor": FLOOR_24H}, "criteria": criteria},
             "result": {"kind": "plan:composed", "template": {},
                        "composition": {"form": "simple", "direction": direction,
                                        "configuration": {"kind": "signal", "timeframe": unit},
                                        "entry": {"kind": "confirmation", "max_over": "0.01"},
                                        "stop": {"kind": "signal_extreme"}, "target": {"kind": "r_multiple", "r": "2"},
-                                       "validity": {"kind": "candles", "n": "6"}}},
+                                       "validity": {"kind": "candles", "n": validity}}},
             "clock": doc.LAST_CLOSED}
 
 
@@ -143,7 +143,9 @@ def simple_rules(fields: dict) -> dict:
         raise ValueError("a trigger over 20 or 55 candles")
     t = _trigger(d, SIMPLE_UNITS[unit])
     t["params"]["n"] = n
-    rules = _rules(d, unit, crit + [t])
+    #: A NEW STRATEGY'S VALIDITY, 3 CANDLES (framing 61 §5.2): the starting strategies, published, keep their 6
+    from .configuration import DEFAULTS
+    rules = _rules(d, unit, crit + [t], DEFAULTS["validity"]["n"])
     comp = rules["result"]["composition"]
     for key, path in (("entry_pct", ("entry", "max_over")), ("candles", ("validity", "n"))):
         if fields.get(key) not in (None, ""):
@@ -174,7 +176,9 @@ def _stop(s: dict) -> dict:
     if k == "share":
         from decimal import Decimal
         return {"kind": k, "share": f"{(Decimal(_num_text(s.get('share'), 'the stop’s %')) / 100).normalize():f}"}
-    raise ValueError("a stop beyond the trigger candle, the extreme of N candles, a key level, or a share away")
+    if k == "atr":
+        return {"kind": k, "mult": _num_text(s.get("mult"), "the ATR's multiple")}
+    raise ValueError("a stop beyond the trigger candle, the extreme of N candles, a key level, a share away, or N × ATR")
 
 
 def _target(t: dict) -> dict:

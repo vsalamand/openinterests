@@ -93,7 +93,7 @@ class TN:
         sc.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT,
                                 "repertoire": str(sc.approval), "momentum": str(sc.root)},
                                transport=sc.double, now=lambda: utc(sc.t),
-                               testnet_info=self.book.http)
+                               testnet_info=self.book.http, mainnet_info=self.main)
         self.sent, self.edits = [], []
         self.crash_next = False
         self.agent = AGENT

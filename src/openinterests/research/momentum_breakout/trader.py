@@ -140,6 +140,8 @@ NOT_READ = "not read"
 TARGET_K, CLOSE_K = 500, 900
 #: A REDUCE'S BOUNDARIES in the trade's range (swing trader experience mandate, lot 4)
 REDUCE_K = 800
+#: THE ENDS OF A RESTING ENTRY THAT LOT 5a ADDS (framing 61 §5.2, §5.5), each said once
+IDEA_ENDED, TARGET_TOUCHED = "the idea ended", "the Target was reached while the entry filled"
 #: The state file is fresh this long: older, the trader is not running.
 FRESH_MS = 120_000
 #: THE TWO NETWORKS' PRICES MUST MATCH: at the send, within 1 %; an open
@@ -684,6 +686,18 @@ class Trader:
         why = admissible(self.root, plan) or recs.setup_refusal(plan)
         if why:
             return self._no_trade(prop, why, out)
+        #: AN IDEA DEAD BETWEEN CONFIRM AND THE SEND (framing 61 §5.3): nothing sent, said — its prices read once
+        from . import idea_dead
+        why = idea_dead.why(self.root, plan, coin, clock=self._now_ms, mainnet=self._mainnet_post,
+                            count=self._pacer.count if self._pacer is not None else None)
+        if why == idea_dead.UNREAD:
+            #: LATE OR UNREAD: not sent THIS cycle, tried again at the next while the idea lasts — said once (Codex)
+            if not self._done("idea_late", ident):
+                self._note("idea_late", intention_id=ident, coin=coin, why=why)
+                self._say(f"{ident}:idea_late", tn._head(number, coin, f"not sent yet: {why}"))
+            return None
+        if why:
+            return self._no_trade(prop, why, out)
         try:
             reading = self.ex.reading()
             orders = self.ex.orders()
@@ -781,6 +795,11 @@ class Trader:
         if prepared and attached is None:
             return self._no_trade(prop, "the stop is not representable on this contract", out)
         try:
+            #: THE IDEA'S END ON A FRESH CLOCK, THE LAST CHECK BEFORE THE ORDER LEAVES (framing 61 §5.3; Codex,
+            #: 2026-11-14): the reads above take time — an idea that ended meanwhile sends nothing
+            why = idea_dead.ended(plan, self._now_ms())
+            if why:
+                return self._no_trade(prop, why, out)
             issue = runner.envoyer(ident, boundary=number,
                                    within={"qty": float(size), "limit_px": limit},
                                    **({"stop": attached} if prepared else {}))
@@ -1197,7 +1216,14 @@ class Trader:
             why = self._contract_end(prop, plan)
             if why:
                 return why
-        #: NO DURATION FOR AN ORDER OF THE CONTRACT'S FORM (Builder cadrage 42, § 2): GTC, ended by its events alone
+        #: THE TARGET TOUCHED WHILE THE ENTRY STILL FILLS (framing 61 §5.5): the idea reached its goal, the rest goes
+        if self._target_touched(t):
+            return TARGET_TOUCHED
+        #: NO DURATION FOR AN ORDER OF THE CONTRACT'S FORM (Builder cadrage 42, § 2): GTC, ended by its events alone —
+        #: BUT ONE BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2): the idea's end its origin recorded, never moved
+        idea_end = plan.get("idea_end_ms") if plan.get("contract") else None
+        if idea_end is not None and self._now_ms() >= idea_end:
+            return IDEA_ENDED
         end = None if plan.get("contract") else millisecondes(prop.get("not_after"))
         if prop.get("send_after") and not plan.get("contract"):
             #: C RESTS FOR ITS VERSION'S VALIDITY COUNTED FROM THE PLACING (M3), not from the wait's end
@@ -1626,9 +1652,10 @@ class Trader:
             return
         sales = [o for o in orders.values() if o.get("kind") == "take_profit"]
         if sales:
+            touched = self._target_touched(t)
             if t["prop"].get("tif") == "Gtc":
-                self._target_grow(t, sales, filled, plan, szd)
-            return self._target_again(t, sales, plan, szd)
+                self._target_grow(t, sales, filled, plan, szd, touched=touched)
+            return self._target_again(t, sales, plan, szd, touched=touched)
         share, why = tn.target_share(D(str(filled)), plan, szd)
         if share is None:
             self._note("target_sale_skipped", intention_id=ident, why=why)
@@ -1651,28 +1678,65 @@ class Trader:
             f"({res.get('why') or res['outcome']}); the stop still covers the whole "
             f"position")), alert=True)
 
-    def _target_grow(self, t, sales, filled, plan, szd) -> None:
+    def _target_touched(self, t) -> bool:
+        """THE TARGET TOUCHED WHILE THE ENTRY STILL FILLS (framing 61 §5.5): a sale of the trade executed, even in part,
+        before its prepared entry ended — written once, so a restart reads it: the remainder is then cancelled and the
+        Target covers the whole remaining position at the same price. A sale executed after the entry ended is not."""
+        if any(l["event"] == "target_touched" for l in t["log"]):
+            return True
+        if t["prop"].get("tif") != "Gtc":
+            return False
+        own = {c: o for c, o in self.ex.orders().items() if c in t["own"]}
+        sold = set().union(*(self._oids(o) for o in own.values() if o.get("kind") == "take_profit" and o["filled"] > _EPS))
+        if not sold:
+            return False
+        #: BY THE EXCHANGE'S CHRONOLOGY (Codex, 2026-11-14), not by the order the trader reads them: the sale and the
+        #: entry's last fills may both come between two passes — a sale executed at or before the entry's last fill
+        #: was executed while the entry still filled. AN ENTRY ENDED BY A CANCEL ends when its end is seen (`entry_end`'s
+        #: instant: the cautious side — a sale placed again at the same Target is reduce-only, it opens nothing)
+        end = next((l for l in t["log"] if l["event"] == "entry_end"), None)
+        if end is not None:
+            fills, entry = self._fills(), own[t["prop"]["cloid"]]
+            first_sale = min((int(f["time"]) for f in fills if f.get("oid") in sold), default=None)
+            whole = D(str(entry["filled"])) >= D(str(self._sealed(t)["quantity"])) - D(str(_EPS))
+            ended_ms = max((int(f["time"]) for f in fills if f.get("oid") in self._oids(entry)),
+                           default=-1) if whole else int(end["at_ms"])
+            if first_sale is None or first_sale > ended_ms:
+                return False
+        t["log"].append(self._note("target_touched", intention_id=t["ident"]))
+        return True
+
+    def _target_grow(self, t, sales, filled, plan, szd, *, touched=False) -> None:
         """THE TARGET FOLLOWS A PREPARED ENTRY'S GROWTH (Mainnet readiness plan, M3, lot P2): when the quantity filled
         calls for a larger sale than the one resting, the one resting is cancelled and `_target_again` places the new
         one for the quantity held once none is read resting — never two Targets, as a Move Target; a growth is said
-        on the trade's message, never as an alert. A sale executed, even in part, is never replaced."""
+        on the trade's message, never as an alert. A sale executed, even in part, is never replaced — unless it executed
+        while the entry still filled (`touched`, framing 61 §5.5): ONE sale then covers the whole position held."""
         live = [o for o in sales if not o["closed"] and o["phase"] != RECONCILED and o["oid"] is not None]
-        if not live or any(o["filled"] > _EPS for o in sales):
-            return
-        want, _why = tn.target_share(D(str(filled)), self._target_plan(t, plan), szd)
-        if want is None or D(str(want)) <= max(D(str(o["qty"])) for o in live):
-            return
+        if touched and live:
+            held = self.ex.exposure().get(t["coin"], 0.0)
+            if held is UNDETERMINED or (len(live) == 1 and D(str(live[0]["qty"])) - D(str(live[0]["filled"]))
+                                        >= D(str(abs(held))) - D(str(_EPS))):
+                return
+            want = D(str(abs(held)))
+        else:
+            if not live or any(o["filled"] > _EPS for o in sales):
+                return
+            want, _why = tn.target_share(D(str(filled)), self._target_plan(t, plan), szd)
+            if want is None or D(str(want)) <= max(D(str(o["qty"])) for o in live):
+                return
         t["log"].append(self._note("target_grow", intention_id=t["ident"], qty=str(want)))
         for o in live:
             self._cancel(o["cloid"])
 
-    def _target_again(self, t, sales, plan, szd) -> None:
+    def _target_again(self, t, sales, plan, szd, *, touched=False) -> None:
         """THE TARGET RECONCILED WITH HYPERLIQUID (swing trader experience mandate, lot 1a): placed again when no sale of
         the trade rests there — READ in `frontendOpenOrders` before anything is placed, never the journal's belief —,
-        the position still open there, and no sale of the trade has executed, even in part; at most one, said by an
-        alert. A read that fails places nothing: the stop protects meanwhile."""
+        the position still open there, and no sale of the trade has executed, even in part — unless it executed while
+        the entry still filled (`touched`, framing 61 §5.5); at most one, said by an alert. A read that fails places
+        nothing: the stop protects meanwhile."""
         ident, number, coin = t["ident"], t["number"], t["coin"]
-        if any(o["filled"] > _EPS for o in sales):
+        if any(o["filled"] > _EPS for o in sales) and not touched:
             return                                          # executed: never placed again
         if any(o["oid"] is None and not o["closed"] for o in sales):
             return                                          # one not answered yet
@@ -1700,6 +1764,9 @@ class Trader:
             return
         share, _why = tn.target_share(held, self._target_plan(t, plan), szd)
         if share is None:
+            if touched:                                     # framing 61 §5.5, its written limit
+                self._say(f"{ident}:target_minimum", tn.alert(number, coin, (
+                    "Target not placed: under Hyperliquid's minimum · the stop stays")), alert=True)
             return
         price, k = tn.target_price(self._target_plan(t, plan), szd), len(sales)
         try:

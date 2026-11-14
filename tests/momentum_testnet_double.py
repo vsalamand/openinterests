@@ -28,6 +28,7 @@ real SDK's contract (memory, 2026-09).
 """
 from __future__ import annotations
 
+import time
 from decimal import ROUND_FLOOR, Decimal
 
 D = Decimal
@@ -448,11 +449,34 @@ class Mainnet:
         self.mids = {c: str(m) for c, m in mids.items()}
         self.candles = candles or {}
         self.reads: list = []
+        #: AN IDEA'S PRICES (framing 61 §5.3): 1h and 1m candles flat at the mid but `moves[(coin, interval)][t]`,
+        #: `(low, high)` or None (missing); an interval in `unread` fails; the mark is `marks`, else the mid
+        self.moves, self.unread, self.marks = {}, set(), {}
+        #: A SLOW PRICE SERVICE: each read answers after `latency` seconds — or, given a shorter `timeout`, times out then
+        self.latency = 0.0
 
-    def __call__(self, body):
+    def _prices(self, req):
+        iv, coin = req["interval"], req["coin"]
+        if iv in self.unread:
+            raise OSError("unread")
+        step, moved, flat = {"1h": 3_600_000, "1m": 60_000}[iv], self.moves.get((coin, iv), {}), self.mids[coin]
+        return [{"s": coin, "i": iv, "t": t, "T": t + step - 1, "o": lo, "h": hi, "l": lo, "c": lo, "v": "1"}
+                for t in range(-(-req["startTime"] // step) * step, req["endTime"] + 1, step)
+                if moved.get(t, 0) is not None for lo, hi in [moved.get(t) or (flat, flat)]]
+
+    def __call__(self, body, timeout=None):
         self.reads.append(body["type"])
+        if self.latency:
+            time.sleep(min(self.latency, timeout or self.latency))
+            if timeout is not None and self.latency > timeout:
+                raise TimeoutError("timed out")
         if body["type"] == "allMids":
             return dict(self.mids)
+        if body["type"] == "metaAndAssetCtxs":
+            names = sorted(self.mids)
+            return [{"universe": [{"name": n} for n in names]}, [{"markPx": self.marks.get(n, self.mids[n])} for n in names]]
+        if body["type"] == "candleSnapshot" and body["req"]["interval"] in ("1h", "1m"):
+            return self._prices(body["req"])
         if body["type"] == "candleSnapshot":
             req, step = body["req"], 4 * 3600 * 1000
             return [{"s": req["coin"], "i": "4h", "t": t, "T": t + step - 1, "o": str(c),
