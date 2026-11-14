@@ -6027,9 +6027,9 @@ ORDER_PATH_MUTATIONS = [
      "new": """        return [c for c, o in orders.items() if False and o["closed"] is None"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "an exit at the stop leaves the entry's remainder resting",
-     "old": """            t["log"].append(self._note("flat", intention_id=t["ident"]))
+     "old": """                                       ended_by=sorted(c for c, o in orders.items() if o["filled"] > _EPS)))
         self._cancel_remainder(orders)""",
-     "new": """            t["log"].append(self._note("flat", intention_id=t["ident"]))"""},
+     "new": """                                       ended_by=sorted(c for c, o in orders.items() if o["filled"] > _EPS)))"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Close leaves the entry's remainder resting",
      "old": """        self._cancel_remainder(orders)
@@ -6080,9 +6080,9 @@ ORDER_PATH_MUTATIONS = [
      "new": """        if live:"""},
     {"property": "S4", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a level crossed while the position is partly covered is never closed",
-     "old": """        if mark is not None and (mark >= level if short else mark <= level):
+     "old": """        if not reopened and mark is not None and (mark >= level if short else mark <= level):
             #: THE STOP IS THE EXIT: crossed before a protection held""",
-     "new": """        if not live and mark is not None and (mark >= level if short else mark <= level):
+     "new": """        if not reopened and not live and mark is not None and (mark >= level if short else mark <= level):
             #: THE STOP IS THE EXIT: crossed before a protection held"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Reduce leaves the entry's remainder resting",
