@@ -160,6 +160,11 @@ def test_the_builder_types_it_into_the_draft_and_empties_it(page):
     p, root, _width = page
     row = '#brisk [data-row="min_rr_at_entry"]'
     sec(p, "risk")
+    #: THE RISK, A ROW OF PLAN THAT OPENS ITS SETTINGS (Playbook page v15, ae4d36a8 via #1101, mock-ups reviewed by
+    #: Vincent 2026-10-27): its rows folded under « Risk » until it is opened
+    assert p.locator(row).is_hidden()
+    p.click("#brisktoggle")
+    assert p.locator(row).is_visible()
     assert p.locator(row).inner_text().split("\n")[:2] == ["Minimum RR at entry", "Off"]
     p.click(row)
     assert p.input_value("#blayer [data-num=v]") == ""                                  # typed empty, never « null »

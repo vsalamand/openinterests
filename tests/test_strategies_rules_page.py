@@ -350,7 +350,12 @@ def test_each_row_opens_the_settings_that_decide_it(key_page):
         segs = p.locator("#blayer [data-seg], #blayer [data-num]").evaluate_all("xs => xs.map(x => x.dataset.seg || x.dataset.num)")
         return p.inner_text(".sheeth h3"), segs
 
-    #: THE VERSION BEFORE (its first view): the order, its price rule and how long it rests
+    #: THE VERSION BEFORE (its first view): the level, then the order, its price rule and how long it rests
+    title, segs = opened("#blevel [data-rl]")
+    assert (title, segs) == ("Level", ["etrig"])
+    assert p.locator('#blayer [data-seg="etrig"] [aria-pressed=true]').inner_text() == "Key level · automatic"
+    p.click("#blayer [data-sa='0']")
+    assert store.draft(root, KEY) is None
     assert opened('#bentry [data-rr="ent-order"]') == ("Order", ["eorder", "eprice", "evalid"])
     p.click("#blayer [data-sa='1']")
     closed(p)
@@ -358,12 +363,32 @@ def test_each_row_opens_the_settings_that_decide_it(key_page):
     assert store.draft(root, KEY)["result"]["composition"]["ends"] == "contract"
     assert opened('#bentry [data-rr="ent-order"]') == ("Order", ["eorder", "eprice"])
     p.click("#blayer [data-sa='0']")
-    title, segs = opened('#bentry [data-rr="ent-conf"]')
-    assert title == "Confirmation" and segs[:2] == ["etf", "etrig"] and "ewait" not in segs and "eorder" not in segs
+    #: THE CONFIRMATION READ IN THAT FORM (Builder lot B11, 083bca78 via #1133 — cadrage 42, § 1, its rules ratified by
+    #: Vincent 2026-11-01): no row of its own — its unit is its section's Timeframe, set once for all its rules; its
+    #: rules are cards; one added is picked from its group, then its settings alone: no unit, no wait, no order
+    p.wait_for_function("(() => { const h = document.querySelector('#rsec-entry .rsech h3');"
+                        " return !!h && h.innerText.indexOf('Confirmation') === 0; })()")
+    assert p.locator('#bentry [data-rr="ent-conf"]').count() == 0
+    assert p.inner_text("#bctfseg [aria-pressed=true]") == "1H" and p.locator("#rsec-entry .kcard").count() == 1
+    title, segs = opened("#badd-entry")
+    assert (title, segs) == ("Add to Confirmation · 1H", [])
+    p.locator('#blayer .pick[data-pick="ema"][data-dir="above"]').click()
+    p.wait_for_selector('#blayer [data-seg="en"]')
+    segs = p.locator("#blayer [data-seg], #blayer [data-num]").evaluate_all("xs => xs.map(x => x.dataset.seg || x.dataset.num)")
+    assert segs == ["en"] and p.inner_text(".sheeth h3") == "Add to Confirmation · 1H"
     p.click("#blayer [data-sa='0']")
-    title, segs = opened("#blevel [data-rl]")
-    assert (title, segs) == ("Level", ["etrig"])
-    assert p.locator('#blayer [data-seg="etrig"] [aria-pressed=true]').inner_text() == "Key level · automatic"
+    #: THE LEVEL IN THAT FORM IS THE CONFIRMATION'S CARD, the Setup's Level row the Setup's alone (lot B11): the key
+    #: level's card opens the level — named, said, no setting since the engine chooses it —, never a period level's
+    #: form whose Done rewrote it silently as « close above the Weekly previous high »
+    before = store.draft(root, KEY)["selection"]["criteria"]
+    assert p.locator("#blevel").count() == 0
+    assert p.locator("#rsec-entry .kcard .knm").all_inner_texts() == ["Key level"]
+    title, segs = opened("#rsec-entry .kcard[data-li]")
+    assert (title, segs) == ("Key level", []) and p.locator("#blayer [data-sa]").all_inner_texts() == ["Remove"]
+    assert "just crossed, else nearest ahead" in p.inner_text("#blayer .sheetb")
+    p.click("#bsx")
+    closed(p)
+    assert store.draft(root, KEY)["selection"]["criteria"] == before
 
 
 @pytest.mark.parametrize("v2_page", WIDTHS, indirect=True)
@@ -381,7 +406,7 @@ def test_the_schematic_says_a_limit_at_confirm_in_its_rule_s_words(v2_page):
     p.click("#blayer [data-sa='1']")
     closed(p)
     #: on a phone its words may take two lines in the gutter
-    p.wait_for_function(f"Array.from(document.querySelectorAll('{shown} text')).map(x => x.textContent).join(' ').indexOf('Limit 1 % under the close') >= 0")
+    p.wait_for_function(f"Array.from(document.querySelectorAll('{shown} text')).map(x => x.textContent).join(' ').indexOf('Limit 1% under the close') >= 0")
     assert "At once" not in words() and p.locator(shown + " .sch-order").count() == 1
 
 
