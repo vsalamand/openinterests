@@ -20,6 +20,8 @@ OUTSIDE THE ORDER PATH, as the observed records (`observed.py`): no module of th
 reads its folder (tests/test_ideas_judge.py)."""
 from __future__ import annotations
 
+import logging
+
 import json
 import os
 from dataclasses import replace
@@ -131,7 +133,8 @@ def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=
             reading: "ev.Reading | None" = None, facts=None) -> "dict | str":
     """THE SIMPLE STRATEGY'S PLAN, THE COMPOSER'S OWN ARITHMETIC (`composer.stop_of`, `composer.target_of`, read by
     `composer._plan` too): the bound `max_over` beyond the close on the price grid; the stop of §6.4 — beyond the
-    trigger candle, the extreme of the last N candles `cs`, a key level, a share away — on its own grid; the Target in R
+    trigger candle, the extreme of the last N candles `cs`, a key level, a share away, N × ATR 14 · 1D from the bound —
+    on its own grid; the Target in R
     from the bound, or at a key level. `r` alone: the stop beyond the candle, the Target `r` times the risk."""
     ref = D(str(close))
     step = plans.price_step(ref, sz)
@@ -139,10 +142,15 @@ def plan_of(long: bool, close, candle: dict, *, max_over, r=None, sz: int, stop=
     bound = raw.quantize(step, rounding=ROUND_DOWN) if long else raw.quantize(step, rounding=ROUND_UP)
     s = stop or {"kind": "signal_extreme"}
     t = target or {"kind": "r_multiple", "r": str(r)}
-    got = composer.stop_of(s, long, candle=candle, cs=list(cs), ref=ref, step=step, r=reading, f=facts)
+    got = composer.stop_of(s, long, candle=candle, cs=list(cs), ref=ref, step=step, r=reading, f=facts, bound=bound)
     if isinstance(got, str):
         return got
+    #: NO STOP AT OR UNDER ZERO, whatever its kind (security review): refused before the price grid, and after it
+    if got <= 0:
+        return f"the stop {got:f} is at or under zero"
     sp = got.quantize(plans.price_step(got, sz))
+    if sp <= 0:
+        return f"the stop {sp:f} rounds to zero on this market's price grid"
     if (long and sp >= bound) or (not long and sp <= bound):
         return f"the stop {sp.normalize():f} is not {'under' if long else 'above'} the entry bound {bound.normalize():f}"
     tg = composer.target_of(t, long, worst=bound, stop=sp, step=step, r=reading, f=facts)
@@ -278,7 +286,12 @@ def update(book: dict, docs: list, r: ev.Reading, row: dict, *, sz: "int | None"
             book["judged"][key] = close_ms               # a final « no »: never judged again, the book not rewritten
             how[key] = {"close_ms": close_ms, "at_ms": r.at_ms, "version": d.get("version"), "unit": unit, "late": True}
             continue
-        idea, why = judge(d, r, row, sz=sz)
+        #: ONE STRATEGY'S FAILURE NEVER STOPS THE PASS (security review): judged again at the market's next pass, said
+        try:
+            idea, why = judge(d, r, row, sz=sz)
+        except Exception as exc:                            # noqa: BLE001 — isolated, never a guessed idea
+            logging.getLogger(__name__).exception("judging %s on %s", d.get("id"), r.coin)
+            idea, why = None, f"{UNDECIDED}: the judging failed ({type(exc).__name__})"
         if idea is None:
             out["why"][d["id"]] = why
             #: A CLOSE NOT READ IS JUDGED AGAIN at the market's next pass — until its unit's next close; a « no » is final

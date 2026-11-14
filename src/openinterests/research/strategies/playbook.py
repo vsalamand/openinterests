@@ -90,7 +90,9 @@ def stop_words(s: dict, long: bool) -> str:
             "extreme_n": f"{side} the {s.get('n')}-candle {'low' if long else 'high'}",
             "level": f"{side} {s.get('period')} · {NAMES.get(s.get('level'), s.get('level'))}",
             #: A SHARE OF THE TRIGGER'S CLOSE, the plan's reference (`composer.stop_of`), never of the entry (GPT review)
-            "share": f"{float(s.get('share') or 0) * 100:g} % {'below' if long else 'above'} the trigger close"}[s["kind"]]
+            "share": f"{float(s.get('share') or 0) * 100:g} % {'below' if long else 'above'} the trigger close",
+            #: FROM THE ENTRY BOUND, the option's own label (framing 61 §5.4, P1)
+            "atr": f"{s.get('mult')} × ATR 14 · 1D"}[s["kind"]]
 
 
 def target_words(t: dict) -> str:
@@ -146,7 +148,7 @@ def fiche(root, ident) -> str:
               "Trigger": [("Unit", library.unit_of(d)), ("Breakout" if long else "Breakdown", trig)],
               "Plan": [("Entry", f"Up to {float(comp['entry']['max_over']) * 100:g} % {'above' if long else 'below'} "
                                  "the trigger close"),
-                       ("Stop", stop_words(comp["stop"], long).capitalize()), ("Target", target_words(comp["target"])),
+                       ("Stop", stop_words(comp["stop"], long)), ("Target", target_words(comp["target"])),
                        ("Validity", f"{comp['validity']['n']} candles"), ("Size", library.size_words(root))]}
     cards = "".join(f'<section class="pcard scard s{k[:4].lower()}"><div class="sch">{h(k)}</div>'
                     + "".join(f'<div class="prow"><span class="pk">{h(a)}</span><span class="pv">{h(b[:1].upper() + b[1:])}'
