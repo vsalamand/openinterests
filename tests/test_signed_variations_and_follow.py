@@ -161,3 +161,77 @@ def test_unfollow_out_of_the_playbook_no_notification_its_ideas_in_markets_order
     on = {s["id"] for s in ideas.summaries(root)}                           # Markets' strategies (`trade_ideas`)
     live = {i["id"] for i in ideas.live(ideas.load(root), strategies=on)}
     assert f"short-build-up-breakdown-BTC-{C}" in live                      # its ideas still in Markets
+
+
+# -- 2b. Unfollow cuts the recommendation recaps too (Codex adversarial review of 98f31fd7, [high]) -----------------
+
+def _scene(tmp_path):
+    """SOL of « ttttt », ETH of « fade » (Divergence fade); Watching changes of both at the 14:00 close."""
+    from tests.test_recaps import CLOSE, _armed
+    from tests.test_recommendations_telegram import SOL, Scene, a_short
+    s = Scene(tmp_path, SOL, a_short("ETH", "2521.4", "2551.2", "2461.8", "0.1678", "5.00"), scan=False)
+    _armed(s.root, CLOSE, "TIA", "ttttt")
+    _armed(s.root, CLOSE, "AAVE", "fade")
+    return s
+
+
+def _follow_only(root, *ids):
+    """The user's choice, as Follow and Unfollow write it (`strategies/following.json`)."""
+    store._following_write(root, set(ids), NOW)
+
+
+def _data(root):
+    return {p.name: p.read_bytes() for p in sorted((root / "recommendations").glob("*.json"))}
+
+
+@pytest.mark.parametrize("mode", ["close", "times"])
+def test_an_unfollowed_strategy_s_recommendations_and_watching_are_never_notified_its_data_kept(tmp_path, mode):
+    from tests.test_recaps import at, pass_done, run_at, sent
+    s = _scene(tmp_path)
+    _follow_only(s.root, "ttttt")                                           # « fade » unfollowed
+    if mode == "times":
+        recaps.write(s.root, {"mode": "times", "times": ["17:30"]}, at_ms=at("12:00") * 1000)
+        pass_done(s, at("17:00") * 1000)
+        run_at(s, "17:30")
+    else:
+        s.run()
+    before = _data(s.root)
+    [text] = sent(s)
+    assert "SOL" in text and "TIA" in text                                  # the followed one still notified
+    assert "ETH" not in text and "AAVE" not in text and "Divergence fade" not in text
+    s.run()
+    assert len(sent(s)) == 1 and _data(s.root) == before                    # its recommendations kept, unsent
+
+
+def test_an_unfollowed_strategy_s_watching_alone_says_nothing_at_its_close(tmp_path):
+    from tests.test_recommendations_telegram import Scene
+    from tests.test_recaps import _armed, sent
+    from tests.test_watching_alone_at_close import LAST
+    s = Scene(tmp_path, scan=False)
+    _armed(s.root, LAST, "AAVE", "fade")
+    _follow_only(s.root, "ttttt")
+    s.run()
+    assert sent(s) == []
+    _armed(s.root, LAST, "TIA", "ttttt")
+    s.run()
+    [text] = sent(s)
+    assert "TIA · ttttt · armed" in text and "AAVE" not in text
+
+
+def test_followed_again_its_recommendation_is_notified(tmp_path):
+    from tests.test_recaps import sent
+    s = _scene(tmp_path)
+    _follow_only(s.root, "ttttt", "fade")
+    s.run()
+    [text] = sent(s)
+    assert "SOL" in text and "ETH" in text and "AAVE" in text
+
+
+def test_before_any_follow_is_written_every_strategy_s_recommendations_go_as_before(tmp_path):
+    """Nothing changes unasked (`store.following`'s own rule): no Follow ever written, the lists as they were sent."""
+    from tests.test_recaps import sent
+    s = _scene(tmp_path)
+    assert not (s.root / store.ROOT_NAME / store.FOLLOWING).exists()
+    s.run()
+    [text] = sent(s)
+    assert "SOL" in text and "ETH" in text and "AAVE" in text

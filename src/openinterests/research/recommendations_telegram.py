@@ -364,13 +364,21 @@ def _heads(rows: list) -> dict:
 WATCHING_EVENTS = ("armed", "invalidated", "expired")
 
 
+def followed(root) -> "set | None":
+    """THE STRATEGIES NOTIFIED (Vincent, 2026-11-14: « Unfollow retire du Playbook et coupe les notifications »): those
+    followed once the user has chosen — an unfollowed strategy's lists and Watching never sent, its recommendations
+    kept as written —, every one before any choice (`store.chosen`: nothing changed unasked)."""
+    from openinterests.research.strategies import store
+    return store.chosen(root)
+
+
 def watching_changed(root) -> dict:
     """{close iso: [« AAVE · Pullback in a trend · armed »]} from the armed markets' cycle (`armed.LOG`), in its order;
-    a strategy's name read once, its id when unread."""
+    a strategy's name read once, its id when unread; an unfollowed strategy's never said (`followed`)."""
     from openinterests.research.strategies import armed, store
-    names, out = {}, {}
+    names, out, on = {}, {}, followed(root)
     for e in armed.cycle(root):
-        if e.get("event") not in WATCHING_EVENTS:
+        if e.get("event") not in WATCHING_EVENTS or (on is not None and e["strategy"] not in on):
             continue
         sid = e["strategy"]
         if sid not in names:
@@ -1121,13 +1129,18 @@ class Notifier:
         return any(c.get("close_ms") == close_ms and c.get("status") == "done" for c in engine.closes(self.root))
 
     def _schedule(self, groups: dict, prefs: dict) -> tuple:
-        """`(groups to send now, the slot or None)`. A Builder scan always now. Every strategy at the global
+        """`(groups to send now, the slot or None)`. A Builder scan always now. Every strategy followed at the global
         preference's moments: no per-strategy « In recaps » switch any more (Vincent, 2026-11-14), a former list never
         read. At each close: today's lists — those held by a former schedule leave as one, with the latest close's.
         At chosen times: nothing but the slot due, one recap of what is decidable now from the closes up to it — the
         trade page's own `stale_ms` — and what changed in Watching since the previous recap."""
         scans = {k: g for k, g in groups.items() if k.startswith("scan@")}
-        closes = {k: g for k, g in groups.items() if not k.startswith("scan@") and g["recs"]}
+        #: UNFOLLOW CUTS THE NOTIFICATIONS (Vincent, 2026-11-14; Codex adversarial review of 98f31fd7): an unfollowed
+        #: strategy's rows never listed, at each close or at chosen times — its recommendations untouched
+        on = followed(self.root)
+        closes = {k: dict(g, recs=[r for r in g["recs"] if on is None or r["strategy"]["id"] in on])
+                  for k, g in groups.items() if not k.startswith("scan@")}
+        closes = {k: g for k, g in closes.items() if g["recs"]}
         if prefs["mode"] != "times":
             set_at = prefs.get("set_at_ms") or 0
             if set_at and len(closes) > 1 and any(_ms(r["issued_at"]) < set_at for g in closes.values()
