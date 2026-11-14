@@ -138,7 +138,7 @@ def test_a_save_over_an_archive_or_a_newer_version_writes_nothing_and_says_why(r
 def test_a_followed_inactive_strategy_says_it_gives_no_idea(root):
     ident = _copy(root)
     assert editor.Editor(root).follow(ident) == {"id": ident, "followed": True, "active": False}
-    html = library.playbook(root)
+    html = library.page(root)
     row = html.split(f'data-sid="{ident}"')[1].split('class="slr"')[0]
     assert "Inactive · no ideas" in row
     assert "Inactive · no ideas" not in html.split('data-sid="short-build-up-breakdown"')[1].split('class="slr"')[0]
@@ -147,12 +147,12 @@ def test_a_followed_inactive_strategy_says_it_gives_no_idea(root):
 
 # -- conformity (S2, S3) and the minor ones ------------------------------------------------------------------------------
 
-def test_the_playbook_size_is_the_profile_s_max_loss_and_the_builder_s_size_row_unchanged(root):
+def test_the_size_is_the_profile_s_max_loss_and_the_builder_s_size_row_unchanged(root):
     from openinterests.research.momentum_breakout import profile
     from openinterests.research.strategies import builder_simple
     assert library.size_words(root) == "Your risk settings"
     profile.write_risk(root, "usd", "9.65", at_ms=0)
-    assert library.size_words(root) == "Profile · $9.65" and "Profile · $9.65" in library.playbook(root)
+    assert library.size_words(root) == "Profile · $9.65"
     assert "Profile · $9.65" in playbook.fiche(root, "spot-bid-breakout")              # one size, said alike (S3)
     assert 'row("size","Size","Your risk settings",null,true)' in builder_simple.SCRIPT
 

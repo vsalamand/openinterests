@@ -358,7 +358,7 @@ def now(root, which: str, *, address, now_ms: int) -> str:
     p = profile.read_profile(root)
     figures = dict(alloc=D(str(p["allocated_usd"])) if p else None, dd=profile.read_max_drawdown(root),
                    risk=profile.read_risk(root), account=value)
-    with ui.account(address, profile.risk_steps(root)), pf.followed(root):
+    with ui.account(address, profile.risk_steps(root)):
         if which == "set":
             return set_page(**figures)
         return risk_page(**figures, free=free_margin(root, now_ms=now_ms), example=size_example(root, now_ms=now_ms))

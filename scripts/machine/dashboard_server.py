@@ -50,10 +50,13 @@ _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
 STRATEGY_PAGE_TIMEOUT_S = 2.5
 _STRATEGY_PAGE = re.compile(r"^/strategies/(?:(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?)?(?:index\.html)?(?:[?#].*)?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
-#: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook
+#: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook — and the Playbook, Portfolio's tab no
+#: more, is Library filtered on Followed (Strategies › Ideas mandate §4; `strategies.library.FOLLOWED`)
 _MOVED = {"/positions.html": "/portfolio/", "/journal.html": "/portfolio/journal/",
           "/performance.html": "/portfolio/journal/", "/profile/capital": "/portfolio/risk/",
-          "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/"}
+          "/profile/capital/": "/portfolio/risk/", "/profile/capital/index.html": "/portfolio/risk/",
+          **dict.fromkeys(("/portfolio/playbook", "/portfolio/playbook/", "/portfolio/playbook/index.html"),
+                          "/strategies/library/?followed=1")}
 
 
 def former_address(path: str):

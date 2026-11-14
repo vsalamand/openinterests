@@ -1,8 +1,8 @@
 """PORTFOLIO, THE SECOND TAB (Portfolio mandate rev. 3, §1.1 – §1.3): its page — the value, the periods, the curve,
 the positions — and the pages its one menu opens (⋯ on a phone, the account chip on a desktop): Risk, Trade journal,
-Playbook, Settings, each with its way back and the bottom bar (the v9 mockups): Positions' body
-(`trades.positions_body`), the Journal's (`trades.journal_body`), Risk's (`profile_page.risk_page`) and the Playbook's
-(`strategies.pages.catalogue_body`). The former addresses answer 301
+Settings, each with its way back and the bottom bar (the v9 mockups): Positions' body (`trades.positions_body`), the
+Journal's (`trades.journal_body`) and Risk's (`profile_page.risk_page`). The Playbook is Strategies › Library's
+« Followed » now (Strategies › Ideas mandate §4), its address sent there. The former addresses answer 301
 (`scripts/machine/dashboard_server.py`, `former_address`) and keep a page that sends on (`ui.redirect`).
 """
 from __future__ import annotations
@@ -11,24 +11,22 @@ from . import ui
 
 #: PORTFOLIO AND THE PAGES OF ITS MENU, their words (§1.9) and their addresses
 PAGES = (("Portfolio", "/portfolio/"), ("Risk", "/portfolio/risk/"), ("Trade journal", "/portfolio/journal/"),
-         ("Playbook", "/portfolio/playbook/"), ("Settings", "/portfolio/settings/"))
+         ("Settings", "/portfolio/settings/"))
 HREFS = dict(PAGES)
 #: THE FORMER PAGES, each sent on to its page: the page left at the former address
 FORMER = {"positions.html": "Portfolio", "journal.html": "Trade journal", "performance.html": "Trade journal",
-          "profile/capital/index.html": "Risk", "strategies/index.html": "Playbook"}
+          "profile/capital/index.html": "Risk"}
 
 
 def nav(current: str) -> str:
     """PORTFOLIO'S TABS, ALWAYS THERE (Vincent, UX-I2, 2026-11-12: « fais comme sur pump.fun ou Hyperliquid », never a
-    way back of its own): Portfolio · Risk · Trade journal · Playbook · Settings, the page's own — or its parent's —
+    way back of its own): Portfolio · Risk · Trade journal · Settings, the page's own — or its parent's —
     lit; the asset page's tabs (`asset_page.tabs`, `.btabs`), as links."""
     #: THE GREEN DOT ON RISK while the risk profile is not complete (§1.2) — the menus that carried it are gone
     dot = ui.DOT if ui.risk_incomplete() else ""
-    #: THE PLAYBOOK'S COUNT, the strategies followed (framing 61, N1 mockup « Playbook 2 »), when the render read it
-    count = f'<em class="pcount">{FOLLOWED}</em>' if FOLLOWED else ""
     return ('<nav class="btabs pnav" aria-label="Portfolio">'
             + "".join(f'<a href="{href[1:]}"' + (' class="on" aria-current="page"' if n == current else "")
-                      + f">{ui.h(n)}{dot if n == 'Risk' else ''}{count if n == 'Playbook' else ''}</a>"
+                      + f">{ui.h(n)}{dot if n == 'Risk' else ''}</a>"
                       for n, href in PAGES) + "</nav>")
 
 
@@ -64,10 +62,8 @@ def former(path: str) -> str:
 
 
 # -- the head of Portfolio (§1.2) ----------------------------------------------------------------------------------
-import json                                                                                  # noqa: E402
 from contextlib import contextmanager                                                        # noqa: E402
 from decimal import Decimal                                                                  # noqa: E402
-from pathlib import Path                                                                     # noqa: E402
 
 D = Decimal
 #: A READ OLDER THAN THIS IS NOT NOW'S (§1.2): every figure loads, blurred — never a former value that looks current
@@ -76,7 +72,7 @@ STALE_MS = 3 * 60_000
 PERIODS = (("24H", "day", "24h"), ("7D", "week", "7d"), ("30D", "month", "30d"), ("ALL", "allTime", "all"))
 #: THE MENU OF PORTFOLIO, A PHONE'S (§1.1): ⋯ on the value's line; Stats is a sheet of this page (lot B)
 MENU = (("Risk", "portfolio/risk/"), ("Stats", "#oistats"), ("Trade journal", "portfolio/journal/"),
-        ("Playbook", "portfolio/playbook/"), ("Settings", "portfolio/settings/"))
+        ("Settings", "portfolio/settings/"))
 #: SET MY RISK'S FIRST QUESTION (§1.5, lot C)
 SET_MY_RISK = "portfolio/risk/set/"
 #: THE RENDER'S HEAD (`scope`); none outside a render
@@ -206,8 +202,8 @@ VALUE = None
 def scope(root, address, *, now_ms: int, read=None):
     """Portfolio, rendered within, carries the head, the Stats and the trades of `root`'s account, read once; none
     after."""
-    global HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT, FOLLOWED
-    previous = HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT, FOLLOWED
+    global HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT
+    previous = HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT
     if root:
         r = reads(root, address, now_ms=now_ms, read=read)
         known = _known(r["portfolio"], now_ms)
@@ -219,47 +215,10 @@ def scope(root, address, *, now_ms: int, read=None):
         FUNDING, NOW_MS = r["funding"], now_ms
         #: SPOT, read with the head: a read older than the head's staleness is not now's
         SPOT = r["spot"] if r["spot"] and now_ms - int(r["spot"].get("at_ms") or 0) <= STALE_MS else None
-        FOLLOWED = _count(root)
     try:
         yield
     finally:
-        HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT, FOLLOWED = previous
-
-
-#: HOW MANY STRATEGIES THE USER FOLLOWS, for the Playbook's tab (`followed`); None unread — no count, never 0 guessed
-FOLLOWED = None
-
-
-@contextmanager
-def followed(root):
-    """The pages rendered within count the strategies `root`'s user follows (`strategies.store.following`), read once;
-    the former count after. A store that does not read: no count."""
-    global FOLLOWED
-    previous, FOLLOWED = FOLLOWED, _count(root)
-    try:
-        yield
-    finally:
-        FOLLOWED = previous
-
-
-#: THE STORE'S LIST OF THE STRATEGIES FOLLOWED (`strategies.store.FOLLOWING`), read as a file: nothing of this package
-#: imports the strategies package (tests/test_strategies_guard.py); its count equals the store's (a test compares them)
-FOLLOWING_FILE = ("strategies", "following.json")
-
-
-def _count(root) -> "int | None":
-    """`len(store.following(root))` without the store: the list written at the first follow, else — as the store — the
-    strategies in service (`activations.observed`)."""
-    if not root:
-        return None
-    try:
-        path = Path(root).joinpath(*FOLLOWING_FILE)
-        if path.exists():
-            return len(set(json.loads(path.read_text())["following"]))
-        from openinterests.research import activations
-        return len(activations.observed(root))
-    except Exception:                                   # noqa: BLE001 — a tab without its count rather than no page
-        return None
+        HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT = previous
 
 
 def _known(pf, now_ms: int) -> bool:

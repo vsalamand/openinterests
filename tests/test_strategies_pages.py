@@ -22,7 +22,8 @@ def test_one_page_per_strategy_its_builder_and_the_list_without_versions(tmp_pat
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == kept   # read-only
     #: and Profile › Notifications, rendered with them (Notifications framing, rev 2.1): it names the strategies in service
     #: AND THE FOUR PARTS' NEW STRATEGY (Trade Ideas mandate §6.4)
-    assert set(files) == {"portfolio/playbook/index.html", "strategies/index.html", "strategies/edit/index.html", "strategies/preview/index.html",
+    assert set(files) == {"portfolio/playbook/index.html", "strategies/index.html", "strategies/library/index.html",
+                          "strategies/edit/index.html", "strategies/preview/index.html",
                           "strategies/momentum-breakout-swing/edit/index.html", "profile/notifications/index.html",
                           "strategies/new/index.html"}
     #: THE PLAYBOOK OF THE FOUR PARTS lists Momentum Inactive, greyed (Trade Ideas mandate §6.1)
