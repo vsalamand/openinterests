@@ -134,6 +134,14 @@ def test_opened_from_ideas_strategies_stays_lit():
     assert '<a class="on" href="strategies/">Strategies</a>' in _page(idea="btc-short")
 
 
+def test_the_list_s_signature_says_the_follows_its_filters_read():
+    """A PAGE LEFT OPEN REDRAWS ITS LIST WHEN THE FOLLOWS CHANGE, the ideas unchanged: its signature says them — what it
+    shows after its minute is what the server renders now."""
+    sig = lambda f: re.search(r'id="oilist" data-sig="([^"]*)"', idea_list.section(  # noqa: E731
+        LIVE, {}, strategies=STRATS, states={}, follows=f, now_ms=NOW)).group(1)
+    assert len({sig(None), sig([SHORT]), sig([SHORT, LONG]), sig([])}) == 4
+
+
 def test_the_following_list_is_read_as_the_store_writes_it(tmp_path):
     from openinterests.research.strategies import store
     assert idea_list.followed(tmp_path) is None                         # none chosen: every strategy in service

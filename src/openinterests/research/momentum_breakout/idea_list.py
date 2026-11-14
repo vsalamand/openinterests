@@ -75,7 +75,9 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
     data = {"strategies": [{"id": s["id"], "name": s["name"]} for s in strategies or ()], "followed": follows,
             "off": off}
     blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
-    sig = "|".join(i["id"] for i in listed) + f"/{opened or ''}/{len(off)}"
+    #: AND THE FOLLOWS ITS FILTERS READ: a change of them alone redraws it, its filters applied again
+    sig = ("|".join(i["id"] for i in listed) + f"/{opened or ''}/{len(off)}"
+           + ("/f:*" if follows is None else "/f:" + ",".join(sorted(follows))))
     return (f'<section class="rd ilist" id="oilist" data-sig="{h(sig)}"><div class="chd"><span class="ctitle"><span class="ctn">Ideas</span>'
             '</span></div><div class="cdsc" data-said>All strategies</div>'
             f'<div class="irows">{rows}</div>'

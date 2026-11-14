@@ -241,3 +241,25 @@ def test_the_minute_s_refresh_updates_the_columns_in_place_keeping_filters_and_s
         assert p.evaluate("window.scrollY") == 400
     finally:
         site.close_()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_the_minute_s_refresh_takes_the_follows_the_server_renders_now(tmp_path, sdk_types, browser):
+    """WHAT THE PAGE SHOWS AFTER ITS MINUTE IS WHAT THE SERVER RENDERS NOW: a strategy unfollowed in another tab leaves
+    « Followed » at the next minute, without a reload."""
+    site = Site(tmp_path)
+    try:
+        p = site.open(browser, clock=True)
+        p.evaluate("localStorage.clear()")
+        p.click('[data-f="followed"]')
+        assert shown(p, "long") == ["BTC", "SOL"]
+        p.evaluate("window.oiLoaded = 1")
+        store.unfollow(site.s.root, SPOT, now="2026-11-14T00:00:00Z")          # another tab
+        site.render()
+        p.clock.run_for(61_000)
+        p.wait_for_function("""[].filter.call(document.querySelectorAll('[data-side="long"] .irow'),
+            function(r){return r.offsetParent;}).length === 1""", timeout=10000)
+        assert shown(p, "long") == ["SOL"] and p.evaluate("window.oiLoaded") == 1
+    finally:
+        site.close_()

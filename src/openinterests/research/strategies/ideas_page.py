@@ -253,9 +253,10 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 //: THE FOLLOWS NOW (the library's own source, `/api/strategies`): a Follow made in the library counts at once
 fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
   if(!j||!j.library)return;D.followed=Object.keys(j.library).filter(function(k){return j.library[k].followed&&!j.library[k].archived;});apply();}).catch(function(){});
-//: THE MINUTE IN PLACE (`ui.LIVE_JS`, `again`): the columns and their data swapped, the filters, the tab, the scroll kept
-window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var f=D.followed,e=R.querySelector(".iend[open]");
-  R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();D.followed=f;var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
+//: THE MINUTE IN PLACE (`ui.LIVE_JS`, `again`): the columns and their data swapped — the follows the server renders now
+//: included —, the filters, the tab, the scroll kept
+window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var e=R.querySelector(".iend[open]");
+  R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
   if(c&&m)m.innerHTML=c.innerHTML;apply();if(window.oiTimes)window.oiTimes();return true;};
 apply();})();"""
 
