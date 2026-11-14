@@ -800,10 +800,17 @@ def money_signed(x) -> str:
     """« −$2.4M », « +$349.7K », « +$812 »."""
     x = D(str(x))
     sign, a = ("−" if x < 0 else "+" if x > 0 else ""), abs(x)
-    for unit, size in (("B", D(10) ** 9), ("M", D(10) ** 6), ("K", D(10) ** 3)):
+    #: THE UNIT CHOSEN ON THE ROUNDED VALUE (framing 61, Vincent's small items): never « $1000.0K »
+    units = (("B", D(10) ** 9), ("M", D(10) ** 6), ("K", D(10) ** 3))
+    for i, (unit, size) in enumerate(units):
         if a >= size:
-            return f"{sign}${(a / size).quantize(D('0.1'), rounding=ROUND_HALF_UP)}{unit}"
-    return f"{sign}${a.quantize(D(1), rounding=ROUND_HALF_UP)}"
+            q = (a / size).quantize(D("0.1"), rounding=ROUND_HALF_UP)
+            if q >= 1000 and i:
+                unit, size = units[i - 1]
+                q = (a / size).quantize(D("0.1"), rounding=ROUND_HALF_UP)
+            return f"{sign}${q}{unit}"
+    q = a.quantize(D(1), rounding=ROUND_HALF_UP)
+    return f"{sign}${(a / 1000).quantize(D('0.1'), rounding=ROUND_HALF_UP)}K" if q >= 1000 else f"{sign}${q}"
 
 
 def pct_signed(share) -> str:

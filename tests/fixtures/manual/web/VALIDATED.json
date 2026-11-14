@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "75bcf84d5103363a2bd95fafc8817435429dcc8b6f1aeee0bb10206cd65ec7b6",
-  "asset-empty": "d9df9f3fb2d7265a09993fac45f1859b11af3b4f01cb79cfe0580dbaf7a6bf7a",
-  "asset-history": "4f704d166ea24b64e7e48b6a3035e5eb06f9b5f68a769ff1dd2c9f7ede721427",
-  "asset-order-on-the-book": "83155b7b0950e480753dd6b3b27965682ada39fdca426f975d6e04fe2fcdbc86",
-  "asset-position": "4a150a9ab17841ab1f16acb3844b4080f94ca4e962e05e561fce491e8ddc317f",
-  "asset-prepared": "125ec1ade1af103714480c7ff45b32f5a58a3f7341d6e9ba9d9958b17943308d"
+  "asset-confirm": "a7e9104fdc66fa41aa08ca69603e1ffa4b5025936a610f4b038056c6e7a09e67",
+  "asset-empty": "5d19a38497ad16fb25357adbc96d02fd93f2a28c5e2b495117b42ec8d9aed0cc",
+  "asset-history": "f777aa85a2b2904d3cd9cc77de4fe3c14dc2b2bca5930ab4b96f14cbc817d99c",
+  "asset-order-on-the-book": "7a4ebee5b8cedcb2db470b69aabe71a3786b11fe52c299c5167d5d5419fdd57f",
+  "asset-position": "7311e795f5d6ff8827355f6590754c1e8a1702581ee0a2fec56e411facaabecc",
+  "asset-prepared": "07043ebdac08f6f1f4dacdaa6debcfea69b3182e69bee00a9ee139772a3b6a6b"
  },
  "validated": {
   "by": "Vincent",
@@ -283,5 +283,21 @@
   "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
   "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "compact_money_boundary_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je ratifie le réépinglage des neuf références de #1316 sur ade8603c. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1316: unit chosen after rounding, no visible change (76 captures identical)",
+  "head": "ade8603c",
+  "status": "validated by Vincent, 2026-11-14"
  }
 }

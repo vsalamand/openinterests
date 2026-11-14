@@ -240,8 +240,8 @@
   "profile-notifications-close": "2ed212791069adec85bdf224d9650b5d8a184cce9215a85eb22042d1b9c66287",
   "profile-notifications-times": "86bad0327df1be88ae79638261eddbcf5a2d912e01c0f6e8de00092a1f156f22",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
-  "screener-0601": "e5f124aa15fdca6ce5fb04facce853eff40f70c0dc1db54b8d71519d817dba69",
-  "screener": "7a36d40064f73709956913d6f367476101b130e886dce1fb3ee6e9e6856a7274",
+  "screener-0601": "4f5f99e9c16f3a6ed626055010a860a69a783e4359755012d5a4be64930e986f",
+  "screener": "08f077f21c5f22ad7ad828526ef14640f3c06305a655d412b0368cb939bd1d8b",
   "search": "4b3b835f1aa7ce460491e7dba39b1e25910117dad38490b305ca8beb2376a98c",
   "trade-closed": "ccfdb4a38118269d40b88758f3a30f54a230d063e13b8c9c7dc8ea3a606c4254"
  },
@@ -614,5 +614,17 @@
   "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
   "head": "cb6a8dae",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "compact_money_boundary_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je ratifie le réépinglage des neuf références de #1316 sur ade8603c. »",
+  "pages": [
+   "screener",
+   "screener-0601"
+  ],
+  "from": "PR #1316: unit chosen after rounding, no visible change (76 captures identical)",
+  "head": "ade8603c",
+  "status": "validated by Vincent, 2026-11-14"
  }
 }
