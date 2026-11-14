@@ -1451,7 +1451,10 @@ class Trader:
             self._say(f"{ident}:unprotected", tn.alert(number, coin, (
                 f"position NOT protected — the stop at {want} was not accepted "
                 f"({res.get('why') or res['outcome']}); retrying")), alert=True)
-        if mark is not None and (mark >= level if short else mark <= level):
+        #: AFTER THE FLAT READING, ONE BUDGET (Codex adversarial review of S3): what the remainder reopened is closed by
+        #: `_exit_again`, bounded — never also here, every cycle
+        reopened = any(l["event"] == "flat" for l in t["log"])
+        if not reopened and mark is not None and (mark >= level if short else mark <= level):
             #: THE STOP IS THE EXIT: crossed before a protection held for the whole position (S4), the
             #: position is closed reduce-only, sized by a fresh reading.
             try:
@@ -1674,7 +1677,9 @@ class Trader:
         #: the remainder reopens after it is protected and exited again (`_manage_one`) —, the remainder cancelled
         #: first; the reduce-only orders only once the entry reads terminal, its fills reconciled with the flat reading
         if not any(l["event"] == "flat" for l in t["log"]):
-            t["log"].append(self._note("flat", intention_id=t["ident"]))
+            #: the orders that ENDED the trade, as the flat reading finds them filled — never a clock compared
+            t["log"].append(self._note("flat", intention_id=t["ident"],
+                                       ended_by=sorted(c for c, o in orders.items() if o["filled"] > _EPS)))
         self._cancel_remainder(orders)
         if any(o.get("intent") == "open" and o["closed"] is None and o["phase"] != RECONCILED
                for o in orders.values()):
@@ -1690,23 +1695,31 @@ class Trader:
         short = tn.is_short(plan)
         #: THE NET, AFTER THE FUNDING REALLY PAID (Vincent, 2026-10-14, « ok sur tout »): unread, unknown
         res = tn.net_result(fills, self._funding(fills), coin=t["coin"], stop=plan["initial_stop"], short=short)
+        #: THE EXIT'S REASON IS THE ONE THAT ENDED THE TRADE (Codex adversarial review of S3): only the orders filled by
+        #: the flat reading say it — a close pressed, a stop executing, on what the remainder reopened after it never do;
+        #: their fills still count in the result
+        flat = next((l for l in t["log"] if l["event"] == "flat"), None)
+        if flat is not None and flat.get("ended_by") is not None:
+            ro = {c: o for c, o in orders.items() if c in set(flat["ended_by"])}
+        else:
+            ro = orders
         yours = {l["cloid"] for l in t["log"] if l["event"] == "close_sent"}
         #: A CLOSE BY THE RULE AFTER THE FILL IS SAID BY ITS RULE (lot 6b), never « closed by you »
         ruled = {l["cloid"]: l["rule"] for l in t["log"] if l["event"] == "close_sent" and l.get("rule")}
-        by_rule = [ruled[c] for c, o in orders.items() if c in ruled and o["filled"]]
-        by_you = [o for c, o in orders.items() if c in yours and c not in ruled and o["filled"]]
+        by_rule = [ruled[c] for c, o in ro.items() if c in ruled and o["filled"]]
+        by_you = [o for c, o in ro.items() if c in yours and c not in ruled and o["filled"]]
         #: A CLOSE FOR ITS MARGIN IS SAID SO (review of #894: it read « stop crossed before protection »)
         margin_bounds = {int(l["boundary"]) for l in t["log"] if l["event"] == "close"
                          and str(l.get("why", "")).startswith("margin: ") and l.get("boundary") is not None}
-        for_margin = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"] and c not in yours
+        for_margin = [o for c, o in ro.items() if o.get("intent") == "close" and o["filled"] and c not in yours
                       and o.get("boundary") is not None and int(o["boundary"]) in margin_bounds]
         again = {int(l["boundary"]) for l in t["log"] if l["event"] == "close" and l.get("why") == REOPENED}
-        closers = [o for c, o in orders.items() if o.get("intent") == "close" and o["filled"]
+        closers = [o for c, o in ro.items() if o.get("intent") == "close" and o["filled"]
                    and c not in yours and o not in for_margin
                    and (o.get("boundary") is None or int(o["boundary"]) not in again)]
-        stops = [o for o in orders.values() if is_a_stop(o) and o["filled"]]
+        stops = [o for o in ro.values() if is_a_stop(o) and o["filled"]]
         #: THE TARGET SALE IS THE EXIT (Vincent, 2026-10-07: « tout vendre à la Target »)
-        sold_at_target = [o for o in orders.values() if o.get("kind") == "take_profit" and o["filled"]]
+        sold_at_target = [o for o in ro.values() if o.get("kind") == "take_profit" and o["filled"]]
         margin_why = next((str(l.get("why", "")) for l in reversed(t["log"]) if l["event"] == "close"
                            and str(l.get("why", "")).startswith("margin: ")), "")
         reason = ("closed by you" if by_you else by_rule[-1] if by_rule else

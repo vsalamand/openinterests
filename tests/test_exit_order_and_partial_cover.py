@@ -246,3 +246,62 @@ def test_a_reopened_position_no_close_can_fill_is_tried_five_times_then_alerted_
     assert len([c for c in _closes(s.tn, short) if c["sz"] == 40.0]) == T.MAX_CLOSE_ATTEMPTS
     [alert] = [x for x in s.tn.sent if "reopened after the exit" in x]
     assert alert.startswith("⚠️") and "40" in alert
+
+
+# -- Codex adversarial review of this fix (2026-11-14): one budget for every close after the flat reading; the exit's
+#    reason is the one that ended the trade, never a recovery fill ------------------------------------------------------
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_after_the_flat_reading_the_crossed_level_close_never_bypasses_the_budget(tmp_path, sdk_types, short):
+    """A reopened position, its new stop refused and the level crossed, no close ever filling: the crossed-level close
+    of `_protect` used to send every cycle on its own; every close after the flat reading shares one budget."""
+    from openinterests.research.momentum_breakout import trader as T
+    s, entry = _partly(tmp_path, short=short)
+    s.tn.book.cancel_noop.add(entry)
+    s.tn.tick("3.75" if short else "3.10")
+    for _ in range(2):
+        s.tn.cycle()
+    assert s.tn.held() == 0
+    _refuse_triggers(s.tn)
+    s.tn.book.ioc_fraction = D(0)
+    s.tn.book.fill_part(entry, 40, px="3.45")              # reopened while the price is beyond the stop
+    for _ in range(T.MAX_CLOSE_ATTEMPTS + 6):
+        s.tn.cycle()
+    assert len([c for c in _closes(s.tn, short) if c["sz"] == 40.0]) == T.MAX_CLOSE_ATTEMPTS
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_a_retained_stop_filling_what_reopened_after_a_target_exit_never_rewrites_target(tmp_path, sdk_types, short):
+    s, entry = _partly(tmp_path, short=short)
+    s.tn.book.cancel_noop.add(entry)
+    s.tn.tick("3.09" if short else "3.63")                  # the Target sale executes: flat
+    for _ in range(3):
+        s.tn.cycle()
+    assert s.tn.held() == 0
+    s.tn.tick("3.45")
+    s.tn.book.fill_part(entry, 40, px="3.45")               # the remainder reopens 40
+    s.tn.cycle()
+    s.tn.tick("3.75" if short else "3.10")                  # the stop kept for them executes
+    for _ in range(3):
+        s.tn.cycle()
+    _ends_once_the_remainder_is_cancelled(s, entry, short)
+    assert s.tn.log("closed")[0]["outcome"] == "target"
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_close_pressed_while_a_reopen_is_exited_never_rewrites_the_exit_reason(tmp_path, sdk_types, short):
+    s, entry = _partly(tmp_path, short=short)
+    s.tn.book.cancel_noop.add(entry)
+    s.tn.tick("3.75" if short else "3.10")                  # through the stop: flat
+    for _ in range(2):
+        s.tn.cycle()
+    s.tn.tick("3.45")
+    s.tn.book.ioc_fraction = D(0)                           # the reopen's close finds nobody yet
+    s.tn.book.fill_part(entry, 40, px="3.45")
+    s.tn.cycle()
+    ask_close(s)
+    s.tn.book.ioc_fraction = D(1)
+    for _ in range(3):
+        s.tn.cycle()
+    _ends_once_the_remainder_is_cancelled(s, entry, short)
+    assert s.tn.log("closed")[0]["outcome"] == "stop"
