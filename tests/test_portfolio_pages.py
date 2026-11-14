@@ -73,7 +73,7 @@ def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
     assert '<a href="portfolio/journal/" class="on" aria-current="page">Trade journal</a>' in page
     home = portfolio_page.frame("Portfolio", "<p>y</p>")
     assert portfolio_page.nav("Portfolio") in home and "‹ Back" not in home and "pviews" not in home and "ptitle" not in home
-    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Playbook", "Settings"]
+    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Settings"]
     assert portfolio_page.file_of("Portfolio") == "portfolio/index.html"
 
 
@@ -88,7 +88,7 @@ def test_the_render_writes_the_pages_and_the_former_pages(tmp_path):
     files = trades.pages([], root=None, capture=None, marks={}, account=None, address=None)
     files.update(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=0))
     files.update(strategy_pages.render(None))
-    for name in ("Portfolio", "Trade journal", "Risk", "Playbook"):
+    for name in ("Portfolio", "Trade journal", "Risk"):
         assert '<a class="on" href="portfolio/">Portfolio</a>' in files[portfolio_page.file_of(name)], name
     for former, view in portfolio_page.FORMER.items():
         assert f'url={portfolio_page.HREFS[view]}"' in files[former], former

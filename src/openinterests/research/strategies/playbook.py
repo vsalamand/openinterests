@@ -1,14 +1,18 @@
-"""A SIMPLE STRATEGY'S PAGES (`docs/machine/IDEAS-MANDATE.md` §6; framing 61 §4, mockups S2–S3): Portfolio › Playbook,
-the strategy's page and its Builder.
+"""STRATEGIES' PAGES (`docs/machine/IDEAS-MANDATE.md` §6; framing 61 §4, mockups S2–S3): Ideas, the library, a simple
+strategy's page and its Builder.
 
-- THE PLAYBOOK: the strategies followed, their plans side by side, Unfollow (`library.playbook`); none created there.
+- IDEAS (`ideas_page.page`) at the top bar's `/strategies/`; THE LIBRARY (`library.page`) at `/strategies/library/`
+  (Strategies › Ideas mandate §2, §4): Portfolio's Playbook is its « Followed » toggle now, its former address sent
+  there; every way back from a strategy (its page's « Strategies › », a new strategy's Cancel, Archive, Delete,
+  Restore, an address no page answers) lands on the library.
 - THE STRATEGY'S PAGE: « Strategies › », its name, side, unit, evaluation and trades; its actions at the top by
   ownership — the owner Follow · Edit · Duplicate · Archive · Delete, anyone else Follow · Duplicate —, Archive and
   Delete confirmed in the page; its Conditions by question, its Trigger, its Plan. No action reads or touches an order or
   a position.
 - THE BUILDER: Conditions · Trigger · Plan (`builder_simple`), one Cancel and one Save for the whole edit.
 
-A renderer: it reads the store and the trades, never the ideas' folder; it decides nothing (the editor writes)."""
+A renderer: it reads the store, the trades and — for the library's live ideas — the ideas' book; it decides nothing
+(the editor writes)."""
 from __future__ import annotations
 
 import re
@@ -16,7 +20,6 @@ from urllib.parse import quote
 from html import escape as h
 
 from openinterests.research.momentum_breakout import readings, ui
-from openinterests.research.momentum_breakout.portfolio_page import nav as _nav
 
 from . import store
 
@@ -32,12 +35,6 @@ def _latest(root, ident) -> "dict | None":
 def sub(d: dict) -> str:
     comp = d["result"]["composition"]
     return f"{comp['direction'].capitalize()} · {UNIT[comp['configuration']['timeframe']]}"
-
-
-def page(root) -> str:
-    """Portfolio › Playbook: its tabs, then the strategies followed (S2)."""
-    from . import library
-    return _nav("Playbook") + '<div class="pf spf">' + library.playbook(root) + "</div>"
 
 
 def _part(c: dict) -> tuple:
@@ -138,7 +135,7 @@ def fiche(root, ident) -> str:
             if trades else "0 trades")
     archived = store.archived(root, ident)
     state = "Archived" if archived else library.state_words(root, ident)
-    head = (f'<a class="scrumb" href="strategies/">Strategies ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
+    head = (f'<a class="scrumb" href="strategies/library/">Strategies ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
             f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}'
             f'{"" if archived else library.idle(root, ident)}</div>')
     comp = d["result"]["composition"]
@@ -163,7 +160,7 @@ def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     src = ident or copy_of
     base = _latest(root, src) if src and store.simple(root, src) else None
     name = store.name(root, ident) if ident else store.copy_name(root, copy_of) if copy_of else ""
-    back = f"strategies/{ident or copy_of}/" if src else "strategies/"
+    back = f"strategies/{ident or copy_of}/" if src else "strategies/library/"
     #: THE VERSION THE EDIT STARTS FROM (lot 4 review, IMPORTANT 4): a Save over a newer one is refused, never written
     version = (base or {}).get("version") if ident else None
     return builder_simple.page(root, ident, base, name=name, active=bool(ident) and ident in store.observed(root),
@@ -179,9 +176,9 @@ def _css() -> tuple:
 
 
 def addresses(root) -> list:
-    """Every address `page_at` answers: the library, the new strategy's Builder, each simple strategy's page, its
-    owner's Builder and its copy's."""
-    out = ["strategies/", "strategies/new/"]
+    """Every address `page_at` answers: Ideas, the library (Strategies › Ideas mandate §2), the new strategy's Builder,
+    each simple strategy's page, its owner's Builder and its copy's."""
+    out = ["strategies/", "strategies/library/", "strategies/new/"]
     for s in store.strategies(root):
         if not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
@@ -219,29 +216,36 @@ def missing(root, address: str) -> tuple:
     m = _ADDRESS.match(rel if rel.endswith("/") else rel + "/")
     ident = m["id"] if m else None
     if not ident or ident == "new":
-        return 404, "/strategies/"
+        return 404, "/strategies/library/"
     try:
         if store.archived(root, ident):
             return 410, f"/strategies/{ident}/"
-        return 404, "/strategies/"
+        return 404, "/strategies/library/"
     except store.StoreRefusal:
         from pathlib import Path
         gone = any((Path(root) / store.ROOT_NAME / ".deleted").glob(f"{ident}.*"))
-        return (410 if gone else 404), "/strategies/"
+        return (410 if gone else 404), "/strategies/library/"
 
 
-def files(root, *, only: "str | None" = None) -> dict:
-    """The library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's Builder —
-    the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
-    from . import library
+def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> dict:
+    """Ideas, the library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's
+    Builder — the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
+    import time
+    from . import ideas_page, library
     LIST_CSS, BUILDER_CSS = _css()
     out = {}
     for rel in ([only] if only else addresses(root)):
         m = _ADDRESS.match(rel)
         ident, kind = m["id"], m["kind"]
         if ident is None:
-            #: THE LIBRARY AT ITS ADDRESS (S1), the top bar's « Strategies » (N1): its own title, none in a phone's bar
-            html = ui.shell("Strategies", "Strategies", LIST_CSS + library.page(root), heading=False)
+            #: IDEAS AT THE TOP BAR'S « Strategies » (Strategies › Ideas mandate §2): its own title, none in a phone's bar
+            html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(
+                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
+        elif ident == "library":
+            #: THE LIBRARY AT ITS OWN ADDRESS (§2), « Ideas · Library » beside the title
+            #: ITS « LIVE IDEAS » READ AT THE SAME INSTANT AS IDEAS: the same ideas, the same figures
+            html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(
+                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
         elif ident == "new":
             html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None), heading=False)
         elif kind == "simple":
@@ -266,11 +270,11 @@ function fail(m){if(window.oiUI&&oiUI.toast)oiUI.toast(false,typeof m==="string"
 var SAY={archive:["Archive","It stops producing ideas. Open positions and orders are not touched."],
  delete:["Delete","It is removed with its versions. Open positions and orders are not touched."]};
 document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-act]");
- if(b){var a=b.dataset.act,id=b.dataset.id;if(a==="restore"){b.disabled=true;post(id,"restore").then(function(){location.href="/strategies/";}).catch(function(m){b.disabled=false;fail(m);});return;}
+ if(b){var a=b.dataset.act,id=b.dataset.id;if(a==="restore"){b.disabled=true;post(id,"restore").then(function(){location.href="/strategies/library/";}).catch(function(m){b.disabled=false;fail(m);});return;}
   var s=SAY[a];box.innerHTML="<b>"+s[0]+" "+esc(b.dataset.name)+"?</b><p>"+s[1]+'</p><div class="sca"><button type="button" class="btn ghost" data-no>Cancel</button>'+
    '<button type="button" class="btn pri" data-yes="'+a+'" data-id="'+esc(id)+'">'+s[0]+"</button></div>";show(true);box.querySelector("[data-yes]").focus();return;}
  if(e.target.closest("[data-no]")){show(false);return;}
- var y=e.target.closest("[data-yes]");if(y){y.disabled=true;post(y.dataset.id,y.dataset.yes).then(function(){location.href="/strategies/";}).catch(function(m){y.disabled=false;show(false);fail(m);});}});
+ var y=e.target.closest("[data-yes]");if(y){y.disabled=true;post(y.dataset.id,y.dataset.yes).then(function(){location.href="/strategies/library/";}).catch(function(m){y.disabled=false;show(false);fail(m);});}});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&box)show(false);});})();</script>"""
 
 CSS = """<style>

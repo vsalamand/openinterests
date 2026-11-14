@@ -164,7 +164,7 @@ def test_the_capital_beside_the_account_amber_only_above_it(tmp_path, monkeypatc
     assert profile_page.free_margin(tmp_path, now_ms=NOW + pf.STALE_MS + 1) is None
 
 
-# -- the Trade journal, the Playbook's count ------------------------------------------------------------------------
+# -- the Trade journal ----------------------------------------------------------------------------------------------
 
 def test_a_desktop_s_trade_journal_is_a_table_like_trade_history():
     t = {"coin": "BTC", "side": "Long", "entry": D("76621"), "exit": D("80001"), "size": D("0.00385"),
@@ -182,19 +182,6 @@ def test_a_desktop_s_trade_journal_is_a_table_like_trade_history():
     assert rows[1][2].endswith('<span class="sec">−0.99R</span>') and rows[0][2].endswith('<span class="sec">—</span>')
     assert 'data-jf="">All</button>' in html and 'data-jf="s">Strategies</button>' in html and "jnone" not in html
     assert html.index('class="row hold jrow"') < html.index('class="jt jj"')                # a phone's list kept
-
-
-def test_the_playbook_tab_counts_the_strategies_followed_as_the_store_does(tmp_path):
-    from openinterests.research import ideas
-    from openinterests.research.strategies import store
-    ideas.install(tmp_path, now_iso="2026-11-13T09:00:00.000Z")
-    assert pf._count(tmp_path) == len(store.following(tmp_path)) > 0                       # before the first follow
-    store.unfollow(tmp_path, sorted(store.following(tmp_path))[0], now="2026-11-13T09:01:00.000Z")
-    assert pf._count(tmp_path) == len(store.following(tmp_path))                             # the list written
-    with pf.followed(tmp_path):
-        tabs = pf.nav("Portfolio")
-    assert f'>Playbook<em class="pcount">{len(store.following(tmp_path))}</em></a>' in tabs
-    assert "pcount" not in pf.nav("Portfolio") and pf._count(tmp_path / "none") == 0
 
 
 # -- Search's markets -------------------------------------------------------------------------------------------------

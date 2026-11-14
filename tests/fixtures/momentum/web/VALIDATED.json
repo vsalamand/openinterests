@@ -232,16 +232,16 @@
   "plan-after-the-fill": "cfb65830df59bdabcc4ef18c29c12bda74cf8d8daf5a2da671e700b4a2c343ba",
   "plan-before-the-trade": "990f46ed3825237dc361cf01cd31afb82a053461c6f6cbb348f37ade25bf2edc",
   "plan-valid-again": "564668b0f4f1be7878afa785a5af39c2e99e3056575ca2997f39cf9128169153",
-  "portfolio-risk-set": "912d67e6435e3fcedebb32f389a109967a54e32f6f2f8b8cb2b53785834c94c2",
-  "portfolio-risk": "a8a0e2091837d8e5d94e107193ee1c76f48ae4f0b6a7966f6bf970e606f18bf4",
-  "portfolio-settings": "62fb3878083ade44c880f9762938b356c920b85a495ac075ab19399602804ba4",
+  "portfolio-risk-set": "329839164848ae0b28954f22e11a8d744d6d10df433562fcd099c8b1d869b753",
+  "portfolio-risk": "e4c65ace7bcd8b3b81be335c1179f22d46ee03c4cb0936da0fbee00bb007a01f",
+  "portfolio-settings": "685d3157d675d81c851f102a3a59e88a03530f863a63b7ba01cea605cf7ddf74",
   "position-sui": "a58f6cf341075aa3f11f094e96814874724f85fe91e1b537b0073c21aa4a9d94",
   "positions": "52c85ab8d3214d1745cc003af14704833d720a08a654e4a4bc41a7595564bb69",
-  "profile-notifications-close": "7086832c2a769e7456fe78311f62ee3bc465a0c9121f250edc9b1fd8556c9305",
-  "profile-notifications-times": "206b8b59642314478080cf07adad526b5b79d5b0d347c1039404ed94f0fa6005",
+  "profile-notifications-close": "e736129859fae7992c3f02cd963496482c88089d4f5cd433a66ad242f9cfe0d6",
+  "profile-notifications-times": "fa25d06bc7dcad214f2c7f5aae5dc694b54915b2b3817d0f2b17c169a9e72d51",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
-  "screener-0601": "4f5f99e9c16f3a6ed626055010a860a69a783e4359755012d5a4be64930e986f",
-  "screener": "08f077f21c5f22ad7ad828526ef14640f3c06305a655d412b0368cb939bd1d8b",
+  "screener-0601": "06ab9b6493bba32b2eb015c06544c41e15722a1ff1d3bbfa0fe6b44b7d6538cc",
+  "screener": "0c332cbe3eab1e73bd7aeca723928d8c9be1dada4c07664080dac90cae2d0dd3",
   "search": "4b3b835f1aa7ce460491e7dba39b1e25910117dad38490b305ca8beb2376a98c",
   "trade-closed": "ccfdb4a38118269d40b88758f3a30f54a230d063e13b8c9c7dc8ea3a606c4254"
  },
@@ -637,6 +637,23 @@
   ],
   "from": "signed variations and one Follow setting (Notifications page without « In recaps »), 2026-11-14",
   "head": "e20c5bba",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "portfolio-risk",
+   "portfolio-risk-set",
+   "portfolio-settings",
+   "profile-notifications-close",
+   "profile-notifications-times",
+   "screener",
+   "screener-0601"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015",
   "status": "validated by Vincent, 2026-11-14"
  }
 }

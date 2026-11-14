@@ -133,6 +133,14 @@ _PREPARING = ("to_decide", "confirming", "not_proposed")
 PLACE_ASSET_PATH = "/api/asset/place"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
 MARKET_STATES = "markets-states.json"
+
+
+def _sig(html: str, ident: str) -> str:
+    """A block's `data-sig` (`idea_card.block`, `idea_list.section`): what it says; none, no block."""
+    import html as _html
+    import re
+    got = re.search(rf'id="{ident}" data-sig="([^"]*)"', html)
+    return _html.unescape(got.group(1)) if got else ""
 #: A PRESS ON FIGURES NOT SHOWN — or no longer — sends nothing; the new ones are shown (the service's own words)
 NEW_FIGURES = "New figures — confirm again."
 #: What the page says of a close, at each step the trader reports.
@@ -1144,10 +1152,52 @@ class Desk:
             return self._asset_page(coin, root, origin, trade, idea, closed)
 
     def _asset_page(self, coin, root, origin, trade, idea=None, closed=None) -> str:
-        from openinterests.research import manual
         from openinterests.research.spot import lists
-        from . import asset_page, capture, chart, columns, network
+        from . import asset_page, chart, columns, idea_list, network
         now_ms = int(self.clock() * 1000)
+        cap, bases, extra, left = self._left_table(root, now_ms)
+        try:
+            seen = json.loads((root / MARKET_STATES).read_text())
+        except (OSError, ValueError):
+            seen = {}
+        states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
+        books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
+        #: OPENED FROM STRATEGIES › IDEAS (Strategies › Ideas mandate §5.1): its list on the left, not a Markets column
+        from_ideas = origin == "ideas"
+        try:
+            o = int(origin) if origin not in (None, "") and not from_ideas else None
+        except (TypeError, ValueError):
+            o = None
+        #: THE CLOSED TRADE THE ADDRESS NAMES (the Journal's `?closed=`, an app trade's former `?trade=N`), in History
+        trips, numbers = self._closed(coin)
+        history = asset_page.history_rows(trips, numbers, coin)
+        chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
+        #: ONE SOURCE OF PRICES FOR A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): its row, its page, the main network's
+        live = self._traded_here()
+        off = frozenset(c for c in (*left[0], coin) if c not in live) if live is not None else frozenset()
+        #: THE TRADE IDEAS, read by the renderer — never here, on the order path (Trade Ideas §7)
+        #: THE NETWORK'S LISTING THE DESK ALREADY KEEPS (`_traded_here`), never read again here
+        ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+        return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
+                               history=history, orders=self._orders(coin), trade=chosen, extra=extra, left=left,
+                               hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
+                               now_ms=now_ms, net="test" if network.shown() else "main", off=off,
+                               cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
+                               ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
+                               from_ideas=from_ideas, followed=idea_list.followed(root) if from_ideas else None)
+
+    def _idea_fate(self, root, coin, idea, ideas) -> dict:
+        """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and
+        `ended`, the idea when it ended (its « Ended » card)."""
+        from . import pages
+        if not idea or any(i["id"] == idea and i["coin"] == coin for i in ideas[0]):
+            return {"asked": None, "ended": None}
+        fate, ended = pages.requested(root, idea, coin)
+        return {"asked": fate, "ended": ended}
+
+    def _left_table(self, root, now_ms: int) -> tuple:
+        """`(capture, bases, facts, (table, per_market))` for the asset's page and its view, kept while their inputs hold."""
+        from . import capture, columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
         cap = self.service._capture_now(now_ms)
         #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
@@ -1157,20 +1207,6 @@ class Desk:
         if kept is None or kept[0] != minute:
             kept = self._bases = (minute, {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()})
         bases = kept[1]
-        try:
-            seen = json.loads((root / MARKET_STATES).read_text())
-        except (OSError, ValueError):
-            seen = {}
-        states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
-        books = " ".join(f"{v}:{pair}" for v, (pair, _scale) in sorted(lists.sources(coin).items()))
-        try:
-            o = int(origin) if origin not in (None, "") else None
-        except (TypeError, ValueError):
-            o = None
-        #: THE CLOSED TRADE THE ADDRESS NAMES (the Journal's `?closed=`, an app trade's former `?trade=N`), in History
-        trips, numbers = self._closed(coin)
-        history = asset_page.history_rows(trips, numbers, coin)
-        chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
         #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, the
         #: minute's bases, the facts file
         extra = _facts_doc(root)
@@ -1188,17 +1224,7 @@ class Desk:
             left = (key, (table, columns.per_market(table)))
             if key[0] is not None:
                 self._left = left
-        #: ONE SOURCE OF PRICES FOR A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): its row, its page, the main network's
-        live = self._traded_here()
-        off = frozenset(c for c in (*left[1][0], coin) if c not in live) if live is not None else frozenset()
-        return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
-                               history=history, orders=self._orders(coin), trade=chosen, extra=extra, left=left[1],
-                               hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
-                               now_ms=now_ms, net="test" if network.shown() else "main", off=off,
-                               cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
-                               #: THE TRADE IDEAS, read by the renderer — never here, on the order path (Trade Ideas §7)
-                               #: THE NETWORK'S LISTING THE DESK ALREADY KEEPS (`_traded_here`), never read again here
-                               ideas=asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live), idea=idea)
+        return cap, bases, extra, left[1]
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's
@@ -1485,10 +1511,14 @@ class Desk:
     def _answer_view(self, coin) -> dict:
         return self.asset_view(coin)
 
-    def asset_view(self, coin, *, closed=None, trade=None) -> dict:
+    def asset_view(self, coin, *, closed=None, trade=None, idea=None, ideas: bool = False, listing: bool = False) -> dict:
         """AN ASSET'S PAGE, WHAT CHANGES WITH ITS TRADE, FOR THE PAGE TO REDRAW IN PLACE (Vincent, 2026-11-03: « il faut
         que ça se fasse directement dans la page »): the state, its panel rendered, the chart's prices, the Orders,
-        Position and History tabs and their counts — read as a display (the few-seconds prices cache), never a press."""
+        Position and History tabs and their counts — read as a display (the few-seconds prices cache), never a press.
+        `ideas`, asked with the page's idea (`?idea=`): its ideas read again (Strategies › Ideas mandate §5.2) — the card
+        gives way to the trade, the one asked stays the one asked — and the open idea's lines on the chart, as the page
+        draws them; an action's answer, which knows no address, says nothing of them. `listing`, the page opened from
+        Ideas: its list on the left read again too."""
         from . import asset_page, chart, network
         #: THE WHOLE VIEW IS A DISPLAY (2026-11-03): its history and its tabs read with its state, each answer once
         with self.service.display_reads():
@@ -1500,15 +1530,45 @@ class Desk:
             chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
             rows = self._orders(coin)
         orders, position = asset_page.orders_tab(st, rows), asset_page.position_tab(st)
-        return {"state": st, "panel": asset_page.panel(st),
-                "chart": asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin),
-                                                  now_ms=int(self.clock() * 1000),
-                                                  net="test" if network.shown() and not st.get("not_traded") else "main"),
+        now_ms = int(self.clock() * 1000)
+        p = asset_page.chart_payload(coin, st, chart.load_candles(Path(self.service._momentum), coin), now_ms=now_ms,
+                                     net="test" if network.shown() and not st.get("not_traded") else "main")
+        said = {}
+        if ideas:
+            from . import idea_card
+            html, opened, pane = self._ideas_now(coin, idea, st, now_ms, listing=listing)
+            said = {"ideas": {"html": html, "sig": _sig(html, "oiideas"),
+                              **({"list": pane, "list_sig": _sig(pane, "oilist")} if pane else {})}}
+            if opened and not p.get("held"):
+                p = dict(p, held=idea_card.lines(opened))
+        return {"state": st, "panel": asset_page.panel(st), "chart": p, **said,
                 "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history, chosen=chosen)},
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,
                 "counts": {"Orders": sum(1 for r in rows if r["open"]), "Position": 1 if position else 0,
                            "History": len(history)}}
+
+    def _ideas_now(self, coin, idea, st, now_ms, *, listing: bool = False) -> tuple:
+        """The asset's ideas as its page draws them (`asset_page.ideas_html`), read now, and its list from Ideas when
+        `listing` (`idea_list.section`): `(html, the idea open, the list or None)`."""
+        from . import asset_page, columns, idea_list
+        root = Path(self.service._momentum)
+        cap, bases, extra, (table, _per) = self._left_table(root, now_ms)
+        centre = columns.facts(cap, bases, extra) if columns.is_stale(cap, now_ms) else table
+        live = self._traded_here()
+        ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+        html, opened = asset_page.ideas_html(coin, ideas, centre.get(coin), idea=idea,
+                                             prepare=st.get("panel") == "prepare",
+                                             **self._idea_fate(root, coin, idea, ideas))
+        if not listing:
+            return html, opened, None
+        try:
+            states = dict(json.loads((root / MARKET_STATES).read_text()).get("words") or {})
+        except (OSError, ValueError):
+            states = {}
+        return html, opened, idea_list.section(ideas[0], table, strategies=ideas[1], states=states, untraded=ideas[2],
+                                               opened=(opened or {}).get("id"), follows=idea_list.followed(root),
+                                               now_ms=now_ms)
 
     def _wait_circuit(self, f):
         """What a wait's proposal is written with — its record, the trader's account, the contract's size decimals —
@@ -2922,6 +2982,9 @@ def _handler(desk: Desk):
                         #: PROFILED ON DEMAND (2026-11-04: where an asset's view spends its time, on the VPS itself):
                         #: `profile=1` writes this request's costliest functions to the service's journal
                         kept = {"closed": (q.get("closed") or [None])[0], "trade": (q.get("trade") or [None])[0]}
+                        #: THE PAGE'S IDEAS, asked with its idea (Strategies › Ideas mandate §5.2)
+                        if "ideas" in q:
+                            kept.update(idea=(q.get("idea") or [None])[0] or None, ideas=True, listing="list" in q)
                         if (q.get("profile") or [""])[0] == "1":
                             return self._send(200, _profiled(f"asset view {coin}", lambda: desk.asset_view(coin, **kept)))
                         return self._send(200, desk.asset_view(coin, **kept))

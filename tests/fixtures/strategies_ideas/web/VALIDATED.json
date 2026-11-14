@@ -1,0 +1,28 @@
+{
+ "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
+ "states": {
+  "strategies-ideas-empty": "626c97acd415675a8bc4cebc13ca88266e3fba174832a0ee29c6fa076bffbe4a",
+  "strategies-ideas": "d31515726a49d28de068c33540712b6fa33bd8f689ed1954a42182c29a75f10c",
+  "strategies-library": "5eea0f663bb16acb8432b22c9316340a31815418e1fea68acb316eb5da98428f"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "validated": {
+  "by": "Vincent",
+  "at": "2026-11-14",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. » (Vincent, 2026-11-14)",
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015"
+ }
+}

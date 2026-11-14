@@ -127,12 +127,17 @@ def _trigger_words(idea: dict) -> str:
            f"{h(ui.price_text(t['level']))}"
 
 
+def _chev() -> str:
+    from .asset_page import CHEV
+    return CHEV
+
+
 def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     """ONE IDEA: its row, and when open its card (§5.2)."""
     long = idea["direction"] == "long"
     side = f'<span class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</span>'
     head = (f'<button type="button" class="ih" data-idea="{h(idea["id"])}" aria-expanded="{"true" if open_ else "false"}">'
-            f'<b>{h(idea["name"])}</b><span>{side}<i class="chev">{"⌃" if open_ else "⌄"}</i></span></button>')
+            f'<b>{h(idea["name"])}</b><span>{side}<i class="chev">{_chev()}</i></span></button>')
     if not open_:
         return f'<div class="idea shut">{head}</div>'
     p = idea["plan"]
@@ -163,14 +168,45 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
     return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
 
 
-def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool) -> str:
+#: AN IDEA'S END IN A SIGNAL'S WORDS (Strategies › Ideas mandate §3.5), never a trade's result: no P&L, no R, no colour of
+#: a gain or a loss. An idea not live, neither taken nor ended in its book, is its strategy's switched off, not yet judged
+END_WORDS = {"stop": "Stop touched", "target": "Target touched", "validity": "Expired", "strategy_off": "Strategy off"}
+
+
+def end_of(idea: dict) -> tuple:
+    """`(its reason's words, its hour)`: the hour of the 1h candle that showed the end — no minute invented, « Fri 14:00 »
+    —, or "" when its book says none yet."""
+    end = idea.get("end") or {}
+    at = end.get("at_ms")
+    return (END_WORDS.get(end.get("reason"), END_WORDS["strategy_off"]),
+            ui.at(int(at) // 3_600_000 * 3_600_000, "dhm") if at is not None else "")
+
+
+def ended_card(idea: dict) -> str:
+    """THE CARD OF THE IDEA ASKED, ENDED (§5.2): its strategy and side, « Ended », its reason and hour — no plan, no
+    button, no word nor colour of a result."""
+    words, at = end_of(idea)
+    return (f'<div class="idea ended" role="status"><div class="ih"><b>{h(idea["name"])}</b>'
+            f'<span>{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
+            f'<div class="ib">{_row("Ended", h(words) + (f" · {at}" if at else ""))}</div></div>')
+
+
+def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool, lost: bool = False,
+          ended: "dict | None" = None) -> str:
     """THE ASSET'S IDEAS ABOVE ITS TRADE BLOCK, the newest first; the one named by `chosen` open, none named the first;
-    none: nothing — the page is today's."""
+    none: nothing — the page is today's. `lost`, the idea the address names is no idea of this asset's (Strategies ›
+    Ideas mandate §5.2): « Idea not found » in place of its card, the others folded. Its `data-sig`, what it says —
+    its ideas, the one open, « not found » —: a page left open redraws it only when that changes. `ended`, the idea the
+    address names, ended: its « Ended » card in place of its card (lot E), the others folded."""
     mine = [i for i in ideas or () if i["coin"] == coin]
-    if not mine:
+    if not mine and not lost and not ended:
         return ""
     on = (opened(mine, chosen) or {}).get("id")
-    return ('<div class="ideas" id="oiideas">'
+    sig = ("|".join(i["id"] for i in mine) + f"/{on or ''}" + ("/lost" if lost else "") + ("/use" if use else "")
+           + (f"/ended:{(ended.get('end') or {}).get('reason')}" if ended else ""))
+    gone = ('<div class="idea gone" role="status"><div class="ih"><b>Idea not found</b></div></div>' if lost
+            else ended_card(ended) if ended else "")
+    return (f'<div class="ideas" id="oiideas" data-sig="{h(sig)}">' + gone
             + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use) for i in mine) + "</div>")
 
 
@@ -200,8 +236,10 @@ CSS = """
 .idea{border:1px solid #26262B;border-radius:16px;background:#121214}
 .idea .ih{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 14px;
  border:0;background:none;color:var(--oi-text);font:inherit;text-align:left;cursor:pointer}
-.idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{font-style:normal;color:var(--oi-sub)}
-.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
+.idea .ih span{display:inline-flex;gap:8px;align-items:center}.idea .ih .chev{display:inline-flex;font-style:normal;color:var(--oi-sub)}
+.idea:not(.shut) .ih .chev svg{transform:rotate(180deg)}
+.idea.ended .ih{cursor:default}.idea.ended .ih span{color:var(--oi-sub)}.idea.ended .ib{padding-bottom:6px}
+.idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
 .idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}

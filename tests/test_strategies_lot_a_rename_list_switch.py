@@ -93,7 +93,7 @@ def site(tmp_path):
     with playwright.sync_playwright() as pw:
         import os
         b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-        yield b, f"http://127.0.0.1:{front.server_address[1]}/strategies/", root
+        yield b, f"http://127.0.0.1:{front.server_address[1]}/strategies/library/", root
         b.close()
     for s in (editor, front):
         s.shutdown()

@@ -579,6 +579,20 @@ LIVE_JS = r"""
 //: faut reset »), restored from the browser's cache too: the asset's page, shown again, then starts a new one
 window.addEventListener("pageshow",function(){try{if(!document.getElementById("oiprep"))sessionStorage.setItem("oi.visit","");}
   catch(e){}});
+//: THE STRATEGIES LIST COMES BACK AT THE HEIGHT IT WAS LEFT (Strategies › Ideas mandate §5.1): left for an asset, given
+//: back by the Strategies tab or the browser's back at its scroll height — kept for the visit (`sessionStorage`); its
+//: filters and its tab are the list's own
+//: AND WITH THE FILTERS OF THE LIST LEFT (Vincent at UX-S2, 2026-11-14: an address's filters, given back as the device's
+//: older choice): the address the list was left at — its filters in it, the page writes each choice there — is kept for
+//: the visit, and the Strategies tab leads back to it; the browser's back has it already. The device's choice untouched
+(function(){try{var a=sessionStorage.getItem("oi.ideas.at");if(a&&/^\/strategies\/\?/.test(a))
+  [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(x){
+    if(x.textContent.trim()==="Strategies")x.setAttribute("href",a);});}catch(e){}})();
+(function(){if(location.pathname!=="/strategies/")return;var k="oi.scroll"+location.pathname;
+  window.addEventListener("pagehide",function(){try{sessionStorage.setItem(k,String(window.scrollY));
+    sessionStorage.setItem("oi.ideas.at",location.pathname+location.search);}catch(e){}});
+  window.addEventListener("pageshow",function(e){if(e.persisted)return;var y=0;try{y=+sessionStorage.getItem(k)||0;}catch(x){}
+    if(y>0)window.scrollTo(0,y);});})();
 //: NEVER A PANEL HIDDEN FOR GOOD: the asset's page's script failed, its visit undecided after 6 s — shown
 setTimeout(function(){document.documentElement.classList.add("oi-visit");},6000);
 //: A TAP SAYS AT ONCE THAT THE PAGE IS OPENING (Vincent, 2026-11-03: a page rendered on demand took seconds, the tap
@@ -788,6 +802,8 @@ function again(){if(document.querySelector("[data-still],.cpop,.cscrim,.oitip,.k
   fetch(location.href,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.text();}).then(function(t){
     var nw=new DOMParser().parseFromString(t,"text/html").querySelector(".page");
     if(!nw||!pg||nw.innerHTML===served)return;
+    //: A PAGE THAT DRAWS ITS OWN NEW VERSION (Strategies › Ideas, mandate §3.4): it takes it, its filters and scroll kept
+    try{if(window.oiInPlace&&window.oiInPlace(nw)){served=nw.innerHTML;["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});return;}}catch(e){}
     //: MARKETS' NEW FIGURES DRAWN IN PLACE (Vincent's test, 2026-11-03): its columns' rows loaded and the scroll kept
     var od=nw.querySelector("#oidata");
     //: the capture's line only — the global filters are the page's own, drawn from the setting it holds (lot L3)
@@ -1256,9 +1272,9 @@ def tone_of(x) -> str:
 
 def assets() -> dict:
     from . import columns, market, markets_filters
-    from . import asset_page, idea_card
+    from . import asset_page, idea_card, idea_list
     return {STYLE_FILE: CSS + market.CSS + columns.CSS + columns.POP_CSS + markets_filters.CSS + asset_page.CSS
-            + idea_card.CSS,
+            + idea_card.CSS + idea_list.CSS,
             SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS}
 
 

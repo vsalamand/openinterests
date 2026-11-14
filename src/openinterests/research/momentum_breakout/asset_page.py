@@ -1177,12 +1177,31 @@ def trade_ideas(root, now_ms: int, **k) -> tuple:
     return read(root, now_ms, **k)
 
 
+def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", asked: "str | None",
+               prepare: bool, ended: "dict | None" = None) -> tuple:
+    """THE ASSET'S IDEAS AND THE ONE OPEN, ONE RULE FOR THE PAGE AND ITS MINUTE (Trade Ideas mandate §5.1; Strategies ›
+    Ideas mandate §5.2): above the trade block; the one the address names open, never another (issue #1320); named and
+    unknown (`asked`, `pages.idea_fate`), « Idea not found ». « Use this plan » only while the block prepares, on a
+    market the order's network trades; ended (`ended`, the idea itself), its « Ended » card. `(html, the idea open)`."""
+    from . import idea_card
+    from .pages import ENDED, UNKNOWN
+    live, _strategies, untraded = ideas or ([], [], frozenset())
+    mine = [i for i in live if i["coin"] == coin]
+    opened = idea_card.opened(mine, idea)
+    lost = idea is not None and opened is None and asked == UNKNOWN
+    return (idea_card.block(coin, mine, row, mark=(row or {}).get("mark"), chosen=idea,
+                            use=prepare and coin not in untraded, lost=lost,
+                            ended=ended if opened is None and asked == ENDED else None), opened)
+
+
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
-         left=None, off=frozenset(), ideas=None, idea: "str | None" = None) -> str:
-    """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
-    header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
-    capture, the bases and the facts hold."""
+         left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
+         asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None) -> str:
+    """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
+    Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
+    — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
+    capture, the bases and the facts hold. `asked`: what became of the idea the address names when it is not live."""
     table, per = left if left is not None else (columns.facts(capture, bases, extra, now_ms=now_ms), None)
     #: D4 HERE TOO (independent review of L3): a late capture shows no value, said as on Markets
     stale = columns.is_stale(capture, now_ms)
@@ -1201,7 +1220,15 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
     #: THE COLUMN STARTS WITH ITS HEADER (Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche
     #: car ça casse l'UI ») — its scope still applies; it is set in Markets
-    left = ('<aside class="lp">'
+    #: OPENED FROM IDEAS (Strategies › Ideas mandate §5.1): the one list of ideas, in place of a Markets column
+    from . import idea_card, idea_list
+    mine = [x for x in live if x["coin"] == coin]
+    left = ('<aside class="lp">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
+            + '<div class="board">' + idea_list.pane(live, table, strategies=strategies, states=states, untraded=untraded,
+                                                     opened=(idea_card.opened(mine, idea) or {}).get("id"),
+                                                     follows=followed, now_ms=now_ms) + "</div></aside>"
+            ) if from_ideas else (
+            '<aside class="lp">'
             + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
             + '<div class="board">' + ((columns.ideas_column(live, table, shown[i], strategies=strategies, states=states,
                                                              index=i, scope=cfg.get("scope"), untraded=untraded,
@@ -1229,12 +1256,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,
     #: its level, stop and Target while no price of a preparation or a trade is drawn. « Use this plan » only while the
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
-    from . import idea_card
-    mine = [i for i in live if i["coin"] == coin]
     #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
-    opened = idea_card.opened(mine, idea)
-    ideas_html = idea_card.block(coin, mine, f, mark=(f or {}).get("mark"), chosen=idea,
-                                 use=state.get("panel") == "prepare" and coin not in untraded)
+    block, opened = ideas_html(coin, ideas, f, idea=idea, asked=asked, prepare=state.get("panel") == "prepare",
+                               ended=ended)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
     oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
@@ -1255,13 +1279,14 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     first = " hfirst" if active == "History" else ""
     body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
             f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside">{ideas_html}{panel(dict(state, funding_rate=(f or {}).get("funding")))}</div><div class="dpos">{below}</div></div></div></div>'
+            f'<div class="dside">{block}{panel(dict(state, funding_rate=(f or {}).get("funding")))}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
             + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
             + f"<script>{SCRIPT}</script>")
-    return ui.shell(f"{ui.short(coin)}", "Markets", body, wide=True).replace('<div class="page wide">',
+    #: OPENED FROM IDEAS, STRATEGIES LIT (§5.1)
+    return ui.shell(f"{ui.short(coin)}", "Strategies" if from_ideas else "Markets", body, wide=True).replace('<div class="page wide">',
                                                                             '<div class="page wide tri">', 1)
 
 
@@ -1323,13 +1348,22 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
-function apply(j,viewed){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+function apply(j,viewed){if(j.ideas)ideas(j.ideas);if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
     var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
     if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});
   if(again)setTimeout(function(){view();},0);}
+//: THE IDEAS READ AGAIN (Strategies › Ideas mandate §5.2): redrawn only when what they say changed — the card gone to
+//: the trade, an idea come or gone —, never under a « Why » opened or a card folded once its plan is used; the block
+//: beside it untouched
+//: AND THE LIST ON THE LEFT, opened from Ideas: an idea taken or ended leaves it, under the user's filters again
+function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.dataset.sig!==x.list_sig){L.outerHTML=x.list;
+    if(window.oiIdeaList)window.oiIdeaList();}
+  var o=document.getElementById("oiideas");if((o?o.dataset.sig:"")===x.sig)return;
+  if(!x.html){if(o)o.remove();return;}if(o){o.outerHTML=x.html;return;}
+  var d=document.querySelector(".dside");if(d)d.insertAdjacentHTML("afterbegin",x.html);}
 //: EVERY READ NUMBERED, ONLY THE LATEST ASKED DRAWN (review of 5001f57e): an older answer arriving last — a refresh asked
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
@@ -1337,7 +1371,8 @@ function apply(j,viewed){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks(
 function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
-    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"");
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+"&ideas=1"+(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
+    +(document.getElementById("oilist")?"&list=1":"");
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j,true);}).catch(function(){});}
 function after(){if(later){later=false;view();}}

@@ -556,27 +556,23 @@
     }
    ]
   },
-  "src/openinterests/research/strategies/pages.py::render": {
-   "refs": [
-    {
-     "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
-     "states": [
-      "playbook-list",
-      "playbook-fiche",
-      "playbook-builder",
-      "playbook-new"
-     ]
-    }
-   ]
-  },
   "src/openinterests/research/strategies/playbook.py::files": {
    "refs": [
     {
      "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
      "states": [
+      "library-list",
       "playbook-fiche",
       "playbook-builder",
       "playbook-new"
+     ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies_ideas/web/VALIDATED.json",
+     "states": [
+      "strategies-ideas",
+      "strategies-ideas-empty",
+      "strategies-library"
      ]
     }
    ]

@@ -603,10 +603,10 @@ def test_markets_answer_columns_judge_as_shown_and_say_the_markets_not_read():
          "xyz:GOLD": {"type": "Stocks", "volume_x": {"24h": D(3)}}}
     for f in t.values():
         f.setdefault("mark", D(1))
-    heavy = dict(columns.PROPOSED["explore"][3])
+    heavy = dict(columns.PROPOSED["explore"][2])
     assert heavy["reading"] == "Heavy volume"
     assert [c for c, _f2 in columns.ranked(t, heavy)[0]] == ["xyz:GOLD", "AVAX"]           # AVAX at 1.96: « 2.0× »
-    spot = dict(columns.PROPOSED["explore"][1])
+    spot = dict(columns.PROPOSED["explore"][0])
     rows, unknown = columns.ranked(t, spot)
     assert [c for c, _f2 in rows] == ["BTC"] and unknown == ["AVAX", "xyz:GOLD"]
     assert columns.not_read(t, spot, unknown) == 1                                        # AVAX; GOLD is no crypto
@@ -673,7 +673,7 @@ def test_an_answer_column_sorted_stays_the_answer_and_changed_takes_its_rule():
     """Sixth review: sorting « Heavy volume » keeps it that answer — title, rule, « not read »; set to ≥ 3×, it is no
     longer Data's « Heavy volume » (from 2×): its rule its title."""
     from openinterests.research.momentum_breakout import columns
-    heavy = dict(columns.PROPOSED["explore"][3])
+    heavy = dict(columns.PROPOSED["explore"][2])
     sorted_ = columns.clean_columns({"columns": [dict(heavy, order="lowest")]})["columns"][0]
     assert sorted_["reading"] == "Heavy volume" and sorted_["name"] == "Heavy volume" and sorted_["order"] == "lowest"
     assert columns.rule_text(sorted_) == rd.ANSWER_FACTS["Heavy volume"]
