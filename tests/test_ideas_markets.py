@@ -37,12 +37,12 @@ def _rows(html):
     return re.findall(r'data-coin="([^"]+)" data-idea="[^"]+">.*?<div class="px cv (pos|neg)">(Long|Short)</div>', html)
 
 
-def test_explore_opens_a_profile_that_kept_nothing_its_ideas_then_the_readings_that_feed_them(tmp_path):
+def test_explore_opens_a_profile_that_kept_nothing_on_the_readings(tmp_path):
     got = columns.load(tmp_path)
     assert got["view"] == "explore"
-    #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review)
+    #: DATA'S ANSWERS, the same synthesis (lot 2, fourth review); the ideas in Strategies (Strategies mandate §6)
     assert [columns.title(c) for c in columns.view_columns(got)] == [
-        "Trade Ideas", "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
+        "Spot buying, perps selling", "OI rising as price falls", "Heavy volume"]
     assert [v for v, _ in columns.VIEWS] == ["explore", "overview", "pxoi", "flows", "mine"]
 
 
@@ -130,14 +130,14 @@ def test_its_states_without_a_sentence(spec, strategies, ideas, says):
     assert "0 ideas" not in html
 
 
-def test_markets_draws_explore_and_hands_the_ideas_to_its_script():
+def test_markets_draws_explore_without_the_ideas():
+    """Strategies mandate §6: the live ideas given, Markets draws none of them nor hands them to its script."""
     cfg = dict(columns.default(), scope=NO_FILTER)
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=IDEAS, strategies=STRATS,
                          untraded=frozenset({"xyz:NVDA"}))
-    assert '<section class="rd ideas ph" data-col="0">' in page and '<span class="nth">1/4</span>' in page
+    assert 'class="rd ideas' not in page and '<span class="nth">1/3</span>' in page
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
-    assert data["ideas"][0] == {k: IDEAS[0][k] for k in ("id", "coin", "direction", "strategy", "name", "close_ms")}
-    assert data["strategies"] == STRATS and data["untraded"] == ["xyz:NVDA"]
+    assert not {"ideas", "strategies", "untraded"} & set(data)
     assert data["readings"]["OI rising as price falls"]["reading"] == "OI rising as price falls"
     assert data["rfacts"]["Spot buying, perps selling"] == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
     assert "Short build-up" not in data["readings"]
