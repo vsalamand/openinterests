@@ -104,10 +104,14 @@ def price_text(x) -> str:
 
 def volume_text(x) -> str:
     x = D(str(x))
-    for unit, size in (("B", D(10) ** 9), ("M", D(10) ** 6), ("K", D(10) ** 3)):
+    #: THE UNIT CHOSEN ON THE ROUNDED VALUE (framing 61, Vincent's small items): never « $1000.0K »
+    units = (("B", D(10) ** 9), ("M", D(10) ** 6), ("K", D(10) ** 3))
+    for i, (unit, size) in enumerate(units):
         if x >= size:
+            if D(f"{x / size:.1f}") >= 1000 and i:
+                unit, size = units[i - 1]
             return f"${x / size:.1f}{unit} Vol"
-    return f"${x:.0f} Vol"
+    return f"${x / 1000:.1f}K Vol" if D(f"{x:.0f}") >= 1000 else f"${x:.0f} Vol"
 
 
 def next_scan_ms(now_ms: int) -> int:
@@ -629,7 +633,8 @@ function r0(x){return (x<0?-1:1)*Math.round(Math.abs(x));}
 function q1(x){var y=x*10,f=Math.floor(y),d=y-f;return (Math.abs(d-0.5)<1e-9?(f%2===0?f:f+1):Math.round(y))/10;}
 function tone(x){return x>0?"pos":x<0?"neg":"";}
 function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
-  for(var i=0;i<3;i++)if(a>=u[i][1])return sg(x)+"$"+(Math.round(a/u[i][1]*10)/10).toFixed(1)+u[i][0];
+  for(var i=0;i<3;i++)if(a>=u[i][1]){var q=Math.round(a/u[i][1]*10)/10;
+    if(q>=1000&&i>0){i--;q=Math.round(a/u[i][1]*10)/10;}return sg(x)+"$"+q.toFixed(1)+u[i][0];}
   return sg(x)+"$"+Math.round(a);}
 function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return r.json();});}
 function cvd(rows,now){var k=rows.filter(function(x){return +x[0]+H4<=now;}).slice(-6);

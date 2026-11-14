@@ -60,10 +60,17 @@ def _change(now, before) -> str:
 
 
 def _usd(x: Decimal) -> str:
-    for size, unit in ((D("1e9"), "B"), (D("1e6"), "M"), (D("1e3"), "K")):
+    #: THE UNIT CHOSEN ON THE ROUNDED VALUE (framing 61, Vincent's small items): never « $1000.0K »
+    units = ((D("1e9"), "B"), (D("1e6"), "M"), (D("1e3"), "K"))
+    for i, (size, unit) in enumerate(units):
         if x >= size:
-            return f"${_q(x / size, '0.1')}{unit}"
-    return f"${_q(x)}"
+            q = _q(x / size, "0.1")
+            if q >= 1000 and i:
+                size, unit = units[i - 1]
+                q = _q(x / size, "0.1")
+            return f"${q}{unit}"
+    q = _q(x)
+    return f"${_q(x / D('1e3'), '0.1')}K" if q >= 1000 else f"${q}"
 
 
 # -- the list ------------------------------------------------------------------------
