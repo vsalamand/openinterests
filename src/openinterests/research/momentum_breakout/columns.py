@@ -282,7 +282,7 @@ def as_shown(metric: str, x, window: "str | None" = None) -> "Decimal | None":
                 return (x / size).quantize(D("0.1")) * size
         return x.quantize(D("1"))
     q = x.quantize(D("0.1"))
-    #: A SMALL CHANGE KEEPS ITS SIGN as `value_text` writes it (« ↑ 0.04% »), two decimals; under 0.005 % it is 0.00 %, no
+    #: A SMALL CHANGE KEEPS ITS SIGN as `value_text` writes it (« +0.04% »), two decimals; under 0.005 % it is 0.00 %, no
     #: direction anywhere (sixth review)
     return x.quantize(D("0.01")) if q == 0 and x != 0 and metric not in ("rsi", "adx") else q
 
@@ -825,7 +825,9 @@ def value_text(metric: str, x, window: "str | None" = None) -> str:
         return ("+" if x > 0 else "−" if x < 0 else "") + said if small else ("+" if x > 0 else "") + pct(x)
     if metric in ("funding", "volatility"):
         return pct(x)
-    return ("↑ " if x > 0 else "↓ " if x < 0 else "") + said if small else ("↑ " if q > 0 else "↓ " if q < 0 else "") + said
+    #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que
+    #: les flèches »): « −3.2% », « +0.04% », « 0.0% » — the product's own signed percent, `q` already at its places
+    return ui.signed_pct(q, "0.01" if small else "0.1")
 
 
 def tone(metric: str, x) -> str:
@@ -887,7 +889,7 @@ def rule_text(spec: dict) -> "str | None":
 
 
 def second(f: dict, spec: dict) -> "str | None":
-    """UNDER A COMBINED COLUMN'S VALUE, its first condition on another metric (« OI ↑ 38.7% », « Perps −$3.7M »)."""
+    """UNDER A COMBINED COLUMN'S VALUE, its first condition on another metric (« OI +38.7% », « Perps −$3.7M »)."""
     for c in spec.get("where") or ():
         if c["metric"] != spec["metric"]:
             x = value(f, c["metric"], c.get("window"))

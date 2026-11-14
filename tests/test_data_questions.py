@@ -697,8 +697,10 @@ def test_the_book_alone_never_completes_book_and_funding_nor_reveals_nothing_unu
 
 
 
-@pytest.mark.parametrize("x, tile, header", [("0.04", "+0.04%", "↑ 0.04%"), ("-0.03", "−0.03%", "↓ 0.03%"),
-                                              ("0.004", "0.00%", "0.00%"), ("3.25", "+3.2%", "↑ 3.2%")])
+#: THE HEADER SIGNED AS THE TILE, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% »,
+#: « +3.2% »), plutôt que les flèches »): the header now reads exactly as the band's tile
+@pytest.mark.parametrize("x, tile, header", [("0.04", "+0.04%", "+0.04%"), ("-0.03", "−0.03%", "−0.03%"),
+                                              ("0.004", "0.00%", "0.00%"), ("3.25", "+3.2%", "+3.2%")])
 def test_the_price_change_is_written_as_markets_writes_it_on_every_surface(x, tile, header):
     """Seventh review: OI +2.3 % and price +0.04 % on 1h — Data said « OI rising as price rises » under a tile « 0.0% »
     and a header « ↑ 0.0% ». The band's tile, the header and Markets write a small change alike (two decimals, no

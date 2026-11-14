@@ -148,7 +148,7 @@ REGISTRY = {
 }
 #: WHAT A SHEET MUST SAY for every metric (§1.1); a test refuses one without it
 REQUIRED = ("name", "family", "unit", "windows", "source", "venue", "freq", "desc", "sheet")
-#: A COMBINED COLUMN'S SECOND MEASURE IS SAID BY ITS SHORT NAME (« OI ↑ 38.7% », « Perps −$3.7M », §1.5)
+#: A COMBINED COLUMN'S SECOND MEASURE IS SAID BY ITS SHORT NAME (« OI +38.7% », « Perps −$3.7M », §1.5)
 
 
 def check(registry: dict = REGISTRY, families=FAMILIES) -> None:
