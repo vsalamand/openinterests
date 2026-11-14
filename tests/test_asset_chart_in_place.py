@@ -104,7 +104,11 @@ def test_on_a_computer_the_price_is_chosen_over_the_trade_column(tmp_path, sdk_t
 def test_the_left_pane_s_menus_work_as_markets_and_the_asset_stays_marked(tmp_path, sdk_types, browser):
     """Vincent's test, 2026-11-03: « on ne peut pas renommer cette colonne … les filtres ne marchent pas »."""
     from openinterests.research.momentum_breakout import columns
+    from tests.test_parcours_common import _kept_columns
     s = scene(tmp_path)
+    #: « MY COLUMNS » KEPT, the pane's column ranking markets (a profile that kept nothing opens on a proposed view since
+    #: the metrics mandate §1.5 — Explore since Trade Ideas, §4.1 —, its first column the ideas)
+    _kept_columns(s.root)
     srv, p = _open(s, tmp_path, browser, width=1280)
     first = p.evaluate("[...document.querySelectorAll('.lp .row')].map(r => r.dataset.coin)")
     assert p.locator(".lp .row.here").count() == 1 and p.locator(".lp .ctitle").bounding_box()["width"] > 100

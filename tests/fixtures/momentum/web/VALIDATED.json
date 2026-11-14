@@ -237,8 +237,8 @@
   "portfolio-settings": "62fb3878083ade44c880f9762938b356c920b85a495ac075ab19399602804ba4",
   "position-sui": "a58f6cf341075aa3f11f094e96814874724f85fe91e1b537b0073c21aa4a9d94",
   "positions": "52c85ab8d3214d1745cc003af14704833d720a08a654e4a4bc41a7595564bb69",
-  "profile-notifications-close": "2ed212791069adec85bdf224d9650b5d8a184cce9215a85eb22042d1b9c66287",
-  "profile-notifications-times": "86bad0327df1be88ae79638261eddbcf5a2d912e01c0f6e8de00092a1f156f22",
+  "profile-notifications-close": "7086832c2a769e7456fe78311f62ee3bc465a0c9121f250edc9b1fd8556c9305",
+  "profile-notifications-times": "206b8b59642314478080cf07adad526b5b79d5b0d347c1039404ed94f0fa6005",
   "scan-0600": "6fcae84422d1319cfe4f37a86d841760eef59bc8d9d073a4b1fd3cf833c30b34",
   "screener-0601": "4f5f99e9c16f3a6ed626055010a860a69a783e4359755012d5a4be64930e986f",
   "screener": "08f077f21c5f22ad7ad828526ef14640f3c06305a655d412b0368cb939bd1d8b",
@@ -625,6 +625,18 @@
   ],
   "from": "PR #1316: unit chosen after rounding, no visible change (76 captures identical)",
   "head": "ade8603c",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "signed_variations_and_follow_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide aussi : les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches ; un seul réglage Follow, qui inclut les récapitulatifs selon les préférences globales. Unfollow retire du Playbook et coupe les notifications, sans effet sur les idées dans Markets, les ordres ou les positions. »",
+  "pages": [
+   "profile-notifications-close",
+   "profile-notifications-times"
+  ],
+  "from": "signed variations and one Follow setting (Notifications page without « In recaps »), 2026-11-14",
+  "head": "e20c5bba",
   "status": "validated by Vincent, 2026-11-14"
  }
 }
