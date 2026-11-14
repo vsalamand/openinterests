@@ -135,7 +135,20 @@ def quote(plan: dict, *, book, sz_decimals: int, limit_px, free, max_leverage,
             "risk_budget_usd": plan["risk_budget"]["usd"], "risk_source": plan["risk_budget"]["source"],
             "risk_basis": plan["risk_budget"]["basis"], "risk_allocated_usd": plan["risk_budget"]["allocated_usd"],
             #: THE SHEET'S TIF (M3): Gtc a limit that rests (A, C), Ioc an entry at once after the trigger (B)
-            **({"tif": prepared if isinstance(prepared, str) else "Gtc"} if prepared else {})}, ""
+            **({"tif": prepared if isinstance(prepared, str) else "Gtc"} if prepared else {}),
+            #: THE VOLATILITY THE SIZE WAS READ WITH (R6 §2.2, framing 61 §5.1, S5): « lue à la cotation et gelée avec
+            #: elle » — a number, or None when unreadable, never a guessed value (`frozen`)
+            **({"vol_1d": plan["vol_1d"]} if "vol_1d" in plan else {})}, ""
+
+
+def frozen(plan: dict, q: "dict | None") -> dict:
+    """THE VOLATILITY FROZEN WITH THE QUOTE (R6 §2.2: « La volatilité est lue à la cotation et gelée avec elle »;
+    framing 61 §5.1, S5): `plan` with the daily volatility its confirmed quote `q` was sized with — None included —, so
+    that the Daily candle changing at 00:00 UTC never resizes, refuses nor cancels the order; a quote recorded before the
+    rule carries none and the plan's own, read now, stays (a rule deployed never judges an earlier order)."""
+    if not q or "vol_1d" not in q:
+        return plan
+    return dict(plan, vol_1d=q["vol_1d"])
 
 
 def sendable(q: dict, plan: dict, *, book, sz_decimals: int, free, max_leverage, sealed_qty=None) -> str:

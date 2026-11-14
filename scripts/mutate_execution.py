@@ -274,6 +274,8 @@ ORDER_PATH_SUITES = [
     "tests/test_allocated_value_cap.py",
     #: THE SIZE ON THE TOLERATED DRAWDOWN AND THE RISK FORCED FOR ONE TRADE (Portfolio mandate rev. 3 §1.6; R6 §2.2)
     "tests/test_order_size_drawdown.py",
+    #: THE VOLATILITY READ AT THE QUOTATION AND FROZEN WITH IT (R6 §2.2; framing 61 §5.1, S5)
+    "tests/test_volatility_frozen_with_the_quote.py",
     #: NEVER BLOCKED BY THE PROFILE NOR THE VOLATILITY, THE LEVERAGE CHOSEN (Vincent, 2026-11-10)
     "tests/test_trade_block_never_blocked.py",
     "tests/test_swing_move_stop.py",
@@ -5886,8 +5888,8 @@ ORDER_PATH_MUTATIONS = [
      "new": '        px = base["limit_px"]\n        if px is None:\n            return None, "the limit price is not representable on this contract"\n        kind, tif, how = "limit"'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/momentum_breakout/quotes.py',
      "what": "a wait's quote is tagged Gtc whatever its sheet",
-     "old": '            **({"tif": prepared if isinstance(prepared, str) else "Gtc"} if prepared else {})}, ""',
-     "new": '            **({"tif": "Gtc"} if prepared else {})}, ""'},
+     "old": '            **({"tif": prepared if isinstance(prepared, str) else "Gtc"} if prepared else {}),\n',
+     "new": '            **({"tif": "Gtc"} if prepared else {}),\n'},
     {"property": "M3-envoi", "file": 'src/openinterests/research/recommendations.py',
      "what": "a wait's plan cannot be read by its proposal",
      "old": '    return m if m.exists() else Path(root) / DIR / WAITING / f"{rec_id}.json"',
@@ -6045,6 +6047,43 @@ ORDER_PATH_MUTATIONS = [
      "what": "a close refused before sending counts as an attempt",
      "old": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent" and l.get("boundary") not in refused)""",
      "new": """        return sum(1 for l in lines[last + 1:] if l["event"] == "close_sent")"""},
+    # -- the volatility read at the quotation and frozen with it (R6 §2.2; framing 61 §5.1, S5) ----------------------
+    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/quotes.py",
+     "what": "the quote does not record the volatility it was sized with",
+     "old": """            **({"vol_1d": plan["vol_1d"]} if "vol_1d" in plan else {})}, \"\"""",
+     "new": """            }, \"\""""},
+    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/quotes.py",
+     "what": "the volatility frozen with the quote is never reused",
+     "old": """    if not q or "vol_1d" not in q:
+        return plan""",
+     "new": """    if True:
+        return plan"""},
+    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/quotes.py",
+     "what": "a quote recorded before the rule is read as an unreadable volatility (a guess)",
+     "old": """    if not q or "vol_1d" not in q:
+        return plan""",
+     "new": """    if not q:
+        return plan"""},
+    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the send re-reads the volatility instead of the quote's",
+     "old": """        plan = quotes.frozen(plan, q)
+""",
+     "new": ""},
+    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the order resting is checked on the volatility read now (cancelled at 00:00 UTC)",
+     "old": """            sized = quotes.frozen(self._plan_of(prop, at_send=True), self._frozen_with(t))""",
+     "new": """            sized = self._plan_of(prop, at_send=True)"""},
+    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a modified order is checked on the volatility of its first quote, not its change's",
+     "old": """        m = next((l for l in reversed(t["log"]) if l["event"] == "entry_modified"), None)
+        if m is not None:
+            return m
+        from . import quotes""",
+     "new": """        from . import quotes"""},
+    {"property": "S5", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a change on the book does not keep the volatility it was sized with",
+     "old": """                                   **({"vol_1d": sent["vol_1d"]} if "vol_1d" in sent else {})))""",
+     "new": """                                   ))"""},
     {"property": "M3-vie", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a Reduce leaves the entry's remainder resting",
      "old": """        self._cancel_remainder({c: o for c, o in self.ex.orders().items() if c in t["own"]})

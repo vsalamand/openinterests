@@ -712,6 +712,8 @@ class Trader:
         q = quotes.last(self.approval, ident, quotes.CONFIRMED)
         if q is None:
             return self._no_trade(prop, "no confirmed figures — confirm again", out)
+        #: THE VOLATILITY FROZEN WITH THE QUOTE (R6 §2.2; framing 61 §5.1, S5): the send sizes on the one Confirm accepted
+        plan = quotes.frozen(plan, q)
         short = tn.is_short(plan)
         if q.get("side", "long") != ("short" if short else "long"):
             return self._no_trade(prop, "the confirmed figures are another side's — confirm again", out)
@@ -1139,13 +1141,25 @@ class Trader:
         #: SEALED, OR AS LAST MODIFIED ON THE BOOK (§0decies): the limit and the size the exchange holds
         sealed = self._sealed(t)
         try:
-            sized = self._plan_of(prop, at_send=True)
+            #: THE VOLATILITY FROZEN WITH THE ORDER (R6 §2.2; framing 61 §5.1, S5): « lue à la cotation et gelée avec
+            #: elle » — the Daily candle changing at 00:00 UTC never cancels it
+            from . import quotes
+            sized = quotes.frozen(self._plan_of(prop, at_send=True), self._frozen_with(t))
             size, _why = tn.size_at(sized, sealed["limit_px"], self._meta()[prop["coin"]][0])
         except Exception:                                   # noqa: BLE001 — unread is no reason to cancel
             return None
         if size is None or D(str(size)) != D(str(sealed["quantity"])):
             return f"the profile no longer gives the sealed size {D(str(sealed['quantity'])).normalize():f}"
         return None
+
+    def _frozen_with(self, t) -> "dict | None":
+        """WHERE THE ORDER'S VOLATILITY IS FROZEN (R6 §2.2; framing 61 §5.1, S5): its last change on the book, sized
+        when it was made (`entry_modified`), else the quote Confirm accepted; a line from before the rule carries none."""
+        m = next((l for l in reversed(t["log"]) if l["event"] == "entry_modified"), None)
+        if m is not None:
+            return m
+        from . import quotes
+        return quotes.last(self.approval, t["ident"], quotes.CONFIRMED)
 
     @staticmethod
     def _oids(order) -> set:
@@ -1206,11 +1220,15 @@ class Trader:
             return refuse(why or "no size at these prices")
         if D(str(size)) != D(str(r.get("quantity"))):
             return refuse(f"the size changed: {D(str(size)).normalize():f} — confirm again")
+        #: A CHANGE IS SIZED NOW, ITS VOLATILITY FROZEN WITH IT (R6 §2.2; framing 61 §5.1, S5): kept with the change,
+        #: the one every later check of the order resting reads (`_frozen_with`)
+        vol = {"vol_1d": sized.get("vol_1d")}
         if limit == D(str(sealed["limit_px"])) and stop == D(str(plan["initial_stop"])):
             #: THE TARGET ALONE IS NOT ON THE BOOK (Hyperliquid's own; consolidated review of lot B): nothing sent, the
             #: order keeps its place — the change the trade's
             t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
-                                       limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+                                       limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target),
+                                       **vol))
             return self._modify_done(t, r["request_id"], limit, size, stop, target)
         #: THE ORDER'S LEVERAGE KEEPS THE LIQUIDATION BEYOND THE NEW STOP (consolidated review of lot B, BLOCKER: a stop
         #: under the liquidation closed the position at its fill) — the leverage set at the send, never changed here
@@ -1231,7 +1249,7 @@ class Trader:
         old = {"limit": D(str(sealed["limit_px"])), "qty": D(str(sealed["quantity"])),
                "trigger": tn.stop_price(D(str(plan["initial_stop"])), szd, short=short)}
         t["log"].append(self._note("entry_modify_sent", intention_id=ident, request_id=r["request_id"],
-                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target), **vol))
         try:
             out = self.ex.modify_orders(changes)
         except ExecutionRefusal as exc:
@@ -1305,8 +1323,12 @@ class Trader:
 
     def _modify_done(self, t, request_id, limit, size, stop, target) -> bool:
         prop = t["prop"]
+        #: THE VOLATILITY THE CHANGE WAS SIZED WITH (framing 61 §5.1, S5), from its sent line; none before the rule
+        sent = next((l for l in reversed(t["log"]) if l["event"] == "entry_modify_sent"
+                     and l.get("request_id") == request_id), {})
         t["log"].append(self._note("entry_modified", intention_id=t["ident"], request_id=request_id,
-                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target)))
+                                   limit_px=str(limit), quantity=str(size), stop=str(stop), target=str(target),
+                                   **({"vol_1d": sent["vol_1d"]} if "vol_1d" in sent else {})))
         if rt.is_recommendation(prop):
             recs.note(self.root, rt.rec_id_of(prop), {"kind": recs.ORDER_MODIFIED, "price": str(limit),
                                                       "stop": str(stop), "target": str(target),
