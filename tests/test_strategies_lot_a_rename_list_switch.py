@@ -70,7 +70,7 @@ def test_the_switch_opens_the_builder_s_own_sheet(tmp_path):
     assert 'get("sheet") === "switch"' in b and 'el("bact").click()' in b and "oi-sheet-closed" in b
 
 
-# ── In a browser: the list, the switch, the Builder's sheet over it ───────────────────────────────────────────────────
+# ── In a browser: the library's row, its Builder, the Builder's own sheet ───────────────────────────────────────────
 
 @pytest.fixture
 def site(tmp_path):
@@ -99,40 +99,57 @@ def site(tmp_path):
         s.shutdown()
 
 
+#: THE LIST NO LONGER SWITCHES A FORMER STRATEGY (Trade Ideas lot F, 3b0c5c33 via #1294, mandate rev. 7 §6.1 ratified by
+#: Vincent 2026-11-12: « leur interrupteur est grisé »; Strategies lot 4, b4faf291 via #1305, screens validated by Vincent
+#: 2026-11-13: /strategies/ is the library, « the former strategies listed after, greyed, their former Builder kept »).
+#: Lot A's guarantee holds on that structure: a former strategy is switched only through its Builder's OWN Activate /
+#: Deactivate sheet — the same component, endpoint and refusals —, which its row opens; the row itself switches nothing.
+
+def _open_from_the_library(p, url, ident):
+    p.goto(url)
+    row = p.locator(f'.slib[data-list="library"] .slr.old[data-sid="{ident}"]')
+    row.wait_for()
+    assert row.locator('[role="switch"]').count() == 0                # the list switches nothing (lot F, lot 4)
+    row.locator("a").click()
+    p.wait_for_url(f"**/strategies/{ident}/edit/")
+    p.wait_for_selector("#bact")
+    return p.locator("#bact")
+
+
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
 def test_activate_from_the_list_through_the_builder_s_sheet(site, width):
     b, url, root = site
     p = b.new_page(viewport={"width": width, "height": 900})
-    p.goto(url)
-    p.wait_for_selector('[data-sid="resting"] [role="switch"]')
-    here = p.url                                                      # the Playbook's (Portfolio rev. 3 §1.1)
-    p.click('[data-sid="resting"] [role="switch"]')
-    frame = p.frame_locator("iframe.oisheet")
-    frame.locator(".sheet h3").wait_for()
-    assert frame.locator(".sheet h3").inner_text() == "Activate · resting"
-    assert p.url == here                                              # the list stays, the sheet over it
-    frame.locator('.sheet [data-sa="1"]').click()
-    p.wait_for_selector("iframe.oisheet", state="detached")
-    p.wait_for_selector('[data-sid="resting"] [role="switch"][aria-checked="true"]')
+    sw = _open_from_the_library(p, url, "resting")
+    assert sw.get_attribute("aria-checked") == "false" and "resting" not in store.running(root)  # opening is not switching
+    sw.click()
+    p.locator(".sheet h3").wait_for()
+    assert p.locator(".sheet h3").inner_text() == "Activate"         # the Builder's own sheet, in its own page
+    assert p.locator("iframe.oisheet").count() == 0
+    p.locator('.sheet [data-sa="1"]').click()
+    p.wait_for_selector(".sheet", state="detached")
+    p.wait_for_selector('#bact[aria-checked="true"]')
     assert "resting" in store.running(root)
+    p.reload()                                                        # what the editor wrote, not the page's guess
+    p.wait_for_selector('#bact[aria-checked="true"]')
 
 
 @pytest.mark.render
 def test_deactivate_from_the_list_and_cancel_changes_nothing(site):
     b, url, root = site
     p = b.new_page(viewport={"width": 1280, "height": 900})
-    p.goto(url)
-    p.click('[data-sid="ttttt"] [role="switch"]')
-    frame = p.frame_locator("iframe.oisheet")
-    frame.locator(".sheet h3").wait_for()
-    assert frame.locator(".sheet h3").inner_text() == "Deactivate · ttttt"
-    frame.locator('.sheet [data-sa="0"]').click()                     # Cancel
-    p.wait_for_selector("iframe.oisheet", state="detached")
-    assert "ttttt" in store.running(root)
-    p.click('[data-sid="ttttt"] [role="switch"]')
-    p.frame_locator("iframe.oisheet").locator('.sheet [data-sa="1"]').click()
-    p.wait_for_selector('[data-sid="ttttt"] [role="switch"][aria-checked="false"]')
+    sw = _open_from_the_library(p, url, "ttttt")
+    assert sw.get_attribute("aria-checked") == "true" and "ttttt" in store.running(root)
+    sw.click()
+    p.locator(".sheet h3").wait_for()
+    assert p.locator(".sheet h3").inner_text() == "Deactivate"
+    p.locator('.sheet [data-sa="0"]').click()                         # Cancel
+    p.wait_for_selector(".sheet", state="detached")
+    assert "ttttt" in store.running(root) and sw.get_attribute("aria-checked") == "true"
+    sw.click()
+    p.locator('.sheet [data-sa="1"]').click()
+    p.wait_for_selector('#bact[aria-checked="false"]')
     assert "ttttt" not in store.running(root)
 
 
@@ -140,15 +157,12 @@ def test_deactivate_from_the_list_and_cancel_changes_nothing(site):
 @pytest.mark.parametrize("width", [400, 1280])
 def test_a_draft_s_switch_opens_its_builder_never_a_sheet_that_can_only_fail(site, width):
     """A draft has no saved version: Activate could only answer « Save first » — a gesture with no way out (review of
-    #1118). Its switch, still Inactive, opens the strategy's Builder, where Save then Activate are done."""
+    #1118). Its row, no switch on it, opens the strategy's Builder, where Save then Activate are done: no sheet open,
+    still Inactive."""
     b, url, root = site
     p = b.new_page(viewport={"width": width, "height": 900})
-    p.goto(url)
-    sw = p.locator('[data-sid="draft-0"] [role="switch"]')
+    sw = _open_from_the_library(p, url, "draft-0")
     assert sw.get_attribute("aria-checked") == "false" and sw.inner_text() == "Inactive"
-    sw.click()
-    p.wait_for_url("**/strategies/draft-0/edit/")
-    p.wait_for_selector("#bact")
     assert p.locator("iframe.oisheet").count() == 0 and p.locator(".sheet").count() == 0
     assert "draft-0" not in store.running(root)
 
