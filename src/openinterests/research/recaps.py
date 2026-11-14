@@ -1,7 +1,9 @@
 """OPPORTUNITY RECAPS AT CHOSEN TIMES (Notifications framing, reviews 40-notifications rev 2.1; GO Vincent 2026-10-29).
 
 The preference lives in `profile.json` beside the capital and the risk, under `notifications`:
-`{"mode": "close" | "times", "times": ["08:00", …], "days": ["Mon", …], "excluded": [strategy ids], "set_at_ms"}`.
+`{"mode": "close" | "times", "times": ["08:00", …], "days": ["Mon", …], "set_at_ms"}`. WHICH STRATEGIES: those
+followed, by Follow alone (Vincent, 2026-11-14: « un seul réglage Follow, qui inclut les récapitulatifs selon les
+préférences globales ») — a former per-strategy « In recaps » list (`excluded`) is never read, and kept as written.
 « At each close » (the default, none written) is today's behaviour, message for message. « At chosen times »: one recap
 per slot — a Paris calendar day among `days`, a time among `times` — never twice (`telegram/slots.json`), never one
 missed by more than `GRACE_MS`, the latest only when several are due, never one before the preference was saved. A slot
@@ -25,7 +27,9 @@ WAIT_MS = 10 * MINUTE
 GRACE_MS = 30 * MINUTE
 SLOTS = "telegram/slots.json"
 KEEP_DAYS = 8
-DEFAULT = {"mode": "close", "times": [], "days": list(DAYS), "excluded": []}
+DEFAULT = {"mode": "close", "times": [], "days": list(DAYS)}
+#: THE FORMER PER-STRATEGY SWITCH (« In recaps », retired 2026-11-14): a list written before is kept, never read
+FORMER = "excluded"
 
 
 def clean(doc: dict) -> dict:
@@ -43,7 +47,7 @@ def clean(doc: dict) -> dict:
         raise ValueError(f"from 1 to {MAX_TIMES} times")
     if not days:
         raise ValueError("at least one day")
-    return {"mode": mode, "times": times, "days": days, "excluded": sorted({str(x) for x in doc.get("excluded") or []})}
+    return {"mode": mode, "times": times, "days": days}
 
 
 def read(root) -> dict:
@@ -57,14 +61,16 @@ def read(root) -> dict:
 
 
 def write(root, doc: dict, *, at_ms: int) -> dict:
+    """The preference saved; a former « In recaps » list already stored is kept as written (never erased, never read),
+    none written anew."""
     from openinterests.research.momentum_breakout import profile
     n = dict(clean(doc), set_at_ms=int(at_ms))
-    profile.update(root, {"notifications": n})              # under `profile.json`'s one lock, every other key kept
+    with profile.locked(root):                              # under `profile.json`'s one lock, every other key kept
+        was = profile._doc(root)
+        kept = was.get("notifications") if isinstance(was.get("notifications"), dict) else {}
+        profile._atomic(Path(root) / profile.PROFILE,
+                        {**was, "notifications": {**n, **({FORMER: kept[FORMER]} if FORMER in kept else {})}})
     return n
-
-
-def excluded(prefs: dict, strategy_id: str) -> bool:
-    return strategy_id in set(prefs.get("excluded") or ())
 
 
 def instant(day: date, hm: str) -> int:

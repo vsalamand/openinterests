@@ -1,7 +1,9 @@
 """PROFILE › NOTIFICATIONS (Notifications framing, reviews 40-notifications rev 2.1; GO Vincent 2026-10-29): found from the
 account menu under Capital and risk, the page sets when the opportunity recaps leave — At each close or At chosen
-times, a time changed by tapping it, the weekdays, the strategies in the recaps — saved into profile.json only, through
-its endpoint; the summary the page writes is the sender's own (`recaps.summary`)."""
+times, a time changed by tapping it, the weekdays — saved into profile.json only, through its endpoint; the summary
+the page writes is the sender's own (`recaps.summary`). No strategy list since 2026-11-14 (Vincent: « un seul réglage
+Follow, qui inclut les récapitulatifs selon les préférences globales »): the strategies in the recaps are those
+followed."""
 from __future__ import annotations
 
 import json
@@ -31,7 +33,7 @@ def test_the_page_says_the_saved_preference_s_summary_and_no_sentence(tmp_path):
     from openinterests.research.strategies import notifications_page as P
     recaps.write(tmp_path, {"mode": "times", "times": ["18:00", "08:00"], "days": ["Mon", "Tue", "Wed", "Thu", "Fri"]},
                  at_ms=0)
-    text = P.page(prefs=recaps.read(tmp_path), strategies=[{"id": "fade", "name": "Divergence fade"}])
+    text = P.page(prefs=recaps.read(tmp_path))
     assert "Up to 2 recaps a day · Mon–Fri · 08:00, 18:00 · Paris" in text
     shown = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", text, flags=re.S)
     assert not re.search(r"[a-z]\. [A-Z]", shown)                          # never an explanatory sentence
@@ -39,7 +41,7 @@ def test_the_page_says_the_saved_preference_s_summary_and_no_sentence(tmp_path):
 
 REFS = {"profile-notifications-close": {"mode": "close"},
         "profile-notifications-times": {"mode": "times", "times": ["08:00", "13:00", "18:00"],
-                                        "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "excluded": ["pullback"]}}
+                                        "days": ["Mon", "Tue", "Wed", "Thu", "Fri"]}}
 
 
 @pytest.mark.parametrize("state", sorted(REFS))
@@ -50,8 +52,8 @@ def test_the_page_reads_exactly_as_its_reference(state, tmp_path):
     from pathlib import Path
     from openinterests.research.strategies import notifications_page as P
     recaps.write(tmp_path, REFS[state], at_ms=0)
-    text = P.page(prefs=recaps.read(tmp_path), strategies=[{"id": "fade", "name": "Divergence fade"},
-                                                           {"id": "pullback", "name": "Pullback in a trend"}])
+    #: ONE FOLLOW SETTING (Vincent, 2026-11-14): no « Strategies · In recaps » block any more — a visible change
+    text = P.page(prefs=recaps.read(tmp_path))
     path = Path(__file__).parent / "fixtures" / "momentum" / "web" / f"{state}.html"
     if os.environ.get("OI_UX_GOLDENS") == "write":
         path.write_text(text, encoding="utf-8")
@@ -69,7 +71,8 @@ def test_the_endpoint_writes_profile_json_only_and_never_an_activation(tmp_path)
         status, got = _call(port, "/api/profile/notifications",
                             {"mode": "times", "times": ["13:00", "08:00"], "days": ["Mon"], "excluded": ["fade"]})
         assert status == 200 and got["ok"] and got["summary"] == "Up to 2 recaps a day · Mon · 08:00, 13:00 · Paris"
-        assert recaps.read(tmp_path)["excluded"] == ["fade"]
+        #: A PER-STRATEGY LIST SENT IS NEVER WRITTEN (one Follow setting, Vincent 2026-11-14)
+        assert "excluded" not in recaps.read(tmp_path) and "excluded" not in got
         assert _call(port, "/api/profile/notifications", {"mode": "times", "times": ["08:03"]})[0] == 400
         assert _call(port, "/api/profile/notifications", {"mode": "times", "times": []}, header=False)[0] == 403
     finally:
@@ -81,8 +84,9 @@ def test_the_endpoint_writes_profile_json_only_and_never_an_activation(tmp_path)
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
 def test_configure_change_a_time_by_tapping_it_and_save(width, tmp_path):
-    """At chosen times, a time added, 13:00 changed by tapping it (its sheet pre-filled), Sat and Sun left out, a
-    strategy out of the recaps: the summary is the sender's, Save posts exactly that, then reads Saved."""
+    """At chosen times, a time added, 13:00 changed by tapping it (its sheet pre-filled), Sat and Sun left out (no
+    strategy switch any more, one Follow setting — Vincent 2026-11-14): the summary is the sender's, Save posts
+    exactly that, then reads Saved."""
     from playwright.sync_api import sync_playwright
     files = _site(tmp_path, ("fade", "Divergence fade"))
     posted = []
@@ -113,9 +117,8 @@ def test_configure_change_a_time_by_tapping_it_and_save(width, tmp_path):
         p.click("#nfok")
         p.click(".ndays >> text=Sat")
         p.click(".ndays >> text=Sun")
-        p.click('.sw[data-s="fade"]')
-        want = {"mode": "times", "times": ["08:00", "13:30", "18:00"], "days": ["Mon", "Tue", "Wed", "Thu", "Fri"],
-                "excluded": ["fade"]}
+        assert p.locator('[role="switch"]').count() == 0 and "In recaps" not in p.inner_text("body")
+        want = {"mode": "times", "times": ["08:00", "13:30", "18:00"], "days": ["Mon", "Tue", "Wed", "Thu", "Fri"]}
         assert p.inner_text(".nsum") == recaps.summary(recaps.clean(want))
         p.click("#nfsave")
         p.wait_for_function("document.getElementById('nfsave').textContent === 'Saved'")

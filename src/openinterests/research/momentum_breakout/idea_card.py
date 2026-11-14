@@ -164,14 +164,22 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
 
 
 def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool) -> str:
-    """THE ASSET'S IDEAS ABOVE ITS TRADE BLOCK, the newest first; the one named by `chosen` open, else the first; none:
-    nothing — the page is today's."""
+    """THE ASSET'S IDEAS ABOVE ITS TRADE BLOCK, the newest first; the one named by `chosen` open, none named the first;
+    none: nothing — the page is today's."""
     mine = [i for i in ideas or () if i["coin"] == coin]
     if not mine:
         return ""
-    on = chosen if any(i["id"] == chosen for i in mine) else mine[0]["id"]
+    on = (opened(mine, chosen) or {}).get("id")
     return ('<div class="ideas" id="oiideas">'
             + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use) for i in mine) + "</div>")
+
+
+def opened(mine: list, chosen: "str | None") -> "dict | None":
+    """THE IDEA OPEN ON THE PAGE: the one the link names (`?idea=`); none named, the first. A link naming an idea no
+    longer live — taken by a trade, ended, judged too late, unknown — opens none, never another (issue #1320)."""
+    if chosen is None:
+        return mine[0] if mine else None
+    return next((i for i in mine if i["id"] == chosen), None)
 
 
 def lines(idea: "dict | None") -> list:
