@@ -198,6 +198,22 @@ def test_the_target_then_the_entry_s_end_between_two_passes_still_cover_the_whol
     assert [(D(str(o["sz"])), D(str(o["limit"]))) for o in _sales(s)] == [(210, price)]
 
 
+def test_the_target_touched_written_holds_after_the_remainder_s_cancel_and_a_restart(tmp_path, sdk_types):
+    """The entry ended by the remainder's cancel, no fill after the sale's: only the line written says the Target was
+    touched while it filled — the sale is placed again after a restart."""
+    s, entry, sale = _target_partly(tmp_path, False)
+    price = D(str(sale["limit"]))
+    s.tn.book.fill_part(sale["cloid"], 40)
+    s.tn.cycle()
+    s.tn.book.cancel_noop.discard(entry)                # the remainder's cancel takes effect: the entry ends
+    _cycles(s, 2, dt=61)
+    assert s.log("entry_end") and abs(s.held()) == 60
+    s.tn.book.cancel("AVAX", _sales(s)[0]["cloid"])
+    s.tn.restart()
+    _cycles(s)
+    assert [(D(str(o["sz"])), D(str(o["limit"]))) for o in _sales(s)] == [(60, price)]
+
+
 def test_the_entry_s_end_then_the_target_between_two_passes_keep_today_s_rule(tmp_path, sdk_types):
     """Control: the entry filled to its end first, then the sale executed in part — never replaced (today's rule)."""
     s, entry, sale = _target_partly(tmp_path, False)
