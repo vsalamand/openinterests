@@ -17,7 +17,8 @@ from tests.test_asset_chart_in_place import _candles
 from tests.test_asset_page import Served, _confirmed, browser, scene, text  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
-pytestmark = pytest.mark.render
+#: IN THE CI'S JOURNEYS LANE (Vincent, 2026-11-14: « intégrer les six nouveaux tests à la voie CI navigateur »)
+pytestmark = [pytest.mark.render, pytest.mark.journey]
 PLAN = {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"}
 CHART = "document.getElementById('oichart').oiChart"
 LINE_Y = f"k => {{ const c = {CHART}; return c.chartElement().getBoundingClientRect().top" \
