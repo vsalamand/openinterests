@@ -182,3 +182,140 @@ def test_a_position_read_on_the_other_side_gets_no_stop_guessed_for_it(tmp_path,
     for _ in range(3):
         s.tn.cycle()
     assert [c for c in s.tn.book.calls[since:] if c["verb"] in ("order", "bulk", "modify")] == []
+
+
+# -- Codex adversarial review of a104a422 (2026-11-14): coverage judged from the fresh reading itself; one placement at
+#    most per uncertain episode while a stop of ours cannot be identified there ---------------------------------------
+
+PROTECTION_UNCERTAIN = "position protection uncertain — check the stops on Hyperliquid"
+
+
+def _reads(tn, *, order_status=True, cloids=False, bare=False) -> None:
+    """The exchange's reads as a test sets them: `orderStatus` unavailable (no answer); `frontendOpenOrders` rows with
+    the order's `cloid` (`cloids`), or without their trigger fields (`bare`: no `isTrigger`, `triggerPx`, `reduceOnly`,
+    `orderType`) — what the documented endpoint does not promise."""
+    tx, real = tn.trader.tx, tn.trader.tx._info
+
+    def info(body):
+        if body["type"] == "orderStatus" and not order_status:
+            raise ConnectionError("no answer")
+        got = real(body)
+        if body["type"] != "frontendOpenOrders":
+            return got
+        rows = []
+        for r in got:
+            r = dict(r)
+            if cloids:
+                r["cloid"] = tn.book.resting[r["oid"]]["cloid"]
+            if bare:
+                for k in ("isTrigger", "triggerPx", "reduceOnly", "orderType"):
+                    r.pop(k, None)
+            rows.append(r)
+        return rows
+    tx._info = info
+
+
+def _stop_answers_lost(tn, *, first_only=False) -> list:
+    """Every stop placement (or the first only) lands at the exchange and its answer is lost."""
+    placed, original = [], tn.book.order
+
+    def order(name, is_buy, sz, p, order_type, reduce_only, cloid):
+        if "trigger" in order_type and not (first_only and placed):
+            placed.append(sz)
+            original(name, is_buy, sz, p, order_type, reduce_only, cloid)
+            raise ConnectionError("no answer")
+        if "trigger" in order_type:
+            placed.append(sz)
+        return original(name, is_buy, sz, p, order_type, reduce_only, cloid)
+    tn.book.order = order
+    return placed
+
+
+@pytest.mark.parametrize("cloids", [False, True], ids=["rows-without-cloid", "rows-with-cloid"])
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_a_lost_stop_answer_with_order_status_unavailable_never_piles_stops_up(tmp_path, monkeypatch, sdk_types,
+                                                                               short, cloids):
+    """Codex finding 1: the lost stop has no oid and `orderStatus` cannot give it one — never matched, a full stop was
+    sent again every cycle. Identified by its `cloid` in the reading, it protects; unidentifiable, one placement at most
+    in the episode, and the alert asks for a check."""
+    s, entry, px = _prepared(tmp_path, monkeypatch, short=short)
+    _uncertain(s, entry)
+    _reads(s.tn, order_status=False, cloids=cloids)
+    placed = _stop_answers_lost(s.tn)
+    s.tn.book.fill_part(entry, 30, px=px)
+    for _ in range(6):
+        s.tn.cycle()
+        assert len(_stops(s.tn)) <= 2, [o["sz"] for o in _stops(s.tn)]   # never more than one extra
+    assert placed == [130.0], placed
+    assert _covered(s.tn, short)
+    if cloids:                                              # identified: it fits, the stop for 100 cancelled after it
+        assert [o["sz"] for o in _stops(s.tn)] == [130]
+        assert not [m for m in s.tn.sent if PROTECTION_UNCERTAIN in m]
+    else:
+        alerts = [m for m in s.tn.sent if PROTECTION_UNCERTAIN in m]
+        assert len(alerts) == 1 and alerts[0].startswith("⚠️")
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_a_stop_whose_answer_was_lost_does_not_fit_a_level_moved_on_the_page(tmp_path, monkeypatch, sdk_types, short):
+    """Codex finding 2: a stop in doubt fitted on its quantity alone — a level moved on the page during the uncertainty
+    was bypassed forever. Its trigger is read at the exchange: at the old level it does not fit, a stop at the new
+    level is placed, then the old one cancelled."""
+    s, entry, px = _prepared(tmp_path, monkeypatch, short=short)
+    _uncertain(s, entry)
+    _stop_answers_lost(s.tn, first_only=True)
+    s.tn.book.fill_part(entry, 30, px=px)
+    for _ in range(3):
+        s.tn.cycle()
+    [old] = _stops(s.tn)
+    assert old["sz"] == 130 and old["trigger"] == D("3.18" if not short else "3.70")
+    trade = s.tn.trader._trades()[0]
+    level = "3.65" if short else "3.25"
+    s.tn.trader._note("level", intention_id=trade["ident"], level=level, set=True)
+    since = len(s.tn.book.calls)
+    s.tn.cycle()
+    s.tn.cycle()
+    assert [(o["sz"], o["trigger"]) for o in _stops(s.tn)] == [(130, D(level))]
+    calls = s.tn.book.calls[since:]
+    new = next(i for i, c in enumerate(calls) if c["verb"] == "order" and "trigger" in c["type"])
+    gone = next(i for i, c in enumerate(calls) if c["verb"] == "cancel" and c["cloid"] == old["cloid"])
+    assert new < gone                                       # the new one placed first, the old cancelled after
+    assert s.tn.trader.ex.exposure()["COINA"] is UNDETERMINED
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_rows_without_their_trigger_fields_bound_the_placements_and_ask_for_a_check(tmp_path, monkeypatch, sdk_types,
+                                                                                   short):
+    """The reading cannot say which stop rests nor at what price (the fields absent, never guessed): one placement at
+    most in the episode, then the alert — never one more stop each cycle."""
+    s, entry, px = _prepared(tmp_path, monkeypatch, short=short)
+    _uncertain(s, entry)
+    _reads(s.tn, bare=True)
+    since = len(s.tn.book.calls)
+    s.tn.book.fill_part(entry, 30, px=px)
+    for _ in range(6):
+        s.tn.cycle()
+    triggers = [c for c in s.tn.book.calls[since:] if c["verb"] == "order" and "trigger" in c["type"]]
+    assert len(triggers) <= 1, triggers
+    assert _opening(s.tn, since) == []
+    alerts = [m for m in s.tn.sent if PROTECTION_UNCERTAIN in m]
+    assert len(alerts) == 1 and alerts[0].startswith("⚠️")
+
+
+@pytest.mark.parametrize("short", [False, True], ids=["long", "short"])
+def test_stops_that_cannot_be_read_are_never_judged_absent(tmp_path, monkeypatch, sdk_types, short):
+    """The position readable, the orders resting not: coverage cannot be judged — no stop placed blind."""
+    s, entry, px = _prepared(tmp_path, monkeypatch, short=short)
+    _uncertain(s, entry)
+    tx, real = s.tn.trader.tx, s.tn.trader.tx._info
+
+    def info(body):
+        if body["type"] == "frontendOpenOrders":
+            raise ConnectionError("no answer")
+        return real(body)
+    tx._info = info
+    since = len(s.tn.book.calls)
+    s.tn.book.fill_part(entry, 30, px=px)
+    for _ in range(3):
+        s.tn.cycle()
+    assert [c for c in s.tn.book.calls[since:] if c["verb"] in ("order", "bulk", "modify")] == []
