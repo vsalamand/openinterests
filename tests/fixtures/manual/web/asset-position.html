@@ -588,13 +588,22 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
-function apply(j,viewed){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+function apply(j,viewed){if(j.ideas)ideas(j.ideas);if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
     var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
     if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});
   if(again)setTimeout(function(){view();},0);}
+//: THE IDEAS READ AGAIN (Strategies › Ideas mandate §5.2): redrawn only when what they say changed — the card gone to
+//: the trade, an idea come or gone —, never under a « Why » opened or a card folded once its plan is used; the block
+//: beside it untouched
+//: AND THE LIST ON THE LEFT, opened from Ideas: an idea taken or ended leaves it, under the user's filters again
+function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.dataset.sig!==x.list_sig){L.outerHTML=x.list;
+    if(window.oiIdeaList)window.oiIdeaList();}
+  var o=document.getElementById("oiideas");if((o?o.dataset.sig:"")===x.sig)return;
+  if(!x.html){if(o)o.remove();return;}if(o){o.outerHTML=x.html;return;}
+  var d=document.querySelector(".dside");if(d)d.insertAdjacentHTML("afterbegin",x.html);}
 //: EVERY READ NUMBERED, ONLY THE LATEST ASKED DRAWN (review of 5001f57e): an older answer arriving last — a refresh asked
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
@@ -602,7 +611,8 @@ function apply(j,viewed){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks(
 function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
-    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"");
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+"&ideas=1"+(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
+    +(document.getElementById("oilist")?"&list=1":"");
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j,true);}).catch(function(){});}
 function after(){if(later){later=false;view();}}
