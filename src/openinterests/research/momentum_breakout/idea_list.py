@@ -78,8 +78,11 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
     #: AND THE FOLLOWS ITS FILTERS READ: a change of them alone redraws it, its filters applied again
     sig = ("|".join(i["id"] for i in listed) + f"/{opened or ''}/{len(off)}"
            + ("/f:*" if follows is None else "/f:" + ",".join(sorted(follows))))
+    #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14), beside the page's Testnet chart and ticket
+    from . import network
+    net = '<span class="grow"></span><span class="cnet">Mainnet prices</span>' if listed and network.two_networks() else ""
     return (f'<section class="rd ilist" id="oilist" data-sig="{h(sig)}"><div class="chd"><span class="ctitle"><span class="ctn">Ideas</span>'
-            '</span></div><div class="cdsc" data-said>All strategies</div>'
+            f'</span>{net}</div><div class="cdsc" data-said>All strategies</div>'
             f'<div class="irows">{rows}</div>'
             f'<div class="cempty" data-empty="none"{"" if not listed else " hidden"}><b>No ideas</b>'
             f'<span class="sub">Next close {ui.at(nxt)}</span></div>'
@@ -119,7 +122,7 @@ if(!window.__oiIL){window.__oiIL=1;document.addEventListener("click",function(e)
   try{history.replaceState(null,"",u.pathname+u.search);}catch(x){}window.oiIdeaList();});}"""
 
 CSS = """
-.lp .ilist .chd .ctitle{cursor:default}
+.lp .ilist .chd .ctitle{cursor:default}.lp .ilist .chd .cnet{color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .lp .irow{flex-wrap:wrap;row-gap:2px}.lp .irow[hidden]{display:none}
 .lp .irow .ist{flex-basis:100%;padding-left:40px;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis}

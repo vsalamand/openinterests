@@ -132,8 +132,9 @@ def _chev() -> str:
     return CHEV
 
 
-def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
-    """ONE IDEA: its row, and when open its card (§5.2)."""
+def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> str:
+    """ONE IDEA: its row, and when open its card (§5.2). `mark`, the order network's price, judges its RR and its plan
+    (§5.4); `price`, Mainnet's, its « Mainnet price » row."""
     long = idea["direction"] == "long"
     side = f'<span class="{"pos" if long else "neg"}">{"Long" if long else "Short"}</span>'
     head = (f'<button type="button" class="ih" data-idea="{h(idea["id"])}" aria-expanded="{"true" if open_ else "false"}">'
@@ -142,7 +143,14 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
         return f'<div class="idea shut">{head}</div>'
     p = idea["plan"]
     rr = rr_now(idea, mark)
-    plan = (_row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
+    #: ITS PRICE, MAINNET'S, NAMED ON TESTNET (Vincent, 2026-11-14: « identifier explicitement le prix et les observations
+    #: Mainnet de l'idée »): the price its RR is read at, live on Mainnet's stream — beside the ticket's « Testnet price »
+    from . import network
+    two = network.two_networks()
+    price = (f'<div data-net="main" data-coin="{h(idea["coin"])}">'
+             + _row("Mainnet price", f'<span data-px>{h(ui.price_text(price))}</span>' if price is not None
+                    else ui.skeleton("span", attrs=" data-px")) + "</div>") if two else ""
+    plan = (price + _row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
             + _funding(idea, row.get("funding"))
@@ -164,7 +172,7 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool) -> str:
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
             f'<b>{h(ui.price_text(t["close"]))}<small>{"&gt;" if long else "&lt;"} {h(ui.price_text(t["level"]))}</small></b></div>')
     why = (f'<details class="iwhy"><summary><span>Why</span><b>{_trigger_words(idea)}</b></summary>'
-           f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger</div>{trig}</details>')
+           f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger{" · Mainnet" if two else ""}</div>{trig}</details>')
     return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
 
 
@@ -192,7 +200,7 @@ def ended_card(idea: dict) -> str:
 
 
 def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool, lost: bool = False,
-          ended: "dict | None" = None) -> str:
+          ended: "dict | None" = None, price=None) -> str:
     """THE ASSET'S IDEAS ABOVE ITS TRADE BLOCK, the newest first; the one named by `chosen` open, none named the first;
     none: nothing — the page is today's. `lost`, the idea the address names is no idea of this asset's (Strategies ›
     Ideas mandate §5.2): « Idea not found » in place of its card, the others folded. Its `data-sig`, what it says —
@@ -201,13 +209,17 @@ def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", u
     mine = [i for i in ideas or () if i["coin"] == coin]
     if not mine and not lost and not ended:
         return ""
-    on = (opened(mine, chosen) or {}).get("id")
-    sig = ("|".join(i["id"] for i in mine) + f"/{on or ''}" + ("/lost" if lost else "") + ("/use" if use else "")
+    first = opened(mine, chosen)
+    on = (first or {}).get("id")
+    #: THE PLAN OFFERED OR NOT, IN ITS SIGNATURE (Codex on fb81d6ea): the order network's price missed, then read, draws
+    #: « Use this plan » again in place — a price that only moves leaves the card as it is
+    offered = use and first is not None and rr_now(first, mark) is not None
+    sig = ("|".join(i["id"] for i in mine) + f"/{on or ''}" + ("/lost" if lost else "") + ("/use" if offered else "")
            + (f"/ended:{(ended.get('end') or {}).get('reason')}" if ended else ""))
     gone = ('<div class="idea gone" role="status"><div class="ih"><b>Idea not found</b></div></div>' if lost
             else ended_card(ended) if ended else "")
     return (f'<div class="ideas" id="oiideas" data-sig="{h(sig)}">' + gone
-            + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use) for i in mine) + "</div>")
+            + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use, price=price) for i in mine) + "</div>")
 
 
 def opened(mine: list, chosen: "str | None") -> "dict | None":
@@ -231,6 +243,9 @@ def lines(idea: "dict | None") -> list:
 
 CSS = """
 .ideas{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+/* ON A PHONE, THE TICKET'S EDGES (served a77eac4f, 2026-11-14: the cards ran edge to edge): 16 px from the screen's, as
+   `.v6 .tb`; on a desktop, the side column's */
+@media(max-width:899px){.v6 .ideas{margin:10px 16px 12px}}
 .iwhy .iw{margin:6px 0 0;font-size:var(--oi-fs-sm);color:var(--oi-text)}.iwhy .il .cw{color:var(--oi-text)}
 /* THE TRADE BLOCK'S CARD (`trade_view` .tb, Vincent UX-I2: « je ne veux pas multiplier les composants UI ») */
 .idea{border:1px solid #26262B;border-radius:16px;background:#121214}
@@ -240,7 +255,7 @@ CSS = """
 .idea:not(.shut) .ih .chev svg{transform:rotate(180deg)}
 .idea.ended .ih{cursor:default}.idea.ended .ih span{color:var(--oi-sub)}.idea.ended .ib{padding-bottom:6px}
 .idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
-.idea .cr span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
+.idea .cr>span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
 .iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.idea.used .ib{display:none}.idea.used .ih .chev{transform:rotate(180deg)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}

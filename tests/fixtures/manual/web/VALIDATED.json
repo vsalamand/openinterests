@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "051977bf2fa7b523831eea9e943c7c1d2c464dabbc556facaa70c08711e5c972",
-  "asset-empty": "f5d8567b8aca0c5b0fbc1b3b884a02b7ea7351fd4e7576f572d5a899cc315989",
-  "asset-history": "db21ed816d5cf62536cff06af693f8fce6400ab0e339545236ad8c82ebc535f5",
-  "asset-order-on-the-book": "835319af2c57045bd64824356c3631d9fa119803d924189a0390b6ca5245affa",
-  "asset-position": "b834bbc3acee9ab8d33abf5309dcf469d263d8f94dd79c07a9cb40830621bc60",
-  "asset-prepared": "a527528a99d973c5b89f89a3da2526224ad86806decfe1678eab463be1c6da29"
+  "asset-confirm": "011a41c6e722fda8df4bb2b9846d51348088f47204fc39a8b87a3ab269d38858",
+  "asset-empty": "11280974e86445f7e1aaad52aad66715a56ac491b8b0ad4899c73eaf8371cf1e",
+  "asset-history": "1ef1268bdc6945edf07dd781d1aa7652fb65600e7354b2321933053e33432cd8",
+  "asset-order-on-the-book": "63a8ef7d5c69ff42b99ae70b5069c78d3796284a0388b5a4ec7c8d454f5a1ca3",
+  "asset-position": "eddc99387994c1372a4ca23a7fd153db6464bbde4646387e77621797a29ff1b6",
+  "asset-prepared": "24aeab81b54e5548a5e4b049424b7072eb54c1bde35c907543fa4eb5568ea5b8"
  },
  "validated": {
   "by": "Vincent",
@@ -330,6 +330,22 @@
   ],
   "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
   "head": "ad142015",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "network-labels-phone-cards": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les étiquettes de réseau et l’alignement des cartes présentés sur 2e975c87, avec deux raccords avant livraison. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1332, correctifs réseau et téléphone (https://claude.ai/artifact/PTGU8jh75XXf1NwVfKmNPa), raccords fb81d6ea: card at the order network's price (§5.4), « Mainnet funding »",
+  "head": "2e975c87",
   "status": "validated by Vincent, 2026-11-14"
  }
 }

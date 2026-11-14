@@ -708,10 +708,13 @@ var last={main:null,test:null};
 window.oiRepaint=function(){["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
 function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
+//: A PRICE FOLLOWS ITS OWN BLOCK'S NETWORK (Vincent, 2026-11-14): an idea's Mainnet price sits inside the page's Testnet
+//: block — the nearest block names its network, never an outer one
+function own(r,sel){return [].filter.call(r.querySelectorAll(sel),function(e){return e.parentNode.closest("[data-net]")===r;});}
 function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
   var v=mids[r.dataset.coin];if(v===undefined)return;var p=+v;
-  r.querySelectorAll("[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);});
-  r.querySelectorAll("[data-fig]").forEach(function(f){
+  own(r,"[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);});
+  own(r,"[data-fig]").forEach(function(f){
   var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
     var pre=f.hasAttribute("data-bare")?"":"RR ";
@@ -720,7 +723,7 @@ function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach
     f.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(2)+"%";
     f.classList.toggle("pos",c>0);f.classList.toggle("neg",c<0);}});
   //: THE DISTANCE TO THE STOP FOLLOWS THE PRICE TOO (2026-10-13, the trade page's Signal line)
-  if(r.dataset.kind==="plan")r.querySelectorAll("[data-stopd]").forEach(function(e){var s=+r.dataset.stop,
+  if(r.dataset.kind==="plan")own(r,"[data-stopd]").forEach(function(e){var s=+r.dataset.stop,
     d=(r.dataset.side==="short"?s-p:p-s)/p;e.textContent=d>0?"stop −"+(d*100).toFixed(1)+"%":"stop —";});
 });}
 function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="'+net+'"]').forEach(function(b){

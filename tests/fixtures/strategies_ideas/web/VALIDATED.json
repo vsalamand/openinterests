@@ -1,9 +1,9 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "626c97acd415675a8bc4cebc13ca88266e3fba174832a0ee29c6fa076bffbe4a",
-  "strategies-ideas": "d31515726a49d28de068c33540712b6fa33bd8f689ed1954a42182c29a75f10c",
-  "strategies-library": "5eea0f663bb16acb8432b22c9316340a31815418e1fea68acb316eb5da98428f"
+  "strategies-ideas-empty": "7a85ce0cdd22d60b2f8aaa07352a820523f1725f32301983c978f8b660702c82",
+  "strategies-ideas": "9d20e426e66fd13c0f828d7ed85ad1b702cbc4749f9739778480f3d1d6bd1949",
+  "strategies-library": "11b72307a45c40ffc497f815b901e90b5531828daae826550ccedeec868c3a08"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -24,5 +24,18 @@
   "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. » (Vincent, 2026-11-14)",
   "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
   "head": "ad142015"
+ },
+ "network-labels-phone-cards": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les étiquettes de réseau et l’alignement des cartes présentés sur 2e975c87, avec deux raccords avant livraison. »",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "PR #1332, correctifs réseau et téléphone (https://claude.ai/artifact/PTGU8jh75XXf1NwVfKmNPa), raccords fb81d6ea: card at the order network's price (§5.4), « Mainnet funding »",
+  "head": "2e975c87",
+  "status": "validated by Vincent, 2026-11-14"
  }
 }
