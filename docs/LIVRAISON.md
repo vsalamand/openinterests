@@ -267,6 +267,37 @@ réelle de plus.
 terminée** : ce qui manque se dit. Seuls les arbitrages matériels et les
 blocages réels remontent à Vincent.
 
+## Avant de présenter à Vincent — la liste
+
+*Décision Vincent 2026-11-15 (« je veux surtout que cette règle soit complètement intégrée et durable […] ça vaut pour
+toutes les règles d'améliorations de la livraison et de la qualité »). Les règles ci-dessous existaient déjà ; elles
+n'étaient pas appliquées parce que rien ne les rappelait au moment de présenter, qu'un résumé de conversation les
+perdait et qu'aucune revue ne portait sur la page présentée. Cette liste les rassemble, et l'outil la fait appliquer.*
+
+Toute page qui demande à Vincent une décision, une validation ou une ratification porte un encadré « Ce que j'ai
+vérifié » (`id="oi-checklist"`), une ligne par point (`data-check="<clé>"`), chacune remplie d'un fait — ou de ce qui
+manque et pourquoi :
+
+<!-- checklist -->
+- `besoin` — le besoin de l'utilisateur dans ses mots et ce que l'écran lui demande, l'écart en une ligne (skill `revue-produit-ux`, §0 bis).
+- `sources` — pour chaque option soumise : les produits de référence et sources primaires consultés, avec leurs liens, ce qu'ils établissent et ce qui reste une inférence ; sinon pourquoi aucune recherche n'était nécessaire (« Rechercher avant de proposer »).
+- `recommandation` — une recommandation par décision, jamais des options nues ; ce qui n'est pas réservé à Vincent est tranché, pas demandé.
+- `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée (« Les contrôles de parcours, systématiques »).
+- `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
+- `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve »).
+- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats (« La chaîne de qualité »).
+- `mots` — seuls ses mots nomment une validation ; le retour d'un relecteur, même transmis par lui, n'est pas sa décision.
+- `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
+<!-- /checklist -->
+
+**Comment l'outil la fait appliquer** — sans registre ni gate de merge :
+- le hook de démarrage (`scripts/session_rules.py`), joué aussi après chaque résumé de conversation, en injecte le texte
+  même, pas un renvoi ;
+- avant toute publication de page (`Artifact`), un hook (`scripts/presentation_check.py`) refuse la publication d'une
+  page qui demande une décision sans son encadré complet, et redonne la liste ;
+- la revue indépendante de la page (Codex en mode cadrage, sinon un agent à contexte neuf) la confronte à la liste avant
+  publication ; son issue va dans `REVIEW.md` et dans la ligne `revue`.
+
 ## La chaîne de qualité — chaque étape, ses contrôles, leur déclenchement
 
 *Décision Vincent 2026-11-13 (« l'intégration durable concerne toute la chaîne de qualité »). Cette section fait foi ;

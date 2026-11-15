@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""THE LIST BEFORE PRESENTING TO VINCENT, APPLIED BY THE TOOL (Vincent, 2026-11-15: « je veux surtout que cette règle soit
+complètement intégrée et durable […] ça vaut pour toutes les règles d'améliorations de la livraison et de la qualité »;
+docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste »).
+
+    python3 scripts/presentation_check.py list       the list, as docs/LIVRAISON.md holds it
+    python3 scripts/presentation_check.py hook       Claude Code's PreToolUse hook on `Artifact` (event JSON on stdin)
+
+As a hook: a page that asks Vincent a decision, a validation or a ratification is refused (exit 2, the reason and the list
+on stderr, which Claude reads) unless it carries its box `id="oi-checklist"` with one line `data-check="<key>"` per key of
+the list, each holding text. Any other page passes. The hook never blocks on its own failure: unreadable input, a
+missing file or list, it lets the publication go (exit 0). Python 3.9: the Mac's own `python3` runs it."""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from html import unescape
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+START, END = "<!-- checklist -->", "<!-- /checklist -->"
+#: A PAGE THAT ASKS VINCENT TO DECIDE: its words, as the pages have said it
+ASKS = re.compile(r"(ta décision|tes décisions|attend ta|à valider|à ratifier|ratifier|ratifies|valides-tu|"
+                  r"je recommande|recommandation)", re.I)
+
+
+def checklist(root=ROOT) -> list:
+    """`[(key, text)]`, the list between its markers in docs/LIVRAISON.md."""
+    doc = (Path(root) / "docs" / "LIVRAISON.md").read_text(encoding="utf-8")
+    body = doc.split(START, 1)[1].split(END, 1)[0]
+    return [(m.group(1), m.group(2).strip()) for m in re.finditer(r"^- `([a-z]+)` — (.+)$", body, re.M)]
+
+
+def said(root=ROOT) -> str:
+    """The list as the session reads it."""
+    return "\n".join(f"- `{k}` — {t}" for k, t in checklist(root))
+
+
+def _text(html: str) -> str:
+    return unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", html))))
+
+
+def missing(html: str, keys) -> list:
+    """The keys whose line is absent or empty in the page's box; every key when there is no box."""
+    m = re.search(r'id="oi-checklist"', html)
+    if not m:
+        return list(keys)
+    box = html[m.start():]
+    out = []
+    for k in keys:
+        line = re.search(r'data-check="%s"[^>]*>(.*?)</' % re.escape(k), box, re.S)
+        if not line or not _text(line.group(1)).strip():
+            out.append(k)
+    return out
+
+
+def judge(html: str, root=ROOT) -> "str | None":
+    """None when the page may go out; else why not, with the list."""
+    if not ASKS.search(_text(html)):
+        return None
+    keys = [k for k, _ in checklist(root)]
+    lack = missing(html, keys)
+    if not lack:
+        return None
+    return ("Publication refused: this page asks Vincent to decide, and its box « Ce que j'ai vérifié » "
+            f'(id="oi-checklist", one data-check per key) lacks: {", ".join(lack)}.\n'
+            "docs/LIVRAISON.md, « Avant de présenter à Vincent — la liste »:\n" + said(root))
+
+
+def hook(stdin) -> int:
+    try:
+        ev = json.loads(stdin.read())
+        inp = ev.get("tool_input") or {}
+        path = inp.get("file_path")
+        if not path or not str(path).endswith((".html", ".htm", ".md")):
+            return 0
+        html = Path(path).read_text(encoding="utf-8")
+        for e in inp.get("edits") or []:
+            html = html.replace(e.get("old_str", ""), e.get("new_str", ""), 1)
+        why = judge(html)
+    except Exception:                                       # noqa: BLE001 — the hook never blocks on its own failure
+        return 0
+    if why:
+        sys.stderr.write(why + "\n")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["hook"]:
+        sys.exit(hook(sys.stdin))
+    print(said())
