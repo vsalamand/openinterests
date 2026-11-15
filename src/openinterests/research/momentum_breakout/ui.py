@@ -814,9 +814,12 @@ if(N&&last[N.net]){upd(N.net,last[N.net]);held(N.net,last[N.net]);}
 var ON={},WS={main:"wss://api.hyperliquid.xyz/ws",test:"wss://api.hyperliquid-testnet.xyz/ws"};
 //: EACH SKELETON ITS OWN 15 s (Codex's review: a timer reading the page when it fired withdrew a column put in place at
 //: 14 s a second later): those then on the page and not yet timed, each failed only if still waiting
-function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}});
-  var mine=[].filter.call(document.querySelectorAll("[data-px].oi-sk"),function(e){if(e.oiTimed)return false;e.oiTimed=1;return true;});
+function timed(){var mine=[].filter.call(document.querySelectorAll("[data-px].oi-sk"),function(e){if(e.oiTimed)return false;e.oiTimed=1;return true;});
   if(mine.length)setTimeout(function(){mine.forEach(function(e){if(e.isConnected&&e.classList.contains("oi-sk"))oiSk.fail(e);});},15000);}
+function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}});timed();}
+//: AND EVERY SKELETON A REDRAW BRINGS (Codex's review: a column sorted or scrolled drew new ones no timer held), once
+var LATE=false;if(window.MutationObserver)new MutationObserver(function(){if(LATE)return;LATE=true;
+  requestAnimationFrame(function(){LATE=false;timed();});}).observe(document.body,{childList:true,subtree:true});
 window.oiLive=function(){live();window.oiRepaint();};
 live();
 function tick(){var n=document.getElementById("nextscan");if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));

@@ -188,3 +188,32 @@ def test_a_column_arriving_late_gives_its_prices_their_own_15_s_and_streams_open
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_column_redrawn_gives_its_new_price_skeletons_their_own_15_s(tmp_path, sdk_types, browser):
+    """Codex's adversarial review: sorting the column draws its rows again — their price skeletons, new, had no timer and
+    shimmered for ever without a stream. Every skeleton the page comes to hold waits its own 15 s, then « — »."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    s.tn.book.mid_px["AVAX"] = None                   # no mid read: its row's price a skeleton, no served price
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.add_init_script(FAKE_WS)                                        # no tick ever
+        p.clock.install(time=s.now_ms() / 1000)                           # the scene's time: its capture current
+        p.goto(srv.url("btc") + "?from=0")
+        p.wait_for_selector('aside.lp .row[data-net="test"]')
+        p.clock.fast_forward(3_000)
+        p.click('.lp [data-act="order"]')                                # the column drawn again
+        p.wait_for_timeout(500)
+        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].every(e => e.classList.contains('oi-sk'))")
+        p.clock.fast_forward(13_000)                                      # 13.5 s after its redraw: still waiting
+        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].every(e => e.classList.contains('oi-sk'))")
+        p.clock.fast_forward(3_000)                                       # 16.5 s after it: « — »
+        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].map(e => e.textContent)") == ["—"]
+        p.close()
+    finally:
+        srv.server.shutdown()
