@@ -59,7 +59,7 @@ def test_the_position_tab_reads_portfolio_s_columns_and_the_live_roe_its_leverag
     assert 'data-lev="10"' in tab[:tab.index(">")]
     assert [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="th">(.*?)</span>', tab)][:6] == [
         "Size", "Value", "Entry → Mark", "P&amp;L (ROE %)", "Liq. price", "Stop · Target"]
-    assert "$10.000 · $12.000" in tab and re.search(r'data-kind="held"[^>]*data-lev="10"', page)
+    assert "$10.000 · $12.000" in re.sub(r"<[^>]+>", "", tab) and re.search(r'data-kind="held"[^>]*data-lev="10"', page)
 
 
 def test_the_position_tab_s_liquidation_loads_while_hyperliquid_is_not_read():

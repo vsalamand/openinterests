@@ -67,7 +67,10 @@ def _funding(idea: dict, rate) -> str:
     if x == 0 or (x > 0) != long or bound == stop:
         return ""
     r = (abs(x) * 24 * bound / abs(bound - stop)).quantize(D("0.1"))
-    return _row("Funding", f"−{r}R/day", "neg") if r >= FUNDING_SHOWN else ""
+    #: MAINNET'S RATE, SAID SO ON TESTNET as the ticket's « Mainnet funding » (Vincent, 2026-11-14)
+    from . import network
+    said = "Mainnet funding" if network.two_networks() else "Funding"
+    return _row(said, f"−{r}R/day", "neg") if r >= FUNDING_SHOWN else ""
 
 
 def _row(name: str, value: str, cls: str = "") -> str:

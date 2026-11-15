@@ -169,6 +169,7 @@ def test_ideas_shows_the_strategies_followed_each_column_its_filter_the_address_
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_column_s_menu_lists_its_side_s_strategies_followed_each_its_count(tmp_path, sdk_types, browser):
     """A column's menu: « All followed » and its count, each strategy of its side followed with its count — one not
     followed only when the address names it (independent review of fef4c809: never the other side's) —; the header says
@@ -210,6 +211,7 @@ def test_a_column_s_menu_lists_its_side_s_strategies_followed_each_its_count(tmp
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_choice_kept_on_the_device_never_undoes_an_unfollow(tmp_path, sdk_types, browser):
     """Independent review of fef4c809, Vincent's complaint again: a strategy chosen, then unfollowed in Library — back on
     Ideas, its ideas are gone; only an address may name a strategy not followed."""
@@ -231,6 +233,7 @@ def test_a_choice_kept_on_the_device_never_undoes_an_unfollow(tmp_path, sdk_type
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_no_strategy_followed_says_so_and_leads_to_the_library(tmp_path, sdk_types, browser):
     """§3.6, Vincent 2026-11-15 (« j'ai unfollow les 3 strategies »): nothing followed — « You follow no strategy » and
     one gesture, « Browse Library », in place of the columns."""
@@ -247,6 +250,7 @@ def test_no_strategy_followed_says_so_and_leads_to_the_library(tmp_path, sdk_typ
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_phone_shows_long_and_short_as_tabs_the_first_with_ideas_then_the_last_chosen(tmp_path, sdk_types, browser):
     """§3.3: on a phone the tabs « Long · n » and « Short · n »; first visit, the first holding ideas; a tab chosen is
     the one shown next time; the counts follow the filters."""
@@ -352,6 +356,7 @@ def test_the_return_to_the_list_gives_back_the_filters_of_the_list_left(tmp_path
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_an_idea_ended_with_its_strategy_switched_off_is_still_said_while_it_is_followed(tmp_path, sdk_types, browser):
     """Codex on fef4c809: a strategy switched off leaves service, not « Followed » — its ideas' « Strategy off » end
     stays in « Ended · 24h »."""

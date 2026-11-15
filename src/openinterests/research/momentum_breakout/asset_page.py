@@ -65,11 +65,16 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14; independent review: the legend alone said it):
         #: « Testnet mark » while the page reads Testnet's — a market Testnet does not trade keeps « Mark », Mainnet's
         said = "Testnet mark" if live_mark else "Mark"
+        from . import network
         stats = (f'<div class="kst"><div><em>{said}</em><b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
                  f'<div><em>Funding</em><b>{fund}</b></div>'
-                 f'<div><em>Next funding</em><b data-funding>—</b></div></div>')
+                 f'<div><em>Next funding</em><b data-funding>—</b></div>'
+                 #: ITS MARKET DATA, MAINNET'S, SAID ONCE BESIDE « TESTNET MARK » (Vincent, 2026-11-14: « une seule mention
+                 #: discrète « Market data · Mainnet » regroupant volume, open interest et Funding »), on Testnet only
+                 + ('<div class="kmd">Market data · Mainnet</div>' if live_mark and network.two_networks() else "")
+                 + '</div>')
     return (f'<div class="dh pf"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
             f'{ui.name(coin)}-USD{pill}</div></div>{stats}</div></div>')
 
@@ -1058,12 +1063,16 @@ def position_tab(state: dict) -> str:
     mark = fx.get("mark")
     cols = (("Size", f'{h(format(abs(D(str(hd["size"]))).normalize(), "f"))} {h(ui.short(state.get("coin") or ""))}', ""),
             ("Value", f'${D(str(hd["value"])).quantize(D("0.01")):,}' if hd.get("value") is not None else "—", ""),
-            ("Entry → Mark", f'{px(hd.get("entry"))} → '
-             + (f'<span data-px>{px(mark)}</span>' if mark is not None else ui.skeleton("span", attrs=" data-px")), ""),
-            (f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>', by["P&L"][1], by["P&L"][3]),
+            #: EACH FIGURE ON ITS LINE WHERE THE COLUMN IS NARROW (the 1 280 px centre, 2026-11-15: « $73,791 → » over
+            #: « $62,799 », « −$6.70 −0.7R · » over « −59.6% »): the second part a line of its own, `.l2`
+            ("Entry → Mark", f'{px(hd.get("entry"))}<span class="l2"> → '
+             + (f'<span data-px>{px(mark)}</span>' if mark is not None else ui.skeleton("span", attrs=" data-px"))
+             + "</span>", ""),
+            (f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>',
+             by["P&L"][1].replace("<span data-r>", '<span class="l2"><span data-r>', 1) + "</span>", by["P&L"][3]),
             #: HYPERLIQUID NOT READ (no leverage read with it): loading, never « — », which says it states none
             ("Liq. price", px(hd.get("liq")) if fx.get("leverage") is not None else ui.skeleton("span"), ""),
-            ("Stop · Target", f'{px(fx.get("stop"))} · {px(fx.get("target"))}', ""))
+            ("Stop · Target", f'{px(fx.get("stop"))}<span class="l2"><i> · </i>{px(fx.get("target"))}</span>', ""))
     head = "".join(f'<span class="th">{k}</span>' for k, _v, _c in cols)
     cells = "".join(f'<span class="td {c}">{v}</span>' for _k, v, c in cols)
     #: ITS FIGURES FOLLOW THE PRICE, as the panel's (independent review of #1280): the position's live facts on the table
@@ -2002,6 +2011,7 @@ CSS = """
 @media (prefers-reduced-motion: reduce){#oiprep.flash{transition:none}}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
+@media(max-width:899px){.ohlc .ohl{display:none}}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
 /* THE POSITION ONCE ON A PHONE (review of the journeys, 2026-11-13): the trade panel above the tabs is the position —
    its Position tab, the same rows again, is not shown there; a desktop keeps its table under the chart */
@@ -2207,7 +2217,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 @media(min-width:1180px) and (max-width:1439px){.ptab{column-gap:10px}}
 .ptab .th{color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}.ptab .td{color:var(--oi-text);font-size:var(--oi-fs-sm);white-space:nowrap}
 .ptab .td em{font-style:normal;color:var(--oi-sub)}.ptab .td.pos{color:var(--oi-up)}.ptab .td.neg{color:var(--oi-down)}
-.ptabm{display:none}
+.ptabm{display:none}.ptab .td i{font-style:normal}
+@media(min-width:1180px) and (max-width:1439px){.ptab .td .l2{display:block}.ptab .td .l2>i{display:none}}
+.kst .kmd{color:var(--oi-dim);font-size:var(--oi-fs-xs);flex-basis:100%}
 .ptab .td.sel{font-weight:600;color:var(--oi-text)}.ptab .td.s0{border-left:2px solid var(--oi-up);padding-left:8px}
 .ptabm .hr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;border-bottom:1px solid #1C1C20;
  color:var(--oi-sub);font-size:var(--oi-fs-md)}.ptabm .hr b{color:var(--oi-text);font-weight:600;text-align:right}
@@ -2255,6 +2267,6 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  /* THE NARROW CENTRE OF THREE COLUMNS: the figures under the name, the Mark beside two rows of the four others */
  .dh.pf .hrow{gap:12px 14px}
  .kst{display:grid;grid-template-columns:repeat(3,max-content);gap:8px 28px;flex-basis:100%;align-items:end}
- .kst>div:first-child{grid-row:span 2;align-self:center}
+ .kst>div:first-child{grid-row:span 2;align-self:center}.kst .kmd{grid-column:2/4}
 }
 """

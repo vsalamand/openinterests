@@ -112,7 +112,8 @@ def test_the_card_says_the_funding_only_when_it_pays_a_tenth_of_r_a_day_or_more(
     #: NATGAS's 0.0683 %/h: 0.000683 × 24 × 3.632 / 0.092 ≈ 0.6R a day
     html = idea_card.block("xyz:GOLD", [long], {"funding": "0.000683"}, mark="3.6389", chosen=None, use=False)
     #: AS HYPERLIQUID SAYS IT (Vincent, UX-I2): one signed amount, red when it is paid
-    assert "Funding</span><b class=\"neg\">−0.6R/day</b>" in html
+    #: MAINNET'S RATE, NAMED ON TESTNET (Vincent, 2026-11-14)
+    assert re.search(r'(Mainnet f|F)unding</span><b class="neg">−0\.6R/day</b>', html)
     for rate in ("-0.000683", "0.00001", None):                         # received, under 0.1 R, not read
         assert "Funding" not in idea_card.block("xyz:GOLD", [long], {"funding": rate}, mark="3.6", chosen=None, use=False)
 
