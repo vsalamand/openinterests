@@ -42,6 +42,9 @@ class Book:
         coins = coins or {"COINA": (0, "3.45")}
         self.szd = {c: d for c, (d, _) in coins.items()}
         self.marks = {c: D(m) for c, (_, m) in coins.items()}
+        #: EACH MARKET'S MID (`midPx`, the book's — `allMids`' definition), its mark unless a test sets another; None: an
+        #: empty book, no mid
+        self.mid_px: dict = {}
         self.positions: dict = {}
         self.resting: dict = {}
         self.status: dict = {}               # cloid -> [status, oid, reads_left_triggered]
@@ -292,7 +295,9 @@ class Book:
             names = sorted(self.marks)
             return [{"universe": [{"name": c, "szDecimals": self.szd[c],
                                    "maxLeverage": self.max_leverage.get(c, 10)} for c in names]},
-                    [{"markPx": str(self.marks[c])} for c in names]]
+                    [{"markPx": str(self.marks[c]),
+                      "midPx": (lambda m: None if m is None else str(m))(self.mid_px.get(c, self.marks[c]))}
+                     for c in names]]
         if kind == "userFunding":
             #: THE FUNDING THE ACCOUNT PAID (lot 4), from `startTime` on; none unless a test sets it
             return [dict(x) for x in getattr(self, "funding", []) if int(x["time"]) >= int(body.get("startTime", 0))]

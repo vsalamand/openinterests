@@ -728,8 +728,20 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
 })();
 (function(){
 var last={main:null,test:null},tickAt={main:{},test:{}};
+//: THE ORDER NETWORK'S PRICES AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent, horodaté, issu du bon
+//: réseau et conserver sa définition actuelle. Aucun repli silencieux vers Mainnet. »): the mids the desk read for this
+//: page (`window.oiNow`, `ui.seed_script`), dated by their read (`seedAt`) until the stream confirms each; one never
+//: confirmed is withdrawn 15 s after its read (« — »). The desk's clock against the browser's (`skew`)
+var seedAt={main:{},test:{}},skew=0,SEED_MS=15000,N=window.oiNow;
+//: THE DESK'S « NOW » IS THE PAGE'S FIRST BYTE, NOT THIS SCRIPT'S RUN: the page's transfer never lengthens a price's life
+//: AN EXPIRED PRICE NEVER PAINTED (Codex's adversarial review of 2fbbbf11: a script running past the deadline painted it)
+if(N&&N.mids&&last.hasOwnProperty(N.net)){var nav=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],
+    since=nav&&nav.responseStart>0?Math.max(0,performance.now()-nav.responseStart):0;
+  skew=Date.now()-since-N.now;
+  if(Date.now()-skew-N.at<=SEED_MS){last[N.net]=Object.assign({},N.mids);
+    Object.keys(N.mids).forEach(function(c){seedAt[N.net][c]=N.at;});}}
 //: A PART DRAWN AGAIN READS THE LAST PRICE AT ONCE (2026-11-03: the panel's Entry and the header never two prices)
-window.oiRepaint=function(){["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
+window.oiRepaint=function(){aged();["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
 function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
 //: A PRICE FOLLOWS ITS OWN BLOCK'S NETWORK (Vincent, 2026-11-14): an idea's Mainnet price sits inside the page's Testnet
@@ -737,7 +749,9 @@ function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFract
 function own(r,sel){return [].filter.call(r.querySelectorAll(sel),function(e){return e.parentNode.closest("[data-net]")===r;});}
 function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
   var v=mids[r.dataset.coin];if(v===undefined)return;var p=+v;
-  own(r,"[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);e.classList.remove("abs");});
+  var sa=seedAt[net][r.dataset.coin];
+  own(r,"[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);e.classList.remove("abs");
+    if(sa){e.setAttribute("data-seed","");e.setAttribute("data-at",sa);}else{e.removeAttribute("data-seed");e.removeAttribute("data-at");}});
   own(r,"[data-fig]").forEach(function(f){
   var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
@@ -773,7 +787,7 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
 //: `midPx`, the book's mid, `allMids`' definition; an `allMids` frame never takes a fresher tick of it back
 function focus(net){var P=document.getElementById("oiprep"),c=P&&P.dataset.coin;
   return c&&document.querySelector('[data-net="'+net+'"][data-coin="'+c+'"]')?[c]:[];}
-function got(net,mids){upd(net,mids);held(net,mids);document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:mids}}));}
+function got(net,mids){Object.keys(mids).forEach(function(c){delete seedAt[net][c];});upd(net,mids);held(net,mids);document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:mids}}));}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));
     focus(net).forEach(function(c){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"activeAssetCtx",coin:c}}));});};
@@ -785,6 +799,14 @@ function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
     else if(d.channel==="activeAssetCtx"&&d.data&&d.data.ctx&&d.data.ctx.midPx!=null){var one={};one[d.data.coin]=d.data.ctx.midPx;
       tickAt[net][d.data.coin]=Date.now();last[net]=Object.assign({},last[net]||{},one);got(net,one);}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
+//: A PRICE READ BY THE DESK, NEVER CONFIRMED BY THE STREAM 15 s AFTER ITS READ: withdrawn, « — », and forgotten
+function aged(){var now=Date.now()-skew;
+  ["main","test"].forEach(function(net){Object.keys(seedAt[net]).forEach(function(c){
+    if(now-seedAt[net][c]>SEED_MS){delete seedAt[net][c];if(last[net])delete last[net][c];}});});
+  document.querySelectorAll("[data-px][data-seed]").forEach(function(e){if(now-(+e.getAttribute("data-at"))>SEED_MS){
+    e.removeAttribute("data-seed");e.removeAttribute("data-at");oiSk.fail(e);}});}
+setInterval(aged,1000);aged();
+if(N&&last[N.net]){upd(N.net,last[N.net]);held(N.net,last[N.net]);}
 //: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
 setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);
 if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
@@ -976,6 +998,42 @@ def skeleton(tag: str = "b", *, cls: str = "", attrs: str = "") -> str:
     """THE SKELETON (the design system's, 2026-10-14): a value the page loads after it is served, a shimmering block
     of its width, no word — `window.oiSk` (`LIVE_JS`) puts the value in its place, or « — » on a real failure."""
     return f'<{tag} class="{(cls + " ") if cls else ""}oi-sk" aria-busy="true"{attrs}></{tag}>'
+
+
+def seeded(now_px, coin: str, *, tag: str = "span", cls: str = "") -> str:
+    """THE ORDER NETWORK'S PRICE AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent, horodaté, issu du bon
+    réseau et conserver sa définition actuelle »): the mid the desk has just read (`now_px`: `({coin: mid}, at_ms)`,
+    `Service.display_mids`), dated by its read (`data-seed`, `data-at`) — the stream confirms it or `LIVE_JS` withdraws it
+    15 s after its read; no such price, the skeleton, never another network's."""
+    mid = (now_px or ({}, None))[0].get(coin)
+    if mid is None:
+        return skeleton(tag, cls=cls, attrs=" data-px")
+    return (f'<{tag}{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} data-px data-seed data-at="{int(now_px[1])}">'
+            f'{h(price_text(Decimal(mid)))}</{tag}>')
+
+
+def seed_script(now_px, net: str, now_ms: int) -> str:
+    """THE SAME READ FOR THE PAGE'S OTHER PRICES OF ITS NETWORK (its rows): `window.oiNow`, read by `LIVE_JS` — the
+    network, the read's time, the desk's time now (the browser's clock against the desk's), the mids."""
+    if not now_px:
+        return ""
+    doc = json.dumps({"net": net, "at": int(now_px[1]), "now": int(now_ms), "mids": now_px[0]}, separators=(",", ":"))
+    #: WITHDRAWN AT ITS DEADLINE BY THE PAGE ITSELF (Codex's adversarial review of 9a3fcfd1: only `oi.js`, loaded last,
+    #: withdrew it — late or failed, the price stayed): this script, at the page's top, withdraws every price of this read
+    #: still unconfirmed 15 s after it — timed from the page's first byte, checked every second, prices parsed later too
+    guard = ('(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],'
+             'end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);'
+             'setInterval(function(){if(performance.now()<end)return;'
+             '[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){'
+             'if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'
+             'e.classList.add("abs");e.textContent="\\u2014";}});},1000);})(window.oiNow);')
+    return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";" + guard + "</script>"
+
+
+def seed_now(page: str, now_ms: int) -> str:
+    """THE DESK'S TIME AS THE PAGE LEAVES IT (Codex's adversarial review of 8f47c491: taken before the page's work, seconds
+    of it made the browser's clock run behind and a price live past its 15 s): `window.oiNow`'s « now », set last."""
+    return re.sub(r'(<script>window\.oiNow=\{[^<]*?"now":)-?\d+', lambda m: m.group(1) + str(int(now_ms)), page, count=1)
 
 
 def logo(coin: str) -> str:

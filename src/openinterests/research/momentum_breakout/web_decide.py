@@ -113,6 +113,12 @@ COLUMNS_PATH = "/api/markets/columns"
 SCOPE_PATH = "/api/markets/scope"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
+
+
+def asset_page_facts_path() -> str:
+    """Where an asset's pane reads the rest of Markets' facts (`asset_page.FACTS_PATH`)."""
+    from .asset_page import FACTS_PATH
+    return FACTS_PATH
 #: LEAVING AN ASSET'S PAGE (Vincent's test, 2026-11-08): its preparation dropped
 LEAVE_PATH = "/api/asset/leave"
 #: WHERE A MOVE STANDS (manual trade mandate §0decies, M3/M7): the page follows its request until the exchange holds it
@@ -1149,7 +1155,8 @@ class Desk:
         #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
         with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
             self._prime(coin)
-            return self._asset_page(coin, root, origin, trade, idea, closed)
+            page = self._asset_page(coin, root, origin, trade, idea, closed)
+        return ui.seed_now(page, int(self.clock() * 1000))
 
     def _asset_page(self, coin, root, origin, trade, idea=None, closed=None) -> str:
         from openinterests.research.spot import lists
@@ -1185,7 +1192,19 @@ class Desk:
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
                                from_ideas=from_ideas, followed=idea_list.followed(root),
-                               order_mark=self._order_mark(coin, live))
+                               order_mark=self._order_mark(coin, live), now_px=self._now_px(coin))
+
+    def _now_px(self, coin) -> "tuple | None":
+        """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
+        page's prices are the order network's; on Mainnet the page keeps its own (Vincent, 2026-11-15: « issu du bon
+        réseau »). Never a read of its own."""
+        from . import network
+        if not network.shown():
+            return None
+        #: NONE READ YOUNG ENOUGH, STILL THE DESK'S TIME (Codex's adversarial review of 5da09c8d): a price a redraw brings
+        #: later is judged on it, never on the browser's own clock — no mid, the skeleton
+        return (self.service.display_mids(coin.split(":", 1)[0] if ":" in coin else None)
+                or ({}, int(self.clock() * 1000)))
 
     def _idea_fate(self, root, coin, idea, ideas) -> dict:
         """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and
@@ -1226,6 +1245,13 @@ class Desk:
             if key[0] is not None:
                 self._left = left
         return cap, bases, extra, left[1]
+
+    def markets_facts(self) -> dict:
+        """MARKETS' FACTS WHOLE, AS AN ASSET'S PANE DRAWS FROM THEM (`asset_page.FACTS_PATH`): the kept left table's
+        (`_left_table`), read when the pane is about to change — its page carries its column's only."""
+        from . import columns
+        _cap, _bases, _extra, (table, per) = self._left_table(Path(self.service._momentum), int(self.clock() * 1000))
+        return {"facts": per if per is not None else columns.per_market(table)}
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's
@@ -1545,7 +1571,7 @@ class Desk:
         #: THE TICKET AS THE PAGE DRAWS IT, its « Funding » row included (served a77eac4f, 2026-11-14: gone at a redraw)
         cap, bases, extra, (table, _per) = self._left_table(Path(self.service._momentum), now_ms)
         row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
-        return {"state": st, "panel": asset_page.ticket(st, row), "chart": p, **said,
+        return {"state": st, "panel": asset_page.ticket(dict(st, now_px=self._now_px(coin)), row), "chart": p, **said,
                 "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history, chosen=chosen)},
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,
@@ -2989,6 +3015,8 @@ def _handler(desk: Desk):
             if url.path == COLUMNS_PATH:
                 from . import columns
                 return self._send(200, {"ok": True, **columns.load(desk.service._momentum)})
+            if url.path == asset_page_facts_path():
+                return self._send(200, desk.markets_facts())
             if url.path == ASSET_VIEW_PATH:
                 q = parse_qs(url.query)
                 coin = (q.get("coin") or [""])[0]

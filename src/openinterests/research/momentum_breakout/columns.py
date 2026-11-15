@@ -1622,12 +1622,19 @@ POP_CSS = """
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
          here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset(),
          cats_read: bool = True, stale: bool = False, late_at: "int | None" = None, ideas=None, strategies=None,
-         untraded=frozenset()) -> str:
+         untraded=frozenset(), full: "str | None" = None) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
-    shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept."""
+    shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept.
+    `full`: an asset's pane (`only`) — its column's and its scope's metrics only (`pane_metrics`), the rest read at that
+    address when the pane is about to change (Vincent, 2026-11-15: « allège les pages en ciblant notamment les données
+    Markets embarquées dans Asset »)."""
     out = per if per is not None else per_market(table)
+    if full and only is not None:
+        out = slim(out, pane_metrics(config or default(), only))
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
+                      **({"full": full, "have": sorted(pane_metrics(config or default(), only))}
+                         if full and only is not None else {}),
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
                                       "sources": list(x["sources"]), "default": default_window(m), "desc": x["desc"],
                                       "short": x["short"]}
@@ -1655,7 +1662,72 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
     #: EACH FAMILY'S SHEET (§1.7), opened from the column editor's ⓘ: facts only, no reading outside an asset
     sheets = "".join(ui.sheet(f"oifam-{q}", n, _registry.question_sheet(
         [m for m in METRICS if _readings.QUESTION_OF.get(m) == q])) for q, n in _readings.QUESTIONS)
-    return f'<script id="oidata" type="application/json">{safe}</script>{sheets}<script>{SCRIPT}</script>'
+    return (f'<script id="oidata" type="application/json">{safe}</script>{sheets}'
+            f'<script>{PANE_SCRIPT if full and only is not None else SCRIPT}</script>')
+
+
+def pane_metrics(config: dict, only: int) -> set:
+    """THE METRICS AN ASSET'S PANE READS WHILE IT IS ONLY SHOWN: its column's (`view_columns`, the one at `only`, else the
+    view's first) — ranked by, and its conditions — and the scope's conditions'."""
+    shown = view_columns(config)
+    out = set()
+    for spec in ([shown[only]] if 0 <= only < len(shown) else []) + shown[:1]:
+        out.add(spec["metric"])
+        out.update(c["metric"] for c in spec.get("where") or [])
+    out.update(c["metric"] for c in ((config.get("scope") or {}).get("where") or []))
+    return out
+
+
+def slim(per: dict, metrics: set) -> dict:
+    """`per_market`'s facts, each market's values, texts and values as shown for `metrics` only; the rest as it is."""
+    def keep(d):
+        return {k: x for k, x in d.items() if k.split("|", 1)[0] in metrics}
+    return {c: {**f, "v": keep(f["v"]), "t": keep(f["t"]), **({"s": keep(f["s"])} if f.get("s") else {})}
+            for c, f in per.items()}
+
+
+#: AN ASSET'S PANE CARRIES ITS COLUMN'S FACTS ONLY (Vincent, 2026-11-15: « allège les pages », `slim`): the rest read
+#: once from the desk (`D.full`) as the pane is about to change — the pointer or a touch on its header, else its first
+#: gesture, held until the facts are read, then done as before; a failed read leaves the pane as it is, the next gesture
+#: reads again. On the asset's page only (`PANE_SCRIPT`): Markets keeps its facts whole, its script as it is
+_GESTURES = 'B.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;'
+_LAZY = r"""var FULL=null;
+function full(){if(!D.full)return Promise.resolve();
+  if(!FULL)FULL=fetch(D.full,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+    .then(function(j){F=j.facts;D.full=null;play();}).catch(function(x){FULL=null;throw x;});return FULL;}
+["pointerover","touchstart","focusin"].forEach(function(k){B.addEventListener(k,function(e){
+  if(D.full&&e.target.closest&&e.target.closest(".chd"))full().catch(function(){});},{passive:true});});
+//: EACH GESTURE MADE WHILE THEY ARE READ KEPT, IN ITS ORDER, done by whichever read succeeds, before any newer one (Codex's adversarial review of 2fbbbf11: a second gesture,
+//: replayed on a button the first drew again, was lost): its act and its column, done on the pane as it then stands
+var Q=[];
+//: ON THE PANE AS IT THEN STANDS (Codex's adversarial review of 9a3fcfd1: its column removed by a newer setting, the
+//: gesture was dropped): the pane shows one column — its own, else the one it shows now
+function play(){var q=Q;Q=[];q.forEach(function(x){var b=x.i==null?B.querySelector('.addcol [data-act="'+x.a+'"]')
+    :B.querySelector('[data-col="'+x.i+'"] [data-act="'+x.a+'"]')||B.querySelector('[data-col] [data-act="'+x.a+'"]');
+  if(b)b.click();});}
+//: A FAILED READ KEEPS THEM (Codex's adversarial review of 8f47c491: discarded): read again every 1.5 s, five times at
+//: most — then the next gesture, or the pointer on the header, asks again, the ones before it still kept
+function again(done,n){full().then(done,function(){if(n<5)setTimeout(function(){again(done,n+1);},1500);else R=null;});}
+var R=null;
+B.addEventListener("click",function(e){if(!D.full)return;var b=e.target.closest("[data-act]");if(!b)return;
+  e.stopImmediatePropagation();e.preventDefault();var c=b.closest("[data-col]");
+  Q.push({a:b.dataset.act,i:c?c.dataset.col:null});if(!R){R=1;again(function(){R=null;play();},0);}},true);
+//: AND EVERY REDRAW NEEDING A METRIC THE PAGE DOES NOT CARRY (Codex's adversarial review of 88380f19: another device's
+//: column adopted at the opening, `fresh`, drawn empty): its facts read first, the rows shown kept until then
+function needs(){var sc=C.scope||{},cs=C.columns,k=first(),m={},s=cs[D.only]&&real(cs[D.only])?cs[D.only]:cs[k];
+  [s,cs[k]].forEach(function(x){if(!x)return;m[x.metric]=1;(x.where||[]).forEach(function(c){m[c.metric]=1;});});
+  (sc.where||[]).forEach(function(c){m[c.metric]=1;});return Object.keys(m);}
+function missing(){return D.full&&needs().some(function(x){return D.have.indexOf(x)<0;});}
+var draw0=draw;
+draw=function(){if(missing()){again(function(){draw0();},0);return;}draw0();};
+//: AND THE NEXT ROWS LOADED ON SCROLL (Codex, same review): no ranking from facts the page does not carry — the rows
+//: shown stay until the redraw
+var ranked0=ranked;
+ranked=function(s){return missing()?[]:ranked0(s);};
+window.oiColumns.draw=draw;
+"""
+assert SCRIPT.count(_GESTURES) == 1
+PANE_SCRIPT = SCRIPT.replace(_GESTURES, _LAZY + _GESTURES)
 
 
 def per_market(table: dict) -> dict:
