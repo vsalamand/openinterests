@@ -124,3 +124,38 @@ def test_a_column_read_that_stalls_is_asked_again(tmp_path, sdk_types, browser):
         p.close()
     finally:
         srv.server.shutdown()
+
+
+FAKE_WS = """
+window.__ws = [];
+window.WebSocket = function (url) { var me = this; this.url = url; this.sent = []; __ws.push(this);
+  setTimeout(function () { me.onopen && me.onopen(); }, 0); };
+WebSocket.prototype.send = function (x) { this.sent.push(JSON.parse(x)); };
+WebSocket.prototype.close = function () {};
+"""
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_column_bringing_another_network_s_rows_starts_that_network_s_prices(tmp_path, sdk_types, browser):
+    """Codex's adversarial review: the streams opened at load for the networks then on the page — a market Testnet does
+    not trade (BTC here) shows Mainnet's, and its column, arriving later, brought Testnet's rows with no stream."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.add_init_script(FAKE_WS)
+        held = []
+        p.route(re.compile(r".*/api/asset/pane\?.*"), lambda r: held.append(r))
+        p.goto(srv.url("btc") + "?from=0", wait_until="domcontentloaded")
+        p.wait_for_timeout(300)
+        nets = lambda: p.evaluate("__ws.map(function (w) { return /testnet/.test(w.url) ? 'test' : 'main'; })")
+        assert "test" not in nets()                                       # nothing of Testnet's on the page yet
+        held[0].continue_()
+        p.wait_for_selector('aside.lp .row[data-net="test"]')
+        p.wait_for_function("__ws.some(function (w) { return /testnet/.test(w.url); })", timeout=3000)
+        p.close()
+    finally:
+        srv.server.shutdown()

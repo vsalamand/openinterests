@@ -808,9 +808,14 @@ function aged(){var now=Date.now()-skew;
 setInterval(aged,1000);aged();
 if(N&&last[N.net]){upd(N.net,last[N.net]);held(N.net,last[N.net]);}
 //: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
-setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);
-if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
-if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
+//: EACH NETWORK'S STREAM OPENED ONCE ITS PRICES ARE ON THE PAGE — at load, and again for a part put in place later (an
+//: asset's Markets column read apart; Codex's review: its other network's rows had no stream): `oiLive`, idempotent;
+//: each call gives the skeletons then on the page their own 15 s
+var ON={},WS={main:"wss://api.hyperliquid.xyz/ws",test:"wss://api.hyperliquid-testnet.xyz/ws"};
+function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}});
+  setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);}
+window.oiLive=function(){live();window.oiRepaint();};
+live();
 function tick(){var n=document.getElementById("nextscan");if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
   n.textContent="Next scan in "+(m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min");}
 tick();setInterval(tick,30000);

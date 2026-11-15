@@ -1247,7 +1247,7 @@ if(!A||!A.matches("aside.lp[data-pane]"))return;
 function put(html){var t=document.createElement("div");t.innerHTML=html;var a=t.firstElementChild;if(!a)throw 0;A.replaceWith(a);
   [].forEach.call(a.querySelectorAll("script"),function(o){if(o.type&&o.type!=="text/javascript")return;
     var x=document.createElement("script");x.textContent=o.textContent;o.replaceWith(x);});
-  if(window.oiRepaint)window.oiRepaint();}
+  if(window.oiLive)window.oiLive();else if(window.oiRepaint)window.oiRepaint();}
 //: A READ THAT STALLS ENDS AT 10 s (Codex's review: a connection held open left the place blurred for ever): asked again
 function read(){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort();},10000);
   fetch(A.dataset.pane,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){if(!r.ok)throw r.status;return r.json();})
