@@ -21,6 +21,18 @@ def _doc(page: str) -> dict:
     return json.loads(m.group(1).replace("<\\/", "</"))
 
 
+def _saved(s, order, *, timeout=10.0) -> str:
+    """The pane's first column's order as the desk KEEPS it, awaited (the CI's journeys lane, 2026-11-15: the page's own
+    setting is updated before its save lands — read at once, the desk's could still be the former)."""
+    import time
+    end = time.monotonic() + timeout
+    while True:
+        got = columns.load(s.root)["columns"][0]["order"]
+        if got == order or time.monotonic() > end:
+            return got
+        time.sleep(0.05)
+
+
 def _metrics(keys) -> set:
     return {k.split("|", 1)[0] for k in keys}
 
@@ -75,7 +87,7 @@ def test_the_pane_reads_the_rest_of_the_facts_before_its_first_change_then_acts_
         #: its order flipped: the rest read once, then the gesture done, as before
         p.click('.lp [data-act="order"]')
         p.wait_for_function(f"() => document.querySelector('.lp .row').dataset.coin !== {first[0]!r}")
-        assert columns.load(s.root)["columns"][0]["order"] == "lowest" and len(asked) == 1
+        assert _saved(s, "lowest") == "lowest" and len(asked) == 1
         #: another metric chosen in its menu: its figures there, from the facts read
         p.click('.lp [data-act="menu"]')
         p.wait_for_selector(".cpop .pmenu")
@@ -155,8 +167,7 @@ def test_gestures_made_while_the_facts_are_read_are_all_done_in_order(tmp_path, 
         p.goto(srv.url() + "?from=0")
         p.wait_for_selector(".lp .row.here")
         p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click(); document.querySelector('.lp [data-act=\"order\"]').click()")
-        p.wait_for_timeout(2500)
-        assert columns.load(s.root)["columns"][0]["order"] == "highest"          # lowest, then highest again
+        assert _saved(s, "highest") == "highest"                                  # lowest, then highest again
         assert p.evaluate("window.oiColumns.config().columns[0].order") == "highest"
         p.close()
     finally:
@@ -185,8 +196,7 @@ def test_a_failed_read_of_the_facts_keeps_the_gestures_and_does_them_once_read(t
         p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click(); document.querySelector('.lp [data-act=\"order\"]').click();"
                    "document.querySelector('.lp [data-act=\"order\"]').click()")
         p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=10_000)
-        p.wait_for_timeout(1500)
-        assert len(tries) == 2 and columns.load(s.root)["columns"][0]["order"] == "lowest"      # three flips, once each
+        assert _saved(s, "lowest") == "lowest" and len(tries) == 2                            # three flips, once each
         p.close()
     finally:
         srv.server.shutdown()
@@ -213,8 +223,7 @@ def test_gestures_kept_through_failed_reads_are_done_first_when_a_later_read_suc
         p.hover(".lp .ctitle")                                                             # a read from the pointer
         p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=5_000)
         p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click()")       # then: highest
-        p.wait_for_timeout(1000)
-        assert columns.load(s.root)["columns"][0]["order"] == "highest"
+        assert _saved(s, "highest") == "highest"
         p.close()
     finally:
         srv.server.shutdown()
@@ -241,7 +250,7 @@ def test_a_gesture_kept_is_done_on_the_pane_s_column_as_it_then_stands(tmp_path,
         hold["on"] = False
         p.hover(".lp .ctitle")                                          # the facts read: the gesture done
         p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=5_000)
-        assert columns.load(s.root)["columns"][0]["order"] == "lowest"
+        assert _saved(s, "lowest") == "lowest"
         p.close()
     finally:
         srv.server.shutdown()
