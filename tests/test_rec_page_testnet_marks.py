@@ -189,7 +189,8 @@ def test_the_desk_s_margin_refusal_stays(tmp_path, sdk_types, monkeypatch):
     s.tn.sc.t += 60
     s.tn.book.withdrawable = D("5.37")
     state = s.desk().state(r["id"])
-    assert state["block"] and state["block"].startswith("free margin $5.37"), state
+    #: THE PLATFORM NAMED, AND WHAT IS NEEDED (framing 61, « Où est l'argent »)
+    assert state["block"] and state["block"].startswith("free margin on Hyperliquid perps $5.37, $"), state
     got = _shown(_page_of(s, files, r), state)
     assert got == {"status": "Not takeable · " + state["block"], "approve": False}
 
