@@ -124,8 +124,15 @@ def test_a_fifteen_minute_chart_kept_prices_its_windows_on_one_hour(tmp_path, sd
     p.wait_for_timeout(800)
     p.click('[data-menu="entry"]')
     p.wait_for_selector(".pm.full .lv")
-    assert "1h" in asked and "15m" not in asked
+    #: ITS STATE SAID IF IT FAILS (issue #1345, intermittent in the nightly lane): the chart's unit tabs, the unit kept
+    assert "1h" in asked and "15m" not in asked, (asked, p.evaluate(STATE))
     srv.server.shutdown()
+
+
+STATE = """() => ({tabs: [...document.querySelectorAll('#oitf [data-tf]')].map(b => b.dataset.tf + ':' + b.className),
+  kept: (() => { try { return localStorage.getItem('oi.tf'); } catch (e) { return 'unreadable'; } })(),
+  window: [...document.querySelectorAll('.pm.full [data-lu]')].map(b => b.dataset.lu + ':' + b.className),
+  ready: document.readyState, at: performance.now()})"""
 
 
 def test_a_new_visit_never_shows_the_old_preparation_nor_takes_a_gesture_on_it(tmp_path, sdk_types, browser):

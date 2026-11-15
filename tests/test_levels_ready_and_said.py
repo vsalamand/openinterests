@@ -285,7 +285,12 @@ def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browse
     p.click('[data-menu="entry"]')
     p.wait_for_selector('.pm.full [data-lu="4h"].on')
     p.click('.pm.full [data-lu="1h"]')
-    p.wait_for_selector('#oitf [data-tf="1h"].on')
+    #: ITS STATE SAID IF IT FAILS (issue #1345, intermittent in the nightly lane)
+    from tests.test_asset_visit_reset import STATE
+    try:
+        p.wait_for_selector('#oitf [data-tf="1h"].on')
+    except Exception as e:                                              # noqa: BLE001 — re-raised with the page's state
+        raise AssertionError(f"the chart's 1H never on: {p.evaluate(STATE)}; asked {asked}") from e
     p.wait_for_selector('.pm.full [data-lu="1h"].on')
     p.wait_for_function("() => document.querySelector('.pm.full .mv') !== null")
     assert "1h" in asked
