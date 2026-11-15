@@ -25,3 +25,9 @@ def test_the_shared_fixture_a_self_launched_chromium_and_a_unit_test_are_told_ap
     #: a unit test of the same module, which opens no browser: never among them
     assert "tests/test_ui_corrections_2026_11_15.py::test_the_header_says_once_its_market_data_are_mainnet_s_on_testnet" not in got
     assert "tests/test_price_live_ticks.py::test_the_minute_s_render_yields_the_processor_the_trader_s_priority_unchanged" not in got
+
+
+def test_a_render_test_launching_through_another_module_s_helper_is_one():
+    """The audit of 2026-11-15 (every Chromium launch watched outside the mark): the one it found."""
+    got = _selected("tests/test_min_rr_at_entry.py", "-m", "browser")
+    assert "tests/test_min_rr_at_entry.py::test_the_page_shows_it_and_approve_is_off" in got

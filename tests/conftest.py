@@ -99,7 +99,9 @@ def pytest_collection_modifyitems(config, items):
                 modules[path] = "playwright" in Path(path).read_text(encoding="utf-8")
             except OSError:
                 modules[path] = False
-        if modules[path]:
+        #: AND EVERY `render` TEST — « launches a real headless browser » by its own definition (one did through
+        #: another module's helper, the only launch the audit of 2026-11-15 found outside the code's reading)
+        if modules[path] or item.get_closest_marker("render"):
             item.add_marker(pytest.mark.browser)
             continue
         func = getattr(item, "function", None)
