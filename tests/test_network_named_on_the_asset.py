@@ -99,6 +99,7 @@ def test_the_header_names_its_mark_testnet_s_and_a_market_testnet_does_not_trade
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_price_follows_its_own_network_s_stream_inside_a_block_of_the_other(browser):
     """The idea's « Mainnet price » sits inside the page's Testnet block: Testnet's ticks never write it."""
     page = browser.new_page()

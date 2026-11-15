@@ -5,7 +5,12 @@ correctifs », 2026-11-15):
 - the idea card's funding, Mainnet's, says so on Testnet, as the ticket's « Mainnet funding »;
 - the position's table at 1 280 px breaks each figure where it reads (entry, then « → mark »; P&L, then its R and ROE;
   stop, then Target), never in the middle of one; wide, one line;
-- the chart's legend on a phone keeps the close and its change, never three lines over the price lines."""
+- the chart's legend on a phone keeps the close and its change, never three lines over the price lines;
+- no price line runs through the legend (Vincent, 2026-11-15: « la capture après montre encore Target traverser son
+  texte »): the frame starts under it, at every width.
+
+Each runs in the CI's journeys lane (Vincent, 2026-11-15: « Intègre aussi les nouveaux tests de navigateur à la voie
+CI des parcours »)."""
 from __future__ import annotations
 
 import re
@@ -58,6 +63,7 @@ ON_ITS_OWN_LINE = """() => [...document.querySelectorAll('.ptab .td .l2')].map(e
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_the_position_s_figures_break_where_they_read_never_inside_one(tmp_path, sdk_types, browser):
     s = _position(tmp_path)
     srv = Served(s, tmp_path)
@@ -75,6 +81,7 @@ def test_the_position_s_figures_break_where_they_read_never_inside_one(tmp_path,
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_phone_s_chart_legend_keeps_the_close_and_its_change(tmp_path, sdk_types, browser):
     from decimal import Decimal as D
     from openinterests.research.momentum_breakout import chart
@@ -94,6 +101,39 @@ def test_a_phone_s_chart_legend_keeps_the_close_and_its_change(tmp_path, sdk_typ
             first = p.inner_text(".ohlc").split("\n")[0]
             assert first.startswith("O $") == full and " C $" in " " + first, (width, first)
             assert p.evaluate("document.querySelector('.ohlc > div').getClientRects().length") == 1
+            p.close()
+    finally:
+        srv.server.shutdown()
+
+
+UNDER_THE_LEGEND = """() => { var c = window.oiCharts[0], el = document.getElementById('oichart'), lg = el.querySelector('.ohlc'),
+    floor = lg.offsetTop + lg.offsetHeight, s = c.oiSeries, d = s.data();
+    var prices = c.oiLines.map(function (l) { return l.price; }).concat(d.map(function (b) { return b.high; }));
+    return {floor: floor, top: Math.min.apply(null, prices.map(function (x) { var y = s.priceToCoordinate(x);
+      return y === null ? 1e9 : y; }))}; }"""
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_no_price_line_runs_through_the_chart_s_legend(tmp_path, sdk_types, browser):
+    from openinterests.research.momentum_breakout import chart
+    from tests.test_asset_page import H4_MS
+    s = scene(tmp_path)
+    t = s.now_ms() // H4_MS * H4_MS
+    rows = [{"t": t - (40 - i) * H4_MS, "o": D("10") + D(i) / 100, "h": D("10.6") + D(i) / 100, "l": D("9.8") + D(i) / 100,
+             "c": D("10.1") + D(i) / 100, "v": D(1000 + i)} for i in range(40)]
+    chart.save_candles(s.root, {"AVAX": rows}, close_ms=t)
+    s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})   # the Target, highest
+    srv = Served(s, tmp_path)
+    try:
+        for width in (400, 1280):
+            p = browser.new_page(viewport={"width": width, "height": 860}, is_mobile=width < 900, has_touch=width < 900)
+            p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+            p.goto(srv.url())
+            p.wait_for_selector(".ohlc:not([hidden])")
+            p.wait_for_timeout(500)
+            got = p.evaluate(UNDER_THE_LEGEND)
+            assert got["top"] >= got["floor"], (width, got)
             p.close()
     finally:
         srv.server.shutdown()

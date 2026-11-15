@@ -63,6 +63,7 @@ def test_the_asset_s_list_says_clear_filters_when_they_leave_nothing():
 
 # -- in a real browser ------------------------------------------------------------------------------------------------
 @pytest.mark.render
+@pytest.mark.journey
 def test_the_asset_s_clear_filters_lists_every_idea_again(tmp_path, sdk_types, browser):
     from tests.test_asset_idea_list import _desk_scene
     from tests.test_asset_idea_list_browser import Served, _rows, _tab
@@ -90,6 +91,7 @@ def _site(tmp_path):
 
 
 @pytest.mark.render
+@pytest.mark.journey
 @pytest.mark.parametrize("width", [1280, 400])
 def test_the_layout_holds(tmp_path, sdk_types, browser, width):
     site = _site(tmp_path)
@@ -130,6 +132,7 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_a_folded_card_s_chevron_sits_on_its_title_s_line(tmp_path, sdk_types, browser):
     from tests.test_asset_idea_list import _desk_scene
     from tests.test_asset_idea_list_browser import Served, _tab
