@@ -1,7 +1,7 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "library-list": "e604fcd68f2dab5b5bf9cc9d985af6a6e2da1676b9a709dacc7b264a9d440f23",
+  "library-list": "62c003525a3c074fa7c71d2f5b245da51909763c9adca8a1ab75e613ab407673",
   "playbook-builder": "8df8c3b6dd98d3260f224f997142006f496bc431210d7f732b2f7962ae4b6b56",
   "playbook-fiche": "d48c6ad050ea3bd0d992d97fe43123021548695aa1aea3e8a8d9774d4cd64c65",
   "playbook-new": "16ac86bd900a60d7542e8c36d82374004e70869d58f9bcc8aafe3624a1b189d7",
@@ -138,5 +138,16 @@
   "from": "PR #1332, correctifs réseau et téléphone (https://claude.ai/artifact/PTGU8jh75XXf1NwVfKmNPa), raccords fb81d6ea: card at the order network's price (§5.4), « Mainnet funding »",
   "head": "2e975c87",
   "status": "validated by Vincent, 2026-11-14"
+ },
+ "trial-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« ok validé » (Vincent, 2026-11-15)",
+  "pages": [
+   "library-list"
+  ],
+  "from": "PR #1334, Vincent's trial of the idea → trade journey (https://claude.ai/artifact/UkFpkw3RrAr4om9cV5WvHb, reviews/64): the idea card folds and unfolds; « Copy trade » and the ticket's act and mark in the side's colour; an ended idea's card with its result in R, its plan and its why; time left; Ideas, the asset's list and cards show the strategies followed; each Ideas column with Markets' column header and its side's strategies' menu",
+  "head": "3455eada",
+  "status": "validated by Vincent, 2026-11-15"
  }
 }
