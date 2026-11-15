@@ -1,6 +1,7 @@
-"""ON A PHONE, A PRICE IS CHOSEN ON A FULL SCREEN (Vincent, 2026-11-03, on his phone: « la fenêtre de sélection de stop
-et target n'est pas adaptée sur mobile. Il faudrait plutôt un wizard plein écran »): its name and × on top, the price
-typed there with Save, the named levels under it; the page under it does not move. A computer keeps its menu."""
+"""ON A PHONE, A PRICE IS CHOSEN IN ITS OWN WINDOW (Vincent, 2026-11-03, on his phone: « la fenêtre de sélection de stop
+et target n'est pas adaptée sur mobile. Il faudrait plutôt un wizard plein écran »; since reviews/47, 2026-11-07, the lower
+part of the screen, the chart above it in view): its name and × on top, the price typed there with Save, the named levels
+under it; the page under it does not move. A computer keeps its menu."""
 from __future__ import annotations
 
 import re
@@ -19,8 +20,13 @@ def test_on_a_phone_the_stop_is_chosen_on_a_full_screen(tmp_path, sdk_types, bro
     p.tap('[data-menu="stop"]')
     p.wait_for_selector(".pm.full")
     box = p.locator(".pm.full").bounding_box()
-    assert box["x"] <= 0 and box["y"] <= 0 and box["width"] >= 400 and box["height"] >= 760
-    assert p.inner_text(".pm.full h3") == "Stop" and p.is_visible(".pm.full .pin") and p.is_visible(".pm.full .x")
+    #: ITS OWN WINDOW, THE PHONE'S WIDTH, DOWN TO ITS BOTTOM — AND THE CHART ABOVE IT IN VIEW (« choosing a price by seeing
+    #: it », reviews/47 R1–R10, decided by Vincent 2026-11-07, b1c0584b): the price is chosen while its levels are seen
+    assert box["x"] <= 0 and box["width"] >= 400 and abs(box["y"] + box["height"] - 760) <= 1
+    chart = p.locator("#oichart canvas, .tv-lightweight-charts canvas").first.bounding_box()
+    assert chart and chart["y"] < box["y"] and box["y"] >= 760 * 0.4
+    #: the Stop says the trade's side (R8)
+    assert p.inner_text(".pm.full h3") == "Stop Long" and p.is_visible(".pm.full .pin") and p.is_visible(".pm.full .x")
     assert p.evaluate("document.documentElement.classList.contains('oi-modal')")      # the page under it holds
     #: × SENDS NOTHING
     p.tap(".pm.full .x")

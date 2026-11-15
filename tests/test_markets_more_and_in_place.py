@@ -11,7 +11,6 @@ from openinterests.research.momentum_breakout import columns, ui
 from tests.test_markets_columns import BASES, CAP, FACTS
 from tests.test_markets_columns_browser import Scene, browser  # noqa: F401 — the fixture
 
-playwright = pytest.importorskip("playwright.sync_api")
 
 #: A HUNDRED AND TWENTY MARKETS, their open interests apart
 BIG = dict(CAP, ctx={f"C{i:03d}": [str(1000 + i), "2.5", "2.5", "0.00001", str(5_000_000 + i)] for i in range(120)})
@@ -51,7 +50,10 @@ def test_the_minute_s_figures_are_drawn_in_place_the_scroll_and_rows_kept(tmp_pa
     url = scene.serve()
     p = browser.new_page(viewport={"width": 1280, "height": 900})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
-    p.clock.install()
+    #: THE PAGE'S CLOCK AT THE CAPTURE'S TIME: on today's date the scene's capture would be late and the page, on its own
+    #: clock (« D4 », 821ef29a), would empty the board — the scroll lost to the data delayed, not to the minute
+    import datetime
+    p.clock.install(time=datetime.datetime.fromtimestamp(CAP["t_ms"] / 1000, datetime.timezone.utc))
     p.goto(url)
     p.evaluate("window.oiSamePage = 1")
     p.locator('[data-col="0"] .rfoot').scroll_into_view_if_needed()

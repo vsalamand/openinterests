@@ -48,11 +48,16 @@ def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_type
     """Review 44, D1 (BLOCKER): the left pane said Mainnet's $77,546 beside the header's Testnet $76,629. A market
     Testnet does not trade (D1, 2026-11-07 — BTC is not in the scene double's listing) reads the main network's: one
     source of prices for each market, never a Testnet price frozen."""
+    from tests.test_parcours_common import _kept_columns
     s = scene(tmp_path)
+    #: the pane's rows are « My columns »' (the former default set, an empty bar): a profile that kept nothing opens on
+    #: Explore with the initial filter (metrics mandate §1.5, 2da1addd), which the scene's markets do not pass
+    _kept_columns(s.root)
     page = s.desk.asset_page("avax")
     pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
     assert 'data-net="test" data-coin="AVAX"' in pane and 'data-net="main" data-coin="BTC"' in pane
     srv, p = _page(s, tmp_path, browser)
+    assert p.locator(".lp .row").count() > 0
     assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === (r.dataset.coin === 'BTC' ? 'main' : 'test'))")
     srv.server.shutdown()
 

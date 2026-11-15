@@ -13,7 +13,6 @@ from openinterests.research.momentum_breakout import columns
 from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: F401
 from tests.test_markets_without_ideas import _saved
 
-playwright = pytest.importorskip("playwright.sync_api")
 
 
 def _scene(tmp_path):
