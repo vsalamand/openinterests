@@ -808,9 +808,20 @@ function aged(){var now=Date.now()-skew;
 setInterval(aged,1000);aged();
 if(N&&last[N.net]){upd(N.net,last[N.net]);held(N.net,last[N.net]);}
 //: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
-setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);
-if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
-if(document.querySelector('[data-net="test"]'))stream("test","wss://api.hyperliquid-testnet.xyz/ws");
+//: EACH NETWORK'S STREAM OPENED ONCE ITS PRICES ARE ON THE PAGE — at load, and again for a part put in place later (an
+//: asset's Markets column read apart; Codex's review: its other network's rows had no stream): `oiLive`, idempotent;
+//: each call gives the skeletons then on the page their own 15 s
+var ON={},WS={main:"wss://api.hyperliquid.xyz/ws",test:"wss://api.hyperliquid-testnet.xyz/ws"};
+//: EACH SKELETON ITS OWN 15 s (Codex's review: a timer reading the page when it fired withdrew a column put in place at
+//: 14 s a second later): those then on the page and not yet timed, each failed only if still waiting
+function timed(){var mine=[].filter.call(document.querySelectorAll("[data-px].oi-sk"),function(e){if(e.oiTimed)return false;e.oiTimed=1;return true;});
+  if(mine.length)setTimeout(function(){mine.forEach(function(e){if(e.isConnected&&e.classList.contains("oi-sk"))oiSk.fail(e);});},15000);}
+function live(){["main","test"].forEach(function(n){if(!ON[n]&&document.querySelector('[data-net="'+n+'"]')){ON[n]=1;stream(n,WS[n]);}});timed();}
+//: AND EVERY SKELETON A REDRAW BRINGS (Codex's review: a column sorted or scrolled drew new ones no timer held), once
+var LATE=false;if(window.MutationObserver)new MutationObserver(function(){if(LATE)return;LATE=true;
+  requestAnimationFrame(function(){LATE=false;timed();});}).observe(document.body,{childList:true,subtree:true});
+window.oiLive=function(){live();window.oiRepaint();};
+live();
 function tick(){var n=document.getElementById("nextscan");if(!n)return;var at=+n.dataset.at,m=Math.max(0,Math.floor((at-Date.now())/60000));
   n.textContent="Next scan in "+(m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min");}
 tick();setInterval(tick,30000);

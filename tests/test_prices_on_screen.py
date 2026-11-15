@@ -60,10 +60,12 @@ def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_type
     #: the pane's rows are « My columns »' (the former default set, an empty bar): a profile that kept nothing opens on
     #: Explore with the initial filter (metrics mandate §1.5, 2da1addd), which the scene's markets do not pass
     _kept_columns(s.root)
+    s.desk.asset_pane("avax")                                        # the column ready, with the page
     page = s.desk.asset_page("avax")
     pane = page.split('<aside class="lp">')[1].split("</aside>")[0]
     assert 'data-net="test" data-coin="AVAX"' in pane and 'data-net="main" data-coin="BTC"' in pane
     srv, p = _page(s, tmp_path, browser)
+    p.wait_for_selector(".lp .row")
     assert p.locator(".lp .row").count() > 0
     assert p.evaluate("[...document.querySelectorAll('.lp .row')].every(r => r.dataset.net === (r.dataset.coin === 'BTC' ? 'main' : 'test'))")
     srv.server.shutdown()

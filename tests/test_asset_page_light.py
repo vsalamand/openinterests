@@ -57,6 +57,7 @@ def _metrics(keys) -> set:
 def test_the_page_carries_its_pane_s_metrics_for_every_market_and_where_to_read_the_rest(tmp_path, sdk_types):
     s = scene(tmp_path)
     _kept_columns(s.root)                                       # « My columns »: Open interest $ first
+    s.desk.asset_pane("avax", "0")                                   # the column ready, with the page
     d = _doc(s.desk.asset_page("avax", "0"))
     full = s.desk.markets_facts()["facts"]
     cfg = columns.load(s.root)
@@ -142,6 +143,7 @@ def test_a_column_changed_on_another_device_reads_the_rest_before_the_pane_is_dr
     newer one — another device's column, its metric absent from the page's facts, drawn empty. Its facts read first."""
     s = scene(tmp_path)
     _kept_columns(s.root)
+    s.desk.asset_pane("avax", "0")                                   # the column ready: carried by the page
     page = s.desk.asset_page("avax", "0")                       # served with « Open interest $ »
     cfg = columns.load(s.root)
     cols = [dict(c) for c in columns.DEFAULT]

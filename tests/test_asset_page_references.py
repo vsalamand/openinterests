@@ -17,7 +17,11 @@ HERE = Path(__file__).parent / "fixtures" / "manual" / "web"
 
 
 def states(tmp_path) -> dict:
+    """Each page with its Markets column ready (`asset_pane` read first, as a page within the same minute): the state
+    Vincent validated. The column's place blurred until it is read is the browser's (`test_asset_pane_async.py`)."""
     s = scene(tmp_path)
+    page = s.desk.asset_page
+    s.desk.asset_page = lambda slug, origin=None, *a: (s.desk.asset_pane(slug, origin), page(slug, origin, *a))[1]
     out = {"asset-empty": s.desk.asset_page("avax", "0")}
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     out["asset-prepared"] = s.desk.asset_page("avax", "0")
