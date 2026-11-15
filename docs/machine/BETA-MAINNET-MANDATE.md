@@ -1,11 +1,19 @@
-# Bêta Mainnet — « J'ouvre une URL, j'accède à mon compte Hyperliquid, je prépare et confirme un trade, je suis mon activité » — mandat exécutable du builder (Opus) — révision 1 du 2026-11-12
+# Bêta Mainnet — « J'ouvre une URL, j'accède à mon compte Hyperliquid, je prépare et confirme un trade, je suis mon activité » — mandat exécutable du builder (Opus) — révision 2 du 2026-11-15
 
-*Projet du 2026-11-12, **révision 1, À RATIFIER par Vincent**. Rédigé par Fable à partir du cadrage clos le même jour
+*Projet du 2026-11-12, **révision 2 du 2026-11-15, À RATIFIER par Vincent**. Rédigé par Fable à partir du cadrage clos le même jour
 (`openinterests-reviews/57-beta-mainnet-cadrage/`, `index.html` révision 5, page
 https://claude.ai/artifact/6NtzutpVLA3VCRenFLwt8T), de ses revues et du checkpoint de faisabilité (`checkpoint/` :
 script, quinze rapports d'essais signés sur Testnet, vérification locale à deux utilisateurs). Là où ce mandat et le
-cadrage diffèrent, le mandat prime. Base : `main` `53664c5a`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits
+cadrage diffèrent, le mandat prime. Base : `main` `95098837`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits
 et textes d'interface en anglais.*
+
+*Révision 2 (2026-11-15), ciblée, demandée par Vincent avant la reprise : le mandat est relu contre `main` `95098837`,
+45 PR après sa base (Strategies › Ideas #1329 et l'essai idée → trade #1334, les règles du plan et les protections du
+ticket #1311 – #1315, la rapidité #1339 – #1350, la liste avant de présenter #1341). Changent : le parcours d'arrivée
+(§0, §3), le périmètre des stratégies (§2, §4.3), l'isolation (§4.1, §4.2), ce qui est livré et ce qui reste des ordres
+(§5.5, §5.6), la capacité (§8), le budget (§9), la chaîne de qualité et les preuves Mainnet (§10.6, §10.7). Ne changent
+pas : Mainnet dans la première bêta, Testnet pour les vérifications internes, l'analytics reportée, les portes du §11.
+Relevés et mesures : `openinterests-reviews/57-beta-mainnet-cadrage/v6/`.*
 
 **Tant qu'il n'est pas ratifié, ce mandat n'autorise rien. Ratifié, il autorise la construction des lots du §9 dans
 leurs niveaux. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un déploiement d'unités
@@ -21,12 +29,14 @@ d'essai Testnet que le négociant de Vincent ne suit pas.
 
 ## 0 · Le résultat visé
 
-Une personne ouvre une URL publique, voit Markets et une idée sans compte, connecte le wallet qu'elle possède déjà,
-autorise le trading, prépare et confirme un trade sur Hyperliquid Mainnet, puis suit son activité dans Portfolio. La
+Une personne ouvre une URL publique, voit sans compte Markets et, dans Strategies, les idées de trade ; elle ouvre une
+idée sur la page de l'actif, connecte le wallet qu'elle possède déjà, autorise le trading, **retrouve la même idée**,
+copie son plan ou prépare le sien, confirme un trade sur Hyperliquid Mainnet, puis suit son activité dans Portfolio. La
 bêta sert à **valider la demande et recueillir des retours avant de décider de poursuivre le projet** (Vincent,
-2026-11-12). Les rôles des pages ne changent pas : Markets pour découvrir ; la page de l'actif pour comprendre,
-préparer et confirmer ; Portfolio pour suivre. Après une connexion ou un réglage du risque, l'utilisateur retrouve
-l'actif qu'il consultait. Le trade manuel reste possible.
+2026-11-12). Les rôles des pages sont ceux du mandat Strategies (`STRATEGIES-IDEAS-MANDATE.md`, ratifié le 2026-11-14) :
+Markets pour explorer ; Strategies pour découvrir les idées et choisir ses stratégies ; la page de l'actif pour
+comprendre, préparer et confirmer ; Portfolio pour suivre. Après une connexion, une autorisation ou un réglage du
+risque, l'utilisateur retrouve l'actif **et l'idée** qu'il consultait (§3.1). Le trade manuel reste possible.
 
 ## 1 · Les décisions de Vincent (2026-11-12), et où elles sont tenues
 
@@ -43,29 +53,51 @@ l'actif qu'il consultait. Le trade manuel reste possible.
 | Rétablissement d'ETH et SUI sur Testnet reporté ; essais signés sur un compte dédié | §12, annexe A |
 | L'acceptation du risque Mainnet est une décision explicite avant l'ouverture, sur les résultats obtenus | §11 |
 | Analytics reportée | §2 |
+| *(2026-11-13)* « Une stratégie doit obligatoirement appartenir à un user, donc moi par défaut » | §4.3 |
+| *(2026-11-14 et 15)* Strategies pour découvrir les idées, Asset pour examiner et confirmer ; Ideas montre les stratégies suivies ; « Copy trade » | §0, §3 |
+| *(2026-11-15)* Le champ propriétaire actuel n'est pas une identité multi-utilisateur | §4.3 |
 
 ## 2 · Ce qui n'est pas dans la bêta
 
 Reporté jusqu'à une demande démontrée : la séparation des utilisateurs dans le code (4 350 – 9 700 lignes, relevé du
 cadrage) ; un wallet créé dans l'app, le dépôt par carte, le dépôt et le retrait dans l'app (liens vers Hyperliquid) ;
-WalletConnect ; relier un téléphone depuis l'ordinateur ; Telegram par utilisateur ; Builder et Playbook modifiables
-par chacun (stratégies et idées communes, en lecture seule) ; portfolio margin et sous-comptes (refusés avec leur
-raison) ; clés chiffrées au repos ; audit externe ; analytics ; frais de l'app.
+WalletConnect ; relier un téléphone depuis l'ordinateur ; Telegram par utilisateur (les idées se lisent dans
+Strategies ; aucune notification d'idée aux utilisateurs de la bêta) ; **la création de stratégies par chaque
+utilisateur** (recommandation du §4.3 : catalogue commun et suivi personnel ; son coût y est chiffré) ; portfolio margin
+et sous-comptes (refusés avec leur raison) ; clés chiffrées au repos ; audit externe ; analytics ; frais de l'app.
 
 ## 3 · Les parcours
 
 Maquettes du cadrage, ordinateur d'abord (Vincent : « ce sera le device de préférence »), puis téléphone :
 
-1. **J'arrive par une idée, sans compte** — Markets et la page de l'actif se lisent sans connexion ; la puce du compte
-   dit « Connect » ; le bouton du bloc porte la seule étape qui manque : « Connect to trade », « Enable trading »,
-   « Deposit on Hyperliquid ↗ », puis « Place order ».
-2. **Je règle mon risque et je prends le plan** — Set my risk et le bloc existants ; retour sur l'actif.
+1. **J'arrive par Strategies, sans compte** — Markets, Strategies › Ideas (deux colonnes Long et Short à l'ordinateur,
+   deux onglets au téléphone), Library et la page de l'actif se lisent sans connexion. Sans compte, Ideas montre les
+   idées de tout le catalogue. Une ligne d'idée ouvre la page de l'actif sur cette idée (`?idea=<id>&from=ideas`). La
+   puce du compte dit « Connect » ; « Copy trade » et le bouton du bloc portent la seule étape qui manque : « Connect to
+   trade », « Enable trading », « Deposit on Hyperliquid ↗ », puis l'envoi.
+2. **Je règle mon risque et je prends le plan** — Set my risk et le bloc existants ; retour sur l'actif et sur l'idée
+   (§3.1).
 3. **Je n'ai pas de fonds, ou pas de wallet** — liens vers Hyperliquid ; cette bêta ne sert pas vraiment la personne
    sans wallet.
 4. **Je coupe l'accès, je retire** — dans Settings : l'autorisation et sa fin, « Disable trading », « Revoke on
    Hyperliquid ↗ », les sessions, « Withdraw on Hyperliquid ↗ ».
 5. **Mon ordre limite** — « Pending » chez nous ; au contact du prix il part avec ses protections ; rempli en partie,
-   le reste est abandonné ; non rempli, il reste « Pending ».
+   le reste est abandonné ; non rempli, il reste « Pending ». Un ordre né d'une idée finit avec elle (§5.6).
+6. **Je choisis mes stratégies** — Library liste le catalogue commun ; « Follow » et « Unfollow » sont personnels et
+   demandent la connexion ; Ideas montre alors les idées des stratégies suivies. Ni « Mine », ni « New », ni l'éditeur
+   pour un utilisateur de la bêta (§4.3).
+7. **Je change de wallet dans le même navigateur** — la page revient à l'état sans compte, puis demande la signature
+   du nouveau compte ; rien de l'ancien compte ne reste à l'écran ni dans le navigateur (§4.2).
+
+### 3.1 Le retour sur la même idée
+
+L'adresse de la page de l'actif porte l'idée et l'origine (`?idea=<id>&from=ideas` et les filtres d'Ideas). **Chaque
+détour la rapporte intacte** : la connexion, « Enable trading », « Set my risk » et Settings reviennent à cette adresse
+entière, jamais à l'actif seul. Aujourd'hui « Set my risk » revient à `/asset/<actif>/` sans l'idée
+(`asset_page.py:554`), et la page ouvre alors la première idée de l'actif : c'est à corriger dans ce chantier, test
+d'abord. Si l'idée s'est terminée pendant le détour, la page le dit par les états déjà livrés — la carte « Ended », ou
+« Idea not found » — et n'ouvre jamais une autre idée (#1323). Le plan copié avant la connexion n'est pas gardé : une
+préparation n'existe que dans l'instance d'un compte ; au retour, « Copy trade » est à un appui.
 
 Règles d'interface tenues : aucun texte explicatif posé dans l'écran, l'information secondaire derrière un ⓘ ; le mot
 « Mainnet » n'apparaît dans aucun parcours, seul « Testnet » se nomme ; une chose à un seul endroit.
@@ -73,8 +105,12 @@ Règles d'interface tenues : aucun texte explicatif posé dans l'écran, l'infor
 **Deux checkpoints d'écrans** (règle « l'UX est validée avant la construction ») :
 - **UX-B1, avant tout écran construit** : les maquettes complètes à 1 280 et 400 px, avec les états que le cadrage n'a
   pas dessinés — signature refusée, mauvais réseau du wallet, compte en mode non pris en charge, capacité atteinte,
-  autorisation expirée, ordre limite non envoyé parce que nous étions hors ligne, position « Not protected » (§5.4).
-  Revue de product designer et revue indépendante jointes.
+  autorisation expirée, ordre limite non envoyé parce que nous étions hors ligne, position « Not protected » (§5.4) ;
+  et ceux de cette révision : Ideas et Library sans compte, « Follow » sans compte, le retour sur l'idée après chaque
+  détour, l'idée terminée pendant le détour, le changement de wallet. Les écrans de l'ordre au carnet et de sa
+  modification (validés le 2026-11-08 et le 2026-11-14) y sont repris pour l'ordre tenu par le serveur (§5.6).
+  Revue de product designer et revue indépendante jointes ; la page porte l'encadré « Ce que j'ai vérifié »
+  (`docs/LIVRAISON.md`).
 - **UX-B2** : les vrais écrans sur Testnet, avec les preuves du §10.
 
 ## 4 · Une instance par utilisateur
@@ -102,6 +138,77 @@ données de l'autre, aucune valeur de l'un chez l'autre, y compris en simultané
   lectures `reads/` (`candles.py`), qui doit devenir **un seul budget pour toute la machine** : Hyperliquid plafonne par
   adresse IP et chaque instance croit aujourd'hui disposer de 900 lectures par minute pour elle seule.
 - **Éditeur de stratégies et ancien admin.** Jamais derrière la porte publique ; ils restent sur 127.0.0.1.
+
+### 4.1 Ce que `main` a ajouté depuis la base, et qui doit être isolé
+
+Relevé du 2026-11-15 (`v6/RELEVE-CODE.md`). Rien de ce qui suit n'était dans la révision 1.
+
+| Objet | Aujourd'hui | Dans la bêta |
+|---|---|---|
+| Pages dites communes — Markets, Ideas, Library | Le rendu de la minute y écrit des valeurs du compte : positions tenues, idées déjà prises (`ideas.taken`), stratégies suivies, colonnes et listes de Markets, puce du compte | Chaque instance rend les siennes, dans son dossier ; l'instance du visiteur sans compte rend les mêmes pages sans aucune valeur de compte |
+| Routes du service de décisions ajoutées ou étendues : `/api/asset/pane`, `/api/asset/view` (idée, liste), `/api/markets/facts`, `/api/warm`, `/api/page/asset?timing=1` | Sans identité ; un en-tête fixe protège les écritures | Dans la liste des routes essayées avec la session de l'autre (§10.1) ; les routes de diagnostic (`timing`, `profile`) fermées à la porte publique |
+| Suivi d'une stratégie : `strategies/following.json` | Écrit par l'éditeur (`/api/strategies/<id>/follow`), un seul fichier | Personnel : écrit par l'instance du compte ; l'éditeur reste hors de la porte publique |
+| Préparations et origine d'un trade : `recommendations/manual/`, `drafts/` | Sous la racine unique ; l'origine nomme l'idée et la stratégie, sans compte | Dans l'instance ; inchangé |
+| Profil : `profile.json` (risque, colonnes, listes, vues, notifications) | Racine unique | Dans l'instance |
+| Historique du compte : `web-portfolio.json`, `web-ledger.json`, `web-account-fills.json`, `web-spot.json`, `markets-states.json` | Racine unique | Dans l'instance |
+| `trade-ideas/notified.json`, la notification Telegram des idées | Un bot, un destinataire, filtrée par le suivi du compte | Instance de Vincent seulement |
+| `trade-ideas/testnet-listing.json` | Fichier commun écrit par le rendu et le notificateur d'un compte | Écrit par le seul producteur commun ; sans objet sur le réseau de la bêta |
+| La passe des faits de Markets | Choisit ses sources d'après les colonnes du compte (`markets_facts.py:49`) | Un jeu de sources fixe, celui de toutes les colonnes proposées |
+| Caches en mémoire du service de décisions | Par processus ; les lectures de compte sont déjà gardées sous l'adresse lue | Rien à séparer tant qu'aucun processus n'est partagé : c'est une raison de plus de ne rien partager |
+| En-têtes de cache | `no-store` sur le service de décisions ; `no-cache` et réponses 304 sur les pages de la minute | La porte publique ne garde aucune réponse en cache ; `Vary` sur la session |
+
+Restent vrais : les trois fichiers communs écrits par les processus d'un compte (`positioning.json`,
+`web-funding-rates.json`, `reads/`), les quatre ports fixes, auxquels s'ajoute l'adresse de l'admin inscrite dans
+`pages.py`.
+
+### 4.2 Le navigateur, et le changement de wallet
+
+Onze clés sont écrites dans le navigateur, aucune au nom d'un compte. Aucune ne porte de position, d'ordre, de risque
+ni de préparation ; trois portent des choix d'un compte : `oi.ideas` (stratégies filtrées), `oi.ideas.at` (dernière
+adresse d'Ideas, avec ses filtres), `oi.visit` (dernier actif visité, qui décide si une préparation est abandonnée).
+
+Règles, d'après EIP-4361 (« sessions MUST be bound to the address ») et le défaut des bibliothèques de connexion
+(ConnectKit : déconnexion au changement de compte) :
+- Le changement de compte dans le wallet (`accountsChanged`), la déconnexion du wallet et le changement de réseau
+  **ferment la session** : le serveur l'invalide, la page revient à l'état sans compte et demande une nouvelle
+  signature. Une requête partie avant le changement et revenue après n'affiche rien.
+- Le serveur ne croit jamais une adresse envoyée par la page : il ne connaît que celle de la session.
+- Les clés du navigateur qui portent un choix de compte sont rangées sous l'adresse, ou effacées à la fermeture de la
+  session ; les autres (unité du graphique, onglet) restent à l'appareil.
+- L'adresse de retour (§3.1) ne porte que l'actif, l'idée et les filtres : jamais un compte.
+- Preuve (§10.1) : dans le même navigateur, compte A avec une préparation, une position et un suivi, puis compte B —
+  aucune valeur de A à l'écran, dans le stockage du navigateur ni dans les réponses ; puis retour à A, qui retrouve
+  les siennes.
+
+### 4.3 Les stratégies : catalogue commun, suivi personnel
+
+**Constat.** Le propriétaire d'une stratégie est aujourd'hui le mot fixe `"user"` (`store.py:303`), le même pour les
+stratégies de départ et pour celles que Vincent crée ; « Mine », la modification, l'archivage et la suppression s'y
+comparent. Ce n'est pas une identité. L'éditeur n'a aucun contrôle d'accès. La passe horaire juge toutes les stratégies
+observées du seul dossier `strategies/` et écrit un seul livre d'idées.
+
+**Recommandation pour la bêta : catalogue commun et suivi personnel.**
+- Le **catalogue** est celui de l'exploitant : ses stratégies, leurs idées, produits une fois par le producteur commun,
+  lus par toutes les instances. Un utilisateur ne crée, ne modifie, n'archive rien.
+- Le **suivi** est personnel : « Follow » et « Unfollow » dans Library, écrits dans l'instance du compte ; Ideas et la
+  liste de gauche d'Asset montrent les stratégies suivies. Avant le premier choix, un compte suit tout le catalogue
+  (défaut actuel).
+- Library garde « Followed » et retire, pour un utilisateur de la bêta, « Mine », « Archived », « New » et les entrées
+  de l'éditeur. L'origine d'un trade reste nommée (idée, stratégie, version).
+- Le champ `owner` n'est lu par aucun contrôle d'accès de la bêta. Sa transformation en identité fait partie de la
+  création personnelle, pas de ce mandat.
+
+Pourquoi : c'est le premier jour de tous les produits relevés (TradingView, 3Commas, Cryptohopper, Coinrule, les vaults
+de Hyperliquid) — consommer un catalogue, ne personnaliser que ce que l'on suit ; la création y est privée, comptée par
+des quotas, et sa publication est un acte séparé. La bêta mesure si les idées mènent à des trades ; la création n'est
+pas nécessaire à cette mesure.
+
+**La création personnelle, si Vincent la veut dans la bêta : 900 – 1 500 lignes et 5 à 8 jours de plus**, estimation
+par postes, non relevée fichier par fichier : une identité de propriétaire (l'adresse) dans le dossier des stratégies et
+ses contrôles ; des idées visibles de leur seul propriétaire ; l'éditeur derrière la session, chacune de sa
+vingtaine de routes essayée avec la session de l'autre ; un quota de stratégies par compte et un budget de calcul de la passe horaire
+(aucune lecture de plus par stratégie, du calcul pour chaque stratégie sur chaque marché — coût non mesuré) ; les écrans.
+Elle ouvre aussi au public la surface la moins éprouvée du produit.
 
 ## 5 · Les ordres
 
@@ -156,6 +263,50 @@ Règles nouvelles soumises à la ratification de ce mandat : l'entrée immédiat
 serveur et son reste abandonné (§5.2) ; la correction d'une position sans protection effective — poser la protection
 manquante, sinon fermer en réduction seule (§5.4).
 
+### 5.5 Ce que `main` tient déjà, et ce qui reste à construire
+
+Depuis la base, cinq livraisons ont durci le chemin d'ordre (#1311 – #1315). Elles ne sont pas à reconstruire.
+
+| Sujet | Livré sur `main` | Reste à construire pour ce mandat |
+|---|---|---|
+| Entrée au marché | Ordre immédiat (`Ioc`), **sans protection attachée** ; le négociant pose le stop après le remplissage, puis la Target en ordre limite | Stop et prise de profit dans la même requête (§5.3) : la mécanique `normalTpsl` existe pour la limite et son seul stop ; il manque le second enfant et le chemin immédiat |
+| Entrée limite | Ordre **au carnet** de Hyperliquid (`Gtc`) avec son stop attaché, qui ne s'éveille qu'au remplissage complet ; le négociant couvre les remplissages partiels | L'ordre tenu par le serveur (§5.2, §5.6) |
+| Position non couverte | Trois états lus à chaque cycle — couverte, « partly protected », « NOT protected » —, alerte, nouvelle tentative, fermeture immédiate si le niveau du stop est franchi (#1312) | L'état nommé à l'écran (« Not protected ») ; **le blocage de toute nouvelle entrée du compte** (aujourd'hui seul le même marché est bloqué) |
+| Issue incertaine | Position et stops relus, un stop en réduction seule posé une fois par épisode, alerte, rien n'ouvre (#1314) | Rien |
+| Fermeture | « demandée », « envoyée », « lue fermée » sont trois événements distincts ; cinq tentatives puis alerte ; un Short se lit à plat (#1311) | L'affichage des deux états à l'utilisateur (§5.4) |
+| Sortie | Reliquat annulé d'abord, stops en dernier ; une position rouverte est protégée puis sortie de nouveau (#1312) | Rien |
+| Taille | La volatilité du jour est figée avec la cotation : une nouvelle bougie ne redimensionne ni n'annule (#1313) | Rien |
+| Ordre né d'une idée | Refusé à Confirm et à l'envoi si l'idée est finie, ou si le prix a touché son stop ou sa Target d'origine ; l'ordre finit avec l'idée ; RR minimal ; carnet au-delà du stop refusé (#1315) | Les mêmes règles sur l'ordre tenu par le serveur (§5.6) |
+| Mode de compte, marge libre | Mode standard seul ; marge libre lue dans `withdrawable` en cinq endroits | §6, inchangé |
+| Porte de retrait | Deux adresses d'agent fixes | §7, inchangé |
+
+### 5.6 De la limite au carnet à l'ordre tenu par le serveur
+
+Le comportement livré et validé repose au carnet de l'exchange ; ce mandat le remplace. Ce qui est conservé, ce qui
+change, et comment on bascule.
+
+**Conservé, sans changement de règle.** Les fins de l'ordre : annulation par l'utilisateur, fin de validité, idée
+terminée, Target ou stop d'origine touchés avant le remplissage. Une position par marché. La volatilité figée avec la
+cotation. Le refus d'un carnet au-delà du stop, jugé à l'envoi. La couverture d'un remplissage partiel par le négociant,
+qui devient la correction du §5.4.
+
+**Change pour l'utilisateur.**
+- L'ordre n'apparaît plus dans les ordres ouverts de Hyperliquid : il est « Pending » chez nous.
+- Rempli en partie, le reste est abandonné ; aujourd'hui il reste au carnet jusqu'à sa fin (le premier trade de
+  Vincent, BTC le 2026-11-03, s'est rempli en huit parts).
+- Les frais sont ceux d'un preneur ; l'ordre ne part pas quand nous sommes hors ligne.
+- Modifier Entry, Stop ou Target ne passe plus par l'exchange : le changement est immédiat et ne peut plus échouer à
+  moitié ; les cas « une jambe seule acceptée » et « remplissage pendant le changement » disparaissent.
+
+**Change dans le code.** Le déclenchement au contact du prix est neuf (les attentes existantes, parcours B et C,
+partent à une clôture de bougie). Le suivi de l'ordre au carnet — ses fins, ses remplissages, sa modification native,
+l'abandon du stop attaché — et ses tests (une quinzaine de modules, les références « resting » des quatre parcours)
+sont retirés ou réécrits ; les références validées se réépinglent à UX-B2, avec les mots de Vincent.
+
+**Bascule.** Un seul comportement pour tous les comptes, celui de Vincent sur Testnet compris : pas deux chemins de
+limite à maintenir et à prouver. Le commit qui bascule se déploie **sans ordre au carnet** : le contrôle « rien en vol »
+du déploiement s'étend aux ordres au carnet, que l'on laisse finir ou que Vincent annule. Aucune migration d'ordre.
+
 ## 6 · Le mode unifié
 
 Le code n'admet que le mode standard et « sans choix » (`probe_pilot.ACCOUNT_MODES`) ; le négociant et le service de
@@ -181,6 +332,8 @@ transactions récentes) est une indication, pas une mesure des futurs utilisateu
 - « Enable trading » : le wallet de l'utilisateur signe l'approbation d'un agent nommé, valable 30 jours ; la fin est
   appliquée par Hyperliquid. La clé est créée dans l'instance, gardée sur disque, lisible par le seul utilisateur du
   système de cette instance, jamais journalisée ; le négociant reprend seul après un redémarrage.
+  Chaque autorisation crée une adresse d'agent neuve, jamais réutilisée (documentation de Hyperliquid : approuver un
+  agent du même nom retire l'ancien, et les signatures d'une adresse retirée peuvent être rejouées).
 - Le refus du retrait par l'agent est prouvé pour chaque compte, à l'activation et à chaque démarrage : la porte de
   retrait existante devient générique (`withdrawal_policy.py` nomme aujourd'hui deux adresses fixes).
 - « Disable trading » annule les ordres en attente, détruit la clé, demande au wallet le retrait de l'autorisation.
@@ -191,8 +344,24 @@ transactions récentes) est une indication, pas une mesure des futurs utilisateu
 
 ## 8 · Le VPS
 
-Le VPS actuel (Scaleway Dedibox VPS-START-2-XS, 1 vCPU, 961 Mo, 197 Mo disponibles, mesuré le 2026-11-12) ne porte pas
-une instance de plus : négociant 173 – 178 Mo, service de décisions 61 – 63 Mo, rendu des pages 209 Mo chaque minute.
+Le VPS actuel (Scaleway Dedibox VPS-START-2-XS, 1 vCPU, 961 Mo) ne porte pas une instance de plus. Mesuré le
+2026-11-15 à 19:22 – 19:32 UTC sur `95098837`, six minutes après une relance (lecture seule, une fenêtre de 100 s et
+cinq rendus) : 305 Mo disponibles ; négociant 198 Mo et **12 % du vCPU au repos** ; service de décisions 68 Mo et 1 % ;
+suivi 23 Mo ; rendu de la minute **9,1 – 9,9 s de calcul**, soit 16 % du vCPU, en priorité basse depuis #1339 ; passe
+horaire des faits 32 s de calcul et 300 Mo au plus.
+
+**Ce que cela donne par compte**, si rien n'est optimisé : environ 290 Mo résidents et **près de 30 % d'un vCPU**
+(négociant, service de décisions, rendu de ses pages). Sur l'option proposée (2 vCPU, 4 Go), la mémoire porterait une
+dizaine d'instances ; **le calcul en porte trois à quatre avec de la marge**, cinq à six à saturation. C'est une
+estimation par addition, pas la mesure du §10.2. Deux leviers connus, non chiffrés ici et hors budget tant que la mesure
+ne les réclame pas : le calcul du négociant au repos, et la part du rendu qui ne dépend pas du compte (bougies, faits,
+exécution paper), aujourd'hui refaite par chaque instance.
+
+**Une dépendance nouvelle : deux copies du code, une seule adresse IP.** La copie figée de la bêta a besoin de son
+propre producteur de données communes (le format peut différer de celui de `main`) ; la passe horaire attend déjà le
+plafond de lectures de Hyperliquid, compté par adresse IP. Deux producteurs sur une même machine se partagent ce
+plafond. À mesurer avec la capacité ; si la mesure le confirme, garder le VPS actuel pour Testnet et donner la machine
+neuve à la bêta coûte 10,49 € HT par mois au lieu de 5,50 € de plus.
 **Option proposée : VPS-PRO-2-S** (2 vCPU, 4 Go, 75 Go, 10,49 € HT par mois, +5,50 €), par migration selon
 `docs/machine/VPS-UPGRADE-2026-11.md` sauf changement sur place dans la console de Vincent. **Aucun achat sans sa
 décision**, prise avec la capacité mesurée (§10.2).
@@ -206,23 +375,28 @@ une clé restreinte à la sauvegarde. Tout changement de `deploy/` est ratifié 
 
 | Lot | Contenu | Niveau (`LIVRAISON.md`) | Lignes, tests compris |
 |---|---|---|---|
-| A · Comptes, sessions, routage | §4 | sans capital | 400 – 600 |
-| B · Données communes | Un producteur, des lecteurs ; les trois écritures ; un budget de lectures par machine | sans capital, modules de l'empreinte | 250 – 450 |
-| C · Instance | Création, noms et ports par instance, utilisateur du système, arrêt et retrait | sans capital ; `deploy/` ratifié | 400 – 650 |
+| A · Comptes, sessions, routage | §4, §4.2 (changement de wallet, clés du navigateur), §3.1 (retour sur l'idée) | sans capital | 500 – 750 |
+| B · Données communes | Un producteur, des lecteurs ; les écritures du §4 et du §4.1 ; sources fixes de la passe ; catalogue en lecture seule et suivi personnel (§4.3) ; un budget de lectures par machine | sans capital, modules de l'empreinte | 350 – 600 |
+| C · Instance | Création, noms et ports par instance, utilisateur du système, arrêt et retrait | sans capital ; `deploy/` ratifié | 450 – 700 |
 | D · Autorisation de trading | §7 | Testnet | 450 – 650 |
-| E · Ordres protégés | §5 | Testnet, chemin d'ordre | 400 – 700 |
+| E · Ordres protégés | Le reste du §5.5 et la bascule du §5.6, tests de l'ordre au carnet réécrits | Testnet, chemin d'ordre | 500 – 850 |
 | F · Mode unifié | §6 | Testnet, chemin d'ordre | 400 – 1 000 |
-| G · Écrans | §3 | sans capital ; UX-B1 puis UX-B2 | 350 – 500 |
+| G · Écrans | §3, états de la révision 2 compris | sans capital ; UX-B1 puis UX-B2 | 450 – 650 |
 | H · Ouverture du VPS | §8 | `deploy/` ratifié | 200 – 350 |
 | I · Preuves et reprise | §10 ; le script d'essai entre au dépôt avec ses tests | — | 250 – 400 |
 
-**3 100 – 5 300 lignes · 16 à 25 jours de construction · arrêt au 32e jour après le premier commit**, puis 3 à 5 jours
-de porte (§11). Le nombre de PR n'est pas un objectif.
+**3 550 – 5 950 lignes · 18 à 28 jours de construction · arrêt au 36e jour après le premier commit**, puis 3 à 5 jours
+de porte (§11). Révision 1 : 3 100 – 5 300 lignes, 16 à 25 jours. L'écart vient de l'isolation ajoutée (§4.1, §4.2), du
+retour sur l'idée et de la réécriture des tests de l'ordre au carnet ; ce que #1311 – #1315 ont livré est retranché du
+lot E. Hors budget : la création personnelle de stratégies (§4.3) et les leviers de capacité (§8). Le nombre de PR n'est
+pas un objectif.
 
-**Ordre et Trade Ideas.** A, C, D et H sont des modules neufs ou de la configuration : ils peuvent avancer pendant
-Trade Ideas. B, E, F et G touchent `trader.py`, `web_decide.py`, la page de l'actif, `pages.py` et le chemin d'ordre :
-**ils attendent le checkpoint UX-I2 de Trade Ideas**, puis se construisent sur sa tête. Les idées restent communes ;
-seule l'origine d'un trade est personnelle. La notification Telegram de Trade Ideas garde un seul destinataire.
+**Ordre et dépendances.** Trade Ideas et Strategies › Ideas sont livrés, validés et en service : plus aucun lot
+n'attend un checkpoint d'un autre chantier. A, C, D et H sont des modules neufs ou de la configuration. B, E, F et G
+touchent `trader.py`, `web_decide.py`, la page de l'actif, `pages.py` et le chemin d'ordre, que la session de
+construction en cours modifie encore (rapidité, essai idée → trade de Vincent) : ils partent d'une tête de `main` sans
+PR ouverte sur ces fichiers. UX-B1 précède tout écran. Les idées et le catalogue restent communs ; l'origine d'un
+trade et le suivi sont personnels. La notification Telegram des idées garde un seul destinataire.
 
 ## 10 · Critères de construction — ce qui doit être observé
 
@@ -232,8 +406,10 @@ par le cadrage.
 1. **Isolation.** Une session n'atteint que l'instance de son adresse : chaque route essayée avec la session de
    l'autre, refus partout ; une route nouvelle sans cet essai fait échouer la suite. Chaque instance tourne sous son
    utilisateur du système, qui ne lit ni n'écrit le dossier ni la clé d'une autre : constaté sur la machine. Deux
-   comptes dédiés font le parcours complet sur Testnet sans rien de croisé (ordres, positions, profil, journal, pages).
-   De l'extérieur, seules les routes d'utilisateur répondent.
+   comptes dédiés font le parcours complet sur Testnet sans rien de croisé (ordres, positions, profil, journal, pages,
+   suivi des stratégies, préparations, idées prises). Le changement de wallet dans un même navigateur (§4.2). L'instance
+   du visiteur sans compte ne sert aucune valeur de compte. De l'extérieur, seules les routes d'utilisateur répondent ;
+   l'éditeur, l'admin et les routes de diagnostic ne répondent pas.
 2. **Capacité.** Mémoire et rendu de deux puis cinq instances mesurés sur la machine réelle, avec le poids des
    lectures Hyperliquid contre le plafond par adresse IP. Le nombre maximal de comptes en découle ; « Enable trading »
    le dit quand il est atteint. C'est la seule restriction d'accès.
@@ -247,10 +423,25 @@ par le cadrage.
    réconcilient, rien n'est doublé. Pause des nouvelles entrées, globale et par compte, chronométrée ; les sorties
    restent possibles. Restauration depuis la sauvegarde sur une machine vide, durée mesurée. L'expiration et le retrait
    d'une autorisation joués, avec une position ouverte.
-6. **Chemin d'ordre et revues.** Mutations ciblées à chaque lot Testnet ; campagne complète de mutations sur le commit
-   ouvert ; scène de bout en bout par réseau ; revue adverse par un agent à contexte neuf et revue de sécurité du
-   diff. Ces vérifications sont internes : elles réduisent les erreurs que nous savons chercher et ne valent pas un
-   test d'intrusion ; c'est dit dans le dossier de la porte.
+6. **Chemin d'ordre et revues — la chaîne de qualité en vigueur** (`docs/LIVRAISON.md`, « La chaîne de qualité », telle
+   que sur `main` le 2026-11-15). Mutations ciblées à chaque lot Testnet ; campagne complète de mutations sur le commit
+   ouvert ; scène de bout en bout par réseau. Revue du code par Codex sur la tête livrée
+   (`scripts/codex_review.py code`), **adverse** et ciblée sur les garanties annoncées pour les lots A, B, C, D, E et F
+   (ordres, autorisations, isolation) ; skill `verification-contradictoire` ; revue de sécurité du diff
+   (`security-review`). Parcours suivis dans le navigateur, voie CI des parcours avant merge et voie de nuit. Une
+   validation d'écrans = un commit et un push (réépinglage et mots de Vincent ensemble). Après chaque déploiement, le
+   produit servi relu en lecture seule. Toute page soumise à Vincent porte « Ce que j'ai vérifié ». Ces vérifications
+   sont internes : elles réduisent les erreurs que nous savons chercher et ne valent pas un test d'intrusion ; c'est
+   dit dans le dossier de la porte.
+7. **Les preuves Mainnet qui restent à acquérir.** Rien de ce mandat n'a été observé sur Mainnet. Avant l'ouverture,
+   chacune à sa porte (§11) : la signature de « Enable trading » depuis un wallet de navigateur et le refus du retrait
+   par l'agent, sur un compte réel ; l'entrée immédiate et ses deux protections, un ordre tenu par le serveur parti au
+   contact, la fermeture et le Journal — le trade de Vincent par la page publique ; le solde, la marge libre et la
+   liquidation d'un compte unifié réel, en lecture ; une idée copiée sur un marché que Testnet ne traite pas
+   (les marchés `xyz:` des idées du 2026-11-14) ; le plafond de lectures par adresse IP sous la charge mesurée ; la
+   scène de bout en bout sur ce réseau et la campagne complète sur le commit ouvert. Ce qui ne peut pas être prouvé
+   avant l'ouverture est écrit dans le risque à accepter : le stop dans un marché qui décroche, l'absence de garantie
+   officielle qu'une entrée ne s'exécute jamais sans ses protections.
 
 ## 11 · Les portes
 
