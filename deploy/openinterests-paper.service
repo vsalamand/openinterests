@@ -22,3 +22,8 @@ ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machi
 # the day's reads on the 1-vCPU VPS — a second minute of margin; a run still going is never started again by the timer
 TimeoutStartSec=110
 MemoryMax=200M
+# THE MINUTE'S RENDER YIELDS THE PROCESSOR TO THE PAGES (Vincent, 2026-11-15: « Je ratifie cette modification de
+# priorité, sans changement de priorité du négociant »): on the 1-vCPU VPS an asset page served during the render took
+# 399 ms at the median, 144 ms outside it — the render's files may land a few seconds later; the trader's unit untouched
+Nice=10
+CPUWeight=20

@@ -626,6 +626,18 @@ window.addEventListener("pageshow",function(){document.documentElement.classList
   function ask(){if(document.visibilityState!=="visible"||Date.now()-used>120000)return;
     fetch(url,{cache:"no-store"}).catch(function(){});}
   ask();setInterval(ask,4000);})();
+//: AN ASSET READ AHEAD WHILE A POINTER RESTS ON ITS LINK (Vincent, 2026-11-15: « le préchargement borné »): after 80 ms
+//: of rest, or at a touch — one asset at a time, each at most once in 10 s, never the asset already in view; the desk's
+//: own pace bounds the rest (`warm_job`: a read at most every few seconds). Reads only
+(function(){var seen={},busy=false,t=null,P=document.getElementById("oiprep"),here=P&&P.dataset.coin;
+  function link(e){return e.target.closest&&e.target.closest('a[href^="/asset/"]');}
+  function coin(a){var r=a.closest("[data-coin]");return r?r.dataset.coin:null;}
+  function ask(c){if(!c||c===here||busy||Date.now()-(seen[c]||0)<10000)return;seen[c]=Date.now();busy=true;
+    fetch("/api/warm?coin="+encodeURIComponent(c),{cache:"no-store"}).catch(function(){}).then(function(){busy=false;});}
+  document.addEventListener("pointerover",function(e){var a=link(e);if(!a||e.pointerType==="touch")return;
+    clearTimeout(t);var c=coin(a);t=setTimeout(function(){ask(c);},80);});
+  document.addEventListener("pointerout",function(e){var a=link(e);if(a&&!(e.relatedTarget&&a.contains(e.relatedTarget)))clearTimeout(t);});
+  document.addEventListener("touchstart",function(e){var a=link(e);if(a)ask(coin(a));},{passive:true});})();
 //: A PRESS ON THE ASSET'S PANEL WORKS VISIBLY (Vincent, 2026-11-03: « Review order » showed nothing for seconds, and
 //: its refusal was said in the panel, off the phone's screen): the panel's button and its twin at the bottom busy while
 //: the desk answers; a refusal said above the bottom button too
@@ -715,7 +727,7 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
   }).catch(function(){oiSk.fail(e,e.dataset.fail||"\u2014 not read");oiIQ("book",null);});});
 })();
 (function(){
-var last={main:null,test:null};
+var last={main:null,test:null},tickAt={main:{},test:{}};
 //: A PART DRAWN AGAIN READS THE LAST PRICE AT ONCE (2026-11-03: the panel's Entry and the header never two prices)
 window.oiRepaint=function(){["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
@@ -725,7 +737,7 @@ function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFract
 function own(r,sel){return [].filter.call(r.querySelectorAll(sel),function(e){return e.parentNode.closest("[data-net]")===r;});}
 function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
   var v=mids[r.dataset.coin];if(v===undefined)return;var p=+v;
-  own(r,"[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);});
+  own(r,"[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);e.classList.remove("abs");});
   own(r,"[data-fig]").forEach(function(f){
   var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
@@ -756,10 +768,22 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
     g.textContent=(c>0?"+":c<0?"−":"")+Math.abs(c).toFixed(1)+"%";
     if(g.hasAttribute("data-tone")){g.classList.toggle("pos",c>0);g.classList.toggle("neg",c<0);}}
   b.classList.toggle("loss",ct<0);});}
+//: THE ASSET IN VIEW, ITS OWN TICKS (Vincent, 2026-11-15: « le prix immédiat et vivant »): beside `allMids` (a frame every
+//: 5 s or so), its own context (`activeAssetCtx`, about one a second) on each network the page shows it on — its
+//: `midPx`, the book's mid, `allMids`' definition; an `allMids` frame never takes a fresher tick of it back
+function focus(net){var P=document.getElementById("oiprep"),c=P&&P.dataset.coin;
+  return c&&document.querySelector('[data-net="'+net+'"][data-coin="'+c+'"]')?[c]:[];}
+function got(net,mids){upd(net,mids);held(net,mids);document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:mids}}));}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
-  ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));};
-  ws.onmessage=function(m){try{var d=JSON.parse(m.data);if(d.channel==="allMids"){last[net]=d.data.mids;upd(net,d.data.mids);held(net,d.data.mids);
-    document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:d.data.mids}}));}}catch(e){}};
+  ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));
+    focus(net).forEach(function(c){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"activeAssetCtx",coin:c}}));});};
+  ws.onmessage=function(m){try{var d=JSON.parse(m.data);
+    if(d.channel==="allMids"){var x=d.data.mids,t=Date.now();
+      Object.keys(tickAt[net]).forEach(function(c){if(t-tickAt[net][c]<4000&&last[net]&&last[net][c]!==undefined){
+        if(x===d.data.mids)x=Object.assign({},x);x[c]=last[net][c];}});
+      last[net]=x;got(net,x);}
+    else if(d.channel==="activeAssetCtx"&&d.data&&d.data.ctx&&d.data.ctx.midPx!=null){var one={};one[d.data.coin]=d.data.ctx.midPx;
+      tickAt[net][d.data.coin]=Date.now();last[net]=Object.assign({},last[net]||{},one);got(net,one);}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
 //: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
 setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);
