@@ -185,8 +185,8 @@ def _why(idea: dict, row: dict, live: bool = True) -> str:
             f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger{" · Mainnet" if two else ""}</div>{trig}</details>')
 
 
-#: AN IDEA'S END IN A SIGNAL'S WORDS (Strategies › Ideas mandate §3.5), never a trade's result: no P&L, no R, no colour of
-#: a gain or a loss. An idea not live, neither taken nor ended in its book, is its strategy's switched off, not yet judged
+#: AN IDEA'S END IN A SIGNAL'S WORDS (Strategies › Ideas mandate §3.5); its result, in R only, beside it (`result_of`,
+#: Vincent 2026-11-15) — never a P&L. An idea not live, neither taken nor ended in its book, is its strategy's switched off, not yet judged
 END_WORDS = {"stop": "Stop touched", "target": "Target touched", "validity": "Expired", "strategy_off": "Strategy off"}
 
 
@@ -199,14 +199,36 @@ def end_of(idea: dict) -> tuple:
             ui.at(int(at) // 3_600_000 * 3_600_000, "dhm") if at is not None else "")
 
 
+#: ITS RESULT'S CONVENTION, BEHIND A ⓘ (Vincent, 2026-11-09: secondary information behind a ⓘ)
+RESULT_TIP = "Taken at its Entry when the idea was given; fees and funding aside."
+
+
+def result_of(idea: dict) -> "tuple | None":
+    """AN ENDED IDEA'S RESULT IN R (Vincent, 2026-11-15: « ce serait bien de voir le résultat du trade »): taken at its
+    Entry when the idea was given, its Target touched gives its plan's R, its stop −1R; an expiry or a strategy off,
+    no trade's end: None. `(« +2.0R », its tone)` — nothing invented, no size, no fill."""
+    reason = (idea.get("end") or {}).get("reason")
+    if reason not in ("stop", "target"):
+        return None
+    p = idea["plan"]
+    e, s, t = D(str(p["entry"])), D(str(p["stop"])), D(str(p["target"]))
+    if e == s:
+        return None
+    r = abs(t - e) / abs(e - s) if reason == "target" else D(-1)
+    return (("+" if r >= 0 else "−") + f"{abs(r):.1f}R", "pos" if r >= 0 else "neg")
+
+
 def ended_card(idea: dict, row: "dict | None" = None) -> str:
     """THE CARD OF THE IDEA ASKED, ENDED (§5.2): its strategy and side, « Ended », its reason and hour; then, to read,
-    its plan and its why (Vincent, 2026-11-15: « quel intérêt d'afficher un bloc Idea Ended si on ne peut pas voir le
-    contenu du trade ? ») — no price, no RR, no time left, no button, no word nor colour of a result."""
+    its result in R (`result_of`), its plan and its why (Vincent, 2026-11-15: « quel intérêt d'afficher un bloc Idea
+    Ended si on ne peut pas voir le contenu du trade ? », « ce serait bien de voir le résultat du trade ») — no price, no
+    RR, no time left, no button."""
     words, at = end_of(idea)
     return (f'<div class="idea ended" role="status"><div class="ih"><b>{h(idea["name"])}</b>'
             f'<span>{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
-            f'<div class="ib">{_row("Ended", h(words) + (f" · {at}" if at else ""))}{_levels(idea)}'
+            f'<div class="ib">{_row("Ended", h(words) + (f" · {at}" if at else ""))}'
+            + (_row("Result", ui.info(RESULT_TIP) + f'<span class="{res[1]}">{res[0]}</span>') if (res := result_of(idea)) else "")
+            + f'{_levels(idea)}'
             f'{_why(idea, row or {}, live=False)}</div></div>')
 
 

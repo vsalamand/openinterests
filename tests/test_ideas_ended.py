@@ -59,8 +59,12 @@ def test_the_section_is_folded_under_the_columns_one_row_per_end_in_its_words_an
     assert ui.at(arb["end"]["at_ms"], "dhm") in sec
 
 
-def test_no_ended_row_says_a_result(tmp_path):
-    assert not RESULT.search(_section(ideas_page.page(scene(tmp_path, _book()), now_ms=NOW)))
+def test_an_ended_row_says_its_result_in_r_as_its_card(tmp_path):
+    """The row and the card say the same result (Vincent, 2026-11-15): a stop or a Target, in R; else none."""
+    sec = _section(ideas_page.page(scene(tmp_path, _book()), now_ms=NOW))
+    rows = {text(r).split()[0]: r for r in re.findall(r'<a class="erow".*?</a>', sec, re.S)}
+    assert "Stop touched · −1.0R" in text(rows["ARB"]) and "Target touched · +2.0R" in text(rows["kPEPE"])
+    assert not RESULT.search(rows["SOL"]) and not RESULT.search(rows["BTC"])
 
 
 def test_no_live_idea_the_ended_section_in_place_of_browse_library(tmp_path):
@@ -85,7 +89,13 @@ def test_the_asset_s_ended_card_its_reason_and_hour_its_plan_to_read_no_button(r
         < said.index("Why")
     assert '<details class="iwhy">' in card and "Trigger" in card and "now" not in said      # its values at the trigger
     assert not any(w in said for w in ("RR", "price", "Time left", "Funding", "valid until"))
-    assert "<button" not in card and not RESULT.search(card) and "Use this plan" not in html
+    #: ITS RESULT IN R (Vincent, 2026-11-15: « ce serait bien de voir le résultat du trade »): taken at its Entry when the
+    #: idea was given — the Target's R, or −1R at the stop; an expiry or a strategy off, none
+    want = {"stop": "−1.0R", "target": "+2.0R"}.get(reason)
+    assert (f"Result {want}" in said) if want else ("Result" not in said and not RESULT.search(card))
+    if want:
+        assert ('class="neg"' if reason == "stop" else 'class="pos"') in card and 'class="oii"' in card
+    assert "Use this plan" not in html and "<button" not in card.replace('<button type="button" class="oii"', "")
     assert _opened(html) == [] and "Idea not found" not in html
 
 

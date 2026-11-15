@@ -139,7 +139,7 @@ def test_a_row_says_market_price_state_strategy_reason_age_and_validity_never_rr
     assert '<div class="iwy sub">4H close below $622.21</div>' in row
     #: ITS TIME LEFT (Vincent, 2026-11-15: « ce serait mieux d'avoir un time left »)
     assert f'<time data-ago="{CLOSE}">' in row and ui.left(idea["valid_until_ms"]) in row
-    assert "<span>Signal · time left</span>" in html and "valid until" not in html
+    assert "Signal · " not in html and "valid until" not in html and 'class="cdsc" data-said>Followed</div>' in html
     assert "RR" not in text(row) and "<button" not in row
 
 

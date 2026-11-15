@@ -68,10 +68,14 @@ def test_the_asset_s_clear_filters_lists_every_idea_again(tmp_path, sdk_types, b
     from tests.test_asset_idea_list_browser import Served, _rows, _tab
     s, _short = _desk_scene(tmp_path)
     srv = Served(s, tmp_path)
+    #: EACH SIDE ITS CHOICE (Vincent, 2026-11-15): a Long strategy named, the Long side's only — the Short side keeps
+    #: the strategies followed
     p = _tab(srv, browser, f"/asset/avax/?idea=avax-long&from=ideas&strategy={SPIKE}")
+    assert _rows(p) == ["avax-short"] and not p.is_visible('[data-empty="match"]')
+    p = _tab(srv, browser, f"/asset/avax/?idea=avax-long&from=ideas&long={SPIKE}&short={SPIKE}")
     assert _rows(p) == [] and p.is_visible('[data-empty="match"]')
     p.click("[data-iclear]")
-    assert _rows(p) == ["avax-short", "avax-long"] and "strategy=" not in p.url
+    assert _rows(p) == ["avax-short", "avax-long"] and "long=" not in p.url and "short=" not in p.url
     srv.server.shutdown()
 
 

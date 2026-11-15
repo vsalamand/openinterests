@@ -76,8 +76,8 @@ TABS = """[].map.call(document.querySelectorAll('.itabs [data-tab]'),function(b)
 
 
 def chip(p, side):
-    """A column's strategies' filter, in its header (Vincent, 2026-11-15)."""
-    return p.inner_text(f'.icol[data-side="{side}"] [data-f]').strip()
+    """A column's strategies' choice, said under its title as Markets' columns say theirs (Vincent, 2026-11-15)."""
+    return p.inner_text(f'.icol[data-side="{side}"] [data-said]').strip()
 
 
 def pick(p, side, ident):
@@ -129,7 +129,10 @@ def test_ideas_shows_the_strategies_followed_each_column_its_filter_the_address_
             p = site.open(browser, width=width)
             p.evaluate("localStorage.clear()")
             p.reload()
-            assert len(p.query_selector_all(".icol .ich [data-f]")) == 2
+            assert len(p.query_selector_all(".icol .ich .chd .ctitle[data-f]")) == 2
+            #: MARKETS' COLUMN HEADER: its title opens the menu, its line says the choice; no fields' labels
+            assert p.inner_text('.icol[data-side="short"] .ctitle').split() == ["Short", "·", "2"]
+            assert "Strategy" not in p.inner_text(".icol .ich") and "Signal" not in p.inner_text(".icol .ich")
             assert shown(p, "long") == ["SOL"] and shown(p, "short") == ["AVAX", "BTC"]   # Spot bid not followed
             assert chip(p, "long") == chip(p, "short") == "Followed"
             assert "on" not in p.get_attribute('.icol[data-side="long"] [data-f]', "class")

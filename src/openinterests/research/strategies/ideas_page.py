@@ -137,15 +137,18 @@ def row(idea: dict, *, mark, state: str) -> str:
 
 
 def ended_row(idea: dict) -> str:
-    """AN IDEA ENDED (§3.5): the market, its side, its strategy, the end's reason and hour — in a signal's words, no
-    colour of a gain or a loss; the whole row opens the asset on this idea, its « Ended » card (§5.2)."""
+    """AN IDEA ENDED (§3.5): the market, its side, its strategy, the end's reason, its result in R as its card says it
+    (Vincent, 2026-11-15), and its hour; the whole row opens the asset on this idea, its « Ended » card (§5.2)."""
     from openinterests.research.momentum_breakout import idea_card, idea_list
     words, at = idea_card.end_of(idea)
+    #: ITS RESULT IN R, AS ITS CARD SAYS IT (Vincent, 2026-11-15)
+    r = idea_card.result_of(idea)
+    res = f' · <span class="{r[1]}">{r[0]}</span>' if r else ""
     return (f'<a class="erow" href="{h(idea_list.href(idea))}" data-base="{h(idea_list.href(idea))}" data-d="{h(idea["direction"])}" '
             f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}">'
             f'{ui.logo(idea["coin"])}<div class="enm name">{ui.name(idea["coin"])}'
             f'<span class="sub">{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
-            f'<div class="ist">{h(idea["name"])}</div><div class="ewy">{h(words)}</div><div class="eat sub">{at}</div></a>')
+            f'<div class="ist">{h(idea["name"])}</div><div class="ewy">{h(words)}{res}</div><div class="eat sub">{at}</div></a>')
 
 
 def side_of(strategy: dict) -> str:
@@ -167,10 +170,13 @@ def page(root, *, now_ms: int) -> str:
         rows = "".join(row(i, mark=(got["table"].get(i["coin"]) or {}).get("mark"),
                            state=got["states"].get(i["coin"], "")) for i in mine)
         cols += (f'<section class="icol" data-side="{side}">'
-                 f'<div class="ich"><span><b class="{tone}">{word}</b> · <span data-n>{len(mine)}</span></span>'
-                 #: ITS STRATEGIES' FILTER IN ITS HEADER, OVER THE STRATEGIES IT FILTERS (Vincent, 2026-11-15)
-                 f'<button type="button" class="isf" data-f="{side}" aria-haspopup="dialog"><span>Followed</span>{CHEV}</button>'
-                 '<span>Signal · time left</span></div>'
+                 #: ITS HEADER, MARKETS' COLUMN'S (Vincent, 2026-11-15: « pourquoi ne restes-tu pas sur le même modèle que les
+                 #: colonnes de Markets ? Cela permettrait d'introduire des filtres par métriques ultérieurement »): its title
+                 #: opens its strategies' menu, its line says the choice; on a phone, the tab says the side, the title
+                 #: « Strategies »
+                 f'<div class="ich"><div class="chd"><button type="button" class="ctitle" data-f="{side}" aria-haspopup="dialog">'
+                 f'<span class="ctn"><span class="idk"><b class="{tone}">{word}</b> · <span data-n>{len(mine)}</span></span>'
+                 f'<span class="iph">Strategies</span></span>{CHEV}</button></div><div class="cdsc" data-said>Followed</div></div>'
                  f'<div class="irows">{rows}</div>'
                  f'<div class="cempty" data-empty="none"{"" if not mine else " hidden"}><b>No ideas</b>'
                  + (f'<span class="sub">Next close {ui.at(got["next"][side])}</span>' if side in got["next"] else "")
@@ -254,7 +260,7 @@ function apply(){var none=!choice("long").length&&!choice("short").length&&!D.fo
     c.querySelector('[data-empty="none"]').hidden=n>0||match;c.querySelector('[data-empty="match"]').hidden=!match;
     var off=D.off.filter(function(o){return o[1]===side&&in_.indexOf(o[0])>=0;}).length,f=c.querySelector("[data-off]");
     f.hidden=!off;f.querySelector("[data-n]").textContent=off;
-    var b=c.querySelector("[data-f]");b.firstChild.textContent=said(side);b.classList.toggle("on",choice(side).length>0);
+    var b=c.querySelector("[data-f]");c.querySelector("[data-said]").textContent=said(side);b.classList.toggle("on",choice(side).length>0);
     var t=R.querySelector('.itabs [data-tab="'+side+'"] [data-n]');if(t)t.textContent=n;});
   //: ITS PRICES NAMED ONLY OVER PRICES SHOWN
   var nt=document.querySelector(".icap .inet");if(nt)nt.hidden=none;
@@ -312,16 +318,12 @@ CSS = """<style>
 .sview a[aria-current=page]{background:var(--oi-chip);color:var(--oi-text)}
 .ibar{display:flex;align-items:center;gap:8px;margin-top:14px}.ibar .gch .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2}
 .ibar .gch.on .chev{stroke:var(--oi-up)}.ibar .gch em{font-style:normal;margin-left:4px;color:var(--oi-sub)}.ibar .gch.on em{color:inherit}
-.isf{display:inline-flex;align-items:center;gap:4px;justify-self:start;max-width:100%;min-height:28px;padding:0;border:0;background:none;
- color:var(--oi-sub);font:inherit;cursor:pointer}.isf span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.isf .chev{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}.isf:hover{color:var(--oi-text)}.isf.on{color:var(--oi-up)}
+.ich .ctitle.on .chev{stroke:var(--oi-up)}.ich .iph{display:none}.ich .ctn b{font-weight:600}
 .icol .cempty[hidden]{display:none}.icol .cempty .btn{display:inline-flex;width:auto;margin-top:10px;padding:0 14px}
 .icap{margin-left:auto;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap}.icap .inet i{font-style:normal}
 .icols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
 .icol{border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel);overflow:hidden}
-.ich,.irow{display:grid;grid-template-columns:32px minmax(0,.75fr) minmax(0,1.5fr) 120px;column-gap:12px;align-items:center}
-.ich{padding:10px 16px;font-size:var(--oi-fs-sm);color:var(--oi-sub);border-bottom:1px solid var(--oi-line)}
-.ich>span:first-child{grid-column:1/3}.ich b{font-weight:600}.ich>span:last-child{text-align:right}
+.irow{display:grid;grid-template-columns:32px minmax(0,.75fr) minmax(0,1.5fr) 120px;column-gap:12px;align-items:center}
 .cpop [data-st] .n{margin-left:auto;color:var(--oi-sub);font-weight:400}.cpop [data-st] .ck{min-width:14px}
 .irow{grid-template-areas:"lg nm st ag" "lg px wy vu";row-gap:2px;padding:11px 16px}
 .irows .irow:not([hidden])~.irow:not([hidden]){border-top:1px solid var(--oi-line)}.irow:hover{background:var(--oi-raise)}
@@ -351,7 +353,7 @@ CSS = """<style>
   font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
  .itabs button[aria-selected=true]{color:var(--oi-text);border-bottom-color:var(--oi-up)}
  .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}
- .ich{display:flex;padding:6px 16px;border-bottom:0}.ich>span{display:none}
+ .ich .idk{display:none}.ich .iph{display:inline}
  .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm ag" "lg px vu" "lg st st";padding:12px 16px}
  .irow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.irow .ist{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
  .irow .iwy{display:none}.ibrowse,.inone,.iend{margin:14px 16px 0}
