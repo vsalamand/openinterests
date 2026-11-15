@@ -181,6 +181,11 @@ affirmation  →  observable  →  preuve  →  horodatage
   l'humain) ; seule une sortie obtenue compte comme revue. Chaque session
   commence par `scripts/session_rules.py` (hook de démarrage) : un worktree
   aux instructions plus anciennes que `main` est dit périmé.
+- **Avant de présenter à Vincent** (décision Vincent 2026-11-15 : « que cette règle soit complètement intégrée et
+  durable ») : une liste de neuf points — besoin, sources, recommandation, écrans, servi, preuves, revue, mots,
+  limites — dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Avant de présenter à Vincent — la liste ». Le hook de
+  démarrage en injecte le texte, après chaque résumé aussi ; le hook de publication refuse une page qui demande une
+  décision sans son encadré « Ce que j'ai vérifié ».
 - **Où vit le travail** : GitHub pour tout ce qui dure, un seul clone visible
   (`~/Claude/openinterests`), worktrees cachés et retirés après merge —
   règle dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Où vit le travail ».

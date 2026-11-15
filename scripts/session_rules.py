@@ -58,6 +58,17 @@ def main(argv=None) -> int:
         print(report(argv[0] if argv else "."))
     except Exception as exc:                            # noqa: BLE001 — a session is never blocked by this check
         print(f"Rules in force not read ({exc}). The authority is docs/LIVRAISON.md on main.")
+    #: THE LIST ITSELF, NOT A POINTER (Vincent, 2026-11-15: « je veux surtout que cette règle soit complètement intégrée
+    #: et durable »): this hook runs at each session's start and after each summary of the conversation, which lost the
+    #: rules a pointer named
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import presentation_check
+        print("\nAvant de présenter à Vincent — la liste (docs/LIVRAISON.md; a page asking a decision carries its box "
+              "id=\"oi-checklist\", one data-check per key; the Artifact hook refuses it otherwise):\n"
+              + presentation_check.said(Path(argv[0]) if argv else Path(".")))
+    except Exception as exc:                            # noqa: BLE001
+        print(f"The list before presenting not read ({exc}): docs/LIVRAISON.md, « Avant de présenter à Vincent ».")
     return 0
 
 
