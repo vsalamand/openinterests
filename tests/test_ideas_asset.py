@@ -211,4 +211,4 @@ def test_an_idea_says_the_time_it_has_left_on_its_card_and_in_ideas():
         assert said((18 * 60 + 25) * 60_000 + 30_000, bare=True) == "18h 25m|t"
         assert said(42 * 60_000 + 30_000) == "42m left|t"
         assert said(((4 * 24 + 23) * 60 + 59) * 60_000 + 30_000) == "4d 23h left|t"
-        assert said(-60_000) == "0m left|t"
+        assert said(-60_000) == "<1m left|t" and said(30_000) == "<1m left|t"

@@ -85,15 +85,15 @@ def _cond(metric: str, op: str, v, window: str) -> str:
     return f"{unit} · {SYMBOL[op]} {amt}" if unit else f"{SYMBOL[op]} {amt}"
 
 
-def _line(metric: str, cond: str, then, now, *, label: "str | None" = None) -> str:
+def _line(metric: str, cond: str, then, now, *, label: "str | None" = None, live: bool = True) -> str:
     """ONE INDICATOR, ONE LINE: its name and condition — or a condition's words, `label` (HTML) —, its value at the
-    trigger and now."""
+    trigger and, `live`, now."""
     said = label if label is not None else f'{h(columns.METRICS[metric]["name"])}<small>{h(cond)}</small>'
     return (f'<div class="il"><span>{said}</span>'
-            f'<b>{_value(metric, then)}<small>now {_value(metric, now)}</small></b></div>')
+            f'<b>{_value(metric, then)}' + (f'<small>now {_value(metric, now)}</small>' if live else "") + '</b></div>')
 
 
-def _part(v: dict, row: dict) -> str:
+def _part(v: dict, row: dict, live: bool = True) -> str:
     """A CONDITION AS THE LIBRARY AND THE STRATEGY'S PAGE WRITE IT (lot 4 review, round 5: never a setup's name as if it
     were a reading — `condition_words.words`, `strategies.picker`'s), then its values at the trigger and now: a reading's
     words over each of its measures; a measure's or a level's words on its own line."""
@@ -104,15 +104,16 @@ def _part(v: dict, row: dict) -> str:
         then = {m["metric"]: m["value"] for m in v.get("measures") or ()}
         return f'<div class="iw">{words}</div>' + "".join(
             _line(c["metric"], _cond(c["metric"], c["op"], c["v"], w), then.get(c["metric"]),
-                  columns.value(row, c["metric"], w)) for c in readings.where(v["params"]["reading"]))
+                  columns.value(row, c["metric"], w), live=live) for c in readings.where(v["params"]["reading"]))
     p = v["params"]
     if v["element"] == "m.level":
         #: THE PRICE AGAINST A LEVEL OF DATA, as Data says it: « price −4.4 % »
         def pc(x):
             return "—" if x is None else h(f"{D(str(x)):+.1f}%")
         return (f'<div class="il"><span>{words}</span>'
-                f'<b>{pc(v["value"])}<small>now {pc(readings.level_gap(row, p["level"]))}</small></b></div>')
-    return _line(p["metric"], "", v["value"], readings.measure(row, p["metric"], p["window"]), label=words)
+                f'<b>{pc(v["value"])}' + (f'<small>now {pc(readings.level_gap(row, p["level"]))}</small>' if live else "")
+                + '</b></div>')
+    return _line(p["metric"], "", v["value"], readings.measure(row, p["metric"], p["window"]), label=words, live=live)
 
 
 def _trigger_words(idea: dict) -> str:
@@ -163,8 +164,9 @@ def _levels(idea: dict) -> str:
             + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"]))))
 
 
-def _why(idea: dict, row: dict) -> str:
-    """ITS WHY, FOLDED: its conditions by data's family, its trigger — on Testnet, « Trigger · Mainnet »."""
+def _why(idea: dict, row: dict, live: bool = True) -> str:
+    """ITS WHY, FOLDED: its conditions by data's family, its trigger — on Testnet, « Trigger · Mainnet »; an idea ended,
+    its values at the trigger only (independent review of fef4c809: a value now beside a dead signal reads as a result)."""
     from . import network
     long, two = idea["direction"] == "long", network.two_networks()
     t = idea["trigger"]
@@ -174,7 +176,7 @@ def _why(idea: dict, row: dict) -> str:
     conds = [v for v in idea["values"] if v["role"] in ("context", "precondition")]
     #: BY DATA'S FAMILY, ITS NAME ALONE (lot 4 review, round 5: « Spot / perps pressure · Spot bid » wrote a setup's name
     #: as if it were a reading), each condition in the library's and the strategy page's words (`_part`)
-    cond = "".join(f'<div class="if">{h(fam)}</div>' + "".join(_part(v, row) for v in vs)
+    cond = "".join(f'<div class="if">{h(fam)}</div>' + "".join(_part(v, row, live) for v in vs)
                    for fam, vs in readings.by_family(conds))
     trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {ui.ago(idea["close_ms"])}'
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
@@ -205,7 +207,7 @@ def ended_card(idea: dict, row: "dict | None" = None) -> str:
     return (f'<div class="idea ended" role="status"><div class="ih"><b>{h(idea["name"])}</b>'
             f'<span>{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
             f'<div class="ib">{_row("Ended", h(words) + (f" · {at}" if at else ""))}{_levels(idea)}'
-            f'{_why(idea, row or {})}</div></div>')
+            f'{_why(idea, row or {}, live=False)}</div></div>')
 
 
 def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool, lost: bool = False,

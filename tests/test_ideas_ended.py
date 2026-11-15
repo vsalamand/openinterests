@@ -83,7 +83,7 @@ def test_the_asset_s_ended_card_its_reason_and_hour_its_plan_to_read_no_button(r
     assert said.index("Ended") < said.index(f"Entry ≥ {_text(ui.price_text(p['entry']))}") \
         < said.index(f"Stop {_text(ui.price_text(p['stop']))}") < said.index(f"Target {_text(ui.price_text(p['target']))}") \
         < said.index("Why")
-    assert '<details class="iwhy">' in card and "Trigger" in card
+    assert '<details class="iwhy">' in card and "Trigger" in card and "now" not in said      # its values at the trigger
     assert not any(w in said for w in ("RR", "price", "Time left", "Funding", "valid until"))
     assert "<button" not in card and not RESULT.search(card) and "Use this plan" not in html
     assert _opened(html) == [] and "Idea not found" not in html

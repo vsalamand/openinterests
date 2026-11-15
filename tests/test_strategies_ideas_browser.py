@@ -136,11 +136,11 @@ def test_ideas_shows_the_strategies_followed_each_column_its_filter_the_address_
             #: EACH ROW CARRIES THE FILTERS (§5.1): none chosen, none carried — the asset's list shows the followed too
             assert all(h_.endswith("&from=ideas") for h_ in p.evaluate(
                 "[].map.call(document.querySelectorAll('.icol .irow'),function(r){return r.getAttribute('href');})"))
-            #: A LINK NAMING A STRATEGY NOT FOLLOWED (Library's « live ideas »): its ideas, in both columns
+            #: A LINK NAMING A STRATEGY NOT FOLLOWED (Library's « live ideas »): its ideas, in its side's column
             p.goto(site.base() + f"/strategies/?strategy={SPOT}")
-            assert shown(p, "long") == ["BTC"] and shown(p, "short") == []
-            assert chip(p, "long") == chip(p, "short") == "Spot bid · Breakout"
-            assert all(h_.endswith(f"&strategy={SPOT}") for h_ in p.evaluate(
+            assert shown(p, "long") == ["BTC"] and shown(p, "short") == ["AVAX", "BTC"]
+            assert chip(p, "long") == "Spot bid · Breakout" and chip(p, "short") == "Followed"
+            assert all(h_.endswith(f"&long={SPOT}") for h_ in p.evaluate(
                 "[].map.call(document.querySelectorAll('.icol .irow'),function(r){return r.getAttribute('href');})"))
             p.goto(site.base() + "/strategies/")
             assert shown(p, "long") == ["SOL"]
@@ -156,16 +156,21 @@ def test_ideas_shows_the_strategies_followed_each_column_its_filter_the_address_
             assert shown(p, "long") == ["SOL"] and shown(p, "short") == ["AVAX", "BTC"]
             p.goto(site.base() + "/strategies/?strategy=gone-strategy")
             assert chip(p, "long") == "Followed" and shown(p, "long") == ["SOL"]
+            #: THE FORMER SINGLE CHOICE KEPT ON THE DEVICE IS NONE
+            p.evaluate(f"localStorage.setItem('oi.ideas', JSON.stringify({{followed:true,strategies:['{SHORT}']}}))")
+            p.goto(site.base() + "/strategies/")
+            assert shown(p, "long") == ["SOL"] and chip(p, "long") == chip(p, "short") == "Followed"
             p.close()
     finally:
         site.close_()
 
 
 @pytest.mark.render
-def test_a_column_s_menu_lists_the_strategies_followed_each_its_count_in_that_column(tmp_path, sdk_types, browser):
-    """A column's menu: « All followed » and its count, each strategy followed with its count in that column — one not
-    followed only when the address names it —; the header says the choice, lit; a choice that empties its column says
-    « No ideas match » and « Clear filter » there, which brings the strategies followed back."""
+def test_a_column_s_menu_lists_its_side_s_strategies_followed_each_its_count(tmp_path, sdk_types, browser):
+    """A column's menu: « All followed » and its count, each strategy of its side followed with its count — one not
+    followed only when the address names it (independent review of fef4c809: never the other side's) —; the header says
+    the choice, lit; a choice that empties its column says « No ideas match » and « Clear filter » there, which brings
+    the strategies followed back."""
     site = Site(tmp_path, unfollow=(SPOT,))
     try:
         p = site.open(browser)
@@ -173,26 +178,51 @@ def test_a_column_s_menu_lists_the_strategies_followed_each_its_count_in_that_co
         p.reload()
         menu = lambda: p.evaluate(MENU)  # noqa: E731
         p.click('.icol[data-side="long"] [data-f]')
-        assert menu() == [["", "1", True], [SHORT, "0", False], [SPIKE, "1", False]]
+        assert menu() == [["", "1", True], [SPIKE, "1", False]]
         assert p.inner_text(".cpop [data-st='']").split()[:2] == ["All", "followed"]
-        p.click(f'.cpop [data-st="{SHORT}"]')
-        assert shown(p, "long") == [] and shown(p, "short") == ["AVAX", "BTC"]
-        assert p.is_visible('[data-side="long"] [data-empty="match"]') and chip(p, "long") == "Short build-up · Breakdown"
-        assert "on" in p.get_attribute('.icol[data-side="long"] [data-f]', "class")
-        p.keyboard.press("Escape")
-        p.click('[data-side="long"] [data-clear]')
-        assert shown(p, "long") == ["SOL"] and chip(p, "long") == "Followed" and p.evaluate("location.search") == ""
-        p.click('.icol[data-side="short"] [data-f]')
-        assert menu() == [["", "2", True], [SHORT, "2", False], [SPIKE, "0", False]]
-        p.click(f'.cpop [data-st="{SHORT}"]')
         p.click(f'.cpop [data-st="{SPIKE}"]')
-        assert chip(p, "short") == "2 strategies" and shown(p, "short") == ["AVAX", "BTC"]
+        assert chip(p, "long") == "Volume spike · Breakout" and shown(p, "long") == ["SOL"]
+        assert "on" in p.get_attribute('.icol[data-side="long"] [data-f]', "class")
+        assert p.evaluate("location.search") == f"?long={SPIKE}" and shown(p, "short") == ["AVAX", "BTC"]
         p.click('.cpop [data-st=""]')
-        assert chip(p, "short") == "Followed" and p.evaluate("location.search") == ""
+        assert chip(p, "long") == "Followed" and p.evaluate("location.search") == ""
+        p.keyboard.press("Escape")
+        p.click('.icol[data-side="short"] [data-f]')
+        assert menu() == [["", "2", True], [SHORT, "2", False]]
         p.keyboard.press("Escape")
         p.goto(site.base() + f"/strategies/?strategy={SPOT}")
         p.click('.icol[data-side="long"] [data-f]')
-        assert menu() == [["", "1", False], [SHORT, "0", False], [SPOT, "1", True], [SPIKE, "1", False]]
+        assert menu() == [["", "1", False], [SPOT, "1", True], [SPIKE, "1", False]]
+        p.click(f'.cpop [data-st="{SPIKE}"]')
+        assert chip(p, "long") == "2 strategies" and shown(p, "long") == ["BTC", "SOL"]
+        p.keyboard.press("Escape")
+        site.write([i for i in _book(site.close) if i["strategy"] != SPOT])
+        site.render()
+        p.goto(site.base() + f"/strategies/?strategy={SPOT}")
+        assert p.is_visible('[data-side="long"] [data-empty="match"]') and shown(p, "short") == ["AVAX", "BTC"]
+        p.click('[data-side="long"] [data-clear]')
+        assert shown(p, "long") == ["SOL"] and p.evaluate("location.search") == "" and chip(p, "long") == "Followed"
+    finally:
+        site.close_()
+
+
+@pytest.mark.render
+def test_a_choice_kept_on_the_device_never_undoes_an_unfollow(tmp_path, sdk_types, browser):
+    """Independent review of fef4c809, Vincent's complaint again: a strategy chosen, then unfollowed in Library — back on
+    Ideas, its ideas are gone; only an address may name a strategy not followed."""
+    site = Site(tmp_path)
+    try:
+        p = site.open(browser)
+        p.evaluate("localStorage.clear()")
+        p.reload()
+        p.click('.icol[data-side="long"] [data-f]')
+        p.click(f'.cpop [data-st="{SPIKE}"]')
+        p.keyboard.press("Escape")
+        assert shown(p, "long") == ["SOL"]
+        store.unfollow(site.s.root, SPIKE, now="2026-11-14T00:00:00Z")
+        site.render()
+        p.goto(site.base() + "/strategies/")
+        assert shown(p, "long") == ["BTC"] and chip(p, "long") == "Followed"
     finally:
         site.close_()
 
@@ -313,5 +343,23 @@ def test_the_return_to_the_list_gives_back_the_filters_of_the_list_left(tmp_path
             if width < 900:
                 p.click('.itabs [data-tab="long"]')
             assert shown(p, "long") == ["BTC"] and chip(p, "long") == "Spot bid · Breakout"
+    finally:
+        site.close_()
+
+
+
+@pytest.mark.render
+def test_an_idea_ended_with_its_strategy_switched_off_is_still_said_while_it_is_followed(tmp_path, sdk_types, browser):
+    """Codex on fef4c809: a strategy switched off leaves service, not « Followed » — its ideas' « Strategy off » end
+    stays in « Ended · 24h »."""
+    site = Site(tmp_path, unfollow=(SPOT,))              # a choice written: following no longer means in service
+    try:
+        store.unobserve(site.s.root, SPIKE, now="2026-11-14T00:00:00Z")
+        site.render()
+        p = site.open(browser)
+        p.evaluate("localStorage.clear()")
+        p.reload()
+        p.click(".iend summary")
+        assert p.is_visible('.erow[data-coin="SOL"]') and "Strategy off" in p.inner_text('.erow[data-coin="SOL"]')
     finally:
         site.close_()

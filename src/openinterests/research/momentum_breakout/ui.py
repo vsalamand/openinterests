@@ -98,7 +98,7 @@ TIME_JS = r"""
 function abs(ms,f){try{return new Date(ms).toLocaleString("en-GB",F[f]||F.hm).replace(",","");}catch(x){return "";}}
 function rel(ms){var s=Math.max(0,(Date.now()-ms)/1000);return s<60?"just now":s<3600?Math.floor(s/60)+"m ago":s<86400?Math.floor(s/3600)+"h ago":Math.floor(s/86400)+"d ago";}
 function rest(ms){var m=Math.max(0,Math.floor((ms-Date.now())/60000)),h=Math.floor(m/60);
- return m<60?m+"m":h<24?h+"h "+(m%60)+"m":Math.floor(h/24)+"d "+(h%24)+"h";}
+ return m<1?"<1m":m<60?m+"m":h<24?h+"h "+(m%60)+"m":Math.floor(h/24)+"d "+(h%24)+"h";}
 function run(){document.querySelectorAll("time[data-ago]").forEach(function(e){var t=+e.dataset.ago;e.textContent=rel(t);e.title=abs(t,"dhm");});
  document.querySelectorAll("time[data-left]").forEach(function(e){var t=+e.dataset.left;e.textContent=rest(t)+("bare" in e.dataset?"":" left");e.title=abs(t,"dhm");});
  document.querySelectorAll("time[data-at]").forEach(function(e){var x=abs(+e.dataset.at,e.dataset.f);if(x)e.textContent=x;});}

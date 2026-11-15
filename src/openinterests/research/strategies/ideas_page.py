@@ -148,6 +148,11 @@ def ended_row(idea: dict) -> str:
             f'<div class="ist">{h(idea["name"])}</div><div class="ewy">{h(words)}</div><div class="eat sub">{at}</div></a>')
 
 
+def side_of(strategy: dict) -> str:
+    """A strategy's side, from its summary's « Long · 4H » (`ideas.summaries`)."""
+    return (strategy.get("sub") or "").split(" · ")[0].strip().lower()
+
+
 def page(root, *, now_ms: int) -> str:
     """THE PAGE (§2, §3): « Strategies », the selector, the filters' bar, the phone's tabs, the two columns — each its
     header « Long · n », its rows, « No ideas » and the next close when it shows none, its foot the ideas Testnet does
@@ -176,7 +181,8 @@ def page(root, *, now_ms: int) -> str:
                  "</section>")
         tabs += (f'<button type="button" role="tab" data-tab="{side}" aria-selected="false">{word} · '
                  f'<span data-n>{len(mine)}</span></button>')
-    data = {"strategies": [{"id": s["id"], "name": s["name"]} for s in got["strategies"]],
+    #: EACH STRATEGY ITS SIDE (« Short · 4H »): a column's menu offers its side's only (independent review of fef4c809)
+    data = {"strategies": [{"id": s["id"], "name": s["name"], "d": side_of(s)} for s in got["strategies"]],
             "followed": got["followed"], "off": [[i["strategy"], i["direction"]] for i in got["off"]]}
     #: RAW TEXT IN A SCRIPT ELEMENT: never a « </script> » inside it
     blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
@@ -208,47 +214,55 @@ CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6
 JS = r"""(function(){
 var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
-var SIDES=["long","short"],D=data(),F={long:[],short:[]},TAB=null,P=null,PS=null,SC=null;
+var SIDES=["long","short"],D=data(),F={long:[],short:[]},URLF=false,TAB=null,P=null,PS=null,SC=null;
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function ids(v){return (v||"").split(",").filter(Boolean);}
-//: THE ADDRESS: « long= », « short= », each its column's; « strategy= » (Library's « live ideas »), both
+function side(id){var s=D.strategies.filter(function(x){return x.id===id;})[0];return s?s.d:"";}
+//: THE ADDRESS: « long= », « short= », each its column's; « strategy= » (Library's « live ideas »), each strategy in
+//: its own side's column
 function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("long")&&!q.has("short")&&!q.has("strategy"))return null;
-  var b=ids(q.get("strategy"));return {long:q.has("long")?ids(q.get("long")):b,short:q.has("short")?ids(q.get("short")):b};}
-function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object"){
-  var b=Array.isArray(k.strategies)?k.strategies:[];
-  return {long:Array.isArray(k.long)?k.long:b,short:Array.isArray(k.short)?k.short:b};}}catch(e){}return null;}
-F=fromUrl()||kept()||F;
+  var b=ids(q.get("strategy")),of=function(d){return b.filter(function(x){return side(x)===d;});};
+  return {long:q.has("long")?ids(q.get("long")):of("long"),short:q.has("short")?ids(q.get("short")):of("short")};}
+//: THE DEVICE'S LAST CHOICE (`oi.ideas`), each column's; the former single choice is none
+function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object"&&(Array.isArray(k.long)||Array.isArray(k.short)))
+  return {long:Array.isArray(k.long)?k.long:[],short:Array.isArray(k.short)?k.short:[]};}catch(e){}return null;}
+var U=fromUrl();URLF=!!U;F=U||kept()||F;
 //: A STRATEGY NO LONGER IN SERVICE (switched off, an old link) is no choice: never « 1 strategies » over nothing
 function known(){return D.strategies.map(function(s){return s.id;});}
 SIDES.forEach(function(s){F[s]=F[s].filter(function(x){return known().indexOf(x)>=0;});});
-//: BOTH COLUMNS THE SAME CHOICE, « strategy= », as Library writes it
-function query(){var j=function(s){return F[s].map(encodeURIComponent).join(",");};
-  if(F.long.length&&j("long")===j("short"))return "strategy="+j("long");
-  return SIDES.filter(function(s){return F[s].length;}).map(function(s){return s+"="+j(s);}).join("&");}
-function choose(side,v){F[side]=v;try{localStorage.setItem("oi.ideas",JSON.stringify(F));}catch(e){}
+function query(){return SIDES.filter(function(s){return choice(s).length;}).map(function(s){
+  return s+"="+choice(s).map(encodeURIComponent).join(",");}).join("&");}
+function choose(side,v){SIDES.forEach(function(d){F[d]=choice(d);});F[side]=v;try{localStorage.setItem("oi.ideas",JSON.stringify(F));}catch(e){}
   var q=query();try{history.replaceState(null,"",location.pathname+(q?"?"+q:""));}catch(e){}apply();}
-//: A COLUMN'S STRATEGIES: its menu's choice among those in service — a link from Library may name one not followed —,
-//: none chosen, those followed (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et pourtant la page Ideas n'a
-//: pas bougé »)
-function admitted(side){var of=F[side].length?F[side]:D.followed;return known().filter(function(x){return of.indexOf(x)>=0;});}
-function offered(side){return D.strategies.filter(function(s){return D.followed.indexOf(s.id)>=0||F[side].indexOf(s.id)>=0;});}
+//: A COLUMN'S CHOICE: the address's as it says it — a link from Library may name a strategy not followed —; the
+//: device's, among those followed only, so that an Unfollow is never undone by a choice kept (independent review of
+//: fef4c809)
+function choice(d){return URLF?F[d]:F[d].filter(function(x){return D.followed.indexOf(x)>=0;});}
+//: A COLUMN'S STRATEGIES: its choice, none chosen, those followed (Vincent, 2026-11-15: « j'ai unfollow les 3
+//: strategies et pourtant la page Ideas n'a pas bougé »)
+function admitted(d){var c=choice(d),of=c.length?c:D.followed;return known().filter(function(x){return of.indexOf(x)>=0;});}
+function offered(d){var c=choice(d);return D.strategies.filter(function(s){return s.d===d&&(D.followed.indexOf(s.id)>=0||c.indexOf(s.id)>=0);});}
 function count(side,id){var n=0;[].forEach.call(R.querySelectorAll('.icol[data-side="'+side+'"] .irow'),function(r){if(r.dataset.s===id)n++;});return n;}
-function said(side){var pick=D.strategies.filter(function(s){return F[side].indexOf(s.id)>=0;});
+function said(side){var c=choice(side),pick=D.strategies.filter(function(s){return c.indexOf(s.id)>=0;});
   return !pick.length?"Followed":pick.length===1?pick[0].name:pick.length+" strategies";}
-function apply(){var none=!F.long.length&&!F.short.length&&!D.followed.length,shown={};
+function apply(){var none=!choice("long").length&&!choice("short").length&&!D.followed.length,shown={};
   SIDES.forEach(function(side){var c=R.querySelector('.icol[data-side="'+side+'"]');if(!c)return;var in_=admitted(side);
     var rs=c.querySelectorAll(".irow"),n=0;[].forEach.call(rs,function(r){var on=in_.indexOf(r.dataset.s)>=0;r.hidden=!on;if(on)n++;});
     shown[side]=n;c.querySelector(".ich [data-n]").textContent=n;
     //: A CHOICE THAT EMPTIES ITS COLUMN says so and undoes itself there; a column empty by itself, « No ideas »
-    var match=F[side].length>0&&!n&&rs.length>0;
+    var match=choice(side).length>0&&!n&&rs.length>0;
     c.querySelector('[data-empty="none"]').hidden=n>0||match;c.querySelector('[data-empty="match"]').hidden=!match;
     var off=D.off.filter(function(o){return o[1]===side&&in_.indexOf(o[0])>=0;}).length,f=c.querySelector("[data-off]");
     f.hidden=!off;f.querySelector("[data-n]").textContent=off;
-    var b=c.querySelector("[data-f]");b.firstChild.textContent=said(side);b.classList.toggle("on",F[side].length>0);
+    var b=c.querySelector("[data-f]");b.firstChild.textContent=said(side);b.classList.toggle("on",choice(side).length>0);
     var t=R.querySelector('.itabs [data-tab="'+side+'"] [data-n]');if(t)t.textContent=n;});
+  //: ITS PRICES NAMED ONLY OVER PRICES SHOWN
+  var nt=document.querySelector(".icap .inet");if(nt)nt.hidden=none;
   R.querySelector(".icols").hidden=none;R.querySelector(".itabs").hidden=none;R.querySelector('[data-state="none"]').hidden=!none;
-  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){
-    r.hidden=admitted(r.dataset.d).indexOf(r.dataset.s)<0;if(!r.hidden)en++;});
+  //: AN END, ITS STRATEGY MAYBE SWITCHED OFF SINCE (« Strategy off », Codex on fef4c809): the column's choice or the
+  //: follows, never the strategies in service
+  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){var d=r.dataset.d;
+    var c=choice(d);r.hidden=(c.length?c:D.followed).indexOf(r.dataset.s)<0;if(!r.hidden)en++;});
     E.hidden=none||!en;E.querySelector("summary [data-n]").textContent=en;}
   if(TAB===null){try{TAB=localStorage.getItem("oi.ideas.tab");}catch(e){}if(TAB!=="long"&&TAB!=="short")TAB=shown.long||!shown.short?"long":"short";}
   //: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list on the left shows what this page shows
@@ -260,11 +274,11 @@ function shut(){if(P){P.remove();P=null;PS=null;}if(SC){SC.remove();SC=null;}}
 //: A COLUMN'S MENU, UNDER ITS HEADER, AS MARKETS' COLUMNS (Vincent, 2026-11-15: « le filtre de stratégie affiché comme
 //: les filtres des colonnes. Ex: colonne Long = filtre de strategie Long »): « All followed », then each strategy, each
 //: its count in this column
-function menu(side){var a=R.querySelector('.icol[data-side="'+side+'"] [data-f]'),all=!F[side].length,fresh=!P;PS=side;
+function menu(side){var a=R.querySelector('.icol[data-side="'+side+'"] [data-f]'),c=choice(side),all=!c.length,fresh=!P;PS=side;
   var list=offered(side),total=0;D.followed.forEach(function(x){total+=count(side,x);});
   var html='<div class="ph3">'+(side==="long"?"Long":"Short")+' · strategies</div><div class="plist gck">'
     +'<button type="button" data-st="" class="'+(all?"on":"")+'">All followed<span class="n">'+total
-    +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=F[side].indexOf(s.id)>=0;
+    +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=c.indexOf(s.id)>=0;
     return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+count(side,s.id)
       +'</span><span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>";
   if(!fresh){P.innerHTML=html;return;}
@@ -272,7 +286,7 @@ function menu(side){var a=R.querySelector('.icol[data-side="'+side+'"] [data-f]'
   if(window.innerWidth<900){SC=document.createElement("div");SC.className="cscrim";SC.onclick=shut;document.body.appendChild(SC);P.classList.add("sheet");document.body.appendChild(P);}
   else{var r=a.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;P.style.top=(window.scrollY+r.bottom+6)+"px";
     P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";}
-  P.onclick=function(e){e.stopPropagation();var b=e.target.closest("[data-st]");if(!b)return;var id=b.dataset.st,s=F[PS].slice(),i=s.indexOf(id);
+  P.onclick=function(e){e.stopPropagation();var b=e.target.closest("[data-st]");if(!b)return;var id=b.dataset.st,s=choice(PS).slice(),i=s.indexOf(id);
     if(!id)s=[];else if(i>=0)s.splice(i,1);else s.push(id);choose(PS,s);};}
 document.addEventListener("click",function(e){if(!e.target.closest)return;
   var f=e.target.closest("[data-f]");
@@ -338,9 +352,9 @@ CSS = """<style>
  .itabs button[aria-selected=true]{color:var(--oi-text);border-bottom-color:var(--oi-up)}
  .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}
  .ich{display:flex;padding:6px 16px;border-bottom:0}.ich>span{display:none}
- .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm nm" "lg px ag" "lg st st";padding:12px 16px}
+ .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm ag" "lg px vu" "lg st st";padding:12px 16px}
  .irow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.irow .ist{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .irow .iwy,.irow .ivu{display:none}.ibrowse,.inone,.iend{margin:14px 16px 0}
+ .irow .iwy{display:none}.ibrowse,.inone,.iend{margin:14px 16px 0}
  .erow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm at" "lg st wy";row-gap:2px}
  .erow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.erow .ist,.erow .ewy{font-size:var(--oi-fs-sm);color:var(--oi-sub)}.erow .ewy{text-align:right}}
 </style>"""
