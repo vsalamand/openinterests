@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "768fc3124e91fb42be8475610b2eba6efd273dc343455dbdd5f6c2464d5e2086",
-  "asset-empty": "244e3d6315d2429e85b63df56281123fab97e87900fb3b37e2facb00e23df4cb",
-  "asset-history": "ad7407c1a8096724cd788f1541b4a5373cb5fbcd7f5b70184a2b5ae144f7f3dd",
-  "asset-order-on-the-book": "68b3263629d1e97b263b8fa9e7ac0905edd4f4f44a05b421ef99b5503a360912",
-  "asset-position": "c72c0f708fac277f4dc25eb23dbb28a72face9d30506c87525058c2c024422c5",
-  "asset-prepared": "f7c2054a9a92595fbefd2042dbfe9dfa4cee7e4729ff8579f315b3936946ec20"
+  "asset-confirm": "3b9381edc11fbad1d39dce6300d473ef38ec0cfaf3f751f5c6eb2874b4b7044a",
+  "asset-empty": "cd98d4693f1bb2fed402fa88a1206943d94ec5953880e23e765430e6e69a4454",
+  "asset-history": "e64985ef3b9d0bb03a12f746c2e2ef62b22f8ca18bae7e864d6d6a6be26bc7b9",
+  "asset-order-on-the-book": "a3d11e92ebc329de3257620026a293b7acbdc00830ebbb6bef06043e34bb321d",
+  "asset-position": "dd5ec8f650c45e7f13f37b88ae4f2f7df8aa46bd87e3b695816b4f1caa03b125",
+  "asset-prepared": "6711f8fdf1ece950555bf5badefaedf27cd7915a001012e8e783ce425e1e5598"
  },
  "validated": {
   "by": "Vincent",
@@ -394,6 +394,22 @@
   ],
   "from": "PR #1340, price served at once and the lighter asset page (https://claude.ai/artifact/8T8Q9s9a8vH4HU35g49Pag, openinterests-reviews 66-rapidite-lots)",
   "head": "9b4d91be",
+  "status": "validated by Vincent, 2026-11-15"
+ },
+ "markets-phone-column-1342": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« Je ratifie le réépinglage des neuf références de #1349 sur la tête d8744867. » (Vincent, 2026-11-15)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1349, issue #1342: a phone always shows one Markets column; script text only, 76 reference captures pixel-identical (openinterests-reviews 66-rapidite-lots)",
+  "head": "d8744867",
   "status": "validated by Vincent, 2026-11-15"
  }
 }

@@ -21,7 +21,13 @@ function landing(){var k=C.view==="mine"?C.mphone:0,cs=C.columns,i;if(!(k>=0&&k<
 //: AN OPEN PAGE KEEPS THE VIEW IT SHOWS (independent review before UX-M2): another device's choice opens next time
 function adopt(j){var o={v:j.v,scope:j.scope,scope_v:j.scope_v,views_v:j.views_v,view:C?C.view:(j.view||"mine"),
     custom:JSON.parse(JSON.stringify(j.custom||{})),mine:j.mine===false?[]:JSON.parse(JSON.stringify(j.columns||[])),mphone:j.phone||0};
-  o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);C=o;}
+  o.columns=JSON.parse(JSON.stringify(viewCols(o)));o.phone=tabOf(o);
+  //: A PHONE ALWAYS SHOWS ONE COLUMN, WHATEVER ADOPTS THE SETTING (issue #1342: the opening's `fresh` and the minute's
+  //: `refresh` adopted it without a tab chosen — `tabOf` null — and the phone showed none): the tab chosen, else the column
+  //: shown while it exists, else the landing
+  //: — the page's first adoption excepted: its landing is set once the script is whole (`P0`, below)
+  var again=!!C,was=again?C.phone:null;if(o.phone==null&&was!=null&&was<o.columns.length&&real(o.columns[was]))o.phone=was;
+  C=o;if(again&&C.phone==null)C.phone=landing();}
 adopt(D.config);
 var LP={"volume_change":"24h","volume_x":"24h"};
 function title(s){return s.name||M[s.metric].name;}
