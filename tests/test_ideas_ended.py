@@ -95,7 +95,7 @@ def test_the_asset_s_ended_card_its_reason_and_hour_its_plan_to_read_no_button(r
     assert (f"Result {want}" in said) if want else ("Result" not in said and not RESULT.search(card))
     if want:
         assert ('class="neg"' if reason == "stop" else 'class="pos"') in card and 'class="oii"' in card
-    assert "Use this plan" not in html and "<button" not in card.replace('<button type="button" class="oii"', "")
+    assert "Copy trade" not in html and "<button" not in card.replace('<button type="button" class="oii"', "")
     assert _opened(html) == [] and "Idea not found" not in html
 
 
@@ -125,7 +125,7 @@ def test_an_idea_that_ends_with_the_page_open_its_card_ends_the_preparation_kept
     ideas.save(s.root, book, now_ms=s.now_ms())
     w = s.desk.asset_view("AVAX", idea="avax-short", ideas=True)
     assert w["ideas"]["sig"] != v["ideas"]["sig"] and "Ended Expired" in _text(w["ideas"]["html"])
-    assert _opened(w["ideas"]["html"]) == [] and "Use this plan" not in w["ideas"]["html"]
+    assert _opened(w["ideas"]["html"]) == [] and "Copy trade" not in w["ideas"]["html"]
     assert "Level" not in [x["title"] for x in w["chart"].get("held") or ()]
     assert manual.draft(s.root, "AVAX")["entry"] == "10.2"                 # the manual preparation untouched
     assert "Ended Expired" in _text(s.desk.asset_page("avax", "ideas", None, "avax-short"))
@@ -165,7 +165,7 @@ def test_ideas_ended_section_folded_then_a_row_opens_the_asset_s_ended_card(tmp_
         p.click(f'.erow[data-idea="{avax["id"]}"]')
         p.wait_for_url(re.compile(r"/asset/avax/\?idea=.*&from=ideas$"))
         card = p.inner_text(".idea.ended")
-        assert "Stop touched" in card and "Use this plan" not in p.inner_text(".dside")
+        assert "Stop touched" in card and "Copy trade" not in p.inner_text(".dside")
         assert p.query_selector('.idea [aria-expanded="true"]') is None and _fits(p, ".idea.ended .cr")
         _shot(p, f"e-ended-card-{width}.png")
     finally:

@@ -1,7 +1,7 @@
 """AN ASSET'S IDEAS (`docs/machine/IDEAS-MANDATE.md` §5.1, §5.2; maquettes parcours 2): above the trade block — beside the
 chart on a desktop, under it on a phone —, one row per idea (its strategy and its side), one open at a time, the one
 the user came by open. THE CARD STARTS WITH THE DECISION (Vincent, 2026-11-12): its thesis and side; its plan — Entry
-(the plan's bound), Stop, Target, RR · gross at the price now, « Idea valid until »; « Use this plan »; then « Why »,
+(the plan's bound), Stop, Target, RR · gross at the price now, « Time left »; « Copy trade »; then « Why »,
 folded, its trigger in view, unfolded on Context, Setup and Trigger — one indicator a line, its value at the trigger and
 now, for information.
 
@@ -151,8 +151,10 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
             + _row("Time left", ui.left(idea["valid_until_ms"], bare=True)))
     #: THE PRICE BEYOND THE STOP, NO PLAN TO USE (mandate §5.4; independent review, UX-I2): « Use this plan » is not offered
     use = use and rr is not None
-    button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}" data-plan="{h(json.dumps(plan_of(idea)))}">'
-              'Use this plan</button>' if use else "")
+    #: « COPY TRADE », IN THE IDEA'S SIDE'S COLOUR (Vincent, 2026-11-15: « Le CTA devrait s'appeler autrement, peut-être
+    #: Copy trade ? », « aligne la couleur sur la direction du trade »): it fills the ticket; « Place order » sends
+    button = (f'<button type="button" class="btn go wide{"" if long else " sh"}" data-use="{h(idea["id"])}" '
+              f'data-plan="{h(json.dumps(plan_of(idea)))}">Copy trade</button>' if use else "")
     why = _why(idea, row)
     return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
 
@@ -289,6 +291,7 @@ CSS = """
 .idea.ended .ih{cursor:default}.idea.ended .ih span{color:var(--oi-sub)}.idea.ended .ib{padding-bottom:6px}
 .idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
 .idea .cr>span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
+.idea .btn.go.sh{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
 .iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.idea.used .ib{display:none}.idea.used .ih .chev{transform:rotate(180deg)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}

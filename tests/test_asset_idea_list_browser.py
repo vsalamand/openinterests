@@ -100,7 +100,7 @@ def test_two_tabs_a_short_taken_in_one_its_row_left_in_the_other_shows_the_trade
     left_on_card.wait_for_selector("#oiprep")
     assert left_on_card.query_selector(OPEN) is None and "Idea not found" not in left_on_card.inner_text("body")
     assert left_on_card.get_attribute('.idea [data-idea="avax-long"]', "aria-expanded") == "false"
-    assert "Use this plan" not in left_on_card.inner_text("body")
+    assert "Copy trade" not in left_on_card.inner_text("body")
     _shot(left_on_card, f"c-taken-{width}.png")
     srv.server.shutdown()
 

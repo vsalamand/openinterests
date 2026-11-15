@@ -54,7 +54,7 @@ def test_the_card_starts_with_the_decision_its_why_folded_with_its_trigger_in_vi
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
     assert "Short build-up · Breakdown Short" in text
     assert text.index("Entry ≥ $3,927.6") < text.index("Stop $3,990.1") < text.index("Target $3,802.6") \
-        < text.index("RR · gross ≈ 4.3") < text.index("Time left Thu 13:00") < text.index("Use this plan") \
+        < text.index("RR · gross ≈ 4.3") < text.index("Time left Thu 13:00") < text.index("Copy trade") \
         < text.index("Why 4H close 13:00 · below $3,971.3")
     assert '<details class="iwhy">' in html and "<details class=\"iwhy\" open" not in html
     #: ONE INDICATOR A LINE, its value at the trigger and now
@@ -71,7 +71,7 @@ def test_one_idea_open_the_chosen_one_and_use_this_plan_only_while_the_block_pre
     other = _idea("long", id="y", name="Spot bid · Breakout")
     html = idea_card.block("xyz:GOLD", [_idea(), other], ROW, mark="3955", chosen="y", use=False)
     assert html.count('<div class="idea shut">') == 1 and html.count('aria-expanded="true" ') == 0
-    assert 'data-idea="y" aria-expanded="true"' in html and "Use this plan" not in html
+    assert 'data-idea="y" aria-expanded="true"' in html and "Copy trade" not in html
 
 
 def test_the_open_idea_on_the_chart():

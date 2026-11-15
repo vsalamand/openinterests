@@ -158,7 +158,7 @@ def test_an_unknown_idea_says_idea_not_found_and_opens_none():
     assert "Idea not found" in _text(html.split('<div class="dside">')[1])
     #: the asset's other ideas folded, none open by itself, no idea's line on the chart, no plan offered
     assert 'data-idea="btc-long" aria-expanded="false"' in html and 'data-idea="btc-short" aria-expanded="false"' in html
-    assert _opened(html) == [] and _idea_lines(html) == [] and "Use this plan" not in html
+    assert _opened(html) == [] and _idea_lines(html) == [] and "Copy trade" not in html
     #: no row of the list marked
     assert 'class="row cr irow here"' not in html
 
@@ -243,7 +243,7 @@ def test_a_short_taken_elsewhere_its_link_shows_the_trade_not_the_long(tmp_path,
     _take(s, short)
     page = s.desk.asset_page("avax", "ideas", None, "avax-short")
     assert _opened(page) == [] and "Idea not found" not in page and _idea_lines(page) == []
-    assert 'data-idea="avax-long" aria-expanded="false"' in page and "Use this plan" not in page
+    assert 'data-idea="avax-long" aria-expanded="false"' in page and "Copy trade" not in page
     assert s.desk.asset("AVAX")["panel"] != "prepare"
 
 

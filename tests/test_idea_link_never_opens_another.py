@@ -84,7 +84,7 @@ def test_a_requested_idea_no_longer_live_opens_no_other(tmp_path, why):
     assert _opened(html) == []
     #: no idea's line on the chart, and the Long's plan never offered
     assert _idea_lines(html) == []
-    assert "Use this plan" not in html and "data-use=" not in html
+    assert "Copy trade" not in html and "data-use=" not in html
     #: the trade block untouched: the preparation the page shows without any idea
     assert 'id="oiprep"' in html
 
@@ -92,14 +92,14 @@ def test_a_requested_idea_no_longer_live_opens_no_other(tmp_path, why):
 def test_the_card_block_alone_opens_no_other_idea_than_the_requested_one():
     html = idea_card.block("BTC", [_long()], {}, mark="100000", chosen="short-BTC", use=True)
     assert 'data-idea="long-BTC" aria-expanded="false"' in html and _opened(html) == []
-    assert "Use this plan" not in html
+    assert "Copy trade" not in html
 
 
 def test_without_a_requested_idea_the_first_opens_as_before(tmp_path):
     live = _live(tmp_path, _short())
     html = _page(live, None)
     assert _opened(html) == [live[0]["id"]]
-    assert len(_idea_lines(html)) == 2 and "Use this plan" in html
+    assert len(_idea_lines(html)) == 2 and "Copy trade" in html
     assert idea_card.block("BTC", live, {}, mark="100000", chosen=None, use=True).count('aria-expanded="true"') == 1
 
 
@@ -108,4 +108,4 @@ def test_a_live_requested_idea_opens_as_before(tmp_path, requested):
     html = _page(_live(tmp_path, _short()), requested)
     assert _opened(html) == [requested]
     level = "20-candle low" if requested == "short-BTC" else "20-candle high"
-    assert _idea_lines(html) == [level, "Stop loss"] and "Use this plan" in html
+    assert _idea_lines(html) == [level, "Stop loss"] and "Copy trade" in html

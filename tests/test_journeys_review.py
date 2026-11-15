@@ -409,6 +409,11 @@ def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_pat
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
     p.goto(srv.url() + f"?idea={idea['id']}")
     assert p.is_visible("[data-use]")
+    #: « COPY TRADE », IN THE IDEA'S SIDE'S COLOUR (Vincent, 2026-11-15: « Le CTA devrait s'appeler autrement, peut-être
+    #: Copy trade ? », « pareil, aligne la couleur sur la direction du trade »): a Short's, red
+    assert p.inner_text("[data-use]") == "Copy trade"
+    p.wait_for_function("getComputedStyle(document.querySelector('[data-use]')).backgroundColor === 'rgb(251, 113, 133)'",
+                        timeout=3000)
     with p.expect_response(re.compile(r"/api/asset/prepare")):
         p.click("[data-use]")
     p.wait_for_selector(".idea.used")
