@@ -218,3 +218,30 @@ def test_gestures_kept_through_failed_reads_are_done_first_when_a_later_read_suc
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_gesture_kept_is_done_on_the_pane_s_column_as_it_then_stands(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 9a3fcfd1: a gesture kept on the pane's column, that column then removed by a newer
+    setting, was dropped. The pane shows one column: the gesture is done on it."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        hold = {"on": True}
+        p.route(re.compile(r".*/api/markets/facts$"), lambda r: r.abort() if hold["on"] else r.continue_())
+        p.goto(srv.url() + "?from=1")                                  # the pane: column 1
+        p.wait_for_selector('.lp [data-col="1"]')
+        p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click()")       # kept, on column 1
+        #: a newer setting adopted meanwhile: one column left, the pane drawn on it
+        p.evaluate("(function () { var c = window.oiColumns.config(); c.columns = c.columns.slice(0, 1); window.oiColumns.draw(); })()")
+        hold["on"] = False
+        p.hover(".lp .ctitle")                                          # the facts read: the gesture done
+        p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=5_000)
+        assert columns.load(s.root)["columns"][0]["order"] == "lowest"
+        p.close()
+    finally:
+        srv.server.shutdown()

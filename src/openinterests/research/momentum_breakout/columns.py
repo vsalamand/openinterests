@@ -1700,8 +1700,11 @@ function full(){if(!D.full)return Promise.resolve();
 //: EACH GESTURE MADE WHILE THEY ARE READ KEPT, IN ITS ORDER, done by whichever read succeeds, before any newer one (Codex's adversarial review of 2fbbbf11: a second gesture,
 //: replayed on a button the first drew again, was lost): its act and its column, done on the pane as it then stands
 var Q=[];
+//: ON THE PANE AS IT THEN STANDS (Codex's adversarial review of 9a3fcfd1: its column removed by a newer setting, the
+//: gesture was dropped): the pane shows one column — its own, else the one it shows now
 function play(){var q=Q;Q=[];q.forEach(function(x){var b=x.i==null?B.querySelector('.addcol [data-act="'+x.a+'"]')
-    :B.querySelector('[data-col="'+x.i+'"] [data-act="'+x.a+'"]');if(b)b.click();});}
+    :B.querySelector('[data-col="'+x.i+'"] [data-act="'+x.a+'"]')||B.querySelector('[data-col] [data-act="'+x.a+'"]');
+  if(b)b.click();});}
 //: A FAILED READ KEEPS THEM (Codex's adversarial review of 8f47c491: discarded): read again every 1.5 s, five times at
 //: most — then the next gesture, or the pointer on the header, asks again, the ones before it still kept
 function again(done,n){full().then(done,function(){if(n<5)setTimeout(function(){again(done,n+1);},1500);else R=null;});}

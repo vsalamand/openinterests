@@ -229,3 +229,24 @@ def test_the_desk_s_time_is_taken_as_the_page_leaves_it_never_before_its_work(tm
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_served_price_is_withdrawn_at_its_deadline_even_without_the_page_s_script(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 9a3fcfd1: the withdrawal lived in `oi.js`, loaded last — late or failed, the price
+    stayed. The page itself withdraws it at its deadline."""
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.route(re.compile(r".*/oi\.js$"), lambda r: r.abort())                 # the page's script never comes
+        p.goto(srv.url(), wait_until="domcontentloaded")
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
+        p.wait_for_timeout(15_800)
+        assert p.evaluate(f"{HEADER}.textContent") == "—"
+        p.close()
+    finally:
+        srv.server.shutdown()
