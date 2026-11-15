@@ -72,8 +72,11 @@ jobs:
           # Sans contrat SDK (environnement séparé ci-dessous), sans rendu
           # (navigateur du produit éditorial mort). `--durations` : la suite
           # publie son propre profil.
-          uv run --with pytest --with pyyaml python -m pytest tests -q -rs --durations=15 \
-            -m "not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out
+          # SUR LES DEUX PROCESSEURS DU RUNNER (Vincent, 2026-11-15 : « Examine également pourquoi la voie rapide
+          # dépasse sa cible, sans réduire sa couverture ») : 6 595 tests sur un seul processus prenaient 10 à 15 min ;
+          # la même sélection, répartie (`-n 2`, pytest-xdist), comme la suite tourne déjà sur le Mac.
+          uv run --with pytest --with pyyaml --with pytest-xdist python -m pytest tests -q -rs --durations=15 \
+            -n 2 -m "not sdk_contract and not render" 2>&1 | tee /tmp/pytest-out
       - name: Verify the SDK form contract in its exact environment
         if: steps.lane.outputs.lane != 'docs'
         run: |
@@ -151,8 +154,9 @@ jobs:
         run: |
           set -o pipefail
           # sans couleur : un préfixe coloré cache « SKIPPED » au grep (FORCE_COLOR) ; une sélection vide sort en 5
-          uv run --with pytest --with pyyaml --with playwright --with pillow python -m pytest tests -q -rs --color=no \
-            -m journey 2>&1 | tee /tmp/pytest-journeys
+          # sur les deux processeurs (2026-11-15) : les 46 parcours critiques ajoutés avant merge
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests \
+            -q -rs --color=no -n 2 -m journey 2>&1 | tee /tmp/pytest-journeys
           if grep -qE "^SKIPPED " /tmp/pytest-journeys; then
             echo "::error::un parcours a été SAUTÉ — un parcours non joué n'est pas une preuve"
             exit 1

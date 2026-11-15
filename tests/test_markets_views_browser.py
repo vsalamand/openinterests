@@ -9,7 +9,6 @@ import pytest
 from openinterests.research.momentum_breakout import columns, ui
 from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: F401
 
-playwright = pytest.importorskip("playwright.sync_api")
 
 
 def test_the_view_menu_switches_in_place_and_my_columns_stay_as_kept(tmp_path, browser):

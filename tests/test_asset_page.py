@@ -464,6 +464,8 @@ def columns_kept(s) -> bool:
     return "scope_v" not in columns.load(s.root) and "views_v" not in columns.load(s.root)
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_one_press_places_the_order_from_the_page_no_message(tmp_path, sdk_types, browser):
     """Manual trade mandate §0septies.2 (ratified 2026-11-05): « Place order » sends the figures the block shows, at
     once — no review screen, no message."""
@@ -483,6 +485,8 @@ def test_one_press_places_the_order_from_the_page_no_message(tmp_path, sdk_types
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_new_figures_then_cancel_gives_the_preparation_back(tmp_path, sdk_types, browser):
     """The price moved past the Market's ceiling before the press: nothing sent, the new figures shown — what changed
     marked — and Cancel gives the preparation back (§0septies.2)."""
@@ -513,6 +517,8 @@ def _confirmed(s):
     return st["plan_id"]
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_types, browser):
     """The trade block keeps its plan on the book (§0septies.3, §0octies): Entry, Stop and Target at fill, RR, Risk,
     Size, Leverage, what ends it; the header says « Order »; the Orders tab beside it, open."""
@@ -535,6 +541,8 @@ def test_a_limit_on_the_book_its_block_whole_and_cancel_order(tmp_path, sdk_type
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_a_position_its_block_and_a_stop_moved_in_place(tmp_path, sdk_types, browser):
     """The position keeps the plan's lines (§0septies.3): P&L and To the stop on top, then Entry, Stop and Target — their
     prices the gestures —, RR, Risk, Size, Leverage; Reduce and Close below. A stop chosen shows what follows in the
@@ -584,6 +592,8 @@ def _moves_written(s, more_than=0, wait_s=5.0):
     return lines
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_close_review_estimates_its_net_after_fees_at_the_panel_s_mark(tmp_path, sdk_types, browser):
     """Independent review of UX-M2, objection 5: « Est. net » is the P&L at the mark the panel shows, the round trip's
     taker fees deducted (« Est. fees »), the funding not read said so — one instant, one position."""
@@ -917,6 +927,8 @@ def _moves(s):
     return registry.read(s.desk._moves_path())["lines"]
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path, sdk_types, browser):
     """Independent review of UX-M2, objection 6 (UX-M1 t7; mandate §0quinquies.9): Close's first step is its part, 25 ·
     50 · 75 · 100%; 100% is the product's close, a part its existing Reduce — with the same estimates."""
@@ -944,6 +956,8 @@ def test_close_chooses_its_part_first_and_a_part_is_the_existing_reduce(tmp_path
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_move_stop_offers_a_typed_price_or_an_assisted_level_with_its_at_the_stop(tmp_path, sdk_types, browser):
     """Objection 6 (UX-M1 t6): Move stop's first step — a price typed, or a level of the chart's unit from the price
     now, at its level (R7), each with its At the stop for this position; the wrong side folded under its reason."""
@@ -1017,6 +1031,8 @@ def test_an_assisted_price_taken_never_moves_and_its_side_is_checked_at_each_clo
     assert D(str(order["limit"])) == D(ema["price"])
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_page_checks_an_assisted_price_older_than_its_close_and_keeps_it(tmp_path, sdk_types, browser):
     """R2 in the browser: the Entry taken in its window (a level touched, then Confirm, R5, R10) keeps its option; the
     page read after its unit's next close checks it on that unit — its price kept, its check's close written."""
@@ -1109,6 +1125,8 @@ def test_a_price_typed_over_an_unusable_choice_is_the_trader_s_explicit_choice(t
     assert s.desk.approve_asset("AVAX")["ok"]
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_page_says_why_an_assisted_price_is_unusable_and_does_not_type_it(tmp_path, sdk_types, browser):
     """Point 1 in the browser, under R2: read after a close where the price fell under the Entry taken, the page keeps
     the choice, says why, keeps Place order closed — and does not write again and again."""
@@ -1140,6 +1158,8 @@ def test_the_page_says_why_an_assisted_price_is_unusable_and_does_not_type_it(tm
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_cancelling_a_whole_close_s_review_withdraws_it_and_frees_the_gestures(tmp_path, sdk_types, browser):
     """Point 2: × or the scrim on a whole close's review withdraw ITS confirmation (`close_keep`), never a move's —
     Move stop and Reduce open at once after it; a part's review is a Reduce's and withdraws a move's."""

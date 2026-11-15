@@ -126,8 +126,9 @@ def test_the_script_draws_the_column_as_the_server_at_each_timeframe(tmp_path):
         for tf, want in (("24h", "9.0%"), ("4h", "9.0%"), ("7d", "9.0%")):
             (tmp_path / tf).mkdir()
             scene = Vol(tmp_path / tf)
-            columns.save(scene.root, {"columns": [COL], "phone": 0}, at_ms=CAP["t_ms"])
-            columns.save_scope(scene.root, {"tf": tf, "types": [], "where": []}, at_ms=CAP["t_ms"])
+            #: over the scene's own setting, built on its version (`Scene.keep_columns`, `keep_scope`)
+            scene.keep_columns([COL], at_ms=CAP["t_ms"])
+            scene.keep_scope({"tf": tf, "types": [], "where": []}, at_ms=CAP["t_ms"])
             scene.render()
             p = _open(b, scene.serve())
             before = _board(p)

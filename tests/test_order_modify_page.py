@@ -4,6 +4,7 @@ Confirm asks it, and the page follows the request until the exchange holds the n
 and Orders say it (the old version « Cancelled », the new « Open », as Hyperliquid's Order History)."""
 from __future__ import annotations
 
+import pytest
 import re
 from decimal import Decimal as D
 
@@ -89,6 +90,8 @@ def test_an_order_filled_in_part_is_not_changed_from_the_page(tmp_path, sdk_type
     assert got["ok"] is False and "filled" in got["say"].lower(), got
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_on_the_page_the_order_s_stop_is_changed_in_its_window_with_its_size_then_a_toast(tmp_path, sdk_types, browser):
     """The journey (§0decies, reviews/48 m1–m4): the order's Stop opens the window; a price typed says its size under
     the field; Confirm loads; the trader's cycle; the toast « Order updated »; the block at the new stop and size."""
