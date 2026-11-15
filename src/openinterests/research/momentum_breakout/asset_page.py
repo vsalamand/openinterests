@@ -1248,9 +1248,11 @@ function put(html){var t=document.createElement("div");t.innerHTML=html;var a=t.
   [].forEach.call(a.querySelectorAll("script"),function(o){if(o.type&&o.type!=="text/javascript")return;
     var x=document.createElement("script");x.textContent=o.textContent;o.replaceWith(x);});
   if(window.oiRepaint)window.oiRepaint();}
-function read(){fetch(A.dataset.pane,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-  .then(function(j){if(!j||!j.html)throw 0;put(j.html);})
-  .catch(function(){if(++n<5)return setTimeout(read,1500);
+//: A READ THAT STALLS ENDS AT 10 s (Codex's review: a connection held open left the place blurred for ever): asked again
+function read(){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort();},10000);
+  fetch(A.dataset.pane,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(j){clearTimeout(t);if(!j||!j.html)throw 0;put(j.html);})
+  .catch(function(){clearTimeout(t);if(++n<5)return setTimeout(read,1500);
     [].forEach.call(A.querySelectorAll(".oi-sk"),function(e){if(window.oiSk)oiSk.fail(e);else e.textContent="\u2014";});});}
 read();})();"""
 

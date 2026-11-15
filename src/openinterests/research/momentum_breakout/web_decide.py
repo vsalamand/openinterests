@@ -1197,17 +1197,17 @@ class Desk:
                                order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
                                #: ITS MARKETS COLUMN READ APART WHILE ITS FIGURES ARE NOT READY (2026-11-15)
                                pane_url=(None if from_ideas or left[1] is not None else
-                                         f"{PANE_PATH}?coin={quote(coin)}&from={quote(origin or '')}"))
+                                         f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
 
     def asset_pane(self, coin, origin=None) -> dict:
         """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
         are ready (`asset_page.market_pane`) — computed now, kept for the minute."""
-        from openinterests.research.spot import lists  # noqa: F401 — as the page's
         from . import asset_page, columns
         root = Path(self.service._momentum)
-        if coin is None or self.coin_of(coin.lower()) is None:
+        #: BY THE PAGE'S OWN ADDRESS (`ui.slug`; Codex's review: a builder market's `xyz:BRENTOIL` read as an address)
+        coin = self.coin_of(coin) if coin else None
+        if coin is None:
             return {"html": None}
-        coin = self.coin_of(coin.lower())
         now_ms = int(self.clock() * 1000)
         cap, _bases, _extra, (table, per) = self._left_table(root, now_ms)
         try:

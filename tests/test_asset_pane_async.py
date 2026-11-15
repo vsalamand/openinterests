@@ -24,9 +24,9 @@ def test_a_page_whose_column_is_not_ready_leaves_without_it_and_says_where_to_re
     _kept_columns(s.root)
     page = s.desk.asset_page("avax", "0")
     aside = _aside(page)
-    assert 'data-pane="/api/asset/pane?coin=AVAX&amp;from=0"' in aside and 'id="oidata"' not in aside and "oi-sk" in aside
+    assert 'data-pane="/api/asset/pane?coin=avax&amp;from=0"' in aside and 'id="oidata"' not in aside and "oi-sk" in aside
     #: the column itself, read apart: its rows, its row marked, its data
-    pane = s.desk.asset_pane("AVAX", "0")["html"]
+    pane = s.desk.asset_pane("avax", "0")["html"]
     assert pane.startswith('<aside class="lp">') and 'id="oidata"' in pane
     assert re.search(r'<a class="row cr here" href="/asset/avax/\?from=0"[^>]*data-coin="AVAX"', pane)
 
@@ -34,7 +34,7 @@ def test_a_page_whose_column_is_not_ready_leaves_without_it_and_says_where_to_re
 def test_a_column_ready_in_the_same_minute_comes_with_the_page(tmp_path, sdk_types):
     s = scene(tmp_path)
     _kept_columns(s.root)
-    s.desk.asset_pane("AVAX", "0")                                  # its figures computed for this minute
+    s.desk.asset_pane("avax", "0")                                  # its figures computed for this minute
     aside = _aside(s.desk.asset_page("avax", "0"))
     assert "data-pane=" not in aside and 'id="oidata"' in aside
 
@@ -42,7 +42,7 @@ def test_a_column_ready_in_the_same_minute_comes_with_the_page(tmp_path, sdk_typ
 def test_the_column_read_apart_is_the_one_the_page_would_have_carried(tmp_path, sdk_types):
     s = scene(tmp_path)
     _kept_columns(s.root)
-    pane = s.desk.asset_pane("AVAX", "0")["html"]
+    pane = s.desk.asset_pane("avax", "0")["html"]
     inline = '<aside class="lp"' + _aside(s.desk.asset_page("avax", "0")) + "</aside>"
     assert pane == inline
 
@@ -80,6 +80,47 @@ def test_the_page_shows_at_once_then_its_column_which_works_as_before(tmp_path, 
         p.click('.lp [data-act="order"]')
         p.wait_for_function(f"() => document.querySelector('.lp .row').dataset.coin !== {first[0]!r}")
         assert columns.load(s.root)["columns"][0]["order"] == "lowest"
+        p.close()
+    finally:
+        srv.server.shutdown()
+
+
+def test_a_builder_market_s_page_reads_its_column_by_its_own_address(tmp_path, sdk_types):
+    """Codex's adversarial review: the page sent `xyz:BRENTOIL` and the desk read it as an address — a builder market's
+    column (HIP-3) never came. The column is asked and read by the page's own address (`ui.slug`)."""
+    from html import unescape
+    from openinterests.research.momentum_breakout import capture
+    from openinterests.research.momentum_breakout.web_decide import Desk, Sessions
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    t = s.now_ms()
+    capture.append(s.root, {"t_ms": t - 30_000, "ctx": {"AVAX": ["2000000", "10.5", "10.5", "-0.00001", "50000000"],
+                                                       "xyz:BRENTOIL": ["1000", "70", "70", "0.00001", "2e6"]},
+                            "prev_day": {"AVAX": "10", "xyz:BRENTOIL": "69"}})
+    s.desk = Desk(s.tn.sc.service, Sessions(s.root / "sessions.json", clock=lambda: s.tn.sc.t))
+    page = s.desk.asset_page("xyz-brentoil", "0")
+    url = unescape(re.search(r'data-pane="([^"]+)"', page).group(1))
+    q = dict(x.split("=") for x in url.split("?", 1)[1].split("&"))
+    pane = s.desk.asset_pane(q["coin"], q["from"])["html"]
+    assert pane and pane == '<aside class="lp"' + _aside(s.desk.asset_page("xyz-brentoil", "0")) + "</aside>"
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_column_read_that_stalls_is_asked_again(tmp_path, sdk_types, browser):
+    """Codex's adversarial review: a read held open without answer left the column's place blurred for ever. It ends at
+    10 s and is asked again."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        held = []
+        p.route(re.compile(r".*/api/asset/pane\?.*"), lambda r: held.append(r) if not held else r.continue_())
+        p.goto(srv.url() + "?from=0", wait_until="domcontentloaded")
+        p.wait_for_selector("aside.lp .row.here", timeout=15_000)   # the first read never answered: the second did
+        assert len(held) == 1
         p.close()
     finally:
         srv.server.shutdown()
