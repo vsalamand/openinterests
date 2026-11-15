@@ -13,7 +13,7 @@ from html import unescape
 import pytest
 
 from openinterests.research import ideas
-from openinterests.research.momentum_breakout import capture, idea_card
+from openinterests.research.momentum_breakout import capture, idea_card, ui
 from openinterests.research.strategies import ideas_page, pages, playbook, store
 from tests.test_ideas_asset import _idea
 
@@ -137,7 +137,9 @@ def test_a_row_says_market_price_state_strategy_reason_age_and_validity_never_rr
     assert '<span class="pill side short">Short</span>' in row
     assert '<div class="ist">Short build-up · Breakdown</div>' in row
     assert '<div class="iwy sub">4H close below $622.21</div>' in row
-    assert f'<time data-ago="{CLOSE}">' in row and idea_card._until(idea) in row
+    #: ITS TIME LEFT (Vincent, 2026-11-15: « ce serait mieux d'avoir un time left »)
+    assert f'<time data-ago="{CLOSE}">' in row and ui.left(idea["valid_until_ms"]) in row
+    assert "Signal · " not in html and "valid until" not in html and 'class="cdsc" data-said>Followed</div>' in html
     assert "RR" not in text(row) and "<button" not in row
 
 

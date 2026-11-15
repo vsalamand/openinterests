@@ -73,18 +73,17 @@
 .sview a{color:var(--oi-sub);font-size:var(--oi-fs-sm);padding:5px 12px;border-radius:7px}
 .sview a[aria-current=page]{background:var(--oi-chip);color:var(--oi-text)}
 .ibar{display:flex;align-items:center;gap:8px;margin-top:14px}.ibar .gch .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2}
-.ibar .gch.on .chev{stroke:var(--oi-up)}.ibar .gch[data-f=followed]{padding-right:12px}
+.ibar .gch.on .chev{stroke:var(--oi-up)}.ibar .gch em{font-style:normal;margin-left:4px;color:var(--oi-sub)}.ibar .gch.on em{color:inherit}
+.ich .ctitle.on .chev{stroke:var(--oi-up)}.ich .iph{display:none}.ich .ctn b{font-weight:600}
+.icol .cempty[hidden]{display:none}.icol .cempty .btn{display:inline-flex;width:auto;margin-top:10px;padding:0 14px}
 .icap{margin-left:auto;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap}.icap .inet i{font-style:normal}
 .icols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
 .icol{border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel);overflow:hidden}
-.ich,.irow{display:grid;grid-template-columns:32px minmax(0,.75fr) minmax(0,1.5fr) 120px;column-gap:12px;align-items:center}
-.ich{padding:10px 16px;font-size:var(--oi-fs-sm);color:var(--oi-sub);border-bottom:1px solid var(--oi-line)}
-.ich>span:first-child{grid-column:1/3}.ich b{font-weight:600}.ich>span:last-child{text-align:right}
+.irow{display:grid;grid-template-columns:32px minmax(0,.75fr) minmax(0,1.5fr) 120px;column-gap:12px;align-items:center}
 .cpop [data-st] .n{margin-left:auto;color:var(--oi-sub);font-weight:400}.cpop [data-st] .ck{min-width:14px}
 .irow{grid-template-areas:"lg nm st ag" "lg px wy vu";row-gap:2px;padding:11px 16px}
 .irows .irow:not([hidden])~.irow:not([hidden]){border-top:1px solid var(--oi-line)}.irow:hover{background:var(--oi-raise)}
 .irow .ipx.oi-sk{justify-self:start;width:6em;max-width:6em}
-.ibar .gch em{font-style:normal;margin-left:4px;color:var(--oi-sub)}.ibar .gch.on em{color:inherit}
 .ibrowse{margin-top:14px}.ibrowse .btn{display:inline-flex;width:auto;padding:0 16px}
 .irow .logo{grid-area:lg;width:32px;height:32px}.irow .inm{grid-area:nm;font-size:var(--oi-fs-md);min-width:0;flex-wrap:wrap;row-gap:2px}.irow .inm .pill{white-space:nowrap}
 .irow .ipx{grid-area:px}.irow .ist{grid-area:st;min-width:0;align-self:end}
@@ -109,80 +108,94 @@
  .itabs button{flex:none;min-height:40px;padding:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--oi-sub);
   font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
  .itabs button[aria-selected=true]{color:var(--oi-text);border-bottom-color:var(--oi-up)}
- .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}.ich{display:none}
- .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm nm" "lg px ag" "lg st st";padding:12px 16px}
+ .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}
+ .ich .idk{display:none}.ich .iph{display:inline}
+ .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm ag" "lg px vu" "lg st st";padding:12px 16px}
  .irow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.irow .ist{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
- .irow .iwy,.irow .ivu{display:none}.ibrowse,.inone,.iend{margin:14px 16px 0}
+ .irow .iwy{display:none}.ibrowse,.inone,.iend{margin:14px 16px 0}
  .erow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm at" "lg st wy";row-gap:2px}
  .erow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.erow .ist,.erow .ewy{font-size:var(--oi-fs-sm);color:var(--oi-sub)}.erow .ewy{text-align:right}}
-</style><div class="spg sideas"><div class="stop"><h1>Strategies</h1><nav class="sview" aria-label="Strategies"><a href="strategies/" aria-current="page">Ideas</a><a href="strategies/library/">Library</a></nav></div><div class="ibar"><button type="button" class="gch" data-f="followed" aria-pressed="false">Followed <em data-lfn>3</em></button><button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">All strategies<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><span class="icap"><span class="iupd">Updated <time data-at="1794662700000" data-f="hm">14:25</time></span></span></div><div id="sideas"><div class="itabs" role="tablist"><button type="button" role="tab" data-tab="long" aria-selected="false">Long · <span data-n>0</span></button><button type="button" role="tab" data-tab="short" aria-selected="false">Short · <span data-n>0</span></button></div><div class="icols"><section class="icol" data-side="long"><div class="ich"><span><b class="pos">Long</b> · <span data-n>0</span></span><span>Strategy</span><span>Signal · valid until</span></div><div class="irows"></div><div class="cempty" data-empty="none"><b>No ideas</b><span class="sub">Next close <time data-at="1794672000000" data-f="hm">17:00</time></span></div><div class="rfoot" data-off hidden><span data-n>0</span> not traded on Testnet</div></section><section class="icol" data-side="short"><div class="ich"><span><b class="neg">Short</b> · <span data-n>0</span></span><span>Strategy</span><span>Signal · valid until</span></div><div class="irows"></div><div class="cempty" data-empty="none"><b>No ideas</b><span class="sub">Next close <time data-at="1794672000000" data-f="hm">17:00</time></span></div><div class="rfoot" data-off hidden><span data-n>0</span> not traded on Testnet</div></section></div><div class="inone" data-state="none" hidden><b>You follow no strategy</b><a class="btn" href="strategies/library/">Browse Library</a></div><div class="inone" data-state="match" hidden><b>No ideas match</b><button type="button" class="btn" data-clear>Clear filters</button></div><div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a></div><script type="application/json" id="sidata">{"strategies":[{"id":"short-build-up-breakdown","name":"Short build-up \u00b7 Breakdown"},{"id":"spot-bid-breakout","name":"Spot bid \u00b7 Breakout"},{"id":"volume-spike-breakout","name":"Volume spike \u00b7 Breakout"}],"followed":["short-build-up-breakdown","spot-bid-breakout","volume-spike-breakout"],"off":[]}</script></div></div><script>(function(){
+</style><div class="spg sideas"><div class="stop"><h1>Strategies</h1><nav class="sview" aria-label="Strategies"><a href="strategies/" aria-current="page">Ideas</a><a href="strategies/library/">Library</a></nav><span class="icap"><span class="iupd">Updated <time data-at="1794662700000" data-f="hm">14:25</time></span></span></div><div id="sideas"><div class="itabs" role="tablist"><button type="button" role="tab" data-tab="long" aria-selected="false">Long · <span data-n>0</span></button><button type="button" role="tab" data-tab="short" aria-selected="false">Short · <span data-n>0</span></button></div><div class="icols"><section class="icol" data-side="long"><div class="ich"><div class="chd"><button type="button" class="ctitle" data-f="long" aria-haspopup="dialog"><span class="ctn"><span class="idk"><b class="pos">Long</b> · <span data-n>0</span></span><span class="iph">Strategies</span></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="cdsc" data-said>Followed</div></div><div class="irows"></div><div class="cempty" data-empty="none"><b>No ideas</b><span class="sub">Next close <time data-at="1794672000000" data-f="hm">17:00</time></span></div><div class="cempty" data-empty="match" hidden><b>No ideas match</b><button type="button" class="btn" data-clear>Clear filter</button></div><div class="rfoot" data-off hidden><span data-n>0</span> not traded on Testnet</div></section><section class="icol" data-side="short"><div class="ich"><div class="chd"><button type="button" class="ctitle" data-f="short" aria-haspopup="dialog"><span class="ctn"><span class="idk"><b class="neg">Short</b> · <span data-n>0</span></span><span class="iph">Strategies</span></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><div class="cdsc" data-said>Followed</div></div><div class="irows"></div><div class="cempty" data-empty="none"><b>No ideas</b><span class="sub">Next close <time data-at="1794672000000" data-f="hm">17:00</time></span></div><div class="cempty" data-empty="match" hidden><b>No ideas match</b><button type="button" class="btn" data-clear>Clear filter</button></div><div class="rfoot" data-off hidden><span data-n>0</span> not traded on Testnet</div></section></div><div class="inone" data-state="none" hidden><b>You follow no strategy</b><a class="btn" href="strategies/library/">Browse Library</a></div><div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a></div><script type="application/json" id="sidata">{"strategies":[{"id":"short-build-up-breakdown","name":"Short build-up \u00b7 Breakdown","d":"short"},{"id":"spot-bid-breakout","name":"Spot bid \u00b7 Breakout","d":"long"},{"id":"volume-spike-breakout","name":"Volume spike \u00b7 Breakout","d":"long"}],"followed":["short-build-up-breakdown","spot-bid-breakout","volume-spike-breakout"],"off":[]}</script></div></div><script>(function(){
 var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
-var D=data(),F={followed:false,strategies:[]},TAB=null,P=null,SC=null;
+var SIDES=["long","short"],D=data(),F={long:[],short:[]},URLF=false,TAB=null,P=null,PS=null,SC=null;
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("followed")&&!q.has("strategy"))return null;
-  return {followed:q.get("followed")==="1",strategies:(q.get("strategy")||"").split(",").filter(Boolean)};}
-function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object")
-  return {followed:!!k.followed,strategies:Array.isArray(k.strategies)?k.strategies:[]};}catch(e){}return null;}
-F=fromUrl()||kept()||F;
+function ids(v){return (v||"").split(",").filter(Boolean);}
+function side(id){var s=D.strategies.filter(function(x){return x.id===id;})[0];return s?s.d:"";}
+//: THE ADDRESS: « long= », « short= », each its column's; « strategy= » (Library's « live ideas »), each strategy in
+//: its own side's column
+function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("long")&&!q.has("short")&&!q.has("strategy"))return null;
+  var b=ids(q.get("strategy")),of=function(d){return b.filter(function(x){return side(x)===d;});};
+  return {long:q.has("long")?ids(q.get("long")):of("long"),short:q.has("short")?ids(q.get("short")):of("short")};}
+//: THE DEVICE'S LAST CHOICE (`oi.ideas`), each column's; the former single choice is none
+function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object"&&(Array.isArray(k.long)||Array.isArray(k.short)))
+  return {long:Array.isArray(k.long)?k.long:[],short:Array.isArray(k.short)?k.short:[]};}catch(e){}return null;}
+var U=fromUrl();URLF=!!U;F=U||kept()||F;
 //: A STRATEGY NO LONGER IN SERVICE (switched off, an old link) is no choice: never « 1 strategies » over nothing
-F.strategies=F.strategies.filter(function(x){return D.strategies.some(function(s){return s.id===x;});});
-function choose(n){F=n;try{localStorage.setItem("oi.ideas",JSON.stringify(F));}catch(e){}
-  var q=[];if(F.followed)q.push("followed=1");if(F.strategies.length)q.push("strategy="+F.strategies.map(encodeURIComponent).join(","));
-  try{history.replaceState(null,"",location.pathname+(q.length?"?"+q.join("&"):""));}catch(e){}apply();}
 function known(){return D.strategies.map(function(s){return s.id;});}
-//: THE STRATEGIES THE FILTERS LET IN: the menu's choice (none, every one) among those in service, the followed only
-function admitted(){var ids=known();if(F.strategies.length)ids=ids.filter(function(x){return F.strategies.indexOf(x)>=0;});
-  if(F.followed)ids=ids.filter(function(x){return D.followed.indexOf(x)>=0;});return ids;}
-function offered(){return D.strategies.filter(function(s){return !F.followed||D.followed.indexOf(s.id)>=0;});}
-function count(id){var n=0;[].forEach.call(R.querySelectorAll(".irow"),function(r){if(r.dataset.s===id)n++;});return n;}
-function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={};
-  ["long","short"].forEach(function(side){var c=R.querySelector('.icol[data-side="'+side+'"]');if(!c)return;
-    var rs=c.querySelectorAll(".irow"),n=0;[].forEach.call(rs,function(r){var on=ids.indexOf(r.dataset.s)>=0;r.hidden=!on;if(on)n++;});
+SIDES.forEach(function(s){F[s]=F[s].filter(function(x){return known().indexOf(x)>=0;});});
+function query(){return SIDES.filter(function(s){return choice(s).length;}).map(function(s){
+  return s+"="+choice(s).map(encodeURIComponent).join(",");}).join("&");}
+function choose(side,v){SIDES.forEach(function(d){F[d]=choice(d);});F[side]=v;try{localStorage.setItem("oi.ideas",JSON.stringify(F));}catch(e){}
+  var q=query();try{history.replaceState(null,"",location.pathname+(q?"?"+q:""));}catch(e){}apply();}
+//: A COLUMN'S CHOICE: the address's as it says it — a link from Library may name a strategy not followed —; the
+//: device's, among those followed only, so that an Unfollow is never undone by a choice kept (independent review of
+//: fef4c809)
+function choice(d){return URLF?F[d]:F[d].filter(function(x){return D.followed.indexOf(x)>=0;});}
+//: A COLUMN'S STRATEGIES: its choice, none chosen, those followed (Vincent, 2026-11-15: « j'ai unfollow les 3
+//: strategies et pourtant la page Ideas n'a pas bougé »)
+function admitted(d){var c=choice(d),of=c.length?c:D.followed;return known().filter(function(x){return of.indexOf(x)>=0;});}
+function offered(d){var c=choice(d);return D.strategies.filter(function(s){return s.d===d&&(D.followed.indexOf(s.id)>=0||c.indexOf(s.id)>=0);});}
+function count(side,id){var n=0;[].forEach.call(R.querySelectorAll('.icol[data-side="'+side+'"] .irow'),function(r){if(r.dataset.s===id)n++;});return n;}
+function said(side){var c=choice(side),pick=D.strategies.filter(function(s){return c.indexOf(s.id)>=0;});
+  return !pick.length?"Followed":pick.length===1?pick[0].name:pick.length+" strategies";}
+function apply(){var none=!choice("long").length&&!choice("short").length&&!D.followed.length,shown={};
+  SIDES.forEach(function(side){var c=R.querySelector('.icol[data-side="'+side+'"]');if(!c)return;var in_=admitted(side);
+    var rs=c.querySelectorAll(".irow"),n=0;[].forEach.call(rs,function(r){var on=in_.indexOf(r.dataset.s)>=0;r.hidden=!on;if(on)n++;});
     shown[side]=n;c.querySelector(".ich [data-n]").textContent=n;
-    c.querySelector('[data-empty="none"]').hidden=n>0;
-    var off=D.off.filter(function(o){return o[1]===side&&ids.indexOf(o[0])>=0;}).length,f=c.querySelector("[data-off]");
+    //: A CHOICE THAT EMPTIES ITS COLUMN says so and undoes itself there; a column empty by itself, « No ideas »
+    var match=choice(side).length>0&&!n&&rs.length>0;
+    c.querySelector('[data-empty="none"]').hidden=n>0||match;c.querySelector('[data-empty="match"]').hidden=!match;
+    var off=D.off.filter(function(o){return o[1]===side&&in_.indexOf(o[0])>=0;}).length,f=c.querySelector("[data-off]");
     f.hidden=!off;f.querySelector("[data-n]").textContent=off;
+    var b=c.querySelector("[data-f]");c.querySelector("[data-said]").textContent=said(side);b.classList.toggle("on",choice(side).length>0);
     var t=R.querySelector('.itabs [data-tab="'+side+'"] [data-n]');if(t)t.textContent=n;});
-  //: THE FILTERS LEAVE NOTHING (§3.6): one « No ideas match », « Clear filters », in place of the columns
-  var match=!none&&!(shown.long+shown.short)&&R.querySelectorAll(".irow").length>0;
-  R.querySelector(".icols").hidden=none||match;R.querySelector(".itabs").hidden=none||match;
-  R.querySelector('[data-state="none"]').hidden=!none;R.querySelector('[data-state="match"]').hidden=!match;
-  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){var s=r.dataset.s;
-    r.hidden=!((!F.strategies.length||F.strategies.indexOf(s)>=0)&&(!F.followed||D.followed.indexOf(s)>=0));if(!r.hidden)en++;});
+  //: ITS PRICES NAMED ONLY OVER PRICES SHOWN
+  var nt=document.querySelector(".icap .inet");if(nt)nt.hidden=none;
+  R.querySelector(".icols").hidden=none;R.querySelector(".itabs").hidden=none;R.querySelector('[data-state="none"]').hidden=!none;
+  //: AN END, ITS STRATEGY MAYBE SWITCHED OFF SINCE (« Strategy off », Codex on fef4c809): the column's choice or the
+  //: follows, never the strategies in service
+  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){var d=r.dataset.d;
+    var c=choice(d);r.hidden=(c.length?c:D.followed).indexOf(r.dataset.s)<0;if(!r.hidden)en++;});
     E.hidden=none||!en;E.querySelector("summary [data-n]").textContent=en;}
-  var fo=document.querySelector('[data-f="followed"]');fo.setAttribute("aria-pressed",F.followed?"true":"false");fo.classList.toggle("on",F.followed);
-  var fn=fo.querySelector("[data-lfn]");if(fn)fn.textContent=D.followed.length;
-  var st=document.querySelector('[data-f="strategies"]'),pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;});
-  st.firstChild.textContent=!F.strategies.length?"All strategies":pick.length===1?pick[0].name:F.strategies.length+" strategies";
-  st.classList.toggle("on",F.strategies.length>0);
   if(TAB===null){try{TAB=localStorage.getItem("oi.ideas.tab");}catch(e){}if(TAB!=="long"&&TAB!=="short")TAB=shown.long||!shown.short?"long":"short";}
   //: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list on the left shows what this page shows
-  var fq=(F.followed?"&followed=1":"")+(F.strategies.length?"&strategy="+F.strategies.map(encodeURIComponent).join(","):"");
-  [].forEach.call(R.querySelectorAll("[data-base]"),function(r){r.setAttribute("href",r.dataset.base+fq);});
-  tab(TAB);if(P)menu();}
+  var q=query();[].forEach.call(R.querySelectorAll("[data-base]"),function(r){r.setAttribute("href",r.dataset.base+(q?"&"+q:""));});
+  tab(TAB);if(P)menu(PS);}
 function tab(side){[].forEach.call(R.querySelectorAll(".itabs [data-tab]"),function(b){b.setAttribute("aria-selected",b.dataset.tab===side?"true":"false");});
   [].forEach.call(R.querySelectorAll(".icol"),function(c){c.classList.toggle("on",c.dataset.side===side);});}
-function shut(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
-function menu(){var a=document.querySelector('[data-f="strategies"]'),all=!F.strategies.length,fresh=!P;
-  var list=offered(),total=0;list.forEach(function(s){if(admittedBy(s.id))total+=count(s.id);});
-  var html='<div class="ph3">Strategies</div><div class="plist gck">'+'<button type="button" data-st="" class="'+(all?"on":"")+'">All<span class="n">'+total
-    +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=F.strategies.indexOf(s.id)>=0;
-    return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+(admittedBy(s.id)?count(s.id):0)
+function shut(){if(P){P.remove();P=null;PS=null;}if(SC){SC.remove();SC=null;}}
+//: A COLUMN'S MENU, UNDER ITS HEADER, AS MARKETS' COLUMNS (Vincent, 2026-11-15: « le filtre de stratégie affiché comme
+//: les filtres des colonnes. Ex: colonne Long = filtre de strategie Long »): « All followed », then each strategy, each
+//: its count in this column
+function menu(side){var a=R.querySelector('.icol[data-side="'+side+'"] [data-f]'),c=choice(side),all=!c.length,fresh=!P;PS=side;
+  var list=offered(side),total=0;D.followed.forEach(function(x){total+=count(side,x);});
+  var html='<div class="ph3">'+(side==="long"?"Long":"Short")+' · strategies</div><div class="plist gck">'
+    +'<button type="button" data-st="" class="'+(all?"on":"")+'">All followed<span class="n">'+total
+    +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=c.indexOf(s.id)>=0;
+    return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+count(side,s.id)
       +'</span><span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>";
   if(!fresh){P.innerHTML=html;return;}
-  P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label","Strategies");P.innerHTML=html;
+  P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label",side+" strategies");P.innerHTML=html;
   if(window.innerWidth<900){SC=document.createElement("div");SC.className="cscrim";SC.onclick=shut;document.body.appendChild(SC);P.classList.add("sheet");document.body.appendChild(P);}
   else{var r=a.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;P.style.top=(window.scrollY+r.bottom+6)+"px";
     P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";}
-  P.onclick=function(e){e.stopPropagation();var b=e.target.closest("[data-st]");if(!b)return;var id=b.dataset.st,s=F.strategies.slice(),i=s.indexOf(id);
-    if(!id)s=[];else if(i>=0)s.splice(i,1);else s.push(id);choose({followed:F.followed,strategies:s});};}
-//: A STRATEGY'S COUNT, WHAT THE OTHER FILTERS LEAVE OF IT: « Followed » on, a strategy not followed leaves none
-function admittedBy(id){return !F.followed||D.followed.indexOf(id)>=0;}
+  P.onclick=function(e){e.stopPropagation();var b=e.target.closest("[data-st]");if(!b)return;var id=b.dataset.st,s=choice(PS).slice(),i=s.indexOf(id);
+    if(!id)s=[];else if(i>=0)s.splice(i,1);else s.push(id);choose(PS,s);};}
 document.addEventListener("click",function(e){if(!e.target.closest)return;
-  var f=e.target.closest("[data-f]");if(f&&f.dataset.f==="followed"){choose({followed:!F.followed,strategies:F.strategies});return;}
-  if(f){e.preventDefault();if(P)shut();else menu();return;}
-  if(e.target.closest("[data-clear]")){shut();choose({followed:false,strategies:[]});return;}
+  var f=e.target.closest("[data-f]");
+  if(f){e.preventDefault();var side=f.dataset.f,same=P&&PS===side;shut();if(!same)menu(side);return;}
+  var c=e.target.closest("[data-clear]");if(c){shut();choose(c.closest(".icol").dataset.side,[]);return;}
   var t=e.target.closest(".itabs [data-tab]");if(t){TAB=t.dataset.tab;try{localStorage.setItem("oi.ideas.tab",TAB);}catch(x){}tab(TAB);return;}
   if(P&&!P.contains(e.target))shut();});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});

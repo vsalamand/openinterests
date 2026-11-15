@@ -1,9 +1,9 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "7a85ce0cdd22d60b2f8aaa07352a820523f1725f32301983c978f8b660702c82",
-  "strategies-ideas": "9d20e426e66fd13c0f828d7ed85ad1b702cbc4749f9739778480f3d1d6bd1949",
-  "strategies-library": "11b72307a45c40ffc497f815b901e90b5531828daae826550ccedeec868c3a08"
+  "strategies-ideas-empty": "100872f82cb120b9cc7c2558306d11f04e30a5d78f4b31b011ba64605d433751",
+  "strategies-ideas": "70197e7dd157884b50e96b15df690d454f32f2b8e6a1c318b4117d82408522a2",
+  "strategies-library": "b0c8f20ba001a70e831c24001faf2d99e3be497c0a5ce5b32158cf4dd5f3e6a4"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -37,5 +37,18 @@
   "from": "PR #1332, correctifs réseau et téléphone (https://claude.ai/artifact/PTGU8jh75XXf1NwVfKmNPa), raccords fb81d6ea: card at the order network's price (§5.4), « Mainnet funding »",
   "head": "2e975c87",
   "status": "validated by Vincent, 2026-11-14"
+ },
+ "trial-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« ok validé » (Vincent, 2026-11-15)",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "PR #1334, Vincent's trial of the idea → trade journey (https://claude.ai/artifact/UkFpkw3RrAr4om9cV5WvHb, reviews/64): the idea card folds and unfolds; « Copy trade » and the ticket's act and mark in the side's colour; an ended idea's card with its result in R, its plan and its why; time left; Ideas, the asset's list and cards show the strategies followed; each Ideas column with Markets' column header and its side's strategies' menu",
+  "head": "3455eada",
+  "status": "validated by Vincent, 2026-11-15"
  }
 }

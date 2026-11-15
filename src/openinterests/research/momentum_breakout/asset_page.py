@@ -596,7 +596,10 @@ def prepare_panel(state: dict) -> str:
     #: tool's preparation, written by the desk, is kept)
     #: THE ASSET'S REVISION, which only grows across drops (GPT review of #1223's closure), the draft's otherwise
     rev = f' data-rev="{int(state.get("rev", d.get("rev")) or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
-    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
+    #: ITS SIDE ON THE BLOCK (`sh`, a Short): its act and its mark in the side's colour (Vincent, 2026-11-15: « vert = long,
+    #: rouge = short »)
+    return (f'<div class="tb prep{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>'
+            f'{out}{go}</div>')
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
@@ -668,7 +671,7 @@ def confirm_panel(state: dict) -> str:
           + (f' data-quote="{h(quote)}"' if quote else "") + (" disabled" if why else "") + f">{h(label)}</button></div>"
           + ("" if state.get("is_strategy") else '<button type="button" class="pcancel" data-go="cancel">Cancel</button>')
           + "</div></div>")
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}"'
+    return (f'<div class="tb prep conf{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}"'
             f'{_visit_reset(state)}>'
             f'{rows}{go}</div>')
 
@@ -705,7 +708,7 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
             f'<button type="button" class="{"s" if short else ""}" disabled>Short</button></div>'
             f'<div class="side{" sh" if short else ""}"><button type="button" aria-pressed="{"false" if limit else "true"}" '
             f'disabled>{mk}</button><button type="button" aria-pressed="{"true" if limit else "false"}" disabled>{lk}</button></div>')
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
+    return (f'<div class="tb prep conf{" sh" if short else ""}" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
             f'{_visit_reset(state)}>'
             f'{side}{rows}{go}</div>')
 
@@ -1190,7 +1193,7 @@ def trade_ideas(root, now_ms: int, **k) -> tuple:
 
 
 def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", asked: "str | None",
-               prepare: bool, ended: "dict | None" = None, mark=None) -> tuple:
+               prepare: bool, ended: "dict | None" = None, mark=None, followed: "list | None" = None) -> tuple:
     """THE ASSET'S IDEAS AND THE ONE OPEN, ONE RULE FOR THE PAGE AND ITS MINUTE (Trade Ideas mandate §5.1; Strategies ›
     Ideas mandate §5.2): above the trade block; the one the address names open, never another (issue #1320); named and
     unknown (`asked`, `pages.idea_fate`), « Idea not found ». « Use this plan » only while the block prepares, on a
@@ -1201,7 +1204,9 @@ def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", aske
     from . import idea_card
     from .pages import ENDED, UNKNOWN
     live, _strategies, untraded = ideas or ([], [], frozenset())
-    mine = [i for i in live if i["coin"] == coin]
+    #: THE STRATEGIES FOLLOWED, AND THE IDEA THE ADDRESS NAMES (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et
+    #: pourtant […] les trade ideas »): `followed` None — no choice written, every strategy in service followed
+    mine = [i for i in live if i["coin"] == coin and (followed is None or i["strategy"] in followed or i["id"] == idea)]
     opened = idea_card.opened(mine, idea)
     lost = idea is not None and opened is None and asked == UNKNOWN
     return (idea_card.block(coin, mine, row, mark=mark, price=(row or {}).get("mark"), chosen=idea,
@@ -1284,7 +1289,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
     #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
     block, opened = ideas_html(coin, ideas, f, idea=idea, asked=asked, prepare=state.get("panel") == "prepare",
-                               ended=ended, mark=order_mark)
+                               ended=ended, mark=order_mark, followed=followed)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
     oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
@@ -1343,6 +1348,12 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
   var u=new URL(location.href);u.searchParams.set("idea",b.dataset.idea);location.replace(u.toString());});
+//: THE OPEN CARD, FOLDED, NEVER LOCKED (Vincent, 2026-11-15: « je ne peux pas déplier le bloc idea »): its header folds
+//: and unfolds it in place, and says which
+function fold(card,shut){card.classList.toggle("used",shut);var b=card.querySelector("button.ih");
+  if(b)b.setAttribute("aria-expanded",shut?"false":"true");}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea:not(.shut) button.ih");if(!b)return;
+  var c=b.closest(".idea");fold(c,!c.classList.contains("used"));});
 var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
 var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null;
 //: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
@@ -1418,7 +1429,7 @@ function post(changes,say,done){Object.keys(changes).forEach(function(k){pending
 document.addEventListener("click",function(e){var u=e.target.closest&&e.target.closest("[data-use]");if(!u||u.disabled)return;
   var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}var card=u.closest(".idea");
   //: after the answer has redrawn the block (its callbacks run just before), never on the block it replaces
-  post(plan,null,function(){setTimeout(function(){if(card)card.classList.add("used");var b=document.getElementById("oiprep");if(!b)return;
+  post(plan,null,function(){setTimeout(function(){if(card)fold(card,true);var b=document.getElementById("oiprep");if(!b)return;
     var still=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;b.classList.add("flash");
     setTimeout(function(){b.classList.remove("flash");},1600);b.scrollIntoView({block:"nearest",behavior:still?"auto":"smooth"});
     var go=b.querySelector(".go:not([disabled])");if(go)go.focus({preventScroll:true});},0);});});
@@ -1985,7 +1996,9 @@ CSS = """
 .tri .chartcard{border:0;background:none;padding:0}
 .tri .chartbox{position:relative}
 #oichart.oigrab,#oichart.oigrab *{cursor:ns-resize!important}
-#oiprep.flash{box-shadow:0 0 0 2px var(--oi-up);transition:box-shadow .3s}
+#oiprep.flash{box-shadow:0 0 0 2px var(--oi-up);transition:box-shadow .3s}#oiprep.sh.flash{box-shadow:0 0 0 2px var(--oi-down)}
+#oiprep.sh .bact .decide .go{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
+#oiprep.sh .bact .decide .go:not(:disabled):hover{background:#FC8C9C}
 @media (prefers-reduced-motion: reduce){#oiprep.flash{transition:none}}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}

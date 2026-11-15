@@ -1184,7 +1184,7 @@ class Desk:
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
-                               from_ideas=from_ideas, followed=idea_list.followed(root) if from_ideas else None,
+                               from_ideas=from_ideas, followed=idea_list.followed(root),
                                order_mark=self._order_mark(coin, live))
 
     def _idea_fate(self, root, coin, idea, ideas) -> dict:
@@ -1575,7 +1575,7 @@ class Desk:
         ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
         html, opened = asset_page.ideas_html(coin, ideas, centre.get(coin), idea=idea,
                                              prepare=st.get("panel") == "prepare", mark=self._order_mark(coin, live),
-                                             **self._idea_fate(root, coin, idea, ideas))
+                                             followed=idea_list.followed(root), **self._idea_fate(root, coin, idea, ideas))
         if not listing:
             return html, opened, None
         try:

@@ -31,11 +31,16 @@ def test_browse_library_is_one_form_the_product_s_button():
     assert html.count('<a class="btn" href="strategies/library/">Browse Library</a>') == 2 and "slgo" not in html
 
 
-def test_followed_says_its_count_on_ideas_as_on_library(tmp_path):
+def test_ideas_shows_the_strategies_library_says_followed(tmp_path):
+    """One object, one figure: the strategies Ideas shows by itself are those Library counts « Followed » — no
+    « Followed » toggle of its own on Ideas (Vincent, 2026-11-15)."""
+    import json
     root = real_day(tmp_path)
     store.unfollow(root, SPOT, now="2026-11-14T00:00:00Z")
-    n = re.search(r'data-lf="followed"[^>]*>Followed <em data-lfn>(\d+)</em>', library.page(root, NOW)).group(1)
-    assert re.search(rf'data-f="followed"[^>]*>Followed <em data-lfn>{n}</em></button>', ideas_page.page(root, now_ms=NOW))
+    n = int(re.search(r'data-lf="followed"[^>]*>Followed <em data-lfn>(\d+)</em>', library.page(root, NOW)).group(1))
+    html = ideas_page.page(root, now_ms=NOW)
+    data = json.loads(re.search(r'<script type="application/json" id="sidata">(.*?)</script>', html).group(1))
+    assert len(data["followed"]) == n and SPOT not in data["followed"] and 'data-f="followed"' not in html
 
 
 def test_one_next_close_the_side_s_strategies_own(tmp_path):
@@ -63,10 +68,14 @@ def test_the_asset_s_clear_filters_lists_every_idea_again(tmp_path, sdk_types, b
     from tests.test_asset_idea_list_browser import Served, _rows, _tab
     s, _short = _desk_scene(tmp_path)
     srv = Served(s, tmp_path)
+    #: EACH SIDE ITS CHOICE (Vincent, 2026-11-15): a Long strategy named, the Long side's only — the Short side keeps
+    #: the strategies followed
     p = _tab(srv, browser, f"/asset/avax/?idea=avax-long&from=ideas&strategy={SPIKE}")
+    assert _rows(p) == ["avax-short"] and not p.is_visible('[data-empty="match"]')
+    p = _tab(srv, browser, f"/asset/avax/?idea=avax-long&from=ideas&long={SPIKE}&short={SPIKE}")
     assert _rows(p) == [] and p.is_visible('[data-empty="match"]')
     p.click("[data-iclear]")
-    assert _rows(p) == ["avax-short", "avax-long"] and "strategy=" not in p.url
+    assert _rows(p) == ["avax-short", "avax-long"] and "long=" not in p.url and "short=" not in p.url
     srv.server.shutdown()
 
 
@@ -90,7 +99,8 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
         p.reload()
         #: A LOADING PRICE NO WIDER THAN A PRICE (SOL's is never read in the scene)
         assert p.evaluate("Math.max(...[...document.querySelectorAll('.irow .ipx.oi-sk')].map(e=>e.offsetWidth))") <= 96
-        bar = p.evaluate("document.querySelector('.ibar').getBoundingClientRect().top")
+        #: NO FILTERS' BAR ON IDEAS (Vincent, 2026-11-15): each column's filter in its header
+        assert p.query_selector(".ibar") is None and p.query_selector(".stop .icap")
         if width > 900:
             #: THE ENDED ROWS ALIGNED WITH THE LIVE ONES: the logo's size, the market's and the strategy's left edges
             p.click(".iend summary")
@@ -103,9 +113,7 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
             p.goto(site.base() + "/strategies/?strategy=volume-spike-breakout")
             first = '[data-side="long"] .irow:not([hidden])'
             assert p.evaluate(f"getComputedStyle(document.querySelector('{first}')).borderTopWidth") == "0px"
-        #: THE FILTERS' BAR AT THE SAME HEIGHT ON IDEAS AND LIBRARY
         p.goto(site.base() + "/strategies/library/")
-        assert p.evaluate("document.querySelector('.ibar').getBoundingClientRect().top") == bar
         if width < 900:
             #: THE PHONE'S LIBRARY ROW KEEPS ITS PLAN AND, UNDER IT, ITS STOP (§4)
             row = p.locator('.slib[data-list="library"] .slr[data-sid="short-build-up-breakdown"]')

@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "011a41c6e722fda8df4bb2b9846d51348088f47204fc39a8b87a3ab269d38858",
-  "asset-empty": "11280974e86445f7e1aaad52aad66715a56ac491b8b0ad4899c73eaf8371cf1e",
-  "asset-history": "1ef1268bdc6945edf07dd781d1aa7652fb65600e7354b2321933053e33432cd8",
-  "asset-order-on-the-book": "63a8ef7d5c69ff42b99ae70b5069c78d3796284a0388b5a4ec7c8d454f5a1ca3",
-  "asset-position": "eddc99387994c1372a4ca23a7fd153db6464bbde4646387e77621797a29ff1b6",
-  "asset-prepared": "24aeab81b54e5548a5e4b049424b7072eb54c1bde35c907543fa4eb5568ea5b8"
+  "asset-confirm": "0503fbadfec662faf202d4224cd84cf9413110e71ccf609556453aeb7cde5939",
+  "asset-empty": "3b4925926741eceed56945210e5e5f162e23724f8ae2f522a46220d8bc073bbd",
+  "asset-history": "1498d9d801c012b958909243a70a893edb12b5f4cbd0c1cb61031ea336d11297",
+  "asset-order-on-the-book": "a13b87b7118ca8e13a89fe47f4332149e0f513d964b3ea788cb46801125af706",
+  "asset-position": "8d44f2bcaa0c3355799cd20503d5d267b581a9aa8f042c3f2c25b7dd429cc966",
+  "asset-prepared": "9637ff9b84e26462d4d09599f4b0fc52344d48b51e8151c1464e5f6126776395"
  },
  "validated": {
   "by": "Vincent",
@@ -347,5 +347,21 @@
   "from": "PR #1332, correctifs réseau et téléphone (https://claude.ai/artifact/PTGU8jh75XXf1NwVfKmNPa), raccords fb81d6ea: card at the order network's price (§5.4), « Mainnet funding »",
   "head": "2e975c87",
   "status": "validated by Vincent, 2026-11-14"
+ },
+ "trial-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« ok validé » (Vincent, 2026-11-15)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1334, Vincent's trial of the idea → trade journey (https://claude.ai/artifact/UkFpkw3RrAr4om9cV5WvHb, reviews/64): the idea card folds and unfolds; « Copy trade » and the ticket's act and mark in the side's colour; an ended idea's card with its result in R, its plan and its why; time left; Ideas, the asset's list and cards show the strategies followed; each Ideas column with Markets' column header and its side's strategies' menu",
+  "head": "3455eada",
+  "status": "validated by Vincent, 2026-11-15"
  }
 }

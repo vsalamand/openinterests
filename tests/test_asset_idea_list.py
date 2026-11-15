@@ -158,7 +158,7 @@ def test_an_unknown_idea_says_idea_not_found_and_opens_none():
     assert "Idea not found" in _text(html.split('<div class="dside">')[1])
     #: the asset's other ideas folded, none open by itself, no idea's line on the chart, no plan offered
     assert 'data-idea="btc-long" aria-expanded="false"' in html and 'data-idea="btc-short" aria-expanded="false"' in html
-    assert _opened(html) == [] and _idea_lines(html) == [] and "Use this plan" not in html
+    assert _opened(html) == [] and _idea_lines(html) == [] and "Copy trade" not in html
     #: no row of the list marked
     assert 'class="row cr irow here"' not in html
 
@@ -243,7 +243,7 @@ def test_a_short_taken_elsewhere_its_link_shows_the_trade_not_the_long(tmp_path,
     _take(s, short)
     page = s.desk.asset_page("avax", "ideas", None, "avax-short")
     assert _opened(page) == [] and "Idea not found" not in page and _idea_lines(page) == []
-    assert 'data-idea="avax-long" aria-expanded="false"' in page and "Use this plan" not in page
+    assert 'data-idea="avax-long" aria-expanded="false"' in page and "Copy trade" not in page
     assert s.desk.asset("AVAX")["panel"] != "prepare"
 
 
@@ -270,3 +270,14 @@ def test_the_view_reads_the_list_on_the_left_again_the_idea_taken_leaves_it(tmp_
     w = s.desk.asset_view("AVAX", idea="avax-short", ideas=True, listing=True)["ideas"]
     assert _rows(w["list"]) == ["avax-long"] and "irow here" not in w["list"] and w["list_sig"] != v["list_sig"]
     assert "list" not in s.desk.asset_view("AVAX", idea="avax-short", ideas=True)["ideas"]
+
+
+def test_the_asset_s_cards_are_the_strategies_followed_and_the_idea_the_address_names():
+    """Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et pourtant […] affiche toujours […] les trade ideas » —
+    above the ticket, the ideas of the strategies followed; one the address names (a link from Library, from Ideas
+    filtered on it) still opens; before any choice (`followed` None), every strategy in service is followed."""
+    cards = lambda html: re.findall(r'<button type="button" class="ih" data-idea="([^"]+)"', html)  # noqa: E731
+    assert cards(_page(followed=[LONG], from_ideas=False)) == ["btc-long"]
+    assert sorted(cards(_page(idea="btc-short", followed=[LONG], from_ideas=False))) == ["btc-long", "btc-short"]
+    assert cards(_page(followed=[], from_ideas=False)) == []
+    assert sorted(cards(_page(followed=None, from_ideas=False))) == ["btc-long", "btc-short"]

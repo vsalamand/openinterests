@@ -65,17 +65,24 @@ def test_each_row_of_the_left_list_names_its_strategy_and_opens_its_idea(tmp_pat
 
 
 def test_the_list_follows_the_user_s_filters_the_address_s_first(tmp_path, sdk_types, browser):
-    """§3.4: the address's filters first, else the device's last choice (`oi.ideas`, the Ideas page's), else all; the
-    filter said over the list."""
+    """§3.4: the address's filters first — a strategy not followed included, in its side —, else the device's last
+    choice among those followed (`oi.ideas`, the Ideas page's), else the strategies followed; the filter said over the
+    list."""
+    import json
+    from openinterests.research.momentum_breakout import idea_list
     s, _short = _desk_scene(tmp_path)
+    f = s.root.joinpath(*idea_list.FOLLOWING_FILE)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"following": [LONG], "at": "2026-11-15T00:00:00Z"}))
     srv = Served(s, tmp_path)
-    p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-long", store=f'{{"followed":false,"strategies":["{LONG}"]}}')
+    p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-long", store=f'{{"long":["{LONG}"],"short":[]}}')
     assert _rows(p) == ["avax-long"] and "Spot bid · Breakout" in p.inner_text(".lp .cdsc")
-    p = _tab(srv, browser, f"/asset/avax/?from=ideas&idea=avax-long&strategy=short-build-up-breakdown",
-             store=f'{{"followed":false,"strategies":["{LONG}"]}}')
-    assert _rows(p) == ["avax-short"]
+    p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-long", store='{"long":[],"short":["short-build-up-breakdown"]}')
+    assert _rows(p) == ["avax-long"] and p.inner_text(".lp .cdsc") == "Followed"       # not followed: no choice kept
+    p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-long&strategy=short-build-up-breakdown")
+    assert sorted(_rows(p)) == ["avax-long", "avax-short"]
     #: the next asset opened from the list keeps the address's filters
-    assert "strategy=short-build-up-breakdown" in p.get_attribute('.lp a.irow[data-idea="avax-short"]', "href")
+    assert "short=short-build-up-breakdown" in p.get_attribute('.lp a.irow[data-idea="avax-short"]', "href")
     srv.server.shutdown()
 
 
@@ -93,7 +100,7 @@ def test_two_tabs_a_short_taken_in_one_its_row_left_in_the_other_shows_the_trade
     left_on_card.wait_for_selector("#oiprep")
     assert left_on_card.query_selector(OPEN) is None and "Idea not found" not in left_on_card.inner_text("body")
     assert left_on_card.get_attribute('.idea [data-idea="avax-long"]', "aria-expanded") == "false"
-    assert "Use this plan" not in left_on_card.inner_text("body")
+    assert "Copy trade" not in left_on_card.inner_text("body")
     _shot(left_on_card, f"c-taken-{width}.png")
     srv.server.shutdown()
 
@@ -114,7 +121,7 @@ def test_a_page_left_open_reads_its_ideas_at_its_minute_the_card_gives_way_to_th
     #: the list on the left read again: the Short taken has left it, no row marked, the filters applied again
     p.wait_for_function("() => !document.querySelector('.lp a.irow[data-idea=\"avax-short\"]')", timeout=5000)
     assert _rows(p) == ["avax-long"] and p.query_selector(".lp a.irow.here") is None
-    assert p.inner_text(".lp .cdsc") == "All strategies"
+    assert p.inner_text(".lp .cdsc") == "Followed"
     _shot(p, "c-minute-gave-way-1280.png")
     srv.server.shutdown()
 
@@ -193,4 +200,20 @@ def test_the_idea_cards_share_the_ticket_s_edges_never_the_screen_s(tmp_path, sd
     assert p.inner_text(".idea:not(.shut) .ib .cr >> nth=0").split("\n")[0] == "Mainnet price"
     assert p.inner_text("#oiprep .hr >> nth=0").split("\n")[0] == "Testnet price"
     _shot(p, f"c-network-{width}.png")
+    srv.server.shutdown()
+
+
+def test_the_list_says_no_ideas_when_the_strategies_followed_leave_none(tmp_path, sdk_types, browser):
+    """Codex on fef4c809: ideas listed, none of a strategy followed, no choice made — every row hidden; the list says
+    « No ideas », never an empty pane."""
+    import json
+    from openinterests.research.momentum_breakout import idea_list
+    s, _short = _desk_scene(tmp_path)
+    f = s.root.joinpath(*idea_list.FOLLOWING_FILE)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"following": [], "at": "2026-11-15T00:00:00Z"}))
+    srv = Served(s, tmp_path)
+    p = _tab(srv, browser, "/asset/avax/?from=ideas&idea=avax-long")
+    assert _rows(p) == [] and p.is_visible('.lp [data-empty="none"]') and not p.is_visible('.lp [data-empty="match"]')
+    assert p.inner_text(".lp [data-said]") == "Followed"
     srv.server.shutdown()

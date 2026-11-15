@@ -77,6 +77,14 @@ def at(ms_: int, fmt: str = "hm") -> str:
     return f'<time data-at="{int(ms_)}" data-f="{fmt}">{d.strftime(_FMT[fmt])}</time>'
 
 
+def left(ms_: int, *, bare: bool = False) -> str:
+    """THE TIME LEFT TO AN END (Vincent, 2026-11-15: « ce serait mieux d'avoir un time left »): « 18h 25m left » in the
+    browser — « 4d 23h left » past a day; `bare`, « 18h 25m », beside its own « Time left » —, its instant on hover; « Wed 13:00 » (Paris) before
+    its script runs."""
+    d = datetime.fromtimestamp(ms_ / 1000, timezone.utc).astimezone(PARIS)
+    return f'<time data-left="{int(ms_)}"{" data-bare" if bare else ""}>{d.strftime(_FMT["dhm"])}</time>'
+
+
 def until(ms_: int, now_ms: "int | None" = None) -> str:
     """AN END, WITH ITS DAY WHEN IT IS NOT TODAY (framing 61 §5.0): « 01:00 », « Sun 01:00 » — Paris, as `at`."""
     import time
@@ -89,7 +97,10 @@ TIME_JS = r"""
  dm:{weekday:"short",day:"numeric",month:"short"}};
 function abs(ms,f){try{return new Date(ms).toLocaleString("en-GB",F[f]||F.hm).replace(",","");}catch(x){return "";}}
 function rel(ms){var s=Math.max(0,(Date.now()-ms)/1000);return s<60?"just now":s<3600?Math.floor(s/60)+"m ago":s<86400?Math.floor(s/3600)+"h ago":Math.floor(s/86400)+"d ago";}
+function rest(ms){var m=Math.max(0,Math.floor((ms-Date.now())/60000)),h=Math.floor(m/60);
+ return m<1?"<1m":m<60?m+"m":h<24?h+"h "+(m%60)+"m":Math.floor(h/24)+"d "+(h%24)+"h";}
 function run(){document.querySelectorAll("time[data-ago]").forEach(function(e){var t=+e.dataset.ago;e.textContent=rel(t);e.title=abs(t,"dhm");});
+ document.querySelectorAll("time[data-left]").forEach(function(e){var t=+e.dataset.left;e.textContent=rest(t)+("bare" in e.dataset?"":" left");e.title=abs(t,"dhm");});
  document.querySelectorAll("time[data-at]").forEach(function(e){var x=abs(+e.dataset.at,e.dataset.f);if(x)e.textContent=x;});}
 window.oiTimes=run;if(document.readyState!=="loading")run();else document.addEventListener("DOMContentLoaded",run);setInterval(run,60000);})();
 """

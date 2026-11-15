@@ -50,8 +50,8 @@ def _row(idea: dict, f: "dict | None", *, state: str, here: bool) -> str:
     px = (f'<div class="sub cp" data-px>{h(ui.price_text(mark))}</div>' if mark is not None
           else ui.skeleton("div", cls="sub cp", attrs=" data-px"))
     return (f'<a class="row cr irow{" here" if here else ""}" href="{h(href(idea))}" data-net="main" '
-            f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}">'
-            f'{ui.logo(idea["coin"])}<div class="mid"><div class="name">{ui.name(idea["coin"])}{columns.tag(state)}</div>'
+            f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}" '
+            f'data-d="{h(idea["direction"])}">{ui.logo(idea["coin"])}<div class="mid"><div class="name">{ui.name(idea["coin"])}{columns.tag(state)}</div>'
             f'{px}</div><div class="end"><div class="px cv {"pos" if long else "neg"}">{"Long" if long else "Short"}</div>'
             f'<div class="sub lv">{ui.ago(idea["close_ms"])}</div></div>'
             f'<div class="ist">{h(idea["name"])}</div></a>')
@@ -72,7 +72,8 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
     off = [[i["strategy"], i["direction"]] for i in live or () if i["coin"] in untraded]
     rows = "".join(_row(i, table.get(i["coin"]), state=states.get(i["coin"], ""), here=i["id"] == opened) for i in listed)
     nxt = (int(now_ms) // H4 + 1) * H4
-    data = {"strategies": [{"id": s["id"], "name": s["name"]} for s in strategies or ()], "followed": follows,
+    data = {"strategies": [{"id": s["id"], "name": s["name"], "d": (s.get("sub") or "").split(" · ")[0].strip().lower()}
+                           for s in strategies or ()], "followed": follows,
             "off": off}
     blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     #: AND THE FOLLOWS ITS FILTERS READ: a change of them alone redraws it, its filters applied again
@@ -82,7 +83,7 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
     from . import network
     net = '<span class="grow"></span><span class="cnet">Mainnet prices</span>' if listed and network.two_networks() else ""
     return (f'<section class="rd ilist" id="oilist" data-sig="{h(sig)}"><div class="chd"><span class="ctitle"><span class="ctn">Ideas</span>'
-            f'</span>{net}</div><div class="cdsc" data-said>All strategies</div>'
+            f'</span>{net}</div><div class="cdsc" data-said>Followed</div>'
             f'<div class="irows">{rows}</div>'
             f'<div class="cempty" data-empty="none"{"" if not listed else " hidden"}><b>No ideas</b>'
             f'<span class="sub">Next close {ui.at(nxt)}</span></div>'
@@ -92,33 +93,41 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
             f'<script type="application/json" class="oild">{blob}</script></section>')
 
 
-#: THE USER'S FILTERS, THE IDEAS PAGE'S (§3.4): `followed=1`, `strategy=a,b` in the address first, else the device's
-#: last choice (`oi.ideas`), else every idea; a strategy no longer in service is no choice. The address's filters carried
+#: THE USER'S FILTERS, THE IDEAS PAGE'S (§3.4): each side its column's, `long=a,b`, `short=c` — `strategy=a` both — in
+#: the address first, else the device's last choice (`oi.ideas`), else the strategies followed (Vincent, 2026-11-15); a strategy no longer in service is no choice. The address's filters carried
 #: by every row, so that the next asset keeps them
 SCRIPT = r"""window.oiIdeaList=function(){var R=document.getElementById("oilist");if(!R)return;
 var D;try{D=JSON.parse(R.querySelector(".oild").textContent);}catch(e){return;}
-function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("followed")&&!q.has("strategy"))return null;
-  return {url:true,followed:q.get("followed")==="1",strategies:(q.get("strategy")||"").split(",").filter(Boolean)};}
-function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object")
-  return {followed:!!k.followed,strategies:Array.isArray(k.strategies)?k.strategies:[]};}catch(e){}return null;}
-var F=fromUrl()||kept()||{followed:false,strategies:[]},ids=D.strategies.map(function(s){return s.id;});
-F.strategies=F.strategies.filter(function(x){return ids.indexOf(x)>=0;});
-var on=ids.filter(function(x){return (!F.strategies.length||F.strategies.indexOf(x)>=0)
-  &&(!F.followed||D.followed===null||D.followed.indexOf(x)>=0);}),n=0,rows=R.querySelectorAll(".irow");
-[].forEach.call(rows,function(r){r.hidden=on.indexOf(r.dataset.s)<0;if(!r.hidden)n++;
-  var u=new URL(r.href);u.searchParams.delete("followed");u.searchParams.delete("strategy");
-  if(F.url){if(F.followed)u.searchParams.set("followed","1");if(F.strategies.length)u.searchParams.set("strategy",F.strategies.join(","));}
+function ids_(v){return (v||"").split(",").filter(Boolean);}
+function sd(id){var s=D.strategies.filter(function(x){return x.id===id;})[0];return s?s.d:"";}
+function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("long")&&!q.has("short")&&!q.has("strategy"))return null;
+  var b=ids_(q.get("strategy")),of=function(d){return b.filter(function(x){return sd(x)===d;});};
+  return {url:true,long:q.has("long")?ids_(q.get("long")):of("long"),short:q.has("short")?ids_(q.get("short")):of("short")};}
+//: THE DEVICE'S, AMONG THOSE FOLLOWED ONLY: an Unfollow is never undone by a choice kept; the former single choice is none
+function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object"&&(Array.isArray(k.long)||Array.isArray(k.short))){
+  var f=function(a){return (Array.isArray(a)?a:[]).filter(function(x){return D.followed===null||D.followed.indexOf(x)>=0;});};
+  return {long:f(k.long),short:f(k.short)};}}catch(e){}return null;}
+var F=fromUrl()||kept()||{long:[],short:[]},ids=D.strategies.map(function(s){return s.id;});
+["long","short"].forEach(function(d){F[d]=F[d].filter(function(x){return ids.indexOf(x)>=0;});});
+//: EACH SIDE ITS COLUMN'S CHOICE; NONE CHOSEN, THE STRATEGIES FOLLOWED — every one in service before any choice
+//: (`followed` None)
+function on(d){return ids.filter(function(x){return F[d].length?F[d].indexOf(x)>=0:(D.followed===null||D.followed.indexOf(x)>=0);});}
+var n=0,rows=R.querySelectorAll(".irow"),chosen=F.long.length||F.short.length;
+[].forEach.call(rows,function(r){r.hidden=on(r.dataset.d).indexOf(r.dataset.s)<0;if(!r.hidden)n++;
+  var u=new URL(r.href);["followed","strategy","long","short"].forEach(function(k){u.searchParams.delete(k);});
+  if(F.url)["long","short"].forEach(function(d){if(F[d].length)u.searchParams.set(d,F[d].join(","));});
   r.href=u.pathname+u.search;});
-R.querySelector('[data-empty="match"]').hidden=!(rows.length&&!n);
-var off=D.off.filter(function(o){return on.indexOf(o[0])>=0;}).length,ft=R.querySelector("[data-off]");
+//: NONE SHOWN: « No ideas match » for a choice; the follows alone, « No ideas » (Codex on fef4c809), never an empty pane
+var match=!!(chosen&&rows.length&&!n);R.querySelector('[data-empty="match"]').hidden=!match;
+R.querySelector('[data-empty="none"]').hidden=n>0||match;
+var off=D.off.filter(function(o){return on(o[1]).indexOf(o[0])>=0;}).length,ft=R.querySelector("[data-off]");
 ft.hidden=!off;ft.querySelector("[data-n]").textContent=off;
-var pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;}),
-  said=[F.followed?"Followed":"",!F.strategies.length?(F.followed?"":"All strategies"):pick.length===1?pick[0].name:pick.length+" strategies"];
-R.querySelector("[data-said]").textContent=said.filter(Boolean).join(" · ");};window.oiIdeaList();
+var pick=D.strategies.filter(function(s){return F.long.indexOf(s.id)>=0||F.short.indexOf(s.id)>=0;});
+R.querySelector("[data-said]").textContent=!pick.length?"Followed":pick.length===1?pick[0].name:pick.length+" strategies";};window.oiIdeaList();
 //: « CLEAR FILTERS », IDEAS' OWN (§3.6): no filter in the address nor on the device, every idea listed again
 if(!window.__oiIL){window.__oiIL=1;document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest("[data-iclear]"))return;
-  try{localStorage.setItem("oi.ideas",JSON.stringify({followed:false,strategies:[]}));}catch(x){}
-  var u=new URL(location.href);u.searchParams.delete("followed");u.searchParams.delete("strategy");
+  try{localStorage.setItem("oi.ideas",JSON.stringify({long:[],short:[]}));}catch(x){}
+  var u=new URL(location.href);["followed","strategy","long","short"].forEach(function(k){u.searchParams.delete(k);});
   try{history.replaceState(null,"",u.pathname+u.search);}catch(x){}window.oiIdeaList();});}"""
 
 CSS = """

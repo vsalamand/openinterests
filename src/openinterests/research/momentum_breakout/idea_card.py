@@ -1,7 +1,7 @@
 """AN ASSET'S IDEAS (`docs/machine/IDEAS-MANDATE.md` §5.1, §5.2; maquettes parcours 2): above the trade block — beside the
 chart on a desktop, under it on a phone —, one row per idea (its strategy and its side), one open at a time, the one
 the user came by open. THE CARD STARTS WITH THE DECISION (Vincent, 2026-11-12): its thesis and side; its plan — Entry
-(the plan's bound), Stop, Target, RR · gross at the price now, « Idea valid until »; « Use this plan »; then « Why »,
+(the plan's bound), Stop, Target, RR · gross at the price now, « Time left »; « Copy trade »; then « Why »,
 folded, its trigger in view, unfolded on Context, Setup and Trigger — one indicator a line, its value at the trigger and
 now, for information.
 
@@ -70,11 +70,6 @@ def _funding(idea: dict, rate) -> str:
     return _row("Funding", f"−{r}R/day", "neg") if r >= FUNDING_SHOWN else ""
 
 
-def _until(idea: dict) -> str:
-    """« Fri 13:00 » for a 4H idea, « Fri 13 Nov » for a Daily one, in the device's time zone (`ui.at`)."""
-    return ui.at(idea["valid_until_ms"], "dhm" if idea["unit"] == "4h" else "dm")
-
-
 def _row(name: str, value: str, cls: str = "") -> str:
     return f'<div class="cr"><span>{h(name)}</span><b{f" class={chr(34)}{cls}{chr(34)}" if cls else ""}>{value}</b></div>'
 
@@ -90,15 +85,15 @@ def _cond(metric: str, op: str, v, window: str) -> str:
     return f"{unit} · {SYMBOL[op]} {amt}" if unit else f"{SYMBOL[op]} {amt}"
 
 
-def _line(metric: str, cond: str, then, now, *, label: "str | None" = None) -> str:
+def _line(metric: str, cond: str, then, now, *, label: "str | None" = None, live: bool = True) -> str:
     """ONE INDICATOR, ONE LINE: its name and condition — or a condition's words, `label` (HTML) —, its value at the
-    trigger and now."""
+    trigger and, `live`, now."""
     said = label if label is not None else f'{h(columns.METRICS[metric]["name"])}<small>{h(cond)}</small>'
     return (f'<div class="il"><span>{said}</span>'
-            f'<b>{_value(metric, then)}<small>now {_value(metric, now)}</small></b></div>')
+            f'<b>{_value(metric, then)}' + (f'<small>now {_value(metric, now)}</small>' if live else "") + '</b></div>')
 
 
-def _part(v: dict, row: dict) -> str:
+def _part(v: dict, row: dict, live: bool = True) -> str:
     """A CONDITION AS THE LIBRARY AND THE STRATEGY'S PAGE WRITE IT (lot 4 review, round 5: never a setup's name as if it
     were a reading — `condition_words.words`, `strategies.picker`'s), then its values at the trigger and now: a reading's
     words over each of its measures; a measure's or a level's words on its own line."""
@@ -109,15 +104,16 @@ def _part(v: dict, row: dict) -> str:
         then = {m["metric"]: m["value"] for m in v.get("measures") or ()}
         return f'<div class="iw">{words}</div>' + "".join(
             _line(c["metric"], _cond(c["metric"], c["op"], c["v"], w), then.get(c["metric"]),
-                  columns.value(row, c["metric"], w)) for c in readings.where(v["params"]["reading"]))
+                  columns.value(row, c["metric"], w), live=live) for c in readings.where(v["params"]["reading"]))
     p = v["params"]
     if v["element"] == "m.level":
         #: THE PRICE AGAINST A LEVEL OF DATA, as Data says it: « price −4.4 % »
         def pc(x):
             return "—" if x is None else h(f"{D(str(x)):+.1f}%")
         return (f'<div class="il"><span>{words}</span>'
-                f'<b>{pc(v["value"])}<small>now {pc(readings.level_gap(row, p["level"]))}</small></b></div>')
-    return _line(p["metric"], "", v["value"], readings.measure(row, p["metric"], p["window"]), label=words)
+                f'<b>{pc(v["value"])}' + (f'<small>now {pc(readings.level_gap(row, p["level"]))}</small>' if live else "")
+                + '</b></div>')
+    return _line(p["metric"], "", v["value"], readings.measure(row, p["metric"], p["window"]), label=words, live=live)
 
 
 def _trigger_words(idea: dict) -> str:
@@ -141,7 +137,6 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
             f'<b>{h(idea["name"])}</b><span>{side}<i class="chev">{_chev()}</i></span></button>')
     if not open_:
         return f'<div class="idea shut">{head}</div>'
-    p = idea["plan"]
     rr = rr_now(idea, mark)
     #: ITS PRICE, MAINNET'S, NAMED ON TESTNET (Vincent, 2026-11-14: « identifier explicitement le prix et les observations
     #: Mainnet de l'idée »): the price its RR is read at, live on Mainnet's stream — beside the ticket's « Testnet price »
@@ -150,15 +145,32 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
     price = (f'<div data-net="main" data-coin="{h(idea["coin"])}">'
              + _row("Mainnet price", f'<span data-px>{h(ui.price_text(price))}</span>' if price is not None
                     else ui.skeleton("span", attrs=" data-px")) + "</div>") if two else ""
-    plan = (price + _row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
-            + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"])))
+    plan = (price + _levels(idea)
             + _row("RR · gross", ("≈ " if rr and rr[1] else "") + h(rr[0]) if rr else "—")
             + _funding(idea, row.get("funding"))
-            + _row("Idea valid until", _until(idea)))
+            + _row("Time left", ui.left(idea["valid_until_ms"], bare=True)))
     #: THE PRICE BEYOND THE STOP, NO PLAN TO USE (mandate §5.4; independent review, UX-I2): « Use this plan » is not offered
     use = use and rr is not None
-    button = (f'<button type="button" class="btn go wide" data-use="{h(idea["id"])}" data-plan="{h(json.dumps(plan_of(idea)))}">'
-              'Use this plan</button>' if use else "")
+    #: « COPY TRADE », IN THE IDEA'S SIDE'S COLOUR (Vincent, 2026-11-15: « Le CTA devrait s'appeler autrement, peut-être
+    #: Copy trade ? », « aligne la couleur sur la direction du trade »): it fills the ticket; « Place order » sends
+    button = (f'<button type="button" class="btn go wide{"" if long else " sh"}" data-use="{h(idea["id"])}" '
+              f'data-plan="{h(json.dumps(plan_of(idea)))}">Copy trade</button>' if use else "")
+    why = _why(idea, row)
+    return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
+
+
+def _levels(idea: dict) -> str:
+    """ITS PLAN: Entry, Stop, Target — the open card's rows, and the ended card's (Vincent, 2026-11-15)."""
+    p, long = idea["plan"], idea["direction"] == "long"
+    return (_row("Entry", ("≤ " if long else "≥ ") + h(ui.price_text(p["entry"])))
+            + _row("Stop", h(ui.price_text(p["stop"]))) + _row("Target", h(ui.price_text(p["target"]))))
+
+
+def _why(idea: dict, row: dict, live: bool = True) -> str:
+    """ITS WHY, FOLDED: its conditions by data's family, its trigger — on Testnet, « Trigger · Mainnet »; an idea ended,
+    its values at the trigger only (independent review of fef4c809: a value now beside a dead signal reads as a result)."""
+    from . import network
+    long, two = idea["direction"] == "long", network.two_networks()
     t = idea["trigger"]
     #: ITS CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13: Context and Setup one part, « Conditions ») — an idea born
     #: before reads the same: its values keep their roles, both are conditions
@@ -166,18 +178,17 @@ def card(idea: dict, row: dict, *, mark, open_: bool, use: bool, price=None) -> 
     conds = [v for v in idea["values"] if v["role"] in ("context", "precondition")]
     #: BY DATA'S FAMILY, ITS NAME ALONE (lot 4 review, round 5: « Spot / perps pressure · Spot bid » wrote a setup's name
     #: as if it were a reading), each condition in the library's and the strategy page's words (`_part`)
-    cond = "".join(f'<div class="if">{h(fam)}</div>' + "".join(_part(v, row) for v in vs)
+    cond = "".join(f'<div class="if">{h(fam)}</div>' + "".join(_part(v, row, live) for v in vs)
                    for fam, vs in readings.by_family(conds))
     trig = (f'<div class="il"><span>{h(ui.UNIT_WORDS[idea["unit"]])} close · {ui.ago(idea["close_ms"])}'
             f'<small>{"above" if long else "below"} the {h(t["n"])}-candle {"high" if long else "low"}</small></span>'
             f'<b>{h(ui.price_text(t["close"]))}<small>{"&gt;" if long else "&lt;"} {h(ui.price_text(t["level"]))}</small></b></div>')
-    why = (f'<details class="iwhy"><summary><span>Why</span><b>{_trigger_words(idea)}</b></summary>'
-           f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger{" · Mainnet" if two else ""}</div>{trig}</details>')
-    return f'<div class="idea">{head}<div class="ib">{plan}{button}{why}</div></div>'
+    return (f'<details class="iwhy"><summary><span>Why</span><b>{_trigger_words(idea)}</b></summary>'
+            f'<div class="ig">Conditions</div>{cond}<div class="ig">Trigger{" · Mainnet" if two else ""}</div>{trig}</details>')
 
 
-#: AN IDEA'S END IN A SIGNAL'S WORDS (Strategies › Ideas mandate §3.5), never a trade's result: no P&L, no R, no colour of
-#: a gain or a loss. An idea not live, neither taken nor ended in its book, is its strategy's switched off, not yet judged
+#: AN IDEA'S END IN A SIGNAL'S WORDS (Strategies › Ideas mandate §3.5); its result, in R only, beside it (`result_of`,
+#: Vincent 2026-11-15) — never a P&L. An idea not live, neither taken nor ended in its book, is its strategy's switched off, not yet judged
 END_WORDS = {"stop": "Stop touched", "target": "Target touched", "validity": "Expired", "strategy_off": "Strategy off"}
 
 
@@ -190,13 +201,37 @@ def end_of(idea: dict) -> tuple:
             ui.at(int(at) // 3_600_000 * 3_600_000, "dhm") if at is not None else "")
 
 
-def ended_card(idea: dict) -> str:
-    """THE CARD OF THE IDEA ASKED, ENDED (§5.2): its strategy and side, « Ended », its reason and hour — no plan, no
-    button, no word nor colour of a result."""
+#: ITS RESULT'S CONVENTION, BEHIND A ⓘ (Vincent, 2026-11-09: secondary information behind a ⓘ)
+RESULT_TIP = "Taken at its Entry when the idea was given; fees and funding aside."
+
+
+def result_of(idea: dict) -> "tuple | None":
+    """AN ENDED IDEA'S RESULT IN R (Vincent, 2026-11-15: « ce serait bien de voir le résultat du trade »): taken at its
+    Entry when the idea was given, its Target touched gives its plan's R, its stop −1R; an expiry or a strategy off,
+    no trade's end: None. `(« +2.0R », its tone)` — nothing invented, no size, no fill."""
+    reason = (idea.get("end") or {}).get("reason")
+    if reason not in ("stop", "target"):
+        return None
+    p = idea["plan"]
+    e, s, t = D(str(p["entry"])), D(str(p["stop"])), D(str(p["target"]))
+    if e == s:
+        return None
+    r = abs(t - e) / abs(e - s) if reason == "target" else D(-1)
+    return (("+" if r >= 0 else "−") + f"{abs(r):.1f}R", "pos" if r >= 0 else "neg")
+
+
+def ended_card(idea: dict, row: "dict | None" = None) -> str:
+    """THE CARD OF THE IDEA ASKED, ENDED (§5.2): its strategy and side, « Ended », its reason and hour; then, to read,
+    its result in R (`result_of`), its plan and its why (Vincent, 2026-11-15: « quel intérêt d'afficher un bloc Idea
+    Ended si on ne peut pas voir le contenu du trade ? », « ce serait bien de voir le résultat du trade ») — no price, no
+    RR, no time left, no button."""
     words, at = end_of(idea)
     return (f'<div class="idea ended" role="status"><div class="ih"><b>{h(idea["name"])}</b>'
             f'<span>{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
-            f'<div class="ib">{_row("Ended", h(words) + (f" · {at}" if at else ""))}</div></div>')
+            f'<div class="ib">{_row("Ended", h(words) + (f" · {at}" if at else ""))}'
+            + (_row("Result", ui.info(RESULT_TIP) + f'<span class="{res[1]}">{res[0]}</span>') if (res := result_of(idea)) else "")
+            + f'{_levels(idea)}'
+            f'{_why(idea, row or {}, live=False)}</div></div>')
 
 
 def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", use: bool, lost: bool = False,
@@ -217,7 +252,7 @@ def block(coin: str, ideas, row: "dict | None", *, mark, chosen: "str | None", u
     sig = ("|".join(i["id"] for i in mine) + f"/{on or ''}" + ("/lost" if lost else "") + ("/use" if offered else "")
            + (f"/ended:{(ended.get('end') or {}).get('reason')}" if ended else ""))
     gone = ('<div class="idea gone" role="status"><div class="ih"><b>Idea not found</b></div></div>' if lost
-            else ended_card(ended) if ended else "")
+            else ended_card(ended, row) if ended else "")
     return (f'<div class="ideas" id="oiideas" data-sig="{h(sig)}">' + gone
             + "".join(card(i, row or {}, mark=mark, open_=i["id"] == on, use=use, price=price) for i in mine) + "</div>")
 
@@ -256,6 +291,7 @@ CSS = """
 .idea.ended .ih{cursor:default}.idea.ended .ih span{color:var(--oi-sub)}.idea.ended .ib{padding-bottom:6px}
 .idea.gone{border-style:dashed;background:none}.idea.gone .ih{cursor:default}.idea.gone .ih b{font-weight:500;color:var(--oi-sub)}.idea .ib{padding:0 14px 12px}.idea .cr{display:flex;justify-content:space-between;padding:6px 0;font-size:var(--oi-fs-md)}
 .idea .cr>span{color:var(--oi-sub)}.idea .btn.go{width:100%;margin:10px 0 6px}
+.idea .btn.go.sh{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
 .iwhy summary{display:flex;justify-content:space-between;gap:8px;padding:8px 0;cursor:pointer;list-style:none;
  color:var(--oi-sub);font-size:var(--oi-fs-sm)}.iwhy summary::-webkit-details-marker{display:none}
 .iwhy summary b{font-weight:500;color:var(--oi-text)}.iwhy .ig{margin:8px 0 2px;color:var(--oi-sub);font-size:var(--oi-fs-xs)}.idea.used .ib{display:none}.idea.used .ih .chev{transform:rotate(180deg)}.iwhy .if{margin:4px 0 0;color:var(--oi-dim);font-size:var(--oi-fs-xs)}

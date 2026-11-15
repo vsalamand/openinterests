@@ -54,7 +54,7 @@ def test_the_card_starts_with_the_decision_its_why_folded_with_its_trigger_in_vi
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
     assert "Short build-up · Breakdown Short" in text
     assert text.index("Entry ≥ $3,927.6") < text.index("Stop $3,990.1") < text.index("Target $3,802.6") \
-        < text.index("RR · gross ≈ 4.3") < text.index("Idea valid until Thu 13:00") < text.index("Use this plan") \
+        < text.index("RR · gross ≈ 4.3") < text.index("Time left Thu 13:00") < text.index("Copy trade") \
         < text.index("Why 4H close 13:00 · below $3,971.3")
     assert '<details class="iwhy">' in html and "<details class=\"iwhy\" open" not in html
     #: ONE INDICATOR A LINE, its value at the trigger and now
@@ -71,7 +71,7 @@ def test_one_idea_open_the_chosen_one_and_use_this_plan_only_while_the_block_pre
     other = _idea("long", id="y", name="Spot bid · Breakout")
     html = idea_card.block("xyz:GOLD", [_idea(), other], ROW, mark="3955", chosen="y", use=False)
     assert html.count('<div class="idea shut">') == 1 and html.count('aria-expanded="true" ') == 0
-    assert 'data-idea="y" aria-expanded="true"' in html and "Use this plan" not in html
+    assert 'data-idea="y" aria-expanded="true"' in html and "Copy trade" not in html
 
 
 def test_the_open_idea_on_the_chart():
@@ -186,3 +186,29 @@ def test_an_idea_says_its_age_and_its_instants_as_hyperliquid_and_pump_fun():
               "querySelectorAll:function(q){return q.indexOf('ago')>0?[e]:[];}};var window={};setInterval=function(){};"
               + ui.TIME_JS + ";console.log(e.textContent)")
         assert subprocess.run([node, "-e", js], capture_output=True, text=True).stdout.strip() == "3h ago"
+
+
+def test_an_idea_says_the_time_it_has_left_on_its_card_and_in_ideas():
+    """Vincent, 2026-11-15, Strategies › Ideas: « ce serait mieux d'avoir un time left » — its validity's end as the
+    time left, « 18h 25m left », its instant on hover; the card says it the same, « Time left 18h 25m ». Before the
+    browser's script, its instant (Paris)."""
+    import shutil, subprocess
+    from openinterests.research.momentum_breakout import ui
+    assert ui.left(1_762_948_800_000) == '<time data-left="1762948800000">Wed 13:00</time>'
+    assert ui.left(1_762_948_800_000, bare=True) == '<time data-left="1762948800000" data-bare>Wed 13:00</time>'
+    html = idea_card.block("xyz:GOLD", [_idea()], ROW, mark="3955.0", chosen=None, use=True)
+    assert f'<span>Time left</span><b>{ui.left(_idea()["valid_until_ms"], bare=True)}</b>' in html
+    assert "valid until" not in html
+    node = shutil.which("node")
+    if node:
+        def said(ms, bare=False):
+            js = ("var e={dataset:{left:String(Date.now()+" + str(ms) + ")" + (",bare:''" if bare else "") + "},"
+                  "textContent:'',title:''};var document={readyState:'complete',querySelectorAll:function(q){"
+                  "return q.indexOf('left')>0?[e]:[];}};var window={};setInterval=function(){};" + ui.TIME_JS
+                  + ";console.log(e.textContent+'|'+(e.title?'t':''))")
+            return subprocess.run([node, "-e", js], capture_output=True, text=True).stdout.strip()
+        assert said((18 * 60 + 25) * 60_000 + 30_000) == "18h 25m left|t"
+        assert said((18 * 60 + 25) * 60_000 + 30_000, bare=True) == "18h 25m|t"
+        assert said(42 * 60_000 + 30_000) == "42m left|t"
+        assert said(((4 * 24 + 23) * 60 + 59) * 60_000 + 30_000) == "4d 23h left|t"
+        assert said(-60_000) == "<1m left|t" and said(30_000) == "<1m left|t"
