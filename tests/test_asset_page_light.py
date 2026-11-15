@@ -190,3 +190,31 @@ def test_a_failed_read_of_the_facts_keeps_the_gestures_and_does_them_once_read(t
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_gestures_kept_through_failed_reads_are_done_first_when_a_later_read_succeeds(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of e1319782: its tries spent, a read succeeding later from the pointer left
+    the gestures kept stranded, a newer one done before them. Any read that succeeds does them first, in order."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        down = {"on": True}
+        p.route(re.compile(r".*/api/markets/facts$"), lambda r: r.abort() if down["on"] else r.continue_())
+        p.goto(srv.url() + "?from=0")
+        p.wait_for_selector(".lp .row.here")
+        p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click()")       # kept: lowest
+        p.wait_for_timeout(9_000)                                                          # every try spent
+        down["on"] = False
+        p.hover(".lp .ctitle")                                                             # a read from the pointer
+        p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=5_000)
+        p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click()")       # then: highest
+        p.wait_for_timeout(1000)
+        assert columns.load(s.root)["columns"][0]["order"] == "highest"
+        p.close()
+    finally:
+        srv.server.shutdown()

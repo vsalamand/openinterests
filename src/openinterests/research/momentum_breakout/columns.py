@@ -1694,17 +1694,17 @@ _GESTURES = 'B.addEventListener("click",function(e){var b=e.target.closest("[dat
 _LAZY = r"""var FULL=null;
 function full(){if(!D.full)return Promise.resolve();
   if(!FULL)FULL=fetch(D.full,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
-    .then(function(j){F=j.facts;D.full=null;}).catch(function(x){FULL=null;throw x;});return FULL;}
+    .then(function(j){F=j.facts;D.full=null;play();}).catch(function(x){FULL=null;throw x;});return FULL;}
 ["pointerover","touchstart","focusin"].forEach(function(k){B.addEventListener(k,function(e){
   if(D.full&&e.target.closest&&e.target.closest(".chd"))full().catch(function(){});},{passive:true});});
-//: EACH GESTURE MADE WHILE THEY ARE READ KEPT, IN ITS ORDER (Codex's adversarial review of 2fbbbf11: a second gesture,
+//: EACH GESTURE MADE WHILE THEY ARE READ KEPT, IN ITS ORDER, done by whichever read succeeds, before any newer one (Codex's adversarial review of 2fbbbf11: a second gesture,
 //: replayed on a button the first drew again, was lost): its act and its column, done on the pane as it then stands
 var Q=[];
 function play(){var q=Q;Q=[];q.forEach(function(x){var b=x.i==null?B.querySelector('.addcol [data-act="'+x.a+'"]')
     :B.querySelector('[data-col="'+x.i+'"] [data-act="'+x.a+'"]');if(b)b.click();});}
-//: A FAILED READ KEEPS THEM (Codex's adversarial review of 8f47c491: discarded): read again every 1.5 s, twenty times at
-//: most — then the next gesture asks again, the ones before it still kept
-function again(done,n){full().then(done,function(){if(n<20)setTimeout(function(){again(done,n+1);},1500);else R=null;});}
+//: A FAILED READ KEEPS THEM (Codex's adversarial review of 8f47c491: discarded): read again every 1.5 s, five times at
+//: most — then the next gesture, or the pointer on the header, asks again, the ones before it still kept
+function again(done,n){full().then(done,function(){if(n<5)setTimeout(function(){again(done,n+1);},1500);else R=null;});}
 var R=null;
 B.addEventListener("click",function(e){if(!D.full)return;var b=e.target.closest("[data-act]");if(!b)return;
   e.stopImmediatePropagation();e.preventDefault();var c=b.closest("[data-col]");
