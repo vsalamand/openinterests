@@ -1,0 +1,39 @@
+# EVERY BROWSER TEST, EACH NIGHT (Vincent, 2026-11-15: « J'autorise […] la voie nocturne des 428 tests navigateur […]
+# Aucun échec ne doit être masqué par une exclusion large »).
+# The journeys lane (`tests.yml`, `-m journey`) guards the critical journeys before each merge; this lane plays every
+# test that drives a browser (`-m browser`, set from the code by tests/conftest.py) on main, each night and on demand.
+# A skipped browser test fails it, as in the journeys lane: a journey not played is no proof. A failure is reported by
+# GitHub to the repository's owner; known failures are named one by one in their test (`xfail(strict=True)`), never by
+# an exclusion here. Cost measured 2026-11-15: about 13–15 min on two processes.
+name: browser-nightly
+
+on:
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv and Chromium
+        run: |
+          pip install uv
+          uv run --with playwright python -m playwright install --with-deps chromium
+      - name: Run every browser test
+        run: |
+          set -o pipefail
+          uv run --with pytest --with pyyaml --with playwright --with pillow --with pytest-xdist python -m pytest tests \
+            -q -rs --color=no --durations=20 -n 2 -m "browser and not sdk_contract" 2>&1 | tee /tmp/pytest-browser
+          if grep -qE "^SKIPPED " /tmp/pytest-browser; then
+            echo "::error::a browser test was SKIPPED — a test not played is no proof"
+            exit 1
+          fi

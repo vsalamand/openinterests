@@ -19,6 +19,7 @@ the historical validation itself left with the research engine on
 from __future__ import annotations
 
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -70,3 +71,39 @@ def _the_scenes_markets_are_quiet(request, monkeypatch):
     from decimal import Decimal
     from openinterests.research.momentum_breakout import profile
     monkeypatch.setattr(profile, "_volatility", lambda root, coin, now_ms: Decimal("0.000001"))
+
+
+def _drives_playwright(cache: dict, func) -> bool:
+    if func not in cache:
+        import inspect
+        try:
+            cache[func] = "playwright" in inspect.getsource(func)
+        except (OSError, TypeError):
+            cache[func] = False
+    return cache[func]
+
+
+def pytest_collection_modifyitems(config, items):
+    """EVERY BROWSER TEST NAMED (`browser`), FOR THE NIGHTLY LANE (Vincent, 2026-11-15: « la voie nocturne des 428 tests
+    navigateur […] Aucun échec ne doit être masqué par une exclusion large »): a test whose own body or one of whose
+    fixtures drives Playwright — the shared `browser` fixture, a page fixture, a Chromium it launches itself. Read from the
+    code, never from a list; a unit test beside them in the same module is not one."""
+    cache: dict = {}
+    modules: dict = {}
+    for item in items:
+        #: AND EVERY TEST OF A MODULE THAT DRIVES PLAYWRIGHT ITSELF (a helper that is no fixture launches it): a few unit
+        #: tests ride along at night, never a browser test left out
+        path = str(getattr(item, "fspath", ""))
+        if path not in modules:
+            try:
+                modules[path] = "playwright" in Path(path).read_text(encoding="utf-8")
+            except OSError:
+                modules[path] = False
+        if modules[path]:
+            item.add_marker(pytest.mark.browser)
+            continue
+        func = getattr(item, "function", None)
+        defs = getattr(getattr(item, "_fixtureinfo", None), "name2fixturedefs", None) or {}
+        if (func is not None and _drives_playwright(cache, func)) or any(
+                _drives_playwright(cache, d.func) for ds in defs.values() for d in ds):
+            item.add_marker(pytest.mark.browser)
