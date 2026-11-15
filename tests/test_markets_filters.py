@@ -539,12 +539,10 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
 
 # -- the setting kept, never an older page's (Vincent, 2026-11-09) ---------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="product defect, not a stale test: the page adopting at its opening a setting kept "
-                   "since it was written loses its phone's column (`adopt` sets `phone=tabOf(o)`, null without a tab "
-                   "chosen, and `landing` is not run again — 2da1addd): the server writes `rd ph` on column 0, the "
-                   "script none, and at 400 px no column shows at all — issue #1342")
 def test_a_page_written_before_a_save_shows_the_setting_kept(tmp_path, browser):
-    """Back from an asset, the minute's page still held the column changed a moment ago: it now asks the setting kept."""
+    """Back from an asset, the minute's page still held the column changed a moment ago: it now asks the setting kept —
+    and keeps showing a column on a phone (issue #1342: adopted at the opening, the setting lost the phone's column, none
+    shown at 400 px)."""
     scene = Scene(tmp_path)                                            # the page written now, the default columns
     kept = columns.load(scene.root)["columns"]
     kept[1] = {"metric": "volume_usd", "order": "highest", "window": "24h"}
@@ -552,6 +550,37 @@ def test_a_page_written_before_a_save_shows_the_setting_kept(tmp_path, browser):
     p = _open(browser, scene.serve())
     p.wait_for_function("oiColumns.config().columns[1].metric==='volume_usd'", timeout=5000)
     _same_as_the_server(p, scene)
+
+
+def test_a_phone_s_column_gone_from_the_setting_kept_gives_way_to_its_landing_never_to_none(tmp_path, browser):
+    """Issue #1342, its other branch: the phone showed its fourth column; the setting kept since has two — the phone
+    shows one of them (its landing), never none."""
+    scene = Scene(tmp_path)
+    kept = columns.load(scene.root)["columns"]
+    scene.keep_columns(kept[:2], at_ms=CAP["t_ms"] + 5)                 # two columns, saved after the page was written
+    p = scene_browser = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.add_init_script("try{localStorage.setItem('oiTab.mine','3')}catch(e){}")
+    p.goto(scene.serve())
+    p.wait_for_function("oiColumns.config().columns.length === 2", timeout=5000)
+    _settled(p)
+    assert p.evaluate("document.querySelectorAll('.board section.rd.ph').length") == 1
+    scene_browser.close()
+
+
+def test_a_phone_keeps_one_column_through_the_minute_s_refresh_in_place(tmp_path, browser):
+    """Codex's adversarial review of the fix of #1342: the minute's refresh in place adopts the setting too
+    (`oiColumns.refresh`) — without a tab chosen it left the phone with no column. Every adoption keeps the column shown."""
+    scene = Scene(tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(scene.serve())
+    _settled(p)
+    assert p.evaluate("document.querySelectorAll('.board section.rd.ph').length") == 1
+    p.evaluate("oiColumns.refresh(JSON.parse(document.getElementById('oidata').textContent))")
+    _settled(p)
+    assert p.evaluate("document.querySelectorAll('.board section.rd.ph').length") == 1
+    p.close()
 
 
 def _asset_scene(tmp_path):
