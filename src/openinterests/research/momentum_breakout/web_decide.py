@@ -113,6 +113,12 @@ COLUMNS_PATH = "/api/markets/columns"
 SCOPE_PATH = "/api/markets/scope"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
+
+
+def asset_page_facts_path() -> str:
+    """Where an asset's pane reads the rest of Markets' facts (`asset_page.FACTS_PATH`)."""
+    from .asset_page import FACTS_PATH
+    return FACTS_PATH
 #: LEAVING AN ASSET'S PAGE (Vincent's test, 2026-11-08): its preparation dropped
 LEAVE_PATH = "/api/asset/leave"
 #: WHERE A MOVE STANDS (manual trade mandate §0decies, M3/M7): the page follows its request until the exchange holds it
@@ -1235,6 +1241,13 @@ class Desk:
             if key[0] is not None:
                 self._left = left
         return cap, bases, extra, left[1]
+
+    def markets_facts(self) -> dict:
+        """MARKETS' FACTS WHOLE, AS AN ASSET'S PANE DRAWS FROM THEM (`asset_page.FACTS_PATH`): the kept left table's
+        (`_left_table`), read when the pane is about to change — its page carries its column's only."""
+        from . import columns
+        _cap, _bases, _extra, (table, per) = self._left_table(Path(self.service._momentum), int(self.clock() * 1000))
+        return {"facts": per if per is not None else columns.per_market(table)}
 
     def _follow(self, plan_id) -> dict:
         """A TRADE'S STATE FOR ITS ASSET'S PAGE, manual or a strategy's: the desk's own (`state`), with its position's
@@ -2998,6 +3011,8 @@ def _handler(desk: Desk):
             if url.path == COLUMNS_PATH:
                 from . import columns
                 return self._send(200, {"ok": True, **columns.load(desk.service._momentum)})
+            if url.path == asset_page_facts_path():
+                return self._send(200, desk.markets_facts())
             if url.path == ASSET_VIEW_PATH:
                 q = parse_qs(url.query)
                 coin = (q.get("coin") or [""])[0]

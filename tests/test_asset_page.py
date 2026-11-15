@@ -177,6 +177,8 @@ class Served:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"),
                                                         q.get("closed")), "text/html")
+                if u.path == "/api/markets/facts":
+                    return self._send(200, desk.markets_facts())
                 if u.path == "/api/asset/view":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     #: THE PAGE'S IDEAS ASKED WITH ITS VIEW (Strategies › Ideas mandate §5.2), as the desk's route

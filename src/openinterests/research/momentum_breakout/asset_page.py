@@ -38,6 +38,10 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
 
 
+#: WHERE AN ASSET'S PANE READS THE REST OF MARKETS' FACTS (`columns.data`, `full`; the desk's `markets_facts`)
+FACTS_PATH = "/api/markets/facts"
+
+
 def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False, now_px=None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
@@ -1282,7 +1286,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
                                                        scope=cfg.get("scope"), cats_read=cats)) if shown else "")
             + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
                                       off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
-                                      ideas=live, strategies=strategies, untraded=untraded)
+                                      ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)
             + f"<script>{markets_filters.SCRIPT}</script></aside>")
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
