@@ -114,7 +114,7 @@ def test_a_page_left_open_reads_its_ideas_at_its_minute_the_card_gives_way_to_th
     #: the list on the left read again: the Short taken has left it, no row marked, the filters applied again
     p.wait_for_function("() => !document.querySelector('.lp a.irow[data-idea=\"avax-short\"]')", timeout=5000)
     assert _rows(p) == ["avax-long"] and p.query_selector(".lp a.irow.here") is None
-    assert p.inner_text(".lp .cdsc") == "All strategies"
+    assert p.inner_text(".lp .cdsc") == "Followed"
     _shot(p, "c-minute-gave-way-1280.png")
     srv.server.shutdown()
 

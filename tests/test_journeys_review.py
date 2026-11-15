@@ -415,6 +415,13 @@ def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_pat
     assert not p.is_visible(".idea.used .ib")
     assert p.evaluate("document.getElementById('oiprep').classList.contains('flash')")
     assert p.evaluate("!!document.activeElement && document.activeElement.closest('#oiprep') !== null")
+    #: FOLDED, NEVER LOCKED (Vincent, 2026-11-15, BERA: « je ne peux pas déplier le bloc idea »): its header unfolds the
+    #: card the plan came from, and folds it again — it says which
+    assert p.get_attribute(".idea.used .ih", "aria-expanded") == "false"
+    p.click(".idea .ih")
+    assert p.is_visible(".idea .ib") and p.get_attribute(".idea .ih", "aria-expanded") == "true"
+    p.click(".idea .ih")
+    assert not p.is_visible(".idea .ib") and p.get_attribute(".idea .ih", "aria-expanded") == "false"
     srv.server.shutdown()
 
 

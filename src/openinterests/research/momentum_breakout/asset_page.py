@@ -1343,6 +1343,12 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
   var u=new URL(location.href);u.searchParams.set("idea",b.dataset.idea);location.replace(u.toString());});
+//: THE OPEN CARD, FOLDED, NEVER LOCKED (Vincent, 2026-11-15: « je ne peux pas déplier le bloc idea »): its header folds
+//: and unfolds it in place, and says which
+function fold(card,shut){card.classList.toggle("used",shut);var b=card.querySelector("button.ih");
+  if(b)b.setAttribute("aria-expanded",shut?"false":"true");}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea:not(.shut) button.ih");if(!b)return;
+  var c=b.closest(".idea");fold(c,!c.classList.contains("used"));});
 var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
 var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null;
 //: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
@@ -1418,7 +1424,7 @@ function post(changes,say,done){Object.keys(changes).forEach(function(k){pending
 document.addEventListener("click",function(e){var u=e.target.closest&&e.target.closest("[data-use]");if(!u||u.disabled)return;
   var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}var card=u.closest(".idea");
   //: after the answer has redrawn the block (its callbacks run just before), never on the block it replaces
-  post(plan,null,function(){setTimeout(function(){if(card)card.classList.add("used");var b=document.getElementById("oiprep");if(!b)return;
+  post(plan,null,function(){setTimeout(function(){if(card)fold(card,true);var b=document.getElementById("oiprep");if(!b)return;
     var still=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;b.classList.add("flash");
     setTimeout(function(){b.classList.remove("flash");},1600);b.scrollIntoView({block:"nearest",behavior:still?"auto":"smooth"});
     var go=b.querySelector(".go:not([disabled])");if(go)go.focus({preventScroll:true});},0);});});

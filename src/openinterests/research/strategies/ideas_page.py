@@ -2,8 +2,8 @@
 ideas of the strategies in service, as Markets and the asset read them (`momentum_breakout.pages.trade_ideas`), in two
 columns on a desktop — Long, Short —, two tabs on a phone; a row the market and its price, live, Markets' tag of what
 it holds, the strategy, the reason as the idea's card says it, the signal's age and its validity's end — never an RR, no
-button: the whole row opens the asset on this idea. « Followed » and the strategies' menu filter it in the page: the
-address's filters first, else the device's last choice, else everything. The minute's render writes it; the shell's
+button: the whole row opens the asset on this idea. It shows the strategies followed; the strategies' menu narrows it
+in the page: the address's choice first, else the device's last, else the strategies followed (Vincent, 2026-11-15). The minute's render writes it; the shell's
 minute swaps its columns in place (`window.oiInPlace`), the filters and the scroll kept.
 
 A renderer: it reads the ideas, the capture, the follows and Markets' states; it writes nothing, orders nothing."""
@@ -133,7 +133,7 @@ def row(idea: dict, *, mark, state: str) -> str:
             f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}">'
             f'{ui.logo(idea["coin"])}<div class="inm name">{ui.name(idea["coin"])}{columns.tag(state)}</div>{px}'
             f'<div class="ist">{h(idea["name"])}</div><div class="iwy sub">{h(reason(idea))}</div>'
-            f'<div class="iag sub">{ui.ago(idea["close_ms"])}</div><div class="ivu sub">{idea_card._until(idea)}</div></a>')
+            f'<div class="iag sub">{ui.ago(idea["close_ms"])}</div><div class="ivu sub">{ui.left(idea["valid_until_ms"])}</div></a>')
 
 
 def ended_row(idea: dict) -> str:
@@ -151,7 +151,7 @@ def ended_row(idea: dict) -> str:
 def page(root, *, now_ms: int) -> str:
     """THE PAGE (§2, §3): « Strategies », the selector, the filters' bar, the phone's tabs, the two columns — each its
     header « Long · n », its rows, « No ideas » and the next close when it shows none, its foot the ideas Testnet does
-    not trade —; in their place « You follow no strategy » for « Followed » with none followed, « No ideas match » and
+    not trade —; in their place « You follow no strategy » with none followed, « No ideas match » and
     « Clear filters » when the filters leave nothing (§3.6); « Browse Library » when no idea is live. Written
     unfiltered: the script applies the filters at once."""
     got = read(root, now_ms)
@@ -163,7 +163,7 @@ def page(root, *, now_ms: int) -> str:
                            state=got["states"].get(i["coin"], "")) for i in mine)
         cols += (f'<section class="icol" data-side="{side}">'
                  f'<div class="ich"><span><b class="{tone}">{word}</b> · <span data-n>{len(mine)}</span></span>'
-                 '<span>Strategy</span><span>Signal · valid until</span></div>'
+                 '<span>Strategy</span><span>Signal · time left</span></div>'
                  f'<div class="irows">{rows}</div>'
                  f'<div class="cempty" data-empty="none"{"" if not mine else " hidden"}><b>No ideas</b>'
                  + (f'<span class="sub">Next close {ui.at(got["next"][side])}</span>' if side in got["next"] else "")
@@ -182,9 +182,9 @@ def page(root, *, now_ms: int) -> str:
     browse = ('<div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a></div>'
               if not got["listed"] and not got["ended"] else "")
     return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") + "</div>"
-            '<div class="ibar"><button type="button" class="gch" data-f="followed" aria-pressed="false">'
-            f'Followed <em data-lfn>{len(got["followed"])}</em></button>'
-            f'<button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">All strategies{CHEV}</button>'
+            #: ONE FILTER, THE STRATEGIES FOLLOWED FIRST (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de
+            #: filtres » ; « j'ai unfollow les 3 strategies et pourtant la page Ideas n'a pas bougé »)
+            f'<div class="ibar"><button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">Followed{CHEV}</button>'
             #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
             f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
             f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
@@ -206,25 +206,27 @@ CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6
 JS = r"""(function(){
 var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
-var D=data(),F={followed:false,strategies:[]},TAB=null,P=null,SC=null;
+var D=data(),F={strategies:[]},TAB=null,P=null,SC=null;
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("followed")&&!q.has("strategy"))return null;
-  return {followed:q.get("followed")==="1",strategies:(q.get("strategy")||"").split(",").filter(Boolean)};}
+function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("strategy"))return null;
+  return {strategies:(q.get("strategy")||"").split(",").filter(Boolean)};}
 function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object")
-  return {followed:!!k.followed,strategies:Array.isArray(k.strategies)?k.strategies:[]};}catch(e){}return null;}
+  return {strategies:Array.isArray(k.strategies)?k.strategies:[]};}catch(e){}return null;}
 F=fromUrl()||kept()||F;
 //: A STRATEGY NO LONGER IN SERVICE (switched off, an old link) is no choice: never « 1 strategies » over nothing
 F.strategies=F.strategies.filter(function(x){return D.strategies.some(function(s){return s.id===x;});});
 function choose(n){F=n;try{localStorage.setItem("oi.ideas",JSON.stringify(F));}catch(e){}
-  var q=[];if(F.followed)q.push("followed=1");if(F.strategies.length)q.push("strategy="+F.strategies.map(encodeURIComponent).join(","));
-  try{history.replaceState(null,"",location.pathname+(q.length?"?"+q.join("&"):""));}catch(e){}apply();}
+  var q=F.strategies.length?"?strategy="+F.strategies.map(encodeURIComponent).join(","):"";
+  try{history.replaceState(null,"",location.pathname+q);}catch(e){}apply();}
 function known(){return D.strategies.map(function(s){return s.id;});}
-//: THE STRATEGIES THE FILTERS LET IN: the menu's choice (none, every one) among those in service, the followed only
-function admitted(){var ids=known();if(F.strategies.length)ids=ids.filter(function(x){return F.strategies.indexOf(x)>=0;});
-  if(F.followed)ids=ids.filter(function(x){return D.followed.indexOf(x)>=0;});return ids;}
-function offered(){return D.strategies.filter(function(s){return !F.followed||D.followed.indexOf(s.id)>=0;});}
+//: THE STRATEGIES SHOWN: the menu's choice among those in service — a link from Library may name one not followed —,
+//: none chosen, those followed (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et pourtant la page Ideas n'a
+//: pas bougé et affiche toujours les stratégies comme si je les follow, ainsi que les trade ideas »)
+function admitted(){var ids=known(),of=F.strategies.length?F.strategies:D.followed;
+  return ids.filter(function(x){return of.indexOf(x)>=0;});}
+function offered(){return D.strategies.filter(function(s){return D.followed.indexOf(s.id)>=0||F.strategies.indexOf(s.id)>=0;});}
 function count(id){var n=0;[].forEach.call(R.querySelectorAll(".irow"),function(r){if(r.dataset.s===id)n++;});return n;}
-function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={};
+function apply(){var ids=admitted(),none=!F.strategies.length&&!D.followed.length,shown={};
   ["long","short"].forEach(function(side){var c=R.querySelector('.icol[data-side="'+side+'"]');if(!c)return;
     var rs=c.querySelectorAll(".irow"),n=0;[].forEach.call(rs,function(r){var on=ids.indexOf(r.dataset.s)>=0;r.hidden=!on;if(on)n++;});
     shown[side]=n;c.querySelector(".ich [data-n]").textContent=n;
@@ -233,30 +235,28 @@ function apply(){var ids=admitted(),none=F.followed&&!D.followed.length,shown={}
     f.hidden=!off;f.querySelector("[data-n]").textContent=off;
     var t=R.querySelector('.itabs [data-tab="'+side+'"] [data-n]');if(t)t.textContent=n;});
   //: THE FILTERS LEAVE NOTHING (§3.6): one « No ideas match », « Clear filters », in place of the columns
-  var match=!none&&!(shown.long+shown.short)&&R.querySelectorAll(".irow").length>0;
+  var match=F.strategies.length>0&&!(shown.long+shown.short)&&R.querySelectorAll(".irow").length>0;
   R.querySelector(".icols").hidden=none||match;R.querySelector(".itabs").hidden=none||match;
   R.querySelector('[data-state="none"]').hidden=!none;R.querySelector('[data-state="match"]').hidden=!match;
   var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){var s=r.dataset.s;
-    r.hidden=!((!F.strategies.length||F.strategies.indexOf(s)>=0)&&(!F.followed||D.followed.indexOf(s)>=0));if(!r.hidden)en++;});
+    r.hidden=ids.indexOf(s)<0;if(!r.hidden)en++;});
     E.hidden=none||!en;E.querySelector("summary [data-n]").textContent=en;}
-  var fo=document.querySelector('[data-f="followed"]');fo.setAttribute("aria-pressed",F.followed?"true":"false");fo.classList.toggle("on",F.followed);
-  var fn=fo.querySelector("[data-lfn]");if(fn)fn.textContent=D.followed.length;
   var st=document.querySelector('[data-f="strategies"]'),pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;});
-  st.firstChild.textContent=!F.strategies.length?"All strategies":pick.length===1?pick[0].name:F.strategies.length+" strategies";
+  st.firstChild.textContent=!F.strategies.length?"Followed":pick.length===1?pick[0].name:F.strategies.length+" strategies";
   st.classList.toggle("on",F.strategies.length>0);
   if(TAB===null){try{TAB=localStorage.getItem("oi.ideas.tab");}catch(e){}if(TAB!=="long"&&TAB!=="short")TAB=shown.long||!shown.short?"long":"short";}
   //: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list on the left shows what this page shows
-  var fq=(F.followed?"&followed=1":"")+(F.strategies.length?"&strategy="+F.strategies.map(encodeURIComponent).join(","):"");
+  var fq=F.strategies.length?"&strategy="+F.strategies.map(encodeURIComponent).join(","):"";
   [].forEach.call(R.querySelectorAll("[data-base]"),function(r){r.setAttribute("href",r.dataset.base+fq);});
   tab(TAB);if(P)menu();}
 function tab(side){[].forEach.call(R.querySelectorAll(".itabs [data-tab]"),function(b){b.setAttribute("aria-selected",b.dataset.tab===side?"true":"false");});
   [].forEach.call(R.querySelectorAll(".icol"),function(c){c.classList.toggle("on",c.dataset.side===side);});}
 function shut(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
 function menu(){var a=document.querySelector('[data-f="strategies"]'),all=!F.strategies.length,fresh=!P;
-  var list=offered(),total=0;list.forEach(function(s){if(admittedBy(s.id))total+=count(s.id);});
-  var html='<div class="ph3">Strategies</div><div class="plist gck">'+'<button type="button" data-st="" class="'+(all?"on":"")+'">All<span class="n">'+total
+  var list=offered(),total=0;D.followed.forEach(function(x){total+=count(x);});
+  var html='<div class="ph3">Strategies</div><div class="plist gck">'+'<button type="button" data-st="" class="'+(all?"on":"")+'">All followed<span class="n">'+total
     +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=F.strategies.indexOf(s.id)>=0;
-    return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+(admittedBy(s.id)?count(s.id):0)
+    return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+count(s.id)
       +'</span><span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>";
   if(!fresh){P.innerHTML=html;return;}
   P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label","Strategies");P.innerHTML=html;
@@ -264,13 +264,11 @@ function menu(){var a=document.querySelector('[data-f="strategies"]'),all=!F.str
   else{var r=a.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;P.style.top=(window.scrollY+r.bottom+6)+"px";
     P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";}
   P.onclick=function(e){e.stopPropagation();var b=e.target.closest("[data-st]");if(!b)return;var id=b.dataset.st,s=F.strategies.slice(),i=s.indexOf(id);
-    if(!id)s=[];else if(i>=0)s.splice(i,1);else s.push(id);choose({followed:F.followed,strategies:s});};}
-//: A STRATEGY'S COUNT, WHAT THE OTHER FILTERS LEAVE OF IT: « Followed » on, a strategy not followed leaves none
-function admittedBy(id){return !F.followed||D.followed.indexOf(id)>=0;}
+    if(!id)s=[];else if(i>=0)s.splice(i,1);else s.push(id);choose({strategies:s});};}
 document.addEventListener("click",function(e){if(!e.target.closest)return;
-  var f=e.target.closest("[data-f]");if(f&&f.dataset.f==="followed"){choose({followed:!F.followed,strategies:F.strategies});return;}
+  var f=e.target.closest("[data-f]");
   if(f){e.preventDefault();if(P)shut();else menu();return;}
-  if(e.target.closest("[data-clear]")){shut();choose({followed:false,strategies:[]});return;}
+  if(e.target.closest("[data-clear]")){shut();choose({strategies:[]});return;}
   var t=e.target.closest(".itabs [data-tab]");if(t){TAB=t.dataset.tab;try{localStorage.setItem("oi.ideas.tab",TAB);}catch(x){}tab(TAB);return;}
   if(P&&!P.contains(e.target))shut();});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
@@ -290,7 +288,7 @@ CSS = """<style>
 .sview a{color:var(--oi-sub);font-size:var(--oi-fs-sm);padding:5px 12px;border-radius:7px}
 .sview a[aria-current=page]{background:var(--oi-chip);color:var(--oi-text)}
 .ibar{display:flex;align-items:center;gap:8px;margin-top:14px}.ibar .gch .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2}
-.ibar .gch.on .chev{stroke:var(--oi-up)}.ibar .gch[data-f=followed]{padding-right:12px}
+.ibar .gch.on .chev{stroke:var(--oi-up)}
 .icap{margin-left:auto;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap}.icap .inet i{font-style:normal}
 .icols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
 .icol{border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel);overflow:hidden}

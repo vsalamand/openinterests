@@ -71,11 +71,20 @@ def test_no_live_idea_the_ended_section_in_place_of_browse_library(tmp_path):
 
 
 @pytest.mark.parametrize("reason", list(REASONS))
-def test_the_asset_s_ended_card_its_reason_and_hour_no_plan_no_button(reason):
+def test_the_asset_s_ended_card_its_reason_and_hour_its_plan_to_read_no_button(reason):
+    """Vincent, 2026-11-15, BNB: « quel intérêt d'afficher un bloc Idea Ended si on ne peut pas voir le contenu du
+    trade ? » — its plan and its why, to read: no price, no RR, no time left, no plan to use, still no result."""
     idea = dict(an_idea("BTC", level="98000"), end={"reason": reason, "at_ms": NOW - 3 * H})
     html = _page(idea=idea["id"], asked=mpages.ENDED, ended=idea)
-    card = re.search(r'<div class="idea ended".*?</div></div>', html, re.S).group(0)
-    assert f"Ended {REASONS[reason]} · " in _text(card) and ui.at(NOW // H * H - 3 * H, "dhm") in card
+    card = re.search(r'<div class="idea ended".*?</details></div></div>', html, re.S).group(0)
+    said = _text(card)
+    assert f"Ended {REASONS[reason]} · " in said and ui.at(NOW // H * H - 3 * H, "dhm") in card
+    p = idea["plan"]
+    assert said.index("Ended") < said.index(f"Entry ≥ {_text(ui.price_text(p['entry']))}") \
+        < said.index(f"Stop {_text(ui.price_text(p['stop']))}") < said.index(f"Target {_text(ui.price_text(p['target']))}") \
+        < said.index("Why")
+    assert '<details class="iwhy">' in card and "Trigger" in card
+    assert not any(w in said for w in ("RR", "price", "Time left", "Funding", "valid until"))
     assert "<button" not in card and not RESULT.search(card) and "Use this plan" not in html
     assert _opened(html) == [] and "Idea not found" not in html
 
@@ -94,7 +103,7 @@ def test_a_strategy_switched_off_before_its_book_says_so_the_hour_the_register_k
     fate, idea = mpages.requested(root, an_idea("ARB")["id"], "ARB")
     assert fate == mpages.ENDED and idea["end"] == {"reason": "strategy_off", "at_ms": off}
     assert hour in idea_card.ended_card(idea)
-    assert _text(idea_card.ended_card(dict(idea, end=None))).endswith("Ended Strategy off")
+    assert "Ended Strategy off Entry" in _text(idea_card.ended_card(dict(idea, end=None)))
 
 
 def test_an_idea_that_ends_with_the_page_open_its_card_ends_the_preparation_kept(tmp_path, sdk_types):
@@ -138,14 +147,13 @@ def test_ideas_ended_section_folded_then_a_row_opens_the_asset_s_ended_card(tmp_
         p.evaluate("localStorage.clear()")
         p.reload()
         assert p.is_visible(".iend summary") and not p.is_visible(".erow")          # folded
-        assert p.inner_text(".iend summary").split() == ["Ended", "·", "24h", "2"]
+        #: a strategy not followed: its end neither (Vincent, 2026-11-15)
+        assert p.inner_text(".iend summary").split() == ["Ended", "·", "24h", "1"]
         p.click(".iend summary")
-        assert p.is_visible(".erow") and _fits(p, ".erow > *")
+        assert p.is_visible(".erow") and _fits(p, ".erow > *") and not p.is_visible(f'.erow[data-idea="{btc["id"]}"]')
         _shot(p, f"e-ended-{width}.png")
-        p.click('[data-f="followed"]')                                   # a strategy not followed: its end too
-        assert p.inner_text(".iend summary [data-n]") == "1" and not p.is_visible(f'.erow[data-idea="{btc["id"]}"]')
         p.click(f'.erow[data-idea="{avax["id"]}"]')
-        p.wait_for_url(re.compile(r"/asset/avax/\?idea=.*&from=ideas&followed=1$"))
+        p.wait_for_url(re.compile(r"/asset/avax/\?idea=.*&from=ideas$"))
         card = p.inner_text(".idea.ended")
         assert "Stop touched" in card and "Use this plan" not in p.inner_text(".dside")
         assert p.query_selector('.idea [aria-expanded="true"]') is None and _fits(p, ".idea.ended .cr")
