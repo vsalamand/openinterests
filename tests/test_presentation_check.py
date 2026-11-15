@@ -78,3 +78,18 @@ def test_the_hooks_are_declared_for_the_session_and_before_each_page():
     assert any("session_rules.py" in h["command"] for e in hooks["SessionStart"] for h in e["hooks"])
     pre = [e for e in hooks["PreToolUse"] if e.get("matcher") == "Artifact"]
     assert pre and "presentation_check.py\" hook" in pre[0]["hooks"][0]["command"]
+
+
+@pytest.mark.parametrize("ask", ["Vincent, peux-tu valider cette option ?", "Je te laisse trancher entre A et B.",
+                                 "Décide du seuil", "Approuves-tu ce choix ?", "Quelle option choisis-tu ?"])
+def test_any_explicit_request_to_decide_needs_its_box(tmp_path, ask):
+    """Codex's review of the list's PR: « peux-tu valider » passed without a box."""
+    assert _hook(tmp_path, f"<p>{ask}</p>").returncode == 2
+
+
+def test_the_lines_count_only_inside_the_box(tmp_path):
+    """Codex's review: an empty box, its lines elsewhere on the page, passed."""
+    lines = "".join(f'<p data-check="{k}">un fait</p>' for k in KEYS)
+    assert _hook(tmp_path, '<p>À ratifier</p><div id="oi-checklist"></div>' + lines).returncode == 2
+    nested = '<p>À ratifier</p><section id="oi-checklist"><div>' + lines + "</div></section>"
+    assert _hook(tmp_path, nested).returncode == 0

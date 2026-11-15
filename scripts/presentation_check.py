@@ -16,13 +16,14 @@ import json
 import re
 import sys
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 START, END = "<!-- checklist -->", "<!-- /checklist -->"
-#: A PAGE THAT ASKS VINCENT TO DECIDE: its words, as the pages have said it
-ASKS = re.compile(r"(ta décision|tes décisions|attend ta|à valider|à ratifier|ratifier|ratifies|valides-tu|"
-                  r"je recommande|recommandation)", re.I)
+#: A PAGE THAT ASKS VINCENT TO DECIDE — any word of deciding, validating, ratifying, choosing, approving or recommending
+#: (Codex's review: « peux-tu valider » passed); a page saying none of them asks nothing
+ASKS = re.compile(r"(décision|décide|valid|ratifi|tranch|choisi|choix|approuv|recommand|arbitr)", re.I)
 
 
 def checklist(root=ROOT) -> list:
@@ -41,18 +42,45 @@ def _text(html: str) -> str:
     return unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", html))))
 
 
+class _Box(HTMLParser):
+    """The text of each `data-check` line INSIDE the element `id="oi-checklist"` (Codex's review: lines elsewhere on the
+    page counted for an empty box)."""
+    VOID = {"br", "img", "hr", "input", "meta", "link", "source", "wbr", "col", "area", "base", "embed", "param", "track"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth, self.lines, self.key, self.key_depth = 0, {}, None, 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if self.depth == 0:
+            if a.get("id") == "oi-checklist" and tag not in self.VOID:
+                self.depth = 1
+            return
+        if tag in self.VOID:
+            return
+        self.depth += 1
+        if self.key is None and a.get("data-check"):
+            self.key, self.key_depth = a["data-check"], self.depth
+            self.lines.setdefault(self.key, "")
+
+    def handle_endtag(self, tag):
+        if self.depth == 0 or tag in self.VOID:
+            return
+        if self.key is not None and self.depth == self.key_depth:
+            self.key = None
+        self.depth -= 1
+
+    def handle_data(self, data):
+        if self.key is not None:
+            self.lines[self.key] += data
+
+
 def missing(html: str, keys) -> list:
     """The keys whose line is absent or empty in the page's box; every key when there is no box."""
-    m = re.search(r'id="oi-checklist"', html)
-    if not m:
-        return list(keys)
-    box = html[m.start():]
-    out = []
-    for k in keys:
-        line = re.search(r'data-check="%s"[^>]*>(.*?)</' % re.escape(k), box, re.S)
-        if not line or not _text(line.group(1)).strip():
-            out.append(k)
-    return out
+    box = _Box()
+    box.feed(html)
+    return [k for k in keys if not box.lines.get(k, "").strip()]
 
 
 def judge(html: str, root=ROOT) -> "str | None":
