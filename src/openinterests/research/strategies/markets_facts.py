@@ -111,9 +111,11 @@ def _save(root, coin, interval, rows: list, full_ms: int) -> None:
     p = _path(root, coin, interval)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.tmp")
+    #: ONE WRITE (2026-11-15): `json.dump` into the gzip file wrote each token apart — half of the heavy hour's time
+    text = json.dumps({"full_ms": full_ms, "rows": [{k: (str(v) if k in "ohlcv" else v) for k, v in r.items()}
+                                                    for r in rows[-keep(interval):]]}, separators=(",", ":"))
     with gzip.open(tmp, "wt") as f:
-        json.dump({"full_ms": full_ms, "rows": [{k: (str(v) if k in "ohlcv" else v) for k, v in r.items()}
-                                                for r in rows[-keep(interval):]]}, f, separators=(",", ":"))
+        f.write(text)
     os.replace(tmp, p)
 
 
