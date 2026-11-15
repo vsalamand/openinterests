@@ -1155,7 +1155,8 @@ class Desk:
         #: ITS ACCOUNT CHIP AND ITS DOT, as every page of the minute's render (Portfolio mandate rev. 3 §1.1)
         with self.service.display_reads(), ui.account(self._account(), profile.risk_steps(root)):
             self._prime(coin)
-            return self._asset_page(coin, root, origin, trade, idea, closed)
+            page = self._asset_page(coin, root, origin, trade, idea, closed)
+        return ui.seed_now(page, int(self.clock() * 1000))
 
     def _asset_page(self, coin, root, origin, trade, idea=None, closed=None) -> str:
         from openinterests.research.spot import lists

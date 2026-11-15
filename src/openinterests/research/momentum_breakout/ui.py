@@ -1021,6 +1021,12 @@ def seed_script(now_px, net: str, now_ms: int) -> str:
     return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";</script>"
 
 
+def seed_now(page: str, now_ms: int) -> str:
+    """THE DESK'S TIME AS THE PAGE LEAVES IT (Codex's adversarial review of 8f47c491: taken before the page's work, seconds
+    of it made the browser's clock run behind and a price live past its 15 s): `window.oiNow`'s « now », set last."""
+    return re.sub(r'(<script>window\.oiNow=\{[^<]*?"now":)-?\d+', lambda m: m.group(1) + str(int(now_ms)), page, count=1)
+
+
 def logo(coin: str) -> str:
     return (f'<img class="logo" src="{h(LOGO.format(coin))}" alt="" loading="lazy" '
             f'onerror="this.style.visibility=\'hidden\'">')

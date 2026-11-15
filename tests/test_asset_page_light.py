@@ -161,3 +161,32 @@ def test_gestures_made_while_the_facts_are_read_are_all_done_in_order(tmp_path, 
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_failed_read_of_the_facts_keeps_the_gestures_and_does_them_once_read(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 8f47c491: a failed read discarded the gestures made meanwhile. They are kept, the
+    read tried again, each done once, in order."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        tries = []
+
+        def first_fails(route):
+            tries.append(1)
+            route.abort() if len(tries) == 1 else route.continue_()
+        p.route(re.compile(r".*/api/markets/facts$"), first_fails)
+        p.goto(srv.url() + "?from=0")
+        p.wait_for_selector(".lp .row.here")
+        p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click(); document.querySelector('.lp [data-act=\"order\"]').click();"
+                   "document.querySelector('.lp [data-act=\"order\"]').click()")
+        p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=10_000)
+        p.wait_for_timeout(1500)
+        assert len(tries) == 2 and columns.load(s.root)["columns"][0]["order"] == "lowest"      # three flips, once each
+        p.close()
+    finally:
+        srv.server.shutdown()

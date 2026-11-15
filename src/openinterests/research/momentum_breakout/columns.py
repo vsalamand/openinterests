@@ -1702,17 +1702,25 @@ function full(){if(!D.full)return Promise.resolve();
 var Q=[];
 function play(){var q=Q;Q=[];q.forEach(function(x){var b=x.i==null?B.querySelector('.addcol [data-act="'+x.a+'"]')
     :B.querySelector('[data-col="'+x.i+'"] [data-act="'+x.a+'"]');if(b)b.click();});}
+//: A FAILED READ KEEPS THEM (Codex's adversarial review of 8f47c491: discarded): read again every 1.5 s, twenty times at
+//: most — then the next gesture asks again, the ones before it still kept
+function again(done,n){full().then(done,function(){if(n<20)setTimeout(function(){again(done,n+1);},1500);else R=null;});}
+var R=null;
 B.addEventListener("click",function(e){if(!D.full)return;var b=e.target.closest("[data-act]");if(!b)return;
   e.stopImmediatePropagation();e.preventDefault();var c=b.closest("[data-col]");
-  Q.push({a:b.dataset.act,i:c?c.dataset.col:null});if(Q.length===1)full().then(play,function(){Q=[];});},true);
+  Q.push({a:b.dataset.act,i:c?c.dataset.col:null});if(!R){R=1;again(function(){R=null;play();},0);}},true);
 //: AND EVERY REDRAW NEEDING A METRIC THE PAGE DOES NOT CARRY (Codex's adversarial review of 88380f19: another device's
 //: column adopted at the opening, `fresh`, drawn empty): its facts read first, the rows shown kept until then
 function needs(){var sc=C.scope||{},cs=C.columns,k=first(),m={},s=cs[D.only]&&real(cs[D.only])?cs[D.only]:cs[k];
   [s,cs[k]].forEach(function(x){if(!x)return;m[x.metric]=1;(x.where||[]).forEach(function(c){m[c.metric]=1;});});
   (sc.where||[]).forEach(function(c){m[c.metric]=1;});return Object.keys(m);}
+function missing(){return D.full&&needs().some(function(x){return D.have.indexOf(x)<0;});}
 var draw0=draw;
-draw=function(){if(D.full&&needs().some(function(x){return D.have.indexOf(x)<0;})){full().then(function(){draw0();},function(){});return;}
-  draw0();};
+draw=function(){if(missing()){again(function(){draw0();},0);return;}draw0();};
+//: AND THE NEXT ROWS LOADED ON SCROLL (Codex, same review): no ranking from facts the page does not carry — the rows
+//: shown stay until the redraw
+var ranked0=ranked;
+ranked=function(s){return missing()?[]:ranked0(s);};
 window.oiColumns.draw=draw;
 """
 assert SCRIPT.count(_GESTURES) == 1

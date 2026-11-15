@@ -199,3 +199,33 @@ def test_a_page_whose_script_runs_past_its_price_s_deadline_never_paints_it(tmp_
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_the_desk_s_time_is_taken_as_the_page_leaves_it_never_before_its_work(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 8f47c491: the desk's « now » was taken before the page's work — seconds of it made
+    the browser's clock run behind, a price living past 15 s after its read. It is taken as the page leaves the desk."""
+    import time as _time
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    kept = s.desk._left_table
+
+    def slow(root, now_ms):
+        _time.sleep(4)
+        s.tn.sc.t += 4                                              # four seconds of the page's work, after its read
+        return kept(root, now_ms)
+    s.desk._left_table = slow
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.add_init_script(FAKE_WS)
+        p.goto(srv.url(), wait_until="domcontentloaded")
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
+        took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
+        p.wait_for_timeout(max(0, 12_500 - took))                 # 16.5 s after its read, 12.5 s after the first byte
+        assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
+        p.close()
+    finally:
+        srv.server.shutdown()
