@@ -422,6 +422,17 @@ def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_pat
     assert p.is_visible(".idea .ib") and p.get_attribute(".idea .ih", "aria-expanded") == "true"
     p.click(".idea .ih")
     assert not p.is_visible(".idea .ib") and p.get_attribute(".idea .ih", "aria-expanded") == "false"
+    #: THE TICKET'S ACT IN ITS SIDE'S COLOUR (Vincent, 2026-11-15: « aligner la couleur avec la direction du trade ?
+    #: vert = long, rouge = short »): a Short's « Place order » and its mark, red; a Long's, green
+    colour = "getComputedStyle(document.querySelector('#oiprep .go')).backgroundColor"
+    p.wait_for_function(colour + " === 'rgb(251, 113, 133)'", timeout=3000)
+    p.evaluate("document.getElementById('oiprep').classList.add('flash')")
+    assert "251, 113, 133" in p.evaluate("getComputedStyle(document.getElementById('oiprep')).boxShadow")
+    with p.expect_response(re.compile(r"/api/asset/prepare")):
+        p.click('#oiprep [data-set="direction"][data-v="long"]')
+    p.wait_for_function("!document.getElementById('oiprep').classList.contains('sh')")
+    p.evaluate("document.querySelector('#oiprep .go').disabled = false")   # the Short's levels refuse a Long: its colour
+    p.wait_for_function(colour + " === 'rgb(74, 222, 128)'", timeout=3000)      # past its transition
     srv.server.shutdown()
 
 

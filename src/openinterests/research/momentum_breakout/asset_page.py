@@ -596,7 +596,10 @@ def prepare_panel(state: dict) -> str:
     #: tool's preparation, written by the desk, is kept)
     #: THE ASSET'S REVISION, which only grows across drops (GPT review of #1223's closure), the draft's otherwise
     rev = f' data-rev="{int(state.get("rev", d.get("rev")) or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
-    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
+    #: ITS SIDE ON THE BLOCK (`sh`, a Short): its act and its mark in the side's colour (Vincent, 2026-11-15: « vert = long,
+    #: rouge = short »)
+    return (f'<div class="tb prep{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>'
+            f'{out}{go}</div>')
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
@@ -668,7 +671,7 @@ def confirm_panel(state: dict) -> str:
           + (f' data-quote="{h(quote)}"' if quote else "") + (" disabled" if why else "") + f">{h(label)}</button></div>"
           + ("" if state.get("is_strategy") else '<button type="button" class="pcancel" data-go="cancel">Cancel</button>')
           + "</div></div>")
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}"'
+    return (f'<div class="tb prep conf{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}"'
             f'{_visit_reset(state)}>'
             f'{rows}{go}</div>')
 
@@ -705,7 +708,7 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
             f'<button type="button" class="{"s" if short else ""}" disabled>Short</button></div>'
             f'<div class="side{" sh" if short else ""}"><button type="button" aria-pressed="{"false" if limit else "true"}" '
             f'disabled>{mk}</button><button type="button" aria-pressed="{"true" if limit else "false"}" disabled>{lk}</button></div>')
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
+    return (f'<div class="tb prep conf{" sh" if short else ""}" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
             f'{_visit_reset(state)}>'
             f'{side}{rows}{go}</div>')
 
@@ -1993,7 +1996,9 @@ CSS = """
 .tri .chartcard{border:0;background:none;padding:0}
 .tri .chartbox{position:relative}
 #oichart.oigrab,#oichart.oigrab *{cursor:ns-resize!important}
-#oiprep.flash{box-shadow:0 0 0 2px var(--oi-up);transition:box-shadow .3s}
+#oiprep.flash{box-shadow:0 0 0 2px var(--oi-up);transition:box-shadow .3s}#oiprep.sh.flash{box-shadow:0 0 0 2px var(--oi-down)}
+#oiprep.sh .bact .decide .go{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
+#oiprep.sh .bact .decide .go:not(:disabled):hover{background:#FC8C9C}
 @media (prefers-reduced-motion: reduce){#oiprep.flash{transition:none}}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
