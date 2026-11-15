@@ -133,6 +133,7 @@ def _cell(p, label):
         return [b.className, b.innerHTML, b.getAttribute('aria-busy')]; }""", label)
 
 
+@pytest.mark.journey
 def test_positioning_waits_then_shows_the_server_s_figures(tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as pw:

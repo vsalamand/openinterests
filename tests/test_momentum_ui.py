@@ -92,15 +92,21 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: the one read from the VPS is the page's own new version (the in-place refresh, 2026-10-13), never a price; the
     #: others are the public spot venues' (Positioning the cache lacked, 2026-10-14) through one helper
     #: and the prices-warm signal (2026-11-03), which reads nothing back: a 204 asked, never a body read; and the risk
-    #: profile's steps (2026-11-10), the Profile read again at once — never a price
-    assert "allMids" in script and script.count("fetch(") == 4 and "fetch(location.href" in script
-    assert 'fetch("/api/profile/steps",{cache:"no-store"})' in script
+    #: profile's steps (2026-11-10), the Profile read again at once — never a price; and Search's markets when its
+    #: palette opens (framing 61, N4), the minute's render's file; and an asset read ahead while a pointer rests on its
+    #: link (Vincent, 2026-11-15: « le préchargement borné »), the same signal, a 204 — never a price
+    assert "allMids" in script and script.count("fetch(") == 6 and "fetch(location.href" in script
+    assert 'fetch("/api/warm?coin="+encodeURIComponent(c),{cache:"no-store"}).catch(function(){})' in script
+    #: the asset in view, its own ticks from Hyperliquid too (2026-11-15)
+    assert 'type:"activeAssetCtx"' in script
+    assert 'fetch("/api/profile/steps",{cache:"no-store"})' in script and 'fetch("search.json",{cache:"no-store"})' in script
     #: an asset's visit ended by any other page shown (2026-11-08): a mark in this tab, no read
     assert 'sessionStorage.setItem("oi.visit","")' in script
     assert 'fetch(url,{cache:"no-store"}).catch(function(){})' in script
     assert "function getj(u){return fetch(u)" in script
     assert set(re.findall(r'"(https://[^/"]+)/', script)) == {"https://api.binance.com", "https://api.exchange.coinbase.com"}
-    assert "OpenInterests</span>" not in page and '<span class="netl">Testnet</span>' in page
+    #: THE NETWORK IN THE ACCOUNT MENU (framing 61, N3), never a label of the bar
+    assert "OpenInterests</span>" not in page and "netl" not in page
 
 
 def test_the_screener_is_the_home_page_and_keeps_its_former_address(tmp_path):

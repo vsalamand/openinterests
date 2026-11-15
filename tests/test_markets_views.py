@@ -27,22 +27,24 @@ BASES = {"24h": {"BTC": ["31000", "99000", "99000", "0", "1"], "SOL": ["8000000"
                  "xyz:NVDA": ["1400000", "180", "180", "0", "1"]}}
 
 
-def mk(price, vx, spot_pct=None, spot_cvd=None, perps=None, vol_spot=None):
+def mk(price, vx, spot_pct=None, spot_cvd=None, perps=None, vol_spot=None, perps_pct=None):
     out = {"price_change": {"24h": str(price)}, "volume_x": {w: str(vx) for w in ("1h", "4h", "24h", "7d")}}
     if spot_pct is not None:
         out.update(spot_cvd_pct={"24h": str(spot_pct)}, spot_cvd={"24h": str(spot_cvd)}, volume_spot={"24h": str(vol_spot)})
     if perps is not None:
         out["cvd_perps"] = {"24h": str(perps)}
+    if perps_pct is not None:
+        out["cvd_perps_pct"] = {"24h": str(perps_pct)}
     return out
 
 
 #: AERO: spot buying, perps selling, $3M of spot. TINY: +99 % of CVD Spot on $1 000 of spot — the floor's case.
 #: BTC: both selling. NVDA: no Binance venue at all
 FACTS = {"t_ms": T - 600_000, "markets": {
-    "BTC": mk(-1.0, 1.4, -2.0, -40_000_000, -300_000_000, 2_000_000_000),
-    "SOL": mk(3.0, 0.9, 1.5, 6_000_000, 2_000_000, 400_000_000),
-    "AERO": mk(5.0, 7.5, 25.5, 800_000, -284_000, 3_000_000),
-    "TINY": mk(9.0, 40.0, 99.0, 990, -10_000, 1_000),
+    "BTC": mk(-1.0, 1.4, -2.0, -40_000_000, -300_000_000, 2_000_000_000, -3.0),
+    "SOL": mk(3.0, 0.9, 1.5, 6_000_000, 2_000_000, 400_000_000, 1.0),
+    "AERO": mk(5.0, 7.5, 25.5, 800_000, -284_000, 3_000_000, -9.5),
+    "TINY": mk(9.0, 40.0, 99.0, 990, -10_000, 1_000, -5.0),
     "xyz:NVDA": mk(-4.5, 3.8)}}
 NO_FILTER = {"tf": "24h", "types": [], "where": []}
 
@@ -178,23 +180,25 @@ def test_flows_spot_floor_keeps_a_tiny_spot_volume_out_of_every_column_ranked_by
     assert "TINY" not in spot_pct + spot_up + spot_down and "TINY" in perps
     assert spot_pct[0] == "AERO" and spot_up == ["AERO"] and spot_down == []
     assert all("xyz:NVDA" not in col for col in (spot_pct, perps, spot_up, spot_down))
-    #: A READING'S COLUMN SAYS ITS MEASURES UNDER ITS NAME (Trade Ideas mandate §4.1); its floor is in « Combined with »
+    #: AN ANSWER'S COLUMN SAYS DATA'S WORDS AND ITS RULE UNDER THEM (lot 2, fourth review); its floor in « Combined with »
     e = columns.effective(columns.PROPOSED["flows"][2], {"tf": "4h"})
-    assert columns.title(e) == "Spot bid" and columns.rule_text(e) == "Spot + · Perps − · Binance"
+    assert columns.title(e) == "Spot buying, perps selling"
+    assert columns.rule_text(e) == "Spot ≥ +2% · Perps ≤ −2% of volume · Binance"
     assert columns.cond_text(e["where"][2]) == "Volume Spot $ 4h ≥ $1M"
 
 
 def test_a_combined_column_says_its_rule_and_its_second_measure():
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="flows", scope=NO_FILTER))
-    assert '<div class="cdsc rule">Spot + · Perps − · Binance</div>' in page
+    assert '<div class="cdsc rule">Spot ≥ +2% · Perps ≤ −2% of volume · Binance</div>' in page
     #: ITS RULE SAYS ITS METRIC: no second line repeating it (one thing, one place)
     assert 'class="chd2"' not in page.split('data-col="2"')[1].split("</section>")[0]
     aero = page.split('data-col="2"')[1].split('data-coin="AERO"')[1].split("</a>")[0]
-    assert '+25.5%</div><div class="sub lv">Perps −$284.0K</div>' in aero
+    assert '+25.5%</div><div class="sub lv">Perps −9.5%</div>' in aero
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=dict(columns.default(), view="pxoi", scope=NO_FILTER))
-    assert '<div class="cdsc rule">Price ↓ · OI ↑</div>' in page
+    assert '<div class="cdsc rule">OI ≥ +2% · Price ↓</div>' in page
     nvda = page.split('data-col="1"')[1].split('data-coin="xyz:NVDA"')[1].split("</a>")[0]
-    assert "OI ↑ 42.9%" in nvda
+    #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
+    assert "+42.9%</div><div class=\"sub lv\">Price −4.5%" in nvda
     #: A NAMED COLUMN WHOSE RULE DOES NOT SAY ITS METRIC keeps it under its name
     squeeze = {"metric": "volume_change", "order": "highest", "name": "Squeeze watch",
                "where": [{"metric": "funding", "window": "%/yr", "op": "below", "v": ["0"]}]}
@@ -261,9 +265,11 @@ def test_the_view_chosen_is_navigation_never_refused_nor_overwriting_a_changed_v
 
 def test_a_change_too_small_for_one_decimal_keeps_its_sign():
     """Independent review, objection 3: « OI 0.0% » under a rule « Open interest % > 0 »."""
-    assert columns.value_text("oi_change", D("0.03")) == "↑ 0.03%"
-    assert columns.value_text("price_change", D("-0.04")) == "↓ 0.04%"
-    assert columns.value_text("oi_change", D("0")) == "0.0%" and columns.value_text("oi_change", D("0.06")) == "↑ 0.1%"
-    assert columns.value_text("oi_change", D("0.003")) == "↑ <0.01%"
+    #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
+    assert columns.value_text("oi_change", D("0.03")) == "+0.03%"
+    assert columns.value_text("price_change", D("-0.04")) == "−0.04%"
+    assert columns.value_text("oi_change", D("0")) == "0.0%" and columns.value_text("oi_change", D("0.06")) == "+0.1%"
+    #: ROUNDED TO 0.00 %, NO DIRECTION (lot 2, sixth review): judged and shown as displayed, Markets and Data alike
+    assert columns.value_text("oi_change", D("0.003")) == "0.00%" and columns.as_shown("price_change", D("0.004")) == 0
     assert columns.value_text("spot_cvd_pct", D("-0.02")) == "−0.02%" and columns.value_text("spot_cvd_pct", D("2.5")) == "+2.5%"
-    assert columns.value_text("spot_cvd_pct", D("-2.5")) == "−2.5%" and columns.value_text("spot_cvd_pct", D("-0.004")) == "−<0.01%"
+    assert columns.value_text("spot_cvd_pct", D("-2.5")) == "−2.5%" and columns.value_text("spot_cvd_pct", D("-0.004")) == "0.00%"

@@ -45,7 +45,9 @@ def _read(path: Path):
 
 #: The generic draft page (strategies/edit/) and the editor's routes (/api/strategies/<verb>)
 #: « manual » names the manual trades' proposals (`recommendations_telegram.MANUAL_KEY`): no strategy takes it
-RESERVED = frozenset({"edit", "new", "preview", "levels", "manual"})
+#: « archived » and « counts » name the library's Archived page and the picker's counts (Strategies, lot 4); « library »
+#: the library's address (Strategies › Ideas mandate §2)
+RESERVED = frozenset({"edit", "new", "preview", "levels", "manual", "archived", "counts", "page", "library"})
 
 
 def _dir(root, ident: str) -> Path:
@@ -119,8 +121,8 @@ def _identity(root, ident) -> dict:
     return s
 
 
-def create(root, *, ident: str, name: str, rules: dict, now: str) -> dict:
-    """A new strategy, its first rules as a draft: saving it writes its version 1."""
+def create(root, *, ident: str, name: str, rules: dict, now: str, owner: str = "user") -> dict:
+    """A new strategy, its first rules as a draft: saving it writes its version 1; its owner, who made it."""
     d = _dir(root, ident)
     if ident in RESERVED:
         raise StoreRefusal(f"{ident!r} is reserved: it names a page or a route")
@@ -133,7 +135,7 @@ def create(root, *, ident: str, name: str, rules: dict, now: str) -> dict:
     errors = doc.validate(first, editable=True)
     if errors:
         raise StoreRefusal("; ".join(errors))
-    _write(d / "strategy.json", {"id": ident, "name": name.strip(), "created_at": now}, new=True)
+    _write(d / "strategy.json", {"id": ident, "name": name.strip(), "created_at": now, "owner": owner}, new=True)
     _write(d / "draft.json", first)
     return first
 
@@ -269,13 +271,16 @@ def preview_state(root, ident) -> dict:
 
 # -- archive and restore (Strategy Builder v3 mandate §8.1) -----------------------------------
 
-def archive(root, ident, *, now: str) -> dict:
-    """Out of the list, never erased: its versions, its preview, its pages and the origin of
-    its plans stay. An active strategy is deactivated first."""
+def archive(root, ident, *, now: str, by: str = "user") -> dict:
+    """Out of the library AND out of service (Strategies, lot 4: « It stops producing ideas »), never erased: its
+    versions, its preview, its pages and the origin of its plans stay. Its owner's act alone. A strategy in service is
+    taken out of it first, by the archive itself (its register says so); one active in the former sense, whose
+    proposals reach orders, is still refused — deactivated first. No order and no position is read or touched."""
+    _owned(root, ident, "archive", by)
     if ident in running(root):
         raise StoreRefusal("an active strategy cannot be archived: deactivate it first")
     if ident in observed(root):
-        raise StoreRefusal("an observed strategy cannot be archived: stop observing it first")
+        unobserve(root, ident, now=now, via="archive")
     s = _identity(root, ident)
     _write(_dir(root, ident) / "strategy.json", dict(s, archived_at=now))
     return dict(s, archived_at=now)
@@ -289,6 +294,100 @@ def restore(root, ident) -> dict:
 
 def archived(root, ident) -> bool:
     return "archived_at" in _identity(root, ident)
+
+
+# -- ownership, following, history, deletion (Strategies, lot 4; Vincent, 2026-11-13) ---------------------------------
+#: THE OWNER OF A STRATEGY IS ALWAYS A USER (Vincent, 2026-11-13: « une stratégie doit OBLIGATOIREMENT appartenir à un
+#: user, donc moi par défaut »): the starting strategies are the user's, as any strategy the user makes. The product has one
+#: user today: ownership is a field, and the viewer is always `USER`; another user's strategy offers Follow and Duplicate
+USER = "user"
+FOLLOWING = "following.json"
+
+
+def owner(root, ident) -> str:
+    """The identity's owner; one written before the field is the user's."""
+    return _identity(root, ident).get("owner") or USER
+
+
+def owns(root, ident, who: str = USER) -> bool:
+    return owner(root, ident) == who
+
+
+def _owned(root, ident, act: str, by: str) -> None:
+    if not owns(root, ident, by):
+        raise StoreRefusal(f"only its owner can {act} it: duplicate it to make your own")
+
+
+def following(root) -> set:
+    """THE STRATEGIES THE USER FOLLOWS: in Portfolio › Playbook, their ideas notified. Before the first follow, those in
+    service then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked."""
+    got = _read(Path(root) / ROOT_NAME / FOLLOWING)
+    return set(got["following"]) if got is not None else set(observed(root))
+
+
+def chosen(root) -> "set | None":
+    """THE STRATEGIES FOLLOWED ONCE THE USER HAS CHOSEN (a Follow or an Unfollow written), else None: the notifier's
+    recommendation lists before any choice go as they went, nothing changed unasked."""
+    got = _read(Path(root) / ROOT_NAME / FOLLOWING)
+    return set(got["following"]) if got is not None else None
+
+
+def _following_write(root, ids: set, now: str) -> None:
+    _write(Path(root) / ROOT_NAME / FOLLOWING, {"following": sorted(ids), "at": now})
+
+
+def follow(root, ident, *, now: str) -> set:
+    """Follow a published strategy, anyone's. Never its service, its ideas, an order or a position."""
+    if archived(root, ident):
+        raise StoreRefusal("an archived strategy cannot be followed: restore it first")
+    _following_write(root, following(root) | {ident}, now)
+    return following(root)
+
+
+def unfollow(root, ident, *, now: str) -> set:
+    """Out of the Playbook and the notifications only: the strategy stays in service, its ideas in Markets."""
+    _identity(root, ident)
+    _following_write(root, following(root) - {ident}, now)
+    return following(root)
+
+
+def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
+    """Why it cannot be deleted — « 12 ideas » —, or None: its owner's act, and only without history (`history`, its
+    ideas and trades, read by the caller — `library.history`: the ideas' book is never read on the order path)."""
+    if not owns(root, ident, by):
+        return "only its owner can delete it"
+    if ident in running(root):
+        return "active: deactivate it first"
+    said = [f"{n} {w}{'' if n == 1 else 's'}" for w, n in (("idea", history["ideas"]), ("trade", history["trades"])) if n]
+    if not said and history.get("served"):
+        said = ["it has been in service"]
+    return " · ".join(said) or None
+
+
+def delete(root, ident, *, now: str, history: dict, by: str = USER) -> dict:
+    """A STRATEGY WITHOUT HISTORY REMOVED (no idea, no trade): out of service and unfollowed, its folder moved aside
+    (`.deleted/<id>.<instant>`), never erased. No order and no position is read or touched."""
+    why = why_not_deleted(root, ident, history, by)
+    if why:
+        raise StoreRefusal(f"it cannot be deleted: {why}")
+    if ident in observed(root):
+        unobserve(root, ident, now=now, via="delete")
+    if ident in following(root):
+        unfollow(root, ident, now=now)
+    aside = Path(root) / ROOT_NAME / ".deleted" / f"{ident}.{re.sub(r'[^0-9]', '', now)}"
+    aside.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(_dir(root, ident), aside)
+    return {"id": ident, "deleted_at": now}
+
+
+def copy_name(root, ident) -> str:
+    """« <name> (copy) », or the next free one (« (copy 2) »): ONE NAME, ONE STRATEGY."""
+    base = name(root, ident)
+    taken = {x["name"].casefold() for x in strategies(root)}
+    got, k = f"{base} (copy)", 2
+    while got.casefold() in taken:
+        got, k = f"{base} (copy {k})", k + 1
+    return got
 
 
 # -- the activation register (activation mandate §2.1) ------------------------------------------

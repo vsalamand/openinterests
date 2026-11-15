@@ -1,8 +1,12 @@
 """PROFILE › NOTIFICATIONS, THE PAGE (Notifications framing, reviews 40-notifications rev 2.1; GO Vincent 2026-10-29):
 reached from the account menu (`ui.account_menu`), a detail page at /profile/notifications beside Capital and risk.
-Three blocks, no explanatory sentence: the opportunity recaps (At each close / At chosen times — the times, each
-changed by tapping it, the weekdays, the summary), the strategies in the recaps (a switch each, never their
-activation), and what stays immediate. Saved through `/api/profile/notifications` (`web_decide`) into `profile.json`."""
+Two blocks, no explanatory sentence: the opportunity recaps (At each close / At chosen times — the times, each
+changed by tapping it, the weekdays, the summary) and what stays immediate. Saved through `/api/profile/notifications`
+(`web_decide`) into `profile.json`.
+
+WHICH STRATEGIES ARE IN THE RECAPS: those followed, nothing else (Vincent, 2026-11-14: « un seul réglage Follow, qui
+inclut les récapitulatifs selon les préférences globales. Unfollow retire du Playbook et coupe les notifications, sans
+effet sur les idées dans Markets, les ordres ou les positions. ») — the per-strategy « In recaps » switch is gone."""
 from __future__ import annotations
 
 import json
@@ -24,12 +28,6 @@ CSS = """<style>
  border:1px dashed #3A3A40;background:transparent;color:#9A9A96;font:500 var(--oi-fs-sm) inherit;font-family:inherit}
 .ndays button[aria-pressed=true]{border:1px solid #4A4A52;background:#26262B;color:#F2F2F0}
 .nsum{padding:12px 0 14px;font-size:var(--oi-fs-md);color:#9A9A96;font-variant-numeric:tabular-nums}.nadd{margin:12px 0 4px}
-.pgh .nin{font-size:var(--oi-fs-sm);color:#C8C8C4}
-.prow.sws{align-items:center}.prow .pk.off{color:#7A7A76}
-.prow .pk small{display:block;margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.sw{flex:none;width:44px;height:26px;border-radius:13px;border:0;background:#2A2A2F;position:relative;padding:0;cursor:pointer}
-.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:#9A9A96}
-.sw[aria-checked=true]{background:#1E5C36}.sw[aria-checked=true]::after{left:21px;background:#4ADE80}
 .nsave{margin-top:22px}.nsave button{width:100%;min-height:48px;border-radius:12px;border:0;background:#F2F2F0;color:#0B0B0D;
  font-size:var(--oi-fs-md);font-weight:600;font-family:inherit;cursor:pointer}.nsave button[disabled]{background:#1A1A1D;color:#7A7A76}
 .nsave .neg{min-height:20px;margin-top:8px;font-size:var(--oi-fs-sm);color:#F87171}
@@ -37,7 +35,7 @@ CSS = """<style>
 
 JS = r"""<script>(function(){
 var B=document.getElementById("nfstate"),L=document.getElementById("nflayer"),S=JSON.parse(B.dataset.prefs),
-  N=JSON.parse(B.dataset.strategies),D=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],saved=JSON.stringify(S),
+  D=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],saved=JSON.stringify(S),
   el=function(i){return document.getElementById(i);};
 function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function summary(){if(S.mode!=="times")return "After each close · every day · Paris";
@@ -53,9 +51,6 @@ function paint(){
     '<div class="ndays" role="group">'+D.map(function(d){return '<button type="button" data-d="'+d+'" aria-pressed="'+
       (S.days.indexOf(d)>=0)+'">'+d+'</button>';}).join("")+'</div>';}
   el("nfrec").innerHTML=h+'<div class="nsum">'+esc(summary())+'</div>';
-  el("nfstr").innerHTML=N.length?N.map(function(s){var off=S.excluded.indexOf(s.id)>=0;return '<div class="prow sws"><span class="pk'+
-    (off?" off":"")+'">'+esc(s.name)+(s.sub?'<small>'+esc(s.sub)+'</small>':"")+'</span><button class="sw" role="switch" data-s="'+esc(s.id)+'" aria-checked="'+!off+
-    '" aria-label="'+esc(s.name)+'"></button></div>';}).join(""):'<div class="prow"><span class="pk off">—</span></div>';
   var dirty=JSON.stringify(S)!==saved,ok=S.mode==="close"||(S.times.length>0&&S.days.length>0),b=el("nfsave");
   b.disabled=!dirty||!ok;b.textContent=dirty?"Save":"Saved";
   document.querySelectorAll(".nseg button").forEach(function(x){x.onclick=function(){S.mode=x.dataset.m;
@@ -64,8 +59,6 @@ function paint(){
   document.querySelectorAll(".nx").forEach(function(x){x.onclick=function(){S.times.splice(+x.dataset.x,1);paint();};});
   document.querySelectorAll(".ndays button").forEach(function(x){x.onclick=function(){var d=x.dataset.d,i=S.days.indexOf(d);
     if(i>=0)S.days.splice(i,1);else S.days=D.filter(function(y){return y===d||S.days.indexOf(y)>=0;});paint();};});
-  document.querySelectorAll(".sw").forEach(function(x){x.onclick=function(){var id=x.dataset.s,i=S.excluded.indexOf(id);
-    if(i>=0)S.excluded.splice(i,1);else S.excluded.push(id);paint();};});
   if(el("nfadd"))el("nfadd").onclick=function(){time(-1);};}
 function close(){L.innerHTML="";document.body.removeAttribute("data-still");}
 function time(i){var v=i<0?"":S.times[i];document.body.setAttribute("data-still","");
@@ -88,12 +81,10 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape")close();});p
 })();</script>"""
 
 
-def page(*, prefs: dict, strategies: list) -> str:
-    """The page, from the saved preference and the active strategies `[{"id", "name"}]` — the first paint server-side
-    (`recaps.summary`), the edits in the page."""
-    state = {k: prefs[k] for k in ("mode", "times", "days", "excluded")}
-    data = (f'<div id="nfstate" hidden data-prefs="{ui.h(json.dumps(state))}" '
-            f'data-strategies="{ui.h(json.dumps(strategies))}"></div>')
+def page(*, prefs: dict) -> str:
+    """The page, from the saved preference — the first paint server-side (`recaps.summary`), the edits in the page."""
+    state = {k: prefs[k] for k in ("mode", "times", "days")}
+    data = f'<div id="nfstate" hidden data-prefs="{ui.h(json.dumps(state))}"></div>'
     #: REACHED FROM PORTFOLIO › SETTINGS (Portfolio mandate rev. 3 §1.8): its way back there
     #: SETTINGS' FRAME (overall review 52, an ordinary correction authorised by Vincent on 2026-11-10): « ‹ Back » and
     #: the title, as Settings', Risk's and Set my risk's
@@ -101,8 +92,6 @@ def page(*, prefs: dict, strategies: list) -> str:
             f'<div class="ptitle">Notifications</div>{data}'
             '<div class="pgh"><span>Opportunity recaps</span></div>'
             f'<section class="pcard" id="nfrec"><div class="nsum">{ui.h(recaps.summary(prefs))}</div></section>'
-            '<div class="pgh"><span>Strategies</span><span class="nin">In recaps</span></div>'
-            '<section class="pcard" id="nfstr"></section>'
             '<div class="pgh"><span>Orders and alerts</span></div>'
             '<section class="pcard"><div class="prow"><span class="pk">Orders, fills, protections, alerts</span>'
             '<span class="pv">Immediate</span></div></section>'
@@ -113,22 +102,5 @@ def page(*, prefs: dict, strategies: list) -> str:
 
 
 def render(root) -> dict:
-    """The page's file, at its address, for the every-minute render: the strategies in service, by name — the active
-    simple strategies, with their side and unit (Trade Ideas mandate §5.6: their ideas are the recaps' lines), then any
-    version still active in the former sense."""
-    from openinterests.research import activations, ideas
-    from . import store
-    try:
-        strategies = [dict(x) for x in ideas.summaries(root)]
-    except Exception:                                   # noqa: BLE001 — unread: none listed, the page still served
-        strategies = []
-    for sid, version in sorted(activations.running(root).items()):
-        name = sid
-        for read in (lambda: store.name(root, sid), lambda: store.load(root, sid, version)["name"]):
-            try:                                        # its name now, else its version's, else its id
-                name = read()
-                break
-            except Exception:                           # noqa: BLE001
-                continue
-        strategies.append({"id": sid, "name": name})
-    return {ui.file_of(HREF): page(prefs=recaps.read(root), strategies=sorted(strategies, key=lambda s: s["name"]))}
+    """The page's file, at its address, for the every-minute render."""
+    return {ui.file_of(HREF): page(prefs=recaps.read(root))}

@@ -1,6 +1,6 @@
 ---
 name: revue-produit-ux
-description: "Revue produit et UX AVANT de présenter un cadrage, des maquettes ou des écrans construits à Vincent : l'auto-revue du builder (besoin réel, parcours complets dans la peau de l'utilisateur, simplicité, cohérence entre surfaces, transitions d'une interface mise à jour sans rechargement, fidélité des calculs, preuves, note sur cinq), puis une revue indépendante par un agent à contexte neuf. Utiliser pour toute livraison destinée à validation, pour traiter une revue reçue (objections, note) ou quand Vincent demande de prendre de la hauteur. Ne pas utiliser pour un statut, une revue de code sans enjeu de parcours ou une opération."
+description: "Revue produit et UX AVANT de présenter un cadrage, des maquettes ou des écrans construits à Vincent : l'auto-revue du builder (besoin réel, parcours complets dans la peau de l'utilisateur, simplicité, cohérence entre surfaces, transitions d'une interface mise à jour sans rechargement, fidélité des calculs, preuves, note sur cinq), puis une revue indépendante par un agent à contexte neuf. Utiliser pour toute livraison destinée à validation, avant de republier toute modification d'écran (même petite, même faite sur un commentaire de Vincent : la passe courte du §0 bis), pour traiter une revue reçue (objections, note) ou quand Vincent demande de prendre de la hauteur. Ne pas utiliser pour un statut, une revue de code sans enjeu de parcours ou une opération."
 ---
 
 # Auto-revue produit et UX — avant de présenter
@@ -48,10 +48,31 @@ L'auto-revue commence par deux lignes : « Le besoin de l'utilisateur » et « C
 choix, mots), puis l'écart entre les deux. Un écart qui rend l'intention courante difficile est IMPORTANT, BLOCKER s'il
 la rend impossible ; il se corrige en changeant le modèle, pas en ajoutant une explication.
 
+**La passe courte, à chaque modification d'écran** (Vincent, 2026-11-13 : « est-ce que le process de qualité inclut
+bien une étape où on se met à la place de l'utilisateur ? »). Avant de republier ou de pousser une modification, même
+petite, même demandée en commentaire, quatre questions sur l'écran modifié tout entier, pas sur le seul bloc touché :
+
+- **Son besoin ici**, dans ses mots — pas la demande telle qu'écrite, ce qu'elle cherche à obtenir.
+- **Ce qu'il veut voir en premier** sur cet écran, au téléphone comme à l'ordinateur — la modification le respecte-t-elle ?
+- **Doublon** — ce qu'on ajoute existe-t-il déjà à l'écran ou sur la page (même chiffre, même libellé, même liste) ?
+  « Une chose, un seul endroit ».
+- **Ses mots** — chaque mot ajouté est-il un mot de trader, et dit-il quelque chose ?
+
+La trace : deux lignes dans la réponse au commentaire ou dans le dossier — « Le besoin : … » et « Ce que l'écran lui
+demande : … ». Si la réponse change la demande (un doublon, un ordre à inverser), le dire et proposer mieux plutôt
+qu'appliquer à la lettre. Ce qui l'a rendue nécessaire : une lecture du marché ajoutée en tête de Data redisait la
+liste en dessous, des soldes passaient devant les positions au téléphone, « Manual » restait sans sens — relevés par
+Vincent, pas par le builder.
+
 Exemple vécu (2026-11-07, bornes du Fib) : deux listes de pivots, une mention « passed », six règles — le besoin était
 « le Fib du mouvement que je vois » ; la réponse simple est un seul choix parmi trois mouvements, chacun tracé.
 
 ## 1. Prendre de la hauteur
+
+- **Rechercher avant de proposer** (`docs/LIVRAISON.md`, « Rechercher avant de proposer ») : avant de soumettre une option,
+  une règle, un libellé ou un seuil, regarder ce que font les produits de référence et ce que définissent les sources
+  primaires ; trancher d'après cette étude ; une décision réservée à Vincent lui arrive avec ses sources et une
+  recommandation, jamais en options nues.
 
 - Quel besoin réel ? La solution le résout-elle, ou déplace-t-elle la complexité ailleurs ?
 - Quelle complexité est introduite : nouvel état, nouvelle règle, nouveau champ, nouvelle surface ? Est-elle justifiée
@@ -148,7 +169,9 @@ Six contrôles, chacun conclu par écrit, même quand le résultat est « rien �
 6. **Finition visuelle du rendu final** (Vincent, 2026-11-12 : « pas mal d'éléments d'UI pas très bien faits ou mal
    alignés »). **Une revue fonctionnelle favorable ne clôt jamais la vérification visuelle** : elle se fait à part, avec
    le skill `frontend-design`, sur chaque surface modifiée, à 400 et à 1 280 px, **menus et panneaux ouverts compris**.
-   Regarder chaque capture soi-même et noter : alignements (bords gauches communs, colonnes), espacements, largeurs
+   Regarder chaque capture soi-même et noter, puis **juger l'esthétique d'ensemble** par écrit (hiérarchie, densité,
+   rythme, espaces vides, équilibre, comparés à Hyperliquid ou pump.fun : conforme aux références ne veut pas dire
+   réussi) ; noter aussi : alignements (bords gauches communs, colonnes), espacements, largeurs
    (colonne centrée des pages du compte, aucun formulaire collé à gauche), typographie (échelle `--oi-fs-*`), contrôles
    identiques aux composants validés (cartes `pcard`/`prow`, champs des feuilles, boutons `btn`), **aucun texte rogné ni
    élément masqué**. Un défaut visuel ordinaire se corrige avant de présenter ; le bilan sépare la qualité des parcours
@@ -159,11 +182,15 @@ ordinaire. S'il est matériel, il va dans les arbitrages.
 
 ## 6. Noter et conclure en une passe
 
+La page présentée porte l'encadré « Ce que j'ai vérifié » de `docs/LIVRAISON.md`, « Avant de présenter à Vincent — la
+liste » (neuf lignes `data-check`) ; le hook de publication refuse la page sans lui.
+
 Joindre l'auto-revue au dossier de revue (`REVIEW.md` dans `openinterests-reviews`), puis la citer dans la PR qui livre
 les écrans :
 
 0. **Le besoin de l'utilisateur et ce que l'écran lui demande** (section 0 bis), l'écart en une ligne.
-1. **Verdict et note sur cinq**, argumentés et bornés au stade revu :
+1. **Verdict et note sur cinq — sur la solution pour l'utilisateur, jamais sur le document** (`docs/LIVRAISON.md`,
+   « La note juge la solution pour l'utilisateur »), argumentés et bornés au stade revu :
    - 3 : présent mais ambigu ;
    - 4 : parcours principal autonome, limites dites ;
    - 5 : parcours représentatifs simples et démontrés au stade annoncé. Jamais 5/5 sur des maquettes seules pour un
@@ -181,6 +208,8 @@ les écrans :
 - **S'arrêter** quand les critères du stade sont démontrés et qu'aucun défaut matériel ne reste ouvert. La recherche
   d'une meilleure note ne justifie pas une nouvelle passe ; une nouvelle revue seulement si une correction change ce
   qu'un utilisateur voit ou risque.
+- **Deux passes sur un document sans changement pour l'utilisateur : s'arrêter**, puis prototyper ou mesurer sur les
+  données d'usage ; un défaut du produit en service trouvé en chemin part seul, tout de suite, test d'abord.
 - **Fermer explicitement** chaque objection : « fermée par … », après l'avoir reproduite (`docs/LIVRAISON.md`, « Ce que
   vaut une preuve »). Ne pas la rouvrir sous une autre forme ; ne pas rouvrir une surface validée sans conséquence
   démontrée.

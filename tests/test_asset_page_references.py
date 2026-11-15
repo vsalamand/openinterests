@@ -17,7 +17,11 @@ HERE = Path(__file__).parent / "fixtures" / "manual" / "web"
 
 
 def states(tmp_path) -> dict:
+    """Each page with its Markets column ready (`asset_pane` read first, as a page within the same minute): the state
+    Vincent validated. The column's place blurred until it is read is the browser's (`test_asset_pane_async.py`)."""
     s = scene(tmp_path)
+    page = s.desk.asset_page
+    s.desk.asset_page = lambda slug, origin=None, *a: (s.desk.asset_pane(slug, origin), page(slug, origin, *a))[1]
     out = {"asset-empty": s.desk.asset_page("avax", "0")}
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     out["asset-prepared"] = s.desk.asset_page("avax", "0")
@@ -59,7 +63,7 @@ def test_the_position_tab_reads_portfolio_s_columns_and_the_live_roe_its_leverag
     assert 'data-lev="10"' in tab[:tab.index(">")]
     assert [re.sub(r"<[^>]+>", "", x) for x in re.findall(r'<span class="th">(.*?)</span>', tab)][:6] == [
         "Size", "Value", "Entry → Mark", "P&amp;L (ROE %)", "Liq. price", "Stop · Target"]
-    assert "$10.000 · $12.000" in tab and re.search(r'data-kind="held"[^>]*data-lev="10"', page)
+    assert "$10.000 · $12.000" in re.sub(r"<[^>]+>", "", tab) and re.search(r'data-kind="held"[^>]*data-lev="10"', page)
 
 
 def test_the_position_tab_s_liquidation_loads_while_hyperliquid_is_not_read():

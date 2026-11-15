@@ -100,6 +100,7 @@ def test_market_buy_or_limit_buy_then_a_limit_from_its_menu(site, width):
             b.close()
 
 
+@pytest.mark.journey
 def test_define_entry_opens_the_page_on_limit_buy_its_menu_open(site):
     import playwright.sync_api as playwright
     js, url = site
@@ -117,6 +118,7 @@ def test_define_entry_opens_the_page_on_limit_buy_its_menu_open(site):
 
 
 @pytest.mark.parametrize("width", [400, 1280])
+@pytest.mark.journey
 def test_cancelled_if_under_the_plan_for_a_limit_and_never_at_market(site, width):
     """A version in the new form (R1): the limit's ends in one line under the plan, before Approve; Market has none."""
     import playwright.sync_api as playwright
@@ -140,6 +142,7 @@ def test_cancelled_if_under_the_plan_for_a_limit_and_never_at_market(site, width
             b.close()
 
 
+@pytest.mark.journey
 def test_market_buy_after_a_limit_goes_back_to_the_entry_at_once(site):
     import playwright.sync_api as playwright
     js, url = site
@@ -295,6 +298,7 @@ def test_a_new_form_trade_says_no_validity_and_no_time_left(site, width):
 
 
 @pytest.mark.parametrize("width", [400, 1280])
+@pytest.mark.journey
 def test_a_proposal_withdrawn_past_its_stop_says_why_and_offers_no_approve(site, width):
     """Builder cadrage 42, § 2: the engine withdrew it at its pass — its page says the reason, no Approve."""
     import playwright.sync_api as playwright

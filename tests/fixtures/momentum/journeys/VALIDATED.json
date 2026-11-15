@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "406d6582f85be9724962ca35eef7b8ea1fd736421063dd24adfd0c34ae07f798",
-  "journeys-wait-page-b": "853e1db7e7f8e2df44f01d19eaac6e69a81181ba3a39a89c1c5c995c021c4fbd",
-  "journeys-wait-page-c": "2261e45dc8e9e9117d6b123d298e22292c7b052b31740b407901064edd211095"
+  "journeys-positions-orders": "30fdd112269fa4074101a8832d101f17a9a6f8ae086dd7ad62a588833dc2779f",
+  "journeys-wait-page-b": "c94344b3e4f9c2faaf0cc7bca74c09f66666ff99a8aab8ccf75c217963323d06",
+  "journeys-wait-page-c": "afbc7c88a3a82df68d96891d5d865bb56166afb09f4cf528a25209f6cdabbf92"
  },
  "validated": {
   "by": "Vincent",
@@ -138,5 +138,29 @@
   "from": "Review of the journeys (reviews 58) and Vincent's decisions of 2026-11-13, PR #1297: Portfolio's tabs at one place, Stop · Target on a phone, the Testnet mark, the origin said, tables uncut, Trade Ideas empty says its next close; D1 one unrealized P&L, fees and funding apart; D2 one reconstruction of closed trades for the Journal and History, every Journal line opening its trade; D3 a phone lands on rows; the position once on a phone",
   "head": "8344a661",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot3_desktop_nav_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Je valide » — the lot 3 screens at cb6a8dae, with the four deviations named (Set my risk in the account menu, the network without a dot, Settings reduced to Notifications, Other spot named without a value) and the phone's Risk kept as its validated mockup",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
+  "head": "cb6a8dae",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "journeys-positions-orders"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015",
+  "status": "validated by Vincent, 2026-11-14"
  }
 }

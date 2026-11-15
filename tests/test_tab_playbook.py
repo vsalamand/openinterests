@@ -1,47 +1,68 @@
-"""TWO TABS, MARKETS AND PORTFOLIO (Portfolio mandate §1.1, lot A): the phone's bottom bar Markets · Search · Portfolio,
-the desktop's top bar Markets · Portfolio with the search icon; no account menu — « Testnet » a label at the top right;
-Positions, the Journal, Capital and risk and the Playbook are Portfolio's views."""
+"""THREE TABS, MARKETS · STRATEGIES · PORTFOLIO (framing 61, S1 and N1; formerly two, Portfolio mandate §1.1): the same
+three in the desktop's top bar and the phone's bottom bar; Search a field with its shortcut on a desktop, an icon in the
+phone's top bar (N4); the account chip opens the account menu — the address to copy and the network —, never Portfolio,
+already in the bar (N3); « Testnet » no longer a label of the bar; Positions, the Journal, Risk and the Playbook are
+Portfolio's tabs."""
 import re
 
 from openinterests.research.momentum_breakout import ui
 
+ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 
-def test_two_tabs_on_the_desktop_three_on_the_phone_s_bottom_bar():
-    assert [label for label, _ in ui.TABS] == ["Markets", "Portfolio"]
+
+def test_three_tabs_markets_strategies_portfolio_in_both_bars():
+    assert [label for label, _ in ui.TABS] == ["Markets", "Strategies", "Portfolio"]
     page = ui.shell("Markets", "Markets", "", network="Testnet")
     tabs = re.search(r'<nav class="tabs">(.*?)</nav>', page).group(1)
     desk = re.search(r'<nav class="desk">(.*?)</nav>', page).group(1)
-    assert re.findall(r'href="([^"]+)">', desk) == ["index.html", "portfolio/"]
-    assert re.findall(r'href="([^"]+)"><svg', tabs) == ["index.html", "search.html", "portfolio/"]
-    assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Markets", "Search", "Portfolio"]
+    assert re.findall(r'href="([^"]+)">', desk) == ["index.html", "strategies/", "portfolio/"]
+    assert re.findall(r'>(\w+)</a>', desk) == ["Markets", "Strategies", "Portfolio"]
+    assert re.findall(r'href="([^"]+)"><svg', tabs) == ["index.html", "strategies/", "portfolio/"]
+    assert re.findall(r"</svg>(\w+)</a>", tabs) == ["Markets", "Strategies", "Portfolio"]
     for gone in ("Playbook", "Performance", "Positions", "Journal", "acctm", "Capital and risk"):
         assert gone not in page
 
 
-def test_the_search_page_lights_search_on_the_phone_and_markets_on_the_desktop():
+def test_search_stays_reachable_on_every_page_and_lights_markets():
+    """On a phone Search left the bottom bar for Strategies: its icon is in the top bar of every page, a detail page's
+    too; its page lights Markets in both bars."""
+    for page in (ui.shell("Markets", "Markets", ""), ui.shell("BTC", "Markets", "", tabs=False),
+                 ui.shell("Portfolio", "Portfolio", "")):
+        top = re.search(r'<div class="top">(.*?)</div><div class="page', page).group(1)
+        assert '<a class="sfind" href="search.html" data-palette aria-label="Search"' in top
+        assert "<kbd>⌘K</kbd>" in top
     page = ui.shell("Search", "Search", "", network="Testnet")
-    assert '<a class="on" href="search.html"><svg' in page
-    assert '<a class="on" href="index.html">Markets</a>' in page
+    assert '<a class="on" href="index.html"><svg' in page and '<a class="on" href="index.html">Markets</a>' in page
 
 
-def test_testnet_is_a_label_at_the_top_right_then_the_account_chip():
-    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 3):
+def test_the_phone_s_bar_names_its_page_unless_the_page_has_its_own_title():
+    assert '<b class="ttl">Portfolio</b>' in ui.shell("Portfolio", "Portfolio", "")
+    assert 'class="ttl"' not in ui.shell("Strategies", "Strategies", "", heading=False)
+    assert 'class="ttl"' not in ui.shell("BTC", "Markets", "", tabs=False)
+
+
+def test_the_chip_opens_the_account_menu_never_portfolio_and_the_network_lives_there():
+    with ui.account(ADDR, 3):
         page = ui.shell("Portfolio", "Portfolio", "", network="Testnet")
-    top = re.search(r'<div class="top">(.*?)</div>', page).group(1)
-    assert (top.index('class="iconbtn nsearch"') < top.index('<span class="netl">Testnet</span>')
-            < top.index('<a class="achip" href="portfolio/" aria-label="Portfolio">0x2e50…6ba7</a>'))
-    assert 'id="oiacct"' not in page                              # the tabs say it: no menu repeats them
+    top = re.search(r'<div class="top">(.*?)<div class="page', page).group(1)
+    chip = re.search(r'<button type="button" class="achip"[^>]*>', top).group(0)
+    assert 'data-sheet="oiacct"' in chip and "href" not in chip
+    assert 'class="achip" href' not in page and "netl" not in page
+    assert top.index('class="sfind"') < top.index('class="achip"')
+    menu = re.search(r'<template id="oiacct" data-title="Account">(.*?)</template>', page).group(1)
+    assert "<small>Address</small><b>0x2e50…6ba7</b>" in menu and f'data-copy="{ADDR}"' in menu
+    assert '<span>Network</span><b class="anet">Testnet</b>' in menu
+    assert "portfolio/" not in menu                                # no link to Portfolio in this menu
     assert "<details" not in page and "odot" not in top
 
 
 def test_a_risk_profile_to_set_dots_the_chip_and_risk_never_on_a_guess():
-    addr = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
-    with ui.account(addr, 1):
+    with ui.account(ADDR, 1):
         page = ui.shell("Portfolio", "Portfolio", "", network="Testnet")
     assert page.count('class="odot"') == 1                      # the chip; Risk's tab carries its own on Portfolio
-    assert re.search(r'class="achip" href="portfolio/"[^>]*>0x2e50…6ba7<i class="odot"', page)
+    assert re.search(r'class="achip"[^>]*>0x2e50…6ba7<i class="odot"', page)
     for steps in (3, None):                                      # complete, or unread: no dot
-        with ui.account(addr, steps):
+        with ui.account(ADDR, steps):
             assert "odot" not in ui.shell("Portfolio", "Portfolio", "", network="Testnet")
 
 
@@ -49,9 +70,9 @@ def test_no_account_read_no_chip_and_mainnet_names_no_network(monkeypatch):
     from openinterests.research.momentum_breakout import network as net
     assert "achip" not in ui.shell("Markets", "Markets", "", network="Testnet")
     monkeypatch.setattr(net, "shown", lambda: None)                  # Mainnet: no network is ever named
-    with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 3):
+    with ui.account(ADDR, 3):
         page = ui.shell("Markets", "Markets", "")
-    assert '>0x2e50…6ba7</a>' in page and "Mainnet" not in page
+    assert ">0x2e50…6ba7<" in page and "Mainnet" not in page and "Network" not in page
 
 
 def test_the_info_button_and_the_sheet_are_one_component():
@@ -63,8 +84,12 @@ def test_the_info_button_and_the_sheet_are_one_component():
     assert js.count("window.oiUI=") == 1 and 'closest(".oii,[data-sheet]")' in js
 
 
-def test_the_strategies_pages_keep_their_own_title():
-    from openinterests.research.strategies import pages
+def test_the_strategies_pages_keep_their_own_title_and_light_strategies():
+    from openinterests.research.strategies import pages, playbook
     import inspect
     src = inspect.getsource(pages)
-    assert 'ui.shell("Playbook", "Portfolio", portfolio_page.frame("Playbook", ' in src
+    assert 'ui.redirect(library.FOLLOWED)' in src                   # the Playbook is Library's « Followed »
+    assert 'ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(' \
+        in inspect.getsource(playbook)
+    assert 'html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(' \
+        in inspect.getsource(playbook)

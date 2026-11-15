@@ -103,7 +103,7 @@ def test_the_risk_rules_take_any_positive_value(tmp_path):
             p.wait_for_selector(".erow[data-r='risk_per_plan']")
             row = lambda f: p.text_content(f".erow[data-r='{f}'] .rule")          # noqa: E731
             assert (row("capital_base"), row("risk_per_plan"), row("stop_max"), row("validity_hours")) == (
-                "Allocated capital ›", "1 % ›", "10 % ›", "48 h ›")
+                "Allocated capital ›", "1% ›", "10% ›", "48 h ›")
             assert "Minimum order" in p.inner_text("#oiresult") and "$10 notional · read-only" in p.inner_text("#oiresult")
 
             def put(field, value):
@@ -115,7 +115,7 @@ def test_the_risk_rules_take_any_positive_value(tmp_path):
                     p.fill("#oirv", value)
                 p.click("#oirdone")
             put("risk_per_plan", "1.5")
-            p.wait_for_function("document.querySelector(\".erow[data-r='risk_per_plan'] .rule\").textContent === '1.5 % ›'")
+            p.wait_for_function("document.querySelector(\".erow[data-r='risk_per_plan'] .rule\").textContent === '1.5% ›'")
             assert p.text_content("#oihead") == "Draft · from v6 · not running"
             put("capital_base", "hyperliquid_account_value")
             p.wait_for_function("document.querySelector(\".erow[data-r='capital_base'] .rule\").textContent === 'Hyperliquid account ›'")
@@ -125,7 +125,7 @@ def test_the_risk_rules_take_any_positive_value(tmp_path):
             p.click("#oirdone")
             p.wait_for_function("document.querySelector(\".erow[data-r='validity_hours'] .rule\").textContent === '72 h ›'")
             put("exposure.book", "5")                                        # beyond the 3 % alert: saved
-            p.wait_for_function("document.querySelector(\".erow[data-r='exposure.book'] .rule\").textContent === '5 % ›'")
+            p.wait_for_function("document.querySelector(\".erow[data-r='exposure.book'] .rule\").textContent === '5% ›'")
             put("exposure.mode", "block_at_approval")
             p.wait_for_function("document.querySelector(\".erow[data-r='exposure.mode'] .rule\").textContent === 'block at approval ›'")
             b.close()

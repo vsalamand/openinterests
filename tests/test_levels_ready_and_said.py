@@ -3,6 +3,7 @@
 asked them again; the chart read its candles again at each unit. And « Cancelled if Target or stop first »: removed."""
 from __future__ import annotations
 
+import pytest
 import json
 import re
 
@@ -183,9 +184,11 @@ def test_a_market_not_traded_here_has_one_source_of_prices(tmp_path, sdk_types):
     s = scene(tmp_path)
     from tests.test_parcours_common import _kept_columns
     _kept_columns(s.root)
+    s.desk.asset_pane("avax")                                   # the column ready, with the page
     page = s.desk.asset_page("avax")                            # listed: Testnet's prices, as before
     assert re.search(r'data-net="test" data-coin="AVAX"', page.split('<aside class="lp">')[1].split("</aside>")[0])
     _listing(s, delisted=("AVAX",))
+    s.desk.asset_pane("avax")
     page = s.desk.asset_page("avax")
     left = page.split('<aside class="lp">')[1].split("</aside>")[0]
     assert re.search(r'data-net="main" data-coin="AVAX"', left)
@@ -215,6 +218,8 @@ def _fib_body(unit="4h", why=None, chosen=None):
             "chosen": chosen or {}, "set": {"entry": "10.1", "target": "11.1"}}
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_entry_window_says_the_move_and_its_levels_in_one_list(tmp_path, sdk_types, browser):
     """R1, R3, R6, R9 (reviews/47, decided by Vincent 2026-11-07): the window's title says the order; the move on top,
     its two prices, its days, its size; its levels in the one list with the others, by distance to the price, one row
@@ -282,7 +287,12 @@ def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browse
     p.click('[data-menu="entry"]')
     p.wait_for_selector('.pm.full [data-lu="4h"].on')
     p.click('.pm.full [data-lu="1h"]')
-    p.wait_for_selector('#oitf [data-tf="1h"].on')
+    #: ITS STATE SAID IF IT FAILS (issue #1345, intermittent in the nightly lane)
+    from tests.test_asset_visit_reset import STATE
+    try:
+        p.wait_for_selector('#oitf [data-tf="1h"].on')
+    except Exception as e:                                              # noqa: BLE001 — re-raised with the page's state
+        raise AssertionError(f"the chart's 1H never on: {p.evaluate(STATE)}; asked {asked}") from e
     p.wait_for_selector('.pm.full [data-lu="1h"].on')
     p.wait_for_function("() => document.querySelector('.pm.full .mv') !== null")
     assert "1h" in asked
@@ -313,6 +323,8 @@ def test_a_market_not_traded_draws_no_plan(tmp_path, sdk_types):
     assert p["held"] == [] and p["stop"] is None and p["target"] is None
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_a_level_touched_is_taken_then_confirm_sets_it_with_its_move(tmp_path, sdk_types, browser):
     """R5, R10, R2: a level touched goes in the field, ticked, its distance and its RR said; « Confirm » sets it with
     its origin — a Fib's with its move —; a price typed is drawn while it is typed, its distance in the field."""
@@ -393,6 +405,8 @@ def test_a_one_candle_move_says_its_candle():
     assert got["fib"] == {"why": "one-candle move", "t": cs[200]["t"]}
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_reopened_the_row_ticked_is_the_price_set_and_latest_is_the_market_s_last_move(tmp_path, sdk_types, browser):
     """Independent review of the built windows (IMPORTANT, demonstrated): reopened after its level moved (an EMA at a
     close, R2 keeping the price), the window ticked the level by its origin alone — a price that is not the one set.
@@ -416,6 +430,8 @@ def test_reopened_the_row_ticked_is_the_price_set_and_latest_is_the_market_s_las
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_a_move_explored_then_confirm_keeps_the_fib_s_origin(tmp_path, sdk_types, browser):
     """GPT review of bad4cbd5 (IMPORTANT, reproduced): a Fib set, its window reopened, another move chosen, then Confirm
     with no level taken nor price typed — the price stayed, its origin and its move were erased, the assisted price
@@ -473,6 +489,8 @@ def test_an_older_unit_s_failure_never_overwrites_the_unit_asked_now(tmp_path, s
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_a_price_far_from_the_candles_is_brought_into_the_frame(tmp_path, sdk_types, browser):
     """Vincent's test, 2026-11-08 (BTC, Previous Quarter Low at $58,250 under candles near $75,000): « dommage que je
     prenne une target loin du prix affiché dans le chart […] que le chart se dézoome pour afficher le niveau ». The price
@@ -513,6 +531,8 @@ def test_a_price_far_from_the_candles_is_brought_into_the_frame(tmp_path, sdk_ty
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_confirm_stays_in_reach_while_the_list_scrolls(tmp_path, sdk_types, browser):
     """Vincent's test, 2026-11-08: « quand je scrolle vers le bas dans la liste de prix, je n'ai plus accès au bouton
     Confirm ». The title, the field and Confirm stay at the top of the window; the list scrolls under them."""
@@ -579,8 +599,8 @@ def test_a_data_row_says_its_value_on_the_right_its_detail_before_it(tmp_path, s
     """Vincent's test, 2026-11-08: « toutes les métriques en gras sur la droite, alignées à droite […] les petites infos
     en grisé à gauche du prix »."""
     page = scene(tmp_path).desk.asset_page("avax")
-    #: Open interest $ is in the header only (metrics mandate §1.6): Funding, its rate per year before its rate per hour
-    row = re.search(r'<span>Funding rate %</span><span class="cv">(.*?)</span></div>', page).group(1)
+    #: Funding, its rate per year before its rate per hour — in Data's detail too (framing 61, §2)
+    row = re.search(r'<span class="mn">Funding</span><span class="mv">(.*?)</span></div>', page).group(1)
     assert row.index("<i>") < row.index("<b"), row
 
 

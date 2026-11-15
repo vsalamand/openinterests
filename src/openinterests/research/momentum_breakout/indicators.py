@@ -93,6 +93,12 @@ def rsi_last(candles: list, n: int = 14) -> Decimal:
 
 
 def adx_last(candles: list, n: int = 14) -> Decimal:
+    return dmi_last(candles, n)[0]
+
+
+def dmi_last(candles: list, n: int = 14) -> tuple:
+    """WILDER'S DIRECTIONAL MOVEMENT at the last candle: `(ADX, +DI, −DI)` — the ADX says the strength, +DI against −DI
+    the direction (framing 61, « Règles de lecture tranchées »); one computation, `adx_last`'s."""
     _need(candles, 2 * n + 1, f"ADX {n}")
     tr, plus, minus = [], [], []
     for prev, k in zip(candles, candles[1:]):
@@ -114,7 +120,7 @@ def adx_last(candles: list, n: int = 14) -> Decimal:
     adx = sum(dxs[:n]) / n
     for dx in dxs[n:]:
         adx = (adx * (n - 1) + dx) / n
-    return adx
+    return adx, di_p, di_m
 
 
 def atr_last(candles: list, n: int = 14) -> Decimal:

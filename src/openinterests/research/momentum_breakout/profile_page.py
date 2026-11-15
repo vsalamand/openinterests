@@ -2,14 +2,14 @@
 mandate (§1.1, lot A), at /portfolio/risk — its former address /profile/capital sends on. Short labels and values —
 never an explanatory sentence (Vincent, 2026-10-09).
 
-1. The hero: the max risk per trade (Vincent, 2026-10-12) — a fixed amount or a share of the allocated capital —,
-   the cap every order's risk is held under (`profile.budget`).
-2. Budget: the allocated capital (`profile.json`), the base every order's risk is taken on; above the account it
-   reads « $A > $V », ABOVE ACCOUNT.
-3. Hyperliquid: the account mode and the read's time, amounts only, one row per balance where trading can
-   happen — the main perp dex, the HIP-3 dexes the active strategies can trade (the only dexes read), the spot
-   USDC — and the total of the perp dexes shown. A failed read is
-   « Unknown », never 0.
+Framing 61, N2 (Vincent's objection: « Risk suggère toujours une limite du compte »): its three settings on the page's
+width and their effect on a trade's SIZE — never a limit of the account:
+1. The trading capital, beside the account's value and the free margin on Hyperliquid perps; amber when above the
+   account.
+2. The max drawdown: the targeted daily move of a position, capital × drawdown ÷ 2.5 ÷ √365 (`profile.daily_target`).
+3. The max loss per trade, what a stop hit loses.
+Then the size of a trade, an example (`size_example`): the smaller of what the max loss at the stop and the daily move
+allow, sized by the order path's own function. Settings on the page's width too.
 """
 from __future__ import annotations
 
@@ -81,14 +81,13 @@ SETTINGS = "/portfolio/settings"
 
 
 def settings_page(*, address) -> str:
-    """Settings: « Notifications › » (its page), the account's short address, the network as a label."""
-    from . import network
-    from .profile import short_address
-    rows = ('<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
-            + (f'<div class="pset"><span>Account</span><b>{ui.h(short_address(address))}</b></div>' if address else "")
-            + (f'<div class="pset"><span>Network</span><b>{ui.h(network.shown())}</b></div>' if network.shown() else ""))
+    """Settings: « Notifications › » (its page). THE ADDRESS AND THE NETWORK ARE THE ACCOUNT MENU'S (framing 61, N3;
+    Vincent: « une chose, un seul endroit »): Settings keeps what lives nowhere else."""
+    rows = '<a class="pset" href="profile/notifications/"><span>Notifications</span><b>›</b></a>'
     from . import portfolio_page
-    return ui.shell("Settings", "Portfolio", portfolio_page.frame("Settings", f'<div class="psets">{rows}</div>'))
+    #: ON THE GRID'S EDGE (framing 61, N2): one card under the tabs, sized to its content
+    return ui.shell("Settings", "Portfolio", RISK_CSS + portfolio_page.frame("Settings",
+                                                                             f'<div class="psets pcard">{rows}</div>'))
 
 
 # -- Portfolio › Risk and Set my risk (Portfolio mandate rev. 3 §1.5, the v9 mockups) -------------------------------
@@ -103,39 +102,169 @@ def _pct(x) -> str:
     return f"{D(str(x)).normalize():f}%"
 
 
-def _share(loss, account) -> "str | None":
-    """The max loss as a share of the account, to the tenth of a percent (§1.5); unknown without the account."""
-    if loss is None or not account:
+def _edit(q: int) -> str:
+    return f'{SET.lstrip("/")}/?q={q}&amp;from=/portfolio/risk/'
+
+
+#: THE EXAMPLE OF A TRADE'S SIZE (framing 61, N2): one market everyone knows, its stop one daily range away
+EXAMPLE = "BTC"
+
+
+def size_example(root, *, now_ms: int) -> "dict | None":
+    """THE SIZE OF A TRADE, AN EXAMPLE (framing 61, N2; Vincent's objection: Risk read as a limit of the account): BTC,
+    its stop one daily range away (its 1D volatility, `profile._volatility`), sized as the order path sizes a manual
+    trade (`profile.manual_budget`, `testnet.size_at`, one function): the value the max loss at the stop allows, the
+    value whose usual daily move is the targeted one (`profile.daily_target`), the trading capital — the position the
+    smallest. None without a max loss or a volatility read: no example invented."""
+    from . import profile, testnet
+    budget, _why = profile.manual_budget(root)
+    try:
+        vol = profile._volatility(root, EXAMPLE, now_ms=now_ms)
+    except Exception:                                   # noqa: BLE001 — not readable: no example
+        vol = None
+    if budget is None or vol is None or not vol > 0:
         return None
-    return f"{(D(str(loss)) / D(str(account)) * 100).quantize(D('0.1'))}%"
+    vol, price = D(str(vol)), D(100)                    # any price: every value below scales with it
+    plan = {"initial_stop": str(price * (1 - vol)), "risk_budget": budget, "vol_1d": format(vol, "f")}
+    size, _why = testnet.size_at(plan, price, 8)
+    if size is None:
+        return None
+    day = D(budget["daily_target_usd"]) / vol if budget.get("daily_target_usd") else None
+    capital = D(budget["allocated_usd"]) if budget.get("allocated_usd") else None
+    return {"coin": EXAMPLE, "vol": vol, "loss": D(budget["usd"]), "by_loss": D(budget["usd"]) / vol, "by_day": day,
+            "capital": capital, "value": size * price}
 
 
-def risk_rows(*, alloc, dd, risk, account, back="/portfolio/risk/") -> str:
-    """THE THREE SETTINGS (§1.5): each its value and what it gives, each reopening its question; « — » for one not set."""
+def _pct1(x) -> str:
+    return f"{(D(str(x)) * 100).quantize(D('0.1'))}%"
+
+
+def _approx(x) -> str:
+    return f"≈ {money(D(str(x)).quantize(D(1)))}"
+
+
+def _set_usd(x) -> str:
+    """A setting's amount as typed — « $10,000 », « $9.65 » —, a computed one to the cent (« $10.10 »)."""
+    return money(D(str(x)).quantize(D("0.01")))
+
+
+def _loss_of(risk, alloc) -> "D | None":
+    return max_usd(risk, alloc) if risk is not None and (alloc is not None or risk["mode"] == "usd") else None
+
+
+def _loss_text(risk, loss) -> str:
+    if risk is None:
+        return "—"
+    if risk["mode"] == "pct":
+        return f"{_pct(risk['value'])} · {_set_usd(loss)}" if loss is not None else _pct(risk["value"])
+    return _set_usd(risk["value"])
+
+
+def risk_rows(*, alloc, dd, risk, account, free=None, example=None) -> str:
+    """A PHONE'S RISK (framing 61, N2): the trading capital, the account's value beside it, the max drawdown and its
+    daily move, the max loss per trade — each setting reopening its question; then what a stop hit loses and the BTC
+    example's position. « — » for a setting not set or a value not read."""
     from . import profile
     target = profile.daily_target(alloc, dd) if alloc is not None and dd is not None else None
-    loss = max_usd(risk, alloc) if risk is not None and alloc is not None else None
-    loss_text = ("—" if risk is None else f"{_pct(risk['value'])} · {money(loss.quantize(D('0.01')))}"
-                 if risk["mode"] == "pct" and loss is not None else money(risk["value"]))
-    share = _share(loss, account)
+    loss = _loss_of(risk, alloc)
 
-    def line(q, label, value, *, tip="", sub=""):
-        return (f'<div class="pset rk"><span>{label}{tip}</span><a href="{SET.lstrip("/")}/?q={q}&amp;from={back}">'
-                f'<b>{value}</b><i>›</i>{f"<small>{sub}</small>" if sub else ""}</a></div>')
-    return (line(1, "Trading capital", "—" if alloc is None else money(alloc))
-            + line(2, "Max drawdown", "—" if dd is None else
-                   f"{_pct(dd)} · {money(target.quantize(D(1)))} daily swing", tip=ui.info(DD_TIP))
-            + line(3, "Max loss per trade", loss_text, sub=f"{share} of account" if share else ""))
+    def line(q, label, value, tip=""):
+        return f'<div class="pset rk"><span>{label}{tip}</span><a href="{_edit(q)}"><b>{value}</b><i>›</i></a></div>'
+    out = (line(1, "Trading capital", "—" if alloc is None else _set_usd(alloc))
+           + f'<div class="pset"><span>Account value</span><b>{"—" if account is None else cents(account)}</b></div>'
+           #: THE PHONE KEEPS THE VALIDATED MOCKUP (Vincent, 2026-11-13, on the phone's Risk: « on s'en fout de ça,
+           #: supprime »): no free margin, no amber line here — the desktop's card says them
+           + line(2, "Max drawdown", "—" if dd is None else f"{_pct(dd)} · {_set_usd(target)}/day" if target is not None
+                  else _pct(dd), tip=ui.info(DD_TIP))
+           + line(3, "Max loss per trade", _loss_text(risk, loss)))
+    tail = ""
+    if loss is not None:
+        tail += (f'<div class="pset"><span>A stop hit loses</span><b><span class="neg">−{_set_usd(loss)}</span>'
+                 f' + fees</b></div>')
+    if example:
+        tail += (f'<div class="pset"><span>{example["coin"]} · position, the smaller</span>'
+                 f'<b>{_approx(example["value"])}</b></div>')
+    return f'<div class="psets pcard">{out}</div>' + (f'<div class="psets pcard">{tail}</div>' if tail else "")
 
 
-def risk_page(*, alloc, dd, risk, account) -> str:
-    """Portfolio › Risk (§1.5): three lines; while one is missing, « Set my risk » opens the first missing question."""
+def risk_cards(*, alloc, dd, risk, account, free=None, example=None) -> str:
+    """A DESKTOP'S RISK ON THE PAGE'S WIDTH (framing 61, N2): three cards — the trading capital beside the account's
+    value and the free margin on Hyperliquid perps, said in amber when the capital is above the account; the max
+    drawdown, the targeted daily move of a position, never a limit of the account; the max loss per trade, what a stop
+    hit loses — then the size of a trade, the BTC example: the smaller of what each allows."""
+    from . import profile
+    target = profile.daily_target(alloc, dd) if alloc is not None and dd is not None else None
+    loss = _loss_of(risk, alloc)
+
+    def card(q, label, big, rows, tip=""):
+        lines = "".join(f'<div class="prow"><span class="pk{" amb" if amb else ""}">{k}</span>'
+                        f'<span class="pv{" amb" if amb else ""}">{v}</span></div>' for k, v, amb in rows)
+        return (f'<section class="pcard rkc"><div class="rkh"><span>{label}{tip}</span>'
+                f'<a class="rked" href="{_edit(q)}">Edit</a></div><div class="pbig">{big}</div>{lines}</section>')
+    cap_rows = [("Account value", "—" if account is None else cents(account), False),
+                ("Free on Hyperliquid perps", "—" if free is None else cents(free), False)]
+    if alloc is not None and account is not None and alloc > account:
+        cap_rows.append(("Above the account value", f"+{cents(alloc - account)}", True))
+    ex = example
+    dd_rows = ([(f'{ex["coin"]}, {_pct1(ex["vol"])} daily range', f'up to {_approx(ex["by_day"])}', False)]
+               if ex and ex["by_day"] is not None else [])
+    loss_rows = ([("A stop hit loses", f'<span class="neg">−{_set_usd(loss)}</span> + fees', False)] if loss is not None
+                 else [])
+    if ex:
+        loss_rows.append((f'{ex["coin"]}, stop {_pct1(ex["vol"])} away', f'up to {_approx(ex["by_loss"])}', False))
+    dd_big = ("—" if dd is None else f'{_pct(dd)}<small> · {_set_usd(target)} daily swing</small>' if target is not None
+              else _pct(dd))
+    loss_big = (f'{_pct(risk["value"])}<small> · {_set_usd(loss)}</small>' if risk and risk["mode"] == "pct" and loss
+                is not None else _loss_text(risk, loss))
+    out = ('<div class="rkgrid">' + card(1, "Trading capital", "—" if alloc is None else _set_usd(alloc), cap_rows)
+           + card(2, "Max drawdown", dd_big, dd_rows, tip=ui.info(DD_TIP))
+           + card(3, "Max loss per trade", loss_big, loss_rows) + '</div>')
+    if ex:
+        rows = [("From the max loss per trade", ex["by_loss"])]
+        if ex["by_day"] is not None:
+            rows.append(("From the daily swing", ex["by_day"]))
+        #: THE CAPITAL BOUNDS IT TOO (`testnet.size_at`): said only when it is the smaller
+        if ex["capital"] is not None and ex["capital"] < min(x for _k, x in rows):
+            rows.append(("From the trading capital", ex["capital"]))
+        words = {1: "its size", 2: "the smaller of the two"}.get(len(rows), "the smallest")
+        out += (f'<section class="pcard rksz"><h5>Size of a trade · {ex["coin"]} example</h5>'
+                + "".join(f'<div class="prow"><span class="pk">{k}</span><span class="pv">{_approx(v)}</span></div>'
+                          for k, v in rows)
+                + f'<div class="prow tot"><span class="pk">Position · {words}</span><span class="pv">'
+                  f'{_approx(ex["value"])}</span></div></section>')
+    return out
+
+
+def risk_page(*, alloc, dd, risk, account, free=None, example=None) -> str:
+    """Portfolio › Risk (framing 61, N2): a desktop's three cards and the size of a trade, a phone's lines; while a
+    setting is missing, « Set my risk » opens the first missing question."""
     from . import portfolio_page
-    body = f'<div class="psets">{risk_rows(alloc=alloc, dd=dd, risk=risk, account=account)}</div>'
+    figures = dict(alloc=alloc, dd=dd, risk=risk, account=account, free=free, example=example)
+    body = f'<div class="rkd">{risk_cards(**figures)}</div><div class="rkp">{risk_rows(**figures)}</div>'
     missing = next((q for q, x in ((1, alloc), (2, dd), (3, risk)) if x is None), None)
     if missing:
-        body += f'<div class="psets"><a class="btn go" href="{SET.lstrip("/")}/?q={missing}&amp;from=/portfolio/risk/">Set my risk</a></div>'
-    return ui.shell("Risk", "Portfolio", portfolio_page.frame("Risk", body))
+        body += (f'<div class="psets rkset"><a class="btn go" href="{SET.lstrip("/")}/?q={missing}&amp;'
+                 f'from=/portfolio/risk/">Set my risk</a></div>')
+    return ui.shell("Risk", "Portfolio", CSS + RISK_CSS + portfolio_page.frame("Risk", body))
+
+
+#: RISK AND SETTINGS' CARDS: a phone's lines in cards, a desktop's grid on the page's width
+RISK_CSS = """<style>
+.rkd{display:none}.pfr .psets.pcard,.pfs .psets.pcard{margin:12px 16px 0;padding:0 16px;border-radius:14px;
+ background:var(--oi-panel);border:1px solid var(--oi-line)}
+.pfr .psets.pcard .pset:last-child,.pfs .psets.pcard .pset:last-child{border-bottom:0}.pfr .pset .neg{color:var(--oi-down)}.pfr .pset.amb span,.pfr .pset.amb b{color:var(--oi-amber)}
+@media(min-width:900px){.rkd{display:block;padding-top:18px}.rkp{display:none}.pfs .psets.pcard{margin:18px 0 0;max-width:480px}
+ .rkgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+ .rkc,.rksz{margin:0;padding:14px 18px 6px}.rksz{margin-top:16px}
+ .rkh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:var(--oi-fs-sm);color:var(--oi-sub)}
+ .rked{display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--oi-line2);
+  color:var(--oi-text);font-size:var(--oi-fs-sm)}
+ .rkc .pbig{margin:6px 0 10px;font-size:var(--oi-fs-xl)}.rkc .pbig small{font-size:var(--oi-fs-md);font-weight:500;color:var(--oi-sub)}
+ .rkc .prow,.rksz .prow{border-top:1px solid var(--oi-line);border-bottom:0}.rkc .prow .pv{font-weight:600}
+ .rkc .pk.amb,.rkc .pv.amb{color:var(--oi-amber)}.rksz h5{margin:2px 0 10px;font-size:var(--oi-fs-md);font-weight:600}
+ .rksz .prow .pv{font-weight:500}.rksz .prow.tot .pk,.rksz .prow.tot .pv{font-weight:600;color:var(--oi-text)}
+ .rkset{padding:0;margin-top:16px;max-width:320px}}
+</style>"""
 
 
 def _field(name, value, unit) -> str:
@@ -230,7 +359,23 @@ def now(root, which: str, *, address, now_ms: int) -> str:
     figures = dict(alloc=D(str(p["allocated_usd"])) if p else None, dd=profile.read_max_drawdown(root),
                    risk=profile.read_risk(root), account=value)
     with ui.account(address, profile.risk_steps(root)):
-        return (set_page if which == "set" else risk_page)(**figures)
+        if which == "set":
+            return set_page(**figures)
+        return risk_page(**figures, free=free_margin(root, now_ms=now_ms), example=size_example(root, now_ms=now_ms))
+
+
+def free_margin(root, *, now_ms: int) -> "D | None":
+    """THE FREE MARGIN ON HYPERLIQUID PERPS, as Portfolio's book last read it (`trades.MARGIN_FILE`, no read here); None
+    when older than Portfolio's staleness or never read."""
+    import json
+    from pathlib import Path
+    from . import portfolio_page, trades
+    try:
+        kept = json.loads((Path(root) / trades.MARGIN_FILE).read_text()).get("") or {}
+        fresh = kept.get("at_ms") is not None and now_ms - int(kept["at_ms"]) <= portfolio_page.STALE_MS
+        return D(str(kept["usable"])) if fresh and kept.get("usable") is not None else None
+    except (OSError, ValueError, TypeError, ArithmeticError, AttributeError):
+        return None
 
 
 def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
@@ -240,6 +385,8 @@ def render(root, *, address, strategy_dexes, now_ms: int) -> dict:
     alloc = D(str(p["allocated_usd"])) if p else None
     figures = dict(alloc=alloc, dd=profile.read_max_drawdown(root), risk=profile.read_risk(root),
                    account=portfolio_page.VALUE)
-    return {ui.file_of(HREF): risk_page(**figures), ui.file_of(SET): set_page(**figures),
+    return {ui.file_of(HREF): risk_page(**figures, free=free_margin(root, now_ms=now_ms),
+                                        example=size_example(root, now_ms=now_ms)),
+            ui.file_of(SET): set_page(**figures),
             "profile/capital/index.html": portfolio_page.former("profile/capital/index.html"),
             ui.file_of(SETTINGS): settings_page(address=address)}

@@ -8,6 +8,7 @@ quand je clique », then the page opens seconds later; a « Review order » refu
 """
 from __future__ import annotations
 
+import pytest
 import re
 import time
 from decimal import Decimal as D
@@ -17,6 +18,8 @@ from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the f
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_place_order_works_visibly_and_a_refusal_is_said_in_the_block(tmp_path, sdk_types, browser):
     """Vincent, 2026-11-03: a press shows at once that it works, and a refusal is said where he looks. Since the one
     press (§0octies, A): the bottom button brings the block back; the block's own button sends — busy at once, its

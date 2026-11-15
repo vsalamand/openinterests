@@ -1,5 +1,5 @@
 """TRADE IDEAS, LOT D (`docs/machine/IDEAS-MANDATE.md` §5.1, §5.2, §5.5): an asset's ideas above its trade block, the card
-that starts with the decision, the open idea on the chart; Data's « Readings », its moving averages, rolling VWAPs and
+that starts with the decision, the open idea on the chart; Data's questions, its moving averages, rolling VWAPs and
 the volatility against its history — each only with its whole history."""
 from __future__ import annotations
 
@@ -54,14 +54,16 @@ def test_the_card_starts_with_the_decision_its_why_folded_with_its_trigger_in_vi
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
     assert "Short build-up · Breakdown Short" in text
     assert text.index("Entry ≥ $3,927.6") < text.index("Stop $3,990.1") < text.index("Target $3,802.6") \
-        < text.index("RR · gross ≈ 4.3") < text.index("Idea valid until Thu 13:00") < text.index("Use this plan") \
+        < text.index("RR · gross ≈ 4.3") < text.index("Time left Thu 13:00") < text.index("Copy trade") \
         < text.index("Why 4H close 13:00 · below $3,971.3")
     assert '<details class="iwhy">' in html and "<details class=\"iwhy\" open" not in html
     #: ONE INDICATOR A LINE, its value at the trigger and now
     assert "Price % 24h · &lt; 0" not in html and "Price %" in html
-    assert re.search(r"Price %<small>24h · &lt; 0</small></span><b>↓ 1.2%<small>now ↓ 0.8%</small>", html)
-    assert re.search(r"Open interest %<small>24h · &gt; 0</small></span><b>↑ 3.4%<small>now ↑ 2.0%</small>", html)
-    assert re.search(r"Price %<small>7d · &lt; 0</small></span><b>↓ 2.5%<small>now ↓ 3.1%</small>", html)
+    #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
+    assert re.search(r"Price %<small>24h · &lt; 0</small></span><b>−1.2%<small>now −0.8%</small>", html)
+    assert re.search(r"Open interest %<small>24h · &gt; 0</small></span><b>\+3.4%<small>now \+2.0%</small>", html)
+    #: A MEASURE'S CONDITION IN THE LIBRARY'S AND THE PAGE'S WORDS (lot 4 review, round 5), then its values
+    assert re.search("<span class=\"cw\">Price % · 7d &lt; 0</span></span><b>−2.5%<small>now −3.1%</small>", html)
     assert "$3,967.2<small>&lt; $3,971.3</small>" in html
 
 
@@ -69,7 +71,7 @@ def test_one_idea_open_the_chosen_one_and_use_this_plan_only_while_the_block_pre
     other = _idea("long", id="y", name="Spot bid · Breakout")
     html = idea_card.block("xyz:GOLD", [_idea(), other], ROW, mark="3955", chosen="y", use=False)
     assert html.count('<div class="idea shut">') == 1 and html.count('aria-expanded="true" ') == 0
-    assert 'data-idea="y" aria-expanded="true"' in html and "Use this plan" not in html
+    assert 'data-idea="y" aria-expanded="true"' in html and "Copy trade" not in html
 
 
 def test_the_open_idea_on_the_chart():
@@ -129,64 +131,29 @@ def _f(**k):
     return f
 
 
-def test_data_s_readings_one_line_per_family_that_has_one():
-    f = _f(volume_x={"24h": D("2.5"), "1h": D("1")}, price_change={"24h": D("-2")}, oi_change={"24h": D("3")},
-           rsi={"1D": D("72")}, adx={"1D": D("30")})
-    html = asset_page.readings_block(f, vx=D("4.9"))
-    text = re.sub(r"<[^>]+>", "|", html)
-    assert '<div class="cr" data-p="24h"><span>Activity</span>' in html and "Volume spike" in html
-    assert "Short build-up" in html and "Overbought · Trending" in html and "Volatility expansion" in html
-    assert 'data-in="1h 4h 24h 7d"' in html
-    assert asset_page.readings_block(_f()) == ""
-    #: FLOWS' READINGS FOR CRYPTO ONLY (Binance)
-    spot = dict(spot_cvd_pct={"24h": D("3")}, cvd_perps={"24h": D("-1e6")}, volume_spot={"24h": D("2e6")})
-    assert "Spot bid" in asset_page.readings_block(_f(**spot))
-    assert asset_page.readings_block(_f(type="Stocks", **spot)) == ""
-    del text
-
-
-def test_readings_sums_up_every_family_read_not_only_positioning():
-    """Vincent, UX-I2 (« un summary de chaque section dans readings, pas uniquement Positioning »): each family read has
-    its line — its standard reading when one holds, else its plain state in the desks' words; Price last."""
-    f = _f(volume_x={"24h": D("1.2")}, price_change={"24h": D("-2")}, oi_change={"24h": D("3")},
-           rsi={"1D": D("50")}, adx={"1D": D("15")}, spot_cvd_pct={"24h": D("2")}, cvd_perps={"24h": D("5e5")},
-           volume_spot={"24h": D("2e6")})
-    html = asset_page.readings_block(f, vx=D("1"))
-    lines = [re.sub(r"<[^>]+>", " ", r).split() for r in re.findall(r'<div class="cr[^"]*"[^>]*>(.*?)</div>', html)]
-    words = [" ".join(x) for x in lines]
-    #: THE PERIOD IS THE BAND'S, never repeated on a row (Vincent, UX-I2); « 1D » only on the day's rows
-    assert words == ["Activity Normal volume", "Positioning Short build-up", "Flows Spot and perps buying",
-                     "Risk &amp; liquidity 1D Normal volatility", "Price 1D Neutral · No trend"], words
-    f2 = _f(rsi={"1D": D("72")}, adx={"1D": D("22")})
-    assert "Overbought · Weak trend" in asset_page.readings_block(f2)
-
-
-def test_the_book_not_read_yet_opens_no_period_without_a_reading():
-    """UX-I2 visual review: a market with a reading on 24h alone and its book awaited — on 1h, 4h and 7d, never the
-    « Readings » title over nothing; the browser opens every period when the book gives one (`ui.LIVE_JS`)."""
-    from openinterests.research.momentum_breakout import ui
-    html = asset_page.readings_block(_f(volume_x={"24h": D("2.5")}), books=True)
-    assert 'data-in="24h"' in html
-    assert 'blk.setAttribute("data-in","1h 4h 24h 7d")' in ui.LIVE_JS
-
-
-def test_data_puts_price_last():
-    """Vincent, UX-I2 (« place le bloc Price en bas car il prend beaucoup de place »): Price under every other family."""
+def test_data_asks_the_trader_s_questions_in_their_fixed_order():
+    """Framing 61, §2 (ratified 2026-11-13): Price · Activity · Positioning change · Spot / perps pressure · Volatility ·
+    Book & funding — collapsed, Price is one row like the others; Spot / perps pressure for a crypto alone (Binance)."""
     f = _f(volume_x={"24h": D("2.5")}, volume_usd={"24h": D("9e6")}, oi_change={"24h": D("3")}, rsi={"1D": D("50")},
            volatility={"1D": D("3")})
-    html = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair=None, books=None)
-    names = re.findall(r'<div class="dfh"><span>([^<]+)</span>', html)
-    assert names[-1] == "Price" and "Activity" in names, names
+    html = asset_page.data_tab("BTC", f, oi_total=None, capture={}, cvd_pair="BTCUSDT", books=None)
+    assert re.findall(r'<span class="q">([^<]+)', html) == [
+        "Price", "Activity", "Positioning change", "Spot / perps pressure", "Volatility", "Book &amp; funding"]
+    stock = asset_page.data_tab("xyz:GOLD", _f(type="Stocks"), oi_total=None, capture={}, cvd_pair=None, books=None)
+    assert "Spot / perps pressure" not in stock and "CVD" not in stock
 
 
 def test_data_says_price_over_its_band_and_each_level_with_the_price_s_distance():
-    f = _f(levels={"EMA 20 · 1D": D("0.15061"), "SMA 200 · 1D": D("0.081881")}, mark=D("0.12957"),
+    f = _f(levels={"EMA 20 · 1D": D("0.15061"), "SMA 200 · 1D": D("0.081881")}, close={"1D": D("0.12957")},
            volatility={"1D": D("33")}, volatility_x={"90d": D("4.92")})
     html = asset_page.data_tab("INIT", f, oi_total=D(1), capture={}, cvd_pair=None, books=None)
     assert '<div class="dbl">Price %</div>' in html
-    assert re.search(r"EMA 20 · 1D</span><span class=\"cv\"><i>price −14.0%</i><b>\$0.15061</b>", html)
-    assert re.search(r"SMA 200 · 1D</span><span class=\"cv\"><i>price \+58.2%</i>", html)
-    assert "4.9× usual · 90d" in html
+    assert 'EMA 20 · 1D</span><span class="mv"><i>1D close 14.0% below</i><b class="">$0.15061</b>' in html
+    assert 'SMA 200 · 1D</span><span class="mv"><i>1D close 58.2% above</i><b class="">$0.081881</b>' in html
+    #: EMA 50 missing: Price's rule not evaluated, said so — and its measure named, never dropped
+    assert re.search(r'EMA 50 · 1D</span><span class="mv"><span class="na">Not available', html)
+    assert '<span class="s na"><span class="w">Not available</span>' in html.split('data-q="activity"')[0]
+    assert "Volatility vs 90 days</span><span class=\"mv\"><b class=\"\">4.9×</b>" in html and "Volatility expanding" in html
 
 
 def test_the_hours_kept_longer_grow_by_their_tails_and_their_renewal_keeps_them(tmp_path):
@@ -219,3 +186,29 @@ def test_an_idea_says_its_age_and_its_instants_as_hyperliquid_and_pump_fun():
               "querySelectorAll:function(q){return q.indexOf('ago')>0?[e]:[];}};var window={};setInterval=function(){};"
               + ui.TIME_JS + ";console.log(e.textContent)")
         assert subprocess.run([node, "-e", js], capture_output=True, text=True).stdout.strip() == "3h ago"
+
+
+def test_an_idea_says_the_time_it_has_left_on_its_card_and_in_ideas():
+    """Vincent, 2026-11-15, Strategies › Ideas: « ce serait mieux d'avoir un time left » — its validity's end as the
+    time left, « 18h 25m left », its instant on hover; the card says it the same, « Time left 18h 25m ». Before the
+    browser's script, its instant (Paris)."""
+    import shutil, subprocess
+    from openinterests.research.momentum_breakout import ui
+    assert ui.left(1_762_948_800_000) == '<time data-left="1762948800000">Wed 13:00</time>'
+    assert ui.left(1_762_948_800_000, bare=True) == '<time data-left="1762948800000" data-bare>Wed 13:00</time>'
+    html = idea_card.block("xyz:GOLD", [_idea()], ROW, mark="3955.0", chosen=None, use=True)
+    assert f'<span>Time left</span><b>{ui.left(_idea()["valid_until_ms"], bare=True)}</b>' in html
+    assert "valid until" not in html
+    node = shutil.which("node")
+    if node:
+        def said(ms, bare=False):
+            js = ("var e={dataset:{left:String(Date.now()+" + str(ms) + ")" + (",bare:''" if bare else "") + "},"
+                  "textContent:'',title:''};var document={readyState:'complete',querySelectorAll:function(q){"
+                  "return q.indexOf('left')>0?[e]:[];}};var window={};setInterval=function(){};" + ui.TIME_JS
+                  + ";console.log(e.textContent+'|'+(e.title?'t':''))")
+            return subprocess.run([node, "-e", js], capture_output=True, text=True).stdout.strip()
+        assert said((18 * 60 + 25) * 60_000 + 30_000) == "18h 25m left|t"
+        assert said((18 * 60 + 25) * 60_000 + 30_000, bare=True) == "18h 25m|t"
+        assert said(42 * 60_000 + 30_000) == "42m left|t"
+        assert said(((4 * 24 + 23) * 60 + 59) * 60_000 + 30_000) == "4d 23h left|t"
+        assert said(-60_000) == "<1m left|t" and said(30_000) == "<1m left|t"

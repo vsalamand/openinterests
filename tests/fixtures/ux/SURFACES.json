@@ -349,6 +349,7 @@
    "scan-{id}.html",
    "screener.html",
    "search.html",
+   "search.json",
    "trade/{n}/index.html"
   ],
   "rule": "every address the site renders, as a pattern (tests/ux_surfaces.page_pattern), from a full render of the path scene (Momentum and another strategy): a new pattern — a new page, even from a function already registered — fails the CI until Vincent validates it"
@@ -555,27 +556,23 @@
     }
    ]
   },
-  "src/openinterests/research/strategies/pages.py::render": {
-   "refs": [
-    {
-     "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
-     "states": [
-      "playbook-list",
-      "playbook-fiche",
-      "playbook-builder",
-      "playbook-new"
-     ]
-    }
-   ]
-  },
   "src/openinterests/research/strategies/playbook.py::files": {
    "refs": [
     {
      "manifest": "tests/fixtures/ideas/web/VALIDATED.json",
      "states": [
+      "library-list",
       "playbook-fiche",
       "playbook-builder",
       "playbook-new"
+     ]
+    },
+    {
+     "manifest": "tests/fixtures/strategies_ideas/web/VALIDATED.json",
+     "states": [
+      "strategies-ideas",
+      "strategies-ideas-empty",
+      "strategies-library"
      ]
     }
    ]

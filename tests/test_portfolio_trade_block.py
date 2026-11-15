@@ -71,8 +71,8 @@ def test_without_a_drawdown_set_my_risk_left_of_risk_and_the_page_s_account_chip
     page = s.desk.asset_page("avax", "0")
     assert '<b class="rkrow"><a class="srk" href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a><button type="button" class="eb" ' \
            'data-sheet="oirisk"' in page and '<a class="go"' not in page
-    #: THE ACCOUNT CHIP LEADS TO PORTFOLIO, DOTTED (review of the journeys: its menu repeated the tabs)
-    assert 'class="achip" href="portfolio/"' in page and 'class="odot"' in page
+    #: THE ACCOUNT CHIP OPENS THE ACCOUNT MENU (framing 61, N3), DOTTED while the risk profile is to set
+    assert 'class="achip" data-sheet="oiacct"' in page and 'class="odot"' in page
 
 
 def test_a_max_loss_set_in_dollars_reopens_as_its_share_of_the_capital(tmp_path):

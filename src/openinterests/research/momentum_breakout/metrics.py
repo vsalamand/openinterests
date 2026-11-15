@@ -29,7 +29,7 @@ FAMILIES = (
          ("Price down, open interest down", "Fewer contracts are open while price fell. May be read as positions closed "
           "during the fall, longs among them. The data does not show who closed."))},
     {"id": "flows", "name": "Flows", "question": "Which way do market orders lean, on spot and on perps?",
-     "metrics": ("spot_cvd", "spot_cvd_pct", "cvd_perps"),
+     "metrics": ("spot_cvd", "spot_cvd_pct", "cvd_perps", "cvd_perps_pct"),
      "readings": (
          ("Price and CVD in the same direction", "On Binance, aggressive orders leaned the way price moved. The data "
           "does not show that they caused the move."),
@@ -119,6 +119,11 @@ REGISTRY = {
                      "default": "24h", "source": "Binance", "venue": "Binance spot", "freq": HOURLY,
                      "desc": "Spot buying pressure · Binance", "short": "Spot",
                      "sheet": "CVD Spot $ as a share of the spot volume traded on Binance over the period."},
+    #: THE PERPS' SHARE, as the spot's (lot 2, fourth review: Markets' « Spot / perps pressure » answers read it)
+    "cvd_perps_pct": {"name": "CVD Perps %", "family": "flows", "unit": "%", "windows": ("1h", "4h", "24h", "7d"),
+                      "default": "24h", "source": "Binance", "venue": "Binance USDⓈ-M", "freq": HOURLY,
+                      "desc": "Perps buying pressure · Binance", "short": "Perps",
+                      "sheet": "CVD Perps $ as a share of the perps volume traded on Binance over the period."},
     #: THE INDICATOR'S LENGTH SAID, as TradingView says it (Vincent, 2026-11-09): 14 candles of the timeframe's unit
     "rsi": {"name": "RSI 14", "family": "price", "unit": "", "windows": ("1h", "4h", "1D", "1W"), "default": "1D",
             "source": "Hyperliquid", "venue": "Hyperliquid", "freq": HOURLY,
@@ -143,7 +148,7 @@ REGISTRY = {
 }
 #: WHAT A SHEET MUST SAY for every metric (§1.1); a test refuses one without it
 REQUIRED = ("name", "family", "unit", "windows", "source", "venue", "freq", "desc", "sheet")
-#: A COMBINED COLUMN'S SECOND MEASURE IS SAID BY ITS SHORT NAME (« OI ↑ 38.7% », « Perps −$3.7M », §1.5)
+#: A COMBINED COLUMN'S SECOND MEASURE IS SAID BY ITS SHORT NAME (« OI +38.7% », « Perps −$3.7M », §1.5)
 
 
 def check(registry: dict = REGISTRY, families=FAMILIES) -> None:
@@ -183,6 +188,14 @@ def sheet_body(family: str, *, crypto: bool) -> str:
         out.append('<div class="pl">Common readings</div>')
         out += [f'<div class="fr"><b>{h(t)}</b><p>{h(x)}</p></div>' for t, x in f["readings"]]
     return "".join(out)
+
+
+def question_sheet(metrics) -> str:
+    """A QUESTION'S SHEET in Markets' column editor (framing 61, lot 2): each of its metrics — its name, its text, its
+    venue and frequency —, as a family's (`sheet_body`); facts only, no reading outside an asset."""
+    from html import escape as h
+    return "".join(f'<div class="fm"><b>{h(REGISTRY[m]["name"])}</b><p>{h(REGISTRY[m]["sheet"])}</p>'
+                   f'<span>{h(REGISTRY[m]["venue"])} · {h(REGISTRY[m]["freq"])}</span></div>' for m in metrics)
 
 
 def columns() -> dict:

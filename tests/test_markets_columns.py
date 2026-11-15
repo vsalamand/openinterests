@@ -145,7 +145,8 @@ def test_figures_as_the_market_shows_them_no_space_before_percent():
     #: the phone's « 4/4 » beside the title is no figure
     assert "−18.4%" in funding and not re.search(r"\d %", text(re.sub(r'<span class="nth">[^<]*</span>', "", funding)))
     volume = page.split('data-col="1"')[1].split('data-col="2"')[0]
-    assert "↑ 82.5%" in volume and "$73.0M" in volume
+    #: SIGNED, NEVER AN ARROW (Vincent, 2026-11-14: « les variations signées partout (« −3.2% », « +3.2% »), plutôt que les flèches »)
+    assert "+82.5%" in volume and "$73.0M" in volume
 
 
 def test_a_named_column_says_its_name_and_its_metric_under_it():
@@ -178,7 +179,7 @@ def test_the_page_carries_its_facts_and_configuration_for_its_script():
     #: no scope set: none written (global filters, lot L1), the page as validated before
     assert doc["config"] == columns.default() and doc["states"] == {"SUI": "Limit"}
     wif = doc["facts"]["WIF"]
-    assert wif["v"]["volume_change|24h"] == pytest.approx(82.5) and wif["t"]["volume_change|24h"] == "↑ 82.5%"
+    assert wif["v"]["volume_change|24h"] == pytest.approx(82.5) and wif["t"]["volume_change|24h"] == "+82.5%"
     assert wif["u"]["volume_change"] == "$73.0M" and wif["px"] == "$0.81500" and doc["facts"]["JUP"]["v"]["oi_change|24h"] is None
 
 
@@ -244,7 +245,7 @@ def test_market_states_say_a_position_or_a_limit_never_a_preparation():
 def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, extra=FACTS)
     home = files["index.html"]
-    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 4
+    assert '<div class="page wide">' in home and home.split('<script id="oidata"')[0].count('<section class="rd') == 3
     for gone in ("Last scan", "Next scan", "Watching", "RR "):
         assert gone not in home
     assert files["screener.html"] == home

@@ -54,7 +54,7 @@ CSS = ("<style>"
        "@media(min-width:900px){.shead{display:flex;align-items:flex-end;justify-content:space-between}"
        ".shead #oinew{flex:none;border:0}}</style>")
 #: THE DETAIL PAGES' BACK BUTTON, the plan and trade pages' own
-BACK = f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a>'
+BACK = f'<a class="backbtn" href="strategies/library/" aria-label="Back">{market.BACK}</a>'
 
 
 def _day(iso: str) -> str:
@@ -212,16 +212,20 @@ def _title(root, ident, fallback: str) -> str:
         return fallback
 
 
+#: THE PAGES OF STRATEGIES THIS RENDER OWNS (lot 4 review): a strategy's page, its Builder, its copy's — and the generic
+#: pages (`new`, `edit`, `preview`) it writes each time; one it no longer writes is removed (`paper.write_site(owned=)`).
+#: Never the former Builders' (`<id>/edit/`) nor anything outside them
+OWNED = ("strategies/*/index.html", "strategies/*/simple/index.html", "strategies/*/duplicate/index.html")
+
+
 def render(root, *, fiches=(), now_ms: "int | None" = None) -> dict:
     """{path: html} for the list and each strategy's builder — one page per strategy (Vincent, 2026-10-09)."""
     from . import builder_page, preview_page
-    from openinterests.research.momentum_breakout import portfolio_page, profile_page
-    #: THE PLAYBOOK OF THE FOUR PARTS (Trade Ideas mandate §6): the list, each simple strategy's fiche and Builder
-    from . import playbook
-    files = {portfolio_page.file_of("Playbook"): ui.shell("Playbook", "Portfolio", CSS + profile_page.CSS + playbook.CSS
-                 + playbook.page(root)) if root is not None else catalogue(root, fiches=fiches),
-             **(playbook.files(root) if root is not None else {}),
-             "strategies/index.html": portfolio_page.former("strategies/index.html"),
+    #: THE LIBRARY OF THE FOUR PARTS (Trade Ideas mandate §6): the list, each simple strategy's fiche and Builder
+    from . import library, playbook
+    #: PORTFOLIO'S PLAYBOOK IS LIBRARY'S « FOLLOWED » (Strategies › Ideas mandate §4): its former page sends there
+    files = {"portfolio/playbook/index.html": ui.redirect(library.FOLLOWED),
+             **(playbook.files(root, now_ms=now_ms) if root is not None else {}),
              #: THE GENERIC DRAFT PAGE, for a strategy created since the last render
              "strategies/edit/index.html": builder_page.builder_page("", "New strategy"),
              "strategies/preview/index.html": preview_page.preview_page()}

@@ -840,7 +840,8 @@ class Executor:
         return self._send(cloid=cloid, coin=coin, side=side, qty=qty,
                           boundary=boundary, intent="open", reduce_only=False)
 
-    def protect(self, *, coin: str, boundary: int, trigger_px: float) -> dict:
+    def protect(self, *, coin: str, boundary: int, trigger_px: float,
+                fresh: bool = False) -> dict:
         """Le stop vit CHEZ L'EXCHANGE, pas dans ce processus : un stop tenu
         côté client disparaît avec le processus, et c'est exactement au
         moment où l'exécuteur tombe qu'on en a besoin.
@@ -851,6 +852,11 @@ class Executor:
         """
         state = _derive(self.journal.read())
         net = state["exposure"].get(coin, 0.0)
+        if net is UNDETERMINED and fresh:
+            #: AN UNCERTAIN ORDER OUTCOME, THE POSITION READABLE (framing 61 §5.1, S1): asked explicitly, the stop is
+            #: sized and sided by a FRESH reading of the exchange, as the exit is — never by the book in doubt. It is
+            #: reduce-only: it can neither open nor enlarge. An unreadable position refuses here, nothing is sent
+            net = next((row["net"] for row in self.reading()["positions"] if row["coin"] == coin), 0.0)
         if net is UNDETERMINED:
             raise ExecutionRefusal(
                 f"{coin} est INDÉTERMINÉ — un stop se dimensionne sur une "

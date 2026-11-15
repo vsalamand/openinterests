@@ -28,6 +28,9 @@ captures et tests livrés.
    reproduit), **non vérifié** (hors de portée).
 5. Ne retiens que ce qui peut changer la décision de présenter ou de valider. Pas de quota, pas de liste de
    préférences.
+6. **Ta note juge la solution pour l'utilisateur, pas le document** : ce qu'il obtient, par quel chemin, avec quels
+   défauts et quel risque. Une citation inexacte ou une incohérence de rédaction se signale en MINOR, sans peser sur la
+   note, sauf si elle change ce que l'utilisateur obtient ou risque.
 
 **Rendu, court :** d'abord, en deux lignes, le besoin de l'utilisateur et ce que l'écran lui demande ; puis, pour chaque constat retenu — sévérité (BLOCKER, IMPORTANT, MINOR), observation avec chemin et ligne
 ou reproduction, effet pour l'utilisateur, statut (démontré, hypothèse, non vérifié). Puis : ce que tu n'as pas pu

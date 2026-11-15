@@ -414,7 +414,9 @@ function oiLegend(el, c, s, p) {
   if (!box) { box = document.createElement("div"); box.className = "ohlc"; el.appendChild(box); }
   function f(x) { return oiPrice(x); }
   function vol(x) { var a = Math.abs(x), u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
-    for (var i = 0; i < u.length; i++) if (a >= u[i][0]) return (x / u[i][0]).toFixed(2) + u[i][1];
+    for (var i = 0; i < u.length; i++) if (a >= u[i][0]) {
+      if (Math.abs(+(x / u[i][0]).toFixed(2)) >= 1000 && i > 0) i--;
+      return (x / u[i][0]).toFixed(2) + u[i][1]; }
     return (+x).toFixed(a >= 10 ? 0 : 2); }
   var index = {}, hover = null;
   bars.forEach(function (k, i) { index[k.time] = i; });
@@ -423,9 +425,18 @@ function oiLegend(el, c, s, p) {
     if (!b) { box.hidden = true; return; }
     box.hidden = false;
     var ch = a ? (b.close / a.close - 1) * 100 : null, cls = ch === null || ch >= 0 ? "pos" : "neg";
-    box.innerHTML = '<div class="' + cls + '">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " C " + f(b.close)
+    //: ON A PHONE, THE CLOSE AND ITS CHANGE (2026-11-15: three lines of legend ran over the price lines) — `.ohl`
+    box.innerHTML = '<div class="' + cls + '"><span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
       + (ch === null ? "" : " " + (ch >= 0 ? "+" : "\u2212") + Math.abs(ch).toFixed(2) + "%") + "</div>"
-      + (k.volume === undefined ? "" : '<div class="vl">Volume ' + vol(k.volume) + " " + unit + "</div>"); }
+      + (k.volume === undefined ? "" : '<div class="vl">Volume ' + vol(k.volume) + " " + unit + "</div>");
+    under(); }
+  //: NO PRICE LINE THROUGH THE LEGEND (Vincent, 2026-11-15: « la capture après montre encore Target traverser son
+  //: texte »): the frame's top margin starts under the legend's last line, at every width — never less than the .18
+  //: every chart keeps
+  function under() { var h = c.paneSize ? c.paneSize().height : el.clientHeight; if (!h) return;
+    var m = s.priceScale().options().scaleMargins, top = Math.max(.18, Math.min(.45, (box.offsetTop + box.offsetHeight + 4) / h));
+    if (Math.abs(top - m.top) > .004) s.priceScale().applyOptions({scaleMargins: {top: top, bottom: m.bottom}}); }
+  if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(under); }).observe(el);
   c.subscribeCrosshairMove(function (q) {
     hover = q && q.time !== undefined && index[q.time] !== undefined ? index[q.time] : null; show(); });
   c.oiLegend = show;
@@ -659,9 +670,12 @@ function oiCvdSeries(times, rows, now, cb, tfs) {
   });
   return {agg: !!span, data: data};
 }
-function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : ""; if (a < 0.5) return "0";
-  return a >= 1e9 ? s + "$" + (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? s + "$" + (a / 1e6).toFixed(1) + "M"
-       : a >= 1e3 ? s + "$" + (a / 1e3).toFixed(1) + "K" : s + "$" + a.toFixed(0); }
+function oiCvdMoney(x) { var a = Math.abs(x), s = x < 0 ? "\u2212" : "", u = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  if (a < 0.5) return "0";
+  for (var i = 0; i < u.length; i++) if (a >= u[i][0]) {
+    if (+(a / u[i][0]).toFixed(1) >= 1000 && i > 0) i--;
+    return s + "$" + (a / u[i][0]).toFixed(1) + u[i][1]; }
+  return s + "$" + a.toFixed(0); }
 var OI_CVD_TF = {900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"};
 //: THE PANE WAITED AS A SKELETON OF ITS HEIGHT (2026-10-14): the line in its place, or the pane hidden as before
 function oiCvdDone(el, shown) { el.classList.remove("oi-sk", "blk"); el.removeAttribute("aria-busy"); el.hidden = !shown; }

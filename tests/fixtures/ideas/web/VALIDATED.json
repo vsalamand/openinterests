@@ -1,10 +1,10 @@
 {
  "rule": "Every Trade Ideas surface Vincent validated — the Playbook's list, a simple strategy's fiche, its Builder and a new strategy's, the recap of new ideas — by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "playbook-builder": "1f14deae49edeb3da619d1b5794b4455d80cd9a32cbd2fa7877585991ef4c2c9",
-  "playbook-fiche": "4125b7e2b3b92bb3727664dc32ce4cac7868ef30df2e122bab290733364d6430",
-  "playbook-list": "e832987ad3e85d385fc8747603254537f73f6e270edcf033a18b26278e2b4732",
-  "playbook-new": "9e549cba8875d9efd0da876fee4f4a9937f3587a1af83f8ac17554099e536747",
+  "library-list": "62c003525a3c074fa7c71d2f5b245da51909763c9adca8a1ab75e613ab407673",
+  "playbook-builder": "8df8c3b6dd98d3260f224f997142006f496bc431210d7f732b2f7962ae4b6b56",
+  "playbook-fiche": "d48c6ad050ea3bd0d992d97fe43123021548695aa1aea3e8a8d9774d4cd64c65",
+  "playbook-new": "16ac86bd900a60d7542e8c36d82374004e70869d58f9bcc8aafe3624a1b189d7",
   "recap-message": "28ec38ba6ba390224b93623a1e43bddcedb2356f57c8dc77ed94252e5583c609"
  },
  "validated": {
@@ -41,5 +41,113 @@
   "from": "Vincent's decisions of 2026-11-13, PR #1298: a simple strategy in three parts — Conditions grouped by Data's families, Trigger, Plan — on the Builder, the fiche and the idea card; the Builder's Check (Conditions → Trigger at any time, the ideas really produced by the rules in service); Telegram's close message with History's net and R, the funding apart",
   "head": "c834429e",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot1_defects_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Écrans du premier lot #1302 validés sur 6382f62f. »",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-list",
+   "playbook-new"
+  ],
+  "from": "PR #1302, screens of lot 1 (review of 2026-11-13 feedback)",
+  "head": "6382f62f",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot2_data_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« valide les écrans des lots 2 et 4 examinés, avec avis favorable sur le changement de propriété à 6995692d. Aucun défaut matériel relevé » — Delete après mise en service inclus dans la validation",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-new"
+  ],
+  "from": "PR #1304, lot 2 screens (Data, Markets), validated together with lot 4 (#1305 at 6995692d)",
+  "head": "99484d3e",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot4_strategies_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« valide les écrans des lots 2 et 4 examinés, avec avis favorable sur le changement de propriété à 6995692d. Aucun défaut matériel relevé » — Delete après mise en service inclus dans la validation",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-list",
+   "playbook-new"
+  ],
+  "from": "PR #1305, lot 4 screens (Strategies library, Playbook, strategy page, Builder), validated together with lot 2",
+  "head": "6995692d",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot3_desktop_nav_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Je valide » — the lot 3 screens at cb6a8dae, with the four deviations named (Set my risk in the account menu, the network without a dot, Settings reduced to Notifications, Other spot named without a value) and the phone's Risk kept as its validated mockup",
+  "pages": [
+   "playbook-builder",
+   "playbook-fiche",
+   "playbook-list",
+   "playbook-new"
+  ],
+  "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
+  "head": "cb6a8dae",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot5a_plan_rules_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Les maquettes du plan et de confirmation sont validées pour ce périmètre, avec les limites de protection explicitement indiquées. »",
+  "pages": [
+   "playbook-builder",
+   "playbook-new"
+  ],
+  "from": "lot 5a (plan rules, minimal set): maquettes P1 et C1, openinterests-reviews 61-cadrage-retours, 2026-11-14",
+  "head": "82c28646",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "playbook-fiche",
+   "playbook-new",
+   "library-list"
+  ],
+  "added": [
+   "library-list"
+  ],
+  "removed": [
+   "playbook-list"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Library (library-list) replaces the Playbook list (playbook-list removed); 400 and 1280 px",
+  "head": "ad142015",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "network-labels-phone-cards": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les étiquettes de réseau et l’alignement des cartes présentés sur 2e975c87, avec deux raccords avant livraison. »",
+  "pages": [
+   "library-list"
+  ],
+  "from": "PR #1332, correctifs réseau et téléphone (https://claude.ai/artifact/PTGU8jh75XXf1NwVfKmNPa), raccords fb81d6ea: card at the order network's price (§5.4), « Mainnet funding »",
+  "head": "2e975c87",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "trial-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« ok validé » (Vincent, 2026-11-15)",
+  "pages": [
+   "library-list"
+  ],
+  "from": "PR #1334, Vincent's trial of the idea → trade journey (https://claude.ai/artifact/UkFpkw3RrAr4om9cV5WvHb, reviews/64): the idea card folds and unfolds; « Copy trade » and the ticket's act and mark in the side's colour; an ended idea's card with its result in R, its plan and its why; time left; Ideas, the asset's list and cards show the strategies followed; each Ideas column with Markets' column header and its side's strategies' menu",
+  "head": "3455eada",
+  "status": "validated by Vincent, 2026-11-15"
  }
 }

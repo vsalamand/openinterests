@@ -16,7 +16,6 @@ import pytest
 from openinterests.research.momentum_breakout import columns, ui
 from tests.test_markets_columns import BASES, CAP, FACTS
 
-playwright = pytest.importorskip("playwright.sync_api")
 
 
 class Scene:
@@ -37,6 +36,18 @@ class Scene:
         self.desk.clock = lambda: CAP["t_ms"] / 1000
         self.delay = 0                              # the network's round trip, seconds (two quick taps, review of L3)
         self.render()
+
+    def keep_scope(self, scope, *, at_ms=2) -> dict:
+        """ANOTHER SAVE OF THE BAR, BUILT ON THE VERSION KEPT — as the desk's would be: the scene keeps a bar since metrics
+        lot C (2da1addd), and a save naming no version over it is refused as older (`columns.Stale`)."""
+        return columns.save_scope(self.root, dict(scope, v=columns.load(self.root)["scope_v"]), at_ms=at_ms)
+
+    def keep_columns(self, cols, *, at_ms=2) -> dict:
+        """ANOTHER SAVE OF « MY COLUMNS », BUILT ON THE VERSION KEPT: the columns alone — a document naming the views
+        (`custom`, as `columns.load` and `columns.default` return since metrics lot C) is the views' save instead."""
+        kept = columns.load(self.root)
+        return columns.save(self.root, {"columns": [dict(c) for c in cols], "phone": kept["phone"], "v": kept["v"]},
+                            at_ms=at_ms)
 
     def render(self) -> str:
         files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, config=columns.load(self.root),
@@ -89,6 +100,9 @@ class Scene:
 
 @pytest.fixture
 def browser():
+    """A real Chromium for the test that asks for one: only such a test skips where Playwright is missing (the fast
+    lane), never the module's other tests."""
+    playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as pw:
         b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
         yield b

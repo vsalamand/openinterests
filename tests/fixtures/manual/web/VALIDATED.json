@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "32236ced220516635943583711d412f0dbc3b415969585181b37f45c8a854af1",
-  "asset-empty": "c6152725e077b4b684d46a3ab9ab19a75f06f1e434a008556b1de604d60d3a9f",
-  "asset-history": "91f59756fdb7df541ed10b6f0cc217cc2f1b95d55ab1aba485079436cbdd49d2",
-  "asset-order-on-the-book": "302c654e90f3ac9fb4c40de12e852146ba60586695c08023b1c65558fc460db2",
-  "asset-position": "815d102cc6f7d490bac859a6ef03564f9298e649d03d740f8e069fbfdd7c614e",
-  "asset-prepared": "dfff88087a4a8b1026d49af82df20fd4c3bd74aeeeed2c9dcf02a2665c09706c"
+  "asset-confirm": "3b9381edc11fbad1d39dce6300d473ef38ec0cfaf3f751f5c6eb2874b4b7044a",
+  "asset-empty": "cd98d4693f1bb2fed402fa88a1206943d94ec5953880e23e765430e6e69a4454",
+  "asset-history": "e64985ef3b9d0bb03a12f746c2e2ef62b22f8ca18bae7e864d6d6a6be26bc7b9",
+  "asset-order-on-the-book": "a3d11e92ebc329de3257620026a293b7acbdc00830ebbb6bef06043e34bb321d",
+  "asset-position": "dd5ec8f650c45e7f13f37b88ae4f2f7df8aa46bd87e3b695816b4f1caa03b125",
+  "asset-prepared": "6711f8fdf1ece950555bf5badefaedf27cd7915a001012e8e783ce425e1e5598"
  },
  "validated": {
   "by": "Vincent",
@@ -235,5 +235,181 @@
   "from": "Review of the journeys (reviews 58) and Vincent's decisions of 2026-11-13, PR #1297: Portfolio's tabs at one place, Stop · Target on a phone, the Testnet mark, the origin said, tables uncut, Trade Ideas empty says its next close; D1 one unrealized P&L, fees and funding apart; D2 one reconstruction of closed trades for the Journal and History, every Journal line opening its trade; D3 a phone lands on rows; the position once on a phone",
   "head": "8344a661",
   "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot1_defects_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Écrans du premier lot #1302 validés sur 6382f62f. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1302, screens of lot 1 (review of 2026-11-13 feedback)",
+  "head": "6382f62f",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot2_data_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« valide les écrans des lots 2 et 4 examinés, avec avis favorable sur le changement de propriété à 6995692d. Aucun défaut matériel relevé » — Delete après mise en service inclus dans la validation",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1304, lot 2 screens (Data, Markets), validated together with lot 4 (#1305 at 6995692d)",
+  "head": "99484d3e",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "lot3_desktop_nav_2026_11_13": {
+  "at": "2026-11-13",
+  "by": "Vincent",
+  "words": "« Je valide » — the lot 3 screens at cb6a8dae, with the four deviations named (Set my risk in the account menu, the network without a dot, Settings reduced to Notifications, Other spot named without a value) and the phone's Risk kept as its validated mockup",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1308, lot 3 screens (desktop grid, top bar, account menu, Search, Risk, Trade journal, Balances, the margin refusal)",
+  "head": "cb6a8dae",
+  "status": "validated by Vincent, 2026-11-13"
+ },
+ "compact_money_boundary_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je ratifie le réépinglage des neuf références de #1316 sur ade8603c. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1316: unit chosen after rounding, no visible change (76 captures identical)",
+  "head": "ade8603c",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "lot6_drag_plan_lines_2026_11_14": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide le déplacement des lignes du ticket et ratifie le réépinglage des six références de #1317 sur 8b272b0d. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1317, lot 6: drag Entry/Stop/Target lines of the ticket; six asset references re-pinned (script and CSS only, 76 captures identical)",
+  "head": "8b272b0d",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "strategies-ideas-ux-s2": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les écrans du checkpoint Strategies présentés sur ad142015, sous correction du retour à la liste avant merge. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
+  "head": "ad142015",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "network-labels-phone-cards": {
+  "at": "2026-11-14",
+  "by": "Vincent",
+  "words": "« Je valide les étiquettes de réseau et l’alignement des cartes présentés sur 2e975c87, avec deux raccords avant livraison. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1332, correctifs réseau et téléphone (https://claude.ai/artifact/PTGU8jh75XXf1NwVfKmNPa), raccords fb81d6ea: card at the order network's price (§5.4), « Mainnet funding »",
+  "head": "2e975c87",
+  "status": "validated by Vincent, 2026-11-14"
+ },
+ "trial-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« ok validé » (Vincent, 2026-11-15)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1334, Vincent's trial of the idea → trade journey (https://claude.ai/artifact/UkFpkw3RrAr4om9cV5WvHb, reviews/64): the idea card folds and unfolds; « Copy trade » and the ticket's act and mark in the side's colour; an ended idea's card with its result in R, its plan and its why; time left; Ideas, the asset's list and cards show the strategies followed; each Ideas column with Markets' column header and its side's strategies' menu",
+  "head": "3455eada",
+  "status": "validated by Vincent, 2026-11-15"
+ },
+ "ui-corrections-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« Je valide l’en-tête « Market data · Mainnet » et le tableau Position présentés. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "branch fix/ui-mainnet-data-position-legend, screens u1-header and u2-position (openinterests-reviews 65-rapidite-correctifs)",
+  "head": "20a72cee",
+  "status": "validated by Vincent, 2026-11-15"
+ },
+ "speed-lots-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« Oui, je ratifie » (Vincent, 2026-11-15, asked: « Ratifies-tu toi-même ce réépinglage (six références de la page d'actif : prix dès l'ouverture et page allégée) ? »)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1340, price served at once and the lighter asset page (https://claude.ai/artifact/8T8Q9s9a8vH4HU35g49Pag, openinterests-reviews 66-rapidite-lots)",
+  "head": "9b4d91be",
+  "status": "validated by Vincent, 2026-11-15"
+ },
+ "markets-phone-column-1342": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« Je ratifie le réépinglage des neuf références de #1349 sur la tête d8744867. » (Vincent, 2026-11-15)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1349, issue #1342: a phone always shows one Markets column; script text only, 76 reference captures pixel-identical (openinterests-reviews 66-rapidite-lots)",
+  "head": "d8744867",
+  "status": "validated by Vincent, 2026-11-15"
  }
 }

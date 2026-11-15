@@ -23,19 +23,27 @@ def _sign(m, op):
 
 
 FLOOR = {"metric": "volume_spot", "op": "at_least", "v": ["1M"]}
-#: MARKETS' READING COLUMNS, written out: their conditions as validated at UX-M2 (2026-11-11), their names the standard
-#: readings' (Trade Ideas mandate §4.1, lot C)
+#: MARKETS' ANSWER COLUMNS, written out (lot 2, fourth review: the same synthesis as Data's): Data's words their names,
+#: each question's own thresholds their conditions
 def _rc(n, m, o, where):
     return {"metric": m, "order": o, "where": where, "name": n, "reading": n}
 
 
+def _c(m, op, v):
+    return {"metric": m, "op": op, "v": [v]}
+
+
 FROZEN = {
-    "pxoi": [_rc(n, "price_change", o, [_sign("price_change", p), _sign("oi_change", q)])
-             for n, o, p, q in (("Long build-up", "highest", "above", "above"), ("Short build-up", "lowest", "below", "above"),
-                                ("Short covering", "highest", "above", "below"), ("Long unwinding", "lowest", "below", "below"))],
+    "pxoi": [_rc(n, "oi_change", o, [_c("oi_change", op, v), _sign("price_change", p)])
+             for n, o, op, v, p in (("OI rising as price rises", "highest", "at_least", "2", "above"),
+                                    ("OI rising as price falls", "highest", "at_least", "2", "below"),
+                                    ("OI falling as price rises", "lowest", "at_most", "-2", "above"),
+                                    ("OI falling as price falls", "lowest", "at_most", "-2", "below"))],
     "flows": [{"metric": "spot_cvd_pct", "order": "highest", "where": [FLOOR]}, {"metric": "cvd_perps", "order": "highest"},
-              _rc("Spot bid", "spot_cvd_pct", "highest", [_sign("spot_cvd_pct", "above"), _sign("cvd_perps", "below"), FLOOR]),
-              _rc("Spot offer", "spot_cvd_pct", "lowest", [_sign("spot_cvd_pct", "below"), _sign("cvd_perps", "above"), FLOOR])],
+              _rc("Spot buying, perps selling", "spot_cvd_pct", "highest",
+                  [_c("spot_cvd_pct", "at_least", "2"), _c("cvd_perps_pct", "at_most", "-2"), FLOOR]),
+              _rc("Spot selling, perps buying", "spot_cvd_pct", "lowest",
+                  [_c("spot_cvd_pct", "at_most", "-2"), _c("cvd_perps_pct", "at_least", "2"), FLOOR])],
 }
 
 

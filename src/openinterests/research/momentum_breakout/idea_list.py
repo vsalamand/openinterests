@@ -1,0 +1,139 @@
+"""THE IDEAS ON AN ASSET'S LEFT (`docs/machine/STRATEGIES-IDEAS-MANDATE.md` rev. 1, §5.1, lot C): opened from Strategies ›
+Ideas (`?from=ideas`), the asset shows from 1 180 px, in place of a Markets column, the one list of live ideas in Ideas'
+order (§3.4) — a row the market and its price, Long or Short, the strategy's name, the signal's age; the open idea
+marked; the whole row opens the asset on its idea, the list kept. Under the user's filters, the Ideas page's own: the
+address's first, else the device's last choice (`oi.ideas`), else every idea. A market the order's network does not
+trade is counted at the foot, as Ideas does.
+
+A renderer: it reads the ideas, the capture's table and the follows it is given; it writes nothing, orders nothing. The
+follows are read as the store writes them (`strategies/following.json`): nothing here imports the strategies package
+(`tests/test_strategies_guard.py`)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from . import columns, ui
+
+h = ui.h
+H4 = 4 * 3_600_000
+#: THE STORE'S LIST OF THE STRATEGIES FOLLOWED (`strategies.store.FOLLOWING`), read as a file
+FOLLOWING_FILE = ("strategies", "following.json")
+
+
+def followed(root) -> "list | None":
+    """THE STRATEGIES THE USER FOLLOWS, as `store.following` reads them once a choice is written; None before — every
+    strategy in service is followed then — or unread: no filter, never « none followed »."""
+    try:
+        return sorted(set(json.loads(Path(root).joinpath(*FOLLOWING_FILE).read_text())["following"]))
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def order(ideas, table: dict) -> list:
+    """IDEAS' ORDER (§3.4): the newest close first; at equal close the highest 24h volume, then the market's name, then
+    the strategy's — never what moves with the price."""
+    def volume(coin):
+        v = (table.get(coin) or {}).get("volume")
+        return -1 if v is None else v
+    return sorted(ideas or (), key=lambda i: (-int(i["close_ms"]), -volume(i["coin"]), i["coin"].casefold(), i["name"]))
+
+
+def href(idea: dict) -> str:
+    """The asset on this idea, opened from Ideas: its list on the left — Ideas' rows and this list's, one address."""
+    return f"{ui.asset_href(idea['coin'])}?idea={idea['id']}&from=ideas"
+
+
+def _row(idea: dict, f: "dict | None", *, state: str, here: bool) -> str:
+    long = idea["direction"] == "long"
+    mark = (f or {}).get("mark")
+    px = (f'<div class="sub cp" data-px>{h(ui.price_text(mark))}</div>' if mark is not None
+          else ui.skeleton("div", cls="sub cp", attrs=" data-px"))
+    return (f'<a class="row cr irow{" here" if here else ""}" href="{h(href(idea))}" data-net="main" '
+            f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}" '
+            f'data-d="{h(idea["direction"])}">{ui.logo(idea["coin"])}<div class="mid"><div class="name">{ui.name(idea["coin"])}{columns.tag(state)}</div>'
+            f'{px}</div><div class="end"><div class="px cv {"pos" if long else "neg"}">{"Long" if long else "Short"}</div>'
+            f'<div class="sub lv">{ui.ago(idea["close_ms"])}</div></div>'
+            f'<div class="ist">{h(idea["name"])}</div></a>')
+
+
+def pane(live, table: dict, **k) -> str:
+    """THE LEFT PANE (§5.1), the list and its script: written unfiltered, the script applies the filters at once."""
+    return section(live, table, **k) + f"<script>{SCRIPT}</script>"
+
+
+def section(live, table: dict, *, strategies, states: dict, untraded=frozenset(), opened: "str | None" = None,
+            follows: "list | None" = None, now_ms: int) -> str:
+    """THE LIST (§5.1): « Ideas », the filters said under it, the rows; « No ideas » and the next close when none is live,
+    « No ideas match » when the filters leave none; the ideas the order's network does not trade at the foot. Its
+    `data-sig`, what it lists — its ideas, the one open, those not traded —: the page's minute redraws it only when
+    that changes (`asset_page.SCRIPT`)."""
+    listed = order([i for i in live or () if i["coin"] not in untraded], table)
+    off = [[i["strategy"], i["direction"]] for i in live or () if i["coin"] in untraded]
+    rows = "".join(_row(i, table.get(i["coin"]), state=states.get(i["coin"], ""), here=i["id"] == opened) for i in listed)
+    nxt = (int(now_ms) // H4 + 1) * H4
+    data = {"strategies": [{"id": s["id"], "name": s["name"], "d": (s.get("sub") or "").split(" · ")[0].strip().lower()}
+                           for s in strategies or ()], "followed": follows,
+            "off": off}
+    blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
+    #: AND THE FOLLOWS ITS FILTERS READ: a change of them alone redraws it, its filters applied again
+    sig = ("|".join(i["id"] for i in listed) + f"/{opened or ''}/{len(off)}"
+           + ("/f:*" if follows is None else "/f:" + ",".join(sorted(follows))))
+    #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14), beside the page's Testnet chart and ticket
+    from . import network
+    net = '<span class="grow"></span><span class="cnet">Mainnet prices</span>' if listed and network.two_networks() else ""
+    return (f'<section class="rd ilist" id="oilist" data-sig="{h(sig)}"><div class="chd"><span class="ctitle"><span class="ctn">Ideas</span>'
+            f'</span>{net}</div><div class="cdsc" data-said>Followed</div>'
+            f'<div class="irows">{rows}</div>'
+            f'<div class="cempty" data-empty="none"{"" if not listed else " hidden"}><b>No ideas</b>'
+            f'<span class="sub">Next close {ui.at(nxt)}</span></div>'
+            '<div class="cempty" data-empty="match" hidden><b>No ideas match</b>'
+            '<button type="button" class="btn" data-iclear>Clear filters</button></div>'
+            f'<div class="rfoot" data-off{"" if off else " hidden"}><span data-n>{len(off)}</span> not traded on Testnet</div>'
+            f'<script type="application/json" class="oild">{blob}</script></section>')
+
+
+#: THE USER'S FILTERS, THE IDEAS PAGE'S (§3.4): each side its column's, `long=a,b`, `short=c` — `strategy=a` both — in
+#: the address first, else the device's last choice (`oi.ideas`), else the strategies followed (Vincent, 2026-11-15); a strategy no longer in service is no choice. The address's filters carried
+#: by every row, so that the next asset keeps them
+SCRIPT = r"""window.oiIdeaList=function(){var R=document.getElementById("oilist");if(!R)return;
+var D;try{D=JSON.parse(R.querySelector(".oild").textContent);}catch(e){return;}
+function ids_(v){return (v||"").split(",").filter(Boolean);}
+function sd(id){var s=D.strategies.filter(function(x){return x.id===id;})[0];return s?s.d:"";}
+function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("long")&&!q.has("short")&&!q.has("strategy"))return null;
+  var b=ids_(q.get("strategy")),of=function(d){return b.filter(function(x){return sd(x)===d;});};
+  return {url:true,long:q.has("long")?ids_(q.get("long")):of("long"),short:q.has("short")?ids_(q.get("short")):of("short")};}
+//: THE DEVICE'S, AMONG THOSE FOLLOWED ONLY: an Unfollow is never undone by a choice kept; the former single choice is none
+function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object"&&(Array.isArray(k.long)||Array.isArray(k.short))){
+  var f=function(a){return (Array.isArray(a)?a:[]).filter(function(x){return D.followed===null||D.followed.indexOf(x)>=0;});};
+  return {long:f(k.long),short:f(k.short)};}}catch(e){}return null;}
+var F=fromUrl()||kept()||{long:[],short:[]},ids=D.strategies.map(function(s){return s.id;});
+["long","short"].forEach(function(d){F[d]=F[d].filter(function(x){return ids.indexOf(x)>=0;});});
+//: EACH SIDE ITS COLUMN'S CHOICE; NONE CHOSEN, THE STRATEGIES FOLLOWED — every one in service before any choice
+//: (`followed` None)
+function on(d){return ids.filter(function(x){return F[d].length?F[d].indexOf(x)>=0:(D.followed===null||D.followed.indexOf(x)>=0);});}
+var n=0,rows=R.querySelectorAll(".irow"),chosen=F.long.length||F.short.length;
+[].forEach.call(rows,function(r){r.hidden=on(r.dataset.d).indexOf(r.dataset.s)<0;if(!r.hidden)n++;
+  var u=new URL(r.href);["followed","strategy","long","short"].forEach(function(k){u.searchParams.delete(k);});
+  if(F.url)["long","short"].forEach(function(d){if(F[d].length)u.searchParams.set(d,F[d].join(","));});
+  r.href=u.pathname+u.search;});
+//: NONE SHOWN: « No ideas match » for a choice; the follows alone, « No ideas » (Codex on fef4c809), never an empty pane
+var match=!!(chosen&&rows.length&&!n);R.querySelector('[data-empty="match"]').hidden=!match;
+R.querySelector('[data-empty="none"]').hidden=n>0||match;
+var off=D.off.filter(function(o){return on(o[1]).indexOf(o[0])>=0;}).length,ft=R.querySelector("[data-off]");
+ft.hidden=!off;ft.querySelector("[data-n]").textContent=off;
+var pick=D.strategies.filter(function(s){return F.long.indexOf(s.id)>=0||F.short.indexOf(s.id)>=0;});
+R.querySelector("[data-said]").textContent=!pick.length?"Followed":pick.length===1?pick[0].name:pick.length+" strategies";};window.oiIdeaList();
+//: « CLEAR FILTERS », IDEAS' OWN (§3.6): no filter in the address nor on the device, every idea listed again
+if(!window.__oiIL){window.__oiIL=1;document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest("[data-iclear]"))return;
+  try{localStorage.setItem("oi.ideas",JSON.stringify({long:[],short:[]}));}catch(x){}
+  var u=new URL(location.href);["followed","strategy","long","short"].forEach(function(k){u.searchParams.delete(k);});
+  try{history.replaceState(null,"",u.pathname+u.search);}catch(x){}window.oiIdeaList();});}"""
+
+CSS = """
+.lp .ilist .chd .ctitle{cursor:default}.lp .ilist .chd .cnet{color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.lp .irow{flex-wrap:wrap;row-gap:2px}.lp .irow[hidden]{display:none}
+.lp .irow .ist{flex-basis:100%;padding-left:40px;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis}
+.lp .ilist .cempty[hidden],.lp .ilist .rfoot[hidden]{display:none}.lp .ilist .cempty .btn{width:auto;padding:0 14px}
+"""

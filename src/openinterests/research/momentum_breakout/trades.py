@@ -231,7 +231,12 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
         #: THE POSITIONS READ, THEIR ORDERS PERHAPS NOT (Portfolio mandate rev. 3 §1.3): `read` stays the two reads
         #: together (« at the stops », the decision's cover), `positions` the first alone — Portfolio lists them, their
         #: TP and SL loading
-        out["dexes"][d] = {"read": e2 is None, "positions": True, "usable": usable, "at_ms": now_ms}
+        #: ITS VALUE (`marginSummary.accountValue`, the same read): Portfolio's Balances (framing 61); None unread
+        try:
+            value = D(str(state["marginSummary"]["accountValue"]))
+        except (KeyError, TypeError, ArithmeticError):
+            value = None
+        out["dexes"][d] = {"read": e2 is None, "positions": True, "usable": usable, "at_ms": now_ms, "value": value}
         kept[d] = {"usable": str(usable), "at_ms": now_ms}
         for p in rows:
             lev = p.get("leverage") or {}
@@ -919,7 +924,8 @@ def _anomalies(root) -> dict:
 
 
 def pages(fiches, *, root, capture, marks, account, address, read=None, positions=None,
-          journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True) -> dict:
+          journal=None, tops=None, read_funding=None, read_book=None, orders=(), keep_nets: bool = True,
+          read_ms=None) -> dict:
     """Positions, the Journal, Performance, each CLOSED trade at its address (a trade running is
     its market view, `market.pages`) and each order's receipt at its own — the
     former addresses (`trade-…`, `order-…`) leading to them. Positions lists the open
@@ -950,7 +956,9 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
             nets[i] = got or {}
     #: WHAT I RISK (swing trader experience mandate, lot 2): the book read on Hyperliquid at each render
     held = [f["instrument"] for f in positions if ui.is_open(f)]
-    b = book(root, address, coins=held, now_ms=(capture or {}).get("t_ms") or ms_now(), post=read_book) \
+    #: THE BOOK DATED WHEN IT IS READ (served a154ef66: dated by the market's capture, minutes old, Risk said its
+    #: free margin « — » and Balances « Updated » beside a read of the same minute): the render's own instant
+    b = book(root, address, coins=held, now_ms=read_ms or (capture or {}).get("t_ms") or ms_now(), post=read_book) \
         if address and read_book is not None else None
     from . import portfolio_page as pf
     #: THE APP'S CLOSED TRADES, their market, close and number: a trade of the Trade journal that is one opens its
@@ -977,7 +985,7 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     #: PORTFOLIO AND ITS TRADE JOURNAL (Portfolio mandate rev. 3 §1.1, §1.4): the former pages send on to them
     files = {pf.file_of("Portfolio"): ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", positions_body(
                  positions, marks=marks, capture=capture, book=b, orders=orders, now_ms=(capture or {}).get("t_ms"),
-                 anomalies=_anomalies(root), more=pf.history_tabs(numbers)), numbers)),
+                 anomalies=_anomalies(root), more=pf.history_tabs(numbers)), numbers, book=b)),
              pf.file_of("Trade journal"): ui.shell("Trade journal", "Portfolio", pf.frame(
                  "Trade journal", pf.journal_body(pf.TRADES, numbers))),
              **{k: pf.former(k) for k in ("positions.html", "journal.html", "performance.html")}}

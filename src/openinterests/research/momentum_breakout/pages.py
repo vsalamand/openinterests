@@ -1026,6 +1026,53 @@ def trade_ideas(root, now_ms: int, *, listing=_testnet_listing) -> tuple:
     return live, strategies, untraded
 
 
+#: WHAT BECAME OF AN IDEA AN ADDRESS NAMES, NOT LIVE (Strategies › Ideas mandate §5.2)
+TAKEN, ENDED, UNKNOWN = "taken", "ended", "unknown"
+
+
+def idea_fate(root, ident: str, coin: str, approval_dir=None) -> "str | None":
+    return requested(root, ident, coin, approval_dir)[0]
+
+
+def requested(root, ident: str, coin: str, approval_dir=None) -> tuple:
+    """AN IDEA THE ADDRESS NAMES, NOT LIVE ON THE ASSET (§5.2): `TAKEN` by a trade — the asset shows the trade —, `ENDED`
+    — its stop, its Target, its validity, its strategy off —, or `UNKNOWN`: never shown (judged too late), forgotten
+    after 30 days, another market's, no idea at all — « Idea not found ». Unread: None, never a false « not found ».
+    `(fate, the idea when ended)`: its « Ended » card says its reason and hour (lot E)."""
+    import os
+    from openinterests.research import ideas
+    try:
+        #: THE BOOK READ HERE, NOT BY `ideas.load`, whose unread file is an empty book: absent, no idea at all
+        path = Path(root) / ideas.DIR / ideas.FILE
+        idea = (json.loads(path.read_text())["ideas"] if path.exists() else {}).get(ident)
+        if idea is None or idea.get("coin") != coin or (idea.get("end") or {}).get("reason") == ideas.LATE \
+                or not ideas.receivable(idea["close_ms"], idea.get("judged_at_ms") or idea["close_ms"]):
+            return UNKNOWN, None
+        #: THE SAME REGISTER AS THE LIVE LIST'S (`trade_ideas`)
+        gone = ideas.taken(root, approval_dir if approval_dir is not None else os.environ.get("OI_APPROVAL_DIR"))
+        return (TAKEN, None) if ident in gone else (ENDED, end_known(root, idea))
+    except Exception:                                   # noqa: BLE001 — unread: the page as before, nothing said
+        return None, None
+
+
+def end_known(root, idea: dict) -> dict:
+    """AN IDEA NOT LIVE WHOSE BOOK WRITES NO END is its strategy's, switched off before a pass wrote it: « Strategy off »
+    at the moment the register says it left service (its last « unobserve » or « deactivate »); unread or never written,
+    no hour — never a guessed one (`idea_card.end_of`)."""
+    if idea.get("end"):
+        return idea
+    from datetime import datetime
+    from openinterests.research import activations
+    at = None
+    try:
+        for e in activations.entries(root):
+            if e.get("strategy") == idea["strategy"] and e.get("event") in ("unobserve", "deactivate") and e.get("at"):
+                at = int(datetime.fromisoformat(e["at"].replace("Z", "+00:00")).timestamp() * 1000)
+    except (OSError, ValueError, TypeError):
+        at = None
+    return dict(idea, end={"reason": "strategy_off", "at_ms": at})
+
+
 def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
@@ -1143,7 +1190,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
         orders = []
     files.update(trades.pages(fiches + recos + held_waits, root=root, capture=latest, marks=marks or {},
                               account=account, address=state.get("account"), positions=fiches + recos + held_waits,
-                              journal=fiches + recos + held_waits + ended, read_book=read_book, orders=orders))
+                              journal=fiches + recos + held_waits + ended, read_book=read_book, read_ms=rendered_ms,
+                              orders=orders))
     #: THE RECOMMENDATIONS ENDED keep their trade's page and their orders' former addresses — only those: the
     #: lists above already hold them
     done = trades.pages(ended, root=root, capture=latest, marks=marks or {}, account=account,

@@ -168,6 +168,18 @@ modifié. Les défauts ordinaires sont corrigés directement dans le périmètre
 autorisé ; les changements matériels de parcours, de règles ou de budget sont
 soumis à Vincent.
 
+**Chaque modification d'écran passe d'abord par le point de vue de
+l'utilisateur** (décision Vincent 2026-11-13), y compris la plus petite et
+celle faite sur un commentaire de Vincent, avant d'être republiée ou poussée :
+la passe courte de `revue-produit-ux`, §0 bis. Un commentaire dit ce qui gêne ;
+il ne dispense pas de se demander ce que l'utilisateur veut voir en premier, ni
+si ce qu'on ajoute existe déjà ailleurs sur l'écran. La trace tient en deux
+lignes, dans la réponse au commentaire ou dans le dossier : le besoin de
+l'utilisateur, ce que l'écran modifié lui demande. Origine : le 2026-11-13, une
+lecture du marché ajoutée doublait la liste en dessous, des soldes passaient
+devant les positions au téléphone, un mot (« Manual ») restait sans sens —
+trois défauts que Vincent a dû relever lui-même.
+
 Quand celui qui revoit a construit les écrans, la revue se nomme
 **auto-revue** : elle ne remplace pas une revue indépendante lorsqu'elle est
 requise. Aucun objectif artificiel de 5/5, aucune boucle de perfectionnement
@@ -199,7 +211,12 @@ fait**, le constructeur :
    c'est un défaut.
 3. **Regarde le rendu final**, menus et feuilles ouverts : alignements,
    débordements, éléments masqués ou rognés, stabilité de la navigation
-   (onglets, colonne choisie, lien qui mène à l'objet).
+   (onglets, colonne choisie, lien qui mène à l'objet). Puis **en juge
+   l'esthétique d'ensemble**, par écrit dans `REVIEW.md`, à part de la revue
+   fonctionnelle (Vincent, 2026-11-13) : hiérarchie, densité, rythme,
+   espaces vides, équilibre de la page à l'ordinateur comme au téléphone,
+   comparés à une référence du marché (Hyperliquid, pump.fun). Conforme aux
+   références ne veut pas dire réussi.
 4. **Couvre les états utiles** : vide, chargement, donnée manquante, refus,
    utilisateur sans configuration. Quand le compte de Vincent ne les montre
    pas, une scène isolée les montre, dite comme telle — jamais une écriture
@@ -250,6 +267,37 @@ réelle de plus.
 terminée** : ce qui manque se dit. Seuls les arbitrages matériels et les
 blocages réels remontent à Vincent.
 
+## Avant de présenter à Vincent — la liste
+
+*Décision Vincent 2026-11-15 (« je veux surtout que cette règle soit complètement intégrée et durable […] ça vaut pour
+toutes les règles d'améliorations de la livraison et de la qualité »). Les règles ci-dessous existaient déjà ; elles
+n'étaient pas appliquées parce que rien ne les rappelait au moment de présenter, qu'un résumé de conversation les
+perdait et qu'aucune revue ne portait sur la page présentée. Cette liste les rassemble, et l'outil la fait appliquer.*
+
+Toute page qui demande à Vincent une décision, une validation ou une ratification porte un encadré « Ce que j'ai
+vérifié » (`id="oi-checklist"`), une ligne par point (`data-check="<clé>"`), chacune remplie d'un fait — ou de ce qui
+manque et pourquoi :
+
+<!-- checklist -->
+- `besoin` — le besoin de l'utilisateur dans ses mots et ce que l'écran lui demande, l'écart en une ligne (skill `revue-produit-ux`, §0 bis).
+- `sources` — pour chaque option soumise : les produits de référence et sources primaires consultés, avec leurs liens, ce qu'ils établissent et ce qui reste une inférence ; sinon pourquoi aucune recherche n'était nécessaire (« Rechercher avant de proposer »).
+- `recommandation` — une recommandation par décision, jamais des options nues ; ce qui n'est pas réservé à Vincent est tranché, pas demandé.
+- `ecrans` — les écrans regardés à 400 et 1 280 px, menus ouverts, contre leur référence validée (« Les contrôles de parcours, systématiques »).
+- `servi` — le produit servi relu en lecture seule après déploiement, ou ce qui reste à relire et quand.
+- `preuves` — les tests qui échouent sans le changement, les mesures avec leur nombre, ce qui n'a pas été observé (« Ce que vaut une preuve »).
+- `revue` — la revue indépendante de la page elle-même et du code : outil, tête, issue, sort des constats (« La chaîne de qualité »).
+- `mots` — seuls ses mots nomment une validation ; le retour d'un relecteur, même transmis par lui, n'est pas sa décision.
+- `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
+<!-- /checklist -->
+
+**Comment l'outil la fait appliquer** — sans registre ni gate de merge :
+- le hook de démarrage (`scripts/session_rules.py`), joué aussi après chaque résumé de conversation, en injecte le texte
+  même, pas un renvoi ;
+- avant toute publication de page (`Artifact`), un hook (`scripts/presentation_check.py`) refuse la publication d'une
+  page qui demande une décision sans son encadré complet, et redonne la liste ;
+- la revue indépendante de la page (Codex en mode cadrage, sinon un agent à contexte neuf) la confronte à la liste avant
+  publication ; son issue va dans `REVIEW.md` et dans la ligne `revue`.
+
 ## La chaîne de qualité — chaque étape, ses contrôles, leur déclenchement
 
 *Décision Vincent 2026-11-13 (« l'intégration durable concerne toute la chaîne de qualité »). Cette section fait foi ;
@@ -259,6 +307,7 @@ réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appli
 
 | étape | contrôles | outil, et comment il se déclenche |
 |---|---|---|
+| **Recherche avant toute proposition** (avant d'offrir des options à Vincent, de lui demander de trancher, ou de fixer une règle, un libellé, un seuil, un comportement) | ce que font les produits de référence (plateformes et apps de trading, outils d'analyse), ce que définissent les sources primaires et les praticiens, ce que l'utilisateur se demande réellement ; **trancher d'après cette étude** et présenter une recommandation sourcée, jamais une liste d'options nues | agent de recherche (outil Agent, recherche web ; skill `anthropic-skills:deep-research` pour une étude large), appelé par Claude **avant** la question ; notes et sources jointes au dossier du chantier (`openinterests-reviews/<chantier>/`) |
 | **Cadrage et plan** (choix matériels) | existant compris, besoin de l'utilisateur, parcours, réutilisation, architecture, périmètre, budget, preuves | agents `feature-dev:code-explorer` et `feature-dev:code-architect` (outil Agent, appelés par Claude ; la commande guidée `/feature-dev` impose ses phases et ses questions, elle n'est pas le chemin) ; skill `revue-produit-ux` ; **revue Codex du cadrage**, en lecture seule, sur le dossier nommé : `scripts/codex_review.py framing --cwd <dépôt> --dir <dossier> --brief <fichier>` |
 | **Conception frontend** | cohérence avec les écrans validés, hiérarchie, lisibilité, alignements, téléphone et ordinateur | skill `frontend-design` dans le système visuel existant (jetons `--oi-*`, composants validés) ; son appel ne remplace jamais l'inspection du rendu : captures regardées à 400 et 1 280 px (skill `capture-ecrans`) |
 | **Construction et interactions** | vrais gestes, transitions, rafraîchissements, retours, états utiles ; un même objet garde ses chiffres, son origine et son état | « Les contrôles de parcours, systématiques » ci-dessus ; tests de comportement, voie CI `journeys` |
@@ -266,6 +315,36 @@ réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appli
 | **Sécurité** | accès, sessions, données personnelles, clés, permissions, opérations sensibles | plugin `security-guidance`, **automatique** (avertissements à l'édition, revue du diff en fin de tour et au commit) ; skill intégré `security-review` (appelé par Claude) ; revue Codex adverse ciblée. Aucune absence d'alerte ne vaut garantie |
 | **Après déploiement** | le produit servi est le résultat validé, parcours relus | skill `deployer-testnet`, puis lecture seule du produit servi |
 | **Pilotage** | les cinq lignes DORA | skill `dora` (section suivante) |
+
+**Rechercher avant de proposer** (décision Vincent, 2026-11-13 : « toujours faire ce genre de recherche avant de me
+proposer, de me demander de trancher ou de me proposer des options à choisir […] trouver ce qui se fait de mieux dans
+les standards et d'après ce que veulent les utilisateurs »). Avant toute question de décision à Vincent, et avant de
+fixer une règle produit, un libellé, un seuil ou un comportement, Claude étudie : les produits de référence, les sources
+primaires (documentation d'échange, auteurs de l'indicateur, praticiens reconnus), ce que l'utilisateur se demande. Il
+distingue ce que font les produits, ce que définissent les sources et son inférence ; il tranche lui-même ce qui ne lui
+est pas réservé et présente la recommandation avec ses sources. Les décisions réservées à Vincent (règles d'exécution,
+capital, autorisations, changement matériel de parcours) lui arrivent avec cette étude et une recommandation, jamais
+comme des options nues. Exemple d'origine : une lecture « Downtrend · 1D » soumise sans regarder comment TradingView,
+Wilder ou Elder traitent le sens et les unités de temps. Cette recherche n'est pas une revue de plus : elle précède la
+proposition, une fois par sujet.
+
+**La note juge la solution pour l'utilisateur, jamais le document** (décision Vincent, 2026-11-14 : « Je me fous
+d'avoir la meilleure note du document. Je veux la meilleure note sur la solution pour l'utilisateur »). Toute revue, de
+Claude, d'un agent ou de Codex, et toute note sur cinq, répondent à une seule question : **l'utilisateur obtient-il ce
+qu'il veut**, son besoin dans ses mots, par le chemin le plus court, avec les bons défauts, des écrans vrais et son
+risque tenu ?
+- **On juge au plus près du produit** : prototype cliquable, scène de test, produit servi. Un cadrage est un moyen ; sa
+  cohérence interne, ses citations et ses numéros se corrigent sans nouvelle revue.
+- **Des preuves d'usage avant de choisir quoi construire** : ce que disent les données de nos utilisateurs (journal
+  Testnet : idées confirmées, ordres au carnet, remplissages, sorties) et, quand c'est possible, des traders ; la valeur
+  pour l'utilisateur est pesée contre la complexité avant de construire, et ce qu'il demande le plus passe d'abord.
+- **Une passe de revue de plus seulement si elle peut changer ce que l'utilisateur obtient ou risque.** Deux passes sur un
+  document sans changement pour lui : s'arrêter, puis prototyper ou mesurer.
+- **Un défaut du produit en service trouvé en chemin part seul et tout de suite**, test d'abord, sans attendre la
+  ratification d'une règle nouvelle.
+Exemple d'origine : le §5 du cadrage 61 — cinq passes de revue, la note du document de 3 à 3,5, sept défauts réels du
+négociant en service retenus derrière une ratification, aucune donnée d'usage, et l'entrée la plus complexe à construire
+contredisait le besoin écrit par chaque revue (« je suis dedans tout de suite »).
 
 **Pourquoi un script pour Codex.** Les commandes du plugin (`/codex:review`,
 `/codex:adversarial-review`) sont `disable-model-invocation` : seul un

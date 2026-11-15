@@ -418,7 +418,9 @@ SCRIPT = r"""
   function ruleCard(i, sec) {
     var c = S.doc.selection.criteria[i], w = S.words.criteria[i], b = S.builder[i], on = c.enabled !== false, lvl = c.element === "level.condition", name, val, tags = "";
     if (lvl && b) { var sc = SW[b.comparison] ? sweepCard(b) : null;
-      name = sc ? sc[0] : b.params.period + " · " + (K.names[b.params.level] || b.params.level);
+      //: A CONFIRMATION'S LEVEL NAMED AS ITS LEVEL ROW NAMES IT (« B », « Swing high », « Key level »), never by a period
+      //: it has not (lot B11 made it a card: « undefined · undefined »)
+      name = sc ? sc[0] : levelName(i, !compOf() || compOf().direction !== "short");
       val = sc ? sc[1] : w[1] + " · " + w[2];
       //: A SWEEP IN THE SETUP (Playbook v15): its card says the movement, the Level row the level it relates to
       if (sc && sec === "setup") { name = b.comparison === "swept_above" ? "Swept above, closed back under" : "Swept below, closed back above";
@@ -1013,6 +1015,12 @@ SCRIPT = r"""
     var L = K.cat.levels, add = i < 0, pre = preset || {}, c = add ? {element: "level.condition", comparison: pre.comparison || "closes_above", values: [],
       params: {candle: pre.candle || "4H", level: "prev_high", period: "Weekly"}} : JSON.parse(JSON.stringify(S.builder[i]));
     var role = add ? pre.role : S.doc.selection.criteria[i].role;
+    //: A LEVEL THIS FORM CANNOT WRITE — B, the key level, a Confirmation's pivot — has no setting here: its words and
+    //: Remove, never a period level's form whose Done would rewrite it silently (a Confirmation card since lot B11)
+    var k0 = add ? null : (c.params || {}).kind;
+    if (k0 === "b" || k0 === "key" || (k0 === "pivot" && role === "entry")) { var w = S.words.criteria[i];
+      return sheet(levelName(i, !compOf() || compOf().direction !== "short"), '<div class="kval">' + esc(w[1] + " · " + w[2]) + "</div>",
+                   [["Remove", function () { confirmOp({op: "remove", index: i}, "Removed"); }]]); }
     c._sec = add ? pre.role : sectionOf(S.doc.selection.criteria[i]);
     //: the defaults a kind or a sweep shows when first chosen — written only for the kind and the comparison that use them
     c.params = Object.assign({level: "prev_high", period: "Weekly", side: "high", strength: "2", life: L.life, again: "yes"}, c.params);
@@ -1617,7 +1625,7 @@ def builder_page(ident: str, name: str) -> str:
     from openinterests.research.momentum_breakout import trade_view
     #: THE TRADE PAGE'S OWN BLOCK STYLE (#746), aligned on the Builder's column
     body = (pages.CSS + CSS + EMBED_CSS + "<style>" + trade_view.CSS + "#btrade .v6 .tb,#btrade .v6 .sec{margin-left:0;margin-right:0}</style>" + '<div class="btop"><div class="brow">'
-            f'<a class="backbtn" href="portfolio/playbook/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
+            f'<a class="backbtn" href="strategies/library/" aria-label="Back">{market.BACK}</a><div class="btitlebox"><h1 id="bname">{h(name)}</h1><div class="bst" id="bstates"></div></div>'
             '<button class="bbtn pri" id="bsave">Save</button>'
             '<button class="bbtn" id="bmore" aria-label="More actions">⋯</button></div>'
             '<p class="bstatus" id="bstatus" role="status" aria-live="polite"></p>'

@@ -1,0 +1,262 @@
+"""STRATEGIES, THE LIBRARY (framing 61 §4, mockups S1–S2; Vincent, 2026-11-13): the published strategies in a table on a
+desktop, cards on a phone — each its name, side and unit, its first two conditions in their measures' words, its
+trigger, its plan and its Stop, its live ideas, Follow; « New strategy »; the toggles « Followed n », « Mine »,
+« Archived » (Strategies › Ideas mandate §4: « Followed » replaces Portfolio's Playbook, whose address sends here).
+Four states, never mixed: published (here), followed (« Followed », notified), in service (its ideas,
+`store.observed`), and no execution authorisation for a simple strategy (each order confirmed by the user).
+
+A renderer: it reads the store, never an order or a position; the follow buttons post to the editor
+(`/api/strategies/<id>/follow`), and the page corrects its rows from the editor's states (`/api/strategies`) since it is
+written once a minute."""
+from __future__ import annotations
+
+from decimal import Decimal as D
+from html import escape as h
+
+from . import picker, store
+
+UNIT = {"4h": "4H", "Daily": "Daily"}
+#: LIBRARY'S ADDRESS (mandate §2), and the Playbook's former one's destination: Library filtered on Followed (§4)
+HREF = "strategies/library/"
+FOLLOWED = f"/{HREF}?followed=1"
+
+
+def _latest(root, ident) -> "dict | None":
+    vs = store.versions(root, ident)
+    return vs[-1] if vs else store.draft(root, ident)
+
+
+def published(root, *, archived: bool = False) -> list:
+    """`[(identity, latest)]` of the simple strategies, by name — the library's, or the archived ones."""
+    out = []
+    for s in store.strategies(root):
+        if ("archived_at" in s) != archived or not store.simple(root, s["id"]):
+            continue
+        d = _latest(root, s["id"])
+        if d is not None:
+            out.append((s, d))
+    return sorted(out, key=lambda x: x[0]["name"].casefold())
+
+
+def history(root, ident) -> dict:
+    """WHAT A STRATEGY LEFT (Delete only without it, framing 61 §4): its ideas in the book (live or ended, kept 30 days)
+    and the trades prepared from them — `{"ideas": n, "trades": n}`. Read only, outside the order path."""
+    from openinterests.research import activations, ideas, manual
+    #: EVER IN SERVICE, A DURABLE HISTORY (lot 4 review): the ideas' book keeps 30 days only — a strategy the register
+    #: ever put in service may have produced ideas since forgotten, so it keeps Archive, never Delete
+    return {"ideas": sum(1 for i in ideas.load(root)["ideas"].values() if i.get("strategy") == ident),
+            "trades": sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident),
+            "served": any(e.get("strategy") == ident and e.get("event") in ("activate", "observe")
+                          for e in activations.entries(root))}
+
+
+def side_pill(d: dict) -> str:
+    long = d["result"]["composition"]["direction"] == "long"
+    return f'<span class="pill side{"" if long else " short"}">{"Long" if long else "Short"}</span>'
+
+
+def unit_of(d: dict) -> str:
+    return UNIT[d["result"]["composition"]["configuration"]["timeframe"]]
+
+
+def trigger_words(d: dict) -> str:
+    from .playbook import parts
+    return next(w for k, w, _ in parts(d) if k == "Trigger")
+
+
+def plan_words(d: dict) -> str:
+    """« ≤ 1% · 2 R · 6 candles »: the entry's bound, the Target, the validity — the plan as it is today."""
+    from .playbook import target_words
+    comp = d["result"]["composition"]
+    return f"≤ {float(comp['entry']['max_over']) * 100:g}% · {target_words(comp['target'])} · {comp['validity']['n']} candles"
+
+
+def stop_line(d: dict) -> str:
+    """« Stop above the trigger candle »: the plan's Stop under it (§4), the strategy's page's words."""
+    from .playbook import stop_words
+    comp = d["result"]["composition"]
+    return f"Stop {stop_words(comp['stop'], comp['direction'] == 'long')}"
+
+
+def live_ideas(root, now_ms: "int | None" = None) -> dict:
+    """LIVE IDEAS, BY STRATEGY (§4): EXACTLY THE IDEAS IDEAS LISTS — its own reading (`ideas_page.listed`), its listing's
+    freshness and its exclusions; one object, the same figures."""
+    import time
+    from collections import Counter
+    from .ideas_page import listed
+    return dict(Counter(i["strategy"] for i in listed(root, int(time.time() * 1000) if now_ms is None else now_ms)[0]))
+
+
+def live_cell(ident: str, n: "int | None") -> str:
+    """« 2 › » to Ideas filtered on the strategy (« 2 live ideas › » on a phone); « 0 », dim and nothing to open; unread
+    (None), nothing — never a 0 guessed."""
+    if n is None:
+        return '<span class="sli"></span>'
+    if not n:
+        return '<span class="sli"><em>0</em></span>'
+    return (f'<span class="sli"><a href="strategies/?strategy={h(ident)}">{n}<span> live idea{"s" if n > 1 else ""}'
+            '</span> ›</a></span>')
+
+
+def conditions_cell(d: dict) -> tuple:
+    """(first, second line, full list): the first two conditions IN THE QUESTIONS' ORDER — the one Data and the
+    strategy's page use (`readings.by_family`; mockup S1's note: « l'ordre fixe des questions ») —, then « +N
+    conditions »; the whole list in its title, and by question on its page."""
+    from openinterests.research.momentum_breakout import readings
+    from .playbook import CONDITION_ROLES
+    kept = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES and c.get("enabled") is not False]
+    words = [picker.words(c) for _name, group in readings.by_family(kept) for c in group]
+    more = len(words) - 2
+    #: THE SEPARATOR HELD TO WHAT IT FOLLOWS (lot 4 review: « · +3 conditions » began a line at 400 px)
+    second = " · ".join(words[1:2] + ([f"+{more} condition{'s' if more > 1 else ''}"] if more > 0 else []))
+    return (words[0] if words else ""), second, "\n".join(words)
+
+
+def follow_button(ident: str, on: bool, *, small: bool = False) -> str:
+    return (f'<button type="button" class="btn fbtn{" sm" if small else ""}{"" if on else " pri"}" data-follow="{h(ident)}" '
+            f'aria-pressed="{"true" if on else "false"}">{"✓ Following" if on else "Follow"}</button>')
+
+
+def state_words(root, ident) -> str:
+    """« Not evaluated »: its economic interest is not established (its service is `idle`'s)."""
+    return "Not evaluated"
+
+
+#: NOT IN SERVICE, ONE WORDING, ONE TONE (lot 4 review): the library, the Playbook and the strategy's page alike
+IDLE = '<em class="pbin">Inactive · no ideas</em>'
+
+
+def idle(root, ident) -> str:
+    return "" if ident in store.observed(root) else IDLE
+
+
+def row(root, s: dict, d: dict, on: bool, live: "int | None" = None) -> str:
+    import re
+    first, second, full = conditions_cell(d)
+    ident = s["id"]
+    #: « +3 conditions » NEVER CUT (400 px)
+    more = re.sub(r"(\+\d+ conditions?)$", r'<span class="nw">\1</span>', h(second))
+    #: WHAT THE TOGGLES READ (§4): followed, and the user's own (« Mine »)
+    return (f'<div class="slr" data-sid="{h(ident)}" data-followed="{int(on)}" data-mine="{int(store.owns(root, ident))}" '
+            f'data-href="strategies/{h(ident)}/"><span class="sln"><a href="strategies/{h(ident)}/">{h(s["name"])}</a>'
+            f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small>{idle(root, ident)}</span>'
+            f'<span class="slc" title="{h(full)}">{h(first)}<small>{more}</small></span>'
+            f'<span class="slt">{h(trigger_words(d))}</span><span class="slp">{h(plan_words(d))}'
+            f'<small>{h(stop_line(d))}</small></span>{live_cell(ident, live)}'
+            f'<span class="slf">{follow_button(ident, on, small=True)}</span></div>')
+
+
+def former(root) -> str:
+    """THE STRATEGIES OF BEFORE (paused in the journey since 2026-11-03), after the library's, greyed: their former
+    Builder still reached — as the Playbook listed them until lot 4 —, never followed, never a simple strategy's page.
+    Each says its state as that Builder says it — « Active » in service, « Inactive » otherwise —, never « Paused » over
+    a strategy in service."""
+    out, on = "", store.running(root)
+    for s in sorted(store.strategies(root), key=lambda x: x["name"].casefold()):
+        if "archived_at" in s or store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
+            continue
+        out += (f'<div class="slr old" data-sid="{h(s["id"])}" data-href="strategies/{h(s["id"])}/edit/">'
+                f'<span class="sln"><a href="strategies/{h(s["id"])}/edit/">{h(s["name"])}</a>'
+                f'<small>Former strategy · {"Active" if s["id"] in on else "Inactive"}</small></span>'
+                '<span class="slc"></span><span class="slt"></span>'
+                '<span class="slp"></span><span class="sli"></span><span class="slf"></span></div>')
+    return out
+
+
+def page(root, now_ms: "int | None" = None) -> str:
+    """THE LIBRARY (S1; mandate §2, §4) at `/strategies/library/`: « Strategies », « Ideas · Library » beside it,
+    « New strategy », the toggles « Followed n », « Mine », « Archived » — off at first, the address's (`?followed=1`,
+    `?mine=1`, `?archived=1`) applied by the page; the table — both lists written, « Archived » shows the second."""
+    on, lib = store.following(root), published(root)
+    try:
+        live = live_ideas(root, now_ms)
+    except Exception:                                   # noqa: BLE001 — the library without its counts, never a 0
+        live = None
+    head = ('<div class="slh"><span>Strategy</span><span>Conditions</span><span>Trigger</span><span>Plan</span>'
+            '<span class="slh-l">Live ideas</span><span></span></div>')
+
+    def table(items, which):
+        rows = ("".join(row(root, s, d, s["id"] in on, None if live is None else live.get(s["id"], 0)) for s, d in items)
+                + (former(root) if which == "library" else ""))
+        empty = "No strategy" if which == "library" else "No strategy archived"
+        return (f'<div class="slib" data-list="{which}"{" hidden" if which == "archived" else ""}>{head}{rows}'
+                f'<div class="slnone" data-none="{empty}"{" hidden" if items else ""}>{empty}</div></div>')
+    from .ideas_page import selector
+    #: « IDEAS · LIBRARY » BESIDE THE TITLE (§2); THE TOGGLES (§4) in Ideas' filters' bar, its chips: one design for both
+    chip = '<button type="button" class="gch" data-lf="{}" aria-pressed="false">{}</button>'
+    return ('<div class="spg"><div class="stop"><h1>Strategies</h1>' + selector("Library")
+            + '<a class="btn pri snew" href="strategies/new/">+ New strategy</a></div>'
+            '<div class="ibar sltg" role="group" aria-label="Strategies">'
+            + chip.format("followed", f"Followed <em data-lfn>{sum(1 for s, _ in lib if s['id'] in on)}</em>")
+            + chip.format("mine", "Mine") + chip.format("archived", "Archived") + "</div>"
+            + table(lib, "library") + table(published(root, archived=True), "archived") + "</div>" + JS)
+
+
+def size_words(root) -> str:
+    """THE SIZE AN IDEA'S TRADE TAKES TODAY (mockup S2, « Profile · $9.65 »): the Profile's max loss per trade, in
+    dollars — the only size rule built (`profile.manual_budget`'s cap); unset, « Your risk settings »."""
+    from openinterests.research.momentum_breakout import profile
+    r, p = profile.read_risk(root), profile.read_profile(root)
+    if r is None or (r["mode"] != "usd" and p is None):
+        return "Your risk settings"
+    return f"Profile · {profile.money(profile.max_usd(r, p['allocated_usd'] if p else 0).quantize(D('0.01')))}"
+
+
+#: FOLLOW / UNFOLLOW IN PLACE, THE TOGGLES (§4: « Followed n », « Mine », « Archived », the address saying them — the
+#: Playbook's former address lands on `?followed=1`), and the rows corrected from the editor's states
+JS = r"""<script>(function(){if(window.__slib)return;window.__slib=1;
+var F={followed:0,mine:0,archived:0},Q=new URLSearchParams(location.search),each=function(q,f){Array.prototype.forEach.call(document.querySelectorAll(q),f);};
+function post(id,verb){return fetch("/api/strategies/"+id+"/"+verb,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:"{}"})
+ .then(function(r){return r.json().then(function(j){if(r.status!==200)throw j.say||"Not changed";return j;});});}
+function paint(b,on){b.setAttribute("aria-pressed",on?"true":"false");b.classList.toggle("pri",!on);b.textContent=on?"✓ Following":"Follow";
+ var r=b.closest(".slr");if(r)r.dataset.followed=on?"1":"0";}
+function apply(){each("[data-lf]",function(c){var on=!!F[c.dataset.lf];c.setAttribute("aria-pressed",on?"true":"false");c.classList.toggle("on",on);});
+ each('.slib[data-list="library"],.slib[data-list="archived"]',function(l){l.hidden=(l.dataset.list==="archived")!==!!F.archived;
+  var n=0;Array.prototype.forEach.call(l.querySelectorAll(".slr"),function(r){var old=r.classList.contains("old");
+   r.hidden=r.hasAttribute("data-gone")||(F.followed&&(old||r.dataset.followed!=="1"))||(F.mine&&(old||r.dataset.mine!=="1"));if(!r.hidden)n++;});
+  var e=l.querySelector(".slnone");if(e){e.hidden=n>0;e.textContent=F.followed?"No strategy followed":e.dataset.none;}});
+ var k=0;each('.slib[data-list="library"] .slr[data-followed="1"]:not([data-gone])',function(){k++;});each("[data-lfn]",function(x){x.textContent=k;});}
+function address(){var q=["followed","mine","archived"].filter(function(k){return F[k];}).map(function(k){return k+"=1";}).join("&");
+ history.replaceState(null,"",location.pathname+(q?"?"+q:""));}
+document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-follow]");
+ if(b){e.preventDefault();e.stopPropagation();if(b.disabled)return;var on=b.getAttribute("aria-pressed")==="true";b.disabled=true;
+  post(b.dataset.follow,on?"unfollow":"follow").then(function(j){b.disabled=false;paint(b,!!j.followed);apply();
+  if(j.followed&&j.active===false&&window.oiUI&&oiUI.toast)oiUI.toast(true,"Following","Inactive · no ideas until it is switched on");})
+  .catch(function(m){b.disabled=false;if(window.oiUI&&oiUI.toast)oiUI.toast(false,typeof m==="string"?m:"The strategy editor is not running","");});return;}
+ var c=e.target.closest("[data-lf]");if(c){F[c.dataset.lf]=F[c.dataset.lf]?0:1;apply();address();return;}
+ var r=e.target.closest(".slr[data-href]");if(r&&!e.target.closest("a"))location.href="/"+r.dataset.href;},true);
+Object.keys(F).forEach(function(k){F[k]=Q.get(k)==="1"?1:0;});if(location.hash==="#archived")F.archived=1;apply();
+fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.library)return;var L=j.library;
+ each(".slib .slr",function(r){var st=L[r.dataset.sid],list=r.closest(".slib").dataset.list;if(r.classList.contains("old"))return;
+  var gone=!st||(list==="archived")!==!!st.archived;if(gone)r.setAttribute("data-gone","");else r.removeAttribute("data-gone");
+  var b=r.querySelector("[data-follow]");if(b&&st)paint(b,st.followed);});apply();}).catch(function(){});
+})();</script>"""
+
+CSS = """<style>
+.page:has(.spg){max-width:none}@media(min-width:900px){.page:has(.spg){padding:0 24px}.spg{max-width:none;margin:0}}
+.spg .stop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px}.spg .stop h1{margin:0;font-size:var(--oi-fs-xl);font-weight:600}
+.spg .snew{margin-left:auto;min-height:36px}.btn.pri{background:var(--oi-text);border-color:var(--oi-text);color:#0A0A0B;font-weight:600}
+.slib{margin-top:16px;border:1px solid var(--oi-line);border-radius:14px;overflow:hidden;background:var(--oi-panel)}
+.slh,.slr{display:grid;grid-template-columns:minmax(190px,1.2fr) minmax(190px,1.2fr) minmax(190px,1.3fr) minmax(180px,1fr) 72px 128px;
+ gap:16px;align-items:center;padding:12px 16px}
+.slh{font-size:var(--oi-fs-sm);color:var(--oi-sub);padding-top:10px;padding-bottom:10px}
+.slr{border-top:1px solid var(--oi-line);cursor:pointer}.slr:hover{background:var(--oi-raise)}.slr[hidden]{display:none}
+.sln a{color:var(--oi-text);font-weight:600;text-decoration:none}.slr small{display:flex;align-items:center;gap:6px;margin-top:3px;
+ color:var(--oi-sub);font-size:var(--oi-fs-sm)}.slr .pill{margin:0}
+.slc,.slt{min-width:0}.slc small{display:block}.slp{color:var(--oi-sub)}.slf{display:flex;justify-content:flex-end}
+.slr.old .sln a{color:var(--oi-sub);font-weight:500}
+.pbin{display:block;margin-top:3px;font-style:normal;font-size:var(--oi-fs-sm);color:var(--oi-amber);white-space:nowrap}.nw{white-space:nowrap}
+.fbtn.sm{min-height:34px;padding:0 14px;font-size:var(--oi-fs-sm)}.slnone{padding:18px 16px;color:var(--oi-sub)}
+.spg .sltg{margin:14px 0 0}.sltg .gch{cursor:pointer;padding-right:12px}
+.slh-l,.sli{text-align:right}.sli a{color:var(--oi-text);text-decoration:none;font-variant-numeric:tabular-nums}.sli a span{display:none}
+.sli em{font-style:normal;color:var(--oi-sub)}.slp small{display:block;margin-top:3px}
+@media(max-width:899px){.slh{display:none}.slib{border:0;background:none;display:grid;gap:10px}
+ .slr{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:14px 16px;border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel)}
+ .slr .sln{grid-column:1}.slr .slf{grid-column:2;grid-row:1}.slr .slc,.slr .slt{grid-column:1/-1;color:var(--oi-soft);font-size:var(--oi-fs-sm)}
+ .slr .slc small{display:inline;color:var(--oi-sub)}.slr .slc small:not(:empty)::before{content:" · "}
+ .slr .slp{grid-column:1/-1;color:var(--oi-soft);font-size:var(--oi-fs-sm)}.slr .slp small{display:inline;margin:0}
+ .slr .slp small::before{content:" · "}
+ .slr .sli{grid-column:1/-1;text-align:left;font-size:var(--oi-fs-sm)}.slr .sli a span{display:inline}.slr .sli:has(em){display:none}
+ .spg{padding:0 16px 24px}.spg .stop{gap:12px}
+ .spg .snew{min-height:36px;padding:0 12px}}
+</style>"""

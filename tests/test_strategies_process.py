@@ -212,13 +212,13 @@ def test_every_page_is_revalidated_never_shown_from_an_old_copy(tmp_path):
     """Vincent, 2026-10-10: the Strategies list showed states of an older copy — the server sent
     Last-Modified and no Cache-Control, so a browser could reuse its copy without asking."""
     dash = _load("dashboard_server")
-    #: THE LIST IS PORTFOLIO'S PLAYBOOK (Portfolio mandate rev. 3 §1.1): /strategies/ answers 301 to it
-    (tmp_path / "portfolio" / "playbook").mkdir(parents=True)
-    (tmp_path / "portfolio" / "playbook" / "index.html").write_text("<p>list</p>")
+    #: A PAGE OF PORTFOLIO (the Playbook, sent on to Library since the Strategies › Ideas mandate §4, was this one)
+    (tmp_path / "portfolio" / "journal").mkdir(parents=True)
+    (tmp_path / "portfolio" / "journal" / "index.html").write_text("<p>list</p>")
     front = _serve(functools.partial(dash.Handler, directory=str(tmp_path)))
     try:
         c = http.client.HTTPConnection("127.0.0.1", front.server_address[1], timeout=5)
-        c.request("GET", "/portfolio/playbook/")
+        c.request("GET", "/portfolio/journal/")
         r = c.getresponse()
         r.read()
         assert r.status == 200 and r.getheader("Cache-Control") == "no-cache"

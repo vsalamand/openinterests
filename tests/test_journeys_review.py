@@ -93,10 +93,13 @@ def test_the_journal_filtered_by_an_origin_shows_only_its_trades(tmp_path):
     try:
         with sync_playwright() as pw:
             br = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
-            p = br.new_page()
-            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/portfolio/journal/?origin=Spot%20bid%20%C2%B7%20Breakout")
-            shown = [x.inner_text().split("\n")[0] for x in p.locator(".jrow:visible").all()]
-            assert shown == ["AVAX"] and p.inner_text(".jfilter .fchip") == "Spot bid · Breakout · 1"
+            #: A PHONE'S LIST AND A DESKTOP'S TABLE (framing 61, N2), filtered alike
+            for width, rows in ((400, ".jrow:visible"), (1280, ".jj .jr:visible")):
+                p = br.new_page(viewport={"width": width, "height": 800})
+                p.goto(f"http://127.0.0.1:{srv.server_address[1]}/portfolio/journal/?origin=Spot%20bid%20%C2%B7%20Breakout")
+                shown = [x.get_attribute("href") for x in p.locator(rows).all()]
+                assert shown == [portfolio_page.trade_href(a)] and p.inner_text(".jfilter .fchip") == "Spot bid · Breakout · 1"
+                p.close()
             br.close()
     finally:
         srv.shutdown()
@@ -153,42 +156,33 @@ def test_an_app_trade_s_old_address_by_its_number_still_opens_its_closed_trade()
 
 
 # -- D3: the phone's landing in Markets (Vincent, 2026-11-13) ---------------------------------------------------------
-def test_with_no_idea_a_phone_lands_on_the_first_column_with_rows_trade_ideas_when_it_has_some():
-    """Counter-case observed (review of the journeys): the phone opened on an empty Trade Ideas — most of the day."""
+def test_a_phone_lands_on_the_first_column_with_rows_ideas_or_not():
+    """Counter-case observed (review of the journeys): the phone opened on an empty Trade Ideas — most of the day. The
+    ideas no longer in Markets (Strategies mandate §6): its general rule, the first column with rows."""
     from openinterests.research.momentum_breakout import columns
     from tests.test_ideas_markets import IDEAS, STRATS
     from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
     cfg = dict(columns.default(), scope=NO_FILTER)
-    empty = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=[], strategies=STRATS)
-    assert '<section class="rd ideas" data-col="0">' in empty and 'class="rd ph" data-col="1"' in empty
-    full = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=IDEAS, strategies=STRATS)
-    assert '<section class="rd ideas ph" data-col="0">' in full
+    for ideas in ([], IDEAS):
+        page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg, ideas=ideas, strategies=STRATS)
+        assert 'class="rd ideas' not in page and '<section class="rd ph" data-col="0">' in page
 
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_a_phone_s_choice_stays_and_an_idea_arriving_never_moves_it(tmp_path, browser):
-    """D3: without a choice remembered, Trade Ideas when it holds ideas, else a column with rows; a choice made stays;
-    an idea arriving on a refresh never switches the column shown."""
+def test_a_phone_s_choice_stays_on_reload(tmp_path, browser):
+    """D3: without a choice remembered, the first column with rows; a choice made stays."""
     from openinterests.research.momentum_breakout import columns
     from tests.test_ideas_markets import IDEAS, STRATS
     from tests.test_markets_columns_browser import Scene, _open
     from tests.test_markets_views import BASES, CAP, FACTS
     scene = Scene(tmp_path, kept=False)
     (scene.site / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
-        CAP, bases=BASES, extra=FACTS, config=columns.load(scene.root), ideas=[], strategies=STRATS)))
+        CAP, bases=BASES, extra=FACTS, config=columns.load(scene.root), ideas=IDEAS, strategies=STRATS)))
     p = _open(browser, scene.serve(), width=400)
     shown = lambda: p.evaluate("document.querySelector('.rd.ph').dataset.col")      # noqa: E731
-    assert shown() == "1"
-    #: AN IDEA ARRIVES, the board redrawn: the column shown stays
-    p.evaluate(f"window.oiColumns.ctx().D.ideas={__import__('json').dumps(IDEAS)};window.oiColumns.draw()")
-    assert shown() == "1"
-    #: A RELOAD WITHOUT A CHOICE MADE: Trade Ideas now that it holds ideas
-    (scene.site / "index.html").write_text(ui.shell("Markets", "Markets", columns.board(
-        CAP, bases=BASES, extra=FACTS, config=columns.load(scene.root), ideas=IDEAS, strategies=STRATS)))
-    p.reload()
     assert shown() == "0"
-    #: A CHOICE MADE (the title's switcher): kept on reload, ideas or not
+    #: A CHOICE MADE (the title's switcher): kept on reload
     p.evaluate("localStorage.setItem('oiTab.explore','2')")
     p.reload()
     assert shown() == "2"
@@ -378,3 +372,99 @@ def test_a_hip3_trade_is_collected_kept_rebuilt_and_opened_like_any_other(tmp_pa
     page = s.desk.asset_page("xyz-gold", None, None, None, str(t - 3_600_000))
     hist = page.split('data-panel="History"')[1].split("</div></div>")[0]
     assert '<span class="td sel s0">' in hist and "+$14.13" in hist and "+1.4R" in hist and "0.5 GOLD" in hist
+
+
+# -- lot 1 of 2026-11-13: the defects of Vincent's feedback -------------------------------------------------------------
+def test_an_asset_s_left_column_starts_with_its_header_no_filter_chip(tmp_path, sdk_types):
+    """Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche car ça casse l'UI. La colonne doit
+    commencer par l'entête de colonne » — its scope still applies, set in Markets."""
+    from tests.test_asset_page import scene
+    sc = scene(tmp_path)
+    sc.desk.asset_pane("avax", "0")                                   # the column ready, with the page
+    page = sc.desk.asset_page("avax", "0")
+    left = page.split('<aside class="lp">', 1)[1].split('<div class="board">', 1)[0]
+    assert 'id="oifilters"' not in page and "lpf" not in left and left.startswith('<div class="gempty" id="oilate"')
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_use_this_plan_folds_the_idea_and_brings_the_trade_block_forward(tmp_path, sdk_types, browser):
+    """Vincent, 2026-11-13: « quand je clique sur Use this plan […] il n'y a aucune interaction, aucune animation […] le
+    bouton pour continuer est caché » — once the block holds the plan, the idea's card folds, the block is marked a moment
+    and its button has the focus."""
+    import re
+    from openinterests.research import ideas
+    from tests.test_asset_page import Served, scene
+    from tests.test_ideas_asset import _idea
+    s = scene(tmp_path)
+    t = s.now_ms()
+    ideas.install(s.root, now_iso="2026-11-12T12:00:00.000Z")
+    close = t // (4 * 3_600_000) * (4 * 3_600_000)
+    idea = _idea(coin="AVAX", id=f"x-AVAX-{close}", close_ms=close, judged_at_ms=close + 60_000,
+                 valid_until_ms=close + 24 * 3_600_000,
+                 plan={"entry": "10.35", "stop": "10.9", "target": "9.25", "r": "2"},
+                 trigger={"n": "20", "level": "10.46", "close": "10.45", "high": "10.6", "low": "10.4", "open": "10.55",
+                          "t": close - 4 * 3_600_000})
+    ideas.save(s.root, {"ideas": {idea["id"]: idea}, "judged": {}, "how": {}}, now_ms=t)
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 800})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(srv.url() + f"?idea={idea['id']}")
+    assert p.is_visible("[data-use]")
+    #: « COPY TRADE », IN THE IDEA'S SIDE'S COLOUR (Vincent, 2026-11-15: « Le CTA devrait s'appeler autrement, peut-être
+    #: Copy trade ? », « pareil, aligne la couleur sur la direction du trade »): a Short's, red
+    assert p.inner_text("[data-use]") == "Copy trade"
+    p.wait_for_function("getComputedStyle(document.querySelector('[data-use]')).backgroundColor === 'rgb(251, 113, 133)'",
+                        timeout=3000)
+    with p.expect_response(re.compile(r"/api/asset/prepare")):
+        p.click("[data-use]")
+    p.wait_for_selector(".idea.used")
+    assert not p.is_visible(".idea.used .ib")
+    assert p.evaluate("document.getElementById('oiprep').classList.contains('flash')")
+    assert p.evaluate("!!document.activeElement && document.activeElement.closest('#oiprep') !== null")
+    #: FOLDED, NEVER LOCKED (Vincent, 2026-11-15, BERA: « je ne peux pas déplier le bloc idea »): its header unfolds the
+    #: card the plan came from, and folds it again — it says which
+    assert p.get_attribute(".idea.used .ih", "aria-expanded") == "false"
+    p.click(".idea .ih")
+    assert p.is_visible(".idea .ib") and p.get_attribute(".idea .ih", "aria-expanded") == "true"
+    p.click(".idea .ih")
+    assert not p.is_visible(".idea .ib") and p.get_attribute(".idea .ih", "aria-expanded") == "false"
+    #: THE TICKET'S ACT IN ITS SIDE'S COLOUR (Vincent, 2026-11-15: « aligner la couleur avec la direction du trade ?
+    #: vert = long, rouge = short »): a Short's « Place order » and its mark, red; a Long's, green
+    colour = "getComputedStyle(document.querySelector('#oiprep .go')).backgroundColor"
+    p.wait_for_function(colour + " === 'rgb(251, 113, 133)'", timeout=3000)
+    p.evaluate("document.getElementById('oiprep').classList.add('flash')")
+    assert "251, 113, 133" in p.evaluate("getComputedStyle(document.getElementById('oiprep')).boxShadow")
+    with p.expect_response(re.compile(r"/api/asset/prepare")):
+        p.click('#oiprep [data-set="direction"][data-v="long"]')
+    p.wait_for_function("!document.getElementById('oiprep').classList.contains('sh')")
+    p.evaluate("document.querySelector('#oiprep .go').disabled = false")   # the Short's levels refuse a Long: its colour
+    p.wait_for_function(colour + " === 'rgb(74, 222, 128)'", timeout=3000)      # past its transition
+    srv.server.shutdown()
+
+
+def test_the_builder_being_edited_is_never_reloaded_by_the_minute():
+    """Vincent, 2026-11-13: « au bout d'un moment, le builder saute et ça m'efface la fenêtre de sélection des
+    conditions » — the minute's refresh reloads a page whose content changed unless it says it is being edited
+    (`builder_page.STILL`, read by `ui`'s refresh); the simple Builder did not say it."""
+    from openinterests.research.strategies import builder_page, builder_simple, starting
+    page = builder_simple.page(None, "x", starting.STARTING[1][2], name="Short build-up · Breakdown")
+    assert builder_page.STILL in page
+
+
+def test_the_builder_s_size_row_never_takes_the_user_out_of_the_builder():
+    """Vincent, 2026-11-13: « Your risk settings […] me ramène sur la page des risques du portfolio, donc ça me sort
+    complètement du builder » — the row says the rule, without leaving; a size of the strategy's own is for the framing."""
+    from openinterests.research.strategies import builder_simple
+    assert 'href="portfolio/risk/"' not in builder_simple.SCRIPT
+    assert 'row("size","Size","Your risk settings",null,true)' in builder_simple.SCRIPT
+
+
+def test_a_strategy_s_actions_stand_at_the_top_of_its_fiche(tmp_path):
+    """Vincent, 2026-11-13: « je ne vois même pas le bouton Éditer […] pas de bonnes pratiques de ne pas avoir un accès
+    direct aux actions » — Edit and Duplicate under its name, before its parts. Archive comes with Strategies."""
+    from openinterests.research import ideas
+    from openinterests.research.strategies import playbook
+    ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
+    html = playbook.fiche(tmp_path, "short-build-up-breakdown")
+    assert html.index('class="pbact"') < html.index(">Conditions<") and html.index('class="pbh"') < html.index('class="pbact"')

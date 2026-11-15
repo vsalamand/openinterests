@@ -27,6 +27,8 @@ markers = [
     # qui reposerait sur l'absence opportuniste d'une dépendance serait la
     # même faute qu'un `importorskip`.
     "sdk_contract: builds the real pinned SDK object, offline, to pin its shape",
+    # EVERY TEST THAT DRIVES A BROWSER (Playwright), set by tests/conftest.py from the code: the nightly lane's selection
+    "browser: drives a real browser (Playwright), set from the code by tests/conftest.py; run nightly by browser-nightly.yml",
     # LES TESTS DE RENDU — ceux qui lancent un vrai navigateur (CI-D2). Le
     # marqueur est posé avec le skip « no headless chromium » par un seul
     # décorateur, pour que les deux ne divergent jamais. La CI ordinaire les

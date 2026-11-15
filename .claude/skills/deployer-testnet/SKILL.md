@@ -34,3 +34,10 @@ validé (`docs/LIVRAISON.md`, « Les contrôles de parcours, systématiques ») 
 plus. Rapporter à Vincent le SHA servi et les contrôles ; si un contrôle échoue, revenir au commit précédent par le même
 script (il refuse un retour en arrière : faire alors `git -C /root/openinterests reset --hard <précédent>` sur le VPS,
 couvert par « retour à la version précédente en cas d'échec », puis relancer les services) et le dire.
+
+**Le harnais de la relecture bloque les écritures vers le produit, jamais les lectures de Hyperliquid** (Vincent,
+2026-11-14). Il refuse toute requête non-GET vers `127.0.0.1`, c'est-à-dire tout envoi au produit servi. Il laisse
+passer les lectures publiques de Hyperliquid, qui sont des POST sur `/info` (bougies, prix). Sans elles, le graphique
+retombe sur d'anciennes bougies conservées et la relecture conclut à un faux défaut ; c'est arrivé sur 71dc8b25.
+Dans Playwright : `page.route("**/*", lambda r: r.abort() if r.request.method != "GET" and "127.0.0.1" in r.request.url
+else r.continue_())`.

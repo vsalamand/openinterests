@@ -108,8 +108,8 @@ def test_the_former_performance_address_is_sent_on_to_the_journal(tmp_path, sdk_
 def test_the_journal_rows_keep_their_line_and_p_and_l_on_the_desktop():
     """The desktop hides a row's line and its end where Markets has its columns: the Journal's rows have none —
     they showed the asset's name alone at 1280 px."""
-    desk = ui.CSS.split("@media(min-width:900px)")[1]
-    assert ".row.ledger .sub,.row.ledger .end{display:block}" in desk
+    desk = ui.CSS.split("@media(min-width:900px)")[1:]
+    assert any(".row.ledger .sub,.row.ledger .end{display:block}" in d for d in desk)
     body = trades.journal_body([AAVE], summary={AAVE["approval"]["intention_id"]: {
         "closed": {"pnl_usd": "1", "r": "0.1", "outcome": "target"}}}, closes={})
     assert '<a class="row ledger" href=' in body

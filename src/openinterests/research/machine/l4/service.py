@@ -196,7 +196,7 @@ class Service:
     """
 
     def __init__(self, config, *, transport, now=maintenant_utc,
-                 pause=None, testnet_info=None, draw=None):
+                 pause=None, testnet_info=None, draw=None, mainnet_info=None):
         from pathlib import Path
         self._jeton, self._chat = config["jeton"], config["chat"]
         #: THE MISSING PICTURES DRAWN AT A CARD'S OPENING (`chart.draw_now` in production), or None — in a
@@ -207,6 +207,8 @@ class Service:
         #: THE READER, AND WHAT A PRESS SHARES (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads, the
         #: same again and again): within one press (`press_reads`), each answer read once, afresh; never across presses
         self._reader = testnet_info or testnet_reader()
+        #: MAINNET'S PUBLIC INFO, an idea's own prices (framing 61 §5.3), read at Confirm; None: the real one, then
+        self._mainnet_info = mainnet_info
         self._testnet_info = self._read_testnet
         self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
         #: A WEB CONFIRM's figures, as the page showed them: `(intention, at_ms)` during its press, or None
@@ -387,6 +389,24 @@ class Service:
             self._testnet_seen[key] = got
         return got[1]
 
+    def display_mids(self, dex: "str | None" = None) -> "tuple[dict, int] | None":
+        """THE ORDER NETWORK'S PRICES A PAGE SHOWS AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent,
+        horodaté, issu du bon réseau et conserver sa définition actuelle. Aucun repli silencieux vers Mainnet. »): from
+        the display's cache of this network's markets only — never a read made for it —, each market's `midPx`, the
+        book's mid (`allMids`' definition, the price the page's stream then shows), and the time of the read:
+        `({coin: mid}, at_ms)`; None when no read is younger than TESTNET_FRESH_MS. A market without a mid is absent."""
+        from ...paper.model import parse_utc
+        body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
+        got = self._testnet_seen.get(json.dumps(body, sort_keys=True))
+        if got is None or parse_utc(self._now()) * 1000 - got[0] > TESTNET_FRESH_MS:
+            return None
+        try:
+            meta, ctxs = got[1]
+            mids = {a["name"]: str(c["midPx"]) for a, c in zip(meta["universe"], ctxs) if c.get("midPx") is not None}
+        except (TypeError, KeyError, ValueError, AttributeError):
+            return None
+        return mids, int(got[0])
+
     def quote_inputs(self, coin, plan, read, *, exclude=None):
         """WHAT A QUOTE IS COMPUTED FROM, read with `read` (a press's fresh reads, or a display's): the book's price on
         the order's side, the contract's size decimals and maximum leverage, the free margin less what the prepared
@@ -430,6 +450,15 @@ class Service:
         except Exception as exc:                            # noqa: BLE001 — no figures, no Confirm
             return {"ok": False, "quote": None, "why": f"the order's figures could not be read ({type(exc).__name__})"}
         if phase == "confirm":
+            #: AN IDEA DEAD BEFORE CONFIRM (framing 61 §5.3): refused, nothing confirmed, said — its prices read once
+            from ...momentum_breakout import candles as cd, idea_dead, network
+            dead = idea_dead.why(self._momentum, plan, coin, clock=lambda: parse_utc(self._now()) * 1000,
+                                 mainnet=self._mainnet_info or (lambda body, timeout: network.reader(
+                                     network.MAINNET, timeout=timeout)(body)),
+                                 count=lambda w: cd.pacer_for(self._momentum, "confirm").count(w))
+            if dead:
+                return {"ok": False, "quote": None,
+                        "why": dead if dead == idea_dead.UNREAD else f"Not placed — {dead}"}
             shown = quotes.last(self._approval_dir, ident, quotes.SHOWN)
             web = self.web_quote
             if shown is not None and web is not None and web[0] == ident and web[1] != shown.get("id"):
@@ -438,8 +467,10 @@ class Service:
             if shown is not None:
                 kept = {k: v for k, v in shown.items() if k not in ("intention_id", "event", "via", "at_ms")}
                 #: the confirmed line keeps the shown one's id: the trader sends the figures that were shown
-                moved = quotes.sendable(kept, plan, book=book, sz_decimals=szd, free=free, max_leverage=top,
-                                        sealed_qty=proposition.get("quantity"))
+                #: THE SHOWN QUOTE IS JUDGED ON ITS OWN VOLATILITY (R6 §2.2, framing 61 §5.1, S5; Codex adversarial
+                #: review): « lue à la cotation et gelée avec elle » — never one read between Approve and Confirm
+                moved = quotes.sendable(kept, quotes.frozen(plan, kept), book=book, sz_decimals=szd, free=free,
+                                        max_leverage=top, sealed_qty=proposition.get("quantity"))
                 if not moved:
                     return {"ok": True, "quote": quotes.record(self._approval_dir, ident, kept, quotes.CONFIRMED,
                                                                via="press", now_ms=now_ms), "why": ""}

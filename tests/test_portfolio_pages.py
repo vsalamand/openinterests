@@ -30,14 +30,15 @@ def _server_module():
     ("/positions.html", "/portfolio/"), ("/journal.html", "/portfolio/journal/"),
     ("/performance.html", "/portfolio/journal/"), ("/profile/capital", "/portfolio/risk/"),
     ("/profile/capital/", "/portfolio/risk/"), ("/profile/capital/index.html", "/portfolio/risk/"),
-    ("/strategies", "/portfolio/playbook/"), ("/strategies/", "/portfolio/playbook/"),
-    ("/strategies/index.html", "/portfolio/playbook/"), ("/positions.html?x=1", "/portfolio/")])
+    ("/positions.html?x=1", "/portfolio/")])
 def test_each_former_page_leads_to_its_view(path, view):
     assert _server_module().former_address(path) == view
 
 
+#: `/strategies/` IS THE STRATEGIES LIBRARY AGAIN (framing 61, lot 4): never moved to the Playbook
 @pytest.mark.parametrize("path", ["/strategies/momentum/edit/", "/strategies/edit/?id=x", "/strategies/preview/",
-                                  "/strategies/x/v2/", "/portfolio/", "/profile/notifications/", "/journal.htmlx"])
+                                  "/strategies/x/v2/", "/portfolio/", "/profile/notifications/", "/journal.htmlx",
+                                  "/strategies", "/strategies/", "/strategies/index.html"])
 def test_the_builder_s_addresses_and_the_views_are_not_moved(path):
     assert _server_module().former_address(path) is None
 
@@ -56,7 +57,8 @@ def test_the_server_answers_301_before_a_file_left_at_the_former_address(tmp_pat
             r = c.getresponse()
             return r.status, r.getheader("Location"), r.read()
         assert get("/positions.html")[:2] == (301, "/portfolio/")
-        assert get("/strategies/")[:2] == (301, "/portfolio/playbook/")
+        #: the library's address, never moved (lot 4); its file absent here, 404 — a folder is never listed
+        assert get("/strategies/")[:2] == (404, None)
         assert get("/strategies/x/edit/") == (200, None, b"builder")
     finally:
         server.shutdown()
@@ -71,7 +73,7 @@ def test_a_page_of_the_menu_has_portfolio_lit_its_way_back_and_its_title():
     assert '<a href="portfolio/journal/" class="on" aria-current="page">Trade journal</a>' in page
     home = portfolio_page.frame("Portfolio", "<p>y</p>")
     assert portfolio_page.nav("Portfolio") in home and "‹ Back" not in home and "pviews" not in home and "ptitle" not in home
-    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Playbook", "Settings"]
+    assert [n for n, _ in portfolio_page.PAGES] == ["Portfolio", "Risk", "Trade journal", "Settings"]
     assert portfolio_page.file_of("Portfolio") == "portfolio/index.html"
 
 
@@ -86,7 +88,7 @@ def test_the_render_writes_the_pages_and_the_former_pages(tmp_path):
     files = trades.pages([], root=None, capture=None, marks={}, account=None, address=None)
     files.update(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=0))
     files.update(strategy_pages.render(None))
-    for name in ("Portfolio", "Trade journal", "Risk", "Playbook"):
+    for name in ("Portfolio", "Trade journal", "Risk"):
         assert '<a class="on" href="portfolio/">Portfolio</a>' in files[portfolio_page.file_of(name)], name
     for former, view in portfolio_page.FORMER.items():
         assert f'url={portfolio_page.HREFS[view]}"' in files[former], former
@@ -98,17 +100,19 @@ def test_no_in_app_link_leads_to_a_former_address():
     src = ROOT / "src" / "openinterests" / "research"
     for f in list((src / "momentum_breakout").glob("*.py")) + list((src / "strategies").glob("*.py")):
         text = f.read_text()
-        assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)|href="strategies/"'
+        #: `strategies/` is the library since lot 4, no longer a former address
+        assert not re.search(r'href="(positions|journal|performance)\.html"|, "journal\.html", f\)'
                              r'|href="profile/capital/"', text), f.name
 
 
-def test_settings_notifications_the_account_the_network_never_the_risk(tmp_path, monkeypatch):
+def test_settings_notifications_never_the_risk_nor_the_account_menu_s_address_and_network(tmp_path, monkeypatch):
+    """Framing 61, N3: the address and the network are the account menu's — « une chose, un seul endroit »."""
     from openinterests.research.momentum_breakout import profile_page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     files = profile_page.render(tmp_path, address="0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", strategy_dexes=(), now_ms=0)
     page = files["portfolio/settings/index.html"]
     rows = re.findall(r'class="pset"[^>]*><span>([^<]+)</span><b>([^<]+)</b>', page)
-    assert rows == [("Notifications", "›"), ("Account", "0x2e50…6ba7"), ("Network", "Testnet")]
+    assert rows == [("Notifications", "›")]
     assert 'href="profile/notifications/"' in page and portfolio_page.nav("Settings") in page
     for gone in ("Risk", "Trading capital", "Usable", "Max loss"):
         assert gone not in page.split('<div class="pfo')[1].split("</nav>", 1)[1]      # the body; the tabs name Risk

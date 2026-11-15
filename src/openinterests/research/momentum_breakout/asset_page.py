@@ -11,7 +11,7 @@ from __future__ import annotations
 import json as _json
 from decimal import Decimal
 
-from . import chart, columns, ui
+from . import chart, columns, readings, ui
 from .ui import h
 
 D = Decimal
@@ -38,7 +38,11 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
 
 
-def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False) -> str:
+#: WHERE AN ASSET'S PANE READS THE REST OF MARKETS' FACTS (`columns.data`, `full`; the desk's `markets_facts`)
+FACTS_PATH = "/api/markets/facts"
+
+
+def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False, now_px=None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
     hour. A value not read: the placeholder."""
@@ -48,22 +52,34 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         stats = ui.skeleton("div", cls="kst")
     else:
         ch = (f.get("price_change") or {}).get("24h")
+        #: THE HEADER'S CHANGE AS MARKETS WRITES IT (`columns.value_text`; lot 2, seventh review): signed, never an arrow
+        #: (Vincent, 2026-11-14) — « −3.2% », « +0.04% », « 0.00% » without a sign nor a colour once it rounds to nothing
+        q = None if ch is None else columns.as_shown("price_change", ch)
         chg = ("" if ch is None else
-               f'<span class="chg{" neg" if ch < 0 else ""}">{"↓" if ch < 0 else "↑"} {abs(ch).quantize(D("0.1"))}%</span>')
+               f'<span class="chg{" neg" if q < 0 else " zero" if q == 0 else ""}">{h(columns.value_text("price_change", ch))}</span>')
         fr = f.get("funding")
         fund = ("—" if fr is None else
-                f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}% '
+                f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h '
                 f'<span class="{"neg" if fr < 0 else "pos"}">({columns.pct(fr * 24 * 365 * 100)} APR)</span>')
         #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
         #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
         #: `live_mark`, loading until the order network's own price arrives
-        mark = (ui.skeleton("span", attrs=" data-px") if live_mark
+        #: AT ONCE, THE MID THE DESK HAS JUST READ ON IT, dated (Vincent, 2026-11-15; `ui.seeded`, `now_px`)
+        mark = (ui.seeded(now_px, coin) if live_mark
                 else f'<span data-px>{h(ui.price_text(f["mark"]))}</span>')
-        stats = (f'<div class="kst"><div><em>Mark</em><b class="big">{mark} {chg}</b></div>'
+        #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14; independent review: the legend alone said it):
+        #: « Testnet mark » while the page reads Testnet's — a market Testnet does not trade keeps « Mark », Mainnet's
+        said = "Testnet mark" if live_mark else "Mark"
+        from . import network
+        stats = (f'<div class="kst"><div><em>{said}</em><b class="big">{mark} {chg}</b></div>'
                  f'<div><em>24h volume</em><b>{h(ui.money_short(f["volume"]))}</b></div>'
                  f'<div><em>Open interest</em><b>{h(ui.money_short(f["oi"]))}</b></div>'
                  f'<div><em>Funding</em><b>{fund}</b></div>'
-                 f'<div><em>Next funding</em><b data-funding>—</b></div></div>')
+                 f'<div><em>Next funding</em><b data-funding>—</b></div>'
+                 #: ITS MARKET DATA, MAINNET'S, SAID ONCE BESIDE « TESTNET MARK » (Vincent, 2026-11-14: « une seule mention
+                 #: discrète « Market data · Mainnet » regroupant volume, open interest et Funding »), on Testnet only
+                 + ('<div class="kmd">Market data · Mainnet</div>' if live_mark and network.two_networks() else "")
+                 + '</div>')
     return (f'<div class="dh pf"><div class="hrow">{ui.logo(coin)}<div class="nm"><div class="name">'
             f'{ui.name(coin)}-USD{pill}</div></div>{stats}</div></div>')
 
@@ -124,115 +140,258 @@ def tabs(panels: dict, *, active: str = "Data", counts=None) -> str:
     return f'<div class="btabs">{bar}</div>{body}'
 
 
-#: DATA'S PERIODS (metrics mandate rev. 3, §1.6): Markets' timeframes; an indicator's candles as TradingView names them
+#: DATA'S PERIODS (metrics mandate rev. 3, §1.6): Markets' timeframes
 PERIODS = ("1h", "4h", "24h", "7d")
-CANDLES = {"1h": "1H", "4h": "4H", "24h": "1D", "7d": "1W"}
-#: WHERE EACH FAMILY STANDS ON A DESKTOP (the validated mockups, two columns): Activity beside Positioning, Price beside
-#: Flows, Risk & liquidity under Price; one list on a phone, the families' order — Price last since UX-I2 (its areas below)
-AREA = {"activity": "a", "positioning": "b", "price": "c", "flows": "d", "risk": "e"}
+#: AN INDICATOR'S UNITS, as TradingView names its candles: Price's detail shows each one read
+UNITS = ("1h", "4h", "1D", "1W")
+#: THE LEVELS PRICE'S RULE READS (`readings.price`): named « Not available » in its detail when missing — a field of a
+#: rule is never silently absent (framing 61, « Trois états »); the other levels are landmarks, shown when read
+RULE_LEVELS = ("EMA 20 · 1D", "EMA 50 · 1D", "EMA 20 · 4H", "EMA 50 · 4H", "SMA 200 · 1D")
+#: THE TREND'S UNITS AS PRICE'S DETAIL NAMES THEM (`readings.trend`): the facts' « 4h », TradingView's « 4H »
+#: ONE SPELLING AND ONE ORDER FOR THE CANDLES' UNITS IN DATA (lot 2, fourth review): 1H · 4H · 1D · 1W, ascending
+TREND_UNITS = (("4h", "4H"), ("1D", "1D"))
+UNIT_WORD = {"1h": "1H", "4h": "4H", "1D": "1D", "1W": "1W"}
+#: THE BOOK'S VENUES AS ITS SOURCE LINE SAYS THEM (`ui.LIVE_JS`'s `BOOK`)
+BOOK_VENUES = {"binance-spot": "Binance spot", "coinbase": "Coinbase"}
+NOT_READ = f'<span class="na">{readings.NOT_AVAILABLE}</span>'
+DQ_CHEV = ('<svg class="dqc" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" '
+           'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+def _sg(x) -> str:
+    """« +5.0% », « +0.04% », « 0.00% »: a change written by `columns.value_text`'s rule (lot 2, seventh review) — two
+    decimals when one says nothing, no sign once it rounds to nothing — so a word and its figure always agree."""
+    q = columns.as_shown("price_change", x)
+    return ("+" if q > 0 else "−" if q < 0 else "") + f"{abs(q)}%"
+
+
+def _tone(x) -> str:
+    q = columns.as_shown("price_change", x)
+    return "pos" if q > 0 else "neg" if q < 0 else ""
+
+
+def _said(r: dict, period=None, live: str = "") -> str:
+    """A question's collapsed line: its interpretation in words, in its tone — never a value, never a colour; Price's
+    second line under it. A line the browser finishes (`live`) shows the product's blurred placeholder while its read
+    is pending (« Chargement flou par défaut »), never « Not available » before the read has failed."""
+    p = f' data-p="{period}"' if period else ""
+    if live:
+        return f'<span class="s usual"{p}{live}>{ui.skeleton("span", cls="w")}</span>'
+    l2 = f'<span class="l2">{h(r["line2"])}</span>' if r["line2"] else ""
+    return f'<span class="s {r["tone"]}"{p}{live}><span class="w">{h(r["words"])}</span>{l2}</span>'
+
+
+def _live(kind: str, cut, outcomes: dict, extra: str = "") -> str:
+    """A LINE THE BROWSER FINISHES (the book's depth, the spot CVD it reads itself): the words of each outcome written
+    here by the one rule (`readings`) — « up », « down », « flat », and « fail » when the read fails or cannot be
+    crossed —, the browser picking the one its value gives (`ui.LIVE_JS`, `oiIQ`)."""
+    return (f' data-iq="{kind}" data-cut="{cut}"{extra}'
+            + "".join(f' data-{k}="{h(r["words"])}" data-{k}-tone="{r["tone"]}"' for k, r in outcomes.items()))
+
+
+def _mr(name: str, value: str, aside: str = "", period=None, tone: str = "") -> str:
+    """A measure of a question's detail: its name on the left; its value bold on the right, its small grey aside before
+    it (Vincent's test, 2026-11-08: « les métriques en gras sur la droite […] les petites infos en grisé à gauche »);
+    colours allowed here."""
+    p = f' data-p="{period}"' if period else ""
+    return (f'<div class="mr"{p}><span class="mn">{h(name)}</span><span class="mv">'
+            + (f"<i>{aside}</i>" if aside else "") + f'<b class="{tone}">{value}</b></span></div>')
+
+
+def _na(name: str, period=None) -> str:
+    """A measure of a rule not read: named, « Not available » — never zero, never dropped."""
+    p = f' data-p="{period}"' if period else ""
+    return f'<div class="mr"{p}><span class="mn">{h(name)}</span><span class="mv">{NOT_READ}</span></div>'
+
+
+def _cvd_live(f: dict, w: str, cvd_pair, perps_end) -> bool:
+    """IS THE PERIOD'S PRESSURE FINISHED BY THE BROWSER: the 24h spot CVD the pass lacks, read from Binance, crossed with
+    the pass's perps share over the same window (`perps_end`)."""
+    def at(m):
+        return (f.get(m) or {}).get(w)
+    return bool(w == "24h" and cvd_pair and at("spot_cvd_pct") is None and at("spot_cvd") is None
+                and at("cvd_perps_pct") is not None and perps_end is not None)
+
+
+def _quiet(f: dict, w: str, *, coin, books, cvd_pair, perps_end) -> str:
+    """THE NEUTRAL LINE OF A PERIOD (framing 61; lot 2, second review): « Nothing unusual over <period> » when Price and
+    every question that applies are read and none fires. A line the browser still reads (the book, the 24h spot CVD)
+    makes it wait hidden (`data-wait`): shown when every such read turns usual, removed when one fails or turns
+    notable (`ui.LIVE_JS`, `oiIQ`)."""
+    lines = readings.interpret(f, w, coin=coin, spot_market=cvd_pair is not None)
+    waits = (["book"] if books else []) + (["cvd"] if _cvd_live(f, w, cvd_pair, perps_end) else [])
+    held = {"book": "book", "cvd": "pressure"}
+    #: THE LINES STILL READ count by what the server knows of them: notable already (the funding's), or to wait for
+    if any(r["tone"] == readings.HOT for _q, _n, r in lines):
+        return ""
+    #: THE BOOK'S READ NEVER COMPLETES BOOK & FUNDING WITHOUT THE FUNDING (Codex on ace767f4): its rule is the funding's
+    if "book" in waits and f.get("funding") is None:
+        return ""
+    known = [r for q, _n, r in lines if q not in {held[k] for k in waits}]
+    said = readings.nothing_unusual(known, w)
+    if not said:
+        return ""
+    wait = f' data-wait="{" ".join(waits)}" hidden' if waits else ""
+    return f'<div class="dquiet" data-p="{w}"{wait}>{h(said)}</div>'
+
+
+def _questions(f: dict, *, cvd_pair, books, perps_end: "int | None" = None, coin: "str | None" = None) -> list:
+    """`[(id, collapsed line, detail rows, source)]`: each question's interpretation (`readings`, one definition) and
+    the measures it is read from, in the fixed order. `perps_end`: the instant the hourly pass's windows end (its last
+    closed hour), the perps' CVD share's."""
+    from . import readings as rd
+
+    def at(m, w):
+        return (f.get(m) or {}).get(w)
+    #: NO BINANCE SPOT MARKET (`cvd_pair` None): no Pressure question, as a HIP-3 market (lot 2, third review)
+    mark, crypto = f.get("mark"), rd.has_pressure(f, cvd_pair is not None)
+    out = []
+    #: PRICE, ON THE DAY: its levels with the price's distance, then ADX and RSI on each unit read
+    lv, rows = f.get("levels") or {}, []
+    for label in (*RULE_LEVELS, *(k for k in lv if k not in RULE_LEVELS)):
+        level = lv.get(label)
+        if level is None:
+            rows += [_na(label)] if label in RULE_LEVELS else []
+            continue
+        #: A LEVEL OF THE TREND'S RULE AGAINST THE CLOSE THE RULE READS (lot 2, second review): its unit's last close,
+        #: said « close »; a landmark against the price now, said « price » — never the one for the other
+        unit = "4h" if label.endswith("· 4H") else "1D"
+        #: EACH DISTANCE NAMES ITS REFERENCE (third review): « 1D close », « 4H close », « price » (live)
+        ref, word = (at("close", unit), f'{"4H" if unit == "4h" else "1D"} close') if label in RULE_LEVELS else (mark, "price")
+        gap = ""
+        if ref and level:
+            d = (D(str(ref)) / D(str(level)) - 1) * 100
+            gap = f'{word} {abs(d).quantize(D("0.1"))}% {"above" if d >= 0 else "below"}'
+        rows.append(_mr(label, h(ui.price_text(level)), gap))
+    for m, name in (("adx", "ADX 14"), ("rsi", "RSI 14")):
+        got = [(u, at(m, u)) for u in UNITS if at(m, u) is not None]
+        rows.append(_mr(name, '<span class="strip">' + "".join(
+            f"<span><em>{UNIT_WORD[u]}</em>{D(str(x)).quantize(D('0.1'))}</span>" for u, x in got) + "</span>") if got else _na(name))
+    #: THE TREND'S OTHER INPUTS, ON EACH UNIT (`readings.trend`): +DI against −DI, ATR 14 — a unit not read said so
+    di = [(tag, at("di_plus", u), at("di_minus", u)) for u, tag in TREND_UNITS]
+    rows.append(_mr("+DI / −DI 14", '<span class="strip">' + "".join(
+        f"<span><em>{tag}</em>{D(str(a)).quantize(D('0.1'))} / {D(str(b)).quantize(D('0.1'))}</span>"
+        for tag, a, b in di if a is not None and b is not None) + "</span>")
+                if any(a is not None and b is not None for _t, a, b in di) else _na("+DI / −DI 14"))
+    atr = [(tag, at("atr", u)) for u, tag in TREND_UNITS if at("atr", u) is not None]
+    rows.append(_mr("ATR 14", '<span class="strip">' + "".join(
+        f"<span><em>{tag}</em>{h(ui.price_text(x))}</span>" for tag, x in atr) + "</span>") if atr else _na("ATR 14"))
+    out.append(("price", _said(rd.price(f)), rows, "Hyperliquid"))
+    #: ACTIVITY ON THE PERIOD: the perps' volume and its multiple of the usual
+    rows = []
+    for w in PERIODS:
+        v, x = at("volume_usd", w), at("volume_x", w)
+        rows += [_mr(f"Volume Perps $ · {w}", h(ui.money_short(v)), period=w)] if v is not None else []
+        rows.append(_mr(f"Volume vs usual · {w}", h(columns.value_text("volume_x", x)), period=w) if x is not None
+                    else _na(f"Volume vs usual · {w}", w))
+    out.append(("activity", "".join(_said(rd.activity(f, w), w) for w in PERIODS), rows, "Hyperliquid"))
+    #: POSITIONING ON THE PERIOD: the open contracts' change; the dollars open, a landmark
+    rows = [_mr(f"Open interest % · {w}", _sg(at("oi_change", w)), period=w, tone=_tone(at("oi_change", w)))
+            if at("oi_change", w) is not None else _na(f"Open interest % · {w}", w) for w in PERIODS]
+    rows += [_mr("Open interest $", h(ui.money_short(f["oi"])))] if f.get("oi") is not None else []
+    out.append(("positioning", "".join(_said(rd.positioning(f, w), w) for w in PERIODS), rows, "Hyperliquid"))
+    #: SPOT / PERPS PRESSURE ON THE PERIOD, BINANCE'S (crypto only): each CVD and its share of its own volume
+    if crypto:
+        rows, lines = [], []
+        for w in PERIODS:
+            for m, share, name in (("spot_cvd", "spot_cvd_pct", "CVD Spot $"), ("cvd_perps", "cvd_perps_pct", "CVD Perps $")):
+                x, y = at(m, w), at(share, w)
+                label = f"{name} · {w}"
+                if x is not None:
+                    rows.append(_mr(label, h(columns.value_text(m, x)), f"{columns.pct(abs(y))} of vol." if y is not None
+                                    else "", w, _tone(x)))
+                elif m == "spot_cvd" and w == "24h" and cvd_pair:
+                    #: THE BROWSER'S OWN READ, the same venue and period, only without the facts pass's: its share
+                    #: written in the aside before it (`data-dq`), « Not available » on a failure
+                    rows.append(f'<div class="mr" data-p="{w}"><span class="mn">{h(label)}</span><span class="mv"><i></i>'
+                                f'<b class="oi-sk" data-sk="cvd" data-dq data-fail="{rd.NOT_AVAILABLE}" '
+                                f'data-pair="{h(cvd_pair)}" aria-busy="true"></b></span></div>')
+                else:
+                    rows.append(_na(label, w))
+            vs = at("volume_spot", w)
+            if w == "24h" and cvd_pair and at("spot_cvd", w) is None:
+                #: THE VOLUME THE BROWSER'S SHARE IS OF (lot 2, sixth review): its own six 4H candles', written by it in
+                #: this row — one object, one figure —, never the pass's beside a share of another volume
+                rows.append(f'<div class="mr" data-p="{w}"><span class="mn">Volume Spot $ · {w}</span><span class="mv">'
+                            f'<b class="oi-sk" data-svol data-fail="{rd.NOT_AVAILABLE}" aria-busy="true"></b></span></div>')
+            elif vs is not None:
+                rows.append(_mr(f"Volume Spot $ · {w}", h(ui.money_short(vs)), period=w))
+            live = ""
+            if _cvd_live(f, w, cvd_pair, perps_end):
+                #: TWO WINDOWS CROSSED ONLY WHEN THEY END AT THE SAME INSTANT: the browser's six closed 4h candles
+                #: against the pass's last closed hour (`data-end`), its spot volume at the floor or more
+                #: (`data-floor`) — else « fail », not evaluated
+                cut, floor = rd.PRESSURE, rd.spot_floor()
+                live = _live("cvd", cut, {"up": rd.pressure(f, w, spot=cut, spot_volume=floor),
+                                          "down": rd.pressure(f, w, spot=-cut, spot_volume=floor),
+                                          "flat": rd.pressure(f, w, spot=0, spot_volume=floor),
+                                          "thin": rd.pressure(f, w, spot=0, spot_volume=0),
+                                          "fail": rd.said(rd.NOT_AVAILABLE, rd.NA)},
+                             f' data-end="{perps_end}" data-floor="{floor}"')
+            lines.append(_said(rd.pressure(f, w), w, live))
+        out.append(("pressure", "".join(lines), rows, "Binance only (spot, USDⓈ-M perps)"))
+    #: VOLATILITY ON THE DAY, against its 90 days
+    vol, vx = at("volatility", "1D"), at("volatility_x", "90d")
+    rows = [_mr("Volatility · 1D", h(columns.value_text("volatility", vol)))] if vol is not None else []
+    rows.append(_mr("Volatility vs 90 days", f'{D(str(vx)).quantize(D("0.1"))}×') if vx is not None
+                else _na("Volatility vs 90 days"))
+    out.append(("volatility", _said(rd.volatility(f)), rows, "Hyperliquid"))
+    #: BOOK & FUNDING: the book's depth read by the browser, the funding as Hyperliquid pays it
+    fr = f.get("funding")
+    rows = [f'<div class="mr"><span class="mn">OB depth ±5%</span><span class="mv"><b class="oi-sk" data-sk="book" '
+            f'data-fail="{rd.NOT_AVAILABLE}" data-books="{h(books)}" aria-busy="true"></b></span></div>' if books
+            else _na("OB depth ±5%"),
+            _mr("Funding", f'{"−" if fr < 0 else ""}{abs(fr * 100).quantize(D("0.0001"))}%/h',
+                f"{columns.pct(fr * 24 * 365 * 100)} APR", tone="pos" if fr > 0 else "neg" if fr < 0 else "")
+            if fr is not None else _na("Funding")]
+    #: THE BOOK NOT READ: the funding's words alone, or « Not available »
+    live = _live("book", 0, {"up": rd.book(f, 1, coin=coin), "down": rd.book(f, -1, coin=coin),
+                             "flat": rd.book(f, 0, coin=coin), "fail": rd.book(f, coin=coin)}) if books else ""
+    venues = ", ".join(dict.fromkeys(BOOK_VENUES.get(v.split(":")[0], v.split(":")[0]) for v in (books or "").split()))
+    out.append(("book", _said(rd.book(f, coin=coin), live=live), rows,
+                (f"depth {venues} · " if venues else "") + "funding Hyperliquid"))
+    return out
 
 
 def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str | None", books: "str | None",
              tf: str = "24h", extra=None) -> str:
-    """DATA ON ITS OWN PERIOD (metrics mandate rev. 3, §1.6, D4; the mockups validated by Vincent on 2026-11-11): a band
-    of the four periods, each with its Price %, opening on Markets' timeframe and changing this tab alone — never
-    Markets, the chart or a setting —; the rows under their family's name and ⓘ, each family's sheet behind it; the
-    value on the right, its detail before it. A row whose value is not read does not exist, nor a family without a
-    row. Volume, Volume ×, RSI and ADX on the period's candles, Open interest % and both CVDs follow the period;
-    Funding, Volatility and the book's depth keep their own unit. Open interest $ and Price % · 24h are in the header."""
+    """DATA, ONE ROW PER TRADER QUESTION (framing 61, §2; direction ratified by Vincent on 2026-11-13: « interprétations
+    repliées, valeurs dans le détail »): the band of the four periods (metrics mandate §1.6, D4), each with its Price %,
+    opening on Markets' timeframe and changing this tab alone; then the questions in their fixed order — Price ·
+    Activity · Positioning change · Spot / perps pressure (crypto only) · Volatility · Book & funding —, each collapsed
+    to ONE interpretation in words (`readings`), white when its rule holds, grey when usual, dimmer when not available;
+    a tap opens its measures with their values, then one discreet « Source · … » line. No source elsewhere; the ⓘ only
+    for a warning. A value not read is never shown as zero."""
     if f is None:
         return ""
     from . import metrics as reg
-
-    def sg(x):
-        q = D(str(x)).quantize(D("0.1"))
-        return ("+" if q > 0 else "−" if q < 0 else "") + f"{abs(q)}%"
-
-    def cls(x):
-        q = D(str(x)).quantize(D("0.1"))
-        return "pos" if q > 0 else "neg" if q < 0 else ""
+    tf = tf if tf in PERIODS else "24h"
 
     def at(m, w):
         return (f.get(m) or {}).get(w)
-
-    def cell(value, detail=""):
-        return (f"<i>{detail}</i>" if detail else "") + value
-    tf = tf if tf in PERIODS else "24h"
-    rows = {fam["id"]: [] for fam in reg.FAMILIES}
-
-    def put(fam, label, value, period=None):
-        rows[fam].append((label, value, period))
-    for w in PERIODS:
-        v, x = at("volume_usd", w), at("volume_x", w)
-        if v is not None:
-            put("activity", "Volume Perps $", cell(f"<b>{h(ui.money_short(v))}</b>",
-                                                   f"{h(columns.value_text('volume_x', x))} usual" if x is not None else ""), w)
-        v = at("volume_spot", w)
-        if v is not None:
-            put("activity", "Volume Spot $", cell(f"<b>{h(ui.money_short(v))}</b>", "Binance"), w)
-        for m, name in (("rsi", "RSI 14"), ("adx", "ADX 14")):
-            x = at(m, columns.CANDLE_WORD.get(w, w))
-            if x is not None:
-                #: THE BAND'S PERIOD, NEVER REPEATED (Vincent, UX-I2): its candles are the period chosen above
-                put("price", name, f"<b>{x.quantize(D('0.1'))}</b>", w)
-        x = at("oi_change", w)
-        if x is not None:
-            put("positioning", "Open interest %", f'<b class="{cls(x)}">{sg(x)}</b>', w)
-        for m, share, name in (("spot_cvd", "spot_cvd_pct", "CVD Spot $"), ("cvd_perps", "cvd_perps_pct", "CVD Perps $")):
-            x, y = at(m, w), at(share, w)
-            if x is not None:
-                put("flows", name, cell(f'<b class="{cls(x)}">{h(columns.value_text(m, x))}</b>',
-                                        (f"{h(columns.value_text('spot_cvd_pct', y))} of volume · " if y is not None
-                                         else "") + "Binance"), w)
-            elif m == "spot_cvd" and w == "24h" and cvd_pair:
-                #: THE BROWSER'S OWN READ, the same venue and period, only without the facts pass's
-                put("flows", name, f'<b class="oi-sk" data-sk="cvd" data-pair="{h(cvd_pair)}" aria-busy="true"></b>', w)
-    fr = f.get("funding")
-    if fr is not None:
-        put("positioning", "Funding rate %", cell(f'<b class="{cls(fr)}">{"−" if fr < 0 else ""}'
-                                                  f'{abs(fr * 100).quantize(D("0.0001"))}%/h</b>',
-                                                  f"{columns.pct(fr * 24 * 365 * 100)}/yr"))
-    vol = at("volatility", "1D")
-    vx = at("volatility_x", "90d")
-    if vol is not None:
-        #: AGAINST ITS HISTORY (Trade Ideas mandate §5.5): « 4.9× usual · 90d » when 90 valid daily values precede it
-        put("risk", "Volatility · 1D", cell(f"<b>{h(columns.value_text('volatility', vol))}</b>",
-                                            f"{vx.quantize(D('0.1'))}× usual · 90d" if vx is not None else ""))
-    #: THE MOVING AVERAGES AND THE ROLLING VWAPS (§5.5): each with the price's distance to it; none without its history
-    mark = f.get("mark")
-    for label, level in (f.get("levels") or {}).items():
-        gap = "" if not mark or not level else (lambda d: f"price {'+' if d >= 0 else '−'}{abs(d).quantize(D('0.1'))}%")(
-            (D(str(mark)) / level - 1) * 100)
-        put("price", label, cell(f"<b>{h(ui.price_text(level))}</b>", gap))
-    if books:
-        put("risk", "OB depth ±5%", f'<b class="oi-sk" data-sk="book" data-books="{h(books)}" aria-busy="true"></b>')
-    #: ORDERED AS THE FAMILY'S ROWS ARE (the mockups): each label's first appearance, its periods after it
+    qs = []
+    own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
+    perps_end = int(own) // 3_600_000 * 3_600_000 if own else None
+    for q, line, rows, src in _questions(f, cvd_pair=cvd_pair, books=books, perps_end=perps_end, coin=coin):
+        name = dict(readings.QUESTIONS)[q]
+        #: THE ⓘ FOR A WARNING ONLY (framing 61): open interest does not say who opens or closes
+        info = (f'<button type="button" class="dfi" data-sheet="oidat-positioning" aria-label="{h(name)}">'
+                f'{ui.ICON_INFO}</button>' if q == "positioning" else "")
+        qs.append(f'<details class="dq" data-q="{q}"><summary><span class="q">{h(name)}{info}</span>{line}{DQ_CHEV}'
+                  f'</summary><div class="dm">{"".join(rows)}<div class="msrc">Source · {h(src)}</div></div></details>')
     crypto = f.get("type") == "Crypto"
-    fams, sheets = [], []
-    #: PRICE LAST (Vincent, UX-I2, 2026-11-12: « place le bloc Price en bas car il prend beaucoup de place»): its
-    #: oscillators, averages and VWAPs under the other families, on a phone and on a desktop
-    for fam in sorted(reg.FAMILIES, key=lambda x: x["id"] == "price"):
-        got = rows[fam["id"]]
-        if not got:
-            continue
-        order = list(dict.fromkeys(label.split(" · ")[0] for label, _v, _p in got))
-        got.sort(key=lambda r: order.index(r[0].split(" · ")[0]))
-        ins = sorted({p for *_x, p in got if p}, key=PERIODS.index) if all(p for *_x, p in got) else list(PERIODS)
-        body = "".join(f'<div class="cr"{f" data-p={chr(34)}{p}{chr(34)}" if p else ""}><span>{label}</span>'
-                       f'<span class="cv">{v}</span></div>' for label, v, p in got)
-        ident = f"oidat-{fam['id']}"
-        fams.append(f'<div class="dfam" style="grid-area:{AREA[fam["id"]]}" data-in="{" ".join(ins)}">'
-                    f'<div class="dfh"><span>{h(fam["name"])}</span><button type="button" class="dfi" '
-                    f'data-sheet="{ident}" aria-label="{h(fam["name"])}">{ui.ICON_INFO}</button></div>{body}</div>')
-        sheets.append(ui.sheet(ident, fam["name"], reg.sheet_body(fam["id"], crypto=crypto)))
+    common = reg.FAMILY["positioning"]["readings"] if crypto else ()
+    sheet = ui.sheet("oidat-positioning", "Positioning change", f'<p class="fq">{h(readings.POSITIONING_WARNING)}</p>'
+                     + ('<div class="pl">Common readings</div>' if common else "")
+                     + "".join(f'<div class="fr"><b>{h(t)}</b><p>{h(x)}</p></div>' for t, x in common))
     band = "".join(f'<button type="button" role="tab" data-p="{w}" aria-selected="{"true" if w == tf else "false"}">'
                    f'<span>{w}</span>' + ("" if at("price_change", w) is None else
-                                          f'<b class="{cls(at("price_change", w))}">{sg(at("price_change", w))}</b>')
+                                          f'<b class="{_tone(at("price_change", w))}">{_sg(at("price_change", w))}</b>')
                    + "</button>" for w in PERIODS)
-    reading = readings_block(f, vx=vx, books=bool(books))
+    #: THE NEUTRAL LINE ON TOP, PER PERIOD (`_quiet`)
+    quiet = "".join(_quiet(f, w, coin=coin, books=books, cvd_pair=cvd_pair, perps_end=perps_end) for w in PERIODS)
     #: « UPDATED » SAYS BOTH TIMES WHEN THEY DIFFER (§1.2): the capture's, and the last hour closed in the hourly pass
     cap_at = (capture or {}).get("t_ms")
-    own = ((extra or {}).get("at") or {}).get(coin) if "at" in (extra or {}) else (extra or {}).get("t_ms")
     #: ONLY WHEN A VALUE OF THE HOURLY PASS IS SHOWN (independent review: a pass older than its two hours shows none)
     shown_hourly = any((f.get(m) or {}) for m in columns.FROM_FACTS if m != "volume_usd") or any(
         w != "24h" for w in (f.get("volume_usd") or {}) if (f.get("volume_usd") or {}).get(w) is not None)
@@ -241,82 +400,8 @@ def data_tab(coin: str, f: "dict | None", *, oi_total, capture, cvd_pair: "str |
                                                                     if hourly and ui.paris(hourly) != ui.paris(cap_at) else ""))
     #: « PRICE % » OVER THE BAND (Vincent, 2026-11-12: « il s'agit du prix ? ce n'est pas clair ») — no sentence added
     return (f'<div class="clist dlist" data-period="{tf}"><div class="dbl">Price %</div>'
-            f'<div class="dband" role="tablist">{band}</div>{reading}'
-            f'<div class="dfams">{"".join(fams)}</div>' + (f'<div class="cfoot">{foot}</div>' if foot else "")
-            + "</div>" + "".join(sheets))
-
-
-#: THE READINGS' THRESHOLDS (Trade Ideas mandate §5.5): Wilder's RSI levels, ADX 25; the volatility's and the book's,
-#: display choices ratified with the mandate
-OVERBOUGHT, OVERSOLD, TRENDING, NO_TREND = D(70), D(30), D(25), D(20)
-EXPANSION, COMPRESSION = D("1.5"), D("0.7")
-
-
-def readings_block(f: dict, *, vx=None, books: bool = False) -> str:
-    """DATA'S « READINGS », AT ITS TOP (Trade Ideas mandate §5.5, Vincent 2026-11-12: « ressortir les interprétations en
-    haut de la section »): one line per family that has one — Activity, Price, Positioning, Flows (crypto only), Risk &
-    liquidity —, its reading by its standard name and its period; the readings' one definition (`readings.judge`).
-    No reading, no line; no line at all, no block. The book's is the browser's, at the value of the moment."""
-    from . import readings
-    rows = []
-
-    def put(fam, words, period=None, extra=""):
-        #: THE PERIOD IS THE BAND'S, NEVER REPEATED ON ITS ROWS (Vincent, UX-I2); a row on the day says « 1D » only
-        #: while the band shows another period
-        rows.append(f'<div class="cr"{f" data-p={chr(34)}{period}{chr(34)}" if period else ""}><span>{h(fam)}</span>'
-                    f'<span class="cv">{"" if period else "<i class=" + chr(34) + "fix" + chr(34) + ">1D</i>"}<b>{words}</b></span></div>')
-    crypto = f.get("type") == "Crypto"
-    periods = set()
-
-    def at(m, w):
-        return (f.get(m) or {}).get(w)
-    #: A SUMMARY FOR EACH FAMILY READ (Vincent, UX-I2, 2026-11-12: « un summary de chaque section, pas uniquement
-    #: Positioning »): its standard reading when one holds, else the market's plain state in the desks' words
-    for w in PERIODS:
-        if at("volume_x", w) is not None:
-            put("Activity", "Volume spike" if readings.judge(f, "Volume spike", w) == "in" else "Normal volume", w)
-            periods.add(w)
-        got = [n for n in ("Long build-up", "Short build-up", "Short covering", "Long unwinding")
-               if readings.judge(f, n, w) == "in"]
-        if got:
-            put("Positioning", h(got[0]), w)
-            periods.add(w)
-        if crypto:
-            got = [n for n in ("Spot bid", "Spot offer") if readings.judge(f, n, w) == "in"]
-            sp, pp, vs = at("spot_cvd_pct", w), at("cvd_perps", w), at("volume_spot", w)
-            if got:
-                put("Flows", h(got[0]), w)
-                periods.add(w)
-            elif sp is not None and pp is not None and vs is not None and vs >= 1_000_000 and (sp > 0) == (pp > 0):
-                put("Flows", "Spot and perps buying" if sp > 0 else "Spot and perps selling", w)
-                periods.add(w)
-    rsi, adx = (f.get("rsi") or {}).get("1D"), (f.get("adx") or {}).get("1D")
-    #: RSI 70 / 30 (Wilder), ADX 25 and 20 (a trend, none): the desks' bands
-    price = [x for x, ok in (("Overbought", rsi is not None and rsi >= OVERBOUGHT),
-                             ("Oversold", rsi is not None and rsi <= OVERSOLD),
-                             ("Neutral", rsi is not None and OVERSOLD < rsi < OVERBOUGHT),
-                             ("Trending", adx is not None and adx >= TRENDING),
-                             ("Weak trend", adx is not None and NO_TREND <= adx < TRENDING),
-                             ("No trend", adx is not None and adx < NO_TREND)) if ok]
-    vol = ("Volatility expansion" if vx is not None and vx >= EXPANSION
-           else "Volatility compression" if vx is not None and vx <= COMPRESSION
-           else "Normal volatility" if vx is not None else "")
-    if vol or books:
-        #: THE BOOK'S, FILLED BY THE BROWSER when its depth is read (`ui.LIVE_JS`): « Bid-heavy book » at +30 % or more
-        rows.append(f'<div class="cr rrisk"{"" if vol else " hidden"}><span>Risk &amp; liquidity</span><span class="cv">'
-                    f'<i class="fix">1D</i><b>{h(vol)}<span data-rk="book"></span></b></span></div>')
-    #: PRICE LAST, as its family in Data (Vincent, UX-I2)
-    if price:
-        put("Price", " · ".join(price))
-    if not rows:
-        return ""
-    #: THE BOOK'S, NOT READ YET, OPENS NO PERIOD (UX-I2 visual review: a title over nothing on a period without a
-    #: reading): the browser opens them all when it reads one (`ui.LIVE_JS`)
-    ins = list(PERIODS) if price or vol else sorted(periods, key=PERIODS.index)
-    #: ONLY THE BOOK'S, NOT READ YET: the block waits hidden for it (`ui.LIVE_JS`) — never a title over nothing
-    waits = not periods and not price and not vol
-    return (f'<div class="dfam dread" data-in="{" ".join(ins)}"{" hidden" if waits else ""}><div class="dfh"><span>Readings</span></div>'
-            + "".join(rows) + "</div>")
+            f'<div class="dband" role="tablist">{band}</div><div class="dqs">{quiet}{"".join(qs)}</div>'
+            + (f'<div class="cfoot">{foot}</div>' if foot else "") + "</div>" + sheet)
 
 
 # -- the trade panel, a preparation ----------------------------------------------------------------------------------
@@ -388,7 +473,15 @@ def funding_row(rate, fig: dict, direction) -> str:
     day = D(str(rate)) * 24 * value
     pays = (day > 0) == (direction == "long") and day != 0
     usd = abs(day).quantize(D("0.01"))
-    return _hr("Funding", f'{"−" if pays else "+"}${usd:,}/day', "neg" if pays else "pos")
+    #: ITS RATE IS MAINNET'S, NAMED ON TESTNET (Vincent's objection on 2e975c87: read as the Testnet trade's cost)
+    from . import network
+    return _hr("Mainnet funding" if network.two_networks() else "Funding", f'{"−" if pays else "+"}${usd:,}/day',
+               "neg" if pays else "pos")
+
+
+#: THE ⓘ OF A LIMIT BORN FROM AN IDEA (framing 61 §5.2, §5.7, C1): its written limits, in the ticket
+IDEA_ORDER_TIP = "Cancelled at the end of the idea · not while the app is stopped"
+IDEA_STOP_TIP = "With the order · a partial fill is protected by the app, not while it is stopped"
 
 
 def prepare_panel(state: dict) -> str:
@@ -426,11 +519,21 @@ def prepare_panel(state: dict) -> str:
     fig = state.get("figures") or {}
     q = fig.get("quote") or {}
     out = side + kind
+    #: THE TICKET SAYS WHERE IT EXECUTES (Vincent, 2026-11-14: « le contexte d'exécution Testnet du graphique et du
+    #: ticket »): on Testnet, the order network's price, live — an idea's above it is Mainnet's (`idea_card`, « Mainnet
+    #: price »); on Mainnet nothing is named
+    from . import network
+    if network.two_networks():
+        out += _hr("Testnet price", ui.seeded(state.get("now_px"), state["coin"]))
     #: A MARKET HAS NO ENTRY LINE (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »):
     #: Market buy says it; its fill is the book's at the press, not a figure to show — its RR (≈) and Risk (≤) say the rest
     if limit:
         out += _hr("Entry", menu("entry", d.get("entry")), attrs=' data-row="entry"').replace('class="hr"', 'class="hr ef"', 1)
-    out += _hr("Stop", menu("stop", d.get("stop")), attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
+    #: A LIMIT BORN FROM AN IDEA ENDS WITH IT (framing 61 §5.2, C1): its end, and the limits of its protection, behind a ⓘ
+    idea_end = (d.get("origin") or {}).get("valid_until_ms") if limit else None
+    stop_tip = ui.info(IDEA_STOP_TIP) if idea_end else ""
+    out += _hr("Stop", stop_tip + menu("stop", d.get("stop")),
+               attrs=' data-row="stop"').replace('class="hr"', 'class="hr ef"', 1)
     out += _hr("Target", menu("target", d.get("target")), attrs=' data-row="target"').replace('class="hr"', 'class="hr ef"', 1)
     est = "≈ " if q and (not limit or fig.get("at_quote")) else ""
     out += _hr("RR", est + h(fig.get("rr")) if fig.get("rr") and fig.get("rr") != "—" else DASH)
@@ -465,10 +568,12 @@ def prepare_panel(state: dict) -> str:
     else:
         out += _hr("Leverage", lev)
     #: FUNDING AND THE ORDER'S DURATION, BEFORE « PLACE ORDER » (Trade Ideas mandate §5.3): to pay or receive, per day of
-    #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a limit
-    #: rests until cancelled, whatever an idea's validity
+    #: an open position at the rate read and the size proposed, and in R — a rate read, no forecast, no total —; a free
+    #: limit rests until cancelled, one born from an idea until the idea's end (framing 61 §5.2, amendment 2)
     out += funding_row(state.get("funding_rate"), fig, d.get("direction"))
-    if limit:
+    if idea_end:
+        out += _hr("Order", ui.info(IDEA_ORDER_TIP) + f"Limit · until {ui.until(int(idea_end), state.get('now_ms'))}")
+    elif limit:
         out += _hr("Order", "Good till cancelled")
     why = state.get("why")
     ready = bool(fig.get("qty")) and not why
@@ -480,6 +585,11 @@ def prepare_panel(state: dict) -> str:
         label, href = named
         act = (f'<a class="go" href="{h(href)}">{h(label)}</a>' if href
                else f'<button type="button" class="go" disabled>{h(label)}</button>')
+        #: THE MARGIN SHORT, ITS FIGURES AND ITS PLATFORM BEHIND A ⓘ (framing 61, « Où est l'argent »; Vincent,
+        #: 2026-11-09: secondary information behind a ⓘ): « Free margin on Hyperliquid perps $X · $Y needed at N× »
+        from . import margin as mg
+        tip = mg.short_line(why, state.get("coin")) if label == "Insufficient margin" else None
+        act += ui.info(tip) if tip else ""
         go = f'<div class="bact"><div class="decide"><div class="row2">{act}</div></div></div>'
     else:
         go = ('<div class="bact"><div class="decide">' + (f'<div class="why">{h(why)}</div>' if why else "")
@@ -496,7 +606,10 @@ def prepare_panel(state: dict) -> str:
     #: tool's preparation, written by the desk, is kept)
     #: THE ASSET'S REVISION, which only grows across drops (GPT review of #1223's closure), the draft's otherwise
     rev = f' data-rev="{int(state.get("rev", d.get("rev")) or 0)}"' + (' data-reset="1"' if d.get("at_ms") and (d.get("page") or not d.get("rev")) else "")
-    return f'<div class="tb prep" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>{out}{go}</div>'
+    #: ITS SIDE ON THE BLOCK (`sh`, a Short): its act and its mark in the side's colour (Vincent, 2026-11-15: « vert = long,
+    #: rouge = short »)
+    return (f'<div class="tb prep{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}"{rev}{data}{requote}>'
+            f'{out}{go}</div>')
 
 
 # -- the trade panel, Approve then Confirm --------------------------------------------------------------------------
@@ -550,7 +663,7 @@ def confirm_panel(state: dict) -> str:
     rows = _hr("Order", order)
     #: A MARKET ORDER CONFIRMED AT THE PRICE NOW, as it was prepared (independent review of df7f6d4b: the « ≥ » bound
     #: came back at Review order) — the page's live price
-    rows += _hr("Entry", h(card.get("entry") or "—") if limit else ui.skeleton("span", attrs=" data-px"))
+    rows += _hr("Entry", h(card.get("entry") or "—") if limit else ui.seeded(state.get("now_px"), state.get("coin") or ""))
     rows += _hr("Stop", h(card.get("stop") or ui.price_text(D(m["stop"])) if m.get("stop") else "—"))
     rows += _hr("Target", h(ui.price_text(D(m["target"]))) if m.get("target") else DASH)
     rows += _hr("RR", h(m.get("rr") or "—"))
@@ -568,7 +681,7 @@ def confirm_panel(state: dict) -> str:
           + (f' data-quote="{h(quote)}"' if quote else "") + (" disabled" if why else "") + f">{h(label)}</button></div>"
           + ("" if state.get("is_strategy") else '<button type="button" class="pcancel" data-go="cancel">Cancel</button>')
           + "</div></div>")
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}"'
+    return (f'<div class="tb prep conf{" sh" if short else ""}" id="oiprep" data-coin="{h(state["coin"])}" data-plan="{h(state["plan_id"])}"'
             f'{_visit_reset(state)}>'
             f'{rows}{go}</div>')
 
@@ -605,7 +718,7 @@ def _confirm_block(state: dict, m: dict, q: dict) -> str:
             f'<button type="button" class="{"s" if short else ""}" disabled>Short</button></div>'
             f'<div class="side{" sh" if short else ""}"><button type="button" aria-pressed="{"false" if limit else "true"}" '
             f'disabled>{mk}</button><button type="button" aria-pressed="{"true" if limit else "false"}" disabled>{lk}</button></div>')
-    return (f'<div class="tb prep conf" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
+    return (f'<div class="tb prep conf{" sh" if short else ""}" id="oiprep" data-coin="{h(coin)}" data-plan="{h(state["plan_id"])}"'
             f'{_visit_reset(state)}>'
             f'{side}{rows}{go}</div>')
 
@@ -955,12 +1068,16 @@ def position_tab(state: dict) -> str:
     mark = fx.get("mark")
     cols = (("Size", f'{h(format(abs(D(str(hd["size"]))).normalize(), "f"))} {h(ui.short(state.get("coin") or ""))}', ""),
             ("Value", f'${D(str(hd["value"])).quantize(D("0.01")):,}' if hd.get("value") is not None else "—", ""),
-            ("Entry → Mark", f'{px(hd.get("entry"))} → '
-             + (f'<span data-px>{px(mark)}</span>' if mark is not None else ui.skeleton("span", attrs=" data-px")), ""),
-            (f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>', by["P&L"][1], by["P&L"][3]),
+            #: EACH FIGURE ON ITS LINE WHERE THE COLUMN IS NARROW (the 1 280 px centre, 2026-11-15: « $73,791 → » over
+            #: « $62,799 », « −$6.70 −0.7R · » over « −59.6% »): the second part a line of its own, `.l2`
+            ("Entry → Mark", f'{px(hd.get("entry"))}<span class="l2"> → '
+             + (f'<span data-px>{px(mark)}</span>' if mark is not None else ui.skeleton("span", attrs=" data-px"))
+             + "</span>", ""),
+            (f'<u title="{h(ROE_WORDS)}">P&amp;L (ROE %)</u>',
+             by["P&L"][1].replace("<span data-r>", '<span class="l2"><span data-r>', 1) + "</span>", by["P&L"][3]),
             #: HYPERLIQUID NOT READ (no leverage read with it): loading, never « — », which says it states none
             ("Liq. price", px(hd.get("liq")) if fx.get("leverage") is not None else ui.skeleton("span"), ""),
-            ("Stop · Target", f'{px(fx.get("stop"))} · {px(fx.get("target"))}', ""))
+            ("Stop · Target", f'{px(fx.get("stop"))}<span class="l2"><i> · </i>{px(fx.get("target"))}</span>', ""))
     head = "".join(f'<span class="th">{k}</span>' for k, _v, _c in cols)
     cells = "".join(f'<span class="td {c}">{v}</span>' for _k, v, c in cols)
     #: ITS FIGURES FOLLOW THE PRICE, as the panel's (independent review of #1280): the position's live facts on the table
@@ -1089,12 +1206,97 @@ def trade_ideas(root, now_ms: int, **k) -> tuple:
     return read(root, now_ms, **k)
 
 
+def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", asked: "str | None",
+               prepare: bool, ended: "dict | None" = None, mark=None, followed: "list | None" = None) -> tuple:
+    """THE ASSET'S IDEAS AND THE ONE OPEN, ONE RULE FOR THE PAGE AND ITS MINUTE (Trade Ideas mandate §5.1; Strategies ›
+    Ideas mandate §5.2): above the trade block; the one the address names open, never another (issue #1320); named and
+    unknown (`asked`, `pages.idea_fate`), « Idea not found ». « Use this plan » only while the block prepares, on a
+    market the order's network trades; ended (`ended`, the idea itself), its « Ended » card. `(html, the idea open)`.
+    `mark`: THE ORDER NETWORK'S PRICE (§5.4; Vincent's objection on 2e975c87: the card offered a Long the ticket refused
+    at once) — it decides the card's RR and « Use this plan », as the ticket's quote and bound do; None, not read: « — »
+    and no plan, never Mainnet's in its place. The card's « Mainnet price » is the row's, the idea's own."""
+    from . import idea_card
+    from .pages import ENDED, UNKNOWN
+    live, _strategies, untraded = ideas or ([], [], frozenset())
+    #: THE STRATEGIES FOLLOWED, AND THE IDEA THE ADDRESS NAMES (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et
+    #: pourtant […] les trade ideas »): `followed` None — no choice written, every strategy in service followed
+    mine = [i for i in live if i["coin"] == coin and (followed is None or i["strategy"] in followed or i["id"] == idea)]
+    opened = idea_card.opened(mine, idea)
+    lost = idea is not None and opened is None and asked == UNKNOWN
+    return (idea_card.block(coin, mine, row, mark=mark, price=(row or {}).get("mark"), chosen=idea,
+                            use=prepare and coin not in untraded, lost=lost,
+                            ended=ended if opened is None and asked == ENDED else None), opened)
+
+
+def centre_table(capture, bases, extra, table: dict, now_ms: int) -> dict:
+    """THE CENTRE KEEPS ITS CAPTURE'S FIGURES (D4 governs the lists, Markets and the left pane): a late capture's table
+    holds no value, and the header, the Data tab and the ticket's funding are the asset's own, read as before."""
+    return columns.facts(capture, bases, extra) if columns.is_stale(capture, now_ms) else table
+
+
+def ticket(state: dict, row: "dict | None") -> str:
+    """THE TICKET AS THE PAGE AND ITS IN-PLACE REDRAW BOTH DRAW IT (served a77eac4f, 2026-11-14: the redraw lost its
+    « Funding » row): the panel, with the asset's funding rate from its capture row."""
+    return panel(dict(state, funding_rate=(row or {}).get("funding")))
+
+
+#: THE COLUMN READ APART, PUT IN ITS PLACE (Vincent, 2026-11-15): asked as soon as its place is parsed, its scripts run
+#: as the page's would have; a failed read asked again every 1.5 s, five times, then its place says « — »
+PANE_JS = r"""(function(){var A=document.currentScript&&document.currentScript.previousElementSibling,n=0;
+if(!A||!A.matches("aside.lp[data-pane]"))return;
+function put(html){var t=document.createElement("div");t.innerHTML=html;var a=t.firstElementChild;if(!a)throw 0;A.replaceWith(a);
+  [].forEach.call(a.querySelectorAll("script"),function(o){if(o.type&&o.type!=="text/javascript")return;
+    var x=document.createElement("script");x.textContent=o.textContent;o.replaceWith(x);});
+  if(window.oiLive)window.oiLive();else if(window.oiRepaint)window.oiRepaint();}
+//: A READ THAT STALLS ENDS AT 10 s (Codex's review: a connection held open left the place blurred for ever): asked again
+function read(){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort();},10000);
+  fetch(A.dataset.pane,{cache:"no-store",signal:c?c.signal:undefined}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(j){clearTimeout(t);if(!j||!j.html)throw 0;put(j.html);})
+  .catch(function(){clearTimeout(t);if(++n<5)return setTimeout(read,1500);
+    [].forEach.call(A.querySelectorAll(".oi-sk"),function(e){if(window.oiSk)oiSk.fail(e);else e.textContent="\u2014";});});}
+read();})();"""
+
+
+def market_pane(coin: str, *, capture, config, origin: "int | None", states: dict, hrefs: dict, table: dict, per,
+                now_ms: int, net: str, off=frozenset(), ideas=None) -> str:
+    """THE ASSET'S MARKETS COLUMN, the left pane — with the page when its figures are ready, else read apart by the
+    browser (`pane_url`, the desk's `asset_pane`): one function, the same column either way."""
+    stale = columns.is_stale(capture, now_ms)
+    cfg = config or columns.default()
+    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): the one the row was opened from
+    shown = columns.view_columns(cfg)
+    i = origin if origin is not None and 0 <= origin < len(shown) else 0
+    cats = columns.categories_read(capture)
+    live, strategies, untraded = ideas or ([], [], frozenset())
+    from . import markets_filters
+    #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
+    #: THE COLUMN STARTS WITH ITS HEADER (Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche
+    #: car ça casse l'UI ») — its scope still applies; it is set in Markets
+    return (
+            '<aside class="lp">'
+            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
+            + '<div class="board">' + ((columns.ideas_column(live, table, shown[i], strategies=strategies, states=states,
+                                                             index=i, scope=cfg.get("scope"), untraded=untraded,
+                                                             cats_read=cats, here=coin)
+                                        if columns.is_ideas(shown[i]) else
+                                        columns.column(table, shown[i], states=states, hrefs=hrefs,
+                                                       index=i, here=coin, net=net, off=off,
+                                                       scope=cfg.get("scope"), cats_read=cats)) if shown else "")
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
+                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
+                                      ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)
+            + f"<script>{markets_filters.SCRIPT}</script></aside>")
+
+
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
-         left=None, off=frozenset(), ideas=None, idea: "str | None" = None) -> str:
-    """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without), the centre —
-    header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
-    capture, the bases and the facts hold."""
+         left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
+         asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
+         order_mark=None, now_px=None, pane_url: "str | None" = None) -> str:
+    """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
+    Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
+    — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
+    capture, the bases and the facts hold. `asked`: what became of the idea the address names when it is not live."""
     table, per = left if left is not None else (columns.facts(capture, bases, extra, now_ms=now_ms), None)
     #: D4 HERE TOO (independent review of L3): a late capture shows no value, said as on Markets
     stale = columns.is_stale(capture, now_ms)
@@ -1107,29 +1309,28 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
     #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
-    cats = columns.categories_read(capture)
     live, strategies, untraded = ideas or ([], [], frozenset())
-    from . import markets_filters
-    #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
-    left = ('<aside class="lp">' + markets_filters.pane_chip(cfg.get("scope"))
-            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
-            + '<div class="board">' + ((columns.ideas_column(live, table, shown[i], strategies=strategies, states=states,
-                                                             index=i, scope=cfg.get("scope"), untraded=untraded,
-                                                             cats_read=cats, here=coin)
-                                        if columns.is_ideas(shown[i]) else
-                                        columns.column(table, shown[i], states=states, hrefs=hrefs,
-                                                       index=i, here=coin, net=net, off=off,
-                                                       scope=cfg.get("scope"), cats_read=cats)) if shown else "")
-            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
-                                      ideas=live, strategies=strategies, untraded=untraded)
-            + f"<script>{markets_filters.SCRIPT}</script></aside>")
+    #: OPENED FROM IDEAS (Strategies › Ideas mandate §5.1): the one list of ideas, in place of a Markets column
+    from . import idea_card, idea_list
+    mine = [x for x in live if x["coin"] == coin]
+    if from_ideas:
+        left = ('<aside class="lp">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
+                + '<div class="board">' + idea_list.pane(live, table, strategies=strategies, states=states,
+                                                         untraded=untraded, opened=(idea_card.opened(mine, idea) or {}).get("id"),
+                                                         follows=followed, now_ms=now_ms) + "</div></aside>")
+    elif pane_url:
+        #: THE COLUMN READ APART, ITS PLACE BLURRED UNTIL THEN (Vincent, 2026-11-15: « charger la colonne de gauche en
+        #: asynchrone, histoire de pouvoir ouvrir la page le plus rapidement possible »): its figures not ready
+        left = (f'<aside class="lp" data-pane="{h(pane_url)}"><div class="board"><section class="rd">'
+                + "".join(ui.skeleton("div", cls="lpsk") for _ in range(8)) + "</section></div></aside>"
+                + f"<script>{PANE_JS}</script>")
+    else:
+        left = market_pane(coin, capture=capture, config=cfg, origin=origin, states=states, hrefs=hrefs, table=table,
+                           per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
         net = "main"
-    #: THE CENTRE KEEPS ITS CAPTURE'S FIGURES (D4 governs the lists, Markets and this pane): a late capture's table holds
-    #: no value, and the header and Data tab are the asset's own, read as before
-    centre = columns.facts(capture, bases, extra) if stale else table
+    centre = centre_table(capture, bases, extra, table, now_ms)
     f = centre.get(coin)
     #: AN ORDER WITHOUT A POSITION IS « Pending » (§0septies.4; Vincent, 2026-11-10), in the header as in Markets
     side = (ui.PENDING if states.get(coin) == ui.PENDING or (state.get("panel") == "prepared" and not state.get("is_strategy"))
@@ -1139,11 +1340,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: THE ASSET'S IDEAS (Trade Ideas mandate §5.1): above the trade block; the one the user came by open — on the chart,
     #: its level, stop and Target while no price of a preparation or a trade is drawn. « Use this plan » only while the
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
-    from . import idea_card
-    mine = [i for i in live if i["coin"] == coin]
-    opened = next((i for i in mine if i["id"] == idea), mine[0] if mine else None)
-    ideas_html = idea_card.block(coin, mine, f, mark=(f or {}).get("mark"), chosen=idea,
-                                 use=state.get("panel") == "prepare" and coin not in untraded)
+    #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
+    block, opened = ideas_html(coin, ideas, f, idea=idea, asked=asked, prepare=state.get("panel") == "prepare",
+                               ended=ended, mark=order_mark, followed=followed)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
     oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))
@@ -1162,15 +1361,18 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History
     #: then the panel; from anywhere else the panel first (a6)
     first = " hfirst" if active == "History" else ""
-    body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside">{ideas_html}{panel(dict(state, funding_rate=(f or {}).get("funding")))}</div><div class="dpos">{below}</div></div></div></div>'
+    #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
+    body = (ui.seed_script(now_px, "test", now_ms)
+            + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
+            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dside">{block}{ticket(dict(state, now_px=now_px), f)}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen
             + '<div class="adock" hidden><button type="button" class="go nav">Go to order ↑</button></div>'
             + f"<script>{SCRIPT}</script>")
-    return ui.shell(f"{ui.short(coin)}", "Markets", body, wide=True).replace('<div class="page wide">',
+    #: OPENED FROM IDEAS, STRATEGIES LIT (§5.1)
+    return ui.shell(f"{ui.short(coin)}", "Strategies" if from_ideas else "Markets", body, wide=True).replace('<div class="page wide">',
                                                                             '<div class="page wide tri">', 1)
 
 
@@ -1201,6 +1403,12 @@ document.querySelectorAll(".btabs [data-tab]").forEach(function(b){b.addEventLis
 //: lines on the chart
 document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea.shut .ih");if(!b)return;
   var u=new URL(location.href);u.searchParams.set("idea",b.dataset.idea);location.replace(u.toString());});
+//: THE OPEN CARD, FOLDED, NEVER LOCKED (Vincent, 2026-11-15: « je ne peux pas déplier le bloc idea »): its header folds
+//: and unfolds it in place, and says which
+function fold(card,shut){card.classList.toggle("used",shut);var b=card.querySelector("button.ih");
+  if(b)b.setAttribute("aria-expanded",shut?"false":"true");}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".idea:not(.shut) button.ih");if(!b)return;
+  var c=b.closest(".idea");fold(c,!c.classList.contains("used"));});
 var P=document.getElementById("oiprep");if(!P)return;var coin=P.dataset.coin;
 var G=P.querySelector(".go"),K=document.querySelector(".adock"),KB=K&&K.querySelector("button"),IO=null;
 //: THE PREPARATION ANSWERS IN PLACE (Vincent's screen recording, 2026-11-03): the tap busy at once, then the desk's panel
@@ -1232,21 +1440,31 @@ function redraw(p){if(!p||!window.oiReplan)return;window.oiHeldOverride={};
 //: THE TRADE THE ADDRESS OPENED, KEPT AFTER AN ACTION TOO (Vincent, 2026-11-13): an action's answer knows no address —
 //: its History is not drawn over the marked one; the view, asked with the address (`kept`), draws it at once
 var OPENED=(function(){var u=new URLSearchParams(location.search);return u.get("closed")||u.get("trade");})();
-function apply(j,viewed){if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
+function apply(j,viewed){if(j.ideas)ideas(j.ideas);if(j.panel&&swap(j.panel)){redraw(j.chart);originMarks();BASE=P.dataset.rev||"0";}
   var again=false;
   Object.keys(j.panes||{}).forEach(function(t){if(t==="History"&&OPENED&&!viewed&&!j.kept){again=true;return;}
     var el=document.querySelector('.bpanel[data-panel="'+t+'"]');if(el)el.innerHTML=j.panes[t];
     var b=document.querySelector('.btabs [data-tab="'+t+'"]');if(!b)return;var c=b.querySelector(".tc"),n=(j.counts||{})[t];
     if(n){if(!c){c=document.createElement("span");c.className="tc";b.appendChild(c);}c.textContent=n;}else if(c)c.remove();});
   if(again)setTimeout(function(){view();},0);}
+//: THE IDEAS READ AGAIN (Strategies › Ideas mandate §5.2): redrawn only when what they say changed — the card gone to
+//: the trade, an idea come or gone —, never under a « Why » opened or a card folded once its plan is used; the block
+//: beside it untouched
+//: AND THE LIST ON THE LEFT, opened from Ideas: an idea taken or ended leaves it, under the user's filters again
+function ideas(x){var L=document.getElementById("oilist");if(L&&x.list&&L.dataset.sig!==x.list_sig){L.outerHTML=x.list;
+    if(window.oiIdeaList)window.oiIdeaList();}
+  var o=document.getElementById("oiideas");if((o?o.dataset.sig:"")===x.sig)return;
+  if(!x.html){if(o)o.remove();return;}if(o){o.outerHTML=x.html;return;}
+  var d=document.querySelector(".dside");if(d)d.insertAdjacentHTML("afterbegin",x.html);}
 //: EVERY READ NUMBERED, ONLY THE LATEST ASKED DRAWN (review of 5001f57e): an older answer arriving last — a refresh asked
 //: before an act's, a follow-up's before the next — never replaces a newer state
 //: A READ NEVER STARTS DURING A SAVE (review of 53a90d31): it waits; the save's answer — what the desk holds — is drawn,
-//: then the read goes
-function view(){if(inflight||acting||Object.keys(pending).length){later=true;return Promise.resolve();}
+//: then the read goes. NOR DURING A LINE'S DRAG (lot 6): the line under the finger is never redrawn
+function view(){if(inflight||acting||DG||Object.keys(pending).length){later=true;return Promise.resolve();}
   //: THE TRADE THE ADDRESS OPENED, KEPT THROUGH THE REFRESH (independent review of 989672ec)
   var u=new URLSearchParams(location.search),k=(u.get("closed")?"&closed="+encodeURIComponent(u.get("closed")):"")
-    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"");
+    +(u.get("trade")?"&trade="+encodeURIComponent(u.get("trade")):"")+"&ideas=1"+(u.get("idea")?"&idea="+encodeURIComponent(u.get("idea")):"")
+    +(document.getElementById("oilist")?"&list=1":"");
   var my=++gen;return fetch("/api/asset/view?coin="+encodeURIComponent(coin)+k,{cache:"no-store"})
   .then(function(r){return r.json();}).then(function(j){if(my===gen&&!inflight)apply(j,true);}).catch(function(){});}
 function after(){if(later){later=false;view();}}
@@ -1261,8 +1479,15 @@ function post(changes,say,done){Object.keys(changes).forEach(function(k){pending
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
 //: « USE THIS PLAN » (Trade Ideas mandate §5.3): the idea's plan and origin into this preparation, as one change — the
 //: block's own answer then draws its figures; the only gesture that fills it from an idea
+//: USED, THEN SAID (Vincent, 2026-11-13: « aucune interaction, aucune animation […] le bouton pour continuer est caché »):
+//: once the block holds the plan, the idea's card folds, the trade block comes forward, marked a moment, its button in reach
 document.addEventListener("click",function(e){var u=e.target.closest&&e.target.closest("[data-use]");if(!u||u.disabled)return;
-  var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}post(plan,null);});
+  var plan;try{plan=JSON.parse(u.dataset.plan);}catch(x){return;}var card=u.closest(".idea");
+  //: after the answer has redrawn the block (its callbacks run just before), never on the block it replaces
+  post(plan,null,function(){setTimeout(function(){if(card)fold(card,true);var b=document.getElementById("oiprep");if(!b)return;
+    var still=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;b.classList.add("flash");
+    setTimeout(function(){b.classList.remove("flash");},1600);b.scrollIntoView({block:"nearest",behavior:still?"auto":"smooth"});
+    var go=b.querySelector(".go:not([disabled])");if(go)go.focus({preventScroll:true});},0);});});
 //: THE RISK SHEET (Portfolio mandate rev. 3 §1.6): a chip fills the amount; above the max loss Confirm says « Max $x »,
 //: greyed; Confirm keeps it for this trade — the Profile's amount clears it. Caught before the sheet closes
 function rk(i){var ok=document.querySelector(".cpop .rkok");if(!ok)return;var v=+i.value,m=i.dataset.max?+i.dataset.max:Infinity;
@@ -1372,6 +1597,39 @@ function originMarks(){if(PM){try{PM.detach();}catch(e){}PM=null;}window.oiOrigi
   try{PM=window.oiOriginMarks=LightweightCharts.createSeriesMarkers(s,ends(o.move));}catch(e){}}
 //: THE CHART DRAWN — at the opening as its candles come, at a unit chosen —: the marks and the window's move drawn on it
 var CH=document.getElementById("oichart");if(CH)CH.addEventListener("oi-drawn",function(){FD=null;originMarks();if(M&&M.oiRedraw)M.oiRedraw();});
+//: A PREPARATION'S LINE DRAGGED ON THE CHART (framing 61, lot 6: « glisser Entry, Stop, Target sur le graphique change
+//: le prix dans le ticket »), as Hyperliquid's order lines: pointed within a few pixels it moves, on the market's grid,
+//: its box and the ticket's field with it; released, the ticket's own change is sent (`post`) — its figures the desk's,
+//: as for a price typed, on its wrong side too (the desk's reason said). Before Review order only: an order's, a
+//: position's, an idea's lines and the key levels stay; off the lines the chart pans as before
+var DG=null,RN={entry:"Entry",stop:"Stop",target:"Target"};
+function rowV(k){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');return b?+b.dataset.v:null;}
+function grabAt(e){var c=chartOf();if(M||W||!c||!c.oiHeld||!P.matches(".prep:not(.conf):not(.sumr):not(.off)"))return null;
+  var y=e.clientY-c.chartElement().getBoundingClientRect().top,tol=e.pointerType==="mouse"?5:12,best=null;
+  Object.keys(RN).forEach(function(k){var l=c.oiHeld[RN[k]],v=rowV(k);if(!l||v===null)return;
+    var ly=c.oiSeries.priceToCoordinate(l.options().price),d=ly===null?1e9:Math.abs(ly-y);
+    if(d<=tol&&(!best||d<best.d))best={k:k,d:d,v0:v,v:v,c:c};});return best;}
+function dragTo(k,v){var b=P.querySelector('[data-row="'+k+'"] .eb[data-menu]');if(b&&b.firstChild)b.firstChild.nodeValue=pxw(v);
+  (window.oiCharts||[]).forEach(function(c){var x=c.oiBoxes||[];
+    if(k!=="target"&&x[1])x[1][k==="stop"?"p0":"p1"]=v;if(k!=="stop"&&x[0])x[0][k==="entry"?"p0":"p1"]=v;
+    x.forEach(function(q){if(q&&q.a&&q.a.requestUpdate)q.a.requestUpdate();});});
+  if(window.oiHeldLine)oiHeldLine(RN[k],v);}
+if(CH){CH.addEventListener("pointerdown",function(e){var g=e.button===0&&grabAt(e);if(!g)return;
+    e.preventDefault();e.stopPropagation();DG=g;g.id=e.pointerId;try{CH.setPointerCapture(e.pointerId);}catch(x){}},true);
+  CH.addEventListener("pointermove",function(e){
+    if(!DG){if(e.pointerType==="mouse")CH.classList.toggle("oigrab",!e.buttons&&!!grabAt(e));return;}
+    if(e.pointerId!==DG.id)return;e.preventDefault();e.stopPropagation();
+    var px=DG.c.oiSeries.coordinateToPrice(e.clientY-DG.c.chartElement().getBoundingClientRect().top);
+    if(px===null||!(px>0))return;var v=+String(pxw(px)).replace(/[$,]/g,"");if(v!==DG.v){DG.v=v;dragTo(DG.k,v);}},true);
+  //: CANCELLED OR UNMOVED, BACK TO THE TICKET'S PRICE — the one it holds now, an answer come during the drag included
+  var drop=function(e){var g=DG;if(!g||e.pointerId!==g.id)return;DG=null;var v0=rowV(g.k)===null?g.v0:rowV(g.k);
+    if(e.type!=="pointerup"||g.v===v0){dragTo(g.k,v0);return after();}
+    var c={};c[g.k]=String(pxw(g.v)).replace(/[$,]/g,"");post(c,P.querySelector(".why"));};
+  CH.addEventListener("pointerup",drop,true);CH.addEventListener("pointercancel",drop,true);
+  CH.addEventListener("pointerleave",function(){if(!DG)CH.classList.remove("oigrab");});
+  //: THE CHART'S OWN PAN AND ZOOM NEVER SEE A DRAG, NOR THE PAGE'S SCROLL
+  ["mousedown","mousemove","touchstart","touchmove"].forEach(function(t){CH.addEventListener(t,function(e){if(!DG)return;
+    e.stopPropagation();if(t==="touchmove"&&e.cancelable)e.preventDefault();},{capture:true,passive:false});});}
 //: A DAY AS THE CHART'S AXIS READS IT (UTC)
 function day(ms){return new Date(+ms).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});}
 function pctw(v,ref){var x=(+v/(+ref)-1)*100;return (x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1)+"%";}
@@ -1702,7 +1960,10 @@ function part(btn){if(W)W.remove();W=document.createElement("div");W.className="
   W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
 P.addEventListener("click",function(e){var t=e.target;
   //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
-  if(t.closest&&t.closest("[data-sheet]"))return;e.stopPropagation();
+  //: AND A ⓘ (framing 61: the margin short's platform behind « Insufficient margin »), the page's one tip component's
+  if(t.closest&&t.closest("[data-sheet],.oii"))return;
+  //: ANY OTHER CONTROL CLOSES AN OPEN TIP OR SHEET first (second review of lot 3: the ⓘ's tip stayed over Entry ▾)
+  if(window.oiUI)oiUI.close();e.stopPropagation();
   var g=t.closest("[data-go]");if(g){var a=g.dataset.go;
     if(a==="approve")return act("/api/asset/approve",{coin:coin},g);
     //: ONE PRESS SENDS THE FIGURES SHOWN (§0septies.2): the quote named
@@ -1789,8 +2050,15 @@ CSS = """
 .tri .tfbar button.on{background:none;color:var(--oi-up);font-weight:600}
 .tri .chartcard{border:0;background:none;padding:0}
 .tri .chartbox{position:relative}
+#oichart.oigrab,#oichart.oigrab *{cursor:ns-resize!important}
+#oiprep.flash{box-shadow:0 0 0 2px var(--oi-up);transition:box-shadow .3s}#oiprep.sh.flash{box-shadow:0 0 0 2px var(--oi-down)}
+#oiprep.sh .bact .decide .go{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
+#oiprep.sh .bact .decide .go:not(:disabled):hover{background:#FC8C9C}
+@media (prefers-reduced-motion: reduce){#oiprep.flash{transition:none}}
+.lp .lpsk{display:block;height:48px;margin:8px 12px;border-radius:10px}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
+@media(max-width:899px){.ohlc .ohl{display:none}}
 @media (max-width:899px){.ohlc{font-size:var(--oi-fs-xs);left:8px;max-width:calc(100% - 92px)}}
 /* THE POSITION ONCE ON A PHONE (review of the journeys, 2026-11-13): the trade panel above the tabs is the position —
    its Position tab, the same rows again, is not shown there; a desktop keeps its table under the chart */
@@ -1799,7 +2067,7 @@ CSS = """
 .kst{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end}.kst div{display:flex;flex-direction:column;gap:2px}
 .kst em{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}.kst b{font-size:var(--oi-fs-sm);font-weight:600;color:var(--oi-text);white-space:nowrap}
 .kst b.big{font-size:var(--oi-fs-xl)}.kst .chg{font-size:var(--oi-fs-sm);padding:2px 6px;border-radius:6px;background:rgba(74,222,128,.14);color:var(--oi-up);margin-left:6px}
-.kst .chg.neg{background:rgba(251,113,133,.14);color:var(--oi-down)}.kst .pos{color:var(--oi-up)}.kst .neg{color:var(--oi-down)}
+.kst .chg.neg{background:rgba(251,113,133,.14);color:var(--oi-down)}.kst .chg.zero{background:var(--oi-line);color:var(--oi-sub)}.kst .pos{color:var(--oi-up)}.kst .neg{color:var(--oi-down)}
 .btabs{display:flex;gap:22px;border-bottom:1px solid var(--oi-line);padding:0 2px;overflow-x:auto;scrollbar-width:none;margin-top:12px}
 .btabs button{background:none;border:0;padding:14px 0 12px;color:var(--oi-sub);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;
  border-bottom:2px solid transparent;white-space:nowrap;cursor:pointer}.btabs button.on{color:var(--oi-text);border-bottom-color:var(--oi-up)}
@@ -1813,26 +2081,48 @@ CSS = """
 .clist .cv b.pos{color:var(--oi-up)}.clist .cv b.neg{color:var(--oi-down)}.clist .cv i{font-style:normal;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .clist .cv b em{font-style:normal;font-weight:400;color:var(--oi-sub);margin-left:8px}
 .clist .cfoot{padding-top:10px;color:var(--oi-dim);font-size:var(--oi-fs-sm)}
-/* DATA ON ITS OWN PERIOD (metrics mandate §1.6): the band, the families under their name and ⓘ, one period's rows shown */
+/* DATA ON ITS OWN PERIOD (metrics mandate §1.6): the band, then one row per trader question (framing 61, §2) */
 .dbl{margin-top:8px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .dband{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 6px}
-.dread .cr .cv b{font-weight:600}.dread .cr .cv i{display:block;text-align:right}.dlist[data-period="24h"] .dread .cr .fix{display:none}
 .dband button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;padding:6px 10px;border-radius:10px;
  border:1px solid var(--oi-line2);background:none;color:var(--oi-sub);font:500 var(--oi-fs-sm) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .dband button b{color:var(--oi-text);font-weight:600;font-size:var(--oi-fs-md)}.dband button b.pos{color:var(--oi-up)}.dband button b.neg{color:var(--oi-down)}
 .dband button[aria-selected="true"]{border-color:var(--oi-text);background:var(--oi-raise);color:var(--oi-text)}
-.dfh{display:flex;align-items:center;gap:2px;margin-top:12px;padding-top:10px;border-top:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-sm)}
 .dfi{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin:-6px 0;padding:0;border:0;background:none;
  color:var(--oi-sub);cursor:pointer}
 .dfi svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.dlist[data-period="1h"] .dfam [data-p]:not([data-p="1h"]),.dlist[data-period="1h"] .dfam:not([data-in~="1h"]){display:none}
-.dlist[data-period="4h"] .dfam [data-p]:not([data-p="4h"]),.dlist[data-period="4h"] .dfam:not([data-in~="4h"]){display:none}
-.dlist[data-period="24h"] .dfam [data-p]:not([data-p="24h"]),.dlist[data-period="24h"] .dfam:not([data-in~="24h"]){display:none}
-.dlist[data-period="7d"] .dfam [data-p]:not([data-p="7d"]),.dlist[data-period="7d"] .dfam:not([data-in~="7d"]){display:none}
-/* TWO COLUMNS WHERE THE TAB HAS THE WIDTH FOR THEM (the validated mockups' desktop): the tab's own width, not the
-   window's — under the chart it is narrower than a phone's list would need for two */
+.dlist[data-period="1h"] .dq [data-p]:not([data-p="1h"]),.dlist[data-period="4h"] .dq [data-p]:not([data-p="4h"]),
+.dlist[data-period="24h"] .dq [data-p]:not([data-p="24h"]),.dlist[data-period="7d"] .dq [data-p]:not([data-p="7d"]){display:none}
+/* A QUESTION COLLAPSED: its name (grey) above its interpretation on a phone, beside it where the tab is wide; the words
+   white when its rule holds, grey when usual, dimmer when not available — no figure, no colour */
 .dlist{container-type:inline-size}
-@container (min-width:720px){.dfams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a b" "d e" "c c";column-gap:32px;align-items:start}}
+.dqs{margin-top:10px;border-top:1px solid var(--oi-line)}
+.dquiet{padding:10px 2px;border-bottom:1px solid var(--oi-line);color:var(--oi-sub);font-size:var(--oi-fs-md)}
+.dlist[data-period="1h"] .dquiet:not([data-p="1h"]),.dlist[data-period="4h"] .dquiet:not([data-p="4h"]),
+.dlist[data-period="24h"] .dquiet:not([data-p="24h"]),.dlist[data-period="7d"] .dquiet:not([data-p="7d"]){display:none}
+.dq{border-bottom:1px solid var(--oi-line)}
+.dq>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) 16px;grid-template-areas:"q c" "s c";gap:3px 10px;
+ align-items:center;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dq>summary::-webkit-details-marker{display:none}
+.dq .q{grid-area:q;display:flex;align-items:center;gap:2px;min-height:20px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.dq .s{grid-area:s;min-width:0;color:var(--oi-sub);font-size:var(--oi-fs-md);line-height:1.4}
+.dq .s.hot{color:var(--oi-text);font-weight:600}.dq .s.na{color:var(--oi-dim)}
+.dq .s .l2{display:block;margin-top:2px;color:var(--oi-sub);font-weight:400;font-size:var(--oi-fs-sm)}
+.dq .dqc{grid-area:c;color:var(--oi-dim);transition:transform .15s}.dq[open] .dqc{transform:rotate(180deg);color:var(--oi-soft)}
+@container (min-width:480px){.dq>summary{grid-template-columns:172px minmax(0,1fr) 16px;grid-template-areas:"q s c";gap:12px;align-items:first baseline}
+ .dq .q{font-size:var(--oi-fs-md);white-space:nowrap}.dq .dqc{align-self:center}}
+/* ITS DETAIL: the measures and their values, then one discreet source line */
+.dm{padding:0 2px 12px}
+.mr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:6px 0;font-size:var(--oi-fs-sm)}
+.mr .mn{color:var(--oi-sub);white-space:nowrap}
+.mr .mv{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 10px;text-align:right}
+.mr .mv i{font-style:normal;color:var(--oi-sub)}.mr .mv b{color:var(--oi-text);font-weight:600;white-space:nowrap}
+.mr .mv .na{color:var(--oi-dim)}.mr .mv b.pos{color:var(--oi-up)}.mr .mv b.neg{color:var(--oi-down)}
+.mr .mv b.abs{color:var(--oi-dim);font-weight:400}
+.mr .strip{display:inline-flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}.mr .strip span{white-space:nowrap}
+.mr .strip em{font-style:normal;color:var(--oi-dim);font-weight:400;margin-right:5px}
+.msrc{padding-top:6px;color:var(--oi-dim);font-size:var(--oi-fs-xs)}
+@container (min-width:480px){.dm{padding-left:186px}}
 .lsx{display:flex;gap:0;margin:0 0 10px;padding:3px;border-radius:12px;background:#0F0F11;border:1px solid var(--oi-chip)}
 .lsx button{flex:1;min-height:36px;border-radius:9px;border:0;background:transparent;color:var(--oi-sub);font:600 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
 .lsx button.l{background:rgba(74,222,128,.16);color:var(--oi-up)}.lsx button.s{background:rgba(251,113,133,.16);color:var(--oi-down)}
@@ -1974,7 +2264,9 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
 @media(min-width:1180px) and (max-width:1439px){.ptab{column-gap:10px}}
 .ptab .th{color:var(--oi-sub);font-size:var(--oi-fs-sm);white-space:nowrap}.ptab .td{color:var(--oi-text);font-size:var(--oi-fs-sm);white-space:nowrap}
 .ptab .td em{font-style:normal;color:var(--oi-sub)}.ptab .td.pos{color:var(--oi-up)}.ptab .td.neg{color:var(--oi-down)}
-.ptabm{display:none}
+.ptabm{display:none}.ptab .td i{font-style:normal}
+@media(min-width:1180px) and (max-width:1439px){.ptab .td .l2{display:block}.ptab .td .l2>i{display:none}}
+.kst .kmd{color:var(--oi-dim);font-size:var(--oi-fs-xs);flex-basis:100%}
 .ptab .td.sel{font-weight:600;color:var(--oi-text)}.ptab .td.s0{border-left:2px solid var(--oi-up);padding-left:8px}
 .ptabm .hr{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;border-bottom:1px solid #1C1C20;
  color:var(--oi-sub);font-size:var(--oi-fs-md)}.ptabm .hr b{color:var(--oi-text);font-weight:600;text-align:right}
@@ -2022,6 +2314,6 @@ html.oi-modal,html.oi-modal body{overflow:hidden}
  /* THE NARROW CENTRE OF THREE COLUMNS: the figures under the name, the Mark beside two rows of the four others */
  .dh.pf .hrow{gap:12px 14px}
  .kst{display:grid;grid-template-columns:repeat(3,max-content);gap:8px 28px;flex-basis:100%;align-items:end}
- .kst>div:first-child{grid-row:span 2;align-self:center}
+ .kst>div:first-child{grid-row:span 2;align-self:center}.kst .kmd{grid-column:2/4}
 }
 """

@@ -1,26 +1,27 @@
-"""THE PLAYBOOK OF THE FOUR PARTS (`docs/machine/IDEAS-MANDATE.md` §6; maquettes parcours 7): under Portfolio, one page
-lists, switches on and changes the strategies.
+"""STRATEGIES' PAGES (`docs/machine/IDEAS-MANDATE.md` §6; framing 61 §4, mockups S2–S3): Ideas, the library, a simple
+strategy's page and its Builder.
 
-- THE LIST: « Active » then « Inactive »; each row its name and, in grey, its side and unit (« Short · 4H »), its switch;
-  the strategies of before listed « Inactive », readable, their switch greyed — they are no simple strategy; « + New
-  strategy » at the bottom. No versions on screen.
-- THE FICHE: its name and switch; its four parts in lines; « Size · Your risk settings »; « Evaluation · Not evaluated »;
-  « Your trades », their number; « Edit » and « Duplicate ».
-- THE BUILDER: Context · Setup · Trigger · Plan, the card's words; its name written from its reading and trigger until
-  the user writes one; « Save », which serves the next ideas — never an idea born, an order or a position.
+- IDEAS (`ideas_page.page`) at the top bar's `/strategies/`; THE LIBRARY (`library.page`) at `/strategies/library/`
+  (Strategies › Ideas mandate §2, §4): Portfolio's Playbook is its « Followed » toggle now, its former address sent
+  there; every way back from a strategy (its page's « Strategies › », a new strategy's Cancel, Archive, Delete,
+  Restore, an address no page answers) lands on the library.
+- THE STRATEGY'S PAGE: « Strategies › », its name, side, unit, evaluation and trades; its actions at the top by
+  ownership — the owner Follow · Edit · Duplicate · Archive · Delete, anyone else Follow · Duplicate —, Archive and
+  Delete confirmed in the page; its Conditions by question, its Trigger, its Plan. No action reads or touches an order or
+  a position.
+- THE BUILDER: Conditions · Trigger · Plan (`builder_simple`), one Cancel and one Save for the whole edit.
 
-A renderer: it reads the store and the trades, never the ideas' folder; it decides nothing (the editor writes)."""
+A renderer: it reads the store, the trades and — for the library's live ideas — the ideas' book; it decides nothing
+(the editor writes)."""
 from __future__ import annotations
 
-import json
+import re
 from urllib.parse import quote
 from html import escape as h
 
 from openinterests.research.momentum_breakout import readings, ui
-from openinterests.research.momentum_breakout.portfolio_page import nav as _nav
 
-from . import document as doc
-from . import starting, store
+from . import store
 
 UNIT = {"4h": "4H", "Daily": "Daily"}
 SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
@@ -34,43 +35,6 @@ def _latest(root, ident) -> "dict | None":
 def sub(d: dict) -> str:
     comp = d["result"]["composition"]
     return f"{comp['direction'].capitalize()} · {UNIT[comp['configuration']['timeframe']]}"
-
-
-def switch(ident: str, on: bool, *, disabled: bool = False) -> str:
-    return (f'<button type="button" role="switch" class="pbsw{" on" if on else ""}" data-sw="{h(ident)}" '
-            f'aria-checked="{"true" if on else "false"}"{" disabled" if disabled else ""} aria-label="Active"></button>')
-
-
-def page(root) -> str:
-    """The Playbook's page: its way back to Portfolio, its title and its list, in the column of its fiche and Builder."""
-    return (_nav("Playbook") + '<div class="pf">'
-            + listing(root) + "</div>")
-
-
-def listing(root) -> str:
-    """THE LIST (§6.1): the simple strategies, Active then Inactive; those of before after them, greyed."""
-    on = set(store.observed(root))
-    simple, before = [], []
-    for s in store.strategies(root):
-        if "archived_at" in s:
-            continue
-        d = _latest(root, s["id"])
-        if d is None:
-            continue
-        (simple if store.simple(root, s["id"]) else before).append((s, d))
-
-    def row(s, d, href, end, words):
-        #: THE ROWS OF THE ACCOUNT'S PAGES (Notifications' strategies): a card's row, the switch at its end
-        return (f'<div class="prow pbrow" data-sid="{h(s["id"])}"><a class="pk" href="{h(href)}">{h(s["name"])}'
-                + (f'<small>{h(words)}</small>' if words else "") + f'</a>{end}</div>')
-    active = [row(s, d, f"strategies/{s['id']}/", switch(s["id"], True), sub(d)) for s, d in simple if s["id"] in on]
-    rest = [row(s, d, f"strategies/{s['id']}/", switch(s["id"], False), sub(d)) for s, d in simple if s["id"] not in on]
-    rest += [row(s, d, f"strategies/{s['id']}/edit/", switch(s["id"], False, disabled=True), "")
-             for s, d in sorted(before, key=lambda x: x[0]["name"].lower())]
-    def group(name, rows):
-        return f'<div class="pgh"><span>{name}</span></div><section class="pcard">{"".join(rows)}</section>' if rows else ""
-    return ('<div class="pbl">' + group("Active", active) + group("Inactive", rest)
-            + '<a class="btn wide pbnew" href="strategies/new/">+ New strategy</a></div>' + JS)
 
 
 def _part(c: dict) -> tuple:
@@ -92,10 +56,11 @@ CONDITION_ROLES = ("context", "precondition")
 
 
 def parts_grouped(d: dict) -> list:
-    """THE THREE PARTS IN LINES, the Conditions by Data's family: `[(part, family or "", words, under)]`."""
-    from openinterests.research.momentum_breakout import readings
+    """THE THREE PARTS IN LINES, the Conditions by Data's family (`readings.by_family`, framing 61 §2):
+    `[(part, question or "", words, under)]`."""
+    from . import picker
     conds = [c for c in d["selection"]["criteria"] if c.get("role") in CONDITION_ROLES]
-    out = [("Conditions", fam, *_part(c)) for fam, cs in readings.by_family(conds) for c in cs]
+    out = [("Conditions", q, picker.words(c), "") for q, cs in picker.by_question(conds) for c in cs]
     return out + [(k, "", v, under) for k, v, under in parts(d) if k != "Conditions"]
 
 
@@ -122,7 +87,9 @@ def stop_words(s: dict, long: bool) -> str:
             "extreme_n": f"{side} the {s.get('n')}-candle {'low' if long else 'high'}",
             "level": f"{side} {s.get('period')} · {NAMES.get(s.get('level'), s.get('level'))}",
             #: A SHARE OF THE TRIGGER'S CLOSE, the plan's reference (`composer.stop_of`), never of the entry (GPT review)
-            "share": f"{float(s.get('share') or 0) * 100:g} % {'below' if long else 'above'} the trigger close"}[s["kind"]]
+            "share": f"{float(s.get('share') or 0) * 100:g} % {'below' if long else 'above'} the trigger close",
+            #: FROM THE ENTRY BOUND, the option's own label (framing 61 §5.4, P1)
+            "atr": f"{s.get('mult')} × ATR 14 · 1D"}[s["kind"]]
 
 
 def target_words(t: dict) -> str:
@@ -130,99 +97,206 @@ def target_words(t: dict) -> str:
     return f"{t['r']} R" if t["kind"] == "r_multiple" else f"{t['period']} · {NAMES.get(t['level'], t['level'])}"
 
 
+def actions(root, ident) -> str:
+    """THE PAGE'S ACTIONS BY OWNERSHIP (Vincent, 2026-11-13: « seul le owner de la stratégie peut edit ou archive /
+    delete. Un user peut follow ou duplicate »), compact, at the top (aesthetic review of lot 1)."""
+    from . import library
+    name, archived = store.name(root, ident), store.archived(root, ident)
+    out = [] if archived else [library.follow_button(ident, ident in store.following(root))]
+    mine = store.owns(root, ident)
+    if mine and not archived:
+        out.append(f'<a class="btn" href="strategies/{h(ident)}/simple/">Edit</a>')
+    if not archived:
+        out.append(f'<a class="btn" href="strategies/{h(ident)}/duplicate/">Duplicate</a>')
+    if mine:
+        out.append(f'<button type="button" class="btn" data-act="restore" data-id="{h(ident)}">Restore</button>' if archived
+                   else f'<button type="button" class="btn" data-act="archive" data-id="{h(ident)}" '
+                        f'data-name="{h(name)}">Archive</button>')
+        #: DELETE ONLY WITHOUT HISTORY (framing 61 §4, S3): greyed otherwise, its reason said
+        why = store.why_not_deleted(root, ident, library.history(root, ident))
+        out.append(f'<button type="button" class="btn" data-act="delete" data-id="{h(ident)}" data-name="{h(name)}"'
+                   + (f' disabled title="{h(why.capitalize())}" aria-label="Delete · {h(why)}"' if why else "")
+                   + ">Delete</button>")
+    #: THE REASON SEEN, NOT HOVERED (lot 4 review: a title is never seen on a phone)
+    seen = (f'<div class="pbwhy">Delete · {h(why)}</div>' if mine and not archived and why else "")
+    return (f'<div class="pbwrap"><div class="pbact">{"".join(out)}</div>{seen}'
+            '<div class="sconf" id="sconf" role="dialog" hidden></div></div>')
+
+
 def fiche(root, ident) -> str:
-    """THE FICHE (§6.2)."""
+    """THE STRATEGY'S PAGE (S3)."""
+    from openinterests.research import manual
+    from . import library
     d = _latest(root, ident)
     name = store.name(root, ident)
-    from openinterests.research import manual
     trades = sum(1 for m in manual.read(root) if (m.get("idea") or {}).get("strategy") == ident)
-    groups, seen = {}, set()
-    for k, fam, v, under in parts_grouped(d):
-        #: THE CONDITIONS BY DATA'S FAMILY (Vincent, 2026-11-13): the family's name over its first line
-        head = (f'<div class="pfam">{h(fam)}</div>' if fam and (k, fam) not in seen else "")
-        seen.add((k, fam))
-        groups.setdefault(k, []).append(head + f'<div class="prow"><span class="pk">{h(v)}'
-                                        + (f'<small>{h(under)}</small>' if under else "") + "</span></div>")
-    lines = "".join(f'<div class="pgh"><span>{h(k)}</span></div><section class="pcard">{"".join(rows)}</section>'
-                    for k, rows in groups.items())
-    lines += ('<div class="pgh"><span>Size</span></div><section class="pcard"><div class="prow"><span class="pk">'
-              'Your risk settings</span></div></section><section class="pcard"><div class="prow"><span class="pk">'
-              'Evaluation</span><span class="pv">Not evaluated</span></div>'
-              #: ITS TRADES, ONLY THEIRS (review of the journeys, 2026-11-12: the whole Journal opened, even at 0): the
-              #: Journal filtered by its name; none, nothing to open
-              + (f'<a class="prow" href="/portfolio/journal/?origin={quote(name)}"><span class="pk">Your trades</span>'
-                 f'<span class="pv">{trades} ›</span></a>' if trades else
-                 '<div class="prow"><span class="pk">Your trades</span><span class="pv">0</span></div>')
-              + '</section>')
-    head = (f'<div class="pbh"><div class="ptitle">{h(name)}</div>'
-            f'{switch(ident, ident in store.observed(root))}</div>'
-            f'<div class="pbsub">{h(sub(d))}</div>')
-    acts = (f'<div class="pbact"><a class="btn wide" href="strategies/{h(ident)}/simple/">Edit</a>'
-            f'<a class="btn wide" href="strategies/{h(ident)}/duplicate/">Duplicate</a></div>')
-    return f'{_nav("Playbook")}<div class="pf">{head}{lines}{acts}</div>' + JS
+    #: ITS TRADES, ONLY THEIRS (review of the journeys, 2026-11-12): the Journal filtered by its name; none, nothing to open
+    said = (f'<a href="/portfolio/journal/?origin={quote(name)}">{trades} trade{"s" if trades != 1 else ""} ›</a>'
+            if trades else "0 trades")
+    archived = store.archived(root, ident)
+    state = "Archived" if archived else library.state_words(root, ident)
+    head = (f'<a class="scrumb" href="strategies/library/">Strategies ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
+            f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}'
+            f'{"" if archived else library.idle(root, ident)}</div>')
+    comp = d["result"]["composition"]
+    long = comp["direction"] == "long"
+    trig = next(w for k, w, _ in parts(d) if k == "Trigger").split(" ", 1)[1]
+    groups = {"Conditions": [(q, v) for k, q, v, _ in parts_grouped(d) if k == "Conditions"],
+              "Trigger": [("Unit", library.unit_of(d)), ("Breakout" if long else "Breakdown", trig)],
+              "Plan": [("Entry", f"Up to {float(comp['entry']['max_over']) * 100:g} % {'above' if long else 'below'} "
+                                 "the trigger close"),
+                       ("Stop", stop_words(comp["stop"], long)), ("Target", target_words(comp["target"])),
+                       ("Validity", f"{comp['validity']['n']} candles"), ("Size", library.size_words(root))]}
+    cards = "".join(f'<section class="pcard scard s{k[:4].lower()}"><div class="sch">{h(k)}</div>'
+                    + "".join(f'<div class="prow"><span class="pk">{h(a)}</span><span class="pv">{h(b[:1].upper() + b[1:])}'
+                              f'</span></div>' for a, b in rows) + "</section>" for k, rows in groups.items())
+    return f'<div class="pf sfi">{head}{actions(root, ident)}<div class="sgrid">{cards}</div></div>' + FICHE_JS
 
 
 def builder(root, ident: "str | None", *, copy_of: "str | None" = None) -> str:
     """THE BUILDER OF THE FOUR PARTS (§6.4), the validated Builder's components (`builder_simple`): its fields from the
-    strategy, a copy, or the defaults of a new one, its parts empty."""
+    strategy, a copy — named « <name> (copy) », the user's —, or the defaults of a new one, its parts empty."""
     from . import builder_simple
     src = ident or copy_of
     base = _latest(root, src) if src and store.simple(root, src) else None
-    name = store.name(root, ident) if ident else ""
-    return builder_simple.page(root, ident, base, name=name, active=bool(ident) and ident in store.observed(root))
+    name = store.name(root, ident) if ident else store.copy_name(root, copy_of) if copy_of else ""
+    back = f"strategies/{ident or copy_of}/" if src else "strategies/library/"
+    #: THE VERSION THE EDIT STARTS FROM (lot 4 review, IMPORTANT 4): a Save over a newer one is refused, never written
+    version = (base or {}).get("version") if ident else None
+    return builder_simple.page(root, ident, base, name=name, active=bool(ident) and ident in store.observed(root),
+                               back=back, version=version)
 
 
-def files(root) -> dict:
-    """The fiche and the Builder of each simple strategy, and the new strategy's Builder, at their addresses."""
-    from .pages import CSS as LIST_CSS
-    from openinterests.research.momentum_breakout import profile_page
-    LIST_CSS = LIST_CSS + profile_page.CSS
-    from . import builder_page, builder_simple
+def _css() -> tuple:
     from .pages import CSS as PAGES_CSS
+    from openinterests.research.momentum_breakout import profile_page
+    from . import builder_page, builder_simple, library
     #: THE VALIDATED BUILDER'S STYLES, ITS OWN STACK (`builder_page`): never the account pages' rows over its rows
-    BUILDER_CSS = PAGES_CSS + builder_page.CSS + builder_simple.CSS
-    out = {"strategies/new/index.html": ui.shell("New strategy", "Portfolio", BUILDER_CSS + builder(root, None))}
+    return PAGES_CSS + profile_page.CSS + library.CSS, PAGES_CSS + builder_page.CSS + builder_simple.CSS
+
+
+def addresses(root) -> list:
+    """Every address `page_at` answers: Ideas, the library (Strategies › Ideas mandate §2), the new strategy's Builder,
+    each simple strategy's page, its owner's Builder and its copy's."""
+    out = ["strategies/", "strategies/library/", "strategies/new/"]
     for s in store.strategies(root):
-        if "archived_at" in s or not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
+        if not store.simple(root, s["id"]) or _latest(root, s["id"]) is None:
             continue
-        out[f"strategies/{s['id']}/index.html"] = ui.shell(s["name"], "Portfolio", LIST_CSS + CSS + fiche(root, s["id"]))
-        out[f"strategies/{s['id']}/simple/index.html"] = ui.shell(s["name"], "Portfolio",
-                                                                  BUILDER_CSS + builder(root, s["id"]))
-        out[f"strategies/{s['id']}/duplicate/index.html"] = ui.shell("New strategy", "Portfolio",
-                                                                     BUILDER_CSS + builder(root, None, copy_of=s["id"]))
+        out.append(f"strategies/{s['id']}/")
+        if "archived_at" in s:
+            continue
+        if store.owns(root, s["id"]):
+            out.append(f"strategies/{s['id']}/simple/")
+        out.append(f"strategies/{s['id']}/duplicate/")
     return out
 
 
-#: THE SWITCH: Active is observed — ideas, never a proposal (§6.3); the row re-reads its state from the answer
-JS = """<script>(function(){document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-sw]");
-if(!b||b.disabled)return;e.preventDefault();e.stopPropagation();var on=b.getAttribute("aria-checked")==="true";
-b.disabled=true;fetch("/api/strategies/"+b.dataset.sw+"/"+(on?"unobserve":"observe"),{method:"POST",
-headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:"{}"}).then(function(r){return r.json().then(function(j){
-b.disabled=false;if(r.status!==200)return;var now=!!j.observed;b.classList.toggle("on",now);
-b.setAttribute("aria-checked",now?"true":"false");});}).catch(function(){b.disabled=false;});},true);})();</script>"""
+#: AN ADDRESS OF STRATEGIES: the library, a strategy's page, its Builder, its copy's, the new one's
+_ADDRESS = re.compile(r"^strategies/(?:(?P<id>[a-z0-9-]+)/(?:(?P<kind>simple|duplicate)/)?)?$")
+
+
+def page_at(root, address: str) -> "str | None":
+    """THE PAGE AT AN ADDRESS, NOW (lot 4 review, BLOCKER 1: a copy saved, an archive, a restore were missing from the
+    minute's pages until its next render): the editor answers it at once (`/api/strategies/page`), the minute's render
+    writes the same (`files`). None when the address is no page of a simple strategy."""
+    rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
+    rel = rel if rel.endswith("/") else rel + "/"
+    if _ADDRESS.match(rel) is None or rel not in addresses(root):
+        return None
+    return files(root, only=rel)[rel + "index.html"]
+
+
+def missing(root, address: str) -> tuple:
+    """WHERE AN ADDRESS NO PAGE ANSWERS SENDS (lot 4 review: a deleted copy stayed served, an archived one's Builder
+    too): `(410, its page)` for an archived strategy's Builder or copy; `(410, the library)` for a strategy deleted;
+    `(404, the library)` otherwise — never the minute's old file."""
+    rel = address.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    rel = rel[:-len("index.html")] if rel.endswith("index.html") else rel
+    m = _ADDRESS.match(rel if rel.endswith("/") else rel + "/")
+    ident = m["id"] if m else None
+    if not ident or ident == "new":
+        return 404, "/strategies/library/"
+    try:
+        if store.archived(root, ident):
+            return 410, f"/strategies/{ident}/"
+        return 404, "/strategies/library/"
+    except store.StoreRefusal:
+        from pathlib import Path
+        gone = any((Path(root) / store.ROOT_NAME / ".deleted").glob(f"{ident}.*"))
+        return (410 if gone else 404), "/strategies/library/"
+
+
+def files(root, *, only: "str | None" = None, now_ms: "int | None" = None) -> dict:
+    """Ideas, the library, each simple strategy's page, its owner's Builder and its copy's, and the new strategy's
+    Builder — the minute's render; `only`, one of them, the editor's at once (`page_at`)."""
+    import time
+    from . import ideas_page, library
+    LIST_CSS, BUILDER_CSS = _css()
+    out = {}
+    for rel in ([only] if only else addresses(root)):
+        m = _ADDRESS.match(rel)
+        ident, kind = m["id"], m["kind"]
+        if ident is None:
+            #: IDEAS AT THE TOP BAR'S « Strategies » (Strategies › Ideas mandate §2): its own title, none in a phone's bar
+            html = ui.shell("Strategies", "Strategies", LIST_CSS + ideas_page.CSS + ideas_page.page(
+                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
+        elif ident == "library":
+            #: THE LIBRARY AT ITS OWN ADDRESS (§2), « Ideas · Library » beside the title
+            #: ITS « LIVE IDEAS » READ AT THE SAME INSTANT AS IDEAS: the same ideas, the same figures
+            html = ui.shell("Library", "Strategies", LIST_CSS + ideas_page.CSS + library.page(
+                root, now_ms=int(time.time() * 1000) if now_ms is None else now_ms), heading=False)
+        elif ident == "new":
+            html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None), heading=False)
+        elif kind == "simple":
+            html = ui.shell(store.name(root, ident), "Strategies", BUILDER_CSS + builder(root, ident), heading=False)
+        elif kind == "duplicate":
+            html = ui.shell("New strategy", "Strategies", BUILDER_CSS + builder(root, None, copy_of=ident), heading=False)
+        else:
+            html = ui.shell(store.name(root, ident), "Strategies", LIST_CSS + CSS + fiche(root, ident), heading=False)
+        out[rel + "index.html"] = html
+    return out
+
+
+#: ARCHIVE AND DELETE, CONFIRMED IN THE PAGE (S3; never a browser dialog): what it does to ideas, and that open positions
+#: and orders are not touched; Restore at once. The minute's pages follow; the library corrects its rows meanwhile
+FICHE_JS = r"""<script>(function(){var box=document.getElementById("sconf");
+//: OPEN, IT HOLDS THE MINUTE'S REFRESH (`data-still`, lot 4 review): a reload never closes a confirmation
+function show(on){box.hidden=!on;if(on)box.setAttribute("data-still","");else box.removeAttribute("data-still");}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function post(id,verb){return fetch("/api/strategies/"+id+"/"+verb,{method:"POST",headers:{"Content-Type":"application/json","X-OI-Decide":"1"},body:"{}"})
+ .then(function(r){return r.json().then(function(j){if(r.status!==200)throw j.say||"Not changed";return j;});});}
+function fail(m){if(window.oiUI&&oiUI.toast)oiUI.toast(false,typeof m==="string"?m:"The strategy editor is not running","");}
+var SAY={archive:["Archive","It stops producing ideas. Open positions and orders are not touched."],
+ delete:["Delete","It is removed with its versions. Open positions and orders are not touched."]};
+document.addEventListener("click",function(e){if(!e.target.closest)return;var b=e.target.closest("[data-act]");
+ if(b){var a=b.dataset.act,id=b.dataset.id;if(a==="restore"){b.disabled=true;post(id,"restore").then(function(){location.href="/strategies/library/";}).catch(function(m){b.disabled=false;fail(m);});return;}
+  var s=SAY[a];box.innerHTML="<b>"+s[0]+" "+esc(b.dataset.name)+"?</b><p>"+s[1]+'</p><div class="sca"><button type="button" class="btn ghost" data-no>Cancel</button>'+
+   '<button type="button" class="btn pri" data-yes="'+a+'" data-id="'+esc(id)+'">'+s[0]+"</button></div>";show(true);box.querySelector("[data-yes]").focus();return;}
+ if(e.target.closest("[data-no]")){show(false);return;}
+ var y=e.target.closest("[data-yes]");if(y){y.disabled=true;post(y.dataset.id,y.dataset.yes).then(function(){location.href="/strategies/library/";}).catch(function(m){y.disabled=false;show(false);fail(m);});}});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&box)show(false);});})();</script>"""
 
 CSS = """<style>
-.pbsw{flex:none;width:44px;height:26px;border-radius:13px;border:1px solid var(--oi-line2);background:var(--oi-raise);position:relative;cursor:pointer}
-.pbsw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--oi-sub)}
-.pbsw.on{background:rgba(74,222,128,.25);border-color:var(--oi-up)}.pbsw.on::after{left:21px;background:var(--oi-up)}
-.pbsw[disabled]{opacity:.4;cursor:default}
-.pbh{display:flex;align-items:center;gap:12px;padding-top:12px}.pbh .ptitle{flex:1;min-width:0;padding:0}
-
-.pbsub{margin-top:2px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
-.pbname{flex:1;min-width:0;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--oi-line2);background:#0E0E10;
- color:var(--oi-text);font:inherit;font-size:var(--oi-fs-xl);font-weight:600;letter-spacing:-.01em}
-.pf .pgh{display:flex;justify-content:space-between;align-items:center}.pf .pfam{padding:10px 0 0;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
-.pbact{display:flex;gap:8px;margin-top:16px}.pbsave{width:100%;margin-top:16px}#sbsay:not(:empty){margin-top:12px}
-.pf a.prow{color:inherit;text-decoration:none}
-.pbl .pbrow{align-items:center}.pbl .pbrow a.pk{flex:1;min-width:0;color:inherit;text-decoration:none}
-.pbl .pbnew{display:flex;align-items:center;justify-content:center;width:100%;margin-top:16px}.sbnone{color:var(--oi-sub)}
-.sbr{align-items:center}.sbr .sbv{display:flex;justify-content:flex-end;flex:none}.sbr .sbv b{font-weight:600}
-.sbi{flex-direction:column;align-items:stretch;gap:8px}.sbl{display:flex;gap:8px;align-items:center;min-width:0}
-.pf select,.pf .sbv input,.sbl input{min-height:40px;min-width:0;padding:0 34px 0 12px;border-radius:10px;border:1px solid var(--oi-line2);
- background:#0E0E10 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239A9AA0' stroke-width='2'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center/16px;
- color:var(--oi-text);font:inherit;font-size:var(--oi-fs-md);-webkit-appearance:none;appearance:none}
-.pf .sbv input,.sbl input{width:96px;padding-right:12px;background-image:none;text-align:right;font-variant-numeric:tabular-nums}
-.sbl select.wide{flex:1}.sbl select{flex:0 0 auto}
-.sbadd,.sbx{flex:none;border:0;background:none;font:inherit;cursor:pointer}.sbadd{color:var(--oi-up);font-size:var(--oi-fs-sm);padding:0}
-.sbx{width:40px;height:40px;color:var(--oi-sub);font-size:20px;line-height:1}
+.sfi .scrumb{display:inline-block;margin-top:14px;color:var(--oi-sub);font-size:var(--oi-fs-sm);text-decoration:none}
+.pbh{display:flex;align-items:center;gap:12px;padding-top:4px}.pbh .ptitle{flex:1;min-width:0;padding:0}
+.pbsub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;color:var(--oi-sub);font-size:var(--oi-fs-sm)}
+.pbsub .pill{margin:0}.pbsub a{color:var(--oi-soft);text-decoration:none}.pbsub .pbin{flex-basis:100%;margin-top:2px}
+.pbact{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.pbact .btn{width:auto;min-height:36px;padding:0 16px;font-size:var(--oi-fs-sm)}
+.pbact .btn[disabled]{opacity:.4;cursor:default}.pbwhy{margin-top:6px;font-size:var(--oi-fs-xs);color:var(--oi-sub);text-align:right}
+.sconf{position:relative;z-index:5;max-width:420px;margin-top:10px;padding:16px 18px;border-radius:14px;background:var(--oi-raise);
+ border:1px solid var(--oi-line2);box-shadow:0 12px 32px rgba(0,0,0,.45)}.sconf[hidden]{display:none}
+.sconf p{margin:6px 0 0;color:var(--oi-soft);font-size:var(--oi-fs-sm)}.sconf .sca{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.sconf .btn{min-height:36px;padding:0 16px}
+.sgrid{display:grid;gap:12px;margin-top:18px}.sgrid .pcard{margin:0}.scard .sch{padding:12px 0 4px;font-weight:600}
+.scard .prow .pv{text-align:right}
+@media(max-width:899px){.scond .prow{display:block}.scond .prow .pk{display:block;font-size:var(--oi-fs-xs);color:var(--oi-sub)}
+ .scond .prow .pv{display:block;text-align:left;margin-top:2px}}
+.pbwrap{position:relative}
+@media(max-width:899px){.pbact .btn{flex:1 1 0;padding:0 8px}.pbact .fbtn{flex-basis:100%;min-height:40px}}
+@media(min-width:900px){.page:has(.sfi){max-width:none}.sfi{max-width:1232px;margin:0 auto}.sgrid{grid-template-columns:1.35fr 1fr 1.15fr;align-items:start}
+ .sfi{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px}.sfi>.scrumb{grid-column:1/-1;justify-self:start}
+ .sfi .pbh,.sfi .pbsub{grid-column:1}.sfi .pbwrap{grid-column:2;grid-row:2/4;align-self:end}.sfi .pbact{margin:0}
+ .sfi .sconf{position:absolute;right:0;top:calc(100% + 8px);width:380px;margin:0}.sfi .sgrid{grid-column:1/-1}}
+.spf{max-width:1232px}
 </style>"""

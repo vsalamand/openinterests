@@ -201,7 +201,7 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     assert f'href="http://dash{href}"' in text
     page = files[ui.file_of(href)]
     assert 'id="oichart"' in page and '"bars": [' in page.replace('"bars":[', '"bars": [')    # the chart
-    assert '<span class="netl">Testnet</span>' in page and ">Mainnet<" not in page     # a label (Portfolio rev. 3 §1.1)
+    assert '<b class="anet">Testnet</b>' in page and ">Mainnet<" not in page    # its account menu (framing 61, N3)
     assert f'id="oidecide" data-plan="{r["id"]}"' in page
     #: APPROVE → CONFIRM, on the page or on the card (Vincent: « les tests de parcours valent sur tous les
     #: canaux »): one decision, then the trader sends one order on this market

@@ -21,7 +21,8 @@ HERE = Path(__file__).parent / "fixtures" / "ideas" / "web"
 def states(tmp_path) -> dict:
     ideas.install(tmp_path, now_iso=NOW_ISO)
     files = pages.render(tmp_path)
-    out = {"playbook-list": files["portfolio/playbook/index.html"],
+    #: THE PLAYBOOK'S LIST IS LIBRARY'S « FOLLOWED » (Strategies › Ideas mandate §4): Library pinned in its place
+    out = {"library-list": files["strategies/library/index.html"],
            "playbook-fiche": files["strategies/short-build-up-breakdown/index.html"],
            "playbook-builder": files["strategies/short-build-up-breakdown/simple/index.html"],
            "playbook-new": files["strategies/new/index.html"]}

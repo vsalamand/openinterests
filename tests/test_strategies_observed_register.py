@@ -59,8 +59,8 @@ def test_refusals_before_anything_is_written(root):
     store.observe(root, "slow", now=NOW)
     with pytest.raises(store.StoreRefusal, match="observed"):
         store.observe(root, "slow", now=NOW)
-    with pytest.raises(store.StoreRefusal, match="observed"):
-        store.archive(root, "slow", now=NOW)
+    #: ARCHIVE TAKES AN OBSERVED STRATEGY OUT OF SERVICE ITSELF since Strategies' lot 4 (framing 61 §4), no longer a
+    #: refusal: tests/test_strategies_library.py
     with pytest.raises(store.StoreRefusal, match="not observed"):
         store.unobserve(root, "fade", now=NOW)
     saved(root, "watch", lambda r: r.update(result={"kind": "watch", "template": {}}))

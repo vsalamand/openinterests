@@ -21,6 +21,12 @@ FOUR = dict(FACTS, markets={**FACTS["markets"],
 PRICE = {"metric": "price_change", "order": "highest", "window": "24h"}
 
 
+#: A PROFILE THAT KEPT THE FORMER DEFAULT SET AND AN EMPTY BAR, its « My columns » (metrics mandate §1.5, 2da1addd):
+#: one that kept nothing opens on Explore with the initial filter (Volume ≥ $1M), which none of this scene's markets
+#: passes — what these tests check is the columns and the late capture, not the new profile's view
+KEPT = dict(columns.default(), mine=True, view="mine", scope={"tf": "24h", "types": [], "where": []})
+
+
 def coins(html: str) -> list:
     return re.findall(r'data-coin="([^"]+)"', html.split('<script id="oidata"')[0])
 
@@ -48,7 +54,7 @@ def test_an_indicator_reads_its_candles_at_the_timeframe():
 
 
 def test_no_period_in_a_header_funding_keeps_its_unit_menu():
-    page = board(columns.default()).split('<script id="oidata"')[0]
+    page = board(KEPT).split('<script id="oidata"')[0]
     assert page.count('data-act="window"') == 1 and '>%/yr<' in page
     assert not re.search(r'class="dd"[^>]*>(1h|4h|24h|7d|All)<', page)
 
@@ -120,7 +126,7 @@ def test_the_migration_script_is_dry_unless_asked(tmp_path, monkeypatch, capsys)
 # -- data late (D4) and the empty states ----------------------------------------------------------------------------
 
 def test_a_capture_older_than_fifteen_minutes_is_never_shown_as_current():
-    cfg = columns.default()
+    cfg = KEPT
     fresh = board(cfg, now_ms=CAP["t_ms"] + 14 * 60_000)
     assert coins(fresh) and "Data delayed" not in fresh.split('<script id="oidata"')[0]
     late = board(cfg, now_ms=CAP["t_ms"] + 16 * 60_000)
@@ -129,6 +135,8 @@ def test_a_capture_older_than_fifteen_minutes_is_never_shown_as_current():
     #: SAID AS « NEW ORDERS PAUSED » IS (Vincent, 2026-11-10): the grey pill, never a card
     assert '<div class="gempty" id="oiempty"><div class="ppill"><i></i>Data delayed</div></div>' in late
     assert '"stale":true' in late
+    #: the profile that kept nothing (Explore, the initial filter): late alike, never its rows as current
+    assert '"stale":true' in board(columns.default(), now_ms=CAP["t_ms"] + 16 * 60_000)
 
 
 def test_the_facts_pass_is_fresh_against_now_not_against_an_old_capture():
@@ -159,33 +167,32 @@ def test_the_bar_says_each_filter_measured_on_the_timeframe_chosen():
     import html as _h
     desk = _h.unescape(text(html.split('<div class="gfm">')[0]))
     assert desk.split() [:2] == ["Crypto", "4h"]
-    for said in ("Volume Perps $ ≥ $5M", "Open interest $", "Funding rate %/8h < 0%", "RSI 14 30–70", "+ Filter", "Clear"):
+    #: EACH FILTER SAYS THE PERIOD IT IS MEASURED ON, THE TIMEFRAME CHOSEN (metrics mandate §0quater.4, 2026-11-11:
+    #: « sa période doit rester explicite », 2da1addd) — a criterion's own former window (24h here) never shown
+    for said in ("Volume Perps $ 4h ≥ $5M", "Open interest $", "Funding rate %/8h < 0%", "RSI 14 · 4h 30–70", "+ Filter",
+                 "Clear"):
         assert said in desk, said
     #: one period on the bar, the timeframe's (Vincent, 2026-11-09)
     assert not re.search(r"(1h|24h|7d|1D|1W) ", desk.split(" ", 2)[2])
+    #: ON A PHONE, ONE LINE (Trade Ideas mandate §4.1, d8f0f5f3): the filters an icon with their number, read in their sheet
     phone = html.split('<div class="gfm">')[1]
-    assert "Filters (4)" in text(phone) and phone.count('class="gtag"') == 4
+    assert re.search(r'data-g="sheet" aria-label="Filters"><svg[^>]*>.*?</svg>4</button>', phone) and "gtag" not in phone
     bare = mf.bar({"tf": "24h", "types": [], "where": []})
-    assert "Clear" not in bare and "Filters<" in bare.replace("</button>", "<") and "gtag" not in bare
+    assert "Clear" not in bare and re.search(r'aria-label="Filters"><svg[^>]*>.*?</svg></button>', bare) and "gtag" not in bare
     assert mf.money("1500000000") == "$1.5B" and mf.money("20M") == "$20M" and mf.type_word(["Crypto", "FX", "Stocks"]) == "Crypto +2"
 
 
 def test_the_search_is_in_the_navigation_bar_of_every_page():
     files = ui.pages([], capture=CAP, now_ms=CAP["t_ms"], held={}, bases=BASES, extra=FACTS)
+    #: SEARCH'S PALETTE IN THE TOP BAR (framing 61, lot 3, 4daa8a4b): once on each page, never in Markets' body
     for k in ("index.html", "search.html"):
-        assert files[k].count('class="iconbtn nsearch" href="search.html"') == 1
+        assert files[k].count('class="sfind" href="search.html"') == 1
+        assert files[k].index('class="sfind"') < files[k].index('<div class="page')
     assert 'class="rhead gfh"' in files["index.html"] and 'href="search.html"' not in files["index.html"].split('<div class="page')[1].split('<nav class="tabs">')[0]
-
-
-def test_the_asset_page_left_pane_says_its_scope_back_to_markets():
-    chip = mf.pane_chip(SCOPE)
-    assert 'data-g="sheet"' in chip and "4h · Crypto · 3 filters" in chip
-    assert "24h" in mf.pane_chip(None)
 
 
 # -- in a real browser ---------------------------------------------------------------------------------------------
 
-playwright = pytest.importorskip("playwright.sync_api")
 from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: E402,F401
 
 
@@ -193,14 +200,20 @@ def _bar(p) -> str:
     return p.evaluate("document.getElementById('oifilters').innerHTML")
 
 
+def _served_bar(scene) -> str:
+    """The bar as the server writes it for the setting kept: its view's menu first (metrics mandate §1.5, 2da1addd)."""
+    kept = columns.load(scene.root)
+    return mf.bar(kept["scope"], view=dict(columns.VIEWS)[kept.get("view") or "mine"])
+
+
 def test_the_script_draws_the_bar_exactly_as_the_server(tmp_path, browser):
     scene = Scene(tmp_path)
-    columns.save_scope(scene.root, SCOPE, at_ms=1)
+    scene.keep_scope(SCOPE)
     scene.render()
     p = _open(browser, scene.serve())
     served = _bar(p)
     p.evaluate("oiFilters.draw()")
-    assert _bar(p) == served and "RSI 14 30–70" in served
+    assert _bar(p) == served and "RSI 14 · 4h 30–70" in served
 
 
 def test_a_type_and_a_timeframe_apply_at_once_and_are_kept(tmp_path, browser):
@@ -219,7 +232,7 @@ def test_a_type_and_a_timeframe_apply_at_once_and_are_kept(tmp_path, browser):
     p.wait_for_timeout(300)
     assert columns.load(scene.root)["scope"] == {"tf": "4h", "types": ["Commodities"], "where": []}
     _same_as_the_server(p, scene)
-    assert _bar(p) == mf.bar(columns.load(scene.root)["scope"])
+    assert _bar(p) == _served_bar(scene)
 
 
 def test_a_criterion_from_its_menu_a_preset_and_min_max(tmp_path, browser):
@@ -261,24 +274,32 @@ def test_the_phone_sheet_is_a_draft_until_show_n_markets(tmp_path, browser):
     p.click('.cpop [data-show]')
     p.wait_for_function("oiColumns.config().scope_v")
     assert columns.load(scene.root)["scope"] == {"tf": "24h", "types": ["Crypto"], "where": [{"metric": "oi", "op": "at_least", "v": ["100M"]}]}
-    assert p.inner_text(".gfm .gfil") == "Filters (2)" and p.locator(".gtag").count() == 2
-    #: a tag's × removes its filter
-    p.click('.gtag [data-g="unwhere"]')
+    #: ONE LINE ON A PHONE (Trade Ideas mandate §4.1, d8f0f5f3): the filters an icon with their number, no tags
+    assert p.inner_text(".gfm .gfil") == "2" and p.get_attribute(".gfm .gfil", "aria-label") == "Filters"
+    assert p.locator(".gtag").count() == 0
+    #: a filter is removed in its sheet, a draft again until « Show »
+    p.click('.gfm [data-g="sheet"]')
+    p.click('.cpop [data-pre=""][data-m="oi"]')
+    assert columns.load(scene.root)["scope"]["where"] == [{"metric": "oi", "op": "at_least", "v": ["100M"]}]
+    p.click('.cpop [data-show]')
     p.wait_for_function("!oiColumns.config().scope.where.length")
+    _settled(p)
+    assert columns.load(scene.root)["scope"] == {"tf": "24h", "types": ["Crypto"], "where": []}
+    assert p.inner_text(".gfm .gfil") == "1"
 
 
 def test_a_save_refused_as_older_takes_the_kept_setting_and_says_not_saved(tmp_path, browser):
     scene = Scene(tmp_path)
-    columns.save_scope(scene.root, {"tf": "24h", "types": [], "where": []}, at_ms=1)
+    scene.keep_scope({"tf": "24h", "types": [], "where": []})
     scene.render()
     p = _open(browser, scene.serve())
     v = columns.load(scene.root)["scope_v"]
-    columns.save_scope(scene.root, {"tf": "7d", "types": [], "where": [], "v": v}, at_ms=2)     # another device
+    columns.save_scope(scene.root, {"tf": "7d", "types": [], "where": [], "v": v}, at_ms=3)     # another device
     p.click('.gfd [data-g="tf"]')
     p.click('.cpop [data-tf="4h"]')
     p.wait_for_selector(".oitoast.no")
     assert "Not saved" in p.inner_text(".oitoast") and p.evaluate("oiColumns.config().scope.tf") == "7d"
-    assert columns.load(scene.root)["scope"]["tf"] == "7d" and _bar(p) == mf.bar(columns.load(scene.root)["scope"])
+    assert columns.load(scene.root)["scope"]["tf"] == "7d" and _bar(p) == _served_bar(scene)
 
 
 def test_the_minute_s_refresh_keeps_the_bar_the_page_holds(tmp_path, browser):
@@ -295,17 +316,17 @@ def test_the_minute_s_refresh_keeps_the_bar_the_page_holds(tmp_path, browser):
 def test_another_device_s_scope_brought_by_the_refresh_redraws_the_bar(tmp_path, browser):
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve())
-    columns.save_scope(scene.root, {"tf": "7d", "types": ["Crypto"], "where": []}, at_ms=5)
+    scene.keep_scope({"tf": "7d", "types": ["Crypto"], "where": []}, at_ms=5)
     scene.render()
     new = p.evaluate("fetch('index.html').then(r=>r.text()).then(t=>JSON.parse(new DOMParser().parseFromString(t,'text/html').getElementById('oidata').textContent))")
     p.evaluate("d => oiColumns.refresh(d)", new)
-    assert _bar(p) == mf.bar(columns.load(scene.root)["scope"]) and ">7d<" in _bar(p)
+    assert _bar(p) == _served_bar(scene) and ">7d<" in _bar(p)
 
 
 def test_the_asset_type_row_removed_by_its_cross_never_another_condition(tmp_path, browser):
     scene = Scene(tmp_path)
-    columns.save(scene.root, {"columns": [{"metric": "price_change", "order": "highest", "window": "24h", "type": "Crypto",
-                                           "where": [{"metric": "oi", "op": "at_least", "v": ["1M"]}]}], "phone": 0}, at_ms=1)
+    scene.keep_columns([{"metric": "price_change", "order": "highest", "window": "24h", "type": "Crypto",
+                         "where": [{"metric": "oi", "op": "at_least", "v": ["1M"]}]}])
     scene.render()
     p = _open(browser, scene.serve())
     p.click('[data-col="0"] [data-act="menu"]')
@@ -362,17 +383,24 @@ def test_two_quick_type_taps_are_both_kept_never_said_changed_elsewhere(tmp_path
     assert p.evaluate("oiColumns.config().scope.types") == ["Crypto", "Commodities"] and p.locator(".oitoast").count() == 0
 
 
-def test_two_quick_tag_removals_on_a_phone_both_hold(tmp_path, browser):
+def test_two_quick_removals_on_a_phone_both_hold(tmp_path, browser):
+    """Two saves on a phone, the second tapped while the first is on the network: both kept, never « changed elsewhere ».
+    Since the phone's bar is one line (Trade Ideas mandate §4.1, d8f0f5f3) its filters are removed in their sheet — the
+    first removal is « Show », the second the timeframe tapped at once."""
     scene = Scene(tmp_path)
-    columns.save_scope(scene.root, {"tf": "24h", "types": ["Crypto"], "where": [{"metric": "oi", "op": "at_least", "v": ["1M"]}]},
-                       at_ms=1)
+    scene.keep_scope({"tf": "24h", "types": ["Crypto"], "where": [{"metric": "oi", "op": "at_least", "v": ["1M"]}]})
     scene.render()
     scene.delay = 0.4
     p = _open(browser, scene.serve(), width=400)
-    p.click('.gtag [data-g="unwhere"]')
-    p.click('.gtag [data-g="untype"]')
+    p.click('.gfm [data-g="sheet"]')
+    p.click('.cpop [data-pre=""][data-m="oi"]')
+    p.click('.cpop [data-dty="All"]')
+    p.click('.cpop [data-show]')
+    assert p.evaluate("oiFilters.busy()")                               # the first save still on the network
+    p.click('.gfm [data-g="tf"]')
+    p.click('.cpop [data-tf="4h"]')
     p.wait_for_function("!oiFilters.busy()", timeout=5000)
-    assert columns.load(scene.root)["scope"] == {"tf": "24h", "types": [], "where": []} and p.locator(".oitoast").count() == 0
+    assert columns.load(scene.root)["scope"] == {"tf": "4h", "types": [], "where": []} and p.locator(".oitoast").count() == 0
 
 
 def test_two_quick_column_taps_are_both_kept(tmp_path, browser):
@@ -410,7 +438,7 @@ def _brought(p, scene):
 def test_a_refused_filter_goes_back_to_the_other_device_s_setting_never_erases_it(tmp_path, browser):
     scene = Scene(tmp_path)
     p = _open(browser, scene.serve())
-    columns.save_scope(scene.root, {"tf": "7d", "types": ["Crypto"], "where": []}, at_ms=5)     # the phone
+    scene.keep_scope({"tf": "7d", "types": ["Crypto"], "where": []}, at_ms=5)                   # the phone
     _brought(p, scene)
     assert p.evaluate("oiColumns.config().scope.tf") == "7d"
     p.click('.gfd [data-m="oi"]')
@@ -432,9 +460,9 @@ def test_a_refused_column_goes_back_to_the_other_device_s_columns(tmp_path, brow
     p = _open(browser, scene.serve())
     p.click('[data-col="0"] [data-act="order"]')                                           # a first series
     _settled(p)
-    other = columns.load(scene.root)
-    other["columns"][3]["order"] = "highest"
-    columns.save(scene.root, other, at_ms=CAP["t_ms"] + 10)                                 # the phone
+    other = columns.load(scene.root)["columns"]
+    other[3]["order"] = "highest"
+    scene.keep_columns(other, at_ms=CAP["t_ms"] + 10)                                       # the phone
     _brought(p, scene)
     p.click('[data-col="1"] [data-act="filter"]')
     p.fill(".cpop .pv", "a lot")
@@ -481,7 +509,7 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
         (site / k).write_text(v)
     (site / chart.LIBRARY_FILE).write_text(chart.library())
     (site / "asset" / "btc.html").write_text(asset_page.page(
-        "BTC", capture=CAP, bases=BASES, config=columns.default(), origin=0, states={}, hrefs={},
+        "BTC", capture=CAP, bases=BASES, config=KEPT, origin=0, states={}, hrefs={},
         state={"panel": "prepare", "coin": "BTC", "now": "100000", "draft": {}}, candles=[],
         now_ms=CAP["t_ms"] + 60_000, net="main", extra=FOUR))
 
@@ -512,14 +540,47 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
 # -- the setting kept, never an older page's (Vincent, 2026-11-09) ---------------------------------------------------
 
 def test_a_page_written_before_a_save_shows_the_setting_kept(tmp_path, browser):
-    """Back from an asset, the minute's page still held the column changed a moment ago: it now asks the setting kept."""
+    """Back from an asset, the minute's page still held the column changed a moment ago: it now asks the setting kept —
+    and keeps showing a column on a phone (issue #1342: adopted at the opening, the setting lost the phone's column, none
+    shown at 400 px)."""
     scene = Scene(tmp_path)                                            # the page written now, the default columns
-    kept = columns.default()
-    kept["columns"][1] = {"metric": "volume_usd", "order": "highest", "window": "24h"}
-    columns.save(scene.root, kept, at_ms=CAP["t_ms"] + 5)              # saved after the page was written
+    kept = columns.load(scene.root)["columns"]
+    kept[1] = {"metric": "volume_usd", "order": "highest", "window": "24h"}
+    scene.keep_columns(kept, at_ms=CAP["t_ms"] + 5)                     # saved after the page was written
     p = _open(browser, scene.serve())
     p.wait_for_function("oiColumns.config().columns[1].metric==='volume_usd'", timeout=5000)
     _same_as_the_server(p, scene)
+
+
+def test_a_phone_s_column_gone_from_the_setting_kept_gives_way_to_its_landing_never_to_none(tmp_path, browser):
+    """Issue #1342, its other branch: the phone showed its fourth column; the setting kept since has two — the phone
+    shows one of them (its landing), never none."""
+    scene = Scene(tmp_path)
+    kept = columns.load(scene.root)["columns"]
+    scene.keep_columns(kept[:2], at_ms=CAP["t_ms"] + 5)                 # two columns, saved after the page was written
+    p = scene_browser = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.add_init_script("try{localStorage.setItem('oiTab.mine','3')}catch(e){}")
+    p.goto(scene.serve())
+    p.wait_for_function("oiColumns.config().columns.length === 2", timeout=5000)
+    _settled(p)
+    assert p.evaluate("document.querySelectorAll('.board section.rd.ph').length") == 1
+    scene_browser.close()
+
+
+def test_a_phone_keeps_one_column_through_the_minute_s_refresh_in_place(tmp_path, browser):
+    """Codex's adversarial review of the fix of #1342: the minute's refresh in place adopts the setting too
+    (`oiColumns.refresh`) — without a tab chosen it left the phone with no column. Every adoption keeps the column shown."""
+    scene = Scene(tmp_path)
+    p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.goto(scene.serve())
+    _settled(p)
+    assert p.evaluate("document.querySelectorAll('.board section.rd.ph').length") == 1
+    p.evaluate("oiColumns.refresh(JSON.parse(document.getElementById('oidata').textContent))")
+    _settled(p)
+    assert p.evaluate("document.querySelectorAll('.board section.rd.ph').length") == 1
+    p.close()
 
 
 def _asset_scene(tmp_path):
@@ -537,17 +598,3 @@ def _asset_scene(tmp_path):
     return scene, page
 
 
-def test_the_pane_s_chip_opens_the_filters_over_the_column_and_keeps_them(tmp_path, browser):
-    scene, _page = _asset_scene(tmp_path)
-    url = scene.serve().replace("index.html", "asset/btc.html")
-    p = _open(browser, url)
-    assert p.inner_text("aside.lp .lpf") == "24h"
-    p.click("aside.lp .lpf")
-    assert p.url.endswith("asset/btc.html")                            # never sent back to Markets
-    p.click('.cpop [data-dtf="4h"]')
-    p.click('.cpop [data-dty="Commodities"]')
-    p.click(".cpop [data-show]")
-    _settled(p)
-    assert columns.load(scene.root)["scope"] == {"tf": "4h", "types": ["Commodities"], "where": []}
-    assert p.inner_text("aside.lp .lpf") == "4h · Commodities"
-    assert re.findall(r'data-coin="([^"]+)"', p.inner_html("aside.lp .board")) == ["xyz:GOLD"]

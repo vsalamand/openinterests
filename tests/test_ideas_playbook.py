@@ -1,6 +1,7 @@
-"""TRADE IDEAS, LOT F (`docs/machine/IDEAS-MANDATE.md` §6): the Playbook of the four parts — Active then Inactive, side
-and unit, a switch that observes; the strategies of before listed Inactive, greyed; the fiche; the Builder whose Save
-serves the next ideas, an active strategy's new version served at once."""
+"""TRADE IDEAS, LOT F (`docs/machine/IDEAS-MANDATE.md` §6), as Strategies' lot 4 changed it (framing 61 §4): the library
+lists the strategies, the former ones greyed; the Playbook those followed; the fiche; the Builder whose Save serves the
+next ideas, an active strategy's new version served at once — the user's own strategy, the starting ones the
+platform's."""
 from __future__ import annotations
 
 import json
@@ -27,33 +28,35 @@ def root(tmp_path):
     return tmp_path
 
 
-def _rows(html):
-    return re.findall(r'data-sid="([^"]+)"[^>]*><a[^>]*>[^<]*(?:<small>([^<]*)</small>)?</a>.*?aria-checked="(true|false)"'
-                      r'( disabled)?', html)
-
-
-def test_the_list_active_then_inactive_with_side_and_unit_the_former_greyed(root):
-    store.unobserve(root, "volume-spike-breakout", now=NOW)
-    html = playbook.listing(root)
-    assert html.index(">Active<") < html.index(">Inactive<") < html.index("+ New strategy")
-    assert _rows(html) == [("short-build-up-breakdown", "Short · 4H", "true", ""), ("spot-bid-breakout", "Long · 4H", "true", ""),
-                           ("volume-spike-breakout", "Long · Daily", "false", ""), ("old-one", "", "false", " disabled")]
+def test_the_library_lists_the_simple_strategies_then_the_former_greyed_the_playbook_those_followed(root):
+    """Since lot 4 (framing 61 §4): the library lists every published strategy — the former ones after, greyed, their
+    former Builder kept —; the Playbook only those followed, no creation there."""
+    from openinterests.research.strategies import library
+    store.unfollow(root, "volume-spike-breakout", now=NOW)
+    html = library.page(root).split('class="slib" data-list="archived"')[0]
+    assert re.findall(r'class="slr[^"]*" data-sid="([^"]+)"', html) == [
+        "short-build-up-breakdown", "spot-bid-breakout", "volume-spike-breakout", "old-one"]
+    assert 'href="strategies/old-one/edit/"' in html and html.count('data-follow="') == 3
+    #: THE PLAYBOOK IS « FOLLOWED » (Strategies › Ideas mandate §4): those followed, marked for the toggle
+    assert re.findall(r'data-sid="([^"]+)" data-followed="1"', html) == ["short-build-up-breakdown", "spot-bid-breakout"]
     assert "v1" not in html and "Observed" not in html
 
 
-def test_the_fiche_its_four_parts_its_size_and_not_evaluated(root):
+def test_the_fiche_its_three_parts_by_question_its_size_and_not_evaluated(root):
     html = playbook.fiche(root, "short-build-up-breakdown")
     import html as _html
     text = _html.unescape(re.sub(r"<[^>]+>", "|", html))
-    for words in ("Conditions|", "Positioning|", "Short build-up · 24h", "Price ↓ · OI ↑", "Price|", "Price % · 7d < 0",
-                  "Trigger|",
-                  "4H close below the 20-candle low", "Plan|", "Entry up to 1 % below the trigger close",
-                  "Stop above the trigger candle", "Target 2 R", "Valid 6 candles", "Size|", "Your risk settings",
-                  "Evaluation|", "Not evaluated", "Your trades|"):
+    from openinterests.research.momentum_breakout import readings
+    for words in ("Conditions|", f"{readings.family_name('positioning')}|", "Price ↓ · OI ↑ · 24h", "Price|",
+                  "Price % · 7d < 0",
+                  "Trigger|", "Unit|", "4H", "Breakdown|", "Close below the 20-candle low", "Plan|", "Entry|",
+                  "Up to 1 % below the trigger close", "Stop|", "Above the trigger candle", "Target|", "2 R", "Validity|",
+                  "6 candles", "Size|", "Your risk settings", "Not evaluated", "0 trades"):
         assert words in text, words
+    assert "Short build-up · 24h" not in text                                 # a thesis, never a fact (framing 61 §2)
     assert 'href="strategies/short-build-up-breakdown/duplicate/">Duplicate' in html
     #: NONE, NOTHING TO OPEN (review of the journeys): never the whole Journal behind « 0 › »
-    assert '<span class="pk">Your trades</span><span class="pv">0</span></div>' in html and "/portfolio/journal/" not in html
+    assert "/portfolio/journal/" not in html
 
 
 def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_parts(root):
@@ -67,17 +70,24 @@ def test_the_builder_saves_a_new_strategy_inactive_its_name_written_from_its_par
     assert list(dict.fromkeys(p[0] for p in playbook.parts(v))) == ["Conditions", "Trigger", "Plan"]
 
 
+def _mine(root, ident="mine-one"):
+    """A strategy of the user's own, in service (the starting strategies are the user's)."""
+    e = editor.Editor(root)
+    e.simple(ident, {"name": "Mine one", "fields": dict(FIELDS, direction="long"), "new": True, "active": True})
+    return e
+
+
 def test_save_on_an_active_strategy_serves_its_new_version_at_once(root):
-    e = editor.Editor(root)
-    got = e.simple("spot-bid-breakout", {"name": "Spot bid · Breakout", "fields": dict(FIELDS, direction="long")})
-    assert got["version"] == 2 and store.observed(root)["spot-bid-breakout"] == 2
-    assert [d["version"] for d in ideas.active(root) if d["id"] == "spot-bid-breakout"] == [2]
+    e = _mine(root)
+    got = e.simple("mine-one", {"name": "Mine one", "fields": dict(FIELDS, direction="long", candles="5")})
+    assert got["version"] == 2 and store.observed(root)["mine-one"] == 2
+    assert [d["version"] for d in ideas.active(root) if d["id"] == "mine-one"] == [2]
 
 
-def test_the_switch_observes_and_answers_its_state(root):
-    e = editor.Editor(root)
-    assert e.unobserve("spot-bid-breakout") == {"id": "spot-bid-breakout", "observed": None}
-    assert e.observe("spot-bid-breakout")["observed"] == 1
+def test_the_owner_s_service_switch_answers_its_state(root):
+    e = _mine(root)
+    assert e.unobserve("mine-one") == {"id": "mine-one", "observed": None}
+    assert e.observe("mine-one")["observed"] == 1
 
 
 @pytest.mark.parametrize("bad", [dict(FIELDS, unit="1h"), dict(FIELDS, n="30"), dict(FIELDS, context=[{"reading": "Moon"}]),
@@ -89,10 +99,10 @@ def test_a_field_outside_the_four_parts_is_refused_nothing_written(root, bad):
 
 
 def test_the_pages_are_written_for_each_simple_strategy(root):
-    got = playbook.files(root)
-    assert {"strategies/new/index.html", "strategies/spot-bid-breakout/index.html",
-            "strategies/spot-bid-breakout/simple/index.html"} <= set(got)
-    assert "strategies/old-one/index.html" not in got
+    _mine(root)
+    assert {"strategies/new/index.html", "strategies/index.html", "strategies/spot-bid-breakout/index.html",
+            "strategies/spot-bid-breakout/duplicate/index.html", "strategies/mine-one/simple/index.html"} <= set(got := playbook.files(root))
+    assert "strategies/old-one/index.html" not in got and "strategies/spot-bid-breakout/simple/index.html" in got  # the user's: its Builder
     assert starting.default_name({"direction": "long", "context": [{"reading": "Volume spike"}]}) == "Volume spike · Breakout"
 
 
@@ -149,6 +159,8 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
     import os
     site = tmp_path / "site"
     site.mkdir()
+    #: THE USER'S OWN STRATEGY (lot 4): only its owner has its Builder
+    editor.Editor(root).simple("mine-one", {"name": "Mine one", "fields": FIELDS, "new": True})
     for k, v in {**ui.assets(), **playbook.files(root)}.items():
         (site / k).parent.mkdir(parents=True, exist_ok=True)
         (site / k).write_text(v)
@@ -174,16 +186,20 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
         with sync_playwright() as pw:
             b = pw.chromium.launch(**({"executable_path": os.environ["OI_CHROMIUM"]} if os.environ.get("OI_CHROMIUM") else {}))
             p = b.new_page(viewport={"width": 1280, "height": 900})
-            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/strategies/short-build-up-breakdown/simple/")
-            #: ONE PART, « CONDITIONS » (Vincent, 2026-11-13): its « + Add », Data's families, Price last
+            p.goto(f"http://127.0.0.1:{srv.server_address[1]}/strategies/mine-one/simple/")
+            #: ONE PART, « CONDITIONS » (Vincent, 2026-11-13): its « + Add », Data's families in Data's order and words
+            #: SINCE LOT 4, THE SCREENER: a period and a threshold on each row, « + »
+            from openinterests.research.strategies import picker
+            fams = [q["name"] for q in picker.catalogue()]
             p.click('[data-addto="context"]')
-            assert p.locator("#blayer .rsub").all_inner_texts() == ["Activity", "Positioning", "Flows",
-                                                                     "Risk & liquidity", "Price"]
-            p.click('#blayer [data-add="m:rsi"]')
-            p.fill("#bval", "70")
-            p.click('#blayer [data-sa="1"]')
+            assert p.locator("#blayer .pkg > span:first-child").all_text_contents() == fams
+            p.select_option('[data-pk="m:rsi"] [data-op]', "above")
+            p.fill('[data-pk="m:rsi"] [data-val]', "70")
+            p.click('[data-pk="m:rsi"] [data-pkadd]')
+            p.click("#bsx")
             assert "RSI 14" in p.inner_text("#rsec-conditions") and "24h · > 70" in p.inner_text("#rsec-conditions")
-            assert p.locator("#rsec-conditions .rfam").all_inner_texts() == ["Positioning", "Price"]
+            assert p.locator("#rsec-conditions .rfam").all_text_contents() == [
+                q["name"] for q in picker.catalogue() if q["id"] in ("price", "positioning")]
             p.click('[data-plan="stop"]')
             p.click('#blayer [data-seg="kind"] [data-v="extreme_n"]')
             p.fill("#bval", "10")
@@ -194,8 +210,9 @@ def test_the_builder_of_the_validated_components_adds_a_measure_of_data_and_a_st
             b.close()
     finally:
         srv.shutdown()
-    path, body = posted[-1]
-    assert path == "/api/strategies/short-build-up-breakdown/simple"
+    #: THE SAVE, among the cards' and the screener's counts (lot 4 review: « N of M markets now »)
+    path, body = [x for x in posted if x[0] != "/api/strategies/counts"][-1]
+    assert path == "/api/strategies/mine-one/simple"
     f = body["fields"]
     assert f["stop"] == {"kind": "extreme_n", "n": "10"} and f["context"][-1] == {"metric": "rsi", "window": "24h",
                                                                                  "op": "above", "value": "70"}

@@ -1,6 +1,6 @@
 """THE ACCOUNT'S PAGES DRAWN FOR A DESKTOP (Vincent, 2026-11-10: « oui » to pages, never a window over another): Risk,
-Set my risk, Settings and Notifications one centred column of Notifications' width; Set my risk's Continue under its
-field; Notifications in Settings' frame, « ‹ Back » and its title. A phone unchanged."""
+Set my risk and Notifications one column of Notifications' width, Risk and Settings on the page's width (framing 61,
+N2); Set my risk's Continue under its field; Notifications in Settings' frame, « ‹ Back » and its title."""
 from __future__ import annotations
 
 from decimal import Decimal as D
@@ -9,13 +9,14 @@ from openinterests.research.momentum_breakout import portfolio_page, profile_pag
 from openinterests.research.strategies import notifications_page
 
 
-def test_risk_and_settings_are_the_column_of_the_account_s_pages():
+def test_risk_and_settings_are_on_the_page_s_width_under_the_tabs():
+    """Framing 61, N2: Risk and Settings on the page's width, no longer the account's narrow column."""
     risk = profile_page.risk_page(alloc=D(500), dd=D(50), risk={"mode": "pct", "value": D(1)}, account=None)
     settings = profile_page.settings_page(address=None)
     #: PORTFOLIO'S TABS, NEVER A WAY BACK OF ITS OWN (Vincent, UX-I2: « fais comme sur pump.fun ou Hyperliquid »)
     #: PORTFOLIO'S TABS, ONE PLACE ON EVERY PAGE (review of the journeys): before the page's column, never inside it
-    assert portfolio_page.nav("Risk") + '<div class="pfo oacct">' in risk and "‹ Back" not in risk
-    assert '<div class="pfo oacct">' in settings
+    assert portfolio_page.nav("Risk") + '<div class="pfo pfr">' in risk and "‹ Back" not in risk
+    assert '<div class="pfo pfs">' in settings and "oacct" not in risk + settings
 
 
 def test_set_my_risk_is_in_the_column_and_its_continue_under_the_field_on_a_desktop():
@@ -27,6 +28,7 @@ def test_set_my_risk_is_in_the_column_and_its_continue_under_the_field_on_a_desk
 
 
 def test_notifications_is_in_settings_frame_never_a_round_button_of_its_own():
-    page = notifications_page.page(prefs={"mode": "close", "times": [], "days": [], "excluded": []}, strategies=[])
+    #: ONE FOLLOW SETTING (Vincent, 2026-11-14): the page takes the preference alone, no strategy list
+    page = notifications_page.page(prefs={"mode": "close", "times": [], "days": []})
     assert portfolio_page.nav("Settings") + '<div class="pf"><div class="ptitle">Notifications</div>' in page
     assert 'class="backbtn"' not in page

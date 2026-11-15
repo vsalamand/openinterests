@@ -21,6 +21,12 @@ def _plan():
     return idea_card.plan_of(_idea())
 
 
+def _living(s) -> dict:
+    """An idea closed at the scene's last hour, living ten hours more."""
+    h = 3_600_000
+    return {"close_ms": s.now_ms() // h * h, "valid_until_ms": s.now_ms() + 10 * h}
+
+
 def test_use_this_plan_prepares_a_limit_at_the_bound_with_its_origin():
     p = _plan()
     assert {k: p[k] for k in ("direction", "kind", "entry", "stop", "target")} == {
@@ -88,8 +94,9 @@ def test_use_this_plan_to_the_order_end_to_end_the_trade_keeps_its_idea(tmp_path
     from tests.test_asset_page import scene
     from tests.test_trade_block_never_blocked import _send
     s = scene(tmp_path)
+    #: AN IDEA STILL LIVING (framing 61 §5.3: one ended is refused at Confirm), closed at the scene's last hour
     idea = _idea("long", coin="AVAX", id="spot-bid-breakout-AVAX-1", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"})
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
     assert s.desk.prepare("AVAX", idea_card.plan_of(idea))["ok"]
     q = s.desk.asset("AVAX")["figures"]["quote"]
     assert s.desk.place("AVAX", q["id"])["ok"]
@@ -105,7 +112,8 @@ def test_the_card_says_the_funding_only_when_it_pays_a_tenth_of_r_a_day_or_more(
     #: NATGAS's 0.0683 %/h: 0.000683 × 24 × 3.632 / 0.092 ≈ 0.6R a day
     html = idea_card.block("xyz:GOLD", [long], {"funding": "0.000683"}, mark="3.6389", chosen=None, use=False)
     #: AS HYPERLIQUID SAYS IT (Vincent, UX-I2): one signed amount, red when it is paid
-    assert "Funding</span><b class=\"neg\">−0.6R/day</b>" in html
+    #: MAINNET'S RATE, NAMED ON TESTNET (Vincent, 2026-11-14)
+    assert re.search(r'(Mainnet f|F)unding</span><b class="neg">−0\.6R/day</b>', html)
     for rate in ("-0.000683", "0.00001", None):                         # received, under 0.1 R, not read
         assert "Funding" not in idea_card.block("xyz:GOLD", [long], {"funding": rate}, mark="3.6", chosen=None, use=False)
 
@@ -120,9 +128,10 @@ def test_the_block_says_the_funding_per_day_of_an_open_position_and_the_order_s_
     assert asset_page.funding_row(None, fig, "long") == "" and asset_page.funding_row("0.0001", {}, "long") == ""
 
 
-def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_cancelled(tmp_path, sdk_types):
+def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_the_idea_s_end(tmp_path, sdk_types):
     """« Use this plan » on a Long whose ask is under its bound: the order fills at once, never beyond the bound — its
-    figures « ≈ » at the quote; the block says « Order · Good till cancelled »."""
+    figures « ≈ » at the quote; the block says « Order · Limit · until » the idea's end (framing 61 §5.2, amendment 2:
+    it said « Good till cancelled »)."""
     from decimal import Decimal as D
     from tests.test_asset_page import scene
     s = scene(tmp_path)
@@ -133,7 +142,8 @@ def test_a_limit_the_book_reaches_is_estimated_at_the_quote_and_rests_until_canc
     fig = st["figures"]
     assert fig.get("at_quote") is True and D(fig["quote"]["book"]) < D("100")
     page = s.desk.asset_page("avax")
-    assert re.search(r"<span>RR</span><b class=\"\">≈ ", page) and "<span>Order</span><b class=\"\">Good till cancelled" in page
+    assert re.search(r"<span>RR</span><b class=\"\">≈ ", page) and "Limit · until <time" in page
+    assert "Good till cancelled" not in page
 
 
 def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):
@@ -141,7 +151,7 @@ def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):
     from tests.test_trade_block_never_blocked import _send
     s = scene(tmp_path)
     idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
-                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"})
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
     s.desk.prepare("AVAX", idea_card.plan_of(idea))
     s.desk.place("AVAX", s.desk.asset("AVAX")["figures"]["quote"]["id"])
     _send(s)
@@ -149,19 +159,38 @@ def test_the_order_and_the_position_say_their_idea(tmp_path, sdk_types):
     assert "<span>Origin</span><b class=\"\">Spot bid · Breakout</b>" in s.desk.asset_page("avax")
 
 
-def test_data_s_readings_wait_hidden_for_the_book_alone():
+def test_data_s_book_alone_waits_blurred_for_the_browser():
+    """Framing 61, §2 (review 2, IMPORTANT 1): the book's depth is the browser's — until it is read, Book & funding shows
+    the blurred placeholder, with the words of each outcome ready; « Not available » only if the read fails."""
     from openinterests.research.momentum_breakout import asset_page
-    html = asset_page.readings_block({"type": "Crypto"}, books=True)
-    assert 'class="dfam dread"' in html and " hidden>" in html.split('class="dfh"')[0]
+    html = asset_page.data_tab("AVAX", {"type": "Crypto"}, oi_total=None, capture={}, cvd_pair=None,
+                               books="binance-spot:AVAXUSDT")
+    book = html.split('data-q="book"')[1]
+    assert '<span class="s usual" data-iq="book" data-cut="0" data-up="More bids than asks"' in book
+    assert '<span class="w oi-sk" aria-busy="true">' in book.split("</summary>")[0] and 'data-fail="Not available"' in book
 
 
 def test_past_the_stop_no_plan_to_use_and_no_order_that_opens_beyond_it(tmp_path, sdk_types):
     """Independent review of UX-I2 (mandate §5.4): the price past the stop, « Use this plan » is not offered; a limit
     that would fill beyond its stop is refused with the existing reason, nothing to place."""
     html = idea_card.block("xyz:GOLD", [_idea()], {}, mark="3995", chosen=None, use=True)
-    assert "Use this plan" not in html and "RR · gross</span><b>—" in html
+    assert "Copy trade" not in html and "RR · gross</span><b>—" in html
     from tests.test_asset_page import scene
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"direction": "long", "kind": "limit", "entry": "10.9", "stop": "10.6", "target": "12"})
     st = s.desk.asset("AVAX")
     assert st["why"].startswith("the price is not above the stop") and not (st["figures"] or {}).get("quote")
+
+
+def test_the_ticket_s_funding_line_is_kept_when_the_ticket_is_drawn_again_in_place(tmp_path, sdk_types):
+    """SERVED a77eac4f, 2026-11-14: the ticket's « Funding » row (§5.3, before Place order) was on the page and gone from
+    the panel the page draws again in place — after « Use this plan », a side, a price, the 10 s requote —, the view
+    rendering the panel without the asset's funding rate. Both now say the same row, from the same capture."""
+    from tests.test_asset_page import scene
+    s = scene(tmp_path)
+    idea = _idea("long", coin="AVAX", id="i", name="Spot bid · Breakout", strategy="spot-bid-breakout",
+                 plan={"entry": "10.2", "stop": "10", "target": "12", "r": "2"}, **_living(s))
+    s.desk.prepare("AVAX", idea_card.plan_of(idea))
+    row = re.search(r'<div class="hr"><span>Mainnet funding</span>.*?</div>', s.desk.asset_page("avax")).group(0)
+    assert "/day</b>" in row
+    assert row in s.desk.asset_view("AVAX")["panel"]
