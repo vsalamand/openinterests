@@ -4,6 +4,7 @@ prices, the moves' levels; the left pane at the price of the network the order g
 Move Target with the same proposed prices as Set Target."""
 from __future__ import annotations
 
+import pytest
 import re
 from decimal import Decimal as D
 
@@ -20,6 +21,8 @@ def _page(s, tmp_path, browser, assisted=None, width=1280):
     return srv, p
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_chart_s_axis_and_legend_write_prices_as_everywhere_else(tmp_path, sdk_types, browser):
     from tests.test_asset_chart_in_place import _candles
     s = scene(tmp_path)
@@ -33,6 +36,8 @@ def test_the_chart_s_axis_and_legend_write_prices_as_everywhere_else(tmp_path, s
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     opt = lambda name, price: {"name": name, "price": price, "words": name, "unit": "4h", "close_ms": 0}
@@ -44,6 +49,8 @@ def test_the_proposed_prices_are_written_as_the_panel_writes_them(tmp_path, sdk_
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_left_pane_reads_the_price_of_the_order_s_network(tmp_path, sdk_types, browser):
     """Review 44, D1 (BLOCKER): the left pane said Mainnet's $77,546 beside the header's Testnet $76,629. A market
     Testnet does not trade (D1, 2026-11-07 — BTC is not in the scene double's listing) reads the main network's: one
@@ -72,6 +79,8 @@ def test_a_position_s_lines_are_named_entry_stop_loss_target(tmp_path, sdk_types
                                                                 ("Target", "Target")]
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_types, browser):
     """Vincent, 2026-11-03: « quand je clique sur Move Target […] je m'attends au moins à avoir les mêmes infos que quand
     je set la target »."""
@@ -100,6 +109,8 @@ def test_move_target_offers_the_proposed_prices_with_their_gain(tmp_path, sdk_ty
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_a_price_keeps_its_figures_across_an_order_of_magnitude_on_every_surface(tmp_path, sdk_types, browser):
     """Review of 4156e29e: 0.099999 read « $0.099999 » in the menu and « $0.10000 » on a chart fixed at five decimals.
     Every surface writes each price at its own precision — Hyperliquid's five significant figures —, so an executable

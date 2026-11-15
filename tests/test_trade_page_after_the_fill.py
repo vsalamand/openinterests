@@ -92,6 +92,7 @@ SEEN = """() => ({plan: !!document.querySelector('[data-kind="plan"]'),
 
 
 @pytest.mark.render
+@pytest.mark.journey
 def test_on_the_trade_page_the_position_card_replaces_the_trade_card_and_the_status_says_open(tmp_path, sdk_types):
     playwright = pytest.importorskip("playwright.sync_api")
     from openinterests.research.momentum_breakout import ui

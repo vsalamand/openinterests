@@ -331,6 +331,7 @@ def test_the_end_s_day_is_said_only_when_it_is_not_today():
 
 @pytest.mark.render
 @pytest.mark.parametrize("width", [1280, 400])
+@pytest.mark.journey
 def test_the_idea_ticket_s_rows_hold_on_one_line_and_their_infos_open(tmp_path, sdk_types, browser, width):
     import re
     from tests.test_asset_page import Served

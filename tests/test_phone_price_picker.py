@@ -4,6 +4,7 @@ part of the screen, the chart above it in view): its name and × on top, the pri
 under it; the page under it does not move. A computer keeps its menu."""
 from __future__ import annotations
 
+import pytest
 import re
 
 from openinterests.research import manual
@@ -11,6 +12,8 @@ from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the f
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_on_a_phone_the_stop_is_chosen_on_a_full_screen(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     srv = Served(s, tmp_path)

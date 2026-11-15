@@ -4,6 +4,7 @@ change moves the chart's lines and boxes on the same chart, never a new one; the
 entry shows the price now, live; on a computer the price is chosen in a centred window."""
 from __future__ import annotations
 
+import pytest
 import re
 from decimal import Decimal as D
 
@@ -51,6 +52,8 @@ def test_a_change_moves_the_lines_on_the_same_chart(tmp_path, sdk_types, browser
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_lines_say_stop_loss_and_target(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
@@ -84,6 +87,8 @@ def test_a_market_quote_is_requoted_while_seen(tmp_path, sdk_types, browser):
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_on_a_computer_the_price_is_chosen_over_the_trade_column(tmp_path, sdk_types, browser):
     """D2 (Vincent, 2026-11-07): on a computer the window stands over the trade column — the chart, its axis and the
     Fib drawn left in view —, its title says the order."""
@@ -188,6 +193,8 @@ def test_a_line_s_name_is_never_over_the_legend(tmp_path, sdk_types, browser):
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_candle_just_closed_takes_its_final_values(tmp_path, sdk_types, browser):
     """Review of 7e47e538: once a live tick opened the new candle, the minute's read began at it — the candle just
     closed kept its provisional values. It is read again: its final values, volume with them, on the same chart, the
@@ -249,6 +256,8 @@ def test_the_candle_just_closed_takes_its_final_values(tmp_path, sdk_types, brow
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_a_late_answer_never_fills_another_menu(tmp_path, sdk_types, browser):
     """Review of aae5a2a4: Stop opened, then Target before Stop's proposed prices came — Stop's levels filled Target's
     menu and their choice was sent as the Target. Since 2026-11-06 the windows share the page's opening read (Vincent:

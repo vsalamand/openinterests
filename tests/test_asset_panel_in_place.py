@@ -3,6 +3,7 @@ market, ça recharge la page. Ça devrait être interactif » — and no feedbac
 once; the desk's answer replaces the panel and redraws the chart's prices — the page is never reloaded."""
 from __future__ import annotations
 
+import pytest
 import re
 from decimal import Decimal as D
 
@@ -21,6 +22,8 @@ def _open(s, tmp_path, browser):
     return srv, p
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_short_limit_and_a_stop_answer_without_reloading(tmp_path, sdk_types, browser):
     s = scene(tmp_path)
     srv, p = _open(s, tmp_path, browser)
@@ -53,6 +56,8 @@ def test_a_tap_shows_its_choice_before_the_desk_answers(tmp_path, sdk_types, bro
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_one_press_then_the_order_on_the_book_without_reloading(tmp_path, sdk_types, browser):
     """Vincent, 2026-11-03: « il faut que ça se fasse directement dans la page » — one press (§0septies.2), then the order
     resting: the block, the chart follow in place."""
@@ -113,6 +118,8 @@ def test_a_network_failure_reads_the_desk_s_state_back(tmp_path, sdk_types, brow
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_the_unit_read_is_kept_when_a_price_is_set(tmp_path, sdk_types, browser):
     """Review of #1185 (IMPORTANT): the chart went back to 4H at each answer."""
     import json as _json
@@ -136,6 +143,8 @@ def test_the_unit_read_is_kept_when_a_price_is_set(tmp_path, sdk_types, browser)
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_an_older_view_never_replaces_a_newer_one(tmp_path, sdk_types, browser):
     """Review of 5001f57e (IMPORTANT): an older answer of `view()` could replace the newer state. Every read is numbered;
     only the latest asked is drawn — here an act's read held, a follow-up's newer one drawn, then the older arriving
@@ -279,6 +288,8 @@ def test_the_bottom_button_navigates_and_is_never_left_busy(tmp_path, sdk_types,
     srv.server.shutdown()
 
 
+@pytest.mark.render
+@pytest.mark.journey
 def test_place_order_in_flight_is_never_offered_again_by_an_older_read(tmp_path, sdk_types, browser):
     """Independent review of 1616b18b (IMPORTANT, demonstrated in the harness): a read could draw an enabled Place order
     while it was being sent. No read while an act is in flight; older ones ignored."""
