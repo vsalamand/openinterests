@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "0503fbadfec662faf202d4224cd84cf9413110e71ccf609556453aeb7cde5939",
-  "asset-empty": "3b4925926741eceed56945210e5e5f162e23724f8ae2f522a46220d8bc073bbd",
-  "asset-history": "1498d9d801c012b958909243a70a893edb12b5f4cbd0c1cb61031ea336d11297",
-  "asset-order-on-the-book": "a13b87b7118ca8e13a89fe47f4332149e0f513d964b3ea788cb46801125af706",
-  "asset-position": "8d44f2bcaa0c3355799cd20503d5d267b581a9aa8f042c3f2c25b7dd429cc966",
-  "asset-prepared": "9637ff9b84e26462d4d09599f4b0fc52344d48b51e8151c1464e5f6126776395"
+  "asset-confirm": "9dc71b82cc0df31394bb8a7060c7e01427997a221f4ec7fa86a16c89cacb4cd6",
+  "asset-empty": "834ce7681e8f6285d9c94e0d81521baadf594386c00fbeb14ec3728598762a1d",
+  "asset-history": "6419e5d5842b66d8c81430fbc70a7405813f0f13261ff2e4b6e9cd972d56329a",
+  "asset-order-on-the-book": "38c5000c20720e5695540da29afd35d363c95f094bddf6f4f102685fb860ab41",
+  "asset-position": "2ba123109bd04ab18a913142cdad111e192dc894f7eaf756b830d2280ec1d326",
+  "asset-prepared": "6b52b8b134f3ed3888e0cde9054a837b2db00e80af96df1c0d55da67daad6398"
  },
  "validated": {
   "by": "Vincent",
@@ -362,6 +362,22 @@
   ],
   "from": "PR #1334, Vincent's trial of the idea → trade journey (https://claude.ai/artifact/UkFpkw3RrAr4om9cV5WvHb, reviews/64): the idea card folds and unfolds; « Copy trade » and the ticket's act and mark in the side's colour; an ended idea's card with its result in R, its plan and its why; time left; Ideas, the asset's list and cards show the strategies followed; each Ideas column with Markets' column header and its side's strategies' menu",
   "head": "3455eada",
+  "status": "validated by Vincent, 2026-11-15"
+ },
+ "ui-corrections-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« Je valide l’en-tête « Market data · Mainnet » et le tableau Position présentés. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "branch fix/ui-mainnet-data-position-legend, screens u1-header and u2-position (openinterests-reviews 65-rapidite-correctifs)",
+  "head": "20a72cee",
   "status": "validated by Vincent, 2026-11-15"
  }
 }
