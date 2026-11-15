@@ -182,6 +182,9 @@ ordinaire. S'il est matériel, il va dans les arbitrages.
 
 ## 6. Noter et conclure en une passe
 
+La page présentée porte l'encadré « Ce que j'ai vérifié » de `docs/LIVRAISON.md`, « Avant de présenter à Vincent — la
+liste » (neuf lignes `data-check`) ; le hook de publication refuse la page sans lui.
+
 Joindre l'auto-revue au dossier de revue (`REVIEW.md` dans `openinterests-reviews`), puis la citer dans la PR qui livre
 les écrans :
 
