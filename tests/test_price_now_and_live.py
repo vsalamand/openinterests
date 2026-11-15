@@ -1,0 +1,150 @@
+"""AN ASSET'S PRICE AT ONCE, THEN LIVE (Vincent, 2026-11-15: « GO pour le prix immédiat et vivant, le préchargement
+borné et la priorité basse du rendu […] Le prix initial doit être récent, horodaté, issu du bon réseau et conserver sa
+définition actuelle. Aucun repli silencieux vers Mainnet. »):
+- the page carries the order network's price the desk has just read for it — its mid, `allMids`' definition, the one
+  the stream then shows —, dated by its read, never older than the display's few seconds; no such read, the skeleton as
+  before, never Mainnet's price in its place;
+- the stream confirms it (`activeAssetCtx`, `allMids`, the same mid); a price never confirmed is withdrawn (« — ») 15 s
+  after its read;
+the asset's own ticks, the row read ahead and the render's priority: `test_price_live_ticks.py`."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal as D
+
+import pytest
+
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+def _kst(page: str) -> str:
+    return page.split('<div class="kst">')[1].split("</div>")[0]
+
+
+def test_the_header_carries_the_testnet_mid_the_desk_just_read_dated(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")                       # its mid, not its mark (10.5): `allMids`' definition
+    head = _kst(s.desk.asset_page("avax"))
+    assert "<em>Testnet mark</em>" in head and "oi-sk" not in head
+    assert re.search(rf'<span data-px data-seed data-at="{s.now_ms()}">\$10\.470</span>', head), head
+
+
+def test_no_testnet_mid_the_skeleton_never_mainnet_s_price(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = None                             # an empty book: no mid
+    head = _kst(s.desk.asset_page("avax"))
+    assert 'oi-sk" aria-busy="true" data-px' in head and "$10.500" not in head      # 10.5: the capture's, Mainnet's
+
+
+def test_a_read_older_than_the_display_s_few_seconds_is_never_served():
+    from openinterests.research.machine.l4 import service
+    assert service.TESTNET_FRESH_MS == 5_000
+
+
+def test_the_desk_serves_only_a_fresh_read_from_its_cache_never_a_new_one(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    svc = s.tn.sc.service
+    assert svc.display_mids() is None                           # nothing read yet: none, and no read made for it
+    s.desk.asset_page("avax")
+    reads = len(s.tn.book.calls) if hasattr(s.tn.book, "calls") else None
+    mids, at = svc.display_mids()
+    assert mids["AVAX"] == "10.5" and at == s.now_ms()
+    s.tn.sc.t += 6                                              # six seconds on: too old for the page
+    assert svc.display_mids() is None
+    assert reads is None or len(s.tn.book.calls) == reads
+
+
+def test_the_ticket_s_testnet_price_too_at_the_page_and_drawn_again_in_place(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    page = s.desk.asset_page("avax")
+    row = page.split("<span>Testnet price</span>")[1][:200]
+    assert re.search(r'<span data-px data-seed data-at="\d+">\$10\.470</span>', row), row
+    panel = s.desk.asset_view("AVAX")["panel"]
+    assert re.search(r'Testnet price</span>.{0,40}<span data-px data-seed data-at="\d+">\$10\.470</span>', panel), panel
+
+
+def test_the_page_seeds_its_network_s_mids_for_its_other_rows(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax")
+    seed = re.search(r"window\.oiNow=(\{.*?\});", page)
+    assert seed, "no seed"
+    import json
+    got = json.loads(seed.group(1))
+    assert got["net"] == "test" and got["at"] == s.now_ms() and got["now"] == s.now_ms() and got["mids"]["AVAX"] == "10.5"
+
+
+def test_the_price_reads_as_the_stream_writes_it():
+    from openinterests.research.momentum_breakout import ui
+    #: `ui.price_text`, the stream's `money` (LIVE_JS): five significant figures, six decimals at most
+    for x, said in (("62994.5", "$62,995"), ("10.47", "$10.470"), ("0.058587", "$0.058587"), ("1.2345678", "$1.2346")):
+        assert ui.price_text(D(x)) == said, x
+
+
+FAKE_WS = """
+window.__ws = [];
+window.WebSocket = function (url) { var me = this; this.url = url; this.sent = []; __ws.push(this);
+  setTimeout(function () { me.onopen && me.onopen(); }, 0); };
+WebSocket.prototype.send = function (x) { this.sent.push(JSON.parse(x)); };
+WebSocket.prototype.close = function () {};
+window.__push = function (net, msg) { __ws.forEach(function (w) {
+  if (w.url.indexOf(net === "test" ? "testnet" : "api.hyperliquid.xyz") >= 0 && w.onmessage) w.onmessage({data: JSON.stringify(msg)}); }); };
+"""
+HEADER = "document.querySelector('.kst [data-px]')"
+
+
+def _open(browser, srv, s, width=1280):
+    p = browser.new_page(viewport={"width": width, "height": 900})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    p.add_init_script(FAKE_WS)
+    p.clock.install(time=s.now_ms() / 1000)                     # the browser's clock, the desk's
+    p.goto(srv.url())
+    return p
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_the_price_is_there_at_once_then_follows_the_asset_s_own_ticks(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    srv = Served(s, tmp_path)
+    try:
+        p = _open(browser, srv, s)
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
+        assert p.evaluate(f"{HEADER}.hasAttribute('data-seed')")
+        #: ITS OWN CONTEXT, on its own network, beside allMids
+        p.wait_for_function("__ws.some(function (w) { return /testnet/.test(w.url) && w.sent.length >= 2; })")
+        subs = p.evaluate("__ws.filter(function (w) { return /testnet/.test(w.url); })[0].sent.map(function (x) { return x.subscription; })")
+        assert {"type": "activeAssetCtx", "coin": "AVAX"} in subs and {"type": "allMids"} in subs
+        p.evaluate("window.__mid = []; document.addEventListener('oi-mid', function (e) { __mid.push(e.detail); })")
+        p.evaluate("__push('test', {channel: 'activeAssetCtx', data: {coin: 'AVAX', ctx: {midPx: '10.61', markPx: '10.6'}}})")
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.610"
+        assert not p.evaluate(f"{HEADER}.hasAttribute('data-seed')")
+        #: an allMids snapshot right after never takes a fresher tick back
+        p.evaluate("__push('test', {channel: 'allMids', data: {mids: {AVAX: '10.40'}}})")
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.610"
+        #: the page's price event carries it, the chart's last candle follows it there (`chart.py`, « oi-mid »)
+        assert {"net": "test", "mids": {"AVAX": "10.61"}} in p.evaluate("__mid")
+        p.close()
+    finally:
+        srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_price_the_stream_never_confirmed_is_withdrawn_15_s_after_its_read(tmp_path, sdk_types, browser):
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    srv = Served(s, tmp_path)
+    try:
+        p = _open(browser, srv, s)
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
+        p.clock.fast_forward(13_000)
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"        # 13 s after its read: still recent
+        p.clock.fast_forward(3_000)
+        assert p.evaluate(f"{HEADER}.textContent") == "—"          # 16 s, never confirmed: withdrawn
+        #: the ticket's, the same price, the same fate
+        assert p.evaluate("[].map.call(document.querySelectorAll('#oiprep [data-px]'), function (e) { return e.textContent; })") == ["—"]
+        p.close()
+    finally:
+        srv.server.shutdown()

@@ -38,7 +38,7 @@ def signal_line(strategy: "dict | None", now_ms: int) -> str:
     return f'<div class="sigl">{" · ".join(p for p in parts if p)}</div>'
 
 
-def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False) -> str:
+def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: bool = False, now_px=None) -> str:
     """PUMP.FUN'S COIN HEADER: the asset and its pill while a trade holds it; Mark, live, with its 24h change; the 24h
     volume; the open interest; the funding per hour and its APR; the next funding's countdown — Hyperliquid pays every
     hour. A value not read: the placeholder."""
@@ -60,7 +60,8 @@ def head(coin: str, f: "dict | None", *, side: "str | None" = None, live_mark: b
         #: THE ORDER NETWORK'S MARK, NEVER ANOTHER'S FIRST (review of the journeys, 2026-11-12: on Testnet the page drew
         #: Mainnet's capture, then the live Testnet price — two prices in two seconds, the P&L on the wrong one):
         #: `live_mark`, loading until the order network's own price arrives
-        mark = (ui.skeleton("span", attrs=" data-px") if live_mark
+        #: AT ONCE, THE MID THE DESK HAS JUST READ ON IT, dated (Vincent, 2026-11-15; `ui.seeded`, `now_px`)
+        mark = (ui.seeded(now_px, coin) if live_mark
                 else f'<span data-px>{h(ui.price_text(f["mark"]))}</span>')
         #: THE CHART'S NETWORK NAMED WITH ITS PRICE (Vincent, 2026-11-14; independent review: the legend alone said it):
         #: « Testnet mark » while the page reads Testnet's — a market Testnet does not trade keeps « Mark », Mainnet's
@@ -519,7 +520,7 @@ def prepare_panel(state: dict) -> str:
     #: price »); on Mainnet nothing is named
     from . import network
     if network.two_networks():
-        out += _hr("Testnet price", ui.skeleton("span", attrs=" data-px"))
+        out += _hr("Testnet price", ui.seeded(state.get("now_px"), state["coin"]))
     #: A MARKET HAS NO ENTRY LINE (Vincent on the C2 page, 2026-11-05: « on dit juste qu'on achète au prix actuel »):
     #: Market buy says it; its fill is the book's at the press, not a figure to show — its RR (≈) and Risk (≤) say the rest
     if limit:
@@ -658,7 +659,7 @@ def confirm_panel(state: dict) -> str:
     rows = _hr("Order", order)
     #: A MARKET ORDER CONFIRMED AT THE PRICE NOW, as it was prepared (independent review of df7f6d4b: the « ≥ » bound
     #: came back at Review order) — the page's live price
-    rows += _hr("Entry", h(card.get("entry") or "—") if limit else ui.skeleton("span", attrs=" data-px"))
+    rows += _hr("Entry", h(card.get("entry") or "—") if limit else ui.seeded(state.get("now_px"), state.get("coin") or ""))
     rows += _hr("Stop", h(card.get("stop") or ui.price_text(D(m["stop"])) if m.get("stop") else "—"))
     rows += _hr("Target", h(ui.price_text(D(m["target"]))) if m.get("target") else DASH)
     rows += _hr("RR", h(m.get("rr") or "—"))
@@ -1239,7 +1240,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
-         order_mark=None) -> str:
+         order_mark=None, now_px=None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
     — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
@@ -1317,9 +1318,11 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: FROM THE JOURNAL, ON A PHONE, THE TRADE CHOSEN BEFORE A NEW PREPARATION (UX-M1 t8c; objection 4): its History
     #: then the panel; from anywhere else the panel first (a6)
     first = " hfirst" if active == "History" else ""
-    body = (left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
-            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
-            f'<div class="dside">{block}{ticket(state, f)}</div><div class="dpos">{below}</div></div></div></div>'
+    #: THE ORDER NETWORK'S MIDS JUST READ SEED THE PAGE'S OTHER PRICES OF THAT NETWORK (`ui.seed_script`, its rows)
+    body = (ui.seed_script(now_px, "test", now_ms)
+            + left + f'<div data-net="{h(net)}" data-coin="{h(coin)}"><div class="v6"><div class="dgrid{first}">'
+            f'<div class="dchart">{head(coin, f, side=side, live_mark=net == "test" and coin not in off, now_px=now_px)}{signal_line(state.get("strategy"), now_ms)}{chart_html(p)}</div>'
+            f'<div class="dside">{block}{ticket(dict(state, now_px=now_px), f)}</div><div class="dpos">{below}</div></div></div></div>'
             #: ON A PHONE, THE PANEL'S ACT STAYS IN REACH (mandate §7, criterion 3; UX-M1 a9): once its button leaves the
             #: screen, the same button at the bottom, above the tabs — the same press, never another
             #: A NAVIGATION, NEVER THE SEND (§0octies, A): it brings the block back on screen

@@ -65,7 +65,8 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     page = s.desk.asset_page("avax")
     panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
     t = text(panel)
-    assert "Long Short Market buy Limit buy Testnet price Stop Set › Target Set ›" in t  # a Market: no Entry line
+    #: a Market: no Entry line; the order network's price at once, the desk's own read (Vincent, 2026-11-15)
+    assert "Long Short Market buy Limit buy Testnet price $10.500 Stop Set › Target Set ›" in t
     #: « At the stops after » only when it says something (manual trade mandate §0octies); one press, closed till set
     assert "RR — Risk — Size — Leverage —" in t and "At the stops after" not in t
     assert 'data-go="place" disabled' in panel

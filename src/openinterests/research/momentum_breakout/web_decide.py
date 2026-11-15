@@ -1185,7 +1185,16 @@ class Desk:
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
                                from_ideas=from_ideas, followed=idea_list.followed(root),
-                               order_mark=self._order_mark(coin, live))
+                               order_mark=self._order_mark(coin, live), now_px=self._now_px(coin))
+
+    def _now_px(self, coin) -> "tuple | None":
+        """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
+        page's prices are the order network's; on Mainnet the page keeps its own (Vincent, 2026-11-15: « issu du bon
+        réseau »). Never a read of its own."""
+        from . import network
+        if not network.shown():
+            return None
+        return self.service.display_mids(coin.split(":", 1)[0] if ":" in coin else None)
 
     def _idea_fate(self, root, coin, idea, ideas) -> dict:
         """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and
@@ -1545,7 +1554,7 @@ class Desk:
         #: THE TICKET AS THE PAGE DRAWS IT, its « Funding » row included (served a77eac4f, 2026-11-14: gone at a redraw)
         cap, bases, extra, (table, _per) = self._left_table(Path(self.service._momentum), now_ms)
         row = asset_page.centre_table(cap, bases, extra, table, now_ms).get(coin)
-        return {"state": st, "panel": asset_page.ticket(st, row), "chart": p, **said,
+        return {"state": st, "panel": asset_page.ticket(dict(st, now_px=self._now_px(coin)), row), "chart": p, **said,
                 "panes": {"Orders": orders, "Position": position, "History": asset_page.history_tab(history, chosen=chosen)},
                 #: ASKED WITH THE PAGE'S ADDRESS: its History marks the trade opened, and the page draws it
                 "kept": closed is not None or trade is not None,

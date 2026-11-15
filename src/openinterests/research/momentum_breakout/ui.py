@@ -728,6 +728,13 @@ document.querySelectorAll('[data-sk="book"]').forEach(function(e){
 })();
 (function(){
 var last={main:null,test:null},tickAt={main:{},test:{}};
+//: THE ORDER NETWORK'S PRICES AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent, horodaté, issu du bon
+//: réseau et conserver sa définition actuelle. Aucun repli silencieux vers Mainnet. »): the mids the desk read for this
+//: page (`window.oiNow`, `ui.seed_script`), dated by their read (`seedAt`) until the stream confirms each; one never
+//: confirmed is withdrawn 15 s after its read (« — »). The desk's clock against the browser's (`skew`)
+var seedAt={main:{},test:{}},skew=0,SEED_MS=15000,N=window.oiNow;
+if(N&&N.mids&&last.hasOwnProperty(N.net)){skew=Date.now()-N.now;last[N.net]=Object.assign({},N.mids);
+  Object.keys(N.mids).forEach(function(c){seedAt[N.net][c]=N.at;});}
 //: A PART DRAWN AGAIN READS THE LAST PRICE AT ONCE (2026-11-03: the panel's Entry and the header never two prices)
 window.oiRepaint=function(){["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
@@ -737,7 +744,9 @@ function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFract
 function own(r,sel){return [].filter.call(r.querySelectorAll(sel),function(e){return e.parentNode.closest("[data-net]")===r;});}
 function upd(net,mids){document.querySelectorAll('[data-net="'+net+'"]').forEach(function(r){
   var v=mids[r.dataset.coin];if(v===undefined)return;var p=+v;
-  own(r,"[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);e.classList.remove("abs");});
+  var sa=seedAt[net][r.dataset.coin];
+  own(r,"[data-px]").forEach(function(e){e.textContent=money(p);oiSk.done(e);e.classList.remove("abs");
+    if(sa){e.setAttribute("data-seed","");e.setAttribute("data-at",sa);}else{e.removeAttribute("data-seed");e.removeAttribute("data-at");}});
   own(r,"[data-fig]").forEach(function(f){
   var sh=r.dataset.side==="short";
   if(r.dataset.kind==="plan"){var s=+r.dataset.stop,t=+r.dataset.target;
@@ -773,7 +782,7 @@ function held(net,mids){document.querySelectorAll('[data-kind="held"][data-net="
 //: `midPx`, the book's mid, `allMids`' definition; an `allMids` frame never takes a fresher tick of it back
 function focus(net){var P=document.getElementById("oiprep"),c=P&&P.dataset.coin;
   return c&&document.querySelector('[data-net="'+net+'"][data-coin="'+c+'"]')?[c]:[];}
-function got(net,mids){upd(net,mids);held(net,mids);document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:mids}}));}
+function got(net,mids){Object.keys(mids).forEach(function(c){delete seedAt[net][c];});upd(net,mids);held(net,mids);document.dispatchEvent(new CustomEvent("oi-mid",{detail:{net:net,mids:mids}}));}
 function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
   ws.onopen=function(){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"allMids"}}));
     focus(net).forEach(function(c){ws.send(JSON.stringify({method:"subscribe",subscription:{type:"activeAssetCtx",coin:c}}));});};
@@ -785,6 +794,14 @@ function stream(net,url){var ws;try{ws=new WebSocket(url);}catch(e){return;}
     else if(d.channel==="activeAssetCtx"&&d.data&&d.data.ctx&&d.data.ctx.midPx!=null){var one={};one[d.data.coin]=d.data.ctx.midPx;
       tickAt[net][d.data.coin]=Date.now();last[net]=Object.assign({},last[net]||{},one);got(net,one);}}catch(e){}};
   ws.onclose=function(){setTimeout(function(){stream(net,url);},5000);};}
+//: A PRICE READ BY THE DESK, NEVER CONFIRMED BY THE STREAM 15 s AFTER ITS READ: withdrawn, « — », and forgotten
+function aged(){var now=Date.now()-skew;
+  ["main","test"].forEach(function(net){Object.keys(seedAt[net]).forEach(function(c){
+    if(now-seedAt[net][c]>SEED_MS){delete seedAt[net][c];if(last[net])delete last[net][c];}});});
+  document.querySelectorAll("[data-px][data-seed]").forEach(function(e){if(now-(+e.getAttribute("data-at"))>SEED_MS){
+    e.removeAttribute("data-seed");e.removeAttribute("data-at");oiSk.fail(e);}});}
+setInterval(aged,1000);
+if(N&&last[N.net]){upd(N.net,last[N.net]);held(N.net,last[N.net]);}
 //: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
 setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);
 if(document.querySelector('[data-net="main"]'))stream("main","wss://api.hyperliquid.xyz/ws");
@@ -976,6 +993,27 @@ def skeleton(tag: str = "b", *, cls: str = "", attrs: str = "") -> str:
     """THE SKELETON (the design system's, 2026-10-14): a value the page loads after it is served, a shimmering block
     of its width, no word — `window.oiSk` (`LIVE_JS`) puts the value in its place, or « — » on a real failure."""
     return f'<{tag} class="{(cls + " ") if cls else ""}oi-sk" aria-busy="true"{attrs}></{tag}>'
+
+
+def seeded(now_px, coin: str, *, tag: str = "span", cls: str = "") -> str:
+    """THE ORDER NETWORK'S PRICE AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent, horodaté, issu du bon
+    réseau et conserver sa définition actuelle »): the mid the desk has just read (`now_px`: `({coin: mid}, at_ms)`,
+    `Service.display_mids`), dated by its read (`data-seed`, `data-at`) — the stream confirms it or `LIVE_JS` withdraws it
+    15 s after its read; no such price, the skeleton, never another network's."""
+    mid = (now_px or ({}, None))[0].get(coin)
+    if mid is None:
+        return skeleton(tag, cls=cls, attrs=" data-px")
+    return (f'<{tag}{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} data-px data-seed data-at="{int(now_px[1])}">'
+            f'{h(price_text(Decimal(mid)))}</{tag}>')
+
+
+def seed_script(now_px, net: str, now_ms: int) -> str:
+    """THE SAME READ FOR THE PAGE'S OTHER PRICES OF ITS NETWORK (its rows): `window.oiNow`, read by `LIVE_JS` — the
+    network, the read's time, the desk's time now (the browser's clock against the desk's), the mids."""
+    if not now_px:
+        return ""
+    doc = json.dumps({"net": net, "at": int(now_px[1]), "now": int(now_ms), "mids": now_px[0]}, separators=(",", ":"))
+    return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";</script>"
 
 
 def logo(coin: str) -> str:
