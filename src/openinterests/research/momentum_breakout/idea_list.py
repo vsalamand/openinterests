@@ -50,8 +50,8 @@ def _row(idea: dict, f: "dict | None", *, state: str, here: bool) -> str:
     px = (f'<div class="sub cp" data-px>{h(ui.price_text(mark))}</div>' if mark is not None
           else ui.skeleton("div", cls="sub cp", attrs=" data-px"))
     return (f'<a class="row cr irow{" here" if here else ""}" href="{h(href(idea))}" data-net="main" '
-            f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}">'
-            f'{ui.logo(idea["coin"])}<div class="mid"><div class="name">{ui.name(idea["coin"])}{columns.tag(state)}</div>'
+            f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}" '
+            f'data-d="{h(idea["direction"])}">{ui.logo(idea["coin"])}<div class="mid"><div class="name">{ui.name(idea["coin"])}{columns.tag(state)}</div>'
             f'{px}</div><div class="end"><div class="px cv {"pos" if long else "neg"}">{"Long" if long else "Short"}</div>'
             f'<div class="sub lv">{ui.ago(idea["close_ms"])}</div></div>'
             f'<div class="ist">{h(idea["name"])}</div></a>')
@@ -92,33 +92,37 @@ def section(live, table: dict, *, strategies, states: dict, untraded=frozenset()
             f'<script type="application/json" class="oild">{blob}</script></section>')
 
 
-#: THE USER'S FILTERS, THE IDEAS PAGE'S (§3.4): `strategy=a,b` in the address first, else the device's last choice
-#: (`oi.ideas`), else the strategies followed (Vincent, 2026-11-15); a strategy no longer in service is no choice. The address's filters carried
+#: THE USER'S FILTERS, THE IDEAS PAGE'S (§3.4): each side its column's, `long=a,b`, `short=c` — `strategy=a` both — in
+#: the address first, else the device's last choice (`oi.ideas`), else the strategies followed (Vincent, 2026-11-15); a strategy no longer in service is no choice. The address's filters carried
 #: by every row, so that the next asset keeps them
 SCRIPT = r"""window.oiIdeaList=function(){var R=document.getElementById("oilist");if(!R)return;
 var D;try{D=JSON.parse(R.querySelector(".oild").textContent);}catch(e){return;}
-function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("strategy"))return null;
-  return {url:true,strategies:(q.get("strategy")||"").split(",").filter(Boolean)};}
-function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object")
-  return {strategies:Array.isArray(k.strategies)?k.strategies:[]};}catch(e){}return null;}
-var F=fromUrl()||kept()||{strategies:[]},ids=D.strategies.map(function(s){return s.id;});
-F.strategies=F.strategies.filter(function(x){return ids.indexOf(x)>=0;});
-//: NONE CHOSEN, THE STRATEGIES FOLLOWED — every one in service before any choice (`followed` None)
-var on=ids.filter(function(x){return F.strategies.length?F.strategies.indexOf(x)>=0
-  :(D.followed===null||D.followed.indexOf(x)>=0);}),n=0,rows=R.querySelectorAll(".irow");
-[].forEach.call(rows,function(r){r.hidden=on.indexOf(r.dataset.s)<0;if(!r.hidden)n++;
-  var u=new URL(r.href);u.searchParams.delete("followed");u.searchParams.delete("strategy");
-  if(F.url&&F.strategies.length)u.searchParams.set("strategy",F.strategies.join(","));
+function ids_(v){return (v||"").split(",").filter(Boolean);}
+function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("long")&&!q.has("short")&&!q.has("strategy"))return null;
+  var b=ids_(q.get("strategy"));return {url:true,long:q.has("long")?ids_(q.get("long")):b,short:q.has("short")?ids_(q.get("short")):b};}
+function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object"){
+  var b=Array.isArray(k.strategies)?k.strategies:[];
+  return {long:Array.isArray(k.long)?k.long:b,short:Array.isArray(k.short)?k.short:b};}}catch(e){}return null;}
+var F=fromUrl()||kept()||{long:[],short:[]},ids=D.strategies.map(function(s){return s.id;});
+["long","short"].forEach(function(d){F[d]=F[d].filter(function(x){return ids.indexOf(x)>=0;});});
+//: EACH SIDE ITS COLUMN'S CHOICE; NONE CHOSEN, THE STRATEGIES FOLLOWED — every one in service before any choice
+//: (`followed` None)
+function on(d){return ids.filter(function(x){return F[d].length?F[d].indexOf(x)>=0:(D.followed===null||D.followed.indexOf(x)>=0);});}
+var n=0,rows=R.querySelectorAll(".irow"),chosen=F.long.length||F.short.length;
+[].forEach.call(rows,function(r){r.hidden=on(r.dataset.d).indexOf(r.dataset.s)<0;if(!r.hidden)n++;
+  var u=new URL(r.href);["followed","strategy","long","short"].forEach(function(k){u.searchParams.delete(k);});
+  if(F.url){if(F.long.length&&F.long.join()===F.short.join())u.searchParams.set("strategy",F.long.join(","));
+    else ["long","short"].forEach(function(d){if(F[d].length)u.searchParams.set(d,F[d].join(","));});}
   r.href=u.pathname+u.search;});
-R.querySelector('[data-empty="match"]').hidden=!(F.strategies.length&&rows.length&&!n);
-var off=D.off.filter(function(o){return on.indexOf(o[0])>=0;}).length,ft=R.querySelector("[data-off]");
+R.querySelector('[data-empty="match"]').hidden=!(chosen&&rows.length&&!n);
+var off=D.off.filter(function(o){return on(o[1]).indexOf(o[0])>=0;}).length,ft=R.querySelector("[data-off]");
 ft.hidden=!off;ft.querySelector("[data-n]").textContent=off;
-var pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;});
+var pick=D.strategies.filter(function(s){return F.long.indexOf(s.id)>=0||F.short.indexOf(s.id)>=0;});
 R.querySelector("[data-said]").textContent=!pick.length?"Followed":pick.length===1?pick[0].name:pick.length+" strategies";};window.oiIdeaList();
 //: « CLEAR FILTERS », IDEAS' OWN (§3.6): no filter in the address nor on the device, every idea listed again
 if(!window.__oiIL){window.__oiIL=1;document.addEventListener("click",function(e){if(!e.target.closest||!e.target.closest("[data-iclear]"))return;
-  try{localStorage.setItem("oi.ideas",JSON.stringify({strategies:[]}));}catch(x){}
-  var u=new URL(location.href);u.searchParams.delete("followed");u.searchParams.delete("strategy");
+  try{localStorage.setItem("oi.ideas",JSON.stringify({long:[],short:[]}));}catch(x){}
+  var u=new URL(location.href);["followed","strategy","long","short"].forEach(function(k){u.searchParams.delete(k);});
   try{history.replaceState(null,"",u.pathname+u.search);}catch(x){}window.oiIdeaList();});}"""
 
 CSS = """

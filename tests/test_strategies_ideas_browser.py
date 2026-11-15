@@ -75,6 +75,17 @@ TABS = """[].map.call(document.querySelectorAll('.itabs [data-tab]'),function(b)
     return [b.textContent,b.getAttribute('aria-selected')];})"""
 
 
+def chip(p, side):
+    """A column's strategies' filter, in its header (Vincent, 2026-11-15)."""
+    return p.inner_text(f'.icol[data-side="{side}"] [data-f]').strip()
+
+
+def pick(p, side, ident):
+    p.click(f'.icol[data-side="{side}"] [data-f]')
+    p.click(f'.cpop [data-st="{ident}"]')
+    p.keyboard.press("Escape")
+
+
 def shown(p, side):
     return p.evaluate(f"""[].map.call(document.querySelectorAll('[data-side="{side}"] .irow'),function(r){{
         return r.offsetParent?r.dataset.coin:null;}}).filter(Boolean)""")
@@ -106,84 +117,82 @@ def test_strategies_a_row_then_the_asset_with_that_idea_s_card_open(tmp_path, sd
 
 @pytest.mark.render
 @pytest.mark.journey
-def test_ideas_shows_the_strategies_followed_the_address_s_choice_wins_a_bare_address_takes_the_device_s_last(
+def test_ideas_shows_the_strategies_followed_each_column_its_filter_the_address_s_first_then_the_device_s(
         tmp_path, sdk_types, browser):
-    """Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et pourtant la page Ideas n'a pas bougé » and « c'est chargé
-    en terme d'UI, 2 blocs de filtres » — Ideas shows the strategies followed, one filter narrows it: the address's
-    choice first, else the device's last, else the strategies followed; under 1 180 px, the same."""
+    """Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et pourtant la page Ideas n'a pas bougé », « c'est chargé
+    en terme d'UI, 2 blocs de filtres », « le filtre de stratégie affiché comme les filtres des colonnes. Ex: colonne
+    Long = filtre de strategie Long » — Ideas shows the strategies followed; each column's header narrows it: the
+    address's choice first, else the device's last, else the strategies followed; under 1 180 px, the same."""
     site = Site(tmp_path, unfollow=(SPOT,))
     try:
         for width in (1280, 1000):
             p = site.open(browser, width=width)
             p.evaluate("localStorage.clear()")
             p.reload()
-            assert p.query_selector('[data-f="followed"]') is None and len(p.query_selector_all(".ibar .gch")) == 1
+            assert p.query_selector(".ibar .gch") is None and len(p.query_selector_all(".icol .ich [data-f]")) == 2
             assert shown(p, "long") == ["SOL"] and shown(p, "short") == ["AVAX", "BTC"]   # Spot bid not followed
-            assert p.inner_text('[data-f="strategies"]').strip() == "Followed"
-            assert "on" not in p.get_attribute('[data-f="strategies"]', "class")
+            assert chip(p, "long") == chip(p, "short") == "Followed"
+            assert "on" not in p.get_attribute('.icol[data-side="long"] [data-f]', "class")
             #: EACH ROW CARRIES THE FILTERS (§5.1): none chosen, none carried — the asset's list shows the followed too
             assert all(h_.endswith("&from=ideas") for h_ in p.evaluate(
                 "[].map.call(document.querySelectorAll('.icol .irow'),function(r){return r.getAttribute('href');})"))
-            #: A LINK NAMING A STRATEGY NOT FOLLOWED (Library's « live ideas »): its ideas, the device's choice untouched
+            #: A LINK NAMING A STRATEGY NOT FOLLOWED (Library's « live ideas »): its ideas, in both columns
             p.goto(site.base() + f"/strategies/?strategy={SPOT}")
             assert shown(p, "long") == ["BTC"] and shown(p, "short") == []
-            assert p.inner_text('[data-f="strategies"]').strip() == "Spot bid · Breakout"
+            assert chip(p, "long") == chip(p, "short") == "Spot bid · Breakout"
             assert all(h_.endswith(f"&strategy={SPOT}") for h_ in p.evaluate(
                 "[].map.call(document.querySelectorAll('.icol .irow'),function(r){return r.getAttribute('href');})"))
             p.goto(site.base() + "/strategies/")
             assert shown(p, "long") == ["SOL"]
-            p.click('[data-f="strategies"]')
-            p.click(f'.cpop [data-st="{SPIKE}"]')
-            assert p.evaluate("location.search") == f"?strategy={SPIKE}" and shown(p, "short") == []
+            #: ONE COLUMN'S CHOICE LEAVES THE OTHER AS IT WAS
+            pick(p, "short", SHORT)
+            assert p.evaluate("location.search") == f"?short={SHORT}"
+            assert shown(p, "short") == ["AVAX", "BTC"] and shown(p, "long") == ["SOL"] and chip(p, "long") == "Followed"
             p.goto(site.base() + "/strategies/")
-            assert shown(p, "long") == ["SOL"] and shown(p, "short") == []                # remembered
-            assert p.inner_text('[data-f="strategies"]').strip() == "Volume spike · Breakout"
+            assert chip(p, "short") == "Short build-up · Breakdown" and chip(p, "long") == "Followed"   # remembered
             #: AN OLD ADDRESS, « followed=1 »: what the page shows by itself; a strategy no longer in service: no choice
             p.evaluate("localStorage.clear()")
             p.goto(site.base() + "/strategies/?followed=1")
             assert shown(p, "long") == ["SOL"] and shown(p, "short") == ["AVAX", "BTC"]
             p.goto(site.base() + "/strategies/?strategy=gone-strategy")
-            assert p.inner_text('[data-f="strategies"]').strip() == "Followed" and shown(p, "long") == ["SOL"]
+            assert chip(p, "long") == "Followed" and shown(p, "long") == ["SOL"]
             p.close()
     finally:
         site.close_()
 
 
 @pytest.mark.render
-def test_the_strategies_menu_lists_those_followed_each_its_count_and_says_the_choice(tmp_path, sdk_types, browser):
-    """One menu: « All followed » and its count, each strategy followed with its own — one not followed only when the
-    address names it —; the chip says the choice and stays lit; a column the choice empties says « No ideas »; a choice
-    that leaves nothing says « No ideas match » and « Clear filters », which brings the strategies followed back."""
+def test_a_column_s_menu_lists_the_strategies_followed_each_its_count_in_that_column(tmp_path, sdk_types, browser):
+    """A column's menu: « All followed » and its count, each strategy followed with its count in that column — one not
+    followed only when the address names it —; the header says the choice, lit; a choice that empties its column says
+    « No ideas match » and « Clear filter » there, which brings the strategies followed back."""
     site = Site(tmp_path, unfollow=(SPOT,))
     try:
         p = site.open(browser)
         p.evaluate("localStorage.clear()")
         p.reload()
-        p.click('[data-f="strategies"]')
         menu = lambda: p.evaluate(MENU)  # noqa: E731
-        assert menu() == [["", "3", True], [SHORT, "2", False], [SPIKE, "1", False]]
+        p.click('.icol[data-side="long"] [data-f]')
+        assert menu() == [["", "1", True], [SHORT, "0", False], [SPIKE, "1", False]]
         assert p.inner_text(".cpop [data-st='']").split()[:2] == ["All", "followed"]
         p.click(f'.cpop [data-st="{SHORT}"]')
-        assert shown(p, "short") == ["AVAX", "BTC"] and shown(p, "long") == []
-        assert "No ideas" in p.inner_text('[data-side="long"]') and not p.is_visible("text=No ideas match")
-        assert p.inner_text('[data-f="strategies"]').strip() == "Short build-up · Breakdown"
-        assert "on" in p.get_attribute('[data-f="strategies"]', "class")
+        assert shown(p, "long") == [] and shown(p, "short") == ["AVAX", "BTC"]
+        assert p.is_visible('[data-side="long"] [data-empty="match"]') and chip(p, "long") == "Short build-up · Breakdown"
+        assert "on" in p.get_attribute('.icol[data-side="long"] [data-f]', "class")
+        p.keyboard.press("Escape")
+        p.click('[data-side="long"] [data-clear]')
+        assert shown(p, "long") == ["SOL"] and chip(p, "long") == "Followed" and p.evaluate("location.search") == ""
+        p.click('.icol[data-side="short"] [data-f]')
+        assert menu() == [["", "2", True], [SHORT, "2", False], [SPIKE, "0", False]]
+        p.click(f'.cpop [data-st="{SHORT}"]')
         p.click(f'.cpop [data-st="{SPIKE}"]')
-        assert p.inner_text('[data-f="strategies"]').strip() == "2 strategies" and shown(p, "long") == ["SOL"]
+        assert chip(p, "short") == "2 strategies" and shown(p, "short") == ["AVAX", "BTC"]
         p.click('.cpop [data-st=""]')
-        assert p.inner_text('[data-f="strategies"]').strip() == "Followed" and p.evaluate("location.search") == ""
+        assert chip(p, "short") == "Followed" and p.evaluate("location.search") == ""
         p.keyboard.press("Escape")
         p.goto(site.base() + f"/strategies/?strategy={SPOT}")
-        p.click('[data-f="strategies"]')
-        assert menu() == [["", "3", False], [SHORT, "2", False], [SPOT, "1", True], [SPIKE, "1", False]]
-        p.keyboard.press("Escape")
-        site.write([i for i in _book(site.close) if i["strategy"] != SPOT])
-        site.render()
-        p.goto(site.base() + f"/strategies/?strategy={SPOT}")
-        assert p.is_visible("text=No ideas match") and not p.is_visible('[data-side="long"]')
-        p.click('[data-state="match"] [data-clear]')
-        assert shown(p, "long") == ["SOL"] and p.evaluate("location.search") == ""
-        assert p.inner_text('[data-f="strategies"]').strip() == "Followed"
+        p.click('.icol[data-side="long"] [data-f]')
+        assert menu() == [["", "1", False], [SHORT, "0", False], [SPOT, "1", True], [SPIKE, "1", False]]
     finally:
         site.close_()
 
@@ -242,9 +251,7 @@ def test_the_minute_s_refresh_updates_the_columns_in_place_keeping_filters_and_s
         site.render()
         p = site.open(browser, clock=True)
         p.evaluate("localStorage.clear()")
-        p.click('[data-f="strategies"]')
-        p.click(f'.cpop [data-st="{SHORT}"]')
-        p.keyboard.press("Escape")
+        pick(p, "short", SHORT)
         p.evaluate("window.scrollTo(0, 400)")
         p.evaluate("window.oiLoaded = 1")
         site.write(book + older + [an_idea("ETH", level="3000", close=site.close)])
@@ -252,7 +259,7 @@ def test_the_minute_s_refresh_updates_the_columns_in_place_keeping_filters_and_s
         p.clock.run_for(61_000)
         p.wait_for_function("document.querySelector('[data-side=\"short\"] .irow[data-coin=\"ETH\"]') !== null")
         assert p.evaluate("window.oiLoaded") == 1
-        assert p.inner_text('[data-f="strategies"]').strip() == "Short build-up · Breakdown"
+        assert chip(p, "short") == "Short build-up · Breakdown"
         assert p.evaluate("window.scrollY") == 400
     finally:
         site.close_()
@@ -305,6 +312,6 @@ def test_the_return_to_the_list_gives_back_the_filters_of_the_list_left(tmp_path
             p.wait_for_url(re.compile(r"/strategies/\?"))
             if width < 900:
                 p.click('.itabs [data-tab="long"]')
-            assert shown(p, "long") == ["BTC"] and p.inner_text('[data-f="strategies"]').strip() == "Spot bid · Breakout"
+            assert shown(p, "long") == ["BTC"] and chip(p, "long") == "Spot bid · Breakout"
     finally:
         site.close_()

@@ -141,7 +141,7 @@ def ended_row(idea: dict) -> str:
     colour of a gain or a loss; the whole row opens the asset on this idea, its « Ended » card (§5.2)."""
     from openinterests.research.momentum_breakout import idea_card, idea_list
     words, at = idea_card.end_of(idea)
-    return (f'<a class="erow" href="{h(idea_list.href(idea))}" data-base="{h(idea_list.href(idea))}" '
+    return (f'<a class="erow" href="{h(idea_list.href(idea))}" data-base="{h(idea_list.href(idea))}" data-d="{h(idea["direction"])}" '
             f'data-coin="{h(idea["coin"])}" data-idea="{h(idea["id"])}" data-s="{h(idea["strategy"])}">'
             f'{ui.logo(idea["coin"])}<div class="enm name">{ui.name(idea["coin"])}'
             f'<span class="sub">{"Long" if idea["direction"] == "long" else "Short"}</span></div>'
@@ -163,11 +163,15 @@ def page(root, *, now_ms: int) -> str:
                            state=got["states"].get(i["coin"], "")) for i in mine)
         cols += (f'<section class="icol" data-side="{side}">'
                  f'<div class="ich"><span><b class="{tone}">{word}</b> · <span data-n>{len(mine)}</span></span>'
-                 '<span>Strategy</span><span>Signal · time left</span></div>'
+                 #: ITS STRATEGIES' FILTER IN ITS HEADER, OVER THE STRATEGIES IT FILTERS (Vincent, 2026-11-15)
+                 f'<button type="button" class="isf" data-f="{side}" aria-haspopup="dialog"><span>Followed</span>{CHEV}</button>'
+                 '<span>Signal · time left</span></div>'
                  f'<div class="irows">{rows}</div>'
                  f'<div class="cempty" data-empty="none"{"" if not mine else " hidden"}><b>No ideas</b>'
                  + (f'<span class="sub">Next close {ui.at(got["next"][side])}</span>' if side in got["next"] else "")
                  + '</div>'
+                 '<div class="cempty" data-empty="match" hidden><b>No ideas match</b>'
+                 '<button type="button" class="btn" data-clear>Clear filter</button></div>'
                  f'<div class="rfoot" data-off{"" if off else " hidden"}><span data-n>{off}</span> not traded on Testnet</div>'
                  "</section>")
         tabs += (f'<button type="button" role="tab" data-tab="{side}" aria-selected="false">{word} · '
@@ -182,17 +186,15 @@ def page(root, *, now_ms: int) -> str:
     browse = ('<div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a></div>'
               if not got["listed"] and not got["ended"] else "")
     return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") + "</div>"
-            #: ONE FILTER, THE STRATEGIES FOLLOWED FIRST (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de
-            #: filtres » ; « j'ai unfollow les 3 strategies et pourtant la page Ideas n'a pas bougé »)
-            f'<div class="ibar"><button type="button" class="gch" data-f="strategies" aria-haspopup="dialog">Followed{CHEV}</button>'
+            #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own
+            '<div class="ibar">'
             #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
             f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
             f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
             f'<div id="sideas"><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
             '<a class="btn" href="strategies/library/">Browse Library</a></div>'
-            '<div class="inone" data-state="match" hidden><b>No ideas match</b>'
-            f'<button type="button" class="btn" data-clear>Clear filters</button></div>{ended}{browse}'
+            f'{ended}{browse}'
             f'<script type="application/json" id="sidata">{blob}</script>'
             f"</div></div><script>{JS}</script>")
 
@@ -206,69 +208,76 @@ CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6
 JS = r"""(function(){
 var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
-var D=data(),F={strategies:[]},TAB=null,P=null,SC=null;
+var SIDES=["long","short"],D=data(),F={long:[],short:[]},TAB=null,P=null,PS=null,SC=null;
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("strategy"))return null;
-  return {strategies:(q.get("strategy")||"").split(",").filter(Boolean)};}
-function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object")
-  return {strategies:Array.isArray(k.strategies)?k.strategies:[]};}catch(e){}return null;}
+function ids(v){return (v||"").split(",").filter(Boolean);}
+//: THE ADDRESS: « long= », « short= », each its column's; « strategy= » (Library's « live ideas »), both
+function fromUrl(){var q=new URLSearchParams(location.search);if(!q.has("long")&&!q.has("short")&&!q.has("strategy"))return null;
+  var b=ids(q.get("strategy"));return {long:q.has("long")?ids(q.get("long")):b,short:q.has("short")?ids(q.get("short")):b};}
+function kept(){try{var k=JSON.parse(localStorage.getItem("oi.ideas")||"null");if(k&&typeof k==="object"){
+  var b=Array.isArray(k.strategies)?k.strategies:[];
+  return {long:Array.isArray(k.long)?k.long:b,short:Array.isArray(k.short)?k.short:b};}}catch(e){}return null;}
 F=fromUrl()||kept()||F;
 //: A STRATEGY NO LONGER IN SERVICE (switched off, an old link) is no choice: never « 1 strategies » over nothing
-F.strategies=F.strategies.filter(function(x){return D.strategies.some(function(s){return s.id===x;});});
-function choose(n){F=n;try{localStorage.setItem("oi.ideas",JSON.stringify(F));}catch(e){}
-  var q=F.strategies.length?"?strategy="+F.strategies.map(encodeURIComponent).join(","):"";
-  try{history.replaceState(null,"",location.pathname+q);}catch(e){}apply();}
 function known(){return D.strategies.map(function(s){return s.id;});}
-//: THE STRATEGIES SHOWN: the menu's choice among those in service — a link from Library may name one not followed —,
+SIDES.forEach(function(s){F[s]=F[s].filter(function(x){return known().indexOf(x)>=0;});});
+//: BOTH COLUMNS THE SAME CHOICE, « strategy= », as Library writes it
+function query(){var j=function(s){return F[s].map(encodeURIComponent).join(",");};
+  if(F.long.length&&j("long")===j("short"))return "strategy="+j("long");
+  return SIDES.filter(function(s){return F[s].length;}).map(function(s){return s+"="+j(s);}).join("&");}
+function choose(side,v){F[side]=v;try{localStorage.setItem("oi.ideas",JSON.stringify(F));}catch(e){}
+  var q=query();try{history.replaceState(null,"",location.pathname+(q?"?"+q:""));}catch(e){}apply();}
+//: A COLUMN'S STRATEGIES: its menu's choice among those in service — a link from Library may name one not followed —,
 //: none chosen, those followed (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et pourtant la page Ideas n'a
-//: pas bougé et affiche toujours les stratégies comme si je les follow, ainsi que les trade ideas »)
-function admitted(){var ids=known(),of=F.strategies.length?F.strategies:D.followed;
-  return ids.filter(function(x){return of.indexOf(x)>=0;});}
-function offered(){return D.strategies.filter(function(s){return D.followed.indexOf(s.id)>=0||F.strategies.indexOf(s.id)>=0;});}
-function count(id){var n=0;[].forEach.call(R.querySelectorAll(".irow"),function(r){if(r.dataset.s===id)n++;});return n;}
-function apply(){var ids=admitted(),none=!F.strategies.length&&!D.followed.length,shown={};
-  ["long","short"].forEach(function(side){var c=R.querySelector('.icol[data-side="'+side+'"]');if(!c)return;
-    var rs=c.querySelectorAll(".irow"),n=0;[].forEach.call(rs,function(r){var on=ids.indexOf(r.dataset.s)>=0;r.hidden=!on;if(on)n++;});
+//: pas bougé »)
+function admitted(side){var of=F[side].length?F[side]:D.followed;return known().filter(function(x){return of.indexOf(x)>=0;});}
+function offered(side){return D.strategies.filter(function(s){return D.followed.indexOf(s.id)>=0||F[side].indexOf(s.id)>=0;});}
+function count(side,id){var n=0;[].forEach.call(R.querySelectorAll('.icol[data-side="'+side+'"] .irow'),function(r){if(r.dataset.s===id)n++;});return n;}
+function said(side){var pick=D.strategies.filter(function(s){return F[side].indexOf(s.id)>=0;});
+  return !pick.length?"Followed":pick.length===1?pick[0].name:pick.length+" strategies";}
+function apply(){var none=!F.long.length&&!F.short.length&&!D.followed.length,shown={};
+  SIDES.forEach(function(side){var c=R.querySelector('.icol[data-side="'+side+'"]');if(!c)return;var in_=admitted(side);
+    var rs=c.querySelectorAll(".irow"),n=0;[].forEach.call(rs,function(r){var on=in_.indexOf(r.dataset.s)>=0;r.hidden=!on;if(on)n++;});
     shown[side]=n;c.querySelector(".ich [data-n]").textContent=n;
-    c.querySelector('[data-empty="none"]').hidden=n>0;
-    var off=D.off.filter(function(o){return o[1]===side&&ids.indexOf(o[0])>=0;}).length,f=c.querySelector("[data-off]");
+    //: A CHOICE THAT EMPTIES ITS COLUMN says so and undoes itself there; a column empty by itself, « No ideas »
+    var match=F[side].length>0&&!n&&rs.length>0;
+    c.querySelector('[data-empty="none"]').hidden=n>0||match;c.querySelector('[data-empty="match"]').hidden=!match;
+    var off=D.off.filter(function(o){return o[1]===side&&in_.indexOf(o[0])>=0;}).length,f=c.querySelector("[data-off]");
     f.hidden=!off;f.querySelector("[data-n]").textContent=off;
+    var b=c.querySelector("[data-f]");b.firstChild.textContent=said(side);b.classList.toggle("on",F[side].length>0);
     var t=R.querySelector('.itabs [data-tab="'+side+'"] [data-n]');if(t)t.textContent=n;});
-  //: THE FILTERS LEAVE NOTHING (§3.6): one « No ideas match », « Clear filters », in place of the columns
-  var match=F.strategies.length>0&&!(shown.long+shown.short)&&R.querySelectorAll(".irow").length>0;
-  R.querySelector(".icols").hidden=none||match;R.querySelector(".itabs").hidden=none||match;
-  R.querySelector('[data-state="none"]').hidden=!none;R.querySelector('[data-state="match"]').hidden=!match;
-  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){var s=r.dataset.s;
-    r.hidden=ids.indexOf(s)<0;if(!r.hidden)en++;});
+  R.querySelector(".icols").hidden=none;R.querySelector(".itabs").hidden=none;R.querySelector('[data-state="none"]').hidden=!none;
+  var E=R.querySelector(".iend"),en=0;if(E){[].forEach.call(E.querySelectorAll(".erow"),function(r){
+    r.hidden=admitted(r.dataset.d).indexOf(r.dataset.s)<0;if(!r.hidden)en++;});
     E.hidden=none||!en;E.querySelector("summary [data-n]").textContent=en;}
-  var st=document.querySelector('[data-f="strategies"]'),pick=D.strategies.filter(function(s){return F.strategies.indexOf(s.id)>=0;});
-  st.firstChild.textContent=!F.strategies.length?"Followed":pick.length===1?pick[0].name:F.strategies.length+" strategies";
-  st.classList.toggle("on",F.strategies.length>0);
   if(TAB===null){try{TAB=localStorage.getItem("oi.ideas.tab");}catch(e){}if(TAB!=="long"&&TAB!=="short")TAB=shown.long||!shown.short?"long":"short";}
   //: EACH ROW CARRIES THE FILTERS (§5.1): the asset's list on the left shows what this page shows
-  var fq=F.strategies.length?"&strategy="+F.strategies.map(encodeURIComponent).join(","):"";
-  [].forEach.call(R.querySelectorAll("[data-base]"),function(r){r.setAttribute("href",r.dataset.base+fq);});
-  tab(TAB);if(P)menu();}
+  var q=query();[].forEach.call(R.querySelectorAll("[data-base]"),function(r){r.setAttribute("href",r.dataset.base+(q?"&"+q:""));});
+  tab(TAB);if(P)menu(PS);}
 function tab(side){[].forEach.call(R.querySelectorAll(".itabs [data-tab]"),function(b){b.setAttribute("aria-selected",b.dataset.tab===side?"true":"false");});
   [].forEach.call(R.querySelectorAll(".icol"),function(c){c.classList.toggle("on",c.dataset.side===side);});}
-function shut(){if(P){P.remove();P=null;}if(SC){SC.remove();SC=null;}}
-function menu(){var a=document.querySelector('[data-f="strategies"]'),all=!F.strategies.length,fresh=!P;
-  var list=offered(),total=0;D.followed.forEach(function(x){total+=count(x);});
-  var html='<div class="ph3">Strategies</div><div class="plist gck">'+'<button type="button" data-st="" class="'+(all?"on":"")+'">All followed<span class="n">'+total
-    +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=F.strategies.indexOf(s.id)>=0;
-    return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+count(s.id)
+function shut(){if(P){P.remove();P=null;PS=null;}if(SC){SC.remove();SC=null;}}
+//: A COLUMN'S MENU, UNDER ITS HEADER, AS MARKETS' COLUMNS (Vincent, 2026-11-15: « le filtre de stratégie affiché comme
+//: les filtres des colonnes. Ex: colonne Long = filtre de strategie Long »): « All followed », then each strategy, each
+//: its count in this column
+function menu(side){var a=R.querySelector('.icol[data-side="'+side+'"] [data-f]'),all=!F[side].length,fresh=!P;PS=side;
+  var list=offered(side),total=0;D.followed.forEach(function(x){total+=count(side,x);});
+  var html='<div class="ph3">'+(side==="long"?"Long":"Short")+' · strategies</div><div class="plist gck">'
+    +'<button type="button" data-st="" class="'+(all?"on":"")+'">All followed<span class="n">'+total
+    +'</span><span class="ck">'+(all?"✓":"")+"</span></button>"+list.map(function(s){var on=F[side].indexOf(s.id)>=0;
+    return '<button type="button" data-st="'+esc(s.id)+'" class="'+(on?"on":"")+'">'+esc(s.name)+'<span class="n">'+count(side,s.id)
       +'</span><span class="ck">'+(on?"✓":"")+"</span></button>";}).join("")+"</div>";
   if(!fresh){P.innerHTML=html;return;}
-  P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label","Strategies");P.innerHTML=html;
+  P=document.createElement("div");P.className="cpop";P.setAttribute("role","dialog");P.setAttribute("aria-label",side+" strategies");P.innerHTML=html;
   if(window.innerWidth<900){SC=document.createElement("div");SC.className="cscrim";SC.onclick=shut;document.body.appendChild(SC);P.classList.add("sheet");document.body.appendChild(P);}
   else{var r=a.getBoundingClientRect();document.body.appendChild(P);var w=P.offsetWidth;P.style.top=(window.scrollY+r.bottom+6)+"px";
     P.style.left=Math.max(8,Math.min(window.scrollX+r.left,window.scrollX+innerWidth-w-8))+"px";}
-  P.onclick=function(e){e.stopPropagation();var b=e.target.closest("[data-st]");if(!b)return;var id=b.dataset.st,s=F.strategies.slice(),i=s.indexOf(id);
-    if(!id)s=[];else if(i>=0)s.splice(i,1);else s.push(id);choose({strategies:s});};}
+  P.onclick=function(e){e.stopPropagation();var b=e.target.closest("[data-st]");if(!b)return;var id=b.dataset.st,s=F[PS].slice(),i=s.indexOf(id);
+    if(!id)s=[];else if(i>=0)s.splice(i,1);else s.push(id);choose(PS,s);};}
 document.addEventListener("click",function(e){if(!e.target.closest)return;
   var f=e.target.closest("[data-f]");
-  if(f){e.preventDefault();if(P)shut();else menu();return;}
-  if(e.target.closest("[data-clear]")){shut();choose({strategies:[]});return;}
+  if(f){e.preventDefault();var side=f.dataset.f,same=P&&PS===side;shut();if(!same)menu(side);return;}
+  var c=e.target.closest("[data-clear]");if(c){shut();choose(c.closest(".icol").dataset.side,[]);return;}
   var t=e.target.closest(".itabs [data-tab]");if(t){TAB=t.dataset.tab;try{localStorage.setItem("oi.ideas.tab",TAB);}catch(x){}tab(TAB);return;}
   if(P&&!P.contains(e.target))shut();});
 document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
@@ -287,8 +296,11 @@ CSS = """<style>
 .sview{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-raise);border:1px solid var(--oi-line2)}
 .sview a{color:var(--oi-sub);font-size:var(--oi-fs-sm);padding:5px 12px;border-radius:7px}
 .sview a[aria-current=page]{background:var(--oi-chip);color:var(--oi-text)}
-.ibar{display:flex;align-items:center;gap:8px;margin-top:14px}.ibar .gch .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2}
-.ibar .gch.on .chev{stroke:var(--oi-up)}
+.ibar{display:flex;align-items:center;gap:8px;margin-top:14px}
+.isf{display:inline-flex;align-items:center;gap:4px;justify-self:start;max-width:100%;min-height:28px;padding:0;border:0;background:none;
+ color:var(--oi-sub);font:inherit;cursor:pointer}.isf span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.isf .chev{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}.isf:hover{color:var(--oi-text)}.isf.on{color:var(--oi-up)}
+.icol .cempty[hidden]{display:none}.icol .cempty .btn{display:inline-flex;width:auto;margin-top:10px;padding:0 14px}
 .icap{margin-left:auto;font-size:var(--oi-fs-sm);color:var(--oi-sub);white-space:nowrap}.icap .inet i{font-style:normal}
 .icols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;margin-top:12px}
 .icol{border:1px solid var(--oi-line);border-radius:14px;background:var(--oi-panel);overflow:hidden}
@@ -299,7 +311,6 @@ CSS = """<style>
 .irow{grid-template-areas:"lg nm st ag" "lg px wy vu";row-gap:2px;padding:11px 16px}
 .irows .irow:not([hidden])~.irow:not([hidden]){border-top:1px solid var(--oi-line)}.irow:hover{background:var(--oi-raise)}
 .irow .ipx.oi-sk{justify-self:start;width:6em;max-width:6em}
-.ibar .gch em{font-style:normal;margin-left:4px;color:var(--oi-sub)}.ibar .gch.on em{color:inherit}
 .ibrowse{margin-top:14px}.ibrowse .btn{display:inline-flex;width:auto;padding:0 16px}
 .irow .logo{grid-area:lg;width:32px;height:32px}.irow .inm{grid-area:nm;font-size:var(--oi-fs-md);min-width:0;flex-wrap:wrap;row-gap:2px}.irow .inm .pill{white-space:nowrap}
 .irow .ipx{grid-area:px}.irow .ist{grid-area:st;min-width:0;align-self:end}
@@ -324,7 +335,8 @@ CSS = """<style>
  .itabs button{flex:none;min-height:40px;padding:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--oi-sub);
   font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
  .itabs button[aria-selected=true]{color:var(--oi-text);border-bottom-color:var(--oi-up)}
- .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}.ich{display:none}
+ .icols{display:block;margin-top:0}.icol{display:none;border:0;border-radius:0;background:none}.icol.on{display:block}
+ .ich{display:flex;padding:6px 16px;border-bottom:0}.ich>span{display:none}
  .irow{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"lg nm nm" "lg px ag" "lg st st";padding:12px 16px}
  .irow .logo{width:36px;height:36px;align-self:start;margin-top:2px}.irow .ist{font-size:var(--oi-fs-sm);color:var(--oi-sub)}
  .irow .iwy,.irow .ivu{display:none}.ibrowse,.inone,.iend{margin:14px 16px 0}

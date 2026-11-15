@@ -31,11 +31,16 @@ def test_browse_library_is_one_form_the_product_s_button():
     assert html.count('<a class="btn" href="strategies/library/">Browse Library</a>') == 2 and "slgo" not in html
 
 
-def test_followed_says_its_count_on_ideas_as_on_library(tmp_path):
+def test_ideas_shows_the_strategies_library_says_followed(tmp_path):
+    """One object, one figure: the strategies Ideas shows by itself are those Library counts « Followed » — no
+    « Followed » toggle of its own on Ideas (Vincent, 2026-11-15)."""
+    import json
     root = real_day(tmp_path)
     store.unfollow(root, SPOT, now="2026-11-14T00:00:00Z")
-    n = re.search(r'data-lf="followed"[^>]*>Followed <em data-lfn>(\d+)</em>', library.page(root, NOW)).group(1)
-    assert re.search(rf'data-f="followed"[^>]*>Followed <em data-lfn>{n}</em></button>', ideas_page.page(root, now_ms=NOW))
+    n = int(re.search(r'data-lf="followed"[^>]*>Followed <em data-lfn>(\d+)</em>', library.page(root, NOW)).group(1))
+    html = ideas_page.page(root, now_ms=NOW)
+    data = json.loads(re.search(r'<script type="application/json" id="sidata">(.*?)</script>', html).group(1))
+    assert len(data["followed"]) == n and SPOT not in data["followed"] and 'data-f="followed"' not in html
 
 
 def test_one_next_close_the_side_s_strategies_own(tmp_path):
