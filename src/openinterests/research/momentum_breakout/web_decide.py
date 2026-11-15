@@ -1201,7 +1201,10 @@ class Desk:
         from . import network
         if not network.shown():
             return None
-        return self.service.display_mids(coin.split(":", 1)[0] if ":" in coin else None)
+        #: NONE READ YOUNG ENOUGH, STILL THE DESK'S TIME (Codex's adversarial review of 5da09c8d): a price a redraw brings
+        #: later is judged on it, never on the browser's own clock — no mid, the skeleton
+        return (self.service.display_mids(coin.split(":", 1)[0] if ":" in coin else None)
+                or ({}, int(self.clock() * 1000)))
 
     def _idea_fate(self, root, coin, idea, ideas) -> dict:
         """WHAT BECAME OF THE IDEA THE ADDRESS NAMES, read only when it is not live on the asset (§5.2): `asked`, and

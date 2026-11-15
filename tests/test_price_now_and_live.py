@@ -273,3 +273,16 @@ def test_without_the_page_s_script_a_slow_page_s_price_is_withdrawn_15_s_after_i
         p.close()
     finally:
         srv.server.shutdown()
+
+
+def test_on_testnet_the_page_always_carries_the_desk_s_time_its_mids_or_none(tmp_path, sdk_types):
+    """Codex's adversarial review of 5da09c8d: no mid read at the opening, the page carried no desk's time — a price a
+    redraw brought later was judged on the browser's own clock, a minute off kept it 75 s. The time is always there."""
+    import json
+    s = scene(tmp_path)
+    s.tn.sc.service._testnet_seen.clear()
+    s.desk.service.display_mids = lambda dex=None: None                    # no read young enough
+    page = s.desk.asset_page("avax")
+    got = json.loads(re.search(r"window\.oiNow=(\{.*?\});", page).group(1))
+    assert got["net"] == "test" and got["mids"] == {} and got["now"] == s.now_ms()
+    assert 'oi-sk" aria-busy="true" data-px' in _kst(page)                  # the skeleton, as before
