@@ -177,6 +177,9 @@ class Served:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"),
                                                         q.get("closed")), "text/html")
+                if u.path == "/api/markets/columns":                 # the setting kept, as the desk's route
+                    from openinterests.research.momentum_breakout import columns as _cl
+                    return self._send(200, {"ok": True, **_cl.load(s.root)})
                 if u.path == "/api/markets/facts":
                     return self._send(200, desk.markets_facts())
                 if u.path == "/api/asset/view":

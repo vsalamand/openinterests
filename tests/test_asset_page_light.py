@@ -104,3 +104,32 @@ def test_a_pointer_on_the_pane_s_header_reads_the_rest_ahead(tmp_path, sdk_types
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_column_changed_on_another_device_reads_the_rest_before_the_pane_is_drawn_again(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 88380f19: the page asks the setting kept at its opening (`fresh`) and adopts a
+    newer one — another device's column, its metric absent from the page's facts, drawn empty. Its facts read first."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    page = s.desk.asset_page("avax", "0")                       # served with « Open interest $ »
+    cfg = columns.load(s.root)
+    cols = [dict(c) for c in columns.DEFAULT]
+    cols[0] = {"metric": "funding", "order": "highest", "window": "%/yr"}
+    columns.save(s.root, {"columns": cols, "phone": 0, "v": cfg["v"]}, at_ms=2)   # another device, since
+    assert "funding" not in {k.split("|")[0] for k in next(iter(_doc(page)["facts"].values()))["v"]}
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.route(re.compile(r".*/asset/avax/(\?.*)?$"), lambda r: r.fulfill(status=200, content_type="text/html", body=page))
+        asked = []
+        p.on("request", lambda r: asked.append(r.url) if "/api/markets/facts" in r.url else None)
+        p.goto(srv.url() + "?from=0")
+        p.wait_for_function("document.querySelector('.lp .ctn') && /Funding/.test(document.querySelector('.lp .ctn').textContent)")
+        p.wait_for_selector(".lp .row")
+        assert len(asked) == 1 and p.locator(".lp .row").count() >= 1
+        p.close()
+    finally:
+        srv.server.shutdown()

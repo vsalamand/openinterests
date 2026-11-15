@@ -1633,7 +1633,8 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
     if full and only is not None:
         out = slim(out, pane_metrics(config or default(), only))
     doc = json.dumps({"facts": out, "config": config, "states": states, "hrefs": hrefs,
-                      **({"full": full} if full and only is not None else {}),
+                      **({"full": full, "have": sorted(pane_metrics(config or default(), only))}
+                         if full and only is not None else {}),
                       "metrics": {m: {"name": x["name"], "windows": list(x["windows"]), "source": x["source"],
                                       "sources": list(x["sources"]), "default": default_window(m), "desc": x["desc"],
                                       "short": x["short"]}
@@ -1698,6 +1699,15 @@ function full(){if(!D.full)return Promise.resolve();
   if(D.full&&e.target.closest&&e.target.closest(".chd"))full().catch(function(){});},{passive:true});});
 B.addEventListener("click",function(e){if(!D.full)return;var b=e.target.closest("[data-act]");if(!b)return;
   e.stopImmediatePropagation();e.preventDefault();full().then(function(){b.click();},function(){});},true);
+//: AND EVERY REDRAW NEEDING A METRIC THE PAGE DOES NOT CARRY (Codex's adversarial review of 88380f19: another device's
+//: column adopted at the opening, `fresh`, drawn empty): its facts read first, the rows shown kept until then
+function needs(){var sc=C.scope||{},cs=C.columns,k=first(),m={},s=cs[D.only]&&real(cs[D.only])?cs[D.only]:cs[k];
+  [s,cs[k]].forEach(function(x){if(!x)return;m[x.metric]=1;(x.where||[]).forEach(function(c){m[c.metric]=1;});});
+  (sc.where||[]).forEach(function(c){m[c.metric]=1;});return Object.keys(m);}
+var draw0=draw;
+draw=function(){if(D.full&&needs().some(function(x){return D.have.indexOf(x)<0;})){full().then(function(){draw0();},function(){});return;}
+  draw0();};
+window.oiColumns.draw=draw;
 """
 assert SCRIPT.count(_GESTURES) == 1
 PANE_SCRIPT = SCRIPT.replace(_GESTURES, _LAZY + _GESTURES)
