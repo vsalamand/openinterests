@@ -87,6 +87,7 @@ def test_a_card_without_entries_to_choose_keeps_its_validated_buttons():
 
 @pytest.mark.render
 @pytest.mark.parametrize("width", [400, 1280])
+@pytest.mark.journey
 def test_define_entry_opens_the_page_on_limit_buy_its_menu_open(js, width):
     """End to end, in a browser: the card in the Telegram double, « Define Entry » followed, the page on Limit buy."""
     import os

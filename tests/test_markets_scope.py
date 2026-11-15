@@ -18,6 +18,12 @@ CRYPTO_BIG = {"tf": "24h", "types": ["Crypto"],
               "where": [{"metric": "oi", "op": "at_least", "v": ["50M"]}]}
 
 
+#: THE BAR LEFT EMPTY, AND « MY COLUMNS » KEPT WITH THE FORMER DEFAULT SET (metrics mandate §1.5, 2da1addd): a profile
+#: that kept nothing opens on Explore with the initial filter instead
+EMPTY = {"tf": "24h", "types": [], "where": []}
+MINE = dict(columns.default(), mine=True, view="mine", scope=EMPTY)
+
+
 def coins(rows):
     return [c for c, _ in rows]
 
@@ -72,24 +78,28 @@ def test_funding_criterion_in_its_unit():
 
 
 def test_the_board_ranks_within_the_scope_and_the_page_carries_it():
-    cfg = dict(columns.default(), scope={"tf": "24h", "types": ["Commodities"], "where": []})
+    cfg = dict(MINE, scope={"tf": "24h", "types": ["Commodities"], "where": []})
     page = columns.board(CAP, bases=BASES, extra=FACTS, config=cfg)
     head = page.split('<script id="oidata"')[0]
     assert head.count('data-coin="xyz:GOLD"') == 2 and 'data-coin="BTC"' not in head
     doc = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
     assert doc["config"]["scope"]["types"] == ["Commodities"] and "nocats" not in doc
-    #: without a scope, the page's data is the one validated before (no scope, no flag)
+    #: WITHOUT A SETTING KEPT, the page carries the profile that kept nothing — its initial filter (metrics mandate §1.5,
+    #: 2da1addd) — and no flag
     plain = columns.board(CAP, bases=BASES, extra=FACTS)
-    assert '"scope"' not in plain and '"nocats"' not in plain
+    data = json.loads(plain.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
+    assert data["config"]["scope"] == columns.default()["scope"] and '"nocats"' not in plain
     assert '"nocats":true' in columns.board(dict(CAP, categories={}), bases=BASES, extra=FACTS,
                                             config=dict(columns.default(), scope={"tf": "24h", "types": ["Crypto"], "where": []}))
 
 
 def test_no_scope_changes_nothing():
-    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": []}
+    #: the profile that kept nothing opens with the initial filter, Volume ≥ $1M (metrics mandate §1.5, 2da1addd)
+    assert columns.default()["scope"] == {"tf": "24h", "types": [], "where": [{"metric": "volume_usd", "op": "at_least",
+                                                                                "v": ["1M"]}]}
     t = columns.facts(CAP, BASES, FACTS)
     for spec in columns.DEFAULT:
-        assert columns.ranked(t, spec) == columns.ranked(t, spec, scope=columns.default()["scope"])
+        assert columns.ranked(t, spec) == columns.ranked(t, spec, scope=EMPTY)
 
 
 # -- the scope, cleaned and kept ----------------------------------------------------------------------------------------
@@ -165,7 +175,6 @@ def test_the_desk_keeps_the_scope_and_refuses_an_older_one(tmp_path):
 
 # -- in a real browser: the page ranks within the scope as the server does; an older version never wins -------------
 
-playwright = pytest.importorskip("playwright.sync_api")
 from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: E402,F401
 
 WIDE = {"tf": "24h", "types": ["Crypto"],
@@ -175,7 +184,7 @@ WIDE = {"tf": "24h", "types": ["Crypto"],
 
 def test_the_script_ranks_within_the_scope_exactly_as_the_server(tmp_path, browser):
     scene = Scene(tmp_path)
-    columns.save_scope(scene.root, WIDE, at_ms=1)
+    scene.keep_scope(WIDE)
     scene.render()
     p = _open(browser, scene.serve())
     p.evaluate("oiColumns.draw()")
@@ -185,12 +194,11 @@ def test_the_script_ranks_within_the_scope_exactly_as_the_server(tmp_path, brows
 
 
 def test_another_device_s_save_wins_the_old_page_is_refused_and_shows_it(tmp_path, browser):
-    scene = Scene(tmp_path)
-    columns.save(scene.root, columns.default(), at_ms=1)
-    scene.render()
+    scene = Scene(tmp_path)                                   # « My columns » kept: the former default set
     p = _open(browser, scene.serve())
-    #: THE OTHER DEVICE: Funding rate % highest first, saved since this page loaded
-    other = columns.load(scene.root)
+    #: THE OTHER DEVICE: Funding rate % highest first, saved since this page loaded — the columns, as a page sends them
+    kept = columns.load(scene.root)
+    other = {"columns": kept["columns"], "phone": kept["phone"], "v": kept["v"]}
     other["columns"][3]["order"] = "highest"
     scene.desk.clock = lambda: 2
     assert scene.desk.set_columns(other)[0] == 200
@@ -204,9 +212,7 @@ def test_another_device_s_save_wins_the_old_page_is_refused_and_shows_it(tmp_pat
 
 
 def test_a_render_older_than_the_page_s_setting_never_replaces_it(tmp_path, browser):
-    scene = Scene(tmp_path)
-    columns.save(scene.root, columns.default(), at_ms=1)
-    scene.render()
+    scene = Scene(tmp_path)                                   # « My columns » kept: the former default set
     p = _open(browser, scene.serve())
     old = p.evaluate("JSON.parse(document.getElementById('oidata').textContent)")
     p.click('[data-col="3"] [data-act="order"]')
