@@ -7,6 +7,10 @@ script, quinze rapports d'essais signés sur Testnet, vérification locale à de
 cadrage diffèrent, le mandat prime. Base : `main` `95098837`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits
 et textes d'interface en anglais.*
 
+*Raccords du 2026-11-15, demandés par Vincent avant ratification : la modification d'un ordre pendant son envoi
+(§5.2), les quatre faits d'une position et la persistance de l'arrêt des entrées (§5.4, §7), les conditions exactes de
+la bascule (§5.6), avec leurs preuves aux §10.4, §10.5 et à l'annexe B.*
+
 *Révision 2 (2026-11-15), ciblée, demandée par Vincent avant la reprise : le mandat est relu contre `main` `95098837`,
 45 PR après sa base (Strategies › Ideas #1329 et l'essai idée → trade #1334, les règles du plan et les protections du
 ticket #1311 – #1315, la rapidité #1339 – #1350, la liste avant de présenter #1341). Changent : le parcours d'arrivée
@@ -229,6 +233,22 @@ immédiat à cette borne : jamais au-delà. Rempli en partie, **le reste est aba
 et repart au contact suivant, jusqu'à son remplissage, son annulation ou la fin déjà prévue de l'ordre. Entry, Stop et
 Target d'un ordre en attente se modifient sur place.
 
+**Modifier et envoyer ne se croisent pas.** Tenir l'ordre chez nous ne supprime pas la course entre sa modification et
+son départ ; elle se règle dans l'instance, par trois états que l'écran distingue :
+- **en attente** (« Pending ») : modifiable et annulable. Une modification est enregistrée en une fois, sous le même
+  verrou que la décision d'envoi ; « Order updated » ne s'affiche qu'après cet enregistrement ;
+- **en cours d'envoi**, de la décision d'envoyer jusqu'à la relecture de l'issue : ni modification ni nouvel envoi.
+  Une modification arrivée après la décision est refusée — « Order not updated » et sa raison —, jamais mise de côté
+  pour plus tard. L'écran montre les paramètres de la requête partie, pas ceux qu'on vient de saisir. Une annulation
+  demandée pendant l'envoi est notée « demandée » : elle vaut si l'ordre revient non rempli, et ne défait pas un
+  remplissage ;
+- **issue incertaine** : l'ordre reste dans cet état, non modifiable, jamais renvoyé, jusqu'à la relecture chez
+  l'exchange (§5.5) ; il redevient « Pending » avec ses anciens paramètres, ou une position.
+
+L'état en cours d'envoi et l'issue incertaine sont dessinés à UX-B1. Preuve (§10.4) : une modification placée avant,
+pendant et après la décision d'envoi, réponses retardées et inversées comprises (`tests/inplace_harness.py`) ; à aucun
+moment l'écran ni le journal ne donnent pour appliqués des paramètres que l'ordre parti ne porte pas.
+
 Les quatre conséquences sont dites à l'utilisateur derrière le ⓘ de « Limit », avant l'envoi : l'ordre attend chez
 nous ; il ne part pas quand nous sommes hors ligne ; un remplissage partiel abandonne le reste ; les frais sont ceux
 d'un preneur (0,045 % contre 0,015 %). Les écrans de l'ordre au carnet validés le 2026-11-08 (mandat du trade manuel,
@@ -259,6 +279,15 @@ de sa correction.**
   fermeture refusée, fermeture partielle.
 - L'exposition dure du remplissage jusqu'à la **relecture** d'une position protégée ou à zéro chez l'exchange. Le
   délai de détection en fait partie ; l'envoi d'une fermeture ne la termine pas.
+- **Quatre faits, jamais confondus**, lus et affichés séparément pour chaque position : l'**autorisation
+  indisponible** (expirée, retirée, clé absente) — nous ne pouvons plus agir, ce qui ne dit rien du stop ; la
+  **protection confirmée** — le stop relu chez l'exchange, de la taille de la position ; la **protection absente** ou
+  partielle — relue, et manquante : c'est le seul cas dit « Not protected » ; l'**état inconnu** — la lecture a échoué :
+  ni protégée ni non protégée, dit comme tel. Lire les ordres d'un compte ne demande pas l'autorisation : une position
+  dont l'autorisation est retirée garde son état de protection relu, et son stop chez l'exchange reste dit confirmé
+  tant qu'il l'est. Protection absente, état inconnu et autorisation indisponible avec une position ouverte alertent
+  l'utilisateur et l'exploitant et arrêtent les nouvelles entrées du compte ; seule la protection absente déclenche la
+  correction, que l'autorisation indisponible rend impossible — c'est alors dit.
 - **Deux états, jamais confondus : « fermeture demandée » et « position effectivement fermée ».** Tant que le second
   n'est pas relu : la position est affichée « Not protected », l'utilisateur et l'exploitant sont alertés, le compte
   n'ouvre rien de nouveau, la correction est retentée. Un état illisible n'est jamais tenu pour fermé (`UNKNOWN` n'est
@@ -266,7 +295,8 @@ de sa correction.**
 
 Règles nouvelles soumises à la ratification de ce mandat : l'entrée immédiate (§5.1) ; l'ordre limite tenu par le
 serveur et son reste abandonné (§5.2) ; la correction d'une position sans protection effective — poser la protection
-manquante, sinon fermer en réduction seule (§5.4) ; « Disable trading » qui garde la clé tant qu'une position est ouverte (§7).
+manquante, sinon fermer en réduction seule (§5.4) ; « Disable trading » qui garde la clé tant qu'une position est
+ouverte, pour la seule gestion des positions (§7) ; le refus d'une modification arrivée après la décision d'envoi (§5.2).
 
 ### 5.5 Ce que `main` tient déjà, et ce qui reste à construire
 
@@ -303,8 +333,9 @@ qui devient la correction du §5.4.
 - Rempli en partie, le reste est abandonné ; aujourd'hui il reste au carnet jusqu'à sa fin (le premier trade de
   Vincent, BTC le 2026-11-03, s'est rempli en huit parts).
 - Les frais sont ceux d'un preneur ; l'ordre ne part pas quand nous sommes hors ligne.
-- Modifier Entry, Stop ou Target ne passe plus par l'exchange : le changement est immédiat et ne peut plus échouer à
-  moitié ; les cas « une jambe seule acceptée » et « remplissage pendant le changement » disparaissent.
+- Modifier Entry, Stop ou Target ne passe plus par l'exchange : le changement ne peut plus échouer à moitié (« une
+  jambe seule acceptée » disparaît). La course avec l'envoi demeure et se règle chez nous : une modification arrivée
+  après la décision d'envoi est refusée et dite (§5.2).
 
 **Change dans le code.** Le déclenchement au contact du prix est neuf (les attentes existantes, parcours B et C,
 partent à une clôture de bougie). Le suivi de l'ordre au carnet — ses fins, ses remplissages, sa modification native,
@@ -312,8 +343,18 @@ l'abandon du stop attaché — et ses tests (une quinzaine de modules, les réf�
 sont retirés ou réécrits ; les références validées se réépinglent à UX-B2, avec les mots de Vincent.
 
 **Bascule.** Un seul comportement pour tous les comptes, celui de Vincent sur Testnet compris : pas deux chemins de
-limite à maintenir et à prouver. Le commit qui bascule se déploie **sans ordre au carnet** : le contrôle « rien en vol »
-du déploiement s'étend aux ordres au carnet, que l'on laisse finir ou que Vincent annule. Aucune migration d'ordre.
+limite à maintenir et à prouver. Le commit qui bascule se déploie **sans ordre d'entrée au carnet**, et cela seulement :
+- **À terminer avant** : les ordres limites d'entrée qui reposent au carnet, avec le stop attaché qui dort sous eux, et
+  le reliquat d'une entrée remplie en partie. Ils finissent par leurs propres règles, ou Vincent les annule. Le
+  contrôle du déploiement refuse tant qu'il en reste un ; il n'annule rien lui-même.
+- **Jamais touchés** : les stops et les Targets des positions ouvertes — des ordres en réduction seule. Aucune
+  protection n'est annulée pour permettre un déploiement ; le contrôle les reconnaît à leur rôle et les laisse.
+- **Les positions déjà ouvertes** continuent sous le nouveau code avec leurs protections telles qu'elles sont chez
+  l'exchange : la gestion d'une position (couverture, Target, sortie, fermeture) n'est pas changée par la bascule.
+  Preuve : une scène où une position ouverte par l'ancien chemin — stop et Target au carnet, entrée remplie en partie
+  puis terminée — est reprise après la bascule, sans rien d'annulé, de doublé ni de laissé sans stop ; puis le même
+  constat sur le compte Testnet de Vincent, relu avant et après.
+- Aucune migration d'ordre d'entrée.
 
 ## 6 · Le mode unifié
 
@@ -344,14 +385,18 @@ transactions récentes) est une indication, pas une mesure des futurs utilisateu
   agent du même nom retire l'ancien, et les signatures d'une adresse retirée peuvent être rejouées).
 - Le refus du retrait par l'agent est prouvé pour chaque compte, à l'activation et à chaque démarrage : la porte de
   retrait existante devient générique (`withdrawal_policy.py` nomme aujourd'hui deux adresses fixes).
-- « Disable trading » annule les ordres en attente et n'ouvre plus rien, tout de suite. **La clé n'est détruite et le
-  retrait de l'autorisation demandé que lorsqu'aucune position n'est ouverte** : avec une position, l'écran le dit et
-  propose de la fermer ; l'instance continue de la gérer et de corriger ses protections (§5.4). Règle nouvelle, soumise
-  à ratification. Le retrait fait chez Hyperliquid avec une position ouverte ne dépend pas de nous : c'est le cas
-  « autorisation retirée » du §5.4 et de l'annexe B, où la position est dite « Not protected » dès que l'instance ne
-  peut plus agir.
-- « Revoke on Hyperliquid ↗ » est la coupure qui ne dépend pas de nous ; le ⓘ de « Enable trading » la nomme avant la
-  signature, avec la fin de l'autorisation et l'absence de retrait.
+- « Disable trading » annule les ordres en attente et n'ouvre plus rien, tout de suite. **L'arrêt des nouvelles
+  entrées est écrit dans l'état durable de l'instance avant la réponse à l'utilisateur, relu au démarrage avant tout
+  le reste, et ne se lève que par un nouvel « Enable trading »** : un redémarrage ne le défait pas. **La clé n'est
+  détruite et le retrait de l'autorisation demandé que lorsqu'aucune position n'est ouverte** : avec une position,
+  l'écran le dit et propose de la fermer. **La clé conservée ne sert qu'à gérer les positions existantes** — annuler,
+  poser ou déplacer une protection, réduire, fermer : le port d'ordre lui-même refuse tout ordre qui ouvre ou augmente,
+  pas seulement l'écran. Règle nouvelle, soumise à ratification.
+- « Revoke on Hyperliquid ↗ » est la coupure qui ne dépend pas de nous ; **elle reste à l'écran dans tous les états,
+  position ouverte comprise** ; le ⓘ de « Enable trading » la nomme avant la signature, avec la fin de l'autorisation
+  et l'absence de retrait. Faite avec une position ouverte, elle donne « autorisation indisponible », qui n'est pas
+  « Not protected » : l'état de la protection continue d'être relu et dit pour ce qu'il est (§5.4) ; l'instance détruit
+  la clé quand elle lit l'autorisation retirée.
 - Session volée : elle peut trader jusqu'à la marge libre du compte, jamais retirer ; le profil ne la borne pas. C'est
   dit dans le risque à accepter (§11).
 
@@ -435,11 +480,15 @@ par le cadrage.
    stop dont la condition est déjà vraie ; les motifs de refus d'une protection que l'on sait produire ; la taille des
    protections égale à celle de l'ordre (test et mutation). La détection d'une protection non effective, puis la
    correction, avec les deux états distingués : fermeture refusée, fermeture partielle, API illisible, autorisation
-   retirée — chaque cas montre l'état affiché, l'alerte, le blocage des entrées, et la relecture finale.
+   retirée — chaque cas montre l'état affiché, l'alerte, le blocage des entrées, et la relecture finale. Les quatre
+   faits du §5.4 produits un par un et affichés distinctement : autorisation retirée avec stop confirmé, stop absent
+   avec autorisation valide, lecture en échec. La modification d'un ordre tenu par le serveur avant, pendant et après
+   son envoi (§5.2). La reprise d'une position ouverte par l'ancien chemin (§5.6).
 5. **Reprise après incident.** Redémarrage d'une instance puis de la machine : les négociants reprennent seuls,
    réconcilient, rien n'est doublé. Pause des nouvelles entrées, globale et par compte, chronométrée ; les sorties
    restent possibles. Restauration depuis la sauvegarde sur une machine vide, durée mesurée. L'expiration et le retrait
-   d'une autorisation joués, avec une position ouverte.
+   d'une autorisation joués, avec une position ouverte. « Disable trading » avec une position, puis redémarrage de
+   l'instance : aucune entrée ne repart, la position reste gérée, la clé refuse un ordre qui ouvre (test et mutation).
 6. **Chemin d'ordre et revues — la chaîne de qualité en vigueur** (`docs/LIVRAISON.md`, « La chaîne de qualité », telle
    que sur `main` le 2026-11-15). Mutations ciblées à chaque lot Testnet ; campagne complète de mutations sur le commit
    ouvert ; scène de bout en bout par réseau. Revue du code par Codex sur la tête livrée
@@ -516,7 +565,8 @@ Sur D1 et D2, par le script d'essai (`checkpoint/feasibility_trial.py`, à faire
    deux états — fermeture demandée, position relue fermée.
 5. Fermeture refusée et fermeture partielle : ce que l'instance affiche et retente.
 6. Autorisation retirée avec une position ouverte (geste 5 de l'annexe A) : ce que l'agent peut encore, ce que les
-   protections deviennent, ce que l'instance affiche.
+   protections deviennent, ce que l'instance affiche — « autorisation indisponible » et l'état relu de la protection,
+   séparément.
 7. Compte unifié (D2) : les cinq vérifications du §6.
 8. Deux instances, D1 et D2 : le parcours complet sans rien de croisé (§10.1).
 
