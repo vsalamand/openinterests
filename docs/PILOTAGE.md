@@ -45,7 +45,7 @@ M1-C1 sont clos et ne se rouvrent pas) ; un catalogue de spécialistes
 recrutés, créés par conversation (2026-09-24 → 2026-09-29, abandonné). Le
 récit de ces caps se lit par `git log -p docs/PILOTAGE.md`.
 
-## 2 · Position actuelle (2026-11-13)
+## 2 · Position actuelle (2026-11-15)
 
 **Testnet est l'environnement de test permanent du produit** (décision de Vincent du 2026-11-02 ; les campagnes de
 qualification sont abandonnées). Mécanisme (#1169, `docs/machine/MOMENTUM-TESTNET.md` §6) :
@@ -59,10 +59,12 @@ le contrôle de retrait. Mainnet garde son propre GO.
 Le mandat Trade Ideas (ratifié le 2026-11-12) lève la pause pour les idées seulement : une idée n'est jamais une
 proposition, l'utilisateur prend son plan et confirme son ordre.
 
-**En service sur le VPS : `dfb5d90f`** (2026-11-13 10:17 UTC, Testnet, par `scripts/deploy_testnet.sh`) : **la revue
-des parcours** — #1297 (P&L latent de Hyperliquid partout, trades fermés reconstruits depuis les exécutions, chaque ligne
-du Journal ouvre son trade, atterrissage au téléphone), #1298 (Conditions, le Check du Builder, le net de Telegram comme
-celui de History, la voie CI des parcours), #1299 (la chaîne de qualité, sans code servi) — voir §4. Avant elle,
+**En service sur le VPS : `a5fa7e57`** (2026-11-15, Testnet, par `scripts/deploy_testnet.sh`) : **Strategies › Ideas**
+(#1329, validé à UX-S2), ses correctifs réseau et téléphone (#1332), **les retours de l'essai idée → trade de Vincent**
+(#1334, « ok validé ») — Ideas montre les stratégies suivies, colonnes au modèle de Markets, « Copy trade », résultat
+d'une idée terminée en R, temps restant —, la marge de démarrage du pilote paper (#1335, `deploy/` ratifié) et un
+format compact corrigé dans le navigateur (#1336) — voir §4. Avant eux, `dfb5d90f` (2026-11-13) : **la revue des
+parcours** (#1297, #1298, #1299). Avant elle,
 `97366b44` (2026-11-12 ~21:10 UTC) : **Trade Ideas**, validé par Vincent sur les vrais écrans le 2026-11-12 (« Écrans validés, avec le raccord du Stop en pourcentage
 décrit sur eff86e6c. », #1294 ; mandat `docs/machine/IDEAS-MANDATE.md` rév. 7 et son amendement du soir) — voir §4.
 Avant lui, `53664c5a` (lots A et B, le juge des idées) puis `32d2b879` (métriques) ; et `83775b67` (2026-11-10, Testnet, par `scripts/deploy_testnet.sh`) : **Portfolio**, validé par Vincent sur les vrais
@@ -129,10 +131,10 @@ disque (300 à 500 pages par seconde avant), environ 200 Mo disponibles, aucune 
 lenteurs restantes viennent du réseau vers Hyperliquid (0,23–0,35 s par réponse depuis le VPS), que la taille du VPS ne
 change pas. Bilan : `openinterests-reviews/45-trade-block/` et https://claude.ai/artifact/G9Ysj5AwvVfxKGDmNM3Qbc.
 
-**Incidents ouverts : 1, analysé** (`scripts/machine/incidents.py check`, 2026-11-10, après le déploiement) :
-`openinterests-paper.service`, une exécution tuée par sa limite de démarrage de 50 s au changement de jour UTC (00:00:10,
-sortie écrite à 00:00:59) ; la seule depuis le 2026-11-01, rien de perdu, antérieure au déploiement. Une marge à minuit
-toucherait `deploy/` : à ratifier si elle se répète.
+**Incidents ouverts : 1, corrigé, à fermer** (`scripts/machine/incidents.py check`, 2026-11-15) :
+`openinterests-paper.service`, deux exécutions tuées par leur limite de démarrage de 50 s au changement de jour UTC
+(depuis le 2026-11-08) ; rien de perdu. Marge portée à 110 s, ratifiée par Vincent le 2026-11-15 et installée à
+`a5fa7e57` ; l'incident se ferme après un passage de minuit propre (2026-11-16 00:00:10 UTC).
 
 Ce qui est en service depuis les phases précédentes :
 - **« Key level » automatique** (#1093 moteur, #1094 Builder, #1096 couverture) : le niveau franchi à la
@@ -204,19 +206,19 @@ volume à l'ordinateur, les fenêtres sont modales au clavier (#1275).
   l'actif, où ils sont ;
 - le téléphone inchangé, hormis le pourcentage du P&L (le ROE).
 
-**DORA, semaine au 2026-11-13, clôture de la revue des parcours** (skill `dora`, `scripts/dora_week.py` ; la semaine
-d'avant entre crochets ; recalculé par une session neuve puis par le constructeur, mêmes chiffres) :
-- Change Lead Time : jusqu'au merge sur `main`, médiane 22 min, 90e percentile 2,9 h sur 74 PR [12 min · 1,5 h sur 85]
-  (cibles sans capital tenues) ; jusqu'à la **mise à jour du dépôt VPS**, 1,9 h · 13,2 h [2,1 h · 23,6 h] ; **mise en
-  service : inconnue** (l'avance du dépôt précède les redémarrages et les contrôles ; aucune preuve gardée) ;
-- Deployment Frequency : 74 merges sur `main`, 31 mises à jour du dépôt VPS en sept jours [85 · 33] ;
-- Change Fail Rate : 4 % (3 PR sur 74 se disent correctifs, par leur titre — un correctif autrement titré échappe) [1 %] ;
+**DORA, semaine au 2026-11-15, clôture de Strategies › Ideas et de l'essai idée → trade** (skill `dora`,
+`scripts/dora_week.py` ; la semaine d'avant entre crochets) :
+- Change Lead Time : jusqu'au merge sur `main`, médiane 22 min, 90e percentile 3,0 h sur 87 PR [13 min · 2,9 h sur 77]
+  (cibles sans capital tenues) ; jusqu'à la **mise à jour du dépôt VPS**, 1,4 h · 11,6 h [1,3 h · 13,6 h] ; **mise en
+  service : inconnue** (aucune preuve gardée) ;
+- Deployment Frequency : 87 merges sur `main`, 41 mises à jour du dépôt VPS en sept jours [77 · 40] ;
+- Change Fail Rate : 3 % (3 PR sur 87 se disent correctifs, par leur titre) [1 %] ;
 - Failed Deployment Recovery Time : aucun retour arrière ; un échec corrigé en avant n'est pas identifié [idem] ;
-- Deployment Rework Rate : 46 % (34 PR sur 74 ont relancé leurs tests ; toute relance compte, réépinglages d'écrans et
-  relances instables compris) [32 %] — **en hausse : la dégradation que la règle fait corriger dans le processus**. Cause
-  vue cette semaine : chaque validation d'écran ajoute un push de réépinglage puis un de nommage du manifeste, chacun
-  relançant la CI de 14 min. À corriger dans le processus (réépingler et nommer en un seul push), sans toucher aux
-  protections.
+- Deployment Rework Rate : 41 % (36 PR sur 87 ont relancé leurs tests ; réépinglages et relances instables compris)
+  [35 %] — **toujours haut**. Cause vue cette semaine : une PR qui attend une validation d'écran passe plusieurs
+  têtes (commentaires de Vincent intégrés, puis réépinglage et nommage en un commit) ; et trois tests `render` sans
+  `journey`, qu'aucune voie CI ne joue, avaient pourri sur `main` (#1336). À corriger dans le processus : une voie CI
+  qui joue tous les tests `render`, au moins chaque nuit.
 
 ## 3 · Pourquoi cette étape
 
@@ -232,25 +234,28 @@ jours, avant de reprendre les stratégies.
 
 ## 4 · Prochaines décisions, et le livrable qui les permet
 
-**Ratifié le 2026-11-14, à construire : Strategies — découvrir des trades et choisir ses méthodes.** Mandat
-`docs/machine/STRATEGIES-IDEAS-MANDATE.md`, révision 1, ratifié par Vincent sur la tête `30695e4` (#1321) ; cadrage,
-maquettes, relevé du code, recherche comparée, revue Codex et relais du builder :
-`openinterests-reviews/62-strategies-ideas-cadrage/` (page https://claude.ai/artifact/7DM2mWhCM4gHyoDVMcbZtU). Rien
-n'est construit.
-- **Décisions de Vincent** : Strategies pour découvrir les idées et gérer ses stratégies, Asset pour examiner et
-  confirmer, Portfolio pour suivre ; la colonne Trade Ideas quitte Markets ; les idées terminées restent 24 heures dans
-  une section repliée, jamais présentées comme des résultats de trades ; Library filtrée sur Followed remplace
-  Portfolio › Playbook ; deux colonnes Long et Short à l'ordinateur, les onglets correspondants au téléphone ; chaque
-  ligne de la liste d'idées sur l'actif nomme sa stratégie ; un lien vers une idée introuvable le dit et n'ouvre jamais
-  une autre idée. Le Builder reste inchangé ; ni les signaux, ni le plan, ni le risque, ni le chemin d'ordre ne changent.
-- **Budget** : 1 650 à 2 550 lignes, tests compris, 6 à 9 jours, arrêt au 13ᵉ jour compté du premier commit.
-- **Séquence** : Ideas, Library et Markets (lots A, B, D) dès maintenant ; la partie de l'actif (lot C et la carte
-  « Ended ») attend la stabilisation du chantier en cours. **Aucun merge du produit avant la validation par Vincent
-  des vrais écrans intégrés** (checkpoint UX-S2), où il examine aussi les choix du cadrage qu'il n'a pas tranchés
-  (départage par volume à clôture égale, mots des états, place de la section « Ended », onglets du téléphone).
-- **À part** : un lien vers une idée qui n'est plus en cours ouvre aujourd'hui en silence une autre idée du même actif
-  — défaut du produit en service, suivi dans l'issue #1320, corrigé séparément.
-- **Prochaine décision de Vincent** : la validation des vrais écrans au checkpoint UX-S2.
+**Décisions attendues de Vincent (2026-11-15)** — page https://claude.ai/artifact/1kTpDyhTL8Q3fUhyArzTz5,
+`openinterests-reviews/65-rapidite-correctifs/` :
+- **trois correctifs d'interface** à valider sur les écrans (« Market data · Mainnet » et « Mainnet funding », le tableau
+  Position à 1 280 px, la légende du graphique au téléphone ; branche `fix/ui-mainnet-data-position-legend`) ;
+- **la rapidité**, mesurée sur le produit servi : une page d'actif attend 3,4 s le premier prix du flux Hyperliquid,
+  chaque geste du ticket fait un aller-retour au serveur (0,15 à 1,2 s), le rendu de la minute occupe le seul vCPU,
+  Markets pèse 1,4 Mo. Trois lots proposés : 1 le prix tout de suite et vivant (+ priorité basse du rendu, `deploy/` à
+  ratifier) ; 2 des pages légères ; 3 un ticket recalculé dans le navigateur (touche le ticket d'ordre, décision
+  séparée) ;
+- toujours ouverts : le mandat bêta Mainnet (#1295, brouillon) ; « Close above B » dans « + Add » de Confirmation
+  (#1330).
+
+**Livré et déployé le 2026-11-14/15 : Strategies — découvrir des trades et choisir ses méthodes.** Mandat
+`docs/machine/STRATEGIES-IDEAS-MANDATE.md` rév. 1 (#1321), construit et validé par Vincent au checkpoint UX-S2 (#1329,
+`openinterests-reviews/62`, `63`), clos le 2026-11-14. Puis l'essai idée → trade de Vincent (`openinterests-reviews/64`,
+#1334, validé « ok validé » le 2026-11-15), qui amende le mandat : Ideas, la liste à gauche d'Asset et les cartes
+montrent les stratégies **suivies** (une adresse peut en nommer une autre) ; chaque colonne d'Ideas porte l'en-tête des
+colonnes de Markets, son menu de stratégies de son sens ; une idée terminée dit son **résultat en R** (Target : le R du
+plan, stop : −1R, sinon aucun), son plan et son Why ; la validité se lit en **temps restant** ; le bouton de la carte
+s'appelle **« Copy trade »** ; le ticket et « Copy trade » en rouge pour un Short, en vert pour un Long. **Ensuite** :
+la suite de l'essai de Vincent (Builder, premier ordre réel ; marge libre perps ≈ 27 $, le transfert depuis Spot est
+sa décision).
 
 **Livré et déployé le 2026-11-13 : la revue des parcours** (#1297, #1298, #1299 ; validées par Vincent, relues en lecture
 seule sur le produit servi, `openinterests-reviews/58-revue-parcours`, `59-conditions-check`, `60-chaine-qualite`). La

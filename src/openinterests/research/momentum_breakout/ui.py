@@ -660,7 +660,8 @@ function tone(x){return x>0?"pos":x<0?"neg":"";}
 function msig(x){var a=Math.abs(x),u=[["B",1e9],["M",1e6],["K",1e3]];
   for(var i=0;i<3;i++)if(a>=u[i][1]){var q=Math.round(a/u[i][1]*10)/10;
     if(q>=1000&&i>0){i--;q=Math.round(a/u[i][1]*10)/10;}return sg(x)+"$"+q.toFixed(1)+u[i][0];}
-  return sg(x)+"$"+Math.round(a);}
+  //: UNDER A THOUSAND, THE UNIT ON THE ROUNDED VALUE TOO, as `market.money_signed`: $999.5 is « $1.0K », never « $1000 »
+  var r=Math.round(a);return sg(x)+"$"+(r>=1000?(Math.round(a/100)/10).toFixed(1)+"K":r);}
 function getj(u){return fetch(u).then(function(r){if(!r.ok)throw r.status;return r.json();});}
 function cvd(rows,now){var k=rows.filter(function(x){return +x[0]+H4<=now;}).slice(-6);
   if(k.length<6)return null;for(var i=1;i<6;i++)if(+k[i][0]-+k[i-1][0]!==H4)return null;

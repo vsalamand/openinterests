@@ -18,5 +18,7 @@ WorkingDirectory=/root/openinterests
 EnvironmentFile=/etc/openinterests/approval.env
 EnvironmentFile=/etc/openinterests/paper.env
 ExecStart=/root/openinterests/.venv/bin/python /root/openinterests/scripts/machine/paper.py run
-TimeoutStartSec=50
+# THE DAY'S CHANGE (incident of 2026-11-08, twice by 2026-11-15; ratified by Vincent 2026-11-15): the midnight run waits on
+# the day's reads on the 1-vCPU VPS — a second minute of margin; a run still going is never started again by the timer
+TimeoutStartSec=110
 MemoryMax=200M
