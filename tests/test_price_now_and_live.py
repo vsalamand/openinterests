@@ -177,3 +177,25 @@ def test_a_slow_page_never_lengthens_its_price_s_life(tmp_path, sdk_types, brows
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_page_whose_script_runs_past_its_price_s_deadline_never_paints_it(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 2fbbbf11: a script running more than 15 s after the page's first byte painted the
+    price already expired. Expired, it is never painted: « — »."""
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    srv = Served(s, tmp_path, drip=16)                          # the rest of the page 16 s after its first bytes
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.add_init_script(FAKE_WS)
+        p.goto(srv.url(), wait_until="domcontentloaded", timeout=60_000)
+        took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
+        assert took > 15_500, took
+        assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
+        assert p.evaluate("[].map.call(document.querySelectorAll('#oiprep [data-px]'), function (e) { return e.textContent; })") == ["\u2014"]
+        p.close()
+    finally:
+        srv.server.shutdown()

@@ -133,3 +133,31 @@ def test_a_column_changed_on_another_device_reads_the_rest_before_the_pane_is_dr
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_gestures_made_while_the_facts_are_read_are_all_done_in_order(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 2fbbbf11: two gestures while the facts are read — the second, replayed on a button
+    the first drew again, was lost. Each is done in its order, on the pane as it then stands."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+
+        def slow(route):
+            import time
+            time.sleep(1.0)
+            route.continue_()
+        p.route(re.compile(r".*/api/markets/facts$"), slow)
+        p.goto(srv.url() + "?from=0")
+        p.wait_for_selector(".lp .row.here")
+        p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click(); document.querySelector('.lp [data-act=\"order\"]').click()")
+        p.wait_for_timeout(2500)
+        assert columns.load(s.root)["columns"][0]["order"] == "highest"          # lowest, then highest again
+        assert p.evaluate("window.oiColumns.config().columns[0].order") == "highest"
+        p.close()
+    finally:
+        srv.server.shutdown()

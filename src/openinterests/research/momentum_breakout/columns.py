@@ -1697,8 +1697,14 @@ function full(){if(!D.full)return Promise.resolve();
     .then(function(j){F=j.facts;D.full=null;}).catch(function(x){FULL=null;throw x;});return FULL;}
 ["pointerover","touchstart","focusin"].forEach(function(k){B.addEventListener(k,function(e){
   if(D.full&&e.target.closest&&e.target.closest(".chd"))full().catch(function(){});},{passive:true});});
+//: EACH GESTURE MADE WHILE THEY ARE READ KEPT, IN ITS ORDER (Codex's adversarial review of 2fbbbf11: a second gesture,
+//: replayed on a button the first drew again, was lost): its act and its column, done on the pane as it then stands
+var Q=[];
+function play(){var q=Q;Q=[];q.forEach(function(x){var b=x.i==null?B.querySelector('.addcol [data-act="'+x.a+'"]')
+    :B.querySelector('[data-col="'+x.i+'"] [data-act="'+x.a+'"]');if(b)b.click();});}
 B.addEventListener("click",function(e){if(!D.full)return;var b=e.target.closest("[data-act]");if(!b)return;
-  e.stopImmediatePropagation();e.preventDefault();full().then(function(){b.click();},function(){});},true);
+  e.stopImmediatePropagation();e.preventDefault();var c=b.closest("[data-col]");
+  Q.push({a:b.dataset.act,i:c?c.dataset.col:null});if(Q.length===1)full().then(play,function(){Q=[];});},true);
 //: AND EVERY REDRAW NEEDING A METRIC THE PAGE DOES NOT CARRY (Codex's adversarial review of 88380f19: another device's
 //: column adopted at the opening, `fresh`, drawn empty): its facts read first, the rows shown kept until then
 function needs(){var sc=C.scope||{},cs=C.columns,k=first(),m={},s=cs[D.only]&&real(cs[D.only])?cs[D.only]:cs[k];

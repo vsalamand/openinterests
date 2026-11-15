@@ -147,7 +147,8 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
 # -- in a real browser -----------------------------------------------------------------------------------------------
 
 class Served:
-    def __init__(self, s, tmp_path, assisted=None):
+    def __init__(self, s, tmp_path, assisted=None, drip: float = 0):
+        """`drip`: seconds between an asset page's first bytes and the rest — a slow page's transfer."""
         site = tmp_path / "site"
         site.mkdir()
         for k, v in ui.assets().items():
@@ -168,6 +169,12 @@ class Served:
                 self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
+                if drip and kind == "text/html":
+                    import time
+                    self.wfile.write(data[:512])
+                    self.wfile.flush()
+                    time.sleep(drip)
+                    data = data[512:]
                 self.wfile.write(data)
 
             def do_GET(self):

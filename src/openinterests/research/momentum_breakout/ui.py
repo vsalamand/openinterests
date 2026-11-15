@@ -734,12 +734,14 @@ var last={main:null,test:null},tickAt={main:{},test:{}};
 //: confirmed is withdrawn 15 s after its read (« — »). The desk's clock against the browser's (`skew`)
 var seedAt={main:{},test:{}},skew=0,SEED_MS=15000,N=window.oiNow;
 //: THE DESK'S « NOW » IS THE PAGE'S FIRST BYTE, NOT THIS SCRIPT'S RUN: the page's transfer never lengthens a price's life
+//: AN EXPIRED PRICE NEVER PAINTED (Codex's adversarial review of 2fbbbf11: a script running past the deadline painted it)
 if(N&&N.mids&&last.hasOwnProperty(N.net)){var nav=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],
-    since=nav&&nav.responseStart>0?Math.min(30000,Math.max(0,performance.now()-nav.responseStart)):0;
-  skew=Date.now()-since-N.now;last[N.net]=Object.assign({},N.mids);
-  Object.keys(N.mids).forEach(function(c){seedAt[N.net][c]=N.at;});}
+    since=nav&&nav.responseStart>0?Math.max(0,performance.now()-nav.responseStart):0;
+  skew=Date.now()-since-N.now;
+  if(Date.now()-skew-N.at<=SEED_MS){last[N.net]=Object.assign({},N.mids);
+    Object.keys(N.mids).forEach(function(c){seedAt[N.net][c]=N.at;});}}
 //: A PART DRAWN AGAIN READS THE LAST PRICE AT ONCE (2026-11-03: the panel's Entry and the header never two prices)
-window.oiRepaint=function(){["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
+window.oiRepaint=function(){aged();["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
 function dec(x){x=Math.abs(x);if(!x)return 2;var e=Math.floor(Math.log10(x));return Math.max(0,Math.min(6,4-e));}
 function money(x){var d=dec(x);return "$"+x.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});}
 //: A PRICE FOLLOWS ITS OWN BLOCK'S NETWORK (Vincent, 2026-11-14): an idea's Mainnet price sits inside the page's Testnet
@@ -803,7 +805,7 @@ function aged(){var now=Date.now()-skew;
     if(now-seedAt[net][c]>SEED_MS){delete seedAt[net][c];if(last[net])delete last[net][c];}});});
   document.querySelectorAll("[data-px][data-seed]").forEach(function(e){if(now-(+e.getAttribute("data-at"))>SEED_MS){
     e.removeAttribute("data-seed");e.removeAttribute("data-at");oiSk.fail(e);}});}
-setInterval(aged,1000);
+setInterval(aged,1000);aged();
 if(N&&last[N.net]){upd(N.net,last[N.net]);held(N.net,last[N.net]);}
 //: A PRICE THE SERVER LACKED AND NO TICK BROUGHT within 15 s: « — », as before (2026-10-14)
 setTimeout(function(){document.querySelectorAll("[data-px].oi-sk").forEach(function(e){oiSk.fail(e);});},15000);
