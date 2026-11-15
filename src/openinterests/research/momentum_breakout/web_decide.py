@@ -51,7 +51,7 @@ from contextlib import contextmanager
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 
 def _said() -> str:
@@ -113,6 +113,8 @@ COLUMNS_PATH = "/api/markets/columns"
 SCOPE_PATH = "/api/markets/scope"
 #: AN ASSET'S PAGE (manual trade process mandate, revision 6, §0quinquies.7 and .8, lot 2): its state, its preparation
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
+#: AN ASSET PAGE'S MARKETS COLUMN, READ APART (Vincent, 2026-11-15: the page opens without waiting for it)
+PANE_PATH = "/api/asset/pane"
 
 
 def asset_page_facts_path() -> str:
@@ -1162,7 +1164,7 @@ class Desk:
         from openinterests.research.spot import lists
         from . import asset_page, chart, columns, idea_list, network
         now_ms = int(self.clock() * 1000)
-        cap, bases, extra, left = self._left_table(root, now_ms)
+        cap, bases, extra, left = self._left_table(root, now_ms, per=False)
         try:
             seen = json.loads((root / MARKET_STATES).read_text())
         except (OSError, ValueError):
@@ -1192,7 +1194,38 @@ class Desk:
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
                                ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
                                from_ideas=from_ideas, followed=idea_list.followed(root),
-                               order_mark=self._order_mark(coin, live), now_px=self._now_px(coin))
+                               order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
+                               #: ITS MARKETS COLUMN READ APART WHILE ITS FIGURES ARE NOT READY (2026-11-15)
+                               pane_url=(None if from_ideas or left[1] is not None else
+                                         f"{PANE_PATH}?coin={quote(coin)}&from={quote(origin or '')}"))
+
+    def asset_pane(self, coin, origin=None) -> dict:
+        """THE ASSET PAGE'S MARKETS COLUMN, READ APART (`PANE_PATH`): the same column the page carries when its figures
+        are ready (`asset_page.market_pane`) — computed now, kept for the minute."""
+        from openinterests.research.spot import lists  # noqa: F401 — as the page's
+        from . import asset_page, columns
+        root = Path(self.service._momentum)
+        if coin is None or self.coin_of(coin.lower()) is None:
+            return {"html": None}
+        coin = self.coin_of(coin.lower())
+        now_ms = int(self.clock() * 1000)
+        cap, _bases, _extra, (table, per) = self._left_table(root, now_ms)
+        try:
+            seen = json.loads((root / MARKET_STATES).read_text())
+        except (OSError, ValueError):
+            seen = {}
+        try:
+            o = int(origin) if origin not in (None, "") else None
+        except (TypeError, ValueError):
+            o = None
+        from . import network
+        live = self._traded_here()
+        net = "test" if network.shown() else "main"
+        off = frozenset(c for c in (*table, coin) if c not in live) if live is not None else frozenset()
+        ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+        return {"html": asset_page.market_pane(coin, capture=cap, config=columns.load(root), origin=o,
+                                                states=dict(seen.get("words") or {}), hrefs=dict(seen.get("hrefs") or {}),
+                                                table=table, per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)}
 
     def _now_px(self, coin) -> "tuple | None":
         """THE ORDER NETWORK'S MIDS JUST READ FOR THIS PAGE, dated (`Service.display_mids`) — on Testnet only, where the
@@ -1215,8 +1248,10 @@ class Desk:
         fate, ended = pages.requested(root, idea, coin)
         return {"asked": fate, "ended": ended}
 
-    def _left_table(self, root, now_ms: int) -> tuple:
-        """`(capture, bases, facts, (table, per_market))` for the asset's page and its view, kept while their inputs hold."""
+    def _left_table(self, root, now_ms: int, *, per: bool = True) -> tuple:
+        """`(capture, bases, facts, (table, per_market))` for the asset's page and its view, kept while their inputs hold.
+        `per=False`: the column's own figures only if ready — None otherwise, never computed here (Vincent, 2026-11-15:
+        the page opens without waiting for its column)."""
         from . import capture, columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
         cap = self.service._capture_now(now_ms)
@@ -1240,8 +1275,11 @@ class Desk:
         key = (self.service._capture_seen[0], kept[0], facts_key, now_ms // 60_000)
         left = getattr(self, "_left", None)
         if key[0] is None or left is None or left[0] != key:
-            table = columns.facts(cap, bases, extra, now_ms=now_ms)
-            left = (key, (table, columns.per_market(table)))
+            left = (key, (columns.facts(cap, bases, extra, now_ms=now_ms), None))
+            if key[0] is not None:
+                self._left = left
+        if per and left[1][1] is None:
+            left = (left[0], (left[1][0], columns.per_market(left[1][0])))
             if key[0] is not None:
                 self._left = left
         return cap, bases, extra, left[1]
@@ -3017,6 +3055,13 @@ def _handler(desk: Desk):
                 return self._send(200, {"ok": True, **columns.load(desk.service._momentum)})
             if url.path == asset_page_facts_path():
                 return self._send(200, desk.markets_facts())
+            if url.path == PANE_PATH:
+                q = parse_qs(url.query)
+                try:
+                    return self._send(200, desk.asset_pane((q.get("coin") or [None])[0], (q.get("from") or [None])[0]))
+                except Exception:                                   # noqa: BLE001 — the page reads it again
+                    log.exception("web asset pane %s", url.query)
+                    return self._send(500, {"html": None})
             if url.path == ASSET_VIEW_PATH:
                 q = parse_qs(url.query)
                 coin = (q.get("coin") or [""])[0]

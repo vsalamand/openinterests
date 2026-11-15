@@ -1,0 +1,85 @@
+"""AN ASSET'S PAGE OPENS WITHOUT WAITING FOR ITS MARKETS COLUMN (Vincent, 2026-11-15: « Pour la page actif, c'est pas
+possible de charger la colonne de gauche en asynchrone, histoire de pouvoir ouvrir la page le plus rapidement
+possible » — « Oui mais pas besoin de montrer les écrans »). Measured on the served page: the column's own figures
+(`columns.per_market`, 350 markets × 57 metrics), its rows and its data were computed before the page left the desk,
+at the first page of each minute. The page now leaves without them when they are not ready — the column's place blurred
+— and the browser reads the column at once (`/api/asset/pane`); ready (the same minute), it comes with the page."""
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from tests.test_asset_page import Served, browser, scene  # noqa: F401 — the fixture
+from tests.test_parcours_common import _kept_columns
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+
+def _aside(page: str) -> str:
+    return page.split('<aside class="lp"', 1)[1].split("</aside>", 1)[0]
+
+
+def test_a_page_whose_column_is_not_ready_leaves_without_it_and_says_where_to_read_it(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    page = s.desk.asset_page("avax", "0")
+    aside = _aside(page)
+    assert 'data-pane="/api/asset/pane?coin=AVAX&amp;from=0"' in aside and 'id="oidata"' not in aside and "oi-sk" in aside
+    #: the column itself, read apart: its rows, its row marked, its data
+    pane = s.desk.asset_pane("AVAX", "0")["html"]
+    assert pane.startswith('<aside class="lp">') and 'id="oidata"' in pane
+    assert re.search(r'<a class="row cr here" href="/asset/avax/\?from=0"[^>]*data-coin="AVAX"', pane)
+
+
+def test_a_column_ready_in_the_same_minute_comes_with_the_page(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    s.desk.asset_pane("AVAX", "0")                                  # its figures computed for this minute
+    aside = _aside(s.desk.asset_page("avax", "0"))
+    assert "data-pane=" not in aside and 'id="oidata"' in aside
+
+
+def test_the_column_read_apart_is_the_one_the_page_would_have_carried(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    pane = s.desk.asset_pane("AVAX", "0")["html"]
+    inline = '<aside class="lp"' + _aside(s.desk.asset_page("avax", "0")) + "</aside>"
+    assert pane == inline
+
+
+def test_from_ideas_the_list_comes_with_the_page_as_before(tmp_path, sdk_types):
+    s = scene(tmp_path)
+    page = s.desk.asset_page("avax", "ideas")
+    assert "data-pane=" not in _aside(page)
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_the_page_shows_at_once_then_its_column_which_works_as_before(tmp_path, sdk_types, browser):
+    from openinterests.research.momentum_breakout import columns
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+
+        held = []
+        p.route(re.compile(r".*/api/asset/pane\?.*"), lambda r: held.append(r))   # the column held back
+        p.goto(srv.url() + "?from=0", wait_until="domcontentloaded")
+        p.wait_for_function("document.querySelector('aside.lp[data-pane]') !== null")
+        #: the page there — its ticket —, the column's place blurred
+        assert p.locator("#oiprep").count() == 1 and p.locator("aside.lp[data-pane] .oi-sk").count() >= 1
+        p.wait_for_timeout(200)
+        assert len(held) == 1
+        held[0].continue_()
+        p.wait_for_selector("aside.lp .row.here")
+        assert p.locator("aside.lp[data-pane]").count() == 0
+        #: its script runs: the order flipped, saved
+        first = p.evaluate("[...document.querySelectorAll('.lp .row')].map(r => r.dataset.coin)")
+        p.click('.lp [data-act="order"]')
+        p.wait_for_function(f"() => document.querySelector('.lp .row').dataset.coin !== {first[0]!r}")
+        assert columns.load(s.root)["columns"][0]["order"] == "lowest"
+        p.close()
+    finally:
+        srv.server.shutdown()

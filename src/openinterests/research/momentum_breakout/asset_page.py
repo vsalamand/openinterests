@@ -1240,11 +1240,57 @@ def ticket(state: dict, row: "dict | None") -> str:
     return panel(dict(state, funding_rate=(row or {}).get("funding")))
 
 
+#: THE COLUMN READ APART, PUT IN ITS PLACE (Vincent, 2026-11-15): asked as soon as its place is parsed, its scripts run
+#: as the page's would have; a failed read asked again every 1.5 s, five times, then its place says « — »
+PANE_JS = r"""(function(){var A=document.currentScript&&document.currentScript.previousElementSibling,n=0;
+if(!A||!A.matches("aside.lp[data-pane]"))return;
+function put(html){var t=document.createElement("div");t.innerHTML=html;var a=t.firstElementChild;if(!a)throw 0;A.replaceWith(a);
+  [].forEach.call(a.querySelectorAll("script"),function(o){if(o.type&&o.type!=="text/javascript")return;
+    var x=document.createElement("script");x.textContent=o.textContent;o.replaceWith(x);});
+  if(window.oiRepaint)window.oiRepaint();}
+function read(){fetch(A.dataset.pane,{cache:"no-store"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(j){if(!j||!j.html)throw 0;put(j.html);})
+  .catch(function(){if(++n<5)return setTimeout(read,1500);
+    [].forEach.call(A.querySelectorAll(".oi-sk"),function(e){if(window.oiSk)oiSk.fail(e);else e.textContent="\u2014";});});}
+read();})();"""
+
+
+def market_pane(coin: str, *, capture, config, origin: "int | None", states: dict, hrefs: dict, table: dict, per,
+                now_ms: int, net: str, off=frozenset(), ideas=None) -> str:
+    """THE ASSET'S MARKETS COLUMN, the left pane — with the page when its figures are ready, else read apart by the
+    browser (`pane_url`, the desk's `asset_pane`): one function, the same column either way."""
+    stale = columns.is_stale(capture, now_ms)
+    cfg = config or columns.default()
+    #: THE ACTIVE VIEW'S COLUMN (metrics mandate §1.5): the one the row was opened from
+    shown = columns.view_columns(cfg)
+    i = origin if origin is not None and 0 <= origin < len(shown) else 0
+    cats = columns.categories_read(capture)
+    live, strategies, untraded = ideas or ([], [], frozenset())
+    from . import markets_filters
+    #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
+    #: THE COLUMN STARTS WITH ITS HEADER (Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche
+    #: car ça casse l'UI ») — its scope still applies; it is set in Markets
+    return (
+            '<aside class="lp">'
+            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
+            + '<div class="board">' + ((columns.ideas_column(live, table, shown[i], strategies=strategies, states=states,
+                                                             index=i, scope=cfg.get("scope"), untraded=untraded,
+                                                             cats_read=cats, here=coin)
+                                        if columns.is_ideas(shown[i]) else
+                                        columns.column(table, shown[i], states=states, hrefs=hrefs,
+                                                       index=i, here=coin, net=net, off=off,
+                                                       scope=cfg.get("scope"), cats_read=cats)) if shown else "")
+            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
+                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
+                                      ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)
+            + f"<script>{markets_filters.SCRIPT}</script></aside>")
+
+
 def page(coin: str, *, capture, bases, config, origin: "int | None", states: dict, hrefs: dict, state: dict,
          candles: list, now_ms: int, net: str, cvd_pair=None, books=None, history=(), orders=(), trade=None, extra=None,
          left=None, off=frozenset(), ideas=None, idea: "str | None" = None, from_ideas: bool = False,
          asked: "str | None" = None, followed: "list | None" = None, ended: "dict | None" = None,
-         order_mark=None, now_px=None) -> str:
+         order_mark=None, now_px=None, pane_url: "str | None" = None) -> str:
     """THE ASSET'S PAGE: its origin column on the left (`origin`, a Markets column; the first without) — opened from
     Strategies › Ideas (`from_ideas`), the list of ideas under the user's filters (`idea_list`, `followed`) —, the centre
     — header, chart, tabs —, the trade panel on the right. `left`: `(table, per_market)` kept by the caller while the
@@ -1261,33 +1307,24 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: AT THE PRICE OF THE ORDER'S NETWORK (review 44, D1: Mainnet's $77,546 beside the header's Testnet $76,629)
     #: A MARKET THE ORDER'S NETWORK DOES NOT TRADE (`off`, D1): its row at the main network's price
     #: UNDER THE SAME SCOPE AS MARKETS (global filters): the same rows as there
-    cats = columns.categories_read(capture)
     live, strategies, untraded = ideas or ([], [], frozenset())
-    from . import markets_filters
-    #: ITS TIMEFRAME AND FILTERS SAID, AND CHANGED HERE (Vincent, 2026-11-09): the chip opens them over the column
-    #: THE COLUMN STARTS WITH ITS HEADER (Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche
-    #: car ça casse l'UI ») — its scope still applies; it is set in Markets
     #: OPENED FROM IDEAS (Strategies › Ideas mandate §5.1): the one list of ideas, in place of a Markets column
     from . import idea_card, idea_list
     mine = [x for x in live if x["coin"] == coin]
-    left = ('<aside class="lp">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
-            + '<div class="board">' + idea_list.pane(live, table, strategies=strategies, states=states, untraded=untraded,
-                                                     opened=(idea_card.opened(mine, idea) or {}).get("id"),
-                                                     follows=followed, now_ms=now_ms) + "</div></aside>"
-            ) if from_ideas else (
-            '<aside class="lp">'
-            + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
-            + '<div class="board">' + ((columns.ideas_column(live, table, shown[i], strategies=strategies, states=states,
-                                                             index=i, scope=cfg.get("scope"), untraded=untraded,
-                                                             cats_read=cats, here=coin)
-                                        if columns.is_ideas(shown[i]) else
-                                        columns.column(table, shown[i], states=states, hrefs=hrefs,
-                                                       index=i, here=coin, net=net, off=off,
-                                                       scope=cfg.get("scope"), cats_read=cats)) if shown else "")
-            + "</div>" + columns.data(table, cfg, states=states, hrefs=hrefs, only=i, here=coin, net=net, per=per,
-                                      off=off, cats_read=cats, stale=stale, late_at=columns.late_at(capture),
-                                      ideas=live, strategies=strategies, untraded=untraded, full=FACTS_PATH)
-            + f"<script>{markets_filters.SCRIPT}</script></aside>")
+    if from_ideas:
+        left = ('<aside class="lp">' + f'<div class="gempty" id="oilate"{"" if stale else " hidden"}>{columns.DELAYED}</div>'
+                + '<div class="board">' + idea_list.pane(live, table, strategies=strategies, states=states,
+                                                         untraded=untraded, opened=(idea_card.opened(mine, idea) or {}).get("id"),
+                                                         follows=followed, now_ms=now_ms) + "</div></aside>")
+    elif pane_url:
+        #: THE COLUMN READ APART, ITS PLACE BLURRED UNTIL THEN (Vincent, 2026-11-15: « charger la colonne de gauche en
+        #: asynchrone, histoire de pouvoir ouvrir la page le plus rapidement possible »): its figures not ready
+        left = (f'<aside class="lp" data-pane="{h(pane_url)}"><div class="board"><section class="rd">'
+                + "".join(ui.skeleton("div", cls="lpsk") for _ in range(8)) + "</section></div></aside>"
+                + f"<script>{PANE_JS}</script>")
+    else:
+        left = market_pane(coin, capture=capture, config=cfg, origin=origin, states=states, hrefs=hrefs, table=table,
+                           per=per, now_ms=now_ms, net=net, off=off, ideas=ideas)
     #: ITS PAGE TOO: header, block and chart at the main network's prices, one source (D1)
     if coin in off:
         net = "main"
@@ -2016,6 +2053,7 @@ CSS = """
 #oiprep.sh .bact .decide .go{background:var(--oi-down);border-color:var(--oi-down);color:#2A0710}
 #oiprep.sh .bact .decide .go:not(:disabled):hover{background:#FC8C9C}
 @media (prefers-reduced-motion: reduce){#oiprep.flash{transition:none}}
+.lp .lpsk{display:block;height:48px;margin:8px 12px;border-radius:10px}
 .ohlc{position:absolute;z-index:3;left:12px;top:30px;font:500 var(--oi-fs-sm) 'IBM Plex Mono',ui-monospace,monospace;pointer-events:none;
  color:var(--oi-sub)}.ohlc .pos{color:var(--oi-up)}.ohlc .neg{color:var(--oi-down)}.ohlc .vl{margin-top:3px}
 @media(max-width:899px){.ohlc .ohl{display:none}}

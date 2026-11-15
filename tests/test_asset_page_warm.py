@@ -199,10 +199,15 @@ def test_the_left_pane_s_figures_are_computed_once_while_their_inputs_hold(tmp_p
     for name in counted:
         real = getattr(columns, name)
         monkeypatch.setattr(columns, name, lambda *a, _r=real, _n=name, **k: (counted.__setitem__(_n, counted[_n] + 1), _r(*a, **k))[1])
-    first = s.desk.asset_page("avax")
-    second = s.desk.asset_page("avax")
+    s.desk.asset_page("avax")
+    assert counted == {"facts": 1, "per_market": 0}             # the page never waits for its column's figures
+    first = s.desk.asset_pane("AVAX")
+    second = s.desk.asset_pane("AVAX")
     assert counted == {"facts": 1, "per_market": 1}
     assert first == second
+    s.desk.asset_page("avax")                                   # the same minute: the column ready, with the page
+    assert counted == {"facts": 1, "per_market": 1}
     s.tn.sc.t += 61                                             # a new minute: the bases move
     s.desk.asset_page("avax")
+    s.desk.asset_pane("AVAX")
     assert counted == {"facts": 2, "per_market": 2}

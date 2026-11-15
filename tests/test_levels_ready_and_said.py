@@ -184,9 +184,11 @@ def test_a_market_not_traded_here_has_one_source_of_prices(tmp_path, sdk_types):
     s = scene(tmp_path)
     from tests.test_parcours_common import _kept_columns
     _kept_columns(s.root)
+    s.desk.asset_pane("AVAX")                                   # the column ready, with the page
     page = s.desk.asset_page("avax")                            # listed: Testnet's prices, as before
     assert re.search(r'data-net="test" data-coin="AVAX"', page.split('<aside class="lp">')[1].split("</aside>")[0])
     _listing(s, delisted=("AVAX",))
+    s.desk.asset_pane("AVAX")
     page = s.desk.asset_page("avax")
     left = page.split('<aside class="lp">')[1].split("</aside>")[0]
     assert re.search(r'data-net="main" data-coin="AVAX"', left)

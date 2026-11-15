@@ -211,10 +211,10 @@ def test_the_desk_s_time_is_taken_as_the_page_leaves_it_never_before_its_work(tm
     s.tn.book.mid_px["AVAX"] = D("10.47")
     kept = s.desk._left_table
 
-    def slow(root, now_ms):
+    def slow(root, now_ms, **k):
         _time.sleep(4)
         s.tn.sc.t += 4                                              # four seconds of the page's work, after its read
-        return kept(root, now_ms)
+        return kept(root, now_ms, **k)
     s.desk._left_table = slow
     srv = Served(s, tmp_path)
     try:

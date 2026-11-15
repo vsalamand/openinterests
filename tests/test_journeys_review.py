@@ -379,7 +379,9 @@ def test_an_asset_s_left_column_starts_with_its_header_no_filter_chip(tmp_path, 
     """Vincent, 2026-11-13: « supprimer le filtre vert en haut de la colonne de gauche car ça casse l'UI. La colonne doit
     commencer par l'entête de colonne » — its scope still applies, set in Markets."""
     from tests.test_asset_page import scene
-    page = scene(tmp_path).desk.asset_page("avax", "0")
+    sc = scene(tmp_path)
+    sc.desk.asset_pane("AVAX", "0")                                   # the column ready, with the page
+    page = sc.desk.asset_page("avax", "0")
     left = page.split('<aside class="lp">', 1)[1].split('<div class="board">', 1)[0]
     assert 'id="oifilters"' not in page and "lpf" not in left and left.startswith('<div class="gempty" id="oilate"')
 
