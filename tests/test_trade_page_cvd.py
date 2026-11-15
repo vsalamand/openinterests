@@ -67,8 +67,9 @@ def test_the_zero_reads_0_and_a_tile_s_value_wraps_never_overlaps():
         got = page.evaluate("[oiCvdMoney(0), oiCvdMoney(-2412345), oiCvdMoney(349700)]")
         b.close()
     assert got == ["0", "−$2.4M", "$349.7K"]
-    assert ".v6 .ctx .row4 b{display:block;font-size:15px;font-weight:600;color:#F2F2F0;font-variant-numeric:tabular-nums}" \
-        in trade_view.CSS
+    #: ITS VALUE ON ITS OWN LINE, UNDER ITS NAME (the type scale's tokens since 114ac38f)
+    assert ".v6 .ctx .row4 b{display:block;font-size:var(--oi-fs-md);font-weight:600;color:var(--oi-text);" \
+           "font-variant-numeric:tabular-nums}" in trade_view.CSS
 
 
 def test_a_closed_trade_s_pane_ends_with_its_period():
