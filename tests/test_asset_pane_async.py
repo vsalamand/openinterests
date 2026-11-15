@@ -159,3 +159,32 @@ def test_a_column_bringing_another_network_s_rows_starts_that_network_s_prices(t
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_column_arriving_late_gives_its_prices_their_own_15_s_and_streams_open_once(tmp_path, sdk_types, browser):
+    """Codex's adversarial review: the page's 15 s timer read the page when it fired — a column put in place at 14 s saw
+    its prices withdrawn a second later; each call of `oiLive` added a timer. Each price waits its own 15 s, each stream
+    opens once."""
+    s = scene(tmp_path)
+    _kept_columns(s.root)
+    s.tn.book.mid_px["AVAX"] = None                   # no mid read: its row's price a skeleton, no served price
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.add_init_script(FAKE_WS)                                        # no tick ever: prices stay to be read
+        held = []
+        p.route(re.compile(r".*/api/asset/pane\?.*"), lambda r: held.append(r))
+        p.goto(srv.url("btc") + "?from=0", wait_until="domcontentloaded")
+        p.wait_for_timeout(13_500)
+        held[-1].continue_()                          # the column, just before the page's 15 s (the read asked again at 10 s)
+        p.wait_for_selector('aside.lp .row[data-net="test"]')
+        p.evaluate("oiLive(); oiLive();")
+        p.wait_for_timeout(3_000)                                         # past the page's own 15 s
+        assert p.evaluate("[...document.querySelectorAll('aside.lp .row[data-net=\"test\"] [data-px]')].every(e => e.classList.contains('oi-sk'))")
+        assert p.evaluate("__ws.filter(function (w) { return /testnet/.test(w.url); }).length") == 1
+        p.close()
+    finally:
+        srv.server.shutdown()
