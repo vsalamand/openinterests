@@ -389,6 +389,24 @@ class Service:
             self._testnet_seen[key] = got
         return got[1]
 
+    def display_mids(self, dex: "str | None" = None) -> "tuple[dict, int] | None":
+        """THE ORDER NETWORK'S PRICES A PAGE SHOWS AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent,
+        horodaté, issu du bon réseau et conserver sa définition actuelle. Aucun repli silencieux vers Mainnet. »): from
+        the display's cache of this network's markets only — never a read made for it —, each market's `midPx`, the
+        book's mid (`allMids`' definition, the price the page's stream then shows), and the time of the read:
+        `({coin: mid}, at_ms)`; None when no read is younger than TESTNET_FRESH_MS. A market without a mid is absent."""
+        from ...paper.model import parse_utc
+        body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
+        got = self._testnet_seen.get(json.dumps(body, sort_keys=True))
+        if got is None or parse_utc(self._now()) * 1000 - got[0] > TESTNET_FRESH_MS:
+            return None
+        try:
+            meta, ctxs = got[1]
+            mids = {a["name"]: str(c["midPx"]) for a, c in zip(meta["universe"], ctxs) if c.get("midPx") is not None}
+        except (TypeError, KeyError, ValueError, AttributeError):
+            return None
+        return mids, int(got[0])
+
     def quote_inputs(self, coin, plan, read, *, exclude=None):
         """WHAT A QUOTE IS COMPUTED FROM, read with `read` (a press's fresh reads, or a display's): the book's price on
         the order's side, the contract's size decimals and maximum leverage, the free margin less what the prepared

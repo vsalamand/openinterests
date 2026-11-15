@@ -65,7 +65,8 @@ def test_an_empty_preparation_says_dashes_and_approve_waits(tmp_path, sdk_types)
     page = s.desk.asset_page("avax")
     panel = page.split('id="oiprep"')[1].split("</div></div></div></div>")[0]
     t = text(panel)
-    assert "Long Short Market buy Limit buy Testnet price Stop Set › Target Set ›" in t  # a Market: no Entry line
+    #: a Market: no Entry line; the order network's price at once, the desk's own read (Vincent, 2026-11-15)
+    assert "Long Short Market buy Limit buy Testnet price $10.500 Stop Set › Target Set ›" in t
     #: « At the stops after » only when it says something (manual trade mandate §0octies); one press, closed till set
     assert "RR — Risk — Size — Leverage —" in t and "At the stops after" not in t
     assert 'data-go="place" disabled' in panel
@@ -146,7 +147,8 @@ def test_data_lists_what_is_read_in_markets_words(tmp_path, sdk_types):
 # -- in a real browser -----------------------------------------------------------------------------------------------
 
 class Served:
-    def __init__(self, s, tmp_path, assisted=None):
+    def __init__(self, s, tmp_path, assisted=None, drip: float = 0):
+        """`drip`: seconds between an asset page's first bytes and the rest — a slow page's transfer."""
         site = tmp_path / "site"
         site.mkdir()
         for k, v in ui.assets().items():
@@ -167,6 +169,12 @@ class Served:
                 self.send_header("Content-Type", kind)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
+                if drip and kind == "text/html":
+                    import time
+                    self.wfile.write(data[:512])
+                    self.wfile.flush()
+                    time.sleep(drip)
+                    data = data[512:]
                 self.wfile.write(data)
 
             def do_GET(self):
@@ -176,6 +184,11 @@ class Served:
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     return self._send(200, desk.asset_page(m.group(1), q.get("from"), q.get("trade"), q.get("idea"),
                                                         q.get("closed")), "text/html")
+                if u.path == "/api/markets/columns":                 # the setting kept, as the desk's route
+                    from openinterests.research.momentum_breakout import columns as _cl
+                    return self._send(200, {"ok": True, **_cl.load(s.root)})
+                if u.path == "/api/markets/facts":
+                    return self._send(200, desk.markets_facts())
                 if u.path == "/api/asset/view":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     #: THE PAGE'S IDEAS ASKED WITH ITS VIEW (Strategies › Ideas mandate §5.2), as the desk's route

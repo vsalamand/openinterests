@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "9dc71b82cc0df31394bb8a7060c7e01427997a221f4ec7fa86a16c89cacb4cd6",
-  "asset-empty": "834ce7681e8f6285d9c94e0d81521baadf594386c00fbeb14ec3728598762a1d",
-  "asset-history": "6419e5d5842b66d8c81430fbc70a7405813f0f13261ff2e4b6e9cd972d56329a",
-  "asset-order-on-the-book": "38c5000c20720e5695540da29afd35d363c95f094bddf6f4f102685fb860ab41",
-  "asset-position": "2ba123109bd04ab18a913142cdad111e192dc894f7eaf756b830d2280ec1d326",
-  "asset-prepared": "6b52b8b134f3ed3888e0cde9054a837b2db00e80af96df1c0d55da67daad6398"
+  "asset-confirm": "768fc3124e91fb42be8475610b2eba6efd273dc343455dbdd5f6c2464d5e2086",
+  "asset-empty": "244e3d6315d2429e85b63df56281123fab97e87900fb3b37e2facb00e23df4cb",
+  "asset-history": "ad7407c1a8096724cd788f1541b4a5373cb5fbcd7f5b70184a2b5ae144f7f3dd",
+  "asset-order-on-the-book": "68b3263629d1e97b263b8fa9e7ac0905edd4f4f44a05b421ef99b5503a360912",
+  "asset-position": "c72c0f708fac277f4dc25eb23dbb28a72face9d30506c87525058c2c024422c5",
+  "asset-prepared": "f7c2054a9a92595fbefd2042dbfe9dfa4cee7e4729ff8579f315b3936946ec20"
  },
  "validated": {
   "by": "Vincent",
@@ -378,6 +378,22 @@
   ],
   "from": "branch fix/ui-mainnet-data-position-legend, screens u1-header and u2-position (openinterests-reviews 65-rapidite-correctifs)",
   "head": "20a72cee",
+  "status": "validated by Vincent, 2026-11-15"
+ },
+ "speed-lots-2026-11-15": {
+  "at": "2026-11-15",
+  "by": "Vincent",
+  "words": "« Oui, je ratifie » (Vincent, 2026-11-15, asked: « Ratifies-tu toi-même ce réépinglage (six références de la page d'actif : prix dès l'ouverture et page allégée) ? »)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1340, price served at once and the lighter asset page (https://claude.ai/artifact/8T8Q9s9a8vH4HU35g49Pag, openinterests-reviews 66-rapidite-lots)",
+  "head": "9b4d91be",
   "status": "validated by Vincent, 2026-11-15"
  }
 }
