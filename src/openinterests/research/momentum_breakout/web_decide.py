@@ -47,7 +47,7 @@ import secrets
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -115,6 +115,36 @@ SCOPE_PATH = "/api/markets/scope"
 ASSET_PATH, PREPARE_PATH, WARM_PATH = "/api/asset", "/api/asset/prepare", "/api/warm"
 #: AN ASSET PAGE'S MARKETS COLUMN, READ APART (Vincent, 2026-11-15: the page opens without waiting for it)
 PANE_PATH = "/api/asset/pane"
+
+#: AN ASSET PAGE'S SERVER TIME BY PHASE, ON DEMAND (Vincent, 2026-11-15: « diagnostic ciblé du temps serveur restant :
+#: lectures et décompression, appels Testnet, rendu et attente du verrou »): wall times in ms for a request asked
+#: `timing=1` — the profiler overstated a phase about three times —, nothing measured otherwise
+from contextvars import ContextVar as _CV
+_LAPS: "_CV[dict | None]" = _CV("oi_laps", default=None)
+
+
+@contextmanager
+def laps():
+    """The phases timed while it holds: `{phase: ms}`."""
+    got: dict = {}
+    token = _LAPS.set(got)
+    try:
+        yield got
+    finally:
+        _LAPS.reset(token)
+
+
+@contextmanager
+def _lap(name: str):
+    got = _LAPS.get()
+    if got is None:
+        yield
+        return
+    t = time.perf_counter()
+    try:
+        yield
+    finally:
+        got[name] = round(got.get(name, 0) + (time.perf_counter() - t) * 1000, 1)
 
 
 def asset_page_facts_path() -> str:
@@ -1178,23 +1208,34 @@ class Desk:
         except (TypeError, ValueError):
             o = None
         #: THE CLOSED TRADE THE ADDRESS NAMES (the Journal's `?closed=`, an app trade's former `?trade=N`), in History
-        trips, numbers = self._closed(coin)
-        history = asset_page.history_rows(trips, numbers, coin)
-        chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
+        with _lap("closed"):
+            trips, numbers = self._closed(coin)
+            history = asset_page.history_rows(trips, numbers, coin)
+            chosen = asset_page.chosen_of(trips, numbers, coin, trade=trade, closed=closed)
         #: ONE SOURCE OF PRICES FOR A MARKET THE ORDER'S NETWORK DOES NOT TRADE (D1): its row, its page, the main network's
         live = self._traded_here()
         off = frozenset(c for c in (*left[0], coin) if c not in live) if live is not None else frozenset()
         #: THE TRADE IDEAS, read by the renderer — never here, on the order path (Trade Ideas §7)
         #: THE NETWORK'S LISTING THE DESK ALREADY KEEPS (`_traded_here`), never read again here
-        ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
-        return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
-                               history=history, orders=self._orders(coin), trade=chosen, extra=extra, left=left,
-                               hrefs=hrefs, state=self.asset(coin), candles=chart.load_candles(root, coin),
+        with _lap("ideas"):
+            ideas = asset_page.trade_ideas(root, now_ms, listing=lambda _r, _n: live)
+            fate = self._idea_fate(root, coin, idea, ideas)
+        with _lap("orders"):
+            orders = self._orders(coin)
+        with _lap("state"):
+            state = self.asset(coin)
+            order_mark, now_px = self._order_mark(coin, live), self._now_px(coin)
+        with _lap("candles"):
+            candles = chart.load_candles(root, coin)
+        with _lap("render"):
+            return asset_page.page(coin, capture=cap, bases=bases, config=columns.load(root), origin=o, states=states,
+                               history=history, orders=orders, trade=chosen, extra=extra, left=left,
+                               hrefs=hrefs, state=state, candles=candles,
                                now_ms=now_ms, net="test" if network.shown() else "main", off=off,
                                cvd_pair=(lists.source(coin, "binance-spot") or (None,))[0], books=books or None,
-                               ideas=ideas, idea=idea, **self._idea_fate(root, coin, idea, ideas),
+                               ideas=ideas, idea=idea, **fate,
                                from_ideas=from_ideas, followed=idea_list.followed(root),
-                               order_mark=self._order_mark(coin, live), now_px=self._now_px(coin),
+                               order_mark=order_mark, now_px=now_px,
                                #: ITS MARKETS COLUMN READ APART WHILE ITS FIGURES ARE NOT READY (2026-11-15)
                                pane_url=(None if from_ideas or left[1] is not None else
                                          f"{PANE_PATH}?coin={quote(ui_slug(coin))}&from={quote(origin or '')}"))
@@ -1254,17 +1295,20 @@ class Desk:
         the page opens without waiting for its column)."""
         from . import capture, columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
-        cap = self.service._capture_now(now_ms)
+        with _lap("capture"):
+            cap = self.service._capture_now(now_ms)
         #: THE BASES OF THE CHANGES, KEPT A MINUTE (measured 2026-11-03: 0.55 s a page on the VPS): the captures' state
         #: 1 h, 4 h, 24 h and 72 h ago moves with the captures, every five minutes
         minute = now_ms // 60_000
         kept = getattr(self, "_bases", None)
         if kept is None or kept[0] != minute:
-            kept = self._bases = (minute, {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()})
+            with _lap("bases"):
+                kept = self._bases = (minute, {w: capture.ctx_at(root, now_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()})
         bases = kept[1]
         #: THE LEFT PANE'S FIGURES KEPT WHILE THEIR INPUTS HOLD (2026-11-04: 0.15 s of a warm page): the capture, the
         #: minute's bases, the facts file
-        extra = _facts_doc(root)
+        with _lap("facts_file"):
+            extra = _facts_doc(root)
         try:
             st_facts = (root / "markets-facts.json").stat()
             facts_key = (st_facts.st_mtime_ns, st_facts.st_size)
@@ -1275,7 +1319,8 @@ class Desk:
         key = (self.service._capture_seen[0], kept[0], facts_key, now_ms // 60_000)
         left = getattr(self, "_left", None)
         if key[0] is None or left is None or left[0] != key:
-            left = (key, (columns.facts(cap, bases, extra, now_ms=now_ms), None))
+            with _lap("table"):
+                left = (key, (columns.facts(cap, bases, extra, now_ms=now_ms), None))
             if key[0] is not None:
                 self._left = left
         if per and left[1][1] is None:
@@ -3015,15 +3060,27 @@ def _handler(desk: Desk):
             url = urlparse(self.path)
             if url.path == ASSET_PAGE_PATH:
                 q = parse_qs(url.query)
+                timing = (q.get("timing") or [""])[0] == "1"
                 try:
-                    desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
-                    with desk.service._verrou:
-                        page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
-                                                       (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
-                                                       (q.get("closed") or [None])[0])
-                        #: `profile=1` writes this page's costliest functions to the service's journal
-                        text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
-                                if (q.get("profile") or [""])[0] == "1" else page())
+                    with (laps() if timing else nullcontext({})) as got:
+                        t0 = time.perf_counter()
+                        with _lap("testnet_prime"):
+                            desk.prime_display(desk.coin_of((q.get("slug") or [""])[0]))
+                        with _lap("lock_wait"):
+                            desk.service._verrou.acquire()
+                        try:
+                            page = lambda: desk.asset_page((q.get("slug") or [""])[0], (q.get("from") or [None])[0],
+                                                           (q.get("trade") or [None])[0], (q.get("idea") or [None])[0],
+                                                           (q.get("closed") or [None])[0])
+                            #: `profile=1` writes this page's costliest functions to the service's journal
+                            with _lap("page"):
+                                text = (_profiled(f"asset page {(q.get('slug') or [''])[0]}", page)
+                                        if (q.get("profile") or [""])[0] == "1" else page())
+                        finally:
+                            desk.service._verrou.release()
+                        if timing:
+                            got["total"] = round((time.perf_counter() - t0) * 1000, 1)
+                            log.info("timing asset page %s: %s", (q.get("slug") or [""])[0], json.dumps(got))
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset page %s", url.query)
                     return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
