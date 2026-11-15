@@ -107,7 +107,8 @@ Règles d'interface tenues : aucun texte explicatif posé dans l'écran, l'infor
   pas dessinés — signature refusée, mauvais réseau du wallet, compte en mode non pris en charge, capacité atteinte,
   autorisation expirée, ordre limite non envoyé parce que nous étions hors ligne, position « Not protected » (§5.4) ;
   et ceux de cette révision : Ideas et Library sans compte, « Follow » sans compte, le retour sur l'idée après chaque
-  détour, l'idée terminée pendant le détour, le changement de wallet. Les écrans de l'ordre au carnet et de sa
+  détour, l'idée terminée pendant le détour, le changement de wallet (autre onglet et retour arrière compris),
+  « Disable trading » avec une position ouverte. Les écrans de l'ordre au carnet et de sa
   modification (validés le 2026-11-08 et le 2026-11-14) y sont repris pour l'ordre tenu par le serveur (§5.6).
   Revue de product designer et revue indépendante jointes ; la page porte l'encadré « Ce que j'ai vérifié »
   (`docs/LIVRAISON.md`).
@@ -172,13 +173,17 @@ Règles, d'après EIP-4361 (« sessions MUST be bound to the address ») et le d
 - Le changement de compte dans le wallet (`accountsChanged`), la déconnexion du wallet et le changement de réseau
   **ferment la session** : le serveur l'invalide, la page revient à l'état sans compte et demande une nouvelle
   signature. Une requête partie avant le changement et revenue après n'affiche rien.
+- **Les pages déjà affichées comptent** : un autre onglet resté ouvert sur l'ancien compte, et une page que le
+  navigateur restaure au retour arrière (`ui.py:605` les garde déjà), masquent leurs valeurs de compte et ne proposent
+  aucun geste tant que la session n'a pas été revérifiée ; la fermeture d'une session vaut pour tous les onglets.
 - Le serveur ne croit jamais une adresse envoyée par la page : il ne connaît que celle de la session.
 - Les clés du navigateur qui portent un choix de compte sont rangées sous l'adresse, ou effacées à la fermeture de la
   session ; les autres (unité du graphique, onglet) restent à l'appareil.
 - L'adresse de retour (§3.1) ne porte que l'actif, l'idée et les filtres : jamais un compte.
 - Preuve (§10.1) : dans le même navigateur, compte A avec une préparation, une position et un suivi, puis compte B —
-  aucune valeur de A à l'écran, dans le stockage du navigateur ni dans les réponses ; puis retour à A, qui retrouve
-  les siennes.
+  aucune valeur de A à l'écran, dans le stockage du navigateur ni dans les réponses ; le retour arrière du navigateur
+  et un onglet de A resté ouvert ne montrent rien de A et n'acceptent aucun geste ; puis retour à A, qui retrouve les
+  siennes.
 
 ### 4.3 Les stratégies : catalogue commun, suivi personnel
 
@@ -261,7 +266,7 @@ de sa correction.**
 
 Règles nouvelles soumises à la ratification de ce mandat : l'entrée immédiate (§5.1) ; l'ordre limite tenu par le
 serveur et son reste abandonné (§5.2) ; la correction d'une position sans protection effective — poser la protection
-manquante, sinon fermer en réduction seule (§5.4).
+manquante, sinon fermer en réduction seule (§5.4) ; « Disable trading » qui garde la clé tant qu'une position est ouverte (§7).
 
 ### 5.5 Ce que `main` tient déjà, et ce qui reste à construire
 
@@ -272,7 +277,7 @@ Depuis la base, cinq livraisons ont durci le chemin d'ordre (#1311 – #1315). E
 | Entrée au marché | Ordre immédiat (`Ioc`), **sans protection attachée** ; le négociant pose le stop après le remplissage, puis la Target en ordre limite | Stop et prise de profit dans la même requête (§5.3) : la mécanique `normalTpsl` existe pour la limite et son seul stop ; il manque le second enfant et le chemin immédiat |
 | Entrée limite | Ordre **au carnet** de Hyperliquid (`Gtc`) avec son stop attaché, qui ne s'éveille qu'au remplissage complet ; le négociant couvre les remplissages partiels | L'ordre tenu par le serveur (§5.2, §5.6) |
 | Position non couverte | Trois états lus à chaque cycle — couverte, « partly protected », « NOT protected » —, alerte, nouvelle tentative, fermeture immédiate si le niveau du stop est franchi (#1312) | L'état nommé à l'écran (« Not protected ») ; **le blocage de toute nouvelle entrée du compte** (aujourd'hui seul le même marché est bloqué) |
-| Issue incertaine | Position et stops relus, un stop en réduction seule posé une fois par épisode, alerte, rien n'ouvre (#1314) | Rien |
+| Issue incertaine | Position et stops relus, un stop en réduction seule posé une fois par épisode, alerte ; **rien de nouveau sur ce marché** (#1314) | Le blocage de toute nouvelle entrée du compte, le même que pour « Not protected » |
 | Fermeture | « demandée », « envoyée », « lue fermée » sont trois événements distincts ; cinq tentatives puis alerte ; un Short se lit à plat (#1311) | L'affichage des deux états à l'utilisateur (§5.4) |
 | Sortie | Reliquat annulé d'abord, stops en dernier ; une position rouverte est protégée puis sortie de nouveau (#1312) | Rien |
 | Taille | La volatilité du jour est figée avec la cotation : une nouvelle bougie ne redimensionne ni n'annule (#1313) | Rien |
@@ -285,8 +290,11 @@ Depuis la base, cinq livraisons ont durci le chemin d'ordre (#1311 – #1315). E
 Le comportement livré et validé repose au carnet de l'exchange ; ce mandat le remplace. Ce qui est conservé, ce qui
 change, et comment on bascule.
 
-**Conservé, sans changement de règle.** Les fins de l'ordre : annulation par l'utilisateur, fin de validité, idée
-terminée, Target ou stop d'origine touchés avant le remplissage. Une position par marché. La volatilité figée avec la
+**Conservé, sans changement de règle.** Toutes les fins de l'ordre que tient `trader._resting_end_reason` : annulation
+par l'utilisateur, fin de validité, idée terminée, Target ou stop d'origine touchés avant le remplissage, autorisation
+fermée ou retirée, version du plan ou configuration sortie du service, profil qui ne donne plus la taille scellée. Une
+fin décidée est définitive : l'ordre ne repart pas si sa cause disparaît. Chaque fin a son test sur l'ordre tenu par le
+serveur. Une position par marché. La volatilité figée avec la
 cotation. Le refus d'un carnet au-delà du stop, jugé à l'envoi. La couverture d'un remplissage partiel par le négociant,
 qui devient la correction du §5.4.
 
@@ -336,8 +344,13 @@ transactions récentes) est une indication, pas une mesure des futurs utilisateu
   agent du même nom retire l'ancien, et les signatures d'une adresse retirée peuvent être rejouées).
 - Le refus du retrait par l'agent est prouvé pour chaque compte, à l'activation et à chaque démarrage : la porte de
   retrait existante devient générique (`withdrawal_policy.py` nomme aujourd'hui deux adresses fixes).
-- « Disable trading » annule les ordres en attente, détruit la clé, demande au wallet le retrait de l'autorisation.
-  « Revoke on Hyperliquid ↗ » est la coupure qui ne dépend pas de nous ; le ⓘ de « Enable trading » la nomme avant la
+- « Disable trading » annule les ordres en attente et n'ouvre plus rien, tout de suite. **La clé n'est détruite et le
+  retrait de l'autorisation demandé que lorsqu'aucune position n'est ouverte** : avec une position, l'écran le dit et
+  propose de la fermer ; l'instance continue de la gérer et de corriger ses protections (§5.4). Règle nouvelle, soumise
+  à ratification. Le retrait fait chez Hyperliquid avec une position ouverte ne dépend pas de nous : c'est le cas
+  « autorisation retirée » du §5.4 et de l'annexe B, où la position est dite « Not protected » dès que l'instance ne
+  peut plus agir.
+- « Revoke on Hyperliquid ↗ » est la coupure qui ne dépend pas de nous ; le ⓘ de « Enable trading » la nomme avant la
   signature, avec la fin de l'autorisation et l'absence de retrait.
 - Session volée : elle peut trader jusqu'à la marge libre du compte, jamais retirer ; le profil ne la borne pas. C'est
   dit dans le risque à accepter (§11).
@@ -410,8 +423,12 @@ par le cadrage.
    suivi des stratégies, préparations, idées prises). Le changement de wallet dans un même navigateur (§4.2). L'instance
    du visiteur sans compte ne sert aucune valeur de compte. De l'extérieur, seules les routes d'utilisateur répondent ;
    l'éditeur, l'admin et les routes de diagnostic ne répondent pas.
-2. **Capacité.** Mémoire et rendu de deux puis cinq instances mesurés sur la machine réelle, avec le poids des
-   lectures Hyperliquid contre le plafond par adresse IP. Le nombre maximal de comptes en découle ; « Enable trading »
+2. **Capacité.** Mémoire, calcul et rendu de deux puis cinq instances mesurés sur la machine réelle, l'instance du
+   visiteur et la copie Testnet comptées, avec le poids des lectures Hyperliquid contre le plafond par adresse IP. **La
+   capacité se juge sur le négociant, pas sur l'affichage** : le délai entre le contact du prix et l'envoi d'un ordre
+   tenu par le serveur, et entre un remplissage et la relecture d'une position protégée, mesurés quand plusieurs comptes
+   agissent ensemble et quand les lectures sont lentes (une vérification d'idée peut occuper la boucle cinq secondes,
+   `idea_dead.py`). Le nombre maximal de comptes en découle ; « Enable trading »
    le dit quand il est atteint. C'est la seule restriction d'accès.
 3. **Mode unifié.** Les cinq vérifications du §6 sur un compte dédié unifié.
 4. **Protection des ordres.** Sur un compte dédié : entrée immédiate partielle et complète avec protections actives ;
