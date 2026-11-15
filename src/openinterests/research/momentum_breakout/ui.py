@@ -1020,10 +1020,13 @@ def seed_script(now_px, net: str, now_ms: int) -> str:
     doc = json.dumps({"net": net, "at": int(now_px[1]), "now": int(now_ms), "mids": now_px[0]}, separators=(",", ":"))
     #: WITHDRAWN AT ITS DEADLINE BY THE PAGE ITSELF (Codex's adversarial review of 9a3fcfd1: only `oi.js`, loaded last,
     #: withdrew it — late or failed, the price stayed): this script, at the page's top, withdraws every price of this read
-    #: still unconfirmed 15 s after it
-    guard = ('(function(N){setTimeout(function(){[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),'
-             'function(e){if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'
-             'e.classList.add("abs");e.textContent="\\u2014";}});},Math.max(0,15000-(N.now-N.at)));})(window.oiNow);')
+    #: still unconfirmed 15 s after it — timed from the page's first byte, checked every second, prices parsed later too
+    guard = ('(function(N){var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],'
+             'end=(n&&n.responseStart>0?n.responseStart:performance.now())+15000-(N.now-N.at);'
+             'setInterval(function(){if(performance.now()<end)return;'
+             '[].forEach.call(document.querySelectorAll("[data-px][data-seed]"),function(e){'
+             'if(+e.getAttribute("data-at")<=N.at){e.removeAttribute("data-seed");e.removeAttribute("data-at");'
+             'e.classList.add("abs");e.textContent="\\u2014";}});},1000);})(window.oiNow);')
     return "<script>window.oiNow=" + doc.replace("</", "<\\/") + ";" + guard + "</script>"
 
 

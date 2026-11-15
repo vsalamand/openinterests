@@ -250,3 +250,26 @@ def test_a_served_price_is_withdrawn_at_its_deadline_even_without_the_page_s_scr
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_without_the_page_s_script_a_slow_page_s_price_is_withdrawn_15_s_after_its_read(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 4294b4a6: the page's own withdrawal timed itself from its script's run — a page
+    arriving 8 s late kept its price 23 s; prices parsed after it were never seen. Timed from the first byte, kept."""
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    srv = Served(s, tmp_path, drip=8)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.route(re.compile(r".*/oi\.js$"), lambda r: r.abort())
+        p.goto(srv.url(), wait_until="domcontentloaded", timeout=60_000)
+        took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
+        assert took > 7_500, took
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
+        p.wait_for_timeout(max(0, 16_200 - took))
+        assert p.evaluate(f"{HEADER}.textContent") == "—"
+        p.close()
+    finally:
+        srv.server.shutdown()
