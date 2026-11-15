@@ -95,7 +95,8 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
         p.reload()
         #: A LOADING PRICE NO WIDER THAN A PRICE (SOL's is never read in the scene)
         assert p.evaluate("Math.max(...[...document.querySelectorAll('.irow .ipx.oi-sk')].map(e=>e.offsetWidth))") <= 96
-        bar = p.evaluate("document.querySelector('.ibar').getBoundingClientRect().top")
+        #: NO FILTERS' BAR ON IDEAS (Vincent, 2026-11-15): each column's filter in its header
+        assert p.query_selector(".ibar") is None and p.query_selector(".stop .icap")
         if width > 900:
             #: THE ENDED ROWS ALIGNED WITH THE LIVE ONES: the logo's size, the market's and the strategy's left edges
             p.click(".iend summary")
@@ -108,9 +109,7 @@ def test_the_layout_holds(tmp_path, sdk_types, browser, width):
             p.goto(site.base() + "/strategies/?strategy=volume-spike-breakout")
             first = '[data-side="long"] .irow:not([hidden])'
             assert p.evaluate(f"getComputedStyle(document.querySelector('{first}')).borderTopWidth") == "0px"
-        #: THE FILTERS' BAR AT THE SAME HEIGHT ON IDEAS AND LIBRARY
         p.goto(site.base() + "/strategies/library/")
-        assert p.evaluate("document.querySelector('.ibar').getBoundingClientRect().top") == bar
         if width < 900:
             #: THE PHONE'S LIBRARY ROW KEEPS ITS PLAN AND, UNDER IT, ITS STOP (§4)
             row = p.locator('.slib[data-list="library"] .slr[data-sid="short-build-up-breakdown"]')

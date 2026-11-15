@@ -129,7 +129,7 @@ def test_ideas_shows_the_strategies_followed_each_column_its_filter_the_address_
             p = site.open(browser, width=width)
             p.evaluate("localStorage.clear()")
             p.reload()
-            assert p.query_selector(".ibar .gch") is None and len(p.query_selector_all(".icol .ich [data-f]")) == 2
+            assert len(p.query_selector_all(".icol .ich [data-f]")) == 2
             assert shown(p, "long") == ["SOL"] and shown(p, "short") == ["AVAX", "BTC"]   # Spot bid not followed
             assert chip(p, "long") == chip(p, "short") == "Followed"
             assert "on" not in p.get_attribute('.icol[data-side="long"] [data-f]', "class")

@@ -270,3 +270,14 @@ def test_the_view_reads_the_list_on_the_left_again_the_idea_taken_leaves_it(tmp_
     w = s.desk.asset_view("AVAX", idea="avax-short", ideas=True, listing=True)["ideas"]
     assert _rows(w["list"]) == ["avax-long"] and "irow here" not in w["list"] and w["list_sig"] != v["list_sig"]
     assert "list" not in s.desk.asset_view("AVAX", idea="avax-short", ideas=True)["ideas"]
+
+
+def test_the_asset_s_cards_are_the_strategies_followed_and_the_idea_the_address_names():
+    """Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et pourtant […] affiche toujours […] les trade ideas » —
+    above the ticket, the ideas of the strategies followed; one the address names (a link from Library, from Ideas
+    filtered on it) still opens; before any choice (`followed` None), every strategy in service is followed."""
+    cards = lambda html: re.findall(r'<button type="button" class="ih" data-idea="([^"]+)"', html)  # noqa: E731
+    assert cards(_page(followed=[LONG], from_ideas=False)) == ["btc-long"]
+    assert sorted(cards(_page(idea="btc-short", followed=[LONG], from_ideas=False))) == ["btc-long", "btc-short"]
+    assert cards(_page(followed=[], from_ideas=False)) == []
+    assert sorted(cards(_page(followed=None, from_ideas=False))) == ["btc-long", "btc-short"]

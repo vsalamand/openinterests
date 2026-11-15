@@ -1190,7 +1190,7 @@ def trade_ideas(root, now_ms: int, **k) -> tuple:
 
 
 def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", asked: "str | None",
-               prepare: bool, ended: "dict | None" = None, mark=None) -> tuple:
+               prepare: bool, ended: "dict | None" = None, mark=None, followed: "list | None" = None) -> tuple:
     """THE ASSET'S IDEAS AND THE ONE OPEN, ONE RULE FOR THE PAGE AND ITS MINUTE (Trade Ideas mandate §5.1; Strategies ›
     Ideas mandate §5.2): above the trade block; the one the address names open, never another (issue #1320); named and
     unknown (`asked`, `pages.idea_fate`), « Idea not found ». « Use this plan » only while the block prepares, on a
@@ -1201,7 +1201,9 @@ def ideas_html(coin: str, ideas, row: "dict | None", *, idea: "str | None", aske
     from . import idea_card
     from .pages import ENDED, UNKNOWN
     live, _strategies, untraded = ideas or ([], [], frozenset())
-    mine = [i for i in live if i["coin"] == coin]
+    #: THE STRATEGIES FOLLOWED, AND THE IDEA THE ADDRESS NAMES (Vincent, 2026-11-15: « j'ai unfollow les 3 strategies et
+    #: pourtant […] les trade ideas »): `followed` None — no choice written, every strategy in service followed
+    mine = [i for i in live if i["coin"] == coin and (followed is None or i["strategy"] in followed or i["id"] == idea)]
     opened = idea_card.opened(mine, idea)
     lost = idea is not None and opened is None and asked == UNKNOWN
     return (idea_card.block(coin, mine, row, mark=mark, price=(row or {}).get("mark"), chosen=idea,
@@ -1284,7 +1286,7 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     #: block prepares: a trade under way on the asset leaves none (§11, proof 6)
     #: A LINK NAMING AN IDEA NO LONGER LIVE OPENS NONE, never another of the asset (issue #1320)
     block, opened = ideas_html(coin, ideas, f, idea=idea, asked=asked, prepare=state.get("panel") == "prepare",
-                               ended=ended, mark=order_mark)
+                               ended=ended, mark=order_mark, followed=followed)
     if opened and not p.get("held"):
         p = dict(p, held=idea_card.lines(opened))
     oi_total = sum((x["oi"] for x in centre.values() if x.get("oi") is not None), D(0))

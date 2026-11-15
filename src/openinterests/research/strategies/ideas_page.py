@@ -185,9 +185,9 @@ def page(root, *, now_ms: int) -> str:
              f'<div class="erows">{"".join(ended_row(i) for i in got["ended"])}</div></details>' if got["ended"] else "")
     browse = ('<div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a></div>'
               if not got["listed"] and not got["ended"] else "")
-    return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") + "</div>"
-            #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own
-            '<div class="ibar">'
+    #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own; its
+    #: caption on the title's line
+    return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") +
             #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
             f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
             f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
@@ -296,7 +296,8 @@ CSS = """<style>
 .sview{display:inline-flex;padding:3px;border-radius:10px;background:var(--oi-raise);border:1px solid var(--oi-line2)}
 .sview a{color:var(--oi-sub);font-size:var(--oi-fs-sm);padding:5px 12px;border-radius:7px}
 .sview a[aria-current=page]{background:var(--oi-chip);color:var(--oi-text)}
-.ibar{display:flex;align-items:center;gap:8px;margin-top:14px}
+.ibar{display:flex;align-items:center;gap:8px;margin-top:14px}.ibar .gch .chev{width:14px;height:14px;fill:none;stroke:var(--oi-sub);stroke-width:2}
+.ibar .gch.on .chev{stroke:var(--oi-up)}.ibar .gch em{font-style:normal;margin-left:4px;color:var(--oi-sub)}.ibar .gch.on em{color:inherit}
 .isf{display:inline-flex;align-items:center;gap:4px;justify-self:start;max-width:100%;min-height:28px;padding:0;border:0;background:none;
  color:var(--oi-sub);font:inherit;cursor:pointer}.isf span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .isf .chev{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}.isf:hover{color:var(--oi-text)}.isf.on{color:var(--oi-up)}
