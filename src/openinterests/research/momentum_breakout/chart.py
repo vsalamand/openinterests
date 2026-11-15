@@ -425,7 +425,8 @@ function oiLegend(el, c, s, p) {
     if (!b) { box.hidden = true; return; }
     box.hidden = false;
     var ch = a ? (b.close / a.close - 1) * 100 : null, cls = ch === null || ch >= 0 ? "pos" : "neg";
-    box.innerHTML = '<div class="' + cls + '">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " C " + f(b.close)
+    //: ON A PHONE, THE CLOSE AND ITS CHANGE (2026-11-15: three lines of legend ran over the price lines) — `.ohl`
+    box.innerHTML = '<div class="' + cls + '"><span class="ohl">O ' + f(b.open) + " H " + f(b.high) + " L " + f(b.low) + " </span>C " + f(b.close)
       + (ch === null ? "" : " " + (ch >= 0 ? "+" : "\u2212") + Math.abs(ch).toFixed(2) + "%") + "</div>"
       + (k.volume === undefined ? "" : '<div class="vl">Volume ' + vol(k.volume) + " " + unit + "</div>"); }
   c.subscribeCrosshairMove(function (q) {
