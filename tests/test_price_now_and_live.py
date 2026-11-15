@@ -148,3 +148,32 @@ def test_a_price_the_stream_never_confirmed_is_withdrawn_15_s_after_its_read(tmp
         p.close()
     finally:
         srv.server.shutdown()
+
+
+@pytest.mark.render
+@pytest.mark.journey
+def test_a_slow_page_never_lengthens_its_price_s_life(tmp_path, sdk_types, browser):
+    """The desk's time is the page's first byte, not the script's run: a page arriving over seconds starts its price's
+    15 s at its first byte."""
+    s = scene(tmp_path)
+    s.tn.book.mid_px["AVAX"] = D("10.47")
+    srv = Served(s, tmp_path)
+    try:
+        p = browser.new_page(viewport={"width": 1280, "height": 900})
+        p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+        p.add_init_script(FAKE_WS)
+        cdp = p.context.new_cdp_session(p)
+        cdp.send("Network.enable")
+        cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 0, "downloadThroughput": 60_000,
+                                                       "uploadThroughput": -1})
+        p.goto(srv.url(), wait_until="domcontentloaded")          # the real clock: the page's own timings
+        took = p.evaluate("(function () { var n = performance.getEntriesByType('navigation')[0]; return performance.now() - n.responseStart; })()")
+        assert took > 4000, took                                    # seconds between the first byte and the script
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
+        p.wait_for_timeout(max(0, 12_000 - took))                 # 12 s after the first byte: still recent
+        assert p.evaluate(f"{HEADER}.textContent") == "$10.470"
+        p.wait_for_timeout(4_500)                                   # 16.5 s after it, never confirmed: withdrawn
+        assert p.evaluate(f"{HEADER}.textContent") == "\u2014"
+        p.close()
+    finally:
+        srv.server.shutdown()

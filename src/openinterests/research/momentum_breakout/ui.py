@@ -733,7 +733,10 @@ var last={main:null,test:null},tickAt={main:{},test:{}};
 //: page (`window.oiNow`, `ui.seed_script`), dated by their read (`seedAt`) until the stream confirms each; one never
 //: confirmed is withdrawn 15 s after its read (« — »). The desk's clock against the browser's (`skew`)
 var seedAt={main:{},test:{}},skew=0,SEED_MS=15000,N=window.oiNow;
-if(N&&N.mids&&last.hasOwnProperty(N.net)){skew=Date.now()-N.now;last[N.net]=Object.assign({},N.mids);
+//: THE DESK'S « NOW » IS THE PAGE'S FIRST BYTE, NOT THIS SCRIPT'S RUN: the page's transfer never lengthens a price's life
+if(N&&N.mids&&last.hasOwnProperty(N.net)){var nav=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0],
+    since=nav&&nav.responseStart>0?Math.min(30000,Math.max(0,performance.now()-nav.responseStart)):0;
+  skew=Date.now()-since-N.now;last[N.net]=Object.assign({},N.mids);
   Object.keys(N.mids).forEach(function(c){seedAt[N.net][c]=N.at;});}
 //: A PART DRAWN AGAIN READS THE LAST PRICE AT ONCE (2026-11-03: the panel's Entry and the header never two prices)
 window.oiRepaint=function(){["main","test"].forEach(function(k){if(last[k])upd(k,last[k]);});};
