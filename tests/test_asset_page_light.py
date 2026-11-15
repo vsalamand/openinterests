@@ -21,7 +21,7 @@ def _doc(page: str) -> dict:
     return json.loads(m.group(1).replace("<\\/", "</"))
 
 
-def _saved(s, order, *, timeout=10.0) -> str:
+def _saved(s, order, *, timeout=10.0, page=None) -> str:
     """The pane's first column's order as the desk KEEPS it, awaited (the CI's journeys lane, 2026-11-15: the page's own
     setting is updated before its save lands — read at once, the desk's could still be the former)."""
     import time
@@ -30,7 +30,24 @@ def _saved(s, order, *, timeout=10.0) -> str:
         got = columns.load(s.root)["columns"][0]["order"]
         if got == order or time.monotonic() > end:
             return got
-        time.sleep(0.05)
+        #: THROUGH THE PAGE (Playwright's sync API): a route the test serves only answers while the test calls into it
+        page.wait_for_timeout(50) if page is not None else time.sleep(0.05)
+
+
+def _saves(p) -> list:
+    """The page's saves of its setting, each counted once the desk answered it (an order back where it started proves
+    nothing by itself: Codex's review of #1346)."""
+    done = []
+    p.on("requestfinished", lambda r: done.append(1) if r.method == "POST" and "/api/markets/columns" in r.url else None)
+    return done
+
+
+def _until(p, cond, timeout_ms=10_000) -> bool:
+    waited = 0
+    while not cond() and waited < timeout_ms:
+        p.wait_for_timeout(50)
+        waited += 50
+    return cond()
 
 
 def _metrics(keys) -> set:
@@ -87,7 +104,7 @@ def test_the_pane_reads_the_rest_of_the_facts_before_its_first_change_then_acts_
         #: its order flipped: the rest read once, then the gesture done, as before
         p.click('.lp [data-act="order"]')
         p.wait_for_function(f"() => document.querySelector('.lp .row').dataset.coin !== {first[0]!r}")
-        assert _saved(s, "lowest") == "lowest" and len(asked) == 1
+        assert _saved(s, "lowest", page=p) == "lowest" and len(asked) == 1
         #: another metric chosen in its menu: its figures there, from the facts read
         p.click('.lp [data-act="menu"]')
         p.wait_for_selector(".cpop .pmenu")
@@ -166,8 +183,10 @@ def test_gestures_made_while_the_facts_are_read_are_all_done_in_order(tmp_path, 
         p.route(re.compile(r".*/api/markets/facts$"), slow)
         p.goto(srv.url() + "?from=0")
         p.wait_for_selector(".lp .row.here")
+        saves = _saves(p)
         p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click(); document.querySelector('.lp [data-act=\"order\"]').click()")
-        assert _saved(s, "highest") == "highest"                                  # lowest, then highest again
+        assert _until(p, lambda: len(saves) == 2), saves                          # both gestures saved
+        assert _saved(s, "highest", page=p) == "highest"                          # lowest, then highest again
         assert p.evaluate("window.oiColumns.config().columns[0].order") == "highest"
         p.close()
     finally:
@@ -196,7 +215,7 @@ def test_a_failed_read_of_the_facts_keeps_the_gestures_and_does_them_once_read(t
         p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click(); document.querySelector('.lp [data-act=\"order\"]').click();"
                    "document.querySelector('.lp [data-act=\"order\"]').click()")
         p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=10_000)
-        assert _saved(s, "lowest") == "lowest" and len(tries) == 2                            # three flips, once each
+        assert _saved(s, "lowest", page=p) == "lowest" and len(tries) == 2                            # three flips, once each
         p.close()
     finally:
         srv.server.shutdown()
@@ -215,6 +234,7 @@ def test_gestures_kept_through_failed_reads_are_done_first_when_a_later_read_suc
         p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
         down = {"on": True}
         p.route(re.compile(r".*/api/markets/facts$"), lambda r: r.abort() if down["on"] else r.continue_())
+        saves = _saves(p)
         p.goto(srv.url() + "?from=0")
         p.wait_for_selector(".lp .row.here")
         p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click()")       # kept: lowest
@@ -223,7 +243,8 @@ def test_gestures_kept_through_failed_reads_are_done_first_when_a_later_read_suc
         p.hover(".lp .ctitle")                                                             # a read from the pointer
         p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=5_000)
         p.evaluate("document.querySelector('.lp [data-act=\"order\"]').click()")       # then: highest
-        assert _saved(s, "highest") == "highest"
+        assert _until(p, lambda: len(saves) == 2), saves                                  # the kept one, then this one
+        assert _saved(s, "highest", page=p) == "highest"
         p.close()
     finally:
         srv.server.shutdown()
@@ -250,7 +271,7 @@ def test_a_gesture_kept_is_done_on_the_pane_s_column_as_it_then_stands(tmp_path,
         hold["on"] = False
         p.hover(".lp .ctitle")                                          # the facts read: the gesture done
         p.wait_for_function("window.oiColumns.config().columns[0].order === 'lowest'", timeout=5_000)
-        assert _saved(s, "lowest") == "lowest"
+        assert _saved(s, "lowest", page=p) == "lowest"
         p.close()
     finally:
         srv.server.shutdown()
