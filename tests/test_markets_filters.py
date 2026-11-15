@@ -542,7 +542,7 @@ def test_an_asset_s_pane_open_past_fifteen_minutes_says_data_delayed_the_rest_un
 @pytest.mark.xfail(strict=True, reason="product defect, not a stale test: the page adopting at its opening a setting kept "
                    "since it was written loses its phone's column (`adopt` sets `phone=tabOf(o)`, null without a tab "
                    "chosen, and `landing` is not run again — 2da1addd): the server writes `rd ph` on column 0, the "
-                   "script none, and at 400 px no column shows at all")
+                   "script none, and at 400 px no column shows at all — issue #1342")
 def test_a_page_written_before_a_save_shows_the_setting_kept(tmp_path, browser):
     """Back from an asset, the minute's page still held the column changed a moment ago: it now asks the setting kept."""
     scene = Scene(tmp_path)                                            # the page written now, the default columns
