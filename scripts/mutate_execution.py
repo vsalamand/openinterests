@@ -6334,8 +6334,28 @@ ORDER_PATH_MUTATIONS = [
      "old": """        if ident["why"] or not ident["commit"]:""", "new": """        if False:"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "code changed under the running trader keeps opening orders",
-     "old": """        if self._running is not None and campaign.modules_digest() != self._running:""",
-     "new": """        if False:"""},
+     "old": """                changed = campaign.modules_digest() != self._running""",
+     "new": """                changed = False"""},
+    # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",
+     "old": """    _refuse_absent([base / r for r in (*ORDER_PATH, *RENDERERS)], base)""", "new": """    pass"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "a script an order unit runs, absent, leaves the fingerprint without a sound",
+     "old": """    _refuse_absent([repo / x for x in out], repo)""", "new": """    out = {x for x in out if (repo / x).is_file()}"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "an order unit, absent, leaves the fingerprint without a sound",
+     "old": """    _refuse_absent([repo / "deploy" / u for u in ORDER_UNITS], repo)""", "new": """    pass"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a listed file absent at start crashes the trader instead of closing the campaign",
+     "old": """            self._running = None
+            return str(exc)""", "new": """            raise"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "a listed file gone under the running trader keeps the campaign open",
+     "old": """            except campaign.MissingOrderPathFile as exc:
+                self._close_campaign(str(exc))
+                return False""", "new": """            except campaign.MissingOrderPathFile as exc:
+                changed = False"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "the code an order runs is not journaled",
      "old": """        self._note("code_running", commit=ident["commit"],""",

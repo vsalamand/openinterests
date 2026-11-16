@@ -382,7 +382,6 @@ def order_path_closure(base: "Path | None" = None, scripts=()) -> list:
     import ast
     base = Path(base) if base is not None else _PACKAGE
     _refuse_absent([base / r for r in (*ORDER_PATH, *RENDERERS)], base)
-    _refuse_absent([Path(x) for x in scripts], base.parents[1])
     cut = {base / r for r in RENDERERS}
     seen, todo = set(), [base / r for r in ORDER_PATH] + [Path(x) for x in scripts]
     while todo:
