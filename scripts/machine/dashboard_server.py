@@ -35,6 +35,8 @@ _GZIPPED: dict = {}
 #: names again): « single », the default, serves every page as before; in « session » mode the minute's pages of the
 #: account — rendered for the trader's — are served to the trader's account's session only, as the desk judges it
 MODE_ENV, SESSION = "OI_ACCOUNT_MODE", "session"
+#: THIS SERVER'S MODE, SAID ON EVERY REQUEST IT FORWARDS: the desk and the editor refuse one in another mode than theirs
+MODE_HEADER = "X-OI-Account-Mode"
 #: WHERE THE DESK SAYS WHETHER THE MINUTE'S ACCOUNT PAGES ARE THIS REQUEST'S: 204 they are, 401 or 403 they are not
 PAGES_PATH = "/api/account/pages"
 #: WHAT ANYONE IS SERVED IN « SESSION » MODE — DENY BY DEFAULT: judged on the file the server would send, its path
@@ -120,7 +122,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=120 if port == self.strategies_port else 20)
             c.request(method, self.path, body=body,
-                      headers={k: self.headers[k] for k in FORWARDED if self.headers.get(k)})
+                      headers={**{k: self.headers[k] for k in FORWARDED if self.headers.get(k)}, MODE_HEADER: _mode()})
             r = c.getresponse()
             data, status = r.read(), r.status
             headers = [(k, r.getheader(k)) for k in RETURNED if r.getheader(k)]
@@ -153,7 +155,7 @@ class Handler(SimpleHTTPRequestHandler):
             c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=STRATEGY_PAGE_TIMEOUT_S)
             #: WITH THE REQUEST'S SESSION (plan A2, lot L3): the editor renders the page for its account
             c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]),
-                      headers={k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)})
+                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
             r = c.getresponse()
             data = r.read()
         except (OSError, http.client.HTTPException):
@@ -191,7 +193,8 @@ class Handler(SimpleHTTPRequestHandler):
         is sent and True returned. Never a page without the desk's 204."""
         try:
             c = http.client.HTTPConnection("127.0.0.1", self.api_port, timeout=20)
-            c.request("GET", PAGES_PATH, headers={k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)})
+            c.request("GET", PAGES_PATH,
+                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
             r = c.getresponse()
             r.read()
             status = r.status

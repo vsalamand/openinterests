@@ -6482,6 +6482,15 @@ ORDER_PATH_MUTATIONS = [
      "what": "L3: a session request acts for the configured account, its cookie unread",
      "old": """    who = sessions.account_of(cookie, store(root))""", "new": """    who = configured(root)"""},
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
+     "what": "L3: a service answers a request forwarded in another account mode than its own",
+     "old": """    if said is not None and said != mode():
+        return None, 409""", "new": """    if False:
+        return None, 409"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: the dashboard forwards without saying its account mode",
+     "old": """                      headers={**{k: self.headers[k] for k in FORWARDED if self.headers.get(k)}, MODE_HEADER: _mode()})""",
+     "new": """                      headers={k: self.headers[k] for k in FORWARDED if self.headers.get(k)})"""},
+    {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
      "what": "L3: another account's session is served the trader's routes",
      "old": """    if kind == TRADER and not is_trader(who, root):""", "new": """    if False:"""},
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
@@ -6604,9 +6613,9 @@ ORDER_PATH_MUTATIONS = [
      "new": """            static = "/portfolio/risk/" + (m.group(1) or "")"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a page of Strategies is asked of the editor without the request's session",
-     "old": """                      headers={k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)})
+     "old": """                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
             r = c.getresponse()
-            data = r.read()""", "new": """                      headers={})
+            data = r.read()""", "new": """                      headers={MODE_HEADER: _mode()})
             r = c.getresponse()
             data = r.read()"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",

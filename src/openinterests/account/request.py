@@ -25,6 +25,10 @@ SINGLE, SESSION = "single", "session"
 #: session is how a request finds its account
 STORE_ENV, STORE_FILE = "OI_SESSION_STORE", "account-sessions.json"
 MARKET, OWN, TRADER = "market", "own", "trader"
+#: THE MODE THE DASHBOARD FORWARDS IN, said on every request it forwards (Codex adversarial review of 0e99963f): a
+#: service in another mode refuses it, 409, before anything is read or written — never a « session » gate in front of a
+#: « single » service that answers the configured account to whoever asks
+MODE_HEADER = "X-OI-Account-Mode"
 
 
 def mode() -> str:
@@ -53,10 +57,14 @@ def is_trader(who, root) -> bool:
 
 def ask(headers, root, kind: str) -> "tuple[str | None, int | None]":
     """`(account, refusal)`: the account the request acts for — None, none — and None to serve it, 401 when no account
-    signed in asks an account's route, 403 when another account than the trader's asks a trader's route."""
+    signed in asks an account's route, 403 when another account than the trader's asks a trader's route, 409 when the
+    request was forwarded in another mode than this service's."""
     if kind not in (MARKET, OWN, TRADER):
         raise ValueError(f"no such kind of route: {kind!r}")
     from openinterests.research.momentum_breakout.account_files import configured
+    said = headers.get(MODE_HEADER) if hasattr(headers, "get") else None
+    if said is not None and said != mode():
+        return None, 409
     if mode() == SINGLE:
         return configured(root), None
     #: THE COOKIE HEADERS AS SENT, ALL OF THEM (an `http.client` message is no mapping): two session cookies, nobody

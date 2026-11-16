@@ -540,6 +540,40 @@ def test_a_desk_in_single_mode_never_vouches_for_a_session_mode_dashboard(dashbo
         assert status != 200 and A not in text, (who, status)
 
 
+def test_a_session_dashboard_never_forwards_to_a_desk_in_another_mode(dashboard, desk_scene, monkeypatch):
+    """Codex adversarial review of 0e99963f: Risk, an asset's page and every /api/ route were forwarded to a desk left in
+    « single » mode, which answers — and writes for — the configured account whoever asks. The dashboard says its mode
+    on every forward; a desk in another mode refuses before anything is read or written."""
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)        # the desk's process only
+    profile_a = (af.account_root(desk_scene.tn.sc.root, A) / "profile.json").read_text()
+    for who in ("B", None):
+        for path in ("/portfolio/risk/", "/asset/coina/", f"/api/state?plan={desk_scene.pid}", "/api/markets/facts"):
+            status, text = _page(dashboard.port, path, dashboard.cookies[who])
+            assert status == 409 and A not in text and desk_scene.pid not in text, (who, path, status)
+        c = http.client.HTTPConnection("127.0.0.1", dashboard.port, timeout=20)
+        c.request(POST, W.ALLOCATED_PATH, body=json.dumps({"amount": "1"}),
+                  headers={W.HEADER: "1", "Content-Type": "application/json",
+                           **({"Cookie": dashboard.cookies[who]} if who else {})})
+        assert c.getresponse().status == 409
+    assert (af.account_root(desk_scene.tn.sc.root, A) / "profile.json").read_text() == profile_a
+    #: and a page sent to the desk directly with another mode than its own is refused as well
+    assert _call(desk_scene.port, GET, f"{W.STATE_PATH}?plan={desk_scene.pid}")[0] == 200
+    c = http.client.HTTPConnection("127.0.0.1", desk_scene.port, timeout=20)
+    c.request(GET, f"{W.STATE_PATH}?plan={desk_scene.pid}", headers={R.MODE_HEADER: R.SESSION})
+    assert c.getresponse().status == 409
+
+
+def test_an_editor_in_another_mode_refuses_what_the_dashboard_forwards(editor_scene, monkeypatch):
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)
+    for method, path in ((GET, "/api/strategies/page?path=strategies/library/"),
+                         (POST, f"/api/strategies/{editor_scene.ident}/archive")):
+        c = http.client.HTTPConnection("127.0.0.1", editor_scene.port, timeout=20)
+        c.request(method, path, body="{}" if method == POST else None,
+                  headers={R.MODE_HEADER: R.SESSION, W.HEADER: "1", "Content-Type": "application/json"})
+        r = c.getresponse()
+        assert r.status == 409 and A not in r.read().decode()
+
+
 def test_risk_s_static_fallback_is_never_served_without_the_desk_in_session_mode(dashboard):
     dashboard.handler.api_port = 1                          # the desk down
     for who in ("A", "B", None):
