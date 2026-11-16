@@ -486,18 +486,21 @@ def test_the_go_covers_the_order_path_s_whole_import_closure():
 def test_a_change_of_target_invalidates_the_former_go(tmp_path):
     """A copy of the package: its digest, a GO naming it; one line changed in targets.py — the GO is
     refused for « another code than the one running »."""
-    import shutil
     from openinterests.research.machine.execution import ExecutionRefusal
-    pkg = tmp_path / "openinterests"
-    shutil.copytree(campaign._PACKAGE, pkg, ignore=shutil.ignore_patterns("__pycache__"))
-    before = campaign.closure_digest(pkg)
+    from tests.test_go_digest_order_path import _repo_copy
+    #: a whole repository, not the package alone: the order units are listed files, and an absent one is a
+    #: refusal (beta Mainnet mandate rev. 3, §10.3 step 1)
+    repo = _repo_copy(tmp_path)
+    pkg = repo / "src" / "openinterests"
+    campaign._CLOSURES.clear()
+    before = campaign.closure_digest(pkg, repo)
     go = tmp_path / "go.json"
     go.write_text(json.dumps({"campaign": "c", "network": "testnet", "account": "0xA", "modules_sha256": before,
                               "not_before": "2026-01-01T00:00:00Z", "not_after": "2099-01-01T00:00:00Z"}))
     assert campaign.read_go(go, account="0xA", now_s=1.8e9, digest=before)["campaign"] == "c"
     t = pkg / "research" / "momentum_breakout" / "targets.py"
     t.write_text(t.read_text().replace("RR_FROM = {", "RR_FROM = {  # changed\n", 1))
-    after = campaign.closure_digest(pkg)
+    after = campaign.closure_digest(pkg, repo)
     assert after["research/momentum_breakout/targets.py"] != before["research/momentum_breakout/targets.py"]
     with pytest.raises(ExecutionRefusal, match="another code than the one running"):
         campaign.read_go(go, account="0xA", now_s=1.8e9, digest=after)

@@ -115,6 +115,28 @@ def test_code_changed_under_the_running_trader_opens_nothing_until_restarted(tmp
     assert tn.trader._lines()[-1]["event"] == "campaign_open"
 
 
+def _a_listed_module_moved_away(monkeypatch):
+    monkeypatch.setattr(campaign, "ORDER_PATH", (*campaign.ORDER_PATH, "research/moved_away.py"))
+    monkeypatch.setattr(campaign, "_CLOSURES", {})
+
+
+def test_a_listed_order_module_absent_at_start_opens_nothing(tmp_path, monkeypatch, sdk_types):
+    """Beta Mainnet mandate §10.3 step 1: the trader starts, the fingerprint refuses — no crash, nothing opens."""
+    tn = _scene(tmp_path, monkeypatch)
+    _a_listed_module_moved_away(monkeypatch)
+    tn.restart()
+    assert not tn.trader.opened
+    assert "research/moved_away.py" in tn.trader.why_closed
+
+
+def test_a_listed_order_module_gone_under_the_running_trader_closes_it(tmp_path, monkeypatch, sdk_types):
+    tn = _scene(tmp_path, monkeypatch)
+    assert tn.trader._campaign_still_open()
+    _a_listed_module_moved_away(monkeypatch)
+    assert not tn.trader._campaign_still_open()
+    assert "research/moved_away.py" in tn.trader.why_closed
+
+
 def test_a_withdrawal_the_key_could_make_still_closes_testnet(tmp_path, monkeypatch, sdk_types):
     from tests.test_momentum_testnet_trader import Gate
     monkeypatch.setattr(campaign, "code_identity", lambda repo=None: dict(CLEAN))
