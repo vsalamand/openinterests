@@ -17,20 +17,26 @@ Each rule is Vincent's; the date says where he set it.
    controls. No sentence, no help under a field, no repeated warning. (2026-10-09, reaffirmed 2026-10-19)
 2. **Secondary information behind an ⓘ**, on the field it concerns, one line on a tap. Never a message placed in the
    flow. (2026-11-08)
-3. **No interface for rare cases.** An element the trader does not use every week goes. (2026-11-09, 2026-11-16)
+3. **No interface for rare cases.** No explanation, mention or permanent element for a situation the trader does not
+   meet every week. The ACTION a rare situation needs is not removed: it appears when, and only while, that situation
+   exists — « Set stop » on a position without a stop, « Renew » on a trading key near its end. (2026-11-09,
+   2026-11-16)
 4. **Every field serves a decision.** Reuse or replace before adding; rather remove than add. (2026-10-18)
 5. **One thing, one place.** If explaining where something is starts with « it exists in several places », the screen
    is wrong. (2026-10-27)
 6. **A message never moves an existing element.** No button, menu or value shifts, shrinks or wraps to make room for a
    message; if one is needed it goes below or to the left. (2026-11-16, mockup 09)
-7. **Errors live in two places only** (2026-11-16, mockups 10 and 19):
-   - what passes — an order refused, a send interrupted, a stop removed — is a **toast**;
-   - what lasts — a position without a stop — is the **alert banner** at the top of the page, visible on arrival,
-     with one action.
+7. **Errors live in two places only** (2026-11-16, mockups 10 and 19), by what they are, not by how rare they are:
+   - an EVENT — an order refused, a send interrupted, a stop removed — is announced by a **toast**, and is over;
+   - a STATE that lasts and still constrains the user — a position without a stop, an order whose outcome is being
+     confirmed while new entries on its market are paused, a trading key ended — stays in the **alert banner** at the
+     top of the page, visible on arrival and as long as it lasts, with the one action it needs (if any); it leaves
+     when the state ends.
+   An event that leaves a state behind gets both: the toast when it happens, the banner while the state lasts.
    Never a status line beside a clickable element, never inside a block. The user is never sent to read Hyperliquid
    to learn what happened.
-8. **A recovery state is a toast with at most one action** — no amber line, no second button in a ticket.
-   (2026-11-16, mockups 19 and 21)
+8. **Recovery has no screen of its own**: its event is a toast with at most one action, its lasting state the
+   banner of rule 7 — no amber line, no second button in a ticket. (2026-11-16, mockups 19 and 21)
 9. **Load blurred.** A figure read asynchronously shows the skeleton until it arrives; « — » only on a real failure;
    never « unknown » or « not read ». The server render makes no network call. (2026-10-14)
 10. **One object, one dominant action per state.** A button says its effect. A button that removes a protection is
@@ -87,7 +93,7 @@ validation.
 | **Price menu** | `.cpop` | choose a price, a risk, a leverage | popover on the computer, bottom sheet on the phone (`.cpop.sheet`) |
 | **Dialog / sheet** | `.psheet` (`.scrim` + `.pbox`) | a moment of its own: Connect, Enable trading, an edit | centred, 400 – 480 px wide, radius 16, on a page dimmed at 60 % with a 2 px blur (Hyperliquid's, observed) on the computer; bottom sheet on the phone; a close ✕ top right; one primary action |
 | **Toast** | `.oitoast` | what passes: a confirmation or an error | bottom right on the computer, bottom on the phone; one line of title, one of detail; at most one action; **error variant** (red mark) to build |
-| **Alert banner** | — (to build) | what lasts: a position without a stop | one per page, under the navigation bar, present on arrival; one line, one action; amber |
+| **Alert banner** | — (to build) | a state that lasts (rule 7) | one per page, under the navigation bar, present on arrival and while the state lasts; one line, at most one action; amber; several states: the most serious first, « +N » |
 | **ⓘ** | `.oii` | secondary information on a field | one line on a tap; never beside a button where it narrows it |
 | **Pill** | `.pill` | the side (Long / Short), a neutral tag | uppercase, 12 px |
 | **Skeleton** | `.oi-sk` | a figure not read yet | no words; the size of what it replaces |
@@ -95,9 +101,9 @@ validation.
 | **List row** | `.krow` | Markets, Ideas, Library | 48 px; logo, name, figures right-aligned |
 | **Account chip** | `.achip` | the connected address, top right | with the **available balance** beside it (to build, decision 5 of UX-B1); a tap opens the breakdown |
 
-**Connect** (decided 2026-11-16: our own dialog, `wagmi` and WalletConnect, wallets only): pump.fun's head — the logo
-centred, a title, one line under it — over Hyperliquid's list — one full-width row per wallet, 48 – 53 px high, icon
-then name, the wallets the browser holds first, WalletConnect after.
+**Connect** (decided 2026-11-16: our own dialog, the `wagmi` library, the wallets the browser holds; WalletConnect and
+Privy stay outside the beta, beta mandate §2): pump.fun's head — the logo centred, a title, one line under it — over
+Hyperliquid's list — one full-width row per wallet found in the browser, 48 – 53 px high, icon then name.
 
 ## 4. States
 
@@ -133,5 +139,10 @@ its own, not made here — and the 44 px touch height.
 
 - Before Vincent sees a mockup or a screen, its review checks it against §1 – §4 (`revue-produit-ux`, controls 5 bis.1
   and 6) and names every departure.
-- A test reads the served stylesheet: no new hex colour outside `:root` (the count measured above can only go down), no
-  font size outside the scale.
+- A test reads the served stylesheet (`tests/test_design_system.py`). What it guarantees, and no more:
+  - a colour written in hex outside `:root` is one of the values measured above, at most as often as today — a new
+    value fails even if another disappears; colours written otherwise (`rgb()`, names) are not checked;
+  - a font size written in pixels is the one measured above; a `--oi-fs-*` named is a step of the scale; sizes in
+    `em`, `rem` or `%` are not checked;
+  - the tokens §2 names are served.
+  It does not check components, rules or screens: the review does (first point).

@@ -1,15 +1,25 @@
-"""THE DESIGN SYSTEM HOLDS ON THE SERVED STYLESHEET (docs/DESIGN-SYSTEM.md §5, Vincent 2026-11-16: « il faut qu'on ait
+"""THE DESIGN SYSTEM HOLDS ON THE SERVED STYLESHEET (docs/DESIGN-SYSTEM.md §6, Vincent 2026-11-16: « il faut qu'on ait
 un design system et qu'on le respecte »): a colour is a token of `:root`, a font size is a step of the scale. The debt
-measured on 2026-11-16 can only go down; lower the ceilings when it does."""
+measured on 2026-11-16 is pinned VALUE BY VALUE: a hard-coded colour may only be one of these, at most as often as
+today — a new value, or one written more often, fails, even if another disappears. Lower or remove an entry when a
+surface is folded into the tokens."""
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from openinterests.research.momentum_breakout import ui
 
-#: measured on main 375f8747: 134 hex colours written outside `:root`, one font size in pixels (11 px)
-HEX_OUTSIDE_TOKENS = 134
-PIXEL_FONT_SIZES = 1
+#: measured on main 375f8747: the hex colours written outside `:root`, and how often (134 in all, 41 values)
+HEX_DEBT = {
+    "#06210F": 8, "#06240F": 1, "#0B0B0C": 1, "#0B0B0D": 3, "#0D0D0F": 1, "#0F0F11": 4, "#0F1A13": 2, "#121214": 8,
+    "#12301D": 1, "#13161D": 1, "#13241A": 2, "#17171A": 5, "#17171B": 1, "#1A1012": 1, "#1A1A1D": 2, "#1A1A1E": 2,
+    "#1B1B1F": 5, "#1B2A20": 1, "#1C1C20": 13, "#1E3A28": 2, "#1F1F23": 2, "#26262B": 13, "#2A0710": 2, "#2A1418": 2,
+    "#2A2A30": 6, "#2E2E34": 5, "#3A1E24": 1, "#3A2228": 1, "#3A3A40": 1, "#3A3A42": 6, "#4A4A52": 3, "#55555A": 4,
+    "#5A5A58": 1, "#5E5E5A": 5, "#5EE896": 1, "#7A7A76": 5, "#7AB8FF": 1, "#B8B8B2": 2, "#F0C541": 7, "#F87171": 1,
+    "#FC8C9C": 1}
+#: the one font size written in pixels, outside the scale
+PIXEL_FONT_DEBT = {"11px": 1}
 SCALE = {"xs", "sm", "md", "lg", "xl", "xxl"}
 
 
@@ -21,18 +31,29 @@ def _without_root(css: str) -> str:
     return re.sub(r":root\{[^}]*\}", "", css)
 
 
+def _over(found: Counter, debt: dict) -> dict:
+    return {v: n for v, n in found.items() if n > debt.get(v, 0)}
+
+
 def test_no_new_colour_outside_the_tokens():
-    found = re.findall(r"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b", _without_root(_css()))
-    assert len(found) <= HEX_OUTSIDE_TOKENS, (
-        f"{len(found)} hex colours outside :root (ceiling {HEX_OUTSIDE_TOKENS}): use a token of docs/DESIGN-SYSTEM.md §2")
+    found = Counter(h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b", _without_root(_css())))
+    assert _over(found, HEX_DEBT) == {}, "a hex colour outside :root: use a token of docs/DESIGN-SYSTEM.md §2"
+
+
+def test_a_colour_swapped_for_a_new_value_is_refused():
+    """The contract, not the count: one debt colour replaced by a new value keeps the total and still fails."""
+    found = Counter(HEX_DEBT)
+    found["#1C1C20"] -= 1
+    found["#1C1C21"] += 1
+    assert _over(found, HEX_DEBT) == {"#1C1C21": 1}
 
 
 def test_no_new_font_size_outside_the_scale():
     css = _css()
     sizes = re.findall(r"font-size:\s*([^;}]+)", css) + [
         m.group(1) for m in re.finditer(r"font:\s*(?:\d{3}\s+)?(\d+px)", css)]
-    pixels = [s for s in sizes if re.fullmatch(r"\s*\d+(\.\d+)?px\s*", s)]
-    assert len(pixels) <= PIXEL_FONT_SIZES, f"font sizes in pixels {pixels}: use --oi-fs-* (docs/DESIGN-SYSTEM.md §2)"
+    pixels = Counter(s.strip() for s in sizes if re.fullmatch(r"\s*\d+(\.\d+)?px\s*", s))
+    assert _over(pixels, PIXEL_FONT_DEBT) == {}, "a font size in pixels: use --oi-fs-* (docs/DESIGN-SYSTEM.md §2)"
     named = set(re.findall(r"--oi-fs-([a-z]+)", css))
     assert named <= SCALE, named - SCALE
 
