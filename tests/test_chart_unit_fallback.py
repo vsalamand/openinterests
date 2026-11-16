@@ -33,9 +33,13 @@ def candles(body: dict, close: str = "10.3") -> list:
 class Reads:
     """Every Hyperliquid candle read the page sends: answered (`serve`), refused, or held until the test lets it go."""
 
-    def __init__(self, page, *, serve: bool, hold=(), refuse=()):
-        #: `hold`: the reads held, a key twice for its first two; `refuse`: the hosts whose every read is refused
+    def __init__(self, page, *, serve: bool, hold=(), refuse=(), still=False):
+        #: `hold`: the reads held, a key twice for its first two; `refuse`: the hosts whose every read is refused;
+        #: `still`: THE READS AHEAD KEPT OUT (the nightly lane, 2026-11-16: on a slower machine the chart's reads ahead,
+        #: from 1.2 s, took the place of the reads a test holds) — their first, 15m, never answered: they go one after
+        #: the other, so none follows
         self.serve, self.hold, self.held, self.seen, self.refuse = serve, list(hold), {}, [], set(refuse)
+        self.still = {(TESTNET, "15m"), (MAINNET, "15m")} if still else set()
         self.closes = {}
         page.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), self._on)
 
@@ -51,6 +55,8 @@ class Reads:
         host = req.url.split("/")[2]
         self.seen.append((host, unit))
         key = (host, unit)
+        if key in self.still:
+            return None
         if key in self.hold:
             self.hold.remove(key)
             self.held.setdefault(key, []).append((route, body))
@@ -83,8 +89,9 @@ class Reads:
 STATE = """() => ({tabs: [...document.querySelectorAll('#oitf [data-tf]')].map(b => b.dataset.tf + ':' + b.className),
   kept: (() => { try { return localStorage.getItem('oi.tf'); } catch (e) { return 'unreadable'; } })(),
   drawn: (document.getElementById('oichart').oiChart || {}).oiTfS || null,
+  //: THE NETWORK SAID BY THE FIRST CANDLE: the live price moves the last one (the nightly lane, 2026-11-16: 7.1011)
   close: (() => { const c = document.getElementById('oichart').oiChart, d = c && c.oiSeries.data();
-                  return d && d.length ? d[d.length - 1].close : null; })()})"""
+                  return d && d.length ? d[0].close : null; })()})"""
 
 
 def _page(browser, mobile=False):
@@ -140,7 +147,7 @@ def test_a_late_read_never_replaces_the_unit_chosen_since(tmp_path, sdk_types, b
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p = _page(browser)
-    reads = Reads(p, serve=True, hold=[(TESTNET, "1h")])
+    reads = Reads(p, serve=True, hold=[(TESTNET, "1h")], still=True)
     p.goto(srv.url())
     p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
     p.click('#oitf [data-tf="1h"]')
@@ -162,7 +169,7 @@ def test_a_late_refusal_makes_the_whole_chart_mainnet_s(tmp_path, sdk_types, bro
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p = _page(browser)
-    reads = Reads(p, serve=True, hold=[(TESTNET, "1h")])
+    reads = Reads(p, serve=True, hold=[(TESTNET, "1h")], still=True)
     p.goto(srv.url())
     p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
     p.click('#oitf [data-tf="1h"]')
@@ -184,7 +191,7 @@ def test_the_testnet_chart_is_retired_at_the_switch_even_if_mainnet_never_answer
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p = _page(browser)
-    reads = Reads(p, serve=True, hold=[(TESTNET, "1h"), (MAINNET, "1d")])
+    reads = Reads(p, serve=True, hold=[(TESTNET, "1h"), (MAINNET, "1d")], still=True)
     p.goto(srv.url())
     p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
     p.click('#oitf [data-tf="1h"]')
@@ -233,10 +240,10 @@ def test_an_obsolete_refusal_never_cancels_the_same_unit_chosen_again(tmp_path, 
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p = _page(browser)
-    reads = Reads(p, serve=True, refuse=[TESTNET], hold=[(MAINNET, "1h"), (MAINNET, "1h")])
+    reads = Reads(p, serve=True, refuse=[TESTNET], hold=[(MAINNET, "1h"), (MAINNET, "1h")], still=True)
     p.goto(srv.url())
     p.wait_for_function("() => { const c = document.getElementById('oichart').oiChart, d = c && c.oiSeries.data();"
-                        " return c && c.oiTfS === 14400 && d.length && d[d.length - 1].close === 20.3; }")
+                        " return c && c.oiTfS === 14400 && d.length && d[0].close === 20.3; }")
     p.click('#oitf [data-tf="1h"]')
     reads.wait_held(p, (MAINNET, "1h"))
     p.click('#oitf [data-tf="1d"]')
@@ -259,7 +266,7 @@ def test_an_obsolete_answer_never_overwrites_newer_candles_kept(tmp_path, sdk_ty
     s = scene(tmp_path)
     srv = Served(s, tmp_path)
     p = _page(browser)
-    reads = Reads(p, serve=True, refuse=[TESTNET], hold=[(MAINNET, "1h"), (MAINNET, "1h")])
+    reads = Reads(p, serve=True, refuse=[TESTNET], hold=[(MAINNET, "1h"), (MAINNET, "1h")], still=True)
     p.goto(srv.url())
     p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
     p.click('#oitf [data-tf="1h"]')
