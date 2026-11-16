@@ -1,6 +1,9 @@
 {
  "openinterests-admin.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -162,6 +165,9 @@
  },
  "openinterests-alert@.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -316,6 +322,9 @@
  },
  "openinterests-approval.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -478,6 +487,9 @@
  },
  "openinterests-markets-facts.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -627,6 +639,9 @@
  },
  "openinterests-momentum-capture.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -780,6 +795,9 @@
  },
  "openinterests-momentum-charts.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -933,6 +951,9 @@
  },
  "openinterests-momentum-follow.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -1089,6 +1110,9 @@
  },
  "openinterests-momentum-trader.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -1240,6 +1264,9 @@
  },
  "openinterests-momentum-watch.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -1395,6 +1422,9 @@
  },
  "openinterests-paper.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -1560,6 +1590,9 @@
  },
  "openinterests-recommendations-notify.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -1714,6 +1747,9 @@
  },
  "openinterests-spot-trades.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -1868,6 +1904,9 @@
  },
  "openinterests-strategies-engine.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -2022,6 +2061,9 @@
  },
  "openinterests-strategies-scan.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",
@@ -2176,6 +2218,9 @@
  },
  "openinterests-strategy-editor.service": {
   "modules": [
+   "account/__init__.py",
+   "account/request.py",
+   "account/sessions.py",
    "data/adapters/__init__.py",
    "data/adapters/binance.py",
    "data/adapters/coinbase.py",

@@ -16,6 +16,8 @@ from __future__ import annotations
 import json
 import os
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from . import document as doc
@@ -271,7 +273,7 @@ def preview_state(root, ident) -> dict:
 
 # -- archive and restore (Strategy Builder v3 mandate §8.1) -----------------------------------
 
-def archive(root, ident, *, now: str, by: str = "user") -> dict:
+def archive(root, ident, *, now: str, by: "str | None" = None) -> dict:
     """Out of the library AND out of service (Strategies, lot 4: « It stops producing ideas »), never erased: its
     versions, its preview, its pages and the origin of its plans stay. Its owner's act alone. A strategy in service is
     taken out of it first, by the archive itself (its register says so); one active in the former sense, whose
@@ -302,6 +304,22 @@ def archived(root, ident) -> bool:
 #: user today: ownership is a field, and the viewer is always `USER`; another user's strategy offers Follow and Duplicate
 USER = "user"
 FOLLOWING = "following.json"
+#: WHO LOOKS, PER REQUEST (plan A2, lot L3): `USER` — the store's owner, the trader's account — unless the editor's
+#: request names another account, which owns none of these strategies until its own (A6); never the following's key
+_VIEWER: ContextVar = ContextVar("oi_strategy_viewer", default=USER)
+
+
+def viewer() -> str:
+    return _VIEWER.get()
+
+
+@contextmanager
+def viewing(who: str):
+    token = _VIEWER.set(who)
+    try:
+        yield
+    finally:
+        _VIEWER.reset(token)
 
 
 def _following_path(root) -> Path:
@@ -315,8 +333,8 @@ def owner(root, ident) -> str:
     return _identity(root, ident).get("owner") or USER
 
 
-def owns(root, ident, who: str = USER) -> bool:
-    return owner(root, ident) == who
+def owns(root, ident, who: "str | None" = None) -> bool:
+    return owner(root, ident) == (who or viewer())
 
 
 def _owned(root, ident, act: str, by: str) -> None:
@@ -357,7 +375,7 @@ def unfollow(root, ident, *, now: str) -> set:
     return following(root)
 
 
-def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
+def why_not_deleted(root, ident, history: dict, by: "str | None" = None) -> "str | None":
     """Why it cannot be deleted — « 12 ideas » —, or None: its owner's act, and only without history (`history`, its
     ideas and trades, read by the caller — `library.history`: the ideas' book is never read on the order path)."""
     if not owns(root, ident, by):
@@ -370,7 +388,7 @@ def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
     return " · ".join(said) or None
 
 
-def delete(root, ident, *, now: str, history: dict, by: str = USER) -> dict:
+def delete(root, ident, *, now: str, history: dict, by: "str | None" = None) -> dict:
     """A STRATEGY WITHOUT HISTORY REMOVED (no idea, no trade): out of service and unfollowed, its folder moved aside
     (`.deleted/<id>.<instant>`), never erased. No order and no position is read or touched."""
     why = why_not_deleted(root, ident, history, by)

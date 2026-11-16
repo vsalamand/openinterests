@@ -174,6 +174,32 @@ _PREPARING = ("to_decide", "confirming", "not_proposed")
 PLACE_ASSET_PATH = "/api/asset/place"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
 MARKET_STATES = account_files.MARKET_STATES              # the account's (plan A2, lot L2)
+STATE_PATH = "/api/state"
+#: WHETHER THE MINUTE'S PAGES OF AN ACCOUNT ARE THIS REQUEST'S (plan A2, lot L3): the dashboard asks it before serving
+#: Portfolio, the Journal, a trade's page — rendered for the trader's account — in « session » mode
+PAGES_PATH = "/api/account/pages"
+#: EVERY PRESS ON A PLAN'S PAGE, AT /api/<press>
+PRESSES = (*GESTURES, AGAIN_GESTURE, *CLOSE_GESTURES, *MOVE_GESTURES, CANCEL_GESTURE, DISMISS_GESTURE, *ENTRY_GESTURES)
+
+
+def _routes() -> dict:
+    """EVERY ROUTE OF THE DESK AND WHOM IT ANSWERS (plan A2, lot L3; `openinterests.account.request`): the market's
+    facts anyone; the Profile, Markets' setting, Risk, an asset's Markets column and the reads kept warm a signed-in
+    account, on its own files; every page, view and press of a trade only the account whose trader this service drives.
+    A route this table does not name is not found."""
+    from openinterests.account.request import MARKET, OWN, TRADER
+    get = {**dict.fromkeys((ASSET_PAGE_PATH, ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER),
+           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, WARM_PATH, COLUMNS_PATH, PANE_PATH), OWN),
+           asset_page_facts_path(): MARKET}
+    post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
+                            OWN),
+            **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
+                             MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH, LEAVE_PATH, PREPARE_PATH,
+                             *("/api/" + p for p in PRESSES)), TRADER)}
+    return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
+
+
+ROUTES = _routes()
 
 
 def _sig(html: str, ident: str) -> str:
@@ -419,12 +445,26 @@ class Desk:
         self.service, self.sessions = service, sessions
         #: THE SERVICE'S CLOCK, the one its decisions and the trader's state are dated by
         self.clock = lambda: _seconds(service._now())
+        #: THE WRITERS OF THE TRADER'S OWN REGISTERS (again, closes, moves): one each, as one file has one writer —
+        #: reached by the trader's account's requests only (`ROUTES`)
         self._again = None
-        #: {trade: when Close position was pressed} — the first of the two presses
-        self._close_first = {}
         self._closes = None
-        #: {trade: (when, kind, value)} — a gesture's first press; one writer of the gestures' register
-        self._move_first, self._moves = {}, None
+        self._moves = None
+
+    def _per_account(self, name: str) -> dict:
+        """THIS ACCOUNT'S OWN MEMORY (plan A2, lot L3): a first press, a quote shown — kept under the account the request
+        names, never read by another's."""
+        return self.__dict__.setdefault("_kept", {}).setdefault((name, (account_files.named() or "").lower()), {})
+
+    @property
+    def _close_first(self) -> dict:
+        """{trade: when Close position was pressed} — the first of the two presses, the account's own."""
+        return self._per_account("close_first")
+
+    @property
+    def _move_first(self) -> dict:
+        """{trade: (when, kind, value)} — a gesture's first press, the account's own."""
+        return self._per_account("move_first")
 
     # -- reading ------------------------------------------------------------------------
 
@@ -988,7 +1028,7 @@ class Desk:
         if q is None:
             return None, why
         q = dict(q, id=uuid.uuid4().hex)
-        kept = self.__dict__.setdefault("_shown", {}).setdefault(coin, {})
+        kept = self._per_account("shown").setdefault(coin, {})
         kept[q["id"]] = (q, self._draft_key(d), now_ms)
         for old in [k for k, (_q, _d, at) in kept.items() if now_ms - at > self.SHOWN_KEPT_MS]:
             kept.pop(old, None)
@@ -1009,7 +1049,7 @@ class Desk:
         if manual.live(root, coin, self.service._approval_dir) is not None:
             return {"ok": False, "say": "Already placed.", "state": self.asset(coin)}
         d = manual.draft(root, coin) or {}
-        got = ((self.__dict__.get("_shown") or {}).get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
+        got = (self._per_account("shown").get(coin) or {}).get(quote_id) if isinstance(quote_id, str) else None
         if got is None or got[1] != self._draft_key(d) or int(self.clock() * 1000) - got[2] > self.SHOWN_KEPT_MS:
             return {"ok": False, "say": NEW_FIGURES, "state": self.asset(coin)}
         shown = got[0]
@@ -1023,7 +1063,7 @@ class Desk:
         #: shows new ones (`Service.coter`)
         quotes.record(self.service._approval_dir, proposition["intention_id"], shown, quotes.SHOWN, via="press",
                       now_ms=int(self.clock() * 1000))
-        self.__dict__["_shown"][coin].pop(quote_id, None)
+        self._per_account("shown")[coin].pop(quote_id, None)
         sent = self.press(st["plan_id"], "confirm", quote_at=shown["id"])
         return {**sent, "state": self.asset(coin)}
 
@@ -2152,11 +2192,8 @@ class Desk:
                 "quote": {"limit_px": q["limit_px"], "qty": q["qty"], "id": q.get("id"), "leverage": q.get("leverage")}}
 
     def _account(self):
-        from . import trader
-        try:
-            return json.loads(trader.paths(self.service._momentum)["state"].read_text()).get("account")
-        except (OSError, ValueError):
-            return None
+        """THE ACCOUNT THE REQUEST NAMES (plan A2, lot L3) — never read in the trader's state to serve a page."""
+        return account_files.asking(self.service._momentum)
 
     def _steps(self, f, proposition) -> dict:
         """ORDER, STOP, TARGET as they stand: from the trader's journal (sent, acknowledged, filled) and — for
@@ -3034,12 +3071,30 @@ def _handler(desk: Desk):
         def log_message(self, fmt, *args):            # quiet: no request lines in the journal
             return
 
-        def handle_one_request(self):
-            #: EACH REQUEST NAMES ITS ACCOUNT, ITS FILES WITH IT (plan A2, lots L1–L2): the trader's until a session
-            #: names it (`account_of(request)`, lot L3)
-            from .account_files import account
-            with account(desk._account()):
-                return super().handle_one_request()
+        def _serve(self, method: str, run):
+            """EACH REQUEST NAMES ITS ACCOUNT, ITS FILES WITH IT, BEFORE ANYTHING IS READ (plan A2, lots L1–L3): the
+            one seam (`openinterests.account.request.ask`) — the configured account in « single » mode, the session's in
+            « session » mode, never an address the page sends —, or the route refused: a route the table does not name,
+            not found; an account's route without an account, 401; a trader's route asked by another account, 403."""
+            from openinterests.account import request
+            path = urlparse(self.path).path
+            kind = ROUTES.get((method, path))
+            if kind is None:
+                return self._send(404, {"say": "Not found."})
+            who, refused = request.ask(self.headers, desk.service._momentum, kind)
+            if refused is not None:
+                say = "Not signed in." if refused == 401 else "Not available for this account."
+                if path in (ASSET_PAGE_PATH, RISK_PAGE_PATH):
+                    return self._html(refused, f"<!doctype html><title>{say}</title><p>{say}")
+                return self._send(refused, {"say": say})
+            with account_files.serving(who):
+                return run()
+
+        def do_GET(self):
+            return self._serve("GET", self._get)
+
+        def do_POST(self):
+            return self._serve("POST", self._pressed)
 
         def _send(self, code, body):
             data = json.dumps(body).encode()
@@ -3069,8 +3124,14 @@ def _handler(desk: Desk):
             self.end_headers()
             self.wfile.write(data)
 
-        def do_GET(self):
+        def _get(self):
             url = urlparse(self.path)
+            if url.path == PAGES_PATH:
+                #: SERVED: this request's account is the one the minute's account pages are rendered for
+                self.send_response(204)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return None
             if url.path == ASSET_PAGE_PATH:
                 q = parse_qs(url.query)
                 timing = (q.get("timing") or [""])[0] == "1"
@@ -3158,7 +3219,7 @@ def _handler(desk: Desk):
                 except Exception as exc:                    # noqa: BLE001
                     log.exception("web asset %s", coin)
                     return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
-            if url.path != "/api/state":
+            if url.path != STATE_PATH:
                 return self._send(404, {"say": "Not found."})
             plan = (parse_qs(url.query).get("plan") or [""])[0]
             try:
@@ -3169,7 +3230,7 @@ def _handler(desk: Desk):
                 return self._send(500, {"say": f"State unreadable ({type(exc).__name__})."})
             return self._send(200, state)
 
-        def do_POST(self):
+        def _pressed(self):
             #: ONE PRESS, ITS READS SHARED (Vincent's phone, 2026-11-03: Review order made 24 Testnet reads): each
             #: answer read afresh once while the press lasts
             import contextlib
@@ -3221,15 +3282,8 @@ def _handler(desk: Desk):
                 desk.prime_display(body.get("coin") if isinstance(body.get("coin"), str) else None)
                 with desk.service._verrou:
                     return self._send(200, desk.prepare(body.get("coin"), body.get("changes")))
-            if not url.path.startswith("/api/") or (url.path[5:] not in GESTURES
-                                                    and url.path[5:] != AGAIN_GESTURE
-                                                    and url.path[5:] not in CLOSE_GESTURES
-                                                    and url.path[5:] not in MOVE_GESTURES
-                                                    #: a prepared entry's Cancel and Entry sheet (M3, lot P4)
-                                                    and url.path[5:] != CANCEL_GESTURE
-                                                    #: Watching's Dismiss (Builder cadrage 42, § 1)
-                                                    and url.path[5:] != DISMISS_GESTURE
-                                                    and url.path[5:] not in ENTRY_GESTURES):
+            #: a plan's presses, a prepared entry's Cancel and Entry sheet (M3, lot P4), Watching's Dismiss (cadrage 42)
+            if not url.path.startswith("/api/") or url.path[5:] not in PRESSES:
                 return self._send(404, {"say": "Not found."})
             try:
                 out = desk.press(str(body.get("plan") or ""), url.path[5:], quote_at=body.get("quote_at"),
@@ -3260,7 +3314,9 @@ def _profiled(what: str, call):
 
 
 def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
-    """The API on 127.0.0.1:`port`, in a daemon thread."""
+    """The API on 127.0.0.1:`port`, in a daemon thread — refused at its start with an account mode it does not know."""
+    from openinterests.account import request
+    request.mode()
     server = ThreadingHTTPServer(("127.0.0.1", port), _handler(desk))
     threading.Thread(target=server.serve_forever, name="web-decide", daemon=True).start()
     log.info("web decisions on 127.0.0.1:%s", port)

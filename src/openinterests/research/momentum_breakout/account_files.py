@@ -81,6 +81,29 @@ def named() -> "str | None":
     return _ACCOUNT.get()[0]
 
 
+#: A REQUEST IS BEING SERVED (plan A2, lot L3): its account is the one it named — none included, never the trader's
+_SERVING: ContextVar = ContextVar("oi_serving", default=False)
+
+
+@contextmanager
+def serving(address):
+    """WITHIN, A REQUEST IS SERVED FOR `address` — None when it names none (`account_of(request)`, lot L3)."""
+    token = _SERVING.set(True)
+    try:
+        with account(address):
+            yield
+    finally:
+        _SERVING.reset(token)
+
+
+def asking(root) -> "str | None":
+    """THE ACCOUNT A PAGE OR AN ANSWER IS FOR: a request's own, None when it named none — never the trader's in its
+    place; outside any request (the process's own calls), the account named, else the configured one."""
+    if _SERVING.get():
+        return named()
+    return named() or configured(root)
+
+
 def _unnamed(root, net) -> str:
     """NO ACCOUNT NAMED: no personal file (the one seam the test scenes replace, `tests/conftest.py`) — said at ERROR
     with where it was asked, so that no reader swallowing it hides it."""

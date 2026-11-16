@@ -31,6 +31,20 @@ COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
 COMPRESS_ABOVE = 1024
 #: A STATIC PAGE COMPRESSED ONCE PER VERSION: `{path: ((mtime_ns, size), gzipped)}`, the last few
 _GZIPPED: dict = {}
+#: THE ACCOUNT MODE (plan A2, lot L3; `openinterests.account.request`, which this server, importing nothing of ours,
+#: names again): « single », the default, serves every page as before; in « session » mode the minute's pages of the
+#: account — rendered for the trader's — are served to the trader's account's session only, as the desk judges it
+MODE_ENV, SESSION = "OI_ACCOUNT_MODE", "session"
+#: WHERE THE DESK SAYS WHETHER THE MINUTE'S ACCOUNT PAGES ARE THIS REQUEST'S: 204 they are, 401 or 403 they are not
+PAGES_PATH = "/api/account/pages"
+#: THE MINUTE'S PAGES OF THE ACCOUNT: Portfolio and all under it (the Journal, Risk, Settings), a trade's page and its
+#: former addresses (`trade-…`, `order-…`, `fiche-…`, `rec-…`, `plan-…`), a strategy's Builder — its owner's draft
+ACCOUNT_PAGE = re.compile(r"^/(?:portfolio(?:[/?#]|$)|trade/|(?:trade|order|fiche|rec|plan)-[^/]*\.html"
+                          r"|strategies/[a-z0-9-]+/simple/)")
+
+
+def _session_mode() -> bool:
+    return os.environ.get(MODE_ENV) == SESSION
 
 
 #: THE FORMER ADDRESSES (until 2026-10-12, Telegram's older links): a market and a trade were under the first
@@ -78,6 +92,8 @@ def former_address(path: str):
 
 class Handler(SimpleHTTPRequestHandler):
     api_port = 8789
+    #: AN ACCOUNT'S PAGE IS NEVER KEPT BY THE BROWSER (« no-store » on every account route, mandate §4.1)
+    _no_store = False
     #: THE STRATEGY EDITOR'S PROCESS, when its port is given (`--strategies`): its own API
     strategies_port = None
 
@@ -123,7 +139,9 @@ class Handler(SimpleHTTPRequestHandler):
         from urllib.parse import quote
         try:
             c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=STRATEGY_PAGE_TIMEOUT_S)
-            c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]))
+            #: WITH THE REQUEST'S SESSION (plan A2, lot L3): the editor renders the page for its account
+            c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]),
+                      headers={k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)})
             r = c.getresponse()
             data = r.read()
         except (OSError, http.client.HTTPException):
@@ -139,6 +157,29 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(r.status)
         for k, v in [("Content-Type", "text/html; charset=utf-8")] + extra:
             self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+        return True
+
+    def _account_page_refused(self) -> bool:
+        """IN « SESSION » MODE, A MINUTE'S ACCOUNT PAGE IS SERVED TO ITS ACCOUNT ONLY (plan A2, lot L3): the desk judges
+        the request's session (`PAGES_PATH`); refused — its 401 or 403, or 503 when the desk cannot say — the refusal
+        is sent and True returned. Never a page without the desk's 204."""
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", self.api_port, timeout=20)
+            c.request("GET", PAGES_PATH, headers={k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)})
+            r = c.getresponse()
+            r.read()
+            status = r.status
+        except (OSError, http.client.HTTPException):
+            status = 503
+        if status == 204:
+            return False
+        status = status if status in (401, 403) else 503
+        data = f"<!doctype html><title>{status}</title><p>Not available.".encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -197,7 +238,7 @@ class Handler(SimpleHTTPRequestHandler):
         #: EVERY PAGE REVALIDATED (Vincent, 2026-10-10: the list showed states of an older copy):
         #: the pages are re-rendered each minute, so a browser asks again each visit — a 304 when unchanged
         if not self.path.startswith("/api/"):
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store" if self._no_store else "no-cache")
         super().end_headers()
 
     def do_GET(self):
@@ -209,9 +250,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self._forward("GET")
         m = _RISK.match(self.path)
         if m:
-            static = "/portfolio/risk/" + (m.group(1) or "")
+            #: THE MINUTE'S RISK, WHEN THE DESK IS DOWN, ONLY IN « SINGLE » MODE: in « session » mode no one judges whose
+            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")
             self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET", fallback=static)
+        if _session_mode() and ACCOUNT_PAGE.match(self.path):
+            self._no_store = True
+            if self._account_page_refused():
+                return None
         if self.strategies_port and _STRATEGY_PAGE.match(self.path) and self._strategy_page():
             return None
         #: A FORMER ADDRESS (Telegram's older links) leads to its object's address now — before any file left there
