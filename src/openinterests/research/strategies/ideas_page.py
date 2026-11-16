@@ -98,12 +98,16 @@ def read(root, now_ms: int) -> dict:
         v = (table.get(coin) or {}).get("volume")
         return -1 if v is None else v
     listed_.sort(key=lambda i: (-int(i["close_ms"]), -volume(i["coin"]), i["coin"].casefold(), i["name"]))
-    #: THE FOLLOWED STRATEGIES LIBRARY COUNTS (« Followed n »): the published ones followed — one object, one figure
+    return {"listed": listed_, "off": off, "strategies": strategies, "followed": followed(root),
+            "next": _next_closes(root, now_ms), "table": table, "states": _states(root), "ended": ended}
+
+
+def followed(root) -> list:
+    """THE FOLLOWED STRATEGIES LIBRARY COUNTS (« Followed n »): the published ones followed — one object, one figure;
+    Ideas' and the account's part's (`pages.account_part`)."""
     from . import library
     on = store.following(root)
-    return {"listed": listed_, "off": off, "strategies": strategies,
-            "followed": sorted(s["id"] for s, _ in library.published(root) if s["id"] in on),
-            "next": _next_closes(root, now_ms), "table": table, "states": _states(root), "ended": ended}
+    return sorted(s["id"] for s, _ in library.published(root) if s["id"] in on)
 
 
 def _next_closes(root, now_ms: int) -> dict:
