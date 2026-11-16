@@ -270,8 +270,17 @@ def test_two_sessions_at_once_on_the_same_route_each_get_their_own_account(desk_
 
 # -- per-account memory ----------------------------------------------------------------------------------------------
 
-def test_a_first_press_and_a_quote_shown_are_kept_per_account():
+def _bare_desk(root):
+    from openinterests.research.momentum_breakout import network
+    (root / network.current()).mkdir(parents=True, exist_ok=True)
+    (root / network.current() / "state.json").write_text(json.dumps({"account": A}))       # the trader's account
     desk = W.Desk.__new__(W.Desk)
+    desk.service = types.SimpleNamespace(_momentum=root)
+    return desk
+
+
+def test_a_first_press_and_a_quote_shown_are_kept_per_account(tmp_path):
+    desk = _bare_desk(tmp_path)
     with af.account(A):
         desk._close_first["t1"], desk._move_first["t1"] = 1.0, (1.0, "stop", "9", None)
         desk._per_account("shown")["COINA"] = {"q1": ("quote", "draft", 1)}
@@ -280,6 +289,19 @@ def test_a_first_press_and_a_quote_shown_are_kept_per_account():
         assert desk._per_account("shown") == {}
     with af.account(A.upper().replace("0X", "0x")):        # one address in two cases is one account
         assert desk._close_first == {"t1": 1.0}
+
+
+def test_the_desk_s_memory_is_the_account_it_serves_whoever_names_it(tmp_path):
+    """CI journeys on c0e79348: a quote shown while the page rendered (its account named by the render) was looked for,
+    at Place order, under no account — the desk's direct calls name none — and never found: the button stayed
+    « Sending… ». The memory is keyed by the account the desk serves (`Desk._account`): the request's, else the
+    process's configured one."""
+    desk = _bare_desk(tmp_path)
+    with af.account(A):                                     # a render naming the trader's account
+        desk._per_account("shown")["AVAX"] = {"q1": 1}
+    assert desk._per_account("shown") == {"AVAX": {"q1": 1}}          # a direct call of the process: the same account
+    with af.serving(None):                                  # a request naming none: never the trader's
+        assert desk._per_account("shown") == {}
 
 
 def test_a_web_confirm_s_figures_are_its_request_s_own():

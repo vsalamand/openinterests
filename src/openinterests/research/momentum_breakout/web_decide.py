@@ -452,9 +452,9 @@ class Desk:
         self._moves = None
 
     def _per_account(self, name: str) -> dict:
-        """THIS ACCOUNT'S OWN MEMORY (plan A2, lot L3): a first press, a quote shown — kept under the account the request
-        names, never read by another's."""
-        return self.__dict__.setdefault("_kept", {}).setdefault((name, (account_files.named() or "").lower()), {})
+        """THIS ACCOUNT'S OWN MEMORY (plan A2, lot L3): a first press, a quote shown — kept under the account the desk
+        serves (`_account`: the request's, else the process's configured one), never read by another's."""
+        return self.__dict__.setdefault("_kept", {}).setdefault((name, (self._account() or "").lower()), {})
 
     @property
     def _close_first(self) -> dict:
