@@ -30,7 +30,7 @@ def _site(pw, width, files):
         r.fulfill(status=200 if body is not None else 404, body=body or "",
                   content_type=KINDS.get(path[path.rfind("."):], "text/html"))
     p.route(SITE + "**", route)
-    p.route(re.compile(r"https://.*"), lambda q: q.abort())
+    p.route(re.compile(r"https?://(?!oi\.test/).*"), lambda q: q.abort())
     p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)
     return b, p
 
@@ -40,7 +40,9 @@ def test_the_trade_block_opens_set_my_risk_with_its_way_back(tmp_path, sdk_types
     s = scene(tmp_path)
     (s.root / "profile.json").unlink()
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    assert '<a class="srk" href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a>' in s.desk.asset_page("avax", "0")
+    #: AND IT CARRIES THE PAGE AS IT WAS, ITS IDEA TOO, WHEN FOLLOWED (`data-back`; tests/test_detour_returns_to_the_idea.py)
+    assert ('<a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a>'
+            in s.desk.asset_page("avax", "0"))
 
 
 def _set_page():
@@ -51,16 +53,30 @@ def _set_page():
 
 @pytest.mark.render
 @pytest.mark.parametrize("given, lands", [("/asset/avax/", "asset/avax/"), ("/portfolio/risk/", "portfolio/risk/"),
-                                          ("//evil.test/x", "portfolio/"), (None, "portfolio/")])
+                                          #: THE ASSET AS IT WAS LEFT, its column and its idea (Vincent, 2026-11-16)
+                                          ("/asset/avax/?from=ideas&idea=avax-long", "asset/avax/?from=ideas&idea=avax-long"),
+                                          ("/asset/xyz-tsla/?from=2&idea=xyz:TSLA-long-1",
+                                           "asset/xyz-tsla/?from=2&idea=xyz:TSLA-long-1"),
+                                          #: AND ENCODED, as a card's choice writes it (Codex's review of 7d217c56)
+                                          ("/asset/xyz-tsla/?from=2&idea=xyz%3ATSLA-long-1",
+                                           "asset/xyz-tsla/?from=2&idea=xyz%3ATSLA-long-1"),
+                                          ("//evil.test/x", "portfolio/"), ("/\\evil.test/x", "portfolio/"),
+                                          ("/%2F%2Fevil.test/x", "portfolio/"), ("/\tevil.test", "portfolio/"),
+                                          #: DOT SEGMENTS NORMALIZED INTO `//host` (Codex's review of 45808092)
+                                          ("/asset/..//evil.test/", "portfolio/"), ("/a/./..//evil.test/x", "portfolio/"),
+                                          ("/.//evil.test/x", "portfolio/"), ("/..//evil.test/x", "portfolio/"),
+                                          ("https://evil.test/x", "portfolio/"), (None, "portfolio/")])
 def test_set_my_risk_ends_where_it_was_opened_from_and_says_saved(given, lands):
+    from urllib.parse import quote
     from playwright.sync_api import sync_playwright
     from openinterests.research.momentum_breakout import ui
     landing = ui.shell("Landing", "Markets", '<p id="here">here</p>')
     files = {"portfolio/risk/set/index.html": _set_page(), "asset/avax/index.html": landing,
+             "asset/xyz-tsla/index.html": landing,
              "portfolio/risk/index.html": landing, "portfolio/index.html": landing, **ui.assets()}
     with sync_playwright() as pw:
         b, p = _site(pw, 400, files)
-        p.goto(SITE + "portfolio/risk/set/?q=3" + (f"&from={given}" if given else ""))
+        p.goto(SITE + "portfolio/risk/set/?q=3" + (f"&from={quote(given, safe='')}" if given else ""))
         p.click('[data-save="3"]')
         p.wait_for_selector("#here")
         assert p.url == SITE + lands
