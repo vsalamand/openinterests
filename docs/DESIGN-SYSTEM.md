@@ -1,0 +1,114 @@
+# OpenInterests design system
+
+*Written 2026-11-16 at Vincent's request (UX-B1 review, mockup 10: « Qu'on ait une bonne pratique, il faut qu'on ait un
+design system et qu'on le respecte »). Derived from what is served — the stylesheet `ui.assets()["oi.css"]` and the
+components Vincent validated — and from his rules, gathered here with their dates. **Status: to validate by Vincent.**
+Every mockup and every screen is checked against this page before it is shown to him (`docs/LIVRAISON.md`, « Revue de
+product designer »). A rule changes here, with his words, never on a screen alone.*
+
+The references are Hyperliquid's app and pump.fun: dark, dense, plain text, one figure per idea, hierarchy by
+importance. The computer is the preferred device; every screen also works at 400 px.
+
+## 1. Rules
+
+Each rule is Vincent's; the date says where he set it.
+
+1. **No explanatory text in the interface.** Short labels (one to three words), values, coloured states, standard
+   controls. No sentence, no help under a field, no repeated warning. (2026-10-09, reaffirmed 2026-10-19)
+2. **Secondary information behind an ⓘ**, on the field it concerns, one line on a tap. Never a message placed in the
+   flow. (2026-11-08)
+3. **No interface for rare cases.** An element the trader does not use every week goes. (2026-11-09, 2026-11-16)
+4. **Every field serves a decision.** Reuse or replace before adding; rather remove than add. (2026-10-18)
+5. **One thing, one place.** If explaining where something is starts with « it exists in several places », the screen
+   is wrong. (2026-10-27)
+6. **A message never moves an existing element.** No button, menu or value shifts, shrinks or wraps to make room for a
+   message; if one is needed it goes below or to the left. (2026-11-16, mockup 09)
+7. **Errors live in two places only** (2026-11-16, mockups 10 and 19):
+   - what passes — an order refused, a send interrupted, a stop removed — is a **toast**;
+   - what lasts — a position without a stop — is the **alert banner** at the top of the page, visible on arrival,
+     with one action.
+   Never a status line beside a clickable element, never inside a block. The user is never sent to read Hyperliquid
+   to learn what happened.
+8. **A recovery state is a toast with at most one action** — no amber line, no second button in a ticket.
+   (2026-11-16, mockups 19 and 21)
+9. **Load blurred.** A figure read asynchronously shows the skeleton until it arrives; « — » only on a real failure;
+   never « unknown » or « not read ». The server render makes no network call. (2026-10-14)
+10. **One object, one dominant action per state.** A button says its effect. A button that removes a protection is
+    never the green primary.
+11. **Engaging the wallet is a moment of its own**: « Connect » and « Enable trading » open a centred dialog on a
+    dimmed page (computer) or a bottom sheet (phone), never a panel melted into the page. (2026-11-16, mockup 03)
+12. **Only « Testnet » names a network** in the journeys; Mainnet is the unmarked default. (2026-10-19)
+
+## 2. Tokens
+
+The values are those of `:root` in `oi.css`; a screen uses the token, never the value.
+
+**Colours**
+
+| Token | Value | Role |
+|---|---|---|
+| `--oi-bg` | `#0A0A0B` | page |
+| `--oi-panel` | `#111113` | blocks: ticket, cards |
+| `--oi-raise` | `#141416` | controls, dialogs, sheets |
+| `--oi-chip` | `#232327` | selected row, neutral pill |
+| `--oi-line` / `--oi-line2` | `#1F1F24` / `#2A2A2F` | separators / control borders |
+| `--oi-text` | `#F2F2F0` | values |
+| `--oi-soft` | `#C8C8C4` | secondary values |
+| `--oi-sub` | `#9A9A96` | labels |
+| `--oi-dim` | `#6E6E6A` | disabled |
+| `--oi-up` | `#4ADE80` | long, gain, primary action |
+| `--oi-down` | `#FB7185` | short, loss, destructive action |
+| `--oi-amber` | `#F0A93B` | the alert banner only (rule 7) |
+| `--oi-blue` | `#58A6FF` | links out (↗) |
+
+**Type** — IBM Plex Sans; figures in tabular numerals. Scale: `--oi-fs-xs` 12 · `sm` 13 · `md` 15 (body) · `lg` 17 ·
+`xl` 22 · `xxl` 32 px. No other size.
+
+**Radii** — 10 px buttons · 12 px inputs, cards, toasts · 16 px blocks, dialogs, sheets · 999 px pills.
+
+**Spacing** — 4 · 8 · 12 · 16 · 24 px. Page gutter 16 px. Rows 44 – 48 px high (the touch target).
+
+**Breakpoint** — one: 900 px. Below, the phone layout; at and above, the computer's.
+
+**Debt, measured 2026-11-16 on `main` `375f8747`**: 134 colour values in 41 distinct hex codes are written outside
+`:root` (the most used: `#1C1C20`, `#26262B`, `#121214`, `#06210F`, `#F0C541`). They are folded into tokens as the
+surfaces they belong to are touched; one font size is written in pixels (11 px) instead of the scale. A test
+forbids new ones (§5).
+
+## 3. Components
+
+The validated components. A screen is built from these; a new component is added here first, with Vincent's
+validation.
+
+| Component | Class today | Use | Rules |
+|---|---|---|---|
+| **Button** | `.btn` (`.go` primary) | an action | 44 px high; primary green = the screen's dominant action; destructive = red outline (« Close position »); **disabled** = `--oi-dim` text on `--oi-raise`, no opacity trick (to build: missing today) |
+| **Ticket** | `.tb` with `.hr` rows | an order or a position: label left, value right | values right-aligned in one column; a row never carries a message (rule 6) |
+| **Price menu** | `.cpop` | choose a price, a risk, a leverage | popover on the computer, bottom sheet on the phone (`.cpop.sheet`) |
+| **Dialog / sheet** | `.psheet` (`.scrim` + `.pbox`) | a moment of its own: Connect, Enable trading, an edit | centred on a dimmed page (scrim 50 %) on the computer; bottom sheet on the phone; one primary action, one cancel |
+| **Toast** | `.oitoast` | what passes: a confirmation or an error | bottom right on the computer, bottom on the phone; one line of title, one of detail; at most one action; **error variant** (red mark) to build |
+| **Alert banner** | — (to build) | what lasts: a position without a stop | one per page, under the navigation bar, present on arrival; one line, one action; amber |
+| **ⓘ** | `.oii` | secondary information on a field | one line on a tap; never beside a button where it narrows it |
+| **Pill** | `.pill` | the side (Long / Short), a neutral tag | uppercase, 12 px |
+| **Skeleton** | `.oi-sk` | a figure not read yet | no words; the size of what it replaces |
+| **Tabs** | `.btabs`, `.ptab` | sections of one page | the active one underlined in green |
+| **List row** | `.krow` | Markets, Ideas, Library | 48 px; logo, name, figures right-aligned |
+| **Account chip** | `.achip` | the connected address, top right | with the **available balance** beside it (to build, decision 5 of UX-B1); a tap opens the breakdown |
+
+## 4. States
+
+| State | How it looks |
+|---|---|
+| Loading | skeleton (rule 9) |
+| Empty | one short line in the block's place (« No ideas »), with its next event when there is one |
+| Disabled | the disabled style of its component, the element in its usual place |
+| Error that passes | toast (rule 7) |
+| Error that lasts | alert banner (rule 7) |
+| Waiting for an outcome | the button says it (« Placing… ») and stays where it is |
+
+## 5. How it holds
+
+- Before Vincent sees a mockup or a screen, its review checks it against §1 – §4 (`revue-produit-ux`, controls 5 bis.1
+  and 6) and names every departure.
+- A test reads the served stylesheet: no new hex colour outside `:root` (the count measured above can only go down), no
+  font size outside the scale.
