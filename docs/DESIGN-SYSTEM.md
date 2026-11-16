@@ -1,4 +1,4 @@
-# OpenInterests design system
+# Open Interests design system
 
 *Written 2026-11-16 at Vincent's request (UX-B1 review, mockup 10: « Qu'on ait une bonne pratique, il faut qu'on ait un
 design system et qu'on le respecte »). Derived from what is served — the stylesheet `ui.assets()["oi.css"]` and the
