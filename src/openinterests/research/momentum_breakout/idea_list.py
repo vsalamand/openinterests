@@ -58,13 +58,20 @@ def owner_asks(root) -> bool:
 
 
 def following(root) -> set:
-    """THE STRATEGIES THE ACCOUNT FOLLOWS: its choice once written; before it, those in service then — the Playbook's
-    « Active » of before, whose ideas were notified —, so that nothing changes unasked."""
+    """THE STRATEGIES THE ACCOUNT FOLLOWS: its choice once written; before it, for the store's account, those in service
+    then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked; for any
+    other account none (security review of 5fb6f0ce: the register says what the trader put in service)."""
     p = mine(root).joinpath(*FOLLOWING_FILE)
     if not p.exists():
         from openinterests.research import activations
-        return set(activations.observed(root))
+        return set(activations.observed(root)) if owner_asks(root) else set()
     return set(json.loads(p.read_text())["following"])
+
+
+def visible(root) -> set:
+    """THE STORE'S STRATEGIES THE ACCOUNT ASKING MAY SEE: those saved once (a version), and its own drafts."""
+    base = Path(root) / FOLLOWING_FILE[0]
+    return {s["id"] for s in identities(root) if any((base / s["id"]).glob("v[0-9]*.json"))} | set(owned(root))
 
 
 def owned(root) -> list:

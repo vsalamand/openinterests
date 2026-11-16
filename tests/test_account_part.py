@@ -76,6 +76,28 @@ def test_b_s_session_gets_b_s_part_and_nothing_of_a(scene):
     assert not [m for m in (B.lower(), profile.short_address(B), "idea-b", "COINB") if m in json.dumps(part)]
 
 
+def test_another_account_s_follows_never_disclose_the_trader_s(scene):
+    """Security review of 5fb6f0ce: without its own choice, an account other than the trader's follows nothing — never
+    the strategies the trader put in service (the register) —; a follow of a strategy it may not see (unsaved, another
+    account's draft) is never said back. The trader's default is unchanged."""
+    from pathlib import Path
+    from openinterests.research import activations
+    from openinterests.research.strategies import store
+    root = scene.tn.sc.root
+    assert activations.observed(root)                                    # strategies in service, by the trader
+    (af.account_root(root, B) / "strategies" / "following.json").unlink()
+    assert _get(scene.port, scene.cookies["B"])[2]["strategies"]["followed"] == []
+    with af.account(A):                                                  # the trader's draft, never saved
+        store.create(root, ident="a-private", name="A private", now=NOW,
+                     rules=json.loads(next(Path("docs/strategies/configs").glob("*.json")).read_text()))
+    (af.account_root(root, B) / "strategies" / "following.json").write_text(json.dumps(
+        {"following": [scene.second, "a-private", "no-such-strategy"], "at": NOW}))
+    assert _get(scene.port, scene.cookies["B"])[2]["strategies"]["followed"] == [scene.second]
+    (af.account_root(root, A) / "strategies" / "following.json").unlink()
+    got = _get(scene.port, scene.cookies["A"])[2]["strategies"]["followed"]
+    assert got == sorted(activations.observed(root)) and got                # the trader's default, as before
+
+
 def test_without_a_session_nothing(scene):
     status, cache, part = _get(scene.port)
     assert status == 401 and cache == "no-store" and "chip" not in (part or {})

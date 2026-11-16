@@ -1107,7 +1107,8 @@ def account_part(root, approval_dir) -> dict:
             "markets": {"config": columns.load(root), "states": dict(kept.get("words") or {}),
                         "hrefs": dict(kept.get("hrefs") or {})},
             "ideas": {"taken": sorted(ideas.taken(root, approval_dir))},
-            "strategies": {"followed": sorted(idea_list.following(root)), "mine": idea_list.owned(root)}}
+            "strategies": {"followed": sorted(idea_list.following(root) & idea_list.visible(root)),
+                           "mine": idea_list.owned(root)}}
 
 
 @_with_trader_account
