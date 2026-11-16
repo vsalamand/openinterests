@@ -22,15 +22,17 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.account import request as R
+from openinterests.account import request as R, routes as AR
 from openinterests.account import sessions as S
 from openinterests.research.momentum_breakout import account_files as af, profile, web_decide as W
+from tests.account_signin_table import TableSignIn
 from tests.momentum_testnet_double import ACCOUNT as A
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
 pytestmark = pytest.mark.real_account
 B = "0x" + "b7" * 20
 GET, POST = "GET", "POST"
+ORIGIN = "http://localhost:8787"
 
 #: THE DESK'S ROUTES AND WHOM EACH ANSWERS — written by hand, compared with the handler's code
 DESK = {
@@ -38,7 +40,8 @@ DESK = {
     (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
     (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.OWN,
     (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN, (GET, W.PART_PATH): R.OWN,
-    (GET, W.asset_page_facts_path()): R.MARKET,
+    (GET, W.asset_page_facts_path()): R.MARKET, (GET, AR.ME_PATH): R.MARKET,
+    **{(POST, p): R.MARKET for p in (AR.CHALLENGE_PATH, AR.VERIFY_PATH, AR.SIGNOUT_PATH)},
     **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
                                   W.COLUMNS_PATH, W.SCOPE_PATH)},
     **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
@@ -160,12 +163,14 @@ def _tree(base: Path, *, but=()) -> dict:
             if p.is_file() and not any(str(p).startswith(str(x)) for x in but)}
 
 
-def _call(port, method, path, *, cookie=None, body=None):
+def _call(port, method, path, *, cookie=None, body=None, extra=None, full=False):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
-    headers = {"Content-Type": "application/json", W.HEADER: "1", **({"Cookie": cookie} if cookie else {})}
+    headers = {"Content-Type": "application/json", W.HEADER: "1", "Origin": ORIGIN, "Sec-Fetch-Site": "same-origin",
+               **({"Cookie": cookie} if cookie else {}), **(extra or {})}
     c.request(method, path, body=json.dumps(body or {}) if method == POST else None, headers=headers)
     r = c.getresponse()
-    return r.status, r.read().decode("utf-8", "replace")
+    got = r.status, r.read().decode("utf-8", "replace")
+    return (*got, r) if full else got
 
 
 @pytest.fixture
@@ -177,6 +182,7 @@ def desk_scene(tmp_path, monkeypatch, sdk_types):
         tn.notify()
         _a_s_own_files(tn.sc.root)
     cookies = _sessions(tmp_path, monkeypatch)
+    tn.sc.service.web.signin = TableSignIn(ORIGIN)          # test code, in its own process (plan A5 §8, I3)
     server = W.serve(tn.sc.service.web, 0)
     yield types.SimpleNamespace(tn=tn, port=server.server_address[1], cookies=cookies, pid=PID, base=tmp_path)
     server.shutdown()
@@ -188,27 +194,35 @@ def _desk_path(method, path, pid):
     return path
 
 
-def _desk_body(pid):
-    return {"plan": pid, "coin": "COINA", "amount": "777", "mode": "usd", "value": "5", "key": "stop",
-            "request": "r", "quote": "q", "changes": {}, "columns": [], "base": "COINA"}
+def _desk_body(s, path):
+    if path == AR.VERIFY_PATH:                              # a challenge for B, signed by B, fresh at each call
+        return _signed(s.port, s.tn.sc.service.web.signin, B)
+    return {"plan": s.pid, "coin": "COINA", "amount": "777", "mode": "usd", "value": "5", "key": "stop",
+            "request": "r", "quote": "q", "changes": {}, "columns": [], "base": "COINA",
+            **({"address": B, "chainId": 42161} if path in AR.POSTS else {})}
+
+
+def _signed(port, table, address, *, by=None) -> dict:
+    message = json.loads(_call(port, POST, AR.CHALLENGE_PATH, body={"address": address, "chainId": 42161})[1])["message"]
+    return {"message": message, "signature": table.sign(message, by or address)}
 
 
 @pytest.mark.parametrize("route", sorted(DESK), ids=lambda r: f"{r[0]} {r[1]}")
 def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_scene, route):
     s, (method, path) = desk_scene, route
-    url, body = _desk_path(method, path, s.pid), _desk_body(s.pid)
+    url, body = _desk_path(method, path, s.pid), lambda: _desk_body(s, path)
     #: B: the trader's routes refused; its own and the market's answered — nothing of A in them, nothing of A written
     before = _tree(s.base, but=(s.base / "sessions", af.account_root(s.tn.sc.root, B)))
-    status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body)
+    status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body())
     assert status == 403 if DESK[route] == R.TRADER else status not in (401, 403), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text], text[:400]
     assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.tn.sc.root, B))) == before
     #: no cookie: refused, but the market's
-    status, text = _call(s.port, method, url, body=body)
-    assert status == (401 if DESK[route] != R.MARKET else 200), (status, text)
+    status, text = _call(s.port, method, url, body=body())
+    assert status == (401 if DESK[route] != R.MARKET else 204 if path == AR.SIGNOUT_PATH else 200), (status, text)
     assert not [m for m in _marks_of_a() + (s.pid,) if m in text]
     #: A, the trader's account: served
-    assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] not in (401, 403)
+    assert _call(s.port, method, url, cookie=s.cookies["A"], body=body())[0] not in (401, 403)
 
 
 def test_a_page_sent_address_or_header_is_never_believed(desk_scene):
@@ -673,3 +687,165 @@ def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(edito
     status, text = _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
                          cookie=editor_scene.cookies["A"])
     assert status == 200 and "A unsaved idea" in text
+
+
+# -- the sign-in's routes (plan A5, lot L1) -----------------------------------------------------------------------------
+
+@pytest.fixture
+def signin_scene(tmp_path, monkeypatch):
+    cookies = _sessions(tmp_path, monkeypatch)
+    desk = _bare_desk(tmp_path)
+    desk.signin = TableSignIn(ORIGIN)                       # test code, in its own process (plan A5 §8, I3)
+    server = W.serve(desk, 0)
+    yield types.SimpleNamespace(port=server.server_address[1], table=desk.signin, cookies=cookies)
+    server.shutdown()
+
+
+def _me(port, cookie=None):
+    return json.loads(_call(port, GET, AR.ME_PATH, cookie=cookie)[1])["address"]
+
+
+def test_verify_opens_a_session_only_for_the_signer_of_the_challenge_it_issued(signin_scene):
+    s = signin_scene
+    first = _signed(s.port, s.table, A)
+    status, text, r = _call(s.port, POST, AR.VERIFY_PATH, body=first, full=True)
+    cookie = r.getheader("Set-Cookie")
+    assert status == 200 and json.loads(text) == {"address": A.lower()}
+    assert cookie.startswith(S.COOKIE_NAME + "=") and set(S.COOKIE_ATTRIBUTES) <= set(cookie.split("; "))
+    assert _me(s.port, cookie.split(";")[0]) == A.lower() and _me(s.port) is None
+    #: the address posted proves nothing: A's challenge signed by B, altered, replayed, made up — no session, no cookie
+    good = _signed(s.port, s.table, A)
+    altered = {**good, "message": good["message"].replace("Sign in", "Sign  in")}
+    for body in (_signed(s.port, s.table, A, by=B), altered, first, {"message": "x", "signature": "0x00"}):
+        status, text, r = _call(s.port, POST, AR.VERIFY_PATH, body=body, full=True)
+        assert status == 401 and r.getheader("Set-Cookie") is None and A.lower() not in text
+
+
+def test_the_session_a_request_presents_at_verify_is_closed_first(signin_scene):
+    s = signin_scene
+    status, _, r = _call(s.port, POST, AR.VERIFY_PATH, cookie=s.cookies["A"], body=_signed(s.port, s.table, B), full=True)
+    assert status == 200 and r.getheader("Set-Cookie").split(";")[0] != s.cookies["A"]
+    assert _me(s.port, s.cookies["A"]) is None
+    #: refused, the session presented is closed all the same
+    assert _call(s.port, POST, AR.VERIFY_PATH, cookie=s.cookies["B"], body={"message": "x"})[0] == 401
+    assert _me(s.port, s.cookies["B"]) is None
+
+
+def test_a_stale_sign_out_for_another_address_closes_nothing(signin_scene):
+    """B1: a tab left on A posts « sign out A » after another tab opened B's session: B's stays, 409 says it."""
+    s = signin_scene
+    status, text, r = _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": A}, full=True)
+    assert status == 409 and json.loads(text) == {"address": B} and r.getheader("Set-Cookie") is None
+    assert _me(s.port, s.cookies["B"]) == B
+    assert _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": "B"})[0] == 400
+    status, _, r = _call(s.port, POST, AR.SIGNOUT_PATH, cookie=s.cookies["B"], body={"address": "0x" + B[2:].upper()},
+                         full=True)
+    assert status == 204 and r.getheader("Set-Cookie") == S.clear_cookie() and _me(s.port, s.cookies["B"]) is None
+    assert _me(s.port, s.cookies["A"]) == A.lower()        # another browser's session: never closed here
+    assert _call(s.port, POST, AR.SIGNOUT_PATH, body={"address": A})[0] == 204
+
+
+@pytest.mark.parametrize("extra", ({"Origin": "https://evil.example"}, {"Origin": ""}, {"Origin": ORIGIN + "/"},
+                                   {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}),
+                         ids=("foreign", "none", "not-exact", "cross-site", "same-site"))
+def test_a_sign_in_post_another_site_starts_is_refused_and_does_nothing(signin_scene, extra):
+    s = signin_scene
+    body = _signed(s.port, s.table, B)
+    for path, sent in ((AR.CHALLENGE_PATH, {"address": B, "chainId": 1}), (AR.VERIFY_PATH, body),
+                       (AR.SIGNOUT_PATH, {"address": A})):
+        status, _, r = _call(s.port, POST, path, cookie=s.cookies["A"], body=sent, extra=extra, full=True)
+        assert status == 403 and r.getheader("Set-Cookie") is None, (path, status)
+    assert _me(s.port, s.cookies["A"]) == A.lower()        # neither closed nor replaced
+    assert _call(s.port, POST, AR.VERIFY_PATH, body=body)[0] == 200    # its nonce untouched by the refusal
+
+
+def test_a_challenge_is_refused_for_a_chain_or_an_address_not_accepted(signin_scene):
+    s = signin_scene
+    for body in ({"address": A, "chainId": 421614}, {"address": A, "chainId": True}, {"address": "me", "chainId": 1}):
+        assert _call(s.port, POST, AR.CHALLENGE_PATH, body=body)[0] == 400
+    for chain in AR.CHAINS:
+        assert _call(s.port, POST, AR.CHALLENGE_PATH, body={"address": A, "chainId": chain})[0] == 200
+
+
+def test_single_mode_answers_409_on_each_sign_in_route(signin_scene, monkeypatch):
+    s = signin_scene
+    monkeypatch.setenv(R.MODE_ENV, R.SINGLE)
+    for method, path in ((GET, AR.ME_PATH), *((POST, p) for p in AR.POSTS)):
+        status, _, r = _call(s.port, method, path, body={"address": A, "chainId": 1}, full=True)
+        assert status == 409 and r.getheader("Set-Cookie") is None, path
+
+
+@pytest.mark.parametrize("origin", (None, "", "localhost:8787", "http://localhost:8787/", "ftp://x",
+                                    "https://u@x.example", "HTTP://X"))
+def test_session_mode_refuses_to_start_without_its_public_origin(tmp_path, monkeypatch, origin):
+    _sessions(tmp_path, monkeypatch)
+    monkeypatch.delenv(AR.ORIGIN_ENV, raising=False)
+    if origin is not None:
+        monkeypatch.setenv(AR.ORIGIN_ENV, origin)
+    with pytest.raises(ValueError):
+        W.serve(_bare_desk(tmp_path), 0)
+
+
+def test_session_mode_refuses_to_start_without_eth_account_and_starts_the_real_sign_in_with_it(tmp_path, monkeypatch):
+    import sys
+    _sessions(tmp_path, monkeypatch)
+    monkeypatch.setenv(AR.ORIGIN_ENV, "https://oi.example:8443")
+    for name in ("eth_account", "eth_utils"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    monkeypatch.setitem(sys.modules, "eth_account", None)
+    with pytest.raises(ImportError):
+        W.serve(_bare_desk(tmp_path), 0)
+    monkeypatch.setitem(sys.modules, "eth_account", types.ModuleType("eth_account"))
+    desk = _bare_desk(tmp_path)
+    W.serve(desk, 0).shutdown()
+    #: THE SHIPPED PATH BUILDS THE REAL SIGN-IN, never the test table (I3)
+    got = desk.signin
+    assert type(got) is AR.siwe.SignIn and (got.domain, got.uri) == ("oi.example:8443", "https://oi.example:8443")
+    assert got.chain_ids == {1, 42161, 999, 8453}
+
+
+def test_no_shipped_file_reaches_the_test_table():
+    """I3: the table enters a process by test code only. No file of the product names it, and the desk's sign-in is set
+    nowhere but in `serve` — which builds the real one (above)."""
+    root = Path(__file__).resolve().parents[1]
+    for f in [*root.glob("src/**/*.py"), *root.glob("scripts/**/*.py"), *root.glob("deploy/**/*")]:
+        if f.is_file():
+            text = f.read_text(errors="replace")
+            assert "account_signin_table" not in text and "TableSignIn" not in text, f
+    assert [f.name for f in root.glob("src/**/*.py") if ".signin =" in f.read_text()] == ["web_decide.py"]
+    assert inspect.getsource(W).count(".signin =") == 1
+
+
+def test_the_host_is_one_setting_never_written_in_the_sign_in_s_code():
+    import re
+    for f in Path(AR.__file__).parent.glob("*.py"):
+        assert not re.search(r"localhost|127\.0\.0\.1|https?://[a-z]", f.read_text()), f
+
+
+def test_framing_headers_on_a_static_page_a_relayed_answer_and_an_error_in_every_mode(signin_scene, tmp_path,
+                                                                                       monkeypatch):
+    """Vincent's Testnet (« single » mode) gets them too: every response of the dashboard carries them."""
+    import functools
+    D = _dashboard_module()
+    (tmp_path / "site").mkdir()
+    (tmp_path / "site" / "oi.css").write_text("x")
+    handler = type("H", (D.Handler,), {"api_port": signin_scene.port, "strategies_port": None})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(tmp_path / "site")))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        port = server.server_address[1]
+        for mode, path, code in ((R.SESSION, "/oi.css", 200), (R.SESSION, AR.ME_PATH, 200), (R.SINGLE, "/oi.css", 200),
+                                 (R.SINGLE, "/nothing.html", 404), (R.SINGLE, AR.ME_PATH, 409)):
+            monkeypatch.setenv(R.MODE_ENV, mode)
+            status, _, r = _call(port, GET, path, full=True)
+            assert status == code, (mode, path, status)
+            assert r.getheader("X-Frame-Options") == "SAMEORIGIN"
+            assert "frame-ancestors 'self'" in r.getheader("Content-Security-Policy")
+            assert "script-src 'self'" in r.getheader("Content-Security-Policy-Report-Only")
+        #: the sign-in's POST through the dashboard: its Origin relayed, a foreign one refused
+        monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+        assert _call(port, POST, AR.CHALLENGE_PATH, body={"address": A, "chainId": 1})[0] == 200
+        for extra in ({"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"}):
+            assert _call(port, POST, AR.CHALLENGE_PATH, body={"address": A, "chainId": 1}, extra=extra)[0] == 403
+    finally:
+        server.shutdown()

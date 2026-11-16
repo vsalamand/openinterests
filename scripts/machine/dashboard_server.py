@@ -23,7 +23,8 @@ import http.client
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide")
+#: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3)
+FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site")
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
@@ -46,6 +47,15 @@ PAGES_PATH = "/api/account/pages"
 #: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —, Markets,
 #: Ideas and the library included until A3 renders them without an account; and every other file (a scan, a chart…)
 PUBLIC = re.compile(r"oi\.css|oi\.js|search\.json")
+#: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
+#: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported
+#: (twenty inline scripts today): applied to the pages that sign, with « Enable trading »
+FRAMING = (("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"),
+           ("X-Frame-Options", "SAMEORIGIN"),
+           ("Content-Security-Policy-Report-Only",
+            "script-src 'self'; connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz "
+            "https://api.hyperliquid-testnet.xyz wss://api.hyperliquid-testnet.xyz https://api.binance.com "
+            "https://api.exchange.coinbase.com; img-src 'self' data: https://app.hyperliquid.xyz"))
 
 
 def _mode() -> str:
@@ -265,6 +275,8 @@ class Handler(SimpleHTTPRequestHandler):
         #: the pages are re-rendered each minute, so a browser asks again each visit — a 304 when unchanged
         if not self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store" if self._no_store else "no-cache")
+        for k, v in FRAMING:
+            self.send_header(k, v)
         super().end_headers()
 
     def do_GET(self):

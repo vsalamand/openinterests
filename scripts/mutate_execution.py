@@ -6658,6 +6658,36 @@ ORDER_PATH_MUTATIONS = [
      "what": "A3-1: a follow of a strategy the account may not see is said back in its part",
      "old": """sorted(idea_list.following(root) & idea_list.visible(root))""",
      "new": """sorted(idea_list.following(root))"""},
+    # -- plan A5, lot L1: the sign-in's routes (`tests/test_account_routes.py`) ----------------------------------------
+    *({"property": "TN-permanent", "file": f, "what": "A5-L1: " + what, "old": old, "new": new} for f, what, old, new in (
+        ("src/openinterests/account/routes.py", "a sign-in POST from another site's Origin is served",
+         """    return (headers.get_all("Origin") or []) == [origin] and sites""", """    return sites"""),
+        ("src/openinterests/account/routes.py", "a sign-in POST the browser says cross-site is served",
+         """ == [origin] and sites in ([], ["same-origin"])""", """ == [origin]"""),
+        ("src/openinterests/account/routes.py", "the session presented at verify stays open (fixation)",
+         """            for token in tokens:""", """            for token in ():"""),
+        ("src/openinterests/account/routes.py", "a stale sign-out closes the session another tab opened (B1)",
+         """        if current is not None and current != shown:""", """        if False:"""),
+        ("src/openinterests/account/routes.py", "a sign-out of the session's own address leaves it open",
+         """        if current is not None:
+            store.close(tokens[0])""", """        if False:
+            store.close(tokens[0])"""),
+        ("src/openinterests/account/routes.py", "the sign-in routes answer in single mode",
+         """    if request.mode() != request.SESSION or signin is None:""", """    if signin is None:"""),
+        ("src/openinterests/account/routes.py", "verify opens a session for the message's address, unsigned",
+         """                token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"))""",
+         """                address = sessions.address_of(re.search("0x[0-9a-fA-F]{40}", str(body.get("message")))[0])
+                token = store.open(address, chain_id=1)"""),
+        ("src/openinterests/account/routes.py", "session mode starts without the Ethereum library",
+         """    import eth_account  # noqa: F401""", """    pass"""),
+        ("src/openinterests/account/routes.py", "session mode starts on any public origin",
+         """    if not _ORIGIN.fullmatch(got):""", """    if not got:"""),
+        ("src/openinterests/research/momentum_breakout/web_decide.py", "session mode starts without its sign-in",
+         """    if request.mode() == request.SESSION and desk.signin is None:""", """    if False:"""),
+        ("scripts/machine/dashboard_server.py", "the dashboard relays neither Origin nor Sec-Fetch-Site",
+         """"X-OI-Decide", "Origin", "Sec-Fetch-Site")""", """"X-OI-Decide")"""),
+        ("scripts/machine/dashboard_server.py", "a response carries no framing headers",
+         """        for k, v in FRAMING:""", """        for k, v in ():"""))),
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

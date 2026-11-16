@@ -2,9 +2,10 @@
 
 A session opens only after `siwe.SignIn.verify` has recovered the address from a wallet signature, and it is bound to
 that address (EIP-4361: « sessions MUST be bound to the address »). The server never believes an address sent by the
-page: a route learns who asks from `account_of` alone. Three gestures stay distinct (§5): signing out closes ONE
-session (`close`); an account change, a wallet disconnect or a network change in the wallet closes EVERY session of
-the address (`close_all`); revoking the trading agent is a wallet signature on Hyperliquid, not done here.
+page: a route learns who asks from `account_of` alone. Signing out, an account change, a wallet disconnect or a network
+change in the wallet close THIS browser's session (`close`, through the sign-out route, plan A5 §4.1: « ferment LA
+session », §4.2) — a session of another device has no reason to end; « sign out everywhere », in Settings, closes every
+session of the address (`close_all`); revoking the trading agent is a wallet signature on Hyperliquid, not done here.
 
 The token is opaque (`secrets.token_urlsafe`), handed to the browser once in an HttpOnly cookie; only its SHA-256 is
 written, so a read of the file opens no session. One JSON file, written atomically (temp file + `os.replace`, mode
@@ -162,8 +163,9 @@ class SessionStore:
             return gone is not None
 
     def close_all(self, address) -> int:
-        """Every session of `address` ends — sign out everywhere, and what an account change, a disconnect or a
-        network change in the wallet triggers (§4.2). Other addresses keep theirs. The number closed."""
+        """Every session of `address` ends — « sign out everywhere », in Settings (plan A5 §4.1); an account change, a
+        disconnect or a network change in the wallet closes this browser's only (`close`). Other addresses keep theirs.
+        The number closed."""
         address = address_of(address)
         with self._locked():
             doc = self._load()
