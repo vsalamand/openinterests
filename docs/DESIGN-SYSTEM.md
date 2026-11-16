@@ -2,7 +2,7 @@
 
 *Written 2026-11-16 at Vincent's request (UX-B1 review, mockup 10: « Qu'on ait une bonne pratique, il faut qu'on ait un
 design system et qu'on le respecte »). Derived from what is served — the stylesheet `ui.assets()["oi.css"]` and the
-components Vincent validated — and from his rules, gathered here with their dates. **Status: to validate by Vincent.**
+components Vincent validated — and from his rules, gathered here with their dates. **Ratified by Vincent on 2026-11-16** at head `77461847` (« ok go »); only this line changed since.
 Every mockup and every screen is checked against this page before it is shown to him (`docs/LIVRAISON.md`, « Revue de
 product designer »). A rule changes here, with his words, never on a screen alone.*
 
