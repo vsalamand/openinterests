@@ -108,6 +108,7 @@ jobs:
               tests/test_wiring_sdk_contract.py::test_the_cloid_class_is_the_one_the_sdk_ships \
               tests/test_wiring_sdk_contract.py::test_a_real_approved_order_signs_its_expiry_then_clears_it \
               tests/test_wiring_sdk_contract.py::test_a_real_exit_after_an_approved_order_carries_no_expiry \
+              tests/test_account_siwe.py \
               -q -rs 2>&1 | tee /tmp/pytest-sdk || SDK_RC=$?
           if [ "$SDK_RC" -ne 0 ]; then
             echo "::error::contrat de forme du SDK non vérifié (pytest rc=$SDK_RC) — un contrat non vérifié n'est pas un contrat"
