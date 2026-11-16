@@ -912,6 +912,9 @@ function oiTimeframes(el, bar, p) {
   //: `{tf: {info, at, bars}}`, its network's, five minutes at most
   var CS = {};
   function bars_of(cs) { return cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; }); }
+  //: THE LATEST SENT IS KEPT (Codex's adversarial review of fad88452: an obsolete answer replaced the newer candles
+  //: kept, and the unit chosen once more drew them): each unit's candles as of the read sent last
+  function keep(tf, sent, at, bars) { var k = CS[tf]; if (!k || k.info !== sent || k.at <= at) CS[tf] = {info: sent, at: at, bars: bars}; }
   function read(tf, sec) {
     //: KEPT AS THE NETWORK IT WAS SENT TO (Codex's adversarial review of 16a1aba0): a Testnet answer coming after the
     //: switch never answers for Mainnet
@@ -920,7 +923,7 @@ function oiTimeframes(el, bar, p) {
       body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: end - sec * 1000 * 160, endTime: end}})})
       .then(function (r) { return r.json(); })
       .then(function (cs) { if (!Array.isArray(cs) || !cs.length) throw "no candles"; var bs = bars_of(cs);
-        CS[tf] = {info: sent, at: Date.now(), bars: bs}; return bs; });
+        keep(tf, sent, end, bs); return bs; });
   }
   //: THE OTHER UNITS READ ONCE THE PAGE SHOWS, one after the other — never on a closed trade's chart, framed on its period
   function ahead() {
@@ -964,7 +967,7 @@ function oiTimeframes(el, bar, p) {
         .then(function (cs) {
           if (!Array.isArray(cs) || !cs.length) throw "no candles";
           var bars = bars_of(cs).filter(function (k) { return last === null || k.time <= last; });
-          if (last === null) CS[tf] = {info: sent, at: Date.now(), bars: bars};
+          if (last === null) keep(tf, sent, end, bars);
           if (my !== gen || sentNet !== p.net) return;
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }

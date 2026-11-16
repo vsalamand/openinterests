@@ -36,6 +36,7 @@ class Reads:
     def __init__(self, page, *, serve: bool, hold=(), refuse=()):
         #: `hold`: the reads held, a key twice for its first two; `refuse`: the hosts whose every read is refused
         self.serve, self.hold, self.held, self.seen, self.refuse = serve, list(hold), {}, [], set(refuse)
+        self.closes = {}
         page.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), self._on)
 
     def _on(self, route):
@@ -60,6 +61,8 @@ class Reads:
         if self.serve if serve is None else serve:
             #: EACH NETWORK ITS OWN CLOSE, to tell whose candles a chart draws
             close = "10.3" if TESTNET in route.request.url else "20.3"
+            if self.closes:                                                    # each answer its own, in sending order
+                close = self.closes.get(id(route), close)
             return route.fulfill(status=200, content_type="application/json", body=json.dumps(candles(body, close)))
         return route.abort()
 
@@ -247,4 +250,34 @@ def test_an_obsolete_refusal_never_cancels_the_same_unit_chosen_again(tmp_path, 
     state = p.evaluate(STATE)
     assert state["drawn"] == 3600 and state["kept"] == "1h", (state, reads.seen)
     assert [t for t in state["tabs"] if t.endswith("on")] in (["1h:on"], ["1h:off on"]), state
+    srv.server.shutdown()
+
+
+def test_an_obsolete_answer_never_overwrites_newer_candles_kept(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of fad88452: 1H, 1D, 1H again; the second 1H answering first, then the first — the
+    obsolete candles replaced the newer ones kept, and 1H chosen once more drew them. The unit keeps the latest sent."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _page(browser)
+    reads = Reads(p, serve=True, refuse=[TESTNET], hold=[(MAINNET, "1h"), (MAINNET, "1h")])
+    p.goto(srv.url())
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
+    p.click('#oitf [data-tf="1h"]')
+    reads.wait_held(p, (MAINNET, "1h"))
+    p.click('#oitf [data-tf="1d"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 86400")
+    p.click('#oitf [data-tf="1h"]')
+    reads.wait_held(p, (MAINNET, "1h"), count=2)
+    first, second = reads.held[(MAINNET, "1h")]
+    reads.closes = {id(first[0]): "100", id(second[0]): "200"}
+    reads.held[(MAINNET, "1h")] = [second, first]                              # the second answers first
+    reads.release((MAINNET, "1h"))
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 3600")
+    reads.release((MAINNET, "1h"))                                             # then the obsolete first
+    p.wait_for_timeout(300)
+    p.click('#oitf [data-tf="1d"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 86400")
+    p.click('#oitf [data-tf="1h"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 3600")
+    assert p.evaluate(STATE)["close"] == 200, p.evaluate(STATE)
     srv.server.shutdown()
