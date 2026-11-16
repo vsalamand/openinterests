@@ -93,10 +93,11 @@ def _dispatched(module, handler, methods: dict, *, path, verb=None, prefix="") -
     """Every (method, path) the handler's code compares a request's path with: `path(node)` says which expressions are
     the path; `verb(node)` those compared with a verb, whose routes are `prefix + verb`."""
     tree = ast.parse(textwrap.dedent(inspect.getsource(handler)))
-    out = set()
+    out, found = set(), set()
     for fn in ast.walk(tree):
         if not (isinstance(fn, ast.FunctionDef) and fn.name in methods):
             continue
+        found.add(fn.name)
         for node in ast.walk(fn):
             if not isinstance(node, ast.Compare):
                 continue
@@ -104,6 +105,8 @@ def _dispatched(module, handler, methods: dict, *, path, verb=None, prefix="") -
                 out |= {(methods[fn.name], p) for c in node.comparators for p in _resolved(c, module)}
             elif verb is not None and verb(node.left):
                 out |= {(methods[fn.name], prefix(v)) for c in node.comparators for v in _resolved(c, module)}
+    #: EVERY DISPATCHER READ (Codex adversarial review of 2232b3cb): a renamed one is never silently left out
+    assert found == set(methods), (found, methods)
     return out
 
 
@@ -443,6 +446,22 @@ def test_an_account_page_asked_in_another_form_is_refused_without_its_session(da
     for who, code in (("B", 403), (None, 401)):
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status == code and A not in text, (who, path, status, text[:200])
+
+
+def test_a_public_name_linked_to_an_account_page_is_judged_as_that_page(dashboard, tmp_path):
+    """Codex adversarial review of 2233b3cb: the file served follows a symbolic link; a public name linked to an account
+    page, or to a file outside the site, is judged as what it reaches — never public."""
+    import os
+    site = tmp_path / "site"
+    outside = tmp_path / "outside.html"
+    outside.write_text(f"<p>{A}")
+    for name, target in (("oi.css", site / "portfolio" / "index.html"), ("search.json", outside)):
+        (site / name).unlink()
+        os.symlink(target, site / name)
+        for who, code in (("B", 403), (None, 401)):
+            status, text = _page(dashboard.port, "/" + name, dashboard.cookies[who])
+            assert status == code and A not in text, (name, who, status)
+    assert _page(dashboard.port, "/oi.js")[0] == 200
 
 
 def test_a_head_request_says_nothing_of_an_account_page(dashboard):

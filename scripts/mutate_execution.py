@@ -6581,6 +6581,10 @@ ORDER_PATH_MUTATIONS = [
      "old": """    _mode()                                             # an unknown account mode: no start""",
      "new": """    pass"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a public name linked to an account page is served as public",
+     "old": """        real, base = os.path.realpath(p), os.path.realpath(self.directory)""",
+     "new": """        real, base = p, self.directory"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a HEAD request is answered beside the account check",
      "old": """        if _session_mode():
             return self.send_error(405)""", "new": """        if False:

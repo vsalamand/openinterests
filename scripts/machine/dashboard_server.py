@@ -177,11 +177,13 @@ class Handler(SimpleHTTPRequestHandler):
     def _site_file(self) -> str:
         """THE FILE THIS REQUEST WOULD BE SENT, under the site, in ONE canonical form: the base class's own resolution
         (`translate_path`: the query and the fragment dropped, escapes undone, empty, `.` and `..` segments dropped), a
-        folder its index.html."""
+        folder its index.html — and the file a symbolic link reaches, as the base class opens it (Codex adversarial
+        review of 2232b3cb); one outside the site reads `../…`, never a public name."""
         p = self.translate_path(self.path)
         if os.path.isdir(p):
             p = os.path.join(p, "index.html")
-        return os.path.relpath(p, self.directory).replace(os.sep, "/")
+        real, base = os.path.realpath(p), os.path.realpath(self.directory)
+        return os.path.relpath(real, base).replace(os.sep, "/")
 
     def _account_page_refused(self) -> bool:
         """IN « SESSION » MODE, A MINUTE'S ACCOUNT PAGE IS SERVED TO ITS ACCOUNT ONLY (plan A2, lot L3): the desk judges
