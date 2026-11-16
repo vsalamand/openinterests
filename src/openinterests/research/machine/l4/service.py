@@ -186,6 +186,9 @@ TESTNET_FRESH_MS = 5_000
 WARM_MS = 3_000
 _DISPLAY: "ContextVar[bool]" = ContextVar("openinterests_display", default=False)
 _PRESS: "ContextVar[dict | None]" = ContextVar("openinterests_press", default=None)
+#: A WEB CONFIRM'S FIGURES, its request's own (plan A2, lot L3): set for one press in that request's thread — never seen
+#: by a Telegram press nor by another account's request
+_WEB_QUOTE: "ContextVar[tuple | None]" = ContextVar("openinterests_web_quote", default=None)
 
 
 class Service:
@@ -211,8 +214,6 @@ class Service:
         self._mainnet_info = mainnet_info
         self._testnet_info = self._read_testnet
         self._testnet_seen, self._capture_seen, self._display = {}, (None, None), False
-        #: A WEB CONFIRM's figures, as the page showed them: `(intention, at_ms)` during its press, or None
-        self.web_quote = None
         self._approbateur = config["approbateur"]
         self._momentum = config.get("momentum", MOMENTUM_DEFAUT)
         self._transport, self._pause = transport, pause
@@ -485,6 +486,15 @@ class Service:
         line = quotes.record(self._approval_dir, ident, q, quotes.SHOWN, via="press", now_ms=now_ms)
         #: CONFIRM AGAIN: the figures shown could not be sent as they are; the new ones are shown
         return {"ok": phase == "show", "quote": line, "why": "" if phase == "show" else "the price moved"}
+
+    @property
+    def web_quote(self) -> "tuple | None":
+        """A WEB CONFIRM's figures, as the page showed them: `(intention, at_ms)` during its press, or None."""
+        return _WEB_QUOTE.get()
+
+    @web_quote.setter
+    def web_quote(self, value) -> None:
+        _WEB_QUOTE.set(value)
 
     #: THE DISPLAY'S SCOPE IS THE REQUEST'S OWN (2026-11-03): one page's display read never serves another thread's press
     #: — a context variable, each thread its own, no thread here (§2quater.6)

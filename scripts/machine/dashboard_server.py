@@ -31,6 +31,34 @@ COMPRESSED = (".html", ".js", ".css", ".json", ".svg")
 COMPRESS_ABOVE = 1024
 #: A STATIC PAGE COMPRESSED ONCE PER VERSION: `{path: ((mtime_ns, size), gzipped)}`, the last few
 _GZIPPED: dict = {}
+#: THE ACCOUNT MODE (plan A2, lot L3; `openinterests.account.request`, which this server, importing nothing of ours,
+#: names again): « single », the default, serves every page as before; in « session » mode the minute's pages of the
+#: account — rendered for the trader's — are served to the trader's account's session only, as the desk judges it
+MODE_ENV, SESSION = "OI_ACCOUNT_MODE", "session"
+#: THIS SERVER'S MODE, SAID ON EVERY REQUEST IT FORWARDS: the desk and the editor refuse one in another mode than theirs
+MODE_HEADER = "X-OI-Account-Mode"
+#: WHERE THE DESK SAYS WHETHER THE MINUTE'S ACCOUNT PAGES ARE THIS REQUEST'S: 204 they are, 401 or 403 they are not
+PAGES_PATH = "/api/account/pages"
+#: WHAT ANYONE IS SERVED IN « SESSION » MODE — DENY BY DEFAULT: judged on the file the server would send, its path
+#: under the site once resolved (`_site_file`), never on the address as asked (security review of 93c136a0: `//`, `.`,
+#: `..`, an escaped letter or slash, a letter's case reached Portfolio past a pattern). Public: the style, the script and
+#: the search palette's markets, which carry no account. Every page the minute renders is the trader's account's — its
+#: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —, Markets,
+#: Ideas and the library included until A3 renders them without an account; and every other file (a scan, a chart…)
+PUBLIC = re.compile(r"oi\.css|oi\.js|search\.json")
+
+
+def _mode() -> str:
+    """« single » (unset, the default) or « session »; any other value is refused — never read as one of them (Codex
+    adversarial review of 337dc5fb: `sessions` served every page as « single » while the desk refused to start)."""
+    got = os.environ.get(MODE_ENV) or "single"
+    if got not in ("single", SESSION):
+        raise ValueError(f"{MODE_ENV}={got!r}: single or {SESSION} only")
+    return got
+
+
+def _session_mode() -> bool:
+    return _mode() == SESSION
 
 
 #: THE FORMER ADDRESSES (until 2026-10-12, Telegram's older links): a market and a trade were under the first
@@ -78,6 +106,8 @@ def former_address(path: str):
 
 class Handler(SimpleHTTPRequestHandler):
     api_port = 8789
+    #: AN ACCOUNT'S PAGE IS NEVER KEPT BY THE BROWSER (« no-store » on every account route, mandate §4.1)
+    _no_store = False
     #: THE STRATEGY EDITOR'S PROCESS, when its port is given (`--strategies`): its own API
     strategies_port = None
 
@@ -92,7 +122,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=120 if port == self.strategies_port else 20)
             c.request(method, self.path, body=body,
-                      headers={k: self.headers[k] for k in FORWARDED if self.headers.get(k)})
+                      headers={**{k: self.headers[k] for k in FORWARDED if self.headers.get(k)}, MODE_HEADER: _mode()})
             r = c.getresponse()
             data, status = r.read(), r.status
             headers = [(k, r.getheader(k)) for k in RETURNED if r.getheader(k)]
@@ -123,7 +153,9 @@ class Handler(SimpleHTTPRequestHandler):
         from urllib.parse import quote
         try:
             c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=STRATEGY_PAGE_TIMEOUT_S)
-            c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]))
+            #: WITH THE REQUEST'S SESSION (plan A2, lot L3): the editor renders the page for its account
+            c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]),
+                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
             r = c.getresponse()
             data = r.read()
         except (OSError, http.client.HTTPException):
@@ -139,6 +171,41 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(r.status)
         for k, v in [("Content-Type", "text/html; charset=utf-8")] + extra:
             self.send_header(k, v)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+        return True
+
+    def _site_file(self) -> str:
+        """THE FILE THIS REQUEST WOULD BE SENT, under the site, in ONE canonical form: the base class's own resolution
+        (`translate_path`: the query and the fragment dropped, escapes undone, empty, `.` and `..` segments dropped), a
+        folder its index.html — and the file a symbolic link reaches, as the base class opens it (Codex adversarial
+        review of 2232b3cb); one outside the site reads `../…`, never a public name."""
+        p = self.translate_path(self.path)
+        if os.path.isdir(p):
+            p = os.path.join(p, "index.html")
+        real, base = os.path.realpath(p), os.path.realpath(self.directory)
+        return os.path.relpath(real, base).replace(os.sep, "/")
+
+    def _account_page_refused(self) -> bool:
+        """IN « SESSION » MODE, A MINUTE'S ACCOUNT PAGE IS SERVED TO ITS ACCOUNT ONLY (plan A2, lot L3): the desk judges
+        the request's session (`PAGES_PATH`); refused — its 401 or 403, or 503 when the desk cannot say — the refusal
+        is sent and True returned. Never a page without the desk's 204."""
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", self.api_port, timeout=20)
+            c.request("GET", PAGES_PATH,
+                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
+            r = c.getresponse()
+            r.read()
+            status = r.status
+        except (OSError, http.client.HTTPException):
+            status = 503
+        if status == 204:
+            return False
+        status = status if status in (401, 403) else 503
+        data = f"<!doctype html><title>{status}</title><p>Not available.".encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -197,7 +264,7 @@ class Handler(SimpleHTTPRequestHandler):
         #: EVERY PAGE REVALIDATED (Vincent, 2026-10-10: the list showed states of an older copy):
         #: the pages are re-rendered each minute, so a browser asks again each visit — a 304 when unchanged
         if not self.path.startswith("/api/"):
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store" if self._no_store else "no-cache")
         super().end_headers()
 
     def do_GET(self):
@@ -209,7 +276,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._forward("GET")
         m = _RISK.match(self.path)
         if m:
-            static = "/portfolio/risk/" + (m.group(1) or "")
+            #: THE MINUTE'S RISK, WHEN THE DESK IS DOWN, ONLY IN « SINGLE » MODE: in « session » mode no one judges whose
+            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")
             self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET", fallback=static)
         if self.strategies_port and _STRATEGY_PAGE.match(self.path) and self._strategy_page():
@@ -222,9 +290,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return None
+        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):
+            self._no_store = True
+            if self._account_page_refused():
+                return None
         if self._static_gzipped():
             return None
         return super().do_GET()
+
+    def do_HEAD(self):
+        """IN « SESSION » MODE, NO HEAD (plan A2, lot L3): the base class would answer it beside the account check — an
+        account page's length and date."""
+        if _session_mode():
+            return self.send_error(405)
+        return super().do_HEAD()
 
     def do_POST(self):
         if self.path.startswith("/api/"):
@@ -239,6 +318,7 @@ def main(argv=None) -> int:
     a.add_argument("--api", type=int, default=8789)
     a.add_argument("--strategies", type=int, default=None)
     args = a.parse_args(argv)
+    _mode()                                             # an unknown account mode: no start
     Handler.api_port = args.api
     Handler.strategies_port = args.strategies
     ThreadingHTTPServer(("127.0.0.1", args.port),

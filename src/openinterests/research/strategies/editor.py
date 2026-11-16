@@ -236,21 +236,32 @@ class Editor:
 
     def catalogue(self) -> dict:
         out, lib = [], {}
-        on = store.following(self.root)
+        on, mine = store.following(self.root), store.owner_asks(self.root)
         for s in store.strategies(self.root):
+            #: A STRATEGY NOT SAVED YET IS ITS OWNER'S WORK (plan A2, lot L3; Codex adversarial review of ff222f8c):
+            #: another account's catalogue is the published one, its ids and names included
+            if not mine and not store.versions(self.root, s["id"]):
+                continue
             if store.simple(self.root, s["id"]):        # the four parts' Builder's (Trade Ideas, lot F)
                 #: THE LIBRARY'S STATES NOW (lot 4): the minute's page corrected at once after a follow or an archive
                 lib[s["id"]] = {"followed": s["id"] in on, "archived": "archived_at" in s}
                 continue
             vs = store.versions(self.root, s["id"])
-            d = store.draft(self.root, s["id"])
+            d = store.draft(self.root, s["id"])             # its owner's only (`store.owner_asks`)
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
                         "running": store.running(self.root).get(s["id"]), "draft": d is not None,
                         "observed": store.observed(self.root).get(s["id"]),
                         "archived": "archived_at" in s})
         return {"strategies": out, "library": lib}
 
+    def _owner(self) -> None:
+        """A STRATEGY'S DRAFT, ITS PREVIEW, ITS SCANS AND WHAT IT PRODUCED ARE ITS OWNER'S (plan A2, lot L3): not found
+        for any other account (`store.owner_asks`)."""
+        if not store.owner_asks(self.root):
+            raise Refused("not found")
+
     def _base(self, ident) -> dict:
+        self._owner()
         d = store.draft(self.root, ident)
         if d is not None:
             return d
@@ -262,6 +273,7 @@ class Editor:
     def draft(self, ident) -> dict:
         """The strategy's draft as it stands, or its latest version to start one from — with
         its words, so the page never words a criterion itself."""
+        self._owner()
         if store.simple(self.root, ident):
             raise Refused("a simple strategy opens in the Builder of its four parts")
         d = store.draft(self.root, ident)
@@ -503,6 +515,7 @@ class Editor:
     def observed(self, ident) -> dict:
         """WHAT THE OBSERVED VERSION PRODUCED since its observation started, newest first, each with its reasons
         in the Builder's words: a plan's passing criteria, or why a market it selected gave none."""
+        self._owner()
         from openinterests.research import activations
         from openinterests.research import observed as obs
         o = activations.observation(self.root, ident)
@@ -542,6 +555,7 @@ class Editor:
         return self.draft(ident)
 
     def scan_state(self, ident) -> dict:
+        self._owner()
         from . import engine
         return {"pending": engine.pending(self.root, ident), "last": engine.last_scan(self.root, ident)}
 
@@ -641,6 +655,38 @@ class Editor:
 
 
 ROUTE = re.compile(r"^/api/strategies(?:/(?P<id>[a-z0-9-]+)(?:/(?P<verb>draft|edit|save|discard|preview|archive|restore|activate|deactivate|observe|unobserve|observed|apply|rename|scan|simple|follow|unfollow|delete))?)?$")
+#: A STRATEGY'S READS AND ACTS, BY METHOD; THE EDITOR'S OWN ROUTES
+GET_VERBS = ("draft", "preview", "scan", "observed")
+POST_VERBS = ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan",
+              "observe", "unobserve", "simple", "follow", "unfollow", "delete")
+POST_PATHS = ("new", "preview", "ideas-preview", "levels", "assisted", "counts")
+
+
+def _routes() -> dict:
+    """EVERY ROUTE OF THE EDITOR AND WHOM IT ANSWERS (plan A2, lot L3; `openinterests.account.request`): follow, unfollow,
+    the catalogue and a page any signed-in account, as its own; every other read and every write of the store only its
+    owner — the trader's account — until each account's own strategies (A6). A route this table does not name is not
+    found."""
+    from openinterests.account.request import OWN, TRADER
+    get = {"/api/strategies/page": OWN, "/api/strategies": OWN, "/api/strategies/<id>": TRADER,
+           **{f"/api/strategies/<id>/{v}": TRADER for v in GET_VERBS}}
+    post = {**{f"/api/strategies/{p}": TRADER for p in POST_PATHS},
+            **{f"/api/strategies/<id>/{v}": OWN if v in ("follow", "unfollow") else TRADER for v in POST_VERBS}}
+    return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
+
+
+ROUTES = _routes()
+
+
+def route_of(method: str, path: str) -> "str | None":
+    """The table's route a request's path is, `<id>` for a strategy's id; None, none."""
+    if "<" not in path and (method, path) in ROUTES:
+        return path
+    m = ROUTE.match(path)
+    if m is None:
+        return None
+    key = ("/api/strategies/<id>" + (f"/{m['verb']}" if m["verb"] else "")) if m["id"] else "/api/strategies"
+    return key if (method, key) in ROUTES else None
 
 
 def page(root, path: str) -> "str | None":
@@ -650,8 +696,9 @@ def page(root, path: str) -> "str | None":
     from openinterests.research.momentum_breakout import ui
     from . import playbook
     try:
-        from openinterests.research.momentum_breakout import pages as mb_pages, profile as mb_profile
-        ctx = ui.account(mb_pages.trader_account(root), lambda: mb_profile.risk_steps(root))
+        from openinterests.research.momentum_breakout import account_files, profile as mb_profile
+        #: THE REQUEST'S ACCOUNT (plan A2, lot L3), never read in the trader's state
+        ctx = ui.account(account_files.asking(root), lambda: mb_profile.risk_steps(root))
     except Exception:                                   # noqa: BLE001 — no chip rather than no page
         ctx = contextlib.nullcontext()
     with ctx:
@@ -670,12 +717,27 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
         def log_message(self, fmt, *args):
             return
 
-        def handle_one_request(self):
-            #: EACH REQUEST NAMES ITS ACCOUNT, ITS FOLLOWS AND ITS PROFILE WITH IT (plan A2, lot L2): the trader's until a
-            #: session names it (lot L3)
+        def _serve(self, method: str, run):
+            """EACH REQUEST NAMES ITS ACCOUNT, ITS FOLLOWS AND ITS PROFILE WITH IT, BEFORE ANYTHING IS READ (plan A2, lots
+            L2–L3): the one seam (`openinterests.account.request.ask`), or the route refused — not found, 401 without an
+            account, 403 for the store's owner's route asked by another account; and who owns a strategy here: the
+            store's owner, the trader's account, alone."""
+            from openinterests.account import request
             from openinterests.research.momentum_breakout import account_files as af
-            with af.account(af.configured(editor.root)):
-                return super().handle_one_request()
+            kind = ROUTES.get((method, route_of(method, self.path.split("?")[0])))
+            if kind is None:
+                return self._send(404, {"say": "Not found."})
+            who, refused = request.ask(self.headers, editor.root, kind)
+            if refused is not None:
+                return self._send(refused, {"say": "Not signed in." if refused == 401 else "Refused."})
+            with af.serving(who):
+                return run()
+
+        def do_GET(self):
+            return self._serve("GET", self._get)
+
+        def do_POST(self):
+            return self._serve("POST", self._post)
 
         def _send(self, code, body):
             data = json.dumps(body, default=str).encode()
@@ -721,11 +783,12 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
                 return {}
             return got if isinstance(got, dict) else {}
 
-        def do_GET(self):
-            if self.path.split("?")[0] == "/api/strategies/page":
+        def _get(self):
+            path = self.path.split("?")[0]
+            if path == "/api/strategies/page":
                 return self._page()
-            m = ROUTE.match(self.path.split("?")[0])
-            if not m or m["verb"] not in (None, "draft", "preview", "scan", "observed"):
+            m = ROUTE.match(path)
+            if not m or m["verb"] not in (None, *GET_VERBS):
                 return self._send(404, {"say": "Not found."})
             try:
                 if m["verb"] == "observed":                 # OBSERVED: what it produced since its start
@@ -738,7 +801,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             except (Refused, store.StoreRefusal) as exc:
                 return self._send(404, {"say": str(exc)})
 
-        def do_POST(self):
+        def _post(self):
             if self.headers.get(HEADER) != "1":
                 return self._send(403, {"say": "Refused."})
             path, body = self.path.split("?")[0], self._body()
@@ -759,8 +822,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
                 if path == "/api/strategies/counts":
                     return self._send(200, editor.counts(body))
                 m = ROUTE.match(path)
-                if not m or not m["id"] or m["verb"] not in ("edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename",
-                                                    "scan", "observe", "unobserve", "simple", "follow", "unfollow", "delete"):
+                if not m or not m["id"] or m["verb"] not in POST_VERBS:
                     return self._send(404, {"say": "Not found."})
                 #: EVERY ROUTE THAT WRITES A STRATEGY IS ITS OWNER'S, CHECKED BEFORE ANY WRITE (lot 4 review, IMPORTANT 3:
                 #: /rename wrote a platform strategy's name, then refused); Follow is anyone's, a new strategy the user's

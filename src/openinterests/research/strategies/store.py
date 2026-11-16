@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import functools
 import re
 from pathlib import Path
 
@@ -110,8 +111,29 @@ def load(root, ident, n) -> dict:
     return v
 
 
+def owner_asks(root) -> bool:
+    """THE STRATEGIES OF TODAY ARE THE CONFIGURED ACCOUNT'S (plan A2, lot L3; Vincent's, until each account's own in A6):
+    in « single » mode, always; in « session » mode, only when the account the request names is the trader's — another
+    account, or a request naming none, reads what a visitor reads (the published strategies and their ideas): no draft,
+    no unsaved strategy, no change. A process without a request names the trader's account."""
+    from openinterests.account import request
+    from openinterests.research.momentum_breakout import account_files
+    return request.is_trader(account_files.asking(root), root)
+
+
+def _owners(write):
+    """A WRITE OF THE STORE IS ITS OWNER'S ALONE (`owner_asks`): refused, as not found, for any other account."""
+    @functools.wraps(write)
+    def guarded(root, *a, **kw):
+        if not owner_asks(root):
+            raise StoreRefusal("not found")
+        return write(root, *a, **kw)
+    return guarded
+
+
 def draft(root, ident) -> "dict | None":
-    return _read(_dir(root, ident) / "draft.json")
+    """THE STRATEGY'S ONE DRAFT — its owner's work: none for another account (`owner_asks`)."""
+    return _read(_dir(root, ident) / "draft.json") if owner_asks(root) else None
 
 
 def _identity(root, ident) -> dict:
@@ -121,6 +143,7 @@ def _identity(root, ident) -> dict:
     return s
 
 
+@_owners
 def create(root, *, ident: str, name: str, rules: dict, now: str, owner: str = "user") -> dict:
     """A new strategy, its first rules as a draft: saving it writes its version 1; its owner, who made it."""
     d = _dir(root, ident)
@@ -140,6 +163,7 @@ def create(root, *, ident: str, name: str, rules: dict, now: str, owner: str = "
     return first
 
 
+@_owners
 def edit(root, ident, *, rules: dict, rules_text: str = "", now: str, dry: bool = False) -> dict:
     """The strategy's one draft, from its latest version (or its draft), with these rules; `dry`, checked the same way
     and written nowhere (Playbook v15 review: a dry run refuses what its edit would refuse)."""
@@ -165,6 +189,7 @@ def name(root, ident) -> str:
     return _identity(root, ident)["name"]
 
 
+@_owners
 def rename(root, ident, new: str) -> dict:
     """A NEW NAME (Vincent, 2026-10-10): the identity and the draft take it, the id stays —
     its pages, its register and its records keep their address; saved versions are not rewritten."""
@@ -186,6 +211,7 @@ def rename(root, ident, new: str) -> dict:
     return s
 
 
+@_owners
 def discard(root, ident) -> None:
     for name in ("draft.json", "draft.prev.json"):           # draft.prev.json: a former Undo's, removed
         path = _dir(root, ident) / name
@@ -218,6 +244,7 @@ def contradiction(d: dict) -> "str | None":
     return None
 
 
+@_owners
 def save(root, ident, *, now: str) -> dict:
     """The version holding the draft's rules: its base version when nothing changed (no new
     version), else the next one. The draft is removed either way."""
@@ -241,12 +268,14 @@ def save(root, ident, *, now: str) -> dict:
 
 # -- the last preview, attached to what it simulated (Strategy Builder v2 mandate §2.3) ---------
 
+@_owners
 def record_preview(root, ident, snapshot: dict) -> None:
     """Keep the last preview with what it simulated: the document's fingerprint, whether it
     was the draft or a version, its sample, its instants and its result."""
     _write(_dir(root, ident) / "preview.json", snapshot)
 
 
+@_owners
 def preview_state(root, ident) -> dict:
     """{"preview": the last one or None, "fresh": bool, "stale": why it is outdated or None}:
     outdated once the draft changed, once a version was saved after it with other rules, once a
@@ -271,6 +300,7 @@ def preview_state(root, ident) -> dict:
 
 # -- archive and restore (Strategy Builder v3 mandate §8.1) -----------------------------------
 
+@_owners
 def archive(root, ident, *, now: str, by: str = "user") -> dict:
     """Out of the library AND out of service (Strategies, lot 4: « It stops producing ideas »), never erased: its
     versions, its preview, its pages and the origin of its plans stay. Its owner's act alone. A strategy in service is
@@ -286,6 +316,7 @@ def archive(root, ident, *, now: str, by: str = "user") -> dict:
     return dict(s, archived_at=now)
 
 
+@_owners
 def restore(root, ident) -> dict:
     s = {k: v for k, v in _identity(root, ident).items() if k != "archived_at"}
     _write(_dir(root, ident) / "strategy.json", s)
@@ -316,7 +347,8 @@ def owner(root, ident) -> str:
 
 
 def owns(root, ident, who: str = USER) -> bool:
-    return owner(root, ident) == who
+    """`who` owns it — and the account asking is the store's (`owner_asks`): another account owns nothing here."""
+    return owner(root, ident) == who and owner_asks(root)
 
 
 def _owned(root, ident, act: str, by: str) -> None:
@@ -370,6 +402,7 @@ def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
     return " · ".join(said) or None
 
 
+@_owners
 def delete(root, ident, *, now: str, history: dict, by: str = USER) -> dict:
     """A STRATEGY WITHOUT HISTORY REMOVED (no idea, no trade): out of service and unfollowed, its folder moved aside
     (`.deleted/<id>.<instant>`), never erased. No order and no position is read or touched."""
@@ -468,6 +501,7 @@ def _checked(root, ident, act: str) -> dict:
     return v
 
 
+@_owners
 def activate(root, ident, *, now: str, via: str = "builder") -> dict:
     """Vincent's act, from the Builder: the latest saved version and its fingerprint."""
     v = _checked(root, ident, "activated")
@@ -525,6 +559,7 @@ def observed(root) -> dict:
     return activations.observed(root)
 
 
+@_owners
 def observe(root, ident, *, now: str, via: str = "builder") -> dict:
     """OBSERVE (swing product mandate, lot 3): Vincent's act, from the Builder — an inactive strategy's latest
     saved version judged at each close with the active ones, its records apart, never a recommendation."""
@@ -539,6 +574,7 @@ def observe(root, ident, *, now: str, via: str = "builder") -> dict:
     return entry
 
 
+@_owners
 def unobserve(root, ident, *, now: str, via: str = "builder") -> dict:
     if ident not in observed(root):
         raise StoreRefusal("this strategy is not observed")
@@ -547,6 +583,7 @@ def unobserve(root, ident, *, now: str, via: str = "builder") -> dict:
     return entry
 
 
+@_owners
 def deactivate(root, ident, *, now: str, via: str = "builder") -> dict:
     if ident not in running(root):
         raise StoreRefusal("this strategy is not active")

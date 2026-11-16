@@ -1,0 +1,675 @@
+"""EVERY ROUTE ANSWERS ONLY FOR ITS REQUEST'S ACCOUNT (beta Mainnet mandate rev. 3, §4.1, §4.2, §11.1; plan A2, lot L3).
+
+One seam names the account of a request (`openinterests.account.request.ask`): in « single » mode the configured Testnet
+account, today's behaviour; in « session » mode the session cookie's, none without one — never an address the page
+sends. These tests read every (method, path) the decisions service and the strategy editor dispatch, FROM THEIR CODE,
+and try each one in « session » mode with account B's session over account A's data: nothing of A rendered, written or
+returned; without a cookie, refused (or answered with nothing of an account). A route added without its line in the
+tables below fails the suite. The static account pages the dashboard serves are tried the same way."""
+from __future__ import annotations
+
+import ast
+import hashlib
+import http.client
+import inspect
+import json
+import textwrap
+import threading
+import types
+import http.server
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from openinterests.account import request as R
+from openinterests.account import sessions as S
+from openinterests.research.momentum_breakout import account_files as af, profile, web_decide as W
+from tests.momentum_testnet_double import ACCOUNT as A
+from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+
+pytestmark = pytest.mark.real_account
+B = "0x" + "b7" * 20
+GET, POST = "GET", "POST"
+
+#: THE DESK'S ROUTES AND WHOM EACH ANSWERS — written by hand, compared with the handler's code
+DESK = {
+    (GET, W.ASSET_PAGE_PATH): R.TRADER, (GET, W.ASSET_VIEW_PATH): R.TRADER, (GET, W.ASSET_PATH): R.TRADER,
+    (GET, W.STATE_PATH): R.TRADER, (GET, W.PAGES_PATH): R.TRADER,
+    (GET, W.RISK_PAGE_PATH): R.OWN, (GET, W.STEPS_PATH): R.OWN, (GET, W.WARM_PATH): R.OWN,
+    (GET, W.COLUMNS_PATH): R.OWN, (GET, W.PANE_PATH): R.OWN,
+    (GET, W.asset_page_facts_path()): R.MARKET,
+    **{(POST, p): R.OWN for p in (W.ALLOCATED_PATH, W.RISK_PATH, W.DRAWDOWN_PATH, W.NOTIFICATIONS_PATH,
+                                  W.COLUMNS_PATH, W.SCOPE_PATH)},
+    **{(POST, p): R.TRADER for p in (W.PLACE_ASSET_PATH, W.APPROVE_ASSET_PATH, W.CANCEL_ASSET_PATH,
+                                     W.MODIFY_PREVIEW_PATH, W.MODIFY_ORDER_PATH, W.MODIFY_STATUS_PATH,
+                                     W.MOVE_STATUS_PATH, W.LEAVE_PATH, W.PREPARE_PATH)},
+    **{(POST, "/api/" + g): R.TRADER for g in ("approve", "confirm", "reject", "again", "close", "close_confirm",
+                                               "close_keep", "move_stop", "move_target", "reduce", "move_confirm",
+                                               "move_keep", "cancel", "dismiss", "entry_price", "entry_use",
+                                               "entry_choose")},
+}
+#: THE EDITOR'S, the strategy's id written `<id>`
+EDITOR = {
+    (GET, "/api/strategies/page"): R.OWN, (GET, "/api/strategies"): R.OWN,
+    **{(GET, "/api/strategies/<id>" + v): R.TRADER for v in ("", "/draft", "/preview", "/scan", "/observed")},
+    **{(POST, "/api/strategies/" + p): R.TRADER for p in ("new", "preview", "ideas-preview", "levels", "assisted",
+                                                          "counts")},
+    (POST, "/api/strategies/<id>/follow"): R.OWN, (POST, "/api/strategies/<id>/unfollow"): R.OWN,
+    **{(POST, "/api/strategies/<id>/" + v): R.TRADER for v in (
+        "edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan", "observe",
+        "unobserve", "simple", "delete")},
+}
+#: THE STATIC PAGES THE DASHBOARD SERVES, every one rendered by the minute for the trader's account — its chip and its
+#: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): Portfolio, its
+#: Journal, Risk, Settings, the trade pages and their former addresses, a strategy's Builder — and, until A3 renders
+#: them without an account, Markets, Ideas, the library and a strategy's page and copy
+STATIC = ("/portfolio/", "/portfolio/journal/", "/portfolio/settings/", "/trade/12/", "/trade/12/orders/9/",
+          "/trade-p1.html", "/order-9.html", "/fiche-p1.html", "/rec-p1.html", "/plan-p1.html",
+          "/strategies/momentum-breakout-swing/simple/", "/", "/index.html", "/screener.html", "/strategies/",
+          "/strategies/library/", "/strategies/new/", "/strategies/momentum-breakout-swing/",
+          "/strategies/momentum-breakout-swing/duplicate/")
+
+
+# -- the table, read from the code ------------------------------------------------------------------------------------
+
+def _resolved(node, module) -> list:
+    """What a compared expression names: a path, or the paths of a collection of them."""
+    if isinstance(node, ast.Constant):
+        return [node.value]
+    if isinstance(node, ast.Starred):
+        return _resolved(node.value, module)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return [v for e in node.elts for v in _resolved(e, module)]
+    if isinstance(node, ast.Name):
+        got = getattr(module, node.id)
+        return [got] if isinstance(got, str) or got is None else list(got)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.args:
+        return [getattr(module, node.func.id)()]
+    raise AssertionError(f"a route compared with what this test cannot read: {ast.dump(node)}")
+
+
+def _dispatched(module, handler, methods: dict, *, path, verb=None, prefix="") -> set:
+    """Every (method, path) the handler's code compares a request's path with: `path(node)` says which expressions are
+    the path; `verb(node)` those compared with a verb, whose routes are `prefix + verb`."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(handler)))
+    out, found = set(), set()
+    for fn in ast.walk(tree):
+        if not (isinstance(fn, ast.FunctionDef) and fn.name in methods):
+            continue
+        found.add(fn.name)
+        for node in ast.walk(fn):
+            if not isinstance(node, ast.Compare):
+                continue
+            if path(node.left):
+                out |= {(methods[fn.name], p) for c in node.comparators for p in _resolved(c, module)}
+            elif verb is not None and verb(node.left):
+                out |= {(methods[fn.name], prefix(v)) for c in node.comparators for v in _resolved(c, module)}
+    #: EVERY DISPATCHER READ (Codex adversarial review of 2232b3cb): a renamed one is never silently left out
+    assert found == set(methods), (found, methods)
+    return out
+
+
+def _is(src: str):
+    return lambda node: ast.unparse(node) == src
+
+
+def test_the_desk_s_table_is_every_route_its_handler_dispatches_and_each_has_its_line():
+    got = _dispatched(W, W._handler, {"_get": GET, "_post": POST}, path=_is("url.path"),
+                      verb=_is("url.path[5:]"), prefix=lambda g: "/api/" + g)
+    assert got == set(W.ROUTES) == set(DESK)
+    assert W.ROUTES == DESK
+
+
+def test_the_editor_s_table_is_every_route_its_handler_dispatches_and_each_has_its_line():
+    from openinterests.research.strategies import editor as ed
+    got = _dispatched(ed, ed.handler, {"_get": GET, "_post": POST}, path=_is("path"), verb=_is("m['verb']"),
+                      prefix=lambda v: "/api/strategies" if v is None else "/api/strategies/<id>/" + v)
+    #: a GET's verb None is the catalogue without an id, a strategy's draft with one
+    assert got | {(GET, "/api/strategies/<id>")} == set(ed.ROUTES) == set(EDITOR)
+    assert ed.ROUTES == EDITOR
+
+
+# -- a scene: A's data, A's and B's sessions --------------------------------------------------------------------------
+
+def _cookie(token):
+    return f"{S.COOKIE_NAME}={token}"
+
+
+def _sessions(tmp_path, monkeypatch):
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    monkeypatch.setenv(R.STORE_ENV, str(tmp_path / "sessions" / "s.json"))
+    store = R.store(tmp_path)
+    return {"A": _cookie(store.open(A, chain_id=421614)), "B": _cookie(store.open(B, chain_id=421614)), None: None}
+
+
+def _marks_of_a() -> tuple:
+    return (A.lower(), A, profile.short_address(A), "a-only-strategy", "a-only-word")
+
+
+def _a_s_own_files(root):
+    """A's own files beside the trader's: its follows and what Markets says of its markets — markers B must never get."""
+    mine = af.account_root(root, A)
+    (mine / "strategies").mkdir(parents=True, exist_ok=True)
+    (mine / "strategies" / "following.json").write_text(json.dumps({"following": ["a-only-strategy"], "at": "x"}))
+    (mine / af.MARKET_STATES).write_text(json.dumps({"words": {"COINA": "a-only-word"}, "hrefs": {}}))
+
+
+def _tree(base: Path, *, but=()) -> dict:
+    return {str(p.relative_to(base)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(base.rglob("*"))
+            if p.is_file() and not any(str(p).startswith(str(x)) for x in but)}
+
+
+def _call(port, method, path, *, cookie=None, body=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    headers = {"Content-Type": "application/json", W.HEADER: "1", **({"Cookie": cookie} if cookie else {})}
+    c.request(method, path, body=json.dumps(body or {}) if method == POST else None, headers=headers)
+    r = c.getresponse()
+    return r.status, r.read().decode("utf-8", "replace")
+
+
+@pytest.fixture
+def desk_scene(tmp_path, monkeypatch, sdk_types):
+    from tests.momentum_v3_example import PID
+    from tests.test_momentum_testnet_trader import TN
+    with af.account(A):                                 # the scene's own steps, as its processes name the trader's
+        tn = TN(tmp_path)
+        tn.notify()
+        _a_s_own_files(tn.sc.root)
+    cookies = _sessions(tmp_path, monkeypatch)
+    server = W.serve(tn.sc.service.web, 0)
+    yield types.SimpleNamespace(tn=tn, port=server.server_address[1], cookies=cookies, pid=PID, base=tmp_path)
+    server.shutdown()
+
+
+def _desk_path(method, path, pid):
+    if method == GET:
+        return f"{path}?plan={pid}&coin=COINA&slug=coina&which=risk&ideas=1"
+    return path
+
+
+def _desk_body(pid):
+    return {"plan": pid, "coin": "COINA", "amount": "777", "mode": "usd", "value": "5", "key": "stop",
+            "request": "r", "quote": "q", "changes": {}, "columns": [], "base": "COINA"}
+
+
+@pytest.mark.parametrize("route", sorted(DESK), ids=lambda r: f"{r[0]} {r[1]}")
+def test_each_desk_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(desk_scene, route):
+    s, (method, path) = desk_scene, route
+    url, body = _desk_path(method, path, s.pid), _desk_body(s.pid)
+    #: B: the trader's routes refused; its own and the market's answered — nothing of A in them, nothing of A written
+    before = _tree(s.base, but=(s.base / "sessions", af.account_root(s.tn.sc.root, B)))
+    status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body)
+    assert status == 403 if DESK[route] == R.TRADER else status not in (401, 403), (status, text)
+    assert not [m for m in _marks_of_a() + (s.pid,) if m in text], text[:400]
+    assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.tn.sc.root, B))) == before
+    #: no cookie: refused, but the market's
+    status, text = _call(s.port, method, url, body=body)
+    assert status == (401 if DESK[route] != R.MARKET else 200), (status, text)
+    assert not [m for m in _marks_of_a() + (s.pid,) if m in text]
+    #: A, the trader's account: served
+    assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] not in (401, 403)
+
+
+def test_a_page_sent_address_or_header_is_never_believed(desk_scene):
+    s = desk_scene
+    forged = f"oi_session=x; account={A}; address={A}"
+    for headers in ({"Cookie": forged}, {"X-OI-Account": A, "Cookie": s.cookies["B"]}):
+        c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=20)
+        c.request(GET, f"{W.STATE_PATH}?plan={s.pid}&account={A}", headers=headers)
+        r = c.getresponse()
+        assert r.status in (401, 403) and s.pid not in r.read().decode()
+    #: two session cookies in one request — one planted beside B's — are nobody
+    status, _ = _call(s.port, GET, f"{W.STATE_PATH}?plan={s.pid}", cookie=f"{s.cookies['A']}; {s.cookies['B']}")
+    assert status == 401
+
+
+def test_b_s_own_route_writes_b_s_files_and_a_s_stay_as_they_were(desk_scene):
+    s = desk_scene
+    a_before = (af.account_root(s.tn.sc.root, A) / "profile.json").read_text()
+    assert _call(s.port, POST, W.ALLOCATED_PATH, cookie=s.cookies["B"], body={"amount": "777"})[0] == 200
+    assert json.loads((af.account_root(s.tn.sc.root, B) / "profile.json").read_text())["allocated_usd"] == "777"
+    assert (af.account_root(s.tn.sc.root, A) / "profile.json").read_text() == a_before
+
+
+def test_single_mode_serves_the_configured_account_as_today(desk_scene, monkeypatch):
+    s = desk_scene
+    monkeypatch.setenv(R.MODE_ENV, R.SINGLE)
+    status, text = _call(s.port, GET, f"{W.STATE_PATH}?plan={s.pid}")
+    assert status == 200 and json.loads(text)["panel"] == "to_decide"
+    status, text = _call(s.port, GET, f"{W.RISK_PAGE_PATH}?which=risk")
+    assert status == 200 and profile.short_address(A) in text
+    monkeypatch.setenv(R.MODE_ENV, "sessions")             # a mode misspelled is never one of the two
+    with pytest.raises(ValueError):
+        R.mode()
+
+
+def test_two_sessions_at_once_on_the_same_route_each_get_their_own_account(desk_scene, monkeypatch):
+    """The L1 counter-case through the seam: A's request enters, B's enters while A's is still inside, then A renders."""
+    s, original = desk_scene, W.Desk.risk_page
+    a_in, b_in = threading.Event(), threading.Event()
+
+    def risk_page(self, which):
+        if af.named().lower() == A.lower():
+            a_in.set()
+            b_in.wait(10)
+        else:
+            a_in.wait(10)
+            b_in.set()
+        return original(self, which)
+    monkeypatch.setattr(W.Desk, "risk_page", risk_page)
+    out = {}
+    threads = [threading.Thread(target=lambda k=k: out.__setitem__(k, _call(
+        s.port, GET, f"{W.RISK_PAGE_PATH}?which=risk", cookie=s.cookies[k]))) for k in ("A", "B")]
+    [t.start() for t in threads]
+    [t.join(30) for t in threads]
+    assert out["A"][0] == out["B"][0] == 200
+    assert profile.short_address(A) in out["A"][1] and profile.short_address(B) not in out["A"][1]
+    assert profile.short_address(B) in out["B"][1] and profile.short_address(A) not in out["B"][1]
+
+
+# -- per-account memory ----------------------------------------------------------------------------------------------
+
+def _bare_desk(root):
+    from openinterests.research.momentum_breakout import network
+    (root / network.current()).mkdir(parents=True, exist_ok=True)
+    (root / network.current() / "state.json").write_text(json.dumps({"account": A}))       # the trader's account
+    desk = W.Desk.__new__(W.Desk)
+    desk.service = types.SimpleNamespace(_momentum=root)
+    return desk
+
+
+def test_a_first_press_and_a_quote_shown_are_kept_per_account(tmp_path):
+    desk = _bare_desk(tmp_path)
+    with af.account(A):
+        desk._close_first["t1"], desk._move_first["t1"] = 1.0, (1.0, "stop", "9", None)
+        desk._per_account("shown")["COINA"] = {"q1": ("quote", "draft", 1)}
+    with af.account(B):
+        assert "t1" not in desk._close_first and "t1" not in desk._move_first
+        assert desk._per_account("shown") == {}
+    with af.account(A.upper().replace("0X", "0x")):        # one address in two cases is one account
+        assert desk._close_first == {"t1": 1.0}
+
+
+def test_the_desk_s_memory_is_the_account_it_serves_whoever_names_it(tmp_path):
+    """CI journeys on c0e79348: a quote shown while the page rendered (its account named by the render) was looked for,
+    at Place order, under no account — the desk's direct calls name none — and never found: the button stayed
+    « Sending… ». The memory is keyed by the account the desk serves (`Desk._account`): the request's, else the
+    process's configured one."""
+    desk = _bare_desk(tmp_path)
+    with af.account(A):                                     # a render naming the trader's account
+        desk._per_account("shown")["AVAX"] = {"q1": 1}
+    assert desk._per_account("shown") == {"AVAX": {"q1": 1}}          # a direct call of the process: the same account
+    with af.serving(None):                                  # a request naming none: never the trader's
+        assert desk._per_account("shown") == {}
+
+
+def test_a_web_confirm_s_figures_are_its_request_s_own():
+    """`Service.web_quote` is set for one press: another thread — a Telegram press, another request — never sees it."""
+    from openinterests.research.machine.l4.service import Service
+    svc, seen = Service.__new__(Service), {}
+    svc.web_quote = ("i1", "q1")
+    t = threading.Thread(target=lambda: seen.__setitem__("other", svc.web_quote))
+    t.start(), t.join(5)
+    assert svc.web_quote == ("i1", "q1") and seen["other"] is None
+    svc.web_quote = None
+
+
+# -- the editor ------------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def editor_scene(tmp_path, monkeypatch):
+    from openinterests.research.momentum_breakout import network
+    from openinterests.research.strategies import editor as ed, momentum, store
+    from tests.momentum_register import in_service
+    store.seed(tmp_path)
+    in_service(tmp_path)
+    (tmp_path / network.current()).mkdir(parents=True, exist_ok=True)
+    (tmp_path / network.current() / "state.json").write_text(json.dumps({"account": A}))     # the trader's account
+    _a_s_own_files(tmp_path)
+    cookies = _sessions(tmp_path, monkeypatch)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(tmp_path, clock=lambda: 1791400000.0),
+                                                              preview=lambda b: {"ok": True},
+                                                              levels=lambda b: {"ok": True},
+                                                              assisted=lambda b: {"ok": True},
+                                                              ideas_preview=lambda b: {"ok": True}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield types.SimpleNamespace(port=server.server_address[1], cookies=cookies, base=tmp_path, ident=momentum.ID)
+    server.shutdown()
+
+
+@pytest.mark.parametrize("route", sorted(EDITOR), ids=lambda r: f"{r[0]} {r[1]}")
+def test_each_editor_route_with_b_s_session_over_a_s_data_gives_nothing_of_a(editor_scene, route):
+    s, (method, path) = editor_scene, route
+    url = path.replace("<id>", s.ident) + ("?path=strategies/library/" if path.endswith("/page") else "")
+    body = {"op": "set", "index": 1, "values": ["50", "75"], "name": "B's", "id": "b-new", "coin": "BTC"}
+    before = _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B)))
+    status, text = _call(s.port, method, url, cookie=s.cookies["B"], body=body)
+    assert status == 403 if EDITOR[route] == R.TRADER else status not in (401, 403), (status, text)
+    assert not [m for m in _marks_of_a() if m in text], text[:400]
+    assert _tree(s.base, but=(s.base / "sessions", af.account_root(s.base, B))) == before
+    assert _call(s.port, method, url, body=body)[0] == 401
+    assert _call(s.port, method, url, cookie=s.cookies["A"], body=body)[0] not in (401, 403)
+
+
+def test_b_follows_for_itself_and_sees_no_owner_s_act(editor_scene):
+    s = editor_scene
+    assert _call(s.port, POST, f"/api/strategies/{s.ident}/follow", cookie=s.cookies["B"])[0] == 200
+    got = json.loads((af.account_root(s.base, B) / "strategies" / "following.json").read_text())["following"]
+    assert got == [s.ident]
+    a = json.loads((af.account_root(s.base, A) / "strategies" / "following.json").read_text())["following"]
+    assert a == ["a-only-strategy"]
+    from openinterests.research.strategies import store
+    with af.serving(B):
+        assert not store.owns(s.base, s.ident)
+    with af.serving(A):
+        assert store.owns(s.base, s.ident)
+    assert store.owns(s.base, s.ident)                      # a process's own call: the configured account's
+
+
+@pytest.mark.parametrize("who", (B, None), ids=("another account", "no account"))
+def test_the_store_fails_closed_for_any_request_but_the_trader_s(editor_scene, who):
+    """Security review of ff222f8c: the strategies of today are the configured account's. A request naming another
+    account, or none, reads no draft, no unsaved strategy, and changes nothing — every path through one gate."""
+    from openinterests.research.strategies import editor as ed, momentum, store
+    with af.serving(A):
+        store.edit(editor_scene.base, momentum.ID, rules=store.load(editor_scene.base, momentum.ID, 6), now="2026-11-16T00:00:00.000Z")
+        assert store.draft(editor_scene.base, momentum.ID) is not None
+    e = ed.Editor(editor_scene.base)
+    with af.serving(who):
+        assert store.draft(editor_scene.base, momentum.ID) is None
+        for act in (lambda: store.edit(editor_scene.base, momentum.ID, rules={}, now="2026-11-16T00:00:00.000Z"),
+                    lambda: store.discard(editor_scene.base, momentum.ID),
+                    lambda: store.rename(editor_scene.base, momentum.ID, "B's"),
+                    lambda: store.preview_state(editor_scene.base, momentum.ID)):
+            with pytest.raises(store.StoreRefusal, match="not found"):
+                act()
+        for read in (lambda: e.draft(momentum.ID), lambda: e.observed(momentum.ID), lambda: e.scan_state(momentum.ID)):
+            with pytest.raises(ed.Refused, match="not found"):
+                read()
+        if who is not None:                                 # with none, its follows unreadable: refused at the route
+            assert not e.catalogue()["strategies"][0]["draft"]
+    with af.serving(A):
+        assert store.draft(editor_scene.base, momentum.ID) is not None
+    #: through the routes: B's and nobody's draft read refused, nothing of the draft in the answer
+    for cookie in (editor_scene.cookies["B"], None):
+        status, text = _call(editor_scene.port, GET, f"/api/strategies/{momentum.ID}/draft", cookie=cookie)
+        assert status in (401, 403) and '"draft"' not in text
+
+
+def test_an_unsaved_strategy_is_never_in_another_account_s_catalogue(editor_scene):
+    """Codex adversarial review of ff222f8c: the catalogue listed every identity — an unsaved strategy's id and name."""
+    from openinterests.research.strategies import store
+    with af.serving(A):
+        store.create(editor_scene.base, ident="a-plain-unsaved", name="A plain unsaved", now="2026-11-16T00:00:00.000Z",
+                     rules=store.load(editor_scene.base, editor_scene.ident, 6))
+    got = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
+    assert "a-plain-unsaved" not in got and "A plain unsaved" not in got
+    got = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])[1]
+    assert "a-plain-unsaved" in got
+
+
+# -- the static account pages ------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def dashboard(tmp_path, desk_scene):
+    import functools
+    D = _dashboard_module()
+    site = tmp_path / "site"
+    for p in STATIC + ("/portfolio/risk/", "/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
+        f = site / p.lstrip("/") / ("index.html" if p.endswith("/") else "")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"<!doctype html><p>{A} page of A")
+    handler = type("H", (D.Handler,), {"api_port": desk_scene.port, "strategies_port": None})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield types.SimpleNamespace(port=server.server_address[1], cookies=desk_scene.cookies, D=D, handler=handler)
+    server.shutdown()
+
+
+def _dashboard_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "dashboard_server", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "dashboard_server.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _page(port, path, cookie=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    c.request(GET, path, headers={"Cookie": cookie} if cookie else {})
+    r = c.getresponse()
+    return r.status, r.read().decode("utf-8", "replace")
+
+
+@pytest.mark.parametrize("path", STATIC + ("/scan-1.html", "/charts/p1-pre.png"))
+def test_each_static_account_page_is_its_account_s_only(dashboard, path):
+    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's."""
+    for who, code in (("B", 403), (None, 401)):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status == code and A not in text, (who, status, text[:200])
+    status, text = _page(dashboard.port, path, dashboard.cookies["A"])
+    assert status == 200 and A in text
+
+
+#: THE ONE ACCOUNT PAGE ASKED IN EVERY FORM A SERVER RESOLVES TO THE SAME FILE (security review of 93c136a0): doubled,
+#: dotted and climbing segments, a letter or a slash escaped, the query — and the letters' case, which this Mac's disk
+#: ignores
+BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/", "/portfolio%2Findex.html",
+            "/portfolio/./journal/", "//trade/12/", "/%74rade-p1.html", "/portfolio/?x=/index.html",
+            "/PORTFOLIO/", "/Portfolio/Journal/", "/strategies/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
+#: THE PUBLIC FILES, of no account: the style, the script, the search palette's markets
+PUBLIC = ("/oi.css", "/oi.js", "/search.json")
+
+
+@pytest.mark.parametrize("path", BYPASSES)
+def test_an_account_page_asked_in_another_form_is_refused_without_its_session(dashboard, path):
+    for who, code in (("B", 403), (None, 401)):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status == code and A not in text, (who, path, status, text[:200])
+
+
+def test_a_public_name_linked_to_an_account_page_is_judged_as_that_page(dashboard, tmp_path):
+    """Codex adversarial review of 2233b3cb: the file served follows a symbolic link; a public name linked to an account
+    page, or to a file outside the site, is judged as what it reaches — never public."""
+    import os
+    site = tmp_path / "site"
+    outside = tmp_path / "outside.html"
+    outside.write_text(f"<p>{A}")
+    for name, target in (("oi.css", site / "portfolio" / "index.html"), ("search.json", outside)):
+        (site / name).unlink()
+        os.symlink(target, site / name)
+        for who, code in (("B", 403), (None, 401)):
+            status, text = _page(dashboard.port, "/" + name, dashboard.cookies[who])
+            assert status == code and A not in text, (name, who, status)
+    assert _page(dashboard.port, "/oi.js")[0] == 200
+
+
+def test_a_head_request_says_nothing_of_an_account_page(dashboard):
+    """HEAD is answered by the base class beside GET: its length and its date are an account page's too."""
+    for who in ("B", None):
+        c = http.client.HTTPConnection("127.0.0.1", dashboard.port, timeout=20)
+        c.request("HEAD", "/portfolio/", headers={"Cookie": dashboard.cookies[who]} if who else {})
+        r = c.getresponse()
+        assert r.status != 200 and r.getheader("Last-Modified") is None
+
+
+@pytest.mark.parametrize("path", PUBLIC + ("//oi.css", "/./oi.js", "/x/../search.json", "/%6Fi.css"))
+def test_a_public_page_is_served_without_a_session_in_any_form(dashboard, path):
+    assert _page(dashboard.port, path)[0] == 200
+
+
+def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_minute_s_file(dashboard):
+    """The editor's refusal (no session) or its absence sends the dashboard to the minute's file — the trader's: judged
+    as every static file, never served to another account or to nobody."""
+    class Refusing(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"say": "Not signed in."}')
+
+        def log_message(self, *a):
+            return
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), Refusing)
+    threading.Thread(target=editor.serve_forever, daemon=True).start()
+    try:
+        for port in (editor.server_address[1], 1):         # refusing, then down
+            dashboard.handler.strategies_port = port
+            for who, code in (("B", 403), (None, 401)):
+                status, text = _page(dashboard.port, "/strategies/library/", dashboard.cookies[who])
+                assert status == code and A not in text, (port, who, status)
+    finally:
+        editor.shutdown()
+
+
+def test_a_common_page_stays_served_and_single_mode_asks_nothing(dashboard, monkeypatch):
+    assert _page(dashboard.port, "/oi.css")[0] == 200
+    monkeypatch.setenv(R.MODE_ENV, R.SINGLE)
+    dashboard.handler.api_port = 1                          # the desk unreachable: a static page needs it not
+    assert _page(dashboard.port, "/portfolio/")[0] == 200
+
+
+def test_a_desk_in_single_mode_never_vouches_for_a_session_mode_dashboard(dashboard, monkeypatch):
+    """Codex adversarial review of aa3c993d: two processes, two settings — a dashboard in « session » mode and its desk
+    left in « single » mode answered 204 to everyone. The desk vouches for an account page only in « session » mode."""
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)        # the desk's process only: the dashboard reads its own
+    for who in ("B", None, "A"):
+        status, text = _page(dashboard.port, "/portfolio/", dashboard.cookies[who])
+        assert status != 200 and A not in text, (who, status)
+
+
+def test_a_session_dashboard_never_forwards_to_a_desk_in_another_mode(dashboard, desk_scene, monkeypatch):
+    """Codex adversarial review of 0e99963f: Risk, an asset's page and every /api/ route were forwarded to a desk left in
+    « single » mode, which answers — and writes for — the configured account whoever asks. The dashboard says its mode
+    on every forward; a desk in another mode refuses before anything is read or written."""
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)        # the desk's process only
+    profile_a = (af.account_root(desk_scene.tn.sc.root, A) / "profile.json").read_text()
+    for who in ("B", None):
+        for path in ("/portfolio/risk/", "/asset/coina/", f"/api/state?plan={desk_scene.pid}", "/api/markets/facts"):
+            status, text = _page(dashboard.port, path, dashboard.cookies[who])
+            assert status == 409 and A not in text and desk_scene.pid not in text, (who, path, status)
+        c = http.client.HTTPConnection("127.0.0.1", dashboard.port, timeout=20)
+        c.request(POST, W.ALLOCATED_PATH, body=json.dumps({"amount": "1"}),
+                  headers={W.HEADER: "1", "Content-Type": "application/json",
+                           **({"Cookie": dashboard.cookies[who]} if who else {})})
+        assert c.getresponse().status == 409
+    assert (af.account_root(desk_scene.tn.sc.root, A) / "profile.json").read_text() == profile_a
+    #: and a page sent to the desk directly with another mode than its own is refused as well
+    assert _call(desk_scene.port, GET, f"{W.STATE_PATH}?plan={desk_scene.pid}")[0] == 200
+    c = http.client.HTTPConnection("127.0.0.1", desk_scene.port, timeout=20)
+    c.request(GET, f"{W.STATE_PATH}?plan={desk_scene.pid}", headers={R.MODE_HEADER: R.SESSION})
+    assert c.getresponse().status == 409
+
+
+def test_an_editor_in_another_mode_refuses_what_the_dashboard_forwards(editor_scene, monkeypatch):
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)
+    for method, path in ((GET, "/api/strategies/page?path=strategies/library/"),
+                         (POST, f"/api/strategies/{editor_scene.ident}/archive")):
+        c = http.client.HTTPConnection("127.0.0.1", editor_scene.port, timeout=20)
+        c.request(method, path, body="{}" if method == POST else None,
+                  headers={R.MODE_HEADER: R.SESSION, W.HEADER: "1", "Content-Type": "application/json"})
+        r = c.getresponse()
+        assert r.status == 409 and A not in r.read().decode()
+
+
+def test_risk_s_static_fallback_is_never_served_without_the_desk_in_session_mode(dashboard):
+    dashboard.handler.api_port = 1                          # the desk down
+    for who in ("A", "B", None):
+        status, text = _page(dashboard.port, "/portfolio/risk/", dashboard.cookies[who])
+        assert status in (502, 503) and A not in text
+    assert _page(dashboard.port, "/portfolio/", dashboard.cookies["A"])[0] == 503
+
+
+def test_a_route_the_table_does_not_name_is_not_found(desk_scene, monkeypatch):
+    """Fail closed: a route dispatched in the code but missing from the table is answered by no one."""
+    monkeypatch.delitem(W.ROUTES, (GET, W.STATE_PATH))
+    assert _call(desk_scene.port, GET, f"{W.STATE_PATH}?plan={desk_scene.pid}", cookie=desk_scene.cookies["A"])[0] == 404
+
+
+def test_a_request_naming_no_account_is_never_given_the_trader_s(tmp_path):
+    from openinterests.research.momentum_breakout import network
+    (tmp_path / network.current()).mkdir(parents=True)
+    (tmp_path / network.current() / "state.json").write_text(json.dumps({"account": A}))
+    assert af.asking(tmp_path) == A                         # the process's own call: the configured account
+    with af.serving(None):
+        assert af.asking(tmp_path) is None
+    with af.serving(B):
+        assert af.asking(tmp_path) == B
+
+
+def test_the_dashboard_reads_the_seam_s_mode_variable():
+    D = _dashboard_module()
+    assert (D.MODE_ENV, D.SESSION, D.PAGES_PATH) == (R.MODE_ENV, R.SESSION, W.PAGES_PATH)
+
+
+@pytest.mark.parametrize("mode", ("sessions", "Session", "on"))
+def test_a_mode_misspelled_is_never_single_for_the_dashboard(dashboard, monkeypatch, mode):
+    """Codex adversarial review of 337dc5fb: `sessions` read as « not session » served every static file to anyone,
+    while the desk refused to start on it. The dashboard refuses to start, and no page is served under it."""
+    monkeypatch.setenv(R.MODE_ENV, mode)
+
+    def started(*_a, **_k):
+        raise AssertionError("the dashboard started")
+    monkeypatch.setattr(dashboard.D, "ThreadingHTTPServer", started)
+    with pytest.raises(ValueError):
+        dashboard.D.main(["--directory", "x", "--port", "0"])
+    for path in ("/portfolio/", "/portfolio/risk/"):
+        try:
+            status, text = _page(dashboard.port, path)
+        except (http.client.HTTPException, OSError):
+            continue                                        # the connection closed: nothing served
+        assert status != 200 and A not in text, (path, status)
+    with pytest.raises(ValueError):
+        R.mode()
+    monkeypatch.delenv(R.MODE_ENV)
+    assert R.mode() == R.SINGLE and dashboard.D._mode() == R.SINGLE
+
+
+def test_an_owner_s_draft_is_never_said_to_another_account(editor_scene):
+    s = editor_scene
+    edit = {"op": "set", "index": 1, "values": ["50", "75"]}
+    assert _call(s.port, POST, f"/api/strategies/{s.ident}/edit", cookie=s.cookies["A"], body=edit)[0] == 200
+
+    def drafts(who):
+        got = json.loads(_call(s.port, GET, "/api/strategies", cookie=s.cookies[who])[1])
+        return {x["id"]: x["draft"] for x in got["strategies"]}
+    assert drafts("A")[s.ident] is True and drafts("B")[s.ident] is False
+
+
+def test_a_strategy_page_through_the_dashboard_is_rendered_for_the_request_s_account(editor_scene):
+    """The dashboard asks the editor for a page of Strategies with the request's session: the page is B's, never the
+    minute's file rendered for A."""
+    import functools
+    D = _dashboard_module()
+    site = editor_scene.base / "site"
+    (site / "strategies" / "library").mkdir(parents=True)
+    (site / "strategies" / "library" / "index.html").write_text(f"<!doctype html><p>{A}")
+    handler = type("H", (D.Handler,), {"api_port": 1, "strategies_port": editor_scene.port})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(site)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        status, text = _page(server.server_address[1], "/strategies/library/", editor_scene.cookies["B"])
+        assert status == 200 and profile.short_address(B) in text and A not in text
+    finally:
+        server.shutdown()
+
+
+def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(editor_scene):
+    """Codex adversarial review of 4b18a813: a strategy created and not yet saved — or whose first save failed — has
+    only its draft; the library, its page and its copy rendered it for any account. Only its owner sees it."""
+    from openinterests.research.strategies import starting, store
+    fields = {"direction": "short", "unit": "4h", "context": [{"reading": "Short covering", "window": "24h"}],
+              "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "55",
+              "entry_pct": "0.5", "r": "3", "candles": "4"}
+    store.create(editor_scene.base, ident="a-unsaved", name="A unsaved idea", rules=starting.simple_rules(fields),
+                 now="2026-11-16T00:00:00.000Z", owner=store.USER)
+    assert store.versions(editor_scene.base, "a-unsaved") == [] and store.simple(editor_scene.base, "a-unsaved")
+    for path in ("strategies/library/", "strategies/a-unsaved/", "strategies/a-unsaved/duplicate/", "strategies/"):
+        status, text = _call(editor_scene.port, GET, f"/api/strategies/page?path={path}", cookie=editor_scene.cookies["B"])
+        assert "A unsaved idea" not in text and "a-unsaved" not in text, (path, status)
+    assert "a-unsaved" not in _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
+    status, text = _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
+                         cookie=editor_scene.cookies["A"])
+    assert status == 200 and "A unsaved idea" in text

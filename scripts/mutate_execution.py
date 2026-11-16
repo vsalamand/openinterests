@@ -265,6 +265,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_files.py",
     #: A JOB KEEPS THE ACCOUNT IT WAS SUBMITTED FOR ON ANY THREAD (plan A2, lot L2)
     "tests/test_account_threads.py",
+    #: EVERY ROUTE ANSWERS ONLY FOR ITS REQUEST'S ACCOUNT, THE STATIC ACCOUNT PAGES WITH THEM (plan A2, lot L3)
+    "tests/test_account_routes.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6475,6 +6477,154 @@ ORDER_PATH_MUTATIONS = [
      "what": "a live file is renamed before its content is on the disk",
      "old": """    _flush_live(plan)
     done = []""", "new": """    done = []"""},
+    # -- plan A2, lot L3: every route answers only for its request's account (`tests/test_account_routes.py`) -------
+    {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
+     "what": "L3: a session request acts for the configured account, its cookie unread",
+     "old": """    who = sessions.account_of(cookie, store(root))""", "new": """    who = configured(root)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
+     "what": "L3: a service answers a request forwarded in another account mode than its own",
+     "old": """    if said is not None and said != mode():
+        return None, 409""", "new": """    if False:
+        return None, 409"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: the dashboard forwards without saying its account mode",
+     "old": """                      headers={**{k: self.headers[k] for k in FORWARDED if self.headers.get(k)}, MODE_HEADER: _mode()})""",
+     "new": """                      headers={k: self.headers[k] for k in FORWARDED if self.headers.get(k)})"""},
+    {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
+     "what": "L3: another account's session is served the trader's routes",
+     "old": """    if kind == TRADER and not is_trader(who, root):""", "new": """    if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
+     "what": "L3: a request without a session is served an account's route",
+     "old": """    if who is None:
+        return None, 401""", "new": """    if False:
+        return None, 401"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "L3: the desk serves a request under the trader's account, not the request's",
+     "old": """            with account_files.serving(who):
+                return run()""", "new": """            with account_files.serving(request.trader(desk.service._momentum)):
+                return run()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "L3: a desk route outside the table is served as the market's",
+     "old": """            kind = ROUTES.get((method, path))""", "new": """            kind = ROUTES.get((method, path), request.MARKET)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "L3: a first press or a quote shown is kept for every account at once",
+     "old": """setdefault((name, (self._account() or "").lower()), {})""", "new": """setdefault((name, ""), {})"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "L3: the desk's memory is keyed by the account named, not the one it serves: a quote shown is lost",
+     "old": """setdefault((name, (self._account() or "").lower()), {})""",
+     "new": """setdefault((name, (account_files.named() or "").lower()), {})"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "L3: the desk keeps the first account that asked for every later request",
+     "old": """        return account_files.asking(self.service._momentum)""",
+     "new": """        return self.__dict__.setdefault("_first", account_files.asking(self.service._momentum))"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "L3: a desk in single mode vouches for a session-mode dashboard's account pages",
+     "old": """                if request.mode() != request.SESSION:
+                    return self._send(409""", "new": """                if False:
+                    return self._send(409"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "L3: a request naming no account is answered for the trader's",
+     "old": """    if _SERVING.get():
+        return named()""", "new": """    if False:
+        return named()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "L3: a web Confirm's figures are the process's, seen by every other press",
+     "old": """        return _WEB_QUOTE.get()
+
+    @web_quote.setter
+    def web_quote(self, value) -> None:
+        _WEB_QUOTE.set(value)""", "new": """        return type(self).__dict__.get("_shared_quote")
+
+    @web_quote.setter
+    def web_quote(self, value) -> None:
+        type(self)._shared_quote = value"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "L3: the editor serves a request under the trader's account, not the request's",
+     "old": """            with af.serving(who):
+                return run()""", "new": """            with af.serving(request.trader(editor.root)):
+                return run()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "L3: another account owns the store's strategies: Edit, Archive, Delete offered and judged its",
+     "old": """    return owner(root, ident) == who and owner_asks(root)""", "new": """    return owner(root, ident) == who"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "L3: the owner's draft is read and rendered for every account",
+     "old": """    return _read(_dir(root, ident) / "draft.json") if owner_asks(root) else None""",
+     "new": """    return _read(_dir(root, ident) / "draft.json")"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "L3: another account, or none, writes the store",
+     "old": """        if not owner_asks(root):
+            raise StoreRefusal("not found")""", "new": """        if False:
+            raise StoreRefusal("not found")"""},
+    {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
+     "what": "L3: a request naming no account is taken for the trader's (fails open)",
+     "old": """(isinstance(who, str) and who.lower() == trader(root))""",
+     "new": """(who is None or who.lower() == trader(root))"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "L3: the editor gives another account a strategy's draft, preview state, scans and production",
+     "old": """        if not store.owner_asks(self.root):
+            raise Refused("not found")""", "new": """        if False:
+            raise Refused("not found")"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "L3: an unsaved strategy's id and name are in another account's catalogue",
+     "old": """            if not mine and not store.versions(self.root, s["id"]):
+                continue""", "new": """            if False:
+                continue"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "L3: the editor's page names the trader's account, not the request's",
+     "old": """        ctx = ui.account(account_files.asking(root), lambda: mb_profile.risk_steps(root))""",
+     "new": """        ctx = ui.account(account_files.configured(root), lambda: mb_profile.risk_steps(root))"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: the minute's account pages are served to any session",
+     "old": """        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):""", "new": """        if False:"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a static file is judged on the address as asked, not on the file it resolves to",
+     "old": """        p = self.translate_path(self.path)
+        if os.path.isdir(p):""", "new": """        p = os.path.join(self.directory, self.path.split("?")[0].lstrip("/"))
+        if os.path.isdir(p):"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a static file is public unless named an account's (allow by default)",
+     "old": """        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):""",
+     "new": """        if _session_mode() and self._site_file().startswith(("portfolio/", "trade/")):"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: the minute's Markets, Ideas and library are served to anyone in session mode",
+     "old": """PUBLIC = re.compile(r"oi\\.css|oi\\.js|search\\.json")""",
+     "new": """PUBLIC = re.compile(r"oi\\.css|oi\\.js|search\\.json|(?:index|screener)\\.html|strategies/(?:[a-z0-9-]+/)?index\\.html")"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a misspelled account mode serves the dashboard as single, every page to anyone",
+     "old": """    if got not in ("single", SESSION):
+        raise ValueError""", "new": """    if False:
+        raise ValueError"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: the dashboard starts on an account mode it does not know",
+     "old": """    _mode()                                             # an unknown account mode: no start""",
+     "new": """    pass"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a public name linked to an account page is served as public",
+     "old": """        real, base = os.path.realpath(p), os.path.realpath(self.directory)""",
+     "new": """        real, base = p, self.directory"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a HEAD request is answered beside the account check",
+     "old": """        if _session_mode():
+            return self.send_error(405)""", "new": """        if False:
+            return self.send_error(405)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: the minute's Risk is served in session mode when the desk is down",
+     "old": """            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")""",
+     "new": """            static = "/portfolio/risk/" + (m.group(1) or "")"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a page of Strategies is asked of the editor without the request's session",
+     "old": """                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
+            r = c.getresponse()
+            data = r.read()""", "new": """                      headers={MODE_HEADER: _mode()})
+            r = c.getresponse()
+            data = r.read()"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a desk that cannot say lets the account page through",
+     "old": """        except (OSError, http.client.HTTPException):
+            status = 503
+        if status == 204:""", "new": """        except (OSError, http.client.HTTPException):
+            status = 204
+        if status == 204:"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

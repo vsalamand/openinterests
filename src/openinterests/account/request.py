@@ -1,0 +1,79 @@
+"""WHO ASKS, PER REQUEST — beta Mainnet mandate (rev. 3) §4.1, §4.2, §11.1; plan A2, lot L3.
+
+One seam, `ask(headers, root, kind)`: the account a request of the decisions service, of the strategy editor or of a
+static account page acts for, and whether its route answers it. Two modes, the server's environment's (`MODE_ENV`):
+
+- `single`, the default: the configured Testnet account — the trader's (`account_files.configured`). Today's behaviour
+  for Vincent, no sign-in existing yet in the pages; nothing is refused.
+- `session`: the session cookie of A5, resolved by its store (`sessions.account_of`); no cookie, an unknown, closed or
+  expired session: no account.
+
+Never an address the page sends. Every route is of one kind: `MARKET` answers anyone (nothing of an account in it);
+`OWN` a signed-in account, on its own files only; `TRADER` only the account whose trader the service drives and whose
+store of strategies it is — no other account has one here until the beta's own (A3, A6)."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from . import sessions
+
+#: THE MODE, the same variable for the desk, the editor and the dashboard's server (which imports nothing of ours)
+MODE_ENV = "OI_ACCOUNT_MODE"
+SINGLE, SESSION = "single", "session"
+#: WHERE THE SESSIONS ARE KEPT: this variable, else beside the trader's root — never under an account's folder: a
+#: session is how a request finds its account
+STORE_ENV, STORE_FILE = "OI_SESSION_STORE", "account-sessions.json"
+MARKET, OWN, TRADER = "market", "own", "trader"
+#: THE MODE THE DASHBOARD FORWARDS IN, said on every request it forwards (Codex adversarial review of 0e99963f): a
+#: service in another mode refuses it, 409, before anything is read or written — never a « session » gate in front of a
+#: « single » service that answers the configured account to whoever asks
+MODE_HEADER = "X-OI-Account-Mode"
+
+
+def mode() -> str:
+    """`single` or `session`; any other value is refused — never read as one of them."""
+    got = os.environ.get(MODE_ENV) or SINGLE
+    if got not in (SINGLE, SESSION):
+        raise ValueError(f"{MODE_ENV}={got!r}: {SINGLE} or {SESSION} only")
+    return got
+
+
+def store(root) -> sessions.SessionStore:
+    return sessions.SessionStore(os.environ.get(STORE_ENV) or Path(root) / STORE_FILE)
+
+
+def trader(root) -> "str | None":
+    """The account whose trader and strategies this service holds, lower-cased."""
+    from openinterests.research.momentum_breakout.account_files import configured
+    got = configured(root)
+    return got.lower() if isinstance(got, str) and got else None
+
+
+def is_trader(who, root) -> bool:
+    """Whether `who` is the account whose trader and strategies this service holds — always, in « single » mode."""
+    return mode() == SINGLE or (isinstance(who, str) and who.lower() == trader(root))
+
+
+def ask(headers, root, kind: str) -> "tuple[str | None, int | None]":
+    """`(account, refusal)`: the account the request acts for — None, none — and None to serve it, 401 when no account
+    signed in asks an account's route, 403 when another account than the trader's asks a trader's route, 409 when the
+    request was forwarded in another mode than this service's."""
+    if kind not in (MARKET, OWN, TRADER):
+        raise ValueError(f"no such kind of route: {kind!r}")
+    from openinterests.research.momentum_breakout.account_files import configured
+    said = headers.get(MODE_HEADER) if hasattr(headers, "get") else None
+    if said is not None and said != mode():
+        return None, 409
+    if mode() == SINGLE:
+        return configured(root), None
+    #: THE COOKIE HEADERS AS SENT, ALL OF THEM (an `http.client` message is no mapping): two session cookies, nobody
+    cookie = "; ".join(headers.get_all("Cookie") or ()) if hasattr(headers, "get_all") else headers
+    who = sessions.account_of(cookie, store(root))
+    if kind == MARKET:
+        return who, None
+    if who is None:
+        return None, 401
+    if kind == TRADER and not is_trader(who, root):
+        return who, 403
+    return who, None
