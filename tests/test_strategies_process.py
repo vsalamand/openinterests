@@ -182,7 +182,7 @@ def test_the_account_is_read_by_its_public_address_dated_or_not_at_all(root):
         return {"marginSummary": {"accountValue": "90.6"}, "withdrawable": "90.60"}
     assert PROCESS.account(root, post=post) is None and asked == []                 # no trader state: no read
     state = trader.paths(root)["state"]
-    state.parent.mkdir(parents=True)
+    state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"account": "0xabc"}))
     got = PROCESS.account(root, post=post, pacer=Pacer(), clock=lambda: NOW / 1000)
     assert got == {"value": "90.6", "withdrawable": "90.60", "at_ms": NOW, "network": "Testnet"}

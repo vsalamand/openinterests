@@ -13,6 +13,7 @@ import pytest
 from openinterests.research.momentum_breakout import columns
 
 from tests.test_markets_columns import BASES, CAP, FACTS
+from tests.account_scene import mine
 
 CRYPTO_BIG = {"tf": "24h", "types": ["Crypto"],
               "where": [{"metric": "oi", "op": "at_least", "v": ["50M"]}]}
@@ -151,10 +152,10 @@ def test_an_older_version_is_refused_never_written(tmp_path):
 
 
 def test_an_unreadable_setting_is_never_overwritten_silently(tmp_path):
-    (tmp_path / "profile.json").write_text(json.dumps({"markets": {"columns": "?"}, "risk": {"pct": "1"}}))
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"columns": "?"}, "risk": {"pct": "1"}}))
     assert columns.load(tmp_path)["columns"] == columns.default()["columns"]
     columns.save(tmp_path, {"columns": [columns.DEFAULT[0]], "phone": 0}, at_ms=9)
-    doc = json.loads((tmp_path / "profile.json").read_text())
+    doc = json.loads((mine(tmp_path) / "profile.json").read_text())
     assert doc["markets_unreadable"] == {"columns": "?"} and doc["risk"] == {"pct": "1"}
 
 

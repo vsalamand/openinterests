@@ -19,13 +19,15 @@ def main(argv=None) -> int:
     from openinterests.research.momentum_breakout import columns
     argv = sys.argv[1:] if argv is None else argv
     root = Path(os.environ.get("OI_MOMENTUM_DIR", "/var/lib/openinterests/momentum-breakout"))
-    kept = columns.load(root)
-    new, said = columns.migrate(kept)
-    for line in said or ["nothing to change"]:
-        print(line)
-    if "--write" in argv and said:
-        columns.save(root, dict(new, v=kept.get("v")), at_ms=int(time.time() * 1000))
-        print("written")
+    from openinterests.research.momentum_breakout import account_files
+    with account_files.acting(root):                   # the trader's account's columns (plan A2, lot L2)
+        kept = columns.load(root)
+        new, said = columns.migrate(kept)
+        for line in said or ["nothing to change"]:
+            print(line)
+        if "--write" in argv and said:
+            columns.save(root, dict(new, v=kept.get("v")), at_ms=int(time.time() * 1000))
+            print("written")
     return 0
 
 

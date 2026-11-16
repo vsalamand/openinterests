@@ -66,11 +66,19 @@ def rr(r: dict) -> "D | None":
 EVENTS = ".events.jsonl"
 
 
+def events_path(root, rec_id: str) -> Path:
+    """WHAT THE ACCOUNT DID WITH A RECORD — approved, filled, cancelled, its entry chosen —, kept under its address (plan
+    A2, lot L2): a recommendation is proposed to every follower, its events are one account's; a manual trade's are
+    beside its record."""
+    from openinterests.research.momentum_breakout.account_files import mine
+    return mine(root) / DIR / f"{rec_id}{EVENTS}"
+
+
 def note(root, rec_id: str, event: dict) -> None:
     """AN EXECUTION EVENT, appended — never a rewrite of the record (review 2026-10-10): the engine
     alone rewrites `<id>.json`; the circuit writes `<id>.events.jsonl`, one line each."""
     import fcntl
-    p = Path(root) / DIR / f"{rec_id}{EVENTS}"
+    p = events_path(root, rec_id)
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -79,7 +87,7 @@ def note(root, rec_id: str, event: dict) -> None:
 
 
 def events_of(root, rec_id: str) -> list:
-    p = Path(root) / DIR / f"{rec_id}{EVENTS}"
+    p = events_path(root, rec_id)
     out = []
     for line in p.read_text().splitlines() if p.exists() else []:
         try:
@@ -171,12 +179,18 @@ def revoked(root, rec_id: str) -> "str | None":
 MANUAL = "manual"
 
 
+def manual_dir(root) -> Path:
+    """THE ACCOUNT'S MANUAL TRADES AND THEIR DRAFTS, under its address (plan A2, lot L2)."""
+    from openinterests.research.momentum_breakout.account_files import mine
+    return mine(root) / DIR / MANUAL
+
+
 def path_of(root, rec_id: str) -> Path:
     """A record's file: the recommendation's, or — none — a manual trade's, or the wait's, each kept apart."""
     p = Path(root) / DIR / f"{rec_id}.json"
     if p.exists():
         return p
-    m = Path(root) / DIR / MANUAL / f"{rec_id}.json"
+    m = manual_dir(root) / f"{rec_id}.json"
     return m if m.exists() else Path(root) / DIR / WAITING / f"{rec_id}.json"
 
 

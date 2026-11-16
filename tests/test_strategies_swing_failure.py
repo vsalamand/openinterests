@@ -25,6 +25,7 @@ from openinterests.research.strategies import catalogue, composer, document as d
 from openinterests.research.strategies import evaluate as ev, momentum, store, words
 from tests.test_strategies_builder_v4 import page  # noqa: F401 — the Builder served, as its own tests serve it
 from tests.profile_scene import allocated_at as _allocated_at
+from tests.account_scene import mine
 
 FIXTURE = json.loads(gzip.open(Path(__file__).parent / "fixtures" / "strategies" / "swing_failure.json.gz").read())
 H4 = ev.H4
@@ -193,7 +194,7 @@ def test_a_new_rejection_of_the_same_level_is_a_new_signal_unless_the_level_is_s
     put(cs, B + 30, h="110.8", l="103.5", c=104)  # a second rejection of the swing high 110
     for name in ("again", "once"):
         (root / name).mkdir()
-        (root / name / "profile.json").write_text((root / "profile.json").read_text())
+        (mine(root / name) / "profile.json").write_text((mine(root) / "profile.json").read_text())
         _activate(root / name, "sfp", T0)
     got = passes(root / "again", composed([sweep(again="yes")]), cs, [B + 20, B + 30])
     assert [x[1] for x in got if x[2]] == [key(cs, B + 20), key(cs, B + 30)]

@@ -21,6 +21,7 @@ from openinterests.research.momentum_breakout import trader
 from tests.l4_telegram_double import TelegramDouble
 from tests.profile_scene import set_profile
 from tests.test_recommendations_telegram import CHAT, ETH, JETON, NOW_S, SOL, URL, rec
+from tests.conftest import SCENE_ACCOUNT
 
 META = {"universe": [{"name": "SOL", "szDecimals": 2}, {"name": "ETH", "szDecimals": 4}]}
 
@@ -47,7 +48,7 @@ def proposals(approval):
     return [l for l in registry.read(approval / "intentions.jsonl")["lines"] if l.get("event") == "proposée"]
 
 
-OPEN = {"open": True, "account": "0x" + "a" * 40}
+OPEN = {"open": True, "account": SCENE_ACCOUNT}         # the account whose Profile the scene set
 
 
 def test_an_open_circuit_gives_a_testnet_order_proposal_the_runner_can_read(tmp_path):

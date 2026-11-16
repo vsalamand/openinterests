@@ -13,6 +13,7 @@ import pytest
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the SDK types the trader signs with
 
 from openinterests.research.momentum_breakout import profile, record, ui
+from tests.account_scene import mine
 
 ADDR = "0x2e5000000000000000000000000000000000006ba7"
 #: 16:30 Paris on 2026-10-12 (14:30 UTC)
@@ -34,9 +35,10 @@ def test_the_allocated_capital_is_stored_apart_from_the_reference_capital(tmp_pa
     record.write_capital(tmp_path, "500", at_ms=NOW)
     doc = profile.write_profile(tmp_path, "400", at_ms=NOW)
     assert doc == {"allocated_usd": "400", "allocated_at": "2026-10-12T14:30:00.000Z"}
-    assert json.loads((tmp_path / "profile.json").read_text()) == doc
+    assert json.loads((mine(tmp_path) / "profile.json").read_text()) == doc
     assert record.read_capital(tmp_path)["reference_usd"] == "500"          # untouched
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "profile.json", "profile.json.lock"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "testnet"]
+    assert sorted(p.name for p in mine(tmp_path).iterdir()) == ["profile.json", "profile.json.lock"]
 
 
 @pytest.mark.parametrize("bad", ["0", "-5", "abc", "", "NaN", "Infinity"])
@@ -141,7 +143,8 @@ def test_the_endpoint_writes_profile_json_only(tmp_path):
         server.shutdown()
     assert profile.read_profile(tmp_path)["allocated_usd"] == "400"
     assert (tmp_path / "capital.json").read_bytes() == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "profile.json", "profile.json.lock"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["capital.json", "testnet"]
+    assert sorted(p.name for p in mine(tmp_path).iterdir()) == ["profile.json", "profile.json.lock"]
 
 
 def test_the_risk_endpoint_writes_the_max_risk_only(tmp_path):
@@ -165,7 +168,7 @@ def test_the_risk_endpoint_writes_the_max_risk_only(tmp_path):
     assert profile.read_risk(tmp_path) == {"mode": "pct", "value": "1.5"}
     profile.write_profile(tmp_path, "500", at_ms=NOW)
     assert profile.read_risk(tmp_path) == {"mode": "pct", "value": "1.5"}
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["profile.json", "profile.json.lock"]
+    assert sorted(p.name for p in mine(tmp_path).iterdir()) == ["profile.json", "profile.json.lock"]
 
 
 # -- THE ORDER'S RISK (Vincent, 2026-10-12): min(strategy share of the allocated capital, profile max) ---------
@@ -217,7 +220,7 @@ def test_a_plan_without_its_strategy_s_fraction_has_no_size_never_a_default(tmp_
 
 
 def test_an_unreadable_profile_is_no_figure(tmp_path):
-    (tmp_path / "profile.json").write_text("{not json")
+    (mine(tmp_path) / "profile.json").write_text("{not json")
     assert profile.budget(tmp_path, None) == (None, "Allocated capital not set")
 
 
@@ -334,7 +337,7 @@ def test_without_an_allocated_capital_approve_shows_why_and_nothing_is_sent(tmp_
     from tests.momentum_v3_example import PID
     from tests.test_momentum_testnet_trader import TN
     tn = TN(tmp_path)
-    (tn.sc.root / "profile.json").unlink()
+    (mine(tn.sc.root) / "profile.json").unlink()
     tn.notify()
     tn.sc.press("a", PID)
     tn.sc.press("c", PID)

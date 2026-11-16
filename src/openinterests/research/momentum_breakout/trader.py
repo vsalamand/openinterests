@@ -2310,7 +2310,7 @@ def admissible(root, plan: dict) -> "str | None":
     if plan.get("origin") == recs.MANUAL:
         rid = str(plan.get("plan_id") or "")
         try:
-            m = json.loads((Path(root) / recs.DIR / recs.MANUAL / f"{rid}.json").read_text())
+            m = json.loads((recs.manual_dir(root) / f"{rid}.json").read_text())
         except (OSError, ValueError):
             m = None                                    # gone, or unread: never admissible
         ours = isinstance(m, dict) and m.get("origin") == recs.MANUAL and m.get("id") == rid

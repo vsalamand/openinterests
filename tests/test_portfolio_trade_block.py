@@ -10,6 +10,7 @@ from decimal import Decimal as D
 from openinterests.research.momentum_breakout import profile, trader
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401
+from tests.account_scene import mine
 
 T = 1_794_300_000_000
 
@@ -65,9 +66,9 @@ def test_paused_the_button_says_it_the_rr_and_the_leverage_stay(tmp_path, monkey
 
 def test_without_a_drawdown_set_my_risk_left_of_risk_and_the_page_s_account_chip_dotted(tmp_path, monkeypatch, sdk_types):
     s = prepared(tmp_path, monkeypatch)
-    doc = json.loads((s.root / "profile.json").read_text())
+    doc = json.loads((mine(s.root) / "profile.json").read_text())
     doc.pop("max_drawdown_pct")
-    (s.root / "profile.json").write_text(json.dumps(doc))
+    (mine(s.root) / "profile.json").write_text(json.dumps(doc))
     page = s.desk.asset_page("avax", "0")
     assert '<b class="rkrow"><a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a><button type="button" class="eb" ' \
            'data-sheet="oirisk"' in page and '<a class="go"' not in page

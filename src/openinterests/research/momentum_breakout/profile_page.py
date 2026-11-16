@@ -16,6 +16,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from . import ui
+from .account_files import mine
 from .profile import max_usd
 
 D = Decimal
@@ -375,7 +376,7 @@ def free_margin(root, *, now_ms: int) -> "D | None":
     from pathlib import Path
     from . import portfolio_page, trades
     try:
-        kept = json.loads((Path(root) / trades.MARGIN_FILE).read_text()).get("") or {}
+        kept = json.loads((mine(root) / trades.MARGIN_FILE).read_text()).get("") or {}
         fresh = kept.get("at_ms") is not None and now_ms - int(kept["at_ms"]) <= portfolio_page.STALE_MS
         return D(str(kept["usable"])) if fresh and kept.get("usable") is not None else None
     except (OSError, ValueError, TypeError, ArithmeticError, AttributeError):

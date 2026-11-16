@@ -304,6 +304,12 @@ USER = "user"
 FOLLOWING = "following.json"
 
 
+def _following_path(root) -> Path:
+    """THE STRATEGIES THE ACCOUNT FOLLOWS, under its address (plan A2, lot L2): the account the request names."""
+    from openinterests.research.momentum_breakout.account_files import mine
+    return mine(root) / ROOT_NAME / FOLLOWING
+
+
 def owner(root, ident) -> str:
     """The identity's owner; one written before the field is the user's."""
     return _identity(root, ident).get("owner") or USER
@@ -321,19 +327,19 @@ def _owned(root, ident, act: str, by: str) -> None:
 def following(root) -> set:
     """THE STRATEGIES THE USER FOLLOWS: in Portfolio › Playbook, their ideas notified. Before the first follow, those in
     service then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked."""
-    got = _read(Path(root) / ROOT_NAME / FOLLOWING)
+    got = _read(_following_path(root))
     return set(got["following"]) if got is not None else set(observed(root))
 
 
 def chosen(root) -> "set | None":
     """THE STRATEGIES FOLLOWED ONCE THE USER HAS CHOSEN (a Follow or an Unfollow written), else None: the notifier's
     recommendation lists before any choice go as they went, nothing changed unasked."""
-    got = _read(Path(root) / ROOT_NAME / FOLLOWING)
+    got = _read(_following_path(root))
     return set(got["following"]) if got is not None else None
 
 
 def _following_write(root, ids: set, now: str) -> None:
-    _write(Path(root) / ROOT_NAME / FOLLOWING, {"following": sorted(ids), "at": now})
+    _write(_following_path(root), {"following": sorted(ids), "at": now})
 
 
 def follow(root, ident, *, now: str) -> set:

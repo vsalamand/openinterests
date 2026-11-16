@@ -23,12 +23,18 @@ from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
+from .account_files import mine
 from .record import iso
 
 D = Decimal
 PROFILE = "profile.json"
 #: THE ONE LOCK of every read-modify-write of `profile.json` (Portfolio mandate §1.5), a file beside it
 LOCK = "profile.json.lock"
+
+
+def profile_path(root) -> Path:
+    """THE ACCOUNT'S PROFILE, under its address (plan A2, lot L2): the account the request or the process names."""
+    return mine(root) / PROFILE
 
 
 def _atomic(path: Path, doc: dict) -> None:
@@ -43,7 +49,7 @@ def locked(root):
     """ONE WRITER OF `profile.json` AT A TIME (Portfolio mandate §1.5): the capital, the max risk, the drawdown,
     Markets' columns and scope, Notifications — the desk's threads and any other process alike (`flock` on a file
     beside it: two opens of it exclude each other, in one process too). Never nested."""
-    path = Path(root) / LOCK
+    path = mine(root) / LOCK
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -58,7 +64,7 @@ def update(root, change: dict) -> dict:
     file as written."""
     with locked(root):
         doc = {**_doc(root), **change}
-        _atomic(Path(root) / PROFILE, doc)
+        _atomic(profile_path(root), doc)
     return doc
 
 
@@ -87,7 +93,7 @@ def _positive(text, what: str) -> D:
 def _doc(root) -> dict:
     """The file as written (an unreadable one is empty: never a default figure)."""
     try:
-        doc = json.loads((Path(root) / PROFILE).read_text())
+        doc = json.loads(profile_path(root).read_text())
         return doc if isinstance(doc, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -141,7 +147,7 @@ def daily_target(allocated, max_drawdown_pct) -> D:
 def read_profile(root) -> "dict | None":
     """The allocated capital as typed, or None (not set, or a file that does not read)."""
     try:
-        doc = json.loads((Path(root) / PROFILE).read_text())
+        doc = json.loads(profile_path(root).read_text())
         return doc if D(str(doc["allocated_usd"])) > 0 else None
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError):
         return None

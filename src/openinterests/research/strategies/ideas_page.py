@@ -40,8 +40,9 @@ def reason(idea: dict) -> str:
 
 def _states(root) -> dict:
     """What Markets says each market holds (« Long », « Short », « Pending »), as the minute's render wrote it."""
+    from openinterests.research.momentum_breakout.account_files import MARKET_STATES, mine
     try:
-        return dict(json.loads((Path(root) / "markets-states.json").read_text()).get("words") or {})
+        return dict(json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {})
     except (OSError, ValueError, TypeError, AttributeError):
         return {}
 

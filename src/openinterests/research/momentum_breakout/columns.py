@@ -696,7 +696,7 @@ def _write_locked(root, change, *, version_key: str, base) -> dict:
     #: A VERSION ALWAYS NEWER than the one kept, two saves in the same millisecond included
     change = dict(change, **{version_key: max(int(change[version_key]), int(kept or 0) + 1)})
     new["markets"] = {**block, **change}
-    profile._atomic(Path(root) / profile.PROFILE, new)
+    profile._atomic(profile.profile_path(root), new)
     return load(root)
 
 
@@ -773,7 +773,7 @@ def save_view(root, view) -> dict:
         except (ValueError, TypeError, AttributeError):
             got = {"custom": {}}
         new = dict(whole, markets=dict(m, views=dict(got, view=view)))
-        profile._atomic(Path(root) / profile.PROFILE, new)
+        profile._atomic(profile.profile_path(root), new)
     return load(root)
 
 

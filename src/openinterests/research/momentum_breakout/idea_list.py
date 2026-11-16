@@ -11,21 +11,21 @@ follows are read as the store writes them (`strategies/following.json`): nothing
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from . import columns, ui
+from .account_files import mine
 
 h = ui.h
 H4 = 4 * 3_600_000
 #: THE STORE'S LIST OF THE STRATEGIES FOLLOWED (`strategies.store.FOLLOWING`), read as a file
-FOLLOWING_FILE = ("strategies", "following.json")
+FOLLOWING_FILE = ("strategies", "following.json")      # under the account's folder (`account_files`)
 
 
 def followed(root) -> "list | None":
     """THE STRATEGIES THE USER FOLLOWS, as `store.following` reads them once a choice is written; None before — every
     strategy in service is followed then — or unread: no filter, never « none followed »."""
     try:
-        return sorted(set(json.loads(Path(root).joinpath(*FOLLOWING_FILE).read_text())["following"]))
+        return sorted(set(json.loads(mine(root).joinpath(*FOLLOWING_FILE).read_text())["following"]))
     except (OSError, ValueError, TypeError, KeyError):
         return None
 

@@ -11,6 +11,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.momentum_breakout import columns, ui
+from tests.account_scene import mine
 
 #: [open interest (contracts), mark, oracle, hourly funding, 24h notional volume]
 CAP = {"t_ms": 1_793_000_000_000, "ctx": {
@@ -211,9 +212,9 @@ def test_anything_else_is_refused(bad):
 def test_kept_in_the_profile_and_read_back_the_default_without(tmp_path):
     assert columns.load(tmp_path) == columns.default()
     columns.save(tmp_path, {"columns": [SQUEEZE], "phone": 0}, at_ms=5)
-    doc = json.loads((tmp_path / "profile.json").read_text())
+    doc = json.loads((mine(tmp_path) / "profile.json").read_text())
     assert doc["markets"]["set_at_ms"] == 5 and columns.load(tmp_path)["columns"][0]["name"] == "Squeeze watch"
-    (tmp_path / "profile.json").write_text(json.dumps({"markets": {"columns": "?"}}))
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"columns": "?"}}))
     assert columns.load(tmp_path) == columns.default()
 
 

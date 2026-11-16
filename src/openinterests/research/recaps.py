@@ -68,7 +68,7 @@ def write(root, doc: dict, *, at_ms: int) -> dict:
     with profile.locked(root):                              # under `profile.json`'s one lock, every other key kept
         was = profile._doc(root)
         kept = was.get("notifications") if isinstance(was.get("notifications"), dict) else {}
-        profile._atomic(Path(root) / profile.PROFILE,
+        profile._atomic(profile.profile_path(root),
                         {**was, "notifications": {**n, **({FORMER: kept[FORMER]} if FORMER in kept else {})}})
     return n
 

@@ -35,7 +35,7 @@ def is_manual(r) -> bool:
 
 
 def folder(root) -> Path:
-    return Path(root) / recs.DIR / recs.MANUAL
+    return recs.manual_dir(root)
 
 
 def read(root) -> list:

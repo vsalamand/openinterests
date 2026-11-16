@@ -14,6 +14,7 @@ from openinterests.research import recommendations_telegram as rt
 from openinterests.research.machine.l4.approved_order import millisecondes
 from openinterests.research.momentum_breakout import profile, trader
 from tests.profile_scene import set_profile
+from tests.account_scene import mine
 
 NOW = 1_793_000_000_000                                     # 2026-10-26, the scenes' clock
 
@@ -30,7 +31,7 @@ def test_a_manual_record_is_kept_apart_in_the_contract_s_form_without_strategy(t
     assert m["schema"] == recs.SCHEMA and m["origin"] == "manual" and "strategy" not in m
     assert m["ends"] == {"contract": True, "fails": []} and m["valid_until_ms"] == recs.NO_END_MS
     assert (m["order"], m["target"]) == ({"kind": "limit", "price": "100"}, {"price": "101", "kind": "price"})
-    assert recs.path_of(tmp_path, m["id"]) == tmp_path / "recommendations" / "manual" / f"{m['id']}.json"
+    assert recs.path_of(tmp_path, m["id"]) == mine(tmp_path) / "recommendations" / "manual" / f"{m['id']}.json"
     #: NO READER OF THE RECOMMENDATIONS TAKES IT FOR ONE: the Notifier, the lists and the open ones read `recs.read`
     assert recs.read(tmp_path) == [] and recs.open_ones(tmp_path, NOW) == []
     assert manual.read(tmp_path) == [m] and manual.live(tmp_path, "AVAX") == m

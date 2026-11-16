@@ -15,6 +15,7 @@ import pytest
 from tests.test_asset_idea_list import _desk_scene
 from tests.test_asset_page import Served, browser  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.account_scene import mine
 
 OPEN = '.idea [aria-expanded="true"]'
 
@@ -36,7 +37,7 @@ def _followed(srv, browser, path):
 @pytest.mark.parametrize("idea, says", [("avax-long", None), ("gone", "Idea not found")])
 def test_set_my_risk_carries_the_page_s_idea_and_column_back(tmp_path, sdk_types, browser, idea, says):
     s, _short = _desk_scene(tmp_path)
-    (s.root / "profile.json").unlink()                      # the risk profile not complete: « Set my risk » shown
+    (mine(s.root) / "profile.json").unlink()                      # the risk profile not complete: « Set my risk » shown
     srv = Served(s, tmp_path)
     path = f"/asset/avax/?from=ideas&idea={idea}"
     p, asked = _followed(srv, browser, path)
@@ -58,7 +59,7 @@ def test_the_link_holds_the_way_back_before_any_click(tmp_path, sdk_types, brows
     the link had no click to complete it — the bare asset was the way back, and its first idea open. The link holds the
     page's address as soon as it is reached."""
     s, _short = _desk_scene(tmp_path)
-    (s.root / "profile.json").unlink()
+    (mine(s.root) / "profile.json").unlink()
     srv = Served(s, tmp_path)
     p = browser.new_page(viewport={"width": 1280, "height": 860})
     p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())

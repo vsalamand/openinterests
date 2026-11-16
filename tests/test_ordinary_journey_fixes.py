@@ -11,6 +11,7 @@ from decimal import Decimal as D
 import pytest
 
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.account_scene import mine
 
 SITE = "http://oi.test/"
 KINDS = {".js": "application/javascript", ".css": "text/css"}
@@ -38,7 +39,7 @@ def _site(pw, width, files):
 def test_the_trade_block_opens_set_my_risk_with_its_way_back(tmp_path, sdk_types):
     from tests.test_asset_page import scene
     s = scene(tmp_path)
-    (s.root / "profile.json").unlink()
+    (mine(s.root) / "profile.json").unlink()
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     #: AND IT CARRIES THE PAGE AS IT WAS, ITS IDEA TOO, WHEN FOLLOWED (`data-back`; tests/test_detour_returns_to_the_idea.py)
     assert ('<a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a>'

@@ -12,6 +12,7 @@ import pytest
 from openinterests.research.momentum_breakout import columns, markets_filters
 from openinterests.research.momentum_breakout import pages as mpages
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
+from tests.account_scene import mine
 
 H4 = 4 * 3_600_000
 STRATS = [{"id": "spot-bid-breakout", "name": "Spot bid · Breakout", "sub": "Long · 4H"},
@@ -54,7 +55,7 @@ def test_a_kept_profile_opens_byte_for_byte_as_before(tmp_path):
                  "where": [{"metric": "price_change", "op": "below", "v": ["0"], "window": "24h"},
                            {"metric": "oi_change", "op": "above", "v": ["0"], "window": "24h"}]}]}}},
             "views_set_at_ms": 6, "scope": NO_FILTER, "scope_set_at_ms": 7}
-    (tmp_path / "profile.json").write_text(json.dumps({"markets": kept}))
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": kept}))
     got = columns.load(tmp_path)
     assert got["view"] == "pxoi" and got["columns"] == kept["columns"]
     assert got["custom"]["pxoi"]["columns"] == kept["views"]["custom"]["pxoi"]["columns"]

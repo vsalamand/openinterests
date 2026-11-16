@@ -14,6 +14,7 @@ from openinterests.research.momentum_breakout import ui
 from tests.test_asset_idea_list import LONG, _desk_scene, _take
 from tests.test_asset_page import Served, browser  # noqa: F401 — the fixture
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.account_scene import mine
 
 pytestmark = [pytest.mark.render, pytest.mark.journey]
 OPEN = '.idea [aria-expanded="true"]'
@@ -71,7 +72,7 @@ def test_the_list_follows_the_user_s_filters_the_address_s_first(tmp_path, sdk_t
     import json
     from openinterests.research.momentum_breakout import idea_list
     s, _short = _desk_scene(tmp_path)
-    f = s.root.joinpath(*idea_list.FOLLOWING_FILE)
+    f = mine(s.root).joinpath(*idea_list.FOLLOWING_FILE)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"following": [LONG], "at": "2026-11-15T00:00:00Z"}))
     srv = Served(s, tmp_path)
@@ -209,7 +210,7 @@ def test_the_list_says_no_ideas_when_the_strategies_followed_leave_none(tmp_path
     import json
     from openinterests.research.momentum_breakout import idea_list
     s, _short = _desk_scene(tmp_path)
-    f = s.root.joinpath(*idea_list.FOLLOWING_FILE)
+    f = mine(s.root).joinpath(*idea_list.FOLLOWING_FILE)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"following": [], "at": "2026-11-15T00:00:00Z"}))
     srv = Served(s, tmp_path)

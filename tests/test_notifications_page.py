@@ -13,6 +13,7 @@ import pytest
 
 from openinterests.research import recaps
 from tests.test_momentum_profile import _call, _desk
+from tests.account_scene import mine
 
 SITE = "http://oi.test/"
 
@@ -78,7 +79,7 @@ def test_the_endpoint_writes_profile_json_only_and_never_an_activation(tmp_path)
     finally:
         server.shutdown()
     assert act.read_text() == '{"strategy": "fade", "state": "active"}\n'
-    assert set(json.loads((tmp_path / "profile.json").read_text())) == {"notifications"}
+    assert set(json.loads((mine(tmp_path) / "profile.json").read_text())) == {"notifications"}
 
 
 @pytest.mark.render

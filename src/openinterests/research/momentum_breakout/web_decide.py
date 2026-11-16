@@ -53,6 +53,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+from openinterests.research.momentum_breakout import account_files
+from openinterests.research.momentum_breakout.account_files import mine
+
 
 def _said() -> str:
     """« Testnet » or « Mainnet »: the circuit's network, as the pages and the messages say it (Mainnet readiness
@@ -170,7 +173,7 @@ _PREPARING = ("to_decide", "confirming", "not_proposed")
 #: ONE PRESS SENDS THE FIGURES SHOWN (§0octies): the block's quote, named
 PLACE_ASSET_PATH = "/api/asset/place"
 #: WHAT MARKETS SAYS OF EACH MARKET, written by the minute's render for the asset's page (`pages.render_live`)
-MARKET_STATES = "markets-states.json"
+MARKET_STATES = account_files.MARKET_STATES              # the account's (plan A2, lot L2)
 
 
 def _sig(html: str, ident: str) -> str:
@@ -1199,7 +1202,7 @@ class Desk:
         now_ms = int(self.clock() * 1000)
         cap, bases, extra, left = self._left_table(root, now_ms, per=False)
         try:
-            seen = json.loads((root / MARKET_STATES).read_text())
+            seen = json.loads((mine(root) / MARKET_STATES).read_text())
         except (OSError, ValueError):
             seen = {}
         states, hrefs = dict(seen.get("words") or {}), dict(seen.get("hrefs") or {})
@@ -1255,7 +1258,7 @@ class Desk:
         now_ms = int(self.clock() * 1000)
         cap, _bases, _extra, (table, per) = self._left_table(root, now_ms)
         try:
-            seen = json.loads((root / MARKET_STATES).read_text())
+            seen = json.loads((mine(root) / MARKET_STATES).read_text())
         except (OSError, ValueError):
             seen = {}
         try:
@@ -1431,7 +1434,7 @@ class Desk:
         """THE STRATEGY'S TRADE A MARKET HOLDS, as the minute's render wrote it (`markets-states.json`): a plan to
         decide, its order or its position; None."""
         try:
-            return (json.loads((Path(self.service._momentum) / MARKET_STATES).read_text()).get("plans") or {}).get(coin)
+            return (json.loads((mine(self.service._momentum) / MARKET_STATES).read_text()).get("plans") or {}).get(coin)
         except (OSError, ValueError, AttributeError):
             return None
 
@@ -1691,7 +1694,7 @@ class Desk:
         if not listing:
             return html, opened, None
         try:
-            states = dict(json.loads((root / MARKET_STATES).read_text()).get("words") or {})
+            states = dict(json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {})
         except (OSError, ValueError):
             states = {}
         return html, opened, idea_list.section(ideas[0], table, strategies=ideas[1], states=states, untraded=ideas[2],
@@ -3030,6 +3033,13 @@ def _handler(desk: Desk):
 
         def log_message(self, fmt, *args):            # quiet: no request lines in the journal
             return
+
+        def handle_one_request(self):
+            #: EACH REQUEST NAMES ITS ACCOUNT, ITS FILES WITH IT (plan A2, lots L1–L2): the trader's until a session
+            #: names it (`account_of(request)`, lot L3)
+            from .account_files import account
+            with account(desk._account()):
+                return super().handle_one_request()
 
         def _send(self, code, body):
             data = json.dumps(body).encode()

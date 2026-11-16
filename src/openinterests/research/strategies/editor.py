@@ -651,7 +651,7 @@ def page(root, path: str) -> "str | None":
     from . import playbook
     try:
         from openinterests.research.momentum_breakout import pages as mb_pages, profile as mb_profile
-        ctx = ui.account(mb_pages.trader_account(root), mb_profile.risk_steps(root))
+        ctx = ui.account(mb_pages.trader_account(root), lambda: mb_profile.risk_steps(root))
     except Exception:                                   # noqa: BLE001 — no chip rather than no page
         ctx = contextlib.nullcontext()
     with ctx:
@@ -669,6 +669,13 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
     class API(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             return
+
+        def handle_one_request(self):
+            #: EACH REQUEST NAMES ITS ACCOUNT, ITS FOLLOWS AND ITS PROFILE WITH IT (plan A2, lot L2): the trader's until a
+            #: session names it (lot L3)
+            from openinterests.research.momentum_breakout import account_files as af
+            with af.account(af.configured(editor.root)):
+                return super().handle_one_request()
 
         def _send(self, code, body):
             data = json.dumps(body, default=str).encode()

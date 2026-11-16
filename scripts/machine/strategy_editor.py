@@ -196,6 +196,8 @@ def main(argv=None) -> int:
     a.add_argument("--port", type=int, default=8790)
     args = a.parse_args(argv)
     root = Path(os.environ["OI_MOMENTUM_DIR"])
+    from openinterests.research.momentum_breakout import account_files
+    account_files.refuse_bare_layout(root)             # personal files left at the bare root: no start (A2, L2)
     #: THE STORE IS NEVER SEEDED IN SERVICE (timeframe mandate §5, lot 6): Momentum's v1–v6 are in it already
     log.info("strategy store at %s", root / store.ROOT_NAME)
     pacer = cd.pacer_for(root, "strategy-editor")

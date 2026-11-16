@@ -22,6 +22,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import chart, market, ui
+from .account_files import mine
 from .record import ms
 
 D = Decimal
@@ -45,7 +46,7 @@ def fills(root, address, journal, *, read=None) -> dict:
     """{oid: [fill, …]} of our orders: the kept ones, completed by one read when
     the executor's journal holds a filled order not yet known. Unreadable: the
     kept ones only."""
-    path = Path(root) / FILLS_FILE if root else None
+    path = mine(root) / FILLS_FILE if root else None   # the account's (`account_files`, plan A2, lot L2)
     kept = {}
     if path is not None:
         try:
@@ -62,6 +63,7 @@ def fills(root, address, journal, *, read=None) -> dict:
                     if x not in kept[int(x["oid"])]:
                         kept[int(x["oid"])].append(x)
             if path is not None:
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps({str(k): v for k, v in kept.items()}))
         except Exception:                               # noqa: BLE001
             pass
@@ -81,11 +83,12 @@ def _read_funding(address, start_ms, *, timeout=8) -> list:
         return json.loads(r.read())
 
 
-def funding(root, address, *, until_ms: int, now_ms: int, read=None) -> "list | None":
+def funding(folder, address, *, until_ms: int, now_ms: int, read=None) -> "list | None":
     """THE FUNDING THE ACCOUNT REALLY PAID OR RECEIVED (swing product mandate, lot 4): Hyperliquid's `userFunding`
-    rows, kept in `web-funding.json` and read on, page by page, from where the last read stopped — only when a
-    trade ended after it (`until_ms`). Unreadable and not covered: None, the net unknown — never zero."""
-    path = Path(root) / FUNDING_FILE if root else None
+    rows, kept in `web-funding.json` in the account's `folder` and read on, page by page, from where the last read
+    stopped — only when a trade ended after it (`until_ms`). Unreadable and not covered: None, the net unknown — never
+    zero."""
+    path = Path(folder) / FUNDING_FILE if folder else None
     kept = {"rows": [], "next_ms": 0, "read_at_ms": -1}
     if path is not None:
         try:
@@ -110,6 +113,7 @@ def funding(root, address, *, until_ms: int, now_ms: int, read=None) -> "list | 
     kept = {"rows": rows, "next_ms": start, "read_at_ms": now_ms}
     if path is not None:
         try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(kept))
         except OSError:
             pass
@@ -192,7 +196,7 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
     if not address:
         return None
     post = post or _post
-    path = Path(root) / MARGIN_FILE if root else None
+    path = mine(root) / MARGIN_FILE if root else None
     try:
         kept = json.loads(path.read_text()) if path else {}
     except (OSError, ValueError):
@@ -257,6 +261,7 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
                 out["tps"].setdefault(o["coin"], []).append({"px": D(str(o["limitPx"])), "sz": D(str(o["sz"]))})
     if path:
         try:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(kept))
         except OSError:
             pass
@@ -945,7 +950,7 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     journal = log
     #: THE FUNDING REALLY PAID (lot 4), read on only when a trade closed after the last read
     last = max(closes.values(), default=0)
-    funding_rows = funding(root, address, until_ms=last, now_ms=last, read=read_funding) if root and last else None
+    funding_rows = funding(mine(root), address, until_ms=last, now_ms=last, read=read_funding) if root and last else None
     #: EACH CLOSED TRADE'S NET (lot 4), from its fills and the funding really paid
     nets = {}
     for v in (v for plan in listed for v in market.trade_views(plan)):

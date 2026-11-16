@@ -21,6 +21,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
+ACCT = "momentum-breakout/testnet/accounts/0x" + "c3" * 20
 #: the production tree, in miniature: (path, kept?)
 TREE = {
     "momentum-breakout/strategies/activations.jsonl": True,
@@ -52,10 +53,17 @@ TREE = {
     "momentum-breakout/charts/76.png": False,
     "momentum-breakout/context/daily-2026-10-15.json": False,
     "momentum-breakout/reads/priority.json": False,
-    "momentum-breakout/web-fills.json": False,
-    "momentum-breakout/web-funding.json": False,
     "momentum-breakout/web-funding-rates.json": False,
-    "momentum-breakout/profile-account.json": False,
+    # an account's own files, under its address (plan A2, lot L2): its settings kept, its caches not
+    f"{ACCT}/profile.json": True,
+    f"{ACCT}/strategies/following.json": True,
+    f"{ACCT}/recommendations/manual/manual-BTC-1.json": True,
+    f"{ACCT}/recommendations/manual/drafts/BTC.json": True,
+    f"{ACCT}/recommendations/ttttt--INJ.events.jsonl": True,
+    f"{ACCT}/web-portfolio.json": True,
+    f"{ACCT}/web-fills.json": False,
+    f"{ACCT}/web-funding.json": False,
+    f"{ACCT}/profile-account.json": False,
     "momentum-breakout/positioning.json": False,
     "paper/site/index.html": False,
     "alerts/openinterests-paper.service.said": False,

@@ -11,6 +11,7 @@ import pytest
 
 from openinterests.research import recaps
 from tests.test_recommendations_telegram import ETH, SOL, Scene, a_short
+from tests.account_scene import mine
 
 H, M = 3_600_000, 60_000
 CLOSE = "2026-10-10T12:00:00.000Z"                     # 14:00 Paris, Saturday
@@ -150,7 +151,7 @@ def test_an_unselected_day_sends_nothing(tmp_path):
 
 def former_left_out(root, *ids, **prefs):
     """A per-strategy « In recaps » list saved before 2026-11-14, as `profile.json` holds it."""
-    (root / "profile.json").write_text(json.dumps({"notifications": dict({"mode": "close"}, **prefs,
+    (mine(root) / "profile.json").write_text(json.dumps({"notifications": dict({"mode": "close"}, **prefs,
                                                                          excluded=list(ids))}))
 
 

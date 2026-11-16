@@ -21,6 +21,7 @@ from openinterests.research import ideas, recaps
 from openinterests.research.momentum_breakout import asset_page, columns, idea_card
 from openinterests.research.strategies import editor, library, playbook, store
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.account_scene import mine
 
 #: A VARIATION WRITTEN WITH AN ARROW: an arrow before a figure (« ↓ 3.2% », « ↑ 0.04% »)
 ARROWED = re.compile(r"[↑↓]\s*[+−-]?\d")
@@ -124,11 +125,11 @@ def test_a_followed_strategy_is_in_the_recaps_by_the_global_preference_its_store
     preference — the stored list is not read, and stays in `profile.json` as written."""
     stored = {"mode": "close", "times": [], "days": list(recaps.DAYS), "excluded": ["short-build-up-breakdown"],
               "set_at_ms": 7}
-    (root / "profile.json").write_text(json.dumps({"notifications": stored}))
+    (mine(root) / "profile.json").write_text(json.dumps({"notifications": stored}))
     assert "short-build-up-breakdown" in store.following(root)
     [text] = _sent(root)
     assert text.splitlines()[0] == "<b>New ideas · 4H close 13:00</b>" and "BTC" in text and "AVAX" in text
-    assert json.loads((root / "profile.json").read_text())["notifications"] == stored
+    assert json.loads((mine(root) / "profile.json").read_text())["notifications"] == stored
 
 
 def test_at_chosen_times_the_followed_strategies_ride_on_the_global_slot(root, monkeypatch):
@@ -141,14 +142,14 @@ def test_at_chosen_times_the_followed_strategies_ride_on_the_global_slot(root, m
 
 
 def test_saving_the_page_never_erases_a_stored_list_and_never_writes_one(root):
-    (root / "profile.json").write_text(json.dumps({"notifications": {"mode": "close", "excluded": ["fade"]}}))
+    (mine(root) / "profile.json").write_text(json.dumps({"notifications": {"mode": "close", "excluded": ["fade"]}}))
     doc = recaps.write(root, {"mode": "times", "times": ["08:00"], "excluded": ["other"]}, at_ms=5)
     assert "excluded" not in doc and "excluded" not in recaps.read(root)
-    assert json.loads((root / "profile.json").read_text())["notifications"]["excluded"] == ["fade"]
+    assert json.loads((mine(root) / "profile.json").read_text())["notifications"]["excluded"] == ["fade"]
     fresh = root / "fresh"
     fresh.mkdir()
     recaps.write(fresh, {"mode": "close", "excluded": ["other"]}, at_ms=5)
-    assert "excluded" not in json.loads((fresh / "profile.json").read_text())["notifications"]
+    assert "excluded" not in json.loads((mine(fresh) / "profile.json").read_text())["notifications"]
 
 
 def test_unfollow_out_of_library_followed_no_notification_its_ideas_in_markets_orders_and_positions_untouched(root):
@@ -159,7 +160,8 @@ def test_unfollow_out_of_library_followed_no_notification_its_ideas_in_markets_o
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text)
     outside = lambda: {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))  # noqa: E731
-                       if p.is_file() and p.relative_to(root).parts[0] != store.ROOT_NAME}
+                       if p.is_file() and p.relative_to(root).parts[0] != store.ROOT_NAME
+                       and not p.is_relative_to(mine(root) / store.ROOT_NAME)}
     before = outside()
     assert editor.Editor(root).unfollow("short-build-up-breakdown")["followed"] is False
     assert outside() == before                                              # no order, no position, no idea touched

@@ -9,6 +9,7 @@ import json
 import pytest
 
 from openinterests.research.momentum_breakout import account_history as ah, network
+from tests.account_scene import mine
 
 PERIOD = {"accountValueHistory": [[1, "10.0"]], "pnlHistory": [[1, "0.0"]], "vlm": "0.0"}
 ANSWER = [[p, PERIOD] for p in ah.PERIODS]
@@ -128,10 +129,11 @@ def test_each_network_keeps_its_own_caches_never_at_the_root(tmp_path, net):
                   userFunding=[])
     for reader in (ah.portfolio, ah.account_fills, ah.ledger, ah.funding):
         reader(tmp_path, net, "0xabc", now_ms=100_000, read=read)
-    assert sorted(p.name for p in (tmp_path / net).iterdir()) == sorted(
-        [ah.PORTFOLIO_FILE, ah.FILLS_FILE, ah.LEDGER_FILE, "web-funding.json"])
-    assert [p.name for p in tmp_path.iterdir()] == [net]
-    assert json.loads((tmp_path / net / ah.FILLS_FILE).read_text())["rows"] == [_fill(1, 1)]
+    #: AND THE ACCOUNT'S OWN, UNDER ITS ADDRESS (plan A2, lot L2)
+    assert sorted(str(p.relative_to(mine(tmp_path, net))) for p in mine(tmp_path, net).rglob("*.json")) == sorted(
+        [ah.PORTFOLIO_FILE, ah.FILLS_FILE, ah.LEDGER_FILE, "portfolio/web-funding.json"])
+    assert [p.name for p in tmp_path.iterdir()] == [net] and [p.name for p in (tmp_path / net).iterdir()] == ["accounts"]
+    assert json.loads((mine(tmp_path, net) / ah.FILLS_FILE).read_text())["rows"] == [_fill(1, 1)]
 
 
 def test_the_default_reader_is_the_network_s(monkeypatch):
