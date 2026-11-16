@@ -147,7 +147,8 @@ class SessionStore:
                 return None
             record["seen"] = int(now)
             self._save(doc)
-            return record["address"]
+            #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
+            return record["address"] if record.get("expires", 0) > self.clock() else None
 
     def close(self, token) -> bool:
         """Sign out here: this session ends. True if it was open."""

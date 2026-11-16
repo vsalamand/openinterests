@@ -303,3 +303,24 @@ def test_a_refused_sign_in_opens_no_session(eth, signin, clock, tmp_path):
     with pytest.raises(siwe.Refused):
         siwe.sign_in(signin, store, text, sign(thief, text))
     assert not (tmp_path / "sessions.json").exists() or (tmp_path / "sessions.json").read_text() == "{}"
+
+
+def test_the_signed_expiration_time_is_enforced_even_if_the_stored_end_is_later(eth, signin, clock):
+    """Codex adversarial review of 82631443: the end stored and the end signed are one instant; either passed refuses."""
+    Account, sign = eth
+    me = Account.create()
+    text = signin.challenge(me.address, ARBITRUM)
+    nonce = text.split("Nonce: ")[1].split("\n")[0]
+    message, end = signin.nonces._issued[nonce]
+    signin.nonces._issued[nonce] = (message, end + 60)         # a stored end later than the one signed
+    clock.t += siwe.NONCE_S                                      # the signed Expiration Time has passed
+    assert refused(signin, text, sign(me, text)) == "expired"
+
+
+def test_the_stored_end_is_the_one_written_in_the_message(eth, signin):
+    Account, _sign = eth
+    me = Account.create()
+    text = signin.challenge(me.address, ARBITRUM)
+    nonce = text.split("Nonce: ")[1].split("\n")[0]
+    written = text.split("Expiration Time: ")[1].strip()
+    assert signin.nonces._issued[nonce][1] == siwe._epoch(written)

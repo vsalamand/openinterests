@@ -85,8 +85,9 @@ class Nonces:
         self.clock, self.limit = clock, limit
         self._issued, self._lock = {}, threading.Lock()
 
-    def issue(self, make) -> str:
-        """A new nonce, stored with the message `make(nonce)` builds for it; Busy at the limit."""
+    def issue(self, make, end: float) -> str:
+        """A new nonce, stored with the message `make(nonce)` builds for it and the end that message signs; Busy at
+        the limit. ONE END, the one written in the message (Codex adversarial review of 82631443)."""
         nonce = secrets.token_hex(16)
         message = make(nonce)
         with self._lock:
@@ -94,7 +95,7 @@ class Nonces:
             self._issued = {n: v for n, v in self._issued.items() if v[1] > now}
             if len(self._issued) >= self.limit:
                 raise Busy()
-            self._issued[nonce] = (message, now + NONCE_S)
+            self._issued[nonce] = (message, end)
         return nonce
 
     def take(self, nonce) -> "tuple | None":
@@ -140,7 +141,7 @@ class SignIn:
                 f"Expiration Time: {_stamp(now + NONCE_S)}"]))
             return built[0]
 
-        self.nonces.issue(make)
+        self.nonces.issue(make, now + NONCE_S)
         return built[0]
 
     def proof(self, message, signature) -> "tuple[str, int]":
@@ -156,7 +157,9 @@ class SignIn:
             raise Refused("nonce")
         text, end = issued
         now = self.clock()
-        if end <= now:
+        #: THE END STORED AND THE END SIGNED, both enforced: they are one instant (`challenge`), and either passed is
+        #: an expired challenge (Codex adversarial review of 82631443)
+        if end <= now or _epoch(m["expires"]) <= now:
             raise Refused("expired")
         if m["domain"] != self.domain:
             raise Refused("domain")

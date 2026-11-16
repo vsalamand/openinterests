@@ -217,14 +217,14 @@ def test_the_session_cookie_is_host_only_http_only_secure_and_strict():
 
 def test_a_nonce_is_alphanumeric_long_and_never_repeated(clock):
     nonces = siwe.Nonces(clock=clock)
-    issued = {nonces.issue(lambda n: f"message {n}") for _ in range(200)}
+    issued = {nonces.issue(lambda n: f"message {n}", clock.t + siwe.NONCE_S) for _ in range(200)}
     assert len(issued) == 200
     assert all(n.isalnum() and n.isascii() and len(n) >= 16 for n in issued)
 
 
 def test_a_nonce_is_taken_once(clock):
     nonces = siwe.Nonces(clock=clock)
-    n = nonces.issue(lambda n: f"message {n}")
+    n = nonces.issue(lambda n: f"message {n}", clock.t + siwe.NONCE_S)
     assert nonces.take(n) == (f"message {n}", clock.t + siwe.NONCE_S)
     assert nonces.take(n) is None
     assert nonces.take("never-issued") is None
@@ -232,11 +232,11 @@ def test_a_nonce_is_taken_once(clock):
 
 def test_expired_nonces_are_pruned_and_their_number_is_bounded(clock):
     nonces = siwe.Nonces(clock=clock, limit=3)
-    first = [nonces.issue(lambda n: n) for _ in range(3)]
+    first = [nonces.issue(lambda n: n, clock.t + siwe.NONCE_S) for _ in range(3)]
     with pytest.raises(siwe.Busy):
-        nonces.issue(lambda n: n)
+        nonces.issue(lambda n: n, clock.t + siwe.NONCE_S)
     clock.t += siwe.NONCE_S
-    nonces.issue(lambda n: n)
+    nonces.issue(lambda n: n, clock.t + siwe.NONCE_S)
     assert all(nonces.take(n) is None for n in first)
 
 
@@ -301,4 +301,17 @@ def test_expiry_is_judged_after_the_read_on_the_fast_path_too(store, clock, monk
         clock.t += 2                               # the read took long enough to cross the expiry
         return doc
     monkeypatch.setattr(store, "_load", slow_load)
+    assert store.resolve(token) is None
+
+
+def test_a_session_whose_refresh_write_spans_the_expiry_is_refused(store, clock, monkeypatch):
+    """Codex adversarial review of 82631443: the write refreshing `seen` crossed the expiry and the address came back."""
+    token = store.open(A1, chain_id=42161)
+    clock.t += S.SESSION_S - 1
+    real = store._save
+
+    def slow_save(doc):
+        real(doc)
+        clock.t += 2
+    monkeypatch.setattr(store, "_save", slow_save)
     assert store.resolve(token) is None
