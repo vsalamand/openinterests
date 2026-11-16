@@ -1,0 +1,211 @@
+"""THE SIGNED-IN SESSION — beta Mainnet mandate (rev. 3) §4.2, §5, §9.1; code home §10.3 (`account/`).
+
+A session opens only after `siwe.SignIn.verify` has recovered the address from a wallet signature, and it is bound to
+that address (EIP-4361: « sessions MUST be bound to the address »). The server never believes an address sent by the
+page: a route learns who asks from `account_of` alone. Three gestures stay distinct (§5): signing out closes ONE
+session (`close`); an account change, a wallet disconnect or a network change in the wallet closes EVERY session of
+the address (`close_all`); revoking the trading agent is a wallet signature on Hyperliquid, not done here.
+
+The token is opaque (`secrets.token_urlsafe`), handed to the browser once in an HttpOnly cookie; only its SHA-256 is
+written, so a read of the file opens no session. One JSON file, written atomically (temp file + `os.replace`, mode
+0600) under an `flock` on a sibling lock file — the pattern of `web_decide.Sessions` and `profile.locked`, not
+imported from them: one writer at a time, across threads and processes."""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import time
+from collections.abc import Mapping
+from contextlib import contextmanager
+from pathlib import Path
+
+#: HOW LONG A SESSION LIVES, ABSOLUTE FROM ITS OPENING — the mandate fixes none; 7 days, then the wallet signs again.
+#: Absolute, not sliding: a stolen cookie dies on a date its use cannot push back.
+SESSION_S = 7 * 86400
+#: `seen` is refreshed at most once a minute: the last-seen date for Settings' sessions, without a write per request.
+SEEN_EVERY_S = 60
+
+#: THE COOKIE THE ROUTES MUST SET. `__Host-` makes the browser itself refuse it without Secure, with a Domain or
+#: with a Path other than / — the « cookie of this single host » of §9.1.
+COOKIE_NAME = "__Host-oi_session"
+COOKIE_ATTRIBUTES = {
+    "HttpOnly": "no script of the page — ours or one injected — can read the token (§5: a page script is the risk)",
+    "Secure": "sent over HTTPS only, never in clear on the network; required by the __Host- prefix",
+    "SameSite=Strict": "never sent on a request another site starts: no cross-site request acts as the account",
+    "Path=/": "one session for the whole app, as the __Host- prefix requires; no Domain, so no subdomain sees it",
+}
+
+_ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
+
+
+def address_of(value) -> str:
+    """`value` as a lower-case 0x address, or ValueError: the one form a session and its records carry."""
+    if not isinstance(value, str) or not _ADDRESS.fullmatch(value):
+        raise ValueError(f"not an address: {value!r}")
+    return value.lower()
+
+
+def digest(token: str) -> str:
+    """What is written of a token: its SHA-256. The token is 256 bits of randomness, so no salt and no slow hash."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class StoreUnreadable(Exception):
+    """The session store exists and cannot be read: nothing may be written over it."""
+
+
+class SessionStore:
+    """The sessions, on disk: {sha256(token): {address, chain_id, created, seen, expires}}."""
+
+    def __init__(self, path, *, clock=time.time):
+        self.path, self.clock = Path(path), clock
+        self._lockfile = self.path.with_name(self.path.name + ".lock")
+
+    @contextmanager
+    def _locked(self):
+        """The whole read-change-write under one `flock`: two opens of the lock file exclude each other, in one
+        process too (each call opens its own descriptor). Never nested."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._lockfile.open("a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(f, fcntl.LOCK_UN)
+
+    def _load(self) -> dict:
+        """The store as written; empty only when it was never written. A store that exists and cannot be read is
+        StoreUnreadable, never an empty one: a write after it would replace every other session (Codex adversarial
+        review of 6e4544c1)."""
+        try:
+            doc = json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as exc:
+            raise StoreUnreadable(f"the session store cannot be read ({type(exc).__name__})") from None
+        if not isinstance(doc, dict):
+            raise StoreUnreadable("the session store is not an object")
+        return doc
+
+    def _save(self, doc: dict) -> None:
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps(doc, sort_keys=True))
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.path)
+
+    def _live(self, doc: dict, now: float) -> dict:
+        return {h: s for h, s in doc.items() if isinstance(s, dict) and s.get("expires", 0) > now}
+
+    def open(self, address, *, chain_id: int) -> str:
+        """A new session for `address` (already proved by a signature), its token returned once and never kept.
+        Expired sessions are pruned on the way."""
+        address = address_of(address)
+        token = secrets.token_urlsafe(32)
+        with self._locked():
+            now = int(self.clock())
+            doc = self._live(self._load(), now)
+            doc[digest(token)] = {"address": address, "chain_id": int(chain_id), "created": now, "seen": now,
+                                  "expires": now + SESSION_S}
+            self._save(doc)
+        return token
+
+    def resolve(self, token) -> "str | None":
+        """The lower-case address of a live session, or None — unknown, closed or expired. An expired one is pruned;
+        `seen` is refreshed at most every SEEN_EVERY_S."""
+        if not isinstance(token, str) or not token:
+            return None
+        key = digest(token)
+        try:
+            record = self._load().get(key)
+        except StoreUnreadable:
+            return None                     # unread is nobody: a page answers as signed out, nothing is written
+        if not isinstance(record, dict):
+            return None
+        #: EVERY EXPIRY IS JUDGED AT THE MOMENT OF USE — the clock read after the store, on every path (Codex
+        #: adversarial reviews of 6c7b3ba9 and efc0e0eb): a read or a lock that spans the expiry never lets it pass
+        now = self.clock()
+        live = record.get("expires", 0) > now
+        if live and now - record.get("seen", 0) < SEEN_EVERY_S:
+            return record["address"]
+        with self._locked():
+            try:
+                doc = self._load()
+            except StoreUnreadable:
+                return None
+            #: THE EXPIRY JUDGED NOW, after the lock: a request that waited for it is judged when it got it, never
+            #: when it asked (Codex adversarial review of 6c7b3ba9)
+            now = self.clock()
+            record = doc.get(key)
+            if not isinstance(record, dict):
+                return None
+            if record.get("expires", 0) <= now:
+                self._save(self._live(doc, now))
+                return None
+            record["seen"] = int(now)
+            self._save(doc)
+            #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
+            return record["address"] if record.get("expires", 0) > self.clock() else None
+
+    def close(self, token) -> bool:
+        """Sign out here: this session ends. True if it was open."""
+        if not isinstance(token, str) or not token:
+            return False
+        with self._locked():
+            doc = self._load()
+            gone = doc.pop(digest(token), None)
+            if gone is not None:
+                self._save(self._live(doc, self.clock()))
+            return gone is not None
+
+    def close_all(self, address) -> int:
+        """Every session of `address` ends — sign out everywhere, and what an account change, a disconnect or a
+        network change in the wallet triggers (§4.2). Other addresses keep theirs. The number closed."""
+        address = address_of(address)
+        with self._locked():
+            doc = self._load()
+            kept = {h: s for h, s in doc.items() if not (isinstance(s, dict) and s.get("address") == address)}
+            closed = len(doc) - len(kept)
+            if closed:
+                self._save(self._live(kept, self.clock()))
+            return closed
+
+
+def _cookie_values(header: str, name: str) -> list:
+    values = []
+    for part in header.split(";"):
+        key, sep, value = part.strip().partition("=")
+        if sep and key.strip() == name:
+            values.append(value.strip())
+    return values
+
+
+def account_of(headers_or_cookie, store: SessionStore) -> "str | None":
+    """WHO ASKS — the only way a route learns it: the lower-case address of the session named by the session cookie,
+    or None. Takes the request's headers (any mapping; the Cookie header found whatever its case) or the Cookie
+    header's value itself. Reads nothing else: an address, an account or any other header the page sends is never
+    believed (§4.2). Two session cookies in one request — a cookie planted beside ours — resolve to nobody."""
+    header = headers_or_cookie
+    if isinstance(headers_or_cookie, Mapping):
+        found = [v for k, v in headers_or_cookie.items() if isinstance(k, str) and k.lower() == "cookie"]
+        header = "; ".join(v for v in found if isinstance(v, str))
+    if not isinstance(header, str) or not header:
+        return None
+    values = _cookie_values(header, COOKIE_NAME)
+    if len(values) != 1 or not values[0]:
+        return None
+    return store.resolve(values[0])
+
+
+def set_cookie(token: str) -> str:
+    """The Set-Cookie value that hands `token` to the browser, with every attribute of COOKIE_ATTRIBUTES."""
+    return "; ".join([f"{COOKIE_NAME}={token}", *COOKIE_ATTRIBUTES, f"Max-Age={SESSION_S}"])
+
+
+def clear_cookie() -> str:
+    """The Set-Cookie value that removes it (sign-out), with the same attributes: a __Host- cookie is only replaced by
+    one that carries them."""
+    return "; ".join([f"{COOKIE_NAME}=", *COOKIE_ATTRIBUTES, "Max-Age=0"])
