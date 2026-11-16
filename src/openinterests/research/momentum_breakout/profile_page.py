@@ -340,9 +340,10 @@ R.addEventListener("click",function(e){var c=e.target.closest("[data-fill]");if(
   .catch(function(){s.disabled=false;oiUI.toast(false,"Not saved","");});});
 //: BACK WHERE IT WAS OPENED FROM (revue 52, 2026-11-10: from the trade block, the asset and its preparation; from Risk,
 //: Risk), « from » a path of this site only — else Portfolio; its query kept as written, encoded or not (an idea's
-//: `:`, a HIP-3 market's: Codex's review of 7d217c56)
+//: `:`, a HIP-3 market's: Codex's review of 7d217c56); its path, once normalized, never two slashes — dot segments made
+//: `/asset/..//host` an external `//host` (Codex's review of 45808092)
 function from(){var f=new URLSearchParams(location.search).get("from")||"",u=null;try{u=new URL(f,location.origin);}catch(x){}
-  return u&&/^\/(?![\/\\])/.test(f)&&!/[\s\\]/.test(f)&&u.origin===location.origin&&/^\/[\w\/.:-]*$/.test(u.pathname)
+  return u&&/^\/(?![\/\\])/.test(f)&&!/[\s\\]/.test(f)&&u.origin===location.origin&&/^(\/[\w.:-]+)*\/?$/.test(u.pathname)
     ?u.pathname+u.search:"/portfolio/";}
 var bk=document.querySelector("[data-from]");if(bk&&new URLSearchParams(location.search).get("from"))bk.href=from();
 show(q);})();</script>"""

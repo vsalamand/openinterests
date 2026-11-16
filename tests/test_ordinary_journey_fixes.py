@@ -30,7 +30,7 @@ def _site(pw, width, files):
         r.fulfill(status=200 if body is not None else 404, body=body or "",
                   content_type=KINDS.get(path[path.rfind("."):], "text/html"))
     p.route(SITE + "**", route)
-    p.route(re.compile(r"https://.*"), lambda q: q.abort())
+    p.route(re.compile(r"https?://(?!oi\.test/).*"), lambda q: q.abort())
     p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)
     return b, p
 
@@ -62,6 +62,9 @@ def _set_page():
                                            "asset/xyz-tsla/?from=2&idea=xyz%3ATSLA-long-1"),
                                           ("//evil.test/x", "portfolio/"), ("/\\evil.test/x", "portfolio/"),
                                           ("/%2F%2Fevil.test/x", "portfolio/"), ("/\tevil.test", "portfolio/"),
+                                          #: DOT SEGMENTS NORMALIZED INTO `//host` (Codex's review of 45808092)
+                                          ("/asset/..//evil.test/", "portfolio/"), ("/a/./..//evil.test/x", "portfolio/"),
+                                          ("/.//evil.test/x", "portfolio/"), ("/..//evil.test/x", "portfolio/"),
                                           ("https://evil.test/x", "portfolio/"), (None, "portfolio/")])
 def test_set_my_risk_ends_where_it_was_opened_from_and_says_saved(given, lands):
     from urllib.parse import quote
