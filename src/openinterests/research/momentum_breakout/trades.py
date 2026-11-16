@@ -208,6 +208,9 @@ def book(root, address, *, coins=(), now_ms: int, post=None) -> "dict | None":
     from concurrent.futures import ThreadPoolExecutor
 
     def ask(body):
+        if root is not None:                            # THE MINUTE'S PAGES' BOOK READ, COUNTED (plan A3, lot 4a)
+            from . import candles
+            candles.page_read(root, body, "book")
         try:
             return post(body), None
         except Exception as exc:                        # noqa: BLE001 — said per DEX below

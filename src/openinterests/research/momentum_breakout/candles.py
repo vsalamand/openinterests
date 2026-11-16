@@ -206,6 +206,37 @@ def pacer_for(root, who: str, **kwargs) -> Pacer:
     return SharedPacer(Path(root) / "reads", who, **kwargs)
 
 
+#: THE PAGES' READS, COUNTED PER NETWORK (plan A3, lot 4a): every Hyperliquid read made for a page — the desk's display
+#: reads, those `/api/warm` keeps warm, the book's — counted (`count`, never waited for) in its network's own window,
+#: `<root>/reads/<network>/`, never in the one the capture, the engine and the facts spend from: a page never waits and
+#: never makes them wait. No ceiling yet (lot 4b, on this measure). Hyperliquid's documented weights: 2 these, 20 others
+LIGHT_INFO = ("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotClearinghouseState", "exchangeStatus")
+
+
+def page_read(root, body: dict, source: str) -> None:
+    """One page read counted under `source` in its network's window; never raises — a count never fails a read."""
+    from . import network
+    try:
+        SharedPacer(Path(root) / "reads" / network.current(), source).count(2 if body.get("type") in LIGHT_INFO else 20)
+    except Exception:                                   # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("a page read not counted", exc_info=True)
+
+
+def page_reads(root, net: str, day: str) -> dict:
+    """THE PAGES' UNITS PER MINUTE over a day's ledger, by source and all together — `{source: {median, peak,
+    minutes}}`, over the minutes it read in."""
+    import statistics
+    from collections import Counter, defaultdict
+    per: dict = defaultdict(Counter)
+    for line in (Path(root) / "reads" / net / f"reads-{day}.jsonl").read_text().splitlines():
+        x = json.loads(line)
+        for who in (x["who"], "all"):
+            per[who][int(x["t"] // 60)] += x["w"]
+    return {who: {"median": statistics.median(m.values()), "peak": max(m.values()), "minutes": len(m)}
+            for who, m in per.items()}
+
+
 def _num(text, what):
     try:
         value = Decimal(text)

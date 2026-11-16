@@ -386,6 +386,8 @@ class Service:
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
         if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
+            from ...momentum_breakout import candles as cd
+            cd.page_read(self._momentum, body, "display")        # A PAGE'S READ, COUNTED (plan A3, lot 4a)
             got = (now_ms, self._reader(body))
             self._testnet_seen[key] = got
         return got[1]
@@ -520,7 +522,9 @@ class Service:
         warming.add(key)
 
         def job():
+            from ...momentum_breakout import candles as cd
             try:
+                cd.page_read(self._momentum, body, "warm")
                 self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
             except Exception:                               # noqa: BLE001 — the next page reads it itself
                 log.warning("warming Testnet's prices failed", exc_info=True)
