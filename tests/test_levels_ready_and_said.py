@@ -282,7 +282,10 @@ def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browse
     asked = []
     srv = Served(s, tmp_path, assisted=lambda b: (asked.append(b.get("unit")), _fib_body(b.get("unit") or "4h"))[1])
     p = browser.new_page(viewport={"width": 400, "height": 860}, is_mobile=True, has_touch=True)
-    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    #: HYPERLIQUID'S CANDLES SERVED (issue #1345): every read refused, the chart's 1H could never stay on — the test passed
+    #: only when it saw the tab between the click and the refusal; the chart now draws 1H, and that is what is asserted
+    from tests.test_chart_unit_fallback import Reads
+    Reads(p, serve=True)
     p.goto(srv.url())
     p.click('[data-menu="entry"]')
     p.wait_for_selector('.pm.full [data-lu="4h"].on')
@@ -290,9 +293,12 @@ def test_on_a_phone_the_unit_is_chosen_in_the_window(tmp_path, sdk_types, browse
     #: ITS STATE SAID IF IT FAILS (issue #1345, intermittent in the nightly lane)
     from tests.test_asset_visit_reset import STATE
     try:
-        p.wait_for_selector('#oitf [data-tf="1h"].on')
+        p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 3600"
+                            " && document.querySelector('#oitf [data-tf=\"1h\"]').classList.contains('on')")
+        p.wait_for_timeout(500)
+        assert p.evaluate("() => document.querySelector('#oitf [data-tf=\"1h\"]').className") == "on"
     except Exception as e:                                              # noqa: BLE001 — re-raised with the page's state
-        raise AssertionError(f"the chart's 1H never on: {p.evaluate(STATE)}; asked {asked}") from e
+        raise AssertionError(f"the chart's 1H never drawn and kept: {p.evaluate(STATE)}; asked {asked}") from e
     p.wait_for_selector('.pm.full [data-lu="1h"].on')
     p.wait_for_function("() => document.querySelector('.pm.full .mv') !== null")
     assert "1h" in asked
