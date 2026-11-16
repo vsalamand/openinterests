@@ -23,6 +23,7 @@ instruction en cours.
 | [`machine/CAPITAL-PROFILE-MANDATE.md`](machine/CAPITAL-PROFILE-MANDATE.md) | Le cadrage de Profil › Capital and risk et de la règle de taille |
 | [`machine/MOMENTUM-WEB-DECIDE.md`](machine/MOMENTUM-WEB-DECIDE.md), [`machine/MOMENTUM-TELEGRAM-UX.md`](machine/MOMENTUM-TELEGRAM-UX.md) | Décider sur le web ; le contrat des textes Telegram |
 | [`machine/SPOT-STORE.md`](machine/SPOT-STORE.md), [`machine/VPS-UPGRADE-2026-11.md`](machine/VPS-UPGRADE-2026-11.md) | Exploitation : le magasin spot et sa sauvegarde ; le changement de VPS préparé, reporté |
+| [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md) | **Le design system** : règles d'interface de Vincent, jetons, composants et états ; toute maquette et tout écran s'y vérifient. `tests/test_design_system.py` le protège |
 | [`BRIQUES.md`](BRIQUES.md) | **Le registre du patrimoine technique** : à lire avant toute reconstruction, tout achat, toute suppression. `tests/test_briques_registry.py` le protège |
 | [`DEVBOX.md`](DEVBOX.md), [`CI-LIMITS.md`](CI-LIMITS.md) | Outils : la machine de développement éphémère des campagnes de mutations ; ce que la CI ne prouve jamais |
 
