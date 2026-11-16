@@ -20,14 +20,14 @@ TESTNET, MAINNET = "api.hyperliquid-testnet.xyz", "api.hyperliquid.xyz"
 SEC = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800}
 
 
-def candles(body: dict) -> list:
+def candles(body: dict, close: str = "10.3") -> list:
     """Hyperliquid's `candleSnapshot` answer for the request: one candle per unit up to its end, 160 at most."""
     req = body["req"]
     sec = SEC[req["interval"]]
     end = req["endTime"] // 1000 // sec * sec
     start = max(req["startTime"] // 1000 // sec * sec, end - 159 * sec)
     return [{"t": t * 1000, "T": (t + sec) * 1000 - 1, "s": req["coin"], "i": req["interval"], "o": "10.0", "h": "10.6",
-             "l": "9.6", "c": "10.3", "v": "1000", "n": 10} for t in range(start, end + 1, sec)]
+             "l": "9.6", "c": close, "v": "1000", "n": 10} for t in range(start, end + 1, sec)]
 
 
 class Reads:
@@ -56,7 +56,9 @@ class Reads:
 
     def _answer(self, route, body, *, serve=None):
         if self.serve if serve is None else serve:
-            return route.fulfill(status=200, content_type="application/json", body=json.dumps(candles(body)))
+            #: EACH NETWORK ITS OWN CLOSE, to tell whose candles a chart draws
+            close = "10.3" if TESTNET in route.request.url else "20.3"
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps(candles(body, close)))
         return route.abort()
 
     def release(self, key, *, serve=None):
@@ -73,7 +75,9 @@ class Reads:
 
 STATE = """() => ({tabs: [...document.querySelectorAll('#oitf [data-tf]')].map(b => b.dataset.tf + ':' + b.className),
   kept: (() => { try { return localStorage.getItem('oi.tf'); } catch (e) { return 'unreadable'; } })(),
-  drawn: (document.getElementById('oichart').oiChart || {}).oiTfS || null})"""
+  drawn: (document.getElementById('oichart').oiChart || {}).oiTfS || null,
+  close: (() => { const c = document.getElementById('oichart').oiChart, d = c && c.oiSeries.data();
+                  return d && d.length ? d[d.length - 1].close : null; })()})"""
 
 
 def _page(browser, mobile=False):
@@ -141,4 +145,27 @@ def test_a_late_read_never_replaces_the_unit_chosen_since(tmp_path, sdk_types, b
     state = p.evaluate(STATE)
     assert "1d:on" in state["tabs"] and "1h:on" not in state["tabs"], (state, reads.seen)
     assert state["drawn"] == 86400 and state["kept"] == "1d", (state, reads.seen)
+    srv.server.shutdown()
+
+
+def test_a_late_refusal_makes_the_whole_chart_mainnet_s(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 781223a9: 1H chosen, its Testnet read slow; 1D chosen and drawn from Testnet; 1H's
+    read then refused. A refused Testnet read makes the chart Mainnet's (ZEC, 2026-10-16) — the unit shown is read
+    again on Mainnet at once, never Testnet's candles left under Mainnet's minute and prices."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _page(browser)
+    reads = Reads(p, serve=True, hold=[(TESTNET, "1h")])
+    p.goto(srv.url())
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
+    p.click('#oitf [data-tf="1h"]')
+    reads.wait_held(p, (TESTNET, "1h"))
+    p.click('#oitf [data-tf="1d"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 86400")
+    assert p.evaluate(STATE)["close"] == 10.3                                     # Testnet's, drawn
+    reads.release((TESTNET, "1h"), serve=False)
+    p.wait_for_timeout(800)
+    state = p.evaluate(STATE)
+    assert state["drawn"] == 86400 and "1d:on" in state["tabs"] and state["close"] == 20.3, (state, reads.seen)
+    assert (MAINNET, "1d") in reads.seen, reads.seen
     srv.server.shutdown()

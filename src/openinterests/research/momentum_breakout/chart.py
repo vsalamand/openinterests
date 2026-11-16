@@ -930,7 +930,7 @@ function oiTimeframes(el, bar, p) {
   setTimeout(ahead, 1200);
   //: THE UNIT IS THE USER'S, WHATEVER THE ORDER ITS READS COME BACK IN (issue #1345, the nightly's state: `kept '4h'`,
   //: `15m:off`): the chart's own steps — its first unit, a refused Testnet read read again on Mainnet — draw without a
-  //: click, so that no listener takes them for a choice; a read answers on the network it was sent to; a read that
+  //: click, so that no listener takes them for a choice; a read is judged on the network it was sent to; a read that
   //: comes back once another unit is chosen — candles or refusal — never replaces it
   function on(b) { return b.classList.contains("on"); }
   function pick(b) {
@@ -955,13 +955,19 @@ function oiTimeframes(el, bar, p) {
           if (!Array.isArray(cs) || !cs.length) throw "no candles";
           var bars = bars_of(cs).filter(function (k) { return last === null || k.time <= last; });
           if (last === null) CS[tf] = {info: sent, at: Date.now(), bars: bars};
-          if (!on(b)) return;
+          if (!on(b) || sentNet !== p.net) return;
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
           drawnTab = b;
           draw(Object.assign({}, p, q)); })
         .catch(function () {
-          if (sentNet === "test") { if (p.net === "test") mainnet(); if (on(b)) pick(b); return; }
+          //: A REFUSED TESTNET READ MAKES THE WHOLE CHART MAINNET'S, AT ONCE (Codex's adversarial review of 781223a9: a
+          //: late refusal left Testnet's candles under Mainnet's minute): the unit shown read again on Mainnet; any
+          //: Testnet answer after that is dropped
+          if (sentNet === "test") {
+            if (p.net === "test") { mainnet(); var shown = bar.querySelector("button.on"); if (shown) pick(shown); }
+            return;
+          }
           b.classList.add("off");
           if (!on(b)) return;
           back(b);
