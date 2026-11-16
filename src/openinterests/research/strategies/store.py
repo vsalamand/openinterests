@@ -337,6 +337,13 @@ def owns(root, ident, who: "str | None" = None) -> bool:
     return owner(root, ident) == (who or viewer())
 
 
+def shown_draft(root, ident) -> "dict | None":
+    """A STRATEGY'S DRAFT, TO WHOM IT MAY BE SHOWN (plan A2, lot L3; Codex adversarial review of 4b18a813): the store's
+    owner — the trader's account — or the strategy's own; never another account, the draft of a strategy not yet saved
+    included."""
+    return draft(root, ident) if viewer() == USER or owns(root, ident) else None
+
+
 def _owned(root, ident, act: str, by: str) -> None:
     if not owns(root, ident, by):
         raise StoreRefusal(f"only its owner can {act} it: duplicate it to make your own")

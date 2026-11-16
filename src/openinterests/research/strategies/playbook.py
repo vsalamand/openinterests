@@ -29,7 +29,7 @@ SYMBOL = {"above": ">", "below": "<", "at_least": "≥", "at_most": "≤"}
 
 def _latest(root, ident) -> "dict | None":
     vs = store.versions(root, ident)
-    return vs[-1] if vs else store.draft(root, ident)
+    return vs[-1] if vs else store.shown_draft(root, ident)
 
 
 def sub(d: dict) -> str:

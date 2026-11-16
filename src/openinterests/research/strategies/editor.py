@@ -243,11 +243,10 @@ class Editor:
                 lib[s["id"]] = {"followed": s["id"] in on, "archived": "archived_at" in s}
                 continue
             vs = store.versions(self.root, s["id"])
-            d = store.draft(self.root, s["id"])
-            #: A DRAFT IS ITS OWNER'S WORK (plan A2, lot L3): said to the store's owner only
+            #: A DRAFT IS ITS OWNER'S WORK (plan A2, lot L3): said to its owner only
+            d = store.shown_draft(self.root, s["id"])
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
-                        "running": store.running(self.root).get(s["id"]),
-                        "draft": d is not None and store.viewer() == store.USER,
+                        "running": store.running(self.root).get(s["id"]), "draft": d is not None,
                         "observed": store.observed(self.root).get(s["id"]),
                         "archived": "archived_at" in s})
         return {"strategies": out, "library": lib}

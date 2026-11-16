@@ -23,7 +23,7 @@ FOLLOWED = f"/{HREF}?followed=1"
 
 def _latest(root, ident) -> "dict | None":
     vs = store.versions(root, ident)
-    return vs[-1] if vs else store.draft(root, ident)
+    return vs[-1] if vs else store.shown_draft(root, ident)
 
 
 def published(root, *, archived: bool = False) -> list:

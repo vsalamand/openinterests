@@ -503,3 +503,21 @@ def test_a_strategy_page_through_the_dashboard_is_rendered_for_the_request_s_acc
         assert status == 200 and profile.short_address(B) in text and A not in text
     finally:
         server.shutdown()
+
+
+def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(editor_scene):
+    """Codex adversarial review of 4b18a813: a strategy created and not yet saved — or whose first save failed — has
+    only its draft; the library, its page and its copy rendered it for any account. Only its owner sees it."""
+    from openinterests.research.strategies import starting, store
+    fields = {"direction": "short", "unit": "4h", "context": [{"reading": "Short covering", "window": "24h"}],
+              "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "55",
+              "entry_pct": "0.5", "r": "3", "candles": "4"}
+    store.create(editor_scene.base, ident="a-unsaved", name="A unsaved idea", rules=starting.simple_rules(fields),
+                 now="2026-11-16T00:00:00.000Z", owner=store.USER)
+    assert store.versions(editor_scene.base, "a-unsaved") == [] and store.simple(editor_scene.base, "a-unsaved")
+    for path in ("strategies/library/", "strategies/a-unsaved/", "strategies/a-unsaved/duplicate/", "strategies/"):
+        status, text = _call(editor_scene.port, GET, f"/api/strategies/page?path={path}", cookie=editor_scene.cookies["B"])
+        assert "A unsaved idea" not in text and "a-unsaved" not in text, (path, status)
+    status, text = _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
+                         cookie=editor_scene.cookies["A"])
+    assert status == 200 and "A unsaved idea" in text
