@@ -121,7 +121,7 @@ Rien ici ne fonde une décision produit.
 |---|---|
 | **Python de ce Mac** | 3.9 par défaut : la suite se lance en 3.12 par `uv` (Commandes ci-dessous), jamais avec le Python système. **Ne pas « corriger » pour 3.9 une syntaxe écrite pour le Python du VPS** |
 | **Campagnes de mutations** | Jamais sur le Mac : machine de développement éphémère → [`docs/DEVBOX.md`](docs/DEVBOX.md). Lancées aux gates de capital seulement ; la suite rapide, elle, tourne partout |
-| **GitHub Actions** | `tests.yml` se déclenche sur la PR, deux voies (documents, rapide) ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
+| **GitHub Actions** | `tests.yml` se déclenche sur la PR : voie documentaire (aucun test) ou voie rapide (job `tests`) avec les parcours navigateur (job `journeys`) ; `browser-nightly.yml` joue chaque nuit sur `main` tous les tests navigateur, sans juger de PR — détail : `docs/LIVRAISON.md`, « Le chemin ordinaire » ; un job qui échoue en quelques secondes sans étape ni journal : lire l'annotation du job (plafond de dépense), pas le diff |
 | **Frais HL** (vérifiés 2026-08-31) | taker **0,045 %** · maker **0,015 %** · funding horaire |
 | **Node** | Celui de nvm, mis dans le PATH de tout shell par `~/.zshenv` : Codex et les serveurs MCP des plugins en dépendent |
 | **Bougies HL** | `v` = unités de base ; `v × close` n'est qu'une estimation du volume en dollars (écart mesuré −3,5 % à +6,7 % sur un jour, 2026-09-29) : bornes exactes par bougies intrajournalières → mandat Momentum Breakout Swing §3bis |
@@ -185,7 +185,8 @@ affirmation  →  observable  →  preuve  →  horodatage
   durable ») : une liste de neuf points — besoin, sources, recommandation, écrans, servi, preuves, revue, mots,
   limites — dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Avant de présenter à Vincent — la liste ». Le hook de
   démarrage en injecte le texte, après chaque résumé aussi ; le hook de publication refuse une page qui demande une
-  décision sans son encadré « Ce que j'ai vérifié ».
+  décision sans son encadré « Ce que j'ai vérifié ». La liste vaut aussi pour une décision demandée dans le chat, une
+  PR ou un dossier de revue ; seul son contrôle automatique se limite aux pages publiées.
 - **Où vit le travail** : GitHub pour tout ce qui dure, un seul clone visible
   (`~/Claude/openinterests`), worktrees cachés et retirés après merge —
   règle dans [`docs/LIVRAISON.md`](docs/LIVRAISON.md), « Où vit le travail ».

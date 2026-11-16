@@ -67,12 +67,33 @@ branche → commits → PR (résultat · risque · preuve) → CI verte → merg
   mutations ciblées). Pas de brief, pas d'en-tête à valider, pas de contrôle
   de forme.
 - **La CI ordinaire vise moins de cinq minutes** (`.github/workflows/
-  tests.yml`) : elle se déclenche sur la PR, jamais sur un push nu — pousser
-  sécurise, ne teste pas. Deux voies, décidées sur les chemins du diff :
-  documents seuls (aucun test, check vert) ; rapide (la suite sans rendu,
-  puis le contrat de forme du SDK dans son environnement exact). La
-  validation historique est partie avec le moteur de recherche d'edge le
-  2026-11-09 (décision Vincent). Aucun legacy par défaut.
+  tests.yml`) : elle se déclenche sur chaque PR, quelle que soit sa base, et
+  à la main (`workflow_dispatch`), jamais sur un push nu — pousser sécurise,
+  ne teste pas. Ses deux jobs, `tests` et `journeys`, décident chacun leur
+  voie sur les chemins du diff contre la base de la PR :
+  - **voie documentaire** — chaque chemin est sous `docs/`, sous `memory/`
+    ou un `.md` à la racine : aucun test, les deux jobs sont verts ;
+  - **voie rapide** (job `tests`), pour tout autre diff : la suite sans
+    rendu (`-m "not sdk_contract and not render"`, sur deux processus),
+    puis le contrat de forme du SDK dans son environnement exact — seize
+    tests nommés, dont aucun ne peut être sauté ;
+  - **parcours navigateur** (job `journeys`), sur ce même diff non
+    documentaire, à côté de la voie rapide et jamais à sa place : les tests
+    marqués `journey` dans un vrai Chromium ; un parcours sauté est un
+    échec.
+
+  La protection de `main` (ruleset « Merga ») n'exige que le check `tests` ;
+  la CI verte qu'exige « Merger » compte les deux jobs. La validation
+  historique est partie avec le moteur de recherche d'edge le 2026-11-09
+  (décision Vincent). Aucun legacy par défaut.
+- **La voie nocturne, sur `main`** (`.github/workflows/browser-nightly.yml`,
+  décision Vincent 2026-11-15) : chaque nuit à 02:40 UTC et à la demande,
+  tous les tests qui pilotent un navigateur (`-m browser`, marque posée par
+  `tests/conftest.py`, contrat du SDK exclu), environ 13 à 15 minutes. Elle
+  ne juge aucune PR et ne conditionne aucun merge ; GitHub signale un échec
+  au propriétaire du dépôt. Un test sauté y est un échec ; un échec connu se
+  nomme un à un dans son test (`xfail(strict=True)`), jamais par une
+  exclusion large.
 - **Un cycle correctif ordinaire par PR.** Un second rouge de la même cause
   est un arrêt : on rapporte, on ne force pas.
 - **Le contrôle qualité par modèle est un outil à la demande**
@@ -290,6 +311,11 @@ manque et pourquoi :
 - `limites` — les limites dites ; une échéance d'affichage distinguée des contrôles serveur qui valident l'exécution.
 <!-- /checklist -->
 
+**La liste vaut pour toute demande de décision, de validation ou de ratification**, où qu'elle soit posée : dans une
+page publiée, dans le chat, dans une description de PR ou un dossier de revue. Hors d'une page publiée, les neuf points
+se disent dans la demande elle-même, sans encadré. Leur contrôle automatique se limite aux pages publiées : ailleurs, le
+constructeur les applique lui-même.
+
 **Comment l'outil la fait appliquer** — sans registre ni gate de merge :
 - le hook de démarrage (`scripts/session_rules.py`), joué aussi après chaque résumé de conversation, en injecte le texte
   même, pas un renvoi ;
@@ -312,7 +338,7 @@ réponse ou à chaque commit : chaque livraison prend les contrôles qui s'appli
 | **Conception frontend** | cohérence avec les écrans validés, hiérarchie, lisibilité, alignements, téléphone et ordinateur | skill `frontend-design` dans le système visuel existant (jetons `--oi-*`, composants validés) ; son appel ne remplace jamais l'inspection du rendu : captures regardées à 400 et 1 280 px (skill `capture-ecrans`) |
 | **Construction et interactions** | vrais gestes, transitions, rafraîchissements, retours, états utiles ; un même objet garde ses chiffres, son origine et son état | « Les contrôles de parcours, systématiques » ci-dessus ; tests de comportement, voie CI `journeys` |
 | **Revue du code** | correction, régressions, maintenabilité, sur la tête réellement livrée | **revue Codex** : `scripts/codex_review.py code --cwd <worktree> --base origin/main` ; **adverse** quand le risque l'appelle (ordres, capital, autorisations, isolation), ciblée sur les garanties annoncées : `… adversarial --focus "<garanties>"` ; skill `verification-contradictoire` |
-| **Sécurité** | accès, sessions, données personnelles, clés, permissions, opérations sensibles | plugin `security-guidance`, **automatique** (avertissements à l'édition, revue du diff en fin de tour et au commit) ; skill intégré `security-review` (appelé par Claude) ; revue Codex adverse ciblée. Aucune absence d'alerte ne vaut garantie |
+| **Sécurité** | accès, sessions, données personnelles, clés, permissions, opérations sensibles | plugin `security-guidance`, **automatique** (avertissements à l'édition, revue du diff en fin de tour et au commit) ; et, quand le changement touche l'un de ces sujets, **une revue explicite** : skill intégré `security-review` (appelé par Claude) ou revue Codex adverse ciblée. Les alertes automatiques ne remplacent pas cette revue ; aucune absence d'alerte ne vaut garantie |
 | **Après déploiement** | le produit servi est le résultat validé, parcours relus | skill `deployer-testnet`, puis lecture seule du produit servi |
 | **Pilotage** | les cinq lignes DORA | skill `dora` (section suivante) |
 
@@ -368,7 +394,10 @@ matériel, la revue du dossier de cadrage ; avant de présenter une livraison
 de code, la revue du code sur sa branche et sa base ; pour les ordres, le
 capital, les autorisations et l'isolation, de préférence la revue adverse.
 Une revue de code ne compte comme revue visuelle que si les captures ont été
-regardées.
+regardées. **Un changement de tests ou de CI se juge par son effet sur les
+garanties** : s'il retire, affaiblit, saute ou remplace la preuve d'une
+garantie, il prend les contrôles de cette garantie ; sinon, la voie
+ordinaire suffit. Aucune revue Codex n'est imposée à chaque PR.
 
 **Codex relit, Claude corrige.** Codex reste en lecture seule. Claude
 reproduit chaque constat (un avis n'est pas une preuve), corrige en
