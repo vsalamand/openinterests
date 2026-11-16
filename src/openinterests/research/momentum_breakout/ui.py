@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import re
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from html import escape
@@ -1126,40 +1127,53 @@ def redirect(href: str) -> str:
             f'<a href="{h(href)}">{h(href)}</a>')
 
 
-#: THE TRADER'S PUBLIC ACCOUNT, named by the desktop's account chip and Portfolio's settings (Portfolio mandate rev. 3,
-#: §1.1): set by the every-minute render from the trader's state (`pages.render_live`); None when unread.
-ACCOUNT = None
-#: HOW MANY OF THE THREE RISK SETTINGS ARE SET (§1.2): fewer than three puts a green dot on the menus' Risk; None unread
-RISK_STEPS = None
+#: THE ACCOUNT A PAGE NAMES, CARRIED BY THE REQUEST OR THE RENDER THAT DRAWS IT, NEVER BY THE PROCESS (beta Mainnet
+#: mandate rev. 3, §4.1; plan A2, lot L1): the account's public address — the desktop's account chip and Portfolio's
+#: settings (Portfolio mandate rev. 3, §1.1) — and HOW MANY OF THE THREE RISK SETTINGS ARE SET (§1.2: fewer than three
+#: puts a green dot on the menus' Risk). The decisions service answers on several threads at once: module globals
+#: swapped by `account()` let one request render another's account; a context variable is each thread's own, and a
+#: job a request starts carries it (`web_decide.Desk._background`). Unset, a page names no account — a visitor's page.
+_ACCOUNT: ContextVar = ContextVar("oi_account", default=(None, None))
 DOT = '<i class="odot" aria-label="To set"></i>'
+
+
+def __getattr__(name):
+    """`ui.ACCOUNT` and `ui.RISK_STEPS`, read: the current request's, None outside one."""
+    if name == "ACCOUNT":
+        return _ACCOUNT.get()[0]
+    if name == "RISK_STEPS":
+        return _ACCOUNT.get()[1]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 @contextmanager
 def account(address, risk_steps=None):
-    """The pages rendered within name `address` and know how many risk settings are set; the former ones after."""
-    global ACCOUNT, RISK_STEPS
-    previous, (ACCOUNT, RISK_STEPS) = (ACCOUNT, RISK_STEPS), (address, risk_steps)
+    """The pages rendered within name `address` and know how many risk settings are set; the former ones after — in
+    this thread, and in the jobs it starts, only."""
+    token = _ACCOUNT.set((address, risk_steps))
     try:
         yield
     finally:
-        ACCOUNT, RISK_STEPS = previous
+        _ACCOUNT.reset(token)
 
 
 def risk_incomplete() -> bool:
     """Is the risk profile read and not complete (§1.2)? Unread is not incomplete: no dot on a guess."""
-    return RISK_STEPS is not None and RISK_STEPS < 3
+    steps = _ACCOUNT.get()[1]
+    return steps is not None and steps < 3
 
 
 def account_chip(network: "str | None") -> str:
     """THE ACCOUNT CHIP AT THE TOP RIGHT (framing 61, N3): the short address and ▾, opening the account menu — never
     Portfolio, already in the bar; a green dot while the risk profile is not complete. Nothing while the account is
     unread."""
-    if not ACCOUNT:
+    address = _ACCOUNT.get()[0]
+    if not address:
         return ""
     from .profile import short_address
     dot = DOT if risk_incomplete() else ""
     return (f'<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
-            f'{h(short_address(ACCOUNT))}{dot}{ICON_DOWN}</button>' + account_menu(network))
+            f'{h(short_address(address))}{dot}{ICON_DOWN}</button>' + account_menu(network))
 
 
 def account_menu(network: "str | None") -> str:
@@ -1167,8 +1181,9 @@ def account_menu(network: "str | None") -> str:
     top bar (Vincent, 2026-11-13); on Mainnet (`network` None) no network named — never « Mainnet » in a journey
     (Vincent, 2026-10-19). A panel under the chip on a desktop, a bottom sheet on a phone (`sheet`)."""
     from .profile import short_address
-    rows = (f'<div class="srow aaddr"><span><small>Address</small><b>{h(short_address(ACCOUNT))}</b></span>'
-            f'<button type="button" class="acopy" data-copy="{h(ACCOUNT)}">{ICON_COPY}Copy</button></div>')
+    address = _ACCOUNT.get()[0]
+    rows = (f'<div class="srow aaddr"><span><small>Address</small><b>{h(short_address(address))}</b></span>'
+            f'<button type="button" class="acopy" data-copy="{h(address)}">{ICON_COPY}Copy</button></div>')
     if network:
         rows += f'<div class="srow"><span>Network</span><b class="anet">{h(network)}</b></div>'
     #: THE CHIP'S GREEN DOT SAYS THE RISK PROFILE IS TO SET (independent review of lot 3): its menu leads there

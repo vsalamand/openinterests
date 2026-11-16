@@ -13,6 +13,7 @@ import pytest
 
 from openinterests.research.momentum_breakout import account_history, portfolio_page as pf, profile, profile_page, trades, ui
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.portfolio_figures import given as _given
 
 ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 NOW = 1_794_300_000_000
@@ -50,8 +51,8 @@ def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
     """The Balances card decomposes the value Portfolio shows: perps + XYZ + spot USDC = the account's value (the
     figures read on 2026-11-13, framing 61)."""
     book = trades.book(None, ADDR, now_ms=NOW, post=_post())
-    monkeypatch.setattr(pf, "SPOT", SPOT)
-    monkeypatch.setattr(pf, "HEAD", pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
+    _given(monkeypatch, SPOT=SPOT)
+    _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
     html = pf.frame("Portfolio", "<div class=\"posx\">positions</div>", book=book)
     card = re.search(r'<section class="pcard2 pbals">(.*?)</section>', html).group(1)
     lines = re.findall(r'<div class="srow bal"><span>([^<]+)</span><b>(\$[\d,.]+)(?:<small> · (\$[\d,.]+) free</small>)?</b>',
@@ -64,7 +65,7 @@ def test_balances_per_platform_and_their_sum_is_portfolio_s_value(monkeypatch):
 
 def test_a_phone_s_balances_one_row_under_the_positions_its_platforms_in_a_sheet(monkeypatch):
     book = trades.book(None, ADDR, now_ms=NOW, post=_post())
-    monkeypatch.setattr(pf, "SPOT", SPOT)
+    _given(monkeypatch, SPOT=SPOT)
     html = pf.frame("Portfolio", '<div class="posx">positions</div>', book=book)
     row = '<button type="button" class="pbrow" data-sheet="oibals"><span>Balances</span><b>$54.39 free to trade</b>'
     assert row in html and html.index('class="posx"') < html.index(row)          # positions first (Vincent)
@@ -116,7 +117,7 @@ def test_risk_never_says_a_limit_of_the_account(tmp_path, monkeypatch):
     of a position; no line speaks of a limit, a loss or a capital « at the limit »; the ⓘ says what it is."""
     _risk_root(tmp_path)
     monkeypatch.setattr(profile, "_volatility", lambda r, c, now_ms: D("0.061"))
-    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
     words = _text(page)
     for gone in ("limit", "Loss at the limit", "Capital left", "to reach it", "Max-loss trades"):
@@ -140,7 +141,7 @@ def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
     assert abs(size * price - ex["value"]) < D("0.01")
     assert ex["value"].quantize(D(1)) == min(ex["by_loss"], ex["by_day"]).quantize(D(1)) == D(158)   # 9.65 ÷ 6.1 %
     assert ex["by_day"].quantize(D(1)) == D(166)                                                     # 10.10 ÷ 6.1 %
-    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    _given(monkeypatch, VALUE=D("960.15"))
     words = _text(profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"])
     assert ("From the max loss per trade ≈ $158 From the daily swing ≈ $166 Position · the smaller of the two ≈ $158"
             in words)
@@ -152,12 +153,12 @@ def test_risk_s_example_is_the_size_the_order_path_gives(tmp_path, monkeypatch):
 
 def test_the_capital_beside_the_account_amber_only_above_it(tmp_path, monkeypatch):
     _risk_root(tmp_path)
-    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
     assert ('<span class="pk amb">Above the account value</span><span class="pv amb">+$4.81</span>' in page)
     assert "Account value</span><span class=\"pv\">$960.15" in page
     assert "Free on Hyperliquid perps</span><span class=\"pv\">$54.39" in page
-    monkeypatch.setattr(pf, "VALUE", D("2000"))
+    _given(monkeypatch, VALUE=D("2000"))
     assert "Above the account value" not in profile_page.render(
         tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
     #: a free margin read too long ago is not now's
@@ -325,8 +326,8 @@ def test_one_grid_on_a_desktop_and_a_phone_s_positions_before_the_balances(monke
     from playwright.sync_api import sync_playwright
     from tests.test_portfolio_components import _page
     book = trades.book(None, ADDR, now_ms=NOW, post=_post())
-    monkeypatch.setattr(pf, "SPOT", SPOT)
-    monkeypatch.setattr(pf, "HEAD", pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
+    _given(monkeypatch, SPOT=SPOT)
+    _given(monkeypatch, HEAD=pf.head(_value_doc("960.15"), {"open": True}, now_ms=NOW))
     body = ('<div class="posx"><div class="posh"><b>Positions</b></div><div class="lh d"><span>Asset</span></div>'
             '<div class="row hold"><span class="mid">BTC</span></div></div>')
     with ui.account(ADDR, 3):
@@ -500,7 +501,7 @@ def test_risk_on_a_phone_keeps_the_validated_mockup_the_desktop_says_free_margin
     """Vincent, 2026-11-13, on the phone's Risk with the free margin and the amber line added: « on s'en fout de ça,
     supprime ». The phone keeps the validated mockup; the desktop's card says them."""
     _risk_root(tmp_path)
-    monkeypatch.setattr(pf, "VALUE", D("960.15"))
+    _given(monkeypatch, VALUE=D("960.15"))
     page = profile_page.render(tmp_path, address=None, strategy_dexes=(), now_ms=NOW)["portfolio/risk/index.html"]
     phone = page.split('<div class="rkp">', 1)[1]
     assert "Free on Hyperliquid perps" not in phone and "Above the account value" not in phone

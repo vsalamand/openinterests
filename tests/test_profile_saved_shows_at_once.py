@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.research.momentum_breakout import portfolio_page as pf, profile, ui
+from tests.portfolio_figures import given as _given
 
 ROOT = Path(__file__).parents[1]
 T = 1_794_300_000_000
@@ -100,7 +101,7 @@ def test_the_card_and_the_dots_follow_the_profile_at_once(steps, card, monkeypat
     from tests.test_portfolio_components import _page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     with ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 2), monkeypatch.context() as m:
-        m.setattr(pf, "VALUE", D("964.96"))
+        _given(m, VALUE=D("964.96"))
         page = ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", pf.head({"periods": {}}, {"open": True},
                                                                                now_ms=T)))
     assert "2 of 3" in page and 'class="odot"' in page

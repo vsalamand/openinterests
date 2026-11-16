@@ -20,8 +20,8 @@ def _set(root):
 
 def _render(root, account=D("978.18"), monkeypatch=None):
     from openinterests.research.momentum_breakout import portfolio_page
-    monkeypatch.setattr(portfolio_page, "VALUE", account)
-    return profile_page.render(root, address=None, strategy_dexes=(), now_ms=T)
+    with portfolio_page.given(VALUE=account):
+        return profile_page.render(root, address=None, strategy_dexes=(), now_ms=T)
 
 
 def test_risk_three_lines_their_amounts_the_tolerance_tip_and_the_share_of_the_account(tmp_path, monkeypatch):

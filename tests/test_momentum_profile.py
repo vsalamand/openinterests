@@ -53,9 +53,10 @@ def test_only_a_positive_amount_is_stored(tmp_path, bad):
 def test_every_dashboard_page_names_testnet_in_the_account_menu_its_chip_opens(monkeypatch):
     """Framing 61, N3: the network left the top bar for the account menu, which the chip opens — on every page, a
     phone's too; the chip never leads to Portfolio."""
-    monkeypatch.setattr(ui, "ACCOUNT", ADDR)
-    for page in (ui.shell("Markets", "Markets", "", network="Testnet"),
-                 ui.shell("SUI plan", "Markets", "", tabs=False, network="Testnet")):
+    with ui.account(ADDR):
+        pages_ = (ui.shell("Markets", "Markets", "", network="Testnet"),
+                  ui.shell("SUI plan", "Markets", "", tabs=False, network="Testnet"))
+    for page in pages_:
         assert '<b class="anet">Testnet</b>' in page and "netl" not in page and "acctm" not in page
         assert 'class="achip" data-sheet="oiacct"' in page and 'class="achip" href' not in page
     #: the chip's short address, and the menu's — its Copy carries the whole address

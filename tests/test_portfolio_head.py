@@ -10,6 +10,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.momentum_breakout import portfolio_page as pf, ui
+from tests.portfolio_figures import given as _given
 
 NOW = 1_794_300_000_000                                 # 2026-11-10 08:40 UTC, 09:40 in Paris
 H = 3_600_000
@@ -97,7 +98,7 @@ def test_the_period_24h_on_a_phone_7d_on_a_desktop_a_chip_sets_it_the_menu_under
     from tests.test_portfolio_components import _page
     monkeypatch.setenv("OI_NETWORK", "testnet")
     with ui.account("0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7", 1):
-        monkeypatch.setattr(pf, "HEAD", pf.head(_portfolio(), OPEN, now_ms=NOW))
+        _given(monkeypatch, HEAD=pf.head(_portfolio(), OPEN, now_ms=NOW))
         files = {"index.html": ui.shell("Portfolio", "Portfolio", pf.frame("Portfolio", "")), **ui.assets()}
     with sync_playwright() as pw:
         b, p = _page(pw, width, files)

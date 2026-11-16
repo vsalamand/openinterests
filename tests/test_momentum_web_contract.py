@@ -185,14 +185,9 @@ def portfolio_states(base) -> dict:
     profile.write_profile(r, "10000", at_ms=NOW)
     profile.write_max_drawdown(r, "20", at_ms=NOW)
     profile.write_risk(r, "pct", "1", at_ms=NOW)
-    was = portfolio_page.VALUE
-    portfolio_page.VALUE = D("964.96")
-    try:
-        with ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 3):
-            files = profile_page.render(r, address="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", strategy_dexes=(),
-                                        now_ms=NOW)
-    finally:
-        portfolio_page.VALUE = was
+    with portfolio_page.given(VALUE=D("964.96")), ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 3):
+        files = profile_page.render(r, address="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", strategy_dexes=(),
+                                    now_ms=NOW)
     return {"portfolio-risk": files["portfolio/risk/index.html"], "portfolio-risk-set": files["portfolio/risk/set/index.html"],
             "portfolio-settings": files["portfolio/settings/index.html"]}
 
