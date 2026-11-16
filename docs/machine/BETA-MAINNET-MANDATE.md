@@ -19,7 +19,7 @@ la demande » ; « Je souhaite conserver la parité fonctionnelle avec le produi
 doit pas introduire de retraits de fonctionnalités sans raison valable explicitée et validée par moi. » Rien d'autre
 de la révision 3 ne change. Relevé : `openinterests-reviews/57-beta-mainnet-cadrage/v10/RELEVE-STRATEGIES.md`.*
 
-*Amendement 3.2 du 2026-11-16, **À RATIFIER** — les décisions de Vincent sur les maquettes UX-B1 qui changent un
+*Amendement 3.2 du 2026-11-16, **RATIFIÉ par Vincent le 2026-11-16** à la tête `ba40d2bf` (« oui je ratifie ») — les décisions de Vincent sur les maquettes UX-B1 qui changent un
 passage de ce mandat, écrites avec ses mots ; le détail est au §1 bis. Rien d'autre ne change.*
 
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
