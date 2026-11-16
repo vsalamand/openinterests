@@ -173,7 +173,7 @@ observées du seul dossier `strategies/` et écrit un seul livre d'idées.
 **Recommandation pour la bêta : catalogue commun et suivi personnel.**
 - Le **catalogue** est celui de l'exploitant : ses stratégies, leurs idées, produits une fois par le producteur commun,
   lus par tous les comptes. Un utilisateur ne crée, ne modifie, n'archive rien.
-- Le **suivi** est personnel : « Follow » et « Unfollow » dans Library, écrits dans l'application du compte ; Ideas et la
+- Le **suivi** est personnel : « Follow » et « Unfollow » dans Library, rangés sous l'adresse du compte ; Ideas et la
   liste de gauche d'Asset montrent les stratégies suivies. Avant le premier choix, un compte suit tout le catalogue
   (défaut actuel).
 - Library garde « Followed » et retire, pour un utilisateur de la bêta, « Mine », « Archived », « New » et les entrées
