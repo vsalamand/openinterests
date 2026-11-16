@@ -7,6 +7,9 @@ script, quinze rapports d'essais signés sur Testnet, vérification locale à de
 cadrage diffèrent, le mandat prime. Base : `main` `95098837`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits
 et textes d'interface en anglais.*
 
+*Raccord du 2026-11-16, demandé par Vincent : au §5.4, l'avancement d'une fermeture et l'état de protection relu sont
+séparés — une fermeture demandée n'impose plus « Not protected ».*
+
 *Complément du 2026-11-16, demandé par Vincent avant ratification : l'adresse publique (§8.1 — le domaine ouvre
 Strategies › Ideas, ce qui se lit sans connexion, ce qui reste à choisir pour le nom et quand) et l'exploitation continue
 (§8.2 — ce qui tourne sur le serveur sans son ordinateur ni une session Claude, les interruptions, leur détection, la
@@ -301,10 +304,15 @@ de sa correction.**
   tant qu'il l'est. Protection absente, état inconnu et autorisation indisponible avec une position ouverte alertent
   l'utilisateur et l'exploitant et arrêtent les nouvelles entrées du compte ; seule la protection absente déclenche la
   correction, que l'autorisation indisponible rend impossible — c'est alors dit.
-- **Deux états, jamais confondus : « fermeture demandée » et « position effectivement fermée ».** Tant que le second
-  n'est pas relu : la position est affichée « Not protected », l'utilisateur et l'exploitant sont alertés, le compte
-  n'ouvre rien de nouveau, la correction est retentée. Un état illisible n'est jamais tenu pour fermé (`UNKNOWN` n'est
-  jamais `FLAT`).
+- **L'avancement d'une fermeture et l'état de la protection sont deux lectures séparées.** L'avancement a deux
+  états, jamais confondus : « fermeture demandée » et « position effectivement fermée » ; l'envoi d'une fermeture ne
+  vaut jamais fermeture, et un état illisible n'est jamais tenu pour fermé (`UNKNOWN` n'est jamais `FLAT`). Pendant
+  qu'une fermeture est demandée, **la protection affichée reste celle qui est relue chez l'exchange, l'un des quatre
+  faits ci-dessus** : confirmée si le stop y est et couvre la position restante ; « Not protected » seulement si elle
+  est relue absente ou partielle ; inconnue si la lecture échoue. Une fermeture demandée ne rend donc pas, à elle
+  seule, une position « Not protected », et ne la fait jamais dire protégée non plus. Tant que la position n'est pas
+  relue fermée : le compte n'ouvre rien de nouveau et la fermeture est retentée ; l'alerte à l'utilisateur et à
+  l'exploitant suit l'état de protection relu (absente, inconnue), ou une fermeture refusée ou restée partielle.
 
 Règles nouvelles soumises à la ratification de ce mandat : l'entrée immédiate (§5.1) ; l'ordre limite tenu par le
 serveur et son reste abandonné (§5.2) ; la correction d'une position sans protection effective — poser la protection
@@ -599,7 +607,9 @@ par le cadrage.
    correction, avec les deux états distingués : fermeture refusée, fermeture partielle, API illisible, autorisation
    retirée — chaque cas montre l'état affiché, l'alerte, le blocage des entrées, et la relecture finale. Les quatre
    faits du §5.4 produits un par un et affichés distinctement : autorisation retirée avec stop confirmé, stop absent
-   avec autorisation valide, lecture en échec. La modification d'un ordre tenu par le serveur avant, pendant et après
+   avec autorisation valide, lecture en échec. Une fermeture demandée sur une position dont le stop est relu
+   confirmé : l'écran dit la fermeture en cours et la protection confirmée, jamais « Not protected » ; la même avec le
+   stop relu absent : « Not protected ». La modification d'un ordre tenu par le serveur avant, pendant et après
    son envoi (§5.2). La reprise d'une position ouverte par l'ancien chemin (§5.6).
 5. **Reprise après incident.** Redémarrage d'une instance puis de la machine : les négociants reprennent seuls,
    réconcilient, rien n'est doublé. Pause des nouvelles entrées, globale et par compte, chronométrée ; les sorties
