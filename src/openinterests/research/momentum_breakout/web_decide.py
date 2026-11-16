@@ -178,6 +178,9 @@ STATE_PATH = "/api/state"
 #: WHETHER THE MINUTE'S PAGES OF AN ACCOUNT ARE THIS REQUEST'S (plan A2, lot L3): the dashboard asks it before serving
 #: Portfolio, the Journal, a trade's page — rendered for the trader's account — in « session » mode
 PAGES_PATH = "/api/account/pages"
+#: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1): its chip, its risk steps, Markets' setting and words, its ideas
+#: taken, its follows, its own strategies — one request, the files the minute's render reads, no network read
+PART_PATH = "/api/account/part"
 #: EVERY PRESS ON A PLAN'S PAGE, AT /api/<press>
 PRESSES = (*GESTURES, AGAIN_GESTURE, *CLOSE_GESTURES, *MOVE_GESTURES, CANCEL_GESTURE, DISMISS_GESTURE, *ENTRY_GESTURES)
 
@@ -189,7 +192,7 @@ def _routes() -> dict:
     A route this table does not name is not found."""
     from openinterests.account.request import MARKET, OWN, TRADER
     get = {**dict.fromkeys((ASSET_PAGE_PATH, ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER),
-           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, WARM_PATH, COLUMNS_PATH, PANE_PATH), OWN),
+           **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, WARM_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
            asset_page_facts_path(): MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
                             OWN),
@@ -3180,6 +3183,13 @@ def _handler(desk: Desk):
                     log.exception("web risk page %s", url.query)
                     return self._html(500, f"<!doctype html><title>Unavailable</title><p>Unavailable ({type(exc).__name__}).")
                 return self._html(200, text)
+            if url.path == PART_PATH:
+                from . import pages
+                try:
+                    return self._send(200, pages.account_part(Path(desk.service._momentum), desk.service._approval_dir))
+                except Exception as exc:                    # noqa: BLE001 — the page keeps its common state
+                    log.exception("web account part")
+                    return self._send(500, {"say": f"Unreadable ({type(exc).__name__})."})
             if url.path == STEPS_PATH:
                 from . import profile
                 return self._send(200, {"ok": True, "steps": profile.risk_steps(Path(desk.service._momentum))})

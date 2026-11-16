@@ -1087,6 +1087,30 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     os.replace(tmp, p)
 
 
+def account_part(root, approval_dir) -> dict:
+    """THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1), for the account the request names: the chip and its menu as
+    every page draws them, the risk steps set, Markets' setting with what Markets says of each market and its page, the
+    ideas taken, the strategies it follows and those it owns — all of them: Ideas and Library keep those they list — read
+    by the readers the minute's render and the store answer by, from the account's files, never from the network; nothing
+    of the strategies package (`tests/test_strategies_guard.py`: the store's files read as files, `idea_list`)."""
+    from openinterests.research import ideas
+    from . import account_files, columns, idea_list, network, profile, ui
+    path = account_files.mine(root) / account_files.MARKET_STATES          # no account named: refused, never « none »
+    try:
+        kept = json.loads(path.read_text())
+    except (OSError, ValueError):
+        kept = {}
+    kept = kept if isinstance(kept, dict) else {}
+    with ui.account(account_files.named(), lambda: profile.risk_steps(root)):
+        chip, steps = ui.account_chip(network.shown()), ui.RISK_STEPS
+    return {"account": account_files.named().lower(), "chip": chip, "steps": steps,
+            "markets": {"config": columns.load(root), "states": dict(kept.get("words") or {}),
+                        "hrefs": dict(kept.get("hrefs") or {})},
+            "ideas": {"taken": sorted(ideas.taken(root, approval_dir))},
+            "strategies": {"followed": sorted(idea_list.following(root) & idea_list.visible(root)),
+                           "mine": idea_list.owned(root)}}
+
+
 @_with_trader_account
 def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None, label=None,
                 strategy_dexes=None, top=None, read_book=None) -> dict:
