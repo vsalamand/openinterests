@@ -85,8 +85,8 @@ def seed(root) -> list:
 
 
 def strategies(root) -> list:
-    base = Path(root) / ROOT_NAME
-    return [_read(p) for p in sorted(base.glob("*/strategy.json"))] if base.exists() else []
+    from openinterests.research.momentum_breakout import idea_list
+    return idea_list.identities(root)
 
 
 def simple(root, ident) -> bool:
@@ -115,10 +115,10 @@ def owner_asks(root) -> bool:
     """THE STRATEGIES OF TODAY ARE THE CONFIGURED ACCOUNT'S (plan A2, lot L3; Vincent's, until each account's own in A6):
     in « single » mode, always; in « session » mode, only when the account the request names is the trader's — another
     account, or a request naming none, reads what a visitor reads (the published strategies and their ideas): no draft,
-    no unsaved strategy, no change. A process without a request names the trader's account."""
-    from openinterests.account import request
-    from openinterests.research.momentum_breakout import account_files
-    return request.is_trader(account_files.asking(root), root)
+    no unsaved strategy, no change. A process without a request names the trader's account — read as the account's
+    part reads it (`idea_list.owner_asks`)."""
+    from openinterests.research.momentum_breakout import idea_list
+    return idea_list.owner_asks(root)
 
 
 def _owners(write):
@@ -331,7 +331,7 @@ def archived(root, ident) -> bool:
 #: THE OWNER OF A STRATEGY IS ALWAYS A USER (Vincent, 2026-11-13: « une stratégie doit OBLIGATOIREMENT appartenir à un
 #: user, donc moi par défaut »): the starting strategies are the user's, as any strategy the user makes. The product has one
 #: user today: ownership is a field, and the viewer is always `USER`; another user's strategy offers Follow and Duplicate
-USER = "user"
+from openinterests.research.momentum_breakout.idea_list import USER  # noqa: E402 — one source (plan A3, lot 1)
 FOLLOWING = "following.json"
 
 
@@ -343,7 +343,8 @@ def _following_path(root) -> Path:
 
 def owner(root, ident) -> str:
     """The identity's owner; one written before the field is the user's."""
-    return _identity(root, ident).get("owner") or USER
+    from openinterests.research.momentum_breakout import idea_list
+    return idea_list.owner_of(_identity(root, ident))
 
 
 def owns(root, ident, who: str = USER) -> bool:
@@ -358,9 +359,10 @@ def _owned(root, ident, act: str, by: str) -> None:
 
 def following(root) -> set:
     """THE STRATEGIES THE USER FOLLOWS: in Portfolio › Playbook, their ideas notified. Before the first follow, those in
-    service then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked."""
-    got = _read(_following_path(root))
-    return set(got["following"]) if got is not None else set(observed(root))
+    service then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked;
+    read as the account's part reads it (`idea_list.following`)."""
+    from openinterests.research.momentum_breakout import idea_list
+    return idea_list.following(root)
 
 
 def chosen(root) -> "set | None":

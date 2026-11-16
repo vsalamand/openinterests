@@ -1090,11 +1090,11 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
 def account_part(root, approval_dir) -> dict:
     """THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1), for the account the request names: the chip and its menu as
     every page draws them, the risk steps set, Markets' setting with what Markets says of each market and its page, the
-    ideas taken, the strategies followed (Ideas', Library's), its own — read by the minute's render's own readers from
-    the account's files, never from the network."""
+    ideas taken, the strategies it follows and those it owns — all of them: Ideas and Library keep those they list — read
+    by the readers the minute's render and the store answer by, from the account's files, never from the network; nothing
+    of the strategies package (`tests/test_strategies_guard.py`: the store's files read as files, `idea_list`)."""
     from openinterests.research import ideas
-    from openinterests.research.strategies import ideas_page, library, store
-    from . import account_files, columns, network, profile, ui
+    from . import account_files, columns, idea_list, network, profile, ui
     path = account_files.mine(root) / account_files.MARKET_STATES          # no account named: refused, never « none »
     try:
         kept = json.loads(path.read_text())
@@ -1103,14 +1103,11 @@ def account_part(root, approval_dir) -> dict:
     kept = kept if isinstance(kept, dict) else {}
     with ui.account(account_files.named(), lambda: profile.risk_steps(root)):
         chip, steps = ui.account_chip(network.shown()), ui.RISK_STEPS
-    on = store.following(root)
-    rows = [s["id"] for s, _ in library.published(root) + library.published(root, archived=True)]
     return {"account": account_files.named().lower(), "chip": chip, "steps": steps,
             "markets": {"config": columns.load(root), "states": dict(kept.get("words") or {}),
                         "hrefs": dict(kept.get("hrefs") or {})},
-            "ideas": {"taken": sorted(ideas.taken(root, approval_dir)), "followed": ideas_page.followed(root)},
-            "library": {"followed": sorted(i for i in rows if i in on),
-                        "mine": sorted(i for i in rows if store.owns(root, i))}}
+            "ideas": {"taken": sorted(ideas.taken(root, approval_dir))},
+            "strategies": {"followed": sorted(idea_list.following(root)), "mine": idea_list.owned(root)}}
 
 
 @_with_trader_account

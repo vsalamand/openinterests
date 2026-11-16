@@ -65,14 +65,14 @@ def test_b_s_session_gets_b_s_part_and_nothing_of_a(scene):
     assert part["account"] == B.lower() and profile.short_address(B) in part["chip"]
     assert part["markets"]["states"] == {"COINB": "Short"} and part["markets"]["hrefs"] == {"COINB": "trade/7/"}
     assert [c["metric"] for c in part["markets"]["config"]["columns"]] == ["funding"]
-    assert part["ideas"] == {"taken": ["idea-b"], "followed": [scene.second]}
-    assert part["library"] == {"followed": [scene.second], "mine": []}          # the store is the trader's (A6)
+    assert part["ideas"] == {"taken": ["idea-b"]}
+    assert part["strategies"] == {"followed": [scene.second], "mine": []}       # the store is the trader's (A6)
     text = json.dumps(part)
     assert not [m for m in (A, A.lower(), profile.short_address(A), "idea-a", "COINA") if m in text], text[:300]
     #: A's own, under A's session
     status, _, part = _get(scene.port, scene.cookies["A"])
     assert status == 200 and part["account"] == A.lower() and part["ideas"]["taken"] == ["idea-a"]
-    assert part["markets"]["states"] == {"COINA": "Long"} and part["library"]["mine"]
+    assert part["markets"]["states"] == {"COINA": "Long"} and part["strategies"]["mine"]
     assert not [m for m in (B.lower(), profile.short_address(B), "idea-b", "COINB") if m in json.dumps(part)]
 
 
@@ -122,9 +122,10 @@ def test_single_mode_the_trader_s_part_is_what_the_minute_s_render_writes_today(
     assert part["markets"]["hrefs"] == kept["hrefs"] == {"COINA": "trade/3/"}
     assert part["markets"]["states"] == kept["words"] == {"COINA": "Long"}
     assert part["markets"]["config"]["mine"] and part["markets"]["config"]["columns"][0]["metric"] == "oi"
-    sidata = json.loads(_between(files["strategies/index.html"], 'id="sidata">', "</script>"))
-    assert part["ideas"]["followed"] == sidata["followed"] == [scene.first]
+    #: EACH LIST KEEPS THOSE IT SHOWS: Library's rows their marks, Ideas the published ones followed
     rows = re.findall(r'data-sid="([^"]+)" data-followed="(\d)" data-mine="(\d)"',
                       files["strategies/library/index.html"])
-    assert rows and part["library"] == {"followed": sorted(s for s, f, _ in rows if f == "1"),
-                                        "mine": sorted(s for s, _, m in rows if m == "1")}
+    followed, mine = set(part["strategies"]["followed"]), set(part["strategies"]["mine"])
+    assert rows and [(s, str(int(s in followed)), str(int(s in mine))) for s, _, _ in rows] == rows
+    sidata = json.loads(_between(files["strategies/index.html"], 'id="sidata">', "</script>"))
+    assert sidata["followed"] == sorted(s for s, _, _ in rows if s in followed) == [scene.first]
