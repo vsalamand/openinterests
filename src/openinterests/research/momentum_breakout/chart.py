@@ -934,13 +934,16 @@ function oiTimeframes(el, bar, p) {
   //: `15m:off`): the chart's own steps — its first unit, a refused Testnet read read again on Mainnet — draw without a
   //: click, so that no listener takes them for a choice; a read is judged on the network it was sent to; a read that
   //: comes back once another unit is chosen — candles or refusal — never replaces it
-  function on(b) { return b.classList.contains("on"); }
+  //: EACH CHOICE ITS OWN (Codex's adversarial review of a80645c4: 1H, 1D, 1H again — the first 1H's late refusal put 1D
+  //: back and the second 1H was dropped): a read answers only for the choice that sent it, the latest
+  var gen = 0;
   //: TESTNET'S CHART RETIRED AT THE SWITCH (Codex's adversarial review of 16a1aba0): never left under Mainnet's minute
   //: refresh and prices while Mainnet's candles are read — nor for ever if Mainnet does not answer
   function retire() { if (!chart) return;
     window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; });
     chart.remove(); chart = el.oiChart = null; }
   function pick(b) {
+      var my = ++gen;
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
@@ -962,7 +965,7 @@ function oiTimeframes(el, bar, p) {
           if (!Array.isArray(cs) || !cs.length) throw "no candles";
           var bars = bars_of(cs).filter(function (k) { return last === null || k.time <= last; });
           if (last === null) CS[tf] = {info: sent, at: Date.now(), bars: bars};
-          if (!on(b) || sentNet !== p.net) return;
+          if (my !== gen || sentNet !== p.net) return;
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
           drawnTab = b;
@@ -975,8 +978,8 @@ function oiTimeframes(el, bar, p) {
             if (p.net === "test") { mainnet(); retire(); var shown = bar.querySelector("button.on"); if (shown) pick(shown); }
             return;
           }
+          if (my !== gen) return;
           b.classList.add("off");
-          if (!on(b)) return;
           //: NOTHING DRAWN (Testnet's chart retired), the page's own 4H drawn — its tab said (Codex's adversarial review
           //: of cc6e1673: 1D on over 4H candles, the minute's refresh reading 1D into them)
           if (!chart) drawnTab = bar.querySelector('[data-tf="4h"]');

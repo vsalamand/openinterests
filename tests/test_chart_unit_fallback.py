@@ -33,8 +33,9 @@ def candles(body: dict, close: str = "10.3") -> list:
 class Reads:
     """Every Hyperliquid candle read the page sends: answered (`serve`), refused, or held until the test lets it go."""
 
-    def __init__(self, page, *, serve: bool, hold=()):
-        self.serve, self.hold, self.held, self.seen = serve, set(hold), {}, []
+    def __init__(self, page, *, serve: bool, hold=(), refuse=()):
+        #: `hold`: the reads held, a key twice for its first two; `refuse`: the hosts whose every read is refused
+        self.serve, self.hold, self.held, self.seen, self.refuse = serve, list(hold), {}, [], set(refuse)
         page.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), self._on)
 
     def _on(self, route):
@@ -49,10 +50,11 @@ class Reads:
         host = req.url.split("/")[2]
         self.seen.append((host, unit))
         key = (host, unit)
-        if key in self.hold and key not in self.held:
-            self.held[key] = (route, body)
+        if key in self.hold:
+            self.hold.remove(key)
+            self.held.setdefault(key, []).append((route, body))
             return None
-        return self._answer(route, body)
+        return self._answer(route, body, serve=False if host in self.refuse else None)
 
     def _answer(self, route, body, *, serve=None):
         if self.serve if serve is None else serve:
@@ -62,12 +64,14 @@ class Reads:
         return route.abort()
 
     def release(self, key, *, serve=None):
-        route, body = self.held.pop(key)
+        route, body = self.held[key].pop(0)
+        if not self.held[key]:
+            del self.held[key]
         self._answer(route, body, serve=serve)
 
-    def wait_held(self, page, *keys):
+    def wait_held(self, page, *keys, count=1):
         for _ in range(100):
-            if all(k in self.held for k in keys):
+            if all(len(self.held.get(k, ())) >= count for k in keys):
                 return
             page.wait_for_timeout(50)
         raise AssertionError(f"never sent: {[k for k in keys if k not in self.held]}; sent {self.seen}")
@@ -216,4 +220,31 @@ def test_a_testnet_read_ahead_never_answers_for_mainnet(tmp_path, sdk_types, bro
     p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 604800")
     state = p.evaluate(STATE)
     assert state["close"] == 20.3 and (MAINNET, "1w") in reads.seen, (state, reads.seen)
+    srv.server.shutdown()
+
+
+def test_an_obsolete_refusal_never_cancels_the_same_unit_chosen_again(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of a80645c4: on Mainnet, 1H chosen (held), 1D drawn, 1H chosen again (held); the first
+    1H refused before the second answers — it put 1D back, and the second 1H's candles were then dropped. Each choice
+    is its own: the obsolete refusal is ignored, the latest 1H drawn."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _page(browser)
+    reads = Reads(p, serve=True, refuse=[TESTNET], hold=[(MAINNET, "1h"), (MAINNET, "1h")])
+    p.goto(srv.url())
+    p.wait_for_function("() => { const c = document.getElementById('oichart').oiChart, d = c && c.oiSeries.data();"
+                        " return c && c.oiTfS === 14400 && d.length && d[d.length - 1].close === 20.3; }")
+    p.click('#oitf [data-tf="1h"]')
+    reads.wait_held(p, (MAINNET, "1h"))
+    p.click('#oitf [data-tf="1d"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 86400")
+    p.click('#oitf [data-tf="1h"]')
+    reads.wait_held(p, (MAINNET, "1h"), count=2)
+    reads.release((MAINNET, "1h"), serve=False)                                # the first 1H, refused late
+    p.wait_for_timeout(300)
+    reads.release((MAINNET, "1h"))                                             # the second, its candles
+    p.wait_for_timeout(500)
+    state = p.evaluate(STATE)
+    assert state["drawn"] == 3600 and state["kept"] == "1h", (state, reads.seen)
+    assert [t for t in state["tabs"] if t.endswith("on")] in (["1h:on"], ["1h:off on"]), state
     srv.server.shutdown()
