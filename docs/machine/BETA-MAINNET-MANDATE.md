@@ -502,24 +502,33 @@ Coût : celui d'un nom de domaine à l'année, lu chez le registrar au moment du
 l'ordinateur de Vincent, ni une session Claude, ni GitHub ne participent à leur fonctionnement : ils servent à changer
 le code, jamais à le faire tourner. Fermer l'ordinateur ne change rien pour un utilisateur ni pour une position.
 
-**Trois dépendances d'aujourd'hui que la bêta retire** (relevé du 2026-11-16) :
+**Quatre dépendances d'aujourd'hui que la bêta retire** (relevé du 2026-11-16) :
 - le négociant Testnet ne démarre pas avec la machine (unité `disabled`) et sa clé vit en mémoire (`/run`), perdue à
   un redémarrage : aujourd'hui, après un redémarrage de la machine, la gestion des positions attend un geste. Pour la
   bêta, chaque instance démarre avec la machine et retrouve sa clé (§7) ;
 - la surveillance externe est écrite (`scripts/machine/heartbeat.py`, un signal toutes les cinq minutes vers un service
   extérieur) mais **désactivée sur la machine** : son adresse n'a jamais été créée. Aujourd'hui personne n'est prévenu
   si le serveur s'éteint ou perd le réseau ;
+- sur Testnet, l'échec d'une unité et l'arrêt du négociant sont **écrits au registre des incidents, pas envoyés**
+  (décision du 2026-11-03 ; `momentum_unit_alert.py`, `momentum_trader_watch.py`) : ils sont lus à l'ouverture d'une
+  séance. Le code n'envoie un Telegram que hors Testnet, chemin jamais exercé sur la machine. Pour la bêta, l'alerte
+  part vers Vincent et sa réception est prouvée pour une unité de chaque instance (§10.5) ;
 - les pages ne se lisent que par un tunnel ouvert depuis un ordinateur ; la porte publique le remplace.
 
-**Ce qui continue quand notre serveur est arrêté, et ce qui s'arrête.** Le stop et la Target d'une position ouverte
-sont des ordres chez Hyperliquid : ils restent actifs sans nous. S'arrêtent avec le serveur : un ordre limite tenu chez
+**Ce qui continue quand notre serveur est arrêté, et ce qui s'arrête.** Les protections **présentes chez
+Hyperliquid au moment de l'arrêt** — le stop, la Target — sont des ordres de l'exchange : elles restent actives sans
+nous. Rien de plus n'est promis : une protection que l'exchange n'a pas rendue effective (§5.3) ne le devient pas, et
+déplacer une Target ou réduire une position annule l'ancienne Target avant de poser la nouvelle
+(`trader._target_move`, `_reduce`) — un arrêt entre les deux laisse la position sous son stop, sans Target, jusqu'au
+retour. L'écran dit au retour ce qui est relu, jamais ce qui était demandé. S'arrêtent avec le serveur : un ordre limite tenu chez
 nous ne part pas (§5.2) ; une protection absente ou partielle n'est pas réparée ; un ordre né d'une idée terminée n'est
 pas retiré ; personne ne peut préparer, modifier ni fermer par nos pages — l'utilisateur garde Hyperliquid, où son
 compte, ses positions et « Revoke » restent à sa main.
 
 | Interruption | Détection | Reprise |
 |---|---|---|
-| Un service s'arrête sur une erreur | systemd le relance en cinq secondes ; trois échecs en dix minutes : alerte Telegram à Vincent, avec l'unité et sa dernière erreur (existant, étendu aux unités par instance) | Seule dans le cas courant. Sinon l'instance reste arrêtée jusqu'à une intervention ; ses pages disent l'état inconnu, aucun bouton n'envoie |
+| Un service s'arrête sur une erreur | systemd le relance en cinq secondes ; trois échecs en dix minutes : alerte à Vincent, avec l'unité et sa dernière erreur (mécanisme existant, à étendre aux unités par instance ; son envoi est à prouver, voir plus haut) | Seule dans le cas courant. Sinon l'instance reste arrêtée jusqu'à une intervention ; ses pages disent l'état inconnu, aucun bouton n'envoie |
+| Un négociant tourne mais n'avance plus (boucle figée, erreur répétée à chaque cycle : le processus reste « actif ») | L'âge de son dernier état, par instance (le guet existant, `watch.py`) ; un état trop vieux met le signal externe en échec et prévient Vincent | Relance de l'instance par une intervention. En attendant, ses pages disent l'état inconnu et n'envoient rien ; ses ordres tenus ne partent pas |
 | La machine redémarre (maintenance de l'hébergeur, noyau) | Signal externe manquant au-delà de son délai ; au retour, message de reprise | Tous les services et chaque négociant repartent seuls, relisent chez Hyperliquid, rapprochent, ne doublent rien. Aucune mise à jour du système ne redémarre la machine d'elle-même (constaté) |
 | La machine est éteinte ou coupée du réseau | Le service extérieur n'a plus de signal et prévient Vincent par un canal qui ne passe pas par la machine | Aucune tant que l'hébergeur ou Vincent n'agit. Restauration sur une machine vide depuis la sauvegarde : durée mesurée (§10.5), puis le DNS est déplacé |
 | La porte publique ne répond plus (certificat, Caddy) alors que les négociants tournent | La machine interroge sa propre adresse publique à chaque signal et le déclare en échec | Caddy renouvelle et réessaie seul ; sinon intervention. Les positions restent gérées pendant ce temps |
@@ -601,7 +610,10 @@ par le cadrage.
    la machine avec une position ouverte et un ordre tenu en attente — tout repart seul, la position est relue protégée,
    l'ordre ne part pas pour un contact survenu pendant l'arrêt ; signal externe coupé — délai jusqu'à l'alerte reçue
    par Vincent, mesuré ; porte publique arrêtée, négociants en marche — détectée, positions toujours gérées ; un
-   service en échec répété — alerte reçue, pages de l'instance sans bouton d'envoi. Chaque délai est un chiffre daté.
+   service en échec répété — alerte **reçue** par Vincent pour une unité de chaque instance, pages de l'instance sans
+   bouton d'envoi ; un négociant figé mais « actif » — détecté par l'âge de son état, mêmes effets ; un arrêt placé
+   entre l'annulation d'une Target et sa remplaçante — au retour, la position est relue sous son stop, la Target
+   reposée une seule fois. Chaque délai est un chiffre daté.
 6. **Chemin d'ordre et revues — la chaîne de qualité en vigueur** (`docs/LIVRAISON.md`, « La chaîne de qualité », telle
    que sur `main` le 2026-11-15). Mutations ciblées à chaque lot Testnet ; campagne complète de mutations sur le commit
    ouvert ; scène de bout en bout par réseau. Revue du code par Codex sur la tête livrée
