@@ -912,13 +912,18 @@ function oiTimeframes(el, bar, p) {
   //: `{tf: {info, at, bars}}`, its network's, five minutes at most
   var CS = {};
   function bars_of(cs) { return cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; }); }
+  //: THE LATEST SENT IS KEPT (Codex's adversarial review of fad88452: an obsolete answer replaced the newer candles
+  //: kept, and the unit chosen once more drew them): each unit's candles as of the read sent last
+  function keep(tf, sent, at, bars) { var k = CS[tf]; if (!k || k.info !== sent || k.at <= at) CS[tf] = {info: sent, at: at, bars: bars}; }
   function read(tf, sec) {
-    var end = Date.now();
-    return fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+    //: KEPT AS THE NETWORK IT WAS SENT TO (Codex's adversarial review of 16a1aba0): a Testnet answer coming after the
+    //: switch never answers for Mainnet
+    var end = Date.now(), sent = info;
+    return fetch(sent, {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: end - sec * 1000 * 160, endTime: end}})})
       .then(function (r) { return r.json(); })
       .then(function (cs) { if (!Array.isArray(cs) || !cs.length) throw "no candles"; var bs = bars_of(cs);
-        CS[tf] = {info: info, at: Date.now(), bars: bs}; return bs; });
+        keep(tf, sent, end, bs); return bs; });
   }
   //: THE OTHER UNITS READ ONCE THE PAGE SHOWS, one after the other — never on a closed trade's chart, framed on its period
   function ahead() {
@@ -928,8 +933,20 @@ function oiTimeframes(el, bar, p) {
       read(b.dataset.tf, +b.dataset.s).catch(function () {}).then(function () { setTimeout(next, 150); }); })();
   }
   setTimeout(ahead, 1200);
-  buttons.forEach(function (b) {
-    b.addEventListener("click", function () {
+  //: THE UNIT IS THE USER'S, WHATEVER THE ORDER ITS READS COME BACK IN (issue #1345, the nightly's state: `kept '4h'`,
+  //: `15m:off`): the chart's own steps — its first unit, a refused Testnet read read again on Mainnet — draw without a
+  //: click, so that no listener takes them for a choice; a read is judged on the network it was sent to; a read that
+  //: comes back once another unit is chosen — candles or refusal — never replaces it
+  //: EACH CHOICE ITS OWN (Codex's adversarial review of a80645c4: 1H, 1D, 1H again — the first 1H's late refusal put 1D
+  //: back and the second 1H was dropped): a read answers only for the choice that sent it, the latest
+  var gen = 0;
+  //: TESTNET'S CHART RETIRED AT THE SWITCH (Codex's adversarial review of 16a1aba0): never left under Mainnet's minute
+  //: refresh and prices while Mainnet's candles are read — nor for ever if Mainnet does not answer
+  function retire() { if (!chart) return;
+    window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; });
+    chart.remove(); chart = el.oiChart = null; }
+  function pick(b) {
+      var my = ++gen;
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
@@ -943,26 +960,38 @@ function oiTimeframes(el, bar, p) {
       //: A CLOSED CHART OPENS ON ITS PERIOD (2026-10-08, AVAX #25): sixteen candles before
       //: its start, none after the candle of its end — never up to now, never the 4h frame
       if (p.to && p.end) { last = Math.floor(p.end / sec) * sec; start = (p.from - 16 * sec) * 1000; end = (last + sec) * 1000; }
-      fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+      var sent = info, sentNet = p.net;
+      fetch(sent, {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: start, endTime: end}})})
         .then(function (r) { return r.json(); })
         .then(function (cs) {
           if (!Array.isArray(cs) || !cs.length) throw "no candles";
           var bars = bars_of(cs).filter(function (k) { return last === null || k.time <= last; });
-          if (last === null) CS[tf] = {info: info, at: Date.now(), bars: bars};
+          if (last === null) keep(tf, sent, end, bars);
+          if (my !== gen || sentNet !== p.net) return;
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
           drawnTab = b;
           draw(Object.assign({}, p, q)); })
         .catch(function () {
-          if (p.net === "test") { mainnet(); b.click(); return; }
+          //: A REFUSED TESTNET READ MAKES THE WHOLE CHART MAINNET'S, AT ONCE (Codex's adversarial review of 781223a9: a
+          //: late refusal left Testnet's candles under Mainnet's minute): the unit shown read again on Mainnet; any
+          //: Testnet answer after that is dropped
+          if (sentNet === "test") {
+            if (p.net === "test") { mainnet(); retire(); var shown = bar.querySelector("button.on"); if (shown) pick(shown); }
+            return;
+          }
+          if (my !== gen) return;
           b.classList.add("off");
+          //: NOTHING DRAWN (Testnet's chart retired), the page's own 4H drawn — its tab said (Codex's adversarial review
+          //: of cc6e1673: 1D on over 4H candles, the minute's refresh reading 1D into them)
+          if (!chart) drawnTab = bar.querySelector('[data-tf="4h"]');
           back(b);
           if (!chart) draw(p); });
-    });
-  });
+  }
+  buttons.forEach(function (b) { b.addEventListener("click", function () { pick(b); }); });
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
-  if (!base.length || first !== "4h") { bar.querySelector('[data-tf="' + first + '"]').click(); return; }
+  if (!base.length || first !== "4h") { pick(bar.querySelector('[data-tf="' + first + '"]')); return; }
   //: THE CANDLES SINCE THE LAST KEPT ONE, read here too (2026-10-05: the price line
   //: showed the detection's last close while the page's price was live) — not on a
   //: closed trade's chart, framed on its own period.
