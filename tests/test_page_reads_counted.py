@@ -14,6 +14,8 @@ import pytest
 from openinterests.research.machine.l4 import service as S
 from openinterests.research.momentum_breakout import account_files as af, candles as cd, network, trades
 from tests.momentum_testnet_double import ACCOUNT as A
+from tests.test_account_routes import desk_scene  # noqa: F401 — the desk over a Testnet double
+from tests.test_wiring_frontier import sdk_types  # noqa: F401
 
 
 def _ledger(root, net) -> Counter:
@@ -36,7 +38,12 @@ def test_each_page_read_is_counted_in_its_network_s_window_only(tmp_path, monkey
     svc.warm_job(body={"type": "metaAndAssetCtxs"})()
     with af.account(A):
         trades.book(tmp_path, A, now_ms=0, post=lambda body: {})     # two DEXes, two reads each: 2 + 20
-    assert _ledger(tmp_path, net) == {"display": 2, "warm": 20, "book": 44}
+    with svc.page_reads("page"):
+        svc._read_testnet({"type": "meta"})                          # a request's read outside the display: a page's
+        with svc.press_reads():
+            svc._read_testnet({"type": "meta"})                      # a press's: never a page's
+    svc._read_testnet({"type": "meta"})                              # no request (Telegram, the trader): not a page's
+    assert _ledger(tmp_path, net) == {"display": 2, "warm": 20, "book": 44, "page": 20}
     assert not (tmp_path / "reads" / network.other(net)).exists() and not (tmp_path / "reads" / "window.json").exists()
 
 
@@ -76,3 +83,16 @@ def test_the_report_gives_units_per_minute_by_source(tmp_path):
     assert cd.page_reads(tmp_path, "testnet", "1970-01-01") == {
         "warm": {"median": 30, "peak": 40, "minutes": 2}, "display": {"median": 2, "peak": 2, "minutes": 1},
         "all": {"median": 31, "peak": 40, "minutes": 2}}
+
+
+def test_a_desk_request_s_reads_outside_the_display_are_a_page_s(desk_scene):
+    """Codex adversarial review of aca5969a: `/api/asset/pane` read Testnet's listing (`_traded_here`) uncounted."""
+    from tests.test_account_routes import _call
+    from openinterests.research.momentum_breakout import capture, web_decide as W
+    root = desk_scene.tn.sc.root
+    capture.append(root, {"t_ms": desk_scene.tn.sc.t * 1000 - 30_000, "prev_day": {"COINA": "3"},
+                          "ctx": {"COINA": ["2000000", "3.45", "3.45", "-0.00001", "50000000"]}})
+    before = _ledger(root, network.current())["page"]
+    status, text = _call(desk_scene.port, "GET", f"{W.PANE_PATH}?coin=coina", cookie=desk_scene.cookies["A"])
+    assert status == 200 and json.loads(text)["html"]
+    assert _ledger(root, network.current())["page"] == before + 20          # the listing (`meta`), once

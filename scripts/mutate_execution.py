@@ -6642,6 +6642,11 @@ ORDER_PATH_MUTATIONS = [
      "what": "A3-4a: the pages' reads counted in the spenders' window: the capture waits for the pages",
      "old": """SharedPacer(Path(root) / "reads" / network.current(), source)""",
      "new": """SharedPacer(Path(root) / "reads", source)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "A3-4a: a desk request's read outside the display is not counted (Codex adversarial review of aca5969a)",
+     "old": """            if _PAGE.get():
+                from ...momentum_breakout import candles as cd""", "new": """            if False:
+                from ...momentum_breakout import candles as cd"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",
