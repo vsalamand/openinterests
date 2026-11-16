@@ -19,6 +19,9 @@ la demande » ; « Je souhaite conserver la parité fonctionnelle avec le produi
 doit pas introduire de retraits de fonctionnalités sans raison valable explicitée et validée par moi. » Rien d'autre
 de la révision 3 ne change. Relevé : `openinterests-reviews/57-beta-mainnet-cadrage/v10/RELEVE-STRATEGIES.md`.*
 
+*Amendement 3.2 du 2026-11-16, **À RATIFIER** — les décisions de Vincent sur les maquettes UX-B1 qui changent un
+passage de ce mandat, écrites avec ses mots ; le détail est au §1 bis. Rien d'autre ne change.*
+
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
@@ -40,8 +43,8 @@ signerait sans l'utilisateur ; ce mandat n'en construit aucun.
 
 ## 0 · Le résultat visé
 
-Une personne ouvre l'adresse publique et arrive sur Strategies › Ideas, sans connexion ni page d'accueil. Elle ouvre
-une idée sur la page de l'actif, connecte le wallet qu'elle possède déjà, active le trading une fois, retrouve la même
+Une personne ouvre l'adresse publique et arrive sur Markets, sans connexion ni page d'accueil (amendement 3.2). Elle
+ouvre une idée sur la page de l'actif, connecte le wallet qu'elle possède déjà, active le trading une fois, retrouve la même
 idée, confirme : **son navigateur signe, Hyperliquid tient l'ordre et ses protections, nos pages en montrent l'état et
 la laissent gérer le trade jusqu'à sa clôture** — modifier les protections, réduire, fermer, modifier ou annuler un
 ordre, avec les contrôles de risque d'aujourd'hui. Notre serveur prépare, contrôle, relaie et affiche ; il ne tient
@@ -65,6 +68,38 @@ aucune clé et ne décide rien en son absence. La bêta sert à valider la deman
 | *(2026-11-16)* Le wallet existant d'abord ; l'inscription et la création d'un wallet avec Privy ensuite | §2, §5 |
 | *(2026-11-16)* Le domaine ouvre Strategies › Ideas sans connexion ni vitrine ; le nom se choisit avant la configuration finale ; aucun achat ni ouverture sans son accord | §9.1, §12 |
 | *(2026-11-16)* L'organisation cible du code, par migration des composants touchés ; découpage laissé au builder | §10.3 |
+| *(2026-11-16, UX-B1)* « On arrive sur la page market avec les colonnes » — Markets, pas Strategies › Ideas | §0, §3, §9.1, §1 bis |
+| *(2026-11-16, UX-B1)* Les 14 décisions de la première itération : « OK, c'est bon, je valide » ; dont aucun quota visible et l'aide de la limite réduite à une ligne | §1 bis |
+| *(2026-11-16)* « ok pour wagmi » : notre propre fenêtre de connexion, les wallets du navigateur ; WalletConnect et Privy restent hors de la bêta | §2, §5, §1 bis |
+
+## 1 bis · Amendement 3.2 (UX-B1, 2026-11-16)
+
+Chaque point remplace le passage qu'il nomme ; là où un passage plus bas dit autre chose, ce paragraphe prévaut.
+
+1. **L'arrivée** (§0, §3 parcours 1, §9.1). Vincent : « N'arrive pas sur un market. On arrive sur la page market avec
+   les colonnes. » Le domaine nu ouvre **Markets**, la liste en colonnes, sans connexion ; Strategies › Ideas reste à
+   un geste dans la navigation, « All » par défaut pour un visiteur, « Followed » pour un compte.
+2. **Sans session, pas d'onglet Portfolio** (§3 parcours 1). Un profil ouvert par son adresse, sans session, se lit
+   en lecture seule sur le modèle de pump.fun : adresse, valeur du compte et sa courbe, P&L réalisé et latent,
+   positions ouvertes et trades fermés, stratégies publiées ; jamais stratégies privées, préparations, Profil, état de
+   la clé ; ses gestes demandent « Connect ». Lu par le navigateur chez Hyperliquid (§4.3), comme l'état vivant d'un
+   compte. **Budget : 300 – 600 lignes de plus** au chantier 2.
+3. **L'aide d'une limite** (§6.3, « Ce qui n'est pas couvert, et reste nommé à l'écran avant l'envoi d'une limite »).
+   Une seule ligne, derrière le ⓘ de la ligne Order : le cas 2, un reste rempli après que le stop a fermé la
+   position n'a pas de stop. Les cas 1 et 5 se lisent dans le ticket (« Good till cancelled ») ou ne s'affichent pas ;
+   le cas 4 vaut pour tout stop et n'est pas affiché, comme aujourd'hui ; le cas 3 se tranche à la première porte
+   d'essais. Les cinq cas restent vrais et restent prouvés au §11 : seul ce que l'écran en dit change.
+4. **Aucun quota visible** (§4.4, §11.4, et les mentions du quota au §3). Vincent : « pas de quota en tout cas, pas
+   pour l'instant ». Les quotas de stratégies possédées et actives deviennent **un plafond technique silencieux**, haut,
+   fixé sur la mesure du §11.4, protection de la machine et non règle produit ; atteint, un toast au moment d'activer.
+   Suivre une stratégie n'a jamais de limite.
+5. **La connexion** (§2, §5). Vincent : « ok pour wagmi ». Notre propre fenêtre « Connect », construite au design
+   system (`docs/DESIGN-SYSTEM.md`, ratifié le 2026-11-16), liste les wallets que le navigateur annonce ; WalletConnect
+   et Privy restent hors de la bêta, comme le §2 le disait déjà.
+6. **Les erreurs et les états de reprise** (§6.5, §6.6). Un événement s'annonce par un toast ; un état qui dure et
+   contraint encore — une position sans stop, une issue d'ordre en cours de confirmation avec les entrées en pause — reste
+   dans le bandeau d'alerte en haut de page, avec sa seule action (design system, règles 7 et 8). Les garanties des
+   §6.5 et §6.6 ne changent pas : seul leur affichage change ; « UNKNOWN n'est jamais FLAT » côté serveur.
 
 ## 2 · La parité avec le produit actuel, et ses écarts
 
@@ -537,9 +572,9 @@ Portfolio margin est refusé avec sa raison.
 
 ### 9.1 L'adresse publique
 
-**Ce que l'adresse ouvre.** Le domaine principal, sans chemin, ouvre Strategies › Ideas : pas de page vitrine, pas de
-page d'accueil, pas de connexion demandée pour lire. C'est une redirection vers `/strategies/`, la page déjà livrée ;
-aucune page nouvelle.
+**Ce que l'adresse ouvre.** Le domaine principal, sans chemin, ouvre Markets, la liste en colonnes (amendement 3.2) :
+pas de page vitrine, pas de page d'accueil, pas de connexion demandée pour lire ; la page déjà livrée, aucune page
+nouvelle.
 
 | Sans connexion | Avec connexion |
 |---|---|
