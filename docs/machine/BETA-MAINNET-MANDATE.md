@@ -1,4 +1,4 @@
-# Bêta Mainnet — « Je découvre une idée, je confirme et je signe, Hyperliquid tient mes ordres, je gère mon trade jusqu'à sa clôture » — mandat exécutable du builder (Opus) — révision 3 du 2026-11-16, ratifiée ; complément 3.1 à ratifier
+# Bêta Mainnet — « Je découvre une idée, je confirme et je signe, Hyperliquid tient mes ordres, je gère mon trade jusqu'à sa clôture » — mandat exécutable du builder (Opus) — révision 3 et complément 3.1 du 2026-11-16, ratifiés
 
 *Révision 3 du 2026-11-16, **RATIFIÉE par Vincent le 2026-11-16** — « Je ratifie le texte du mandat révision 3 à la
 tête 0c7f7ab525916bd6e077cbd4f10262f17e3c40a4 et son enveloppe de construction », avec ses réserves : « La limite au
@@ -6,7 +6,11 @@ carnet reste conditionnée aux preuves prévues. Cette ratification n'accepte pa
 réel » ; « Les essais signés et l'ouverture Mainnet gardent leur GO distinct ». Fusionnée sur `main` (`ead8cc7b`,
 #1295) ; le texte ci-dessous est celui de cette tête, seul cet en-tête a changé.*
 
-*Complément 3.1 du 2026-11-16, **À RATIFIER** : la règle de parité fonctionnelle et ses écarts (§2) ; les stratégies
+*Complément 3.1 du 2026-11-16, **RATIFIÉ par Vincent le 2026-11-16** — « Je ratifie le complément 3.1 de la PR #1356
+sur la tête d3149c865dd4f9f6210d06e23d5cf5eec5aa5f35, avec son périmètre et son budget actualisé. Les idées publiques
+restent découvrables sans suivre leur stratégie. Le type de Target reste à décider après la première porte d'essais,
+sans être figé pendant la construction. […] Les essais signés et l'ouverture Mainnet gardent leurs autorisations
+distinctes. » Fusionné sur `main` (#1356) ; seul cet en-tête a changé depuis. Il porte : la règle de parité fonctionnelle et ses écarts (§2) ; les stratégies
 personnelles, privées par défaut et publiables, dans la bêta (§4.4) ; « Move target » rendu pendant un remplissage
 partiel (§6.3) ; la Target au marché ou à cours limité, à décider après la première porte d'essais (§2, §6.3) ;
 leurs renvois aux §1, §3, §10, §11, §13. Demandé par Vincent après la ratification : « Je souhaite
@@ -23,8 +27,7 @@ exécutée le 2026-11-16 sur Testnet (`…/faisabilite/BILAN-FINAL.md`, dix-neuf
 les relevés du code (`…/v7/`). Base : `main` `79695ab2`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits et
 textes d'interface en anglais.*
 
-**Ratifié, ce mandat autorise la construction des deux chantiers du §10 ; le complément 3.1 n'autorise rien tant
-qu'il n'est pas ratifié. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un changement de `deploy/`, une
+**Ratifié, ce mandat, complément 3.1 compris, autorise la construction des deux chantiers du §10. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un changement de `deploy/`, une
 révision du contrat de capital, l'ouverture de l'adresse au public. Chacun garde sa porte (§12).**
 
 Six mots, dits une fois. **Compte** : une adresse Hyperliquid ; pour l'application, une donnée. **Wallet principal** :
@@ -656,8 +659,8 @@ utilisateurs n'ont aucune notification.
 | **Total** | **4 500 – 8 400** |
 
 **Reste à construire : 8 950 – 16 000 lignes · 45 à 80 jours · arrêt au 104e jour après le premier commit** — dont
-1 400 – 3 100 lignes et 7 à 16 jours pour le complément 3.1, à ratifier : stratégies personnelles 1 100 – 2 400,
-publication 300 – 700 ; sans lui, le budget ratifié est 7 550 – 12 900 lignes, puis 3 à
+1 400 – 3 100 lignes et 7 à 16 jours pour le complément 3.1 : stratégies personnelles 1 100 – 2 400, publication
+300 – 700, puis 3 à
 5 jours de porte. Estimation par postes, non relevée fichier par fichier. La faisabilité, déjà faite, a coûté 1 257
 lignes jetables, hors de ce total. Le chantier 2 et la connexion ne dépendent d'aucun essai et commencent les
 premiers ; le trading commence après UX-B1 et après la première porte d'essais signés (§6.3). Le nombre de PR n'est pas un objectif.

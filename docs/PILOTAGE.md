@@ -246,8 +246,8 @@ jours, avant de reprendre les stratégies.
 - **bêta Mainnet** : mandat révision 3 **ratifié par Vincent le 2026-11-16** à la tête `0c7f7ab5` et fusionné
   (#1295, `ead8cc7b`, `docs/machine/BETA-MAINNET-MANDATE.md`) — application partagée, signature dans le navigateur,
   ordres tenus par Hyperliquid ; il autorise la construction de ses deux chantiers, jamais un essai signé, un ordre
-  Mainnet ni une ouverture ; premier checkpoint réservé : UX-B1 ; son complément 3.1 (stratégies personnelles, #1356)
-  attend sa ratification ;
+  Mainnet ni une ouverture ; premier checkpoint réservé : UX-B1 ; son complément 3.1 — parité fonctionnelle, stratégies
+  personnelles publiables, 8 950 – 16 000 lignes au total — **ratifié le 2026-11-16** à la tête `d3149c86` (#1356) ;
 - toujours ouverts : « Close above B » dans « + Add » de Confirmation
   (#1330).
 
