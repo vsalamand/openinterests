@@ -134,6 +134,9 @@ class SessionStore:
                 doc = self._load()
             except StoreUnreadable:
                 return None
+            #: THE EXPIRY JUDGED NOW, after the lock: a request that waited for it is judged when it got it, never
+            #: when it asked (Codex adversarial review of 6c7b3ba9)
+            now = self.clock()
             record = doc.get(key)
             if not isinstance(record, dict):
                 return None

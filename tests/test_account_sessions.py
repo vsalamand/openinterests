@@ -271,3 +271,19 @@ def test_a_store_that_cannot_be_read_is_never_overwritten(store, tmp_path, monke
 def test_a_store_never_written_is_empty_not_an_error(store):
     assert store.resolve("x" * 43) is None
     assert store.open(A1, chain_id=42161)
+
+
+def test_expiry_is_judged_after_the_lock_not_before(store, clock, monkeypatch):
+    """Codex adversarial review of 6c7b3ba9: a request waiting for the lock across the expiry still got the address."""
+    from contextlib import contextmanager
+    token = store.open(A1, chain_id=42161)
+    clock.t += S.SESSION_S - 1                     # one second left, and `seen` old enough to need a write
+    real = store._locked
+
+    @contextmanager
+    def slow_lock():
+        clock.t += 2                               # another writer held the lock past the expiry
+        with real():
+            yield
+    monkeypatch.setattr(store, "_locked", slow_lock)
+    assert store.resolve(token) is None
