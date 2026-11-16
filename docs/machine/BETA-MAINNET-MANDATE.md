@@ -325,18 +325,27 @@ déplacé, 14,3 réduits, puis le stop a vendu exactement les 2,3 restants).
 
 | Geste | Séquence | Ce qui est contrôlé avant |
 |---|---|---|
-| **Modifier un ordre** non rempli — Entry, Stop ou Target, comme aujourd'hui | La taille est recalculée aux nouveaux prix. (1) le stop de position au nouveau niveau ; (2) la limite et sa Target attachée, ensemble. L'issue est lue ordre par ordre | Au carnet, **rien de rempli**, taille aux nouveaux prix, liquidation au levier tenu, une modification à la fois |
+| **Modifier un ordre** non rempli — Entry, Stop ou Target, comme aujourd'hui | La taille est recalculée aux nouveaux prix ; les étapes sont ordonnées pour que **le risque engagé ne dépasse jamais le risque confirmé** (ci-dessous). L'issue est lue ordre par ordre | Au carnet, **rien de rempli**, taille aux nouveaux prix, liquidation au levier tenu, une modification à la fois |
 | **Annuler un ordre** | Rien de rempli : annuler la limite, puis retirer le stop de position ; relire les deux. Rempli en partie : annuler le reste — le stop de position reste et couvre la part tenue — puis poser la prise de profit de la position ; relire | État |
 | **Déplacer le stop** | Une modification du stop de position | Bon côté du prix ; perte ≤ risque par trade |
 | **Déplacer la Target** | Une modification de la prise de profit, attachée ou de position | Bon côté du prix |
 | **Réduire** | Un ordre en réduction seule ; le stop de position suit seul ; une Target attachée, plus grande que la position, ne vend que la position | Quarts ; position inchangée depuis la fiche ; **le minimum de 10 $ de Hyperliquid** : une réduction plus petite est refusée avec sa raison |
 | **Fermer** | (1) **annuler d'abord le reste d'une entrée**, s'il y en a un : les protections de position ne tombent pas avec lui ; (2) fermer en réduction seule, sur une lecture fraîche — **sans attendre l'issue de l'annulation** si elle est incertaine ; (3) relire ; tant qu'une quantité reste ou qu'un reste d'entrée repose, recommencer | État |
 
-- **Modification appliquée à moitié.** Si la limite est modifiée et pas le stop, ou l'inverse : la branche appliquée
-  est remise à son ancienne valeur, comme aujourd'hui (`trader.py:1368`) ; si ce retour échoue, l'ordre est annulé par
-  la séquence ci-dessus. Si un remplissage survient pendant la modification, elle s'arrête : l'écran montre la
-  position, le niveau réellement tenu par chaque protection, et les gestes d'une position. L'écran ne montre jamais un
-  niveau demandé comme acquis : « Order updated » seulement quand tout est relu.
+- **L'ordre des étapes d'une modification.** Le stop et la limite sont deux ordres : entre leurs deux modifications,
+  l'ordre peut se remplir. Exemple : 10 unités à 100, stop à 99, risque 10 ; le stop demandé à 98 ramène la taille à
+  5. Stop d'abord : 10 unités pourraient se remplir avec un stop à 98, risque 20. La règle : (1) la limite passe à son
+  nouveau prix et à **la plus grande taille dont le risque reste dans le risque confirmé sous l'ancien stop comme sous
+  le nouveau** ; (2) le stop passe à son nouveau niveau ; (3) si la taille visée est plus grande, la limite y passe.
+  La Target attachée suit la limite. À chaque état intermédiaire, et si le navigateur disparaît entre deux étapes,
+  ce qui peut se remplir reste dans le risque confirmé. Cela vaut pour un stop éloigné ou rapproché et pour un
+  changement d'Entry.
+- **Modification appliquée à moitié.** La séquence s'arrête à l'état atteint, qui respecte le risque confirmé ; l'écran
+  montre les prix, la taille et le niveau du stop réellement tenus, dit que la modification n'est pas terminée et
+  propose de la reprendre ou de revenir au plan précédent, par la même règle d'ordre. « Order updated » ne s'affiche
+  que lorsque tout est relu au plan demandé.
+- **Remplissage pendant une modification.** Elle s'arrête et **le reste de l'entrée est annulé**, comme aujourd'hui
+  (`trader.py:1407`) ; l'écran montre la position, le niveau du stop réellement tenu et les gestes d'une position.
 - **« Closed »** ne s'affiche qu'avec trois faits relus : plus d'entrée au carnet, position à zéro, aucune action en
   attente. La position garde son stop jusqu'à ce qu'elle soit à zéro. **Fenêtre restante, nommée** : si l'annulation
   du reste est incertaine et que ce reste se remplit après la fermeture, navigateur fermé, une position se rouvre sans
@@ -610,8 +619,8 @@ scripts sont jetables.
    attachée seule, stop puis prise de profit franchis à plat suivis du remplissage, reste d'une limite se remplissant
    après un retour à zéro — et l'échéance d'une annulation, d'une modification et d'un levier (§5) ; puis : la
    séquence d'entrée interrompue après les protections, avec une position préexistante, avec deux préparations, avec
-   une entrée refusée ; « Modifier un ordre » sur Entry, Stop et Target, appliqué à moitié, avec un remplissage
-   pendant le changement ; « Close » avec un reste d'entrée, annulation incertaine ; un stop déclenché dans un carnet
+   une entrée refusée ; « Modifier un ordre » sur Entry, Stop et Target — stop éloigné puis rapproché —, interrompu après
+   chaque étape, le risque de ce qui peut se remplir calculé à chaque état ; avec un remplissage pendant le changement ; « Close » avec un reste d'entrée, annulation incertaine ; un stop déclenché dans un carnet
    mince ; chaque geste interrompu à chaque étape, navigateur fermé ; deux déplacements successifs du stop.
 6. **Environnements.** Une mise à jour de la copie Testnet, puis ses services en marche : aucun fichier, aucune
    session ni aucune préparation de la bêta lu ou modifié ; constaté sur la machine, par les droits du système.
