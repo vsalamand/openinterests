@@ -11,6 +11,7 @@ follows are read as the store writes them (`strategies/following.json`): nothing
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from . import columns, ui
 from .account_files import mine
@@ -28,6 +29,54 @@ def followed(root) -> "list | None":
         return sorted(set(json.loads(mine(root).joinpath(*FOLLOWING_FILE).read_text())["following"]))
     except (OSError, ValueError, TypeError, KeyError):
         return None
+
+
+# -- THE STORE'S ACCOUNT READINGS, READ AS FILES, ONE SOURCE (plan A3, lot 1): the store (`strategies.store`) answers by
+# -- these, and the account's part of a common page (`pages.account_part`) reads them without importing the package
+#: THE OWNER OF A STRATEGY IS ALWAYS A USER (`store.USER`); one written before the field is the user's
+USER = "user"
+
+
+def identities(root) -> list:
+    """Every strategy's identity in the store (`<root>/strategies/<id>/strategy.json`), by id."""
+    base = Path(root) / FOLLOWING_FILE[0]
+    return [json.loads(p.read_text()) for p in sorted(base.glob("*/strategy.json"))] if base.exists() else []
+
+
+def owner_of(identity: dict) -> str:
+    return identity.get("owner") or USER
+
+
+def owner_asks(root) -> bool:
+    """THE STRATEGIES OF TODAY ARE THE CONFIGURED ACCOUNT'S (plan A2, lot L3; Vincent's, until each account's own in A6):
+    in « single » mode, always; in « session » mode, only when the account the request names is the trader's — another
+    account, or a request naming none, reads what a visitor reads (the published strategies and their ideas): no draft,
+    no unsaved strategy, no change. A process without a request names the trader's account."""
+    from openinterests.account import request
+    from . import account_files
+    return request.is_trader(account_files.asking(root), root)
+
+
+def following(root) -> set:
+    """THE STRATEGIES THE ACCOUNT FOLLOWS: its choice once written; before it, for the store's account, those in service
+    then — the Playbook's « Active » of before, whose ideas were notified —, so that nothing changes unasked; for any
+    other account none (security review of 5fb6f0ce: the register says what the trader put in service)."""
+    p = mine(root).joinpath(*FOLLOWING_FILE)
+    if not p.exists():
+        from openinterests.research import activations
+        return set(activations.observed(root)) if owner_asks(root) else set()
+    return set(json.loads(p.read_text())["following"])
+
+
+def visible(root) -> set:
+    """THE STORE'S STRATEGIES THE ACCOUNT ASKING MAY SEE: those saved once (a version), and its own drafts."""
+    base = Path(root) / FOLLOWING_FILE[0]
+    return {s["id"] for s in identities(root) if any((base / s["id"]).glob("v[0-9]*.json"))} | set(owned(root))
+
+
+def owned(root) -> list:
+    """THE STORE'S STRATEGIES THE ACCOUNT ASKING OWNS (`store.owns`): the user's, for the store's account only."""
+    return sorted(s["id"] for s in identities(root) if owner_of(s) == USER) if owner_asks(root) else []
 
 
 def order(ideas, table: dict) -> list:

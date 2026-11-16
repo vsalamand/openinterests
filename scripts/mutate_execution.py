@@ -267,6 +267,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_threads.py",
     #: EVERY ROUTE ANSWERS ONLY FOR ITS REQUEST'S ACCOUNT, THE STATIC ACCOUNT PAGES WITH THEM (plan A2, lot L3)
     "tests/test_account_routes.py",
+    #: THE ACCOUNT'S PART OF A COMMON PAGE, ITS OWN REQUEST'S (plan A3, lot 1)
+    "tests/test_account_part.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6625,6 +6627,37 @@ ORDER_PATH_MUTATIONS = [
         if status == 204:""", "new": """        except (OSError, http.client.HTTPException):
             status = 204
         if status == 204:"""},
+    # -- plan A3, lot 1: the account's part of a common page, its own request's (`tests/test_account_part.py`) -------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "A3-1: the account's part is answered to anyone, a session or none, as the market's",
+     "old": """COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),""", "new": """COLUMNS_PATH, PANE_PATH), OWN), PART_PATH: MARKET,"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "A3-1: the account's part is the trader's for every session",
+     "old": """                    return self._send(200, pages.account_part(Path(desk.service._momentum), desk.service._approval_dir))""",
+     "new": """                    with account_files.account(account_files.configured(desk.service._momentum)):
+                        return self._send(200, pages.account_part(Path(desk.service._momentum), desk.service._approval_dir))"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "A3-1: an account's answer may be kept by a cache (no no-store)",
+     "old": """            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")""", "new": """            self.send_header("Content-Type", "application/json")"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/pages.py",
+     "what": "A3-1: the part's chip names the trader's account, not the request's",
+     "old": """    with ui.account(account_files.named(), lambda: profile.risk_steps(root)):""",
+     "new": """    with ui.account(account_files.configured(root), lambda: profile.risk_steps(root)):"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A3-1: another account is said to own the store's strategies in its part",
+     "old": """if owner_of(s) == USER) if owner_asks(root) else []""", "new": """if owner_of(s) == USER)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A3-1: another account without a choice follows the trader's strategies in service (security review)",
+     "old": """        return set(activations.observed(root)) if owner_asks(root) else set()""",
+     "new": """        return set(activations.observed(root))"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A3-1: the trader without a choice follows nothing, its default lost",
+     "old": """        return set(activations.observed(root)) if owner_asks(root) else set()""", "new": """        return set()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/pages.py",
+     "what": "A3-1: a follow of a strategy the account may not see is said back in its part",
+     "old": """sorted(idea_list.following(root) & idea_list.visible(root))""",
+     "new": """sorted(idea_list.following(root))"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",
