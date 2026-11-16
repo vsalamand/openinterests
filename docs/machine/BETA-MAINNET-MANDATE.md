@@ -93,8 +93,10 @@ rien** : le négociant actuel et ses messages Telegram continuent de le servir t
 signature déléguée hors connexion ; l'inscription et la création d'un wallet avec Privy — **l'étape suivante**
 (Vincent), pour qu'une personne sans wallet rejoigne simplement le produit ; ce que la première version garde pour ne
 pas refaire le trading est au §5 ; le dépôt par carte, le dépôt et le retrait dans l'app (liens vers Hyperliquid) ;
-WalletConnect ; portfolio margin et sous-comptes (refusés avec leur raison) ; un audit externe ; analytics ; les frais
-de l'app ; un site vitrine et le référencement ; un engagement de disponibilité.
+WalletConnect ; portfolio margin et sous-comptes (refusés avec leur raison) ; un audit externe ; la mesure d'audience
+du produit (« analytics », reportée le 2026-11-12) — **pas** les statistiques et la courbe de Portfolio, qui existent
+et sont conservées pour chaque compte (Trades, Fees, Funding, variation du résultat latent,
+`portfolio_page.py:150-251`) ; les frais de l'app ; un site vitrine et le référencement ; un engagement de disponibilité.
 
 ## 3 · Les parcours
 
