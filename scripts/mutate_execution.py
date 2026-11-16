@@ -6630,8 +6630,10 @@ ORDER_PATH_MUTATIONS = [
     # -- plan A3, lot 4a: the pages' reads counted per network, never waited for (`tests/test_page_reads_counted.py`) --
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
      "what": "A3-4a: a page read waits on the budget (count turned into spend)",
-     "old": """source).count(2 if body.get("type") in LIGHT_INFO else 20)""",
-     "new": """source).spend(2 if body.get("type") in LIGHT_INFO else 20)"""},
+     "old": """source).count(w, wait=False)""", "new": """source).spend(w)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
+     "what": "A3-4a: a page read waits for its window's lock (Codex adversarial review of dcda53fb)",
+     "old": """source).count(w, wait=False)""", "new": """source).count(w)"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
      "what": "A3-4a: the pages' reads of both networks counted in one window (the network ignored)",
      "old": """SharedPacer(Path(root) / "reads" / network.current(), source)""",

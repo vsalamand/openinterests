@@ -153,14 +153,23 @@ class SharedPacer(Pacer):
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
-    def count(self, w: int) -> None:
+    def count(self, w: int, *, wait: bool = True) -> None:
         """COUNTED, NEVER WAITED FOR: the reads of an order's path (the Testnet
         trader, a few weight units a minute) are written in the shared minute
         and the ledger, so every other reader sees them, but never wait on a
         priority or the budget — an order confirmed during the detection
-        leaves at once (Momentum Testnet, 2026-10-02)."""
+        leaves at once (Momentum Testnet, 2026-10-02). `wait=False` (a page's
+        read, plan A3 lot 4a): not even for the window's lock — held, the
+        day's ledger alone says it."""
         with open(self.folder / "window.lock", "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                now = self.clock()
+                with open(self.folder / f"reads-{time.strftime('%Y-%m-%d', time.gmtime(now))}.jsonl", "a") as ledger:
+                    ledger.write(json.dumps({"t": round(now, 3), "w": w, "who": self.who}) + "\n")
+                self.total += w
+                return
             try:
                 now = self.clock()
                 try:
@@ -216,8 +225,9 @@ LIGHT_INFO = ("l2Book", "allMids", "clearinghouseState", "orderStatus", "spotCle
 def page_read(root, body: dict, source: str) -> None:
     """One page read counted under `source` in its network's window; never raises — a count never fails a read."""
     from . import network
+    w = 2 if body.get("type") in LIGHT_INFO else 20
     try:
-        SharedPacer(Path(root) / "reads" / network.current(), source).count(2 if body.get("type") in LIGHT_INFO else 20)
+        SharedPacer(Path(root) / "reads" / network.current(), source).count(w, wait=False)
     except Exception:                                   # noqa: BLE001
         import logging
         logging.getLogger(__name__).warning("a page read not counted", exc_info=True)

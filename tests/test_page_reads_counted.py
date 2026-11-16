@@ -44,19 +44,21 @@ def test_a_page_read_never_waits_nor_makes_the_capture_wait(tmp_path, monkeypatc
     monkeypatch.setenv(network.ENV, network.TESTNET)
     (tmp_path / "reads").mkdir()
 
-    def pages():
-        for _ in range(50):                                           # 1 000 units: over any budget
+    def pages(n):
+        for _ in range(n):
             cd.page_read(tmp_path, {"type": "metaAndAssetCtxs"}, "warm")
-    with open(tmp_path / "reads" / "window.lock", "a") as lock:      # the spenders' window held meanwhile
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        t = threading.Thread(target=pages, daemon=True)
-        t.start(), t.join(10)
-        assert not t.is_alive(), "a page read waited"
+    #: 1 000 units, over any budget, the spenders' window held meanwhile; then one more, the pages' own window held
+    for held, n in ((tmp_path / "reads" / "window.lock", 50), (tmp_path / "reads" / "testnet" / "window.lock", 1)):
+        with open(held, "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            t = threading.Thread(target=pages, args=(n,), daemon=True)
+            t.start(), t.join(10)
+            assert not t.is_alive(), f"a page read waited ({held.parent.name})"
 
     def waited(s):
         raise AssertionError(f"the capture waited {s} s for the pages")
     cd.pacer_for(tmp_path, "capture", sleep=waited).spend(900)
-    assert _ledger(tmp_path, network.TESTNET) == {"warm": 1000}
+    assert _ledger(tmp_path, network.TESTNET) == {"warm": 1020}
 
 
 def test_a_count_that_fails_never_fails_the_read(tmp_path, monkeypatch):
