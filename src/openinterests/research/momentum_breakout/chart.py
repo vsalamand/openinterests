@@ -928,8 +928,12 @@ function oiTimeframes(el, bar, p) {
       read(b.dataset.tf, +b.dataset.s).catch(function () {}).then(function () { setTimeout(next, 150); }); })();
   }
   setTimeout(ahead, 1200);
-  buttons.forEach(function (b) {
-    b.addEventListener("click", function () {
+  //: THE UNIT IS THE USER'S, WHATEVER THE ORDER ITS READS COME BACK IN (issue #1345, the nightly's state: `kept '4h'`,
+  //: `15m:off`): the chart's own steps — its first unit, a refused Testnet read read again on Mainnet — draw without a
+  //: click, so that no listener takes them for a choice; a read answers on the network it was sent to; a read that
+  //: comes back once another unit is chosen — candles or refusal — never replaces it
+  function on(b) { return b.classList.contains("on"); }
+  function pick(b) {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
       if (tf === "4h" && base.length) { drawnTab = b; draw(Object.assign({}, p, {bars: base, tf: "4H", tf_s: 14400})); return; }
@@ -943,26 +947,29 @@ function oiTimeframes(el, bar, p) {
       //: A CLOSED CHART OPENS ON ITS PERIOD (2026-10-08, AVAX #25): sixteen candles before
       //: its start, none after the candle of its end — never up to now, never the 4h frame
       if (p.to && p.end) { last = Math.floor(p.end / sec) * sec; start = (p.from - 16 * sec) * 1000; end = (last + sec) * 1000; }
-      fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+      var sent = info, sentNet = p.net;
+      fetch(sent, {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: start, endTime: end}})})
         .then(function (r) { return r.json(); })
         .then(function (cs) {
           if (!Array.isArray(cs) || !cs.length) throw "no candles";
           var bars = bars_of(cs).filter(function (k) { return last === null || k.time <= last; });
-          if (last === null) CS[tf] = {info: info, at: Date.now(), bars: bars};
+          if (last === null) CS[tf] = {info: sent, at: Date.now(), bars: bars};
+          if (!on(b)) return;
           var q = {tf: b.textContent, tf_s: sec, bars: bars};
           if (last !== null) { q.frame = {from: -1, to: bars.length + 1}; } else { q.frame = null; }
           drawnTab = b;
           draw(Object.assign({}, p, q)); })
         .catch(function () {
-          if (p.net === "test") { mainnet(); b.click(); return; }
+          if (sentNet === "test") { if (p.net === "test") mainnet(); if (on(b)) pick(b); return; }
           b.classList.add("off");
+          if (!on(b)) return;
           back(b);
           if (!chart) draw(p); });
-    });
-  });
+  }
+  buttons.forEach(function (b) { b.addEventListener("click", function () { pick(b); }); });
   //: A MARKET WHOSE CANDLES ARE NOT KEPT reads its 4h ones from Hyperliquid, here.
-  if (!base.length || first !== "4h") { bar.querySelector('[data-tf="' + first + '"]').click(); return; }
+  if (!base.length || first !== "4h") { pick(bar.querySelector('[data-tf="' + first + '"]')); return; }
   //: THE CANDLES SINCE THE LAST KEPT ONE, read here too (2026-10-05: the price line
   //: showed the detection's last close while the page's price was live) — not on a
   //: closed trade's chart, framed on its own period.
