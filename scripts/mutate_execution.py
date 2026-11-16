@@ -6399,7 +6399,7 @@ ORDER_PATH_MUTATIONS = [
         raise Refused""", "new": """    if False:
         raise Refused"""},
     {"property": "TN-permanent", "file": "scripts/machine/momentum_trader.py",
-     "what": "the trader starts while both layouts hold data",
+     "what": "the trader starts while the bare layout holds data",
      "old": """        account_files.refuse_bare_layout(environ["OI_MOMENTUM_DIR"], network.current(environ))""",
      "new": """        pass"""},
     {"property": "TN-permanent", "file": "scripts/machine/momentum_trader.py",

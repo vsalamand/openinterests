@@ -58,6 +58,8 @@ def test_two_accounts_write_two_profiles_each_sized_on_its_own(tmp_path):
         assert profile.allocated(tmp_path)["amount"] == "1000"
     with af.account(B.upper().replace("0X", "0x")):                     # one address, whatever its case
         assert profile.allocated(tmp_path)["amount"] == "50"
+    #: THE FOLDER'S OWN NAME, lower-cased — not the disk's answer: this Mac's disk ignores case, the VPS's does not
+    assert af.account_root(tmp_path, B.upper().replace("0X", "0x")).name == B
     assert not (tmp_path / "profile.json").exists()
     assert (tmp_path / "testnet" / "accounts" / A / "profile.json").exists()
 
