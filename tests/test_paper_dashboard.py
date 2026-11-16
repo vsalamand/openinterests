@@ -478,7 +478,7 @@ def test_every_screen_carries_the_app_name_and_no_context_word():
     _snap, pages = site()
     for nom, page in pages.items():
         corps = texte(page)
-        assert corps.count("OpenInterests") == 2, nom   # le titre et la marque
+        assert corps.count("Open Interests") == 2, nom   # le titre et la marque (Vincent, 2026-11-16 : avec un espace)
         assert "PREVIEW" not in corps, nom
         assert "Preview" not in corps, nom
 
