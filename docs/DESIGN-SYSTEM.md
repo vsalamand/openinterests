@@ -82,10 +82,10 @@ validation.
 
 | Component | Class today | Use | Rules |
 |---|---|---|---|
-| **Button** | `.btn` (`.go` primary) | an action | 44 px high; primary green = the screen's dominant action; destructive = red outline (« Close position »); **disabled** = `--oi-dim` text on `--oi-raise`, no opacity trick (to build: missing today) |
+| **Button** | `.btn` (`.go` primary) | an action | 44 px high; primary green = the screen's dominant action; destructive = red outline (« Close position »); **disabled** = the same button at reduced opacity (0.35), in its place — Hyperliquid's convention (0.3, observed) — (to build: missing today) |
 | **Ticket** | `.tb` with `.hr` rows | an order or a position: label left, value right | values right-aligned in one column; a row never carries a message (rule 6) |
 | **Price menu** | `.cpop` | choose a price, a risk, a leverage | popover on the computer, bottom sheet on the phone (`.cpop.sheet`) |
-| **Dialog / sheet** | `.psheet` (`.scrim` + `.pbox`) | a moment of its own: Connect, Enable trading, an edit | centred on a dimmed page (scrim 50 %) on the computer; bottom sheet on the phone; one primary action, one cancel |
+| **Dialog / sheet** | `.psheet` (`.scrim` + `.pbox`) | a moment of its own: Connect, Enable trading, an edit | centred, 400 – 480 px wide, radius 16, on a page dimmed at 60 % with a 2 px blur (Hyperliquid's, observed) on the computer; bottom sheet on the phone; a close ✕ top right; one primary action |
 | **Toast** | `.oitoast` | what passes: a confirmation or an error | bottom right on the computer, bottom on the phone; one line of title, one of detail; at most one action; **error variant** (red mark) to build |
 | **Alert banner** | — (to build) | what lasts: a position without a stop | one per page, under the navigation bar, present on arrival; one line, one action; amber |
 | **ⓘ** | `.oii` | secondary information on a field | one line on a tap; never beside a button where it narrows it |
@@ -94,6 +94,10 @@ validation.
 | **Tabs** | `.btabs`, `.ptab` | sections of one page | the active one underlined in green |
 | **List row** | `.krow` | Markets, Ideas, Library | 48 px; logo, name, figures right-aligned |
 | **Account chip** | `.achip` | the connected address, top right | with the **available balance** beside it (to build, decision 5 of UX-B1); a tap opens the breakdown |
+
+**Connect** (decided 2026-11-16: our own dialog, `wagmi` and WalletConnect, wallets only): pump.fun's head — the logo
+centred, a title, one line under it — over Hyperliquid's list — one full-width row per wallet, 48 – 53 px high, icon
+then name, the wallets the browser holds first, WalletConnect after.
 
 ## 4. States
 
@@ -106,7 +110,26 @@ validation.
 | Error that lasts | alert banner (rule 7) |
 | Waiting for an outcome | the button says it (« Placing… ») and stays where it is |
 
-## 5. How it holds
+## 5. The references, observed
+
+Read on 2026-11-16 in the browser, without an account (computed styles of the served pages); what was not observed is
+said.
+
+| | Hyperliquid (app.hyperliquid.xyz) | pump.fun |
+|---|---|---|
+| Text | 12 px nearly everywhere; one weight (400) | 12 and 14 px; weights 400 – 700; Geist |
+| Buttons | 33 px high, radius 8 | 32 – 40 px high, radius 6 – 10 |
+| Primary colour | teal `#50D2C1` on near-black text | green `#86EFAC` on dark-green text |
+| Disabled | opacity 0.3, in place (« Withdraw ») | not observed |
+| Connect | its own dialog, 520 px, radius 16, page dimmed 60 % + 2 px blur; « Log in with Email » then one 53 px row per wallet; Privy only in a hidden frame for the email login | dialog 400 px, radius 16, page black; logo, « Welcome back », Google first, email, then « or connect a wallet »; external-wallet sign-in announced as retired on 2026-11-30 |
+| Toasts | not observed without an account | the standard `sonner` library |
+| Errors in the order form | not observed without an account | not observed |
+
+What we keep from them: dialogs and Connect as above; disabled by opacity. What we keep of our own, validated by
+Vincent: the type scale (15 px body), denser than neither — a change of density is a decision of its own, not made
+here; the 44 px touch height.
+
+## 6. How it holds
 
 - Before Vincent sees a mockup or a screen, its review checks it against §1 – §4 (`revue-produit-ux`, controls 5 bis.1
   and 6) and names every departure.
