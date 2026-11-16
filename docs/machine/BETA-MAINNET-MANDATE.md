@@ -8,7 +8,8 @@ réel » ; « Les essais signés et l'ouverture Mainnet gardent leur GO distinct
 
 *Complément 3.1 du 2026-11-16, **À RATIFIER** : la règle de parité fonctionnelle et ses écarts (§2) ; les stratégies
 personnelles, privées par défaut et publiables, dans la bêta (§4.4) ; « Move target » rendu pendant un remplissage
-partiel (§6.3) ; leurs renvois aux §1, §3, §10, §11, §13. Demandé par Vincent après la ratification : « Je souhaite
+partiel (§6.3) ; la Target au marché ou à cours limité, à décider après la première porte d'essais (§2, §6.3) ;
+leurs renvois aux §1, §3, §10, §11, §13. Demandé par Vincent après la ratification : « Je souhaite
 conserver la création de stratégies dans la première bêta. Le Builder fait partie du produit dont nous voulons valider
 la demande » ; « Je souhaite conserver la parité fonctionnelle avec le produit actuel. La bêta multi-utilisateur ne
 doit pas introduire de retraits de fonctionnalités sans raison valable explicitée et validée par moi. » Rien d'autre
@@ -76,7 +77,7 @@ un retrait qui n'y est pas est un défaut. **UX-B1 porte un inventaire de parit�
 | Pendant qu'une limite n'est remplie qu'en partie : « Move stop » et « Reduce » refusés jusqu'à la fin de l'entrée | Le cas le plus rare et le plus coûteux à tenir vrai sans serveur | **Décidé** le 2026-11-16 |
 | Les utilisateurs de la bêta ne tradent pas sur Testnet | Bêta Mainnet ; Testnet pour les vérifications internes | **Décidé** le 2026-11-12 |
 | « Enable trading » à refaire au bout de 180 jours | Le maximum de Hyperliquid pour un agent nommé | **Décidé** le 2026-11-16 |
-| La Target sort au marché au lieu de reposer en limite au carnet | Une vente en limite sans position est refusée par Hyperliquid (essai du 2026-11-12) ; la poser après le remplissage demanderait un automatisme | **À valider.** Recommandé : l'exception. Une prise de profit de type limite existe chez Hyperliquid, non essayée : à regarder à la première porte d'essais |
+| La Target sort au marché au lieu de reposer en limite au carnet | Une vente en limite ordinaire sans position est refusée par Hyperliquid (essai du 2026-11-12), et la poser après le remplissage demanderait un automatisme. **Cela n'écarte pas la prise de profit à cours limité que Hyperliquid propose**, jamais essayée ici | **À décider après la première porte d'essais** (§6.3), qui compare cette prise de profit à cours limité au comportement d'aujourd'hui. D'ici là, ni l'exception ni la parité ne sont acquises ; la construction ne fige pas le type de la Target |
 | Sur une limite remplie en partie, la Target n'est pas active tant que l'ordre est incomplet (aujourd'hui le négociant l'agrandit à chaque remplissage) | Une Target posée sans position pourrait emporter le stop avant le premier remplissage (§6.3) | **À valider.** Recommandé : l'exception, jusqu'au résultat des essais du §6.3 |
 | Plus de fermeture préventive quand la liquidation passe avant le stop après le remplissage | Automatisme ; le contrôle reste fait avant l'envoi, en marge isolée | **À valider.** Recommandé : l'exception |
 | Page fermée, le journal d'un trade est rapproché à l'heure, pas à l'instant | Conséquence de l'absence de négociant ; page ouverte, il est immédiat | **À valider.** Recommandé : l'exception |
@@ -226,15 +227,21 @@ observée ; la passe horaire des faits la juge sur chaque marché et écrit **un
   des états de la Library validée, où tout est publié parce qu'il n'y a qu'un utilisateur. Les autres peuvent **la
   consulter** (sa page, ses règles, en lecture seule), **la suivre**, **la dupliquer** dans leur espace, où la copie
   leur appartient et naît privée. **Seul son propriétaire** la modifie, la renomme, l'active, l'archive, la supprime,
-  la retire. Ses idées paraissent à son propriétaire et à ceux qui la suivent ; elle est jugée une fois pour tous.
+  la retire. Elle est jugée une fois pour tous.
+- **Découvrir sans suivre** (Vincent, 2026-11-16 : « Followed » est un filtre, pas une condition d'accès). Les idées
+  d'une stratégie publique — du catalogue de l'exploitant comme publiée par un utilisateur — sont **découvrables par
+  tous, compte ou non** : Ideas et la liste de gauche d'Asset gardent une vue de **toutes les idées publiques**, et le
+  filtre « Followed » ; ouvrir, examiner et copier une idée publique ne demande pas de suivre sa stratégie. Seules les
+  idées d'une stratégie privée sont réservées à son propriétaire.
 - **Ce que le mandat tranche pour la publication**, sans décision de Vincent et donc réversible à UX-B1 :
   - une stratégie publiée par un utilisateur n'est **pas suivie d'office** : avant son premier choix, un compte suit le
-    catalogue de l'exploitant ; un visiteur sans compte voit les idées de ce catalogue seulement. Sans cela, n'importe
-    qui pourrait remplir la page Ideas de tous ;
+    catalogue de l'exploitant ;
   - Library dit à qui est une stratégie publiée — l'adresse abrégée de son propriétaire, faute de profil ;
-  - retirer, archiver ou supprimer une stratégie publiée la fait disparaître chez ceux qui la suivaient ; ses idées
-    cessent pour eux ; un trade déjà pris garde le nom et la version qu'il a figés ; une copie reste à son auteur ;
-  - **l'exploitant peut retirer une publication** : un nom est un texte libre, visible de tous.
+  - retirer, archiver ou supprimer une stratégie publiée la fait disparaître de Library et des suivis des autres ; ses
+    idées cessent d'être publiques ; un trade déjà pris garde le nom et la version qu'il a figés ; une copie reste à son auteur ;
+  - **l'exploitant peut retirer une publication** : un nom est un texte libre, et ses idées paraissent dans la vue de
+    tous, visiteurs compris. C'est, avec le quota de stratégies actives, la seule borne à ce qu'un compte peut y
+    faire paraître ; elle est dite ici pour être acceptée ou durcie.
 - **Hors périmètre** : les stratégies composées de l'ancien Builder, qui restent en pause ; les notifications d'idées
   aux utilisateurs — Telegram ne porte que les idées des stratégies de l'exploitant, pour lui seul (§2).
 
@@ -246,7 +253,7 @@ observée ; la passe horaire des faits la juge sur chaque marché et écrit **un
 | L'éditeur derrière la session : celui qui demande est connu à chaque verbe **et à chaque lecture** ; le catalogue rendu à un compte liste le commun, les publiées et les siennes | `editor.py`, `strategy_editor.py`, `dashboard_server.py` |
 | **Les noms et les identifiants sont uniques par propriétaire** : aujourd'hui l'identifiant est dérivé du nom et suffixé s'il est pris (`builder_simple.py:319`, `editor.py:574-590`) — un refus ou un suffixe révélerait la stratégie privée d'un autre. La création ne révèle aucune collision avec ce qui appartient à autrui | `store.py`, `editor.py`, `builder_simple.py` |
 | **Visibilité** : un état « privée » ou « publiée » sur la stratégie ; « Publish » et « Unpublish », réservés au propriétaire et, pour retirer, à l'exploitant ; la page d'une stratégie publiée servie en lecture seule à tous ; « Follow » et « Duplicate » ouverts sur une stratégie publiée, refusés sur une privée | `store.py`, `editor.py`, `library.py`, `playbook.py` |
-| **Idées selon la visibilité** : le propriétaire sur chaque idée, et un filtre à chaque lecture — une idée paraît à son propriétaire, à ceux qui suivent sa stratégie publiée, et à tous pour le catalogue de l'exploitant — page Ideas, liste de gauche d'Asset, carte d'idée ouverte par son adresse, « Copy trade », vérification du Builder. Aujourd'hui toutes les idées vivantes sont écrites dans la page et filtrées par le navigateur (`idea_list.py:100-119`) : elles sont filtrées par le serveur | `ideas.py`, `pages.py`, `ideas_page.py`, `idea_list.py`, `asset_page.py`, `idea_card.py`, `manual.py`, `library.py` |
+| **Idées selon la visibilité** : le propriétaire sur chaque idée, et un filtre à chaque lecture — une idée d'une stratégie publique paraît à tous, celle d'une stratégie privée à son seul propriétaire ; « Followed » filtre, il n'autorise pas — page Ideas, liste de gauche d'Asset, carte d'idée ouverte par son adresse, « Copy trade », vérification du Builder. Aujourd'hui toutes les idées vivantes sont écrites dans la page et filtrées par le navigateur (`idea_list.py:100-119`) : elles sont filtrées par le serveur | `ideas.py`, `pages.py`, `ideas_page.py`, `idea_list.py`, `asset_page.py`, `idea_card.py`, `manual.py`, `library.py` |
 | « Idée déjà prise » par compte : aujourd'hui un trade pris depuis une idée la retire pour tout le monde (`ideas.py:67-81`), idées du catalogue comprises | `ideas.py`, `pages.py` |
 | « Duplicate » range la copie chez celui qui demande, privée | `editor.py`, `playbook.py`, `builder_simple.py` |
 | **Les vérifications du Builder sont bornées** : « Check » (`/api/strategies/ideas-preview`) parcourt les marchés et recharge leurs bougies à chaque appel, sans verrou ni limite (`ideas.py:366-379`), y compris pour une stratégie non enregistrée ; l'aperçu, lui, est un à la fois pour tout le monde (`strategy_editor.py:148`). Une vérification à la fois par compte, un nombre borné en même temps pour la machine, et elles cèdent le pas aux gestes de trading et à la passe horaire | `store.py`, `strategy_editor.py`, `ideas.py` |
@@ -273,12 +280,13 @@ d'un autre n'ajoute aucun calcul ; elle compte dans le quota de son propriétair
 **Autorisations entre utilisateurs — ce qui doit être prouvé** (§11.1) : chaque verbe et chaque lecture de l'éditeur
 essayés avec la session d'un autre compte, refus partout — sur une stratégie publiée, seuls consulter, suivre et
 dupliquer passent ; publier, retirer, modifier, renommer, activer, archiver, supprimer la stratégie d'un autre sont
-refusés ; une stratégie retirée disparaît de Library, des suivis et des idées des autres à la lecture suivante ; une
+refusés ; une stratégie retirée disparaît de Library, des suivis et des idées de tous les autres à la lecture
+suivante ; une
 idée privée demandée par son identifiant deviné,
 depuis un autre compte ou sans session : « Idea not found », jamais son contenu ; créer une stratégie dont le nom ou
 l'identifiant est celui de la stratégie privée d'un autre rend exactement la même réponse que si elle n'existait pas ; la page Ideas et la liste d'Asset
-d'un compte ne contiennent, dans leur code comme à l'écran, que les idées du catalogue, des stratégies publiées qu'il
-suit, et les siennes ; « Copy
+d'un compte ne contiennent, dans leur code comme à l'écran, que les idées publiques et ses idées privées ; la vue de
+toutes les idées publiques et le filtre « Followed » rendent chacun ce qu'ils disent, sans compte comme avec ; « Copy
 trade » refuse une origine qui nomme l'idée privée d'un autre ; un refus de nom ne révèle rien ; l'aperçu, la
 duplication et la suppression n'atteignent que les stratégies de celui qui demande ; Telegram ne porte aucune idée
 d'un autre compte ; le quota atteint est refusé.
@@ -372,7 +380,8 @@ Constaté sur Testnet le 2026-11-16, une observation chacun (`faisabilite/BILAN-
 ### 6.3 L'entrée immédiate, et l'entrée en limite
 
 **Immédiate** (`Ioc`, à sa borne). Étape 2 : le stop **et** la prise de profit de la position, ensemble — ils ne
-restent sans position que l'instant de l'envoi. La Target est une prise de profit au marché ; elle se déplace par
+restent sans position que l'instant de l'envoi. La Target est une prise de profit tenue par Hyperliquid — au marché
+ou à cours limité, décidé après la première porte d'essais (§2) ; elle se déplace par
 geste. *Repli éprouvé, si la porte d'essais l'exige* : stop et prise de profit attachés à l'ordre, puis convertis en
 protections de position par le navigateur dès l'issue relue.
 
@@ -400,7 +409,9 @@ disparaîtrait avant le premier remplissage**. Le mandat n'expose pas le stop à
 
 **À établir à la première porte d'essais signés, avant les écrans de trading** — le mandat ne les tient pas pour
 acquis : un stop de position posé **seul** sans position ; une prise de profit attachée seule à une limite, puis son
-déplacement ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
+déplacement ; **une prise de profit à cours limité**, attachée et de position — acceptée, à quel prix elle repose et
+sort, avec quels frais, sur un remplissage partiel —, comparée à la Target en limite d'aujourd'hui (§2) : c'est un
+scénario de cette même porte, pas un essai signé de plus ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
 limite se remplissant après un retour à zéro. Si le stop de position seul n'est pas accepté, le repli est un stop
 ordinaire en réduction seule, de la taille de l'ordre, posé avant l'entrée (accepté à plat et couvrant les
 remplissages le 2026-11-12 ; un stop plus grand que la position ne vend que la position, 2026-11-16). Si un stop posé
@@ -482,7 +493,7 @@ suivante, pas avant.
 | Aujourd'hui, notre serveur… | Dans la bêta | Ce que l'utilisateur perd |
 |---|---|---|
 | retire un ordre limite quand son idée se termine, que sa validité passe ou que le prix a touché la Target avant le remplissage | L'ordre reste au carnet ; présent, la page l'annonce et l'annule sur son geste | **La perte de fond** : absent, l'ordre peut se remplir après la fin de son idée — avec ses protections |
-| repose la Target en limite au carnet | Prise de profit au marché | Le prix exact et les frais de teneur de la Target |
+| repose la Target en limite au carnet | Prise de profit tenue par Hyperliquid ; au marché, ou à cours limité si la porte d'essais l'établit et que Vincent le décide (§2) | Au marché : le prix exact et les frais de teneur de la Target |
 | referme d'urgence si le stop est franchi sans sortie complète, répare une protection absente | Rien en son absence ; geste proposé à son retour | Une quantité exposée jusqu'à son retour ; la perte peut dépasser le risque calculé |
 | contrôle la marge après le remplissage | Avant l'envoi ; liquidation native, marge isolée | La fermeture préventive après un glissement |
 | envoie des messages Telegram sur les remplissages (compte de Vincent) | Le journal est rapproché à l'heure | L'immédiateté, page fermée |
