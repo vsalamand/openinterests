@@ -119,13 +119,15 @@ class SessionStore:
         if not isinstance(token, str) or not token:
             return None
         key = digest(token)
-        now = self.clock()
         try:
             record = self._load().get(key)
         except StoreUnreadable:
             return None                     # unread is nobody: a page answers as signed out, nothing is written
         if not isinstance(record, dict):
             return None
+        #: EVERY EXPIRY IS JUDGED AT THE MOMENT OF USE — the clock read after the store, on every path (Codex
+        #: adversarial reviews of 6c7b3ba9 and efc0e0eb): a read or a lock that spans the expiry never lets it pass
+        now = self.clock()
         live = record.get("expires", 0) > now
         if live and now - record.get("seen", 0) < SEEN_EVERY_S:
             return record["address"]

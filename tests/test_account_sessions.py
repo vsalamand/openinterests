@@ -287,3 +287,18 @@ def test_expiry_is_judged_after_the_lock_not_before(store, clock, monkeypatch):
             yield
     monkeypatch.setattr(store, "_locked", slow_lock)
     assert store.resolve(token) is None
+
+
+def test_expiry_is_judged_after_the_read_on_the_fast_path_too(store, clock, monkeypatch):
+    """Codex adversarial review of efc0e0eb: a read spanning the expiry, on a session seen within the minute."""
+    token = store.open(A1, chain_id=42161)
+    clock.t += S.SESSION_S - 1
+    store.resolve(token)                           # refreshes `seen`: the next resolve takes the fast path
+    real = store._load
+
+    def slow_load():
+        doc = real()
+        clock.t += 2                               # the read took long enough to cross the expiry
+        return doc
+    monkeypatch.setattr(store, "_load", slow_load)
+    assert store.resolve(token) is None
