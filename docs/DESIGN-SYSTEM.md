@@ -92,7 +92,7 @@ validation.
 | **Ticket** | `.tb` with `.hr` rows | an order or a position: label left, value right | values right-aligned in one column; a row never carries a message (rule 6) |
 | **Price menu** | `.cpop` | choose a price, a risk, a leverage | popover on the computer, bottom sheet on the phone (`.cpop.sheet`) |
 | **Dialog / sheet** | `.psheet` (`.scrim` + `.pbox`) | a moment of its own: Connect, Enable trading, an edit | centred, 400 – 480 px wide, radius 16, on a page dimmed at 60 % with a 2 px blur (Hyperliquid's, observed) on the computer; bottom sheet on the phone; a close ✕ top right; one primary action |
-| **Toast** | `.oitoast` | what passes: a confirmation or an error | bottom right on the computer, bottom on the phone; one line of title, one of detail; at most one action; **error variant** (red mark) to build |
+| **Toast** | `.oitoast` (`.oitoast.no` for an error) | an event: a confirmation or an error | bottom right on the computer; on the phone at the top today (product as served); one line of title, one of detail; at most one action; the error variant (red mark) exists (`asset_page.py`, Markets' filters and columns) |
 | **Alert banner** | — (to build) | a state that lasts (rule 7) | one per page, under the navigation bar, present on arrival and while the state lasts; one line, at most one action; amber; several states: the most serious first, « +N » |
 | **ⓘ** | `.oii` | secondary information on a field | one line on a tap; never beside a button where it narrows it |
 | **Pill** | `.pill` | the side (Long / Short), a neutral tag | uppercase, 12 px |
