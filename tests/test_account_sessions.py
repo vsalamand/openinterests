@@ -238,3 +238,36 @@ def test_expired_nonces_are_pruned_and_their_number_is_bounded(clock):
     clock.t += siwe.NONCE_S
     nonces.issue(lambda n: n)
     assert all(nonces.take(n) is None for n in first)
+
+
+# -- a store that cannot be read is never overwritten (Codex adversarial review of 6e4544c1) -----------------------
+
+A1, B1 = "0x" + "1" * 40, "0x" + "2" * 40
+
+
+@pytest.mark.parametrize("fault", ["unreadable", "not json", "not an object"])
+def test_a_store_that_cannot_be_read_is_never_overwritten(store, tmp_path, monkeypatch, fault):
+    a, b = store.open(A1, chain_id=42161), store.open(B1, chain_id=42161)
+    before = store.path.read_bytes()
+    if fault == "unreadable":
+        real = type(store.path).read_text
+        monkeypatch.setattr(type(store.path), "read_text",
+                            lambda self, *k, **kw: (_ for _ in ()).throw(PermissionError("EACCES"))
+                            if self == store.path else real(self, *k, **kw))
+    else:
+        before = b"{" if fault == "not json" else b"[]"
+        store.path.write_bytes(before)
+    with pytest.raises(S.StoreUnreadable):
+        store.open(A1, chain_id=42161)
+    with pytest.raises(S.StoreUnreadable):
+        store.close(a)
+    with pytest.raises(S.StoreUnreadable):
+        store.close_all(B1)
+    assert store.resolve(b) is None
+    monkeypatch.undo()
+    assert store.path.read_bytes() == before
+
+
+def test_a_store_never_written_is_empty_not_an_error(store):
+    assert store.resolve("x" * 43) is None
+    assert store.open(A1, chain_id=42161)

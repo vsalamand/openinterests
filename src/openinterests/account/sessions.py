@@ -54,6 +54,10 @@ def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class StoreUnreadable(Exception):
+    """The session store exists and cannot be read: nothing may be written over it."""
+
+
 class SessionStore:
     """The sessions, on disk: {sha256(token): {address, chain_id, created, seen, expires}}."""
 
@@ -74,11 +78,18 @@ class SessionStore:
                 fcntl.flock(f, fcntl.LOCK_UN)
 
     def _load(self) -> dict:
+        """The store as written; empty only when it was never written. A store that exists and cannot be read is
+        StoreUnreadable, never an empty one: a write after it would replace every other session (Codex adversarial
+        review of 6e4544c1)."""
         try:
             doc = json.loads(self.path.read_text())
-        except (OSError, ValueError):
+        except FileNotFoundError:
             return {}
-        return doc if isinstance(doc, dict) else {}
+        except (OSError, ValueError) as exc:
+            raise StoreUnreadable(f"the session store cannot be read ({type(exc).__name__})") from None
+        if not isinstance(doc, dict):
+            raise StoreUnreadable("the session store is not an object")
+        return doc
 
     def _save(self, doc: dict) -> None:
         tmp = self.path.with_name(self.path.name + ".tmp")
@@ -109,14 +120,20 @@ class SessionStore:
             return None
         key = digest(token)
         now = self.clock()
-        record = self._load().get(key)
+        try:
+            record = self._load().get(key)
+        except StoreUnreadable:
+            return None                     # unread is nobody: a page answers as signed out, nothing is written
         if not isinstance(record, dict):
             return None
         live = record.get("expires", 0) > now
         if live and now - record.get("seen", 0) < SEEN_EVERY_S:
             return record["address"]
         with self._locked():
-            doc = self._load()
+            try:
+                doc = self._load()
+            except StoreUnreadable:
+                return None
             record = doc.get(key)
             if not isinstance(record, dict):
                 return None
