@@ -39,12 +39,11 @@ MODE_ENV, SESSION = "OI_ACCOUNT_MODE", "session"
 PAGES_PATH = "/api/account/pages"
 #: WHAT ANYONE IS SERVED IN « SESSION » MODE — DENY BY DEFAULT: judged on the file the server would send, its path
 #: under the site once resolved (`_site_file`), never on the address as asked (security review of 93c136a0: `//`, `.`,
-#: `..`, an escaped letter or slash, a letter's case reached Portfolio past a pattern). Markets, its palette's markets,
-#: the style and the script, Ideas, the library, a strategy's page and its copy — their account values leave in A3;
-#: every other file (Portfolio, the Journal, Risk, Settings, a trade's page and its former addresses, a Builder, a
-#: scan, a chart…) is the trader's account's
-PUBLIC = re.compile(r"(?:index|screener)\.html|oi\.css|oi\.js|search\.json"
-                    r"|strategies/(?:[a-z0-9-]+/(?:duplicate/)?)?index\.html")
+#: `..`, an escaped letter or slash, a letter's case reached Portfolio past a pattern). Public: the style, the script and
+#: the search palette's markets, which carry no account. Every page the minute renders is the trader's account's — its
+#: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —, Markets,
+#: Ideas and the library included until A3 renders them without an account; and every other file (a scan, a chart…)
+PUBLIC = re.compile(r"oi\.css|oi\.js|search\.json")
 
 
 def _session_mode() -> bool:

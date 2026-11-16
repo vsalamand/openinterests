@@ -6550,6 +6550,10 @@ ORDER_PATH_MUTATIONS = [
      "old": """        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):""",
      "new": """        if _session_mode() and self._site_file().startswith(("portfolio/", "trade/")):"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: the minute's Markets, Ideas and library are served to anyone in session mode",
+     "old": """PUBLIC = re.compile(r"oi\\.css|oi\\.js|search\\.json")""",
+     "new": """PUBLIC = re.compile(r"oi\\.css|oi\\.js|search\\.json|(?:index|screener)\\.html|strategies/(?:[a-z0-9-]+/)?index\\.html")"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a HEAD request is answered beside the account check",
      "old": """        if _session_mode():
             return self.send_error(405)""", "new": """        if False:

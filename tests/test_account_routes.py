@@ -16,6 +16,7 @@ import json
 import textwrap
 import threading
 import types
+import http.server
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -59,11 +60,15 @@ EDITOR = {
         "edit", "save", "discard", "archive", "restore", "activate", "deactivate", "apply", "rename", "scan", "observe",
         "unobserve", "simple", "delete")},
 }
-#: THE STATIC ACCOUNT PAGES THE DASHBOARD SERVES (the minute's render for the trader's account): Portfolio, its Journal,
-#: Risk, Settings, the trade pages and their former addresses, a strategy's Builder
+#: THE STATIC PAGES THE DASHBOARD SERVES, every one rendered by the minute for the trader's account — its chip and its
+#: menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63): Portfolio, its
+#: Journal, Risk, Settings, the trade pages and their former addresses, a strategy's Builder — and, until A3 renders
+#: them without an account, Markets, Ideas, the library and a strategy's page and copy
 STATIC = ("/portfolio/", "/portfolio/journal/", "/portfolio/settings/", "/trade/12/", "/trade/12/orders/9/",
           "/trade-p1.html", "/order-9.html", "/fiche-p1.html", "/rec-p1.html", "/plan-p1.html",
-          "/strategies/momentum-breakout-swing/simple/")
+          "/strategies/momentum-breakout-swing/simple/", "/", "/index.html", "/screener.html", "/strategies/",
+          "/strategies/library/", "/strategies/new/", "/strategies/momentum-breakout-swing/",
+          "/strategies/momentum-breakout-swing/duplicate/")
 
 
 # -- the table, read from the code ------------------------------------------------------------------------------------
@@ -385,10 +390,8 @@ def test_each_static_account_page_is_its_account_s_only(dashboard, path):
 BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/", "/portfolio%2Findex.html",
             "/portfolio/./journal/", "//trade/12/", "/%74rade-p1.html", "/portfolio/?x=/index.html",
             "/PORTFOLIO/", "/Portfolio/Journal/", "/strategies/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
-#: THE PUBLIC FILES: Markets, its palette's markets, the style and the script, Ideas, the library, a strategy's page
-PUBLIC = ("/index.html", "/screener.html", "/oi.css", "/oi.js", "/search.json", "/strategies/",
-          "/strategies/library/", "/strategies/new/", "/strategies/momentum-breakout-swing/",
-          "/strategies/momentum-breakout-swing/duplicate/")
+#: THE PUBLIC FILES, of no account: the style, the script, the search palette's markets
+PUBLIC = ("/oi.css", "/oi.js", "/search.json")
 
 
 @pytest.mark.parametrize("path", BYPASSES)
@@ -407,13 +410,37 @@ def test_a_head_request_says_nothing_of_an_account_page(dashboard):
         assert r.status != 200 and r.getheader("Last-Modified") is None
 
 
-@pytest.mark.parametrize("path", PUBLIC + ("//index.html", "/./strategies/library/", "/%69ndex.html"))
+@pytest.mark.parametrize("path", PUBLIC + ("//oi.css", "/./oi.js", "/x/../search.json", "/%6Fi.css"))
 def test_a_public_page_is_served_without_a_session_in_any_form(dashboard, path):
     assert _page(dashboard.port, path)[0] == 200
 
 
+def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_minute_s_file(dashboard):
+    """The editor's refusal (no session) or its absence sends the dashboard to the minute's file — the trader's: judged
+    as every static file, never served to another account or to nobody."""
+    class Refusing(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"say": "Not signed in."}')
+
+        def log_message(self, *a):
+            return
+    editor = ThreadingHTTPServer(("127.0.0.1", 0), Refusing)
+    threading.Thread(target=editor.serve_forever, daemon=True).start()
+    try:
+        for port in (editor.server_address[1], 1):         # refusing, then down
+            dashboard.handler.strategies_port = port
+            for who, code in (("B", 403), (None, 401)):
+                status, text = _page(dashboard.port, "/strategies/library/", dashboard.cookies[who])
+                assert status == code and A not in text, (port, who, status)
+    finally:
+        editor.shutdown()
+
+
 def test_a_common_page_stays_served_and_single_mode_asks_nothing(dashboard, monkeypatch):
-    assert _page(dashboard.port, "/index.html")[0] == 200
+    assert _page(dashboard.port, "/oi.css")[0] == 200
     monkeypatch.setenv(R.MODE_ENV, R.SINGLE)
     dashboard.handler.api_port = 1                          # the desk unreachable: a static page needs it not
     assert _page(dashboard.port, "/portfolio/")[0] == 200
