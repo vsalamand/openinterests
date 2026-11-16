@@ -1229,7 +1229,7 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
     named = f'<b class="ttl">{h(active)}</b>' if tabs and heading and active in names else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-            f'<base href="/"><title>{h(title)} · OpenInterests</title><link rel="stylesheet" href="{FONTS}">'
+            f'<base href="/"><title>{h(title)} · Open Interests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>'
             f'{search_field()}{account_chip(network)}</div>'

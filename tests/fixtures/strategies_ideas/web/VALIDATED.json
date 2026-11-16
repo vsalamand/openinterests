@@ -1,9 +1,9 @@
 {
  "rule": "Every Strategies › Ideas surface new in this chantier (docs/machine/STRATEGIES-IDEAS-MANDATE.md rev. 1, §8): Ideas on the real day of 2026-11-14 and with no idea at all, the library at its own address — by its sha256. Pinned at construction (lot A); Vincent's validation at checkpoint UX-S2 is recorded here by hand, never named silently.",
  "states": {
-  "strategies-ideas-empty": "100872f82cb120b9cc7c2558306d11f04e30a5d78f4b31b011ba64605d433751",
-  "strategies-ideas": "70197e7dd157884b50e96b15df690d454f32f2b8e6a1c318b4117d82408522a2",
-  "strategies-library": "b0c8f20ba001a70e831c24001faf2d99e3be497c0a5ce5b32158cf4dd5f3e6a4"
+  "strategies-ideas-empty": "7364f118ce84d8624f6fc24eed4075ee24297d5dab92baf18b676275ea061d9a",
+  "strategies-ideas": "b8e29760d89c3fead66e7d83be7aba62c12469311abe46864ad9c22d3e32437e",
+  "strategies-library": "6a29a74fb28b5ab6f03eb19124d08d84b2eb5b9a39bef9ae4b65b7e163f07394"
  },
  "strategies-ideas-ux-s2": {
   "at": "2026-11-14",
@@ -50,5 +50,18 @@
   "from": "PR #1334, Vincent's trial of the idea → trade journey (https://claude.ai/artifact/UkFpkw3RrAr4om9cV5WvHb, reviews/64): the idea card folds and unfolds; « Copy trade » and the ticket's act and mark in the side's colour; an ended idea's card with its result in R, its plan and its why; time left; Ideas, the asset's list and cards show the strategies followed; each Ideas column with Markets' column header and its side's strategies' menu",
   "head": "3455eada",
   "status": "validated by Vincent, 2026-11-15"
+ },
+ "product-name-open-interests-2026-11-16": {
+  "at": "2026-11-16",
+  "by": "Vincent",
+  "words": "« le nom du projet c'est Open Interests (avec un espace) » ; « Ok » ; « Oui » (ratification de #1365 à la tête 75282a73)",
+  "pages": [
+   "strategies-ideas",
+   "strategies-ideas-empty",
+   "strategies-library"
+  ],
+  "from": "PR #1365, the tab title of every page",
+  "head": "75282a73",
+  "status": "validated by Vincent, 2026-11-16"
  }
 }

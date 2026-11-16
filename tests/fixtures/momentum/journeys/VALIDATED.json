@@ -7,9 +7,9 @@
   "journeys-cycle-resting-c": "f4c408bb3a3c78593647b8ecf184debfd5d17cc332db6437ccc3b27e0018f873",
   "journeys-decided-a": "9f6bc973719699f0bcd1900f245f59663c35ca1deb178d233dcd5e70f2f14d6f",
   "journeys-desk-heads": "3cc8338e74aa8c6edab63494b365dfe9f00ed51356c078564affe53241eddc9c",
-  "journeys-positions-orders": "30fdd112269fa4074101a8832d101f17a9a6f8ae086dd7ad62a588833dc2779f",
-  "journeys-wait-page-b": "c94344b3e4f9c2faaf0cc7bca74c09f66666ff99a8aab8ccf75c217963323d06",
-  "journeys-wait-page-c": "afbc7c88a3a82df68d96891d5d865bb56166afb09f4cf528a25209f6cdabbf92"
+  "journeys-positions-orders": "e92123d693d6f84e92177910ffe1346a8be02a954243a63b3ce2ec349adfcb76",
+  "journeys-wait-page-b": "d87c0bfed6145e2628b6fa68ae7c3724f3f0ee24ed57af451e1839a3a31a7191",
+  "journeys-wait-page-c": "344dac4b271646f5aba401fd4548da0b9ff5cec6d43ed2b2967c1684be6d785b"
  },
  "validated": {
   "by": "Vincent",
@@ -162,5 +162,18 @@
   "from": "PR #1329, checkpoint UX-S2: Strategies › Ideas, Library, Asset idea list, Markets and Portfolio, 400 and 1280 px",
   "head": "ad142015",
   "status": "validated by Vincent, 2026-11-14"
+ },
+ "product-name-open-interests-2026-11-16": {
+  "at": "2026-11-16",
+  "by": "Vincent",
+  "words": "« le nom du projet c'est Open Interests (avec un espace) » ; « Ok » ; « Oui » (ratification de #1365 à la tête 75282a73)",
+  "pages": [
+   "journeys-positions-orders",
+   "journeys-wait-page-b",
+   "journeys-wait-page-c"
+  ],
+  "from": "PR #1365, the tab title of every page",
+  "head": "75282a73",
+  "status": "validated by Vincent, 2026-11-16"
  }
 }

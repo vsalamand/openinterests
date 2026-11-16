@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "3b9381edc11fbad1d39dce6300d473ef38ec0cfaf3f751f5c6eb2874b4b7044a",
-  "asset-empty": "cd98d4693f1bb2fed402fa88a1206943d94ec5953880e23e765430e6e69a4454",
-  "asset-history": "e64985ef3b9d0bb03a12f746c2e2ef62b22f8ca18bae7e864d6d6a6be26bc7b9",
-  "asset-order-on-the-book": "a3d11e92ebc329de3257620026a293b7acbdc00830ebbb6bef06043e34bb321d",
-  "asset-position": "dd5ec8f650c45e7f13f37b88ae4f2f7df8aa46bd87e3b695816b4f1caa03b125",
-  "asset-prepared": "6711f8fdf1ece950555bf5badefaedf27cd7915a001012e8e783ce425e1e5598"
+  "asset-confirm": "741b04a30607e3682b4bc91dddd7183f26290328506500729469b84e3958606d",
+  "asset-empty": "8b576b2b06d69cdfc2687c190c99d4fadd844b97911e98501c10f82455c1b707",
+  "asset-history": "9825b91c8456510e67674a6a2d84b6eab851962dd30ae298f4dd8ab7c94830a4",
+  "asset-order-on-the-book": "ee996190010484748b3b80becce898d2d4425e3a5b2f17625a1a0d0f4169c4a6",
+  "asset-position": "c3e476a1dcdf19384c4d025bd728d7c43b4e4a7195792b0e5fb908476801de8d",
+  "asset-prepared": "dcacc93616e15e78da59804332c0b657241ed08b519d84da35737c0f3d0f49c9"
  },
  "validated": {
   "by": "Vincent",
@@ -411,5 +411,21 @@
   "from": "PR #1349, issue #1342: a phone always shows one Markets column; script text only, 76 reference captures pixel-identical (openinterests-reviews 66-rapidite-lots)",
   "head": "d8744867",
   "status": "validated by Vincent, 2026-11-15"
+ },
+ "product-name-open-interests-2026-11-16": {
+  "at": "2026-11-16",
+  "by": "Vincent",
+  "words": "« le nom du projet c'est Open Interests (avec un espace) » ; « Ok » ; « Oui » (ratification de #1365 à la tête 75282a73)",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "PR #1365, the tab title of every page",
+  "head": "75282a73",
+  "status": "validated by Vincent, 2026-11-16"
  }
 }
