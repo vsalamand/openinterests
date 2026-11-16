@@ -182,12 +182,22 @@ class SignIn:
         return self.proof(message, signature)[0]
 
 
+#: THE ORDER OF THE secp256k1 CURVE
+_SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+
 def _recover(message: str, signature) -> str:
     """The address whose key made `signature` over `message` as `personal_sign` does (EIP-191, version 0x45)."""
     from eth_account import Account
     from eth_account.messages import encode_defunct
 
     if not isinstance(signature, str) or not _SIGNATURE.fullmatch(signature):
+        raise Refused("signature")
+    #: ONE SIGNATURE, ONE FORM (EIP-2, Codex adversarial review of 8fc36e03): r and s in range, s in the lower half of
+    #: the curve order and v canonical — the high-s twin of a valid signature recovers the same address and is refused
+    raw = bytes.fromhex(signature[2:])
+    r, s, v = int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:64], "big"), raw[64]
+    if not (1 <= r < _SECP256K1_N and 1 <= s <= _SECP256K1_N // 2 and v in (0, 1, 27, 28)):
         raise Refused("signature")
     try:
         return Account.recover_message(encode_defunct(text=message), signature=signature)

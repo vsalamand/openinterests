@@ -121,6 +121,36 @@ def test_an_address_the_signer_does_not_hold_is_refused(eth, signin):
     assert refused(signin, text, sign(holder, text)) == "signer"
 
 
+SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+
+
+def _high_s(signature: str) -> str:
+    """The same signature, malleated: s replaced by n − s and v flipped — it recovers the same address."""
+    raw = bytes.fromhex(signature[2:])
+    r, s, v = raw[:32], int.from_bytes(raw[32:64], "big"), raw[64]
+    flipped = {27: 28, 28: 27, 0: 1, 1: 0}[v]
+    return "0x" + (r + (SECP256K1_N - s).to_bytes(32, "big") + bytes([flipped])).hex()
+
+
+def test_a_malleated_high_s_signature_is_refused_and_consumes_the_nonce(eth, signin):
+    """Codex adversarial review of 8fc36e03: a high-s twin of a valid signature authenticated as the signer."""
+    Account, sign = eth
+    me = Account.create()
+    text = signin.challenge(me.address, ARBITRUM)
+    good = sign(me, text)
+    assert refused(signin, text, _high_s(good)) == "signature"
+    assert refused(signin, text, good) == "nonce"
+
+
+def test_an_r_or_s_out_of_range_is_refused(eth, signin):
+    Account, sign = eth
+    me = Account.create()
+    for bad in ("0x" + "00" * 32 + "11" * 32 + "1b", "0x" + "11" * 32 + "00" * 32 + "1b",
+                "0x" + "ff" * 32 + "11" * 32 + "1b"):
+        text = signin.challenge(me.address, ARBITRUM)
+        assert refused(signin, text, bad) == "signature"
+
+
 def test_a_reused_nonce_is_refused(eth, signin):
     Account, sign = eth
     me = Account.create()
