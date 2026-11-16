@@ -90,6 +90,19 @@ def _imported(path: Path, node, base: Path) -> list:
 
 _REPO = _PACKAGE.parents[1]                                # the repository: src/, scripts/, deploy/
 
+
+class MissingOrderPathFile(ExecutionRefusal):
+    """A FILE THE ORDER PATH LISTS IS ABSENT (beta Mainnet mandate, rev. 3, §10.3 step 1): an entry point, a renderer
+    cut from the closure, an order unit or a script one runs. The fingerprint used to skip it, so a module moved to
+    another folder left the fingerprint — with every module only it reached — without a sound. Now no fingerprint is
+    computed, and the GO's reading and the trader close the campaign on it."""
+
+
+def _refuse_absent(paths, root: Path) -> None:
+    gone = sorted(str(p.relative_to(root)) if p.is_relative_to(root) else str(p) for p in paths if not p.is_file())
+    if gone:
+        raise MissingOrderPathFile(f"the order path lists {', '.join(gone)}, absent — no fingerprint, no order")
+
 #: THE UNITS ON THE ORDER PATH (Vincent, 2026-10-15: the digest covered every unit, 221 files, and any page
 #: fix closed the campaign). The trader sends; the approval service decides (Approve, Confirm, the web desk);
 #: the follow writes the plan states that gate a proposal and an exit; the recommendations' notifier seals the
@@ -129,6 +142,7 @@ def order_units(repo: "Path | None" = None) -> list:
     """THE UNITS PINNED, read from `deploy/` at every call: `ORDER_UNITS`, any unit given the key, any unit
     running a script one of those runs, and any unit that WRITES DATA THE ORDER PATH READS (`data_writers`)."""
     repo = Path(repo) if repo is not None else _REPO
+    _refuse_absent([repo / "deploy" / u for u in ORDER_UNITS], repo)
     texts = {u: u.read_text(encoding="utf-8") for u in sorted((repo / "deploy").glob("*.service"))}
     keyed = {u for u, t in texts.items()
              if any(l.startswith("EnvironmentFile=") and KEY_DIR in l for l in t.splitlines())}
@@ -358,7 +372,8 @@ def unit_scripts(repo: "Path | None" = None) -> list:
     out = set()
     for unit in order_units(repo):
         out |= _scripts_of(unit.read_text(encoding="utf-8"))
-    return sorted(x for x in out if (repo / x).is_file())
+    _refuse_absent([repo / x for x in out], repo)
+    return sorted(out)
 
 
 def order_path_closure(base: "Path | None" = None, scripts=()) -> list:
@@ -366,6 +381,8 @@ def order_path_closure(base: "Path | None" = None, scripts=()) -> list:
     under `openinterests/`; never entering a page renderer (`RENDERERS`)."""
     import ast
     base = Path(base) if base is not None else _PACKAGE
+    _refuse_absent([base / r for r in (*ORDER_PATH, *RENDERERS)], base)
+    _refuse_absent([Path(x) for x in scripts], base.parents[1])
     cut = {base / r for r in RENDERERS}
     seen, todo = set(), [base / r for r in ORDER_PATH] + [Path(x) for x in scripts]
     while todo:

@@ -481,7 +481,11 @@ class Trader:
         ident = campaign.code_identity()
         if ident["why"] or not ident["commit"]:
             return ident["why"] or "the running commit could not be read"
-        self._running = campaign.modules_digest()
+        try:
+            self._running = campaign.modules_digest()
+        except campaign.MissingOrderPathFile as exc:
+            self._running = None
+            return str(exc)
         self._note("code_running", commit=ident["commit"], modules_sha256=campaign.fingerprint(self._running),
                    files=len(self._running))
         return None
@@ -536,9 +540,15 @@ class Trader:
         if not ok:
             self._close_campaign(why)
             return False
-        if self._running is not None and campaign.modules_digest() != self._running:
-            self._close_campaign("the code changed since the trader started — restart it to journal the new code")
-            return False
+        if self._running is not None:
+            try:
+                changed = campaign.modules_digest() != self._running
+            except campaign.MissingOrderPathFile as exc:
+                self._close_campaign(str(exc))
+                return False
+            if changed:
+                self._close_campaign("the code changed since the trader started — restart it to journal the new code")
+                return False
         why = self._elsewhere()
         if why:
             #: A TRADE OPENED, OR A LOG UNREADABLE, ON THE OTHER NETWORK SINCE: no new entry here (M1)
