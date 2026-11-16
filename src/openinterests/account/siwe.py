@@ -34,7 +34,7 @@ SKEW_S = 60
 #: AT MOST THIS MANY NONCES OUTSTANDING: anyone may ask for one before signing in; memory stays bounded.
 NONCE_LIMIT = 10_000
 #: THE STATEMENT THE WALLET SHOWS — words to be validated by Vincent with the sign-in screen.
-STATEMENT = "Sign in to OpenInterests."
+STATEMENT = "Sign in to Open Interests."
 
 _TIME = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
 _MESSAGE = re.compile(
