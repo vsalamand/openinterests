@@ -956,7 +956,7 @@ def _with_trader_account(render):
         from . import capture, portfolio_page, profile, ui
         address = trader_account(root)
         #: PORTFOLIO'S HEAD, read once a render (Portfolio mandate rev. 3 §1.2)
-        with ui.account(address, profile.risk_steps(root)), capture.memo(), \
+        with ui.account(address, lambda: profile.risk_steps(root)), capture.memo(), \
                 portfolio_page.scope(root, address, now_ms=kw.get("rendered_ms") or int(time.time() * 1000)):
             return render(root, *a, **kw)
     return wrapped
@@ -1077,9 +1077,11 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     """`markets-states.json`: what Markets says of each market and the page its row opens — read by the desk's asset
     page (manual trade process, lot 2); written whole, never half."""
     import os
+    from .account_files import MARKET_STATES, mine
     if root is None:
         return
-    p = Path(root) / "markets-states.json"
+    p = mine(root) / MARKET_STATES
+    p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(f".{p.name}.tmp")
     tmp.write_text(json.dumps({"words": words, "hrefs": hrefs, "plans": plans or {}}, separators=(",", ":")))
     os.replace(tmp, p)

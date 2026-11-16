@@ -16,6 +16,7 @@ from openinterests.research.strategies import engine, momentum, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import NOW, contexts, oi_at, read
 from tests.profile_scene import allocated_at as _allocated_at
+from tests.account_scene import mine
 
 H4 = engine.H4
 T = "2026-10-09T15:00:00.000Z"
@@ -70,7 +71,7 @@ def test_one_recommendation_per_signal_a_passed_close_skipped_a_missed_one_recor
 
 def test_an_unreadable_capital_base_gives_no_recommendation(root):
     copy_of_momentum(root)
-    (root / "profile.json").write_text("{not json")                 # the Profile's allocated capital unreadable
+    (mine(root) / "profile.json").write_text("{not json")                 # the Profile's allocated capital unreadable
     out = run(root)
     assert out["issued"] == 0 and out["not_issued"]["copy"]["AVAX"] == "Allocated capital not set"
     _allocated_at(root, "500", "2026-10-02T10:00:00.000Z")

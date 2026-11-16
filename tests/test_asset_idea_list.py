@@ -17,6 +17,7 @@ from openinterests.research.momentum_breakout import pages as mpages
 from tests.test_ideas_asset import C, H, _idea
 from tests.test_markets_columns import BASES, CAP, FACTS
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.account_scene import mine
 
 NOW = CAP["t_ms"] + 60_000
 SHORT = "short-build-up-breakdown"
@@ -148,7 +149,7 @@ def test_the_following_list_is_read_as_the_store_writes_it(tmp_path):
     ideas.install(tmp_path, now_iso="2026-11-12T12:00:00.000Z")
     store.unfollow(tmp_path, SHORT, now="2026-11-12T12:00:00.000Z")
     assert set(idea_list.followed(tmp_path)) == store.following(tmp_path)
-    (tmp_path / "strategies" / "following.json").write_text("{nope")
+    (mine(tmp_path) / "strategies" / "following.json").write_text("{nope")
     assert idea_list.followed(tmp_path) is None                         # unread: no filter, never « none followed »
 
 

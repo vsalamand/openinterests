@@ -787,6 +787,15 @@ class Service:
                 break
         return len(lues)
 
+    def demarrer(self) -> dict:
+        """LE DÉMARRAGE (plan A2, lot L2) : aucun départ sur des fichiers personnels laissés à la racine nue, puis la
+        reprise SOUS LE COMPTE CONFIGURÉ — avant tout tour Telegram, elle réécrit les cartes ouvertes avec le plan et le
+        risque de leur compte."""
+        from ...momentum_breakout import account_files
+        account_files.refuse_bare_layout(self._momentum)
+        with account_files.account(account_files.configured(self._momentum)):
+            return self.reprendre()
+
     def executer(self, *, signaux=(signal.SIGTERM, signal.SIGINT)) -> int:
         """Reprendre, puis boucler jusqu'au signal d'arrêt.
 
@@ -796,15 +805,18 @@ class Service:
         """
         for s in signaux:
             signal.signal(s, self.demander_l_arret)
+        from ...momentum_breakout import account_files
         try:
-            self.reprendre()
+            self.demarrer()
             log.info("service prêt — lecture des appuis")
             if self._web_port:
                 from ...momentum_breakout import web_decide
                 web_decide.serve(self.web, self._web_port)
             while not self._arret:
-                self.tour()
-        except (ArretService, ExecutionRefusal) as exc:
+                #: UNE PRESSION TELEGRAM N'A PAS DE REQUÊTE : le compte configuré, celui du négociant (lot L2)
+                with account_files.account(account_files.configured(self._momentum)):
+                    self.tour()
+        except (ArretService, ExecutionRefusal, account_files.BareLayout) as exc:
             #: UNE RUPTURE, OU UNE REPRISE IMPOSSIBLE : le service meurt en
             #: le disant, et l'unité systemd le laisse en échec.
             log.critical("arrêt : %s", exc)

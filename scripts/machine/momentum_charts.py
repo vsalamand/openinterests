@@ -33,8 +33,11 @@ def main(environ=None, *, clock=time.time, render=None) -> int:
     except PilotRefusal as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    out = chart.refresh_pictures(environ["OI_MOMENTUM_DIR"], now_ms=int(clock() * 1000), clock=clock,
-                                 **({} if render is None else {"render": render}))
+    from openinterests.research.momentum_breakout import account_files
+    #: A CARD'S PICTURE READS ITS TRADE'S EVENTS, THE TRADER'S ACCOUNT'S (plan A2, lot L2)
+    with account_files.acting(environ["OI_MOMENTUM_DIR"]):
+        out = chart.refresh_pictures(environ["OI_MOMENTUM_DIR"], now_ms=int(clock() * 1000), clock=clock,
+                                     **({} if render is None else {"render": render}))
     print("momentum charts: " + ", ".join(f"{k} {len(v)}" for k, v in out.items()), flush=True)
     for pid, why in out["failed"].items():
         print(f"picture failed: {pid} — {why}", file=sys.stderr, flush=True)

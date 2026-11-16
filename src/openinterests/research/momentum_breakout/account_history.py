@@ -1,6 +1,6 @@
 """THE ACCOUNT'S HISTORY AS HYPERLIQUID KEEPS IT (Portfolio mandate, lot B: §1.2, §1.4, §1.12).
 
-Four reads of the network's public `info`, each kept apart per network under `<root>/<net>/` — never at the root:
+Four reads of the network's public `info`, each kept apart per network and account (`account_files`) — never at the root:
 - `portfolio`: the account value and the P&L of each rolling period (`day`, `week`, `month`, `allTime`), read at most
   once a minute (`web-portfolio.json`). A read that fails keeps the last answer and its instant — the caller shows it
   with « Last read HH:MM » —; never read: None, never zero.
@@ -33,8 +33,10 @@ PERIODS = ("day", "week", "month", "allTime")
 
 
 def folder(root, net: str) -> Path:
-    """The network's own folder (`trader.paths`): its history is never mixed with the other network's."""
-    return Path(root) / net
+    """The account's own folder on the network (`account_files`, plan A2, lot L2): its history is never mixed with the
+    other network's, nor with another account's."""
+    from .account_files import mine
+    return mine(root, net)
 
 
 def _load(path: Path, empty: dict) -> dict:
@@ -196,7 +198,7 @@ def funding(root, net: str, address, *, now_ms: int, read=None, pacer=None) -> "
     """The funding rows of the account (`userFunding`): `trades.funding`'s pages, kept in the network's folder, read
     on when the last read is a minute old."""
     ask = _asker(net, read, pacer)
-    base = folder(root, net)
+    base = folder(root, net) / "portfolio"            # apart from the Journal's pages (`trades.funding`)
     base.mkdir(parents=True, exist_ok=True)
     return trades.funding(base, address, until_ms=max(now_ms - EVERY_MS + 1, 0), now_ms=now_ms,
                           read=lambda a, start: ask({"type": "userFunding", "user": a, "startTime": int(start)}))

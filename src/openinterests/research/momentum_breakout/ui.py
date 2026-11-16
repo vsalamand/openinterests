@@ -19,8 +19,6 @@ from __future__ import annotations
 
 import json
 import re
-from contextlib import contextmanager
-from contextvars import ContextVar
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from html import escape
@@ -1133,7 +1131,8 @@ def redirect(href: str) -> str:
 #: puts a green dot on the menus' Risk). The decisions service answers on several threads at once: module globals
 #: swapped by `account()` let one request render another's account; a context variable is each thread's own, and a
 #: job a request starts carries it (`web_decide.Desk._background`). Unset, a page names no account — a visitor's page.
-_ACCOUNT: ContextVar = ContextVar("oi_account", default=(None, None))
+#: The same account names the files a page reads (`account_files`, lot L2).
+from .account_files import _ACCOUNT, account  # noqa: E402,F401 — `ui.account(address, risk_steps)`, as before
 DOT = '<i class="odot" aria-label="To set"></i>'
 
 
@@ -1144,17 +1143,6 @@ def __getattr__(name):
     if name == "RISK_STEPS":
         return _ACCOUNT.get()[1]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-@contextmanager
-def account(address, risk_steps=None):
-    """The pages rendered within name `address` and know how many risk settings are set; the former ones after — in
-    this thread, and in the jobs it starts, only."""
-    token = _ACCOUNT.set((address, risk_steps))
-    try:
-        yield
-    finally:
-        _ACCOUNT.reset(token)
 
 
 def risk_incomplete() -> bool:

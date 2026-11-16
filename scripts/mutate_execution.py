@@ -261,6 +261,10 @@ ORDER_PATH_SUITES = [
     "tests/test_order_path_listed_files.py",
     #: THE ACCOUNT IS CARRIED BY EACH REQUEST, NEVER BY THE PROCESS (beta Mainnet mandate rev. 3, §4.1; plan A2, lot L1)
     "tests/test_account_per_request.py",
+    #: THE ACCOUNT'S FILES UNDER ITS ADDRESS, THEIR MOVE AND ITS REFUSALS (plan A2, lot L2)
+    "tests/test_account_files.py",
+    #: A JOB KEEPS THE ACCOUNT IT WAS SUBMITTED FOR ON ANY THREAD (plan A2, lot L2)
+    "tests/test_account_threads.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -3899,7 +3903,7 @@ def _departures(tree) -> list:"""},
      "new": '                pass'},
     {"property": "L4", "file": SV,
      "what": "la boucle démarre sans reprise",
-     "old": '            self.reprendre()\n            log.info("service prêt',
+     "old": '            self.demarrer()\n            log.info("service prêt',
      "new": '            log.info("service prêt'},
     {"property": "L4", "file": SV,
      "what": "un chat de groupe reçoit une identité par défaut",
@@ -6345,7 +6349,7 @@ ORDER_PATH_MUTATIONS = [
      "what": "a background job started by a request runs without its account",
      "old": """        threading.Thread(target=contextvars.copy_context().run, args=(job,), daemon=True).start()""",
      "new": """        threading.Thread(target=job, daemon=True).start()"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/ui.py",
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
      "what": "a render's account outlives the render",
      "old": """        _ACCOUNT.reset(token)""", "new": """        pass"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/portfolio_page.py",
@@ -6359,6 +6363,118 @@ ORDER_PATH_MUTATIONS = [
         yield
     finally:
         pass"""},
+    # -- plan A2, lot L2: the account's files under its address; the move and its refusals -------------------------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/profile.py",
+     "what": "the Profile that sizes an order is read at the bare root, one for every account",
+     "old": """    return mine(root) / PROFILE""", "new": """    return Path(root) / PROFILE"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/profile.py",
+     "what": "the Profile's lock is one file at the bare root",
+     "old": """    path = mine(root) / LOCK""", "new": """    path = Path(root) / LOCK"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
+     "what": "the trader admits a manual trade from the bare layout, the moved record not read",
+     "old": """            m = json.loads((recs.manual_dir(root) / f"{rid}.json").read_text())""",
+     "new": """            m = json.loads((Path(root) / recs.DIR / recs.MANUAL / f"{rid}.json").read_text())"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/recommendations.py",
+     "what": "a trade's events — its cancel among them — are kept at the bare root",
+     "old": """    return mine(root) / DIR / f"{rec_id}{EVENTS}\"""", "new": """    return Path(root) / DIR / f"{rec_id}{EVENTS}\""""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/recommendations.py",
+     "what": "the manual trades are kept at the bare root",
+     "old": """    return mine(root) / DIR / MANUAL""", "new": """    return Path(root) / DIR / MANUAL"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "one address written in two cases is two accounts",
+     "old": """ACCOUNTS / str(address).lower()""", "new": """ACCOUNTS / str(address)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "the account named is ignored for its files",
+     "old": """    return account_root(root, named() or _unnamed(root, net), net)""",
+     "new": """    return account_root(root, _unnamed(root, net), net)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "a process starts while the bare layout holds data: both layouts, or the move forgotten",
+     "old": """    if left:
+        raise BareLayout""", "new": """    if False:
+        raise BareLayout"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the move runs over an account folder that already holds data",
+     "old": """    if af.bare(root, net) and af.accounts_with_data(root, net):""", "new": """    if False:"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the reverse runs over a bare layout that already holds data",
+     "old": """    if af.bare(root, net):
+        raise Refused""", "new": """    if False:
+        raise Refused"""},
+    {"property": "TN-permanent", "file": "scripts/machine/momentum_trader.py",
+     "what": "the trader starts while the bare layout holds data",
+     "old": """        account_files.refuse_bare_layout(environ["OI_MOMENTUM_DIR"], network.current(environ))""",
+     "new": """        pass"""},
+    {"property": "TN-permanent", "file": "scripts/machine/momentum_trader.py",
+     "what": "the trader's cycles name no account: its Profile and its manual trades unread",
+     "old": """    with account_files.account(environ["HL_ACCOUNT_ADDRESS"]):""", "new": """    with account_files.account(None):"""},
+    # -- plan A2, lot L2 (Codex review of 1651738e): an interrupted move resumes or rolls back; jobs keep the account
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a move cut midway is not finished by the next forward: both layouts, no recovery",
+     "old": """    if resumed is not None:
+        return _settle(root, net, mine, resumed[0], to_account=True""", "new": """    if False:
+        return _settle(root, net, mine, resumed[0], to_account=True"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a move cut midway is not undone by the next reverse: both layouts, no recovery",
+     "old": """    if resumed is not None:
+        return _settle(root, net, mine, resumed[0], to_account=False""", "new": """    if False:
+        return _settle(root, net, mine, resumed[0], to_account=False"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a resumed move takes over data written after the cut",
+     "old": """    if wrong:
+        raise Refused""", "new": """    if False:
+        raise Refused"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a resumed move takes a planned file changed after the cut for the one it planned",
+     "old": """            elif (here.get(rel) or there.get(rel)) != files[rel]:""", "new": """            elif False:"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the manifest is renamed into place before it is on the disk",
+     "old": """    _fsync(tmp)
+    os.replace(tmp, p)""", "new": """    os.replace(tmp, p)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the live files are renamed before their backup is on the disk",
+     "old": """    for q in sorted(kept.rglob("*"), key=lambda q: (q.is_dir(), -len(q.parts))):
+        _fsync(q)""", "new": """    for q in ():
+        _fsync(q)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a rename is not flushed before the next one",
+     "old": """    _fsync(old.parent)
+    _fsync(new.parent)""", "new": """    pass"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a finished move leaves its manifest: every start refused for good",
+     "old": """    p.unlink()""", "new": """    pass"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "a process starts on half a move",
+     "old": """    if pending(root).is_file():""", "new": """    if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "a job run on another thread loses the account it was submitted for",
+     "old": """    return lambda *a, **kw: ctx.copy().run(fn, *a, **kw)""", "new": """    return fn"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/chart.py",
+     "what": "a card opened before its chart is sent on the drawer's thread without its account",
+     "old": """        self._jobs.put((carried(self._card), then))""", "new": """        self._jobs.put((self._card, then))"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a folder made for a move is not on the disk before a live entry moves into it",
+     "old": """    for q in made:
+        _fsync(q.parent)""", "new": """    for q in ():
+        _fsync(q.parent)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the pending marker goes before the completed record is on the disk",
+     "old": """    _fsync(record)
+    _fsync(p.parent)
+    p.unlink()""", "new": """    p.unlink()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "the approval service's start-up recovery runs before its account is named: open cards lose plan and risk",
+     "old": """        with account_files.account(account_files.configured(self._momentum)):
+            return self.reprendre()""", "new": """        if True:
+            return self.reprendre()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/reponse.py",
+     "what": "an unnamed account is taken for a card without its window",
+     "old": """            if getattr(exc, "unnamed_account", False):
+                raise""", "new": """            if False:
+                raise"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a live file is renamed before its content is on the disk",
+     "old": """    _flush_live(plan)
+    done = []""", "new": """    done = []"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

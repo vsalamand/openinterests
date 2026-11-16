@@ -14,6 +14,7 @@ import pytest
 from openinterests.research.momentum_breakout import columns
 from tests.test_markets_views import BASES, CAP, FACTS, NO_FILTER
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam, as `tests/test_asset_page.py`
+from tests.account_scene import mine
 
 IDEA = {"kind": "ideas", "strategies": "all", "order": "newest"}
 A = {"metric": "oi_change", "order": "highest", "window": "24h"}
@@ -31,7 +32,7 @@ def _keep(tmp_path, at: int, where: str, phone: int = 0) -> list:
     saved = _saved(at)
     markets = ({"columns": saved, "phone": phone, "set_at_ms": 5} if where == "mine" else
                {"views": {"view": "explore", "custom": {"explore": {"columns": saved}}}, "views_set_at_ms": 6})
-    (tmp_path / "profile.json").write_text(json.dumps({"markets": dict(markets, scope=NO_FILTER, scope_set_at_ms=7)}))
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": dict(markets, scope=NO_FILTER, scope_set_at_ms=7)}))
     return saved
 
 
@@ -64,13 +65,13 @@ def test_no_view_the_product_proposes_holds_a_column_of_ideas_nor_offers_one(tmp
 @pytest.mark.parametrize("at", [0, 1, 3], ids=["first", "middle", "last"])
 def test_a_kept_column_of_ideas_is_set_aside_the_others_in_their_place(tmp_path, at, where):
     saved = _keep(tmp_path, at, where)
-    before = (tmp_path / "profile.json").read_bytes()
+    before = (mine(tmp_path) / "profile.json").read_bytes()
     cfg = columns.load(tmp_path)
     page = _board(cfg)
     want = [(i, columns.title(s), {str(i)}) for i, s in enumerate(saved) if not columns.is_ideas(s)]
     assert _sections(page) == want
     #: NOTHING REWRITTEN NOR LOST: the file as it was; the setting the page's script saves from still holds the column
-    assert (tmp_path / "profile.json").read_bytes() == before
+    assert (mine(tmp_path) / "profile.json").read_bytes() == before
     kept = cfg["columns"] if where == "mine" else cfg["custom"]["explore"]["columns"]
     assert [columns.is_ideas(c) for c in kept] == [columns.is_ideas(s) for s in saved]
     data = json.loads(page.split('<script id="oidata" type="application/json">')[1].split("</script>")[0])
@@ -90,7 +91,7 @@ def test_a_kept_from_link_opens_the_column_it_named_and_the_ideas_place_a_valid_
 
 
 def test_a_view_of_ideas_alone_opens_no_column(tmp_path):
-    (tmp_path / "profile.json").write_text(json.dumps({"markets": {"columns": [IDEA], "phone": 0, "set_at_ms": 5}}))
+    (mine(tmp_path) / "profile.json").write_text(json.dumps({"markets": {"columns": [IDEA], "phone": 0, "set_at_ms": 5}}))
     cfg = columns.load(tmp_path)
     assert columns.view_columns(cfg) == [] and _sections(_board(dict(cfg, scope=NO_FILTER))) == []
 
@@ -107,7 +108,7 @@ def test_an_asset_opened_from_a_kept_link_shows_the_column_it_named(tmp_path, sd
     from tests.test_asset_page import scene
     s = scene(tmp_path)
     saved = _saved(0)
-    (s.root / "profile.json").write_text(json.dumps({"markets": {"columns": saved, "phone": 0, "set_at_ms": 5,
+    (mine(s.root) / "profile.json").write_text(json.dumps({"markets": {"columns": saved, "phone": 0, "set_at_ms": 5,
                                                                  "scope": NO_FILTER, "scope_set_at_ms": 7}}))
 
     def left(origin):                       # the pane's column and the index its rows link with, ready with the page

@@ -42,4 +42,5 @@ markers = [
     # LA VOLATILITÉ RÉELLE — les scènes ont des marchés calmes (`tests/conftest.py`) ; un test qui lit les
     # bougies journalières gardées pour la taille d'un ordre le dit.
     "real_volatility: reads the kept Daily candles for an order's size instead of the scenes' quiet markets",
+    "real_account: no scene account: a personal file is reachable only under the account the code names",
 ]

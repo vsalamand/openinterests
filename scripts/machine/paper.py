@@ -102,9 +102,13 @@ def _timed(part):
 def render_live(snap, paper_dir) -> None:
     """The pilot's render: the five pages of the live snapshot, now — its capture reads sharing one
     decompression per day file (`capture.memo`)."""
-    from openinterests.research.momentum_breakout import capture
+    from contextlib import nullcontext
+    from openinterests.research.momentum_breakout import account_files, capture
     TIMES.clear()
-    with capture.memo():
+    #: THE RENDER NAMES THE TRADER'S ACCOUNT, ITS FILES WITH IT (plan A2, lot L2) — every verb that renders, `run` and
+    #: `site` alike; none on a bare layout holding data
+    momentum = mb_pages.momentum_root(os.environ)
+    with capture.memo(), account_files.acting(momentum) if momentum else nullcontext():
         _render_live(snap, paper_dir)
     with _timed("spot"):
         refresh_spot()
@@ -163,7 +167,7 @@ def _render_live(snap, paper_dir) -> None:
             from openinterests.research.strategies import pages as strategy_pages
             from openinterests.research.momentum_breakout import profile as mb_profile
             #: THE ACCOUNT CHIP AND ITS RISK DOT (Portfolio mandate rev. 3 §1.1, §1.2), as the minute's other pages
-            with mb_ui.account(mb_pages.trader_account(live["root"]), mb_profile.risk_steps(live["root"])), \
+            with mb_ui.account(mb_pages.trader_account(live["root"]), lambda: mb_profile.risk_steps(live["root"])), \
                     _timed("strategies"):
                 fichiers.update(strategy_pages.render(live["root"], fiches=live["fiches"],
                                                       now_ms=int(maintenant * 1000)))
@@ -303,8 +307,13 @@ def main(argv=None, *, environ=None, transport=None, market=None, render=None) -
             print(f"demonstration requested: {chemin} — sent at the next run")
             return 0
         cote = None if args.verbe == "run" else (1 if args.side == "long" else -1)
-        snap = profiled_once(config["paper_dir"], lambda: pilote(config, transport=transport, market=market,
-                                                                 render=render or render_live).run(inject_side=cote))
+        #: THE MINUTE'S RENDER NAMES THE TRADER'S ACCOUNT, ITS FILES WITH IT (plan A2, lot L2) — none on both layouts
+        momentum = mb_pages.momentum_root(environ)
+        from contextlib import nullcontext
+        from openinterests.research.momentum_breakout import account_files
+        with account_files.acting(momentum) if momentum else nullcontext():
+            snap = profiled_once(config["paper_dir"], lambda: pilote(config, transport=transport, market=market,
+                                                                     render=render or render_live).run(inject_side=cote))
         #: THE DEMONSTRATION PILOT, after the product's, in its own journal:
         #: it runs only once the admin has asked for a demonstration.
         if args.verbe == "run" and (Path(config["paper_dir"]) / DEMO_DIR).exists():

@@ -12,6 +12,7 @@ from decimal import Decimal
 from openinterests.research.momentum_breakout import trades, ui
 from tests.test_momentum_markets_sides import short_position
 from tests.test_momentum_trades import AAVE
+from tests.account_scene import mine
 
 D = Decimal
 ADDRESS = "0xabc"
@@ -52,7 +53,7 @@ MAIN = {"usable": "54.04",
 
 def scene(tmp_path, *, xyz=None, kept=None):
     if kept is not None:
-        (tmp_path / trades.MARGIN_FILE).write_text(json.dumps(kept))
+        (mine(tmp_path) / trades.MARGIN_FILE).write_text(json.dumps(kept))
     b = trades.book(tmp_path, ADDRESS, coins=["COINA", "AVAX", "COINC"], now_ms=NOW, post=hyperliquid(MAIN, xyz))
     held = [long_position("COINA", "100"), short_position(), long_position("COINC", "20", "4")]
     return b, trades.positions_body(held, marks={"COINA": D("104"), "AVAX": D("3.40"), "COINC": D("21"),
@@ -173,7 +174,7 @@ def test_the_book_is_dated_when_it_is_read_not_when_the_market_was_captured(tmp_
     captured = NOW - 5 * 60_000                                       # the market's capture, five minutes before
     trades.pages([], root=tmp_path, capture={"t_ms": captured}, marks={}, account=None, address=ADDRESS,
                  read_book=hyperliquid(MAIN), read_ms=NOW)
-    kept = json.loads((tmp_path / trades.MARGIN_FILE).read_text())
+    kept = json.loads((mine(tmp_path) / trades.MARGIN_FILE).read_text())
     assert kept[""]["at_ms"] == NOW
     assert profile_page.free_margin(tmp_path, now_ms=NOW) == Decimal("54.04")
     assert portfolio_page.read_at({"now_ms": NOW}, {"at_ms": NOW}) is None

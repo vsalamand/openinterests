@@ -856,7 +856,10 @@ def main(argv=None, environ=None) -> int:
         import time
         print(json.dumps(fetch(Path(a.snapshot), a.account, now_ms=int(time.time() * 1000))))
         return 0
-    text = render(collect(Path(a.snapshot), a.campaign), draft=a.draft)
+    from openinterests.research.momentum_breakout import account_files
+    #: THE SNAPSHOT'S EVENTS ARE ITS TRADER'S ACCOUNT'S (plan A2, lot L2)
+    with account_files.acting(Path(a.snapshot) / MB):
+        text = render(collect(Path(a.snapshot), a.campaign), draft=a.draft)
     if a.out:
         Path(a.out).write_text(text)
     else:

@@ -8,6 +8,7 @@ import pytest
 from openinterests.research import ideas, recaps
 from tests.test_ideas_judge import C, H4, _born
 from tests.test_ideas_judge import NOW as NOW_ISO
+from tests.account_scene import mine
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def test_a_strategy_unfollowed_is_never_sent_a_former_left_out_list_no_longer_re
     2026-11-14: « Unfollow retire du Playbook et coupe les notifications »). A per-strategy list saved before is not read; Unfollow cuts."""
     import json
     from openinterests.research.strategies import store
-    (root / "profile.json").write_text(json.dumps({"notifications": dict(recaps.DEFAULT,
+    (mine(root) / "profile.json").write_text(json.dumps({"notifications": dict(recaps.DEFAULT,
                                                                          excluded=["short-build-up-breakdown"])}))
     store.unfollow(root, "spot-bid-breakout", now=NOW_ISO)
     assert ideas.notify(root, now_ms=C + 600_000, send=lambda t: None, url=None) == ["short-x"]

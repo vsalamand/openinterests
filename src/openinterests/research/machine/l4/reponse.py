@@ -172,7 +172,9 @@ class Repondeur:
             return None
         try:
             return self._fenetre(proposition)
-        except Exception:                               # noqa: BLE001
+        except Exception as exc:                        # noqa: BLE001
+            if getattr(exc, "unnamed_account", False):
+                raise                                   # no account named: a bug, never « no window » (A2, L2)
             return None
 
     def _ecran_initial(self, proposition) -> str:

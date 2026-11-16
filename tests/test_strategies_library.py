@@ -10,6 +10,7 @@ import pytest
 
 from openinterests.research import ideas
 from openinterests.research.strategies import builder_simple, editor, library, picker, playbook, starting, store
+from tests.account_scene import mine
 
 NOW = "2026-11-13T09:00:00.000Z"
 FIELDS = {"direction": "long", "unit": "4h", "context": [{"reading": "Spot bid", "window": "24h"}],
@@ -177,7 +178,8 @@ def test_no_action_on_a_strategy_reads_or_touches_an_order_or_a_position(root, m
 
     def outside():
         return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*"))
-                if p.is_file() and p.relative_to(root).parts[0] != store.ROOT_NAME}
+                if p.is_file() and p.relative_to(root).parts[0] != store.ROOT_NAME
+                and not p.is_relative_to(mine(root) / store.ROOT_NAME)}
     before = outside()
     e = editor.Editor(root)
     ident = _copy(root)

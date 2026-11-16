@@ -34,6 +34,7 @@ from openinterests.research.machine.execution import (ExecutionRefusal,  # noqa:
                                                       Executor, Journal)
 from openinterests.research.machine.l4.telegram_transport import TransportTelegram  # noqa: E402
 from openinterests.research.machine.wiring import Wiring  # noqa: E402
+from openinterests.research.momentum_breakout import account_files  # noqa: E402
 from openinterests.research.momentum_breakout import candles as cd  # noqa: E402
 from openinterests.research.momentum_breakout import network  # noqa: E402
 from openinterests.research.momentum_breakout import telegram as tg  # noqa: E402
@@ -108,11 +109,19 @@ def main(environ=None) -> int:
     if missing:
         print(f"refused: missing {missing}", file=sys.stderr)
         return 2
-    try:
-        trader = build(environ)
-    except (ExecutionRefusal, ValueError) as exc:
-        print(f"refused: {exc}", file=sys.stderr)
-        return 2
+    #: THE TRADER'S FILES ARE ITS KEY'S ACCOUNT'S (plan A2, lot L2), from its construction to its last cycle
+    with account_files.account(environ["HL_ACCOUNT_ADDRESS"]):
+        try:
+            trader = build(environ)
+            #: none read while the bare layout holds any
+            account_files.refuse_bare_layout(environ["OI_MOMENTUM_DIR"], network.current(environ))
+        except (ExecutionRefusal, ValueError, account_files.BareLayout) as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 2
+        return _run(trader, environ)
+
+
+def _run(trader, environ) -> int:
     stop = []
     signal.signal(signal.SIGTERM, lambda *_a: stop.append(True))
     opening = trader.open_campaign()

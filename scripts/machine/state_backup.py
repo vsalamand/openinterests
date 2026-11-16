@@ -49,9 +49,9 @@ SECRET_NAMES = ("web-sessions.json",)
 #: RE-FETCHABLE OR REBUILT BY THE CODE — directories and files relative to the state root
 CACHE_DIRS = ("momentum-breakout/candles-4h", "momentum-breakout/charts", "momentum-breakout/context",
               "momentum-breakout/reads", "paper/site", "alerts")
-CACHE_FILES = ("momentum-breakout/web-fills.json", "momentum-breakout/web-funding.json",
-               "momentum-breakout/web-funding-rates.json", "momentum-breakout/profile-account.json",
-               "momentum-breakout/positioning.json")
+CACHE_FILES = ("momentum-breakout/web-funding-rates.json", "momentum-breakout/positioning.json")
+#: AN ACCOUNT'S CACHES, under its address (plan A2, lot L2): `momentum-breakout/<network>/accounts/<address>/<name>`
+ACCOUNT_CACHES = ("web-fills.json", "web-funding.json", "profile-account.json")
 TRANSIENT_SUFFIXES = (".tmp", ".lock", ".pyc")
 
 
@@ -66,6 +66,8 @@ def excluded(rel: str) -> "str | None":
     if name.endswith(SECRET_SUFFIXES) or name in SECRET_NAMES or any(w in name for w in SECRET_WORDS):
         return "secret"
     if any(rel == d or rel.startswith(d + "/") for d in CACHE_DIRS) or rel in CACHE_FILES:
+        return "cache"
+    if len(parts) == 5 and parts[0] == "momentum-breakout" and parts[2] == "accounts" and parts[4] in ACCOUNT_CACHES:
         return "cache"
     if name.endswith(TRANSIENT_SUFFIXES) or "__pycache__" in parts:
         return "transient"

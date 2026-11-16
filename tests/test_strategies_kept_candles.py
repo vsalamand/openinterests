@@ -11,6 +11,7 @@ from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import chart
 from openinterests.research.strategies import engine, store
+from tests.account_scene import mine
 
 H4 = engine.H4
 NOW = 1791892800000 + 60_000                      # 13 Oct 12:01 UTC
@@ -24,7 +25,8 @@ def _rec(root, coin, *, status="open", until=CLOSE + 10 * H4, events=()):
     (d / f"{rid}.json").write_text(json.dumps({"schema": engine.SCHEMA, "id": rid, "instrument": coin,
                                                "status": status, "valid_until_ms": until}))
     if events:
-        (d / f"{rid}.events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+        (mine(root) / engine.DIR / f"{rid}.events.jsonl").parent.mkdir(exist_ok=True)
+        (mine(root) / engine.DIR / f"{rid}.events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
 
 
 def _candles(n=60):

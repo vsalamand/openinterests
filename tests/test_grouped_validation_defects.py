@@ -27,6 +27,7 @@ from openinterests.research import recommendations as recs
 from openinterests.research import recommendations_telegram as rt
 from openinterests.research.momentum_breakout import chart, margin as mg, telegram as tg, ui
 from openinterests.research.strategies import trade_top
+from tests.conftest import SCENE_ACCOUNT
 
 DATA = json.loads((Path(__file__).parent / "fixtures" / "grouped_validation_2026-10-15.json").read_text())
 NOW = DATA["now_ms"]
@@ -249,7 +250,7 @@ def test_the_list_s_rr_is_at_the_price_read_when_it_is_sent(tmp_path):
         (d / f"{r['id']}.json").write_text(json.dumps(r))
     p = trader.paths(tmp_path)
     p["dir"].mkdir(parents=True, exist_ok=True)
-    p["state"].write_text(json.dumps({"account": "0x" + "a" * 40, "at_ms": NOW, "busy": {}, "closing": {},
+    p["state"].write_text(json.dumps({"account": SCENE_ACCOUNT, "at_ms": NOW, "busy": {}, "closing": {},
                                       "open": True, "why": ""}))
     sent = {"PAXG": D("4151.3"), "xyz:CL": D("95.412")}                 # Testnet's PAXG, Mainnet's xyz:CL, at the send
     capture.append(tmp_path, {"t_ms": NOW - 60_000, "source": "test", "ctx": {"xyz:CL": ["1", str(sent["xyz:CL"]), "1",

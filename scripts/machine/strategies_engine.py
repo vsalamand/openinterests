@@ -43,6 +43,13 @@ def main(argv=None, environ=None, **seams) -> int:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     root = environ["OI_MOMENTUM_DIR"]
+    from openinterests.research.momentum_breakout import account_files
+    #: THE ENGINE SIZES ON THE TRADER'S ACCOUNT'S PROFILE, ITS EVENTS WITH IT (plan A2, lot L2)
+    with account_files.acting(root):
+        return _main(root, argv, environ, clock, seams)
+
+
+def _main(root, argv, environ, clock, seams) -> int:
     sleep = seams.get("sleep", time.sleep)
     if argv == ["--requests"]:
         return _requests(root, clock=clock, sleep=sleep, seams=seams, approval=environ.get("OI_APPROVAL_DIR") or None)

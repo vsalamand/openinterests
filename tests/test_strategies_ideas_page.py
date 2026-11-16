@@ -16,6 +16,7 @@ from openinterests.research import ideas
 from openinterests.research.momentum_breakout import capture, idea_card, ui
 from openinterests.research.strategies import ideas_page, pages, playbook, store
 from tests.test_ideas_asset import _idea
+from tests.account_scene import mine
 
 H, H4 = 3_600_000, 4 * 3_600_000
 CLOSE = 1_794_628_800_000                               # 2026-11-14 04:00 UTC, the 4H close of the day's seven ideas
@@ -52,7 +53,7 @@ def scene(root, book, *, ctx=None, traded=TRADED, states=None, now=NOW):
     capture.append(root, {"t_ms": now - 60_000, "prev_day": {},
                           "ctx": ctx if ctx is not None else
                           {c: ["1000", px, px, "0.00001", vol] for c, px, _lv, vol in REAL}})
-    (root / "markets-states.json").write_text(json.dumps({"words": states or {}, "hrefs": {}, "plans": {}}))
+    (mine(root) / "markets-states.json").write_text(json.dumps({"words": states or {}, "hrefs": {}, "plans": {}}))
     return root
 
 
@@ -127,7 +128,7 @@ def test_a_row_says_market_price_state_strategy_reason_age_and_validity_never_rr
     idea's card says it; the signal's age and its validity's end — the card's own; no RR, no button; the whole row
     opens the asset on this idea."""
     real_day(tmp_path)
-    (tmp_path / "markets-states.json").write_text(json.dumps({"words": {"BNB": "Short"}, "hrefs": {}, "plans": {}}))
+    (mine(tmp_path) / "markets-states.json").write_text(json.dumps({"words": {"BNB": "Short"}, "hrefs": {}, "plans": {}}))
     html = ideas_page.page(tmp_path, now_ms=NOW)
     idea = an_idea("BNB", level="622.21")
     row = re.search(r'<a class="irow"[^>]*data-coin="BNB".*?</a>', html, re.S).group(0)

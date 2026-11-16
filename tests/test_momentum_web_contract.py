@@ -182,10 +182,10 @@ def portfolio_states(base) -> dict:
     from openinterests.research.momentum_breakout import portfolio_page, profile, profile_page
     r = base / "portfolio"
     r.mkdir(exist_ok=True)
-    profile.write_profile(r, "10000", at_ms=NOW)
-    profile.write_max_drawdown(r, "20", at_ms=NOW)
-    profile.write_risk(r, "pct", "1", at_ms=NOW)
     with portfolio_page.given(VALUE=D("964.96")), ui.account("0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", 3):
+        profile.write_profile(r, "10000", at_ms=NOW)                 # the account's own Profile (plan A2, lot L2)
+        profile.write_max_drawdown(r, "20", at_ms=NOW)
+        profile.write_risk(r, "pct", "1", at_ms=NOW)
         files = profile_page.render(r, address="0x2e50a1b2c3d4e5f60718293a4b5c6d7e8f906ba7", strategy_dexes=(),
                                     now_ms=NOW)
     return {"portfolio-risk": files["portfolio/risk/index.html"], "portfolio-risk-set": files["portfolio/risk/set/index.html"],

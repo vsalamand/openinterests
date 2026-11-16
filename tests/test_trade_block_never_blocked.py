@@ -16,6 +16,7 @@ from decimal import Decimal as D
 from openinterests.research.momentum_breakout import margin as mg, profile, quotes, testnet as tn
 from tests.test_asset_page import scene
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
+from tests.account_scene import mine
 
 PILL = '<a class="srk" data-back href="/portfolio/risk/set/?from=/asset/avax/">Set my risk</a>'
 
@@ -26,7 +27,7 @@ def _send(s, cycles=3):
 
 
 def _no_profile(s):
-    (s.root / "profile.json").unlink()
+    (mine(s.root) / "profile.json").unlink()
 
 
 def test_no_profile_the_risk_says_set_and_the_pill_opens_set_my_risk(tmp_path, sdk_types):
@@ -72,9 +73,9 @@ def test_without_a_drawdown_the_size_is_the_stop_s_and_the_capital_s_and_the_pil
     p = profile.read_profile(s.root)
     assert p is not None and profile.read_max_drawdown(s.root) is not None
     import json
-    doc = json.loads((s.root / "profile.json").read_text())
+    doc = json.loads((mine(s.root) / "profile.json").read_text())
     doc.pop("max_drawdown_pct")
-    (s.root / "profile.json").write_text(json.dumps(doc))
+    (mine(s.root) / "profile.json").write_text(json.dumps(doc))
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
     page = s.desk.asset_page("avax", "0")
     #: the scene's max loss $50 at the stop: 250 AVAX

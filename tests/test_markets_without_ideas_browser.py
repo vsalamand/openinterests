@@ -12,12 +12,13 @@ import pytest
 from openinterests.research.momentum_breakout import columns
 from tests.test_markets_columns_browser import Scene, _board, _open, _same_as_the_server, _settled, browser  # noqa: F401
 from tests.test_markets_without_ideas import _saved
+from tests.account_scene import mine
 
 
 
 def _scene(tmp_path):
     scene = Scene(tmp_path, kept=False)
-    (scene.root / "profile.json").write_text(json.dumps({"markets": {
+    (mine(scene.root) / "profile.json").write_text(json.dumps({"markets": {
         "columns": _saved(0), "phone": 0, "set_at_ms": 5,
         "scope": {"tf": "24h", "types": [], "where": []}, "scope_set_at_ms": 7}}))
     scene.render()

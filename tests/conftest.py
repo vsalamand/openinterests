@@ -73,6 +73,24 @@ def _the_scenes_markets_are_quiet(request, monkeypatch):
     monkeypatch.setattr(profile, "_volatility", lambda root, coin, now_ms: Decimal("0.000001"))
 
 
+#: THE SCENES' ACCOUNT (plan A2, lot L2): the account whose files a scene's helpers read and write when no request,
+#: render or process names one — the Testnet double's (`tests/momentum_testnet_double.py`), the one its trader names
+SCENE_ACCOUNT = "0x" + "c3" * 20
+
+
+@pytest.fixture(autouse=True)
+def _the_scenes_have_an_account(request, monkeypatch):
+    """A SCENE'S PERSONAL FILES ARE ITS ACCOUNT'S (plan A2, lot L2): production names the account in each request, render
+    and process (`account_files`), and none named reaches no personal file; a scene calls the helpers bare, so its files
+    are the account its trader's state names — as the desk names it — or `SCENE_ACCOUNT`. A test of an unnamed account
+    removes the seam (`@pytest.mark.real_account`)."""
+    if request.node.get_closest_marker("real_account"):
+        return
+    from openinterests.research.momentum_breakout import account_files
+    monkeypatch.setattr(account_files, "_unnamed",
+                        lambda root, net: account_files.configured(root, net) or SCENE_ACCOUNT)
+
+
 def _drives_playwright(cache: dict, func) -> bool:
     if func not in cache:
         import inspect

@@ -12,6 +12,7 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.momentum_breakout import columns, markets_filters
+from tests import account_scene
 
 T = 1_793_000_000_000
 #: [open interest (contracts), mark, oracle, hourly funding, 24h notional volume]
@@ -56,7 +57,7 @@ def view(name, config=None, scope=NO_FILTER):
 
 
 def write(tmp, markets):
-    (tmp / "profile.json").write_text(json.dumps({"risk": {"x": 1}, "markets": markets}))
+    (account_scene.mine(tmp) / "profile.json").write_text(json.dumps({"risk": {"x": 1}, "markets": markets}))
 
 
 VINCENT = {"columns": [{"metric": "oi", "order": "highest", "type": "All"},
@@ -84,7 +85,7 @@ def test_my_columns_are_the_columns_kept_byte_for_byte_and_the_view_that_opens(t
 
 def test_changing_or_resetting_a_proposed_view_never_touches_my_columns(tmp_path):
     write(tmp_path, VINCENT)
-    before = json.loads((tmp_path / "profile.json").read_text())["markets"]
+    before = json.loads((account_scene.mine(tmp_path) / "profile.json").read_text())["markets"]
     mine = {k: before[k] for k in ("columns", "phone", "set_at_ms", "scope", "scope_set_at_ms")}
     #: SWITCH TO OVERVIEW, CHANGE ITS FIRST COLUMN'S ORDER, THEN RESET IT
     got = columns.save(tmp_path, {"view": "overview", "custom": {}}, at_ms=10)
@@ -95,7 +96,7 @@ def test_changing_or_resetting_a_proposed_view_never_touches_my_columns(tmp_path
     assert columns.view_columns(got)[0]["order"] == "lowest"
     got = columns.save(tmp_path, {"view": "overview", "custom": {}, "views_v": got["views_v"]}, at_ms=12)
     assert columns.view_columns(got) == list(columns.PROPOSED["overview"])
-    after = json.loads((tmp_path / "profile.json").read_text())
+    after = json.loads((account_scene.mine(tmp_path) / "profile.json").read_text())
     assert {k: after["markets"][k] for k in mine} == mine and after["risk"] == {"x": 1}
     #: BACK TO MY COLUMNS: the same five, the same phone column
     got = columns.save(tmp_path, {"view": "mine", "custom": {}, "views_v": got["views_v"]}, at_ms=13)

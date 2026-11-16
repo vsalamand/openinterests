@@ -24,6 +24,7 @@ from tests.test_momentum_notify import CHAT, JETON
 from tests.test_momentum_testnet_trader import TN
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.profile_scene import allocated_at as _allocated_at
+from tests.account_scene import mine
 
 
 def a_rec(t_s, **over):
@@ -94,7 +95,7 @@ def test_a_confirmed_recommendation_is_sent_once_at_the_strategy_s_risk_on_the_b
 def test_without_a_base_no_order(tmp_path, sdk_types):
     s = RecTN(tmp_path)
     s.confirm()
-    (s.tn.sc.root / "profile.json").unlink(missing_ok=True)       # gone between Confirm and the send
+    (mine(s.tn.sc.root) / "profile.json").unlink(missing_ok=True)       # gone between Confirm and the send
     s.tn.cycle(dt=2)
     assert s.tn.orders(buy=True) == []
     assert [l["why"] for l in s.tn.log("no_trade")] == ["Allocated capital not set"]
@@ -523,7 +524,7 @@ def test_an_absent_or_unreadable_momentum_document_closes_the_campaign_like_any(
 def test_an_undated_base_or_one_dated_ahead_gives_no_order(tmp_path, sdk_types, set_at, why):
     s = RecTN(tmp_path)
     s.confirm()
-    path = s.tn.sc.root / "profile.json"
+    path = mine(s.tn.sc.root) / "profile.json"
     doc = {k: v for k, v in json.loads(path.read_text()).items() if k not in ("set_at", "allocated_at")}
     path.write_text(json.dumps({**doc, **({"allocated_at": set_at} if set_at else {})}))   # changed between Confirm and the send
     s.tn.cycle(dt=2)
@@ -713,7 +714,7 @@ def test_without_confirmed_figures_nothing_is_sent(tmp_path, sdk_types):
 
 def test_approve_without_a_base_is_refused_with_its_reason(tmp_path, sdk_types):
     s = RecTN(tmp_path, capital=None)
-    (s.tn.sc.root / "profile.json").unlink(missing_ok=True)
+    (mine(s.tn.sc.root) / "profile.json").unlink(missing_ok=True)
     s.tap("o", s.proposal()["message_id"])
     card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
     out = s.tap("a", card)

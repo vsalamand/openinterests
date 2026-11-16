@@ -14,6 +14,7 @@ import pytest
 from openinterests.research.momentum_breakout import account_history, portfolio_page as pf, profile, profile_page, trades, ui
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 from tests.portfolio_figures import given as _given
+from tests.account_scene import mine
 
 ADDR = "0x2e50aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa6ba7"
 NOW = 1_794_300_000_000
@@ -104,7 +105,7 @@ def _risk_root(tmp_path, capital="964.96"):
     profile.write_profile(tmp_path, capital, at_ms=NOW)
     profile.write_max_drawdown(tmp_path, "50", at_ms=NOW)
     profile.write_risk(tmp_path, "pct", "1", at_ms=NOW)
-    (tmp_path / trades.MARGIN_FILE).write_text(json.dumps({"": {"usable": "54.39", "at_ms": NOW}}))
+    (mine(tmp_path) / trades.MARGIN_FILE).write_text(json.dumps({"": {"usable": "54.39", "at_ms": NOW}}))
 
 
 def _text(html):
