@@ -10,6 +10,7 @@ from decimal import Decimal as D
 from pathlib import Path
 
 from openinterests.research.momentum_breakout import history_figures as hf, portfolio_page as pf
+from tests.portfolio_figures import given as _given
 
 DOC = json.loads((Path(__file__).parent / "fixtures" / "portfolio" / "testnet-2026-11-09.json").read_text())
 PF = {"periods": dict(DOC["portfolio"]), "at_ms": int(DOC["now"]), "fresh": True}
@@ -71,7 +72,7 @@ def test_unread_fills_load_never_none_and_no_trade_says_so():
 def test_a_desktop_s_cards_balances_then_stats_the_trades_one_tab(monkeypatch):
     """Framing 61, N1 mockup: the right column is Balances — where the money is —, then Stats; the risk settings are
     Risk's tab, the trades the Trade history tab, one place each."""
-    monkeypatch.setattr(pf, "STATS", pf.stats(PF, FILLS, DOC["funding"]))
+    _given(monkeypatch, STATS=pf.stats(PF, FILLS, DOC["funding"]))
     cards = pf.side_cards()
     assert "jrow" not in cards and "All trades" not in cards and "<h5>Risk</h5>" not in cards
     assert cards.index("<h5>Balances</h5>") < cards.index("Stats · 24H")

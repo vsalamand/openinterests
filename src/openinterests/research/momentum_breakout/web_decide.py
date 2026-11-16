@@ -1103,8 +1103,11 @@ class Desk:
         return asset_page.closed_of(Path(self.service._momentum), coin, network.current())
 
     def _background(self, job) -> None:
+        """A job off the request's thread, in the request's context: the account it was started for, never none and never
+        another request's (plan A2, lot L1: a bare thread started with an empty context)."""
+        import contextvars
         import threading
-        threading.Thread(target=job, daemon=True).start()
+        threading.Thread(target=contextvars.copy_context().run, args=(job,), daemon=True).start()
 
     def warm(self, dex: "str | None" = None, *, coin: "str | None" = None) -> bool:
         """THE PAGES KEEP TESTNET'S PRICES WARM (Vincent, 2026-11-03), AND ALL A PAGE READS (2026-11-04: 0.67 s of an

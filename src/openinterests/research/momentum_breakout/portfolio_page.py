@@ -40,13 +40,13 @@ def frame(name: str, body: str, numbers=(), *, book=None) -> str:
     « Portfolio » lit and the bottom bar kept): this module builds no page, the order path's digest unchanged
     (`campaign.RENDERERS`)."""
     if name == "Portfolio":
-        rows, when = balances(book, SPOT), read_at(book, SPOT)
-        latest = max((x for x in ((book or {}).get("now_ms"), (SPOT or {}).get("at_ms")) if x is not None), default=None)
+        rows, when = balances(book, _s("SPOT")), read_at(book, _s("SPOT"))
+        latest = max((x for x in ((book or {}).get("now_ms"), (_s("SPOT") or {}).get("at_ms")) if x is not None), default=None)
         #: WHERE THE MONEY IS (framing 61): a desktop's card beside the positions; a phone's one folded row UNDER them
         #: (Vincent, 2026-11-13: « je préférerais voir les positions »), its platforms in a sheet
-        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{HEAD}{body}{balances_row(rows)}</div>'
+        return (f'{nav("Portfolio")}<div class="pfo pgrid"><div class="pmain">{_s("HEAD")}{body}{balances_row(rows)}</div>'
                 f'{side_cards(numbers, rows, when, latest)}</div>'
-                + ui.sheet("oistats", "", STATS) + ui.sheet("oibals", "Balances", balances_list(rows, when, latest)))
+                + ui.sheet("oistats", "", _s("STATS")) + ui.sheet("oibals", "Balances", balances_list(rows, when, latest)))
     #: THE ACCOUNT'S PAGES ON THE PAGE'S WIDTH (framing 61, N2): Risk and Settings under the tabs, on the grid's edge
     #: THE TAB SAYS THE PAGE: no title of its own under it (« une chose, un seul endroit »)
     return f'{nav(name)}<div class="pfo{WIDE.get(name, "")}">{body}</div>'
@@ -63,6 +63,7 @@ def former(path: str) -> str:
 
 # -- the head of Portfolio (§1.2) ----------------------------------------------------------------------------------
 from contextlib import contextmanager                                                        # noqa: E402
+from contextvars import ContextVar                                                        # noqa: E402
 from decimal import Decimal                                                                  # noqa: E402
 
 D = Decimal
@@ -75,8 +76,6 @@ MENU = (("Risk", "portfolio/risk/"), ("Stats", "#oistats"), ("Trade journal", "p
         ("Settings", "portfolio/settings/"))
 #: SET MY RISK'S FIRST QUESTION (§1.5, lot C)
 SET_MY_RISK = "portfolio/risk/set/"
-#: THE RENDER'S HEAD (`scope`); none outside a render
-HEAD = ""
 
 
 def _points(history) -> list:
@@ -188,37 +187,60 @@ def head_of(root, address, *, now_ms: int, read=None) -> str:
 
 
 #: WHAT THE RENDER READ FOR PORTFOLIO (`scope`): its head, its Stats, its closed trades, its funding, its spot
-#: balances and its instant; none outside a render
-STATS = ""
-SPOT = None
-TRADES = None
-FUNDING = None
-NOW_MS = None
-#: THE ACCOUNT'S VALUE NOW, read with the head (the share of the account a max loss is, §1.5); None unread or stale
-VALUE = None
+#: balances, its instant and THE ACCOUNT'S VALUE NOW, read with the head (the share of the account a max loss is, §1.5;
+#: None unread or stale) — none outside a render. CARRIED BY THE RENDER, NEVER BY THE PROCESS (beta Mainnet mandate
+#: rev. 3, §4.1; plan A2, lot L1): a context variable, each thread's own; module globals let one request's render read
+#: another's account.
+_EMPTY = {"HEAD": "", "STATS": "", "SPOT": None, "TRADES": None, "FUNDING": None, "NOW_MS": None, "VALUE": None}
+_SCOPE: ContextVar = ContextVar("oi_portfolio_scope", default=_EMPTY)
+
+
+def __getattr__(name):
+    """`portfolio_page.HEAD`, `.STATS`, `.VALUE`…, read: the current render's, empty outside one."""
+    if name in _EMPTY:
+        return _SCOPE.get()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _s(name):
+    return _SCOPE.get()[name]
+
+
+@contextmanager
+def given(**values):
+    """Portfolio rendered within reads these figures (`VALUE`, `HEAD`…) over the current ones — a scene's, a test's."""
+    unknown = set(values) - set(_EMPTY)
+    if unknown:
+        raise TypeError(f"unknown Portfolio figures {sorted(unknown)}")
+    token = _SCOPE.set({**_SCOPE.get(), **values})
+    try:
+        yield
+    finally:
+        _SCOPE.reset(token)
 
 
 @contextmanager
 def scope(root, address, *, now_ms: int, read=None):
     """Portfolio, rendered within, carries the head, the Stats and the trades of `root`'s account, read once; none
-    after."""
-    global HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT
-    previous = HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT
+    after — in this thread, and in the jobs it starts, only."""
+    values = dict(_SCOPE.get())
     if root:
         r = reads(root, address, now_ms=now_ms, read=read)
         known = _known(r["portfolio"], now_ms)
-        HEAD = head(r["portfolio"], r["state"], now_ms=now_ms)
-        STATS = stats(r["portfolio"] if known else None, r["fills"], r["funding"])
-        VALUE = _points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None
         from . import history_figures
-        TRADES = None if r["fills"] is None else history_figures.round_trips(r["fills"]["rows"])
-        FUNDING, NOW_MS = r["funding"], now_ms
-        #: SPOT, read with the head: a read older than the head's staleness is not now's
-        SPOT = r["spot"] if r["spot"] and now_ms - int(r["spot"].get("at_ms") or 0) <= STALE_MS else None
+        values.update(
+            HEAD=head(r["portfolio"], r["state"], now_ms=now_ms),
+            STATS=stats(r["portfolio"] if known else None, r["fills"], r["funding"]),
+            VALUE=_points(r["portfolio"]["periods"]["week"]["accountValueHistory"])[-1][1] if known else None,
+            TRADES=None if r["fills"] is None else history_figures.round_trips(r["fills"]["rows"]),
+            FUNDING=r["funding"], NOW_MS=now_ms,
+            #: SPOT, read with the head: a read older than the head's staleness is not now's
+            SPOT=r["spot"] if r["spot"] and now_ms - int(r["spot"].get("at_ms") or 0) <= STALE_MS else None)
+    token = _SCOPE.set(values)
     try:
         yield
     finally:
-        HEAD, STATS, TRADES, VALUE, FUNDING, NOW_MS, SPOT = previous
+        _SCOPE.reset(token)
 
 
 def _known(pf, now_ms: int) -> bool:
@@ -387,7 +409,7 @@ def side_cards(numbers=(), rows=None, when=None, latest=None) -> str:
     """A DESKTOP'S RIGHT COLUMN (framing 61, N1 mockup): Balances — where the money is —, then Stats of the period; the
     trades are the Trade history tab, the risk settings Risk's, one place each."""
     return (f'<div class="pcards"><section class="pcard2 pbals"><div class="pch"><h5>Balances</h5></div>'
-            f'{balances_list(rows, when, latest)}</section><section class="pcard2">{STATS}</section></div>')
+            f'{balances_list(rows, when, latest)}</section><section class="pcard2">{_s("STATS")}</section></div>')
 
 
 # -- Balances (framing 61, « Où est l'argent ») ----------------------------------------------------------------------
@@ -492,7 +514,7 @@ def _total(rows, now_ms, fn) -> str:
 def history_tabs(numbers=()) -> tuple:
     """A desktop's Trade history and Funding tabs `(key, label, html)`, each period's total first; unread, loading —
     never « none »."""
-    return (("hist", "Trade history", trade_table(TRADES, numbers, NOW_MS)), ("fund", "Funding", funding_table(FUNDING, NOW_MS)))
+    return (("hist", "Trade history", trade_table(_s("TRADES"), numbers, _s("NOW_MS"))), ("fund", "Funding", funding_table(_s("FUNDING"), _s("NOW_MS"))))
 
 
 def trade_table(trades, numbers, now_ms) -> str:

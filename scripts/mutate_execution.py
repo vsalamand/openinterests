@@ -259,6 +259,8 @@ ORDER_PATH_SUITES = [
     "tests/test_testnet_standing.py",
     #: A LISTED FILE OF THE ORDER PATH ABSENT REFUSES THE FINGERPRINT (beta Mainnet mandate rev. 3, §10.3 step 1)
     "tests/test_order_path_listed_files.py",
+    #: THE ACCOUNT IS CARRIED BY EACH REQUEST, NEVER BY THE PROCESS (beta Mainnet mandate rev. 3, §4.1; plan A2, lot L1)
+    "tests/test_account_per_request.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6338,6 +6340,25 @@ ORDER_PATH_MUTATIONS = [
      "what": "code changed under the running trader keeps opening orders",
      "old": """                changed = campaign.modules_digest() != self._running""",
      "new": """                changed = False"""},
+    # -- beta Mainnet mandate rev. 3, §4.1 (plan A2, lot L1): the account is carried by each request ----------------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "a background job started by a request runs without its account",
+     "old": """        threading.Thread(target=contextvars.copy_context().run, args=(job,), daemon=True).start()""",
+     "new": """        threading.Thread(target=job, daemon=True).start()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/ui.py",
+     "what": "a render's account outlives the render",
+     "old": """        _ACCOUNT.reset(token)""", "new": """        pass"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/portfolio_page.py",
+     "what": "Portfolio's figures outlive the render that read them",
+     "old": """    token = _SCOPE.set(values)
+    try:
+        yield
+    finally:
+        _SCOPE.reset(token)""", "new": """    token = _SCOPE.set(values)
+    try:
+        yield
+    finally:
+        pass"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",
