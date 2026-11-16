@@ -913,12 +913,14 @@ function oiTimeframes(el, bar, p) {
   var CS = {};
   function bars_of(cs) { return cs.map(function (k) { return {time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v}; }); }
   function read(tf, sec) {
-    var end = Date.now();
-    return fetch(info, {method: "POST", headers: {"Content-Type": "application/json"},
+    //: KEPT AS THE NETWORK IT WAS SENT TO (Codex's adversarial review of 16a1aba0): a Testnet answer coming after the
+    //: switch never answers for Mainnet
+    var end = Date.now(), sent = info;
+    return fetch(sent, {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({type: "candleSnapshot", req: {coin: p.coin, interval: tf, startTime: end - sec * 1000 * 160, endTime: end}})})
       .then(function (r) { return r.json(); })
       .then(function (cs) { if (!Array.isArray(cs) || !cs.length) throw "no candles"; var bs = bars_of(cs);
-        CS[tf] = {info: info, at: Date.now(), bars: bs}; return bs; });
+        CS[tf] = {info: sent, at: Date.now(), bars: bs}; return bs; });
   }
   //: THE OTHER UNITS READ ONCE THE PAGE SHOWS, one after the other — never on a closed trade's chart, framed on its period
   function ahead() {
@@ -933,6 +935,11 @@ function oiTimeframes(el, bar, p) {
   //: click, so that no listener takes them for a choice; a read is judged on the network it was sent to; a read that
   //: comes back once another unit is chosen — candles or refusal — never replaces it
   function on(b) { return b.classList.contains("on"); }
+  //: TESTNET'S CHART RETIRED AT THE SWITCH (Codex's adversarial review of 16a1aba0): never left under Mainnet's minute
+  //: refresh and prices while Mainnet's candles are read — nor for ever if Mainnet does not answer
+  function retire() { if (!chart) return;
+    window.oiCharts = (window.oiCharts || []).filter(function (x) { return x !== chart; });
+    chart.remove(); chart = el.oiChart = null; }
   function pick(b) {
       bar.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); });
       var tf = b.dataset.tf, sec = +b.dataset.s;
@@ -965,7 +972,7 @@ function oiTimeframes(el, bar, p) {
           //: late refusal left Testnet's candles under Mainnet's minute): the unit shown read again on Mainnet; any
           //: Testnet answer after that is dropped
           if (sentNet === "test") {
-            if (p.net === "test") { mainnet(); var shown = bar.querySelector("button.on"); if (shown) pick(shown); }
+            if (p.net === "test") { mainnet(); retire(); var shown = bar.querySelector("button.on"); if (shown) pick(shown); }
             return;
           }
           b.classList.add("off");

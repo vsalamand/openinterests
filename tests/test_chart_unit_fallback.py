@@ -169,3 +169,47 @@ def test_a_late_refusal_makes_the_whole_chart_mainnet_s(tmp_path, sdk_types, bro
     assert state["drawn"] == 86400 and "1d:on" in state["tabs"] and state["close"] == 20.3, (state, reads.seen)
     assert (MAINNET, "1d") in reads.seen, reads.seen
     srv.server.shutdown()
+
+
+def test_the_testnet_chart_is_retired_at_the_switch_even_if_mainnet_never_answers(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 16a1aba0: at the switch to Mainnet the Testnet chart stayed drawn until Mainnet
+    answered — for ever if Mainnet hung or refused, its minute refresh and prices Mainnet's. It is retired at once."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _page(browser)
+    reads = Reads(p, serve=True, hold=[(TESTNET, "1h"), (MAINNET, "1d")])
+    p.goto(srv.url())
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
+    p.click('#oitf [data-tf="1h"]')
+    reads.wait_held(p, (TESTNET, "1h"))
+    p.click('#oitf [data-tf="1d"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 86400")
+    reads.release((TESTNET, "1h"), serve=False)
+    reads.wait_held(p, (MAINNET, "1d"))
+    assert p.evaluate(STATE)["close"] != 10.3, p.evaluate(STATE)               # Testnet's candles gone at once
+    reads.release((MAINNET, "1d"), serve=False)
+    p.wait_for_timeout(600)
+    assert p.evaluate(STATE)["close"] != 10.3, p.evaluate(STATE)               # and never back
+    srv.server.shutdown()
+
+
+def test_a_testnet_read_ahead_never_answers_for_mainnet(tmp_path, sdk_types, browser):
+    """Codex's adversarial review of 16a1aba0: a unit read ahead on Testnet, answering after the switch, was kept as
+    Mainnet's and drawn as such when chosen. It is kept as Testnet's: the unit chosen is read on Mainnet."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    p = _page(browser)
+    reads = Reads(p, serve=True, hold=[(TESTNET, "1h"), (TESTNET, "1w")])
+    p.goto(srv.url())
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 14400")
+    p.click('#oitf [data-tf="1h"]')
+    reads.wait_held(p, (TESTNET, "1h"), (TESTNET, "1w"))                       # 1W read ahead, held
+    reads.release((TESTNET, "1h"), serve=False)                                # the switch
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 3600")
+    reads.release((TESTNET, "1w"))                                             # Testnet's 1W, late
+    p.wait_for_timeout(400)
+    p.click('#oitf [data-tf="1w"]')
+    p.wait_for_function("() => (document.getElementById('oichart').oiChart || {}).oiTfS === 604800")
+    state = p.evaluate(STATE)
+    assert state["close"] == 20.3 and (MAINNET, "1w") in reads.seen, (state, reads.seen)
+    srv.server.shutdown()
