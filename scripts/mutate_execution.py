@@ -6647,6 +6647,10 @@ ORDER_PATH_MUTATIONS = [
      "old": """            if _PAGE.get():
                 from ...momentum_breakout import candles as cd""", "new": """            if False:
                 from ...momentum_breakout import candles as cd"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "A3-4a: a press's display read is counted as a page's (Codex adversarial review of 50cfc458)",
+     "old": """            if _PRESS.get() is None:                             # A PAGE'S READ""",
+     "new": """            if True:                             # A PAGE'S READ"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

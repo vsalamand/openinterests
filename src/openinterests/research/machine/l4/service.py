@@ -389,8 +389,9 @@ class Service:
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
         if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
-            from ...momentum_breakout import candles as cd
-            cd.page_read(self._momentum, body, "display")        # A PAGE'S READ, COUNTED (plan A3, lot 4a)
+            if _PRESS.get() is None:                             # A PAGE'S READ, COUNTED (plan A3, lot 4a); a press's
+                from ...momentum_breakout import candles as cd   # never (Codex adversarial review of 50cfc458)
+                cd.page_read(self._momentum, body, "display")
             got = (now_ms, self._reader(body))
             self._testnet_seen[key] = got
         return got[1]

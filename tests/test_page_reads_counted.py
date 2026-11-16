@@ -42,6 +42,7 @@ def test_each_page_read_is_counted_in_its_network_s_window_only(tmp_path, monkey
         svc._read_testnet({"type": "meta"})                          # a request's read outside the display: a page's
         with svc.press_reads():
             svc._read_testnet({"type": "meta"})                      # a press's: never a page's
+            svc._display_read({"type": "frontendOpenOrders"})        # its status read after the trader answered: neither
     svc._read_testnet({"type": "meta"})                              # no request (Telegram, the trader): not a page's
     assert _ledger(tmp_path, net) == {"display": 2, "warm": 20, "book": 44, "page": 20}
     assert not (tmp_path / "reads" / network.other(net)).exists() and not (tmp_path / "reads" / "window.json").exists()
