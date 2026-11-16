@@ -232,7 +232,7 @@
   "plan-after-the-fill": "cfb65830df59bdabcc4ef18c29c12bda74cf8d8daf5a2da671e700b4a2c343ba",
   "plan-before-the-trade": "990f46ed3825237dc361cf01cd31afb82a053461c6f6cbb348f37ade25bf2edc",
   "plan-valid-again": "564668b0f4f1be7878afa785a5af39c2e99e3056575ca2997f39cf9128169153",
-  "portfolio-risk-set": "329839164848ae0b28954f22e11a8d744d6d10df433562fcd099c8b1d869b753",
+  "portfolio-risk-set": "75411720ee938fe07aacf2f921f0c069202b68fc3a21c1012299a97c1d1d75c6",
   "portfolio-risk": "e4c65ace7bcd8b3b81be335c1179f22d46ee03c4cb0936da0fbee00bb007a01f",
   "portfolio-settings": "685d3157d675d81c851f102a3a59e88a03530f863a63b7ba01cea605cf7ddf74",
   "position-sui": "a58f6cf341075aa3f11f094e96814874724f85fe91e1b537b0073c21aa4a9d94",
@@ -667,5 +667,16 @@
   "from": "PR #1349, issue #1342: a phone always shows one Markets column; script text only, 76 reference captures pixel-identical (openinterests-reviews 66-rapidite-lots)",
   "head": "d8744867",
   "status": "validated by Vincent, 2026-11-15"
+ },
+ "set-my-risk-return-1353": {
+  "at": "2026-11-16",
+  "by": "Vincent",
+  "words": "« Je ratifie le réépinglage de la référence Set my risk pour la PR #1353, tête 4315e397. » (Vincent, 2026-11-16)",
+  "pages": [
+   "portfolio-risk-set"
+  ],
+  "from": "PR #1353: Set my risk's way back (its script's check of the return address); no visible change",
+  "head": "4315e397",
+  "status": "validated by Vincent, 2026-11-16"
  }
 }

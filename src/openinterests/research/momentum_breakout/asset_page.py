@@ -551,7 +551,9 @@ def prepare_panel(state: dict) -> str:
     #: risk », never a block): its first question missing
     pill = ui.risk_incomplete()
     if pill:
-        risk = f'<a class="srk" href="/portfolio/risk/set/?from={h(ui.asset_href(state["coin"]))}">Set my risk</a>{risk}'
+        #: AND BACK TO THE PAGE AS IT WAS (Vincent, 2026-11-16: « retrouver exactement l'idée consultée »): `data-back`
+        risk = (f'<a class="srk" data-back href="/portfolio/risk/set/?from={h(ui.asset_href(state["coin"]))}">Set my risk</a>'
+                + risk)
     row = _hr("Risk", risk, "rkrow" if pill else "")
     out += row.replace('class="hr"', 'class="hr ef"', 1) if fig.get("rr") else row
     #: SHOWN ONLY WHEN IT SAYS SOMETHING (§0octies): another position's stop
