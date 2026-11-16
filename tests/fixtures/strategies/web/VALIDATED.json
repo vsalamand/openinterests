@@ -1,12 +1,12 @@
 {
  "rule": "Every visible text of a recommendation on Momentum's common path, pinned by its sha256. A visible change changes a hash: it waits for Vincent's validation, then this file records it.",
  "states": {
-  "rec-markets": "25d1929f7617f41c20aa31f51e6c229eba64b29de1b1857588f3ff2e5d77ff82",
+  "rec-markets": "dd2cc2a3b1069f84ba2fdd0aa4c868b4dddd9d21d432d8a6f0141012df36e0cb",
   "rec-trade-page-conditions-roles": "608d6e9d6679f26f2b750fd236bd7ce9850b54fb49e64696560c3bbe4f360f59",
   "rec-trade-page-conditions": "ca396ff9b6236dc59f88c3556b410b3cdeacc45cab923de25d67e393659dfd5f",
   "rec-trade-page-thesis-exit": "02ae5fc72e794252be962957b18f2ed71d2554fc7fac85f6b28de8a06aeb625c",
   "rec-trade-page-time-exit": "e618509d84fe53618fd849efd81f0e438f2c5fd19aa052c3cd9a1fb05f6b081b",
-  "rec-trade-page": "fb61fe2855c0a241fcc8590e88bee2a06a0371f6d2b2425181b2d08ead153344"
+  "rec-trade-page": "685e3a12a79d27378f3a1877f1ff5e110791a095aaeb332c0f57c977bb3f68f2"
  },
  "validated": {
   "by": "Vincent",
@@ -458,5 +458,17 @@
   "from": "PR #1349, issue #1342: a phone always shows one Markets column; script text only, 76 reference captures pixel-identical (openinterests-reviews 66-rapidite-lots)",
   "head": "d8744867",
   "status": "validated by Vincent, 2026-11-15"
+ },
+ "product-name-open-interests-2026-11-16": {
+  "at": "2026-11-16",
+  "by": "Vincent",
+  "words": "« le nom du projet c'est Open Interests (avec un espace) » ; « Ok » ; « Oui » (ratification de #1365 à la tête 75282a73)",
+  "pages": [
+   "rec-markets",
+   "rec-trade-page"
+  ],
+  "from": "PR #1365, the tab title of every page",
+  "head": "75282a73",
+  "status": "validated by Vincent, 2026-11-16"
  }
 }
