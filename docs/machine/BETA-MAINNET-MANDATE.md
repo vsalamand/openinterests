@@ -7,6 +7,13 @@ script, quinze rapports d'essais signés sur Testnet, vérification locale à de
 cadrage diffèrent, le mandat prime. Base : `main` `95098837`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits
 et textes d'interface en anglais.*
 
+*Note du 2026-11-16 — CE MANDAT SERA REMPLACÉ PAR UNE RÉVISION 3. Vincent retient une autre direction que celle des §4,
+§5.2, §5.6, §7, §8 et §9 ci-dessous : application partagée, signature côté utilisateur, ordres et protections tenus
+par Hyperliquid, gestion manuelle conservée, deux chantiers (étude
+`openinterests-reviews/57-beta-mainnet-cadrage/v8/ETUDE-PARCOURS-STANDARD.md`). Il ne ratifie encore ni les risques ni
+le budget (8 000 à 13 650 lignes, à refixer après une phase bornée de levée des incertitudes). Rien de ce mandat ne se
+construit d'ici la révision 3. Inscrit dès maintenant, à sa demande : la progression des wallets (§2).*
+
 *Raccord du 2026-11-16, demandé par Vincent : au §5.4, l'avancement d'une fermeture et l'état de protection relu sont
 séparés — une fermeture demandée n'impose plus « Not protected ».*
 
@@ -75,8 +82,21 @@ risque, l'utilisateur retrouve l'actif **et l'idée** qu'il consultait (§3.1). 
 
 ## 2 · Ce qui n'est pas dans la bêta
 
+**La progression des wallets (Vincent, 2026-11-16).** Le wallet que la personne possède déjà est le choix de
+démarrage, pour simplifier la première bêta ; **l'inscription et la création d'un wallet avec Privy viennent ensuite**,
+pour qu'une personne sans wallet rejoigne simplement le produit. Cela ne lance pas l'intégration de Privy et ne
+complique pas la première version. Ce que la première version garde pour ne pas refaire le parcours de trading :
+- le compte reste identifié par son adresse, d'où qu'elle vienne ;
+- le « wallet principal » n'est appelé qu'à deux endroits — prouver l'adresse à la connexion, approuver l'agent à
+  « Enable trading » — derrière une seule interface, que le wallet du navigateur remplit aujourd'hui et qu'un wallet
+  créé par Privy remplira demain ;
+- tout le trading passe par la clé d'agent, la même dans les deux cas : préparation, signature, relais, gestion et
+  protections ne changent pas.
+Non vérifié à ce stade : que le wallet créé par Privy expose bien ces deux signatures à nos pages sans son interface
+React ; le parcours de dépôt d'une personne sans fonds, hors de cette progression.
+
 Reporté jusqu'à une demande démontrée : la séparation des utilisateurs dans le code (4 350 – 9 700 lignes, relevé du
-cadrage) ; un wallet créé dans l'app, le dépôt par carte, le dépôt et le retrait dans l'app (liens vers Hyperliquid) ;
+cadrage) ; un wallet créé dans l'app (avec Privy, ci-dessus), le dépôt par carte, le dépôt et le retrait dans l'app (liens vers Hyperliquid) ;
 WalletConnect ; relier un téléphone depuis l'ordinateur ; Telegram par utilisateur (les idées se lisent dans
 Strategies ; aucune notification d'idée aux utilisateurs de la bêta) ; **la création de stratégies par chaque
 utilisateur** (recommandation du §4.3 : catalogue commun et suivi personnel ; son coût y est chiffré) ; portfolio margin
