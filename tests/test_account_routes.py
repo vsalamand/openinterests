@@ -520,6 +520,29 @@ def test_the_dashboard_reads_the_seam_s_mode_variable():
     assert (D.MODE_ENV, D.SESSION, D.PAGES_PATH) == (R.MODE_ENV, R.SESSION, W.PAGES_PATH)
 
 
+@pytest.mark.parametrize("mode", ("sessions", "Session", "on"))
+def test_a_mode_misspelled_is_never_single_for_the_dashboard(dashboard, monkeypatch, mode):
+    """Codex adversarial review of 337dc5fb: `sessions` read as « not session » served every static file to anyone,
+    while the desk refused to start on it. The dashboard refuses to start, and no page is served under it."""
+    monkeypatch.setenv(R.MODE_ENV, mode)
+
+    def started(*_a, **_k):
+        raise AssertionError("the dashboard started")
+    monkeypatch.setattr(dashboard.D, "ThreadingHTTPServer", started)
+    with pytest.raises(ValueError):
+        dashboard.D.main(["--directory", "x", "--port", "0"])
+    for path in ("/portfolio/", "/portfolio/risk/"):
+        try:
+            status, text = _page(dashboard.port, path)
+        except (http.client.HTTPException, OSError):
+            continue                                        # the connection closed: nothing served
+        assert status != 200 and A not in text, (path, status)
+    with pytest.raises(ValueError):
+        R.mode()
+    monkeypatch.delenv(R.MODE_ENV)
+    assert R.mode() == R.SINGLE and dashboard.D._mode() == R.SINGLE
+
+
 def test_an_owner_s_draft_is_never_said_to_another_account(editor_scene):
     s = editor_scene
     edit = {"op": "set", "index": 1, "values": ["50", "75"]}

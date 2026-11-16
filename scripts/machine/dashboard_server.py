@@ -46,8 +46,17 @@ PAGES_PATH = "/api/account/pages"
 PUBLIC = re.compile(r"oi\.css|oi\.js|search\.json")
 
 
+def _mode() -> str:
+    """« single » (unset, the default) or « session »; any other value is refused — never read as one of them (Codex
+    adversarial review of 337dc5fb: `sessions` served every page as « single » while the desk refused to start)."""
+    got = os.environ.get(MODE_ENV) or "single"
+    if got not in ("single", SESSION):
+        raise ValueError(f"{MODE_ENV}={got!r}: single or {SESSION} only")
+    return got
+
+
 def _session_mode() -> bool:
-    return os.environ.get(MODE_ENV) == SESSION
+    return _mode() == SESSION
 
 
 #: THE FORMER ADDRESSES (until 2026-10-12, Telegram's older links): a market and a trade were under the first
@@ -304,6 +313,7 @@ def main(argv=None) -> int:
     a.add_argument("--api", type=int, default=8789)
     a.add_argument("--strategies", type=int, default=None)
     args = a.parse_args(argv)
+    _mode()                                             # an unknown account mode: no start
     Handler.api_port = args.api
     Handler.strategies_port = args.strategies
     ThreadingHTTPServer(("127.0.0.1", args.port),
