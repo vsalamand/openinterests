@@ -1,0 +1,681 @@
+# Bêta Mainnet — « Je découvre une idée, je confirme et je signe, Hyperliquid tient mes ordres, je gère mon trade jusqu'à sa clôture » — mandat exécutable du builder (Opus) — révision 3 du 2026-11-16
+
+*Révision 3 du 2026-11-16, **À RATIFIER par Vincent**. Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
+l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
+dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
+`openinterests-reviews/57-beta-mainnet-cadrage/v8/ETUDE-PARCOURS-STANDARD.md` (sept passes Codex, 4/5), la faisabilité
+exécutée le 2026-11-16 sur Testnet (`…/faisabilite/BILAN-FINAL.md`, dix-neuf rapports dans `…/faisabilite/reports/`),
+les relevés du code (`…/v7/`). Base : `main` `79695ab2`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits et
+textes d'interface en anglais.*
+
+**Tant qu'il n'est pas ratifié, ce mandat n'autorise rien. Ratifié, il autorise la construction des deux chantiers du
+§10. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un changement de `deploy/`, une
+révision du contrat de capital, l'ouverture de l'adresse au public. Chacun garde sa porte (§12).**
+
+Six mots, dits une fois. **Compte** : une adresse Hyperliquid ; pour l'application, une donnée. **Wallet principal** :
+le wallet de l'utilisateur ; il prouve l'adresse et approuve l'agent, rien d'autre. **Clé d'agent** : la clé qui signe
+les ordres ; elle naît et reste dans le navigateur de l'utilisateur ; Hyperliquid ne lui permet ni retrait ni
+transfert vers une autre adresse. **Signataire** : la petite page, dans une origine distincte de celle de l'application,
+qui garde cette clé et signe. **Protections de position** : le stop et la prise de profit de Hyperliquid liés à la
+position, sans quantité propre — ils suivent sa taille. **Automatisme** : une opération que notre code déciderait et
+signerait sans l'utilisateur ; ce mandat n'en construit aucun.
+
+## 0 · Le résultat visé
+
+Une personne ouvre l'adresse publique et arrive sur Strategies › Ideas, sans connexion ni page d'accueil. Elle ouvre
+une idée sur la page de l'actif, connecte le wallet qu'elle possède déjà, active le trading une fois, retrouve la même
+idée, confirme : **son navigateur signe, Hyperliquid tient l'ordre et ses protections, nos pages en montrent l'état et
+la laissent gérer le trade jusqu'à sa clôture** — modifier les protections, réduire, fermer, modifier ou annuler un
+ordre, avec les contrôles de risque d'aujourd'hui. Notre serveur prépare, contrôle, relaie et affiche ; il ne tient
+aucune clé et ne décide rien en son absence. La bêta sert à valider la demande avant de décider de poursuivre.
+
+## 1 · Les décisions de Vincent, et où elles sont tenues
+
+| Décision | Où |
+|---|---|
+| *(2026-11-12)* Bêta Mainnet pour valider la demande ; Testnet pour les vérifications internes ; le wallet que la personne possède déjà ; mode unifié inclus ; analytics reportée ; l'acceptation du risque Mainnet est une décision explicite avant l'ouverture | §0, §8, §12 |
+| *(2026-11-13)* Une stratégie appartient à un utilisateur, Vincent par défaut ; *(2026-11-15)* le champ propriétaire actuel n'est pas une identité | §4.4 |
+| *(2026-11-14 et 15)* Strategies pour découvrir, Asset pour examiner et confirmer ; « Copy trade » ; retour sur la même idée | §3 |
+| *(2026-11-16)* « Je ne retiens pas comme direction durable une copie complète de l'application par compte » ; deux chantiers ; données et calculs mutualisés | §4, §10 |
+| *(2026-11-16)* « Je ne retiens pas par défaut un serveur qui continue à trader en l'absence de l'utilisateur » ; le parcours standard complet ; aucune fonction de gestion manuelle retirée | §0, §6 |
+| *(2026-11-16)* Ni clé principale reçue, ni clé d'agent exportable gardée sur notre VPS | §5 |
+| *(2026-11-16)* Optimiser l'expérience de base — références : l'app de Hyperliquid, Fomo, pump.fun —, pas les cas rares ; une activation, puis plus aucune signature demandée | §5, §6 |
+| *(2026-11-16)* « Je retiens 180 jours pour l'agent nommé, avec expiration et révocation accessibles dans le parcours » | §5 |
+| *(2026-11-16)* Pendant qu'une limite n'est remplie qu'en partie : « Cancel » et « Close » seulement ; « Move stop » et « Reduce » reviennent une fois le reste annulé | §6.3 |
+| *(2026-11-16)* Le wallet existant d'abord ; l'inscription et la création d'un wallet avec Privy ensuite | §2, §5 |
+| *(2026-11-16)* Le domaine ouvre Strategies › Ideas sans connexion ni vitrine ; le nom se choisit avant la configuration finale ; aucun achat ni ouverture sans son accord | §9.1, §12 |
+| *(2026-11-16)* L'organisation cible du code, par migration des composants touchés ; découpage laissé au builder | §10.3 |
+
+## 2 · Ce qui n'est pas dans la bêta
+
+- **Tout automatisme de notre serveur** : finir un ordre quand son idée se termine ou que sa validité passe, reposer
+  une Target en limite, réparer une protection, fermer d'urgence, entrer à la clôture d'une bougie, sortir sur une
+  règle de temps ou de thèse. Ce que l'on y perd est dit au §6.7.
+- La copie automatique d'un trader ; une signature déléguée hors connexion (elle confierait à notre serveur le plein
+  pouvoir d'agent : aucun service ne sait restreindre un ordre Hyperliquid par son contenu).
+- **L'inscription et la création d'un wallet avec Privy** : c'est l'étape suivante (Vincent), pour qu'une personne
+  sans wallet rejoigne simplement le produit. Elle ne se construit pas maintenant et ne complique pas la première
+  version ; ce que la première version garde pour ne pas refaire le trading est au §5.
+- Le dépôt par carte, le dépôt et le retrait dans l'app (liens vers Hyperliquid) ; WalletConnect ; Telegram par
+  utilisateur et toute notification aux utilisateurs ; la création de stratégies par chaque utilisateur (§4.4) ;
+  portfolio margin et sous-comptes (refusés avec leur raison) ; un audit externe ; analytics ; les frais de l'app ; un
+  site vitrine et le référencement ; un engagement de disponibilité.
+
+## 3 · Les parcours
+
+Maquettes complètes au checkpoint UX-B1, ordinateur d'abord, puis téléphone, avant tout écran construit.
+
+1. **J'arrive par Strategies, sans compte** — l'adresse publique nue ouvre Strategies › Ideas. Ideas, Library, Markets
+   et la page de l'actif se lisent sans connexion. Portfolio, Settings et le réglage du risque montrent, sans session,
+   la seule étape de connexion — jamais un portefeuille vide. Une action personnelle porte la seule étape qui manque :
+   « Connect to trade », « Enable trading », « Deposit on Hyperliquid ↗ », puis l'envoi.
+2. **J'active le trading, une fois** — le wallet signe l'approbation d'un agent nommé, 180 jours. Ensuite aucune
+   signature n'est demandée, comme sur l'app de Hyperliquid.
+3. **Je règle mon risque et je prends le plan** — Set my risk et le bloc existants ; retour sur l'actif et sur l'idée.
+4. **Mon ordre immédiat** — son stop et sa Target sont posés, puis il part ; l'écran dit l'état relu chez Hyperliquid.
+5. **Mon ordre limite** — son stop est posé, puis il repose au carnet de Hyperliquid avec sa Target ; il y reste tant
+   que je ne l'annule pas (§6.3).
+6. **Je gère mon trade** — déplacer le stop ou la Target, réduire, fermer, modifier ou annuler l'ordre.
+7. **Je choisis mes stratégies** — Library liste le catalogue commun ; « Follow » et « Unfollow » sont personnels.
+8. **Je coupe l'accès** — dans Settings : l'autorisation, sa date de fin, « Disable trading », « Revoke on
+   Hyperliquid ↗ », les sessions, « Withdraw on Hyperliquid ↗ ».
+9. **Je change de wallet dans le même navigateur** — la page revient à l'état sans compte ; rien de l'ancien compte ne
+   reste à l'écran ni dans le navigateur (§4.2).
+10. **Je n'ai pas de fonds, ou pas de wallet** — liens vers Hyperliquid ; cette bêta ne sert pas encore la personne
+    sans wallet (§2).
+
+**Le retour sur la même idée.** Après une connexion, une activation, un réglage du risque ou un passage par Settings,
+l'utilisateur retrouve l'actif **et l'idée** qu'il consultait ; une idée terminée ou introuvable entre-temps est dite
+(« Ended », « Idea not found »), jamais remplacée par une autre. Le mécanisme existe depuis #1353 : un lien de détour
+marqué `data-back` emporte l'adresse de la page, validée à l'arrivée par `profile_page.from()` ; la bêta le réutilise
+pour ses détours neufs, sans autre règle.
+
+## 4 · Une application partagée ; le compte est une donnée
+
+**Principe.** Une seule application sert tous les comptes. Après connexion, le serveur tient pour chaque adresse : le
+Profil, les stratégies suivies, les plans préparés et leur origine, le journal de ses trades, l'état de ses gestes
+(§6.6). **Aucune clé.** Il n'y a pas de négociant pour les utilisateurs de la bêta. L'isolation des comptes est tenue
+dans le code et se prouve (§11.1) ; le compte d'un geste n'est jamais celui que la page annonce, toujours celui de la
+session.
+
+### 4.1 Ce qui doit devenir personnel, ou commun
+
+Relevés : `v6/RELEVE-CODE.md`, `v7/RELEVE-EXECUTION.md`.
+
+| Objet | Aujourd'hui | Dans la bêta |
+|---|---|---|
+| Pages dites communes — Markets, Ideas, Library | Le rendu de la minute y écrit des valeurs du compte : positions tenues, idées déjà prises (`ideas.taken`), stratégies suivies, colonnes et listes de Markets, puce du compte | Rendues une fois pour tous, sans aucune valeur de compte ; les valeurs du compte sont servies par session, à la demande |
+| Routes du service de décisions ajoutées ou étendues : `/api/asset/pane`, `/api/asset/view` (idée, liste), `/api/markets/facts`, `/api/warm`, `/api/page/asset?timing=1` | Sans identité ; un en-tête fixe protège les écritures | Sur le service partagé, contrôlées par la session ; chacune essayée avec la session d'un autre compte (§11.1) ; les routes de diagnostic fermées à la porte publique |
+| Suivi d'une stratégie : `strategies/following.json` | Écrit par l'éditeur (`/api/strategies/<id>/follow`), un seul fichier | Personnel, rangé sous l'adresse du compte ; l'éditeur reste hors de la porte publique |
+| Préparations et origine d'un trade : `recommendations/manual/`, `drafts/` | Sous la racine unique ; l'origine nomme l'idée et la stratégie, sans compte | Sous l'adresse du compte ; elles portent la réservation du marché (§6.6) |
+| Profil : `profile.json` (risque, colonnes, listes, vues, notifications) | Racine unique | Sous l'adresse du compte |
+| Historique du compte : `web-portfolio.json`, `web-ledger.json`, `web-account-fills.json`, `web-spot.json`, `markets-states.json` | Racine unique | Sous l'adresse du compte ; rapproché en lecture seule (§4.3) |
+| `trade-ideas/notified.json`, la notification Telegram des idées | Un bot, un destinataire, filtrée par le suivi du compte | Le compte de Vincent seulement |
+| `trade-ideas/testnet-listing.json` | Fichier commun écrit par le rendu et le notificateur d'un compte | Écrit par le seul producteur commun |
+| La passe des faits de Markets | Choisit ses sources d'après les colonnes du compte (`markets_facts.py:49`) | Un jeu de sources fixe, celui de toutes les colonnes proposées |
+| Caches en mémoire du service de décisions | Par processus ; les lectures de compte sont déjà gardées sous l'adresse lue | Un cache commun des lectures de marché, rangé par marché, dans un espace séparé qui ne reçoit que des lectures de marché ; une lecture de compte n'est jamais gardée d'un compte à l'autre |
+| En-têtes de cache | `no-store` sur le service de décisions ; `no-cache` et réponses 304 sur les pages de la minute | `no-store` sur toute route de compte ; la porte publique ne garde aucune réponse de compte |
+
+À défaire pour y arriver, déjà relevé : le compte affiché et le nombre de réglages de risque sont des valeurs globales
+du processus, échangées par un gestionnaire de contexte dans un serveur à fils (`ui.py:1120-1134`) ; sept valeurs
+globales de `portfolio_page.py:192-205` ; les champs de `Service` et de `Desk` qui gardent l'état d'un compte
+(`l4/service.py:213`, `web_decide.py:420-424`) ; les pages qui lisent le compte dans le fichier d'état du négociant
+(`pages.py:940-944`) ; le rendu de la minute, qui écrit des valeurs de compte dans des pages communes et tourne dans le
+processus de la simulation (`scripts/machine/paper.py`). Trois fichiers communs sont écrits par les processus d'un
+compte et cessent de l'être : `positioning.json`, `web-funding-rates.json`, le compteur de lectures `reads/`, qui
+devient **un seul budget pour la machine**.
+
+### 4.2 Le navigateur, et le changement de wallet
+
+Onze clés sont écrites dans le navigateur, aucune au nom d'un compte. Aucune ne porte de position, d'ordre, de risque
+ni de préparation ; trois portent des choix d'un compte : `oi.ideas` (stratégies filtrées), `oi.ideas.at` (dernière
+adresse d'Ideas, avec ses filtres), `oi.visit` (dernier actif visité, qui décide si une préparation est abandonnée).
+
+Règles, d'après EIP-4361 (« sessions MUST be bound to the address ») et le défaut des bibliothèques de connexion
+(ConnectKit : déconnexion au changement de compte) :
+- Le changement de compte dans le wallet (`accountsChanged`), la déconnexion du wallet et le changement de réseau
+  **ferment la session** : le serveur l'invalide, la page revient à l'état sans compte et demande une nouvelle
+  signature. Une requête partie avant le changement et revenue après n'affiche rien.
+- **Les pages déjà affichées comptent** : un autre onglet resté ouvert sur l'ancien compte, et une page que le
+  navigateur restaure au retour arrière (`ui.py:605` les garde déjà), masquent leurs valeurs de compte et ne proposent
+  aucun geste tant que la session n'a pas été revérifiée ; la fermeture d'une session vaut pour tous les onglets.
+- Le serveur ne croit jamais une adresse envoyée par la page : il ne connaît que celle de la session.
+- Les clés du navigateur qui portent un choix de compte sont rangées sous l'adresse, ou effacées à la fermeture de la
+  session ; les autres (unité du graphique, onglet) restent à l'appareil.
+- L'adresse de retour (§3) ne porte que l'actif, l'idée et les filtres : jamais un compte.
+- Preuve (§11.1) : dans le même navigateur, compte A avec une préparation, une position et un suivi, puis compte B —
+  aucune valeur de A à l'écran, dans le stockage du navigateur ni dans les réponses ; le retour arrière du navigateur
+  et un onglet de A resté ouvert ne montrent rien de A et n'acceptent aucun geste ; puis retour à A, qui retrouve les
+  siennes.
+
+### 4.3 Lectures, journal, et ce que le serveur fait quand l'utilisateur est absent
+
+- **Hyperliquid plafonne les lectures par adresse IP** : 1 200 unités par minute ; les positions d'un compte coûtent
+  2, ses ordres ouverts 20, ses remplissages 20 ; dix comptes au plus en temps réel (documentation, 2026-11-16).
+- **L'état vivant d'un compte est lu par son navigateur**, chez Hyperliquid directement — son API publique répond à un
+  navigateur depuis un autre site (constaté le 2026-11-16, non documenté ; si cela cessait, ces lectures reviendraient
+  à notre serveur et à son budget).
+- **Le serveur ne lit un compte que pour contrôler un geste**, sur une lecture fraîche. Le budget borne donc les gestes
+  par minute, pas le nombre de comptes ; **les sorties et les protections passent avant les entrées** ; à saturation
+  une entrée est refusée et dite, jamais une fermeture.
+- **Le journal d'un trade est rapproché en lecture seule** pour les comptes qui ont un trade ouvert chez nous : à
+  chaque visite, et à intervalle fixe en l'absence de l'utilisateur (proposé : chaque heure) ; un curseur durable par
+  compte, les remplissages dédoublonnés par leur identifiant, un trade dit « à rapprocher » tant que ses événements
+  manquent. **C'est la seule tâche du serveur en l'absence de l'utilisateur : elle lit, elle n'agit pas.**
+
+### 4.4 Les stratégies : catalogue commun, suivi personnel
+
+**Constat.** Le propriétaire d'une stratégie est aujourd'hui le mot fixe `"user"` (`store.py:303`), le même pour les
+stratégies de départ et pour celles que Vincent crée ; « Mine », la modification, l'archivage et la suppression s'y
+comparent. Ce n'est pas une identité. L'éditeur n'a aucun contrôle d'accès. La passe horaire juge toutes les stratégies
+observées du seul dossier `strategies/` et écrit un seul livre d'idées.
+
+**Recommandation pour la bêta : catalogue commun et suivi personnel.**
+- Le **catalogue** est celui de l'exploitant : ses stratégies, leurs idées, produits une fois par le producteur commun,
+  lus par tous les comptes. Un utilisateur ne crée, ne modifie, n'archive rien.
+- Le **suivi** est personnel : « Follow » et « Unfollow » dans Library, rangés sous l'adresse du compte ; Ideas et la
+  liste de gauche d'Asset montrent les stratégies suivies. Avant le premier choix, un compte suit tout le catalogue
+  (défaut actuel).
+- Library garde « Followed » et retire, pour un utilisateur de la bêta, « Mine », « Archived », « New » et les entrées
+  de l'éditeur. L'origine d'un trade reste nommée (idée, stratégie, version).
+- Le champ `owner` n'est lu par aucun contrôle d'accès de la bêta. Sa transformation en identité fait partie de la
+  création personnelle, pas de ce mandat.
+
+Pourquoi : c'est le premier jour de tous les produits relevés (TradingView, 3Commas, Cryptohopper, Coinrule, les vaults
+de Hyperliquid) — consommer un catalogue, ne personnaliser que ce que l'on suit ; la création y est privée, comptée par
+des quotas, et sa publication est un acte séparé. La bêta mesure si les idées mènent à des trades ; la création n'est
+pas nécessaire à cette mesure.
+
+**La création personnelle, si Vincent la veut dans la bêta : 900 – 1 500 lignes et 5 à 8 jours de plus**, estimation
+par postes, non relevée fichier par fichier : une identité de propriétaire (l'adresse) dans le dossier des stratégies et
+ses contrôles ; des idées visibles de leur seul propriétaire ; l'éditeur derrière la session, chacune de sa
+vingtaine de routes essayée avec la session de l'autre ; un quota de stratégies par compte et un budget de calcul de la passe horaire
+(aucune lecture de plus par stratégie, du calcul pour chaque stratégie sur chaque marché — coût non mesuré) ; les écrans.
+Elle ouvre aussi au public la surface la moins éprouvée du produit.
+
+## 5 · La signature
+
+**Ce que Hyperliquid impose** (code du SDK officiel, documentation, pop-up du wallet vu le 2026-11-16). Les actions du
+wallet principal — approuver un agent, retirer, envoyer — sont lisibles dans le wallet. Les actions de trading —
+ordre, annulation, modification, levier — sont signées comme un hachage opaque : ni un wallet, ni un service de clés
+n'y lisent le marché ou la taille. Une clé d'agent trade sur **tout le compte et ses sous-comptes** ; elle ne retire
+ni ne transfère vers une autre adresse ; seul le wallet principal la remplace. L'app de Hyperliquid approuve à
+« Enable Trading » un agent sans nom et sans durée ; un agent nommé vit 180 jours au plus.
+
+**Le modèle.**
+- **« Enable trading »** : le wallet signe l'approbation d'un **agent nommé, 180 jours**. Nommé, pour coexister avec
+  l'agent sans nom de l'app de Hyperliquid (constaté). Ensuite, aucune signature n'est demandée.
+- **La clé d'agent naît et reste dans le signataire**, une origine distincte de celle des pages (§9.1). Aucun message
+  ne l'exporte. Notre serveur ne reçoit ni clé, ni signature réutilisable.
+- **Le signataire borne ce qu'il signe** : seulement un ordre, une annulation, une modification ou un levier ;
+  seulement si notre serveur confirme une session vivante ; toujours avec une échéance à trente secondes au plus de
+  sa propre horloge, que la page ne peut ni choisir ni omettre, et un numéro d'ordre du moment. Que Hyperliquid
+  refuse une action postée après son échéance est **établi pour un ordre seulement** ; pour une annulation, une
+  modification et un levier, c'est à établir à la première porte d'essais, type par type. Si l'un ne la respecte pas,
+  la décision revient à Vincent : ce type-là garderait une signature utilisable après la déconnexion.
+- **Le navigateur ne signe pas à l'aveugle** : il recalcule le hachage depuis l'action reçue et vérifie que le marché,
+  le sens, la taille, les prix et « réduction seule » sont ceux de l'écran, pour le compte connecté.
+- **Expiration et révocation dans le parcours** (Vincent) : Settings montre la date de fin de l'autorisation ; à son
+  approche, « Enable trading » la renouvelle. Trois gestes jamais confondus : **se déconnecter** ferme la session ;
+  **effacer la clé** de ce navigateur ne la révoque pas ; **révoquer** est une signature du wallet principal, le seul
+  arrêt effectif. « Disable trading » fait les trois ; « Revoke on Hyperliquid ↗ » reste à l'écran dans tous les états.
+- **Une interface, deux wallets** : le wallet principal n'est appelé qu'à deux endroits — prouver l'adresse à la
+  connexion, approuver l'agent — derrière une seule interface, que le wallet du navigateur remplit aujourd'hui et
+  qu'un wallet créé par Privy remplira ensuite. Tout le trading passe par la clé d'agent, la même dans les deux cas.
+
+**Établi par la faisabilité** (prototype jetable, dix-huit essais, Chromium ; un ordre réel sur Testnet) : depuis une
+page compromise la clé n'est jamais lue ; un transfert, un retrait, une approbation sont refusés ; les signatures
+s'arrêtent à la fin de session ; une signature d'ordre gardée meurt à son échéance, que Hyperliquid fait respecter (« Action
+already expired », un ordre) ; la signature du navigateur est identique, octet pour octet, à celle du SDK officiel ; un ordre
+signé par le signataire, agent nommé, est accepté sur un compte unifié.
+
+**Le risque à accepter, dit en entier** (§12). Session ouverte, un script malveillant dans notre page peut faire
+signer des ordres de tout contenu, hors du Profil, sur **tout le solde de trading du compte et de ses sous-comptes**,
+jusqu'à le perdre par des trades perdants ; il ne peut ni retirer ni transférer. Il ne peut pas emporter la clé. **Si
+notre serveur entier est compromis, il sert aussi le signataire et la clé est lue** : elle agit alors page fermée,
+jusqu'à son expiration ou sa révocation. Ce que le protocole impose et que nous ne pouvons pas modifier : la portée de
+l'agent, son expiration, son remplacement par le wallet principal. Ce que A exige de nous : aucun script tiers sur les
+pages qui signent ni dans le signataire, une politique de contenu stricte, les bibliothèques de signature épinglées et
+servies par nous.
+
+## 6 · Les ordres
+
+### 6.1 Trois natures, jamais confondues
+
+Un **geste** de l'utilisateur, qu'il signe à l'instant. Un **ordre déjà accepté** par Hyperliquid, qui s'exécute sans
+nous. Un **automatisme**, que ce mandat ne construit pas. Le serveur fait les contrôles d'aujourd'hui au moment de
+préparer l'action, construit l'action exacte et son numéro d'ordre ; le signataire signe ces octets-là ; le serveur
+relaie et relit l'issue. Les constructeurs d'actions restent en Python, sous les tests et les mutations existants.
+
+### 6.2 Les protections sont celles de la position, posées avant l'entrée
+
+Une seule forme de protection pour tout le produit, pour que tous les gestes de gestion portent sur les mêmes ordres :
+**le stop de la position, sans quantité propre, posé avant l'entrée** ; il suit la taille de la position.
+
+Constaté sur Testnet le 2026-11-16, une observation chacun (`faisabilite/BILAN-FINAL.md`) :
+- des protections de position sans quantité sont acceptées avant toute position, restent listées, et protègent le
+  premier remplissage partiel (16,7 tenus, 16,7 vendus par le stop) ; elles suivent la position quand elle grandit
+  (0,006 puis 0,012 : 0,012 vendus) ; avec une quantité écrite elles sont fixes ;
+- des protections **attachées** à une limite ne protègent pas un remplissage partiel : seuil du stop franchi cent
+  secondes de suite, rien de vendu tant que l'ordre était incomplet ;
+- des protections attachées à une entrée immédiate agissent sur un partiel, à la taille remplie ; elles gardent
+  cependant la taille de l'ordre et ne sont pas des protections de position ;
+- au retour de la position à zéro, les protections de position n'existent plus ; quand le stop s'exécute, la prise de
+  profit sœur est annulée.
+
+**La séquence d'une entrée**, chaque étape écrite côté serveur avant d'être signée (§6.6) :
+1. le levier, relu ;
+2. les protections, relues listées ;
+3. l'entrée.
+
+- Une protection refusée à l'étape 2 : rien d'autre ne part, c'est dit.
+- L'entrée refusée, ou non remplie du tout pour une entrée immédiate, après des protections acceptées : elles sont
+  retirées dans la même séquence et leur retrait est relu.
+- Le navigateur disparu entre 2 et 3 : des protections restent sans position ni entrée. Le serveur le sait (l'état
+  durable lie l'entrée à ses protections par leurs identifiants) : le marché reste réservé, l'écran du retour retire
+  ces protections avant tout autre geste. **Tant qu'elles existent, elles agiraient sur toute position ouverte sur ce
+  marché hors de nos pages** : c'est dit à l'écran.
+- La règle « une position par marché » refuse aujourd'hui tout marché qui porte un ordre (`testnet.py:328`) : elle
+  admet désormais **les seules protections de la réservation en cours**, reconnues par leurs identifiants, et rien
+  d'autre. Une position déjà ouverte sur le marché, ou une autre préparation, fait refuser l'entrée avant l'étape 2.
+
+### 6.3 L'entrée immédiate, et l'entrée en limite
+
+**Immédiate** (`Ioc`, à sa borne). Étape 2 : le stop **et** la prise de profit de la position, ensemble — ils ne
+restent sans position que l'instant de l'envoi. La Target est une prise de profit au marché ; elle se déplace par
+geste. *Repli éprouvé, si la porte d'essais l'exige* : stop et prise de profit attachés à l'ordre, puis convertis en
+protections de position par le navigateur dès l'issue relue.
+
+**Limite** (`Gtc`, au carnet de Hyperliquid — le comportement validé d'aujourd'hui ; elle y reste tant que
+l'utilisateur ne l'annule pas). Étape 2 : **le stop de la position, seul**. La Target est **attachée à l'ordre** : elle
+ne devient active qu'au remplissage complet, et ne peut donc pas disparaître avant l'entrée.
+
+Pourquoi le stop seul : une prise de profit posée sans position serait franchie dans un cas ordinaire — un achat sous
+le marché, le prix monte jusqu'à la Target sans remplir l'ordre, puis revient. Son déclenchement à plat n'a pas été
+essayé ; quand un stop s'exécute, sa prise de profit sœur est annulée (constaté) ; si l'inverse vaut à plat, **le stop
+disparaîtrait avant le premier remplissage**. Le mandat n'expose pas le stop à ce risque.
+
+**Ce qui n'est pas couvert, et reste nommé à l'écran avant l'envoi d'une limite** :
+1. tant que l'ordre n'est rempli qu'en partie, la Target n'est pas active : un gain peut passer ;
+2. si le stop ferme la position **pendant qu'un reste de l'entrée repose encore**, plus aucune protection n'existe :
+   un remplissage ultérieur de ce reste rouvre une position **sans stop**, que personne ne protège en l'absence de
+   l'utilisateur. Ce remplissage n'a pas été observé — dans l'essai, Hyperliquid a annulé le reste parce que la vente
+   du stop le rencontrait — ; le risque ne disparaît pas ;
+3. un stop de position posé sans position dont le seuil serait franchi au prix de référence avant tout remplissage :
+   non essayé (un stop ordinaire, lui, est rejeté et disparaît — essai du 2026-11-12) ;
+4. **un stop déclenché n'est pas une position fermée** : il sort au marché, 10 % de tolérance, et peut ne pas tout
+   sortir dans un carnet mince ; rien ne le rattrape en l'absence de l'utilisateur. Non essayé ;
+5. l'ordre n'est plus retiré quand le prix a touché la Target avant le remplissage, ni quand son idée se termine
+   (§6.7).
+
+**À établir à la première porte d'essais signés, avant les écrans de trading** — le mandat ne les tient pas pour
+acquis : un stop de position posé **seul** sans position ; une prise de profit attachée seule à une limite, puis son
+déplacement ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
+limite se remplissant après un retour à zéro. Si le stop de position seul n'est pas accepté, le repli est un stop
+ordinaire en réduction seule, de la taille de l'ordre, posé avant l'entrée (accepté à plat et couvrant les
+remplissages le 2026-11-12 ; un stop plus grand que la position ne vend que la position, 2026-11-16). Si un stop posé
+à plat ne tient pas, la limite sort du périmètre de la bêta jusqu'à une décision de Vincent.
+
+**Pendant qu'une limite n'est remplie qu'en partie** (Vincent) : seuls « Cancel » et « Close » sont offerts ; « Move
+stop », « Move target » et « Reduce » sont refusés avec leur raison jusqu'à la fin de l'entrée. Ce parcours est
+vérifié de bout en bout sur Testnet, avec des protections de position (reste annulé à 16,6 tenus sur 23,5, stop
+déplacé, 14,3 réduits, puis le stop a vendu exactement les 2,3 restants).
+
+### 6.4 Les gestes de gestion
+
+| Geste | Séquence | Ce qui est contrôlé avant |
+|---|---|---|
+| **Modifier un ordre** non rempli — Entry, Stop ou Target, comme aujourd'hui | La taille est recalculée aux nouveaux prix ; les étapes sont ordonnées pour que **le risque engagé ne dépasse jamais le risque confirmé** (ci-dessous). L'issue est lue ordre par ordre | Au carnet, **rien de rempli**, taille aux nouveaux prix, liquidation au levier tenu, une modification à la fois |
+| **Annuler un ordre** | Rien de rempli : annuler la limite, puis retirer le stop de position ; relire les deux. Rempli en partie : annuler le reste — le stop de position reste et couvre la part tenue — puis poser la prise de profit de la position ; relire | État |
+| **Déplacer le stop** | Une modification du stop de position | Bon côté du prix ; perte ≤ risque par trade |
+| **Déplacer la Target** | Une modification de la prise de profit, attachée ou de position | Bon côté du prix |
+| **Réduire** | Un ordre en réduction seule ; le stop de position suit seul ; une Target attachée, plus grande que la position, ne vend que la position | Quarts ; position inchangée depuis la fiche ; **le minimum de 10 $ de Hyperliquid** : une réduction plus petite est refusée avec sa raison |
+| **Fermer** | (1) **annuler d'abord le reste d'une entrée**, s'il y en a un : les protections de position ne tombent pas avec lui ; (2) fermer en réduction seule, sur une lecture fraîche — **sans attendre l'issue de l'annulation** si elle est incertaine ; (3) relire ; tant qu'une quantité reste ou qu'un reste d'entrée repose, recommencer | État |
+
+- **L'ordre des étapes d'une modification.** Le stop et la limite sont deux ordres : entre leurs deux modifications,
+  l'ordre peut se remplir. Exemple : 10 unités à 100, stop à 99, risque 10 ; le stop demandé à 98 ramène la taille à
+  5. Stop d'abord : 10 unités pourraient se remplir avec un stop à 98, risque 20. La règle : (1) la limite passe à son
+  nouveau prix et à **la plus grande taille dont le risque reste dans le risque confirmé sous l'ancien stop comme sous
+  le nouveau** ; (2) le stop passe à son nouveau niveau ; (3) si la taille visée est plus grande, la limite y passe.
+  La Target attachée suit la limite. À chaque état intermédiaire, et si le navigateur disparaît entre deux étapes,
+  ce qui peut se remplir reste dans le risque confirmé. Cela vaut pour un stop éloigné ou rapproché et pour un
+  changement d'Entry.
+- **Modification appliquée à moitié.** La séquence s'arrête à l'état atteint, qui respecte le risque confirmé ; l'écran
+  montre les prix, la taille et le niveau du stop réellement tenus, dit que la modification n'est pas terminée et
+  propose de la reprendre ou de revenir au plan précédent, par la même règle d'ordre. « Order updated » ne s'affiche
+  que lorsque tout est relu au plan demandé.
+- **Remplissage pendant une modification.** Elle s'arrête et **le reste de l'entrée est annulé**, comme aujourd'hui
+  (`trader.py:1407`) ; l'écran montre la position, le niveau du stop réellement tenu et les gestes d'une position.
+- **« Closed »** ne s'affiche qu'avec trois faits relus : plus d'entrée au carnet, position à zéro, aucune action en
+  attente. La position garde son stop jusqu'à ce qu'elle soit à zéro. **Fenêtre restante, nommée** : si l'annulation
+  du reste est incertaine et que ce reste se remplit après la fermeture, navigateur fermé, une position se rouvre sans
+  stop ; l'écran du retour le dit.
+- Chaque étape d'une séquence est écrite côté serveur avant d'être signée : si le navigateur disparaît au milieu,
+  l'écran du retour dit où elle s'est arrêtée et propose la suite ; « Close » reste toujours disponible.
+- Après une modification, l'ordre porte un nouvel identifiant chez Hyperliquid : c'est lui qui est suivi (constaté).
+
+**Contrôles de risque conservés** : taille selon le risque du Profil, plafonds de capital et de volatilité, minimum de
+10 $, liquidation au-delà du stop au levier choisi, marge libre, rapport gain/risque minimal, carnet au-delà du stop ou
+de la limite, une position par marché. Ceux qui ne vivent aujourd'hui que dans le négociant à l'envoi passent côté
+serveur (`v8/RELEVE-GESTES.md`) et **sont rejoués au relais, pas seulement à la préparation** : l'idée encore vivante
+(`trader.py:689`), l'ordre encore admissible sur le carnet du moment — jamais ouvert au-delà de son stop
+(`trader.py:771`, `quotes.sendable`) —, les chiffres inchangés, les plafonds scellés, le levier relu, un seul ordre en
+vol, l'arrêt des entrées du compte (§6.6). Ils le sont aussi entre les étapes d'une séquence d'entrée. Une action
+devenue inadmissible n'est pas relayée, même encore valide par sa signature ; si ses chiffres ont changé, une nouvelle
+confirmation est demandée.
+
+### 6.5 Ce que l'écran dit d'une protection
+
+Lu chez Hyperliquid, jamais déduit : **active** — une protection de position, marquée telle par Hyperliquid, pour une
+position qui existe ; ou une protection attachée dont l'ordre est relu entièrement rempli ; **en attente** — posée
+sans position, ou attachée à un ordre incomplet ;
+**déclenchée** ; **quantité effectivement sortie**, lue sur les remplissages de l'ordre lui-même. Quand le lien manque
+— ordre passé ailleurs, lecture en échec —, « protection non confirmée », jamais « Protected ». Le calcul
+d'aujourd'hui (`trades.covered`) additionne les stops listés sans regarder s'ils attendent : il est refait. Une
+position sans stop actif est dite « Not protected » et propose le geste.
+
+### 6.6 Un geste à la fois, et l'arrêt des entrées
+
+Le négociant sérialisait tout. Sans lui, deux onglets pourraient préparer chacun une entrée sur un marché vide. Le
+serveur tient un état durable par compte : une préparation **réserve** son marché et sa marge pendant ses trente
+secondes ; elle ne se relaie **qu'une fois** ; une action envoyée réserve jusqu'à son issue relue ; une **issue
+incertaine** bloque le marché jusqu'à la relecture par l'identifiant de l'ordre, jamais par le temps ; les numéros
+d'ordre sont attribués un par un pour chaque clé d'agent. **Tant qu'une position est relue « Not protected »,
+« non confirmée » ou illisible, ou qu'une séquence est interrompue, aucune entrée n'est préparée ni relayée sur aucun
+marché du compte** — vérifié au relais, dans la même opération, depuis tout navigateur, après un redémarrage. Les
+sorties et les protections restent toujours possibles. Un ordre passé hors de nos pages est vu à la lecture fraîche
+suivante, pas avant.
+
+### 6.7 Ce que l'on perd par rapport à aujourd'hui
+
+| Aujourd'hui, notre serveur… | Dans la bêta | Ce que l'utilisateur perd |
+|---|---|---|
+| retire un ordre limite quand son idée se termine, que sa validité passe ou que le prix a touché la Target avant le remplissage | L'ordre reste au carnet ; présent, la page l'annonce et l'annule sur son geste | **La perte de fond** : absent, l'ordre peut se remplir après la fin de son idée — avec ses protections |
+| repose la Target en limite au carnet | Prise de profit au marché | Le prix exact et les frais de teneur de la Target |
+| referme d'urgence si le stop est franchi sans sortie complète, répare une protection absente | Rien en son absence ; geste proposé à son retour | Une quantité exposée jusqu'à son retour ; la perte peut dépasser le risque calculé |
+| contrôle la marge après le remplissage | Avant l'envoi ; liquidation native, marge isolée | La fermeture préventive après un glissement |
+| envoie des messages Telegram sur les remplissages (compte de Vincent) | Le journal est rapproché à l'heure | L'immédiateté, page fermée |
+
+**Le compte de Vincent.** Le négociant actuel continue de servir son compte Testnet tant que le chemin signé n'a pas
+passé ses preuves ; il n'est ni étendu ni supprimé. Vincent décide ensuite d'y basculer son compte.
+
+## 7 · Trois délais
+
+| Délai | Utilisateur présent | Utilisateur absent |
+|---|---|---|
+| Affichage d'un état de compte | Lu par son navigateur, toutes les quelques secondes ; idées et Markets à la minute | Sans objet |
+| Contrôle d'une position protégée | À chaque lecture | Hyperliquid tient le stop ; nous ne contrôlons rien |
+| Détection et correction d'une protection défaillante | Une lecture, puis un geste | Aucune, jusqu'à son retour |
+| Journal d'un trade | À la visite | Rapproché en lecture seule, à l'heure ; jamais d'action |
+
+Les valeurs se fixent à UX-B1 et se mesurent (§11.4) ; mesuré par la session de construction le 2026-11-16 sur
+Mainnet : lectures d'ouverture 683 ms en médiane, vue du bloc seul 122 ms (`66-rapidite-lots/mesures/`).
+
+## 8 · Le mode unifié
+
+Les comptes neufs sont en mode unifié (constaté sur les deux comptes dédiés du 2026-11-16) ; tous les essais de
+faisabilité y ont tourné, l'ordre signé du navigateur compris. Le code n'admet aujourd'hui que le mode standard et
+« sans choix » (`probe_pilot.ACCOUNT_MODES`). L'utilisateur ne change pas le mode de son compte ; les deux modes sont
+servis.
+
+| Sujet | À adapter | À vérifier (§11.3) |
+|---|---|---|
+| Solde | La valeur du compte (`market.py`, Portfolio, puce) lit le bon état selon le mode | Égale à celle de Hyperliquid, compte avec position |
+| Marge libre | La préparation côté serveur, `l4/service.py` à la cotation (« Insufficient margin »), `trades.py` (« usable ») | Un ordre au plus juste passe ; un ordre trop grand est refusé avec sa raison |
+| Liquidation | Rien de prévu : la règle « liquidation au-delà du stop » porte sur la marge isolée | Notre prix calculé égale celui de l'exchange sur une position isolée d'un compte unifié |
+| Ordres | Marge isolée, protections attachées, modification : inchangés en principe | Le parcours complet sur un compte dédié unifié ; la limite de 50 000 actions par jour de ce mode |
+| Porte de retrait | Aucune lecture de solde : inchangée | Le refus du retrait par l'agent sur un compte unifié |
+
+Portfolio margin est refusé avec sa raison.
+
+## 9 · L'adresse publique, la machine, l'exploitation
+
+### 9.1 L'adresse publique
+
+**Ce que l'adresse ouvre.** Le domaine principal, sans chemin, ouvre Strategies › Ideas : pas de page vitrine, pas de
+page d'accueil, pas de connexion demandée pour lire. C'est une redirection vers `/strategies/`, la page déjà livrée ;
+aucune page nouvelle.
+
+| Sans connexion | Avec connexion |
+|---|---|
+| Strategies › Ideas et Library (catalogue entier), Markets, la page de chaque actif avec son graphique, ses faits et le plan d'une idée | Portfolio et son Journal, Settings, le réglage du risque, « Follow » et « Unfollow », « Copy trade », la préparation et l'envoi d'un ordre |
+
+Sans session, une page personnelle montre l'étape de connexion et rien d'autre ; une action personnelle porte « Connect
+to trade » (parcours 1). Le visiteur est servi par l'application partagée, sans session (§4). Les pages restent hors des
+moteurs de recherche pendant la bêta (l'en-tête `noindex` de la porte actuelle est gardé) : choix du builder, réversible
+en une ligne, que Vincent peut lever à l'ouverture.
+
+**Aujourd'hui** (relevé du 2026-11-16, lecture seule) : la porte publique (Caddy, TLS) ne sert qu'un dossier statique
+sous mot de passe, à un nom dérivé de l'adresse IP ; les pages de l'app ne répondent que sur 127.0.0.1 et se lisent par
+tunnel SSH. Rien de l'app n'est donc public.
+
+**Ce qui dépend du nom, et pourquoi il se fixe une fois.**
+- **Le signataire.** La clé d'agent vit dans une origine distincte de celle des pages (§5). Sous-domaine du même nom,
+  ou second nom : un second nom évite qu'elle partage un processus du navigateur avec les pages ; à trancher avec le
+  nom, avant la configuration finale. Changer cette origine fait refaire « Enable trading » à chacun.
+- **La connexion.** Le message que le wallet signe porte le domaine, et le wallet doit refuser un message dont le
+  domaine n'est pas celui de la page (EIP-4361). La session est un cookie de ce seul hôte. Un seul hôte canonique :
+  le domaine nu ; `www` y redirige et ne sert rien.
+- **HTTPS.** Caddy obtient et renouvelle seul le certificat dès que l'enregistrement DNS pointe sur la machine et que
+  les ports 80 et 443 répondent. **Tout certificat émis est publié dans des journaux publics** (Let's Encrypt) : le nom
+  devient trouvable à la minute où il est pointé, avant toute annonce. Pointer le nom n'est donc pas ouvrir : la porte
+  reste fermée (mot de passe, comme aujourd'hui) jusqu'au GO d'ouverture.
+- **Les liens.** Les liens des pages sont relatifs et suivent le nom. Portent le nom en dur : ce que les utilisateurs
+  enregistrent et partagent (une idée, un actif), les liens des messages Telegram de Vincent, et la permission de site
+  que chaque wallet mémorise.
+- **Changer de nom après l'ouverture** coûte : chaque utilisateur se reconnecte et son wallet redemande la permission,
+  les liens partagés cassent sauf redirection depuis l'ancien nom, gardé un an. Les comptes, les positions et les
+  autorisations de trading ne dépendent pas du nom (elles sont rangées par adresse de compte ; l'approbation de l'agent est une signature au domaine de Hyperliquid, vu
+  sur le pop-up du wallet le 2026-11-16).
+- **Un nom abandonné est un risque** : qui le reprend peut demander des signatures à nos utilisateurs. Renouvellement
+  automatique, sur le compte de Vincent.
+
+**Ce qui reste à choisir, par Vincent.**
+
+| Choix | Recommandation |
+|---|---|
+| Le nom et son extension | À choisir ensemble avant la configuration finale. Disponibilité non vérifiée à ce stade : une recherche envoie le nom à un service extérieur, elle se fait avec lui |
+| Où vit l'app sous ce nom | Sur le domaine nu, puisqu'il n'y a pas de vitrine ; aucun sous-domaine `app.` |
+| Titulaire et registrar | Son compte, à son nom, double authentification et renouvellement automatique ; comme la console du VPS, l'agent n'y a pas la main |
+| L'adresse des vérifications Testnet | Aucune adresse publique : la copie Testnet reste lue par tunnel. Si un essai de wallet exige une vraie origine, un sous-domaine fermé par mot de passe, ratifié avec `deploy/` |
+
+**Quand.** La construction n'a pas besoin du nom : l'hôte est **un seul réglage**, lu au démarrage par la
+connexion, les cookies et les liens absolus ; un nom écrit en dur dans le code fait échouer un test. Le nom est choisi,
+puis acheté par Vincent, **avant la configuration finale de l'ouverture et avant la première signature d'un wallet
+de navigateur sur la porte publique** (§12). Ordre : charge simulée → décision sur la machine (§9.2) →
+nom → DNS pointé sur la machine définitive, porte fermée → certificat → preuves → GO d'ouverture. Pointer le nom avant
+de savoir quelle machine sert la bêta oblige à le déplacer ; c'est possible (durée de vie DNS courte), pas souhaitable.
+Coût : celui d'un nom de domaine à l'année, lu chez le registrar au moment du choix ; non relevé ici.
+
+### 9.2 La machine et la capacité
+
+La charge est celle de pages et de préparations, sans négociant par compte : un compte inscrit et absent ne
+coûte ni processus ni lecture. Cent comptes inscrits et des dizaines simultanés sur le VPS actuel (1 vCPU, 961 Mo)
+sont une **estimation**, pas une mesure. La preuve est la charge simulée du §11.4. **Aucun achat sans la décision de
+Vincent**, prise sur cette mesure ; si elle le demande, l'option reste une machine pour la bêta (2 vCPU, 4 Go,
+10,49 € HT par mois), avec sa propre adresse IP. La copie du code qui sert la bêta est figée sur le commit ouvert,
+distincte de celle qui reçoit chaque commit de `main` sous l'autorisation permanente Testnet. **Les deux
+environnements ne partagent rien qui s'écrive** : chacun a sa racine de données, ses sessions, ses services, son
+utilisateur du système et ses droits — aujourd'hui les unités écrivent toutes sous la même racine fixe
+(`deploy/openinterests-momentum-trader.service:23`, `openinterests-markets-facts.service:13`). Une même adresse
+utilisée sur les deux réseaux y a deux états distincts. Une mise à jour de la copie Testnet ne peut ni lire ni
+modifier l'état, les préparations ou les sessions de la bêta : c'est une preuve du §11. La porte publique ne
+sert qu'une liste fermée de routes ; l'éditeur de stratégies, l'admin et les routes de diagnostic n'y répondent pas ;
+les processus exposés ne tournent pas en root. Tout changement de `deploy/` est ratifié par Vincent.
+
+### 9.3 L'exploitation continue
+
+L'application tourne sur le serveur, sans l'ordinateur de Vincent ni une session Claude. **Quand notre serveur est
+arrêté, les ordres et les protections acceptés par Hyperliquid continuent sans nous** ; personne ne peut préparer,
+modifier ni fermer par nos pages — l'utilisateur garde Hyperliquid, où son compte et « Revoke » restent à sa main.
+
+| Interruption | Détection | Reprise |
+|---|---|---|
+| Un service s'arrête sur une erreur | Relance par systemd ; échecs répétés : alerte à Vincent | Seule dans le cas courant ; sinon intervention |
+| La machine redémarre | Signal externe manquant, puis message de reprise | Tous les services repartent seuls ; les réservations et les séquences en cours sont relues (§6.6) |
+| La machine est éteinte ou coupée du réseau | Le service extérieur prévient Vincent sans passer par la machine | Aucune sans l'hébergeur ou lui ; restauration sur une machine vide, durée mesurée |
+| La porte publique ou le signataire ne répond plus | La machine interroge ses propres adresses publiques | Certificat renouvelé seul ; sinon intervention |
+| Hyperliquid ne répond pas, ou lentement | Lectures en échec : état dit inconnu, jamais à plat | Aucun relais avant relecture |
+
+Relevé du 2026-11-16 sur la machine actuelle, à corriger avant l'ouverture : le signal externe
+(`scripts/machine/heartbeat.py`) n'a jamais été activé ; sur Testnet, un service en échec est écrit au registre et non
+envoyé. Aucune disponibilité n'est promise : une seule machine, Vincent seul prévenu, aucune astreinte ; les
+utilisateurs n'ont aucune notification.
+
+## 10 · Deux chantiers, budget, organisation
+
+### 10.1 Chantier 1 — Accès au compte et trading Mainnet
+
+| Poste | Lignes, tests compris |
+|---|---|
+| Connexion par le wallet, sessions, changement de wallet, retour sur l'idée | 450 – 700 |
+| « Enable trading » : signataire dans son origine, agent nommé 180 jours, fin, renouvellement, « Disable », « Revoke » | 550 – 900 |
+| Préparation côté serveur : action exacte, contrôles repris du négociant et rejoués au relais, vérification par le navigateur, issue relue | 900 – 1 450 |
+| État durable par compte et par marché : réservations, lien entre une entrée et ses protections, séquences, arrêt des entrées | 400 – 700 |
+| Rapprochement du journal en lecture seule | 250 – 400 |
+| Séquence d'entrée et son nettoyage, entrée immédiate, entrée en limite, les six gestes de gestion et leurs issues partielles | 1 000 – 1 750 |
+| Les états d'une protection | 150 – 250 |
+| Mode unifié | 300 – 800 |
+| Écrans (UX-B1, UX-B2) | 450 – 650 |
+| **Total** | **4 450 – 7 600** |
+
+### 10.2 Chantier 2 — Service multi-utilisateur, capacité, organisation
+
+| Poste | Lignes |
+|---|---|
+| Le compte comme donnée : routes, valeurs globales des pages, un essai par route avec la session d'un autre | 900 – 1 500 |
+| Rendu commun une fois, part du compte à la demande ; cache commun des lectures de marché | 400 – 700 |
+| Données communes, catalogue et suivi | 350 – 600 |
+| Ouverture, adresse publique, environnements séparés, exploitation | 300 – 500 |
+| Charge simulée isolée | 450 – 800 |
+| Organisation cible (§10.3) | 700 – 1 200 |
+| **Total** | **3 100 – 5 300** |
+
+**Reste à construire : 7 550 – 12 900 lignes · 38 à 65 jours · arrêt au 84e jour après le premier commit**, puis 3 à
+5 jours de porte. Estimation par postes, non relevée fichier par fichier. La faisabilité, déjà faite, a coûté 1 257
+lignes jetables, hors de ce total. Le chantier 2 et la connexion ne dépendent d'aucun essai et commencent les
+premiers ; le trading commence après UX-B1 et après la première porte d'essais signés (§6.3). Le nombre de PR n'est pas un objectif.
+
+### 10.3 L'organisation cible du code
+
+```
+src/openinterests/
+  app/         le service web et les pages
+  account/     connexion, session, données personnelles, Profil et risque
+  market/      réseau, lectures et leur budget, bougies, faits, captures, graphique
+  ideas/       stratégies, moteur, idées
+  orders/      plan, tailles et prix, préparation, construction des actions, états d'un trade
+  execution/   le négociant, la chaîne d'approbation, le transport
+  simulation/  le pilote paper et ses modèles
+  notify/      Telegram
+```
+
+Relevé `v7/RELEVE-ORGANISATION.md` : 179 modules sur 200 sont exécutés, rien n'est démontré inutilisé. Découpage :
+1. **D'abord, sans rien déplacer** : l'empreinte du chemin d'ordre refuse un fichier listé absent (elle l'ignore
+   aujourd'hui, `campaign.py:373` : un module d'ordre déplacé en sortirait sans bruit) ; un test fixe, par service, la
+   liste des modules atteints.
+2. **Un déplacement mécanique** des modules ni mutés ni porteurs d'un écran validé — marché, lectures, bougies,
+   simulation —, sans changement de comportement.
+3. **Les pages, en une fois**, avec le réépinglage de leurs clés d'écrans validés dans le même commit : une seule
+   ratification de Vincent.
+4. `account/` et `orders/` naissent à leur place ; les tailles et prix y viennent de `testnet.py`, avec leurs entrées
+   de mutation.
+5. **L'exécution** bouge en une fois à la porte Mainnet, où la campagne complète de mutations est rejouée de toute
+   façon.
+
+Les noms qui vivent sur le serveur — dossiers de données, unités, variables — restent. Chaque déplacement part quand
+aucune PR n'est ouverte sur les fichiers touchés, est fait par une seule session, et fournit le script de renommage
+aux branches ouvertes. Preuves à chaque pas : suite rapide, écrans comparés au pixel, parcours dans le navigateur, test
+de l'empreinte, journaux existants relus, anciens liens suivis.
+
+## 11 · Critères de construction — ce qui doit être observé
+
+Chaque critère est une observation datée, au stade dit. La faisabilité n'en acquiert aucun pour le produit : ses
+scripts sont jetables.
+
+1. **Isolation.** Chaque route de compte essayée avec la session d'un autre : refus partout ; une route nouvelle sans
+   cet essai fait échouer la suite. Le changement de wallet du §4.2. Aucune page commune ne porte une valeur de compte.
+   Les substitutions de compte et de contenu entre préparation, affichage et signature sont refusées par le
+   navigateur. De l'extérieur, seules les routes d'utilisateur répondent.
+2. **Signature.** Les essais du prototype rejoués sur le signataire du produit, sur de vrais sous-domaines ou noms en
+   HTTPS, et sur Chromium, Firefox et Safari : extraction depuis une page compromise, types d'action refusés, arrêt à
+   la fin de session — la reconnexion exigeant une signature du wallet —, échéance bornée, signature gardée refusée
+   après son échéance. Le cas du serveur compromis est dit, pas défendu.
+3. **Mode unifié.** Les cinq vérifications du §8 sur un compte unifié et sur un compte standard.
+4. **Charge simulée**, sur une machine isolée de la taille du VPS, sans clé ni ordre réel : un faux Hyperliquid qui
+   applique ses plafonds, des latences, des erreurs, des remplissages partiels et des issues incertaines ; cent comptes
+   simulés ; vingt confirmations dans la même seconde pendant que d'autres comptes ferment et protègent, le rendu de la
+   minute et la passe horaire en même temps ; Hyperliquid lent puis muet, redémarrage pendant une confirmation, disque
+   plein. **Seuils fixés avant l'essai** : aucune fermeture ni protection refusée ou retardée de plus de cinq secondes
+   au 95e centile ; les entrées au-delà du budget refusées avec leur raison ; aucune réponse portant la valeur d'un
+   autre compte ; jamais deux entrées sur un marché depuis deux navigateurs, jamais une action relayée hors de sa
+   réservation ni après l'arrêt des entrées du compte, numéros d'ordre sans doublon, y compris après un redémarrage ;
+   un trade entièrement exécuté en l'absence de l'utilisateur rapproché ensuite, sans aucune action ; une action
+   préparée puis devenue inadmissible — idée terminée, prix passé au-delà du stop — refusée au relais. L'essai échoue si
+   un seuil n'est pas tenu.
+5. **Ordres, sur Testnet, comptes dédiés** — à rejouer sur le code du produit, chacun concluant seulement si le seuil
+   est constaté franchi et les remplissages de l'ordre lui-même lus : les dix scénarios de la faisabilité ; **d'abord, à la
+   première porte**, ce que le §6.3 ne tient pas pour acquis — stop de position seul posé à plat, prise de profit
+   attachée seule, stop puis prise de profit franchis à plat suivis du remplissage, reste d'une limite se remplissant
+   après un retour à zéro — et l'échéance d'une annulation, d'une modification et d'un levier (§5) ; puis : la
+   séquence d'entrée interrompue après les protections, avec une position préexistante, avec deux préparations, avec
+   une entrée refusée ; « Modifier un ordre » sur Entry, Stop et Target — stop éloigné puis rapproché —, interrompu après
+   chaque étape, le risque de ce qui peut se remplir calculé à chaque état ; avec un remplissage pendant le changement ; « Close » avec un reste d'entrée, annulation incertaine ; un stop déclenché dans un carnet
+   mince ; chaque geste interrompu à chaque étape, navigateur fermé ; deux déplacements successifs du stop.
+6. **Environnements.** Une mise à jour de la copie Testnet, puis ses services en marche : aucun fichier, aucune
+   session ni aucune préparation de la bêta lu ou modifié ; constaté sur la machine, par les droits du système.
+7. **Reprise après incident.** Redémarrage du service puis de la machine : réservations, séquences et arrêt des entrées
+   relus ; rien n'est doublé. Restauration depuis la sauvegarde sur une machine vide, durée mesurée. Signal externe
+   coupé : délai jusqu'à l'alerte reçue par Vincent.
+8. **La chaîne de qualité en vigueur** (`docs/LIVRAISON.md`) : mutations ciblées sur les constructeurs d'actions et les
+   contrôles déplacés ; campagne complète sur le commit ouvert ; revue du code par Codex, adverse sur l'isolation, la
+   signature et les ordres ; revue de sécurité du diff ; parcours suivis dans le navigateur ; une validation d'écrans =
+   un commit ; le produit servi relu après chaque déploiement. Ces vérifications sont internes et ne valent pas un
+   test d'intrusion.
+9. **Les preuves Mainnet.** Rien de ce mandat n'a été observé sur Mainnet. Avant l'ouverture, chacune à sa porte :
+   « Enable trading » depuis un wallet de navigateur sur le vrai nom ; l'entrée immédiate et ses protections, une
+   limite et ses protections de position, la gestion et la clôture — le trade de Vincent par la page publique ; le
+   solde et la liquidation d'un compte unifié réel ; une idée sur un marché que Testnet ne traite pas ; la campagne
+   complète de mutations. Ce qui ne peut pas être prouvé avant est écrit dans le risque à accepter.
+
+## 12 · Les portes
+
+| Porte | Ce qu'elle demande à Vincent |
+|---|---|
+| Ratification de ce mandat | Autorise la construction, rien d'autre |
+| UX-B1, UX-B2 | Validation des maquettes, puis des vrais écrans |
+| Réépinglage des clés d'écrans des pages déplacées | Une ratification, avec la preuve « aucun changement visible » |
+| Première porte d'essais signés, sur les comptes dédiés Testnet (§6.3, §5), puis les suivantes | Son GO, et les gestes de wallet de l'annexe |
+| Changements de `deploy/` | Ratification, comme toujours |
+| Nom de domaine, et origine du signataire | Son choix, puis son achat sur son compte, avant la configuration finale |
+| Surveillance externe | La création du contrôle chez le service extérieur, son geste ou son accord |
+| Achat d'une machine | Sa décision, seulement si la charge simulée le demande |
+| Contrat de capital, révision R7 | « L'utilisateur » remplace Vincent ; la clé d'agent vit dans son navigateur ; aucun automatisme ; le dépôt et le retrait sont ses gestes. Révision hashée, décidée par lui |
+| Son propre trade Mainnet par la page publique | Après la campagne complète |
+| **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §11 : le §5 en entier ; les cinq écarts du §6.3 et la fenêtre de « Close » (§6.4) ; les pertes du §6.7 ; une seule machine sans astreinte ; aucune épreuve par un tiers |
+| Ouverture de l'adresse | Son GO nommant le commit et le nom ; la porte reste fermée jusque-là |
+
+## 13 · Limites observées, et ce qui reste non vérifié
+
+- **La faisabilité** : Testnet seul ; deux marchés (ETH, SUI) ; des ordres de 11 à 17 $ ; **une observation par
+  question** ; des comptes en mode unifié ; un seul navigateur, des ports locaux. Sept rapports sur dix-neuf écartés
+  pour des défauts de scénario, listés au bilan. Les trois agents d'essai expirent le 2026-11-23.
+- **Non observé** : le reste d'une limite se remplissant après un retour à zéro ; un stop ou une prise de profit de
+  position franchis avant tout remplissage ; un stop de position posé seul ; une prise de profit attachée seule ; un
+  stop déclenché sans liquidité ; qu'une protection attachée modifiée reste en attente ; l'échéance d'une signature
+  d'annulation, de modification ou de levier ; une entrée immédiate précédée de ses protections de position.
+- **Non vérifié** : que l'API de Hyperliquid reste ouverte aux navigateurs ; que le wallet créé par Privy remplisse les
+  deux signatures du §5 sans son interface React ; la capacité, objet de la charge simulée ; la disponibilité et le
+  prix d'un nom ; la restauration ; tout Mainnet.
+- Les fourchettes de lignes sont des estimations par postes.
+- ETH et SUI restent « indéterminés » sur le compte Testnet de Vincent depuis le 2026-11-12, sans effet sur ce mandat.
+
+## Annexe · Les gestes du wallet de Vincent pour des essais signés (Testnet seulement)
+
+1. Deux adresses dédiées dans son wallet ; celles du 2026-11-16 (D1, D2) peuvent resservir.
+2. Les alimenter en USDC de Testnet depuis son compte d'essai (un envoi signé par son wallet).
+3. Sur `app.hyperliquid-testnet.xyz`, page API, connecté au compte dédié : **coller l'adresse d'agent fournie**, sans
+   « Generate », sous son nom, pour 7 jours. Les clés d'essai restent sur la machine des essais, jamais affichées.
+4. À la fin : retirer les agents ; les comptes sont relus sans position ni ordre avant de clore.
+
+Vingt dollars au plus par ordre ; aucun compte habituel ne trade ; aucun geste Mainnet.
