@@ -57,6 +57,19 @@ def test_an_order_unit_that_is_absent_refuses_the_fingerprint(tmp_path):
         _digest(repo)
 
 
+@pytest.mark.parametrize("gone", ["src/openinterests/research/momentum_breakout/notify.py",
+                                  "src/openinterests/research/machine/execution.py",
+                                  "scripts/machine/momentum_follow.py"], ids=lambda p: p.rsplit("/", 1)[-1])
+def test_a_pinned_file_gone_after_the_fingerprint_was_computed_refuses_it(tmp_path, gone):
+    """The running trader recomputes the fingerprint from cached lists: a file gone since is the same refusal."""
+    repo = _repo_copy(tmp_path)
+    base = repo / "src" / "openinterests"
+    assert campaign.closure_digest(base, repo)
+    (repo / gone).unlink()
+    with pytest.raises(campaign.MissingOrderPathFile, match=gone.removeprefix("src/openinterests/")):
+        campaign.closure_digest(base, repo)
+
+
 def test_every_listed_file_is_there_today():
     base, repo = campaign._PACKAGE, campaign._REPO
     assert [m for m in (*campaign.ORDER_PATH, *campaign.RENDERERS) if not (base / m).is_file()] == []

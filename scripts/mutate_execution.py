@@ -257,6 +257,8 @@ ORDER_PATH_SUITES = [
     "tests/test_momentum_testnet_trader.py",
     #: TESTNET'S STANDING AUTHORIZATION (Vincent, 2026-11-02)
     "tests/test_testnet_standing.py",
+    #: A LISTED FILE OF THE ORDER PATH ABSENT REFUSES THE FINGERPRINT (beta Mainnet mandate rev. 3, §10.3 step 1)
+    "tests/test_order_path_listed_files.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6346,6 +6348,13 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an order unit, absent, leaves the fingerprint without a sound",
      "old": """    _refuse_absent([repo / "deploy" / u for u in ORDER_UNITS], repo)""", "new": """    pass"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "a pinned file gone under the running trader leaves its fingerprint without a refusal",
+     "old": """    _refuse_absent([p for _, p in files], repo)""",
+     "new": """    files = [(n, p) for n, p in files if p.is_file()]"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
+     "what": "a script the order units run, absent, is read as data instead of refused",
+     "old": """    _refuse_absent([Path(x) for x in scripts], base.parents[1])""", "new": """    pass"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/trader.py",
      "what": "a listed file absent at start crashes the trader instead of closing the campaign",
      "old": """            self._running = None

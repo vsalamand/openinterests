@@ -382,6 +382,7 @@ def order_path_closure(base: "Path | None" = None, scripts=()) -> list:
     import ast
     base = Path(base) if base is not None else _PACKAGE
     _refuse_absent([base / r for r in (*ORDER_PATH, *RENDERERS)], base)
+    _refuse_absent([Path(x) for x in scripts], base.parents[1])
     cut = {base / r for r in RENDERERS}
     seen, todo = set(), [base / r for r in ORDER_PATH] + [Path(x) for x in scripts]
     while todo:
@@ -430,6 +431,8 @@ def closure_digest(base: "Path | None" = None, repo: "Path | None" = None) -> di
         _CLOSURES[key] = ([(x, repo / x) for x in scripts] + [(m, base / m) for m in modules]
                           + [(f, base / f) for f in data_files(base, modules)])
     files = [(str(u.relative_to(repo)), u) for u in units] + _CLOSURES[key]
+    #: AT EVERY CALL, NOT ONLY WHEN THE LIST IS COMPUTED: a pinned file gone under a running trader is the same refusal
+    _refuse_absent([p for _, p in files], repo)
     return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in files}
 
 
