@@ -1,6 +1,12 @@
-# Bêta Mainnet — « Je découvre une idée, je confirme et je signe, Hyperliquid tient mes ordres, je gère mon trade jusqu'à sa clôture » — mandat exécutable du builder (Opus) — révision 3 du 2026-11-16
+# Bêta Mainnet — « Je découvre une idée, je confirme et je signe, Hyperliquid tient mes ordres, je gère mon trade jusqu'à sa clôture » — mandat exécutable du builder (Opus) — révision 3 du 2026-11-16, ratifiée
 
-*Révision 3 du 2026-11-16, **À RATIFIER par Vincent**. Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
+*Révision 3 du 2026-11-16, **RATIFIÉE par Vincent le 2026-11-16** — « Je ratifie le texte du mandat révision 3 à la
+tête 0c7f7ab525916bd6e077cbd4f10262f17e3c40a4 et son enveloppe de construction », avec ses réserves : « La limite au
+carnet reste conditionnée aux preuves prévues. Cette ratification n'accepte pas encore ses risques pour du capital
+réel » ; « Les essais signés et l'ouverture Mainnet gardent leur GO distinct ». Fusionnée sur `main` (`ead8cc7b`,
+#1295) ; le texte ci-dessous est celui de cette tête, seul cet en-tête a changé.*
+
+*Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
 dont elle change l'architecture, la signature, les ordres, la capacité et le budget. Sources : l'étude
 `openinterests-reviews/57-beta-mainnet-cadrage/v8/ETUDE-PARCOURS-STANDARD.md` (sept passes Codex, 4/5), la faisabilité
@@ -8,8 +14,7 @@ exécutée le 2026-11-16 sur Testnet (`…/faisabilite/BILAN-FINAL.md`, dix-neuf
 les relevés du code (`…/v7/`). Base : `main` `79695ab2`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits et
 textes d'interface en anglais.*
 
-**Tant qu'il n'est pas ratifié, ce mandat n'autorise rien. Ratifié, il autorise la construction des deux chantiers du
-§10. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un changement de `deploy/`, une
+**Ratifié, ce mandat autorise la construction des deux chantiers du §10. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un changement de `deploy/`, une
 révision du contrat de capital, l'ouverture de l'adresse au public. Chacun garde sa porte (§12).**
 
 Six mots, dits une fois. **Compte** : une adresse Hyperliquid ; pour l'application, une donnée. **Wallet principal** :
