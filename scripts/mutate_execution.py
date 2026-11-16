@@ -6508,6 +6508,11 @@ ORDER_PATH_MUTATIONS = [
      "what": "L3: the desk keeps the first account that asked for every later request",
      "old": """        return account_files.asking(self.service._momentum)""",
      "new": """        return self.__dict__.setdefault("_first", account_files.asking(self.service._momentum))"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/web_decide.py",
+     "what": "L3: a desk in single mode vouches for a session-mode dashboard's account pages",
+     "old": """                if request.mode() != request.SESSION:
+                    return self._send(409""", "new": """                if False:
+                    return self._send(409"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
      "what": "L3: a request naming no account is answered for the trader's",
      "old": """    if _SERVING.get():

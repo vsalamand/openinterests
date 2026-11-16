@@ -3127,7 +3127,12 @@ def _handler(desk: Desk):
         def _get(self):
             url = urlparse(self.path)
             if url.path == PAGES_PATH:
-                #: SERVED: this request's account is the one the minute's account pages are rendered for
+                #: VOUCHED FOR IN « SESSION » MODE ONLY (Codex adversarial review of aa3c993d): a desk left in « single »
+                #: mode beside a « session » dashboard would answer everyone; else, this request's account is the one
+                #: the minute's account pages are rendered for
+                from openinterests.account import request
+                if request.mode() != request.SESSION:
+                    return self._send(409, {"say": "Not in session mode."})
                 self.send_response(204)
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()

@@ -531,6 +531,15 @@ def test_a_common_page_stays_served_and_single_mode_asks_nothing(dashboard, monk
     assert _page(dashboard.port, "/portfolio/")[0] == 200
 
 
+def test_a_desk_in_single_mode_never_vouches_for_a_session_mode_dashboard(dashboard, monkeypatch):
+    """Codex adversarial review of aa3c993d: two processes, two settings — a dashboard in « session » mode and its desk
+    left in « single » mode answered 204 to everyone. The desk vouches for an account page only in « session » mode."""
+    monkeypatch.setattr(R, "mode", lambda: R.SINGLE)        # the desk's process only: the dashboard reads its own
+    for who in ("B", None, "A"):
+        status, text = _page(dashboard.port, "/portfolio/", dashboard.cookies[who])
+        assert status != 200 and A not in text, (who, status)
+
+
 def test_risk_s_static_fallback_is_never_served_without_the_desk_in_session_mode(dashboard):
     dashboard.handler.api_port = 1                          # the desk down
     for who in ("A", "B", None):
