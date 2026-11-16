@@ -56,7 +56,7 @@ CURRENT, FINAL, SIMULATED = "current", "final", "simulated"
 #: haut gauche portait « PREVIEW », que rien sur l'écran n'expliquait. Il
 #: porte le nom du produit. La nature paper de l'expérience se lit dans
 #: Telegram, où la décision se prend, et dans les journaux.
-MARQUE = "OpenInterests"
+MARQUE = "Open Interests"
 
 #: What closed a trade, in the words of the product.
 #: LE MOTIF DE CLÔTURE NE RÉINTRODUIT PLUS « paper » (Vincent,
@@ -335,7 +335,7 @@ def shell(title, active, body, snap, ctx) -> str:
                    f'href="{ctx["live_href"]}">live dashboard ›</a></span></div>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{h(title)} · OpenInterests</title>
+<title>{h(title)} · Open Interests</title>
 <link rel="stylesheet" href="{FONTS}"><style>{CSS}</style></head>
 <body data-rendered="{0 if ctx.get('fixture') else ctx['rendered']}">
 <div class="wrap">
