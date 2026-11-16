@@ -236,22 +236,32 @@ class Editor:
 
     def catalogue(self) -> dict:
         out, lib = [], {}
-        on = store.following(self.root)
+        on, mine = store.following(self.root), store.owner_asks(self.root)
         for s in store.strategies(self.root):
+            #: A STRATEGY NOT SAVED YET IS ITS OWNER'S WORK (plan A2, lot L3; Codex adversarial review of ff222f8c):
+            #: another account's catalogue is the published one, its ids and names included
+            if not mine and not store.versions(self.root, s["id"]):
+                continue
             if store.simple(self.root, s["id"]):        # the four parts' Builder's (Trade Ideas, lot F)
                 #: THE LIBRARY'S STATES NOW (lot 4): the minute's page corrected at once after a follow or an archive
                 lib[s["id"]] = {"followed": s["id"] in on, "archived": "archived_at" in s}
                 continue
             vs = store.versions(self.root, s["id"])
-            #: A DRAFT IS ITS OWNER'S WORK (plan A2, lot L3): said to its owner only
-            d = store.shown_draft(self.root, s["id"])
+            d = store.draft(self.root, s["id"])             # its owner's only (`store.owner_asks`)
             out.append({"id": s["id"], "name": s["name"], "versions": [v["version"] for v in vs],
                         "running": store.running(self.root).get(s["id"]), "draft": d is not None,
                         "observed": store.observed(self.root).get(s["id"]),
                         "archived": "archived_at" in s})
         return {"strategies": out, "library": lib}
 
+    def _owner(self) -> None:
+        """A STRATEGY'S DRAFT, ITS PREVIEW, ITS SCANS AND WHAT IT PRODUCED ARE ITS OWNER'S (plan A2, lot L3): not found
+        for any other account (`store.owner_asks`)."""
+        if not store.owner_asks(self.root):
+            raise Refused("not found")
+
     def _base(self, ident) -> dict:
+        self._owner()
         d = store.draft(self.root, ident)
         if d is not None:
             return d
@@ -263,6 +273,7 @@ class Editor:
     def draft(self, ident) -> dict:
         """The strategy's draft as it stands, or its latest version to start one from — with
         its words, so the page never words a criterion itself."""
+        self._owner()
         if store.simple(self.root, ident):
             raise Refused("a simple strategy opens in the Builder of its four parts")
         d = store.draft(self.root, ident)
@@ -504,6 +515,7 @@ class Editor:
     def observed(self, ident) -> dict:
         """WHAT THE OBSERVED VERSION PRODUCED since its observation started, newest first, each with its reasons
         in the Builder's words: a plan's passing criteria, or why a market it selected gave none."""
+        self._owner()
         from openinterests.research import activations
         from openinterests.research import observed as obs
         o = activations.observation(self.root, ident)
@@ -543,6 +555,7 @@ class Editor:
         return self.draft(ident)
 
     def scan_state(self, ident) -> dict:
+        self._owner()
         from . import engine
         return {"pending": engine.pending(self.root, ident), "last": engine.last_scan(self.root, ident)}
 
@@ -717,8 +730,7 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             who, refused = request.ask(self.headers, editor.root, kind)
             if refused is not None:
                 return self._send(refused, {"say": "Not signed in." if refused == 401 else "Refused."})
-            owner = request.is_trader(who, editor.root)
-            with af.serving(who), store.viewing(store.USER if owner else str(who)):
+            with af.serving(who):
                 return run()
 
         def do_GET(self):

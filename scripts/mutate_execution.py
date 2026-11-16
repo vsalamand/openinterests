@@ -6522,17 +6522,35 @@ ORDER_PATH_MUTATIONS = [
         type(self)._shared_quote = value"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: the editor serves a request under the trader's account, not the request's",
-     "old": """            with af.serving(who), store.viewing""", "new": """            with af.serving(request.trader(editor.root)), store.viewing"""},
+     "old": """            with af.serving(who):
+                return run()""", "new": """            with af.serving(request.trader(editor.root)):
+                return run()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "L3: another account owns the store's strategies: Edit, Archive, Delete offered and judged its",
+     "old": """    return owner(root, ident) == who and owner_asks(root)""", "new": """    return owner(root, ident) == who"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "L3: the owner's draft is read and rendered for every account",
+     "old": """    return _read(_dir(root, ident) / "draft.json") if owner_asks(root) else None""",
+     "new": """    return _read(_dir(root, ident) / "draft.json")"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "L3: another account, or none, writes the store",
+     "old": """        if not owner_asks(root):
+            raise StoreRefusal("not found")""", "new": """        if False:
+            raise StoreRefusal("not found")"""},
+    {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
+     "what": "L3: a request naming no account is taken for the trader's (fails open)",
+     "old": """(isinstance(who, str) and who.lower() == trader(root))""",
+     "new": """(who is None or who.lower() == trader(root))"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
-     "what": "L3: every account owns the store's strategies",
-     "old": """store.viewing(store.USER if owner else str(who))""", "new": """store.viewing(store.USER)"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
-     "what": "L3: ownership ignores who looks",
-     "old": """    return owner(root, ident) == (who or viewer())""", "new": """    return owner(root, ident) == (who or USER)"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
-     "what": "L3: the owner's draft is said and rendered to every account",
-     "old": """    return draft(root, ident) if viewer() == USER or owns(root, ident) else None""",
-     "new": """    return draft(root, ident)"""},
+     "what": "L3: the editor gives another account a strategy's draft, preview state, scans and production",
+     "old": """        if not store.owner_asks(self.root):
+            raise Refused("not found")""", "new": """        if False:
+            raise Refused("not found")"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "L3: an unsaved strategy's id and name are in another account's catalogue",
+     "old": """            if not mine and not store.versions(self.root, s["id"]):
+                continue""", "new": """            if False:
+                continue"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: the editor's page names the trader's account, not the request's",
      "old": """        ctx = ui.account(account_files.asking(root), lambda: mb_profile.risk_steps(root))""",

@@ -335,9 +335,53 @@ def test_b_follows_for_itself_and_sees_no_owner_s_act(editor_scene):
     a = json.loads((af.account_root(s.base, A) / "strategies" / "following.json").read_text())["following"]
     assert a == ["a-only-strategy"]
     from openinterests.research.strategies import store
-    with store.viewing(B):
+    with af.serving(B):
         assert not store.owns(s.base, s.ident)
-    assert store.owns(s.base, s.ident)
+    with af.serving(A):
+        assert store.owns(s.base, s.ident)
+    assert store.owns(s.base, s.ident)                      # a process's own call: the configured account's
+
+
+@pytest.mark.parametrize("who", (B, None), ids=("another account", "no account"))
+def test_the_store_fails_closed_for_any_request_but_the_trader_s(editor_scene, who):
+    """Security review of ff222f8c: the strategies of today are the configured account's. A request naming another
+    account, or none, reads no draft, no unsaved strategy, and changes nothing — every path through one gate."""
+    from openinterests.research.strategies import editor as ed, momentum, store
+    with af.serving(A):
+        store.edit(editor_scene.base, momentum.ID, rules=store.load(editor_scene.base, momentum.ID, 6), now="2026-11-16T00:00:00.000Z")
+        assert store.draft(editor_scene.base, momentum.ID) is not None
+    e = ed.Editor(editor_scene.base)
+    with af.serving(who):
+        assert store.draft(editor_scene.base, momentum.ID) is None
+        for act in (lambda: store.edit(editor_scene.base, momentum.ID, rules={}, now="2026-11-16T00:00:00.000Z"),
+                    lambda: store.discard(editor_scene.base, momentum.ID),
+                    lambda: store.rename(editor_scene.base, momentum.ID, "B's"),
+                    lambda: store.preview_state(editor_scene.base, momentum.ID)):
+            with pytest.raises(store.StoreRefusal, match="not found"):
+                act()
+        for read in (lambda: e.draft(momentum.ID), lambda: e.observed(momentum.ID), lambda: e.scan_state(momentum.ID)):
+            with pytest.raises(ed.Refused, match="not found"):
+                read()
+        if who is not None:                                 # with none, its follows unreadable: refused at the route
+            assert not e.catalogue()["strategies"][0]["draft"]
+    with af.serving(A):
+        assert store.draft(editor_scene.base, momentum.ID) is not None
+    #: through the routes: B's and nobody's draft read refused, nothing of the draft in the answer
+    for cookie in (editor_scene.cookies["B"], None):
+        status, text = _call(editor_scene.port, GET, f"/api/strategies/{momentum.ID}/draft", cookie=cookie)
+        assert status in (401, 403) and '"draft"' not in text
+
+
+def test_an_unsaved_strategy_is_never_in_another_account_s_catalogue(editor_scene):
+    """Codex adversarial review of ff222f8c: the catalogue listed every identity — an unsaved strategy's id and name."""
+    from openinterests.research.strategies import store
+    with af.serving(A):
+        store.create(editor_scene.base, ident="a-plain-unsaved", name="A plain unsaved", now="2026-11-16T00:00:00.000Z",
+                     rules=store.load(editor_scene.base, editor_scene.ident, 6))
+    got = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
+    assert "a-plain-unsaved" not in got and "A plain unsaved" not in got
+    got = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])[1]
+    assert "a-plain-unsaved" in got
 
 
 # -- the static account pages ------------------------------------------------------------------------------------------
@@ -518,6 +562,7 @@ def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(edito
     for path in ("strategies/library/", "strategies/a-unsaved/", "strategies/a-unsaved/duplicate/", "strategies/"):
         status, text = _call(editor_scene.port, GET, f"/api/strategies/page?path={path}", cookie=editor_scene.cookies["B"])
         assert "A unsaved idea" not in text and "a-unsaved" not in text, (path, status)
+    assert "a-unsaved" not in _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["B"])[1]
     status, text = _call(editor_scene.port, GET, "/api/strategies/page?path=strategies/library/",
                          cookie=editor_scene.cookies["A"])
     assert status == 200 and "A unsaved idea" in text
