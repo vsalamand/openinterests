@@ -46,7 +46,9 @@ MOVES = (
 
 
 class NoAccount(FileNotFoundError):
-    """No account named: no personal file is read or written."""
+    """No account named: no personal file is read or written. A bug, never a missing file: a site that takes any
+    error for « nothing » re-raises it (`unnamed_account`), and its every occurrence is said in the journal."""
+    unnamed_account = True
 
 
 class BareLayout(RuntimeError):
@@ -80,7 +82,11 @@ def named() -> "str | None":
 
 
 def _unnamed(root, net) -> str:
-    """NO ACCOUNT NAMED: no personal file (the one seam the test scenes replace, `tests/conftest.py`)."""
+    """NO ACCOUNT NAMED: no personal file (the one seam the test scenes replace, `tests/conftest.py`) — said at ERROR
+    with where it was asked, so that no reader swallowing it hides it."""
+    import logging
+    logging.getLogger("openinterests.account").error("no account named for a personal file under %s", root,
+                                                     stack_info=True)
     raise NoAccount("no account named: a personal file is read or written for the account a request, a render or a "
                     "process names only")
 

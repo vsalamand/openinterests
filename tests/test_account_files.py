@@ -364,7 +364,7 @@ def test_every_step_reaches_the_disk_before_the_next(tmp_path, monkeypatch):
     copies = [p for p in backup.rglob("*") if p.is_file()]
     assert copies and all(c in before for c in copies)                     # every copy, flushed before any rename
     tmp = pending.with_name(pending.name + ".tmp")
-    assert before.index(tmp) < len(before) - 1 and events[first - 1] == ("sync", pending.parent, True)
+    assert ("sync", pending.parent, True) in events[before.index(tmp) + 1:first]   # the manifest in place, flushed
     assert max(before.index(c) for c in copies) < before.index(tmp)        # the backups, then the manifest
     renames = [i for i, e in enumerate(events) if e[0] == "rename"]
     for i, nxt in zip(renames, renames[1:] + [len(events)]):
@@ -383,6 +383,9 @@ def test_every_new_folder_and_the_record_reach_the_disk_in_order(tmp_path, monke
     if way == "reverse":
         mig.forward(root, "testnet", now_s=0)
     existed = {p for p in tmp_path.rglob("*") if p.is_dir()} | {tmp_path}
+    mine = af.account_root(root, A)
+    live = ({p for old, _new in af.bare(root, data=False) for p in ([old] if old.is_file() else old.rglob("*"))}
+            if way == "forward" else set(mine.rglob("*")))                  # every live file and folder that moves
     pending, events, real_sync, real_replace = af.pending(root), [], mig._fsync, mig.os.replace
     monkeypatch.setattr(mig, "_fsync", lambda p: (events.append(("sync", Path(p), pending.exists())), real_sync(p)))
 
@@ -400,6 +403,9 @@ def test_every_new_folder_and_the_record_reach_the_disk_in_order(tmp_path, monke
     made = [d for d in tmp_path.rglob("*") if d.is_dir() and d not in existed]
     synced = {e[1] for e in events[:renames[0]] if e[0] == "sync"}
     assert all(d.parent in synced for d in made if not d.is_relative_to(root)), "the backup's folders first"
+    #: EVERY LIVE FILE OF THE INVENTORY, AND ITS FOLDERS, ON THE DISK BEFORE THE FIRST RENAME — both directions
+    assert live and all(p in synced for p in live) and all(p.parent in synced for p in live), \
+        sorted(str(p) for p in live if p not in synced or p.parent not in synced)
     record = next(i for i, e in enumerate(events) if e[0] == "sync" and e[1].name.endswith(f".{way}.done.json"))
     assert events[record][2] and events[-1] == ("sync", pending.parent, False) and record < len(events) - 1
 

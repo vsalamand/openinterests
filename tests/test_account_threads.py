@@ -133,3 +133,52 @@ def test_every_thread_pool_and_queue_of_the_services_carries_the_submitter_s_con
            if any(k in line for k in ("Thread(target=", ".submit(", "pool.map(", "_jobs.put("))
            and not any(k in line for k in ("carried(", "copy_context", *LOOPS))]
     assert out == []
+
+
+def test_a_restart_rewrites_an_open_recommendation_card_with_its_account_s_plan_and_risk(tmp_path, sdk_types):
+    """The approval service's start-up recovery runs before any Telegram turn: it names the configured account first
+    (`Service.demarrer`), so an open card is rewritten with its plan and its risk, never as a bare text."""
+    from openinterests.research.machine.l4 import service as S
+    from tests.test_momentum_notify import CHAT, JETON, utc
+    from tests.test_parcours_common import Path_
+    with af.account(SCENE_ACCOUNT):
+        s = Path_(tmp_path)
+        r = s.recs["other"]
+        s.propose()
+        s.tap("o", s.proposal(r["id"])["message_id"], r["id"])
+    card = registry.read(s.tn.sc.approval / "cartes.jsonl")["lines"][-1]["message_id"]
+    shown = s.tn.sc.double.envoyes[card]["text"]
+    assert "Size" in shown and "not set" not in shown
+    sc, tn = s.tn.sc, s.tn
+    sc.service.fermer()
+    sc.service = S.Service({"jeton": JETON, "chat": CHAT, "approbateur": CHAT, "repertoire": str(sc.approval),
+                            "momentum": str(sc.root)}, transport=sc.double, now=lambda: utc(sc.t),
+                           testnet_info=tn.book.http, mainnet_info=tn.main)
+    (sc.root / "testnet").mkdir(exist_ok=True)
+    trader_state = sc.root / "testnet" / "state.json"
+    if not trader_state.exists():
+        trader_state.write_text(json.dumps({"account": SCENE_ACCOUNT}))
+    sc.service.demarrer()                                              # the restart: no account named by any turn
+    assert sc.double.envoyes[card]["text"] == shown
+
+
+def test_an_unnamed_account_is_never_taken_for_a_missing_window(tmp_path, caplog):
+    """A card's window read with no account named is a bug, never « no window »: it is raised, and said in the
+    journal wherever a reader would have swallowed it."""
+    from openinterests.research.machine.l4.reponse import Repondeur
+    from openinterests.research.momentum_breakout import profile
+
+    def window(_proposition):
+        raise af.NoAccount("no account named")
+    me = types.SimpleNamespace(_fenetre=window)
+    import openinterests.research.machine.l4.reponse as R
+    monkey = R.carte_a_la_demande
+    R.carte_a_la_demande = lambda p: True
+    try:
+        with pytest.raises(af.NoAccount):
+            Repondeur._fenetre_de(me, {"intention_id": "x"})
+    finally:
+        R.carte_a_la_demande = monkey
+    with caplog.at_level("ERROR", logger="openinterests.account"):
+        assert profile.read_profile(tmp_path) is None                 # a reader still reads « unknown »…
+    assert any("no account named" in m for m in caplog.messages)       # …and the journal says why

@@ -102,9 +102,13 @@ def _timed(part):
 def render_live(snap, paper_dir) -> None:
     """The pilot's render: the five pages of the live snapshot, now — its capture reads sharing one
     decompression per day file (`capture.memo`)."""
-    from openinterests.research.momentum_breakout import capture
+    from contextlib import nullcontext
+    from openinterests.research.momentum_breakout import account_files, capture
     TIMES.clear()
-    with capture.memo():
+    #: THE RENDER NAMES THE TRADER'S ACCOUNT, ITS FILES WITH IT (plan A2, lot L2) — every verb that renders, `run` and
+    #: `site` alike; none on a bare layout holding data
+    momentum = mb_pages.momentum_root(os.environ)
+    with capture.memo(), account_files.acting(momentum) if momentum else nullcontext():
         _render_live(snap, paper_dir)
     with _timed("spot"):
         refresh_spot()

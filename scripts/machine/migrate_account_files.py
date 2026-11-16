@@ -83,6 +83,21 @@ def _rename(old: Path, new: Path) -> None:
     _fsync(new.parent)
 
 
+def _flush_live(plan) -> None:
+    """EVERY LIVE FILE OF THE INVENTORY ON THE DISK BEFORE ANY RENAME, wherever it is now — its bytes, then each of its
+    folders up to the one its move names: a rename never carries a content the cache still holds."""
+    folders = []
+    for bare, acct, files in plan:
+        for rel in files:
+            top = bare if (bare / rel if rel else bare).exists() else acct
+            f = top / rel if rel else top
+            if f.exists():
+                _fsync(f)
+                folders += [d for d in [f.parent, *f.parent.parents] if d.is_relative_to(top.parent)]
+    for d in sorted(set(folders), key=lambda d: -len(d.parts)):
+        _fsync(d)
+
+
 def _settle(root, net, mine, plan, *, to_account: bool, stamp: str, backup=None) -> list:
     """THE PLANNED MOVES BROUGHT TO ONE SIDE, the manifest — every planned file with its size and sha256 — written and
     flushed before the first rename and removed after the last (outside the root, `account_files.pending`): cut
@@ -97,6 +112,7 @@ def _settle(root, net, mine, plan, *, to_account: bool, stamp: str, backup=None)
     _fsync(tmp)
     os.replace(tmp, p)
     _fsync(p.parent)
+    _flush_live(plan)
     done = []
     for bare, acct, _files in plan:
         src, dst = (bare, acct) if to_account else (acct, bare)

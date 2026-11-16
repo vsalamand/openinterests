@@ -3903,7 +3903,7 @@ def _departures(tree) -> list:"""},
      "new": '                pass'},
     {"property": "L4", "file": SV,
      "what": "la boucle démarre sans reprise",
-     "old": '            self.reprendre()\n            log.info("service prêt',
+     "old": '            self.demarrer()\n            log.info("service prêt',
      "new": '            log.info("service prêt'},
     {"property": "L4", "file": SV,
      "what": "un chat de groupe reçoit une identité par défaut",
@@ -6461,6 +6461,20 @@ ORDER_PATH_MUTATIONS = [
      "old": """    _fsync(record)
     _fsync(p.parent)
     p.unlink()""", "new": """    p.unlink()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "the approval service's start-up recovery runs before its account is named: open cards lose plan and risk",
+     "old": """        with account_files.account(account_files.configured(self._momentum)):
+            return self.reprendre()""", "new": """        if True:
+            return self.reprendre()"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/reponse.py",
+     "what": "an unnamed account is taken for a card without its window",
+     "old": """            if getattr(exc, "unnamed_account", False):
+                raise""", "new": """            if False:
+                raise"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a live file is renamed before its content is on the disk",
+     "old": """    _flush_live(plan)
+    done = []""", "new": """    done = []"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

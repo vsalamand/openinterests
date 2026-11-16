@@ -787,6 +787,15 @@ class Service:
                 break
         return len(lues)
 
+    def demarrer(self) -> dict:
+        """LE DÉMARRAGE (plan A2, lot L2) : aucun départ sur des fichiers personnels laissés à la racine nue, puis la
+        reprise SOUS LE COMPTE CONFIGURÉ — avant tout tour Telegram, elle réécrit les cartes ouvertes avec le plan et le
+        risque de leur compte."""
+        from ...momentum_breakout import account_files
+        account_files.refuse_bare_layout(self._momentum)
+        with account_files.account(account_files.configured(self._momentum)):
+            return self.reprendre()
+
     def executer(self, *, signaux=(signal.SIGTERM, signal.SIGINT)) -> int:
         """Reprendre, puis boucler jusqu'au signal d'arrêt.
 
@@ -798,9 +807,7 @@ class Service:
             signal.signal(s, self.demander_l_arret)
         from ...momentum_breakout import account_files
         try:
-            #: PERSONAL FILES LEFT AT THE BARE ROOT: NO START (plan A2, lot L2)
-            account_files.refuse_bare_layout(self._momentum)
-            self.reprendre()
+            self.demarrer()
             log.info("service prêt — lecture des appuis")
             if self._web_port:
                 from ...momentum_breakout import web_decide

@@ -109,14 +109,15 @@ def main(environ=None) -> int:
     if missing:
         print(f"refused: missing {missing}", file=sys.stderr)
         return 2
-    try:
-        trader = build(environ)
-        #: THE TRADER'S FILES ARE ITS KEY'S ACCOUNT'S (plan A2, lot L2): none read while the bare layout holds any
-        account_files.refuse_bare_layout(environ["OI_MOMENTUM_DIR"], network.current(environ))
-    except (ExecutionRefusal, ValueError, account_files.BareLayout) as exc:
-        print(f"refused: {exc}", file=sys.stderr)
-        return 2
+    #: THE TRADER'S FILES ARE ITS KEY'S ACCOUNT'S (plan A2, lot L2), from its construction to its last cycle
     with account_files.account(environ["HL_ACCOUNT_ADDRESS"]):
+        try:
+            trader = build(environ)
+            #: none read while the bare layout holds any
+            account_files.refuse_bare_layout(environ["OI_MOMENTUM_DIR"], network.current(environ))
+        except (ExecutionRefusal, ValueError, account_files.BareLayout) as exc:
+            print(f"refused: {exc}", file=sys.stderr)
+            return 2
         return _run(trader, environ)
 
 

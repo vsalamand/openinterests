@@ -56,6 +56,21 @@ under one; it is a secret, has no caller since 2026-10-04, and is A5's.
 through `mine(root)`, and `tests/test_account_files.py` fails on any line that names a personal file, or joins one,
 at the bare root.
 
+**What runs before the account is named, per process (Codex review of `4a85a7ef`)** — nothing that touches a
+personal file:
+- approval service: its signal handlers (a flag); the start-up recovery, which rewrites the open cards, now runs under
+  the configured account (`Service.demarrer`), before the first Telegram turn — it ran unnamed before, and an open
+  card was rewritten without its plan and risk; the desk's server thread names each request;
+- trader: the account is named before `build`, so construction, start, cycles and close all run under it;
+- minute render: `paper.render_live` names it for every verb that renders (`run`, `site`), as `main` does for `run`;
+- notifier, engine, markets facts, charts, `campaign_review`, `markets_migrate`: only their environment checks run
+  before `acting(root)`;
+- strategy editor: `main` builds closures only, each request names its account; follow, capture, watch, spot, admin:
+  no personal file. No process registers an `atexit` hook.
+
+An unnamed read is never silent: `account_files._unnamed` logs it at ERROR with its stack, and a site that takes any
+error for « nothing » re-raises it (`NoAccount.unnamed_account`; `l4/reponse.py` `_fenetre_de`).
+
 ## 4. The move
 
 `S/migrate_account_files.py forward|reverse`, run with the writers stopped (Testnet deployment, standing
