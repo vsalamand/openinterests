@@ -125,9 +125,9 @@ said.
 | Toasts | not observed without an account | the standard `sonner` library |
 | Errors in the order form | not observed without an account | not observed |
 
-What we keep from them: dialogs and Connect as above; disabled by opacity. What we keep of our own, validated by
-Vincent: the type scale (15 px body), denser than neither — a change of density is a decision of its own, not made
-here; the 44 px touch height.
+What we take from them: the dialogs and Connect as above; disabled by opacity. What stays ours, validated by
+Vincent: the type scale (15 px body) — both references are denser (12 – 14 px); a change of density is a decision of
+its own, not made here — and the 44 px touch height.
 
 ## 6. How it holds
 
