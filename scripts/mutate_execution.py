@@ -263,6 +263,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_per_request.py",
     #: THE ACCOUNT'S FILES UNDER ITS ADDRESS, THEIR MOVE AND ITS REFUSALS (plan A2, lot L2)
     "tests/test_account_files.py",
+    #: A JOB KEEPS THE ACCOUNT IT WAS SUBMITTED FOR ON ANY THREAD (plan A2, lot L2)
+    "tests/test_account_threads.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6405,6 +6407,32 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "scripts/machine/momentum_trader.py",
      "what": "the trader's cycles name no account: its Profile and its manual trades unread",
      "old": """    with account_files.account(environ["HL_ACCOUNT_ADDRESS"]):""", "new": """    with account_files.account(None):"""},
+    # -- plan A2, lot L2 (Codex review of 1651738e): an interrupted move resumes or rolls back; jobs keep the account
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a move cut midway is not finished by the next forward: both layouts, no recovery",
+     "old": """    if plan is not None:
+        return _settle(root, net, mine, plan, to_account=True)""", "new": """    if False:
+        return _settle(root, net, mine, plan, to_account=True)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a move cut midway is not undone by the next reverse: both layouts, no recovery",
+     "old": """    if plan is not None:
+        return _settle(root, net, mine, plan, to_account=False)""", "new": """    if False:
+        return _settle(root, net, mine, plan, to_account=False)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a resumed move takes over data written after the cut",
+     "old": """    if extra:""", "new": """    if False:"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a finished move leaves its manifest: every start refused for good",
+     "old": """    p.unlink()""", "new": """    pass"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "a process starts on half a move",
+     "old": """    if pending(root).is_file():""", "new": """    if False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "a job run on another thread loses the account it was submitted for",
+     "old": """    return lambda *a, **kw: ctx.copy().run(fn, *a, **kw)""", "new": """    return fn"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/chart.py",
+     "what": "a card opened before its chart is sent on the drawer's thread without its account",
+     "old": """        self._jobs.put((carried(self._card), then))""", "new": """        self._jobs.put((self._card, then))"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

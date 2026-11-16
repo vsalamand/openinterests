@@ -1224,25 +1224,30 @@ class CardDrawer:
         self._thread = None
 
     def defer(self, then) -> None:
-        """`then(why)` runs under the lock once the drawing ended — `why` None, or why it failed."""
+        """`then(why)` runs under the lock once the drawing ended — `why` None, or why it failed —, both IN THE
+        CONTEXT IT WAS DEFERRED FROM: the account whose card it is (plan A2, lot L2), never the worker's none."""
         import threading
+        from .account_files import carried
         if self._thread is None:
             self._thread = threading.Thread(target=self._run, name="card-drawer", daemon=True)
             self._thread.start()
-        self._jobs.put(then)
+        self._jobs.put((carried(self._card), then))
+
+    def _card(self, then) -> None:
+        why = None
+        try:
+            self._draw()
+        except Exception as exc:                        # noqa: BLE001 — said by the card's sending
+            why = f"{type(exc).__name__}: {exc}"[:200]
+        with self._lock:
+            then(why)
 
     def _run(self) -> None:
         import logging
         while True:
-            then = self._jobs.get()
+            card, then = self._jobs.get()
             try:
-                why = None
-                try:
-                    self._draw()
-                except Exception as exc:                # noqa: BLE001 — said by the card's sending
-                    why = f"{type(exc).__name__}: {exc}"[:200]
-                with self._lock:
-                    then(why)
+                card(then)
             except Exception as exc:                    # noqa: BLE001 — the worker never dies on one card
                 logging.getLogger("openinterests.approval").error("a card after its drawing: %s: %s",
                                                                   type(exc).__name__, exc)

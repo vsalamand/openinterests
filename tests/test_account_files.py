@@ -254,3 +254,66 @@ def test_the_trader_names_its_key_s_account_for_every_cycle(tmp_path, monkeypatc
     with pytest.raises(KeyboardInterrupt):
         script.main(env)
     assert seen == [A, A] and af.named() is None
+
+
+# -- an interrupted move: its manifest resumes it or rolls it back ---------------------------------------------------
+
+class Cut(Exception):
+    """The k-th rename fails: the machine stopped there."""
+
+
+def _cut_at(monkeypatch, mig, k):
+    done, real = [], mig._rename
+
+    def rename(old, new):
+        if len(done) + 1 == k:
+            raise Cut(k)
+        done.append(old)
+        real(old, new)
+    monkeypatch.setattr(mig, "_rename", rename)
+    return lambda: monkeypatch.setattr(mig, "_rename", real)
+
+
+N_MOVES = 11                                         # the personal entries of `_bare_layout`
+
+
+@pytest.mark.parametrize("way", ["forward", "reverse"])
+def test_a_move_cut_after_any_rename_resumes_or_rolls_back_byte_for_byte(tmp_path, monkeypatch, way):
+    mig = _script("migrate_account_files")
+    for k in range(1, N_MOVES + 1):
+        for finish in ("forward", "reverse"):
+            root = tmp_path / f"{k}-{finish}" / "momentum-breakout"
+            original = _bare_layout(root)
+            if way == "reverse":
+                mig.forward(root, "testnet", now_s=0)
+            start = _tree(root)
+            heal = _cut_at(monkeypatch, mig, k)
+            with pytest.raises(Cut):
+                getattr(mig, way)(root, "testnet", now_s=0)
+            heal()
+            assert af.pending(root).is_file() and (k == 1 or _tree(root) != start)
+            with pytest.raises(af.BareLayout, match="interrupted"):           # no process starts on half a move
+                af.refuse_bare_layout(root)
+            getattr(mig, finish)(root, "testnet", now_s=60)
+            assert not af.pending(root).exists()
+            if finish == "reverse":
+                assert _tree(root) == original, (k, way)
+            else:
+                assert not af.bare(root) and sorted(_tree(root).values()) == sorted(original.values()), (k, way)
+                af.refuse_bare_layout(root)                                   # the services start again
+
+
+def test_an_interrupted_move_still_refuses_data_it_did_not_plan(tmp_path, monkeypatch):
+    mig = _script("migrate_account_files")
+    root = tmp_path / "momentum-breakout"
+    _bare_layout(root)
+    heal = _cut_at(monkeypatch, mig, 4)
+    with pytest.raises(Cut):
+        mig.forward(root, "testnet", now_s=0)
+    heal()
+    (root / "testnet" / "web-spot.json").write_text("{}")                     # an old writer ran after the cut
+    cut = _tree(root)
+    for way in ("forward", "reverse"):
+        with pytest.raises(mig.Refused, match="not in the interrupted move"):
+            getattr(mig, way)(root, "testnet", now_s=60)
+    assert _tree(root) == cut and af.pending(root).is_file()

@@ -64,3 +64,28 @@ authorization): renames each bare file into the account's folder after a sha256-
 above refuses to start while the bare layout holds any data (`account_files.refuse_bare_layout`): both layouts — the
 plan's case — and also the move forgotten, which would otherwise run on an empty Profile, write the account's first
 files and leave the move facing both layouts.
+
+**An interrupted move** (Codex review of `1651738e`): the planned moves are written to a manifest outside the root,
+beside the backups (`account_files.pending`: `<root>/../account-migration/<root name>.pending.json`), before the first
+rename, and removed after the last. While it exists no process starts. The next `forward` finishes exactly those
+moves; the next `reverse` undoes them, whichever way the cut move was going; data in either layout that the manifest
+does not name (an old writer run after the cut) is refused.
+
+## 5. The threads, pools and queues that run a job later
+
+A thread, a pool's worker or a queue's consumer starts with no account; each mechanism below carries the context the
+job was submitted in (`account_files.carried`, or `contextvars.copy_context()` at submission), or names the account
+per request. `tests/test_account_threads.py` runs a job under one account on each, and fails on any new
+`Thread(target=…)`, `.submit(`, `pool.map(` or worker queue that does not carry it.
+
+| Mechanism | Where | Carries |
+|---|---|---|
+| The card drawer's queue and thread (a card opened before its chart) | `MB/chart.py` `CardDrawer.defer` ← `R/machine/l4/service.py:269` `_differer` | `carried(self._card)` at `defer` — **the defect the review found**: the deferred card read no account's events and never left |
+| The desk's background jobs | `MB/web_decide.py:1113` `Desk._background` | `copy_context()` (lot L1) |
+| The desk's warm pool | `MB/web_decide.py:1128` `Desk.warm` | `copy_context()` per job |
+| The desk's page reads | `MB/web_decide.py:1174` `Desk._prime` | `copy_context()` per read |
+| The book's reads | `MB/trades.py:220` `book` | `copy_context()` per read |
+| The assisted prices' candle reads (editor) | `R/strategies/manual_assist.py:45` | `carried(…)` in `pool.map` (market data only, carried for the family) |
+| The desk's HTTP server threads | `MB/web_decide.py` `API.handle_one_request` | names `desk._account()` per request |
+| The editor's HTTP server threads | `R/strategies/editor.py` `API.handle_one_request` | names `configured(root)` per request |
+| The Telegram responder, the notifiers, the engine, the render | their process's main thread | named at their entry (§3) |

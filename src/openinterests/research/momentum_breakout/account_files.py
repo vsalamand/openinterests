@@ -66,6 +66,15 @@ def account(address, risk_steps=None):
         _ACCOUNT.reset(token)
 
 
+def carried(fn):
+    """`fn` AS SUBMITTED NOW, RUN LATER ON ANY THREAD (Codex review of 1651738e): a thread, a pool's worker, a queue's
+    consumer starts with no account; this runs `fn` in a copy of the submitter's context, a fresh copy per call — a
+    pool may run it on several threads at once."""
+    import contextvars
+    ctx = contextvars.copy_context()
+    return lambda *a, **kw: ctx.copy().run(fn, *a, **kw)
+
+
 def named() -> "str | None":
     return _ACCOUNT.get()[0]
 
@@ -121,10 +130,19 @@ def accounts_with_data(root, net: "str | None" = None) -> list:
     return sorted(p for p in d.iterdir() if _has_data(p)) if d.is_dir() else []
 
 
+def pending(root) -> Path:
+    """AN INTERRUPTED MOVE'S MANIFEST, outside the live root, beside the backups: its planned moves, kept from before the
+    first rename until after the last (`scripts/machine/migrate_account_files.py`)."""
+    return Path(root).parent / "account-migration" / f"{Path(root).name}.pending.json"
+
+
 def refuse_bare_layout(root, net: "str | None" = None) -> None:
     """A PROCESS REFUSES TO START WHILE THE BARE LAYOUT HOLDS DATA — both layouts at once (a move half done, an old
     writer run after it: which file is the account's is unknown), and the move forgotten: a process run then would read
     an empty Profile and write the account's first files, and the move would then meet both layouts."""
+    if pending(root).is_file():
+        raise BareLayout(f"a move of the account's files was interrupted ({pending(root)}): run "
+                         "scripts/machine/migrate_account_files.py forward to finish it, or reverse to undo it")
     left, moved = bare(root, net), accounts_with_data(root, net)
     if left:
         raise BareLayout(f"personal files at the bare root ({', '.join(str(p) for p, _ in left[:3])})"
