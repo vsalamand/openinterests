@@ -107,3 +107,14 @@ def test_portfolio_s_figures_are_the_render_s_own(monkeypatch):
     t2.join(5)
     assert out["a"] == ("HEAD:ta", "STATS:ta")
     assert portfolio_page.HEAD == "" and portfolio_page.VALUE is None
+
+
+def test_portfolio_s_figures_end_with_their_render(monkeypatch):
+    """In the same thread: once the render's `scope` is left, Portfolio reads no figure of it any more."""
+    monkeypatch.setattr(portfolio_page, "reads", lambda root, address, now_ms, read=None: {
+        "portfolio": None, "state": None, "fills": None, "funding": None, "spot": None})
+    monkeypatch.setattr(portfolio_page, "head", lambda portfolio, state, now_ms: "HEAD:A")
+    monkeypatch.setattr(portfolio_page, "stats", lambda *a: "STATS:A")
+    with portfolio_page.scope("r", A, now_ms=1):
+        assert portfolio_page.HEAD == "HEAD:A"
+    assert portfolio_page.HEAD == "" and portfolio_page.STATS == "" and portfolio_page.NOW_MS is None
