@@ -398,6 +398,15 @@ def test_an_account_page_asked_in_another_form_is_refused_without_its_session(da
         assert status == code and A not in text, (who, path, status, text[:200])
 
 
+def test_a_head_request_says_nothing_of_an_account_page(dashboard):
+    """HEAD is answered by the base class beside GET: its length and its date are an account page's too."""
+    for who in ("B", None):
+        c = http.client.HTTPConnection("127.0.0.1", dashboard.port, timeout=20)
+        c.request("HEAD", "/portfolio/", headers={"Cookie": dashboard.cookies[who]} if who else {})
+        r = c.getresponse()
+        assert r.status != 200 and r.getheader("Last-Modified") is None
+
+
 @pytest.mark.parametrize("path", PUBLIC + ("//index.html", "/./strategies/library/", "/%69ndex.html"))
 def test_a_public_page_is_served_without_a_session_in_any_form(dashboard, path):
     assert _page(dashboard.port, path)[0] == 200

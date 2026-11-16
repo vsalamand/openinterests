@@ -285,6 +285,13 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         return super().do_GET()
 
+    def do_HEAD(self):
+        """IN « SESSION » MODE, NO HEAD (plan A2, lot L3): the base class would answer it beside the account check — an
+        account page's length and date."""
+        if _session_mode():
+            return self.send_error(405)
+        return super().do_HEAD()
+
     def do_POST(self):
         if self.path.startswith("/api/"):
             return self._forward("POST")

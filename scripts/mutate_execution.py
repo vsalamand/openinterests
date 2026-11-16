@@ -6550,6 +6550,11 @@ ORDER_PATH_MUTATIONS = [
      "old": """        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):""",
      "new": """        if _session_mode() and self._site_file().startswith(("portfolio/", "trade/")):"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a HEAD request is answered beside the account check",
+     "old": """        if _session_mode():
+            return self.send_error(405)""", "new": """        if False:
+            return self.send_error(405)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: the minute's Risk is served in session mode when the desk is down",
      "old": """            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")""",
      "new": """            static = "/portfolio/risk/" + (m.group(1) or "")"""},
