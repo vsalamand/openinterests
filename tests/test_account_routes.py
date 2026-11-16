@@ -342,7 +342,7 @@ def dashboard(tmp_path, desk_scene):
     import functools
     D = _dashboard_module()
     site = tmp_path / "site"
-    for p in STATIC + ("/portfolio/risk/", "/index.html"):
+    for p in STATIC + ("/portfolio/risk/", "/scan-1.html", "/charts/p1-pre.png") + PUBLIC:
         f = site / p.lstrip("/") / ("index.html" if p.endswith("/") else "")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(f"<!doctype html><p>{A} page of A")
@@ -369,14 +369,38 @@ def _page(port, path, cookie=None):
     return r.status, r.read().decode("utf-8", "replace")
 
 
-@pytest.mark.parametrize("path", STATIC)
+@pytest.mark.parametrize("path", STATIC + ("/scan-1.html", "/charts/p1-pre.png"))
 def test_each_static_account_page_is_its_account_s_only(dashboard, path):
-    assert dashboard.D.ACCOUNT_PAGE.match(path)
+    """DENY BY DEFAULT: every file of the site but the public ones is the trader's account's."""
     for who, code in (("B", 403), (None, 401)):
         status, text = _page(dashboard.port, path, dashboard.cookies[who])
         assert status == code and A not in text, (who, status, text[:200])
     status, text = _page(dashboard.port, path, dashboard.cookies["A"])
     assert status == 200 and A in text
+
+
+#: THE ONE ACCOUNT PAGE ASKED IN EVERY FORM A SERVER RESOLVES TO THE SAME FILE (security review of 93c136a0): doubled,
+#: dotted and climbing segments, a letter or a slash escaped, the query — and the letters' case, which this Mac's disk
+#: ignores
+BYPASSES = ("//portfolio/", "/./portfolio/", "/x/../portfolio/", "/%70ortfolio/", "/portfolio%2Findex.html",
+            "/portfolio/./journal/", "//trade/12/", "/%74rade-p1.html", "/portfolio/?x=/index.html",
+            "/PORTFOLIO/", "/Portfolio/Journal/", "/strategies/momentum-breakout-swing/SIMPLE/", "/oi.css/../portfolio/")
+#: THE PUBLIC FILES: Markets, its palette's markets, the style and the script, Ideas, the library, a strategy's page
+PUBLIC = ("/index.html", "/screener.html", "/oi.css", "/oi.js", "/search.json", "/strategies/",
+          "/strategies/library/", "/strategies/new/", "/strategies/momentum-breakout-swing/",
+          "/strategies/momentum-breakout-swing/duplicate/")
+
+
+@pytest.mark.parametrize("path", BYPASSES)
+def test_an_account_page_asked_in_another_form_is_refused_without_its_session(dashboard, path):
+    for who, code in (("B", 403), (None, 401)):
+        status, text = _page(dashboard.port, path, dashboard.cookies[who])
+        assert status == code and A not in text, (who, path, status, text[:200])
+
+
+@pytest.mark.parametrize("path", PUBLIC + ("//index.html", "/./strategies/library/", "/%69ndex.html"))
+def test_a_public_page_is_served_without_a_session_in_any_form(dashboard, path):
+    assert _page(dashboard.port, path)[0] == 200
 
 
 def test_a_common_page_stays_served_and_single_mode_asks_nothing(dashboard, monkeypatch):
@@ -392,6 +416,23 @@ def test_risk_s_static_fallback_is_never_served_without_the_desk_in_session_mode
         status, text = _page(dashboard.port, "/portfolio/risk/", dashboard.cookies[who])
         assert status in (502, 503) and A not in text
     assert _page(dashboard.port, "/portfolio/", dashboard.cookies["A"])[0] == 503
+
+
+def test_a_route_the_table_does_not_name_is_not_found(desk_scene, monkeypatch):
+    """Fail closed: a route dispatched in the code but missing from the table is answered by no one."""
+    monkeypatch.delitem(W.ROUTES, (GET, W.STATE_PATH))
+    assert _call(desk_scene.port, GET, f"{W.STATE_PATH}?plan={desk_scene.pid}", cookie=desk_scene.cookies["A"])[0] == 404
+
+
+def test_a_request_naming_no_account_is_never_given_the_trader_s(tmp_path):
+    from openinterests.research.momentum_breakout import network
+    (tmp_path / network.current()).mkdir(parents=True)
+    (tmp_path / network.current() / "state.json").write_text(json.dumps({"account": A}))
+    assert af.asking(tmp_path) == A                         # the process's own call: the configured account
+    with af.serving(None):
+        assert af.asking(tmp_path) is None
+    with af.serving(B):
+        assert af.asking(tmp_path) == B
 
 
 def test_the_dashboard_reads_the_seam_s_mode_variable():

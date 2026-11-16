@@ -37,10 +37,14 @@ _GZIPPED: dict = {}
 MODE_ENV, SESSION = "OI_ACCOUNT_MODE", "session"
 #: WHERE THE DESK SAYS WHETHER THE MINUTE'S ACCOUNT PAGES ARE THIS REQUEST'S: 204 they are, 401 or 403 they are not
 PAGES_PATH = "/api/account/pages"
-#: THE MINUTE'S PAGES OF THE ACCOUNT: Portfolio and all under it (the Journal, Risk, Settings), a trade's page and its
-#: former addresses (`trade-…`, `order-…`, `fiche-…`, `rec-…`, `plan-…`), a strategy's Builder — its owner's draft
-ACCOUNT_PAGE = re.compile(r"^/(?:portfolio(?:[/?#]|$)|trade/|(?:trade|order|fiche|rec|plan)-[^/]*\.html"
-                          r"|strategies/[a-z0-9-]+/simple/)")
+#: WHAT ANYONE IS SERVED IN « SESSION » MODE — DENY BY DEFAULT: judged on the file the server would send, its path
+#: under the site once resolved (`_site_file`), never on the address as asked (security review of 93c136a0: `//`, `.`,
+#: `..`, an escaped letter or slash, a letter's case reached Portfolio past a pattern). Markets, its palette's markets,
+#: the style and the script, Ideas, the library, a strategy's page and its copy — their account values leave in A3;
+#: every other file (Portfolio, the Journal, Risk, Settings, a trade's page and its former addresses, a Builder, a
+#: scan, a chart…) is the trader's account's
+PUBLIC = re.compile(r"(?:index|screener)\.html|oi\.css|oi\.js|search\.json"
+                    r"|strategies/(?:[a-z0-9-]+/(?:duplicate/)?)?index\.html")
 
 
 def _session_mode() -> bool:
@@ -162,6 +166,15 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
         return True
 
+    def _site_file(self) -> str:
+        """THE FILE THIS REQUEST WOULD BE SENT, under the site, in ONE canonical form: the base class's own resolution
+        (`translate_path`: the query and the fragment dropped, escapes undone, empty, `.` and `..` segments dropped), a
+        folder its index.html."""
+        p = self.translate_path(self.path)
+        if os.path.isdir(p):
+            p = os.path.join(p, "index.html")
+        return os.path.relpath(p, self.directory).replace(os.sep, "/")
+
     def _account_page_refused(self) -> bool:
         """IN « SESSION » MODE, A MINUTE'S ACCOUNT PAGE IS SERVED TO ITS ACCOUNT ONLY (plan A2, lot L3): the desk judges
         the request's session (`PAGES_PATH`); refused — its 401 or 403, or 503 when the desk cannot say — the refusal
@@ -254,10 +267,6 @@ class Handler(SimpleHTTPRequestHandler):
             static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")
             self.path = "/api/page/risk?which=" + ("set" if m.group(1) else "risk") + (f"&{m.group(2)}" if m.group(2) else "")
             return self._forward("GET", fallback=static)
-        if _session_mode() and ACCOUNT_PAGE.match(self.path):
-            self._no_store = True
-            if self._account_page_refused():
-                return None
         if self.strategies_port and _STRATEGY_PAGE.match(self.path) and self._strategy_page():
             return None
         #: A FORMER ADDRESS (Telegram's older links) leads to its object's address now — before any file left there
@@ -268,6 +277,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return None
+        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):
+            self._no_store = True
+            if self._account_page_refused():
+                return None
         if self._static_gzipped():
             return None
         return super().do_GET()

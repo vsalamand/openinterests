@@ -6539,7 +6539,16 @@ ORDER_PATH_MUTATIONS = [
      "new": """        ctx = ui.account(account_files.configured(root), lambda: mb_profile.risk_steps(root))"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: the minute's account pages are served to any session",
-     "old": """        if _session_mode() and ACCOUNT_PAGE.match(self.path):""", "new": """        if False:"""},
+     "old": """        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):""", "new": """        if False:"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a static file is judged on the address as asked, not on the file it resolves to",
+     "old": """        p = self.translate_path(self.path)
+        if os.path.isdir(p):""", "new": """        p = os.path.join(self.directory, self.path.split("?")[0].lstrip("/"))
+        if os.path.isdir(p):"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "L3: a static file is public unless named an account's (allow by default)",
+     "old": """        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):""",
+     "new": """        if _session_mode() and self._site_file().startswith(("portfolio/", "trade/")):"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: the minute's Risk is served in session mode when the desk is down",
      "old": """            static = None if _session_mode() else "/portfolio/risk/" + (m.group(1) or "")""",
