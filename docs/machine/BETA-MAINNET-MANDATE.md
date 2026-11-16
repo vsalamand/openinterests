@@ -1,10 +1,19 @@
-# Bêta Mainnet — « Je découvre une idée, je confirme et je signe, Hyperliquid tient mes ordres, je gère mon trade jusqu'à sa clôture » — mandat exécutable du builder (Opus) — révision 3 du 2026-11-16, ratifiée
+# Bêta Mainnet — « Je découvre une idée, je confirme et je signe, Hyperliquid tient mes ordres, je gère mon trade jusqu'à sa clôture » — mandat exécutable du builder (Opus) — révision 3 du 2026-11-16, ratifiée ; complément 3.1 à ratifier
 
 *Révision 3 du 2026-11-16, **RATIFIÉE par Vincent le 2026-11-16** — « Je ratifie le texte du mandat révision 3 à la
 tête 0c7f7ab525916bd6e077cbd4f10262f17e3c40a4 et son enveloppe de construction », avec ses réserves : « La limite au
 carnet reste conditionnée aux preuves prévues. Cette ratification n'accepte pas encore ses risques pour du capital
 réel » ; « Les essais signés et l'ouverture Mainnet gardent leur GO distinct ». Fusionnée sur `main` (`ead8cc7b`,
 #1295) ; le texte ci-dessous est celui de cette tête, seul cet en-tête a changé.*
+
+*Complément 3.1 du 2026-11-16, **À RATIFIER** : la règle de parité fonctionnelle et ses écarts (§2) ; les stratégies
+personnelles, privées par défaut et publiables, dans la bêta (§4.4) ; « Move target » rendu pendant un remplissage
+partiel (§6.3) ; la Target au marché ou à cours limité, à décider après la première porte d'essais (§2, §6.3) ;
+leurs renvois aux §1, §3, §10, §11, §13. Demandé par Vincent après la ratification : « Je souhaite
+conserver la création de stratégies dans la première bêta. Le Builder fait partie du produit dont nous voulons valider
+la demande » ; « Je souhaite conserver la parité fonctionnelle avec le produit actuel. La bêta multi-utilisateur ne
+doit pas introduire de retraits de fonctionnalités sans raison valable explicitée et validée par moi. » Rien d'autre
+de la révision 3 ne change. Relevé : `openinterests-reviews/57-beta-mainnet-cadrage/v10/RELEVE-STRATEGIES.md`.*
 
 *Rédigée par Fable. Elle **remplace** la révision 2 (lisible dans
 l'historique Git de ce fichier), dont elle garde les parcours, les stratégies, l'adresse publique et les portes, et
@@ -14,7 +23,8 @@ exécutée le 2026-11-16 sur Testnet (`…/faisabilite/BILAN-FINAL.md`, dix-neuf
 les relevés du code (`…/v7/`). Base : `main` `79695ab2`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits et
 textes d'interface en anglais.*
 
-**Ratifié, ce mandat autorise la construction des deux chantiers du §10. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un changement de `deploy/`, une
+**Ratifié, ce mandat autorise la construction des deux chantiers du §10 ; le complément 3.1 n'autorise rien tant
+qu'il n'est pas ratifié. Il n'autorise jamais à lui seul : un ordre Mainnet, un essai signé, un achat, un changement de `deploy/`, une
 révision du contrat de capital, l'ouverture de l'adresse au public. Chacun garde sa porte (§12).**
 
 Six mots, dits une fois. **Compte** : une adresse Hyperliquid ; pour l'application, une donnée. **Wallet principal** :
@@ -40,35 +50,60 @@ aucune clé et ne décide rien en son absence. La bêta sert à valider la deman
 |---|---|
 | *(2026-11-12)* Bêta Mainnet pour valider la demande ; Testnet pour les vérifications internes ; le wallet que la personne possède déjà ; mode unifié inclus ; analytics reportée ; l'acceptation du risque Mainnet est une décision explicite avant l'ouverture | §0, §8, §12 |
 | *(2026-11-13)* Une stratégie appartient à un utilisateur, Vincent par défaut ; *(2026-11-15)* le champ propriétaire actuel n'est pas une identité | §4.4 |
+| *(2026-11-16, complément 3.1)* **Parité fonctionnelle avec le produit actuel** : aucun retrait de fonctionnalité sans raison explicitée et validée par lui | §2 |
+| *(2026-11-16, complément 3.1)* La création, la duplication, la modification et l'activation de stratégies personnelles sont dans la bêta, avec le Builder existant ; privées par défaut ; leur propriétaire peut les rendre publiques : les autres les consultent, les suivent et les dupliquent ; les notifications personnelles restent reportées | §4.4 |
 | *(2026-11-14 et 15)* Strategies pour découvrir, Asset pour examiner et confirmer ; « Copy trade » ; retour sur la même idée | §3 |
 | *(2026-11-16)* « Je ne retiens pas comme direction durable une copie complète de l'application par compte » ; deux chantiers ; données et calculs mutualisés | §4, §10 |
 | *(2026-11-16)* « Je ne retiens pas par défaut un serveur qui continue à trader en l'absence de l'utilisateur » ; le parcours standard complet ; aucune fonction de gestion manuelle retirée | §0, §6 |
 | *(2026-11-16)* Ni clé principale reçue, ni clé d'agent exportable gardée sur notre VPS | §5 |
 | *(2026-11-16)* Optimiser l'expérience de base — références : l'app de Hyperliquid, Fomo, pump.fun —, pas les cas rares ; une activation, puis plus aucune signature demandée | §5, §6 |
 | *(2026-11-16)* « Je retiens 180 jours pour l'agent nommé, avec expiration et révocation accessibles dans le parcours » | §5 |
-| *(2026-11-16)* Pendant qu'une limite n'est remplie qu'en partie : « Cancel » et « Close » seulement ; « Move stop » et « Reduce » reviennent une fois le reste annulé | §6.3 |
+| *(2026-11-16)* Pendant qu'une limite n'est remplie qu'en partie : « Move stop » et « Reduce » sont refusés et reviennent une fois le reste annulé | §6.3 |
 | *(2026-11-16)* Le wallet existant d'abord ; l'inscription et la création d'un wallet avec Privy ensuite | §2, §5 |
 | *(2026-11-16)* Le domaine ouvre Strategies › Ideas sans connexion ni vitrine ; le nom se choisit avant la configuration finale ; aucun achat ni ouverture sans son accord | §9.1, §12 |
 | *(2026-11-16)* L'organisation cible du code, par migration des composants touchés ; découpage laissé au builder | §10.3 |
 
-## 2 · Ce qui n'est pas dans la bêta
+## 2 · La parité avec le produit actuel, et ses écarts
 
-- **Tout automatisme de notre serveur** : finir un ordre quand son idée se termine ou que sa validité passe, reposer
-  une Target en limite, réparer une protection, fermer d'urgence, entrer à la clôture d'une bougie, sortir sur une
-  règle de temps ou de thèse. Ce que l'on y perd est dit au §6.7.
-- La copie automatique d'un trader ; une signature déléguée hors connexion (elle confierait à notre serveur le plein
-  pouvoir d'agent : aucun service ne sait restreindre un ordre Hyperliquid par son contenu).
-- **L'inscription et la création d'un wallet avec Privy** : c'est l'étape suivante (Vincent), pour qu'une personne
-  sans wallet rejoigne simplement le produit. Elle ne se construit pas maintenant et ne complique pas la première
-  version ; ce que la première version garde pour ne pas refaire le trading est au §5.
-- Le dépôt par carte, le dépôt et le retrait dans l'app (liens vers Hyperliquid) ; WalletConnect ; Telegram par
-  utilisateur et toute notification aux utilisateurs ; la création de stratégies par chaque utilisateur (§4.4) ;
-  portfolio margin et sous-comptes (refusés avec leur raison) ; un audit externe ; analytics ; les frais de l'app ; un
-  site vitrine et le référencement ; un engagement de disponibilité.
+**La règle** (Vincent, 2026-11-16). Tout ce que le produit d'aujourd'hui permet, la bêta le permet à chaque
+utilisateur. Un retrait n'existe que s'il est dans le tableau ci-dessous, avec sa raison et la décision de Vincent ;
+un retrait qui n'y est pas est un défaut. **UX-B1 porte un inventaire de parité** : chaque écran validé, comparé
+élément par élément à sa maquette ; toute différence y est nommée.
+
+| Écart avec le produit actuel | Raison | Statut |
+|---|---|---|
+| **Aucun automatisme de notre serveur** : il ne retire plus un ordre limite quand son idée se termine, que sa validité passe ou que le prix a touché la Target avant le remplissage ; il ne répare plus une protection, ne referme plus d'urgence | Il faudrait une clé chez nous qui trade en l'absence de l'utilisateur | **Décidé** par Vincent le 2026-11-16 ; ce que l'on y perd est au §6.7 |
+| Aucune notification aux utilisateurs — idées, vie du trade | Un canal par utilisateur est un chantier à part | **Décidé** le 2026-11-16 : « les notifications personnelles restent reportées » |
+| Pendant qu'une limite n'est remplie qu'en partie : « Move stop » et « Reduce » refusés jusqu'à la fin de l'entrée | Le cas le plus rare et le plus coûteux à tenir vrai sans serveur | **Décidé** le 2026-11-16 |
+| Les utilisateurs de la bêta ne tradent pas sur Testnet | Bêta Mainnet ; Testnet pour les vérifications internes | **Décidé** le 2026-11-12 |
+| « Enable trading » à refaire au bout de 180 jours | Le maximum de Hyperliquid pour un agent nommé | **Décidé** le 2026-11-16 |
+| La Target sort au marché au lieu de reposer en limite au carnet | Une vente en limite ordinaire sans position est refusée par Hyperliquid (essai du 2026-11-12), et la poser après le remplissage demanderait un automatisme. **Cela n'écarte pas la prise de profit à cours limité que Hyperliquid propose**, jamais essayée ici | **À décider après la première porte d'essais** (§6.3), qui compare cette prise de profit à cours limité au comportement d'aujourd'hui. D'ici là, ni l'exception ni la parité ne sont acquises ; la construction ne fige pas le type de la Target |
+| Sur une limite remplie en partie, la Target n'est pas active tant que l'ordre est incomplet (aujourd'hui le négociant l'agrandit à chaque remplissage) | Une Target posée sans position pourrait emporter le stop avant le premier remplissage (§6.3) | **À valider.** Recommandé : l'exception, jusqu'au résultat des essais du §6.3 |
+| Plus de fermeture préventive quand la liquidation passe avant le stop après le remplissage | Automatisme ; le contrôle reste fait avant l'envoi, en marge isolée | **À valider.** Recommandé : l'exception |
+| Page fermée, le journal d'un trade est rapproché à l'heure, pas à l'instant | Conséquence de l'absence de négociant ; page ouverte, il est immédiat | **À valider.** Recommandé : l'exception |
+| Un nombre borné de stratégies par compte, et de stratégies actives | La passe horaire a un délai ; rien de tel n'existe aujourd'hui | **À valider.** Recommandé : l'exception, les nombres étant arrêtés sur la mesure (§4.4) |
+| « Move target » refusé pendant un remplissage partiel — écrit dans la révision 3 par extension, sans décision de Vincent | Aucune : modifier une Target attachée encore en attente est accepté par Hyperliquid (essai du 2026-11-16) | **Corrigé par ce complément : la parité.** « Move target » reste offert (§6.3) |
+
+**Ne sont pas des retraits** : les stratégies composées de l'ancien Builder, leur scan, leurs enregistrements observés,
+leurs recommandations approuvées dans Telegram, l'entrée à la clôture d'une bougie et les sorties sur règle — en pause
+dans le parcours depuis le 2026-11-03 (décision de Vincent), leur code est conservé ; le minimum de 10 $ d'un ordre,
+qui est celui de Hyperliquid ; un aperçu du Builder à la fois, déjà vrai aujourd'hui. **Le compte de Vincent ne perd
+rien** : le négociant actuel et ses messages Telegram continuent de le servir tant qu'il ne décide pas de basculer.
+
+**Ce qui n'a jamais été dans le produit, et n'entre pas dans la bêta** : la copie automatique d'un trader ; une
+signature déléguée hors connexion ; l'inscription et la création d'un wallet avec Privy — **l'étape suivante**
+(Vincent), pour qu'une personne sans wallet rejoigne simplement le produit ; ce que la première version garde pour ne
+pas refaire le trading est au §5 ; le dépôt par carte, le dépôt et le retrait dans l'app (liens vers Hyperliquid) ;
+WalletConnect ; portfolio margin et sous-comptes (refusés avec leur raison) ; un audit externe ; la mesure d'audience
+du produit (« analytics », reportée le 2026-11-12) — **pas** les statistiques et la courbe de Portfolio, qui existent
+et sont conservées pour chaque compte (Trades, Fees, Funding, variation du résultat latent,
+`portfolio_page.py:150-251`) ; les frais de l'app ; un site vitrine et le référencement ; un engagement de disponibilité.
 
 ## 3 · Les parcours
 
-Maquettes complètes au checkpoint UX-B1, ordinateur d'abord, puis téléphone, avant tout écran construit.
+Maquettes complètes au checkpoint UX-B1, ordinateur d'abord, puis téléphone, avant tout écran construit. Elles
+portent l'inventaire de parité du §2 et, pour les stratégies : « Mine », « New », « Duplicate », le Builder, publier
+et retirer, la page d'une stratégie publiée vue par un autre, le quota atteint.
 
 1. **J'arrive par Strategies, sans compte** — l'adresse publique nue ouvre Strategies › Ideas. Ideas, Library, Markets
    et la page de l'actif se lisent sans connexion. Portfolio, Settings et le réglage du risque montrent, sans session,
@@ -81,7 +116,9 @@ Maquettes complètes au checkpoint UX-B1, ordinateur d'abord, puis téléphone, 
 5. **Mon ordre limite** — son stop est posé, puis il repose au carnet de Hyperliquid avec sa Target ; il y reste tant
    que je ne l'annule pas (§6.3).
 6. **Je gère mon trade** — déplacer le stop ou la Target, réduire, fermer, modifier ou annuler l'ordre.
-7. **Je choisis mes stratégies** — Library liste le catalogue commun ; « Follow » et « Unfollow » sont personnels.
+7. **Je choisis et je crée mes stratégies** — Library liste le catalogue commun et les miennes ; « Follow » et
+   « Unfollow » sont personnels ; « New » et « Duplicate » ouvrent le Builder ; mes stratégies sont privées tant que je
+   ne les publie pas ; publiées, les autres les consultent, les suivent et les dupliquent (§4.4).
 8. **Je coupe l'accès** — dans Settings : l'autorisation, sa date de fin, « Disable trading », « Revoke on
    Hyperliquid ↗ », les sessions, « Withdraw on Hyperliquid ↗ ».
 9. **Je change de wallet dans le même navigateur** — la page revient à l'état sans compte ; rien de l'ancien compte ne
@@ -168,35 +205,91 @@ Règles, d'après EIP-4361 (« sessions MUST be bound to the address ») et le d
   compte, les remplissages dédoublonnés par leur identifiant, un trade dit « à rapprocher » tant que ses événements
   manquent. **C'est la seule tâche du serveur en l'absence de l'utilisateur : elle lit, elle n'agit pas.**
 
-### 4.4 Les stratégies : catalogue commun, suivi personnel
+### 4.4 Les stratégies : catalogue commun, suivi personnel, stratégies personnelles
 
-**Constat.** Le propriétaire d'une stratégie est aujourd'hui le mot fixe `"user"` (`store.py:303`), le même pour les
-stratégies de départ et pour celles que Vincent crée ; « Mine », la modification, l'archivage et la suppression s'y
-comparent. Ce n'est pas une identité. L'éditeur n'a aucun contrôle d'accès. La passe horaire juge toutes les stratégies
-observées du seul dossier `strategies/` et écrit un seul livre d'idées.
+**Constat** (`v10/RELEVE-STRATEGIES.md`, relevé du code du 2026-11-16). Le propriétaire d'une stratégie est le mot
+fixe `"user"` (`store.py:303`) ; le contrôle « propriétaire » de l'éditeur compare la stratégie à cette constante,
+jamais à celui qui demande (`editor.py:447-449`). L'éditeur n'a aucune authentification : un en-tête fixe pour écrire,
+toutes les lectures ouvertes. Une stratégie simple — celle du Builder d'aujourd'hui — est « Active » quand elle est
+observée ; la passe horaire des faits la juge sur chaque marché et écrit **un seul livre d'idées pour tous**
+(`trade-ideas/ideas.json`), dont les enregistrements ne portent aucun propriétaire et dont l'identifiant se devine
+(`<stratégie>-<marché>-<clôture>`).
 
-**Recommandation pour la bêta : catalogue commun et suivi personnel.**
-- Le **catalogue** est celui de l'exploitant : ses stratégies, leurs idées, produits une fois par le producteur commun,
-  lus par tous les comptes. Un utilisateur ne crée, ne modifie, n'archive rien.
-- Le **suivi** est personnel : « Follow » et « Unfollow » dans Library, rangés sous l'adresse du compte ; Ideas et la
-  liste de gauche d'Asset montrent les stratégies suivies. Avant le premier choix, un compte suit tout le catalogue
-  (défaut actuel).
-- Library garde « Followed » et retire, pour un utilisateur de la bêta, « Mine », « Archived », « New » et les entrées
-  de l'éditeur. L'origine d'un trade reste nommée (idée, stratégie, version).
-- Le champ `owner` n'est lu par aucun contrôle d'accès de la bêta. Sa transformation en identité fait partie de la
-  création personnelle, pas de ce mandat.
+**Dans la bêta.**
+- **Le catalogue commun** est celui de l'exploitant : ses stratégies et leurs idées, produites une fois, lues par tous.
+- **Le suivi** est personnel : « Follow » et « Unfollow », rangés sous l'adresse du compte. Avant le premier choix, un
+  compte suit tout le catalogue.
+- **Les stratégies personnelles** : chaque utilisateur crée, duplique, modifie, renomme, active, désactive, archive et
+  supprime ses stratégies simples, avec le Builder existant. Elles sont **privées par défaut** : seul leur
+  propriétaire les voit, dans Library (« Mine »), dans le Builder, et par leurs idées.
+- **La publication** (Vincent : « Ne leur impose pas de rester privées »). Le propriétaire publie une stratégie, et
+  peut la retirer. Publiée, elle entre dans Library pour tous, comme celles du catalogue — « published » est déjà un
+  des états de la Library validée, où tout est publié parce qu'il n'y a qu'un utilisateur. Les autres peuvent **la
+  consulter** (sa page, ses règles, en lecture seule), **la suivre**, **la dupliquer** dans leur espace, où la copie
+  leur appartient et naît privée. **Seul son propriétaire** la modifie, la renomme, l'active, l'archive, la supprime,
+  la retire. Elle est jugée une fois pour tous.
+- **Découvrir sans suivre** (Vincent, 2026-11-16 : « Followed » est un filtre, pas une condition d'accès). Les idées
+  d'une stratégie publique — du catalogue de l'exploitant comme publiée par un utilisateur — sont **découvrables par
+  tous, compte ou non** : Ideas et la liste de gauche d'Asset gardent une vue de **toutes les idées publiques**, et le
+  filtre « Followed » ; ouvrir, examiner et copier une idée publique ne demande pas de suivre sa stratégie. Seules les
+  idées d'une stratégie privée sont réservées à son propriétaire.
+- **Ce que le mandat tranche pour la publication**, sans décision de Vincent et donc réversible à UX-B1 :
+  - une stratégie publiée par un utilisateur n'est **pas suivie d'office** : avant son premier choix, un compte suit le
+    catalogue de l'exploitant ;
+  - Library dit à qui est une stratégie publiée — l'adresse abrégée de son propriétaire, faute de profil ;
+  - retirer, archiver ou supprimer une stratégie publiée la fait disparaître de Library et des suivis des autres ; ses
+    idées cessent d'être publiques ; un trade déjà pris garde le nom et la version qu'il a figés ; une copie reste à son auteur ;
+  - **l'exploitant peut retirer une publication** : un nom est un texte libre, et ses idées paraissent dans la vue de
+    tous, visiteurs compris. C'est, avec le quota de stratégies actives, la seule borne à ce qu'un compte peut y
+    faire paraître ; elle est dite ici pour être acceptée ou durcie.
+- **Hors périmètre** : les stratégies composées de l'ancien Builder, qui restent en pause ; les notifications d'idées
+  aux utilisateurs — Telegram ne porte que les idées des stratégies de l'exploitant, pour lui seul (§2).
 
-Pourquoi : c'est le premier jour de tous les produits relevés (TradingView, 3Commas, Cryptohopper, Coinrule, les vaults
-de Hyperliquid) — consommer un catalogue, ne personnaliser que ce que l'on suit ; la création y est privée, comptée par
-des quotas, et sa publication est un acte séparé. La bêta mesure si les idées mènent à des trades ; la création n'est
-pas nécessaire à cette mesure.
+**Ce qui change dans le code, au-delà de l'isolation des comptes déjà prévue au chantier 2** :
 
-**La création personnelle, si Vincent la veut dans la bêta : 900 – 1 500 lignes et 5 à 8 jours de plus**, estimation
-par postes, non relevée fichier par fichier : une identité de propriétaire (l'adresse) dans le dossier des stratégies et
-ses contrôles ; des idées visibles de leur seul propriétaire ; l'éditeur derrière la session, chacune de sa
-vingtaine de routes essayée avec la session de l'autre ; un quota de stratégies par compte et un budget de calcul de la passe horaire
-(aucune lecture de plus par stratégie, du calcul pour chaque stratégie sur chaque marché — coût non mesuré) ; les écrans.
-Elle ouvre aussi au public la surface la moins éprouvée du produit.
+| Changement | Où |
+|---|---|
+| Le propriétaire est l'adresse du compte, passée à chaque appel ; les stratégies de départ appartiennent à l'exploitant et portent la marque du catalogue commun | `store.py`, `editor.py`, `starting.py`, `playbook.py`, `library.py`, `ideas.py` — une vingtaine de sites d'appel |
+| L'éditeur derrière la session : celui qui demande est connu à chaque verbe **et à chaque lecture** ; le catalogue rendu à un compte liste le commun, les publiées et les siennes | `editor.py`, `strategy_editor.py`, `dashboard_server.py` |
+| **Les noms et les identifiants sont uniques par propriétaire** : aujourd'hui l'identifiant est dérivé du nom et suffixé s'il est pris (`builder_simple.py:319`, `editor.py:574-590`) — un refus ou un suffixe révélerait la stratégie privée d'un autre. La création ne révèle aucune collision avec ce qui appartient à autrui | `store.py`, `editor.py`, `builder_simple.py` |
+| **Visibilité** : un état « privée » ou « publiée » sur la stratégie ; « Publish » et « Unpublish », réservés au propriétaire et, pour retirer, à l'exploitant ; la page d'une stratégie publiée servie en lecture seule à tous ; « Follow » et « Duplicate » ouverts sur une stratégie publiée, refusés sur une privée | `store.py`, `editor.py`, `library.py`, `playbook.py` |
+| **Idées selon la visibilité** : le propriétaire sur chaque idée, et un filtre à chaque lecture — une idée d'une stratégie publique paraît à tous, celle d'une stratégie privée à son seul propriétaire ; « Followed » filtre, il n'autorise pas — page Ideas, liste de gauche d'Asset, carte d'idée ouverte par son adresse, « Copy trade », vérification du Builder. Aujourd'hui toutes les idées vivantes sont écrites dans la page et filtrées par le navigateur (`idea_list.py:100-119`) : elles sont filtrées par le serveur | `ideas.py`, `pages.py`, `ideas_page.py`, `idea_list.py`, `asset_page.py`, `idea_card.py`, `manual.py`, `library.py` |
+| « Idée déjà prise » par compte : aujourd'hui un trade pris depuis une idée la retire pour tout le monde (`ideas.py:67-81`), idées du catalogue comprises | `ideas.py`, `pages.py` |
+| « Duplicate » range la copie chez celui qui demande, privée | `editor.py`, `playbook.py`, `builder_simple.py` |
+| **Les vérifications du Builder sont bornées** : « Check » (`/api/strategies/ideas-preview`) parcourt les marchés et recharge leurs bougies à chaque appel, sans verrou ni limite (`ideas.py:366-379`), y compris pour une stratégie non enregistrée ; l'aperçu, lui, est un à la fois pour tout le monde (`strategy_editor.py:148`). Une vérification à la fois par compte, un nombre borné en même temps pour la machine, et elles cèdent le pas aux gestes de trading et à la passe horaire | `store.py`, `strategy_editor.py`, `ideas.py` |
+| Pages de stratégie : celles d'une stratégie d'utilisateur ne sont plus écrites dans le site commun ; elles sont servies à la demande, selon la visibilité | `playbook.py`, `library.py`, `dashboard_server.py` |
+| Suppression et archive : l'historique compté est celui du propriétaire | `store.py`, `library.py` |
+| **Quotas** par compte : stratégies possédées, stratégies actives | `store.py`, `editor.py` |
+| **La passe horaire** juge les stratégies actives de tous dans un budget de temps, sans qu'un compte prenne la part des autres ; le livre d'idées n'est plus réécrit en entier après chaque marché | `ideas.py`, `scripts/machine/markets_facts.py`, `strategies/markets_facts.py` |
+
+**Capacité.** Une stratégie simple n'ajoute **aucune lecture** chez Hyperliquid ni chez Binance : la passe lit les
+mêmes données par marché quel que soit le nombre de stratégies ; chaque stratégie active ajoute du calcul, un jugement
+par marché à chaque clôture de son unité de temps. Mesuré sur la machine le 2026-11-16 : 35 à 42 s de calcul par
+passe, pour les stratégies d'aujourd'hui, sur un vCPU ; la passe la plus lourde tient déjà 51 de ses 54 minutes, par
+le rythme imposé aux lectures. **Non mesuré : le calcul d'un jugement.** L'ordre de grandeur à tenir : cent comptes ×
+cinq stratégies actives × environ trois cents marchés ≈ cent cinquante mille jugements par clôture de quatre heures ;
+trois coûts connus croissent avec le nombre de stratégies, sans que l'on sache lequel cède le premier — c'est une
+hypothèse à mesurer, pas un diagnostic : le livre d'idées est réécrit en entier après chaque marché ; il est parcouru
+deux fois en entier **par marché** (`ideas.py:270-280`) ; et la purge des idées anciennes allège le fichier écrit, pas
+le livre gardé en mémoire pendant la passe (`ideas.py:112-117, 463`). La mesure se fait donc avec un historique
+d'idées représentatif, et relève le temps, la mémoire et les lectures du disque. **Les quotas se fixent sur une mesure**, pas ici : proposés pour la mesure,
+dix stratégies par compte dont trois actives ; atteints, « New » ou le passage à « Active » est refusé avec sa raison.
+Les stratégies du catalogue commun et les stratégies publiées sont jugées une fois pour tous : suivre une stratégie
+d'un autre n'ajoute aucun calcul ; elle compte dans le quota de son propriétaire.
+
+**Autorisations entre utilisateurs — ce qui doit être prouvé** (§11.1) : chaque verbe et chaque lecture de l'éditeur
+essayés avec la session d'un autre compte, refus partout — sur une stratégie publiée, seuls consulter, suivre et
+dupliquer passent ; publier, retirer, modifier, renommer, activer, archiver, supprimer la stratégie d'un autre sont
+refusés ; une stratégie retirée disparaît de Library, des suivis et des idées de tous les autres à la lecture
+suivante ; une
+idée privée demandée par son identifiant deviné,
+depuis un autre compte ou sans session : « Idea not found », jamais son contenu ; créer une stratégie dont le nom ou
+l'identifiant est celui de la stratégie privée d'un autre rend exactement la même réponse que si elle n'existait pas ; la page Ideas et la liste d'Asset
+d'un compte ne contiennent, dans leur code comme à l'écran, que les idées publiques et ses idées privées ; la vue de
+toutes les idées publiques et le filtre « Followed » rendent chacun ce qu'ils disent, sans compte comme avec ; « Copy
+trade » refuse une origine qui nomme l'idée privée d'un autre ; un refus de nom ne révèle rien ; l'aperçu, la
+duplication et la suppression n'atteignent que les stratégies de celui qui demande ; Telegram ne porte aucune idée
+d'un autre compte ; le quota atteint est refusé.
 
 ## 5 · La signature
 
@@ -287,7 +380,8 @@ Constaté sur Testnet le 2026-11-16, une observation chacun (`faisabilite/BILAN-
 ### 6.3 L'entrée immédiate, et l'entrée en limite
 
 **Immédiate** (`Ioc`, à sa borne). Étape 2 : le stop **et** la prise de profit de la position, ensemble — ils ne
-restent sans position que l'instant de l'envoi. La Target est une prise de profit au marché ; elle se déplace par
+restent sans position que l'instant de l'envoi. La Target est une prise de profit tenue par Hyperliquid — au marché
+ou à cours limité, décidé après la première porte d'essais (§2) ; elle se déplace par
 geste. *Repli éprouvé, si la porte d'essais l'exige* : stop et prise de profit attachés à l'ordre, puis convertis en
 protections de position par le navigateur dès l'issue relue.
 
@@ -315,14 +409,17 @@ disparaîtrait avant le premier remplissage**. Le mandat n'expose pas le stop à
 
 **À établir à la première porte d'essais signés, avant les écrans de trading** — le mandat ne les tient pas pour
 acquis : un stop de position posé **seul** sans position ; une prise de profit attachée seule à une limite, puis son
-déplacement ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
+déplacement ; **une prise de profit à cours limité**, attachée et de position — acceptée, à quel prix elle repose et
+sort, avec quels frais, sur un remplissage partiel —, comparée à la Target en limite d'aujourd'hui (§2) : c'est un
+scénario de cette même porte, pas un essai signé de plus ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
 limite se remplissant après un retour à zéro. Si le stop de position seul n'est pas accepté, le repli est un stop
 ordinaire en réduction seule, de la taille de l'ordre, posé avant l'entrée (accepté à plat et couvrant les
 remplissages le 2026-11-12 ; un stop plus grand que la position ne vend que la position, 2026-11-16). Si un stop posé
 à plat ne tient pas, la limite sort du périmètre de la bêta jusqu'à une décision de Vincent.
 
-**Pendant qu'une limite n'est remplie qu'en partie** (Vincent) : seuls « Cancel » et « Close » sont offerts ; « Move
-stop », « Move target » et « Reduce » sont refusés avec leur raison jusqu'à la fin de l'entrée. Ce parcours est
+**Pendant qu'une limite n'est remplie qu'en partie** (Vincent) : « Cancel », « Close » et « Move target » sont
+offerts — la Target attachée se modifie pendant qu'elle attend (constaté) — ; « Move stop » et « Reduce » sont refusés
+avec leur raison jusqu'à la fin de l'entrée. Ce parcours est
 vérifié de bout en bout sur Testnet, avec des protections de position (reste annulé à 16,6 tenus sur 23,5, stop
 déplacé, 14,3 réduits, puis le stop a vendu exactement les 2,3 restants).
 
@@ -396,7 +493,7 @@ suivante, pas avant.
 | Aujourd'hui, notre serveur… | Dans la bêta | Ce que l'utilisateur perd |
 |---|---|---|
 | retire un ordre limite quand son idée se termine, que sa validité passe ou que le prix a touché la Target avant le remplissage | L'ordre reste au carnet ; présent, la page l'annonce et l'annule sur son geste | **La perte de fond** : absent, l'ordre peut se remplir après la fin de son idée — avec ses protections |
-| repose la Target en limite au carnet | Prise de profit au marché | Le prix exact et les frais de teneur de la Target |
+| repose la Target en limite au carnet | Prise de profit tenue par Hyperliquid ; au marché, ou à cours limité si la porte d'essais l'établit et que Vincent le décide (§2) | Au marché : le prix exact et les frais de teneur de la Target |
 | referme d'urgence si le stop est franchi sans sortie complète, répare une protection absente | Rien en son absence ; geste proposé à son retour | Une quantité exposée jusqu'à son retour ; la perte peut dépasser le risque calculé |
 | contrôle la marge après le remplissage | Avant l'envoi ; liquidation native, marge isolée | La fermeture préventive après un glissement |
 | envoie des messages Telegram sur les remplissages (compte de Vincent) | Le journal est rapproché à l'heure | L'immédiateté, page fermée |
@@ -551,12 +648,16 @@ utilisateurs n'ont aucune notification.
 | Le compte comme donnée : routes, valeurs globales des pages, un essai par route avec la session d'un autre | 900 – 1 500 |
 | Rendu commun une fois, part du compte à la demande ; cache commun des lectures de marché | 400 – 700 |
 | Données communes, catalogue et suivi | 350 – 600 |
+| **Stratégies personnelles** (complément 3.1, §4.4) : propriétaire, éditeur derrière la session, noms et identifiants par propriétaire, idées privées, duplication, vérifications du Builder bornées, quotas, passe horaire bornée, essais entre comptes | 1 100 – 2 400 |
+| **Publication** (complément 3.1, §4.4) : visibilité, publier et retirer, page publique en lecture seule, suivre et dupliquer la stratégie d'un autre, idées selon la visibilité, effets d'un retrait, retrait par l'exploitant, essais entre comptes | 300 – 700 |
 | Ouverture, adresse publique, environnements séparés, exploitation | 300 – 500 |
 | Charge simulée isolée | 450 – 800 |
 | Organisation cible (§10.3) | 700 – 1 200 |
-| **Total** | **3 100 – 5 300** |
+| **Total** | **4 500 – 8 400** |
 
-**Reste à construire : 7 550 – 12 900 lignes · 38 à 65 jours · arrêt au 84e jour après le premier commit**, puis 3 à
+**Reste à construire : 8 950 – 16 000 lignes · 45 à 80 jours · arrêt au 104e jour après le premier commit** — dont
+1 400 – 3 100 lignes et 7 à 16 jours pour le complément 3.1, à ratifier : stratégies personnelles 1 100 – 2 400,
+publication 300 – 700 ; sans lui, le budget ratifié est 7 550 – 12 900 lignes, puis 3 à
 5 jours de porte. Estimation par postes, non relevée fichier par fichier. La faisabilité, déjà faite, a coûté 1 257
 lignes jetables, hors de ce total. Le chantier 2 et la connexion ne dépendent d'aucun essai et commencent les
 premiers ; le trading commence après UX-B1 et après la première porte d'essais signés (§6.3). Le nombre de PR n'est pas un objectif.
@@ -601,7 +702,8 @@ scripts sont jetables.
 1. **Isolation.** Chaque route de compte essayée avec la session d'un autre : refus partout ; une route nouvelle sans
    cet essai fait échouer la suite. Le changement de wallet du §4.2. Aucune page commune ne porte une valeur de compte.
    Les substitutions de compte et de contenu entre préparation, affichage et signature sont refusées par le
-   navigateur. De l'extérieur, seules les routes d'utilisateur répondent.
+   navigateur. De l'extérieur, seules les routes d'utilisateur répondent. **Stratégies personnelles** : les preuves
+   d'autorisation du §4.4, chacune un test qui échoue sans le contrôle.
 2. **Signature.** Les essais du prototype rejoués sur le signataire du produit, sur de vrais sous-domaines ou noms en
    HTTPS, et sur Chromium, Firefox et Safari : extraction depuis une page compromise, types d'action refusés, arrêt à
    la fin de session — la reconnexion exigeant une signature du wallet —, échéance bornée, signature gardée refusée
@@ -615,7 +717,11 @@ scripts sont jetables.
    au 95e centile ; les entrées au-delà du budget refusées avec leur raison ; aucune réponse portant la valeur d'un
    autre compte ; jamais deux entrées sur un marché depuis deux navigateurs, jamais une action relayée hors de sa
    réservation ni après l'arrêt des entrées du compte, numéros d'ordre sans doublon, y compris après un redémarrage ;
-   un trade entièrement exécuté en l'absence de l'utilisateur rapproché ensuite, sans aucune action ; une action
+   un trade entièrement exécuté en l'absence de l'utilisateur rapproché ensuite, sans aucune action ; **la passe
+   horaire avec cent comptes et cinq stratégies actives chacun, sur un historique d'idées représentatif** : elle finit
+   dans son délai ; le temps, la mémoire et les lectures du disque sont relevés ; aucun compte ne prend la part des
+   autres ; **vingt « Check » du Builder lancés ensemble** pendant la passe et pendant des confirmations ne retardent
+   ni une fermeture ni la passe ; les quotas du §4.4 sont arrêtés sur ces résultats ; une action
    préparée puis devenue inadmissible — idée terminée, prix passé au-delà du stop — refusée au relais. L'essai échoue si
    un seuil n'est pas tenu.
 5. **Ordres, sur Testnet, comptes dédiés** — à rejouer sur le code du produit, chacun concluant seulement si le seuil
@@ -669,6 +775,9 @@ scripts sont jetables.
   position franchis avant tout remplissage ; un stop de position posé seul ; une prise de profit attachée seule ; un
   stop déclenché sans liquidité ; qu'une protection attachée modifiée reste en attente ; l'échéance d'une signature
   d'annulation, de modification ou de levier ; une entrée immédiate précédée de ses protections de position.
+- **Non mesuré** : le calcul d'un jugement de stratégie, le coût d'un « Check » du Builder, donc le nombre de
+  stratégies actives et de vérifications que la machine tient ; l'estimation des stratégies personnelles vient d'un
+  relevé d'agent classé par taille, non relu ligne à ligne.
 - **Non vérifié** : que l'API de Hyperliquid reste ouverte aux navigateurs ; que le wallet créé par Privy remplisse les
   deux signatures du §5 sans son interface React ; la capacité, objet de la charge simulée ; la disponibilité et le
   prix d'un nom ; la restauration ; tout Mainnet.
