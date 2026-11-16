@@ -977,6 +977,9 @@ function oiTimeframes(el, bar, p) {
           }
           b.classList.add("off");
           if (!on(b)) return;
+          //: NOTHING DRAWN (Testnet's chart retired), the page's own 4H drawn — its tab said (Codex's adversarial review
+          //: of cc6e1673: 1D on over 4H candles, the minute's refresh reading 1D into them)
+          if (!chart) drawnTab = bar.querySelector('[data-tf="4h"]');
           back(b);
           if (!chart) draw(p); });
   }

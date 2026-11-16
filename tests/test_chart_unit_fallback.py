@@ -189,7 +189,11 @@ def test_the_testnet_chart_is_retired_at_the_switch_even_if_mainnet_never_answer
     assert p.evaluate(STATE)["close"] != 10.3, p.evaluate(STATE)               # Testnet's candles gone at once
     reads.release((MAINNET, "1d"), serve=False)
     p.wait_for_timeout(600)
-    assert p.evaluate(STATE)["close"] != 10.3, p.evaluate(STATE)               # and never back
+    state = p.evaluate(STATE)
+    assert state["close"] != 10.3, state                                      # and never back
+    #: THE TAB SAYS THE UNIT DRAWN (Codex's adversarial review of cc6e1673: 1D on, 4H drawn), the minute's refresh too
+    on = [t.split(":")[0] for t in state["tabs"] if t.endswith(" on") or t.endswith(":on")]
+    assert state["drawn"] is None or on == [{900: "15m", 3600: "1h", 14400: "4h", 86400: "1d", 604800: "1w"}[state["drawn"]]], state
     srv.server.shutdown()
 
 
