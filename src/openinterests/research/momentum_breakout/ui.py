@@ -920,11 +920,15 @@ function toast(ok,title,line){var t=document.createElement("div");t.className="o
 window.oiUI={toast:toast,close:shut};
 //: A DETOUR COMES BACK TO THE PAGE AS IT WAS (Vincent, 2026-11-16: « retrouver exactement l'idée consultée, sans
 //: substitution »): a link marked `data-back`, when followed, carries in its `from` the address of the page it is followed
-//: from — its idea, its column; that page then opens that idea or says it ended or was not found, never another
-function detour(e){var a=e.target.closest&&e.target.closest("a[data-back]");if(!a)return;
-  try{var u=new URL(a.getAttribute("href"),location.href);u.searchParams.set("from",location.pathname+location.search);
-    a.setAttribute("href",u.pathname+u.search);}catch(x){}}
-document.addEventListener("click",detour,true);document.addEventListener("auxclick",detour,true);
+//: from — its idea, its column; that page then opens that idea or says it ended or was not found, never another.
+//: HELD BEFORE ANY CLICK (Codex's review of 7d217c56: a context menu's or the keyboard's « Open in new tab » had no click
+//: to complete it): written when the page is read, and again whenever a link is reached — a redraw's too
+function backTo(a){try{var u=new URL(a.getAttribute("href"),location.href);
+  u.searchParams.set("from",location.pathname+location.search);a.setAttribute("href",u.pathname+u.search);}catch(x){}}
+function detour(e){var a=e.target.closest&&e.target.closest("a[data-back]");if(a)backTo(a);}
+["click","auxclick","contextmenu","focusin","pointerdown","touchstart","dragstart"].forEach(function(k){
+  document.addEventListener(k,detour,true);});
+[].forEach.call(document.querySelectorAll("a[data-back]"),backTo);
 //: SAVED, WHERE SET MY RISK LANDS (Portfolio mandate rev. 3 §1.5; revue 52: the page it was opened from), said once
 try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
   setTimeout(function(){toast(true,"Saved","");},50);}}catch(x){}

@@ -57,7 +57,11 @@ def _set_page():
                                           ("/asset/avax/?from=ideas&idea=avax-long", "asset/avax/?from=ideas&idea=avax-long"),
                                           ("/asset/xyz-tsla/?from=2&idea=xyz:TSLA-long-1",
                                            "asset/xyz-tsla/?from=2&idea=xyz:TSLA-long-1"),
+                                          #: AND ENCODED, as a card's choice writes it (Codex's review of 7d217c56)
+                                          ("/asset/xyz-tsla/?from=2&idea=xyz%3ATSLA-long-1",
+                                           "asset/xyz-tsla/?from=2&idea=xyz%3ATSLA-long-1"),
                                           ("//evil.test/x", "portfolio/"), ("/\\evil.test/x", "portfolio/"),
+                                          ("/%2F%2Fevil.test/x", "portfolio/"), ("/\tevil.test", "portfolio/"),
                                           ("https://evil.test/x", "portfolio/"), (None, "portfolio/")])
 def test_set_my_risk_ends_where_it_was_opened_from_and_says_saved(given, lands):
     from urllib.parse import quote

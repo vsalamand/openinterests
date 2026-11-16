@@ -50,3 +50,25 @@ def test_set_my_risk_carries_the_page_s_idea_and_column_back(tmp_path, sdk_types
     else:
         assert says in p.inner_text("body") and p.query_selector(OPEN) is None
     srv.server.shutdown()
+
+
+@pytest.mark.parametrize("how", ["keyboard", "context menu"])
+def test_the_link_holds_the_way_back_before_any_click(tmp_path, sdk_types, browser, how):
+    """Codex's adversarial review of 7d217c56: opened from the context menu or the keyboard (« Open link in new tab »),
+    the link had no click to complete it — the bare asset was the way back, and its first idea open. The link holds the
+    page's address as soon as it is reached."""
+    s, _short = _desk_scene(tmp_path)
+    (s.root / "profile.json").unlink()
+    srv = Served(s, tmp_path)
+    p = browser.new_page(viewport={"width": 1280, "height": 860})
+    p.route(re.compile(r"^(?!http://127\.0\.0\.1).*"), lambda r: r.abort())
+    path = "/asset/avax/?from=ideas&idea=avax-short"
+    p.goto(f"http://127.0.0.1:{srv.port}{path}")
+    p.wait_for_selector("#oiprep a.srk")
+    if how == "keyboard":
+        p.focus("#oiprep a.srk")
+    else:
+        p.dispatch_event("#oiprep a.srk", "contextmenu")
+    href = p.get_attribute("#oiprep a.srk", "href")
+    assert parse_qs(urlsplit(href).query)["from"][0] == path, href
+    srv.server.shutdown()
