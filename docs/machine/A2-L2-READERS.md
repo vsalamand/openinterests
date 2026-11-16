@@ -69,7 +69,12 @@ files and leave the move facing both layouts.
 beside the backups (`account_files.pending`: `<root>/../account-migration/<root name>.pending.json`), before the first
 rename, and removed after the last. While it exists no process starts. The next `forward` finishes exactly those
 moves; the next `reverse` undoes them, whichever way the cut move was going; data in either layout that the manifest
-does not name (an old writer run after the cut) is refused.
+does not name (an old writer run after the cut) is refused. The manifest holds the verified inventory — every
+planned file, its relative path, size and sha256 —, and a resume or a rollback first checks all of it on both sides:
+each file in exactly one place with its recorded hash, nothing changed, added or missing; else it refuses, naming the
+difference. Durability: each backup file and its folders are flushed (`fsync`), then the manifest (temporary file
+flushed, renamed, its folder flushed) before the first live rename; both folders of each rename are flushed before the
+next; the manifest's folder is flushed after its removal.
 
 ## 5. The threads, pools and queues that run a job later
 

@@ -317,3 +317,57 @@ def test_an_interrupted_move_still_refuses_data_it_did_not_plan(tmp_path, monkey
         with pytest.raises(mig.Refused, match="not in the interrupted move"):
             getattr(mig, way)(root, "testnet", now_s=60)
     assert _tree(root) == cut and af.pending(root).is_file()
+
+
+def _mutate_after_cut(root, how):
+    mine = af.account_root(root, A)
+    if how == "changed":
+        (mine / "profile.json").write_text('{"allocated_usd": "9"}')               # moved before the cut, then edited
+    elif how == "added":
+        (mine / "recommendations" / "manual" / "m-2.json").write_text("{}")       # under a planned directory
+    else:
+        (root / "markets-states.json").unlink()                                    # planned, not moved yet, gone
+
+
+@pytest.mark.parametrize("how", ["changed", "added", "missing"])
+def test_a_resume_or_a_rollback_verifies_every_file_of_the_inventory_first(tmp_path, monkeypatch, how):
+    """The manifest holds every planned file's size and sha256: a file changed, added or gone since the cut is named
+    and refused before any further rename — in both directions."""
+    mig = _script("migrate_account_files")
+    root = tmp_path / "momentum-breakout"
+    _bare_layout(root)
+    heal = _cut_at(monkeypatch, mig, 5)                       # profile, its lock, the manual trades, the events moved
+    with pytest.raises(Cut):
+        mig.forward(root, "testnet", now_s=0)
+    heal()
+    _mutate_after_cut(root, how)
+    cut = _tree(root)
+    for way in ("forward", "reverse"):
+        with pytest.raises(mig.Refused, match=how):
+            getattr(mig, way)(root, "testnet", now_s=60)
+    assert _tree(root) == cut and af.pending(root).is_file()
+
+
+def test_every_step_reaches_the_disk_before_the_next(tmp_path, monkeypatch):
+    """The backups, then the manifest (its file, then its folder) before the first rename; both folders of each rename
+    before the next; the manifest's folder last, once it is removed."""
+    mig = _script("migrate_account_files")
+    root = tmp_path / "momentum-breakout"
+    _bare_layout(root)
+    pending, events, real_sync, real_rename = af.pending(root), [], mig._fsync, mig._rename
+    monkeypatch.setattr(mig, "_fsync", lambda p: (events.append(("sync", Path(p), pending.exists())), real_sync(p)))
+    monkeypatch.setattr(mig, "_rename", lambda a, b: (events.append(("rename", a, b)), real_rename(a, b)))
+    mig.forward(root, "testnet", now_s=0)
+    first = next(i for i, e in enumerate(events) if e[0] == "rename")
+    before = [e[1] for e in events[:first]]
+    backup = root.parent / "account-migration" / "19700101T000000Z"
+    copies = [p for p in backup.rglob("*") if p.is_file()]
+    assert copies and all(c in before for c in copies)                     # every copy, flushed before any rename
+    tmp = pending.with_name(pending.name + ".tmp")
+    assert before.index(tmp) < len(before) - 1 and events[first - 1] == ("sync", pending.parent, True)
+    assert max(before.index(c) for c in copies) < before.index(tmp)        # the backups, then the manifest
+    renames = [i for i, e in enumerate(events) if e[0] == "rename"]
+    for i in renames:
+        _r, a, b = events[i]
+        assert {events[i + 1][1], events[i + 2][1]} == {a.parent, b.parent}  # both folders, before the next rename
+    assert events[-1] == ("sync", pending.parent, False)                    # the manifest's removal, flushed last

@@ -6420,7 +6420,25 @@ ORDER_PATH_MUTATIONS = [
         return _settle(root, net, mine, plan, to_account=False)"""},
     {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
      "what": "a resumed move takes over data written after the cut",
-     "old": """    if extra:""", "new": """    if False:"""},
+     "old": """    if wrong:
+        raise Refused""", "new": """    if False:
+        raise Refused"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a resumed move takes a planned file changed after the cut for the one it planned",
+     "old": """            elif (here.get(rel) or there.get(rel)) != files[rel]:""", "new": """            elif False:"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the manifest is renamed into place before it is on the disk",
+     "old": """    _fsync(tmp)
+    os.replace(tmp, p)""", "new": """    os.replace(tmp, p)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the live files are renamed before their backup is on the disk",
+     "old": """    for q in sorted(kept.rglob("*"), key=lambda q: (q.is_dir(), -len(q.parts))):
+        _fsync(q)""", "new": """    for q in ():
+        _fsync(q)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a rename is not flushed before the next one",
+     "old": """    _fsync(old.parent)
+    _fsync(new.parent)""", "new": """    pass"""},
     {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
      "what": "a finished move leaves its manifest: every start refused for good",
      "old": """    p.unlink()""", "new": """    pass"""},

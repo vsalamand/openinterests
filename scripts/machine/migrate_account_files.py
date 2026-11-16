@@ -37,11 +37,6 @@ class Refused(Exception):
     """Nothing moved, and why."""
 
 
-def _digests(p: Path) -> dict:
-    files = [p] if p.is_file() else sorted(q for q in p.rglob("*") if q.is_file())
-    return {str(q.relative_to(p)) if q != p else "": hashlib.sha256(q.read_bytes()).hexdigest() for q in files}
-
-
 def _account(root, net, account) -> Path:
     address = account or af.configured(root, net)
     if not address:
@@ -49,62 +44,96 @@ def _account(root, net, account) -> Path:
     return af.account_root(root, address, net)
 
 
+def _fsync(path) -> None:
+    """ON THE DISK, NOT IN THE CACHE: a file's bytes, or a folder's entries (a rename, a file made or removed)."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _inventory(p: Path) -> dict:
+    """Every file under `p` (or `p` itself, ""): `{relative path: [size, sha256]}`."""
+    files = [p] if p.is_file() else sorted(q for q in p.rglob("*") if q.is_file()) if p.is_dir() else []
+    return {str(q.relative_to(p)) if q != p else "": [q.stat().st_size, hashlib.sha256(q.read_bytes()).hexdigest()]
+            for q in files}
+
+
 def _rename(old: Path, new: Path) -> None:
-    """ONE MOVE: a rename, never a copy (the one seam the interruption tests cut)."""
+    """ONE MOVE: a rename, never a copy, both folders flushed after it (the one seam the interruption tests cut)."""
     new.parent.mkdir(parents=True, exist_ok=True)
     os.replace(old, new)
+    _fsync(old.parent)
+    _fsync(new.parent)
 
 
 def _settle(root, net, mine, plan, *, to_account: bool) -> list:
-    """THE PLANNED MOVES BROUGHT TO ONE SIDE, the manifest written before the first rename and removed after the last
-    (outside the root, `account_files.pending`): cut anywhere, the next `forward` finishes exactly these moves and the
-    next `reverse` undoes them — and no process starts meanwhile."""
+    """THE PLANNED MOVES BROUGHT TO ONE SIDE, the manifest — every planned file with its size and sha256 — written and
+    flushed before the first rename and removed after the last (outside the root, `account_files.pending`): cut
+    anywhere, the next `forward` finishes exactly these moves and the next `reverse` undoes them, once every file is
+    found where and as it was — and no process starts meanwhile."""
     p = af.pending(root)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.with_name(p.name + ".tmp").write_text(json.dumps({"account": mine.name, "net": net,
-                                                        "moves": [[str(b), str(a)] for b, a in plan]}, indent=1))
-    os.replace(p.with_name(p.name + ".tmp"), p)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps({"account": mine.name, "net": net,
+                               "moves": [[str(b), str(a), files] for b, a, files in plan]}, indent=1))
+    _fsync(tmp)
+    os.replace(tmp, p)
+    _fsync(p.parent)
     done = []
-    for bare, acct in plan:
+    for bare, acct, _files in plan:
         src, dst = (bare, acct) if to_account else (acct, bare)
         if not src.exists():
-            if dst.exists():
-                continue                                # moved before the cut
-            raise Refused(f"{bare} is in neither layout: the manifest {p} is kept")
-        if dst.exists() and af._has_data(dst):
-            raise Refused(f"{src} and {dst} both hold data: the manifest {p} is kept")
+            continue                                    # moved before the cut: its inventory was checked
         _rename(src, dst)
         done.append((src, dst))
     if not to_account:
         for d in sorted((q for q in mine.rglob("*") if q.is_dir()), key=lambda q: -len(q.parts)) + [mine]:
             if d.is_dir() and not any(d.iterdir()):
                 d.rmdir()
+                _fsync(d.parent)
     p.unlink()
+    _fsync(p.parent)
     return done
 
 
 def _resumed(root, net, mine) -> "list | None":
-    """AN INTERRUPTED MOVE'S PLAN, or None: refused when it names another account, or when either layout holds data
-    the plan does not name — an old writer ran after the cut."""
+    """AN INTERRUPTED MOVE'S PLAN, or None. Before any rename, the whole inventory: each planned file in exactly one
+    of its two places, with its recorded size and sha256 — nothing changed, added or missing —, and no data in either
+    layout outside the plan; else refused, the difference named."""
     p = af.pending(root)
     if not p.is_file():
         return None
     doc = json.loads(p.read_text())
     if doc["account"] != mine.name or doc["net"] != net:
         raise Refused(f"the interrupted move {p} is {doc['account']}'s on {doc['net']}")
-    plan = [(Path(b), Path(a)) for b, a in doc["moves"]]
-    planned = {b for b, _ in plan}
-    extra = [str(b) for b, _ in af.bare(root, net) if b not in planned]
-    extra += [str(q) for q in (mine.rglob("*") if mine.is_dir() else ()) if q.is_file() and af._has_data(q)
-              and not any(q == a or q.is_relative_to(a) for _, a in plan)]
-    if extra:
-        raise Refused(f"data not in the interrupted move {p}: {', '.join(extra[:3])}")
+    plan = [(Path(b), Path(a), files) for b, a, files in doc["moves"]]
+    wrong = []
+    for bare, acct, files in plan:
+        here, there = _inventory(bare), _inventory(acct)
+        for rel in sorted(set(here) | set(there) | set(files)):
+            name = bare / rel if rel else bare
+            if rel not in files:
+                wrong.append(f"added {name}")
+            elif rel in here and rel in there:
+                wrong.append(f"in both layouts {name}")
+            elif rel not in here and rel not in there:
+                wrong.append(f"missing {name}")
+            elif (here.get(rel) or there.get(rel)) != files[rel]:
+                wrong.append(f"changed {name}")
+    planned = {b for b, _, _ in plan}
+    wrong += [f"not in the interrupted move {b}" for b, _ in af.bare(root, net) if b not in planned]
+    wrong += [f"not in the interrupted move {q}" for q in (mine.rglob("*") if mine.is_dir() else ())
+              if q.is_file() and af._has_data(q) and not any(q == a or q.is_relative_to(a) for _, a, _ in plan)]
+    if wrong:
+        raise Refused(f"the interrupted move {p} does not match its inventory: {'; '.join(wrong[:5])}")
     return plan
 
 
 def forward(root, net, *, account=None, backup=None, now_s=None) -> list:
-    """The bare layout's personal files renamed into the account's folder, each one backed up first: the moves made.
-    An interrupted move is finished first."""
+    """The bare layout's personal files renamed into the account's folder, each one backed up and flushed first: the
+    moves made. An interrupted move is finished first."""
     root = Path(root)
     mine = _account(root, net, account)
     plan = _resumed(root, net, mine)
@@ -119,13 +148,21 @@ def forward(root, net, *, account=None, backup=None, now_s=None) -> list:
     kept = Path(backup) if backup else root.parent / "account-migration" / stamp
     if kept.resolve().is_relative_to(root.resolve()):
         raise Refused(f"the backup {kept} is inside the live root {root}: a reader would find it")
-    for old, _new in moves:
+    plan = []
+    for old, new in moves:
         copy = kept / old.relative_to(root)
         copy.parent.mkdir(parents=True, exist_ok=True)
         (shutil.copytree if old.is_dir() else shutil.copy2)(old, copy)
-        if _digests(copy) != _digests(old):
+        files = _inventory(old)
+        if _inventory(copy) != files:
             raise Refused(f"the backup of {old} differs from it: nothing moved")
-    return _settle(root, net, mine, moves, to_account=True)
+        plan.append((old, new, files))
+    #: THE BACKUP ON THE DISK BEFORE ANY RENAME: each copy, then each of its folders up to the backups' own
+    for q in sorted(kept.rglob("*"), key=lambda q: (q.is_dir(), -len(q.parts))):
+        _fsync(q)
+    _fsync(kept)
+    _fsync(kept.parent)
+    return _settle(root, net, mine, plan, to_account=True)
 
 
 def reverse(root, net, *, account=None, now_s=None) -> list:
@@ -142,7 +179,7 @@ def reverse(root, net, *, account=None, now_s=None) -> list:
     for old, new in af.MOVES:
         bare = Path(old.format(net=net))
         found = sorted((mine / new).glob(bare.name)) if "*" in old else [mine / new]
-        plan += [(root / (bare.parent / q.name if "*" in old else bare), q) for q in found if q.exists()]
+        plan += [(root / (bare.parent / q.name if "*" in old else bare), q, _inventory(q)) for q in found if q.exists()]
     return _settle(root, net, mine, plan, to_account=False) if plan else []
 
 
