@@ -7,6 +7,11 @@ script, quinze rapports d'essais signés sur Testnet, vérification locale à de
 cadrage diffèrent, le mandat prime. Base : `main` `95098837`. Autorité de livraison : `docs/LIVRAISON.md`. Code, commits
 et textes d'interface en anglais.*
 
+*Complément du 2026-11-16, demandé par Vincent avant ratification : l'adresse publique (§8.1 — le domaine ouvre
+Strategies › Ideas, ce qui se lit sans connexion, ce qui reste à choisir pour le nom et quand) et l'exploitation continue
+(§8.2 — ce qui tourne sur le serveur sans son ordinateur ni une session Claude, les interruptions, leur détection, la
+reprise), avec leurs preuves au §10.5 et leurs portes au §11. Aucun site vitrine, aucun lot ajouté.*
+
 *Raccords du 2026-11-15, demandés par Vincent avant ratification : la modification d'un ordre pendant son envoi
 (§5.2), les quatre faits d'une position et la persistance de l'arrêt des entrées (§5.4, §7), les conditions exactes de
 la bascule (§5.6), avec leurs preuves aux §10.4, §10.5 et à l'annexe B.*
@@ -33,7 +38,8 @@ d'essai Testnet que le négociant de Vincent ne suit pas.
 
 ## 0 · Le résultat visé
 
-Une personne ouvre une URL publique, voit sans compte Markets et, dans Strategies, les idées de trade ; elle ouvre une
+Une personne ouvre l'adresse publique et arrive directement sur Strategies › Ideas, sans connexion ni page
+d'accueil intermédiaire (§8.1) ; elle voit sans compte les idées de trade et Markets ; elle ouvre une
 idée sur la page de l'actif, connecte le wallet qu'elle possède déjà, autorise le trading, **retrouve la même idée**,
 copie son plan ou prépare le sien, confirme un trade sur Hyperliquid Mainnet, puis suit son activité dans Portfolio. La
 bêta sert à **valider la demande et recueillir des retours avant de décider de poursuivre le projet** (Vincent,
@@ -60,6 +66,9 @@ risque, l'utilisateur retrouve l'actif **et l'idée** qu'il consultait (§3.1). 
 | *(2026-11-13)* « Une stratégie doit obligatoirement appartenir à un user, donc moi par défaut » | §4.3 |
 | *(2026-11-14 et 15)* Strategies pour découvrir les idées, Asset pour examiner et confirmer ; Ideas montre les stratégies suivies ; « Copy trade » | §0, §3 |
 | *(2026-11-15)* Le champ propriétaire actuel n'est pas une identité multi-utilisateur | §4.3 |
+| *(2026-11-16, direction soumise avec ce mandat)* Le domaine principal ouvre Strategies › Ideas, sans connexion obligatoire ni page vitrine ; Markets et les actifs restent consultables ; Portfolio et les actions personnelles demandent la connexion | §3, §8.1 |
+| *(2026-11-16)* L'application et la gestion des positions tournent en continu sur le serveur, sans son ordinateur ni une session Claude ; aucune disponibilité absolue promise | §8.2, §10.5 |
+| *(2026-11-16)* « Nous choisissons le nom avant la configuration finale ; aucun achat ni ouverture publique sans mon accord » | §8.1, §11 |
 
 ## 2 · Ce qui n'est pas dans la bêta
 
@@ -68,14 +77,18 @@ cadrage) ; un wallet créé dans l'app, le dépôt par carte, le dépôt et le r
 WalletConnect ; relier un téléphone depuis l'ordinateur ; Telegram par utilisateur (les idées se lisent dans
 Strategies ; aucune notification d'idée aux utilisateurs de la bêta) ; **la création de stratégies par chaque
 utilisateur** (recommandation du §4.3 : catalogue commun et suivi personnel ; son coût y est chiffré) ; portfolio margin
-et sous-comptes (refusés avec leur raison) ; clés chiffrées au repos ; audit externe ; analytics ; frais de l'app.
+et sous-comptes (refusés avec leur raison) ; clés chiffrées au repos ; audit externe ; analytics ; frais de l'app ;
+**un site vitrine, une page d'accueil de présentation et le référencement** (§8.1) ; un engagement de disponibilité,
+une astreinte, une seconde machine de secours et une page d'état publique (§8.2).
 
 ## 3 · Les parcours
 
 Maquettes du cadrage, ordinateur d'abord (Vincent : « ce sera le device de préférence »), puis téléphone :
 
-1. **J'arrive par Strategies, sans compte** — Markets, Strategies › Ideas (deux colonnes Long et Short à l'ordinateur,
-   deux onglets au téléphone), Library et la page de l'actif se lisent sans connexion. Sans compte, Ideas montre les
+1. **J'arrive par Strategies, sans compte** — l'adresse publique nue ouvre Strategies › Ideas (§8.1). Markets,
+   Strategies › Ideas (deux colonnes Long et Short à l'ordinateur,
+   deux onglets au téléphone), Library et la page de l'actif se lisent sans connexion. Portfolio, Settings et le
+   réglage du risque montrent, sans session, la seule étape de connexion — jamais un portefeuille vide. Sans compte, Ideas montre les
    idées de tout le catalogue. Une ligne d'idée ouvre la page de l'actif sur cette idée (`?idea=<id>&from=ideas`). La
    puce du compte dit « Connect » ; « Copy trade » et le bouton du bloc portent la seule étape qui manque : « Connect to
    trade », « Enable trading », « Deposit on Hyperliquid ↗ », puis l'envoi.
@@ -429,6 +442,101 @@ La copie du code qui sert la bêta est **figée sur le commit ouvert** et distin
 fermée de routes ; les processus exposés ne tournent pas en root ; la clé SSH root quitte les secrets de GitHub pour
 une clé restreinte à la sauvegarde. Tout changement de `deploy/` est ratifié par Vincent.
 
+### 8.1 L'adresse publique
+
+**Ce que l'adresse ouvre.** Le domaine principal, sans chemin, ouvre Strategies › Ideas : pas de page vitrine, pas de
+page d'accueil, pas de connexion demandée pour lire. C'est une redirection vers `/strategies/`, la page déjà livrée ;
+aucune page nouvelle.
+
+| Sans connexion | Avec connexion |
+|---|---|
+| Strategies › Ideas et Library (catalogue entier), Markets, la page de chaque actif avec son graphique, ses faits et le plan d'une idée | Portfolio et son Journal, Settings, le réglage du risque, « Follow » et « Unfollow », « Copy trade », la préparation et l'envoi d'un ordre |
+
+Sans session, une page personnelle montre l'étape de connexion et rien d'autre ; une action personnelle porte « Connect
+to trade » (parcours 1). Le visiteur est servi par l'instance sans compte ni clé du §4. Les pages restent hors des
+moteurs de recherche pendant la bêta (l'en-tête `noindex` de la porte actuelle est gardé) : choix du builder, réversible
+en une ligne, que Vincent peut lever à l'ouverture.
+
+**Aujourd'hui** (relevé du 2026-11-16, lecture seule) : la porte publique (Caddy, TLS) ne sert qu'un dossier statique
+sous mot de passe, à un nom dérivé de l'adresse IP ; les pages de l'app ne répondent que sur 127.0.0.1 et se lisent par
+tunnel SSH. Rien de l'app n'est donc public.
+
+**Ce qui dépend du nom, et pourquoi il se fixe une fois.**
+- **La connexion.** Le message que le wallet signe porte le domaine, et le wallet doit refuser un message dont le
+  domaine n'est pas celui de la page (EIP-4361). La session est un cookie de ce seul hôte. Un seul hôte canonique :
+  le domaine nu ; `www` y redirige et ne sert rien.
+- **HTTPS.** Caddy obtient et renouvelle seul le certificat dès que l'enregistrement DNS pointe sur la machine et que
+  les ports 80 et 443 répondent. **Tout certificat émis est publié dans des journaux publics** (Let's Encrypt) : le nom
+  devient trouvable à la minute où il est pointé, avant toute annonce. Pointer le nom n'est donc pas ouvrir : la porte
+  reste fermée (mot de passe, comme aujourd'hui) jusqu'au GO d'ouverture.
+- **Les liens.** Les liens des pages sont relatifs et suivent le nom. Portent le nom en dur : ce que les utilisateurs
+  enregistrent et partagent (une idée, un actif), les liens des messages Telegram de Vincent, et la permission de site
+  que chaque wallet mémorise.
+- **Changer de nom après l'ouverture** coûte : chaque utilisateur se reconnecte et son wallet redemande la permission,
+  les liens partagés cassent sauf redirection depuis l'ancien nom, gardé un an. Les instances, les positions et les
+  autorisations de trading ne dépendent pas du nom (elles sont rangées par adresse de compte ; à confirmer au lot D
+  pour la signature de « Enable trading », dont le domaine de signature est celui de Hyperliquid).
+- **Un nom abandonné est un risque** : qui le reprend peut demander des signatures à nos utilisateurs. Renouvellement
+  automatique, sur le compte de Vincent.
+
+**Ce qui reste à choisir, par Vincent.**
+
+| Choix | Recommandation |
+|---|---|
+| Le nom et son extension | À choisir ensemble avant la configuration finale. Disponibilité non vérifiée à ce stade : une recherche envoie le nom à un service extérieur, elle se fait avec lui |
+| Où vit l'app sous ce nom | Sur le domaine nu, puisqu'il n'y a pas de vitrine ; aucun sous-domaine `app.` |
+| Titulaire et registrar | Son compte, à son nom, double authentification et renouvellement automatique ; comme la console du VPS, l'agent n'y a pas la main |
+| L'adresse des vérifications Testnet | Aucune adresse publique : la copie Testnet reste lue par tunnel. Si un essai de wallet exige une vraie origine, un sous-domaine fermé par mot de passe, ratifié avec `deploy/` |
+
+**Quand.** La construction des lots A à G n'a pas besoin du nom : l'hôte est **un seul réglage**, lu au démarrage par la
+connexion, les cookies et les liens absolus ; un nom écrit en dur dans le code fait échouer un test. Le nom est choisi,
+puis acheté par Vincent, **avant la configuration finale du lot H et avant la première signature d'un wallet de
+navigateur sur la porte publique** (les preuves du §10.7). Ordre : capacité mesurée → décision sur la machine (§8) →
+nom → DNS pointé sur la machine définitive, porte fermée → certificat → preuves → GO d'ouverture. Pointer le nom avant
+de savoir quelle machine sert la bêta oblige à le déplacer ; c'est possible (durée de vie DNS courte), pas souhaitable.
+Coût : celui d'un nom de domaine à l'année, lu chez le registrar au moment du choix ; non relevé ici.
+
+### 8.2 L'exploitation continue
+
+**Ce qui tourne où.** L'app, les pages, les négociants et la gestion des positions sont des services du serveur. Ni
+l'ordinateur de Vincent, ni une session Claude, ni GitHub ne participent à leur fonctionnement : ils servent à changer
+le code, jamais à le faire tourner. Fermer l'ordinateur ne change rien pour un utilisateur ni pour une position.
+
+**Trois dépendances d'aujourd'hui que la bêta retire** (relevé du 2026-11-16) :
+- le négociant Testnet ne démarre pas avec la machine (unité `disabled`) et sa clé vit en mémoire (`/run`), perdue à
+  un redémarrage : aujourd'hui, après un redémarrage de la machine, la gestion des positions attend un geste. Pour la
+  bêta, chaque instance démarre avec la machine et retrouve sa clé (§7) ;
+- la surveillance externe est écrite (`scripts/machine/heartbeat.py`, un signal toutes les cinq minutes vers un service
+  extérieur) mais **désactivée sur la machine** : son adresse n'a jamais été créée. Aujourd'hui personne n'est prévenu
+  si le serveur s'éteint ou perd le réseau ;
+- les pages ne se lisent que par un tunnel ouvert depuis un ordinateur ; la porte publique le remplace.
+
+**Ce qui continue quand notre serveur est arrêté, et ce qui s'arrête.** Le stop et la Target d'une position ouverte
+sont des ordres chez Hyperliquid : ils restent actifs sans nous. S'arrêtent avec le serveur : un ordre limite tenu chez
+nous ne part pas (§5.2) ; une protection absente ou partielle n'est pas réparée ; un ordre né d'une idée terminée n'est
+pas retiré ; personne ne peut préparer, modifier ni fermer par nos pages — l'utilisateur garde Hyperliquid, où son
+compte, ses positions et « Revoke » restent à sa main.
+
+| Interruption | Détection | Reprise |
+|---|---|---|
+| Un service s'arrête sur une erreur | systemd le relance en cinq secondes ; trois échecs en dix minutes : alerte Telegram à Vincent, avec l'unité et sa dernière erreur (existant, étendu aux unités par instance) | Seule dans le cas courant. Sinon l'instance reste arrêtée jusqu'à une intervention ; ses pages disent l'état inconnu, aucun bouton n'envoie |
+| La machine redémarre (maintenance de l'hébergeur, noyau) | Signal externe manquant au-delà de son délai ; au retour, message de reprise | Tous les services et chaque négociant repartent seuls, relisent chez Hyperliquid, rapprochent, ne doublent rien. Aucune mise à jour du système ne redémarre la machine d'elle-même (constaté) |
+| La machine est éteinte ou coupée du réseau | Le service extérieur n'a plus de signal et prévient Vincent par un canal qui ne passe pas par la machine | Aucune tant que l'hébergeur ou Vincent n'agit. Restauration sur une machine vide depuis la sauvegarde : durée mesurée (§10.5), puis le DNS est déplacé |
+| La porte publique ne répond plus (certificat, Caddy) alors que les négociants tournent | La machine interroge sa propre adresse publique à chaque signal et le déclare en échec | Caddy renouvelle et réessaie seul ; sinon intervention. Les positions restent gérées pendant ce temps |
+| Hyperliquid ne répond pas, ou lentement | Lectures en échec : l'état est dit inconnu, jamais à plat (§5.4) | Aucune entrée et aucun envoi tant que l'état n'est pas relu ; reprise seule au retour des lectures |
+| Mémoire ou disque épuisés | Le service dépassant son plafond est arrêté et relancé ; alerte au seuil de disque | Seule pour la mémoire ; le disque demande une intervention |
+| Une mise à jour du code de la bêta | Décidée, jamais automatique : la copie de la bêta est figée (§8) | Relance de quelques secondes, à un moment choisi, positions reprises telles quelles (§5.6) |
+
+**Au retour d'un arrêt**, un ordre tenu chez nous se juge au prix du moment : un contact survenu pendant l'arrêt
+n'est jamais rattrapé, et ses fins (validité, idée terminée) sont jugées avant tout envoi. C'est la conséquence déjà
+dite derrière le ⓘ de « Limit ».
+
+**Ce qui n'est pas promis.** Une seule machine, un seul exploitant prévenu, aucune astreinte : une panne qui ne se
+répare pas seule dure jusqu'à ce que Vincent voie l'alerte et qu'une intervention ait lieu. Les utilisateurs de la bêta
+ne reçoivent aucune notification (§2) : ils apprennent une interruption en ouvrant la page, ou parce que la page ne
+s'ouvre pas. Aucun chiffre de disponibilité n'est annoncé ; les délais de détection et de reprise sont mesurés
+(§10.5) et écrits dans le risque à accepter (§11).
+
 ## 9 · Lots, ordre et budget
 
 | Lot | Contenu | Niveau (`LIVRAISON.md`) | Lignes, tests compris |
@@ -440,13 +548,13 @@ une clé restreinte à la sauvegarde. Tout changement de `deploy/` est ratifié 
 | E · Ordres protégés | Le reste du §5.5 et la bascule du §5.6, tests de l'ordre au carnet réécrits | Testnet, chemin d'ordre | 500 – 850 |
 | F · Mode unifié | §6 | Testnet, chemin d'ordre | 400 – 1 000 |
 | G · Écrans | §3, états de la révision 2 compris | sans capital ; UX-B1 puis UX-B2 | 450 – 650 |
-| H · Ouverture du VPS | §8 | `deploy/` ratifié | 200 – 350 |
+| H · Ouverture du VPS | §8, §8.1 (hôte en un réglage, redirection du domaine nu, porte fermée jusqu'au GO), §8.2 (démarrage avec la machine, signal externe, contrôle de la porte publique) | `deploy/` ratifié | 250 – 400 |
 | I · Preuves et reprise | §10 ; le script d'essai entre au dépôt avec ses tests | — | 250 – 400 |
 
-**3 550 – 5 950 lignes · 18 à 28 jours de construction · arrêt au 36e jour après le premier commit**, puis 3 à 5 jours
+**3 600 – 6 000 lignes · 18 à 28 jours de construction · arrêt au 36e jour après le premier commit**, puis 3 à 5 jours
 de porte (§11). Révision 1 : 3 100 – 5 300 lignes, 16 à 25 jours. L'écart vient de l'isolation ajoutée (§4.1, §4.2), du
 retour sur l'idée et de la réécriture des tests de l'ordre au carnet ; ce que #1311 – #1315 ont livré est retranché du
-lot E. Hors budget : la création personnelle de stratégies (§4.3) et les leviers de capacité (§8). Le nombre de PR n'est
+lot E ; le complément du 2026-11-16 ajoute 50 lignes au lot H, sans lot ni jour de plus. Hors budget : la création personnelle de stratégies (§4.3) et les leviers de capacité (§8). Le nombre de PR n'est
 pas un objectif.
 
 **Ordre et dépendances.** Trade Ideas et Strategies › Ideas sont livrés, validés et en service : plus aucun lot
@@ -489,6 +597,11 @@ par le cadrage.
    restent possibles. Restauration depuis la sauvegarde sur une machine vide, durée mesurée. L'expiration et le retrait
    d'une autorisation joués, avec une position ouverte. « Disable trading » avec une position, puis redémarrage de
    l'instance : aucune entrée ne repart, la position reste gérée, la clé refuse un ordre qui ouvre (test et mutation).
+   **Exploitation continue (§8.2)**, sur la machine réelle, sans session ouverte ni ordinateur relié : redémarrage de
+   la machine avec une position ouverte et un ordre tenu en attente — tout repart seul, la position est relue protégée,
+   l'ordre ne part pas pour un contact survenu pendant l'arrêt ; signal externe coupé — délai jusqu'à l'alerte reçue
+   par Vincent, mesuré ; porte publique arrêtée, négociants en marche — détectée, positions toujours gérées ; un
+   service en échec répété — alerte reçue, pages de l'instance sans bouton d'envoi. Chaque délai est un chiffre daté.
 6. **Chemin d'ordre et revues — la chaîne de qualité en vigueur** (`docs/LIVRAISON.md`, « La chaîne de qualité », telle
    que sur `main` le 2026-11-15). Mutations ciblées à chaque lot Testnet ; campagne complète de mutations sur le commit
    ouvert ; scène de bout en bout par réseau. Revue du code par Codex sur la tête livrée
@@ -518,10 +631,12 @@ par le cadrage.
 | UX-B1, UX-B2 | Validation des maquettes, puis des vrais écrans |
 | Changements de `deploy/` | Ratification, comme toujours |
 | Achat du VPS | Sa décision, avec la capacité mesurée |
+| Nom de domaine | Son choix du nom, puis son achat sur son compte, avant la configuration finale du lot H (§8.1). Pointer le nom ne vaut pas ouverture |
+| Surveillance externe | La création du contrôle chez le service extérieur (offre gratuite), son geste ou son accord : son adresse est un secret de la machine (§8.2) |
 | Contrat de capital, révision R7 | « L'utilisateur » remplace Vincent ; un compte et une autorisation par utilisateur ; le dépôt et le retrait sont ses gestes ; le §3.2 dit ce que l'app ne peut plus faire sans autorisation. Révision hashée, décidée par lui |
 | Son propre trade Mainnet par la page publique | Après la campagne complète ; ordre, protections, clôture, Journal |
-| **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §10 : un serveur tient des clés qui peuvent trader ; une session volée peut perdre la marge libre ; le §5.4 ; aucune épreuve par un tiers |
-| Ouverture de l'URL | Son GO nommant le commit |
+| **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §10 : un serveur tient des clés qui peuvent trader ; une session volée peut perdre la marge libre ; le §5.4 ; aucune épreuve par un tiers ; une seule machine sans astreinte, une interruption signalée à lui seul, ses délais mesurés (§8.2) |
+| Ouverture de l'URL | Son GO nommant le commit et le nom ; la porte reste fermée jusque-là |
 
 ## 12 · Ce qui reste noté
 
@@ -529,6 +644,12 @@ par le cadrage.
   refuse toute nouvelle entrée. Un redémarrage ne les lève pas (`execution.fill_window_start` part de la première
   ligne du journal). Rétablissement reporté par Vincent ; repris seulement si ce blocage empêche une validation
   indispensable de Trade Ideas (une ligne d'attribution au journal, 80 – 120 lignes sur le chemin d'ordre).
+- Relevé du 2026-11-16, hors de ce mandat : la surveillance externe n'a jamais été activée sur la machine actuelle
+  (elle vaut aussi pour Testnet), et le négociant Testnet ne repart pas seul après un redémarrage de la machine (115
+  jours sans redémarrage à cette date).
+- Non vérifié pour l'adresse publique : la disponibilité et le prix du nom ; le domaine de signature de « Enable
+  trading » ; l'accueil d'un nom neuf par les protections anti-hameçonnage des wallets, à observer à la première
+  signature sur la porte publique.
 - Non vérifié : le comportement sur Mainnet (tout a été joué sur Testnet, deux marchés) ; le déclenchement d'un stop
   dans un marché qui décroche (stop au marché, déclenché sur le prix de référence) ; la signature de l'autorisation
   depuis un wallet de navigateur ; le changement d'offre sur place chez Scaleway ; les droits réels sur le VPS.
