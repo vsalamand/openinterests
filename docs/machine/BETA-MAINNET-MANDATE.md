@@ -72,9 +72,9 @@ Maquettes complètes au checkpoint UX-B1, ordinateur d'abord, puis téléphone, 
 2. **J'active le trading, une fois** — le wallet signe l'approbation d'un agent nommé, 180 jours. Ensuite aucune
    signature n'est demandée, comme sur l'app de Hyperliquid.
 3. **Je règle mon risque et je prends le plan** — Set my risk et le bloc existants ; retour sur l'actif et sur l'idée.
-4. **Mon ordre immédiat** — il part avec son stop et sa Target ; l'écran dit l'état relu chez Hyperliquid.
-5. **Mon ordre limite** — il repose au carnet de Hyperliquid, avec ses protections (§6.3) ; il y reste tant que je ne
-   l'annule pas.
+4. **Mon ordre immédiat** — son stop et sa Target sont posés, puis il part ; l'écran dit l'état relu chez Hyperliquid.
+5. **Mon ordre limite** — son stop est posé, puis il repose au carnet de Hyperliquid avec sa Target ; il y reste tant
+   que je ne l'annule pas (§6.3).
 6. **Je gère mon trade** — déplacer le stop ou la Target, réduire, fermer, modifier ou annuler l'ordre.
 7. **Je choisis mes stratégies** — Library liste le catalogue commun ; « Follow » et « Unfollow » sont personnels.
 8. **Je coupe l'accès** — dans Settings : l'autorisation, sa date de fin, « Disable trading », « Revoke on
@@ -209,7 +209,10 @@ ni ne transfère vers une autre adresse ; seul le wallet principal la remplace. 
   ne l'exporte. Notre serveur ne reçoit ni clé, ni signature réutilisable.
 - **Le signataire borne ce qu'il signe** : seulement un ordre, une annulation, une modification ou un levier ;
   seulement si notre serveur confirme une session vivante ; toujours avec une échéance à trente secondes au plus de
-  sa propre horloge, que la page ne peut ni choisir ni omettre, et un numéro d'ordre du moment.
+  sa propre horloge, que la page ne peut ni choisir ni omettre, et un numéro d'ordre du moment. Que Hyperliquid
+  refuse une action postée après son échéance est **établi pour un ordre seulement** ; pour une annulation, une
+  modification et un levier, c'est à établir à la première porte d'essais, type par type. Si l'un ne la respecte pas,
+  la décision revient à Vincent : ce type-là garderait une signature utilisable après la déconnexion.
 - **Le navigateur ne signe pas à l'aveugle** : il recalcule le hachage depuis l'action reçue et vérifie que le marché,
   le sens, la taille, les prix et « réduction seule » sont ceux de l'écran, pour le compte connecté.
 - **Expiration et révocation dans le parcours** (Vincent) : Settings montre la date de fin de l'autorisation ; à son
@@ -222,8 +225,8 @@ ni ne transfère vers une autre adresse ; seul le wallet principal la remplace. 
 
 **Établi par la faisabilité** (prototype jetable, dix-huit essais, Chromium ; un ordre réel sur Testnet) : depuis une
 page compromise la clé n'est jamais lue ; un transfert, un retrait, une approbation sont refusés ; les signatures
-s'arrêtent à la fin de session ; une signature gardée meurt à son échéance, que Hyperliquid fait respecter (« Action
-already expired ») ; la signature du navigateur est identique, octet pour octet, à celle du SDK officiel ; un ordre
+s'arrêtent à la fin de session ; une signature d'ordre gardée meurt à son échéance, que Hyperliquid fait respecter (« Action
+already expired », un ordre) ; la signature du navigateur est identique, octet pour octet, à celle du SDK officiel ; un ordre
 signé par le signataire, agent nommé, est accepté sur un compte unifié.
 
 **Le risque à accepter, dit en entier** (§12). Session ouverte, un script malveillant dans notre page peut faire
@@ -244,70 +247,119 @@ nous. Un **automatisme**, que ce mandat ne construit pas. Le serveur fait les co
 préparer l'action, construit l'action exacte et son numéro d'ordre ; le signataire signe ces octets-là ; le serveur
 relaie et relit l'issue. Les constructeurs d'actions restent en Python, sous les tests et les mutations existants.
 
-### 6.2 L'entrée immédiate
+### 6.2 Les protections sont celles de la position, posées avant l'entrée
 
-Levier isolé, puis l'ordre (`Ioc`, à sa borne) avec **son stop et sa prise de profit attachés**. Constaté sur Testnet
-le 2026-11-16 : remplie en partie, ses protections sont actives et agissent à la taille réellement remplie (achat :
-16,5 vendus sur 16,5 tenus ; vente : 16,6 rachetés). La Target est une prise de profit au marché tenue par
-Hyperliquid ; elle se déplace par geste.
+Une seule forme de protection pour tout le produit, pour que tous les gestes de gestion portent sur les mêmes ordres :
+**le stop de la position, sans quantité propre, posé avant l'entrée** ; il suit la taille de la position.
 
-### 6.3 L'entrée en limite
-
-L'ordre repose au carnet de Hyperliquid (`Gtc`) — le comportement validé d'aujourd'hui — et y reste tant que
-l'utilisateur ne l'annule pas. **Ses protections sont celles de la position, sans quantité propre, posées avant
-l'entrée.**
-
-Constaté le 2026-11-16, une observation chacun :
+Constaté sur Testnet le 2026-11-16, une observation chacun (`faisabilite/BILAN-FINAL.md`) :
+- des protections de position sans quantité sont acceptées avant toute position, restent listées, et protègent le
+  premier remplissage partiel (16,7 tenus, 16,7 vendus par le stop) ; elles suivent la position quand elle grandit
+  (0,006 puis 0,012 : 0,012 vendus) ; avec une quantité écrite elles sont fixes ;
 - des protections **attachées** à une limite ne protègent pas un remplissage partiel : seuil du stop franchi cent
   secondes de suite, rien de vendu tant que l'ordre était incomplet ;
-- des protections **de position, sans quantité**, sont acceptées avant toute position, restent listées, et protègent
-  le premier remplissage partiel : 16,7 tenus, 16,7 vendus par le stop ; elles suivent la position quand elle grandit
-  (0,006 puis 0,012 : 0,012 vendus) ; avec une quantité écrite elles sont fixes ;
-- au retour de la position à zéro, ces protections n'existent plus.
+- des protections attachées à une entrée immédiate agissent sur un partiel, à la taille remplie ; elles gardent
+  cependant la taille de l'ordre et ne sont pas des protections de position ;
+- au retour de la position à zéro, les protections de position n'existent plus ; quand le stop s'exécute, la prise de
+  profit sœur est annulée.
 
-**Ce qui n'est pas couvert, et reste nommé à l'écran avant l'envoi** :
-1. si le stop ou la Target ferme la position **pendant qu'un reste de l'entrée repose encore**, plus aucune protection
-   n'existe : un remplissage ultérieur de ce reste rouvre une position **sans stop**, que personne ne protège en
-   l'absence de l'utilisateur. Ce remplissage ultérieur n'a pas été observé — dans l'essai, Hyperliquid a annulé le
-   reste parce que la vente du stop le rencontrait — ; le risque ne disparaît pas pour autant ;
-2. un stop posé sans position dont le seuil serait franchi avant tout remplissage : non essayé avec des protections
-   de position (un stop ordinaire, lui, est rejeté et disparaît — essai du 2026-11-12) ;
-3. **un stop déclenché n'est pas une position fermée** : il sort au marché, 10 % de tolérance, et peut ne pas tout
-   sortir dans un carnet mince ; rien ne le rattrape en l'absence de l'utilisateur. Non essayé.
+**La séquence d'une entrée**, chaque étape écrite côté serveur avant d'être signée (§6.6) :
+1. le levier, relu ;
+2. les protections, relues listées ;
+3. l'entrée.
+
+- Une protection refusée à l'étape 2 : rien d'autre ne part, c'est dit.
+- L'entrée refusée, ou non remplie du tout pour une entrée immédiate, après des protections acceptées : elles sont
+  retirées dans la même séquence et leur retrait est relu.
+- Le navigateur disparu entre 2 et 3 : des protections restent sans position ni entrée. Le serveur le sait (l'état
+  durable lie l'entrée à ses protections par leurs identifiants) : le marché reste réservé, l'écran du retour retire
+  ces protections avant tout autre geste. **Tant qu'elles existent, elles agiraient sur toute position ouverte sur ce
+  marché hors de nos pages** : c'est dit à l'écran.
+- La règle « une position par marché » refuse aujourd'hui tout marché qui porte un ordre (`testnet.py:328`) : elle
+  admet désormais **les seules protections de la réservation en cours**, reconnues par leurs identifiants, et rien
+  d'autre. Une position déjà ouverte sur le marché, ou une autre préparation, fait refuser l'entrée avant l'étape 2.
+
+### 6.3 L'entrée immédiate, et l'entrée en limite
+
+**Immédiate** (`Ioc`, à sa borne). Étape 2 : le stop **et** la prise de profit de la position, ensemble — ils ne
+restent sans position que l'instant de l'envoi. La Target est une prise de profit au marché ; elle se déplace par
+geste. *Repli éprouvé, si la porte d'essais l'exige* : stop et prise de profit attachés à l'ordre, puis convertis en
+protections de position par le navigateur dès l'issue relue.
+
+**Limite** (`Gtc`, au carnet de Hyperliquid — le comportement validé d'aujourd'hui ; elle y reste tant que
+l'utilisateur ne l'annule pas). Étape 2 : **le stop de la position, seul**. La Target est **attachée à l'ordre** : elle
+ne devient active qu'au remplissage complet, et ne peut donc pas disparaître avant l'entrée.
+
+Pourquoi le stop seul : une prise de profit posée sans position serait franchie dans un cas ordinaire — un achat sous
+le marché, le prix monte jusqu'à la Target sans remplir l'ordre, puis revient. Son déclenchement à plat n'a pas été
+essayé ; quand un stop s'exécute, sa prise de profit sœur est annulée (constaté) ; si l'inverse vaut à plat, **le stop
+disparaîtrait avant le premier remplissage**. Le mandat n'expose pas le stop à ce risque.
+
+**Ce qui n'est pas couvert, et reste nommé à l'écran avant l'envoi d'une limite** :
+1. tant que l'ordre n'est rempli qu'en partie, la Target n'est pas active : un gain peut passer ;
+2. si le stop ferme la position **pendant qu'un reste de l'entrée repose encore**, plus aucune protection n'existe :
+   un remplissage ultérieur de ce reste rouvre une position **sans stop**, que personne ne protège en l'absence de
+   l'utilisateur. Ce remplissage n'a pas été observé — dans l'essai, Hyperliquid a annulé le reste parce que la vente
+   du stop le rencontrait — ; le risque ne disparaît pas ;
+3. un stop de position posé sans position dont le seuil serait franchi au prix de référence avant tout remplissage :
+   non essayé (un stop ordinaire, lui, est rejeté et disparaît — essai du 2026-11-12) ;
+4. **un stop déclenché n'est pas une position fermée** : il sort au marché, 10 % de tolérance, et peut ne pas tout
+   sortir dans un carnet mince ; rien ne le rattrape en l'absence de l'utilisateur. Non essayé ;
+5. l'ordre n'est plus retiré quand le prix a touché la Target avant le remplissage, ni quand son idée se termine
+   (§6.7).
+
+**À établir à la première porte d'essais signés, avant les écrans de trading** — le mandat ne les tient pas pour
+acquis : un stop de position posé **seul** sans position ; une prise de profit attachée seule à une limite, puis son
+déplacement ; un stop, puis une prise de profit, franchis à plat, suivis du remplissage de l'entrée ; le reste d'une
+limite se remplissant après un retour à zéro. Si le stop de position seul n'est pas accepté, le repli est un stop
+ordinaire en réduction seule, de la taille de l'ordre, posé avant l'entrée (accepté à plat et couvrant les
+remplissages le 2026-11-12 ; un stop plus grand que la position ne vend que la position, 2026-11-16). Si un stop posé
+à plat ne tient pas, la limite sort du périmètre de la bêta jusqu'à une décision de Vincent.
 
 **Pendant qu'une limite n'est remplie qu'en partie** (Vincent) : seuls « Cancel » et « Close » sont offerts ; « Move
-stop » et « Reduce » sont refusés avec leur raison jusqu'à la fin de l'entrée. « Cancel » annule le reste : les
-protections de position restent et couvrent la part tenue ; « Move stop » et « Reduce » reviennent. Ce parcours est
-vérifié de bout en bout sur Testnet (reste annulé à 16,6 tenus sur 23,5, stop déplacé, 14,3 réduits, puis le stop a
-vendu exactement les 2,3 restants). Annuler une limite **avant tout remplissage** retire aussi ses protections de
-position, dans la même séquence : elles s'attacheraient sinon à une future position.
+stop », « Move target » et « Reduce » sont refusés avec leur raison jusqu'à la fin de l'entrée. Ce parcours est
+vérifié de bout en bout sur Testnet, avec des protections de position (reste annulé à 16,6 tenus sur 23,5, stop
+déplacé, 14,3 réduits, puis le stop a vendu exactement les 2,3 restants).
 
 ### 6.4 Les gestes de gestion
 
-| Geste | Action | Ce qui est contrôlé avant |
+| Geste | Séquence | Ce qui est contrôlé avant |
 |---|---|---|
-| Modifier un ordre | Une modification de la limite ; l'issue est lue ordre par ordre | Au carnet, rien de rempli, taille aux nouveaux prix, liquidation au levier tenu |
-| Annuler un ordre | Annulation du reste, et des protections de position si rien n'est rempli | État |
-| Déplacer le stop | Une modification du stop de position | Bon côté du prix ; perte ≤ risque par trade |
-| Déplacer la Target | Une modification de la prise de profit de position | Bon côté du prix |
-| Réduire | Un ordre en réduction seule ; les protections de position suivent seules | Quarts ; position inchangée depuis la fiche ; **le minimum de 10 $ de Hyperliquid** : une réduction plus petite est refusée avec sa raison |
-| Fermer | **Fermer d'abord**, en réduction seule, sur une lecture fraîche ; refermer tant qu'une quantité reste ; puis annuler le reste d'une entrée | État |
+| **Modifier un ordre** non rempli — Entry, Stop ou Target, comme aujourd'hui | La taille est recalculée aux nouveaux prix. (1) le stop de position au nouveau niveau ; (2) la limite et sa Target attachée, ensemble. L'issue est lue ordre par ordre | Au carnet, **rien de rempli**, taille aux nouveaux prix, liquidation au levier tenu, une modification à la fois |
+| **Annuler un ordre** | Rien de rempli : annuler la limite, puis retirer le stop de position ; relire les deux. Rempli en partie : annuler le reste — le stop de position reste et couvre la part tenue — puis poser la prise de profit de la position ; relire | État |
+| **Déplacer le stop** | Une modification du stop de position | Bon côté du prix ; perte ≤ risque par trade |
+| **Déplacer la Target** | Une modification de la prise de profit, attachée ou de position | Bon côté du prix |
+| **Réduire** | Un ordre en réduction seule ; le stop de position suit seul ; une Target attachée, plus grande que la position, ne vend que la position | Quarts ; position inchangée depuis la fiche ; **le minimum de 10 $ de Hyperliquid** : une réduction plus petite est refusée avec sa raison |
+| **Fermer** | (1) **annuler d'abord le reste d'une entrée**, s'il y en a un : les protections de position ne tombent pas avec lui ; (2) fermer en réduction seule, sur une lecture fraîche — **sans attendre l'issue de l'annulation** si elle est incertaine ; (3) relire ; tant qu'une quantité reste ou qu'un reste d'entrée repose, recommencer | État |
 
-« Closed » ne s'affiche qu'avec trois faits relus : plus d'entrée au carnet, position à zéro, aucune action en attente.
-Chaque étape d'une séquence est écrite côté serveur avant d'être signée : si le navigateur disparaît au milieu, l'écran
-du retour dit où elle s'est arrêtée et propose la suite ; « Close » reste toujours disponible. Après une modification,
-l'ordre porte un nouvel identifiant chez Hyperliquid : c'est lui qui est suivi (constaté).
+- **Modification appliquée à moitié.** Si la limite est modifiée et pas le stop, ou l'inverse : la branche appliquée
+  est remise à son ancienne valeur, comme aujourd'hui (`trader.py:1368`) ; si ce retour échoue, l'ordre est annulé par
+  la séquence ci-dessus. Si un remplissage survient pendant la modification, elle s'arrête : l'écran montre la
+  position, le niveau réellement tenu par chaque protection, et les gestes d'une position. L'écran ne montre jamais un
+  niveau demandé comme acquis : « Order updated » seulement quand tout est relu.
+- **« Closed »** ne s'affiche qu'avec trois faits relus : plus d'entrée au carnet, position à zéro, aucune action en
+  attente. La position garde son stop jusqu'à ce qu'elle soit à zéro. **Fenêtre restante, nommée** : si l'annulation
+  du reste est incertaine et que ce reste se remplit après la fermeture, navigateur fermé, une position se rouvre sans
+  stop ; l'écran du retour le dit.
+- Chaque étape d'une séquence est écrite côté serveur avant d'être signée : si le navigateur disparaît au milieu,
+  l'écran du retour dit où elle s'est arrêtée et propose la suite ; « Close » reste toujours disponible.
+- Après une modification, l'ordre porte un nouvel identifiant chez Hyperliquid : c'est lui qui est suivi (constaté).
 
 **Contrôles de risque conservés** : taille selon le risque du Profil, plafonds de capital et de volatilité, minimum de
 10 $, liquidation au-delà du stop au levier choisi, marge libre, rapport gain/risque minimal, carnet au-delà du stop ou
-de la limite, une position par marché. Ceux qui ne vivent aujourd'hui que dans le négociant à l'envoi — un par marché
-sur lecture fraîche, ordre en vol ou d'issue incertaine, « jamais ouvert au-delà de son stop », plafonds scellés,
-fenêtre d'envoi, levier relu — **passent dans la préparation côté serveur** (`v8/RELEVE-GESTES.md`).
+de la limite, une position par marché. Ceux qui ne vivent aujourd'hui que dans le négociant à l'envoi passent côté
+serveur (`v8/RELEVE-GESTES.md`) et **sont rejoués au relais, pas seulement à la préparation** : l'idée encore vivante
+(`trader.py:689`), l'ordre encore admissible sur le carnet du moment — jamais ouvert au-delà de son stop
+(`trader.py:771`, `quotes.sendable`) —, les chiffres inchangés, les plafonds scellés, le levier relu, un seul ordre en
+vol, l'arrêt des entrées du compte (§6.6). Ils le sont aussi entre les étapes d'une séquence d'entrée. Une action
+devenue inadmissible n'est pas relayée, même encore valide par sa signature ; si ses chiffres ont changé, une nouvelle
+confirmation est demandée.
 
 ### 6.5 Ce que l'écran dit d'une protection
 
 Lu chez Hyperliquid, jamais déduit : **active** — une protection de position, marquée telle par Hyperliquid, pour une
-position qui existe ; ou une protection attachée dont l'ordre est relu entièrement rempli ; **en attente** ;
+position qui existe ; ou une protection attachée dont l'ordre est relu entièrement rempli ; **en attente** — posée
+sans position, ou attachée à un ordre incomplet ;
 **déclenchée** ; **quantité effectivement sortie**, lue sur les remplissages de l'ordre lui-même. Quand le lien manque
 — ordre passé ailleurs, lecture en échec —, « protection non confirmée », jamais « Protected ». Le calcul
 d'aujourd'hui (`trades.covered`) additionne les stops listés sans regarder s'ils attendent : il est refait. Une
@@ -433,7 +485,12 @@ coûte ni processus ni lecture. Cent comptes inscrits et des dizaines simultané
 sont une **estimation**, pas une mesure. La preuve est la charge simulée du §11.4. **Aucun achat sans la décision de
 Vincent**, prise sur cette mesure ; si elle le demande, l'option reste une machine pour la bêta (2 vCPU, 4 Go,
 10,49 € HT par mois), avec sa propre adresse IP. La copie du code qui sert la bêta est figée sur le commit ouvert,
-distincte de celle qui reçoit chaque commit de `main` sous l'autorisation permanente Testnet. La porte publique ne
+distincte de celle qui reçoit chaque commit de `main` sous l'autorisation permanente Testnet. **Les deux
+environnements ne partagent rien qui s'écrive** : chacun a sa racine de données, ses sessions, ses services, son
+utilisateur du système et ses droits — aujourd'hui les unités écrivent toutes sous la même racine fixe
+(`deploy/openinterests-momentum-trader.service:23`, `openinterests-markets-facts.service:13`). Une même adresse
+utilisée sur les deux réseaux y a deux états distincts. Une mise à jour de la copie Testnet ne peut ni lire ni
+modifier l'état, les préparations ou les sessions de la bêta : c'est une preuve du §11. La porte publique ne
 sert qu'une liste fermée de routes ; l'éditeur de stratégies, l'admin et les routes de diagnostic n'y répondent pas ;
 les processus exposés ne tournent pas en root. Tout changement de `deploy/` est ratifié par Vincent.
 
@@ -464,14 +521,14 @@ utilisateurs n'ont aucune notification.
 |---|---|
 | Connexion par le wallet, sessions, changement de wallet, retour sur l'idée | 450 – 700 |
 | « Enable trading » : signataire dans son origine, agent nommé 180 jours, fin, renouvellement, « Disable », « Revoke » | 550 – 900 |
-| Préparation côté serveur : action exacte, contrôles repris du négociant, vérification par le navigateur, relais, issue relue | 850 – 1 350 |
-| État durable par compte et par marché, arrêt des entrées | 350 – 600 |
+| Préparation côté serveur : action exacte, contrôles repris du négociant et rejoués au relais, vérification par le navigateur, issue relue | 900 – 1 450 |
+| État durable par compte et par marché : réservations, lien entre une entrée et ses protections, séquences, arrêt des entrées | 400 – 700 |
 | Rapprochement du journal en lecture seule | 250 – 400 |
-| Entrée immédiate, entrée en limite avec protections de position, gestes de gestion | 850 – 1 500 |
+| Séquence d'entrée et son nettoyage, entrée immédiate, entrée en limite, les six gestes de gestion et leurs issues partielles | 1 000 – 1 750 |
 | Les états d'une protection | 150 – 250 |
 | Mode unifié | 300 – 800 |
 | Écrans (UX-B1, UX-B2) | 450 – 650 |
-| **Total** | **4 200 – 7 150** |
+| **Total** | **4 450 – 7 600** |
 
 ### 10.2 Chantier 2 — Service multi-utilisateur, capacité, organisation
 
@@ -480,15 +537,15 @@ utilisateurs n'ont aucune notification.
 | Le compte comme donnée : routes, valeurs globales des pages, un essai par route avec la session d'un autre | 900 – 1 500 |
 | Rendu commun une fois, part du compte à la demande ; cache commun des lectures de marché | 400 – 700 |
 | Données communes, catalogue et suivi | 350 – 600 |
-| Ouverture, adresse publique, exploitation | 250 – 400 |
+| Ouverture, adresse publique, environnements séparés, exploitation | 300 – 500 |
 | Charge simulée isolée | 450 – 800 |
 | Organisation cible (§10.3) | 700 – 1 200 |
-| **Total** | **3 050 – 5 200** |
+| **Total** | **3 100 – 5 300** |
 
-**Reste à construire : 7 250 – 12 350 lignes · 36 à 62 jours · arrêt au 80e jour après le premier commit**, puis 3 à
+**Reste à construire : 7 550 – 12 900 lignes · 38 à 65 jours · arrêt au 84e jour après le premier commit**, puis 3 à
 5 jours de porte. Estimation par postes, non relevée fichier par fichier. La faisabilité, déjà faite, a coûté 1 257
 lignes jetables, hors de ce total. Le chantier 2 et la connexion ne dépendent d'aucun essai et commencent les
-premiers ; le trading commence après UX-B1. Le nombre de PR n'est pas un objectif.
+premiers ; le trading commence après UX-B1 et après la première porte d'essais signés (§6.3). Le nombre de PR n'est pas un objectif.
 
 ### 10.3 L'organisation cible du code
 
@@ -544,22 +601,29 @@ scripts sont jetables.
    au 95e centile ; les entrées au-delà du budget refusées avec leur raison ; aucune réponse portant la valeur d'un
    autre compte ; jamais deux entrées sur un marché depuis deux navigateurs, jamais une action relayée hors de sa
    réservation ni après l'arrêt des entrées du compte, numéros d'ordre sans doublon, y compris après un redémarrage ;
-   un trade entièrement exécuté en l'absence de l'utilisateur rapproché ensuite, sans aucune action. L'essai échoue si
+   un trade entièrement exécuté en l'absence de l'utilisateur rapproché ensuite, sans aucune action ; une action
+   préparée puis devenue inadmissible — idée terminée, prix passé au-delà du stop — refusée au relais. L'essai échoue si
    un seuil n'est pas tenu.
 5. **Ordres, sur Testnet, comptes dédiés** — à rejouer sur le code du produit, chacun concluant seulement si le seuil
-   est constaté franchi et les remplissages de l'ordre lui-même lus : les dix scénarios de la faisabilité ; plus ce
-   qu'elle n'a pas observé : le reste d'une limite se remplissant après le retour de la position à zéro ; un stop de
-   position dont le seuil est franchi avant tout remplissage ; un stop déclenché dans un carnet mince ; chaque geste de
-   gestion interrompu à chaque étape, navigateur fermé ; deux déplacements successifs du stop.
-6. **Reprise après incident.** Redémarrage du service puis de la machine : réservations, séquences et arrêt des entrées
+   est constaté franchi et les remplissages de l'ordre lui-même lus : les dix scénarios de la faisabilité ; **d'abord, à la
+   première porte**, ce que le §6.3 ne tient pas pour acquis — stop de position seul posé à plat, prise de profit
+   attachée seule, stop puis prise de profit franchis à plat suivis du remplissage, reste d'une limite se remplissant
+   après un retour à zéro — et l'échéance d'une annulation, d'une modification et d'un levier (§5) ; puis : la
+   séquence d'entrée interrompue après les protections, avec une position préexistante, avec deux préparations, avec
+   une entrée refusée ; « Modifier un ordre » sur Entry, Stop et Target, appliqué à moitié, avec un remplissage
+   pendant le changement ; « Close » avec un reste d'entrée, annulation incertaine ; un stop déclenché dans un carnet
+   mince ; chaque geste interrompu à chaque étape, navigateur fermé ; deux déplacements successifs du stop.
+6. **Environnements.** Une mise à jour de la copie Testnet, puis ses services en marche : aucun fichier, aucune
+   session ni aucune préparation de la bêta lu ou modifié ; constaté sur la machine, par les droits du système.
+7. **Reprise après incident.** Redémarrage du service puis de la machine : réservations, séquences et arrêt des entrées
    relus ; rien n'est doublé. Restauration depuis la sauvegarde sur une machine vide, durée mesurée. Signal externe
    coupé : délai jusqu'à l'alerte reçue par Vincent.
-7. **La chaîne de qualité en vigueur** (`docs/LIVRAISON.md`) : mutations ciblées sur les constructeurs d'actions et les
+8. **La chaîne de qualité en vigueur** (`docs/LIVRAISON.md`) : mutations ciblées sur les constructeurs d'actions et les
    contrôles déplacés ; campagne complète sur le commit ouvert ; revue du code par Codex, adverse sur l'isolation, la
    signature et les ordres ; revue de sécurité du diff ; parcours suivis dans le navigateur ; une validation d'écrans =
    un commit ; le produit servi relu après chaque déploiement. Ces vérifications sont internes et ne valent pas un
    test d'intrusion.
-8. **Les preuves Mainnet.** Rien de ce mandat n'a été observé sur Mainnet. Avant l'ouverture, chacune à sa porte :
+9. **Les preuves Mainnet.** Rien de ce mandat n'a été observé sur Mainnet. Avant l'ouverture, chacune à sa porte :
    « Enable trading » depuis un wallet de navigateur sur le vrai nom ; l'entrée immédiate et ses protections, une
    limite et ses protections de position, la gestion et la clôture — le trade de Vincent par la page publique ; le
    solde et la liquidation d'un compte unifié réel ; une idée sur un marché que Testnet ne traite pas ; la campagne
@@ -572,14 +636,14 @@ scripts sont jetables.
 | Ratification de ce mandat | Autorise la construction, rien d'autre |
 | UX-B1, UX-B2 | Validation des maquettes, puis des vrais écrans |
 | Réépinglage des clés d'écrans des pages déplacées | Une ratification, avec la preuve « aucun changement visible » |
-| Essais signés sur les comptes dédiés Testnet | Son GO, et les gestes de wallet de l'annexe |
+| Première porte d'essais signés, sur les comptes dédiés Testnet (§6.3, §5), puis les suivantes | Son GO, et les gestes de wallet de l'annexe |
 | Changements de `deploy/` | Ratification, comme toujours |
 | Nom de domaine, et origine du signataire | Son choix, puis son achat sur son compte, avant la configuration finale |
 | Surveillance externe | La création du contrôle chez le service extérieur, son geste ou son accord |
 | Achat d'une machine | Sa décision, seulement si la charge simulée le demande |
 | Contrat de capital, révision R7 | « L'utilisateur » remplace Vincent ; la clé d'agent vit dans son navigateur ; aucun automatisme ; le dépôt et le retrait sont ses gestes. Révision hashée, décidée par lui |
 | Son propre trade Mainnet par la page publique | Après la campagne complète |
-| **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §11 : le §5 en entier ; les trois écarts du §6.3 ; les pertes du §6.7 ; une seule machine sans astreinte ; aucune épreuve par un tiers |
+| **Acceptation du risque Mainnet** | Décision explicite avant l'ouverture, sur les résultats du §11 : le §5 en entier ; les cinq écarts du §6.3 et la fenêtre de « Close » (§6.4) ; les pertes du §6.7 ; une seule machine sans astreinte ; aucune épreuve par un tiers |
 | Ouverture de l'adresse | Son GO nommant le commit et le nom ; la porte reste fermée jusque-là |
 
 ## 13 · Limites observées, et ce qui reste non vérifié
@@ -587,8 +651,10 @@ scripts sont jetables.
 - **La faisabilité** : Testnet seul ; deux marchés (ETH, SUI) ; des ordres de 11 à 17 $ ; **une observation par
   question** ; des comptes en mode unifié ; un seul navigateur, des ports locaux. Sept rapports sur dix-neuf écartés
   pour des défauts de scénario, listés au bilan. Les trois agents d'essai expirent le 2026-11-23.
-- **Non observé** : le reste d'une limite se remplissant après un retour à zéro ; un stop de position franchi avant
-  tout remplissage ; un stop déclenché sans liquidité ; qu'une protection attachée modifiée reste en attente.
+- **Non observé** : le reste d'une limite se remplissant après un retour à zéro ; un stop ou une prise de profit de
+  position franchis avant tout remplissage ; un stop de position posé seul ; une prise de profit attachée seule ; un
+  stop déclenché sans liquidité ; qu'une protection attachée modifiée reste en attente ; l'échéance d'une signature
+  d'annulation, de modification ou de levier ; une entrée immédiate précédée de ses protections de position.
 - **Non vérifié** : que l'API de Hyperliquid reste ouverte aux navigateurs ; que le wallet créé par Privy remplisse les
   deux signatures du §5 sans son interface React ; la capacité, objet de la charge simulée ; la disponibilité et le
   prix d'un nom ; la restauration ; tout Mainnet.
