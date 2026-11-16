@@ -367,7 +367,56 @@ def test_every_step_reaches_the_disk_before_the_next(tmp_path, monkeypatch):
     assert before.index(tmp) < len(before) - 1 and events[first - 1] == ("sync", pending.parent, True)
     assert max(before.index(c) for c in copies) < before.index(tmp)        # the backups, then the manifest
     renames = [i for i, e in enumerate(events) if e[0] == "rename"]
-    for i in renames:
+    for i, nxt in zip(renames, renames[1:] + [len(events)]):
         _r, a, b = events[i]
-        assert {events[i + 1][1], events[i + 2][1]} == {a.parent, b.parent}  # both folders, before the next rename
+        assert {a.parent, b.parent} <= {e[1] for e in events[i + 1:nxt]}      # both folders, before the next rename
     assert events[-1] == ("sync", pending.parent, False)                    # the manifest's removal, flushed last
+
+
+@pytest.mark.parametrize("way", ["forward", "reverse"])
+def test_every_new_folder_and_the_record_reach_the_disk_in_order(tmp_path, monkeypatch, way):
+    """A folder made — the account's, the backup's, `account-migration/` — is flushed in its parent, up to the first
+    that existed, before a live entry moves into it; the completed record is flushed before the pending one goes."""
+    mig = _script("migrate_account_files")
+    root = tmp_path / "momentum-breakout"
+    _bare_layout(root)
+    if way == "reverse":
+        mig.forward(root, "testnet", now_s=0)
+    existed = {p for p in tmp_path.rglob("*") if p.is_dir()} | {tmp_path}
+    pending, events, real_sync, real_replace = af.pending(root), [], mig._fsync, mig.os.replace
+    monkeypatch.setattr(mig, "_fsync", lambda p: (events.append(("sync", Path(p), pending.exists())), real_sync(p)))
+
+    def replace(a, b):                                  # the live entry's move itself, the manifest's aside
+        if not str(a).endswith(".tmp"):
+            events.append(("rename", Path(a), Path(b)))
+        real_replace(a, b)
+    monkeypatch.setattr(mig.os, "replace", replace)
+    getattr(mig, way)(root, "testnet", now_s=60)
+    renames = [i for i, e in enumerate(events) if e[0] == "rename"]
+    for i in renames:
+        synced = {e[1] for e in events[:i] if e[0] == "sync"}
+        made = [d for d in events[i][2].parents if d not in existed and d.is_relative_to(tmp_path)]
+        assert all(d.parent in synced for d in made), (events[i], made)
+    made = [d for d in tmp_path.rglob("*") if d.is_dir() and d not in existed]
+    synced = {e[1] for e in events[:renames[0]] if e[0] == "sync"}
+    assert all(d.parent in synced for d in made if not d.is_relative_to(root)), "the backup's folders first"
+    record = next(i for i, e in enumerate(events) if e[0] == "sync" and e[1].name.endswith(f".{way}.done.json"))
+    assert events[record][2] and events[-1] == ("sync", pending.parent, False) and record < len(events) - 1
+
+
+def test_a_completed_move_leaves_its_durable_record_beside_the_backup(m):
+    mig, root, before = m
+    mig.forward(root, "testnet", now_s=0)
+    mig.reverse(root, "testnet", now_s=60)
+    folder = root.parent / "account-migration"
+    fwd = json.loads((folder / "19700101T000000Z.forward.done.json").read_text())
+    rev = json.loads((folder / "19700101T000100Z.reverse.done.json").read_text())
+    assert (fwd["account"], fwd["net"], fwd["backup"]) == (A, "testnet", str(folder / "19700101T000000Z"))
+    assert (rev["account"], rev["net"], rev["backup"]) == (A, "testnet", None)
+    for rec in (fwd, rev):
+        files = {str((Path(b) / rel if rel else Path(b)).relative_to(root)): h[1]
+                 for b, _a, inv in rec["moves"] for rel, h in inv.items()}
+        assert files == {k: v for k, v in before.items() if k in files} and "profile.json" in files
+        assert len(files) == 12 and rec["renamed"]
+    assert not (folder / "19700101T000000Z.forward.done.json").stat().st_mode & 0o222        # never rewritten
+    assert not af.pending(root).exists()

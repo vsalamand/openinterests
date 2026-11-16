@@ -6410,14 +6410,14 @@ ORDER_PATH_MUTATIONS = [
     # -- plan A2, lot L2 (Codex review of 1651738e): an interrupted move resumes or rolls back; jobs keep the account
     {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
      "what": "a move cut midway is not finished by the next forward: both layouts, no recovery",
-     "old": """    if plan is not None:
-        return _settle(root, net, mine, plan, to_account=True)""", "new": """    if False:
-        return _settle(root, net, mine, plan, to_account=True)"""},
+     "old": """    if resumed is not None:
+        return _settle(root, net, mine, resumed[0], to_account=True""", "new": """    if False:
+        return _settle(root, net, mine, resumed[0], to_account=True"""},
     {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
      "what": "a move cut midway is not undone by the next reverse: both layouts, no recovery",
-     "old": """    if plan is not None:
-        return _settle(root, net, mine, plan, to_account=False)""", "new": """    if False:
-        return _settle(root, net, mine, plan, to_account=False)"""},
+     "old": """    if resumed is not None:
+        return _settle(root, net, mine, resumed[0], to_account=False""", "new": """    if False:
+        return _settle(root, net, mine, resumed[0], to_account=False"""},
     {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
      "what": "a resumed move takes over data written after the cut",
      "old": """    if wrong:
@@ -6451,6 +6451,16 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/chart.py",
      "what": "a card opened before its chart is sent on the drawer's thread without its account",
      "old": """        self._jobs.put((carried(self._card), then))""", "new": """        self._jobs.put((self._card, then))"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "a folder made for a move is not on the disk before a live entry moves into it",
+     "old": """    for q in made:
+        _fsync(q.parent)""", "new": """    for q in ():
+        _fsync(q.parent)"""},
+    {"property": "TN-permanent", "file": "scripts/machine/migrate_account_files.py",
+     "what": "the pending marker goes before the completed record is on the disk",
+     "old": """    _fsync(record)
+    _fsync(p.parent)
+    p.unlink()""", "new": """    p.unlink()"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

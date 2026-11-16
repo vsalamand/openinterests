@@ -74,7 +74,11 @@ planned file, its relative path, size and sha256 —, and a resume or a rollback
 each file in exactly one place with its recorded hash, nothing changed, added or missing; else it refuses, naming the
 difference. Durability: each backup file and its folders are flushed (`fsync`), then the manifest (temporary file
 flushed, renamed, its folder flushed) before the first live rename; both folders of each rename are flushed before the
-next; the manifest's folder is flushed after its removal.
+next; every folder a move makes (the account's, the backup's, `account-migration/`) is flushed in its parent, up to
+the first that existed, before a live entry moves into it; the manifest's folder is flushed after its removal. **A
+completed move keeps its record** beside the backups, read-only and never rewritten:
+`account-migration/<stamp>.forward.done.json` or `<stamp>.reverse.done.json` — the backup's place, the account, the
+network, every file's size and sha256, the moves —, flushed before the pending manifest is removed.
 
 ## 5. The threads, pools and queues that run a job later
 
