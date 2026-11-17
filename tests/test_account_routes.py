@@ -181,6 +181,7 @@ def desk_scene(tmp_path, monkeypatch, sdk_types):
         tn = TN(tmp_path)
         tn.notify()
         _a_s_own_files(tn.sc.root)
+    (tn.sc.root / af.OPERATOR).write_text(json.dumps({"address": A}))   # the trader's account is the operator's (A6)
     cookies = _sessions(tmp_path, monkeypatch)
     tn.sc.service.web.signin = TableSignIn(ORIGIN)          # test code, in its own process (plan A5 §8, I3)
     server = W.serve(tn.sc.service.web, 0)
@@ -347,6 +348,7 @@ def editor_scene(tmp_path, monkeypatch):
     in_service(tmp_path)
     (tmp_path / network.current()).mkdir(parents=True, exist_ok=True)
     (tmp_path / network.current() / "state.json").write_text(json.dumps({"account": A}))     # the trader's account
+    (tmp_path / af.OPERATOR).write_text(json.dumps({"address": A}))       # and the operator's (plan A6, lot 1)
     _a_s_own_files(tmp_path)
     cookies = _sessions(tmp_path, monkeypatch)
     server = ThreadingHTTPServer(("127.0.0.1", 0), ed.handler(ed.Editor(tmp_path, clock=lambda: 1791400000.0),
@@ -407,7 +409,8 @@ def test_the_store_fails_closed_for_any_request_but_the_trader_s(editor_scene, w
                     lambda: store.discard(editor_scene.base, momentum.ID),
                     lambda: store.rename(editor_scene.base, momentum.ID, "B's"),
                     lambda: store.preview_state(editor_scene.base, momentum.ID)):
-            with pytest.raises(store.StoreRefusal, match="not found"):
+            #: A PUBLIC STRATEGY (amendment 3.3): its owner's alone, said so (plan A6, lot 1)
+            with pytest.raises(store.StoreRefusal, match="only its owner"):
                 act()
         for read in (lambda: e.draft(momentum.ID), lambda: e.observed(momentum.ID), lambda: e.scan_state(momentum.ID)):
             with pytest.raises(ed.Refused, match="not found"):
@@ -420,6 +423,71 @@ def test_the_store_fails_closed_for_any_request_but_the_trader_s(editor_scene, w
     for cookie in (editor_scene.cookies["B"], None):
         status, text = _call(editor_scene.port, GET, f"/api/strategies/{momentum.ID}/draft", cookie=cookie)
         assert status in (401, 403) and '"draft"' not in text
+
+
+# -- each strategy its owner's (plan A6, lot 1) -------------------------------------------------------------------------
+L1 = "2026-11-18T00:00:00.000Z"
+
+
+def test_a_strategy_another_account_makes_is_its_own_and_its_draft_its_alone(editor_scene):
+    """Plan A6, lot 1: the owner is the account that made the strategy — `"user"` for the operator, else its address —;
+    only its owner writes it, and its draft is its alone. The operator owns nothing of B's, nobody owns anything."""
+    from openinterests.research.strategies import starting, store
+    root = editor_scene.base
+    with af.serving(B):
+        store.create(root, ident="b-own", name="B own", rules=starting.simple_rules(SIMPLE), now=L1)
+        assert store.owner(root, "b-own") == B.lower() and store.owns(root, "b-own")
+        assert store.draft(root, "b-own") is not None
+        store.save(root, "b-own", now=L1)
+        store.rename(root, "b-own", "B renamed")
+        assert not store.owns(root, editor_scene.ident)                 # the operator's
+    with af.serving(A):
+        assert not store.owns(root, "b-own") and store.owns(root, editor_scene.ident)
+        with pytest.raises(store.StoreRefusal, match="only its owner"):
+            store.rename(root, "b-own", "A's now")
+        store.create(root, ident="a-own", name="A own", rules=starting.simple_rules(SIMPLE), now=L1)
+        assert store.owner(root, "a-own") == store.USER                  # the operator's, as today
+    with af.serving(B):
+        store.edit(root, "b-own", rules=starting.simple_rules(dict(SIMPLE, n="20")), now=L1)
+        assert store.draft(root, "b-own") is not None and store.draft(root, "a-own") is None
+    with af.serving(A):
+        assert store.draft(root, "b-own") is None
+    with af.serving(None):
+        assert not store.owns(root, "b-own") and not store.owns(root, "a-own")
+        with pytest.raises(store.StoreRefusal, match="not found"):
+            store.create(root, ident="nobody-s", name="Nobody's", rules=starting.simple_rules(SIMPLE), now=L1)
+    assert store.name(root, "b-own") == "B renamed"
+
+
+def test_the_operator_is_the_account_operator_json_names_not_the_trader_s(editor_scene):
+    """Plan A6, lot 1: in « session » mode the `"user"` strategies are the operator's (`<root>/operator.json`), one
+    source with the notifier's (plan A4) — not the trader's account when another is named there; none named, nobody's."""
+    from openinterests.research.strategies import store
+    root = editor_scene.base
+    (root / af.OPERATOR).write_text(json.dumps({"address": B}))
+    with af.serving(B):
+        assert store.owns(root, editor_scene.ident) and store.owner_asks(root)
+    with af.serving(A):
+        assert not store.owns(root, editor_scene.ident)
+    (root / af.OPERATOR).unlink()
+    for who in (A, B):
+        with af.serving(who):
+            assert not store.owns(root, editor_scene.ident)
+
+
+def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
+    """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
+    without `operator.json`: refused, and the facts pass says it at ERROR."""
+    from openinterests.research import activations, ideas
+    from openinterests.research.strategies import store
+    monkeypatch.setenv(R.MODE_ENV, R.SESSION)
+    with pytest.raises(store.StoreRefusal):
+        ideas.install(tmp_path, now_iso=L1)
+    assert not store.strategies(tmp_path)
+    (tmp_path / af.OPERATOR).write_text(json.dumps({"address": B}))
+    got = ideas.install(tmp_path, now_iso=L1)
+    assert got and {store.owner(tmp_path, i) for i in got} == {store.USER}
+    assert set(got) <= set(activations.observed(tmp_path))
 
 
 def test_an_unsaved_strategy_is_never_in_another_account_s_catalogue(editor_scene):
@@ -709,7 +777,7 @@ def test_an_owner_s_unsaved_strategy_is_never_rendered_for_another_account(edito
               "setup": [{"metric": "price_change", "window": "7d", "op": "below", "value": "0"}], "n": "55",
               "entry_pct": "0.5", "r": "3", "candles": "4"}
     store.create(editor_scene.base, ident="a-unsaved", name="A unsaved idea", rules=starting.simple_rules(fields),
-                 now="2026-11-16T00:00:00.000Z", owner=store.USER)
+                 now="2026-11-16T00:00:00.000Z")
     assert store.versions(editor_scene.base, "a-unsaved") == [] and store.simple(editor_scene.base, "a-unsaved")
     for path in ("strategies/library/", "strategies/a-unsaved/", "strategies/a-unsaved/duplicate/", "strategies/"):
         status, text = _call(editor_scene.port, GET, f"/api/strategies/page?path={path}", cookie=editor_scene.cookies["B"])

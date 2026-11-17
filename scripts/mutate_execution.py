@@ -6642,18 +6642,25 @@ ORDER_PATH_MUTATIONS = [
      "old": """            with af.serving(who):
                 return run()""", "new": """            with af.serving(request.trader(editor.root)):
                 return run()"""},
-    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
-     "what": "L3: another account owns the store's strategies: Edit, Archive, Delete offered and judged its",
-     "old": """    return owner(root, ident) == who and owner_asks(root)""", "new": """    return owner(root, ident) == who"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A6-1: any account owns another's strategy: Edit, Archive, Delete offered and judged its",
+     "old": """    return isinstance(who, str) and who.lower() == got""", "new": """    return isinstance(who, str)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A6-1: any account owns the operator's strategies",
+     "old": """    if got == USER:
+        return owner_asks(root)""", "new": """    if got == USER:
+        return True"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A6-1: in « session » mode the operator is any account named, not operator.json's",
+     "old": """    return isinstance(who, str) and operator is not None and who.lower() == operator""",
+     "new": """    return isinstance(who, str)"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
      "what": "L3: the owner's draft is read and rendered for every account",
-     "old": """    return _read(_dir(root, ident) / "draft.json") if owner_asks(root) else None""",
-     "new": """    return _read(_dir(root, ident) / "draft.json")"""},
+     "old": """    return _read(path) if path.exists() and owns(root, ident) else None""",
+     "new": """    return _read(path) if path.exists() else None"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
      "what": "L3: another account, or none, writes the store",
-     "old": """        if not owner_asks(root):
-            raise StoreRefusal("not found")""", "new": """        if False:
-            raise StoreRefusal("not found")"""},
+     "old": """        if not (owns(root, ident) if here else owner_asks(root)):""", "new": """        if False:"""},
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
      "what": "L3: a request naming no account is taken for the trader's (fails open)",
      "old": """(isinstance(who, str) and who.lower() == trader(root))""",
@@ -6743,7 +6750,8 @@ ORDER_PATH_MUTATIONS = [
      "new": """    with ui.account(account_files.configured(root), lambda: profile.risk_steps(root)):"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
      "what": "A3-1: another account is said to own the store's strategies in its part",
-     "old": """if owner_of(s) == USER) if owner_asks(root) else []""", "new": """if owner_of(s) == USER)"""},
+     "old": """    return sorted(s["id"] for s in identities(root) if owns(root, s))""",
+     "new": """    return sorted(s["id"] for s in identities(root))"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
      "what": "A3-1: another account without a choice follows the trader's strategies in service (security review)",
      "old": """        return set(activations.observed(root)) if owner_asks(root) else set()""",

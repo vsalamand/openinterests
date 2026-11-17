@@ -183,8 +183,6 @@ def own_rows(root) -> dict:
     the page — `{"library": …, "archived": …}`: a simple one's row from its draft (archived ones in their list: Codex on
     68a5b9aa), a former one's greyed row. None for any other account."""
     out = {"library": "", "archived": ""}
-    if not store.owner_asks(root):
-        return out
     on, live = store.following(root), store.running(root)
     for s in sorted(store.strategies(root), key=lambda x: x["name"].casefold()):
         if store.versions(root, s["id"]):

@@ -636,7 +636,7 @@ class Editor:
             raise Refused(why)
         try:
             if ident not in known:
-                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock), owner=store.USER)
+                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock))
             else:
                 store.edit(self.root, ident, rules=rules, now=_now(self.clock))
                 if store.name(self.root, ident) != name:
