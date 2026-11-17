@@ -403,3 +403,18 @@ def test_library_s_swap_reads_the_editor_again_never_its_opening_answer(tmp_path
     p.clock.run_for(61_000)
     p.wait_for_function(f"!!document.querySelector('.slib[data-list=\"library\"] .slr[data-sid=\"{back}\"]')"
                         f"&&document.querySelector('.slib[data-list=\"library\"] .slr[data-sid=\"{back}\"]').offsetParent", timeout=8000)
+
+
+def test_ideas_recovering_from_a_failed_part_keeps_the_minute_s_newer_version(tmp_path, browser):
+    """Codex on 3c86ba40: a part failed at the opening, the minute's new version swapped, then the part answers — the
+    newer version kept, never the opening's."""
+    s = Scene(tmp_path)
+    s.answer = None
+    p = s.open(browser, path="strategies/", clock=True, watch=False)
+    p.clock.run_for(3_100)
+    _filled(p)
+    s.files["strategies/index.html"] = s.files["strategies/index.html"].replace(">Browse Library<", ">Browse Library <", 1)
+    s.answer = (200, PART)
+    p.clock.run_for(61_000)
+    p.wait_for_function("document.getElementById('sideas').innerHTML.indexOf('Browse Library <')>=0"
+                        "&&!document.querySelector('[data-idea=\"" + TAKEN + "\"]')", timeout=8000)

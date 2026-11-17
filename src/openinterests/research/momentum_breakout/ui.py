@@ -973,7 +973,8 @@ function markets(p){if(!R0||!p.markets)return;
   if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;C.v=C.scope_v=C.views_v=-1;took=true;}
   R(nd(p));}
 if(R0)O.refresh=function(d){var r=R(K&&K.markets?nd(K,d):d);ask();return r;};
-if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(K&&PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
+//: EVERY SWAP TOLD TO THE PAGE, A PART IN PLACE OR NOT (Codex on 3c86ba40): its common version kept the newest
+if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
 //: THE PAGE AS ITS SCRIPTS LEAVE IT: its prices the last read, its times in the device's (`oiTimes`)
 //: A VISITOR'S PAGE SIGNED IN MEANWHILE (Codex on 87f2e196): read anew, its Portfolio tab and its chip with it
 //: ANOTHER ACCOUNT'S PART THAN THE ONE IN PLACE (Codex on 3611a104: a sign-in from another tab between two minutes): never
