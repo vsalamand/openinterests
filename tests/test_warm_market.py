@@ -90,3 +90,18 @@ def test_the_warm_cache_and_its_jobs_are_bounded(desk_scene, monkeypatch):
         if job is not None:
             job()
     assert len(s._testnet_seen) <= sv.SEEN_MAX
+
+
+def test_a_failed_warm_read_is_paced_as_a_success(desk_scene, monkeypatch):
+    """Codex on b25c1164: Testnet failing at once, anyone's warm never asks it again before the warm's pace."""
+    s = desk_scene.tn.sc.service
+    calls = []
+
+    def failing(body):
+        calls.append(body)
+        raise OSError("429")
+    monkeypatch.setattr(s, "_testnet_info", failing)
+    body = {"type": "l2Book", "coin": "COINA"}
+    job = s.warm_job(body=body)
+    job()
+    assert s.warm_job(body=body) is None and len(calls) == 1

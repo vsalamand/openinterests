@@ -524,7 +524,10 @@ class Service:
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key)
         warming = self.__dict__.setdefault("_warming", set())
-        if (got is not None and now_ms - got[0] <= WARM_MS) or key in warming or len(warming) >= WARM_JOBS:
+        #: A FAILED READ PACED AS A SUCCESS (Codex on b25c1164: anyone's warm asked a failing Testnet again at once)
+        failed = self.__dict__.setdefault("_warm_failed", {})
+        if (got is not None and now_ms - got[0] <= WARM_MS) or now_ms - failed.get(key, -WARM_MS - 1) <= WARM_MS \
+                or key in warming or len(warming) >= WARM_JOBS:
             return None
         warming.add(key)
 
@@ -535,6 +538,9 @@ class Service:
                     while len(self._testnet_seen) > SEEN_MAX:
                         del self._testnet_seen[min(self._testnet_seen, key=lambda k: self._testnet_seen[k][0])]
             except Exception:                               # noqa: BLE001 — the next page reads it itself
+                failed[key] = parse_utc(self._now()) * 1000
+                while len(failed) > SEEN_MAX:
+                    del failed[min(failed, key=failed.get)]
                 log.warning("warming Testnet's prices failed", exc_info=True)
             finally:
                 warming.discard(key)

@@ -6869,6 +6869,9 @@ ORDER_PATH_MUTATIONS = [
     {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
      "what": "A3-3: the display's cache grows without bound",
      "old": """                    while len(self._testnet_seen) > SEEN_MAX:""", "new": """                    while False:"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/machine/l4/service.py",
+     "what": "A3-3: a failed warm read asked again at once by anyone",
+     "old": """                failed[key] = parse_utc(self._now()) * 1000""", "new": """                pass"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",
