@@ -60,11 +60,11 @@ def manifest(tar: "Path | bytes") -> dict:
             raise ValueError("the snapshot holds something other than files")
         files = {}
         for m in members:
-            data = t.extractfile(m).read()
-            raw = gzip.decompress(data) if m.name.endswith(".gz") else data
+            body = t.extractfile(m).read()
+            raw = gzip.decompress(body) if m.name.endswith(".gz") else body
             if ACCOUNT_BYTES.search(raw):
                 raise ValueError(f"the snapshot's {m.name!r} names an account: refused")
-            files[m.name] = hashlib.sha256(data).hexdigest()
+            files[m.name] = hashlib.sha256(body).hexdigest()
     return {"sha256": hashlib.sha256(data).hexdigest(), "files": files}
 
 

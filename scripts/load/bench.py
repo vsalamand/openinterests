@@ -328,7 +328,8 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
     minutes = defaultdict(lambda: defaultdict(int))
     for r in reqs:
         minutes[int(r["t"] // 60 * 60)]["account" if r.get("account") else "market"] += r.get("weight", 0)
-    worst = max((m["market"] + m["account"] for m in minutes.values()), default=0)
+    #: THE WORST ROLLING MINUTE, as Hyperliquid and the code's pacer count it: both environments share one address
+    worst = rolling_worst(reqs)
     return {"prepared": prep, "t0": t0, "t1": t1, "thresholds": THRESHOLDS, "units": units,
             "memory": {"slice_bytes": prep["slice_bytes"], "slices": slices, "sampled_peak": dict(peaks),
                        "sampled_peak_without_cache": dict(anon)},
@@ -339,6 +340,18 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
                           "telegram_sent": sum(1 for r in reqs if r.get("telegram")),
                           "guard_missing": sorted(u for u, v in units.items() if v["runs"] and not v["guard_loaded"]),
                           "failed": {u: v["failed"] for u, v in units.items() if v["failed"]}}}
+
+
+def rolling_worst(rows) -> int:
+    """The highest weight of any 60 seconds — not of a calendar minute, which cuts a burst in two."""
+    rows, top, total, i = sorted((r["t"], r.get("weight", 0)) for r in rows), 0, 0, 0
+    for t, w in rows:
+        total += w
+        while rows[i][0] <= t - 60:
+            total -= rows[i][1]
+            i += 1
+        top = max(top, total)
+    return top
 
 
 def _count(rows, key) -> dict:

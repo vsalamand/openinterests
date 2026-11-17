@@ -230,3 +230,16 @@ def test_no_factor_from_an_invalid_run():
     for bad in ({**good, "invalid": ["failed: x"]}, {"units": good["units"]}):
         with pytest.raises(SystemExit, match="invalid"):
             bench.factor(vps, bad)
+
+
+def test_the_worst_minute_rolls_and_the_snapshot_id_covers_every_file(tmp_path):
+    rows = [{"t": 59.5, "weight": 800}, {"t": 60.5, "weight": 800}, {"t": 130.0, "weight": 100}]
+    assert bench.rolling_worst(rows) == 1600 and bench.rolling_worst([]) == 0
+    names = ["markets-facts.json", "trade-ideas/ideas.json"]
+    one = snapshot.manifest(_tar(tmp_path / "1.tar", names, b'{"a": 1}'))["sha256"]
+    with tarfile.open(tmp_path / "2.tar", "w") as t:
+        for n, body in ((names[0], b'{"a": 2}'), (names[1], b'{"a": 1}')):
+            info = tarfile.TarInfo(n)
+            info.size = len(body)
+            t.addfile(info, io.BytesIO(body))
+    assert snapshot.manifest(tmp_path / "2.tar")["sha256"] != one
