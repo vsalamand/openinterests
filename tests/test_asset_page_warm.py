@@ -95,7 +95,7 @@ def test_a_cold_page_asks_all_its_reads_together(tmp_path, sdk_types, monkeypatc
     from openinterests.research.momentum_breakout import web_decide
     s = scene(tmp_path)
     s.desk.prepare("AVAX", {"kind": "limit", "entry": "10.2", "stop": "10", "target": "12"})
-    s.tn.sc.t += S.TESTNET_FRESH_MS // 1000 + 1
+    s.tn.sc.t += S.DISPLAY_STALE_MS // 1000 + 1                # nothing warm: older than a display serves (2026-11-17)
     calls = _count(s)
     primed = []
     real = web_decide.Desk._prime

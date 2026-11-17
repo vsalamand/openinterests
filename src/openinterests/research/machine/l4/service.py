@@ -51,6 +51,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
+import contextlib
 import json
 import logging
 import signal
@@ -181,6 +182,11 @@ def testnet_reader():
 
 #: A Testnet price read serves again this long (the web's panel and the card's refusals read it together)
 TESTNET_FRESH_MS = 5_000
+#: A DISPLAY READ SHOWN AT ONCE UP TO THIS AGE (Vincent, 2026-11-17, « ok continue »: about one asset page in five waited
+#: on a Hyperliquid read past TESTNET_FRESH_MS): older than TESTNET_FRESH_MS, it is served as it is — dated when read —
+#: and read again in the background (`warm_job`), the page's own refresh showing the new one; older than this, the page
+#: waits for a fresh read. A press never uses it, at any age.
+DISPLAY_STALE_MS = 60_000
 #: THE PAGES KEEP THE DISPLAY'S PRICES WARM WHILE THE TRADER BROWSES (Vincent, 2026-11-03: « c'est trop long encore
 #: 1 s »): at most one background read of Testnet's markets every WARM_MS, asked by the pages (`warm_display`)
 WARM_MS = 3_000
@@ -203,6 +209,13 @@ class Service:
     `transport` porte les quatre verbes déclarés et `lire_appuis` ;
     `now` rend un instant UTC textuel ; `pause` est la pause après panne.
     """
+
+    #: WHERE A DISPLAY'S BACKGROUND REFRESH RUNS (`_display_entry`): the web adapter's threads, set when it serves
+    #: (`web_decide.serve`; no thread in L4, §2quater.6) — None, no display read is served past TESTNET_FRESH_MS
+    spawn = None
+    #: ONE WARM READ IN FLIGHT PER ANSWER, NEVER PAST WARM_JOBS (security review, 2026-11-17): its check and its mark
+    #: taken together under the web adapter's lock, set when it serves — without the web, no request to race (no-op)
+    warm_lock = contextlib.nullcontext()
 
     def __init__(self, config, *, transport, now=maintenant_utc,
                  pause=None, testnet_info=None, draw=None, mainnet_info=None):
@@ -312,8 +325,9 @@ class Service:
         #: PRESS — Approve, Confirm — always reads Testnet afresh: a stop reached a second ago refuses it.
         body = {"type": "metaAndAssetCtxs", **({"dex": dex} if dex else {})}
         if self._display:
-            meta, ctxs = self._display_read(body)
-            at = self._testnet_seen[json.dumps(body, sort_keys=True)][0]
+            #: THE ANSWER AND ITS TIME FROM ONE ENTRY (2026-11-17): a background refresh landing between two lookups
+            #: would date an old price as new
+            at, (meta, ctxs) = self._display_entry(body)
         else:
             meta, ctxs = self._testnet_info(body)
             at = now_ms
@@ -387,17 +401,31 @@ class Service:
         return profile.attach(self._momentum, plan)
 
     def _display_read(self, body):
-        """A Testnet read for the page's display, served again for TESTNET_FRESH_MS (a press never uses it)."""
+        """A Testnet read for the page's display (`_display_entry`); a press never uses the display's cache."""
+        return self._display_entry(body)[1]
+
+    def _display_entry(self, body) -> tuple:
+        """A Testnet read for the page's display, `(at_ms, answer)`: served again for TESTNET_FRESH_MS, then — dated when
+        read — up to DISPLAY_STALE_MS while one background read refreshes it (Vincent, 2026-11-17); older, read now.
+        WITHIN A PRESS, THE PRESS'S OWN READ at any age (`_read_testnet`: afresh once, shared while it lasts)."""
         from ...paper.model import parse_utc
+        if _PRESS.get() is not None:
+            return parse_utc(self._now()) * 1000, self._read_testnet(body)
         key, now_ms = json.dumps(body, sort_keys=True), parse_utc(self._now()) * 1000
         got = self._testnet_seen.get(key) if self._display else None
-        if got is None or now_ms - got[0] > TESTNET_FRESH_MS:
-            if _PRESS.get() is None:                             # A PAGE'S READ, COUNTED (plan A3, lot 4a); a press's
-                from ...momentum_breakout import candles as cd   # never (Codex adversarial review of 50cfc458)
-                cd.page_read(self._momentum, body, "display")
+        if got is not None and now_ms - got[0] > TESTNET_FRESH_MS:
+            if now_ms - got[0] > DISPLAY_STALE_MS or self.spawn is None:
+                got = None
+            else:
+                job = self.warm_job(body=body)
+                if job is not None:
+                    self.spawn(job)
+        if got is None:
+            from ...momentum_breakout import candles as cd   # A PAGE'S READ, COUNTED (plan A3, lot 4a)
+            cd.page_read(self._momentum, body, "display")
             got = (now_ms, self._reader(body))
             self._testnet_seen[key] = got
-        return got[1]
+        return got
 
     def display_mids(self, dex: "str | None" = None) -> "tuple[dict, int] | None":
         """THE ORDER NETWORK'S PRICES A PAGE SHOWS AT ONCE (Vincent, 2026-11-15: « Le prix initial doit être récent,
@@ -526,12 +554,16 @@ class Service:
         warming = self.__dict__.setdefault("_warming", set())
         #: A FAILED READ PACED AS A SUCCESS (Codex on b25c1164: anyone's warm asked a failing Testnet again at once)
         failed = self.__dict__.setdefault("_warm_failed", {})
-        if (got is not None and now_ms - got[0] <= WARM_MS) or now_ms - failed.get(key, -WARM_MS - 1) <= WARM_MS \
-                or key in warming or len(warming) >= WARM_JOBS:
-            return None
-        warming.add(key)
+        with self.warm_lock:
+            if (got is not None and now_ms - got[0] <= WARM_MS) or now_ms - failed.get(key, -WARM_MS - 1) <= WARM_MS \
+                    or key in warming or len(warming) >= WARM_JOBS:
+                return None
+            warming.add(key)
 
         def job():
+            #: ITS OWN READ, AFRESH (2026-11-17): started from a page's display scope, never served by the display's cache
+            #: it refreshes, nor by a press's reads
+            scope = (_DISPLAY.set(False), _PRESS.set(None))
             try:
                 with self.page_reads("warm"):
                     self._testnet_seen[key] = (parse_utc(self._now()) * 1000, self._testnet_info(body))
@@ -544,6 +576,8 @@ class Service:
                 log.warning("warming Testnet's prices failed", exc_info=True)
             finally:
                 warming.discard(key)
+                _PRESS.reset(scope[1])
+                _DISPLAY.reset(scope[0])
         return job
 
     def _read_testnet(self, body):
@@ -591,7 +625,8 @@ class Service:
         return scope()
 
     def display_reads(self):
-        """The web panel's state read: Testnet's prices may serve again for TESTNET_FRESH_MS (never a press's)."""
+        """The web panel's state read: Testnet's answers may serve again for TESTNET_FRESH_MS, then up to DISPLAY_STALE_MS
+        while read again in the background (`_display_entry`) — never a press's."""
         import contextlib
 
         @contextlib.contextmanager
