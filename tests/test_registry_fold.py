@@ -163,6 +163,20 @@ def test_an_append_catches_a_line_altered_at_the_same_length_after_its_fold(tmp_
     assert path.read_bytes() == altered
 
 
+def test_a_read_again_catches_a_line_altered_at_the_same_length(tmp_path):
+    """Its appends no longer read the journal whole: the read's own recognition of the bytes it verified is judged
+    here, in the suite its mutations run."""
+    path = _journal(tmp_path / "j.jsonl", 20)
+    R._VERIFIED.clear()
+    assert R.read(path)["verdict"] == R.INTACT
+    raw = path.read_bytes()
+    altered = raw.replace(b'"t": 1790000007', b'"t": 1790000008', 1)
+    assert altered != raw and len(altered) == len(raw)
+    path.write_bytes(altered)
+    got = R.read(path)
+    assert got["verdict"] == R.INDETERMINE and "empreinte fausse" in got["why"]
+
+
 def test_an_append_on_a_file_cut_short_chains_on_what_is_left(tmp_path):
     path = _journal(tmp_path / "j.jsonl", 20)
     assert R.fold(path, lambda line: None)["count"] == 20
