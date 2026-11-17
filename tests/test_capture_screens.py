@@ -55,7 +55,7 @@ def test_a_page_s_double_is_read_beside_it(tmp_path):
 
 #: A PAGE THAT WAITS FOR ITS PART: paints its body from the double once read, then says it is in place; a chip menu
 PAGE = """<!doctype html><html data-oi-part="wait"><body style="margin:0;background:#fff">
-<button class="achip" data-sheet="m" style="width:80px;height:30px">A</button><div id="menu" hidden
+<button class="achip" data-sheet="m" style="width:80px;height:30px">A</button><div id="menu" class="cpop" hidden
  style="height:200px;background:#00f"></div>
 <script>
 document.querySelector(".achip").addEventListener("click",function(){document.getElementById("menu").hidden=false;});
@@ -122,6 +122,62 @@ def test_a_menu_s_reload_never_filled_fails_the_proof_and_is_not_shot(tmp_path):
     out = tmp_path / "out"
     assert cs.refs(out, [1280], folders=(str(refs),), patience_s=0.5) == 1
     assert sorted(p.name for p in out.glob("*.png")) == ["fixtures-acct-1280.png"]
+
+
+@pytest.mark.render
+def test_a_menu_that_does_not_open_fails_the_proof_and_is_not_shot(tmp_path):
+    """A trigger clicked is no menu open (Codex on 82f1c89d): its open menu (`.cpop`) is seen, or the run fails."""
+    refs = tmp_path / "fixtures"
+    refs.mkdir()
+    (refs / "acct.html").write_text(PAGE.replace('addEventListener("click"', 'addEventListener("dblclick"'))
+    (refs / "acct.part.json").write_text(json.dumps({"/api/account/part": {"colour": "#ff0000"}}))
+    out = tmp_path / "out"
+    assert cs.refs(out, [1280], folders=(str(refs),)) == 1
+    assert sorted(p.name for p in out.glob("*.png")) == ["fixtures-acct-1280.png"]
+
+
+def _shots(folder: Path, names, *, complete=True) -> Path:
+    folder.mkdir()
+    for n in names:
+        (folder / n).write_bytes(_png())
+    (folder / cs.MANIFEST).write_text(json.dumps({"complete": complete, "images": sorted(names)}))
+    return folder
+
+
+def _png() -> bytes:
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (4, 4), (1, 2, 3)).save(b, "PNG")
+    return b.getvalue()
+
+
+def test_the_comparison_reads_only_complete_runs_and_their_every_image(tmp_path):
+    """Two runs that failed alike, two empty folders, a run without its record: never « identical » (Codex on
+    82f1c89d). A complete run's every image compared, none missing."""
+    a = _shots(tmp_path / "a", ["web-x-1280.png", "web-y-1280.png"])
+    assert cs.diff(a, _shots(tmp_path / "b", ["web-x-1280.png", "web-y-1280.png"]), None) == 0
+    assert cs.diff(a, _shots(tmp_path / "c", ["web-x-1280.png"]), None) == 1                    # one image fewer
+    assert cs.diff(a, _shots(tmp_path / "d", ["web-x-1280.png", "web-y-1280.png"], complete=False), None) == 1
+    assert cs.diff(_shots(tmp_path / "e", [], complete=True), _shots(tmp_path / "f", []), None) == 1   # nothing compared
+    g = tmp_path / "g"
+    g.mkdir()
+    (g / "web-x-1280.png").write_bytes(_png())
+    (g / "web-y-1280.png").write_bytes(_png())
+    assert cs.diff(a, g, None) == 1                                                             # no record of its run
+    assert cs.diff(a, _shots(tmp_path / "h", ["web-x-1280.png", "web-y-1280.png"]), tmp_path / "nowhere") == 1
+
+
+@pytest.mark.render
+def test_refs_records_its_run(tmp_path):
+    refs = tmp_path / "fixtures"
+    refs.mkdir()
+    (refs / "plain.html").write_text("<!doctype html><body>plain")
+    (refs / "acct.html").write_text(PAGE)                  # never filled
+    out = tmp_path / "out"
+    assert cs.refs(out, [1280], folders=(str(refs),), patience_s=0.5) == 1
+    got = json.loads((out / cs.MANIFEST).read_text())
+    assert got == {"complete": False, "images": ["fixtures-plain-1280.png"], "failed": ["fixtures-acct-1280"]}
 
 
 def test_a_folder_holding_former_shots_is_refused(tmp_path):

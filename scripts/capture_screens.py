@@ -29,8 +29,13 @@ REFS = ("tests/fixtures/momentum/web", "tests/fixtures/manual/web", "tests/fixtu
 DOUBLE = ".part.json"
 #: THE PAGE SAYS IT WAITS FOR ITS ACCOUNT'S PART (`<html data-oi-part="wait">`): shot once the attribute is gone
 WAITING = "document.documentElement.getAttribute('data-oi-part')==='wait'"
-#: THE MENUS A PAGE OFFERS, EACH SHOT OPEN — the first one visible at the width
-MENUS = (("chip", ".achip"), ("filters", "#oifilters button"), ("column", '.board [data-act="menu"]'))
+#: THE MENUS A PAGE OFFERS, EACH SHOT OPEN — the first one visible at the width; a column's on Markets (an asset's left
+#: pane opens its menu once the whole facts are read from the desk, `columns.PANE_SCRIPT`: no double holds them)
+MENUS = (("chip", ".achip"), ("filters", "#oifilters button"), ("column", '.gfh ~ .board [data-act="menu"]'))
+#: A MENU OPEN: the app's one menu and sheet (`.cpop`: the chip's sheet, the filters', a column's)
+OPEN = ".cpop"
+#: THE RUN'S RECORD, beside its images: complete or not, the images it took — `diff` compares complete runs only
+MANIFEST = "MANIFEST.json"
 LIVE = (("markets", "", None), ("markets-filters", "", "filters"), ("asset-btc", "asset/btc/", None),
         ("asset-btc-stop", "asset/btc/", "stop"), ("search", "search.html", None), ("portfolio", "portfolio/", None),
         ("portfolio-menu", "portfolio/", "menu"), ("journal", "portfolio/journal/", None),
@@ -104,13 +109,13 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
     sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
     from openinterests.research.momentum_breakout import ui
     #: A FRESH FOLDER ONLY (Codex on b34ff2c8): an earlier run's image never stands for one this run did not take
-    if out.is_dir() and any(out.glob("*.png")):
+    if out.is_dir() and (any(out.glob("*.png")) or (out / MANIFEST).exists()):
         print(f"{out} holds earlier screenshots: name a new folder")
         return 2
     out.mkdir(parents=True, exist_ok=True)
     pages = sorted(p for d in folders for p in (ROOT / d).glob("*.html"))
     assets = ui.assets()
-    unfilled, shots = [], 0
+    unfilled, shots = [], []
     with sync_playwright() as pw:
         b = _browser(pw, STEADY)
         for w in widths:
@@ -149,7 +154,7 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
                     unfilled.append(stem)
                     continue
                 p.screenshot(path=str(out / f"{stem}.png"), full_page=True)
-                shots += 1
+                shots.append(f"{stem}.png")
                 for name, sel in MENUS:
                     if not p.locator(sel + " >> visible=true").count():
                         continue
@@ -158,17 +163,37 @@ def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
                         continue
                     p.locator(sel + " >> visible=true").first.click()
                     p.wait_for_timeout(250)
+                    #: A TRIGGER CLICKED IS NO MENU OPEN (Codex on 82f1c89d): its menu seen, or no image and a failed run
+                    if not p.locator(OPEN + " >> visible=true").count():
+                        unfilled.append(f"{stem}-{name}")
+                        continue
                     p.screenshot(path=str(out / f"{stem}-{name}.png"), full_page=True)
-                    shots += 1
+                    shots.append(f"{stem}-{name}.png")
             p.close()
         b.close()
-    print(shots, "screenshots in", out)
+    print(len(shots), "screenshots in", out)
     for stem in unfilled:
-        print("  never filled:", stem)
+        print("  never filled or never opened:", stem)
+    (out / MANIFEST).write_text(json.dumps({"complete": not unfilled, "images": sorted(shots), "failed": unfilled},
+                                           indent=1))
     return 1 if unfilled else 0
 
 
+def _run(folder: Path) -> "list | None":
+    """A run's images as its record lists them, when it completed and holds each of them; None otherwise."""
+    try:
+        got = json.loads((folder / MANIFEST).read_text())
+    except (OSError, ValueError):
+        return None
+    images = got.get("images") or []
+    if got.get("complete") is not True or not images or any(not (folder / n).is_file() for n in images):
+        return None
+    return sorted(images)
+
+
 def diff(before: Path, after: Path, before2: "Path | None") -> int:
+    """Each image of a complete run AFTER identical to BEFORE's (or BEFORE2's), the two runs' lists the same — never a
+    run without its record, incomplete, empty, or an image beyond its list (Codex on 82f1c89d)."""
     from PIL import Image, ImageChops
 
     def same(x: Path, y: Path) -> bool:
@@ -176,13 +201,19 @@ def diff(before: Path, after: Path, before2: "Path | None") -> int:
             return False
         a, b = Image.open(x).convert("RGB"), Image.open(y).convert("RGB")
         return a.size == b.size and ImageChops.difference(a, b).getbbox() is None
-    shots = sorted(after.glob("*.png"))
-    bad = [f.name for f in shots if not (same(before / f.name, f) or (before2 and same(before2 / f.name, f)))]
-    missing = sorted({f.name for f in before.glob("*.png")} - {f.name for f in shots})
-    print(f"{len(shots)} compared, {len(bad)} different, {len(missing)} missing")
-    for n in bad + missing:
+    runs = {f: _run(f) for f in (before, after) + ((before2,) if before2 else ())}
+    if any(v is None for v in runs.values()):
+        print("not compared — a run incomplete, empty or without its record:",
+              ", ".join(str(f) for f, v in runs.items() if v is None))
+        return 1
+    shots = runs[after]
+    bad = [n for n in shots if not (same(before / n, after / n) or (before2 and same(before2 / n, after / n)))]
+    missing = sorted(set(runs[before]) - set(shots))
+    extra = sorted(set(shots) - set(runs[before]))
+    print(f"{len(shots)} compared, {len(bad)} different, {len(missing)} missing, {len(extra)} new")
+    for n in bad + missing + extra:
         print(" ", n)
-    return 1 if bad or missing else 0
+    return 1 if bad or missing or extra else 0
 
 
 def main(argv=None) -> int:
