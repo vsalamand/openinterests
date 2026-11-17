@@ -89,6 +89,27 @@ def strategies(root) -> list:
     return idea_list.identities(root)
 
 
+def own_names(root, but: "str | None" = None) -> set:
+    """THE NAMES OF THE ACCOUNT ASKING'S STRATEGIES, casefolded, `but` one's aside (plan A6, lot 3; Vincent, 2026-11-17:
+    no name unique across the library, the wallet names the author): one name, one strategy — among its own only, so
+    that a name another account took is never refused, nor its strategy said to exist."""
+    from openinterests.research.momentum_breakout import idea_list
+    return {s["name"].casefold() for s in strategies(root) if s["id"] != but and idea_list.owns(root, s)}
+
+
+def new_id(root, name: str) -> str:
+    """A NEW STRATEGY'S ID, THE SERVER'S (plan A6, lot 3): its name's short form and ten random characters — never one
+    the page derives, so that no id another account took is ever refused, nor its strategy said to exist."""
+    import secrets
+    import string
+    slug = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")[:29].strip("-")
+    slug = slug if slug[:1].isalpha() else f"s-{slug}".rstrip("-")[:29]
+    while True:
+        got = f"{slug}-{''.join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(10))}"
+        if not (Path(root) / ROOT_NAME / got).exists():
+            return got
+
+
 def simple(root, ident) -> bool:
     """A SIMPLE STRATEGY (Trade Ideas mandate §2): its latest version's — or its draft's — plan is a simple one. The
     Playbook and the Builder of today do not show it; the four parts' Builder does (lot F)."""
@@ -212,10 +233,9 @@ def rename(root, ident, new: str) -> dict:
         raise StoreRefusal("a strategy needs a name")
     if len(new.strip()) > 60:
         raise StoreRefusal("60 characters at most")
-    #: ONE NAME, ONE STRATEGY (Builder lot A, 2026-11-01): the list, the cards and the pages name a strategy by it
-    taken = next((x["name"] for x in strategies(root) if x["id"] != ident and x["name"].casefold() == new.strip().casefold()), None)
-    if taken:
-        raise StoreRefusal(f"another strategy is already named {taken!r}")
+    #: ONE NAME, ONE STRATEGY (Builder lot A, 2026-11-01), AMONG ITS OWNER'S (plan A6, lot 3)
+    if new.strip().casefold() in own_names(root, but=ident):
+        raise StoreRefusal(f"another strategy is already named {new.strip()!r}")
     s = _identity(root, ident)
     s["name"] = new.strip()
     _write(_dir(root, ident) / "strategy.json", s)
@@ -445,9 +465,9 @@ def delete(root, ident, *, now: str, history: dict) -> dict:
 
 
 def copy_name(root, ident) -> str:
-    """« <name> (copy) », or the next free one (« (copy 2) »): ONE NAME, ONE STRATEGY."""
+    """« <name> (copy) », or the next free one (« (copy 2) »): ONE NAME, ONE STRATEGY — among the account's own."""
     base = name(root, ident)
-    taken = {x["name"].casefold() for x in strategies(root)}
+    taken = own_names(root)
     got, k = f"{base} (copy)", 2
     while got.casefold() in taken:
         got, k = f"{base} (copy {k})", k + 1

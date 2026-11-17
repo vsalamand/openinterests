@@ -6670,6 +6670,13 @@ ORDER_PATH_MUTATIONS = [
             logging.getLogger(__name__).error("%s: line %d unreadable, skipped", p, n)""",
      "new": """        except ():
             logging.getLogger(__name__).error("%s: line %d unreadable, skipped", p, n)"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/store.py",
+     "what": "A6-3: a name another account took is refused (its strategy said to exist)",
+     "old": """    return {s["name"].casefold() for s in strategies(root) if s["id"] != but and idea_list.owns(root, s)}""",
+     "new": """    return {s["name"].casefold() for s in strategies(root) if s["id"] != but}"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "A6-3: a new strategy's id is the page's, not the server's",
+     "old": """            ident = store.new_id(self.root, name)""", "new": """            ident = ident"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
      "what": "A6-1: any account owns another's strategy: Edit, Archive, Delete offered and judged its",
      "old": """    return isinstance(who, str) and who.lower() == got""", "new": """    return isinstance(who, str)"""},
