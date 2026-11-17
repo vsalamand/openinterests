@@ -69,6 +69,25 @@ def test_until_its_view_answers_the_ticket_is_blurred_and_answers_no_tap(tmp_pat
     srv.server.shutdown()
 
 
+def test_until_its_view_answers_no_key_reaches_the_ticket(tmp_path, sdk_types, browser):
+    """Codex on 8f0bf92b: blurred is inert to the keyboard too — Limit focused, then Enter and Space pressed: nothing
+    sent, and the page still fills from its first view."""
+    s = scene(tmp_path)
+    srv = Served(s, tmp_path)
+    held = []
+    p = _open(browser, srv, view=lambda r: held.append(r))
+    p.wait_for_selector("#oiprep")
+    p.evaluate("""document.querySelector('[data-set="kind"][data-v="limit"]').focus()""")
+    for key in ("Enter", "Space"):
+        p.keyboard.press(key)
+    p.wait_for_timeout(300)
+    assert p.sent == []
+    held[0].fallback()
+    p.wait_for_function(FILLED, timeout=5000)
+    assert not p.query_selector(".oi-view") and p.query_selector(".top .achip")
+    srv.server.shutdown()
+
+
 @pytest.mark.parametrize("status", [401, 403])
 def test_no_account_or_another_than_the_trader_s_a_visitor_s_page(tmp_path, sdk_types, browser, status):
     s = scene(tmp_path)

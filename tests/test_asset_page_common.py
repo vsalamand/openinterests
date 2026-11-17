@@ -53,7 +53,8 @@ def test_the_asset_page_is_the_same_bytes_for_a_b_and_nobody_and_holds_nothing_o
         assert mark not in page, mark
     #: ITS CHIP'S PLACE, ITS TICKET, TABS AND IDEAS BLURRED AND INERT, ITS MARKETS COLUMN READ APART
     assert '<html lang="en" data-oi-part="wait" data-oi-view>' in page and "data-oi-chip" in page
-    assert '<div class="dside oi-view" aria-busy="true">' in page and '<div class="dpos oi-view" aria-busy="true">' in page
+    assert '<div class="dside oi-view" aria-busy="true" inert="">' in page
+    assert '<div class="dpos oi-view" aria-busy="true" inert="">' in page
     assert 'data-pane="/api/asset/pane?coin=avax&amp;from=0"' in page
     assert ">Portfolio</a>" in page                              # removed by the page only on a 401 or a 403
     #: NOBODY'S PAGE NEVER ASKS A PERSONAL FILE

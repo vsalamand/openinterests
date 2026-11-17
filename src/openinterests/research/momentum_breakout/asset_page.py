@@ -1325,8 +1325,9 @@ def page(coin: str, *, capture, bases, config, origin: "int | None", states: dic
     capture, the bases and the facts hold. `asked`: what became of the idea the address names when it is not live.
     `common` (plan A3, lot 3): the page for nobody — its chip's place, its ideas, ticket and tabs blurred and inert until
     the account's view fills them (`SCRIPT`, `/api/asset/view`), its Markets column read apart (`pane_url`)."""
-    #: WAITED FOR, BLURRED AND INERT (plan A3, lot 3): what the account's view fills
-    wait = ' oi-view" aria-busy="true' if common else ""
+    #: WAITED FOR, BLURRED AND INERT (plan A3, lot 3) — to the keyboard too, from the first bytes (Codex on 8f0bf92b):
+    #: what the account's view fills
+    wait = ' oi-view" aria-busy="true" inert="' if common else ""
     table, per = left if left is not None else (columns.facts(capture, bases, extra, now_ms=now_ms), None)
     #: D4 HERE TOO (independent review of L3): a late capture shows no value, said as on Markets
     stale = columns.is_stale(capture, now_ms)
@@ -1515,7 +1516,8 @@ function follow(){[2000,6000,15000].forEach(function(ms){setTimeout(view,ms);});
 function tell(t){var el=lastSay&&lastSay.isConnected?lastSay:P.querySelector(".why");
   if(!el){el=document.createElement("div");el.className="why";var d=P.querySelector(".decide");if(d)d.prepend(el);else P.appendChild(el);}
   el.textContent=t;}
-function post(changes,say,done){Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
+//: NOTHING SENT BEFORE THE PAGE HOLDS ITS ACCOUNT'S VIEW (Codex on 8f0bf92b): never a change on a preparation not shown
+function post(changes,say,done){if(!FILLED||NOBODY)return;Object.keys(changes).forEach(function(k){pending[k]=changes[k];});
   if(done)dones.push(done);lastSay=say||null;if(say)say.textContent="";hold(true);if(!inflight)send();}
 //: « USE THIS PLAN » (Trade Ideas mandate §5.3): the idea's plan and origin into this preparation, as one change — the
 //: block's own answer then draws its figures; the only gesture that fills it from an idea
@@ -1891,7 +1893,7 @@ function orderNow(key,v,b){var mine=M;
       answered=answered||!!s.answered;if(late())return timeout();poll();
     }).catch(function(){if(late())return timeout();poll();});},2000);})();
   }).catch(function(){back();toast(false,"Order not updated","No answer. Check the page before trying again.");});}
-function act(path,body,btn){if(inflight||acting||Object.keys(pending).length)return;
+function act(path,body,btn){if(!FILLED||NOBODY||inflight||acting||Object.keys(pending).length)return;
   var say=P.querySelector(".why");if(!say){say=document.createElement("div");say.className="why";
     var d=P.querySelector(".decide");if(d)d.prepend(say);else P.appendChild(say);}btn.disabled=true;busyP(true);acting=true;++gen;
   //: THE SEND UNDER WAY SAYS SO (mock-up m3, ratified 2026-11-05): « Sending… », its word back if refused
@@ -2000,7 +2002,7 @@ function part(btn){if(W)W.remove();W=document.createElement("div");W.className="
   W.querySelector(".no").onclick=function(){W.remove();W=null;};W.querySelector(".x").onclick=W.querySelector(".no").onclick;
   W.querySelector(".scrim").onclick=W.querySelector(".no").onclick;
   W.querySelector(".go").onclick=function(){W.remove();W=null;act("/api/reduce",{plan:P.dataset.plan,value:v},btn);};}
-P.addEventListener("click",function(e){var t=e.target;
+P.addEventListener("click",function(e){var t=e.target;if(!FILLED||NOBODY)return;
   //: A SHEET OF THE BLOCK (Risk ▾, Portfolio mandate rev. 3 §1.6) is the page's one sheet component's (`oiUI`): let it pass
   //: AND A ⓘ (framing 61: the margin short's platform behind « Insufficient margin »), the page's one tip component's
   if(t.closest&&t.closest("[data-sheet],.oii"))return;
@@ -2069,7 +2071,8 @@ var PANED=!document.querySelector("aside.lp[data-pane]")||!!window.oiPaneIn;
 window.oiPaneDone=function(){PANED=true;done();};
 function done(){if(!H0.hasAttribute("data-oi-view")&&PANED&&H0.getAttribute("data-oi-part")==="wait")H0.removeAttribute("data-oi-part");}
 function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
-function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function(e){e.classList.remove("oi-view");e.removeAttribute("aria-busy");});
+function unblur(){[].forEach.call(document.querySelectorAll(".oi-view"),function(e){e.classList.remove("oi-view");e.removeAttribute("aria-busy");
+  e.removeAttribute("inert");});
   H0.removeAttribute("data-oi-view");}
 function fill(j){var s=document.querySelector("[data-oi-chip]");if(s)s.replaceWith(frag(j.chip));
   var n=document.querySelector(".dh .name");if(n&&j.pill){var o=n.querySelector(".pill");if(o)o.remove();n.appendChild(frag(j.pill));}

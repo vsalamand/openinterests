@@ -6888,7 +6888,7 @@ ORDER_PATH_MUTATIONS = [
      "old": """        common = account_files.nobody()""", "new": """        common = False"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/asset_page.py",
      "what": "A3-3: the ticket answers a tap before its account's view: a gesture on a preparation never shown",
-     "old": "    wait = ' oi-view\" aria-busy=\"true' if common else \"\"", "new": '    wait = ""'},
+     "old": "    wait = ' oi-view\" aria-busy=\"true\" inert=\"' if common else \"\"", "new": '    wait = ""'},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/asset_page.py",
      "what": "A3-3: another account than the trader's (403) left before a blurred ticket, never a visitor's page",
      "old": """    if(r.status===401||r.status===403)return visitor();""", "new": """    if(r.status===401)return visitor();"""},
