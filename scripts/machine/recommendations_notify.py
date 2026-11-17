@@ -62,12 +62,21 @@ def main(environ=None, *, transport=None, clock=None, pictures=None) -> int:
             chat = int(environ["OI_TG_CHAT_AGENT"])
         except ValueError:
             raise PilotRefusal("OI_TG_CHAT_AGENT is not a chat id") from None
+        from openinterests.research.momentum_breakout import account_files
+        try:
+            operator = account_files.operator(environ["OI_MOMENTUM_DIR"])
+        except ValueError as exc:
+            raise PilotRefusal(str(exc)) from None
     except PilotRefusal as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
-    from openinterests.research.momentum_breakout import account_files
-    #: THE NOTIFIER NAMES THE TRADER'S ACCOUNT, ITS FOLLOWS AND ITS PROFILE WITH IT (plan A2, lot L2)
-    with account_files.acting(environ["OI_MOMENTUM_DIR"]):
+    #: NO OPERATOR, NOTHING TO NOTIFY (load bench L1, 2026-11-17): a fresh environment has no trader, so no account
+    #: configured — its normal first state, said once a run, never a failure every minute nor a message to anyone
+    if not operator:
+        print("recommendations: no operator account configured — nothing notified", flush=True)
+        return 0
+    #: THE NOTIFIER NAMES THE OPERATOR'S ACCOUNT, ITS FOLLOWS AND ITS PROFILE WITH IT (plan A2, lot L2; plan A4 §5)
+    with account_files.acting(environ["OI_MOMENTUM_DIR"], operator):
         from openinterests.research import recommendations_telegram as rt
         from openinterests.research.momentum_breakout import chart
         now_ms = int((clock or time.time)() * 1000)
