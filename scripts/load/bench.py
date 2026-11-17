@@ -62,7 +62,7 @@ def prepare(o) -> None:
     if bench.exists() or list(RUN.glob("oibench*")) or un.NETNS in sh("ip", "netns", "list"):
         raise SystemExit("bench: a preparation exists — `bench.py clean` first")
     (bench / "registry").mkdir(parents=True)
-    files = un.units(repo / "deploy", envs=envs, bench=BENCH, slice_bytes=o.slice_bytes)
+    files = un.units(repo / "deploy", envs=envs, bench=BENCH, slice_bytes=o.slice_bytes, offset_b=o.offset_b)
     files["oibench-fake.service"] = (
         f"[Service]\nNetworkNamespacePath=/run/netns/{un.NETNS}\nAllowedCPUs=1-7\nEnvironment=PYTHONPATH={repo}/src\n"
         f"ExecStart={bench}/venv/bin/python {HERE}/fake.py --fixtures {bench}/fixtures "
@@ -126,12 +126,41 @@ def _build(o, repo, bench, envs, files, archive, manifest) -> None:
            f"{bench}/venv/bin/python", f"{home}/code/scripts/load/bench.py", "seed-paper", "--lines", str(o.paper_lines))
     (bench / "prepared.json").write_text(json.dumps({
         "sha": sh("git", "-C", str(repo), "rev-parse", "HEAD").strip(), "snapshot": manifest["sha256"],
-        "envs": envs, "accounts": o.accounts, "slice_bytes": o.slice_bytes, "latency": o.latency, "units": sorted(files),
+        "envs": envs, "accounts": o.accounts, "slice_bytes": o.slice_bytes, "latency": o.latency,
+        "offset_b_minutes": o.offset_b, "units": sorted(files),
         "paper_lines": o.paper_lines,
         #: WHAT THE BENCH MAKES UP, said with every result
         "synthetic": {"coinbase_trades_per_s": fake.TRADES_PER_S, "spot_store": "empty at start",
                       "paper_journal": f"{o.paper_lines} lines written by the pilot's writer", "preparations": "none",
                       "candles_after_snapshot": "random walk at a fixed seed"}}))
+
+
+class SeedWriter:
+    """THE PILOT'S WRITER, LINEAR, FOR THE SEED ONLY: production's `Writer.append` folds the whole chain before each line
+    — its bytes hashed again (#1377): one line a minute there, quadratic for the 157 728 lines of the seed (L1 run:
+    46 lines a second at 28 000 before #1377; on #1377's main, 1 315 a second at 10 000 and 154 at 50 000). The same
+    lines, chained the same way from the end of the chain folded once here, the lock still the real writer's; the
+    pilot's own `run` then appends through production's writer, which folds the whole chain again."""
+
+    def __init__(self, writer):
+        from openinterests.research.machine.l4 import registry
+        self._registry, self._writer = registry, writer
+        state = registry.fold(writer.path)
+        if state["verdict"] not in (registry.INTACT, registry.ABSENT):
+            raise SystemExit(f"bench: the paper journal is {state['verdict']}: {state['why']}")
+        self._seq, self._prev = state["count"], state["last"]
+        self._out = open(writer.path, "a", encoding="utf-8")
+
+    def append(self, body: dict) -> dict:
+        line = {**body, "seq": self._seq, "prev_sha256": self._prev}
+        line["sha"] = self._registry._sha(line)
+        self._out.write(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n")
+        self._seq, self._prev = self._seq + 1, line["sha"]
+        return line
+
+    def close(self) -> None:
+        self._out.close()
+        self._writer.close()
 
 
 def seed_paper(o) -> None:
@@ -143,6 +172,7 @@ def seed_paper(o) -> None:
     import paper
     p = paper.pilote(paper.configuration(os.environ))
     p._open()
+    p._writer = SeedWriter(p._writer)
     start = int(time.time()) - o.lines * 30
     for i in range(o.lines // 2):
         p._ran, p._now = False, start + 60 * i
@@ -290,24 +320,32 @@ def memory_peaks(text: str) -> dict:
 
 
 def journal_rows(journal: str):
+    """(unit, instant, message, invocation) of each journal line: the invocation is the run systemd numbers, on its own
+    lines about the unit (`INVOCATION_ID`) as on the unit's output (`_SYSTEMD_INVOCATION_ID`)."""
     for line in journal.splitlines():
         e = json.loads(line)
         msg = e.get("MESSAGE")
         if isinstance(msg, str):
-            yield e.get("UNIT") or e.get("_SYSTEMD_UNIT"), float(e["__REALTIME_TIMESTAMP"]) / 1e6, msg
+            yield (e.get("UNIT") or e.get("_SYSTEMD_UNIT"), float(e["__REALTIME_TIMESTAMP"]) / 1e6, msg,
+                   e.get("INVOCATION_ID") or e.get("_SYSTEMD_INVOCATION_ID"))
 
 
 def _blank() -> dict:
-    return {"cpu": [], "cpu_failed": [], "renders": [], "facts": [], "failed": []}
+    return {"cpu": [], "cpu_failed": [], "renders": [], "facts": [], "failed": [], "runs": 0}
 
 
 def by_unit(journal: str) -> dict:
-    out = defaultdict(_blank)
-    failing = set()
-    for unit, t, msg in journal_rows(journal):
+    """WHAT THE JOURNAL SAYS OF EACH UNIT. ITS RUNS ARE ITS INVOCATIONS, never its « Consumed … CPU time » lines: systemd
+    writes those at the info level only above a second of CPU — below, at the debug level, not stored (L1 run,
+    2026-11-17: the short units were said « never run »). `cpu` holds the passes that wrote one."""
+    out, failing, runs = defaultdict(_blank), set(), defaultdict(set)
+    for unit, t, msg, invocation in journal_rows(journal):
         if not unit:
             continue
         u = out[unit]
+        if invocation:
+            runs[unit].add(invocation)
+            u["runs"] = len(runs[unit])
         if (s := cpu_seconds(msg)) is not None:
             #: A FAILED INVOCATION'S CPU IS NOT A PASS'S: systemd says the failure before the consumption
             u["cpu_failed" if unit in failing else "cpu"].append(s)
@@ -349,7 +387,6 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
                  window_cpu_s=v["cpu_s"])
         u["peak"] = max(v["peak"], peaks.get(unit, 0))
     for unit, u in units.items():
-        u["runs"] = len(u["cpu"])
         u["guard_loaded"] = unit.removesuffix(".service") in started
         u["memory_max"] = _memory_max(Path(RUN, unit))
     minutes = defaultdict(lambda: defaultdict(int))
@@ -365,7 +402,8 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
             "isolation": {"refused": [p for p in procs if p["kind"] == "refused"],
                           "unknown": [r for r in reqs if r.get("unknown")],
                           "telegram_sent": sum(1 for r in reqs if r.get("telegram")),
-                          "guard_missing": sorted(u for u, v in units.items() if v["runs"] and not v["guard_loaded"]),
+                          "guard_missing": sorted(u for u, v in units.items()
+                                                 if u.endswith(".service") and v["runs"] and not v["guard_loaded"]),
                           "failed": {u: v["failed"] for u, v in units.items() if v["failed"]}}}
 
 
@@ -479,6 +517,8 @@ if __name__ == "__main__":
     p.add_argument("--accounts", type=int, default=0)
     p.add_argument("--slice-bytes", type=int, required=True)
     p.add_argument("--latency", type=float, default=0.3)
+    #: THE READS' STAGGER, MEASURED ON THE BENCH ONLY: the second environment's hourly passes this many minutes later
+    p.add_argument("--offset-b", type=int, default=0)
     #: THE VPS'S PAPER JOURNAL, 157 728 lines on 2026-11-17 (read only): the render reads it whole each minute
     p.add_argument("--paper-lines", type=int, default=157_728)
     r = s.add_parser("run")

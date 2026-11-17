@@ -277,3 +277,108 @@ def test_the_spot_collector_sums_the_fakes_trades(tmp_path):
     later = cb.poll(tmp_path / "spot", "BTC-USD", now_ms=clock["now"], get=get, sleep=lambda _s: None)
     assert first["records"] == [] and later["error"] is None and later["records"]
     assert later["records"][0]["trades"] == 3600
+
+
+def test_the_paper_journal_seed_folds_its_chain_once_and_writes_the_pilots_bytes(tmp_path, monkeypatch):
+    """FOUND BY THE L1 RUN (2026-11-17), STILL TRUE AFTER #1377: the pilot's writer folds the whole chain before each
+    line — its bytes hashed again; one line a minute in production, quadratic for the 157 728 lines the bench seeds
+    (measured on #1377's main: 1 315 lines a second at 10 000, 154 at 50 000). The seed's writer chains the same lines
+    to the same bytes from where the journal stands, the chain folded once."""
+    from openinterests.research.machine.l4 import registry
+    bodies = [{"event": "run", "t": 60 * i} if i % 2 == 0 else {"event": "checkpoint", "signals": 0} for i in range(300)]
+    pilots = registry.Writer(tmp_path / "pilot" / "paper.jsonl")
+    for b in bodies[:7]:
+        pilots.append(b)
+    pilots.close()
+    (tmp_path / "seed").mkdir()
+    (tmp_path / "seed/paper.jsonl").write_bytes((tmp_path / "pilot/paper.jsonl").read_bytes())
+    pilots = registry.Writer(tmp_path / "pilot" / "paper.jsonl")
+    for b in bodies[7:]:
+        pilots.append(b)
+    pilots.close()
+    folds, real = [], registry.fold
+    monkeypatch.setattr(registry, "fold", lambda p, *a: folds.append(p) or real(p, *a))
+    seed = bench.SeedWriter(registry.Writer(tmp_path / "seed" / "paper.jsonl"))
+    assert [seed.append(b) for b in bodies[7:]][-1]["seq"] == 299
+    seed.close()
+    assert len(folds) == 1
+    assert (tmp_path / "seed/paper.jsonl").read_bytes() == (tmp_path / "pilot/paper.jsonl").read_bytes()
+    monkeypatch.undo()
+    assert registry.read(tmp_path / "seed/paper.jsonl")["verdict"] == registry.INTACT
+    (tmp_path / "broken.jsonl").write_text('{"seq": 3}\n')
+    with pytest.raises(SystemExit, match="paper journal"):
+        bench.SeedWriter(registry.Writer(tmp_path / "broken.jsonl"))
+
+
+def _row(unit, msg, invocation=None, own=False):
+    e = {"__REALTIME_TIMESTAMP": "1", "MESSAGE": msg}
+    if own:
+        e.update(_SYSTEMD_UNIT=unit, _SYSTEMD_INVOCATION_ID=invocation)
+    else:
+        e.update(UNIT=unit, **({"INVOCATION_ID": invocation} if invocation else {}))
+    return json.dumps(e)
+
+
+def test_a_unit_that_ran_is_counted_by_its_invocations_not_by_systemds_cpu_line():
+    """FOUND BY THE L1 RUN (2026-11-17): systemd writes « Consumed … CPU time » at the info level only above a second of
+    CPU (below it, at the debug level, not stored): the engine, the notifier, the captures and most spot passes ran
+    and were said « never run ». A run is one invocation of the unit, as systemd numbers it on every line about it."""
+    u = "openinterests-recommendations-notify.service"
+    rows = [_row(u, f"Starting {u}...", "i1"), _row(u, "notify: no account", "i1", own=True),
+            _row(u, f"{u}: Deactivated successfully.", "i1"),
+            _row(u, f"Starting {u}...", "i2"), _row(u, f"{u}: Deactivated successfully.", "i2"),
+            _row(u, f"Finished {u}.", "i2"), _row(u, "a line without an invocation")]
+    got = bench.by_unit("\n".join(rows))[u]
+    assert got["runs"] == 2 and got["cpu"] == []
+    facts = "openinterests-markets-facts.service"
+    rows = [_row(facts, "Starting …", "f1"), _row(facts, "Consumed 25.2s CPU time, 44.0M memory peak.", "f1"),
+            _row(facts, "Starting …", "f2"), _row(facts, "Failed with result 'oom-kill'.", "f2"),
+            _row(facts, "Consumed 2s CPU time.", "f2")]
+    got = bench.by_unit("\n".join(rows))[facts]
+    assert got["runs"] == 2 and got["cpu"] == [25.2] and got["cpu_failed"] == [2.0] and len(got["failed"]) == 1
+
+
+def test_a_run_whose_short_units_wrote_no_cpu_line_is_valid(tmp_path):
+    rows = []
+    for u in bench.REQUIRED:
+        name = f"openinterests-{u}.service"
+        rows += [_row(name, f"Starting {name}...", f"{u}-1"), _row(name, f"{name}: Deactivated successfully.", f"{u}-1")]
+        timer = name.replace(".service", ".timer")              # a timer has its invocation too: never a process
+        rows += [_row(timer, f"Started {timer}.", f"{u}-t")]
+    (tmp_path / "requests.jsonl").write_text("")
+    for u in (*bench.REQUIRED, *bench.PERMANENT):
+        (tmp_path / f"proc-a-openinterests-{u}-1.jsonl").write_text(json.dumps(
+            {"kind": "start", "t": 5, "unit": f"openinterests-{u}"}) + "\n")
+    live = {f"openinterests-{u}.service": {"io": {"read_bytes": 1}, "peak": 1, "cpu_s": 0.1} for u in bench.PERMANENT}
+    got = bench.collect({"envs": ["a"], "slice_bytes": 1}, "\n".join(rows), tmp_path, t0=0, t1=10, peaks={}, anon={},
+                        live=live, slices={"oibench.slice": {"peak": 1, "events": {"oom_kill": 0}}})
+    got.update(unfinished=[])
+    got["isolation"].update(production_dirs_after=[], netns_links=["lo"])
+    assert bench.verdict(got) == []
+    assert all(got["units"][f"openinterests-{u}.service"]["runs"] == 1 for u in bench.REQUIRED)
+    (tmp_path / "proc-a-openinterests-paper-1.jsonl").unlink()
+    got = bench.collect({"envs": ["a"], "slice_bytes": 1}, "\n".join(rows), tmp_path, t0=0, t1=10, peaks={}, anon={},
+                        live=live, slices={"oibench.slice": {"peak": 1, "events": {"oom_kill": 0}}})
+    assert got["isolation"]["guard_missing"] == ["openinterests-paper.service"]
+
+
+def test_the_second_environments_hourly_passes_can_be_offset_on_the_bench_only():
+    """THE READS' STAGGER (L1 run, 2026-11-17: the worst rolling minute, 1 456 units, was both environments' hourly
+    passes at once on one address): `--offset-b` moves the second environment's hourly passes by that many minutes,
+    on the bench's copies only — the rhythms of every minute and every five minutes kept, the first environment and
+    `deploy/` untouched."""
+    deploy = REPO / "deploy"
+    before = {p.name: p.read_text() for p in deploy.glob("openinterests-*")}
+    files = units.units(deploy, envs=["a", "b"], bench="/srv/oi-bench", slice_bytes=1, offset_b=30)
+    assert {p.name: p.read_text() for p in deploy.glob("openinterests-*")} == before
+    cal = {n: [x for x in t.splitlines() if x.startswith("OnCalendar=")] for n, t in files.items()}
+    assert cal["openinterests-markets-facts.timer"] == ["OnCalendar=*-*-* *:20:00 UTC"]
+    assert cal["openinterests-b-markets-facts.timer"] == ["OnCalendar=*-*-* *:50:00 UTC"]
+    assert cal["openinterests-b-strategies-engine.timer"] == ["OnCalendar=*-*-* *:32:00 UTC"]
+    for every in ("paper", "momentum-capture", "spot-trades", "recommendations-notify"):
+        assert cal[f"openinterests-b-{every}.timer"] == cal[f"openinterests-{every}.timer"]
+    assert units.units(deploy, envs=["a", "b"], bench="/b", slice_bytes=1) == units.units(
+        deploy, envs=["a", "b"], bench="/b", slice_bytes=1, offset_b=0)
+    assert units.offset("OnCalendar=*-*-* *:50:00 UTC", 30) == "OnCalendar=*-*-* *:20:00 UTC"
+    with pytest.raises(ValueError):
+        units.units(deploy, envs=["a"], bench="/b", slice_bytes=1, offset_b=30)
