@@ -3440,6 +3440,9 @@ def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     #: Only test code, in its own process, sets one before (the strict test table, plan A5 §8, I3)
     if request.mode() == request.SESSION and desk.signin is None:
         desk.signin = routes.signin()
+    #: A DISPLAY READ SHOWN AT ONCE UP TO 60 S, READ AGAIN ON THE WEB'S THREADS (Vincent, 2026-11-17)
+    desk.service.spawn = desk._background
+    desk.service.warm_lock = threading.Lock()                      # ONE WARM READ PER ANSWER, WARM_JOBS AT MOST
     server = ThreadingHTTPServer(("127.0.0.1", port), _handler(desk))
     threading.Thread(target=server.serve_forever, name="web-decide", daemon=True).start()
     log.info("web decisions on 127.0.0.1:%s", port)
