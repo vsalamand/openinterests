@@ -113,6 +113,10 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     p.click(".oien .eg")
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{PRESS}'); return b && b.textContent === 'Place order'"
                         " && b.disabled && !document.querySelector('.oien'); })", timeout=15000)
+    for _ in range(100):                                       # the first signed action follows the approval
+        if len(stack.hl.sent) == 2:
+            break
+        p.wait_for_timeout(100)
     approve, leverage = [x["action"] for x in stack.hl.sent]
     agent = approve["agentAddress"]
     assert approve["signatureChainId"] == "0xa4b1" and approve["hyperliquidChain"] == "Testnet"
@@ -125,3 +129,17 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     p.reload()
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{PRESS}'); return b && b.textContent === 'Place order'; }})")
     assert _me(p) == B.lower() and len(stack.hl.sent) == 2              # nothing more sent by the reload
+
+
+def test_a_first_action_refused_after_the_approval_never_hides_the_approved_agent(stack, browser):
+    """Codex adversarial review of 567ebbce: once Hyperliquid has approved and listed the agent, the page says trading is
+    enabled — a refused first action does not undo the approval — and says the first action was not confirmed."""
+    stack.hl.refuse_types = {"updateLeverage"}
+    p = _open(browser, stack, 1280)
+    p.goto(stack.origin + "/asset/avax/")
+    p.wait_for_selector(PRESS)
+    p.click(PRESS)
+    p.click(".oien .eg")
+    p.wait_for_function("document.body.innerText.indexOf('Signed action not confirmed') >= 0", timeout=15000)
+    assert p.inner_text(PRESS) == "Place order" and not p.query_selector(".oien")
+    assert ST.State(stack.root, B, "testnet").agent() is not None

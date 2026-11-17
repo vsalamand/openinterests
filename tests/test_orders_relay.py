@@ -48,7 +48,7 @@ class Hyperliquid:
         if self.down:
             raise OSError("down")
         self.sent.append(payload)
-        if self.refuse:
+        if self.refuse or payload["action"]["type"] in getattr(self, "refuse_types", ()):
             return {"status": "err", "response": "refused"}
         a = payload["action"]
         if a["type"] == "approveAgent":
@@ -197,7 +197,7 @@ def test_the_relay_sends_the_agent_s_signature_once_and_reads_the_leverage_back(
 
 
 @pytest.mark.parametrize("case", ("another session of the account", "no cookie", "late", "not the agent",
-                                  "the agent replaced", "high s"))
+                                  "the agent replaced", "high s", "the leverage changed since"))
 def test_a_relay_that_is_not_this_session_s_own_signed_by_its_agent_sends_nothing(t, case):
     enable(t)
     ident = prepared(t)["id"]
@@ -215,6 +215,8 @@ def test_a_relay_that_is_not_this_session_s_own_signed_by_its_agent_sends_nothin
         t.hl_.sent.clear()
     elif case == "high s":
         sig["s"] = hex(RL._N - 9)
+    elif case == "the leverage changed since":           # Codex adversarial review of 567ebbce: never reverted by us
+        t.hl_.leverage = {"type": "isolated", "value": 2}
     assert call(t, RL.RELAY_PATH, {"id": ident, "signature": sig}, who=who)[0] in (400, 401, 409)
     assert t.hl_.sent == []
 

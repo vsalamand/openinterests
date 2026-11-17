@@ -211,11 +211,15 @@ class Trading:
         sig = _agent_signature(body.get("signature"))
         if not mine or mine["address"] != p["agent"] or self._recover_l1(p, sig) != p["agent"]:
             return 401, {"say": "Enable trading."}, []
+        #: THE LEVERAGE STILL THE ONE PREPARED (Codex adversarial review of 567ebbce): one changed meanwhile — another tab,
+        #: Hyperliquid's app — is never reverted by us; the race left is the instant between this read and Hyperliquid's
+        held = (p["action"]["leverage"], p["action"]["isCross"])
+        if self._leverage(account, p["coin"])[1:] != held:
+            return 409, {"say": "Changed."}, []
         sent = self.hl.exchange({"action": p["action"], "nonce": p["nonce"], "signature": sig, "vaultAddress": None,
                                  "expiresAfter": p["end"]})
         if not isinstance(sent, dict) or sent.get("status") != "ok":
             return 409, {"say": "Refused by Hyperliquid."}, []
-        _, leverage, cross = self._leverage(account, p["coin"])
-        if (leverage, cross) != (p["action"]["leverage"], p["action"]["isCross"]):
+        if self._leverage(account, p["coin"])[1:] != held:
             return 502, {"say": "Unavailable.", "unknown": True}, []
         return 200, {"ok": True}, []

@@ -182,18 +182,21 @@ function sheet(){if(EM)return;EM=document.createElement("div");EM.className="psh
   [".scrim",".x",".ex"].forEach(function(s){EM.querySelector(s).onclick=unsheet;});
   EM.querySelector(".eg").onclick=enable;document.body.appendChild(EM);}
 function unsheet(){if(EM&&!EB){EM.remove();EM=null;}}
-//: « ENABLE TRADING »: the key made in the signer, its approval signed by the wallet, read back at Hyperliquid; then the
-//: FIRST SIGNED ACTION, the market's leverage as Hyperliquid holds it, re-sent unchanged: the key proved end to end.
+//: « ENABLE TRADING »: the key made in the signer, its approval signed by the wallet, read back at Hyperliquid — then
+//: enabled, said at once (Codex adversarial review of 567ebbce: an approved agent is never hidden by what follows).
 //: Refused in the wallet (4001): the sheet stays, nothing said; any other failure: « Trading not enabled »
-function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span"),id;sp.className="oisp";
+function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document.createElement("span");sp.className="oisp";
   g.disabled=true;g.insertBefore(sp,g.firstChild);
   ask({type:"address",account:J.account,create:true}).then(function(a){return post("/api/orders/agent/approval",{agent:a});})
-  .then(json).then(approve).then(function(x){J.agent=x.agent;return post("/api/orders/prepare",{coin:COIN});}).then(json)
-  .then(function(x){id=x.id;return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown});})
-  .then(function(sig){return post("/api/orders/relay",{id:id,signature:sig});}).then(json)
-  .then(function(){EB=false;unsheet();enabled();})
+  .then(json).then(approve).then(function(x){J.agent=x.agent;EB=false;unsheet();enabled();first();})
   .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not enabled");});}
+//: THE FIRST SIGNED ACTION: the market's leverage as Hyperliquid holds it, re-sent unchanged — the new key proved end to
+//: end; refused, changed meanwhile or unanswered: « Signed action not confirmed »
+function first(){var id;post("/api/orders/prepare",{coin:COIN}).then(json)
+  .then(function(x){id=x.id;return ask({type:"sign",account:J.account,prep:x.id,shown:x.shown});})
+  .then(function(sig){return post("/api/orders/relay",{id:id,signature:sig});}).then(json)
+  .catch(function(e){if(window.console)console.info("oi-wallet: first signed action",e&&e.message);toast("Signed action not confirmed");});}
 window.oiWallet={open:open,watch:watch,signOut:signOut,trading:trading};})();
 """
 
