@@ -3,7 +3,7 @@
 Four routes of the decisions service, of kind MARKET (`web_decide.ROUTES`), served in « session » mode only — in
 « single » mode (Vincent's Testnet) each answers 409, no session existing there:
 
-    GET  /api/account/me         {"address": the session's | null}
+    GET  /api/account/me         {"address": the session's | null, "chainId": the chain it was signed on | null}
     POST /api/account/challenge  {address, chainId} -> {"message"}: the EIP-4361 text; the address proves nothing
     POST /api/account/verify     {message, signature} -> {"address"} and the session cookie, for the RECOVERED signer;
                                  the session the request presented is closed first (no fixation); 401 for any refusal
@@ -50,6 +50,15 @@ def signin(environ=None) -> siwe.SignIn:
     return siwe.SignIn(domain=origin.split("://", 1)[1], uri=origin, chain_ids=CHAINS, nonces=siwe.Nonces())
 
 
+def refused_page(status: int, say: str) -> str:
+    """A PAGE REFUSED, in its words. For want of a session (401), with our script: arrived by a link from another site,
+    the session's cookie (SameSite=Strict) was not sent — the script asks for it, and loads the same address again if
+    a session is there (plan A5, lot L3, §5 I6; `ui.LIVE_JS`). The dashboard's own pages say it the same way."""
+    if status != 401:
+        return f"<!doctype html><title>{say}</title><p>{say}"
+    return f'<!doctype html><html data-oi-arrive><base href="/"><title>{say}</title><p>{say}<script src="oi.js"></script>'
+
+
 def _ours(headers, origin: str) -> bool:
     """A request our own page made: one `Origin`, ours; `Sec-Fetch-Site` same-origin when the browser sends it."""
     sites = headers.get_all("Sec-Fetch-Site") or []
@@ -63,7 +72,10 @@ def answer(path: str, headers, body: dict, signin, store: sessions.SessionStore)
     cookie = "; ".join(headers.get_all("Cookie") or ())
     tokens = sessions._cookie_values(cookie, sessions.COOKIE_NAME)
     if path == ME_PATH:
-        return 200, {"address": sessions.account_of(cookie, store)}, []
+        #: AND THE CHAIN IT WAS SIGNED ON: a chain changed in the wallet while no page was open closes it at the next
+        #: page (plan A5, lot L3; Codex adversarial review of #1390)
+        who = sessions.account_of(cookie, store)
+        return 200, {"address": who, "chainId": store.chain_of(tokens[0]) if who else None}, []
     if not _ours(headers, signin.uri):
         return 403, {"say": "Refused."}, []
     try:
