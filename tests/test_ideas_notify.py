@@ -85,3 +85,23 @@ def test_on_testnet_an_idea_it_does_not_trade_is_never_in_a_recap(root):
     sent = []
     assert ideas.notify(root, now_ms=C + 600_000, send=sent.append, url=None, traded=frozenset({"BTC"})) == ["short-x"]
     assert "<b>X</b>" not in sent[0]
+
+
+
+def test_telegram_carries_another_owner_s_strategy_only_while_the_operator_follows_it(root):
+    """Plan A4, lot 2 (mandate §1 ter, point 2): a strategy in service of another owner is in no recap until the
+    operator's Follow; archived by its owner after, it leaves the recaps — never one the operator did not choose."""
+    import json
+    from openinterests.research.strategies import store
+    path = root / store.ROOT_NAME / "short-build-up-breakdown" / "strategy.json"
+    path.write_text(json.dumps(dict(json.loads(path.read_text()), owner="someone-else")))
+    store.unfollow(root, "short-build-up-breakdown", now=NOW_ISO)
+    got = ideas.notify(root, now_ms=C + 600_000, send=lambda t: None, url=None)
+    assert got == [f"spot-bid-breakout-X-{C}"]
+    store.follow(root, "short-build-up-breakdown", now=NOW_ISO)
+    assert ideas.notify(root, now_ms=C + 660_000, send=lambda t: None, url=None) == ["short-x"]
+    book = ideas.load(root)
+    book["ideas"]["short-y"] = dict(book["ideas"]["short-x"], id="short-y", coin="ETH")
+    ideas.save(root, book, now_ms=C)
+    path.write_text(json.dumps(dict(json.loads(path.read_text()), archived_at=NOW_ISO)))   # its owner's archive
+    assert ideas.notify(root, now_ms=C + 720_000, send=lambda t: None, url=None) == []

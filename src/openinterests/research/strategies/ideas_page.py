@@ -50,7 +50,7 @@ def _states(root) -> dict:
 
 
 def _listing(root, now_ms: int) -> "frozenset | None":
-    """TESTNET'S LISTING AS MARKETS' RENDER KEPT IT (`pages.LISTING_FILE`, read hourly by the same minute's render): read
+    """TESTNET'S LISTING AS ITS ONE WRITER KEEPS IT (`pages.LISTING_FILE`, read hourly by the notifier's minute): read
     only — this page never fetches nor writes it; absent, stale or unread, None: unknown is never « not traded »."""
     from openinterests.research.momentum_breakout import pages as mb_pages
     try:
