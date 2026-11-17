@@ -185,6 +185,38 @@ class Killed(BaseException):
     """The process stopped there: nothing after it runs."""
 
 
+def test_a_market_failed_midway_then_a_stop_at_the_next_write_loses_nothing(tmp_path, monkeypatch):
+    """C fails after ending D's idea; the pass is killed while D writes the book: the next judge writes the book D's
+    write would have been — C's change in it, though D's own record never names it."""
+    real = ideas.update
+
+    def failing(book, docs, r, row, **k):
+        if r.coin == "C":
+            book["ideas"][next(i for i in book["ideas"] if "-D-" in i)]["end"] = {"reason": ideas.OFF,
+                                                                                    "at_ms": k["now_ms"]}
+            raise RuntimeError("judging broke")
+        return real(book, docs, r, row, **k)
+    former = _former(_start(tmp_path / "former"), update=failing)
+    root = _start(tmp_path / "now")
+    j = _judge(root)
+    monkeypatch.setattr(ideas, "update", failing)
+    for coin, r, _row, t in _markets()[:3]:
+        try:
+            j(coin, r, {}, t)
+        except RuntimeError:
+            pass
+
+    def killed(*a, **kw):
+        raise Killed
+    monkeypatch.setattr(ideas, "save", killed)
+    coin, r, _row, t = _markets()[3]
+    with pytest.raises(Killed):
+        j(coin, r, {}, t)
+    monkeypatch.undo()
+    _judge(root)
+    assert _file(root) == former[3]
+
+
 @pytest.mark.parametrize("k", [1, 4, 5])
 def test_a_pass_stopped_between_a_market_s_record_and_the_book_s_write_loses_nothing(tmp_path, monkeypatch, k):
     """Killed while writing the book at A (an idea born), D (an idea ended) or E (an idea forgotten), its record kept:

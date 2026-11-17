@@ -564,6 +564,10 @@ class Judge:
         rec = {"t": int(t), "ideas": {i: self.book["ideas"][i] for i in out["born"] + out["ended"]},
                "judged": {k: self.book["judged"][k] for k in keys if k in self.book["judged"]},
                "how": {k: self.book["how"][k] for k in keys if k in (self.book.get("how") or {})}}
+        if self.behind:
+            #: A MARKET FAILED MIDWAY, OR A WRITE REFUSED, BEFORE: its changes are in no record — the whole book kept
+            rec = {"t": int(t), "ideas": self.book["ideas"], "judged": self.book["judged"],
+                   "how": self.book.get("how") or {}}
         self.due = int(t)
         try:
             p = _pending(self.root)
