@@ -277,3 +277,25 @@ def test_the_spot_collector_sums_the_fakes_trades(tmp_path):
     later = cb.poll(tmp_path / "spot", "BTC-USD", now_ms=clock["now"], get=get, sleep=lambda _s: None)
     assert first["records"] == [] and later["error"] is None and later["records"]
     assert later["records"][0]["trades"] == 3600
+
+
+def test_the_paper_journal_seed_reads_its_chain_once_and_writes_the_pilots_bytes(tmp_path, monkeypatch):
+    """FOUND BY THE L1 RUN (2026-11-17): the pilot's writer reads and checks the whole chain before each line — one line
+    a minute in production, quadratic for the 157 728 lines the bench seeds (100 lines a second at first, 46 at 28 000:
+    ≈ 2.6 h more for one environment, past the box's lease). The seed's writer chains the same lines to the same bytes,
+    the chain read once."""
+    from openinterests.research.machine.l4 import registry
+    bodies = [{"event": "run", "t": 60 * i} if i % 2 == 0 else {"event": "checkpoint", "signals": 0} for i in range(300)]
+    pilots = registry.Writer(tmp_path / "pilot" / "paper.jsonl")
+    for b in bodies:
+        pilots.append(b)
+    pilots.close()
+    reads, fresh = [], registry._read_fresh
+    monkeypatch.setattr(registry, "_read_fresh", lambda p: reads.append(p) or fresh(p))
+    seed = bench.SeedWriter(registry.Writer(tmp_path / "seed" / "paper.jsonl"))
+    assert [seed.append(b) for b in bodies][-1]["seq"] == 299
+    seed.close()
+    assert len(reads) == 1
+    assert (tmp_path / "seed/paper.jsonl").read_bytes() == (tmp_path / "pilot/paper.jsonl").read_bytes()
+    monkeypatch.undo()
+    assert registry.read(tmp_path / "seed/paper.jsonl")["verdict"] == registry.INTACT

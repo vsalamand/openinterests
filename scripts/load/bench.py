@@ -134,6 +134,34 @@ def _build(o, repo, bench, envs, files, archive, manifest) -> None:
                       "candles_after_snapshot": "random walk at a fixed seed"}}))
 
 
+class SeedWriter:
+    """THE PILOT'S WRITER, LINEAR, FOR THE SEED ONLY: production's `Writer.append` reads and checks the whole chain before
+    each line — one line a minute there, quadratic for the 157 728 lines of the seed (found by the L1 run: 46 lines a
+    second at 28 000, ≈ 2.6 h more for one environment). The same lines, chained the same way from the last one held
+    here, the lock still the real writer's; the pilot's own `run` then reads and checks the whole chain once."""
+
+    def __init__(self, writer):
+        from openinterests.research.machine.l4 import registry
+        self._registry, self._writer = registry, writer
+        state = registry.read(writer.path)
+        if state["verdict"] not in (registry.INTACT, registry.ABSENT):
+            raise SystemExit(f"bench: the paper journal is {state['verdict']}: {state['why']}")
+        self._seq = len(state["lines"])
+        self._prev = state["lines"][-1]["sha"] if state["lines"] else registry.GENESIS
+        self._out = open(writer.path, "a", encoding="utf-8")
+
+    def append(self, body: dict) -> dict:
+        line = {**body, "seq": self._seq, "prev_sha256": self._prev}
+        line["sha"] = self._registry._sha(line)
+        self._out.write(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n")
+        self._seq, self._prev = self._seq + 1, line["sha"]
+        return line
+
+    def close(self) -> None:
+        self._out.close()
+        self._writer.close()
+
+
 def seed_paper(o) -> None:
     """THE MINUTE'S RENDER NEEDS A PAPER JOURNAL: a fresh one retires its driver before any market read, and the render
     then fails on its absent market (found by L1). The VPS's journal names the operator's account and decisions —
@@ -143,6 +171,7 @@ def seed_paper(o) -> None:
     import paper
     p = paper.pilote(paper.configuration(os.environ))
     p._open()
+    p._writer = SeedWriter(p._writer)
     start = int(time.time()) - o.lines * 30
     for i in range(o.lines // 2):
         p._ran, p._now = False, start + 60 * i
