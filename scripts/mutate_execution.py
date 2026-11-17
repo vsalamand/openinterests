@@ -6663,7 +6663,7 @@ ORDER_PATH_MUTATIONS = [
             raise Refused("not found")"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: an unsaved strategy's id and name are in another account's catalogue",
-     "old": """            if not mine and not store.versions(self.root, s["id"]):
+     "old": """            if not mine and s["id"] not in shown:
                 continue""", "new": """            if False:
                 continue"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
@@ -6769,7 +6769,8 @@ ORDER_PATH_MUTATIONS = [
      "old": """    if ident in (chosen(root) or following(root)):""", "new": """    if ident in following(root):"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "A4-1: another account's catalogue says an archived strategy",
-     "old": """                if mine or s["id"] in shown:""", "new": """                if True:"""},
+     "old": """            if not mine and s["id"] not in shown:""",
+     "new": """            if not mine and not store.versions(self.root, s["id"]):"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
      "what": "A4-1: another account without a choice follows every public strategy",
      "old": """        return set(activations.observed(root)) if owner_asks(root) else set()""",

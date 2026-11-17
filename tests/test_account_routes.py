@@ -734,8 +734,8 @@ SIMPLE = {"direction": "short", "unit": "4h", "context": [{"reading": "Short cov
 @pytest.fixture
 def gate_scene(editor_scene):
     """In A's store (the trader's): a strategy never saved, one archived, one saved with a draft, one B followed before A
-    archived it, and one saved by another owner."""
-    from openinterests.research.strategies import starting, store
+    archived it, a classic one archived, and one saved by another owner."""
+    from openinterests.research.strategies import momentum, starting, store
     s = editor_scene
 
     def made(ident, *, save=True):
@@ -745,12 +745,13 @@ def gate_scene(editor_scene):
         return ident
     with af.serving(A):
         cases = {"never saved": made("a-unsaved", save=False), "archived": made("a-archived"),
-                 "archived after B followed": made("a-later")}
+                 "archived after B followed": made("a-later"), "classic archived": momentum.ID}
         s.drafted, s.other = made("a-drafted"), made("z-other")
         store.archive(s.base, "a-archived", now=A4)
         store.edit(s.base, s.drafted, rules=starting.simple_rules(dict(SIMPLE, n="20")), now=A4)
-    path = s.base / store.ROOT_NAME / s.other / "strategy.json"
-    path.write_text(json.dumps(dict(json.loads(path.read_text()), owner="someone-else")))
+    for ident, field in ((s.other, {"owner": "someone-else"}), (momentum.ID, {"archived_at": A4})):
+        path = s.base / store.ROOT_NAME / ident / "strategy.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), **field)))
     assert _call(s.port, POST, "/api/strategies/a-later/follow", cookie=s.cookies["B"])[0] == 200
     with af.serving(A):
         store.archive(s.base, "a-later", now=A4)
@@ -763,12 +764,13 @@ def _told_b(s, ident) -> list:
     from openinterests.research.momentum_breakout import pages
     with af.serving(B):
         part = pages.account_part(s.base, s.base / "approval")["strategies"]
-    lib = json.loads(_call(s.port, GET, "/api/strategies", cookie=s.cookies["B"])[1])["library"]
+    catalogue = _call(s.port, GET, "/api/strategies", cookie=s.cookies["B"])[1]
     acts = [_call(s.port, POST, f"/api/strategies/{ident}/{v}", cookie=s.cookies["B"]) for v in ("follow", "unfollow")]
-    return [ident in part["followed"], ident in part["mine"], ident in lib, *(str(a).replace(ident, "<id>") for a in acts)]
+    return [ident in part["followed"], ident in part["mine"], ident in catalogue,
+            *(str(a).replace(ident, "<id>") for a in acts)]
 
 
-@pytest.mark.parametrize("case", ["never saved", "archived", "archived after B followed"])
+@pytest.mark.parametrize("case", ["never saved", "archived", "archived after B followed", "classic archived"])
 def test_b_is_told_of_a_strategy_it_may_not_follow_what_it_is_told_of_none(gate_scene, case):
     """Fable's review B1: the gate is what is public — saved, not archived — and the account's own; anything else is
     answered as a strategy that does not exist, byte for byte, and leaves B's follows (one archived after B followed
