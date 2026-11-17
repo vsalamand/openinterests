@@ -172,3 +172,30 @@ def test_an_operator_file_that_names_no_address_is_a_refusal_never_none(tmp_path
     assert _script("recommendations_notify").main(environ, transport=double, clock=lambda: 1_789_000_000) == 2
     assert seen == [] and not double.envoyes
     assert "refused: " in capsys.readouterr().err
+
+
+@pytest.mark.real_account
+@pytest.mark.parametrize("unread", ["folder", "rights", "bytes"])
+def test_an_operator_file_there_but_unread_is_a_refusal_never_the_trader(tmp_path, monkeypatch, capsys, unread):
+    """Codex review of b03212ba: a folder in its place, rights that forbid it, bytes that are no text — a refusal (2),
+    named, never an exception every minute, never the configured account in its place."""
+    root, environ = _notifier_root(tmp_path, trader=TRADER)
+    path = root / "operator.json"
+    if unread == "folder":
+        path.mkdir()
+    elif unread == "bytes":
+        path.write_bytes(b"\xff\xfe\x00")
+    else:
+        path.write_text(json.dumps({"address": OPERATOR}))
+        real = Path.read_text
+
+        def refused(self, *a, **kw):
+            if self == path:
+                raise PermissionError(13, "Permission denied", str(self))
+            return real(self, *a, **kw)
+        monkeypatch.setattr(Path, "read_text", refused)
+    seen = _named_by_the_run(monkeypatch)
+    double = TelegramDouble(jeton=JETON, chat=CHAT)
+    assert _script("recommendations_notify").main(environ, transport=double, clock=lambda: 1_789_000_000) == 2
+    assert seen == [] and not double.envoyes
+    assert "refused: " in capsys.readouterr().err

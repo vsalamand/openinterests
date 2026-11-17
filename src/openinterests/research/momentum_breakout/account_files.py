@@ -155,6 +155,9 @@ def operator(root, net: "str | None" = None) -> "str | None":
     except FileNotFoundError:
         from openinterests.account import request
         return configured(root, net) if request.mode() == request.SINGLE else None
+    except (OSError, UnicodeDecodeError) as exc:
+        #: THERE BUT UNREAD (its rights, a folder in its place): a misconfiguration, never the trader in its place
+        raise ValueError(f"{path} cannot be read: {exc.__class__.__name__}") from None
     try:
         address = json.loads(text).get("address")
     except (ValueError, AttributeError):
