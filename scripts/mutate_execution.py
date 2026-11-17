@@ -6787,8 +6787,8 @@ ORDER_PATH_MUTATIONS = [
      "old": """    if ident in (chosen(root) or following(root)):""", "new": """    if ident in following(root):"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "A4-1: another account's catalogue says an archived strategy",
-     "old": """            if not mine and s["id"] not in shown:""",
-     "new": """            if not mine and not store.versions(self.root, s["id"]):"""},
+     "old": """            if s["id"] not in shown:""",
+     "new": """            if s["id"] not in shown and not store.versions(self.root, s["id"]):"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
      "what": "A4-1: another account without a choice follows every public strategy",
      "old": """        return set(activations.observed(root)) if owner_asks(root) else set()""",
@@ -6883,7 +6883,7 @@ ORDER_PATH_MUTATIONS = [
      "what": "A3-2: nobody asking owns the store's strategies (« single » mode): drafts and « Mine » in everybody's pages",
      "old": """    if account_files.nobody():
         return False
-    return request.is_trader(""", "new": """    return request.is_trader("""},
+    if request.mode() == request.SINGLE:""", "new": """    if request.mode() == request.SINGLE:"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
      "what": "A3-2: nobody's follows read as an account's (a personal file asked for everybody's page)",
      "old": """    if account_files.nobody():                          # nobody asking follows nothing (plan A3, lot 2)
