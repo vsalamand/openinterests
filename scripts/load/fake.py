@@ -15,6 +15,7 @@ import gzip
 import json
 import math
 import random
+import re
 import sys
 import threading
 import time
@@ -182,7 +183,8 @@ def server(market: Market, registry: Path, *, port: int, latency: float) -> Thre
                     row.update(type=f"telegram.{method}", telegram=method != "getUpdates")
                 else:
                     answer = outside(market, host, u.path, parse_qs(u.query))
-                    row.update(type=u.path, items=len(answer) if isinstance(answer, list) else 0)
+                    row.update(type=re.sub(r"/products/[^/]+", "/products/*", u.path),
+                               items=len(answer) if isinstance(answer, list) else 0)
                 status, data = 200, json.dumps(answer).encode()
             except (KeyError, ValueError, TypeError) as exc:
                 row.update(unknown=repr(exc)[:200])

@@ -98,9 +98,37 @@ def prepare(o) -> None:
         sh("ip", "netns", "add", un.NETNS)
     sh("ip", "-n", un.NETNS, "link", "set", "lo", "up")
     sh("systemctl", "daemon-reload")
+    sh("systemctl", "start", "oibench-fake.service")
+    for env in envs:                                     # the paper journal, written under the guard (`seed_paper`)
+        home = f"{bench}/{env}"
+        sh("systemd-run", "--wait", "--collect", "--quiet", "-p", f"NetworkNamespacePath=/run/netns/{un.NETNS}",
+           "-p", f"EnvironmentFile={home}/etc/approval.env", "-p", f"EnvironmentFile={home}/etc/paper.env",
+           "-p", f"WorkingDirectory={home}/code", *[f"--setenv={x}" for x in (
+               f"PYTHONPATH={bench}/guard", f"OI_BENCH_ROOT={bench}", f"OI_BENCH_ENV={env}", "OI_BENCH_UNIT=seed",
+               "OI_NETWORK=testnet", f"OI_MOMENTUM_DIR={home}/var/momentum-breakout")],
+           f"{bench}/venv/bin/python", f"{home}/code/scripts/load/bench.py", "seed-paper", "--lines", str(o.paper_lines))
     (bench / "prepared.json").write_text(json.dumps({
         "sha": sh("git", "-C", str(repo), "rev-parse", "HEAD").strip(), "snapshot": snap.manifest(Path(o.snapshot))["sha256"],
-        "envs": envs, "accounts": o.accounts, "slice_bytes": o.slice_bytes, "latency": o.latency, "units": sorted(files)}))
+        "envs": envs, "accounts": o.accounts, "slice_bytes": o.slice_bytes, "latency": o.latency, "units": sorted(files),
+        "paper_lines": o.paper_lines}))
+
+
+def seed_paper(o) -> None:
+    """THE MINUTE'S RENDER NEEDS A PAPER JOURNAL: a fresh one retires its driver before any market read, and the render
+    then fails on its absent market (found by L1). The VPS's journal names the operator's account and decisions —
+    outside the closed list —, so the bench writes its own with the pilot's own writer: `--lines` lines of runs and
+    checkpoints, as many as the VPS's, then one run that reads the market (from the fake). Run under the guard."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/machine"))
+    import paper
+    p = paper.pilote(paper.configuration(os.environ))
+    p._open()
+    start = int(time.time()) - o.lines * 30
+    for i in range(o.lines // 2):
+        p._ran, p._now = False, start + 60 * i
+        p._checkpoint()
+    p._writer.close()
+    p._retire_ema, p._clock = False, lambda: time.time() // 3600 * 3600 + 120
+    p.run()
 
 
 def _read(p: Path) -> int:
@@ -192,8 +220,10 @@ def by_unit(journal: str) -> dict:
 
 def collect(prep, journal, registry: Path, *, t0, peaks, anon, live, slices) -> dict:
     units = by_unit(journal)
-    procs = [json.loads(x) for p in registry.glob("proc-*.jsonl") for x in p.read_text().splitlines()]
-    reqs = [json.loads(x) for x in (registry / "requests.jsonl").read_text().splitlines()] \
+    #: WHAT THE RUN DID ONLY: the paper journal's seed, written before it, is not measured
+    procs = [r for p in registry.glob("proc-*.jsonl") for x in p.read_text().splitlines()
+             if (r := json.loads(x))["t"] >= t0]
+    reqs = [r for x in (registry / "requests.jsonl").read_text().splitlines() if (r := json.loads(x))["t"] >= t0] \
         if (registry / "requests.jsonl").exists() else []
     started = {p["unit"] for p in procs if p["kind"] == "start"}
     for p in procs:
@@ -304,11 +334,14 @@ if __name__ == "__main__":
     p.add_argument("--accounts", type=int, default=0)
     p.add_argument("--slice-bytes", type=int, required=True)
     p.add_argument("--latency", type=float, default=0.3)
+    #: THE VPS'S PAPER JOURNAL, 157 728 lines on 2026-11-17 (read only): the render reads it whole each minute
+    p.add_argument("--paper-lines", type=int, default=157_728)
     r = s.add_parser("run")
     r.add_argument("--minutes", type=float, required=True)
     r.add_argument("--drain", type=float, default=20)
     r.add_argument("--out", required=True)
     s.add_parser("clean")
+    s.add_parser("seed-paper").add_argument("--lines", type=int, required=True)
     for c in ("vps-footprint", "vps-cpu"):
         v = s.add_parser(c)
         v.add_argument("vps")
@@ -325,4 +358,4 @@ if __name__ == "__main__":
         print(json.dumps(factor(json.loads(Path(o.vps_cpu).read_text()),
                                 json.loads(Path(o.result).read_text())), indent=1))
     else:
-        {"prepare": prepare, "run": run, "clean": clean}[o.cmd](o)
+        {"prepare": prepare, "run": run, "clean": clean, "seed-paper": seed_paper}[o.cmd](o)
