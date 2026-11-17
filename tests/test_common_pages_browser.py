@@ -534,6 +534,24 @@ def test_a_view_chosen_is_kept_by_the_server_before_the_page_is_read_anew(tmp_pa
     assert p.evaluate("window.oiColumns.config().view") == "overview"
 
 
+def test_while_its_part_is_waited_for_no_key_reaches_the_blurred_setting(tmp_path, browser):
+    """Codex on 8f0bf92b (lot 3, the same family here): blurred is inert to the keyboard too — a filter's chip focused
+    and Enter pressed while the part is waited for opens nothing, saves nothing."""
+    s = Scene(tmp_path)
+    s.answer = None
+    p = s.open(browser, clock=True, watch=False)
+    p.wait_for_selector("#oifilters [data-g='tf']")
+    sent = []
+    p.on("request", lambda q: sent.append(q.url) if q.method == "POST" else None)
+    p.evaluate("document.querySelector('#oifilters [data-g=\"tf\"]').focus()")
+    p.keyboard.press("Enter")
+    p.keyboard.press("Tab")
+    p.keyboard.press("Enter")
+    p.wait_for_timeout(300)
+    assert p.get_attribute("html", "data-oi-part") == "wait"
+    assert not p.query_selector(".cpop") and sent == []
+
+
 def test_a_first_part_with_nothing_changed_here_is_taken_in_place(tmp_path, browser):
     """The opening's part unanswered, then answered a minute later with nothing changed meanwhile: taken in place — no
     reload — the account's view, columns and words."""
