@@ -213,6 +213,10 @@ body.detail{padding-bottom:0}
 .oi-sk.blk{display:block;width:100%;min-width:0}.oi-sk.btn{height:44px;border-radius:12px}
 @keyframes oisk{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.oi-sk{animation:none}}
+/* A COMMON PAGE'S ACCOUNT PART, WAITED FOR (plan A3, lot 2): blurred and inert at the product's setting; the chip's place */
+.oi-part{filter:blur(4px);pointer-events:none;user-select:none}
+.achk{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 8px 0 12px;border:1px solid transparent;
+ border-radius:999px;font-size:var(--oi-fs-sm);white-space:nowrap}.achk .ich{width:16px;height:16px;visibility:hidden}
 .top{display:flex;align-items:center;gap:10px;padding:14px 16px 0;min-height:30px}
 /* THE WAY BACK STAYS IN REACH (Vincent, 2026-10-19): on a detail page the top bar holds while one scrolls; on a phone
    the back button sits at its left, on the account menu's line (Vincent, 2026-10-20); on a desktop the bar's tabs are
@@ -935,6 +939,59 @@ try{if(sessionStorage.getItem("oiSaved")){sessionStorage.removeItem("oiSaved");
 //: the change, the curve and Stats show the period set — 24H on a phone, 7D on a desktop until one is chosen
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(".pper [data-c]");
   if(c)document.documentElement.dataset.period=c.dataset.c;});})();
+//: THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 2): Markets, Search, Ideas and Library are the same bytes for
+//: everybody (`<html data-oi-part="wait">`), drawn blurred at the product's setting; the account's part comes by its own
+//: request (`/api/account/part`) and is put in its place — the chip, Markets' setting and words, Ideas' follows, taken
+//: ideas and words, Library's follows and own strategies (the page's `oiOwnPart`) —, then the blur falls. Kept in memory
+//: only, never in the browser's storage; put back synchronously on each of the minute's swaps (`oiColumns.refresh`,
+//: `oiInPlace`), then read again. No session (401, 403): a visitor's page — no chip, no Portfolio tab. No answer within
+//: 3 s (the desk down, a 5xx, slow): the product's setting unblurred, the chip's place kept empty; asked again a minute
+//: later
+(function(){var H=document.documentElement;if(H.getAttribute("data-oi-part")!=="wait")return;
+var K=null,seq=0,first=true,took=false,WAIT=3000,O=window.oiColumns,PG=window.oiOwnPart,R0=O&&O.refresh;
+function off(){H.removeAttribute("data-oi-part");[].forEach.call(document.querySelectorAll(".oi-part"),function(e){
+  e.classList.remove("oi-part");e.removeAttribute("aria-busy");});}
+function frag(html){var t=document.createElement("template");t.innerHTML=html||"";return t.content;}
+//: THE CHIP IN ITS PLACE, ITS MENU WITH IT; read again, the chip as it now says (its risk dot)
+function chip(html){var s=document.querySelector("[data-oi-chip]");if(s){s.replaceWith(frag(html));return;}
+  var b=document.querySelector(".top .achip"),m=document.getElementById("oiacct");if(!b)return;
+  if(m)m.remove();b.replaceWith(frag(html));}
+//: MARKETS' DATA AS THE PAGE HOLDS IT — or as the minute's new version brings it —, the account's setting and words in
+//: place of the product's; its pages are the assets' (Markets' rows open their asset)
+function nd(p,d){var x=O.ctx(),src=d||x.D,ty=((p.markets.config||{}).scope||{}).types||[];
+  return {facts:d?d.facts:x.F,states:p.markets.states||{},hrefs:src.hrefs||{},stale:src.stale,late_at:src.late_at,
+    nocats:src.cats_unread&&ty.length?true:undefined,config:p.markets.config};}
+function markets(p){if(!R0||!p.markets)return;
+  //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
+  //: landing column, as the server drew them for the account
+  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;took=true;}
+  R0(nd(p));}
+if(R0)O.refresh=function(d){var r=R0(K&&K.markets?nd(K,d):d);ask();return r;};
+if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(K&&PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
+//: THE PAGE AS ITS SCRIPTS LEAVE IT: its prices the last read, its times in the device's (`oiTimes`)
+function own(p){K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
+  if(window.oiTimes)window.oiTimes();}
+function nobody(){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.remove();});
+  [].forEach.call(document.querySelectorAll("nav.desk a,nav.tabs a"),function(a){if(a.textContent.trim()==="Portfolio")a.remove();});
+  if(first&&PG&&PG.fill)PG.fill(null);first=false;off();}
+function failed(){if(first){[].forEach.call(document.querySelectorAll("[data-oi-chip]"),function(s){s.style.visibility="hidden";});
+    if(PG&&PG.fill)PG.fill(null);first=false;off();}
+  setTimeout(ask,60000);}
+function ask(){var n=++seq,ac=window.AbortController?new AbortController():null,over=false;
+  var t=setTimeout(function(){over=true;if(ac)ac.abort();if(n===seq)failed();},WAIT);
+  fetch("/api/account/part",{cache:"no-store",signal:ac?ac.signal:undefined}).then(function(r){
+    if(over||n!==seq)return;
+    if(r.status===401||r.status===403){clearTimeout(t);return nobody();}
+    if(!r.ok)throw r.status;
+    return r.json().then(function(j){if(over||n!==seq)return;clearTimeout(t);
+      if(!K||JSON.stringify(j)!==JSON.stringify(K))own(j);});})
+  .catch(function(){if(over||n!==seq)return;clearTimeout(t);failed();});}
+ask();
+//: READ AGAIN EACH MINUTE, AS THE MINUTE'S RENDER WROTE THE ACCOUNT'S PAGES BEFORE (a follow changed in another tab, a
+//: position opened): the page everybody's may not change; never while a menu or a sheet is open, as the minute itself
+setInterval(function(){if(K&&document.visibilityState==="visible"&&!document.querySelector("[data-still],.cpop,.cscrim,.oitip,.kpal"))ask();},60000);
+//: BACK ON THE PAGE FROM THE BROWSER'S CACHE: read again
+window.addEventListener("pageshow",function(e){if(e.persisted)ask();});})();
 """
 
 
@@ -1197,13 +1254,20 @@ def search_field() -> str:
             f'{ICON_SEARCH}<span>Search</span><kbd>⌘K</kbd></a>')
 
 
+#: THE CHIP'S PLACE ON A COMMON PAGE (plan A3, lot 2): a skeleton of a chip's width until the account's part puts the
+#: account's chip there (`LIVE_JS`); a visitor's page removes it. Its width a short address's median (« 0x6a6a…6a6a »,
+#: measured over 300 addresses): the search field beside it moves by the difference only, a few pixels
+CHIP_SLOT = (f'<span class="oi-sk achk" data-oi-chip aria-busy="true">0x6a6a\u20266a6a{ICON_DOWN}</span>')
+
+
 def shell(title: str, active: str, body: str, *, network: "str | None" = None, tabs: bool = True,
-          wide: bool = False, heading: bool = True) -> str:
+          wide: bool = False, heading: bool = True, common: bool = False) -> str:
     """A page of the frozen UX. A detail view (`tabs=False`) has its back button and
     its buttons held at the bottom, no tab bar (Vincent, 2026-10-05). ONE GRID (framing 61, N1): the top bar —
     Markets · Strategies · Portfolio, Search, the account chip — on the content's left edge; the network in the account
     menu (N3), « Testnet », never Mainnet (Vincent, 2026-10-19). On a phone the bar names the page (`heading`), its
-    search and its chip; the tabs at the bottom."""
+    search and its chip; the tabs at the bottom. A COMMON PAGE (`common`, plan A3, lot 2) — the same bytes for everybody
+    — says it waits for its account's part (`data-oi-part`), the chip's place a skeleton."""
     if network is None:
         from . import network as net
         network = net.shown()
@@ -1215,12 +1279,13 @@ def shell(title: str, active: str, body: str, *, network: "str | None" = None, t
                   for t, href in PHONE_TABS)
     desk = "".join(f'<a class="{"on" if t == lit else ""}" href="{href}">{t}</a>' for t, href in TABS)
     named = f'<b class="ttl">{h(active)}</b>' if tabs and heading and active in names else ""
-    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    return (f'<!doctype html><html lang="en"{" data-oi-part=" + chr(34) + "wait" + chr(34) if common else ""}>'
+            f'<head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<base href="/"><title>{h(title)} · Open Interests</title><link rel="stylesheet" href="{FONTS}">'
             f'<link rel="stylesheet" href="{STYLE_FILE}"></head><body{"" if tabs else " class=detail"}><div class="wrap">'
             f'<div class="top">{named}<nav class="desk">{desk}</nav><span class="grow"></span>'
-            f'{search_field()}{account_chip(network)}</div>'
+            f'{search_field()}{CHIP_SLOT if common else account_chip(network)}</div>'
             f'<div class="page{" wide" if wide else ""}">{body}</div></div>' + (f'<nav class="tabs">{bar}</nav>' if tabs else "")
             + f'<script src="{SCRIPT_FILE}"></script></body></html>')
 
@@ -1400,20 +1465,22 @@ def assets() -> dict:
             SCRIPT_FILE: LIVE_JS + TIME_JS + PALETTE_JS}
 
 
-def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None) -> dict:
+def pages(fiches, *, capture, now_ms: int, held=None, bases=None, config=None, extra=None, ideas=None,
+          common: bool = False) -> dict:
     """MARKETS IN COLUMNS at the home page and at its former address (manual trade process mandate, revision 6,
     §0quinquies.1 and .5, lots 0 and 5): every market of the latest capture in the user's columns (`config`, kept on
     the server; the product's default set without); no strategy's plan, no Watching (A4) — a recommendation lives in
     Telegram and its page. `bases`: the captures a window earlier (`capture.ctx_at`). And the search. Positions is
-    `trades.pages`' — one source (2026-10-13)."""
+    `trades.pages`' — one source (2026-10-13). `common` (plan A3, lot 2): Markets and Search for everybody, at the
+    product's setting, blurred until the account's part is in place."""
     from . import columns
     words, hrefs = market_states(fiches, held=held)
     #: EVERY ROW OPENS ITS ASSET'S PAGE — a strategy's trade there too (arbitrages G and L): no other page from Markets
     live, strategies, untraded = ideas or ([], [], frozenset())
     home = shell("Markets", "Markets", columns.board(capture, bases=bases, states=words, hrefs={}, config=config,
                                                      now_ms=now_ms, extra=extra, ideas=live, strategies=strategies,
-                                                     untraded=untraded), wide=True)
+                                                     untraded=untraded, common=common), wide=True, common=common)
     return {**assets(), "index.html": home, "screener.html": home,
-            "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms)),
+            "search.html": shell("Search", "Search", search_body(fiches, capture=capture, now_ms=now_ms), common=common),
             SEARCH_FILE: json.dumps(search_rows(capture, bases=bases, extra=extra, now_ms=now_ms),
                                     separators=(",", ":"))}

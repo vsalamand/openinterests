@@ -43,4 +43,5 @@ markers = [
     # bougies journalières gardées pour la taille d'un ordre le dit.
     "real_volatility: reads the kept Daily candles for an order's size instead of the scenes' quiet markets",
     "real_account: no scene account: a personal file is reachable only under the account the code names",
+    "part_unwaited: reads a common page as it opens, before its account's part is in place (plan A3, lot 2)",
 ]

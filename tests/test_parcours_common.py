@@ -71,6 +71,12 @@ def pinned(name: str, text: str, folder: str) -> None:
     assert text == path.read_text(encoding="utf-8"), f"« {folder}/{name} » changed — Vincent's validation"
 
 
+def pinned_part(name: str, part: dict, folder: str) -> None:
+    """A COMMON PAGE'S ACCOUNT PART, PINNED BESIDE IT (plan A3, lots 0 and 2): `<stem>.part.json`, its `/api/*` answers as
+    its scene gives them — what the proof tool serves the page (`scripts/capture_screens.py refs`)."""
+    pinned(name, json.dumps({"/api/account/part": part}, indent=1, sort_keys=True, ensure_ascii=False) + "\n", folder)
+
+
 class Path_:
     """The scene: Momentum's Testnet scene, the circuit open; a recommendation of Momentum on COINA and one of
     another strategy on COINB; the Mainnet capture and the 4h candles behind the charts."""
@@ -155,6 +161,23 @@ class Path_:
     def desk(self):
         return Desk(self.tn.sc.service, Sessions(self.tn.sc.root / "sessions.json", clock=lambda: self.tn.sc.t))
 
+    def part(self) -> dict:
+        """THE TRADER'S PART OF THE COMMON PAGES (plan A3, lot 2), as the desk answers it."""
+        from openinterests.research.momentum_breakout import account_files
+        with account_files.account(account_files.configured(self.tn.sc.root)):
+            return mpages.account_part(self.tn.sc.root, self.tn.sc.approval)
+
+    def markets(self) -> str:
+        """MARKETS AS THE TRADER SEES IT once its part is in place (plan A3, lot 2): the board at the account's setting
+        with its words — what the page's script draws (`columns.SCRIPT`), proven the same by the proof tool's pixels."""
+        from openinterests.market import capture
+        sc, t = self.tn.sc, self.tn.sc.t * 1000
+        self.site()
+        part = self.part()["markets"]
+        return columns.board(capture.latest(sc.root, now_ms=t), states=part["states"], hrefs={}, config=part["config"],
+                             now_ms=t, extra=mpages._markets_facts(sc.root),
+                             bases={w: capture.ctx_at(sc.root, t - ms_) for w, ms_ in columns.WINDOW_MS.items()})
+
 
 def _lists(sent):
     return [m for _, m in sent if m["text"].startswith("<b>") and "Markets ›" in m["text"]]
@@ -224,14 +247,15 @@ def test_the_common_trade_path(tmp_path, sdk_types, which, channel):
     #: followed (arbitrages G and L), in every column — of a view that ranks every market (Overview; Explore opens a
     #: profile that kept nothing, its columns its ideas and its readings, Trade Ideas mandate §4.1)
     columns.save_view(s.tn.sc.root, "overview")
-    home = s.site()["index.html"]
+    common, home = s.site()["index.html"], s.markets()
     rows = re.findall(r'<a class="row cr" href="([^"]+)"[^>]*data-coin="' + coin + r'">', home)
     assert rows and {r.split("?")[0] for r in rows} == {ui.asset_href(coin)}
     assert re.search(r'data-coin="' + coin + r'">.*?<span class="pill side">Long</span>', home)
     if which == "other" and channel == "web":
         pinned("rec-list-orders-on.html", lst["text"], "telegram")
         pinned("rec-card-order-possible.html", text, "telegram")
-        pinned("rec-markets.html", home, "web")
+        pinned("rec-markets.html", common, "web")
+        pinned_part("rec-markets.part.json", s.part(), "web")
         pinned("rec-trade-page.html", page, "web")
 
 
@@ -247,7 +271,7 @@ def test_nothing_to_decide_sends_no_list_and_no_row_waits_without_a_button(tmp_p
     out, sent = s.propose()
     assert out["lists"] == [] and _lists(sent) == []                       # nothing to decide: no list
     assert [e["kind"] for e in recs.events_of(s.tn.sc.root, later["id"])] == ["not proposed"]
-    home = s.site()["index.html"]                          # Markets: still ONE row on COINB in a column
+    home = s.markets()                                     # Markets: still ONE row on COINB in a column
     assert len(re.findall(r'data-coin="COINB"', home.split('data-col="1"')[0])) == 1
     for _, m in s.tn.sc.double.envoyes.items():                            # every list row has its button
         if m["text"].startswith("<b>") and "Markets ›" in m["text"]:
@@ -306,7 +330,7 @@ def test_a_former_momentum_plan_on_the_same_market_is_no_second_row(tmp_path, sd
     _kept_columns(s.tn.sc.root)
     s.tn.notify()                                                           # the scene's former plan (COINA), proposed
     s.propose()
-    home = s.site()["index.html"]
+    home = s.markets()
     rows = re.findall(r'data-coin="COINA"[^>]*>', home.split('data-col="1"')[0])
     assert len(rows) == 1
 

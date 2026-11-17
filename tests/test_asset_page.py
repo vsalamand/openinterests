@@ -195,6 +195,11 @@ class Served:
                     return self._send(200, desk.asset_pane(q.get("coin"), q.get("from")))
                 if u.path == "/api/markets/facts":
                     return self._send(200, desk.markets_facts())
+                if u.path == "/api/account/part":                   # a common page's account part, as the desk's route
+                    from openinterests.research.momentum_breakout import account_files as _af, pages as _pg
+                    from tests.conftest import SCENE_ACCOUNT
+                    with _af.account(_af.configured(s.root) or SCENE_ACCOUNT):
+                        return self._send(200, _pg.account_part(s.root, getattr(desk.service, "_approval_dir", None)))
                 if u.path == "/api/asset/view":
                     q = dict(x.split("=") for x in u.query.split("&") if x)
                     #: THE PAGE'S IDEAS ASKED WITH ITS VIEW (Strategies › Ideas mandate §5.2), as the desk's route

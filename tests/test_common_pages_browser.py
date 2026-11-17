@@ -1,0 +1,189 @@
+"""A COMMON PAGE TAKES ITS ACCOUNT'S PART IN A REAL BROWSER (plan A3, lot 2, §5): Markets and Ideas — everybody's bytes,
+blurred at the product's setting — become, once `/api/account/part` answers, what the account's own render drew: its
+view, its columns and its words, its follows, its taken ideas gone; nothing moves on the way (no layout shift); each of
+the minute's swaps puts the part back before anything is painted; no session (401, 403): a visitor's page, no chip, no
+Portfolio tab; no answer within 3 s: the product's setting, unblurred, asked again a minute later. Nothing of the part in
+the browser's storage."""
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from openinterests.market import capture
+from openinterests.research.momentum_breakout import columns, ui
+from openinterests.research.strategies import pages as spages
+from tests.test_asset_page import browser  # noqa: F401
+from tests.test_strategies_ideas_page import NOW, REAL, SHORT, real_day
+
+pytestmark = [pytest.mark.render, pytest.mark.journey, pytest.mark.part_unwaited]
+SITE = "http://oi.test/"
+ADDR = "0x" + "a1" * 20
+#: THE ACCOUNT'S SETTING: its own columns — 24h change, then open interest —, no filter, Overview never
+MINE = dict(columns.default(), mine=True, view="mine", phone=1, v=7, scope_v=7,
+            columns=[{"metric": "price_change", "order": "highest", "window": "24h"},
+                     {"metric": "oi", "order": "highest", "type": "All"}],
+            scope={"tf": "24h", "types": [], "where": []})
+TAKEN = f"{SHORT}-BNB-1794628800000"
+CHIP = ('<button type="button" class="achip" data-sheet="oiacct" aria-haspopup="dialog" aria-label="Account">'
+        '0xa1a1…a1a1' + ui.ICON_DOWN + '</button><template id="oiacct" data-title="Account"><div class="srow">x</div>'
+        '</template>')
+PART = {"account": ADDR, "chip": CHIP, "steps": 3,
+        "markets": {"config": MINE, "states": {"ARB": "Long", "XRP": "Short"}, "hrefs": {"ARB": "/trade/3"}},
+        "ideas": {"taken": [TAKEN]}, "strategies": {"followed": [SHORT], "mine": [SHORT]}}
+#: NOTHING MOVES BUT THE SEARCH FIELD BESIDE THE CHIP (its place a short address's median width: the difference only)
+def _still(p):
+    moved = p.evaluate("window.__moved || []")
+    assert moved == [], p.evaluate("window.__shifts")
+
+
+#: WHAT A SCREEN SAYS OF THE COMMON STATE: a market's word missing, a taken idea listed, the product's view
+COMMON_SEEN = r"""() => { const bad = [];
+  const arb = document.querySelector('.board .row[data-coin="ARB"]');
+  if (arb && !arb.querySelector('.pill')) bad.push('markets: ARB without its word');
+  const v = document.querySelector('#oifilters .gview');
+  if (v && v.textContent.trim() !== 'My columns') bad.push('markets: view ' + v.textContent.trim());
+  if (document.querySelector('.irow[data-idea="TAKEN"],.erow[data-idea="TAKEN"]')) bad.push('ideas: the taken idea listed');
+  const ai = document.querySelector('.irow[data-coin="ARB"]');
+  if (ai && !ai.querySelector('.pill')) bad.push('ideas: ARB without its word');
+  return bad; }""".replace("TAKEN", TAKEN)
+WATCH = """(() => { window.__cls = 0; window.__seen = []; window.__shifts = [];
+  new PerformanceObserver(l => l.getEntries().forEach(e => { window.__cls += e.value;
+    window.__moved = (window.__moved || []).concat((e.sources || []).filter(x => !(x.node && x.node.classList
+      && x.node.classList.contains('sfind'))).map(x => x.node && (x.node.className || x.node.nodeName)));
+    window.__shifts.push((e.sources || []).map(x => (x.node && (x.node.className || x.node.nodeName)) + ' '
+      + Math.round(x.previousRect.x) + ',' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.x) + ','
+      + Math.round(x.currentRect.y)).join(' | ')); }))
+    .observe({type: 'layout-shift', buffered: true});
+  document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {
+    if (document.documentElement.getAttribute('data-oi-part') === 'wait') return;
+    const bad = (COMMON_SEEN)(); if (bad.length) window.__seen.push(bad.join('; '));
+  }).observe(document.documentElement, {subtree: true, childList: true, attributes: true, characterData: true}));
+})();""".replace("COMMON_SEEN", COMMON_SEEN)
+
+
+class Scene:
+    """The day of 2026-11-14 (Ideas' scene), its capture; the common pages as the minute renders them, `answer` the
+    part's route's answer: a status and a body, or None to hold it."""
+
+    def __init__(self, tmp_path):
+        self.root = real_day(tmp_path / "day")
+        self.now, self.answer, self.asked = NOW, (200, PART), 0
+        self.render()
+
+    def render(self):
+        from openinterests.research.momentum_breakout import account_files
+        cap = capture.latest(self.root, now_ms=self.now)
+        with account_files.common():
+            self.files = {**ui.pages([], capture=cap, now_ms=self.now, held={}, config=columns.default(), common=True),
+                          **spages.render(self.root, now_ms=self.now)}
+
+    def account_render(self) -> dict:
+        """MARKETS AS THE ACCOUNT'S OWN RENDER DREW IT before (no common page): its setting, its words."""
+        cap = capture.latest(self.root, now_ms=self.now)
+        return ui.pages([], capture=cap, now_ms=self.now, held={"ARB": {"size": "1"}, "XRP": {"size": "-1"}}, config=MINE)
+
+    def open(self, browser, path="", width=1280, clock=False, watch=True):
+        p = browser.new_page(viewport={"width": width, "height": 900})
+        if clock:
+            p.clock.install(time=self.now)
+        if watch:
+            p.add_init_script(WATCH)
+
+        def route(r):
+            path_ = r.request.url[len(SITE):].split("?")[0]
+            if path_ == "api/account/part":
+                self.asked += 1
+                if self.answer is None:
+                    return                                  # held: never answered
+                status, body = self.answer
+                return r.fulfill(status=status, body=json.dumps(body), content_type="application/json")
+            body = self.files.get(path_ + "index.html" if path_.endswith("/") or not path_ else path_)
+            kind = "text/css" if path_.endswith(".css") else "application/javascript" if path_.endswith(".js") else "text/html"
+            r.fulfill(status=200 if body is not None else 404, body=body or "", content_type=kind)
+        p.route(SITE + "**", route)
+        p.route(re.compile(r"https?://(?!oi\.test).*"), lambda q: q.abort())
+        p.route_web_socket(re.compile(r"wss://.*"), lambda ws: None)
+        p.goto(SITE + path)
+        return p
+
+
+def _filled(p, timeout=5000):
+    p.wait_for_function("document.documentElement.getAttribute('data-oi-part')!=='wait'", timeout=timeout)
+
+
+@pytest.mark.parametrize("width", [1280, 400])
+def test_markets_becomes_the_account_s_render_and_nothing_moves(tmp_path, browser, width):
+    s = Scene(tmp_path)
+    p = s.open(browser, width=width)
+    _filled(p)
+    assert not p.query_selector(".oi-part")
+    _still(p)
+    s.files = s.account_render()                            # the account's own render, as the minute wrote it before
+    q = s.open(browser, width=width, watch=False)
+    for sel in ("#oifilters", ".board", "#oiempty"):
+        assert p.inner_text(sel) == q.inner_text(sel), sel
+    #: THE CHIP IN ITS PLACE, ITS MENU WITH IT; MARKETS' ROWS OPEN THEIR ASSET, never a trade (as the account's render)
+    assert p.query_selector(".top .achip") and p.query_selector("template#oiacct") and not p.query_selector("[data-oi-chip]")
+    assert p.get_attribute('.board .row[data-coin="ARB"]', "href").startswith("/asset/arb/")
+    assert p.evaluate("Object.keys(localStorage).concat(Object.keys(sessionStorage)).join(' ')").find(ADDR) < 0
+    assert ADDR not in p.evaluate("JSON.stringify(Object.assign({}, localStorage, sessionStorage))")
+
+
+def test_ideas_takes_its_follows_its_words_and_loses_its_taken_ideas_nothing_moving(tmp_path, browser):
+    s = Scene(tmp_path)
+    assert TAKEN in s.files["strategies/index.html"]                        # everybody's page lists it
+    p = s.open(browser, path="strategies/")
+    _filled(p)
+    assert not p.query_selector(".oi-part")
+    _still(p)
+    assert not p.query_selector(f'[data-idea="{TAKEN}"]')
+    assert p.text_content('.irow[data-coin="ARB"] .inm').split() == ["ARBLong"]
+    assert p.evaluate(COMMON_SEEN) == [] and p.evaluate("window.__seen") == []
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_without_a_session_a_visitor_s_page_no_chip_no_portfolio_tab(tmp_path, browser, status):
+    s = Scene(tmp_path)
+    s.answer = (status, {"say": "Not signed in."})
+    for path in ("", "strategies/", "strategies/library/", "search.html"):
+        p = s.open(browser, path=path, width=400 if path == "search.html" else 1280)
+        _filled(p)
+        assert not p.query_selector("[data-oi-chip]") and not p.query_selector(".achip"), path
+        assert "Portfolio" not in p.inner_text("nav.desk") + p.inner_text("nav.tabs"), path
+        assert not p.query_selector(".oi-part"), path
+
+
+def test_no_answer_in_3_s_the_product_s_setting_then_the_account_s_a_minute_later(tmp_path, browser):
+    s = Scene(tmp_path)
+    s.answer = None
+    p = s.open(browser, clock=True, watch=False)
+    p.clock.run_for(2_900)
+    assert p.get_attribute("html", "data-oi-part") == "wait"
+    p.clock.run_for(200)
+    _filled(p)
+    assert not p.query_selector(".oi-part") and "Portfolio" in p.inner_text("nav.desk")
+    assert p.evaluate("getComputedStyle(document.querySelector('[data-oi-chip]')).visibility") == "hidden"
+    assert p.inner_text("#oifilters .gview").strip() == "Explore"                  # the product's setting
+    s.answer = (200, PART)
+    p.clock.run_for(60_000)
+    p.wait_for_function("document.querySelector('#oifilters .gview').textContent.trim()==='My columns'", timeout=5000)
+    assert p.query_selector(".top .achip") and not p.query_selector("[data-oi-chip]")
+
+
+@pytest.mark.parametrize("path", ["", "strategies/"])
+def test_the_minute_s_swaps_never_show_the_common_state(tmp_path, browser, path):
+    """Two of the minute's swaps: the page everybody's swapped in place, the part put back in the same task — no
+    screen between where a word is missing, the product's view shows or a taken idea is listed; nothing moves."""
+    s = Scene(tmp_path)
+    p = s.open(browser, path=path, clock=True)
+    _filled(p)
+    asked = s.asked
+    for k in (1, 2):
+        s.now += 60_000 * k
+        s.render()
+        p.clock.run_for(61_000)
+        p.wait_for_timeout(500)
+    assert s.asked > asked                                                     # read again with each minute
+    assert p.evaluate("window.__seen") == [] and p.evaluate(COMMON_SEEN) == []

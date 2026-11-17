@@ -1092,10 +1092,12 @@ def landing(cols: list, kept: int, filled) -> int:
 
 
 def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: "int | None" = None,
-          extra=None, ideas=None, strategies=None, untraded=frozenset()) -> str:
+          extra=None, ideas=None, strategies=None, untraded=frozenset(), common: bool = False) -> str:
     """MARKETS' BODY: the search, the capture's instant and the next one, then the columns side by side — as many
     as the width holds on a desktop, the phone's column alone on a phone. Nothing captured yet: the placeholder,
-    never a word."""
+    never a word. `common` (plan A3, lot 2): the bar, the view's name and the columns blurred and inert until the
+    account's part redraws them at its setting (`ui.LIVE_JS`)."""
+    wait = ' oi-part" aria-busy="true' if common else ""
     config = config or default()
     t = (capture or {}).get("t_ms")
     #: « Updated 23:55 · next in 2:41 » (the mock-ups): the capture's instant, Paris, and the next capture's countdown
@@ -1108,7 +1110,7 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
         when = when.replace('<span class="cap">', '<span class="cap late">', 1)
     #: THE GLOBAL FILTERS ON THE LINE THE SEARCH HELD (maquettes v7, validated): the search is in the navigation bar
     from . import markets_filters
-    head = (f'<div class="rhead gfh"><div class="gf" id="oifilters">'
+    head = (f'<div class="rhead gfh"><div class="gf{wait}" id="oifilters">'
             f'{markets_filters.bar(config.get("scope"), view=dict(VIEWS)[config.get("view") or "mine"])}</div>'
             f'{when}</div>')
     table = facts(capture, bases, extra, now_ms=now_ms)
@@ -1126,10 +1128,10 @@ def board(capture, *, bases=None, states=None, hrefs=None, config=None, now_ms: 
     add = ('<div class="rd addcol"><button type="button" data-act="add">+ Column</button></div>'
            if len(shown_) < MAX_COLUMNS else "")
     said = empty_state(table, config.get("scope"), stale=stale, cats_read=cats)
-    return (head + f'<div class="gempty" id="oiempty"{"" if said else " hidden"}>{said}</div>'
-            + f'<div class="board">{cols}{add}</div>'
+    return (head + f'<div class="gempty{wait}" id="oiempty"{"" if said else " hidden"}>{said}</div>'
+            + f'<div class="board{wait}">{cols}{add}</div>'
             + data(table, config, states=states or {}, hrefs=hrefs or {}, cats_read=cats, stale=stale, late_at=late_at(capture),
-                   ideas=ideas, strategies=strategies, untraded=untraded)
+                   ideas=ideas, strategies=strategies, untraded=untraded, common=common)
             + f'<script>{markets_filters.SCRIPT}</script>')
 
 
@@ -1628,7 +1630,7 @@ POP_CSS = """
 def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | None" = None,
          here: "str | None" = None, net: str = "main", per: "dict | None" = None, off=frozenset(),
          cats_read: bool = True, stale: bool = False, late_at: "int | None" = None, ideas=None, strategies=None,
-         untraded=frozenset(), full: "str | None" = None) -> str:
+         untraded=frozenset(), full: "str | None" = None, common: bool = False) -> str:
     """WHAT THE PAGE'S SCRIPT REDRAWS FROM (lot 5): for every market, each value of each metric and window as a number
     — to rank and to filter — and as its text, written here once, so that the script shows exactly what this module
     shows; the configuration; the states and their pages. JSON in the page. `per`: `per_market(table)`, if kept.
@@ -1656,6 +1658,8 @@ def data(table: dict, config: dict, *, states: dict, hrefs: dict, only: "int | N
                       "max": [MAX_COLUMNS, MAX_CONDITIONS, MAX_NAME], "only": only, "here": here,
                       "net": net, "off": sorted(off),
                       **({"nocats": True} if not cats_read and ((config or {}).get("scope") or {}).get("types") else {}),
+                      #: A COMMON PAGE'S CATEGORIES UNREAD, for the account's setting the page then takes (plan A3, lot 2)
+                      **({"cats_unread": True} if common and not cats_read else {}),
                       **({"stale": True} if stale else {}),
                       #: THE READINGS' COLUMNS AND WHAT EACH SAYS UNDER ITS NAME (§4.1): the menu's « Readings » family
                       "readings": {n: clean_columns({"columns": [_rc(n)]})["columns"][0] for n in _readings.ANSWERS},

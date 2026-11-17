@@ -76,6 +76,9 @@ def taken(root, approval_dir=None) -> set:
     while it is under way, or once its order filled; one whose order ended without a fill is given back, and lives
     again within its validity. Unknown is never « ended » (`manual.ended`)."""
     from openinterests.research import manual
+    from openinterests.research.momentum_breakout import account_files
+    if account_files.nobody():                          # nobody asking took none (plan A3, lot 2)
+        return set()
     out = set()
     for m in manual.read(root):
         ident = (m.get("idea") or {}).get("idea")

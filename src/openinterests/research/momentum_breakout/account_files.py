@@ -97,6 +97,31 @@ def serving(address):
         _SERVING.reset(token)
 
 
+#: THE COMMON PAGES' PASS (plan A3, lot 2): served for nobody, in either mode
+_COMMON: ContextVar = ContextVar("oi_common", default=False)
+
+
+@contextmanager
+def common():
+    """WITHIN, THE COMMON PAGES ARE RENDERED (plan A3, lot 2): served for no account (`serving(None)`), in either mode."""
+    token = _COMMON.set(True)
+    try:
+        with serving(None):
+            yield
+    finally:
+        _COMMON.reset(token)
+
+
+def nobody() -> bool:
+    """A PAGE OR AN ANSWER FOR NOBODY (plan A3, lot 2): served for no account — the common pages' pass (`common`) in
+    either mode, a visitor's request in « session » mode —: no personal file is asked, every account value is absent,
+    never the trader's in its place. In « single » mode a request is the configured account's, as before."""
+    if not _SERVING.get() or named() is not None:
+        return False
+    from openinterests.account import request
+    return _COMMON.get() or request.mode() == request.SESSION
+
+
 def asking(root) -> "str | None":
     """THE ACCOUNT A PAGE OR AN ANSWER IS FOR: a request's own, None when it named none — never the trader's in its
     place; outside any request (the process's own calls), the account named, else the configured one."""

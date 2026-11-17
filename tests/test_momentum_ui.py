@@ -95,8 +95,10 @@ def test_prices_move_in_the_browser_from_hyperliquid_not_from_the_vps():
     #: and the prices-warm signal (2026-11-03), which reads nothing back: a 204 asked, never a body read; and the risk
     #: profile's steps (2026-11-10), the Profile read again at once — never a price; and Search's markets when its
     #: palette opens (framing 61, N4), the minute's render's file; and an asset read ahead while a pointer rests on its
-    #: link (Vincent, 2026-11-15: « le préchargement borné »), the same signal, a 204 — never a price
-    assert "allMids" in script and script.count("fetch(") == 6 and "fetch(location.href" in script
+    #: link (Vincent, 2026-11-15: « le préchargement borné »), the same signal, a 204 — never a price; and a common page's
+    #: account part (plan A3, lot 2), the account's own files read by the desk — never a price
+    assert "allMids" in script and script.count("fetch(") == 7 and "fetch(location.href" in script
+    assert 'fetch("/api/account/part",{cache:"no-store"' in script
     assert 'fetch("/api/warm?coin="+encodeURIComponent(c),{cache:"no-store"}).catch(function(){})' in script
     #: the asset in view, its own ticks from Hyperliquid too (2026-11-15)
     assert 'type:"activeAssetCtx"' in script

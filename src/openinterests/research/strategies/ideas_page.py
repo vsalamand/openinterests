@@ -40,7 +40,9 @@ def reason(idea: dict) -> str:
 
 def _states(root) -> dict:
     """What Markets says each market holds (« Long », « Short », « Pending »), as the minute's render wrote it."""
-    from openinterests.research.momentum_breakout.account_files import MARKET_STATES, mine
+    from openinterests.research.momentum_breakout.account_files import MARKET_STATES, mine, nobody
+    if nobody():                                        # nobody's page: none (plan A3, lot 2)
+        return {}
     try:
         return dict(json.loads((mine(root) / MARKET_STATES).read_text()).get("words") or {})
     except (OSError, ValueError, TypeError, AttributeError):
@@ -101,9 +103,9 @@ def read(root, now_ms: int) -> dict:
     listed_.sort(key=lambda i: (-int(i["close_ms"]), -volume(i["coin"]), i["coin"].casefold(), i["name"]))
     #: THE FOLLOWED STRATEGIES LIBRARY COUNTS (« Followed n »): the published ones followed — one object, one figure
     from . import library
-    on = store.following(root)
-    return {"listed": listed_, "off": off, "strategies": strategies,
-            "followed": sorted(s["id"] for s, _ in library.published(root) if s["id"] in on),
+    on, published = store.following(root), sorted(s["id"] for s, _ in library.published(root))
+    return {"listed": listed_, "off": off, "strategies": strategies, "published": published,
+            "followed": [x for x in published if x in on],
             "next": _next_closes(root, now_ms), "table": table, "states": _states(root), "ended": ended}
 
 
@@ -164,7 +166,10 @@ def page(root, *, now_ms: int) -> str:
     not trade —; in their place « You follow no strategy » with none followed, « No ideas match » and
     « Clear filters » when the filters leave nothing (§3.6); « Browse Library » when no idea is live. Written
     unfiltered: the script applies the filters at once."""
+    from openinterests.research.momentum_breakout.account_files import nobody
     got = read(root, now_ms)
+    #: NOBODY'S PAGE (plan A3, lot 2): its columns blurred and inert until the account's part is in place
+    wait = ' class="oi-part" aria-busy="true"' if nobody() else ""
     cols = tabs = ""
     for side, word, tone in SIDES:
         mine = [i for i in got["listed"] if i["direction"] == side]
@@ -190,22 +195,25 @@ def page(root, *, now_ms: int) -> str:
         tabs += (f'<button type="button" role="tab" data-tab="{side}" aria-selected="false">{word} · '
                  f'<span data-n>{len(mine)}</span></button>')
     #: EACH STRATEGY ITS SIDE (« Short · 4H »): a column's menu offers its side's only (independent review of fef4c809)
+    #: THE PUBLISHED STRATEGIES (plan A3, lot 2): the account's follows the page takes are among them, as `followed`
     data = {"strategies": [{"id": s["id"], "name": s["name"], "d": side_of(s)} for s in got["strategies"]],
-            "followed": got["followed"], "off": [[i["strategy"], i["direction"]] for i in got["off"]]}
+            "followed": got["followed"], "off": [[i["strategy"], i["direction"]] for i in got["off"]],
+            "published": got["published"]}
     #: RAW TEXT IN A SCRIPT ELEMENT: never a « </script> » inside it
     blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     #: « ENDED · 24h », FOLDED, UNDER THE COLUMNS (§3.5, §3.6): only with rows; none and no idea live, « Browse Library »
     ended = (f'<details class="iend"><summary><b>Ended · 24h</b> <span data-n>{len(got["ended"])}</span>{CHEV}</summary>'
              f'<div class="erows">{"".join(ended_row(i) for i in got["ended"])}</div></details>' if got["ended"] else "")
-    browse = ('<div class="ibrowse"><a class="btn" href="strategies/library/">Browse Library</a></div>'
-              if not got["listed"] and not got["ended"] else "")
+    #: WRITTEN ALWAYS, SHOWN WITHOUT ROWS (plan A3, lot 2): the account's taken ideas leave the list in the page
+    browse = (f'<div class="ibrowse"{" hidden" if got["listed"] or got["ended"] else ""}>'
+              '<a class="btn" href="strategies/library/">Browse Library</a></div>')
     #: NO FILTERS' BAR (Vincent, 2026-11-15: « c'est chargé en terme d'UI, 2 blocs de filtres »): each column's own; its
     #: caption on the title's line
     return ('<div class="spg sideas"><div class="stop"><h1>Strategies</h1>' + selector("Ideas") +
             #: ITS PRICES ARE MAINNET'S, NAMED ON TESTNET WHEN IT LISTS ANY (Vincent, 2026-11-14) — on a phone too, without the hour
             f'<span class="icap">{"<span class=inet>Mainnet prices<i> · </i></span>" if got["listed"] and network.two_networks() else ""}'
             f'<span class="iupd">Updated {ui.at(now_ms)}</span></span></div>'
-            f'<div id="sideas"><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
+            f'<div id="sideas"{wait}><div class="itabs" role="tablist">{tabs}</div><div class="icols">{cols}</div>'
             '<div class="inone" data-state="none" hidden><b>You follow no strategy</b>'
             '<a class="btn" href="strategies/library/">Browse Library</a></div>'
             f'{ended}{browse}'
@@ -223,6 +231,8 @@ JS = r"""(function(){
 var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
 var SIDES=["long","short"],D=data(),F={long:[],short:[]},URLF=false,TAB=null,P=null,PS=null,SC=null;
+//: A COMMON PAGE WAITS FOR ITS ACCOUNT'S PART (plan A3, lot 2, `ui.LIVE_JS`): nothing filtered, no tab chosen, before it
+var WAIT=document.documentElement.getAttribute("data-oi-part")==="wait";
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function ids(v){return (v||"").split(",").filter(Boolean);}
 function side(id){var s=D.strategies.filter(function(x){return x.id===id;})[0];return s?s.d:"";}
@@ -305,13 +315,28 @@ document.addEventListener("click",function(e){if(!e.target.closest)return;
 document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 //: THE FOLLOWS NOW (the library's own source, `/api/strategies`): a Follow made in the library counts at once
 fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
-  if(!j||!j.library)return;D.followed=Object.keys(j.library).filter(function(k){return j.library[k].followed&&!j.library[k].archived;});apply();}).catch(function(){});
+  if(!j||!j.library||WAIT)return;D.followed=Object.keys(j.library).filter(function(k){return j.library[k].followed&&!j.library[k].archived;});apply();}).catch(function(){});
+//: THE ACCOUNT'S PART PUT IN PLACE (plan A3, lot 2): its taken ideas out of the lists, Markets' words as tags, its follows
+//: among the published strategies — on the page's columns at once (new rows: nothing moves), and on each of the minute's
+//: new versions before they are shown (`swap`, called by `ui.LIVE_JS`'s `oiInPlace`)
+function tagOf(w){return '<span class="'+({Short:"pill side short",Pending:"pill tag opill"}[w]||"pill side")+'">'+esc(w)+"</span>";}
+function own(p,root){var t=(p.ideas||{}).taken||[],st=(p.markets||{}).states||{},s=root.querySelector("#sidata");
+  [].forEach.call(root.querySelectorAll(".irow[data-idea],.erow[data-idea]"),function(r){if(t.indexOf(r.dataset.idea)>=0)r.remove();});
+  [].forEach.call(root.querySelectorAll(".irow"),function(r){var w=st[r.dataset.coin],n=r.querySelector(".inm");if(w&&n)n.insertAdjacentHTML("beforeend",tagOf(w));});
+  try{var d=JSON.parse(s.textContent);d.followed=((p.strategies||{}).followed||[]).filter(function(x){return (d.published||[]).indexOf(x)>=0;});
+    s.textContent=JSON.stringify(d).replace(/</g,"\\u003c");}catch(e){}
+  var b=root.querySelector(".ibrowse");if(b)b.hidden=!!root.querySelector(".irow,.erow");}
+//: ALWAYS FROM THE COMMON VERSION LAST SERVED (`SRC`), never from the page as an earlier part left it
+var SRC=R.innerHTML;
+window.oiOwnPart={fill:function(p){if(p){var n=document.createElement("div"),e=R.querySelector(".iend[open]");n.innerHTML=SRC;own(p,n);
+    R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();}WAIT=false;apply();},
+  swap:function(p,nw){var n=nw.querySelector("#sideas");if(n){SRC=n.innerHTML;own(p,n);}}};
 //: THE MINUTE IN PLACE (`ui.LIVE_JS`, `again`): the columns and their data swapped — the follows the server renders now
 //: included —, the filters, the tab, the scroll kept
 window.oiInPlace=function(nw){var n=nw.querySelector("#sideas");if(!n)return false;var e=R.querySelector(".iend[open]");
   R.innerHTML=n.innerHTML;if(e&&R.querySelector(".iend"))R.querySelector(".iend").open=true;D=data();var c=nw.querySelector(".icap"),m=document.querySelector(".icap");
   if(c&&m)m.innerHTML=c.innerHTML;apply();if(window.oiTimes)window.oiTimes();return true;};
-apply();})();"""
+if(!WAIT)apply();})();"""
 
 CSS = """<style>
 .sideas .stop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding-top:14px}

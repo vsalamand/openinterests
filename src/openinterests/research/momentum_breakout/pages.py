@@ -1088,6 +1088,25 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
     os.replace(tmp, p)
 
 
+#: THE COMMON PAGES (plan A3, lot 2): rendered once for everybody, no account's value in them — Markets, Search, the
+#: style, the script, the palette's markets (`common_pages`), Ideas and Library (`strategies.playbook.common_files`).
+#: The one list: the dashboard serves these to anyone (`scripts/machine/dashboard_server.py`, `PUBLIC`, compared)
+COMMON_FILES = ("oi.css", "oi.js", "index.html", "screener.html", "search.html", "search.json",
+                "strategies/index.html", "strategies/library/index.html")
+
+
+def common_pages(root, *, rendered_ms: int) -> dict:
+    """MARKETS, SEARCH, THE STYLE, THE SCRIPT AND THE PALETTE'S MARKETS, FOR NOBODY (plan A3, lot 2): served for no account
+    (`account_files.common`: `serving(None)`) whatever the caller names — the product's setting, no position, no chip; the
+    account's part put in place by the page (`/api/account/part`)."""
+    from openinterests.market import capture
+    from . import account_files, columns, ui
+    with account_files.common():
+        return ui.pages([], capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms, held={},
+                        bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
+                        config=columns.default(), extra=_markets_facts(root), common=True)
+
+
 def account_part(root, approval_dir) -> dict:
     """THE ACCOUNT'S PART OF A COMMON PAGE (plan A3, lot 1), for the account the request names: the chip and its menu as
     every page draws them, the risk steps set, Markets' setting with what Markets says of each market and its page, the
@@ -1172,12 +1191,8 @@ def render_live(root, fiches, *, rendered_ms: int, marks=None, approval_dir=None
     plans = {f["instrument"]: f["plan_id"] for f in former + recos + waits if f.get("origin") != "manual"
              and (ui.is_open(f) or ui.is_candidate(f, rendered_ms) or f.get("limit_order") or f.get("wait"))}
     _write_states(root, words, hrefs_, plans)
-    files.update(ui.pages(
-        former + recos, capture=capture.latest(root, now_ms=rendered_ms), now_ms=rendered_ms,
-        held=acct["positions"] if acct else {},
-        bases={w: capture.ctx_at(root, rendered_ms - ms_) for w, ms_ in columns.WINDOW_MS.items()},
-        config=columns.load(root),
-        extra=_markets_facts(root), ideas=trade_ideas(root, rendered_ms)))
+    #: MARKETS AND SEARCH ARE EVERYBODY'S (plan A3, lot 2): the common pass, the account's part asked by the page
+    files.update(common_pages(root, rendered_ms=rendered_ms))
     #: THE MARKET VIEWS (frozen UX): every plan's page and every market's.
     latest = capture.latest(root, now_ms=rendered_ms)
     from . import profile

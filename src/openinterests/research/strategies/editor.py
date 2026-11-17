@@ -252,7 +252,10 @@ class Editor:
                         "running": store.running(self.root).get(s["id"]), "draft": d is not None,
                         "observed": store.observed(self.root).get(s["id"]),
                         "archived": "archived_at" in s})
-        return {"strategies": out, "library": lib}
+        #: THE OWNER'S STRATEGIES NEVER SAVED, rows for the library everybody reads (plan A3, lot 2)
+        from . import library
+        rows = library.own_rows(self.root)
+        return {"strategies": out, "library": lib, **({"rows": {"library": rows}} if rows else {})}
 
     def _owner(self) -> None:
         """A STRATEGY'S DRAFT, ITS PREVIEW, ITS SCANS AND WHAT IT PRODUCED ARE ITS OWNER'S (plan A2, lot L3): not found
@@ -768,7 +771,10 @@ def handler(editor: Editor, *, preview=None, levels=None, assisted=None, ideas_p
             data = html.encode()
             self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
+            #: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S ARE AN ACCOUNT'S (plan A3, §7): never kept by the browser; the
+            #: library everybody's (`playbook.COMMON`), revalidated
+            common = status == 200 and playbook.rel_of(path) in playbook.COMMON
+            self.send_header("Cache-Control", "no-cache" if common else "no-store")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)

@@ -275,6 +275,8 @@ ORDER_PATH_SUITES = [
     "tests/test_account_part.py",
     #: THE PAGES' READS COUNTED PER NETWORK, NEVER WAITED FOR (plan A3, lot 4a)
     "tests/test_page_reads_counted.py",
+    #: THE COMMON PAGES, RENDERED FOR NOBODY, AND THEIR CACHES (plan A3, lot 2)
+    "tests/test_common_pages.py",
     #: THE MANUAL TRADE'S CONTRACT (manual trade process mandate, lot 1)
     "tests/test_manual_contract.py",
     "tests/test_manual_networks.py",
@@ -6665,9 +6667,9 @@ ORDER_PATH_MUTATIONS = [
      "old": """        if _session_mode() and not PUBLIC.fullmatch(self._site_file()):""",
      "new": """        if _session_mode() and self._site_file().startswith(("portfolio/", "trade/")):"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
-     "what": "L3: the minute's Markets, Ideas and library are served to anyone in session mode",
-     "old": """PUBLIC = re.compile(r"oi\\.css|oi\\.js|search\\.json")""",
-     "new": """PUBLIC = re.compile(r"oi\\.css|oi\\.js|search\\.json|(?:index|screener)\\.html|strategies/(?:[a-z0-9-]+/)?index\\.html")"""},
+     "what": "A3 lot 2: a strategy's page, an account's, served to anyone in session mode beside the common pages",
+     "old": """                    r"|strategies/library/index\\.html")""",
+     "new": """                    r"|strategies/library/index\\.html|strategies/[a-z0-9-]+/index\\.html")"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a misspelled account mode serves the dashboard as single, every page to anyone",
      "old": """    if got not in ("single", SESSION):
@@ -6814,6 +6816,32 @@ ORDER_PATH_MUTATIONS = [
      "what": "A3-4a: a press's display read is counted as a page's (Codex adversarial review of 50cfc458)",
      "old": """            if _PRESS.get() is None:                             # A PAGE'S READ""",
      "new": """            if True:                             # A PAGE'S READ"""},
+    # -- plan A3, lot 2: the common pages, rendered for nobody (`tests/test_common_pages.py`) -----------------------
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/account_files.py",
+     "what": "A3-2: the common pages' pass is somebody's: the configured account's files read for everybody",
+     "old": """    return _COMMON.get() or request.mode() == request.SESSION""", "new": """    return False"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A3-2: nobody asking owns the store's strategies (« single » mode): drafts and « Mine » in everybody's pages",
+     "old": """    if account_files.nobody():
+        return False
+    return request.is_trader(""", "new": """    return request.is_trader("""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/idea_list.py",
+     "what": "A3-2: nobody's follows read as an account's (a personal file asked for everybody's page)",
+     "old": """    if account_files.nobody():                          # nobody asking follows nothing (plan A3, lot 2)
+        return set()
+""", "new": ""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "A3-2: the editor's « no-store » for a strategy's page overwritten by the dashboard's « no-cache »",
+     "old": """if not self.path.startswith("/api/") and not getattr(self, "_cache_said", False):""",
+     "new": """if not self.path.startswith("/api/"):"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "A3-2: the editor's cache for a strategy's page not relayed",
+     "old": """[("Content-Type", "text/html; charset=utf-8")] + cache + extra""",
+     "new": """[("Content-Type", "text/html; charset=utf-8")] + extra"""},
+    {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
+     "what": "A3-2: the desk down, its fallback may be kept by the browser",
+     "old": """("Content-Type", "application/json"), ("Cache-Control", "no-store")]""",
+     "new": """("Content-Type", "application/json")]"""},
     # -- beta Mainnet mandate rev. 3, §10.3 step 1: a listed file absent refuses the fingerprint ------------------
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/campaign.py",
      "what": "an entry point of the order path, moved away, leaves the fingerprint without a sound",

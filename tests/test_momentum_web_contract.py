@@ -84,6 +84,25 @@ def _ctx():
                                                                 screener=True)
 
 
+from openinterests.research.momentum_breakout import columns  # noqa: E402
+
+#: OVERVIEW, THE VIEW THESE REFERENCES WERE VALIDATED ON — Explore, a new profile's (Trade Ideas mandate §4.1), has its own
+OVER = dict(columns.default(), view="overview")
+
+
+def _part(fiches) -> dict:
+    """A COMMON PAGE'S ACCOUNT PART AS THESE REFERENCES CARRIED IT (plan A3, lot 2): no account named — no chip —,
+    Overview, what Markets says of the plans' markets."""
+    return {"account": None, "chip": "", "steps": None,
+            "markets": {"config": OVER, "states": ui.market_states(fiches, held={})[0], "hrefs": {}},
+            "ideas": {"taken": []}, "strategies": {"followed": [], "mine": []}}
+
+
+def parts() -> dict:
+    """`{state: its part}` of the common pages pinned here, each beside its page (`<state>.part.json`)."""
+    return {"screener": _part(FICHES), "screener-0601": _part([_before_the_trade()]), "search": _part(FICHES)}
+
+
 def states(root) -> dict:
     snap, ctx = _ctx()
     marks = {"AAVE": AAVE_MARK}
@@ -106,15 +125,12 @@ def states(root) -> dict:
                                     "BTC": ["37787.77", "84409.0", "84438.5", "0.0000125", "2055427596.4"]}}
     #: MARKETS IN COLUMNS (manual trade process mandate, revision 6, §0quinquies.1): the product's default set, as
     #: the minute's render writes it — no plan, no scan, no Watching (A4)
-    #: OVERVIEW, THE VIEW THESE REFERENCES WERE VALIDATED ON — Explore, a new profile's (Trade Ideas mandate §4.1), has
-    #: its own
-    from openinterests.research.momentum_breakout import columns
-    over = dict(columns.default(), view="overview")
-    screener = ui.pages(FICHES, capture=capture, now_ms=NOW, held={}, config=over)["index.html"]
-    screener_0601 = ui.pages([_before_the_trade()], now_ms=1791086460000, held={}, config=over,
+    #: EVERYBODY'S PAGES (plan A3, lot 2): rendered at the product's setting, the account's part beside them (`parts`)
+    screener = ui.pages([], capture=capture, now_ms=NOW, held={}, config=columns.default(), common=True)["index.html"]
+    screener_0601 = ui.pages([], now_ms=1791086460000, held={}, config=columns.default(), common=True,
                              capture=dict(capture, ctx={"AAVE": ["476447.7", "182.23", "182.24", "-0.0000044866",
                                                                  "11820334.36"]}))["index.html"]
-    search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture, now_ms=NOW))
+    search = ui.shell("Search", "Markets", ui.search_body(FICHES, capture=capture, now_ms=NOW), common=True)
     scan = pages.shell("Scan", pages.scan_body(
         SCAN_04, latest=False, plans={"AAVE": AAVE["plan_id"]},
         fiches_by_id={AAVE["plan_id"]: FICHES[0]}, root=root, marks=marks), NOW)
@@ -212,6 +228,16 @@ def test_each_page_reads_exactly_as_the_reference(root, state):
         f"the dashboard page « {state} » changed — Vincent's decision")
 
 
+@pytest.mark.parametrize("state", ["screener", "screener-0601", "search"])
+def test_each_common_page_s_part_reads_as_its_double(state):
+    """What the proof tool serves each common page (`scripts/capture_screens.py refs`, plan A3, lot 0)."""
+    text = json.dumps({"/api/account/part": parts()[state]}, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+    path = HERE / f"{state}.part.json"
+    if os.environ.get("OI_UX_GOLDENS") == "write":
+        path.write_text(text, encoding="utf-8")
+    assert text == path.read_text(encoding="utf-8"), f"the account part of « {state} » changed — Vincent's decision"
+
+
 def test_no_visible_page_changes_without_vincent_s_validation():
     manifest = json.loads((HERE / "VALIDATED.json").read_text())
     got = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(HERE.glob("*.html"))}
@@ -238,8 +264,9 @@ def test_the_journey_holds_one_story_across_the_pages(root):
     #: page — the position itself on Positions; no plan to decide in Markets (A4: a recommendation lives in Telegram)
     import re as _re
     assert "● Open" not in s["screener"]
-    assert _re.search(r'href="/asset/aave/[^"]*" data-net="main" data-coin="AAVE">.*?<span class="pill side">Long</span>', s["screener"])
-    assert "RR 5.9" not in s["screener-0601"] and 'data-coin="AAVE"' in s["screener-0601"]
+    #: AAVE HELD: Markets says it once the account's part is in place (plan A3, lot 2), the page everybody's
+    assert parts()["screener"]["markets"]["states"] == {"AAVE": "Long"} and '<span class="pill side">' not in s["screener"]
+    assert "RR 5.9" not in s["screener-0601"] and '"AAVE":{' in s["screener-0601"]
 
 
 def _snap():

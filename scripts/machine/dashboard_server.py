@@ -44,9 +44,11 @@ PAGES_PATH = "/api/account/pages"
 #: under the site once resolved (`_site_file`), never on the address as asked (security review of 93c136a0: `//`, `.`,
 #: `..`, an escaped letter or slash, a letter's case reached Portfolio past a pattern). Public: the style, the script and
 #: the search palette's markets, which carry no account. Every page the minute renders is the trader's account's — its
-#: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —, Markets,
-#: Ideas and the library included until A3 renders them without an account; and every other file (a scan, a chart…)
-PUBLIC = re.compile(r"oi\.css|oi\.js|search\.json")
+#: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —; and every
+#: other file (a scan, a chart…). EXCEPT THE COMMON PAGES (plan A3, lot 2): Markets, Search, Ideas and Library, rendered
+#: once for nobody, their account's part asked by the page — the render's list (`pages.COMMON_FILES`), compared by a test
+PUBLIC = re.compile(r"oi\.css|oi\.js|index\.html|screener\.html|search\.html|search\.json|strategies/index\.html"
+                    r"|strategies/library/index\.html")
 #: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
 #: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported
 #: (twenty inline scripts today): applied to the pages that sign, with « Enable trading »
@@ -150,7 +152,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return super().do_GET()
             data = json.dumps({"say": "The strategy editor is not running." if port == self.strategies_port
                                else "Decisions here are unavailable now — Telegram still works."}).encode()
-            status, headers = 502, [("Content-Type", "application/json")]
+            #: NEVER KEPT BY THE BROWSER, as every answer of the desk (plan A3, §7)
+            status, headers = 502, [("Content-Type", "application/json"), ("Cache-Control", "no-store")]
         kind = dict(headers).get("Content-Type") or ""
         if self._gzip_accepted() and len(data) > COMPRESS_ABOVE and ("json" in kind or "text/" in kind
                                                                        or "javascript" in kind):
@@ -186,7 +189,9 @@ class Handler(SimpleHTTPRequestHandler):
         else:
             extra = []
         self.send_response(r.status)
-        for k, v in [("Content-Type", "text/html; charset=utf-8")] + extra:
+        #: ITS CACHE AS THE EDITOR SAYS IT (plan A3, §7): « no-store » for a strategy's page, an account's
+        cache = [("Cache-Control", r.getheader("Cache-Control"))] if r.getheader("Cache-Control") else []
+        for k, v in [("Content-Type", "text/html; charset=utf-8")] + cache + extra:
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -277,13 +282,20 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(got[1])
         return True
 
+    def send_header(self, keyword, value):
+        if keyword.lower() == "cache-control":
+            self._cache_said = True
+        return super().send_header(keyword, value)
+
     def end_headers(self):
         #: EVERY PAGE REVALIDATED (Vincent, 2026-10-10: the list showed states of an older copy):
-        #: the pages are re-rendered each minute, so a browser asks again each visit — a 304 when unchanged
-        if not self.path.startswith("/api/"):
+        #: the pages are re-rendered each minute, so a browser asks again each visit — a 304 when unchanged; NEVER OVER
+        #: A CACHE ALREADY SAID (plan A3, §7: the editor's « no-store » for a strategy's page)
+        if not self.path.startswith("/api/") and not getattr(self, "_cache_said", False):
             self.send_header("Cache-Control", "no-store" if self._no_store else "no-cache")
         for k, v in FRAMING:
             self.send_header(k, v)
+        self._cache_said = False
         super().end_headers()
 
     def do_GET(self):
