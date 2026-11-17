@@ -26,7 +26,7 @@ def followed(root) -> "list | None":
     """THE STRATEGIES THE USER FOLLOWS, as `store.following` reads them once a choice is written; None before — every
     strategy in service is followed then — or unread: no filter, never « none followed »."""
     try:
-        return sorted(set(json.loads(mine(root).joinpath(*FOLLOWING_FILE).read_text())["following"]))
+        return sorted(set(json.loads(mine(root).joinpath(*FOLLOWING_FILE).read_text())["following"]) & allowed(root))
     except (OSError, ValueError, TypeError, KeyError):
         return None
 
@@ -71,13 +71,22 @@ def following(root) -> set:
     if not p.exists():
         from openinterests.research import activations
         return set(activations.observed(root)) if owner_asks(root) else set()
-    return set(json.loads(p.read_text())["following"])
+    #: WHAT IT MAY FOLLOW ONLY (plan A4, lot 1): one followed, then archived or deleted by its owner, is followed no more
+    return set(json.loads(p.read_text())["following"]) & allowed(root)
 
 
-def visible(root) -> set:
-    """THE STORE'S STRATEGIES THE ACCOUNT ASKING MAY SEE: those saved once (a version), and its own drafts."""
+def public(root) -> set:
+    """EVERY SAVED STRATEGY IS PUBLIC (beta Mainnet mandate, §1 ter point 1; plan A4, lot 1): every owner's, saved once
+    and not archived — Library lists the simple ones (`strategies.library.published`, read for nobody). A draft, and a
+    strategy never saved, are their owner's alone."""
     base = Path(root) / FOLLOWING_FILE[0]
-    return {s["id"] for s in identities(root) if any((base / s["id"]).glob("v[0-9]*.json"))} | set(owned(root))
+    return {s["id"] for s in identities(root) if "archived_at" not in s and any((base / s["id"]).glob("v[0-9]*.json"))}
+
+
+def allowed(root) -> set:
+    """WHAT THE ACCOUNT ASKING MAY FOLLOW, AND IS TOLD IT FOLLOWS (plan A4, lot 1): the public strategies and its own;
+    any other id — never saved, another's archived, none — is answered as a strategy that does not exist."""
+    return public(root) | set(owned(root))
 
 
 def owned(root) -> list:
