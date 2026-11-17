@@ -112,28 +112,39 @@ def load(root, ident, n) -> dict:
 
 
 def owner_asks(root) -> bool:
-    """THE STRATEGIES OF TODAY ARE THE CONFIGURED ACCOUNT'S (plan A2, lot L3; Vincent's, until each account's own in A6):
-    in « single » mode, always; in « session » mode, only when the account the request names is the trader's — another
-    account, or a request naming none, reads what a visitor reads (the published strategies and their ideas): no draft,
-    no unsaved strategy, no change. A process without a request names the trader's account — read as the account's
-    part reads it (`idea_list.owner_asks`)."""
+    """THE ACCOUNT ASKING IS THE OPERATOR (plan A6, lot 1), whose strategies are the `"user"` ones — read as the
+    account's part reads it (`idea_list.owner_asks`)."""
     from openinterests.research.momentum_breakout import idea_list
     return idea_list.owner_asks(root)
 
 
+#: THE ACT A REFUSED WRITE NAMES (« only its owner can archive it »)
+_ACTS = {"archive": "archive", "restore": "restore", "delete": "delete", "rename": "rename", "activate": "change",
+         "deactivate": "change", "observe": "change", "unobserve": "change"}
+
+
 def _owners(write):
-    """A WRITE OF THE STORE IS ITS OWNER'S ALONE (`owner_asks`): refused, as not found, for any other account."""
+    """A WRITE OF A STRATEGY IS ITS OWNER'S ALONE (plan A6, lot 1: `owns`, strategy by strategy). Another account is told
+    so of a public strategy (every saved one is, amendment 3.3); any other — never saved, archived, none — is not found,
+    as a strategy that does not exist, unless the operator asks of one that does not (its own reason then, as today)."""
     @functools.wraps(write)
-    def guarded(root, *a, **kw):
-        if not owner_asks(root):
+    def guarded(root, ident, *a, **kw):
+        _dir(root, ident)
+        here = (Path(root) / ROOT_NAME / ident / "strategy.json").exists()
+        if not (owns(root, ident) if here else owner_asks(root)):
+            from openinterests.research.momentum_breakout import idea_list
+            if here and ident in idea_list.public(root):
+                raise StoreRefusal(f"only its owner can {_ACTS.get(write.__name__, 'edit')} it: duplicate it to make "
+                                   "your own")
             raise StoreRefusal("not found")
-        return write(root, *a, **kw)
+        return write(root, ident, *a, **kw)
     return guarded
 
 
 def draft(root, ident) -> "dict | None":
-    """THE STRATEGY'S ONE DRAFT — its owner's work: none for another account (`owner_asks`)."""
-    return _read(_dir(root, ident) / "draft.json") if owner_asks(root) else None
+    """THE STRATEGY'S ONE DRAFT — its owner's work: none for another account (`owns`)."""
+    path = _dir(root, ident) / "draft.json"
+    return _read(path) if path.exists() and owns(root, ident) else None
 
 
 def _identity(root, ident) -> dict:
@@ -143,9 +154,13 @@ def _identity(root, ident) -> dict:
     return s
 
 
-@_owners
-def create(root, *, ident: str, name: str, rules: dict, now: str, owner: str = "user") -> dict:
-    """A new strategy, its first rules as a draft: saving it writes its version 1; its owner, who made it."""
+def create(root, *, ident: str, name: str, rules: dict, now: str) -> dict:
+    """A new strategy, its first rules as a draft: saving it writes its version 1; its owner, the account that made it
+    (plan A6, lot 1: `"user"` for the operator, else its address) — nobody asking creates nothing."""
+    from openinterests.research.momentum_breakout import idea_list
+    owner = idea_list.maker(root)
+    if owner is None:
+        raise StoreRefusal("not found")
     d = _dir(root, ident)
     if ident in RESERVED:
         raise StoreRefusal(f"{ident!r} is reserved: it names a page or a route")
@@ -301,12 +316,12 @@ def preview_state(root, ident) -> dict:
 # -- archive and restore (Strategy Builder v3 mandate §8.1) -----------------------------------
 
 @_owners
-def archive(root, ident, *, now: str, by: str = "user") -> dict:
+def archive(root, ident, *, now: str) -> dict:
     """Out of the library AND out of service (Strategies, lot 4: « It stops producing ideas »), never erased: its
     versions, its preview, its pages and the origin of its plans stay. Its owner's act alone. A strategy in service is
     taken out of it first, by the archive itself (its register says so); one active in the former sense, whose
     proposals reach orders, is still refused — deactivated first. No order and no position is read or touched."""
-    _owned(root, ident, "archive", by)
+    _owned(root, ident, "archive")
     if ident in running(root):
         raise StoreRefusal("an active strategy cannot be archived: deactivate it first")
     if ident in observed(root):
@@ -342,18 +357,20 @@ def _following_path(root) -> Path:
 
 
 def owner(root, ident) -> str:
-    """The identity's owner; one written before the field is the user's."""
+    """The identity's owner: `USER` for the operator's — one written before the field too —, else an address."""
     from openinterests.research.momentum_breakout import idea_list
     return idea_list.owner_of(_identity(root, ident))
 
 
-def owns(root, ident, who: str = USER) -> bool:
-    """`who` owns it — and the account asking is the store's (`owner_asks`): another account owns nothing here."""
-    return owner(root, ident) == who and owner_asks(root)
+def owns(root, ident) -> bool:
+    """THE ACCOUNT ASKING OWNS IT (plan A6, lot 1; `idea_list.owns`): the operator its `"user"` strategies, any other
+    account those naming its address."""
+    from openinterests.research.momentum_breakout import idea_list
+    return idea_list.owns(root, _identity(root, ident))
 
 
-def _owned(root, ident, act: str, by: str) -> None:
-    if not owns(root, ident, by):
+def _owned(root, ident, act: str) -> None:
+    if not owns(root, ident):
         raise StoreRefusal(f"only its owner can {act} it: duplicate it to make your own")
 
 
@@ -397,10 +414,10 @@ def unfollow(root, ident, *, now: str) -> set:
     return following(root)
 
 
-def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
+def why_not_deleted(root, ident, history: dict) -> "str | None":
     """Why it cannot be deleted — « 12 ideas » —, or None: its owner's act, and only without history (`history`, its
     ideas and trades, read by the caller — `library.history`: the ideas' book is never read on the order path)."""
-    if not owns(root, ident, by):
+    if not owns(root, ident):
         return "only its owner can delete it"
     if ident in running(root):
         return "active: deactivate it first"
@@ -411,10 +428,10 @@ def why_not_deleted(root, ident, history: dict, by: str = USER) -> "str | None":
 
 
 @_owners
-def delete(root, ident, *, now: str, history: dict, by: str = USER) -> dict:
+def delete(root, ident, *, now: str, history: dict) -> dict:
     """A STRATEGY WITHOUT HISTORY REMOVED (no idea, no trade): out of service and unfollowed, its folder moved aside
     (`.deleted/<id>.<instant>`), never erased. No order and no position is read or touched."""
-    why = why_not_deleted(root, ident, history, by)
+    why = why_not_deleted(root, ident, history)
     if why:
         raise StoreRefusal(f"it cannot be deleted: {why}")
     if ident in observed(root):
@@ -485,6 +502,11 @@ def cadence(d: dict) -> "str | None":
 
 
 def _append(root, entry: dict) -> None:
+    """THE ORDER PATH'S REGISTER HOLDS THE OPERATOR'S STRATEGIES ONLY (plan A6, lot 8): another account's is observed
+    apart (`observations.jsonl`), never put in service here — whatever the caller. Taking one OUT stays written here (a
+    line the register holds from before, removable by its owner): a removal never puts anything in service."""
+    if entry.get("event") in ("activate", "observe") and owner(root, entry["strategy"]) != USER:
+        raise StoreRefusal("only the operator's strategies are written to the activation register")
     p = _register_path(root)
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a") as f:
@@ -561,10 +583,80 @@ def states(root) -> dict:
     return activations.states(root)
 
 
+# -- the observations of the accounts' strategies, apart from the order path (plan A6, lot 8) -------------------------
+#: ANOTHER ACCOUNT'S STRATEGY IS OBSERVED HERE, never in the register: read by the ideas' judge and the pages
+#: (`observed`), NEVER by `running`, `not_in_service` nor `undeclared` — what the trader reads
+OBSERVATIONS = "observations.jsonl"
+
+
+def _observations_path(root) -> Path:
+    return Path(root) / ROOT_NAME / OBSERVATIONS
+
+
+def observation_entries(root) -> list:
+    """The accounts' observations, oldest first; a line unreadable is said and skipped — never the judge stopped,
+    never the order path touched."""
+    import logging
+    p, out = _observations_path(root), []
+    try:
+        lines = p.read_text().splitlines() if p.exists() else []
+    except (OSError, UnicodeDecodeError):
+        logging.getLogger(__name__).error("%s: unreadable, no account's strategy observed", p)
+        return out
+    for n, line in enumerate(lines, 1):
+        try:
+            e = json.loads(line) if line.strip() else None
+            if e is not None:
+                out.append({"strategy": str(e["strategy"]), "event": str(e["event"]), "version": int(e["version"]),
+                            "at": e.get("at")})
+        except (ValueError, KeyError, TypeError, AttributeError):
+            logging.getLogger(__name__).error("%s: line %d unreadable, skipped", p, n)
+    return out
+
+
+def _observations(root) -> dict:
+    """{strategy: (version, since)} of the accounts' observations, replayed — only of a strategy of another account
+    than the operator's, its version there (Codex adversarial review of 47fd7087): a line naming the operator's, or one
+    that does not exist, is never judged nor taken for the register's state."""
+    from openinterests.research.momentum_breakout import idea_list
+    out, owners = {}, {s["id"]: idea_list.owner_of(s) for s in idea_list.identities(root)}
+    for e in observation_entries(root):
+        if e["event"] == "observe":
+            out[e["strategy"]] = (e["version"], e["at"])
+        elif e["event"] == "unobserve":
+            out.pop(e["strategy"], None)
+    return {k: v for k, v in out.items() if owners.get(k, USER) != USER
+            and (Path(root) / ROOT_NAME / k / f"v{v[0]}.json").exists()}
+
+
 def observed(root) -> dict:
-    """{strategy: observed version}, replayed from the register."""
+    """{strategy: observed version}: the operator's, replayed from the register, and the accounts' (`OBSERVATIONS`) —
+    what the ideas' judge and the pages read; the order path reads the register alone (`activations`)."""
     from openinterests.research import activations
-    return activations.observed(root)
+    return {**{k: v for k, (v, _) in _observations(root).items()}, **activations.observed(root)}
+
+
+def observation(root, ident) -> "dict | None":
+    """{version, since} of the observation of `ident` under way — the register's or the accounts' —, or None."""
+    from openinterests.research import activations
+    got = activations.observation(root, ident)
+    if got is None and ident in _observations(root):
+        v, at = _observations(root)[ident]
+        got = {"version": v, "since": at}
+    return got
+
+
+def _observe_entry(root, entry: dict) -> None:
+    """The operator's in the register (`_append`), another account's in `OBSERVATIONS` — but the end of an observation
+    the register holds, ended there."""
+    from openinterests.research import activations
+    if owner(root, entry["strategy"]) == USER or (entry["event"] == "unobserve"
+                                                    and entry["strategy"] in activations.observed(root)):
+        return _append(root, entry)
+    p = _observations_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a") as f:
+        f.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
 @_owners
@@ -577,8 +669,8 @@ def observe(root, ident, *, now: str, via: str = "builder") -> dict:
         raise StoreRefusal("this strategy is already observed")
     v = _checked(root, ident, "observed")
     entry = {"strategy": ident, "version": v["version"], "sha256": doc.fingerprint(v), "event": "observe",
-             "by": "Vincent", "via": via, "at": now}
-    _append(root, entry)
+             "by": "Vincent" if owner(root, ident) == USER else owner(root, ident), "via": via, "at": now}
+    _observe_entry(root, entry)
     return entry
 
 
@@ -586,8 +678,9 @@ def observe(root, ident, *, now: str, via: str = "builder") -> dict:
 def unobserve(root, ident, *, now: str, via: str = "builder") -> dict:
     if ident not in observed(root):
         raise StoreRefusal("this strategy is not observed")
-    entry = {"strategy": ident, "version": observed(root)[ident], "event": "unobserve", "by": "Vincent", "via": via, "at": now}
-    _append(root, entry)
+    entry = {"strategy": ident, "version": observed(root)[ident], "event": "unobserve",
+             "by": "Vincent" if owner(root, ident) == USER else owner(root, ident), "via": via, "at": now}
+    _observe_entry(root, entry)
     return entry
 
 

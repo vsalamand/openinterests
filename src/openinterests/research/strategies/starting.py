@@ -76,8 +76,7 @@ def install(root, *, now: str) -> list:
         if (Path(root) / store.ROOT_NAME / ident / "strategy.json").exists():
             continue                                    # its id already taken: never overwritten
         #: THE USER'S, LIKE ANY STRATEGY (Vincent, 2026-11-13: « une stratégie doit appartenir à un user, moi par défaut »)
-        store.create(root, ident=ident, name=name, rules=rules, now=now,   # any other refusal is said, never skipped
-                     owner=store.USER)
+        store.create(root, ident=ident, name=name, rules=rules, now=now)   # any other refusal is said, never skipped
         store.save(root, ident, now=now)
         out.append(ident)
     mark.parent.mkdir(parents=True, exist_ok=True)
