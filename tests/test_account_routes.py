@@ -734,6 +734,19 @@ def test_a_strategy_page_is_never_the_minute_s_file_in_session_mode_whoever_asks
     assert _page(dashboard.port, "/strategies/%6eever-was/", dashboard.cookies["A"]) == (status, text)
 
 
+@pytest.mark.parametrize("path", ("../strategies/momentum-breakout-swing/", "%2e%2e/strategies/momentum-breakout-swing/",
+                                  "strategies/momentum-breakout-swing/", "/x/../strategies/momentum-breakout-swing/",
+                                  "/strategies%2fmomentum-breakout-swing/", "//strategies//momentum-breakout-swing//",
+                                  "/%2e%2e/strategies/momentum-breakout-swing/simple/"))
+def test_a_hostile_address_of_a_strategy_page_is_never_its_minute_s_file(dashboard, path):
+    """The coordinator's security finding on 1600495c: the address was judged by its own normalisation, the file served
+    by the server's (`translate_path`) — a target such as `../strategies/<id>/` was judged no strategy's and served its
+    file. Judged on the file it is served: never the minute's file of a strategy's page, a target without its `/`
+    refused."""
+    status, text = _page(dashboard.port, path, dashboard.cookies["A"])
+    assert status != 200 and A not in text, (status, text[:200])
+
+
 #: THE ONE ACCOUNT PAGE ASKED IN EVERY FORM A SERVER RESOLVES TO THE SAME FILE (security review of 93c136a0): doubled,
 #: dotted and climbing segments, a letter or a slash escaped, the query — and the letters' case, which this Mac's disk
 #: ignores
