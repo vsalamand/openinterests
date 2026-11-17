@@ -149,31 +149,112 @@ def _read_fresh(path) -> dict:
     del octets
     textes = brut.splitlines(keepends=True)
     del brut
+    try:
+        for ligne in _verified(_consumed(textes), len(lignes), precedent):
+            lignes.append(ligne)
+    except _Broken as exc:
+        return {"verdict": INDETERMINE, "lines": tuple(lignes), "why": str(exc)}
+    lignes = tuple(lignes)
+    _VERIFIED[str(chemin)] = (taille, empreinte, lignes)
+    _TIPS[str(chemin)] = (taille, empreinte, len(lignes), lignes[-1]["sha"] if lignes else GENESIS)
+    return {"verdict": INTACT, "lines": lignes, "why": ""}
+
+
+class _Broken(Exception):
+    """The first line that does not hold, and why: the verdict `INDETERMINE` says it."""
+
+
+def _consumed(textes):
+    """Each text of the list, let go from it as it is handed out (the text held once)."""
     for rang in range(len(textes)):
-        numero, texte = len(lignes), textes[rang]
-        textes[rang] = None
+        texte, textes[rang] = textes[rang], None
+        yield texte
+
+
+def _verified(textes, numero, precedent):
+    """THE CHECKS OF A CHAIN, ONE PLACE FOR `read` AND `fold`: each text parsed and checked, from line `numero` chained
+    to `precedent`, handed out in order; `_Broken` at the first that does not hold."""
+    for texte in textes:
         if not texte.endswith("\n"):
-            return {"verdict": INDETERMINE, "lines": tuple(lignes),
-                    "why": f"fin tronquée à la ligne {numero}"}
+            raise _Broken(f"fin tronquée à la ligne {numero}")
         try:
             ligne = json.loads(texte)
         except ValueError as exc:
-            return {"verdict": INDETERMINE, "lines": tuple(lignes),
-                    "why": f"ligne {numero} illisible ({exc})"}
+            raise _Broken(f"ligne {numero} illisible ({exc})") from None
         if not isinstance(ligne, dict) or any(c not in ligne for c in CHAIN):
-            return {"verdict": INDETERMINE, "lines": tuple(lignes),
-                    "why": f"ligne {numero} sans chaîne"}
+            raise _Broken(f"ligne {numero} sans chaîne")
         if ligne["seq"] != numero or ligne["prev_sha256"] != precedent:
-            return {"verdict": INDETERMINE, "lines": tuple(lignes),
-                    "why": f"ligne {numero} ne se rattache pas à la précédente"}
+            raise _Broken(f"ligne {numero} ne se rattache pas à la précédente")
         if ligne["sha"] != _sha(ligne):
-            return {"verdict": INDETERMINE, "lines": tuple(lignes),
-                    "why": f"ligne {numero} : empreinte fausse"}
-        lignes.append(ligne)
-        precedent = ligne["sha"]
-    lignes = tuple(lignes)
-    _VERIFIED[str(chemin)] = (taille, empreinte, lignes)
-    return {"verdict": INTACT, "lines": lignes, "why": ""}
+            raise _Broken(f"ligne {numero} : empreinte fausse")
+        yield ligne
+        numero, precedent = numero + 1, ligne["sha"]
+
+
+#: `{chemin: (octets vérifiés, leur empreinte, leurs lignes comptées, l'empreinte de la dernière)}` — la fin d'un journal
+#: INTACT, sans ses lignes : ce qu'un ajout demande
+_TIPS: dict = {}
+_CHUNK = 1 << 20
+
+
+def _texts(fichier, empreinte):
+    """The file's texts from where it stands, cut as `read` cuts them — `str.splitlines` on the decoded text: a cut at
+    a byte `\\n` never splits a character, and `\\r\\n` ends with it —, each byte added to `empreinte`."""
+    for brut in fichier:
+        empreinte.update(brut)
+        yield from brut.decode("utf-8", errors="replace").splitlines(keepends=True)
+
+
+def _prefix(fichier, taille, empreinte) -> "bytes | None":
+    """The digest of the file's first `taille` bytes, read by chunks into `empreinte`; None when it is shorter."""
+    reste = taille
+    while reste:
+        bloc = fichier.read(min(reste, _CHUNK))
+        if not bloc:
+            return None
+        empreinte.update(bloc)
+        reste -= len(bloc)
+    return empreinte.digest()
+
+
+def fold(path, apply=None) -> dict:
+    """THE JOURNAL READ AS A STREAM (2026-11-17: the paper pilot's journal, 160,000 lines and 43 MB, was held parsed —
+    135 MiB of the minute's run and its 200 MB ceiling, through the whole render — though the pilot folds it once):
+    `{"verdict", "count", "last", "why"}`, the chain's end without its lines. The checks and the verdicts are
+    `read`'s; each line verified is handed to `apply`, in order, and none is kept.
+
+    ABSENT IS NOT EMPTY, A BROKEN CHAIN IS UNDETERMINED, as `read` says them. An error of `apply` is raised only once
+    the whole chain is verified: a journal that does not hold says so first, as a read before the fold would.
+
+    Without `apply` (an append), the bytes of the last intact chain this process verified are recognised by their
+    digest — read by chunks, never held whole — and only the lines after them are verified; the least change in them
+    verifies everything again."""
+    chemin = physical(path)
+    if not chemin.is_file():
+        return {"verdict": ABSENT, "count": 0, "last": GENESIS, "why": f"aucun fichier en {chemin}"}
+    empreinte, numero, precedent, erreur = hashlib.sha256(), 0, GENESIS, None
+    with chemin.open("rb") as fichier:
+        deja = _TIPS.get(str(chemin)) if apply is None else None
+        if deja is not None and _prefix(fichier, deja[0], empreinte) == deja[1]:
+            numero, precedent = deja[2], deja[3]
+        else:
+            fichier.seek(0)
+            empreinte = hashlib.sha256()
+        try:
+            for ligne in _verified(_texts(fichier, empreinte), numero, precedent):
+                numero, precedent = numero + 1, ligne["sha"]
+                if apply is not None and erreur is None:
+                    try:
+                        apply(ligne)
+                    except Exception as exc:                # noqa: BLE001 — raised below, once the chain holds
+                        erreur = exc
+        except _Broken as exc:
+            return {"verdict": INDETERMINE, "count": numero, "last": precedent, "why": str(exc)}
+        taille = fichier.tell()
+    _TIPS[str(chemin)] = (taille, empreinte.digest(), numero, precedent)
+    if erreur is not None:
+        raise erreur
+    return {"verdict": INTACT, "count": numero, "last": precedent, "why": ""}
 
 
 class Writer:
@@ -222,13 +303,14 @@ class Writer:
             raise ExecutionRefusal(
                 f"écrivain fermé sur {self.path} — il ne tient plus le "
                 f"verrou, et un autre a pu le prendre")
-        etat = read(self.path)
+        #: THE CHAIN'S END, NOT ITS LINES (2026-11-17): an append needs how many lines hold and the last one's digest
+        etat = fold(self.path)
         if etat["verdict"] != INTACT:
             raise ExecutionRefusal(
                 f"journal non intact ({etat['verdict']}) : {etat['why']} — "
                 f"on n'ajoute pas à une chaîne qu'on ne sait pas lire")
-        precedent = etat["lines"][-1]["sha"] if etat["lines"] else GENESIS
-        ligne = {**body, "seq": len(etat["lines"]), "prev_sha256": precedent}
+        precedent = etat["last"]
+        ligne = {**body, "seq": etat["count"], "prev_sha256": precedent}
         ligne["sha"] = _sha(ligne)
         write_durably(self.path, json.dumps(ligne, sort_keys=True,
                                             ensure_ascii=False) + "\n",

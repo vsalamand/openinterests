@@ -132,13 +132,15 @@ class Pilot:
     def _open(self):
         self.paper_dir.mkdir(parents=True, exist_ok=True)
         self._writer = registry.Writer(self.paper_dir / JOURNAL)
-        etat = registry.read(self.paper_dir / JOURNAL)
+        #: THE JOURNAL FOLDED AS IT IS READ, NONE OF ITS LINES KEPT (2026-11-17: 160,000 lines held parsed were
+        #: 135 MiB of this run's 200 MB ceiling, through the whole render). The address the fold starts from is
+        #: none: `apply` never reads it, and after the fold it is the last `display` line's, or none without one —
+        #: what `initial_url` of the lines gave (only the replay, whose checkpoints come before, needs that one).
+        self._state = self._etat_neuf()
+        etat = registry.fold(self.paper_dir / JOURNAL, lambda ligne: dv.apply(self._state, ligne))
         if etat["verdict"] not in (registry.INTACT, registry.ABSENT):
             self._writer.close()
             raise PilotRefusal(f"paper journal {etat['verdict']}: {etat['why']}")
-        self._state = self._etat_neuf(etat["lines"])
-        for ligne in etat["lines"]:
-            dv.apply(self._state, ligne)
         self._ran = False
         #: THE EXECUTION JOURNAL OF PAPER IS EMPTY AND STAYS EMPTY: it anchors
         #: the L4 consumption and proves, by the four conditions, that no

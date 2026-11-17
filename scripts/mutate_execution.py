@@ -152,6 +152,8 @@ CARRIED = [
     # les tests lancent doit être dans l'arbre.
     f"{MODULE}/l4/registry.py",
     "tests/test_l4_registry.py",
+    #: ITS STREAMED FOLD AND THE CHAIN'S END AN APPEND NEEDS (2026-11-17)
+    "tests/test_registry_fold.py",
     "tests/l4_second_writer.py",
     # LE SOCLE DE VALIDATION : des fonctions de valeurs vers des valeurs,
     # sans journal ni horloge — leurs propriétés se tuent par des cas de
@@ -1247,8 +1249,46 @@ MUTATIONS = [
 
     {"property": "L4", "file": J,
      "what": "la ligne ne se noue plus à la précédente",
-     "old": """        precedent = etat["lines"][-1]["sha"] if etat["lines"] else GENESIS""",
+     "old": """        precedent = etat["last"]""",
      "new": """        precedent = GENESIS"""},
+
+    # LE JOURNAL LU EN FLUX (2026-11-17) : la lecture qui ne garde aucune ligne, et la fin de chaîne d'un ajout.
+    {"property": "L4", "file": J,
+     "what": "an append trusts the bytes it verified by their length alone",
+     "old": """        if deja is not None and _prefix(fichier, deja[0], empreinte) == deja[1]:""",
+     "new": """        if deja is not None and _prefix(fichier, deja[0], empreinte) is not None:"""},
+
+    {"property": "L4", "file": J,
+     "what": "an append chains the lines after its known end from the genesis",
+     "old": """            numero, precedent = deja[2], deja[3]""",
+     "new": """            numero, precedent = deja[2], GENESIS"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold that hands its lines skips the ones already verified",
+     "old": """        deja = _TIPS.get(str(chemin)) if apply is None else None""",
+     "new": """        deja = _TIPS.get(str(chemin))"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold raises its caller's error before the chain is judged",
+     "old": """                        erreur = exc""",
+     "new": """                        raise"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold swallows its caller's error",
+     "old": """    if erreur is not None:
+        raise erreur""",
+     "new": """    if False:
+        raise erreur"""},
+
+    {"property": "L4", "file": J,
+     "what": "a fold cuts its texts at the byte newline only, not as a read does",
+     "old": """        yield from brut.decode("utf-8", errors="replace").splitlines(keepends=True)""",
+     "new": """        yield brut.decode("utf-8", errors="replace")"""},
+
+    {"property": "L4", "file": J,
+     "what": "a read's chain end counts none of its lines",
+     "old": """    _TIPS[str(chemin)] = (taille, empreinte, len(lignes), lignes[-1]["sha"] if lignes else GENESIS)""",
+     "new": """    _TIPS[str(chemin)] = (taille, empreinte, 0, lignes[-1]["sha"] if lignes else GENESIS)"""},
 
     {"property": "L4", "file": J,
      "what": "une empreinte fausse passe pour intacte",
