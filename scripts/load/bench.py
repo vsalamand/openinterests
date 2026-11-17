@@ -297,14 +297,21 @@ def journal_rows(journal: str):
             yield e.get("UNIT") or e.get("_SYSTEMD_UNIT"), float(e["__REALTIME_TIMESTAMP"]) / 1e6, msg
 
 
+def _blank() -> dict:
+    return {"cpu": [], "cpu_failed": [], "renders": [], "facts": [], "failed": []}
+
+
 def by_unit(journal: str) -> dict:
-    out = defaultdict(lambda: {"cpu": [], "renders": [], "facts": [], "failed": []})
+    out = defaultdict(_blank)
+    failing = set()
     for unit, t, msg in journal_rows(journal):
         if not unit:
             continue
         u = out[unit]
         if (s := cpu_seconds(msg)) is not None:
-            u["cpu"].append(s)
+            #: A FAILED INVOCATION'S CPU IS NOT A PASS'S: systemd says the failure before the consumption
+            u["cpu_failed" if unit in failing else "cpu"].append(s)
+            failing.discard(unit)
             for k, v in memory_peaks(msg).items():
                 u.setdefault(k, []).append(v)
         elif msg.startswith("render cpu:"):
@@ -315,6 +322,7 @@ def by_unit(journal: str) -> dict:
             u["facts"].append(msg)
         elif "Failed with result" in msg or "Main process exited, code=killed" in msg:
             u["failed"].append(msg)
+            failing.add(unit)
     return dict(out)
 
 
@@ -328,7 +336,7 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
     started = {p["unit"] for p in procs if p["kind"] == "start"}
     for p in procs:
         if p["kind"] == "exit":
-            u = units.setdefault(f"{p['unit']}.service", {"cpu": [], "renders": [], "facts": [], "failed": []})
+            u = units.setdefault(f"{p['unit']}.service", _blank())
             for k in ("read_bytes", "write_bytes", "rchar", "wchar"):
                 u[k] = u.get(k, 0) + p["io"][k]
             u["peak"] = max(u.get("peak") or 0, p.get("cgroup_peak") or 0, (p.get("vmhwm_kb") or 0) * 1024)
@@ -336,7 +344,7 @@ def collect(prep, journal, registry: Path, *, t0, t1, peaks, anon, live, slices)
                 acc = u.setdefault("ideas", {}).setdefault(name, [0, 0.0, 0.0])
                 acc[0], acc[1], acc[2] = acc[0] + n, acc[1] + s, max(acc[2], longest)
     for unit, v in live.items():
-        u = units.setdefault(unit, {"cpu": [], "renders": [], "facts": [], "failed": []})
+        u = units.setdefault(unit, _blank())
         u.update({k: v["io"].get(k, 0) for k in ("read_bytes", "write_bytes", "rchar", "wchar")}, live=bool(v["io"]),
                  window_cpu_s=v["cpu_s"])
         u["peak"] = max(v["peak"], peaks.get(unit, 0))
@@ -429,7 +437,7 @@ def footprint(text: str) -> dict:
 def vps_cpu_command(hours: int) -> str:
     us = " ".join(f"-u openinterests-{u}.service" for u in ("paper", "markets-facts", "strategies-engine",
                                                             "recommendations-notify", "momentum-capture", "spot-trades"))
-    return f"journalctl -o json --no-pager --since -{hours}h {us} | grep -E 'Consumed|render cpu|weight '"
+    return f"journalctl -o json --no-pager --since -{hours}h {us} | grep -E 'Consumed|render cpu|weight |Failed with result|code=killed'"
 
 
 #: THE UNITS WHOSE WORK IS THE VPS'S, so that their CPU ratio is the machines' and nothing else: the hourly pass judges
@@ -450,7 +458,9 @@ def factor(vps: dict, bench: dict) -> dict:
         if unit not in CALIBRATION:
             continue
         b = bench["units"].get(unit, {}).get("cpu") or []
-        if len(v["cpu"]) >= 3 and b:
+        if len(v["cpu"]) < 3 or not b:                   # never from fewer than 3 VPS passes, nor without a bench one
+            out[unit] = {"insufficient": {"vps_passes": len(v["cpu"]), "bench_passes": len(b)}}
+        else:
             q = statistics.quantiles(v["cpu"], n=10)
             m = statistics.median(b)
             out[unit] = {"vps_runs": len(v["cpu"]), "bench_runs": len(b), "bench_median_s": m,
