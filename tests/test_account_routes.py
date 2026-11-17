@@ -723,12 +723,15 @@ def test_each_static_account_page_is_its_account_s_only(dashboard, path):
 
 
 @pytest.mark.parametrize("path", ("/strategies/momentum-breakout-swing/", "/strategies/%6domentum-breakout-swing/",
-                                  "/strategies/momentum-breakout-swing/SIMPLE/", "/strategies/momentum-breakout-swing/duplicate/index.html"))
+                                  "/strategies/momentum-breakout-swing/SIMPLE/", "/strategies/momentum-breakout-swing/duplicate/index.html",
+                                  "//strategies/./momentum-breakout-swing/", "/strategies/%6eever-was/"))
 def test_a_strategy_page_is_never_the_minute_s_file_in_session_mode_whoever_asks_in_whatever_form(dashboard, path):
     """Codex adversarial review of lot 10: the trader's session got the minute's file of a strategy the editor would
     answer as none (archived or deleted since the render) — the editor down, or the address escaped past its relay."""
     status, text = _page(dashboard.port, path, dashboard.cookies["A"])
     assert status == 503 and A not in text, (status, text[:200])
+    #: A FILE THERE OR NOT, THE SAME ANSWER (Codex adversarial review of 2d089d1e): never whether one existed
+    assert _page(dashboard.port, "/strategies/%6eever-was/", dashboard.cookies["A"]) == (status, text)
 
 
 #: THE ONE ACCOUNT PAGE ASKED IN EVERY FORM A SERVER RESOLVES TO THE SAME FILE (security review of 93c136a0): doubled,

@@ -89,9 +89,18 @@ _RISK = re.compile(r"^/portfolio/risk/(set/)?(?:index\.html)?(?:\?(.*))?$")
 #: Ideas mandate §3.1): the minute's render, whose process reads the orders' register as Markets and the asset do
 #: A STUCK EDITOR NEVER HOLDS A PAGE (lot 4 review): past this, the minute's file
 STRATEGY_PAGE_TIMEOUT_S = 2.5
-#: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S, AS THE SITE'S FILE (`_site_file`, its one canonical form): in « session »
-#: mode never served from the minute's file (plan A6, lot 10) — the library, everybody's, and a former Builder are not
-_STRATEGY_FILE = re.compile(r"strategies/(?!edit/|preview/|library/)[^/]+/(?:(?:simple|duplicate)/)?index\.html", re.I)
+#: A STRATEGY'S PAGE, ITS BUILDER, ITS COPY'S, BY ITS ADDRESS (`_strategy_address`, escapes undone, segments folded) —
+#: never by a file there or not, which would say whether one existed: in « session » mode never served from the minute's
+#: file (plan A6, lot 10) — the library, everybody's, and a former Builder are not
+_STRATEGY_FILE = re.compile(r"strategies/(?!(?:edit|preview|library)(?:/|$))[^/]+(?:/(?:simple|duplicate))?(?:/index\.html)?",
+                            re.I)
+
+
+def _strategy_address(path: str) -> bool:
+    """Whether a request's path names a strategy's page, its Builder or its copy's, in whatever form it is written."""
+    import posixpath
+    from urllib.parse import unquote
+    return bool(_STRATEGY_FILE.fullmatch(posixpath.normpath(unquote(re.split(r"[?#]", path, maxsplit=1)[0])).lstrip("/")))
 _STRATEGY_PAGE = re.compile(r"^/strategies/(?!edit/|preview/)[a-z0-9-]+/(?:(?:simple|duplicate)/)?(?:index\.html)?(?:[?#].*)?$")
 #: PORTFOLIO'S PAGES (Portfolio mandate rev. 3 §1.1): the former pages' exact addresses. `/strategies/` is the
 #: Strategies library again (framing 61, lot 4): it no longer moves to the Playbook — and the Playbook, Portfolio's tab no
@@ -331,7 +340,7 @@ class Handler(SimpleHTTPRequestHandler):
             #: NO MINUTE'S FILE FOR A STRATEGY'S PAGE IN « SESSION » MODE, THE TRADER'S SESSION INCLUDED (plan A6, lot 10;
             #: Codex adversarial review of the lot): a strategy archived or deleted since the file was written, or its
             #: address escaped past the editor's relay, is the editor's to answer — unanswered, not available
-            if _STRATEGY_FILE.fullmatch(self._site_file()):
+            if _strategy_address(self.path):
                 return self.send_error(503, "Not available")
         if self._static_gzipped():
             return None
