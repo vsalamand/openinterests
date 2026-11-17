@@ -265,7 +265,8 @@ window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(SPG){var n=d
   e.classList.remove("oi-part");e.removeAttribute("aria-busy");});SPG.innerHTML=n.innerHTML;}apply();}};
 //: THE MINUTE IN PLACE (Codex on 6b309af5: a reload lost the part when the next read failed): the new version swapped,
 //: the part last put in place applied to it at once — then read again (`ui.LIVE_JS`)
-window.oiInPlace=function(nw){var n=nw.querySelector(".spg");if(!n||!SPG)return false;SRC=n.innerHTML;window.oiOwnPart.fill(LAST);return true;};
+window.oiInPlace=function(nw){var n=nw.querySelector(".spg");if(!n||!SPG)return false;SRC=n.innerHTML;CAT=null;EXTRA="";CACC=null;
+ window.oiOwnPart.fill(LAST);catalogue();return true;};
 //: THE EDITOR'S STATES, KEPT (Codex on cda38df1): which strategy left the library or came back, applied whenever the
 //: page is written again — the account's part may come after them; ITS FOLLOWS ONLY UNTIL A PART SAYS THEM (Codex on
 //: 87f2e196: the latest part's, read each minute, never this first answer's)
@@ -277,9 +278,12 @@ function correct(root,follows){if(!CAT)return;[].forEach.call(root.querySelector
 //: account's part, in place — never before it, never beside another account's or a visitor's; what left the library
 //: (archived, deleted: the store's, nobody's) marked at once
 function mine(){return !!ACC&&ACC===CACC;}
-fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!j||!j.library)return;
- CAT=j.library;CACC=j.account||null;EXTRA=(j.rows&&j.rows.library)||"";
- if(mine())place(document);correct(document,false);apply();}).catch(function(){});
+//: READ AT THE OPENING AND AGAIN WITH EACH NEW VERSION SWAPPED (Codex on e6498d04): never an older answer over a newer page
+var CSEQ=0;
+function catalogue(){var n=++CSEQ;fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+ if(!j||!j.library||n!==CSEQ)return;CAT=j.library;CACC=j.account||null;EXTRA=(j.rows&&j.rows.library)||"";
+ if(mine())place(document);correct(document,false);apply();}).catch(function(){});}
+catalogue();
 })();</script>"""
 
 CSS = """<style>

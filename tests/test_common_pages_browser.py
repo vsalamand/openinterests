@@ -382,3 +382,24 @@ def test_library_s_minute_swaps_in_place_its_part_kept_even_unanswered(tmp_path,
     assert not p.query_selector(".oi-part")
     p.click('[data-lf="followed"]')
     assert p.get_attribute('[data-lf="followed"]', "aria-pressed") == "true"
+
+
+def test_library_s_swap_reads_the_editor_again_never_its_opening_answer(tmp_path, browser):
+    """Codex on e6498d04: a strategy restored in another tab, in the minute's new version, never hidden by the editor's
+    answer of the opening."""
+    s = Scene(tmp_path)
+    lib = s.files["strategies/library/index.html"]
+    ids = re.findall(r'<div class="slr[^"]*" data-sid="([^"]+)"', lib.split('data-list="archived"')[0])
+    back = next(i for i in ids if i != SHORT)
+    s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": i == back} for i in ids},
+                   "account": ADDR}
+    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert not p.is_visible(f'.slib[data-list="library"] .slr[data-sid="{back}"]')
+    s.catalogue = {"strategies": [], "library": {i: {"followed": i == SHORT, "archived": False} for i in ids}, "account": ADDR}
+    s.files["strategies/library/index.html"] = lib.replace('data-none="No strategy archived"',
+                                                          'data-none="No strategy archived "', 1)
+    p.clock.run_for(61_000)
+    p.wait_for_function(f"!!document.querySelector('.slib[data-list=\"library\"] .slr[data-sid=\"{back}\"]')"
+                        f"&&document.querySelector('.slib[data-list=\"library\"] .slr[data-sid=\"{back}\"]').offsetParent", timeout=8000)
