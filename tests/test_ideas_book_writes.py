@@ -132,7 +132,8 @@ def test_a_market_failed_midway_is_written_by_the_next_market_s_write_as_before(
 
     def failing(book, docs, r, row, **k):
         if r.coin == "C":
-            book["ideas"][next(i for i in book["ideas"] if "-D-" in i)]["end"] = {"reason": ideas.OFF, "at_ms": 1}
+            book["ideas"][next(i for i in book["ideas"] if "-D-" in i)]["end"] = {"reason": ideas.OFF,
+                                                                                    "at_ms": k["now_ms"]}
             raise RuntimeError("judging broke")
         return real(book, docs, r, row, **k)
     former = _former(_start(tmp_path / "former"), update=failing)
