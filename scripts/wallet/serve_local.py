@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """THE CONNECT WINDOW ON THIS MAC, IN « SESSION » MODE (plan A5, lot L2, §3.2: the trial with real wallets).
 
-    ~/.cache/openinterests/venv-wallet/bin/python scripts/wallet/serve_local.py [--port 8787]
+    ~/.cache/openinterests/venv-wallet/bin/python scripts/wallet/serve_local.py [--port 8786]
 
-then http://localhost:8787/ in a browser holding the wallets — `localhost`, never 127.0.0.1: the wallet signs for the
+then http://localhost:8786/ in a browser holding the wallets — `localhost`, never 127.0.0.1: the wallet signs for the
 host OI_PUBLIC_ORIGIN names, and the sign-in refuses any other.
 
 What it serves, nothing else: a SYNTHETIC day (the test scene of 2026-11-14: Markets, Ideas, Library rendered for
@@ -11,7 +11,11 @@ nobody), in a scratch folder emptied at each start (`--data`, default ~/.cache/o
 data, no account folder, no session, no key, no env file of production is read or copied. The decisions service is
 the real one's web desk with nothing behind it (no trader, no order possible: every trader's route answers 401/403);
 its sign-in routes are the real ones (`openinterests.account.routes`), the signature recovered by `eth_account` — the
-Python of this command must have it (`eth-account==0.13.7`, `eth-utils==5.3.1`, as deploy/probe-requirements.txt).
+Python of this command must have it (`eth-account==0.13.7`, `eth-utils==5.3.1`, as deploy/probe-requirements.txt):
+
+    uv venv --python 3.12 ~/.cache/openinterests/venv-wallet
+    VIRTUAL_ENV=~/.cache/openinterests/venv-wallet uv pip install eth-account==0.13.7 eth-utils==5.3.1
+
 The dashboard's server, the shipped one, serves the pages and forwards /api/ to it. Ctrl-C stops both."""
 from __future__ import annotations
 
@@ -66,8 +70,9 @@ def prepare(data: Path, origin: str) -> Path:
 
 def main(argv=None) -> int:
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    a.add_argument("--port", type=int, default=8787)
-    a.add_argument("--api", type=int, default=8799)
+    #: NEVER 8787, 8788: the SSH tunnel to the VPS listens there
+    a.add_argument("--port", type=int, default=8786)
+    a.add_argument("--api", type=int, default=8796)
     a.add_argument("--data", default=str(Path.home() / ".cache/openinterests/wallet-session"))
     o = a.parse_args(argv)
     refuse_machine()

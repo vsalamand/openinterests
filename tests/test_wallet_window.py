@@ -79,13 +79,14 @@ def stack(tmp_path, monkeypatch):
 
 
 def _open(browser, stack, wallet_state, width=1280):
-    p = browser.new_page(viewport={"width": width, "height": 900})
+    c = browser.new_context(viewport={"width": width, "height": 900})
     #: THE WALLET'S STATE AT THE FIRST PAGE ONLY: a reload keeps what the scene made of it
-    p.add_init_script("if (!localStorage.getItem('fw')) localStorage.setItem('fw', %s);" % json.dumps(json.dumps(wallet_state)))
+    c.add_init_script("if (!localStorage.getItem('fw')) localStorage.setItem('fw', %s);" % json.dumps(json.dumps(wallet_state)))
     host = re.escape(stack.origin)
-    p.route(re.compile(rf"^(?!{host}).*"), lambda r: r.abort())
-    p.expose_function("oiFakeSign", lambda text, addr: stack.table.sign(text, addr))
-    p.add_init_script(FAKE_WALLET_JS)
+    c.route(re.compile(rf"^(?!{host}).*"), lambda r: r.abort())
+    c.expose_function("oiFakeSign", lambda text, addr: stack.table.sign(text, addr))
+    c.add_init_script(FAKE_WALLET_JS)
+    p = c.new_page()
     p.goto(stack.origin + "/")
     return p
 
@@ -176,6 +177,41 @@ def test_another_account_in_the_wallet_closes_the_session_masked_first(stack, br
                " window.__fw.emit('accountsChanged', ['%s']); }" % (B, B, B))
     p.wait_for_selector("[data-oi-connect]", timeout=10000)
     assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_locked_wallet_masks_the_page_until_the_same_address_comes_back(stack, browser):
+    p = _open(browser, stack, {"accounts": [A]})
+    p.wait_for_selector("[data-oi-connect]")
+    _connect(p)
+    _signed_in(p, A)
+    p.wait_for_function("() => window.oiWallet !== undefined")
+    p.wait_for_timeout(1300)
+    p.evaluate("() => { window.__fw.set({locked: true}); window.__fw.emit('accountsChanged', []); }")
+    p.wait_for_function("() => document.documentElement.classList.contains('oi-closed')")
+    p.wait_for_timeout(500)
+    assert _me(p) == A.lower()                                          # the session stays, the page masked
+    assert p.evaluate("document.querySelector('.page').hasAttribute('inert')")
+    p.evaluate("() => { window.__fw.set({locked: false}); window.__fw.emit('accountsChanged', ['%s']); }" % A)
+    p.wait_for_function("() => !document.documentElement.classList.contains('oi-closed')")
+    assert _me(p) == A.lower()
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_second_tab_follows_the_sign_in_and_the_sign_out(stack, browser):
+    p = _open(browser, stack, {"accounts": [A]})
+    q = p.context.new_page()
+    q.goto(stack.origin + "/strategies/")
+    q.wait_for_selector("[data-oi-connect]")
+    p.wait_for_selector("[data-oi-connect]")
+    _connect(p)
+    _signed_in(p, A)
+    _signed_in(q, A)
+    p.click(".top .achip")
+    p.click("[data-oi-signout]")
+    q.wait_for_selector("[data-oi-connect]", timeout=10000)
 
 
 @pytest.mark.render

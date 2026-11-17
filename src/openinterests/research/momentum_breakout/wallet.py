@@ -35,9 +35,10 @@ var INSTALL=[["Rabby","https://rabby.io/","#7084FF"],["MetaMask","https://metama
 function cfg(){return C||(C=W.config());}
 (function(){var s=document.createElement("style");s.textContent=
   ".psheet.oiconn .scrim{z-index:200;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}"+
-  ".psheet.oiconn .pbox{z-index:201;width:440px;padding:20px 24px 24px;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--oi-text)}"+
-  ".oiconn .chd{display:flex;align-items:center;justify-content:center;position:relative;min-height:32px;margin-bottom:14px}"+
-  ".oiconn .chd b{font-size:var(--oi-fs-lg);font-weight:600}"+
+  ".psheet.oiconn .pbox{z-index:201;padding:20px 24px 24px;box-shadow:0 24px 60px rgba(0,0,0,.6);color:var(--oi-text)}"+
+  "@media (min-width:900px){.psheet.oiconn .pbox{width:440px;box-sizing:border-box}}"+
+  ".oiconn .whd{display:flex;align-items:center;justify-content:center;position:relative;min-height:32px;margin-bottom:14px}"+
+  ".oiconn .whd b{font-size:var(--oi-fs-lg);font-weight:600}"+
   ".oiconn .x{position:absolute;right:-6px;top:0;width:32px;height:32px;border:0;background:none;color:var(--oi-sub);font-size:20px;line-height:1;cursor:pointer}"+
   ".oiconn .wrow{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin-top:8px;padding:0 14px;box-sizing:border-box;"+
   "border:1px solid var(--oi-line2);border-radius:12px;background:var(--oi-panel);color:var(--oi-text);font:500 var(--oi-fs-md) 'IBM Plex Sans',system-ui,sans-serif;"+
@@ -80,7 +81,7 @@ function draw(){if(!M||BUSY)return;var L=M.querySelector(".wlist");L.textContent
     b.onclick=function(){pick(c,w.id,b);};L.appendChild(b);});}
 function open(){if(M)return;M=document.createElement("div");M.className="psheet oiconn";
   M.innerHTML='<div class="scrim"></div><div class="pbox" role="dialog" aria-modal="true" aria-label="Connect">'+
-    '<div class="chd"><b>Connect</b><button type="button" class="x" aria-label="Close">✕</button></div><div class="wlist"></div></div>';
+    '<div class="whd"><b>Connect</b><button type="button" class="x" aria-label="Close">✕</button></div><div class="wlist"></div></div>';
   M.querySelector(".scrim").onclick=shut;M.querySelector(".x").onclick=shut;document.addEventListener("keydown",esc);
   document.body.appendChild(M);draw();UNW=W.watchConnectors(cfg(),{onChange:draw});
   //: THE ANNOUNCEMENTS ARRIVE ON THEIR OWN TIME: drawn again as they come, and once after a second
@@ -128,10 +129,15 @@ function locked(){mask();if(!P)return end();P.request({method:"wallet_getPermiss
     var has=(ps||[]).some(function(p){return p&&p.parentCapability==="eth_accounts";});if(!has)end();})
   .catch(function(){end();});}
 function watch(address){if(SHOWN)return;SHOWN=String(address||"").toLowerCase();if(!SHOWN)return;
-  //: THE WALLET RETAINED, AFTER A SECOND FOR THE ANNOUNCEMENTS; gone: the session closed
-  setTimeout(function(){var id=kept(),c=W.getConnectors(cfg()).filter(function(x){return x.id===id;})[0];
-    if(!c)return end();c.getProvider().then(function(p){if(!p)return end();P=p;
-      p.on("accountsChanged",seen);p.on("chainChanged",function(){end();});p.on("disconnect",function(){end();});
+  //: THE WALLET RETAINED, LOOKED FOR EACH HALF SECOND AMONG THE ANNOUNCEMENTS; still gone after three: the session closed
+  var tries=0;cfg();setTimeout(function look(){var id=kept(),c=W.getConnectors(cfg()).filter(function(x){return x.id===id;})[0];
+    if(!c&&++tries<6)return setTimeout(look,500);
+    if(!c){if(window.console)console.info("oi-wallet: the wallet retained is not announced",id);return end();}
+    c.getProvider().then(function(p){if(!p)return end();P=p;
+      //: WHAT THE WALLET SAYS, IN THE CONSOLE: the trial with real wallets reads it (plan A5 §3.2)
+      p.on("accountsChanged",function(a){if(window.console)console.info("oi-wallet: accountsChanged",a);seen(a);});
+      p.on("chainChanged",function(c){if(window.console)console.info("oi-wallet: chainChanged",c);end();});
+      p.on("disconnect",function(e){if(window.console)console.info("oi-wallet: disconnect",e&&e.code);end();});
       return p.request({method:"eth_accounts"}).then(seen);}).catch(function(){end();});},1000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
 function signOut(){if(!SHOWN){var a=H.getAttribute("data-account");if(!a)return;SHOWN=a;}NOW=null;end();}
