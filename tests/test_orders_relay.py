@@ -142,7 +142,7 @@ def test_an_approval_accepted_by_hyperliquid_is_kept_even_unread_back(t, case):
     def info(body):
         if case == "list unread":
             raise OSError("down")
-        return []
+        return [{"name": "openinterests", "address": "0x" + "d4" * 20, "validUntil": 123}]    # an older agent, not ours
     t.hl_.info = info
     out, (status, got, _) = enable(t)
     assert status == 200 and got["agent"] == {"address": KEY_A, "valid_until": int(T0 * 1000) + AG.VALID_MS}
@@ -189,6 +189,16 @@ def test_a_leverage_is_prepared_only_with_an_agent_and_expires_within_30_s(t):
     assert got["account"] == A and got["agent"] == KEY_A and got["isMainnet"] is False
     now = int(T0 * 1000)
     assert got["nonce"] == now and 0 < got["expiresAfter"] - now <= 30_000
+    assert fetch(t, prepared(t)["id"])[1]["nonce"] == now + 1                 # the same instant: never the same nonce
+
+
+def test_a_session_past_its_end_binds_nothing(tmp_path):
+    clock = Clock()
+    store = S.SessionStore(tmp_path / "s.json", clock=clock)
+    key = S.digest(store.open(A, chain_id=1))
+    assert store.record(key)["address"] == A
+    clock.t += S.SESSION_S
+    assert store.record(key) is None and store.record(None) is None
 
 
 @pytest.mark.parametrize("case", ("another origin", "unknown", "expired", "its session closed", "another account's"))
@@ -294,6 +304,7 @@ def test_the_signer_is_the_bundle_built_framed_by_the_app_alone():
 def test_a_wallet_signature_has_one_canonical_form():
     good = "0x" + "11" * 32 + "22" * 32 + "1c"
     assert AG.split(good) == {"r": "0x" + "11" * 32, "s": "0x" + "22" * 32, "v": 28}
-    for bad in ("0x" + "11" * 32 + "f" * 64 + "1b", good[:-2], "0x" + "00" * 64 + "1b", None):
+    for bad in ("0x" + "11" * 32 + "f" * 64 + "1b", "0x" + "11" * 32 + f"{AG._N - 1:064x}" + "1b", good[:-2], "0x" + "00" * 64 + "1b",
+                None):
         with pytest.raises(ValueError):
             AG.split(bad)

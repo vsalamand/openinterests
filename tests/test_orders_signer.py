@@ -148,6 +148,10 @@ def test_c_another_site_neither_frames_the_signer_nor_is_answered(scene):
     top = p.evaluate("u => { window.w = window.open(u + '/'); return true; }", s.sig)
     p.wait_for_timeout(800)
     assert top and p.evaluate("m => callSigner(m, window.w)", {"type": "address", "account": A}) == {"timeout": True}
+    #: nor acted on unanswered: no key made for an account another site named
+    fresh = "0x" + "d8" * 20
+    p.evaluate("m => callSigner(m, window.w)", {"type": "address", "account": fresh, "create": True})
+    assert _app(s).evaluate("m => callSigner(m)", {"type": "address", "account": fresh})["result"] is None
 
 
 def _refusals():
