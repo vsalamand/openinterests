@@ -38,6 +38,19 @@ def published(root, *, archived: bool = False) -> list:
     return sorted(out, key=lambda x: x[0]["name"].casefold())
 
 
+def published_by(root, address) -> list:
+    """THE SAVED STRATEGIES OF ONE ADDRESS (plan A6, lot 10; the public profile, mandate §1 bis point 2, kept by Vincent
+    on 2026-11-17): `published`'s, of that owner — the operator's `"user"` ones for the operator's address."""
+    from openinterests.research.momentum_breakout import account_files, idea_list
+    who = str(address or "").lower()
+    try:
+        operator = account_files.operator(root)
+    except ValueError:
+        operator = None
+    owner, public = idea_list.USER if who and who == operator else who, idea_list.public(root)
+    return [(s, d) for s, d in published(root) if who and s["id"] in public and idea_list.owner_of(s) == owner]
+
+
 def history(root, ident) -> dict:
     """WHAT A STRATEGY LEFT (Delete only without it, framing 61 §4): its ideas in the book (live or ended, kept 30 days)
     and the trades prepared from them — `{"ideas": n, "trades": n}`. Read only, outside the order path."""

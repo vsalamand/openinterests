@@ -568,6 +568,46 @@ def test_a_new_id_is_a_valid_one_whatever_the_name(tmp_path, name):
     assert store._dir(tmp_path, got) and len(got) <= 40
 
 
+def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answers_as_none(editor_scene):
+    """Plan A6, lot 10: the page of another's strategy is served for its saved, not archived ones — Follow and Duplicate,
+    none of the owner's acts —; another's archived or never-saved one, a deleted one, and for a visitor `new/` and a
+    copy's Builder, answer the same as an address that never was. A visitor's page holds no account value."""
+    from openinterests.research.strategies import editor as ed, library, playbook, starting, store
+    root, e = editor_scene.base, ed.Editor(editor_scene.base, clock=lambda: 1791400000.0)
+    with af.serving(A):
+        for ident, saved in (("a-pub", True), ("a-arch", True), ("a-gone", True), ("a-unsaved", False)):
+            store.create(root, ident=ident, name=ident.upper(), rules=starting.simple_rules(SIMPLE), now=L1)
+            if saved:
+                store.save(root, ident, now=L1)
+        store.archive(root, "a-arch", now=L1)
+        e.delete("a-gone")
+
+    def answer(path):
+        html = playbook.page_at(root, path)
+        return (200, html) if html is not None else playbook.missing(root, path)
+    for who in (B, None):
+        with af.serving(who):
+            status, html = answer("strategies/a-pub/")
+            assert status == 200 and ">Duplicate<" in html and ">Edit<" not in html and "data-act=" not in html
+            none = answer("strategies/never-was/")
+            hidden = ["strategies/a-arch/", "strategies/a-unsaved/", "strategies/a-gone/", "strategies/a-pub/simple/",
+                      "strategies/a-arch/duplicate/"] + (["strategies/new/", "strategies/a-pub/duplicate/"] if who is None
+                                                         else [])
+            assert {p: answer(p) for p in hidden} == {p: none for p in hidden}
+    with af.serving(None):
+        html = playbook.page_at(root, "strategies/a-pub/")
+        assert "0 trades" in html and "Your risk settings" in html and "✓ Following" not in html
+    with af.serving(A):
+        assert answer("strategies/a-arch/")[0] == 200 and answer("strategies/a-arch/simple/")[0] == 410
+    #: THE PUBLIC PROFILE'S READING (mandate §1 bis point 2): an address's saved strategies
+    with af.serving(B):
+        store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "b-pub", now=L1)
+    assert [s["id"] for s, _ in library.published_by(root, B.upper())] == ["b-pub"]
+    assert "a-pub" in [s["id"] for s, _ in library.published_by(root, A)]
+    assert not {"a-arch", "a-unsaved", "b-pub"} & {s["id"] for s, _ in library.published_by(root, A)}
+
+
 def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):
     """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
     never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy
@@ -755,8 +795,10 @@ def test_a_page_of_strategies_the_editor_refuses_or_cannot_render_is_never_the_m
         for port in (editor.server_address[1], 1):         # refusing, then down
             dashboard.handler.strategies_port = port
             for who, code in (("B", 403), (None, 401)):
-                status, text = _page(dashboard.port, "/strategies/momentum-breakout-swing/", dashboard.cookies[who])
-                assert status == code and A not in text, (port, who, status)
+                #: ITS PAGE AND ITS OWNER'S BUILDER ALIKE (plan A6, lot 10: no file in their place for another or nobody)
+                for path in ("/strategies/momentum-breakout-swing/", "/strategies/momentum-breakout-swing/simple/"):
+                    status, text = _page(dashboard.port, path, dashboard.cookies[who])
+                    assert status == code and A not in text, (port, who, status)
                 #: THE LIBRARY EVERYBODY'S (plan A3, lot 2): its minute's file served, nothing of an account in it
                 status, text = _page(dashboard.port, "/strategies/library/", dashboard.cookies[who])
                 assert status == 200 and A not in text, (port, who, status)
