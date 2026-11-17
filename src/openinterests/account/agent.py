@@ -6,11 +6,9 @@ official SDK 0.24.0 (`hyperliquid.utils.signing.sign_agent`, `user_signed_payloa
 difference the SDK allows (« signatureChainId … can be any chain »): it is signed on the session's chain — the wallet's,
 the only one a wallet signs typed data on —, while Hyperliquid's network is carried apart (`hyperliquidChain`). The
 server checks the signer is the session's address before anything is sent; the page never chooses what is approved
-beyond the agent's address, which the signer gave it. « Disable trading » approves, under the same name, an address
-whose key exists nowhere (`throwaway`): the agent it replaces stops."""
+beyond the agent's address, which the signer gave it. (« Disable trading », lot L6 with its Settings row, will
+approve under the same name an address whose key exists nowhere.)"""
 from __future__ import annotations
-
-import secrets
 
 from .sessions import address_of
 
@@ -27,11 +25,6 @@ _N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 
 def valid_until(now_ms: int) -> int:
     return int(now_ms) + VALID_MS
-
-
-def throwaway() -> str:
-    """An address whose key was never made: twenty random bytes."""
-    return "0x" + secrets.token_hex(20)
 
 
 def approval(agent, *, chain_id: int, network: str, now_ms: int) -> "tuple[dict, dict]":

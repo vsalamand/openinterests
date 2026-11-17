@@ -129,14 +129,13 @@ def test_b_the_key_never_leaves_the_signer(scene):
     for read in ("localStorage.length", "document.title", "location.href"):
         assert "SecurityError" in p.evaluate(f"() => {{ try {{ return String(document.getElementById('signer')"
                                              f".contentWindow.{read}); }} catch (e) {{ return e.name; }} }}")
-    for t in ("export", "getKey", "dump", "importKey", "", None):
+    for t in ("export", "getKey", "dump", "importKey", "erase", "", None):
         assert p.evaluate("m => callSigner(m)", {"type": t, "account": A})["error"] == "unknown message type"
     made = p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "e5" * 20, "create": True})["result"]
+    assert p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "f6" * 20})["result"] is None
     assert made and made == p.evaluate("m => callSigner(m)", {"type": "address", "account": "0x" + "e5" * 20})["result"]
     assert p.evaluate("u => fetch(u + '/signer.js').then(() => 'read', e => e.name)", s.sig) == "TypeError"
     assert V["key"][2:] not in json.dumps(p.evaluate("window.replies"))
-    assert p.evaluate("m => callSigner(m)", {"type": "erase", "account": A})["ok"]
-    assert p.evaluate("m => callSigner(m)", {"type": "address", "account": A})["result"] is None
 
 
 def test_c_another_site_neither_frames_the_signer_nor_is_answered(scene):

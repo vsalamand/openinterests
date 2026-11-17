@@ -5,8 +5,9 @@ bound to the exact session that asked and to the account's agent, alive until th
 ahead, under the signer's 30 s); the signer fetches the action itself by that id, from its own origin, without cookie
 (`PREPARED_PATH`): it is given only while THAT session is live. The page brings the signature back (`RELAY_PATH`) WITH
 THAT SESSION'S COOKIE; the server checks it is the account's agent's, sends it to Hyperliquid and reads the outcome
-back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » and « Disable trading » are the
-main wallet's approval (`account.agent`), checked and relayed the same way, read back in Hyperliquid's list of agents.
+back. Nonces are given here, per agent key (`state.State.nonce`). « Enable trading » is the main wallet's approval
+(`account.agent`), checked and relayed the same way, read back in Hyperliquid's list of agents (« Disable trading »:
+lot L6, with its Settings row).
 
 Testnet only in this lot (`OI_TRADING=testnet`): Mainnet trading is not built — it is a decision of its own, with its
 own GO (contract of capital R6); any other value refuses the service's start. L1 prepares one kind of action, the
@@ -134,10 +135,9 @@ class Trading:
                 return 200, {"account": account, "signer": self.signer, "agent": own.agent(),
                              "until": A.valid_until(self._ms()), "revoke": REVOKE[self.net]}, []
             if path == APPROVAL_PATH:
-                agent = A.throwaway() if body.get("revoke") is True else body.get("agent")
-                action, typed = A.approval(agent, chain_id=record["chain_id"], network=self.net, now_ms=self._ms())
+                action, typed = A.approval(body.get("agent"), chain_id=record["chain_id"], network=self.net,
+                                           now_ms=self._ms())
                 ident = self._keep(self._approvals, {"key": key, "action": action, "typed": typed,
-                                                     "revoke": body.get("revoke") is True,
                                                      "end": self._ms() + APPROVAL_MS})
                 return 200, {"id": ident, "typed": typed}, []
             if path == APPROVE_PATH:
@@ -163,8 +163,8 @@ class Trading:
         read = A.read_back(self.hl.info({"type": "extraAgents", "user": account}), a["action"]["agentAddress"])
         if read is None:
             return 502, {"say": "Unavailable."}, []
-        own.set_agent(None if a["revoke"] else read)
-        return 200, {"agent": None if a["revoke"] else read}, []
+        own.set_agent(read)
+        return 200, {"agent": read}, []
 
     def _leverage(self, account: str, coin: str) -> "tuple[int, int, bool]":
         """(the market's index, its leverage, cross) as Hyperliquid holds them for the account."""

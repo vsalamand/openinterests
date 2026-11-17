@@ -1,11 +1,11 @@
 // THE SIGNER (trading plan, lot L1; beta Mainnet mandate rev. 3 §5) — source of src/openinterests/orders/signer/signer.js,
 // bundled once by build.sh. It runs on its own origin (OI_SIGNER_ORIGIN), in an invisible iframe of our pages, and keeps
 // one agent key per account in ITS OWN localStorage, under a mark of the account (SHA-256, truncated), never the address.
-// No message returns the key. Three messages, from the app's origin only (any other: silence):
+// No message returns the key. Two messages, from the app's origin only (any other: silence):
 //   address {account, create}  the agent's address of this account (made at the first « Enable trading »), or null
 //   sign {account, prep, shown} fetches THE ACTION OUR SERVER PREPARED under `prep` (one use, 30 s, the live session's),
 //                              checks it, computes its hash itself and signs: {r, s, v}
-//   erase {account}            forgets this account's key (« Disable trading »)
+// (« erase », the key forgotten by « Disable trading », comes with lot L6.)
 // What it signs, nothing else: an order, a cancel, a modify, a leverage — of exactly the shape built by
 // `orders/actions.py`, whose market, side, size, prices and reduce-only are those the page shows (`shown`); for this
 // account and its agent; on the network it is served for; expiring at most 30 s after ITS OWN clock, with a nonce of now.
@@ -107,7 +107,6 @@ window.addEventListener("message", async (event) => {
       const sk = key(msg.account, msg.create === true);
       reply.result = sk ? addressOf(sk) : null;
     } else if (msg.type === "sign") reply.result = await sign(msg);
-    else if (msg.type === "erase" && ADDRESS.test(msg.account)) { localStorage.removeItem(slot(msg.account)); reply.result = null; }
     else throw new Error("unknown message type");
     reply.ok = true;
   } catch (e) {

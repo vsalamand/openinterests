@@ -4,8 +4,7 @@ desk's real routes, the product's signer on its own origin — over Hyperliquid'
 wallet, `tests/fake_wallet.py`), opens an asset: its ticket says « Enable trading »; the sheet says what the key may
 do and until when; the wallet signs the approval on its own chain; the server checks, relays and reads the agent back;
 the first signed action — the market's leverage, unchanged — is prepared, signed by the signer, relayed once and read
-back; the press then says « Place order », again after a reload. « Disable trading » approves a key no one holds,
-erases this browser's key and closes the session. The wallet's signature is recovered through the strict table
+back; the press then says « Place order », again after a reload. The wallet's signature is recovered through the strict table
 (`tests/account_signin_table.py`); the agent's, for real when the pinned SDK is installed (this Mac's run), else trusted
 to be the signer's (CI's journeys have no SDK: the real recovery is `test_orders_sdk.py`'s)."""
 from __future__ import annotations
@@ -125,10 +124,4 @@ def test_enable_trading_approves_the_named_agent_then_signs_the_first_action(sta
     assert calls.count("eth_signTypedData_v4") == 1                       # one wallet signature, then none
     p.reload()
     p.wait_for_function(f"(() => {{ const b = document.querySelector('{PRESS}'); return b && b.textContent === 'Place order'; }})")
-    #: « DISABLE TRADING » (its row is Settings', lot L6): the wallet approves a key no one holds, this browser's erased,
-    #: the session closed
-    with p.expect_navigation(timeout=15000):                    # the session closed, the page loaded anew
-        p.evaluate("window.oiWallet.disable(); null")
-    assert stack.hl.sent[-1]["action"]["agentAddress"] not in (agent, B)
-    assert ST.State(stack.root, B, "testnet").agent() is None
-    assert _me(p) is None
+    assert _me(p) == B.lower() and len(stack.hl.sent) == 2              # nothing more sent by the reload

@@ -148,7 +148,7 @@ function watch(address){if(SHOWN)return;SHOWN=String(address||"").toLowerCase();
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
 function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;end();}
 
-// -- trading (trading plan, lot L1): the signer, « Enable trading » (sheet 03), the first signed action, « Disable » ---
+// -- trading (trading plan, lot L1): the signer, « Enable trading » (sheet 03), the first signed action ---------------
 //: THE SIGNER, an invisible frame of its own origin (`orders/signer`): asked by message, answered to this origin only
 var SG=null,SO=null,SQ={},SN=0,J=null,COIN=null,EM=null,EB=false;
 function signer(o){if(SG)return SG;SO=o;window.addEventListener("message",function(e){
@@ -194,11 +194,7 @@ function enable(){if(EB)return;EB=true;var g=EM.querySelector(".eg"),sp=document
   .then(function(){EB=false;unsheet();enabled();})
   .catch(function(e){EB=false;sp.remove();g.disabled=false;if(window.console)console.info("oi-wallet: trading not enabled",e&&e.message);
     if(code(e)!==4001)toast("Trading not enabled");});}
-//: « DISABLE TRADING » (mandate §5: the three gestures): revoked — an address whose key exists nowhere approved under the
-//: same name, read back —, this browser's key erased, the session closed. Its row is Settings' (lot L6)
-function disable(){return post("/api/orders/agent/approval",{revoke:true}).then(json).then(approve)
-  .then(function(){return ask({type:"erase",account:J.account});}).then(function(){signOut(J.account);});}
-window.oiWallet={open:open,watch:watch,signOut:signOut,trading:trading,disable:disable};})();
+window.oiWallet={open:open,watch:watch,signOut:signOut,trading:trading};})();
 """
 
 

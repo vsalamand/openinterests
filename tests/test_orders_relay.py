@@ -137,16 +137,6 @@ def test_an_approval_that_is_not_the_account_s_own_now_changes_nothing(t, case):
         assert t.hl_.sent == []
 
 
-def test_disable_approves_an_address_whose_key_exists_nowhere_and_forgets_the_agent(t):
-    enable(t)
-    out = call(t, RL.APPROVAL_PATH, {"revoke": True})[1]
-    assert out["typed"]["message"]["agentAddress"] not in (KEY_A, A)
-    t.typed_signed[(repr(out["typed"]), "0x8")] = A
-    assert call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(8)})[:2] == (200, {"agent": None})
-    assert ST.State(t.root, A, "testnet").agent() is None
-    assert [a["address"] for a in t.hl_.agents] == [out["typed"]["message"]["agentAddress"]]
-
-
 def prepared(t, who="A"):
     status, out, _ = call(t, RL.PREPARE_PATH, {"coin": "AVAX"}, who=who)
     assert status == 200, out
