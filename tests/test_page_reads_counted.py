@@ -98,3 +98,21 @@ def test_a_desk_request_s_reads_outside_the_display_are_a_page_s(desk_scene):
     status, text = _call(desk_scene.port, "GET", f"{W.PANE_PATH}?coin=coina", cookie=desk_scene.cookies["A"])
     assert status == 200 and json.loads(text)["html"]
     assert _ledger(root, network.current())["page"] == before + 20          # the listing (`meta`), once
+
+
+def test_a_day_without_page_reads_reports_none_never_a_crash(tmp_path):
+    """On the VPS, Mainnet's window had no ledger yet: the report crashed instead of saying nothing was read."""
+    from openinterests.research.momentum_breakout import candles
+    assert candles.page_reads(tmp_path, "mainnet", "2026-11-17") == {}
+
+
+def test_the_report_runs_like_every_other_machine_script(tmp_path):
+    """The VPS's venv does not install the package: the script finds `src/` itself, as its siblings do."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    script = Path(__file__).resolve().parents[1] / "scripts" / "machine" / "page_reads.py"
+    out = subprocess.run([sys.executable, "-I", str(script), str(tmp_path), "testnet", "2026-11-17"],
+                         capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == "{}"
