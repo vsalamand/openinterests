@@ -232,7 +232,8 @@ var R=document.getElementById("sideas");if(!R)return;
 function data(){try{return JSON.parse(document.getElementById("sidata").textContent);}catch(e){return {strategies:[],followed:[],off:[]};}}
 var SIDES=["long","short"],D=data(),F={long:[],short:[]},URLF=false,TAB=null,P=null,PS=null,SC=null;
 //: A COMMON PAGE WAITS FOR ITS ACCOUNT'S PART (plan A3, lot 2, `ui.LIVE_JS`): nothing filtered, no tab chosen, before it
-var WAIT=document.documentElement.getAttribute("data-oi-part")==="wait";
+var WAIT=document.documentElement.getAttribute("data-oi-part")==="wait",COMMON=WAIT;
+//: ON A COMMON PAGE THE FOLLOWS ARE THE PART'S ALONE (Codex on 0f8a8f43): never the editor's, maybe another account's
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function ids(v){return (v||"").split(",").filter(Boolean);}
 function side(id){var s=D.strategies.filter(function(x){return x.id===id;})[0];return s?s.d:"";}
@@ -315,7 +316,7 @@ document.addEventListener("click",function(e){if(!e.target.closest)return;
 document.addEventListener("keydown",function(e){if(e.key==="Escape")shut();});
 //: THE FOLLOWS NOW (the library's own source, `/api/strategies`): a Follow made in the library counts at once
 fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
-  if(!j||!j.library||WAIT)return;D.followed=Object.keys(j.library).filter(function(k){return j.library[k].followed&&!j.library[k].archived;});apply();}).catch(function(){});
+  if(!j||!j.library||COMMON)return;D.followed=Object.keys(j.library).filter(function(k){return j.library[k].followed&&!j.library[k].archived;});apply();}).catch(function(){});
 //: THE ACCOUNT'S PART PUT IN PLACE (plan A3, lot 2): its taken ideas out of the lists, Markets' words as tags, its follows
 //: among the published strategies — on the page's columns at once (new rows: nothing moves), and on each of the minute's
 //: new versions before they are shown (`swap`, called by `ui.LIVE_JS`'s `oiInPlace`)

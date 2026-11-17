@@ -70,7 +70,7 @@ class Scene:
     def __init__(self, tmp_path):
         self.root = real_day(tmp_path / "day")
         self.now, self.answer, self.asked = NOW, (200, PART), 0
-        self.catalogue, self.hold_part, self.hold_catalogue, self.held = None, False, False, []
+        self.catalogue, self.hold_part, self.hold_catalogue, self.held, self.columns = None, False, False, [], None
         self.render()
 
     def release(self):
@@ -110,6 +110,8 @@ class Scene:
                     return self.held.append(r)
                 status, body = self.answer
                 return r.fulfill(status=status, body=json.dumps(body), content_type="application/json")
+            if path_ == "api/markets/columns" and self.columns is not None:
+                return r.fulfill(status=200, body=json.dumps(self.columns), content_type="application/json")
             if path_ == "api/strategies" and self.catalogue is not None:
                 if self.hold_catalogue:
                     return self.held.append(r)
@@ -327,3 +329,33 @@ def test_a_visitor_never_gets_the_owner_s_rows_whatever_answers_first(tmp_path, 
     _filled(p)
     p.wait_for_timeout(300)
     assert "Zz owner only" not in p.content()
+
+
+@pytest.mark.parametrize("first", ["part", "columns"])
+def test_markets_takes_its_setting_from_the_part_only(tmp_path, browser, first):
+    """Codex on 0f8a8f43: Markets' own read of the setting (`/api/markets/columns`, another account's, newer) never stands
+    over the part's, whichever answers first."""
+    s = Scene(tmp_path)
+    s.columns = {"ok": True, **dict(MINE, v=99, scope_v=99, views_v=99, view="overview")}
+    s.hold_part = first == "columns"
+    p = s.open(browser, watch=False)
+    p.wait_for_timeout(500)
+    s.hold_part = False
+    s.release()
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert p.inner_text("#oifilters .gview").strip() == "My columns"
+
+
+def test_ideas_takes_its_follows_from_the_part_only(tmp_path, browser):
+    """Codex on 0f8a8f43: the editor's follows (another account's, late) never stand over the part's."""
+    s = Scene(tmp_path)
+    s.answer = (200, dict(PART, strategies={"followed": [], "mine": []}))
+    s.catalogue = {"strategies": [], "library": {SHORT: {"followed": True, "archived": False}}, "account": "0x" + "ee" * 20}
+    s.hold_catalogue = True
+    p = s.open(browser, path="strategies/", watch=False)
+    _filled(p)
+    s.hold_catalogue = False
+    s.release()
+    p.wait_for_timeout(500)
+    assert p.is_visible('[data-state="none"]')

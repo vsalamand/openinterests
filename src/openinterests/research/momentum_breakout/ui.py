@@ -961,12 +961,18 @@ function chip(html){var s=document.querySelector("[data-oi-chip]");if(s){s.repla
 function nd(p,d){var x=O.ctx(),src=d||x.D,ty=((p.markets.config||{}).scope||{}).types||[];
   return {facts:d?d.facts:x.F,states:p.markets.states||{},hrefs:src.hrefs||{},stale:src.stale,late_at:src.late_at,
     nocats:src.cats_unread&&ty.length?true:undefined,config:p.markets.config};}
+//: THE SETTING IS THE PART'S ALONE ON A COMMON PAGE (Codex on 0f8a8f43): Markets' own read of it (`fresh`, at the opening
+//: and back from the cache) never adopted — it may be another account's —; the part's adopted through the minute's
+//: path (`refresh`), the bar's saves under way respected
+var INPART=false,F=window.oiFilters,B0=F&&F.busy;
+if(B0)F.busy=function(){return INPART?B0():true;};
+function R(d){INPART=true;try{return R0(d);}finally{INPART=false;}}
 function markets(p){if(!R0||!p.markets)return;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
-  //: landing column, as the server drew them for the account
-  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;took=true;}
-  R0(nd(p));}
-if(R0)O.refresh=function(d){var r=R0(K&&K.markets?nd(K,d):d);ask();return r;};
+  //: landing column, as the server drew them for the account, over whatever the page held
+  if(!took){var C=O.config();C.view=p.markets.config.view||"mine";C.phone=null;C.v=C.scope_v=C.views_v=-1;took=true;}
+  R(nd(p));}
+if(R0)O.refresh=function(d){var r=R(K&&K.markets?nd(K,d):d);ask();return r;};
 if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(K&&PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
 //: THE PAGE AS ITS SCRIPTS LEAVE IT: its prices the last read, its times in the device's (`oiTimes`)
 //: A VISITOR'S PAGE SIGNED IN MEANWHILE (Codex on 87f2e196): read anew, its Portfolio tab and its chip with it
