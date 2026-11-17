@@ -41,6 +41,20 @@ def test_the_wagmi_bundle_is_the_one_built_and_noted():
     assert "eval(" not in wallet.VENDOR.read_text() and "new Function" not in wallet.VENDOR.read_text()
 
 
+def _serve_local():
+    spec = importlib.util.spec_from_file_location("serve_local", REPO / "scripts/wallet/serve_local.py")
+    sl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sl)
+    return sl
+
+
+def test_the_trial_desk_has_the_service_clock(tmp_path):
+    """« Set my risk » on the trial's desk (2026-11-17 session, step 5a: `AttributeError: 'Desk' object has no attribute
+    'clock'`): the double carries the clock the real desk's pages read."""
+    d = _serve_local().desk(tmp_path)
+    assert abs(d.clock() - time.time()) < 5
+
+
 def _free() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -49,9 +63,7 @@ def _free() -> int:
 
 @pytest.fixture
 def stack(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("serve_local", REPO / "scripts/wallet/serve_local.py")
-    sl = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(sl)
+    sl = _serve_local()
     port, api = _free(), _free()
     origin = f"http://localhost:{port}"
     env = {"OI_ACCOUNT_MODE": "session", "OI_PUBLIC_ORIGIN": origin, "OI_NETWORK": "mainnet",
@@ -60,9 +72,7 @@ def stack(tmp_path, monkeypatch):
         monkeypatch.setenv(k, v)
     site = sl.prepare(tmp_path / "data", origin)
     from openinterests.research.momentum_breakout import web_decide as W
-    desk = W.Desk.__new__(W.Desk)
-    (tmp_path / "data" / "approval").mkdir()
-    desk.service = types.SimpleNamespace(_momentum=tmp_path / "data" / "momentum", _approval_dir=tmp_path / "data" / "approval")
+    desk = sl.desk(tmp_path / "data")
     desk.signin = TableSignIn(origin)                       # test code, in its own process (plan A5 §8, I3)
     server = W.serve(desk, api)
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),

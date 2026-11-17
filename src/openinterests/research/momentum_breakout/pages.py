@@ -1091,7 +1091,7 @@ def _write_states(root, words: dict, hrefs: dict, plans=None) -> None:
 #: THE COMMON PAGES (plan A3, lot 2): rendered once for everybody, no account's value in them — Markets, Search, the
 #: style, the script, the palette's markets (`common_pages`), Ideas and Library (`strategies.playbook.common_files`).
 #: The one list: the dashboard serves these to anyone (`scripts/machine/dashboard_server.py`, `PUBLIC`, compared)
-COMMON_FILES = ("oi.css", "oi.js", "index.html", "screener.html", "search.html", "search.json",
+COMMON_FILES = ("oi.css", "oi.js", "oi-wallet.js", "index.html", "screener.html", "search.html", "search.json",
                 "strategies/index.html", "strategies/library/index.html")
 
 

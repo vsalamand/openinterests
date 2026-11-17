@@ -14,7 +14,8 @@ every page of a session (the wallet is listened to). Its head is the wagmi libra
   gone — the page is masked at once, then the session closed (`signout` with the address the page showed, its answer
   awaited under the mask; a failure stays masked, never reloads), then the same address loaded again. A locked wallet
   (no account, the site's permission kept) stays masked and inert until the same address comes back, without a new
-  signature.
+  signature — when the wallet says it is locked: MetaMask's lock is invisible to the site (trial of 2026-11-17: its
+  account still returned, no event), the page stays as it is and any signature asks the wallet's password.
 - **Sign out**, the account menu's row: the same ordered close.
 
 Nothing of an address is written in the browser's storage: only the wallet's id (`oi.wallet`, its EIP-6963 rdns)."""

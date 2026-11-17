@@ -68,6 +68,17 @@ def prepare(data: Path, origin: str) -> Path:
     return site
 
 
+def desk(data: Path):
+    """THE DESK OF THE TRIAL: the real one's web desk over nothing (no trader, no order possible), its approval folder
+    made, and the clock its pages read (« Set my risk », 2026-11-17 session: the double had none) — this Mac's."""
+    from openinterests.research.momentum_breakout import web_decide as W
+    d = W.Desk.__new__(W.Desk)
+    d.service = types.SimpleNamespace(_momentum=data / "momentum", _approval_dir=data / "approval")
+    d.clock = time.time
+    (data / "approval").mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def main(argv=None) -> int:
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     #: NEVER 8787, 8788: the SSH tunnel to the VPS listens there
@@ -85,10 +96,7 @@ def main(argv=None) -> int:
     import logging
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     from openinterests.research.momentum_breakout import web_decide as W
-    desk = W.Desk.__new__(W.Desk)
-    desk.service = types.SimpleNamespace(_momentum=data / "momentum", _approval_dir=data / "approval")
-    (data / "approval").mkdir()
-    server = W.serve(desk, o.api)                          # refuses to start without OI_PUBLIC_ORIGIN or eth_account
+    server = W.serve(desk(data), o.api)                    # refuses to start without OI_PUBLIC_ORIGIN or eth_account
     dash = subprocess.Popen([sys.executable, str(REPO / "scripts/machine/dashboard_server.py"), "--directory", str(site),
                              "--port", str(o.port), "--api", str(o.api), "--strategies", "9"], env=os.environ.copy())
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
