@@ -475,6 +475,33 @@ def test_the_operator_is_the_account_operator_json_names_not_the_trader_s(editor
             assert not store.owns(root, editor_scene.ident)
 
 
+def test_a_trader_who_is_not_the_operator_learns_nothing_of_the_operator_s_private_strategies(editor_scene):
+    """Codex adversarial review of 74749e88: the trader's routes passed another account than the operator to the editor,
+    which listed every strategy and refused a hidden one otherwise than an absent one. The catalogue is the public one
+    and the account's own; a write on a strategy never saved, or archived, of another is answered as on none."""
+    from openinterests.research.strategies import starting, store
+    root = editor_scene.base
+    with af.serving(A):
+        store.create(root, ident="op-unsaved", name="Op unsaved", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.create(root, ident="op-archived", name="Op archived", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "op-archived", now=L1)
+        store.archive(root, "op-archived", now=L1)
+    (root / af.OPERATOR).write_text(json.dumps({"address": B}))      # the operator is B, A the trader
+    text = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])[1]
+    assert "op-unsaved" not in text and "op-archived" not in text
+    (root / af.OPERATOR).write_text(json.dumps({"address": A}))
+    text = _call(editor_scene.port, GET, "/api/strategies", cookie=editor_scene.cookies["A"])[1]
+    assert "op-archived" in text                                     # its own again
+    (root / af.OPERATOR).write_text(json.dumps({"address": B}))
+    for verb in ("rename", "archive", "restore", "delete", "save"):
+        got = [_call(editor_scene.port, POST, f"/api/strategies/{i}/{verb}", cookie=editor_scene.cookies["A"],
+                     body={"name": "x"}) for i in ("op-unsaved", "op-archived", "op-none")]
+        assert [g[0] for g in got] == [422] * 3, (verb, got)
+        assert [json.loads(g[1])["say"].replace(i, "<id>") for g, i in zip(got, ("op-unsaved", "op-archived",
+                                                                                "op-none"))] == [
+            "no strategy '<id>'"] * 3, (verb, got)
+
+
 def test_the_starting_strategies_are_installed_under_the_operator(tmp_path, monkeypatch):
     """Plan A6, lot 1: installed for the operator whichever account the process names — none in « session » mode
     without `operator.json`: refused, and the facts pass says it at ERROR."""

@@ -6672,9 +6672,13 @@ ORDER_PATH_MUTATIONS = [
             raise Refused("not found")"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: an unsaved strategy's id and name are in another account's catalogue",
-     "old": """            if not mine and s["id"] not in shown:
+     "old": """            if s["id"] not in shown:
                 continue""", "new": """            if False:
                 continue"""},
+    {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
+     "what": "A6-1: a write on another's hidden strategy is refused otherwise than on none (an oracle)",
+     "old": """                raise Refused(f"no strategy {ident!r}")""",
+     "new": """                raise Refused(f"only its owner can {act} it: duplicate it to make your own")"""},
     {"property": "TN-permanent", "file": "src/openinterests/research/strategies/editor.py",
      "what": "L3: the editor's page names the trader's account, not the request's",
      "old": """        ctx = ui.account(account_files.asking(root), lambda: mb_profile.risk_steps(root))""",

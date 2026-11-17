@@ -236,13 +236,14 @@ class Editor:
 
     def catalogue(self) -> dict:
         out, lib = [], {}
-        on, mine = store.following(self.root), store.owner_asks(self.root)
+        on = store.following(self.root)
         from openinterests.research.momentum_breakout import idea_list
-        shown = set() if mine else idea_list.public(self.root)
+        shown = idea_list.allowed(self.root)
         for s in store.strategies(self.root):
             #: A STRATEGY NOT SAVED YET, OR ARCHIVED, IS ITS OWNER'S (plan A2, lot L3; plan A4, lot 1, Codex adversarial
-            #: review of ef8c6a33): another account's catalogue is the public one, its ids and names included
-            if not mine and s["id"] not in shown:
+            #: review of ef8c6a33): the catalogue is the public one and the account's own — the operator's too (plan A6,
+            #: lot 1, Codex adversarial review of 74749e88), its ids and names included
+            if s["id"] not in shown:
                 continue
             if store.simple(self.root, s["id"]):        # the four parts' Builder's (Trade Ideas, lot F)
                 #: THE LIBRARY'S STATES NOW (lot 4): the minute's page corrected at once after a follow or an archive
@@ -466,9 +467,14 @@ class Editor:
 
     # -- the library's acts (Strategies, lot 4): none reads or touches an order or a position ------------------------
     def _owner_only(self, ident, act: str) -> None:
+        """ONLY ITS OWNER (plan A6, lot 1): told so of a public strategy; any other not its own — never saved, archived —
+        answered as one that does not exist (Codex adversarial review of 74749e88)."""
+        from openinterests.research.momentum_breakout import idea_list
         try:
             if not store.owns(self.root, ident):
-                raise Refused(f"only its owner can {act} it: duplicate it to make your own")
+                if ident in idea_list.public(self.root):
+                    raise Refused(f"only its owner can {act} it: duplicate it to make your own")
+                raise Refused(f"no strategy {ident!r}")
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
