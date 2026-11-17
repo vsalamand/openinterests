@@ -290,3 +290,159 @@ def test_a_menu_open_when_the_wallet_locks_is_masked_too(stack, browser):
     p.evaluate("() => { window.__fw.set({locked: true}); window.__fw.emit('accountsChanged', []); }")
     p.wait_for_function("() => document.documentElement.classList.contains('oi-closed')")
     assert not p.is_visible(".cpop .acopy")
+
+
+# -- the session in the browser (plan A5, lot L3, §8) ------------------------------------------------------------------
+
+MASKED = "() => document.documentElement.classList.contains('oi-closed')"
+
+
+def _signed_in_on_markets(browser, stack, state=None):
+    p = _open(browser, stack, state or {"accounts": [A]})
+    p.wait_for_selector("[data-oi-connect]")
+    _connect(p)
+    _signed_in(p, A)
+    _watched(p)
+    return p
+
+
+def _watched(p):
+    p.wait_for_function("() => window.oiWallet !== undefined", timeout=10000)
+    p.wait_for_timeout(1300)                                            # the watch set, after its second
+
+
+def _chip_of(p, address):
+    p.wait_for_function("a => { const c = document.querySelector('.top .achip'); return c && c.textContent.indexOf(a) >= 0; }",
+                        arg=address[:6], timeout=10000)
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+@pytest.mark.parametrize("event", ["chainChanged", "disconnect"])
+def test_another_chain_or_a_disconnect_in_the_wallet_closes_the_session(stack, browser, event):
+    p = _signed_in_on_markets(browser, stack)
+    p.evaluate("e => window.__fw.emit(e, e === 'chainChanged' ? '0x2105' : {code: 4900})", event)
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_sign_out_that_fails_keeps_the_page_masked_never_reloaded_and_the_next_event_tries_again(stack, browser):
+    p = _signed_in_on_markets(browser, stack)
+    p.route("**/api/account/signout", lambda r: r.fulfill(status=503, body="{}"))
+    p.evaluate("B => { window.__kept = 1; window.__fw.set({accounts: [B], authorized: [B]});"
+               " window.__fw.emit('accountsChanged', [B]); }", B)
+    p.wait_for_function(MASKED)
+    p.wait_for_timeout(1500)
+    assert p.evaluate("window.__kept") == 1 and p.evaluate(MASKED) and _me(p) == A.lower()
+    p.unroute("**/api/account/signout")
+    p.evaluate("B => window.__fw.emit('accountsChanged', [B])", B)
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_personal_page_of_a_follows_another_tab_signing_in_as_b_and_never_closes_b(stack, browser):
+    """Codex adversarial review of #1390: a personal page open as A was not masked when another tab signed in as B."""
+    p = _open(browser, stack, {"accounts": [A]})
+    _on_set_my_risk(p)
+    _watched(p)
+    q = p.context.new_page()
+    q.goto(stack.origin + "/")
+    _signed_in(q, A)
+    q.evaluate("B => window.__fw.set({accounts: [B]})", B)
+    q.evaluate("() => window.oiWalletLoad(() => window.oiWallet.open())")
+    q.click('.oiconn .wrow[data-wallet="io.oi.fake"]')
+    _signed_in(q, B)
+    _chip_of(p, B)                                                      # A's page gone: the session there now, B's
+    assert p.url.endswith("/portfolio/risk/set/") and _me(q) == B.lower()
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_press_from_a_page_of_a_under_b_s_cookie_is_refused(stack, browser):
+    """The same, the tab frozen or the message lost: its press says A, the server holds B's session — refused."""
+    p = _open(browser, stack, {"accounts": [A]})
+    _on_set_my_risk(p)
+    status = p.evaluate("""async B => {
+      const h = {'Content-Type': 'application/json', 'X-OI-Decide': '1'};
+      const post = (u, b) => fetch(u, {method: 'POST', headers: h, body: JSON.stringify(b)});
+      const c = await (await post('/api/account/challenge', {address: B, chainId: 1})).json();
+      await post('/api/account/verify', {message: c.message, signature: await window.oiFakeSign(c.message, B)});
+      return (await post('/api/profile/drawdown', {value: '10'})).status; }""", B)
+    assert status == 409 and _me(p) == B.lower()
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_chain_changed_while_no_page_was_open_closes_the_session_at_the_next_page(stack, browser):
+    p = _signed_in_on_markets(browser, stack)
+    p.evaluate("() => window.__fw.set({chainId: 8453})")                # no event: no page listened
+    p.reload()
+    p.wait_for_selector("[data-oi-connect]", timeout=10000)
+    assert _me(p) is None
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_strategies_sheet_frame_is_masked_with_its_page_and_never_closes_the_session_itself(stack, browser):
+    p = _signed_in_on_markets(browser, stack)
+    p.evaluate("() => { const f = document.createElement('iframe'); f.className = 'oisheet';"
+               " f.src = 'portfolio/risk/set/'; document.body.appendChild(f); }")
+    p.wait_for_function("() => document.querySelector('iframe.oisheet').contentWindow.oiWallet !== undefined",
+                        timeout=10000)
+    f = p.query_selector("iframe.oisheet").content_frame()
+    p.wait_for_timeout(1300)
+    #: the wallet's word inside the frame: only the page on top closes
+    f.evaluate("B => { window.__fw.set({accounts: [B], authorized: [B]}); window.__fw.emit('accountsChanged', [B]); }", B)
+    p.wait_for_timeout(1500)
+    assert _me(p) == A.lower() and not p.evaluate(MASKED)
+    #: the page on top's: masked, its frame with it
+    p.route("**/api/account/signout", lambda r: r.fulfill(status=503, body="{}"))
+    p.evaluate("B => window.__fw.emit('accountsChanged', [B])", B)
+    p.wait_for_function(MASKED)
+    assert not p.is_visible("iframe.oisheet")
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_arrived_by_a_link_from_another_site_a_session_s_page_comes_back_signed_in(stack, browser):
+    """The session's cookie is SameSite=Strict: a link followed from another site arrives without it (plan A5 §5, I6)."""
+    p = _signed_in_on_markets(browser, stack)
+    target = stack.origin + "/portfolio/risk/set/"
+    p.context.route("http://elsewhere.test/", lambda r: r.fulfill(content_type="text/html",
+                                                                   body=f'<a id="go" href="{target}">go</a>'))
+    p.goto("http://elsewhere.test/")
+    p.click("#go")
+    _chip_of(p, A)
+    assert p.url == target
+
+
+@pytest.mark.render
+@pytest.mark.real_account
+def test_a_tab_of_a_loaded_again_under_b_reads_none_of_a_s_keys_and_a_visitor_s_follow_the_sign_in(stack, browser):
+    """A tab's keys outlive its session (a tab restored keeps its `sessionStorage`): none of A's read under B."""
+    keys = "() => [localStorage.getItem('oi.ideas'), sessionStorage.getItem('oi.ideas.at')]"
+    put = "k => { localStorage.setItem('oi.ideas', k[0]); sessionStorage.setItem('oi.ideas.at', k[1]); }"
+    p = _open(browser, stack, {"accounts": [A]})
+    p.wait_for_selector("[data-oi-connect]")
+    visitor = ['{"long":["v"],"short":[]}', "/strategies/?v=1"]
+    p.evaluate(put, visitor)
+    _connect(p)
+    _signed_in(p, A)
+    assert p.evaluate(keys) == visitor
+    p.evaluate(put, ['{"long":["a"],"short":[]}', "/strategies/?a=1"])
+    q = p.context.new_page()
+    q.goto(stack.origin + "/")
+    _signed_in(q, A)
+    q.click(".top .achip")
+    q.click("[data-oi-signout]")
+    q.wait_for_selector("[data-oi-connect]", timeout=10000)
+    q.evaluate("B => window.__fw.set({accounts: [B]})", B)
+    _connect(q)
+    _signed_in(q, B)
+    p.reload()
+    _signed_in(p, B)
+    assert p.evaluate(keys) == [None, None]

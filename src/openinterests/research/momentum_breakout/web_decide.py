@@ -3165,7 +3165,8 @@ def _handler(desk: Desk):
             if refused is not None:
                 say = "Not signed in." if refused == 401 else "Not available for this account."
                 if path in (ASSET_PAGE_PATH, RISK_PAGE_PATH):
-                    return self._html(refused, f"<!doctype html><title>{say}</title><p>{say}")
+                    from openinterests.account.routes import refused_page
+                    return self._html(refused, refused_page(refused, say))
                 return self._send(refused, {"say": say})
             with account_files.serving(who):
                 return run()

@@ -1148,3 +1148,32 @@ def test_framing_headers_on_a_static_page_a_relayed_answer_and_an_error_in_every
         assert twice("Origin", (ORIGIN, "https://evil.example"), {"address": A}) == 403
     finally:
         server.shutdown()
+
+
+# -- the session in the browser (plan A5, lot L3) -----------------------------------------------------------------------
+
+def test_a_press_from_a_page_of_another_account_than_the_session_s_is_refused_and_writes_nothing(dashboard, desk_scene):
+    """Codex adversarial review of #1390: a page left on A while another tab signed in as B posted under B's cookie. Its
+    press says the account it was drawn for (`X-OI-Account`, a condition, never an identity): another one, 409."""
+    s, mine = desk_scene, af.account_root(desk_scene.tn.sc.root, B) / "profile.json"
+    for said, code in ((A, 409), ("0x" + A[2:].upper(), 409), (B, 200)):
+        assert _call(dashboard.port, POST, W.ALLOCATED_PATH, cookie=s.cookies["B"], body={"amount": "777"},
+                     extra={"X-OI-Account": said})[0] == code, said
+        assert mine.exists() == (code == 200)
+
+
+def test_me_says_the_chain_the_session_was_signed_on(signin_scene):
+    """A chain changed in the wallet while no page was open is seen at the next page (Codex on #1390): the page compares."""
+    s = signin_scene
+    assert json.loads(_call(s.port, GET, AR.ME_PATH, cookie=s.cookies["A"])[1]) == {"address": A.lower(), "chainId": 421614}
+    assert json.loads(_call(s.port, GET, AR.ME_PATH)[1]) == {"address": None, "chainId": None}
+
+
+def test_an_account_page_refused_for_want_of_a_session_asks_for_it_again_by_its_script(dashboard, desk_scene):
+    """Arrived by a link from another site, the session's cookie (SameSite=Strict) is not sent: the 401 page loads our
+    script, which asks /me with the cookie and loads the same address again (plan A5 §5, I6). A 403 does not."""
+    status, text = _page(dashboard.port, "/portfolio/")
+    assert status == 401 and "data-oi-arrive" in text and '<script src="oi.js"></script>' in text
+    assert "data-oi-arrive" not in _page(dashboard.port, "/portfolio/", dashboard.cookies["B"])[1]
+    status, text = _call(desk_scene.port, GET, W.RISK_PAGE_PATH + "?which=set")
+    assert status == 401 and "data-oi-arrive" in text and '<script src="oi.js"></script>' in text
