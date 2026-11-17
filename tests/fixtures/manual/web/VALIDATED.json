@@ -1,12 +1,12 @@
 {
  "rule": "Every state of an asset's page Vincent validated (UX-M2, 2026-11-02), by its sha256. A visible change changes a hash: it waits for his validation, then this file records it.",
  "states": {
-  "asset-confirm": "741b04a30607e3682b4bc91dddd7183f26290328506500729469b84e3958606d",
-  "asset-empty": "8b576b2b06d69cdfc2687c190c99d4fadd844b97911e98501c10f82455c1b707",
-  "asset-history": "9825b91c8456510e67674a6a2d84b6eab851962dd30ae298f4dd8ab7c94830a4",
-  "asset-order-on-the-book": "ee996190010484748b3b80becce898d2d4425e3a5b2f17625a1a0d0f4169c4a6",
-  "asset-position": "c3e476a1dcdf19384c4d025bd728d7c43b4e4a7195792b0e5fb908476801de8d",
-  "asset-prepared": "dcacc93616e15e78da59804332c0b657241ed08b519d84da35737c0f3d0f49c9"
+  "asset-confirm": "d42e7991d73f2223ff2837d9645559845ec90115f0f4cf3015d3a67dd900aa4c",
+  "asset-empty": "d42e7991d73f2223ff2837d9645559845ec90115f0f4cf3015d3a67dd900aa4c",
+  "asset-history": "d14344205ae96d47e588be991bc82e3458145cce61d70ad89b9792a63316d994",
+  "asset-order-on-the-book": "f0c57ee67b898d03f3b2e15f687f961e18536bfbf7ece8a97c98927f7088008b",
+  "asset-position": "edab663b57f33d2d0194ad92cebf799a1842b98de13000b7596cd63492fd81d6",
+  "asset-prepared": "d42e7991d73f2223ff2837d9645559845ec90115f0f4cf3015d3a67dd900aa4c"
  },
  "validated": {
   "by": "Vincent",
@@ -427,5 +427,21 @@
   "from": "PR #1365, the tab title of every page",
   "head": "75282a73",
   "status": "validated by Vincent, 2026-11-16"
+ },
+ "a3-asset-page-2026-11-17": {
+  "at": "2026-11-17",
+  "by": "Vincent",
+  "words": "« ok go je ratifie j’autorise leur merge et leur déploiement sur Testnet, avec contrôle du produit servi et remontée si le délai du ticket utilisable au 90e percentile dépasse 300 ms. »",
+  "pages": [
+   "asset-confirm",
+   "asset-empty",
+   "asset-history",
+   "asset-order-on-the-book",
+   "asset-position",
+   "asset-prepared"
+  ],
+  "from": "A3 lot 3 (beta/a3-3-asset-page): the asset page re-pinned with its view-and-column doubles; 132/132 captures pixel-identical at 400 and 1280 px, 24 of them the asset page (reviews 57-beta-mainnet-cadrage/a3-rendu-commun/REVIEW-A3-L3.md)",
+  "head": "7a6db06d",
+  "status": "validated by Vincent, 2026-11-17"
  }
 }
