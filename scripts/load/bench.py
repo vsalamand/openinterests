@@ -10,6 +10,7 @@ Then:   bench.py factor <vps-cpu.json> <result.json>
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
@@ -53,6 +54,9 @@ def address(i: int) -> str:
 def prepare(o) -> None:
     refuse_machine()
     repo, bench, envs = Path(__file__).resolve().parents[2], Path(BENCH), o.envs.split(",")
+    #: THE SNAPSHOT CHECKED WHOLE — names, kinds, contents — BEFORE ANYTHING IS CREATED, and these same bytes extracted
+    archive = Path(o.snapshot).read_bytes()
+    manifest = snap.manifest(archive)
     #: ONE PREPARATION AT A TIME: a former one's processes, cgroups and namespace would mix into this one's measures
     if bench.exists() or list(RUN.glob("oibench*")) or un.NETNS in sh("ip", "netns", "list"):
         raise SystemExit("bench: a preparation exists — `bench.py clean` first")
@@ -63,11 +67,16 @@ def prepare(o) -> None:
         f"ExecStart={bench}/venv/bin/python {HERE}/fake.py --fixtures {bench}/fixtures "
         f"--registry {bench}/registry/requests.jsonl --latency {o.latency}\n")
     (bench / "prepared.json").write_text(json.dumps({"units": sorted(files), "partial": True}))
+    try:
+        _build(o, repo, bench, envs, files, archive, manifest)
+    except BaseException:                                #: A FAILED PREPARATION LEAVES NOTHING RUNNING NOR WRITTEN
+        clean(o)
+        raise
+
+
+def _build(o, repo, bench, envs, files, archive, manifest) -> None:
     fixtures = bench / "fixtures"
-    with tarfile.open(o.snapshot) as t:
-        snap.check(m.name for m in t.getmembers())
-        if not all(m.isfile() for m in t.getmembers()):
-            raise SystemExit("bench: the snapshot holds something other than files")
+    with tarfile.open(fileobj=io.BytesIO(archive)) as t:
         t.extractall(fixtures, filter="data")
     sh("uv", "venv", "-q", "--python", "3.12", f"{bench}/venv")
     sh("uv", "pip", "install", "-q", "--python", f"{bench}/venv/bin/python", "-r", str(repo / "deploy/requirements.txt"))
@@ -115,7 +124,7 @@ def prepare(o) -> None:
                "OI_NETWORK=testnet", f"OI_MOMENTUM_DIR={home}/var/momentum-breakout")],
            f"{bench}/venv/bin/python", f"{home}/code/scripts/load/bench.py", "seed-paper", "--lines", str(o.paper_lines))
     (bench / "prepared.json").write_text(json.dumps({
-        "sha": sh("git", "-C", str(repo), "rev-parse", "HEAD").strip(), "snapshot": snap.manifest(Path(o.snapshot))["sha256"],
+        "sha": sh("git", "-C", str(repo), "rev-parse", "HEAD").strip(), "snapshot": manifest["sha256"],
         "envs": envs, "accounts": o.accounts, "slice_bytes": o.slice_bytes, "latency": o.latency, "units": sorted(files),
         "paper_lines": o.paper_lines}))
 

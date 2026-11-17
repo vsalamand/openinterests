@@ -13,6 +13,7 @@ import datetime as dt
 import fnmatch
 import gzip
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -49,8 +50,10 @@ def command(days: int, today: dt.date) -> str:
             + " ".join(dated + globs) + "; [ $? -le 1 ]")
 
 
-def manifest(tar: Path) -> dict:
-    with tarfile.open(tar) as t:
+def manifest(tar: "Path | bytes") -> dict:
+    """Every member's name, kind and content checked, and its sha256 — from the archive's bytes, the ones extracted."""
+    data = tar if isinstance(tar, bytes) else Path(tar).read_bytes()
+    with tarfile.open(fileobj=io.BytesIO(data)) as t:
         check(m.name for m in t.getmembers())
         members = [m for m in t.getmembers() if m.isfile()]
         if len(members) != len(t.getmembers()):
@@ -62,7 +65,7 @@ def manifest(tar: Path) -> dict:
             if ACCOUNT_BYTES.search(raw):
                 raise ValueError(f"the snapshot's {m.name!r} names an account: refused")
             files[m.name] = hashlib.sha256(data).hexdigest()
-    return {"sha256": hashlib.sha256(tar.read_bytes()).hexdigest(), "files": files}
+    return {"sha256": hashlib.sha256(data).hexdigest(), "files": files}
 
 
 if __name__ == "__main__":
