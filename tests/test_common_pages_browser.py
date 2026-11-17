@@ -175,7 +175,9 @@ def test_without_a_session_a_visitor_s_page_no_chip_no_portfolio_tab(tmp_path, b
     for path in ("", "strategies/", "strategies/library/", "search.html"):
         p = s.open(browser, path=path, width=400 if path == "search.html" else 1280)
         _filled(p)
-        assert not p.query_selector("[data-oi-chip]") and not p.query_selector(".achip"), path
+        #: A VISITOR'S CHIP IS « Connect » (plan A5 L2, mockup 00), never the account's
+        assert not p.query_selector("[data-oi-chip]") and not p.query_selector(".achip:not(.aconn)"), path
+        assert p.inner_text(".top [data-oi-connect]") == "Connect", path
         assert "Portfolio" not in p.inner_text("nav.desk") + p.inner_text("nav.tabs"), path
         assert not p.query_selector(".oi-part"), path
 
@@ -226,7 +228,9 @@ def test_a_session_ended_after_its_part_leaves_nothing_of_the_account(tmp_path, 
     assert p.query_selector(".top .achip") and p.query_selector('.board .row[data-coin="ARB"] .pill')
     s.answer = (401, {"say": "Not signed in."})
     p.clock.run_for(61_000)
-    p.wait_for_function("!document.querySelector('.top .achip')&&!document.querySelector('[data-oi-chip]')", timeout=8000)
+    p.wait_for_function("!document.querySelector('.top .achip:not(.aconn)')&&!document.querySelector('[data-oi-chip]')",
+                        timeout=8000)
+    assert p.query_selector(".top [data-oi-connect]")                       # the visitor's « Connect » in its place
     _filled(p)
     assert not p.query_selector(".board .row .pill") and "Portfolio" not in p.inner_text("nav.desk")
     assert p.inner_text("#oifilters .gview").strip() == "Explore"
@@ -259,10 +263,10 @@ def test_a_visitor_signed_in_meanwhile_gets_its_page_at_the_next_minute(tmp_path
     s.answer = (401, {"say": "Not signed in."})
     p = s.open(browser, clock=True, watch=False)
     _filled(p)
-    assert not p.query_selector(".achip") and "Portfolio" not in p.inner_text("nav.desk")
+    assert not p.query_selector(".achip:not(.aconn)") and "Portfolio" not in p.inner_text("nav.desk")
     s.answer = (200, PART)
     p.clock.run_for(61_000)
-    p.wait_for_function("!!document.querySelector('.top .achip')", timeout=8000)
+    p.wait_for_function("!!document.querySelector('.top .achip:not(.aconn)')", timeout=8000)
     _filled(p)
     assert "Portfolio" in p.inner_text("nav.desk") and p.inner_text("#oifilters .gview").strip() == "My columns"
 
