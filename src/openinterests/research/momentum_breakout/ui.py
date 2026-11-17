@@ -966,6 +966,10 @@ function nd(p,d,cf){var x=O.ctx(),src=d||x.D;cf=cf||p.markets.config;var ty=((cf
 //: path (`refresh`), the bar's saves under way respected
 var INPART=false,F=window.oiFilters,B0=F&&F.busy,C0=O&&O.config(),V0=C0?{v:C0.v,scope_v:C0.scope_v,views_v:C0.views_v,view:C0.view}:{};
 if(B0)F.busy=function(){return INPART?B0():true;};
+//: A VIEW CHOSEN HERE, SEEN AS IT IS DRAWN (Codex on 53d53abf: back to the opening's view is a choice too; a view is saved
+//: without a version): any change of the view the bar draws outside the part's own adoption, before the first part
+var NAV=false,LV=C0?C0.view:null,FD=F&&F.draw;
+if(FD)F.draw=function(){var c=O.config();if(c&&c.view!==LV){if(!INPART&&!took)NAV=true;LV=c.view;}return FD.apply(this,arguments);};
 function R(d){INPART=true;try{return R0(d);}finally{INPART=false;}}
 function markets(p){if(!R0||!p.markets)return;var cf=p.markets.config;
   //: THE FIRST PART TAKEN — at the opening, or a minute after a failed one —: the account's view and its phone's
@@ -981,7 +985,7 @@ function markets(p){if(!R0||!p.markets)return;var cf=p.markets.config;
     if(keep("views_v")){m.custom=C.custom;m.views_v=C.views_v;m.view=C.view;}
     if(keep("v")){m.columns=C.mine;m.phone=C.mphone;m.v=C.v;}
     //: AND A VIEW CHOSEN HERE SINCE THE OPENING (Codex on 0ce42bdc: a choice is saved without a version) stays
-    if(C.view!==V0.view){m.view=C.view;kept=true;}
+    if(NAV||C.view!==V0.view){m.view=C.view;kept=true;}
     C.view=m.view||"mine";if(!kept)C.phone=null;took=true;cf=m;}
   R(nd(p,null,cf));}
 if(R0)O.refresh=function(d){var r=R(K&&K.markets?nd(K,d):d);ask();return r;};

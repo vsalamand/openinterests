@@ -451,10 +451,11 @@ def test_a_filter_saved_after_a_failed_part_is_never_rolled_back_by_an_older_par
 
 
 @pytest.mark.parametrize("busy", [False, True])
-def test_a_view_chosen_after_a_failed_part_is_kept_over_an_older_part(tmp_path, browser, busy):
-    """Codex on 0ce42bdc: the opening's part unanswered, a minute's retry read before the trader chooses another view —
-    a choice saved without a version — answers after it: the view chosen stays, the part's columns and words taken;
-    also when the part's taking waits for a filter's save under way."""
+@pytest.mark.parametrize("chosen", [("overview",), ("overview", "explore")])
+def test_a_view_chosen_after_a_failed_part_is_kept_over_an_older_part(tmp_path, browser, busy, chosen):
+    """Codex on 0ce42bdc and 53d53abf: the opening's part unanswered, a minute's retry read before the trader chooses
+    another view — a choice saved without a version, back to the opening's view included — answers after it: the last
+    view chosen stays, the part's columns and words taken; also when the part's taking waits for a filter's save."""
     s = Scene(tmp_path)
     s.answer = None
     p = s.open(browser, clock=True, watch=False)
@@ -468,7 +469,8 @@ def test_a_view_chosen_after_a_failed_part_is_kept_over_an_older_part(tmp_path, 
     p.clock.run_for(57_000)                                     # the minute's retry asked, its answer held
     p.wait_for_timeout(300)
     assert s.held
-    p.evaluate("window.oiColumns.setView('overview')")
+    for v in chosen:
+        p.evaluate(f"window.oiColumns.setView('{v}')")
     if busy:
         p.evaluate("window.oiFilters.tfMenu()")
         p.click('.cpop [data-tf="1h"]')
@@ -487,9 +489,9 @@ def test_a_view_chosen_after_a_failed_part_is_kept_over_an_older_part(tmp_path, 
         p.clock.run_for(1_000)
         p.wait_for_timeout(300)
     got = p.evaluate("(()=>{const C=window.oiColumns.config();return [C.view,C.v];})()")
-    assert got == ["overview", 7], got
-    assert p.inner_text("#oifilters .gview").strip() == "Overview"
-    assert p.query_selector('.board .row[data-coin="ARB"] .pill')       # the part's words
+    assert got == [chosen[-1], 7], got
+    assert p.inner_text("#oifilters .gview").strip() == dict(columns.VIEWS)[chosen[-1]]
+    assert p.evaluate("window.oiColumns.ctx().D.states.ARB") == "Long"   # the part's words
 
 
 @pytest.mark.parametrize("saved", [True, False])
