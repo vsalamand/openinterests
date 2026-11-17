@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.research.momentum_breakout import candles as cd
-from openinterests.research.paper.market import Unavailable
+from openinterests.market.hl_info import Unavailable
 
 FIXTURE = Path(__file__).parent / "fixtures" / "momentum" / "jup_1d.json"
 DAY_MS = 86_400_000

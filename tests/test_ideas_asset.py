@@ -9,7 +9,8 @@ from decimal import Decimal as D
 import pytest
 
 from openinterests.research.momentum_breakout import asset_page, idea_card
-from openinterests.research.strategies import evaluate as ev, markets_facts as mf
+from openinterests.research.strategies import evaluate as ev
+from openinterests.market import markets_facts as mf
 
 H, DAY = 3_600_000, 86_400_000
 C = 1_762_948_800_000                                   # a 4h close, 12:00 UTC (13:00 Paris)

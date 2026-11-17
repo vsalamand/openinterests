@@ -20,7 +20,7 @@ import random
 
 import pytest
 
-from openinterests.research.spot import live, store
+from openinterests.market.spot import live, store
 from tests.test_spot_live_reads import LAST_CLOSE, NOW, fake
 
 H, H4 = 3_600_000, 4 * 3_600_000

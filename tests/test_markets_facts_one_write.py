@@ -6,7 +6,7 @@ from __future__ import annotations
 import gzip
 import json
 
-from openinterests.research.strategies import markets_facts
+from openinterests.market import markets_facts
 
 
 def test_a_market_s_candles_are_written_once_and_read_back_the_same(tmp_path, monkeypatch):

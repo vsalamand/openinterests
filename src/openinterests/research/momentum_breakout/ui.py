@@ -1370,7 +1370,7 @@ def search_rows(capture, *, bases=None, extra=None, now_ms: "int | None" = None)
     source) — its price, its 24h change (the facts pass's, else Hyperliquid's previous day price), its 24h volume and
     its open interest in dollars, its page; a value not read « — », never 0."""
     from . import columns
-    from .capture import day_change
+    from openinterests.market.capture import day_change
     facts = columns.facts(capture, bases=bases, extra=extra, now_ms=now_ms)
     rows = []
     for coin, f in sorted(facts.items(), key=lambda kv: -(kv[1].get("volume") or 0)):

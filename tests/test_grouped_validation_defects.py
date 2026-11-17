@@ -239,7 +239,8 @@ def test_the_list_s_rr_is_at_the_price_read_when_it_is_sent(tmp_path):
     """THE LIST'S RR AT THE PRICE READ WHEN IT IS SENT (Vincent, 2026-10-15), on the network each row is for —
     Testnet's for a Testnet order (PAXG), Mainnet's for a recommendation (xyz:CL) —: at that price, the list, the card
     and the page give one RR. A list keeps the RR it was sent with when it is edited later."""
-    from openinterests.research.momentum_breakout import capture, trader
+    from openinterests.market import capture
+    from openinterests.research.momentum_breakout import trader
     from tests.l4_telegram_double import TelegramDouble
     plans = {c: _plan(tmp_path, c) for c in ("PAXG", "xyz:CL")}
     d = tmp_path / "recommendations"

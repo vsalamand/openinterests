@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from openinterests.research.paper import derive as dv
+from openinterests.simulation import derive as dv
 from openinterests.specialists import drafts, families, replay, sandbox, store
 from tests.draft_scene import (NOTE, SOURCE, T, VALUES, H, candles, funding,
                                local_sandbox, scenes)

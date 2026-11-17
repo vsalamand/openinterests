@@ -17,7 +17,7 @@ import json
 import time
 import urllib.request
 
-from openinterests.research.spot import lists, store
+from openinterests.market.spot import lists, store
 
 VENUE = "coinbase-candles"
 CANDLES = "https://api.coinbase.com/api/v3/brokerage/market/products/{}/candles?start={}&end={}&granularity={}"

@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import capture as cap, pages, ui
+from openinterests.market import capture as cap
+from openinterests.research.momentum_breakout import pages, ui
 from openinterests.research.momentum_breakout.record import ms
 
 DATA = Path(__file__).parent / "fixtures" / "momentum" / "web" / "data"

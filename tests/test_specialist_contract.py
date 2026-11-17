@@ -15,7 +15,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.paper import engine
+from openinterests.simulation import engine
 from openinterests.research.paper import telegram_text as tt
 from openinterests.specialists import families, preview, store
 from openinterests.specialists import value_pullback as VP
@@ -111,7 +111,7 @@ def test_the_preview_visits_only_the_familys_decision_hours(monkeypatch):
 
 
 def test_one_ratio_base_for_the_fiche_the_card_and_the_engine():
-    from openinterests.research.paper import derive as dv
+    from openinterests.simulation import derive as dv
     ex = VP.EXAMPLES["card"]
     defauts = {p.name: p.default for p in VP.PARAMS}
     v = VP.evaluate(*example_candles(ex), ex["decision_ts"], defauts)

@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from openinterests.research.strategies import binance as bn
+from openinterests.market import binance as bn
 from tests.test_strategies_divergence import F, NOON, deltas
 
 

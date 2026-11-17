@@ -26,7 +26,8 @@ from pathlib import Path
 import pytest
 
 from openinterests.research.momentum_breakout import pages, record
-from openinterests.research.paper import dashboard, fixtures
+from openinterests.research.paper import dashboard
+from openinterests.simulation import fixtures
 
 FIX = Path(__file__).parent / "fixtures" / "momentum"
 EXAMPLE = json.loads((FIX / "plan_example.json").read_text())

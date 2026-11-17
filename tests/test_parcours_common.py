@@ -51,7 +51,7 @@ def a_rec(ident, name, coin, version, t_s, n=1):
 def _capture(root, t_ms, **marks):
     """The capture's full row per market (open interest, mark, oracle, funding, 24h volume), as Momentum's."""
     import gzip
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     with gzip.open(root / f"{capture.PREFIX}{capture._day(t_ms)}{capture.SUFFIX}", "at") as f:
         f.write(json.dumps({"t_ms": t_ms, "ctx": {c: ["1000000", m, m, "0.0000125", "12000000"]
                                                    for c, m in marks.items()}}) + "\n")

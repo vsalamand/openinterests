@@ -426,8 +426,8 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
     the store, the open interests 72 h and 24 h before from the captures, its kept candles' close, the spot values
     of the markets with a recommendation or a position from their cache alone (`spot.live.cached`: no venue is read
     in the render, `spot.live.refresh` reads them after it)."""
-    from openinterests.research.momentum_breakout import capture as cap
-    from openinterests.research.spot import live
+    from openinterests.market import capture as cap
+    from openinterests.market.spot import live
     from . import store
     recs = [f for f in fiches if f.get("rec_signal") is not None]
     coins = [f["instrument"] for f in recs] + sorted(positions)
@@ -464,7 +464,7 @@ def tops(root, fiches, *, now_ms: int, capture, positions=()) -> dict:
         vol = cap.value_at(root, f["instrument"], _ms(issued), cap.DAY_NOTIONAL) if issued else None
         check = checklist(f, doc, capture=capture, now_doc=now_doc, oi_72h=oi_72h, oi_24h=oi_24h,
                           detection_volume=None if vol is None else vol[0], now_ms=now_ms, pass_running=running)
-        from openinterests.research.spot import lists
+        from openinterests.market.spot import lists
         venues = ", ".join(lists.VENUES[v][0].split()[0] for v in lists.sources(f["instrument"])) or "—"
         if f["instrument"] not in closes:
             closes[f["instrument"]] = chart.kept_close(root, f["instrument"])

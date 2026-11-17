@@ -24,7 +24,7 @@ from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.momentum_breakout import indicators
 
 from . import binance
-from . import evaluate as ev
+from openinterests.research.strategies import evaluate as ev
 
 FILE = "markets-facts.json"
 #: THE CANDLES KEPT PER MARKET AND INTERVAL, enough for the Builder's indicators (`indicators.WINDOW`, 300) and for

@@ -20,7 +20,7 @@ from openinterests.data.adapters import binance as bn
 from openinterests.data.adapters import coinbase as cb
 
 from . import binance as usdm
-from . import evaluate as ev
+from openinterests.research.strategies import evaluate as ev
 
 H = 3_600_000
 STEP = {"1h": H, "4h": 4 * H, "1d": 24 * H}

@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from openinterests.research.momentum_breakout import chart, trade_view as tv, ui
-from openinterests.research.spot import live
+from openinterests.market.spot import live
 
 pytestmark = pytest.mark.render
 H4 = 14_400_000

@@ -15,9 +15,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from openinterests.research.spot import coinbase_trades as ct
-from openinterests.research.spot import comparable as cmp
-from openinterests.research.spot import lists, store
+from openinterests.market.spot import coinbase_trades as ct
+from openinterests.market.spot import comparable as cmp
+from openinterests.market.spot import lists, store
 
 H = ct.H
 MIN = 60_000

@@ -947,7 +947,7 @@ def pages(fiches, *, root, capture, marks, account, address, read=None, position
     trades_log = market.read_lines(trader.paths(root)["trades"]) if root else []
     summary, closes = testnet.by_intention(trades_log), market.closed_at(trades_log)
     known = fills(root, address, log, read=read)
-    from . import capture as cap
+    from openinterests.market import capture as cap
     oi_24h = (cap.open_interests_at(root, capture["t_ms"] - cap.D_MINUS_1_MS)
               if tops and root and (capture or {}).get("t_ms") else {})
     journal = log

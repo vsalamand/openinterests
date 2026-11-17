@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 
-from openinterests.research.paper.strategy_ema import ema
+from openinterests.simulation.strategy_ema import ema
 from openinterests.research.strategies import entry_options as eo
 
 H4 = 14_400_000

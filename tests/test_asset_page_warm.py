@@ -124,7 +124,7 @@ def test_a_page_with_markets_asks_the_desk_to_keep_prices_warm(tmp_path, sdk_typ
 def test_the_bases_of_the_changes_are_read_once_a_minute(tmp_path, sdk_types, monkeypatch):
     """Measured on the VPS (2026-11-03): the market's state 1 h, 4 h, 24 h and 72 h ago, read from the captures' files
     at each page, took 0.55 s; they change with the captures, every five minutes."""
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     s = scene(tmp_path)
     real, reads = capture.ctx_at, []
     monkeypatch.setattr(capture, "ctx_at", lambda *a, **k: (reads.append(1), real(*a, **k))[1])
@@ -179,7 +179,7 @@ def test_through_the_real_handler_a_press_reads_each_testnet_answer_once(tmp_pat
 def test_the_latest_capture_is_decoded_once_while_its_file_is_unchanged(tmp_path, sdk_types, monkeypatch):
     """Profiled on the VPS (2026-11-04): a warm asset page took 0.35 s, 0.16 s of it decompressing today's capture file
     — 418 members — twice, to find its last capture. The service keeps it until the file changes (every five minutes)."""
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     s = scene(tmp_path)
     real, reads = capture.latest, []
     monkeypatch.setattr(capture, "latest", lambda *a, **k: (reads.append(1), real(*a, **k))[1])

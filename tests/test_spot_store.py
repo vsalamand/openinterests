@@ -9,9 +9,9 @@ from decimal import Decimal
 
 import pytest
 
-from openinterests.research.momentum_breakout import capture
-from openinterests.research.spot import comparable as cmp
-from openinterests.research.spot import store
+from openinterests.market import capture
+from openinterests.market.spot import comparable as cmp
+from openinterests.market.spot import store
 
 H = 3_600_000
 #: 2026-10-12 08:00:00 UTC.

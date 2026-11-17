@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from openinterests.research.paper.pilot import PilotRefusal, refuse_keys  # noqa: E402
-from openinterests.research.spot import coinbase_trades  # noqa: E402
+from openinterests.market.spot import coinbase_trades  # noqa: E402
 
 
 def main(environ=None, *, clock=time.time, collect=coinbase_trades.collect) -> int:

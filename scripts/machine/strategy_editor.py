@@ -119,7 +119,7 @@ def previewer(root, *, clock=time.time, pacer=None, read=cd.read, contexts=None,
     "chart": the market whose plan carries its chart} —
     a draft against the version it came from, a version alone or against another (mandate §1.6)."""
     lock = threading.Lock()
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
 
     def run(body: dict) -> dict:
         ident = str(body.get("id") or "")

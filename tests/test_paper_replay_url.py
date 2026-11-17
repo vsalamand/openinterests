@@ -13,7 +13,7 @@ import importlib.util
 from pathlib import Path
 
 from openinterests.research.machine.l4 import registry
-from openinterests.research.paper import derive as dv
+from openinterests.simulation import derive as dv
 from tests.paper_scene import Scene, closes_target
 from tests.test_paper_journeys import approve
 

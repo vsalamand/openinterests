@@ -6,7 +6,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-from openinterests.research.spot import binance
+from openinterests.market.spot import binance
 
 _SPEC = importlib.util.spec_from_file_location(
     "spot_collect_script", Path(__file__).resolve().parents[1] / "scripts" / "machine" / "spot_collect.py")

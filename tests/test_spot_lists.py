@@ -5,7 +5,7 @@ campaign's GO footprint."""
 from __future__ import annotations
 
 from openinterests.research.momentum_breakout import campaign
-from openinterests.research.spot import lists as sl
+from openinterests.market.spot import lists as sl
 
 
 def test_the_lists_are_versioned_and_map_known_markets():
@@ -46,8 +46,8 @@ def test_the_match_takes_usdt_then_usdc_scales_thousands_and_refuses_another_ass
 #: WHAT THE TRADE PAGE READS OF THE SPOT PACKAGE since Vincent validated its overview (2026-10-13, reviews
 #: 17-designer-review v3): the versioned lists and the live reads of the page's four values; since the aggregated spot
 #: CVD (Vincent, 2026-10-15), the store's reader too — Coinbase's 4h and 1h measures, never a collector
-PAGE_READS = {"research/spot/__init__.py", "research/spot/lists.py", "research/spot/live.py", "research/spot/store.py",
-              "research/spot/binance_spot.json", "research/spot/coinbase_usd.json", "research/spot/coinbase_trades.json"}
+PAGE_READS = {"market/spot/__init__.py", "market/spot/lists.py", "market/spot/live.py", "market/spot/store.py",
+              "market/spot/binance_spot.json", "market/spot/coinbase_usd.json", "market/spot/coinbase_trades.json"}
 
 
 def test_no_module_of_the_order_path_reads_the_spot_collectors_or_store():

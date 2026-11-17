@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from openinterests.research.paper.strategy_ema import ema
+from openinterests.simulation.strategy_ema import ema
 
 #: Candles read and computed on; at least MIN_CANDLES (the 50 EMA).
 WINDOW = 300

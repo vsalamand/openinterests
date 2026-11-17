@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
-from openinterests.research.spot import lists, store
+from openinterests.market.spot import lists, store
 
 NAMES = {"binance-usdm": "Binance USDⓈ-M", "coinbase-candles": "Coinbase candles",
          **{v: n for v, (n, _) in lists.VENUES.items()}}
@@ -87,7 +87,7 @@ def spot(root, coin: str, period: str, close_ms: int) -> dict:
 def open_interest(capture_root, coin: str, open_ms: int, close_ms: int) -> dict:
     """Hyperliquid's open interest at the candle's open and close, from the captures admitted within
     ±10 minutes of each; a period without both is said, never zero."""
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     first = capture.open_interest_at(capture_root, coin, open_ms)
     last = capture.open_interest_at(capture_root, coin, close_ms)
     if first is None or last is None:

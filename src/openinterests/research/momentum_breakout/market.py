@@ -17,7 +17,8 @@ import urllib.request
 import re
 from decimal import ROUND_HALF_UP, Decimal
 
-from . import capture as cap, chart, ui
+from openinterests.market import capture as cap
+from openinterests.research.momentum_breakout import chart, ui
 from .trade_view import CSS as _V6_CSS, cvd_param as _cvd_param
 from .record import ms
 

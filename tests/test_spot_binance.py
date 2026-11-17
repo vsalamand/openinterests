@@ -8,8 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from openinterests.research.spot import binance as bs
-from openinterests.research.spot import store
+from openinterests.market.spot import binance as bs
+from openinterests.market.spot import store
 
 H = 3_600_000
 D = 24 * H

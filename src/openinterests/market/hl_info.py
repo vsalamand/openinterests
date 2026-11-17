@@ -22,7 +22,7 @@ import json
 import time
 import urllib.request
 
-from .model import COIN, HOUR_S, D
+from openinterests.research.paper.model import COIN, HOUR_S, D
 
 INFO_URL = "https://api.hyperliquid.xyz/info"
 #: Enough closed candles for a 200-candle window, with margin for a gap.

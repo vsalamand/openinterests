@@ -15,7 +15,7 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[2] / "src" / "openinterests" / "research" / "strategies" / "binance_usdm.json"
+OUT = Path(__file__).resolve().parents[2] / "src" / "openinterests" / "market" / "binance_usdm.json"
 GAP = Decimal("0.02")
 
 

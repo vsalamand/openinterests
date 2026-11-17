@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from html import escape
 
-from .engine import stop_price
+from openinterests.simulation.engine import stop_price
 from .model import (CONFIRM_S, DEMO, DISPLAY, EMA_FAST, EMA_SLOW, MARKET, MINUS,
                     REASONS, RULE, SIDES, STOP, TARGET, TIME, WON, D, fmt_cash,
                     fmt_int, fmt_r, fmt_size, fmt_usd, label, local_time,

@@ -14,7 +14,7 @@ import pytest
 
 from openinterests.research import recommendations as recs
 from openinterests.research.momentum_breakout import chart
-from openinterests.research.strategies import daily_cache
+from openinterests.market import daily_cache
 
 DATA = json.loads((Path(__file__).parent / "fixtures" / "grouped_validation_2026-10-15.json").read_text())
 NOW = DATA["now_ms"]

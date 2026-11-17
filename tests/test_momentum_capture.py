@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from openinterests.research.momentum_breakout import capture as cap
-from openinterests.research.paper.market import Unavailable
+from openinterests.market import capture as cap
+from openinterests.market.hl_info import Unavailable
 
 FIXTURE = Path(__file__).parent / "fixtures" / "momentum" / "meta_and_asset_ctxs.json"
 #: 2026-09-29 12:00:00 UTC, in milliseconds.

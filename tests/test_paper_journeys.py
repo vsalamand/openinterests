@@ -14,7 +14,7 @@ import pytest
 
 from openinterests.research.machine.execution import ExecutionRefusal
 from openinterests.research.paper import dashboard
-from openinterests.research.paper import derive as dv
+from openinterests.simulation import derive as dv
 from openinterests.research.paper import telegram_text as tt
 from openinterests.research.paper.model import CONFIRM_S, D, driver_path, local_time
 from openinterests.research.machine.l4 import registry
@@ -372,7 +372,7 @@ def test_the_journal_opens_a_new_segment_and_keeps_the_old_trades(tmp_path):
 def test_a_v1_signal_keeps_its_rules_and_is_never_recomputed(tmp_path):
     """A journal whose signals were born before the take profit: no target on
     them, and their model version is the one v1 always had."""
-    from openinterests.research.paper import derive as dv2
+    from openinterests.simulation import derive as dv2
     scene = Scene(tmp_path, closes_target())
     scene.run()
     lignes = [dict(l) for l in registry.read(scene.paper / "paper.jsonl")["lines"]

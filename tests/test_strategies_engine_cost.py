@@ -9,7 +9,7 @@ import json
 from contextlib import nullcontext
 from decimal import Decimal as D
 
-from openinterests.research.momentum_breakout import capture
+from openinterests.market import capture
 from openinterests.research.strategies import engine, preview, store
 from tests.momentum_register import in_service
 from tests.test_strategies_preview import CTX, NOW, contexts, read

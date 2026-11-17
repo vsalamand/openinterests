@@ -23,7 +23,7 @@ from __future__ import annotations
 from decimal import Decimal as D
 
 from openinterests.research.momentum_breakout import pivot4h
-from openinterests.research.paper.strategy_ema import ema
+from openinterests.simulation.strategy_ema import ema
 
 from openinterests.research import manual
 

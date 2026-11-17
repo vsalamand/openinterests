@@ -47,7 +47,7 @@ EXPLORATORY = "exploratory · same data as the search"
 SANDBOX_MODULES = ("__init__.py", "specialists/__init__.py", "specialists/availability.py",
                    "specialists/family.py", "specialists/replay.py", "specialists/preview.py",
                    "research/__init__.py", "research/paper/__init__.py",
-                   "research/paper/engine.py", "research/paper/model.py",
+                   "simulation/__init__.py", "simulation/engine.py", "research/paper/model.py",
                    "research/exp1/__init__.py", "research/exp1/engine.py")
 _PACKAGE = Path(__file__).resolve().parents[1]
 _HARNESS = Path(__file__).resolve().parent / "draft_harness.py"

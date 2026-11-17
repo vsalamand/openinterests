@@ -29,7 +29,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from openinterests.research.spot import lists, store
+from openinterests.market.spot import lists, store
 
 VENUE = "coinbase"
 TRADES = "https://api.exchange.coinbase.com/products/{}/trades?limit=1000"

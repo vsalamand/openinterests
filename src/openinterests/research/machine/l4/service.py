@@ -601,7 +601,7 @@ class Service:
         """The capture's last row, re-read only when today's file changed (every five minutes): its 2.4 MB were
         decompressed twice per page (0.3 s on the VPS)."""
         from pathlib import Path as _Path
-        from ...momentum_breakout import capture
+        from openinterests.market import capture
         #: TODAY'S FILE, ELSE YESTERDAY'S — the one `capture.latest` reads (2026-11-04: without today's, every page read
         #: yesterday's again)
         key = None
@@ -623,7 +623,7 @@ class Service:
         market call), and, for a Testnet order, why its contract is busy; or None."""
         import json as _json
         from pathlib import Path as _Path
-        from ...momentum_breakout import capture
+        from openinterests.market import capture
         from ...paper.model import parse_utc
         from ... import recommendations as _recs
         path = _recs.path_of(self._momentum, rec_id)       # a wait (M3) is read where it is kept

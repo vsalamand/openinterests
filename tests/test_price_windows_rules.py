@@ -191,7 +191,7 @@ def test_the_stop_and_the_target_offer_the_emas_too():
     as well as an entry: the same EMA 20 · 50 · 200 on the unit, each judged against the entry like any level."""
     cs = stairs()
     got = run(cs, entry="88", stop="93", target="80")
-    from openinterests.research.paper.strategy_ema import ema
+    from openinterests.simulation.strategy_ema import ema
     for n in (20, 50):
         want = D(str(ema([D(str(k["c"])) for k in cs], n)[-1]))
         for key in ("stop", "target"):

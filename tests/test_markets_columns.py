@@ -253,7 +253,7 @@ def test_markets_is_the_columns_wide_without_a_plan_a_scan_or_watching():
 
 
 def test_the_capture_reads_hyperliquid_s_categories_and_none_unread():
-    from openinterests.research.momentum_breakout import capture
+    from openinterests.market import capture
     assert capture.categories(lambda body: [["xyz:GOLD", "commodities"], ["bad"]]) == {"xyz:GOLD": "commodities"}
     def down(body):
         raise OSError("down")

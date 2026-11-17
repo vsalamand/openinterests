@@ -10,7 +10,7 @@ import pytest
 
 from openinterests.research.momentum_breakout import candles as cd
 from openinterests.research.strategies import evaluate as ev
-from openinterests.research.strategies import markets_facts as mf
+from openinterests.market import markets_facts as mf
 
 H = 3_600_000
 NOW = 1_793_000_000_000 // (12 * H) * (12 * H) + 30 * 60_000

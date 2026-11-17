@@ -11,7 +11,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.momentum_breakout import volume as vol
+from openinterests.market import volume as vol
 
 DAY = 86_400_000
 

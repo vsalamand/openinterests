@@ -456,7 +456,8 @@ def test_the_hourly_pass_gives_the_trend_s_inputs_on_both_units():
     """`markets_facts.trend_of`: each unit's last close, +DI and −DI (Wilder's, on the ADX's own candles — `adx_last` is
     `dmi_last`'s ADX), ATR 14, and the 4H EMA 20 and 50 among Data's levels; a unit not read says why, nothing guessed."""
     from openinterests.research.momentum_breakout import columns, indicators
-    from openinterests.research.strategies import evaluate as ev, markets_facts as mf
+    from openinterests.research.strategies import evaluate as ev
+    from openinterests.market import markets_facts as mf
     day_ms, h4 = 86_400_000, 4 * 3_600_000
     now = 400 * day_ms + 9 * 3_600_000
 

@@ -16,7 +16,8 @@ from urllib.parse import urlparse
 import pytest
 
 from openinterests.research import manual
-from openinterests.research.momentum_breakout import capture, chart, ui
+from openinterests.market import capture
+from openinterests.research.momentum_breakout import chart, ui
 from openinterests.research.momentum_breakout.chart import H4_MS
 from tests.manual_scene import Manual
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
@@ -717,7 +718,7 @@ def test_a_strategy_s_proposal_is_not_presented_on_its_asset_s_page(tmp_path, sd
     """ONLY THE MANUAL TRADES ARE PRESENTED (Vincent, 2026-11-03: « arrêter de présenter les trades de stratégies, on
     affiche que les trades manuels »): a market a strategy proposes on shows the manual preparation, and Review order
     there writes the manual trade — never the strategy's."""
-    from openinterests.research.momentum_breakout import capture as cap_
+    from openinterests.market import capture as cap_
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
     r = s.recs["other"]
@@ -741,7 +742,7 @@ def test_a_strategy_s_proposal_is_not_presented_on_its_asset_s_page(tmp_path, sd
 def test_a_strategy_s_trade_once_engaged_stays_on_its_asset_s_page(tmp_path, sdk_types):
     """Never a hidden exposure: a strategy's trade approved elsewhere (its card, its trade page) is shown on its
     asset's page, its follow and its gestures, as before."""
-    from openinterests.research.momentum_breakout import capture as cap_
+    from openinterests.market import capture as cap_
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
     r = s.recs["other"]

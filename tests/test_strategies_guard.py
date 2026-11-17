@@ -7,7 +7,13 @@ import ast
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "openinterests" / "research"
-GUARDED = [*sorted((SRC / "momentum_breakout").glob("*.py")), *sorted((SRC / "machine").rglob("*.py"))]
+#: THE MODULES THE CODE ORGANISATION'S STEP 2 MOVED TO `market/` (docs/machine/ORG-STEP-2.md), still guarded as in
+#: their former folders: the order path's, out of `momentum_breakout/`; the strategies', out of `strategies/`
+MARKET = SRC.parent / "market"
+FROM_MOMENTUM = [MARKET / f for f in ("capture.py", "ws.py", "volume.py")]
+FROM_STRATEGIES = [MARKET / f for f in ("daily_cache.py", "markets_facts.py", "markets_sources.py", "binance.py")]
+GUARDED = [*sorted((SRC / "momentum_breakout").glob("*.py")), *sorted((SRC / "machine").rglob("*.py")),
+           *FROM_MOMENTUM]
 
 
 def _imports(path: Path) -> set:
@@ -23,7 +29,7 @@ def _imports(path: Path) -> set:
 
 def test_no_order_path_imports_the_strategies_package():
     assert GUARDED and len(GUARDED) > 30
-    readers = {str(p.relative_to(SRC)): sorted(n for n in _imports(p) if "strategies" in n)
+    readers = {str(p.relative_to(SRC.parent)): sorted(n for n in _imports(p) if "strategies" in n)
                for p in GUARDED}
     assert {k: v for k, v in readers.items() if v} == {}
 
@@ -31,7 +37,8 @@ def test_no_order_path_imports_the_strategies_package():
 def test_no_message_path_exists_from_a_strategy():
     """Mandate §7, §8.5: an alert is shown in the preview, never sent — nothing in the
     strategies package or the editor's process imports a message sender."""
-    mine = [*sorted((SRC / "strategies").glob("*.py")), SRC.parents[2] / "scripts" / "machine" / "strategy_editor.py"]
+    mine = [*sorted((SRC / "strategies").glob("*.py")), *FROM_STRATEGIES,
+            SRC.parents[2] / "scripts" / "machine" / "strategy_editor.py"]
     assert len(mine) > 15
     senders = {str(p.name): sorted(n for n in _imports(p) if "notify" in n or "telegram" in n.lower() or "smtplib" in n)
                for p in mine}
@@ -41,5 +48,5 @@ def test_no_message_path_exists_from_a_strategy():
 def test_no_order_path_reads_a_composition():
     """Builder v3 §1bis.7: a composed plan is a preview exploration — no detection, order path
     or message reads the composition, its module or its key."""
-    readers = {str(p.relative_to(SRC)) for p in GUARDED if "composition" in p.read_text(encoding="utf-8")}
+    readers = {str(p.relative_to(SRC.parent)) for p in GUARDED if "composition" in p.read_text(encoding="utf-8")}
     assert readers == set()

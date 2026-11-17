@@ -28,7 +28,7 @@ import urllib.request
 from decimal import Decimal
 from pathlib import Path
 
-from openinterests.research.spot import lists, store
+from openinterests.market.spot import lists, store
 
 #: THE COINBASE PRODUCTS WHOSE TRADES ARE COLLECTED (the versioned list the collector reads; never the collector)
 COLLECTED = json.loads((lists._HERE / "coinbase_trades.json").read_text(encoding="utf-8"))["products"]

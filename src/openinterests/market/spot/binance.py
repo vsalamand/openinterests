@@ -18,7 +18,7 @@ import time
 import urllib.request
 from decimal import Decimal, InvalidOperation
 
-from openinterests.research.spot import lists, store
+from openinterests.market.spot import lists, store
 
 VENUE = "binance-spot"
 KLINES = "https://api.binance.com/api/v3/klines"

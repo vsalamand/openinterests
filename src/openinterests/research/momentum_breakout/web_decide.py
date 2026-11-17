@@ -1243,7 +1243,7 @@ class Desk:
         return ui.seed_now(page, int(self.clock() * 1000))
 
     def _asset_page(self, coin, root, origin, trade, idea=None, closed=None) -> str:
-        from openinterests.research.spot import lists
+        from openinterests.market.spot import lists
         from . import asset_page, chart, columns, idea_list, network
         now_ms = int(self.clock() * 1000)
         cap, bases, extra, left = self._left_table(root, now_ms, per=False)
@@ -1345,7 +1345,8 @@ class Desk:
         """`(capture, bases, facts, (table, per_market))` for the asset's page and its view, kept while their inputs hold.
         `per=False`: the column's own figures only if ready — None otherwise, never computed here (Vincent, 2026-11-15:
         the page opens without waiting for its column)."""
-        from . import capture, columns
+        from openinterests.market import capture
+        from openinterests.research.momentum_breakout import columns
         #: THE LAST CAPTURE KEPT WHILE ITS FILE IS UNCHANGED (2026-11-04: 0.16 s of a warm page decompressing it twice)
         with _lap("capture"):
             cap = self.service._capture_now(now_ms)

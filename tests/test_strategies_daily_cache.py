@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from openinterests.research.strategies import daily_cache as dc
+from openinterests.market import daily_cache as dc
 
 DAY, H4 = dc.DAY, 4 * 3_600_000
 D0 = 20_000 * DAY                                      # a UTC midnight

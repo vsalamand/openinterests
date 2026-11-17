@@ -56,7 +56,7 @@ SPOT_STEP = dict(STEP, **{"12h": 12 * 3_600_000})
 
 
 def spot_symbol(coin: str) -> "str | None":
-    from openinterests.research.spot import lists
+    from openinterests.market.spot import lists
     got = lists.source(coin, "binance-spot")
     return None if got is None else got[0]
 

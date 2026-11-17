@@ -4,8 +4,8 @@ it. Measured on the timed simulation (`tests/markets_facts_simulation.py`): the 
 just closed, in minutes after midnight."""
 from __future__ import annotations
 
-from openinterests.research.strategies import daily_cache
-from openinterests.research.strategies import markets_facts as mf
+from openinterests.market import daily_cache
+from openinterests.market import markets_facts as mf
 from tests.markets_facts_simulation import DAY, MIN, night
 
 

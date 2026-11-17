@@ -21,7 +21,7 @@ import pytest
 
 from tests.test_wiring_frontier import sdk_types  # noqa: F401 — the Cloid seam
 
-from openinterests.research.momentum_breakout import capture as cap
+from openinterests.market import capture as cap
 
 T0 = 1_790_640_000_000                                  # 2026-09-29 00:00 UTC
 STEP = 300_000
@@ -159,7 +159,7 @@ def test_a_broken_line_outside_the_window_no_longer_stops_the_read(tmp_path):
 
 # -- the spot values: from the cache file alone in the render, refreshed after it ---------------------------------
 
-from openinterests.research.spot import live  # noqa: E402
+from openinterests.market.spot import live  # noqa: E402
 
 NOW = 1791898800000                                         # 13 Oct 14:20 UTC
 
@@ -240,7 +240,7 @@ def test_the_minute_s_render_reads_no_spot_venue(tmp_path, monkeypatch, sdk_type
     venues cover and no spot value kept — no Binance or Coinbase read: its Positioning waits as skeletons the page
     fills itself; Hyperliquid Testnet's account reads alone remain."""
     import urllib.request
-    from openinterests.research.spot import lists
+    from openinterests.market.spot import lists
     from openinterests.research.momentum_breakout import pages as mpages, ui
     from tests.test_parcours_common import Path_
     s = Path_(tmp_path)
