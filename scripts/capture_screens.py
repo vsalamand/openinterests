@@ -105,13 +105,13 @@ def answer(path: str, html: str, api: dict, assets: dict) -> tuple:
 
 def refs(out: Path, widths, *, folders=REFS, patience_s: float = 5.0) -> int:
     """Every reference shot filled, then with each of its menus open; 1 when a page never says its part is in place."""
-    from playwright.sync_api import sync_playwright
-    sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
-    from openinterests.research.momentum_breakout import ui
     #: A FRESH FOLDER ONLY (Codex on b34ff2c8): an earlier run's image never stands for one this run did not take
     if out.is_dir() and (any(out.glob("*.png")) or (out / MANIFEST).exists()):
         print(f"{out} holds earlier screenshots: name a new folder")
         return 2
+    from playwright.sync_api import sync_playwright
+    sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
+    from openinterests.research.momentum_breakout import ui
     out.mkdir(parents=True, exist_ok=True)
     pages = sorted(p for d in folders for p in (ROOT / d).glob("*.html"))
     assets = ui.assets()

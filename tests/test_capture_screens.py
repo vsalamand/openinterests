@@ -152,6 +152,7 @@ def _png() -> bytes:
     return b.getvalue()
 
 
+@pytest.mark.render                                         # Pillow: the render lane's
 def test_the_comparison_reads_only_complete_runs_and_their_every_image(tmp_path):
     """Two runs that failed alike, two empty folders, a run without its record: never « identical » (Codex on
     82f1c89d). A complete run's every image compared, none missing."""
