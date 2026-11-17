@@ -65,7 +65,11 @@ def active(root) -> list:
     """The simple strategies in service: each observed version whose plan is a simple strategy's."""
     out = []
     for ident, v in sorted(store.observed(root).items()):
-        d = store.load(root, ident, v)
+        try:
+            d = store.load(root, ident, v)
+        except Exception:                               # noqa: BLE001 — one strategy unread, never the pass (plan A6, lot 8)
+            logging.getLogger(__name__).exception("trade ideas: %s v%s unread, not judged", ident, v)
+            continue
         if cf.is_simple((d.get("result") or {}).get("composition")):
             out.append(d)
     return out
@@ -402,9 +406,13 @@ def install(root, *, now_iso: str) -> list:
     """THE STARTING STRATEGIES, ACTIVE AT INSTALLATION (decision 1 of the mandate, Vincent 2026-11-12): written once
     (`starting.install`) and switched on — observed — at that one time; one the user switches off stays off."""
     from openinterests.research.strategies import starting
-    ids = starting.install(root, now=now_iso)
-    for ident in ids:
-        store.observe(root, ident, now=now_iso, via="installation")
+    from openinterests.research.momentum_breakout import account_files
+    #: THE OPERATOR'S (plan A6, lot 1): installed under its account, whichever the process names — none configured in
+    #: « session » mode, refused (the facts pass says it at ERROR)
+    with account_files.account(account_files.operator(root)):
+        ids = starting.install(root, now=now_iso)
+        for ident in ids:
+            store.observe(root, ident, now=now_iso, via="installation")
     return ids
 
 

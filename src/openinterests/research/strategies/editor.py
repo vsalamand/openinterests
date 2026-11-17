@@ -50,9 +50,8 @@ def _builder(ident: str, d: dict, root=None) -> dict:
     #: THE VERSION IN SERVICE when a newer one is saved (Vincent, 2026-10-12): « Not live », Apply
     live = store.load(root, ident, running) if running is not None and latest is not None and running != latest else None
     from . import roles, trade_top
-    from openinterests.research import activations
     #: OBSERVED (swing product mandate, lot 3): the version under observation and since when, or None
-    observed = activations.observation(root, ident) if root is not None else None
+    observed = store.observation(root, ident) if root is not None else None
     #: AN ABSTENTION'S TWIN IS ITS ABSTENTION CONDITION (Vincent, 2026-10-14): the sheet edits what the author set
     return {"builder": [catalogue.as_builder(roles.flip(c) if c.get("role") == roles.ABSTAIN else c)
                         for c in d["selection"]["criteria"]], "running": running,
@@ -236,13 +235,14 @@ class Editor:
 
     def catalogue(self) -> dict:
         out, lib = [], {}
-        on, mine = store.following(self.root), store.owner_asks(self.root)
+        on = store.following(self.root)
         from openinterests.research.momentum_breakout import idea_list
-        shown = set() if mine else idea_list.public(self.root)
+        shown = idea_list.allowed(self.root)
         for s in store.strategies(self.root):
             #: A STRATEGY NOT SAVED YET, OR ARCHIVED, IS ITS OWNER'S (plan A2, lot L3; plan A4, lot 1, Codex adversarial
-            #: review of ef8c6a33): another account's catalogue is the public one, its ids and names included
-            if not mine and s["id"] not in shown:
+            #: review of ef8c6a33): the catalogue is the public one and the account's own — the operator's too (plan A6,
+            #: lot 1, Codex adversarial review of 74749e88), its ids and names included
+            if s["id"] not in shown:
                 continue
             if store.simple(self.root, s["id"]):        # the four parts' Builder's (Trade Ideas, lot F)
                 #: THE LIBRARY'S STATES NOW (lot 4): the minute's page corrected at once after a follow or an archive
@@ -466,9 +466,14 @@ class Editor:
 
     # -- the library's acts (Strategies, lot 4): none reads or touches an order or a position ------------------------
     def _owner_only(self, ident, act: str) -> None:
+        """ONLY ITS OWNER (plan A6, lot 1): told so of a public strategy; any other not its own — never saved, archived —
+        answered as one that does not exist (Codex adversarial review of 74749e88)."""
+        from openinterests.research.momentum_breakout import idea_list
         try:
             if not store.owns(self.root, ident):
-                raise Refused(f"only its owner can {act} it: duplicate it to make your own")
+                if ident in idea_list.public(self.root):
+                    raise Refused(f"only its owner can {act} it: duplicate it to make your own")
+                raise Refused(f"no strategy {ident!r}")
         except store.StoreRefusal as exc:
             raise Refused(str(exc)) from None
 
@@ -525,9 +530,8 @@ class Editor:
         """WHAT THE OBSERVED VERSION PRODUCED since its observation started, newest first, each with its reasons
         in the Builder's words: a plan's passing criteria, or why a market it selected gave none."""
         self._owner()
-        from openinterests.research import activations
         from openinterests.research import observed as obs
-        o = activations.observation(self.root, ident)
+        o = store.observation(self.root, ident)
         if o is None:
             return {"observed": None, "records": []}
         rows = []
@@ -636,7 +640,7 @@ class Editor:
             raise Refused(why)
         try:
             if ident not in known:
-                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock), owner=store.USER)
+                store.create(self.root, ident=ident, name=name, rules=rules, now=_now(self.clock))
             else:
                 store.edit(self.root, ident, rules=rules, now=_now(self.clock))
                 if store.name(self.root, ident) != name:

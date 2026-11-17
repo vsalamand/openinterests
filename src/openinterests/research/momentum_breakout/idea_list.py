@@ -33,7 +33,8 @@ def followed(root) -> "list | None":
 
 # -- THE STORE'S ACCOUNT READINGS, READ AS FILES, ONE SOURCE (plan A3, lot 1): the store (`strategies.store`) answers by
 # -- these, and the account's part of a common page (`pages.account_part`) reads them without importing the package
-#: THE OWNER OF A STRATEGY IS ALWAYS A USER (`store.USER`); one written before the field is the user's
+#: THE OWNER OF A STRATEGY IS ALWAYS A USER (`store.USER`): `"user"` — or none, one written before the field — is the
+#: operator's (plan A6, lot 1); any other account's strategy names its address, lower-cased
 USER = "user"
 
 
@@ -44,20 +45,50 @@ def identities(root) -> list:
 
 
 def owner_of(identity: dict) -> str:
-    return identity.get("owner") or USER
+    """`USER` for the operator's, else the owning account's address, lower-cased."""
+    got = identity.get("owner") or USER
+    return got if got == USER else str(got).lower()
 
 
 def owner_asks(root) -> bool:
-    """THE STRATEGIES OF TODAY ARE THE CONFIGURED ACCOUNT'S (plan A2, lot L3; Vincent's, until each account's own in A6):
-    in « single » mode, always; in « session » mode, only when the account the request names is the trader's — another
-    account, or a request naming none, reads what a visitor reads (the published strategies and their ideas): no draft,
-    no unsaved strategy, no change. A process without a request names the trader's account."""
+    """THE ACCOUNT ASKING IS THE OPERATOR (plan A6, lot 1; `account_files.operator`): in « single » mode, always — the
+    configured account's, as today; in « session » mode, only the account `operator.json` names. Nobody asking — a
+    visitor, the common pages' pass (plan A3, lot 2) — is no one's, in « single » mode too."""
     from openinterests.account import request
     from . import account_files
-    #: NOBODY ASKING — A VISITOR, THE COMMON PAGES' PASS (plan A3, lot 2) — IS NO OWNER, in « single » mode too
     if account_files.nobody():
         return False
-    return request.is_trader(account_files.asking(root), root)
+    if request.mode() == request.SINGLE:
+        return True
+    who = account_files.asking(root)
+    try:
+        operator = account_files.operator(root)
+    except ValueError:                                  # a misconfiguration: nobody is the operator
+        return False
+    return isinstance(who, str) and operator is not None and who.lower() == operator
+
+
+def owns(root, identity: dict) -> bool:
+    """THE ACCOUNT ASKING OWNS THIS STRATEGY (plan A6, lot 1): the operator its `"user"` ones, any other account those
+    naming its address — nobody asking, none."""
+    got = owner_of(identity)
+    if got == USER:
+        return owner_asks(root)
+    from . import account_files
+    if account_files.nobody():
+        return False
+    who = account_files.asking(root)
+    return isinstance(who, str) and who.lower() == got
+
+
+def maker(root) -> "str | None":
+    """WHAT A STRATEGY THE ACCOUNT ASKING CREATES NAMES AS ITS OWNER: `USER` for the operator, else its address; None
+    when nobody asks — nothing is created then."""
+    if owner_asks(root):
+        return USER
+    from . import account_files
+    who = None if account_files.nobody() else account_files.asking(root)
+    return who.lower() if isinstance(who, str) and who else None
 
 
 def following(root) -> set:
@@ -90,8 +121,8 @@ def allowed(root) -> set:
 
 
 def owned(root) -> list:
-    """THE STORE'S STRATEGIES THE ACCOUNT ASKING OWNS (`store.owns`): the user's, for the store's account only."""
-    return sorted(s["id"] for s in identities(root) if owner_of(s) == USER) if owner_asks(root) else []
+    """THE STORE'S STRATEGIES THE ACCOUNT ASKING OWNS (`owns`)."""
+    return sorted(s["id"] for s in identities(root) if owns(root, s))
 
 
 def order(ideas, table: dict) -> list:
