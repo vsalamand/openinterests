@@ -77,6 +77,20 @@ def test_the_check_of_a_saved_strategy_says_its_produced_ideas_its_version_and_w
     assert "produced" not in ideas.check(tmp_path, {"fields": PREVIEW}, now_ms=C + 20 * 60_000)    # a new draft
 
 
+def test_a_check_is_never_published_and_lends_no_one_s_production_to_a_draft(tmp_path, monkeypatch):
+    """Plan A6, lot 4 (mandate §4.4, « Un aperçu n'est jamais publié »): a Check writes nothing to the ideas' book — its
+    ideas go to its author's answer alone —, and an id never saved gets no production, whoever's strategy it names."""
+    from openinterests.research.strategies import starting
+    _preview_root(tmp_path, monkeypatch, C + 20 * 60_000)
+    starting.install(tmp_path, now="2026-11-12T12:00:00.000Z")
+    book = tmp_path / ideas.DIR / ideas.FILE
+    before = book.read_bytes() if book.exists() else None
+    out = ideas.check(tmp_path, {"fields": PREVIEW, "id": "never-saved-x"}, now_ms=C + 20 * 60_000)
+    assert out["conditions"]["hold"] == 2 and "produced" not in out
+    assert (book.read_bytes() if book.exists() else None) == before
+    assert not (tmp_path / ideas.DIR / ideas.PENDING).exists()
+
+
 import pytest  # noqa: E402
 
 from tests.test_markets_columns_browser import browser  # noqa: E402,F401
