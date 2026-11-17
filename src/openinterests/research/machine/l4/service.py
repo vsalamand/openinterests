@@ -601,8 +601,9 @@ class Service:
             before = self._display
             self._display = True
             try:
-                #: AND EACH REGISTRY READ ONCE WHILE IT IS UNCHANGED (2026-11-04)
-                with registry.shared_reads():
+                #: AND EACH REGISTRY READ ONCE WHILE IT IS UNCHANGED (2026-11-04), EACH TRADER'S JOURNAL TOO (2026-11-17)
+                from ...momentum_breakout import market
+                with registry.shared_reads(), market.shared_lines():
                     yield
             finally:
                 self._display = before
