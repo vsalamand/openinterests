@@ -970,7 +970,9 @@ if(R0)O.refresh=function(d){var r=R0(K&&K.markets?nd(K,d):d);ask();return r;};
 if(window.oiInPlace){var IP=window.oiInPlace;window.oiInPlace=function(nw){if(K&&PG&&PG.swap)PG.swap(K,nw);var r=IP(nw);ask();return r;};}
 //: THE PAGE AS ITS SCRIPTS LEAVE IT: its prices the last read, its times in the device's (`oiTimes`)
 //: A VISITOR'S PAGE SIGNED IN MEANWHILE (Codex on 87f2e196): read anew, its Portfolio tab and its chip with it
-function own(p){if(NOBODY){location.reload();return;}K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
+//: ANOTHER ACCOUNT'S PART THAN THE ONE IN PLACE (Codex on 3611a104: a sign-in from another tab between two minutes): never
+//: put over what the page holds of the first — the page read anew
+function own(p){if(NOBODY||(K&&K.account!==p.account)){location.reload();return;}K=p;chip(p.chip);markets(p);if(PG&&PG.fill)PG.fill(p);first=false;off();if(window.oiRepaint)window.oiRepaint();
   if(window.oiTimes)window.oiTimes();}
 //: A SESSION ENDED AFTER ITS PART WAS PUT IN PLACE (Codex on cda38df1): the page everybody's again, read anew — nothing of
 //: the account stays, nor is put back by the minute

@@ -255,7 +255,11 @@ class Editor:
         #: THE OWNER'S STRATEGIES NEVER SAVED, rows for the library everybody reads (plan A3, lot 2)
         from . import library
         rows = library.own_rows(self.root)
-        return {"strategies": out, "library": lib, **({"rows": {"library": rows}} if rows else {})}
+        #: THE ACCOUNT IT ANSWERS FOR (plan A3, lot 2; Codex on 3611a104): the page never puts it beside another's part
+        from openinterests.research.momentum_breakout import account_files
+        who = account_files.asking(self.root)
+        return {"strategies": out, "library": lib, **({"rows": {"library": rows}} if rows else {}),
+                "account": who.lower() if isinstance(who, str) else None}
 
     def _owner(self) -> None:
         """A STRATEGY'S DRAFT, ITS PREVIEW, ITS SCANS AND WHAT IT PRODUCED ARE ITS OWNER'S (plan A2, lot L3): not found

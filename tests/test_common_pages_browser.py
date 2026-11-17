@@ -270,3 +270,43 @@ def test_library_follows_are_the_latest_part_s_never_the_first_catalogue_s(tmp_p
     p.wait_for_function(f"document.querySelector('.slr[data-sid=\"{other}\"]').dataset.followed==='1'", timeout=8000)
     p.wait_for_timeout(300)
     assert p.get_attribute(f'.slr[data-sid="{other}"] [data-follow]', "aria-pressed") == "true"
+
+
+#: AN OWNER'S STRATEGY NEVER SAVED, ITS ROW AS THE EDITOR GIVES IT TO ITS OWNER (`library.own_rows`)
+UNSAVED_ROW = ('<div class="slr" data-sid="zz-own" data-followed="0" data-mine="1" data-href="strategies/zz-own/">'
+               '<span class="sln"><a href="strategies/zz-own/">Zz owner only</a></span></div>')
+
+
+@pytest.mark.parametrize("first", ["part", "catalogue"])
+def test_another_account_never_gets_the_owner_s_rows_whatever_answers_first(tmp_path, browser, first):
+    """Codex on 3611a104: the editor answered for the owner, the part for another account (a sign-in between the two
+    requests): the owner's rows never shown to it."""
+    s = Scene(tmp_path)
+    s.catalogue = {"strategies": [], "library": {}, "rows": {"library": UNSAVED_ROW}, "account": "0x" + "ee" * 20}
+    s.hold_part, s.hold_catalogue = first == "catalogue", first == "part"
+    p = s.open(browser, path="strategies/library/", watch=False)
+    p.wait_for_timeout(500)
+    s.hold_part = s.hold_catalogue = False
+    s.release()
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert "Zz owner only" not in p.content()
+
+
+def test_another_account_s_part_between_two_minutes_reads_the_page_anew(tmp_path, browser):
+    """Codex on 3611a104: A's part in place, B's at the next minute (signed in from another tab): never B's part over
+    what A's page holds — the page read anew."""
+    s = Scene(tmp_path)
+    s.catalogue = {"strategies": [], "library": {}, "rows": {"library": UNSAVED_ROW}, "account": ADDR}
+    p = s.open(browser, path="strategies/library/", clock=True, watch=False)
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert "Zz owner only" in p.content()
+    p.evaluate("window.__kept = 1")
+    s.catalogue = {"strategies": [], "library": {}, "account": "0x" + "b7" * 20}
+    s.answer = (200, dict(PART, account="0x" + "b7" * 20))
+    p.clock.run_for(61_000)
+    p.wait_for_function("window.__kept === undefined", timeout=8000)
+    _filled(p)
+    p.wait_for_timeout(300)
+    assert "Zz owner only" not in p.content()
