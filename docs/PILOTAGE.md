@@ -248,6 +248,20 @@ jours, avant de reprendre les stratégies.
   ordres tenus par Hyperliquid ; il autorise la construction de ses deux chantiers, jamais un essai signé, un ordre
   Mainnet ni une ouverture ; premier checkpoint réservé : UX-B1 ; son complément 3.1 — parité fonctionnelle, stratégies
   personnelles publiables, 8 950 – 16 000 lignes au total — **ratifié le 2026-11-16** à la tête `d3149c86` (#1356) ;
+  amendement 3.2 (décisions UX-B1 : arrivée sur Markets, profil public, aide de la limite, aucun quota visible, notre
+  fenêtre « Connect », toast et bandeau) **ratifié le 2026-11-16** (#1363). **UX-B1 validé** le 2026-11-16 (v3,
+  `openinterests-reviews/57…/ux-b1`) ; design system ratifié (#1360). **Construit, mergé et déployé sur Testnet
+  (2026-11-16/17)** : l'empreinte des ordres refuse un fichier absent (#1359) ; la connexion côté serveur (#1364) ;
+  « le compte comme donnée » — compte par requête (#1362), fichiers sous l'adresse avec la migration jouée sur le VPS
+  (#1366, 591 fichiers), routes par session en modes « single »/« session » (#1367) ; A3 lots 1 et 4a — la part du
+  compte par sa route, le comptage des lectures des pages (#1368, #1369) ; A5 lot L1 — les routes de connexion et les
+  en-têtes d'encadrement (#1370). Chaque lot : plan revu par Fable, revue adverse Codex jusqu'à convergence. **En
+  attente de Vincent** : le budget des postes (A2 ≈ 3 100 lignes réelles, A3 680 – 1 020, A5 2 240 – 2 720, charge
+  simulée 810 – 1 300, contre les enveloppes du mandat) ; `wagmi` ou le module sans bibliothèque, après une séance
+  d'essai avec ses wallets ; le poste « pages de compte par session » (Portfolio, Settings… pour un autre compte) ; le
+  plafond de lectures des pages après le rapport du comptage ; les sources fixes de la passe des faits ; le partage du
+  budget de lectures entre la copie Testnet et la bêta. Plans : `openinterests-reviews/57…/a2-compte-donnee`, `a3-rendu-commun`,
+  `a5-connexion`, `a8-charge-simulee` ;
 - toujours ouverts : « Close above B » dans « + Add » de Confirmation
   (#1330).
 
