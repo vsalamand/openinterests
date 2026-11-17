@@ -23,8 +23,9 @@ import http.client
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-#: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3)
-FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site")
+#: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3); and the
+#: account a page was drawn for, which the desk compares with the session's (lot L3)
+FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site", "X-OI-Account")
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
@@ -225,7 +226,11 @@ class Handler(SimpleHTTPRequestHandler):
         if status == 204:
             return False
         status = status if status in (401, 403) else 503
-        data = f"<!doctype html><title>{status}</title><p>Not available.".encode()
+        #: FOR WANT OF A SESSION, OUR SCRIPT WITH IT (plan A5, lot L3, I6; `routes.refused_page`, which this server, importing
+        #: nothing of ours, says again): arrived by a link from another site, the cookie was not sent — asked, and back
+        data = (f'<!doctype html><html data-oi-arrive><base href="/"><title>{status}</title><p>Not available.'
+                '<script src="oi.js"></script>' if status == 401
+                else f"<!doctype html><title>{status}</title><p>Not available.").encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
