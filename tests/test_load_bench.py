@@ -132,6 +132,9 @@ def test_the_fake_answers_what_the_code_reads_and_refuses_the_unknown(tmp_path):
     assert n == 9 and not account and rows[0]["c"] == "1.5" and rows[-1]["t"] == T0 + 3 * H
     assert fake.info(fake.Market(tmp_path), body)[0] == rows                  # the walk is the same at a fixed seed
     assert fake.info(m, {"type": "clearinghouseState", "user": bench.address(1)})[2] is True
+    page = fake.trades(m, "BTC-USD", 0, T0)
+    assert len(page) == 1000 and page[0]["trade_id"] == T0 // 1000 and page[0]["price"] == "81000.0"
+    assert fake.trades(m, "BTC-USD", page[-1]["trade_id"], T0)[0]["trade_id"] == page[-1]["trade_id"] - 1
     for unknown in ({"type": "exchange"}, {"type": "vaultDetails"}):
         with pytest.raises(KeyError):
             fake.info(m, unknown)
@@ -248,3 +251,19 @@ def test_the_worst_minute_rolls_and_the_snapshot_id_covers_every_file(tmp_path):
             info.size = len(body)
             t.addfile(info, io.BytesIO(body))
     assert snapshot.manifest(tmp_path / "2.tar")["sha256"] != one
+
+
+def test_the_spot_collector_sums_the_fakes_trades(tmp_path):
+    from urllib.parse import parse_qs, urlsplit
+    from openinterests.market.spot import coinbase_trades as cb
+    m = fake.Market(_fixtures(tmp_path))
+    clock = {"now": T0 + 30_000}
+
+    def get(url):
+        u = urlsplit(url)
+        return fake.trades(m, u.path.split("/")[2], int(parse_qs(u.query).get("after", ["0"])[0]), clock["now"])
+    first = cb.poll(tmp_path / "spot", "BTC-USD", now_ms=clock["now"], get=get, sleep=lambda _s: None)
+    clock["now"] += 2 * H
+    later = cb.poll(tmp_path / "spot", "BTC-USD", now_ms=clock["now"], get=get, sleep=lambda _s: None)
+    assert first["records"] == [] and later["error"] is None and later["records"]
+    assert later["records"][0]["trades"] == 3600

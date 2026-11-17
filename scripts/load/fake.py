@@ -19,6 +19,7 @@ import re
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -143,12 +144,27 @@ def outside(market: Market, host: str, path: str, query: dict):
     if host == "api.binance.com" and path.endswith("/depth"):
         return {"lastUpdateId": 1, "bids": [], "asks": []}
     if host == "api.exchange.coinbase.com" and path.endswith("/trades"):
-        return []
+        return trades(market, path.split("/")[2], int(query.get("after", ["0"])[0]), int(time.time() * 1000))
     if host == "api.exchange.coinbase.com" and path.endswith("/book"):
         return {"bids": [], "asks": [], "sequence": 1}
     if host == "api.coinbase.com" and "/candles" in path:
         return {"candles": []}
     raise KeyError(f"{host}{path}")
+
+
+#: THE SPOT COLLECTOR'S TRADES, synthetic: one a second for every product, ids following the clock, so that each poll
+#: has its pages to read, sum and write — said in the report, never taken for Coinbase's own rates
+TRADES_PER_S = 1
+
+
+def trades(market: Market, product: str, after: int, now_ms: int) -> list:
+    """Coinbase's `/products/<p>/trades`: the 1 000 latest, or those before `after`, newest first."""
+    top = now_ms // 1000 * TRADES_PER_S
+    hi = min(top, after - 1) if after else top
+    mark = market.capture["ctx"].get(product.split("-")[0], [None, "1.0"])[1]
+    return [{"trade_id": i, "side": "sell" if i % 2 else "buy", "size": "0.01", "price": mark,
+             "time": datetime.fromtimestamp(i / TRADES_PER_S, timezone.utc).isoformat(timespec="milliseconds")
+             .replace("+00:00", "Z")} for i in range(hi, max(hi - 1000, 0), -1)]
 
 
 def server(market: Market, registry: Path, *, port: int, latency: float) -> ThreadingHTTPServer:
