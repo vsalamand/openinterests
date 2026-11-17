@@ -2,9 +2,10 @@
 
 A session opens only after `siwe.SignIn.verify` has recovered the address from a wallet signature, and it is bound to
 that address (EIP-4361: « sessions MUST be bound to the address »). The server never believes an address sent by the
-page: a route learns who asks from `account_of` alone. Three gestures stay distinct (§5): signing out closes ONE
-session (`close`); an account change, a wallet disconnect or a network change in the wallet closes EVERY session of
-the address (`close_all`); revoking the trading agent is a wallet signature on Hyperliquid, not done here.
+page: a route learns who asks from `account_of` alone. Signing out, an account change, a wallet disconnect or a network
+change in the wallet close THIS browser's session (`close`, through the sign-out route, plan A5 §4.1: « ferment LA
+session », §4.2) — a session of another device has no reason to end; « sign out everywhere », in Settings, closes every
+session of the address (`close_all`); revoking the trading agent is a wallet signature on Hyperliquid, not done here.
 
 The token is opaque (`secrets.token_urlsafe`), handed to the browser once in an HttpOnly cookie; only its SHA-256 is
 written, so a read of the file opens no session. One JSON file, written atomically (temp file + `os.replace`, mode
@@ -66,12 +67,12 @@ class SessionStore:
         self._lockfile = self.path.with_name(self.path.name + ".lock")
 
     @contextmanager
-    def _locked(self):
+    def _locked(self, *, wait: bool = True):
         """The whole read-change-write under one `flock`: two opens of the lock file exclude each other, in one
-        process too (each call opens its own descriptor). Never nested."""
+        process too (each call opens its own descriptor). Never nested. `wait=False`: BlockingIOError when taken."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._lockfile.open("a") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
+            fcntl.flock(f, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
             try:
                 yield
             finally:
@@ -131,23 +132,29 @@ class SessionStore:
         live = record.get("expires", 0) > now
         if live and now - record.get("seen", 0) < SEEN_EVERY_S:
             return record["address"]
-        with self._locked():
-            try:
-                doc = self._load()
-            except StoreUnreadable:
-                return None
-            #: THE EXPIRY JUDGED NOW, after the lock: a request that waited for it is judged when it got it, never
-            #: when it asked (Codex adversarial review of 6c7b3ba9)
-            now = self.clock()
-            record = doc.get(key)
-            if not isinstance(record, dict):
-                return None
-            if record.get("expires", 0) <= now:
-                self._save(self._live(doc, now))
-                return None
-            record["seen"] = int(now)
-            self._save(doc)
-            #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
+        try:
+            #: NEVER WAITED FOR (Codex adversarial review of e89c8cd7): a writer holding the lock would hold every request
+            with self._locked(wait=False):
+                try:
+                    doc = self._load()
+                except StoreUnreadable:
+                    return None
+                #: THE EXPIRY JUDGED NOW, after the lock: a request that waited for it is judged when it got it, never
+                #: when it asked (Codex adversarial review of 6c7b3ba9)
+                now = self.clock()
+                record = doc.get(key)
+                if not isinstance(record, dict):
+                    return None
+                if record.get("expires", 0) <= now:
+                    self._save(self._live(doc, now))
+                    return None
+                record["seen"] = int(now)
+                self._save(doc)
+                #: AND AGAIN AFTER THE WRITE: a write that spans the expiry never lets it pass (Codex review of 82631443)
+                return record["address"] if record.get("expires", 0) > self.clock() else None
+        except OSError:
+            #: THE REFRESH IS BEST EFFORT (Codex adversarial review of e82c3a9a): a lock taken or denied, a write failed,
+            #: never holds nor aborts the request that asked — the session as read, its expiry judged now
             return record["address"] if record.get("expires", 0) > self.clock() else None
 
     def close(self, token) -> bool:
@@ -161,9 +168,27 @@ class SessionStore:
                 self._save(self._live(doc, self.clock()))
             return gone is not None
 
+    def close_if(self, token, address) -> "str | None":
+        """SIGN-OUT, CONDITIONAL (plan A5 §4.1, B1), in one lock: the live session of `token` ends only if it is
+        `address`'s. Its address — closed, or another's left open —; None if `token` names no live session;
+        StoreUnreadable when the store cannot say (never read as « no session »)."""
+        address = address_of(address)
+        if not isinstance(token, str) or not token:
+            return None
+        with self._locked():
+            doc = self._load()
+            record = doc.get(digest(token))
+            if not isinstance(record, dict) or record.get("expires", 0) <= self.clock():
+                return None
+            if record.get("address") == address:
+                del doc[digest(token)]
+                self._save(self._live(doc, self.clock()))
+            return record.get("address")
+
     def close_all(self, address) -> int:
-        """Every session of `address` ends — sign out everywhere, and what an account change, a disconnect or a
-        network change in the wallet triggers (§4.2). Other addresses keep theirs. The number closed."""
+        """Every session of `address` ends — « sign out everywhere », in Settings (plan A5 §4.1); an account change, a
+        disconnect or a network change in the wallet closes this browser's only (`close`). Other addresses keep theirs.
+        The number closed."""
         address = address_of(address)
         with self._locked():
             doc = self._load()

@@ -53,6 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+from openinterests.account.routes import ME_PATH, POSTS as ACCOUNT_POSTS
 from openinterests.research.momentum_breakout import account_files
 from openinterests.research.momentum_breakout.account_files import mine
 
@@ -193,12 +194,12 @@ def _routes() -> dict:
     from openinterests.account.request import MARKET, OWN, TRADER
     get = {**dict.fromkeys((ASSET_PAGE_PATH, ASSET_VIEW_PATH, ASSET_PATH, STATE_PATH, PAGES_PATH), TRADER),
            **dict.fromkeys((RISK_PAGE_PATH, STEPS_PATH, WARM_PATH, COLUMNS_PATH, PANE_PATH, PART_PATH), OWN),
-           asset_page_facts_path(): MARKET}
+           asset_page_facts_path(): MARKET, ME_PATH: MARKET}
     post = {**dict.fromkeys((ALLOCATED_PATH, RISK_PATH, DRAWDOWN_PATH, NOTIFICATIONS_PATH, COLUMNS_PATH, SCOPE_PATH),
                             OWN),
             **dict.fromkeys((PLACE_ASSET_PATH, APPROVE_ASSET_PATH, CANCEL_ASSET_PATH, MODIFY_PREVIEW_PATH,
                              MODIFY_ORDER_PATH, MODIFY_STATUS_PATH, MOVE_STATUS_PATH, LEAVE_PATH, PREPARE_PATH,
-                             *("/api/" + p for p in PRESSES)), TRADER)}
+                             *("/api/" + p for p in PRESSES)), TRADER), **dict.fromkeys(ACCOUNT_POSTS, MARKET)}
     return {**{("GET", p): k for p, k in get.items()}, **{("POST", p): k for p, k in post.items()}}
 
 
@@ -443,6 +444,8 @@ def _sent_at_once(proposition) -> bool:
 class Desk:
     """The web's view of a plan's decision and its three presses, over the
     approval service (`service`): its responder, registries, prices."""
+    #: THE SIGN-IN (plan A5, lot L1), built by `serve` in « session » mode; none in « single » mode
+    signin = None
 
     def __init__(self, service, sessions: Sessions):
         self.service, self.sessions = service, sessions
@@ -3134,8 +3137,23 @@ def _handler(desk: Desk):
             self.end_headers()
             self.wfile.write(data)
 
+        def _account(self, path, body=None):
+            """The sign-in's routes (plan A5, lot L1; `openinterests.account.routes`)."""
+            from openinterests.account import request, routes
+            status, out, headers = routes.answer(path, self.headers, body or {}, desk.signin,
+                                                 request.store(desk.service._momentum))
+            data = b"" if out is None else json.dumps(out).encode()
+            self.send_response(status)
+            for k, v in [("Cache-Control", "no-store"), *headers, *([("Content-Type", "application/json")] if data else [])]:
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def _get(self):
             url = urlparse(self.path)
+            if url.path == ME_PATH:
+                return self._account(url.path)
             if url.path == PAGES_PATH:
                 #: VOUCHED FOR IN « SESSION » MODE ONLY (Codex adversarial review of aa3c993d): a desk left in « single »
                 #: mode beside a « session » dashboard would answer everyone; else, this request's account is the one
@@ -3258,7 +3276,7 @@ def _handler(desk: Desk):
             import contextlib
             #: A PLAN CHANGE IS A DISPLAY (2026-11-04: 0.36–0.76 s, Testnet read afresh under the press lock): it keeps the
             #: draft and shows the block — nothing sent; the press verifies the figures again (§0septies.2)
-            if urlparse(self.path).path == PREPARE_PATH:
+            if urlparse(self.path).path in (PREPARE_PATH, *ACCOUNT_POSTS):
                 return self._post()
             scope = getattr(desk.service, "press_reads", None)
             with (scope() if scope else contextlib.nullcontext()):
@@ -3269,6 +3287,8 @@ def _handler(desk: Desk):
             if self.headers.get(HEADER) != "1":
                 return self._send(403, {"say": "Refused."})
             body = self._body()
+            if url.path in ACCOUNT_POSTS:
+                return self._account(url.path, body)
             if url.path == ALLOCATED_PATH:
                 return self._send(*desk.set_allocated(body.get("amount")))
             if url.path == RISK_PATH:
@@ -3337,8 +3357,11 @@ def _profiled(what: str, call):
 
 def serve(desk: Desk, port: int) -> ThreadingHTTPServer:
     """The API on 127.0.0.1:`port`, in a daemon thread — refused at its start with an account mode it does not know."""
-    from openinterests.account import request
-    request.mode()
+    from openinterests.account import request, routes
+    #: IN « SESSION » MODE, NO START WITHOUT ITS SIGN-IN (plan A5 §4.1): OI_PUBLIC_ORIGIN and the Ethereum library.
+    #: Only test code, in its own process, sets one before (the strict test table, plan A5 §8, I3)
+    if request.mode() == request.SESSION and desk.signin is None:
+        desk.signin = routes.signin()
     server = ThreadingHTTPServer(("127.0.0.1", port), _handler(desk))
     threading.Thread(target=server.serve_forever, name="web-decide", daemon=True).start()
     log.info("web decisions on 127.0.0.1:%s", port)

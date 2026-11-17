@@ -281,9 +281,9 @@ def test_expiry_is_judged_after_the_lock_not_before(store, clock, monkeypatch):
     real = store._locked
 
     @contextmanager
-    def slow_lock():
+    def slow_lock(**kw):
         clock.t += 2                               # another writer held the lock past the expiry
-        with real():
+        with real(**kw):
             yield
     monkeypatch.setattr(store, "_locked", slow_lock)
     assert store.resolve(token) is None

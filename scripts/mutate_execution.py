@@ -6492,8 +6492,8 @@ ORDER_PATH_MUTATIONS = [
         return None, 409"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: the dashboard forwards without saying its account mode",
-     "old": """                      headers={**{k: self.headers[k] for k in FORWARDED if self.headers.get(k)}, MODE_HEADER: _mode()})""",
-     "new": """                      headers={k: self.headers[k] for k in FORWARDED if self.headers.get(k)})"""},
+     "old": """                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode()})""",
+     "new": """                      headers=self._relayed(FORWARDED))"""},
     {"property": "TN-permanent", "file": "src/openinterests/account/request.py",
      "what": "L3: another account's session is served the trader's routes",
      "old": """    if kind == TRADER and not is_trader(who, root):""", "new": """    if False:"""},
@@ -6617,7 +6617,7 @@ ORDER_PATH_MUTATIONS = [
      "new": """            static = "/portfolio/risk/" + (m.group(1) or "")"""},
     {"property": "TN-permanent", "file": "scripts/machine/dashboard_server.py",
      "what": "L3: a page of Strategies is asked of the editor without the request's session",
-     "old": """                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
+     "old": """                      headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})
             r = c.getresponse()
             data = r.read()""", "new": """                      headers={MODE_HEADER: _mode()})
             r = c.getresponse()
@@ -6660,6 +6660,61 @@ ORDER_PATH_MUTATIONS = [
      "what": "A3-1: a follow of a strategy the account may not see is said back in its part",
      "old": """sorted(idea_list.following(root) & idea_list.visible(root))""",
      "new": """sorted(idea_list.following(root))"""},
+    # -- plan A5, lot L1: the sign-in's routes (`tests/test_account_routes.py`) ----------------------------------------
+    *({"property": "TN-permanent", "file": f, "what": "A5-L1: " + what, "old": old, "new": new} for f, what, old, new in (
+        ("src/openinterests/account/routes.py", "a sign-in POST from another site's Origin is served",
+         """    return (headers.get_all("Origin") or []) == [origin] and sites""", """    return sites"""),
+        ("src/openinterests/account/routes.py", "a sign-in POST the browser says cross-site is served",
+         """ == [origin] and sites in ([], ["same-origin"])""", """ == [origin]"""),
+        ("src/openinterests/account/routes.py", "the session presented at verify stays open (fixation)",
+         """            for token in tokens:""", """            for token in ():"""),
+        ("src/openinterests/account/sessions.py", "a stale sign-out closes the session another tab opened (B1)",
+         """            if record.get("address") == address:
+                del doc""", """            if True:
+                del doc"""),
+        ("src/openinterests/account/routes.py", "a stale sign-out answers 204, as if its session had ended (B1)",
+         """        if owner is not None and owner != shown:""", """        if False:"""),
+        ("src/openinterests/account/sessions.py", "a sign-out of the session's own address leaves it open",
+         """                del doc[digest(token)]
+                self._save""", """                pass
+                self._save"""),
+        ("src/openinterests/account/routes.py", "two session cookies: the first is signed out, 204 (security review)",
+         """        if len(tokens) > 1:""", """        if False:"""),
+        ("src/openinterests/account/sessions.py", "an unreadable store is read as no session at sign-out: 204",
+         """            doc = self._load()
+            record = doc.get(digest(token))""", """            try:
+                doc = self._load()
+            except StoreUnreadable:
+                return None
+            record = doc.get(digest(token))"""),
+        ("src/openinterests/account/sessions.py", "a seen refresh waits for a writer's lock: every request held (Codex)",
+         """            with self._locked(wait=False):""", """            with self._locked():"""),
+        ("src/openinterests/account/sessions.py", "a seen refresh locked out escapes every route's account (Codex)",
+         """        except OSError:
+            #: THE REFRESH IS BEST EFFORT""", """        except ImportError:
+            #: THE REFRESH IS BEST EFFORT"""),
+        ("src/openinterests/account/routes.py", "a session store locked out or unwritable escapes the route (Codex)",
+         """    except (sessions.StoreUnreadable, OSError):""", """    except sessions.StoreUnreadable:"""),
+        ("src/openinterests/account/routes.py", "a sign-out answer deletes the cookie, a newer session's too (Codex)",
+         """        return 204, None, []""", """        return 204, None, [("Set-Cookie", sessions.clear_cookie())]"""),
+        ("src/openinterests/account/routes.py", "the sign-in routes answer in single mode",
+         """    if request.mode() != request.SESSION or signin is None:""", """    if signin is None:"""),
+        ("src/openinterests/account/routes.py", "verify opens a session for the message's address, unsigned",
+         """                token, address = siwe.sign_in(signin, store, body.get("message"), body.get("signature"))""",
+         """                address = sessions.address_of(re.search("0x[0-9a-fA-F]{40}", str(body.get("message")))[0])
+                token = store.open(address, chain_id=1)"""),
+        ("src/openinterests/account/routes.py", "session mode starts without the Ethereum library",
+         """    import eth_account  # noqa: F401""", """    pass"""),
+        ("src/openinterests/account/routes.py", "session mode starts on any public origin",
+         """    if not _ORIGIN.fullmatch(got):""", """    if not got:"""),
+        ("src/openinterests/research/momentum_breakout/web_decide.py", "session mode starts without its sign-in",
+         """    if request.mode() == request.SESSION and desk.signin is None:""", """    if False:"""),
+        ("scripts/machine/dashboard_server.py", "the dashboard relays neither Origin nor Sec-Fetch-Site",
+         """"X-OI-Decide", "Origin", "Sec-Fetch-Site")""", """"X-OI-Decide")"""),
+        ("scripts/machine/dashboard_server.py", "a header sent twice is relayed by its first value (Codex)",
+         """        got = {k: self.headers.get_all(k) for k in names}""", """        got = {k: [self.headers[k]] for k in names if self.headers.get(k)}"""),
+        ("scripts/machine/dashboard_server.py", "a response carries no framing headers",
+         """        for k, v in FRAMING:""", """        for k, v in ():"""))),
     # -- plan A3, lot 4a: the pages' reads counted per network, never waited for (`tests/test_page_reads_counted.py`) --
     {"property": "TN-permanent", "file": "src/openinterests/research/momentum_breakout/candles.py",
      "what": "A3-4a: a page read waits on the budget (count turned into spend)",

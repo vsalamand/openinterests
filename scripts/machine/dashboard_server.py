@@ -23,7 +23,8 @@ import http.client
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide")
+#: `Origin` and `Sec-Fetch-Site` too: the sign-in's POSTs come from our own pages only (plan A5, lot L1, §4.3)
+FORWARDED = ("Cookie", "Content-Type", "X-OI-Decide", "Origin", "Sec-Fetch-Site")
 RETURNED = ("Content-Type", "Set-Cookie", "Cache-Control")
 #: THE PAGES TRAVEL COMPRESSED (Vincent, 2026-11-04: « le poids des pages »): Markets weighs 805 KB and an asset's page
 #: 720 KB, almost all of it JSON text gzip divides by about ten — compressed when the browser accepts it, above 1 KB
@@ -46,6 +47,15 @@ PAGES_PATH = "/api/account/pages"
 #: chip and menu on each, its positions, follows and trades on some (Codex adversarial review of 6a673f63) —, Markets,
 #: Ideas and the library included until A3 renders them without an account; and every other file (a scan, a chart…)
 PUBLIC = re.compile(r"oi\.css|oi\.js|search\.json")
+#: ON EVERY RESPONSE, IN EVERY MODE (plan A5, lot L1, §4.3): no page of ours framed by another site — Strategies' sheet
+#: is a frame of our own origin —, no plug-in, no other base nor form target. The scripts' policy is only reported
+#: (twenty inline scripts today): applied to the pages that sign, with « Enable trading »
+FRAMING = (("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"),
+           ("X-Frame-Options", "SAMEORIGIN"),
+           ("Content-Security-Policy-Report-Only",
+            "script-src 'self'; connect-src 'self' https://api.hyperliquid.xyz wss://api.hyperliquid.xyz "
+            "https://api.hyperliquid-testnet.xyz wss://api.hyperliquid-testnet.xyz https://api.binance.com "
+            "https://api.exchange.coinbase.com; img-src 'self' data: https://app.hyperliquid.xyz"))
 
 
 def _mode() -> str:
@@ -114,6 +124,13 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         return
 
+    def _relayed(self, names) -> dict:
+        """EVERY VALUE OF EACH HEADER NAMED, never its first only (Codex adversarial review of 77cb55b1: two session
+        cookies reached the desk as one): the cookies joined as one Cookie header, any other header's values by a comma
+        — two Origins are never one."""
+        got = {k: self.headers.get_all(k) for k in names}
+        return {k: ("; " if k == "Cookie" else ", ").join(v) for k, v in got.items() if v}
+
     def _forward(self, method, fallback=None):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if 0 < n <= 4096 else None
@@ -122,7 +139,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=120 if port == self.strategies_port else 20)
             c.request(method, self.path, body=body,
-                      headers={**{k: self.headers[k] for k in FORWARDED if self.headers.get(k)}, MODE_HEADER: _mode()})
+                      headers={**self._relayed(FORWARDED), MODE_HEADER: _mode()})
             r = c.getresponse()
             data, status = r.read(), r.status
             headers = [(k, r.getheader(k)) for k in RETURNED if r.getheader(k)]
@@ -155,7 +172,7 @@ class Handler(SimpleHTTPRequestHandler):
             c = http.client.HTTPConnection("127.0.0.1", self.strategies_port, timeout=STRATEGY_PAGE_TIMEOUT_S)
             #: WITH THE REQUEST'S SESSION (plan A2, lot L3): the editor renders the page for its account
             c.request("GET", "/api/strategies/page?path=" + quote(re.split(r"[?#]", self.path, maxsplit=1)[0]),
-                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
+                      headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})
             r = c.getresponse()
             data = r.read()
         except (OSError, http.client.HTTPException):
@@ -194,7 +211,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             c = http.client.HTTPConnection("127.0.0.1", self.api_port, timeout=20)
             c.request("GET", PAGES_PATH,
-                      headers={**{k: self.headers[k] for k in ("Cookie",) if self.headers.get(k)}, MODE_HEADER: _mode()})
+                      headers={**self._relayed(("Cookie",)), MODE_HEADER: _mode()})
             r = c.getresponse()
             r.read()
             status = r.status
@@ -265,6 +282,8 @@ class Handler(SimpleHTTPRequestHandler):
         #: the pages are re-rendered each minute, so a browser asks again each visit — a 304 when unchanged
         if not self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store" if self._no_store else "no-cache")
+        for k, v in FRAMING:
+            self.send_header(k, v)
         super().end_headers()
 
     def do_GET(self):

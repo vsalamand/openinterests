@@ -118,8 +118,6 @@ class SignIn:
     def challenge(self, address, chain_id: int) -> str:
         """The EIP-4361 message for `address` to sign on `chain_id`, its nonce issued and kept with it. The address
         is written EIP-55 as the standard requires; it proves nothing until a signature by it comes back."""
-        from eth_utils import to_checksum_address
-
         address = address_of(address)
         if isinstance(chain_id, bool) or not isinstance(chain_id, int) or chain_id not in self.chain_ids:
             raise ValueError(f"chain {chain_id!r} is not accepted")
@@ -129,7 +127,7 @@ class SignIn:
         def make(nonce: str) -> str:
             built.append("\n".join([
                 f"{self.domain} wants you to sign in with your Ethereum account:",
-                to_checksum_address(address),
+                self._checksum(address),
                 "",
                 STATEMENT,
                 "",
@@ -175,7 +173,7 @@ class SignIn:
         # nonce's end above is the expiry check.
         if message != text:
             raise Refused("altered")
-        signer = _recover(message, signature)
+        signer = self._recover(message, signature)
         if signer.lower() != m["address"].lower():
             raise Refused("signer")
         return signer.lower(), int(m["chain"])
@@ -183,6 +181,15 @@ class SignIn:
     def verify(self, message, signature) -> str:
         """The lower-case address that signed `message`, or Refused."""
         return self.proof(message, signature)[0]
+
+    #: THE TWO CALLS TO THE ETHEREUM LIBRARY, methods so that test code alone — never an environment variable, an
+    #: argument or a file — replaces them in its own process (the strict test table, plan A5 §8, I3)
+    def _checksum(self, address: str) -> str:
+        from eth_utils import to_checksum_address
+        return to_checksum_address(address)
+
+    def _recover(self, message: str, signature) -> str:
+        return _recover(message, signature)
 
 
 #: THE ORDER OF THE secp256k1 CURVE
