@@ -524,8 +524,9 @@ class Judge:
         self.book, self.cap, self.bases = recover(root), None, None
         self.born, self.ended = [], []
         #: the instant of the last market whose change the book file lacks (None: it lacks none); the ideas the file
-        #: leaves out of the book — none, as just read
-        self.due, self.gone = None, frozenset()
+        #: leaves out of the book — none, as just read; whether the next market writes the book whatever it changed (a
+        #: market failed midway, or a write refused: as when the book was written after each market)
+        self.due, self.gone, self.behind = None, frozenset(), False
 
     def _capture(self, t: int):
         from openinterests.research.momentum_breakout import columns
@@ -543,7 +544,11 @@ class Judge:
     def __call__(self, coin: str, r: ev.Reading, got: dict, t: int) -> None:
         def sz():
             return ((self.sizes() if callable(self.sizes) else self.sizes) or {}).get(coin)
-        out = update(self.book, self.docs, r, self.row(coin, got, t), sz=sz, now_ms=t)
+        try:
+            out = update(self.book, self.docs, r, self.row(coin, got, t), sz=sz, now_ms=t)
+        except Exception:
+            self.behind = True                          # the book may have changed before the failure
+            raise
         self.born += out["born"]
         self.ended += out["ended"]
         if not (out["born"] or out["ended"] or out["why"]):
@@ -560,7 +565,7 @@ class Judge:
             f.write(b"\n" + json.dumps(rec, separators=(",", ":")).encode())
         self.due = int(t)
         #: THE IDEAS THE PAGES READ, AS AFTER EACH MARKET BEFORE: written at once when one is born, ends or is forgotten
-        if out["born"] or out["ended"] or forgotten(self.book, now_ms=self.due) != self.gone:
+        if out["born"] or out["ended"] or self.behind or forgotten(self.book, now_ms=self.due) != self.gone:
             self.flush()
 
     def flush(self) -> None:
@@ -568,9 +573,10 @@ class Judge:
         instant (`save`) —, then the records pending dropped."""
         if self.due is None:
             return
+        self.behind = True                              # until written
         save(self.root, self.book, now_ms=self.due)
         self.gone = forgotten(self.book, now_ms=self.due)
-        self.due = None
+        self.due, self.behind = None, False
         _pending(self.root).unlink(missing_ok=True)
 
 

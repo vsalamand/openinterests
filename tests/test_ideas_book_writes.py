@@ -56,12 +56,16 @@ def _file(root) -> bytes:
     return (Path(root) / ideas.DIR / ideas.FILE).read_bytes()
 
 
-def _former(root) -> list:
+def _former(root, update=None) -> list:
     """THE FORMER JUDGE, as it was (`Judge.__call__` before this lot): the book written whole after each market that
-    changed something or said why; the file after each market."""
+    changed something or said why — a market that failed, none —; the file after each market."""
     book, files = ideas.load(root), []
     for coin, r, row, t in _markets():
-        out = ideas.update(book, DOCS, r, row, sz=2, now_ms=t)
+        try:
+            out = (update or ideas.update)(book, DOCS, r, row, sz=2, now_ms=t)
+        except RuntimeError:
+            files.append(_file(root))
+            continue
         if out["born"] or out["ended"] or out["why"]:
             ideas.save(root, book, now_ms=t)
         files.append(_file(root))
@@ -119,6 +123,30 @@ def test_a_pass_stopped_after_any_market_loses_nothing_it_judged(tmp_path, k):
     assert _file(root) == former[k]
     assert book == ideas.load(root)
     assert not (root / ideas.DIR / ideas.PENDING).exists()
+
+
+def test_a_market_failed_midway_is_written_by_the_next_market_s_write_as_before(tmp_path, monkeypatch):
+    """A market whose judging failed after it changed the book (C: D's idea ended, then the failure): the former judge
+    wrote that change with the next market's book; so does this one — the same ideas after every market."""
+    real = ideas.update
+
+    def failing(book, docs, r, row, **k):
+        if r.coin == "C":
+            book["ideas"][next(i for i in book["ideas"] if "-D-" in i)]["end"] = {"reason": ideas.OFF, "at_ms": 1}
+            raise RuntimeError("judging broke")
+        return real(book, docs, r, row, **k)
+    former = _former(_start(tmp_path / "former"), update=failing)
+    root = _start(tmp_path / "now")
+    monkeypatch.setattr(ideas, "update", failing)
+    j = _judge(root)
+    for (coin, r, _row, t), before in zip(_markets(), former):
+        try:
+            j(coin, r, {}, t)
+        except RuntimeError:
+            pass                                          # the pass's hook logs it and goes on
+        assert _section(_file(root), "ideas") == _section(before, "ideas"), coin
+    j.flush()
+    assert _file(root) == former[-1]
 
 
 class Killed(BaseException):
@@ -191,6 +219,23 @@ def test_a_write_refused_never_tears_the_book_and_keeps_what_was_judged(tmp_path
     monkeypatch.setattr(ideas.os, "replace", real)
     ideas.recover(root)
     assert _file(root) == former[2]
+
+
+def test_a_write_refused_is_tried_again_at_the_next_market_as_before(tmp_path, monkeypatch):
+    """The write of A's idea refused once: the next market writes the book, as the former judge did — A's idea on
+    the pages from B on."""
+    former = _former(_start(tmp_path / "former"))
+    root = _start(tmp_path / "now")
+    j = _judge(root)
+    real = os.replace
+    monkeypatch.setattr(ideas.os, "replace", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    coin, r, _row, t = _markets()[0]
+    with pytest.raises(OSError):
+        j(coin, r, {}, t)
+    monkeypatch.setattr(ideas.os, "replace", real)
+    coin, r, _row, t = _markets()[1]
+    j(coin, r, {}, t)
+    assert _file(root) == former[1]
 
 
 def test_records_left_by_a_drop_refused_are_replayed_in_order(tmp_path, monkeypatch):
