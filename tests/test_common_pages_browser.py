@@ -95,10 +95,14 @@ class Scene:
         cap = capture.latest(self.root, now_ms=self.now)
         return ui.pages([], capture=cap, now_ms=self.now, held={"ARB": {"size": "1"}, "XRP": {"size": "-1"}}, config=MINE)
 
-    def open(self, browser, path="", width=1280, clock=False, watch=True, until="load"):
+    def open(self, browser, path="", width=1280, clock=False, watch=True, until="load", paused=False):
+        """`clock`: the page's timers faked, time flowing as the runner's; `paused`: still, from before the page loads —
+        the page's timers move only by `clock.run_for`, whatever the runner's speed."""
         p = browser.new_page(viewport={"width": width, "height": 900})
-        if clock:
+        if clock or paused:
             p.clock.install(time=self.now)
+        if paused:
+            p.clock.pause_at(self.now)
         if watch:
             p.add_init_script(WATCH)
 
@@ -177,9 +181,13 @@ def test_without_a_session_a_visitor_s_page_no_chip_no_portfolio_tab(tmp_path, b
 
 
 def test_no_answer_in_3_s_the_product_s_setting_then_the_account_s_a_minute_later(tmp_path, browser):
+    """The page's clock still from before it loads: the 3 s counted by the page's time alone, never the runner's (a slow
+    runner's real milliseconds once spent the 3 s before the test looked)."""
     s = Scene(tmp_path)
     s.answer = None
-    p = s.open(browser, clock=True, watch=False)
+    p = s.open(browser, paused=True, watch=False)
+    p.wait_for_function("document.readyState==='complete'")
+    assert s.asked == 1                                                        # the part asked, unanswered
     p.clock.run_for(2_900)
     assert p.get_attribute("html", "data-oi-part") == "wait"
     p.clock.run_for(200)
