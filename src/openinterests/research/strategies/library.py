@@ -143,6 +143,14 @@ def follow_button(ident: str, on: bool, *, small: bool = False) -> str:
             f'aria-pressed="{"true" if on else "false"}">{"✓ Following" if on else "Follow"}</button>')
 
 
+def by_words(root, ident) -> str:
+    """WHOSE IT IS, WHEN ANOTHER ACCOUNT'S (UX-B1 mockups 14 and 16; Vincent, 2026-11-17: « le wallet identifie
+    l'auteur »): « by 0x12ab…9f3c » — none for the operator's catalogue, none for the reader's own."""
+    from openinterests.research.momentum_breakout import profile
+    who = store.owner(root, ident)
+    return "" if who == store.USER or store.owns(root, ident) else f"by {profile.short_address(who)}"
+
+
 def state_words(root, ident) -> str:
     """« Not evaluated »: its economic interest is not established (its service is `idle`'s)."""
     return "Not evaluated"
@@ -165,7 +173,8 @@ def row(root, s: dict, d: dict, on: bool, live: "int | None" = None, ids=None) -
     #: WHAT THE TOGGLES READ (§4): followed, and the user's own (« Mine »)
     return (f'<div class="slr" data-sid="{h(ident)}" data-followed="{int(on)}" data-mine="{int(store.owns(root, ident))}" '
             f'data-href="strategies/{h(ident)}/"><span class="sln"><a href="strategies/{h(ident)}/">{h(s["name"])}</a>'
-            f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small>{idle(root, ident)}</span>'
+            f'<small>{side_pill(d)} {h(unit_of(d))} · {h(state_words(root, ident))}</small>'
+            + (f'<small>{h(by)}</small>' if (by := by_words(root, ident)) else "") + f'{idle(root, ident)}</span>'
             f'<span class="slc" title="{h(full)}">{h(first)}<small>{more}</small></span>'
             f'<span class="slt">{h(trigger_words(d))}</span><span class="slp">{h(plan_words(d))}'
             f'<small>{h(stop_line(d))}</small></span>{live_cell(ident, live, ids)}'

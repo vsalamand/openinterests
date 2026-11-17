@@ -608,6 +608,28 @@ def test_another_s_strategy_page_is_the_explicit_list_and_any_other_address_answ
     assert not {"a-arch", "a-unsaved", "b-pub"} & {s["id"] for s, _ in library.published_by(root, A)}
 
 
+def test_another_s_strategy_says_whose_it_is_by_its_wallet(editor_scene):
+    """Plan A6, lot 10 (UX-B1 mockups 14 and 16; Vincent, 2026-11-17: the wallet names the author): another account's
+    strategy says « by 0xb7b7…b7b7 » on its page, after its trades, and on its Library row, under its state — never the
+    operator's catalogue, never the reader's own."""
+    import re
+    from openinterests.research.strategies import library, playbook, starting, store
+    root, short = editor_scene.base, profile.short_address(B.lower())
+    with af.serving(B):
+        store.create(root, ident="b-pub", name="B pub", rules=starting.simple_rules(SIMPLE), now=L1)
+        store.save(root, "b-pub", now=L1)
+        assert f"by {short}" not in playbook.page_at(root, "strategies/b-pub/")
+    for who in (A, None):
+        with af.serving(who):
+            sub = re.search(r'<div class="pbsub">(.*?)</div>', playbook.page_at(root, "strategies/b-pub/")).group(1)
+            assert f"4H · Not evaluated · 0 trades · by {short}" in re.sub(r"<[^>]+>", "", sub), sub
+    with af.common():
+        page = library.page(root)
+    row = re.search(r'<div class="slr" data-sid="b-pub".*?<span class="slc"', page).group(0)
+    assert f"Not evaluated</small><small>by {short}</small>" in row
+    assert page.count(">by ") == 1                                     # the operator's catalogue says no author
+
+
 def test_an_archived_strategy_is_its_owner_s_alone_and_a_copy_the_copier_s(editor_scene):
     """Plan A6, lot 5 (amendment 3.3: an archived strategy is its owner's alone; Codex adversarial review of 8ea263f6):
     never in the Library everybody reads nor in another's catalogue; its row given to its owner with its catalogue. A copy

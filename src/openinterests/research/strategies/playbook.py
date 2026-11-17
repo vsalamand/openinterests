@@ -139,7 +139,8 @@ def fiche(root, ident) -> str:
     state = "Archived" if archived else library.state_words(root, ident)
     head = (f'<a class="scrumb" href="strategies/library/">Strategies ›</a><div class="pbh"><div class="ptitle">{h(name)}</div></div>'
             f'<div class="pbsub">{library.side_pill(d)} {h(library.unit_of(d))} · {h(state)} · {said}'
-            f'{"" if archived else library.idle(root, ident)}</div>')
+            + (f" · {h(by)}" if (by := library.by_words(root, ident)) else "")
+            + f'{"" if archived else library.idle(root, ident)}</div>')
     comp = d["result"]["composition"]
     long = comp["direction"] == "long"
     trig = next(w for k, w, _ in parts(d) if k == "Trigger").split(" ", 1)[1]
