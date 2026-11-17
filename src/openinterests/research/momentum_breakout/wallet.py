@@ -17,6 +17,10 @@ every page of a session (the wallet is listened to). Its head is the wagmi libra
   signature — when the wallet says it is locked: MetaMask's lock is invisible to the site (trial of 2026-11-17: its
   account still returned, no event), the page stays as it is and any signature asks the wallet's password.
 - **Sign out**, the account menu's row: the same ordered close.
+- **The session in the browser** (lot L3): told by another tab that a session opened or closed (`BroadcastChannel`), or
+  restored from the browser's cache, a page is masked and asks the session — another account's, or none: reloaded.
+  Only the page on top listens; a frame of ours is masked with it. At a page's start, the wallet's chain is compared
+  with the session's. Each press says the account its page was drawn for (`ui.LIVE_JS`): the server refuses another's.
 
 Nothing of an address is written in the browser's storage: only the wallet's id (`oi.wallet`, its EIP-6963 rdns)."""
 from __future__ import annotations
@@ -48,7 +52,7 @@ function cfg(){return C||(C=W.config());}
   ".oiconn .wrow i,.oiconn .wrow img{flex:none;width:26px;height:26px;border-radius:8px}"+
   ".oiconn .wrow .wn{flex:1}.oiconn .wrow .wi{color:var(--oi-sub);font-size:var(--oi-fs-sm)}"+
   ".oiconn .wrow .oisp{margin:0}"+
-  "html.oi-closed .page,html.oi-closed .top .achip,html.oi-closed .cpop,html.oi-closed .cscrim{visibility:hidden}"+
+  "html.oi-closed .page,html.oi-closed .top .achip,html.oi-closed .cpop,html.oi-closed .cscrim,html.oi-closed body>iframe{visibility:hidden}"+
   ".oien .erows{border-top:1px solid var(--oi-line)}.oien .erows div{display:flex;justify-content:space-between;align-items:center;"+
   "gap:12px;min-height:44px;border-bottom:1px solid var(--oi-line);font-size:var(--oi-fs-md)}.oien .erows b{font-weight:600}"+
   ".oien .ebtn{display:flex;gap:10px;margin-top:18px}.oien .ebtn .btn{flex:1}"+
@@ -105,8 +109,11 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
   .then(function(chain){return post("/api/account/challenge",{address:addr,chainId:chain});})
   .then(function(r){if(!r.ok)throw new Error("challenge "+r.status);return r.json();})
   .then(function(j){var msg=j.message;return W.signMessage(cfg(),{connector:c,account:addr,message:msg}).then(function(sig){
-      return post("/api/account/verify",{message:msg,signature:sig});});})
-  .then(function(r){if(!r.ok)throw new Error("verify "+r.status);keep(id);if(CH)CH.postMessage("opened");
+      //: THE KEYS' MARK TURNED BEFORE THE COOKIE CAN ARRIVE (Codex adversarial review of 1987e26a): a tab closed between
+      //: the two never leaves the new session under the former mark
+      if(window.oiGen)window.oiGen("s");return post("/api/account/verify",{message:msg,signature:sig});});})
+  .then(function(r){if(!r.ok)throw new Error("verify "+r.status);keep(id);
+    if(CH)CH.postMessage("opened");
     H.classList.add("oi-closed");location.replace(location.href);})
   .catch(function(e){var k=code(e);if(window.console)console.info("oi-wallet: not signed in",k,e&&e.message);
     //: WAGMI'S CONNECTION UNDONE, for a next try (a connector connected twice is refused by wagmi)
@@ -114,7 +121,7 @@ function pick(c,id,b){if(BUSY)return;BUSY=true;[].forEach.call(M.querySelectorAl
     settle(b,k!==4001);});}
 
 // -- the session: the watch, the ordered close -----------------------------------------------------------------------
-var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,PR=null,PW=new Promise(function(r){PR=r;});
+var SHOWN=null,NOW=null,P=null,ENDING=false,FAILED=false,LK=false,PR=null,PW=new Promise(function(r){PR=r;});
 function mask(){H.classList.add("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.setAttribute("inert","");});}
 function unmask(){H.classList.remove("oi-closed");[].forEach.call(document.querySelectorAll(".page"),function(p){p.removeAttribute("inert");});}
 //: CLOSE, IN ORDER (plan A5 §5, B1, B2): masked first; the session asked — another tab may have opened the wallet's own
@@ -124,17 +131,27 @@ function end(){if(ENDING)return;ENDING=true;FAILED=false;mask();
   fetch("/api/account/me",{cache:"no-store",credentials:"same-origin"}).then(function(r){if(!r.ok)throw r.status;return r.json();})
   .then(function(me){if(me.address&&NOW&&me.address===NOW&&me.address!==SHOWN){location.replace(location.href);return "done";}
     return post("/api/account/signout",{address:SHOWN});})
-  .then(function(r){if(r==="done")return;if(r.status===204||r.status===409){if(CH)CH.postMessage("closed");
+  .then(function(r){if(r==="done")return;if(r.status===204||r.status===409){
+      if(r.status===204&&window.oiGen)window.oiGen("v");if(CH)CH.postMessage("closed");
       location.replace(location.href);return;}throw r.status;})
   .catch(function(e){ENDING=false;FAILED=true;if(window.console)console.info("oi-wallet: session not closed yet",e);});}
 function seen(accts){var a=accts&&accts[0]?String(accts[0]).toLowerCase():null;
-  if(!a)return locked();NOW=a;if(a===SHOWN){if(!ENDING&&!FAILED)unmask();return;}end();}
+  if(!a)return locked();NOW=a;LK=false;if(a===SHOWN){if(!ENDING&&!FAILED)unmask();return;}end();}
 //: LOCKED IS NO DISCONNECT (plan A5 §5, I1): no account and the site's permission kept — masked and inert until the
 //: same address comes back; the permission gone, or no way to ask it: closed
-function locked(){mask();if(!P)return end();P.request({method:"wallet_getPermissions"}).then(function(ps){
+function locked(){LK=true;mask();if(!P)return end();P.request({method:"wallet_getPermissions"}).then(function(ps){
     var has=(ps||[]).some(function(p){return p&&p.parentCapability==="eth_accounts";});if(!has)end();})
   .catch(function(){end();});}
-function watch(address){if(SHOWN)return;SHOWN=String(address||"").toLowerCase();if(!SHOWN)return;
+//: ANOTHER TAB OPENED OR CLOSED A SESSION, OR THE PAGE CAME BACK FROM THE BROWSER'S CACHE (plan A5 §5, lot L3): masked,
+//: the session asked — still the address shown, the mask falls; another or none, the same address loaded again, never
+//: a sign-out (the session there is another tab's); unanswered, masked
+function recheck(){if(ENDING)return;mask();fetch("/api/account/me",{cache:"no-store",credentials:"same-origin"})
+  .then(function(r){if(!r.ok)throw r.status;return r.json();})
+  .then(function(me){if(me.address!==SHOWN)return location.replace(location.href);if(!ENDING&&!FAILED&&!LK)unmask();})
+  .catch(function(){});}
+//: ONLY THE PAGE ON TOP LISTENS (plan A5 §5, I7): a frame of ours (Strategies' sheet) is masked and reloaded with it
+function watch(address){if(SHOWN||window!==window.top)return;SHOWN=String(address||"").toLowerCase();if(!SHOWN)return;
+  if(CH)CH.onmessage=recheck;window.addEventListener("pageshow",function(e){if(e.persisted)recheck();});
   //: THE WALLET RETAINED, LOOKED FOR EACH HALF SECOND AMONG THE ANNOUNCEMENTS; still gone after three: the session closed
   var tries=0;cfg();setTimeout(function look(){var id=kept(),c=W.getConnectors(cfg()).filter(function(x){return x.id===id;})[0];
     if(!c&&++tries<6)return setTimeout(look,500);
@@ -144,7 +161,12 @@ function watch(address){if(SHOWN)return;SHOWN=String(address||"").toLowerCase();
       p.on("accountsChanged",function(a){if(window.console)console.info("oi-wallet: accountsChanged",a);seen(a);});
       p.on("chainChanged",function(c){if(window.console)console.info("oi-wallet: chainChanged",c);end();});
       p.on("disconnect",function(e){if(window.console)console.info("oi-wallet: disconnect",e&&e.code);end();});
-      return p.request({method:"eth_accounts"}).then(seen);}).catch(function(){end();});},1000);
+      //: THE CHAIN AT THE PAGE'S START (Codex adversarial review of #1390): changed while no page was open, closed now
+      return Promise.all([p.request({method:"eth_accounts"}),p.request({method:"eth_chainId"}),
+        fetch("/api/account/me",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};},function(){return {};})])
+      .then(function(r){if(r[2].chainId&&parseInt(r[1],16)!==r[2].chainId){
+          if(window.console)console.info("oi-wallet: another chain than the session's",r[1]);return end();}seen(r[0]);});})
+    .catch(function(){end();});},1000);
   document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&FAILED)end();});}
 function signOut(a){if(!SHOWN){a=a||H.getAttribute("data-account");if(!a)return;SHOWN=String(a).toLowerCase();}NOW=null;end();}
 

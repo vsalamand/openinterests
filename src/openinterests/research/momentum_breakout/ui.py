@@ -592,6 +592,30 @@ TAB_ICONS = {
 #: row keeps its last price if the stream stops. A plan's RR and a position's
 #: P&L follow the price. The next-scan countdown follows the clock.
 LIVE_JS = r"""
+//: THE SESSION IN THE BROWSER (plan A5, lot L3), before anything else of the page:
+(function(){var H=document.documentElement,K=["oi.ideas","oi.ideas.at","oi.visit"];
+//: ARRIVED BY A LINK FROM ANOTHER SITE (I6): the session's cookie (SameSite=Strict) was not sent with the arrival, it is
+//: with this page's own request — a session there: the same address loaded again, once within ten seconds
+if(H.hasAttribute("data-oi-arrive")){var t=0;try{t=+sessionStorage.getItem("oi.arrive")||0;}catch(x){}
+  if(Date.now()-t>10000)fetch("/api/account/me",{cache:"no-store"}).then(function(r){return r.ok?r.json():{};}).then(function(j){
+    if(!j.address)return;try{sessionStorage.setItem("oi.arrive",String(Date.now()));}catch(x){}location.replace(location.href);})
+    .catch(function(){});}
+//: AN ACCOUNT'S CHOICES NEVER READ UNDER ANOTHER (B3): the keys that carry them are dropped when this browser's session
+//: ends, or opens over another's (a visitor's follow the sign-in); a tab of an earlier session — restored, its
+//: `sessionStorage` kept — drops its own at its next page. No address written: a session's mark is random
+function gen(){try{return localStorage.getItem("oi.gen")||"v";}catch(x){return "v";}}
+window.oiGen=function(kind){var g=gen();if(kind==="v"||g.charAt(0)==="s")K.forEach(function(k){try{localStorage.removeItem(k);
+    sessionStorage.removeItem(k);}catch(x){}});
+  var n=kind+Math.random().toString(36).slice(2);try{localStorage.setItem("oi.gen",n);sessionStorage.setItem("oi.gen",n);}catch(x){}};
+try{var s=sessionStorage.getItem("oi.gen"),g=gen();if(s!==null&&s!==g)K.forEach(function(k){sessionStorage.removeItem(k);});
+  sessionStorage.setItem("oi.gen",g);}catch(x){}
+//: A PRESS SAYS THE ACCOUNT ITS PAGE WAS DRAWN FOR (Codex adversarial review of #1390): a tab left on A never acts under
+//: the cookie of B another tab signed in — the server compares (`request.EXPECTED_HEADER`), 409
+function drawn(){var a=H.getAttribute("data-account");if(a)return a;var T=document.getElementById("oiacct"),
+  O=T&&T.content&&T.content.querySelector("[data-oi-signout][data-account]");return O?O.getAttribute("data-account"):null;}
+var F=window.fetch;if(F)window.fetch=function(u,o){var a=drawn(),h=o&&o.headers;
+  if(a&&h&&!(window.Headers&&h instanceof Headers)&&h["X-OI-Decide"])o=Object.assign({},o,{headers:Object.assign({"X-OI-Account":a},h)});
+  return F.call(this,u,o);};})();
 //: AN ASSET'S VISIT ENDS ON ANY OTHER PAGE SHOWN (Vincent's test, 2026-11-08: « à chaque fois que je change de page, il
 //: faut reset »), restored from the browser's cache too: the asset's page, shown again, then starts a new one
 window.addEventListener("pageshow",function(){try{if(!document.getElementById("oiprep"))sessionStorage.setItem("oi.visit","");}
@@ -1059,6 +1083,8 @@ if(O)window.oiWalletLoad(function(){window.oiWallet.watch(O.getAttribute("data-a
   if(document.getElementById("oiprep")||!d||!c)return;
   fetch("/api/orders/agent?coin="+encodeURIComponent(c.dataset.coin),{cache:"no-store"}).then(function(r){return r.ok?r.json():null;})
   .then(function(j){if(!j||!j.ticket||document.getElementById("oiprep"))return;d.insertAdjacentHTML("afterbegin",j.ticket);
+    //: THE PAGE NOW DRAWN FOR THIS ACCOUNT: its presses say so (`X-OI-Account`, plan A5 lot L3), another session's refused
+    H.setAttribute("data-account",j.account);
     window.oiWalletLoad(function(){window.oiWallet.watch(j.account);window.oiWallet.trading(j,c.dataset.coin);});})
   .catch(function(){});})();})();
 """

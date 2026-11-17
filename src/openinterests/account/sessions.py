@@ -166,6 +166,14 @@ class SessionStore:
             return None
         return got if isinstance(got, dict) and got.get("expires", 0) > self.clock() else None
 
+    def chain_of(self, token) -> "int | None":
+        """The chain a live session was signed on — a page compares its wallet's (plan A5, lot L3) —, or None."""
+        try:
+            record = self._load().get(digest(token)) if isinstance(token, str) and token else None
+        except StoreUnreadable:
+            return None
+        return record.get("chain_id") if isinstance(record, dict) and record.get("expires", 0) > self.clock() else None
+
     def close(self, token) -> bool:
         """Sign out here: this session ends. True if it was open."""
         if not isinstance(token, str) or not token:
