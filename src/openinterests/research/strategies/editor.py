@@ -258,7 +258,7 @@ class Editor:
         #: THE ACCOUNT IT ANSWERS FOR (plan A3, lot 2; Codex on 3611a104): the page never puts it beside another's part
         from openinterests.research.momentum_breakout import account_files
         who = account_files.asking(self.root)
-        return {"strategies": out, "library": lib, **({"rows": {"library": rows}} if rows else {}),
+        return {"strategies": out, "library": lib, **({"rows": rows} if any(rows.values()) else {}),
                 "account": who.lower() if isinstance(who, str) else None}
 
     def _owner(self) -> None:

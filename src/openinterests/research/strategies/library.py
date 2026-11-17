@@ -177,19 +177,25 @@ def _former_row(s: dict, on) -> str:
             '<span class="slp"></span><span class="sli"></span><span class="slf"></span></div>')
 
 
-def own_rows(root) -> str:
+def own_rows(root) -> dict:
     """THE OWNER'S STRATEGIES NEVER SAVED (plan A3, lot 2; amendment 3.3: a draft is its owner's alone): not in the
     library everybody reads; given to their owner by the editor (`/api/strategies`, `rows`) and put in their place by
-    the page — a simple one's row from its draft, a former one's greyed row. None for any other account."""
+    the page — `{"library": …, "archived": …}`: a simple one's row from its draft (archived ones in their list: Codex on
+    68a5b9aa), a former one's greyed row. None for any other account."""
+    out = {"library": "", "archived": ""}
     if not store.owner_asks(root):
-        return ""
-    on, live, out = store.following(root), store.running(root), ""
+        return out
+    on, live = store.following(root), store.running(root)
     for s in sorted(store.strategies(root), key=lambda x: x["name"].casefold()):
-        if "archived_at" in s or store.versions(root, s["id"]):
+        if store.versions(root, s["id"]):
             continue
         d = store.draft(root, s["id"])
-        if d is not None:
-            out += row(root, s, d, s["id"] in on) if store.simple(root, s["id"]) else _former_row(s, live)
+        if d is None:
+            continue
+        if store.simple(root, s["id"]):
+            out["archived" if "archived_at" in s else "library"] += row(root, s, d, s["id"] in on)
+        elif "archived_at" not in s:
+            out["library"] += _former_row(s, live)
     return out
 
 
@@ -272,11 +278,12 @@ function own(p,root){var f=(p.strategies||{}).followed||[],m=(p.strategies||{}).
   r.dataset.mine=m.indexOf(id)>=0?"1":"0";if(b)paint(b,f.indexOf(id)>=0);else r.dataset.followed=f.indexOf(id)>=0?"1":"0";});}
 var SPG=document.querySelector(".spg"),SRC=SPG?SPG.innerHTML:"",EXTRA="",CAT=null,ACC=null,CACC=null,LAST=null;
 //: THE OWNER'S STRATEGIES NEVER SAVED (`library.own_rows`, from the editor): each in its place by its name, simple first
-function place(root){var L=root.querySelector('.slib[data-list="library"]');if(!L||!EXTRA)return;var t=document.createElement("div");t.innerHTML=EXTRA;
+function place(root){if(!EXTRA)return;["library","archived"].forEach(function(name){var L=root.querySelector('.slib[data-list="'+name+'"]');
+ if(!L||!EXTRA[name])return;var t=document.createElement("div");t.innerHTML=EXTRA[name];
  [].slice.call(t.children).forEach(function(r){if(L.querySelector('.slr[data-sid="'+r.dataset.sid+'"]'))return;var old=r.classList.contains("old"),
   n=r.querySelector(".sln a").textContent.toLowerCase(),b=[].filter.call(L.querySelectorAll(".slr"),function(x){var o=x.classList.contains("old");
    return o&&!old||o===old&&x.querySelector(".sln a").textContent.toLowerCase()>n;})[0];L.insertBefore(r,b||L.querySelector(".slnone"));});
- var e=L.querySelector(".slnone");if(e)e.hidden=true;}
+ var e=L.querySelector(".slnone");if(e)e.hidden=true;});}
 window.oiOwnPart={fill:function(p){LAST=p;ACC=p&&p.account||null;if(SPG){var n=document.createElement("div");n.innerHTML=SRC;
  if(mine())place(n);if(p)own(p,n);correct(n,false);
  //: A NEW VERSION SWAPPED ONCE THE PAGE NO LONGER WAITS (Codex on 702ffd4c): never blurred nor inert again
@@ -300,7 +307,7 @@ function mine(){return !!ACC&&ACC===CACC;}
 //: READ AT THE OPENING AND AGAIN WITH EACH NEW VERSION SWAPPED (Codex on e6498d04): never an older answer over a newer page
 var CSEQ=0;
 function catalogue(){var n=++CSEQ;fetch("/api/strategies",{headers:{"X-OI-Decide":"1"}}).then(function(r){return r.ok?r.json():null;}).then(function(j){
- if(!j||!j.library||n!==CSEQ)return;CAT=j.library;CACC=j.account||null;EXTRA=(j.rows&&j.rows.library)||"";
+ if(!j||!j.library||n!==CSEQ)return;CAT=j.library;CACC=j.account||null;EXTRA=j.rows||"";
  if(mine())place(document);correct(document,false);apply();}).catch(function(){});}
 catalogue();
 })();</script>"""

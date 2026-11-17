@@ -430,3 +430,14 @@ def test_library_counts_the_live_ideas_less_those_the_account_took(tmp_path, bro
     _filled(p)
     got = p.inner_text(f'.slib[data-list="library"] .slr[data-sid="{SHORT}"] .sli').split()[0]
     assert int(got) == len(ids) - 1
+
+
+def test_the_owner_s_archived_never_saved_strategy_stays_in_its_archived_list(tmp_path, browser):
+    """Codex on 68a5b9aa: archived before ever being saved, its owner still finds it under « Archived »."""
+    s = Scene(tmp_path)
+    s.catalogue = {"strategies": [], "library": {"zz-own": {"followed": False, "archived": True}},
+                   "rows": {"archived": UNSAVED_ROW}, "account": ADDR}
+    p = s.open(browser, path="strategies/library/?archived=1", watch=False)
+    _filled(p)
+    p.wait_for_function("!!document.querySelector('.slib[data-list=\"archived\"] .slr[data-sid=\"zz-own\"]')", timeout=5000)
+    assert p.is_visible('.slib[data-list="archived"] .slr[data-sid="zz-own"]')
