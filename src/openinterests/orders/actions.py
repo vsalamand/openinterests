@@ -1,4 +1,4 @@
-"""THE PRODUCT'S HYPERLIQUID ACTIONS, BUILT EXACTLY — beta Mainnet mandate rev. 3, §6.3 (the protections of an entry),
+"""THE PRODUCT'S HYPERLIQUID ACTIONS, BUILT EXACTLY — beta Mainnet mandate rev. 3, §6.3 (an entry's protections),
 §5 (every signed request expires), §10.1 (« the exact action »), code home §10.3.
 
 Pure functions: each returns the action a signer hashes (msgpack, then the nonce and the `expiresAfter`, under the
@@ -95,7 +95,7 @@ def limit_order(asset, *, is_buy, size, limit_px, tif="Gtc", reduce_only=False, 
 
 def trigger_order(asset, *, is_buy, size, trigger_px, tpsl, limit_px=None, cloid=None) -> dict:
     """One trigger's wire, ALWAYS reduce-only. `limit_px` None: at market, its limit is its trigger (the trader's
-    stop); given: at that limit price (a Target at limit, S3). `size` 0 is the position's TP/SL (« the whole position »)."""
+    stop); given: at that limit price (a Target at limit). `size` 0: the position's TP/SL (« the whole position »)."""
     if tpsl not in ("sl", "tp"):
         raise ValueError(f"tpsl {tpsl!r}")
     kind = {"trigger": {"isMarket": limit_px is None, "triggerPx": _wire(trigger_px), "tpsl": tpsl}}
@@ -105,11 +105,12 @@ def trigger_order(asset, *, is_buy, size, trigger_px, tpsl, limit_px=None, cloid
 
 def orders(wires, *, grouping="na", expires_after) -> Prepared:
     """An `order` action: the wires in their order, one grouping."""
+    wires = list(wires)                                       # read once: a generator checked is a generator spent
     if grouping not in GROUPINGS or not wires:
-        raise ValueError(f"grouping {grouping!r} with {len(wires or [])} orders")
+        raise ValueError(f"grouping {grouping!r} with {len(wires)} orders")
     if grouping == "positionTpsl" and any("trigger" not in w["t"] or w["s"] != "0" for w in wires):
         raise ValueError("a position's TP/SL is triggers of size 0 only")
-    return Prepared({"type": "order", "orders": list(wires), "grouping": grouping}, _expires(expires_after))
+    return Prepared({"type": "order", "orders": wires, "grouping": grouping}, _expires(expires_after))
 
 
 def position_protections(asset, *, long, expires_after, stop_px=None, target_px=None, target_limit_px=None,

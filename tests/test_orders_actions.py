@@ -7,8 +7,8 @@ recomputes it from the real SDK and holds the action hash (msgpack + nonce + exp
 signature byte for byte — the SDK's imports are inside it, mandatory, as `test_wiring_sdk_contract.py` says."""
 from __future__ import annotations
 
+import ast
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -174,6 +174,14 @@ def test_the_expiry_is_required_and_must_be_a_positive_millisecond():
     assert A.expiry(1_800_000_000_000, 3_000) == 1_800_000_003_000
 
 
+def test_a_generator_of_protections_is_read_once_and_kept_whole():
+    stop = A.trigger_order(ETH, is_buy=False, size=0, trigger_px="2400.5", tpsl="sl", cloid=C1)
+    built = A.orders(iter([stop]), grouping="positionTpsl", expires_after=E)
+    assert _json(built.action) == GOLDEN["position_stop"]
+    with pytest.raises(ValueError):
+        A.orders(iter([]), expires_after=E)
+
+
 def test_every_protection_is_reduce_only_and_an_entry_is_not():
     for name, (built, _) in CASES.items():
         for wire in built.action.get("orders") or [m["order"] for m in built.action.get("modifies", [])]:
@@ -209,10 +217,38 @@ def test_what_the_exchange_would_misread_is_refused_before_any_action(call):
         call()
 
 
+def _imports_orders(source: str, module: str) -> bool:
+    """Does this module import `openinterests.orders`, in any form (aliased, parenthesized, relative)?"""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            named = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = module.split(".")[:len(module.split(".")) - node.level] if node.level else []
+            base = ".".join(base + ([node.module] if node.module else []))
+            named = [base] + [f"{base}.{a.name}" for a in node.names]
+        else:
+            continue
+        if any(n == "openinterests.orders" or n.startswith("openinterests.orders.") for n in named):
+            return True
+    return False
+
+
+def test_the_wiring_guard_sees_every_form_of_import():
+    for source, module in (("import openinterests.orders.actions as a", "x"),
+                           ("from openinterests import (\n    orders as builders,\n)", "x"),
+                           ("from openinterests.orders import actions", "x"),
+                           ("from ..orders import actions", "openinterests.research.manual"),
+                           ("from .. import orders", "openinterests.research.manual"),
+                           ("from . import orders", "openinterests.__init__")):
+        assert _imports_orders(source, module), source
+    assert not _imports_orders("from openinterests.research import manual", "x")
+    assert not _imports_orders("from . import orders", "openinterests.research.__init__")
+
+
 def test_the_builders_are_wired_to_no_route_and_no_service():
     root = Path(__file__).resolve().parents[1]
-    uses = re.compile(r"openinterests\.orders\b|from\s+\.+orders\b|import\s+orders\b|"
-                      r"from\s+openinterests\s+import\s+[^\n#]*\borders\b")
-    found = [str(p.relative_to(root)) for top in ("src", "scripts", "deploy") for p in (root / top).rglob("*.py")
-             if "openinterests/orders/" not in p.as_posix() and uses.search(p.read_text(encoding="utf-8"))]
+    files = [(p, p.relative_to(root / "src" if top == "src" else root).with_suffix("").parts)
+             for top in ("src", "scripts", "deploy") for p in (root / top).rglob("*.py")]
+    found = [".".join(m) for p, m in files                   # a package keeps `__init__`: `.` is itself
+             if m[:2] != ("openinterests", "orders") and _imports_orders(p.read_text(encoding="utf-8"), ".".join(m))]
     assert found == []
