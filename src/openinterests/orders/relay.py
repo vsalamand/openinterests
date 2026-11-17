@@ -160,9 +160,14 @@ class Trading:
                                  "vaultAddress": None, "expiresAfter": None})
         if not isinstance(sent, dict) or sent.get("status") != "ok":
             return 409, {"say": "Refused by Hyperliquid."}, []
-        read = A.read_back(self.hl.info({"type": "extraAgents", "user": account}), a["action"]["agentAddress"])
-        if read is None:
-            return 502, {"say": "Unavailable."}, []
+        #: ACCEPTED BY HYPERLIQUID, THE AGENT IS APPROVED (Codex adversarial review of 7c67962d): its listing read back
+        #: gives its end; unread or not yet listed, the end asked — an approval accepted is never said « not enabled »
+        agent = a["action"]["agentAddress"]
+        try:
+            read = A.read_back(self.hl.info({"type": "extraAgents", "user": account}), agent)
+        except (OSError, KeyError, TypeError):
+            read = None
+        read = read or {"address": agent, "valid_until": A.valid_until(a["action"]["nonce"])}
         own.set_agent(read)
         return 200, {"agent": read}, []
 

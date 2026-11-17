@@ -110,7 +110,7 @@ def test_the_approval_is_the_named_agent_for_180_days_on_the_session_s_chain(t):
     assert ST.State(t.root, A, "testnet").agent() == got["agent"]
 
 
-@pytest.mark.parametrize("case", ("another signer", "reused", "another session", "late", "refused", "not listed"))
+@pytest.mark.parametrize("case", ("another signer", "reused", "another session", "late", "refused"))
 def test_an_approval_that_is_not_the_account_s_own_now_changes_nothing(t, case):
     if case == "reused":
         out, _ = enable(t)
@@ -128,13 +128,25 @@ def test_an_approval_that_is_not_the_account_s_own_now_changes_nothing(t, case):
             status = call(t, RL.APPROVE_PATH, {"id": out["id"], "signature": _sig(7)})[0]
         else:
             t.hl_.refuse = case == "refused"
-            if case == "not listed":
-                t.hl_.info = lambda body: []
             status = enable(t, by=B if case == "another signer" else A)[1][0]
     assert status in (401, 409, 502)
     assert case == "reused" or ST.State(t.root, A, "testnet").agent() is None
     if case in ("another signer", "reused", "another session", "late"):
         assert t.hl_.sent == []
+
+
+@pytest.mark.parametrize("case", ("not listed yet", "list unread"))
+def test_an_approval_accepted_by_hyperliquid_is_kept_even_unread_back(t, case):
+    """Codex adversarial review of 7c67962d: accepted, then the list unread or without it — the agent is approved, its
+    end the one asked; never « not enabled » over an authority Hyperliquid granted."""
+    def info(body):
+        if case == "list unread":
+            raise OSError("down")
+        return []
+    t.hl_.info = info
+    out, (status, got, _) = enable(t)
+    assert status == 200 and got["agent"] == {"address": KEY_A, "valid_until": int(T0 * 1000) + AG.VALID_MS}
+    assert ST.State(t.root, A, "testnet").agent() == got["agent"]
 
 
 def prepared(t, who="A"):
